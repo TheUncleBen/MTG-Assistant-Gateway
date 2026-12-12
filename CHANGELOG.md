@@ -25,6 +25,8 @@ odd input gets a plain answer instead of an error page, and a connected app read
   [docs/API.md](docs/API.md) has both.
 - **The deck editor page is gone.** Everything it did is on the deck page now. Its old address
   (`/decks/{id}/edit`) opens the deck page, so bookmarks and the Scan page's Add to deck still work.
+- **The research image is `1.3.2-mag9`.** The example stack and compose files name it; change it
+  if you pinned the image yourself. Only two library versions changed in it (see Security).
 
 ### Changed
 - **Edit your deck right on its page.** Add a card now shows a preview before anything is saved:
@@ -101,7 +103,8 @@ odd input gets a plain answer instead of an error page, and a connected app read
 - Four libraries move to the releases that fix published advisories: Pillow 13.0.0 (picture
   uploads: memory-safety and slow-file fixes), joserfc 1.7.6 (oversized sign-in tokens),
   certifi 2026.11.20 (drops a certificate authority whose keys leaked) and opentelemetry-api
-  1.45.2 (slow trace headers). A test keeps each pin at or above its fixed release.
+  1.45.2 (slow trace headers). The research image (`1.3.2-mag9`) gets the same certifi and
+  opentelemetry-api releases. A test keeps each pin at or above its fixed release.
 
 ## [0.7.47] - 2026-11-11
 

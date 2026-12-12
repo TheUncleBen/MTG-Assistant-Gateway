@@ -25,9 +25,9 @@ FLOORS = {
 }
 
 
-def _pins() -> dict[str, Version]:
+def _pins(path: str = "constraints.txt") -> dict[str, Version]:
     pins = {}
-    for line in (ROOT / "constraints.txt").read_text(encoding="utf-8").splitlines():
+    for line in (ROOT / path).read_text(encoding="utf-8").splitlines():
         line = line.split("#", 1)[0].strip()
         if "==" in line:
             name, version = line.split("==", 1)
@@ -43,3 +43,15 @@ def test_every_pin_is_at_or_above_its_security_floor():
         if name not in pins or pins[name] < Version(floor)
     ]
     assert not low, "pins below their security floor: " + "; ".join(low)
+
+
+def test_the_research_image_pins_meet_the_same_floors():
+    # The Mystic Forge image has its own constraints; a package it shares with the gateway
+    # meets the same floor there.
+    pins = _pins("docker/mystic-forge/constraints.txt")
+    low = [
+        f"{name} {pins[name]} < {floor} ({why})"
+        for name, (floor, why) in FLOORS.items()
+        if name in pins and pins[name] < Version(floor)
+    ]
+    assert not low, "Mystic Forge pins below their security floor: " + "; ".join(low)
