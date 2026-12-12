@@ -14,7 +14,8 @@ Reports are your own days instead of the server's, page intros are two lines at 
 odd input gets a plain answer instead of an error page, and a connected app reads less about you.
 
 ### Upgrade notes
-- **Nothing to do.** No new settings and no database change.
+- **Nothing to do** unless you pinned the research image yourself (see below). No new settings
+  and no database change.
 - **Days follow each member's browser.** The pages set a small cookie, `mtg_tzo`, that holds the
   browser's offset from UTC in minutes and nothing else. Without it the days are UTC days, as before.
 - **A second day cookie, `mtg_tz`,** holds the browser's time zone name ("Europe/London") and
@@ -102,7 +103,7 @@ odd input gets a plain answer instead of an error page, and a connected app read
 - A connected app's token reads only what the consent page says (see the upgrade notes).
 - Four libraries move to the releases that fix published advisories: Pillow 13.0.0 (picture
   uploads: memory-safety and slow-file fixes), joserfc 1.7.6 (oversized sign-in tokens),
-  certifi 2026.11.20 (drops a certificate authority whose keys leaked) and opentelemetry-api
+  certifi 2026.11.20 (includes 2026.10.18's removal of a certificate authority whose keys leaked) and opentelemetry-api
   1.45.2 (slow trace headers). The research image (`1.3.2-mag9`) gets the same certifi and
   opentelemetry-api releases. A test keeps each pin at or above its fixed release.
 
