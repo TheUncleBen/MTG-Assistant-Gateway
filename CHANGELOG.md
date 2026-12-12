@@ -98,6 +98,10 @@ odd input gets a plain answer instead of an error page, and a connected app read
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.
 - A connected app's token reads only what the consent page says (see the upgrade notes).
+- Four libraries move to the releases that fix published advisories: Pillow 13.0.0 (picture
+  uploads: memory-safety and slow-file fixes), joserfc 1.7.6 (oversized sign-in tokens),
+  certifi 2026.11.20 (drops a certificate authority whose keys leaked) and opentelemetry-api
+  1.45.2 (slow trace headers). A test keeps each pin at or above its fixed release.
 
 ## [0.7.47] - 2026-11-11
 
