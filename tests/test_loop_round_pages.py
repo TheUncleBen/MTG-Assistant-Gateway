@@ -124,12 +124,20 @@ def test_home_connect_is_a_widget_with_the_guided_setup_button() -> None:
     box = home.connect_html("https://gw.test/mcp")
     assert box.startswith("<section class='connect'") and "<div class='wdg'>" in box
     assert "<a class='btn btn-plain' href='/install'>Guided setup</a>" in box
-    # the connector address is there to read, with Copy beside it, for a member who needs only that
-    assert "<code class='addr'>https://gw.test/mcp</code>" in box
+    # Copy address for a member who needs only the address (the address itself is not the tile's
+    # content: QOL-22)
+    assert "<code class='addr'>" not in box
     assert "data-copy-text='https://gw.test/mcp'" in box and ">Copy address</button>" in box
-    # ... and the two other ways in keep their own links (the review of the 0.7.48 round)
-    assert "<a href='/install?for=skill'>Assistant skill</a>" in box
-    assert "<a href='/install?for=android'>Android app</a>" in box
+    # ... and the other ways in as the standard's capsules; the Android app only to an Android
+    # browser (IR-14)
+    assert ui.cap_link("Assistant skill", "/install?for=skill", icon_name="report") in box
+    assert "/install?for=android" not in box
+    token = theme._android.set(True)
+    try:
+        android = home.connect_html("https://gw.test/mcp")
+    finally:
+        theme._android.reset(token)
+    assert ui.cap_link("Android app", "/install?for=android", icon_name="download") in android
     assert "<details" not in box
 
 
@@ -274,7 +282,7 @@ def test_a_watchlist_rows_main_action_is_the_row_helper(server: Server) -> None:
 def test_a_report_has_one_way_back_and_its_deck_under_its_title() -> None:
     html = rp.report_page_html(report(status="complete"), stats_html="")
     head = html.split("<header", 1)[0]
-    assert head.endswith(ui.back_link("All reports", "/reports")) and html.count("ui-cap ui-back") == 1
+    assert head.endswith(ui.back_link("Reports", "/reports")) and html.count("ui-cap ui-back") == 1
     assert "rv-crumbs" not in html
     assert "<h1>Deck test report</h1>" in html
     # the deck's name whole, as words: the way to the deck is the button

@@ -513,7 +513,7 @@ HUB_CSS = """
 .lp-hub .yrow.wlrow{padding-right:.25rem}
 .lp-hub .yrow.wlrow a.lbl{display:inline-flex;align-items:center;gap:.8rem;flex:1 1 auto;min-height:44px;
   color:var(--text);text-decoration:none;font-weight:400}
-.lp-hub .yrow.wlrow a.lbl svg.i{width:20px;height:20px;color:var(--orange-text)}
+.lp-hub .yrow.wlrow a.lbl svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);color:var(--orange-text)}
 .lp-hub .yrow.wlrow a.lbl:hover span{text-decoration:underline}
 .lp-hub .yrow.wlrow .lp-dd > summary.kebab{display:inline-grid;place-items:center;width:44px;height:44px;
   border-radius:var(--radius);color:var(--text)}
@@ -1663,14 +1663,15 @@ CSS = """
 /* a custom card whose picture can't be shown (lists.js): a labelled tile with an image-off glyph */
 .lp-thumb-none{display:grid;place-items:center;background:var(--surface-2);border-color:var(--border-soft);
   color:var(--text-muted)}
-.lp-thumb-none svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
+.lp-thumb-none svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);fill:none;stroke:currentColor;
+  stroke-width:1.8}
 /* a category's name on a row: the site's tag (.ui-tag, theme.py), the main one in orange */
 .lp-chip{display:inline-flex;align-items:center;gap:.25rem;min-height:24px;max-width:100%;
   padding:.15rem .55rem;border:0;border-radius:999px;background:var(--surface-2);color:var(--text);
   font-size:.82rem;font-weight:600;
   line-height:1.25;white-space:nowrap}
 .lp-chip.main{color:var(--orange-text);background:var(--orange-tint)}
-.lp-chip svg.i{width:14px;height:14px;fill:currentColor;stroke:currentColor}
+.lp-chip svg.i{width:max(14px,1em);height:max(14px,1em);fill:currentColor;stroke:currentColor}
 .lp-swatch{display:inline-block; width:22px; height:22px; border-radius:50%; border:1px solid rgba(0,0,0,.35);
   flex:none;
   vertical-align:middle}
@@ -1684,7 +1685,8 @@ CSS = """
     cursor:pointer}
 .lp .act .lp-dd > summary.kebab:hover,
 .lp .act .lp-dd > summary.kebab:focus-visible{background:var(--surface-2);color:var(--text)}
-.lp .act .lp-dd > summary.kebab svg.i{width:20px;height:20px;fill:currentColor;stroke:currentColor}
+.lp .act .lp-dd > summary.kebab svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);fill:currentColor;
+  stroke:currentColor}
 .lp .lp-dd .menu{min-width:220px;max-width:min(20rem,calc(100vw - 2rem))}
 .lp .lp-dd .menu a{min-height:44px}
 .lp .lp-dd .menu svg.i{width:max(18px,.85em); height:max(18px,.85em); color:var(--orange); fill:none;
@@ -1695,7 +1697,8 @@ CSS = """
 .lp-under .c{margin-left:auto}
 .lp-hist{margin:.5rem 0 0}
 .lp-hist svg.i,.lp-chip svg.i{vertical-align:-2px}
-.lp-hist svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2}
+.lp-hist svg.i{width:max(15px,1.0714em);height:max(15px,1.0714em);fill:none;stroke:currentColor;
+  stroke-width:2}
 .lp-box .field{margin:0 0 .25rem}
 .lp-box .field > label{margin:0 0 .3rem}
 .lp-box .lp-warn{margin:.75rem 0}
@@ -1713,7 +1716,7 @@ CSS = """
 .lp-defpick .main{display:inline-flex; align-items:center; gap:.3rem; font-size:.86rem;
   color:var(--text-muted); min-height:44px; cursor:pointer}
 .lp-defpick .main input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--orange-ctl)}
-.lp-defpick .main svg.i{width:14px;height:14px;fill:none;stroke:currentColor}
+.lp-defpick .main svg.i{width:max(14px,1em);height:max(14px,1em);fill:none;stroke:currentColor}
 .lp-defpick p{margin:0;padding:.5rem 0}
 .lp-tagpv{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
 .lp-tagpv input[type=color]{width:56px; height:var(--ctl); min-width:56px; padding:2px;
@@ -1725,7 +1728,8 @@ CSS = """
 .lp-tagpv .lp-chip .nm{white-space:normal;overflow-wrap:break-word;min-width:0}
 .lp-step{display:inline-flex;align-items:center;gap:4px;margin:0}
 .lp-step button{width:44px;min-width:44px;min-height:44px;padding:0;margin:0}
-.lp-step button svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
+.lp-step button svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);fill:none;stroke:currentColor;
+  stroke-width:2}
 .lp-step .n{min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
 .lp-note{margin:0;display:grid;gap:.1rem;width:100%}
 .lp-note textarea{min-height:44px;font-size:.92rem;padding:.4rem .6rem;resize:vertical;margin:0}

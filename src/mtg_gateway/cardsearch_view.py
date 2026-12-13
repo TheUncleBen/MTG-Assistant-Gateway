@@ -95,11 +95,9 @@ CARDS_CSS = """
 .cs .checks{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem}
 /* each tick a 44 px row of its own words (a finger's target, P-11) */
 .cs .checks label{display:inline-flex;align-items:center;gap:.4rem;min-height:44px;margin:0;font-weight:400}
-/* More filters: opened from the results bar (its own summary shows without scripts and on phones) */
+/* More filters: the panel's own disclosure, on every screen (C5 of the 0.7.48 round 2) */
 details.cs-more{margin:0;border-top:1px solid var(--border-soft);padding-top:.25rem}
 details.cs-more > .cs-grid{margin:.5rem 0 0}
-@media (min-width:600px){ details.cs-more.jsx{border-top:0;padding-top:0}
-  details.cs-more.jsx > summary{display:none} details.cs-more.jsx:not([open]){display:none} }
 .cs h3.sub{grid-column:1/-1;margin:.75rem 0 0;font-size:1rem;color:var(--menu-head);border-bottom:1px solid
   var(--border-soft);padding-bottom:.3rem}
 .cs-results[aria-busy=true]{opacity:.55;transition:opacity .2s}
@@ -555,13 +553,10 @@ def count_text(total: int | None, *, shown: bool) -> str:
 
 
 def results_bar_html(f: cq.Filters, *, view: str, total: int | None) -> str:
-    """The results controls at the panel's foot: More filters, the count, Sort by with its
-    direction, Grid or List, the card size (Grid only) and Clear filters."""
-    more = (
-        # the disclosure capsule (docs/UI-STANDARD.md): its chevron turns when the fields are open
-        "<button type='button' class='disc more' data-more-filters aria-controls='cs-more-filters' "
-        "aria-expanded='false' hidden>More filters</button>"
-    )
+    """The results controls at the panel's foot: the count, Sort by with its direction, Grid or
+    List, the card size (Grid only) and Clear filters. More filters is reached through Filters
+    only, as on a phone: a second "More filters" capsule in this bar was the same thing under
+    another name and look (C5 of the 0.7.48 round 2)."""
     return sp.results_bar(
         count_html=sp.count_html(count_text(total, shown=f.chosen()), count_id="cs-count"),
         sort_html=sp.sort_group(
@@ -575,7 +570,6 @@ def results_bar_html(f: cq.Filters, *, view: str, total: int | None) -> str:
         ),
         view_html=sp.view_group(view),
         clear_html="<button type='button' class='btn sp-clear clr'>Clear filters</button>",
-        more_html=more,
         cls="cards",
     )
 

@@ -34,7 +34,7 @@ def _one_treatment(page, sel: str, *, at_most: float | None = None) -> list[dict
     got = page.evaluate(UNPRICED, sel)
     assert got, sel
     for g in got:
-        assert g["text"] == "unknown", (sel, g)
+        assert g["text"] == "Not priced yet", (sel, g)
         assert g["weight"] == "400", (sel, g)
         assert g["size"] <= (at_most or g["around"]) + 0.01, (sel, g)
     assert page.evaluate(CONTRAST, sel) == [], sel
@@ -535,11 +535,11 @@ def test_a_price_nobody_knows_reads_unknown_on_the_report_and_in_the_card_viewer
         browser, page, errors = _page(p, server, sid, width, theme, exe)
         page.goto(f"{server.base}/history/reports/r2", wait_until="networkidle")
         deck = page.locator(".rv-page .wdg", has_text="Deck").first
-        assert "Price unknown" in deck.inner_text() and "$0" not in deck.inner_text(), deck.inner_text()
+        assert "Not priced yet" in deck.inner_text() and "$0" not in deck.inner_text(), deck.inner_text()
         _one_treatment(page, ".rv-page .wdg .ui-dots .unpriced")
         tile = page.locator(".rv-dstats .tile", has_text="Price")
         # the label keeps its capitals (CSS); the word never takes them
-        assert tile.inner_text().split() == ["unknown", "PRICE"], tile.inner_text()
+        assert tile.inner_text().split() == ["Not", "priced", "yet", "PRICE"], tile.inner_text()
         _one_treatment(page, ".rv-dstats .tile .unpriced")
         assert "No price" not in page.content() and "$0.00" not in page.content()
         assert page.evaluate(MEASURE) == []
@@ -549,10 +549,12 @@ def test_a_price_nobody_knows_reads_unknown_on_the_report_and_in_the_card_viewer
         page.wait_for_selector(".cardview.open", timeout=3000)
         page.get_by_role("button", name="Price history").click()
         box = page.locator("#cardview-prices")
-        line = box.locator("p", has_text="Nonfoil: unknown")
+        line = box.locator("p", has_text="Nonfoil: Not priced yet")
         line.wait_for(timeout=5000)
         # one muted line, the word in the shared treatment, and no second line repeating it (A1)
-        assert line.inner_text() == "CMM #1234 \u00b7 Nonfoil: unknown \u00b7 comes with the next daily check"
+        assert line.inner_text() == (
+            "CMM #1234 \u00b7 Nonfoil: Not priced yet \u00b7 comes with the next daily check"
+        )
         assert "muted" in (line.get_attribute("class") or "").split()
         assert line.evaluate("e => getComputedStyle(e).color") == line.evaluate(
             "e => getComputedStyle(e.querySelector('.unpriced')).color"

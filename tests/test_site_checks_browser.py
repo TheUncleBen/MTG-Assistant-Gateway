@@ -751,14 +751,18 @@ CHECKS = r"""async ([o]) => {
       const sr = rect(s), rows = [];
       const name = 'the switch ' + (s.getAttribute('aria-label') || nm(s)) + ' (' + kids.map(txt).join('|') +
         ')';
+      // a switch whose parts do not fit one row even at their own widths is scrollable tabs
+      // (seg-scroll, C16 of the 0.7.48 round 2: HIG/M3): its far parts are reached by scrolling it
+      const scrolls = s.classList.contains('seg-scroll');
       for (const k of kids) {
         const r = rect(k);
-        if (r.left < sr.left - 1 || r.right > sr.right + 1) add('seg', name + '|cut', name + ': "' + txt(k) +
-          '" is cut off');
+        if (!scrolls && (r.left < sr.left - 1 || r.right > sr.right + 1)) add('seg', name + '|cut', name +
+          ': "' + txt(k) + '" is cut off');
         const row = rows.find(x => Math.abs(x.top - r.top) < 3);
         if (row) row.n++; else rows.push({ top: r.top, n: 1 });
       }
-      if (s.scrollWidth > s.clientWidth + 1) add('seg', name + '|scroll', name + ' scrolls sideways');
+      if (!scrolls && s.scrollWidth > s.clientWidth + 1)
+        add('seg', name + '|scroll', name + ' scrolls sideways');
       const counts = rows.map(r => r.n), most = Math.max(...counts);
       if (most - Math.min(...counts) > 1 || (most > 1 && counts[counts.length - 1] === 1))
         add('seg', name + '|rows', name + ' has rows of ' + counts.join('+'));
@@ -785,6 +789,9 @@ CHECKS = r"""async ([o]) => {
       c.remove();
       if (rows.length > 1 && sum + gap * (n - 1) <= room)
         add('seg', name + '|stack', name + ' takes ' + rows.length + ' rows where its parts fit one');
+      if (scrolls && sum + gap * (n - 1) <= room + 0.5)
+        add('seg', name + '|scrolls', name + ' scrolls where its parts fit one row');
+      if (scrolls) continue;  // scrollable tabs keep their own widths
       const ws = kids.map(k => rect(k).width);
       const equalFit = n * widest + gap * (n - 1) <= room + 0.5;
       if (Math.max(...ws) - Math.min(...ws) > 2 && (rows.length > 1 || equalFit))

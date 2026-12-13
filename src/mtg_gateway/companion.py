@@ -129,7 +129,7 @@ def stats_strip(stats: dict[str, Any] | None) -> str:
         ("Lands", _num(stats.get("land_count"), 0)),
         ("Avg MV", _num(stats.get("average_mana_value"))),
         # no card priced (or a total of 0 from a report made before priced_cards): the shared muted
-        # "unknown" (theme.UNPRICED_HTML, as the deck page and the Binder say it), never $0
+        # "Not priced yet" (theme.UNPRICED_HTML, as the deck page and the Binder say it), never $0
         (
             "Price",
             _esc(money(stats.get("price_total")))

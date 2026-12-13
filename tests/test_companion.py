@@ -181,8 +181,8 @@ async def test_reports_are_stored_and_listed(stack: Stack) -> None:
         # pages
         page = await b.http.get("/history?deck_id=42", headers=NAV)
         # the history table shows the report as a row of its own (history_view), not a "Report:" line
-        assert page.status_code == 200 and "<span class='ui-lbl blue'>" in page.text
-        assert "aria-label='Open report'>" in page.text
+        assert page.status_code == 200 and "<span class='ui-lbl plain'>" in page.text
+        assert "aria-label='Open'>" in page.text
         detail = await b.http.get(f"/history/reports/{rep['report_id']}", headers=NAV)
         assert detail.status_code == 200 and "Quick solo test (" in detail.text
         gone = await h.http.delete(f"/api/v1/reports/{rep['report_id']}", headers=auth)

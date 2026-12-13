@@ -63,7 +63,9 @@ async def test_labels_wording_and_the_one_orange_button_while_not_linked(gw: Har
         # grey) and the approved short note
         on = gw.settings.writes_enabled
         word = "On" if on else "Off"
-        assert f"<span class='lbl'>Archidekt writes</span><span class='val'>{word}</span>" in page
+        assert (
+            f"<span class='lbl'>Archidekt writes</span><span class='val' title='{word}'>{word}</span>" in page
+        )
         writes = "<span class='ui-lbl green'>" if on else "<span class='ui-lbl grey'>"
         assert f"<p>{writes}" in page and f"{word}</span></p>" in page
         assert "<span class='badge ok'>on</span>" not in page and "<span class='badge'>off</span>" not in page
@@ -79,18 +81,24 @@ async def test_labels_wording_and_the_one_orange_button_while_not_linked(gw: Har
         # short enough for one line beside its label (independent review 2, L10)
         assert (
             "<span class='lbl'>Price alert defaults</span>"
-            "<span class='val'>10% under, 20% over</span>" in page
+            "<span class='val' title='10% under, 20% over'>10% under, 20% over</span>" in page
         )
         # Sign out on all my devices asks first in a box, so it ends in "…" as its neighbours do
         assert "<span class='lbl'>Sign out on all my devices…</span>" in page
         # approval mode and connected apps: one Assistants row (each assistant has its own mode) and
         # the default's row; no form sits on the list
-        assert "<span class='lbl'>Assistants</span><span class='val'>Not connected yet</span>" in page
+        assert (
+            "<span class='lbl'>Assistants</span>"
+            "<span class='val' title='Not connected yet'>Not connected yet</span>" in page
+        )
         assert "href='/account/assistants/default'" in page and "Ask me every time" in page
         assert "Save approval mode" not in page and "<div class='card' id='mode'>" not in page
         assert "<div class='card'" not in page and orange(page) == 0
         # not linked: the Archidekt row says so and opens the Link page; the profile rows wait
-        assert "<span class='lbl'>Archidekt account</span><span class='val'>Not linked</span>" in page
+        assert (
+            "<span class='lbl'>Archidekt account</span>"
+            "<span class='val' title='Not linked'>Not linked</span>" in page
+        )
         assert "Archidekt profile" not in page and "Unlink Archidekt" not in page
         link = (await b.http.get("/account/details/archidekt")).text
         assert (
@@ -187,7 +195,10 @@ async def test_connected_apps_rows_and_their_boxes(gw: Harness) -> None:
     try:
         await b.login()
         details = (await b.http.get("/account/details")).text
-        assert "<span class='lbl'>Assistants</span><span class='val'>2 connected</span>" in details
+        assert (
+            "<span class='lbl'>Assistants</span>"
+            "<span class='val' title='2 connected'>2 connected</span>" in details
+        )
         page = (await b.http.get("/account/assistants")).text
         # each row: the full name (a name alone earns no logo), the neutral icon, no client id
         assert page.count("class='yrow app'") == 2
@@ -243,7 +254,10 @@ async def test_linked_archidekt_card_has_the_active_label_dates_and_the_unlink_b
     try:
         page = (await b.http.get("/account/details")).text
         # the list: the row says whose account, and the profile rows are there now
-        assert "<span class='lbl'>Archidekt account</span><span class='val'>alice · linked</span>" in page
+        assert (
+            "<span class='lbl'>Archidekt account</span>"
+            "<span class='val' title='alice · linked'>alice\u00a0· linked</span>" in page
+        )
         for section, label in (
             ("profile", "Archidekt profile"),
             ("email", "Email and alerts on Archidekt"),

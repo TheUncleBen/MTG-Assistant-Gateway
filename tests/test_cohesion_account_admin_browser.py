@@ -29,7 +29,7 @@ def server(tmp_path):
         s.stop()
 
 
-def test_admin_tabs_are_two_rows_on_a_phone_and_filters_fill_their_row(server: Server) -> None:
+def test_admin_tabs_are_one_scrolling_row_on_a_phone_and_filters_fill_their_row(server: Server) -> None:
     from playwright.sync_api import sync_playwright
 
     sid = _admin(server)
@@ -42,23 +42,16 @@ def test_admin_tabs_are_two_rows_on_a_phone_and_filters_fill_their_row(server: S
             nav = page.locator("nav.adm-nav")
             frame(page)
             box = nav.bounding_box()
-            # two rows of 44 px tabs (four over three), not seven rows
-            assert box and box["height"] <= 2 * 44 + 12, (path, box)
+            # one row of scrollable tabs (C16 of the 0.7.48 round 2: a switch never wraps; seven
+            # destinations that do not fit a phone scroll sideways, HIG/M3 scrollable tabs)
+            assert box and box["height"] <= 44 + 12, (path, box)
             tabs = [t.bounding_box() for t in nav.locator("a").all()]
             assert len(tabs) == 7 and all(tabs)
-            rows = sorted({round(t["y"]) for t in tabs})
-            assert len(rows) == 2 and [sum(round(t["y"]) == y for t in tabs) for y in rows] == [4, 3], tabs
-            # every tab the same width, each row in the middle of the bar, no tab's words cut,
-            # nothing scrolling sideways
-            assert max(t["width"] for t in tabs) - min(t["width"] for t in tabs) <= 2, tabs
-            for y in rows:
-                row = [t for t in tabs if round(t["y"]) == y]
-                left, right = (
-                    row[0]["x"] - box["x"],
-                    box["x"] + box["width"] - row[-1]["x"] - row[-1]["width"],
-                )
-                assert abs(left - right) <= 2, (left, right)
-            assert nav.evaluate("n => n.scrollWidth <= n.clientWidth + 1")
+            assert len({round(t["y"]) for t in tabs}) == 1, tabs
+            assert "seg-scroll" in (nav.get_attribute("class") or ""), nav.get_attribute("class")
+            # the tab of the page shown is whole in view
+            cur = nav.locator("a[aria-current]").bounding_box()
+            assert cur and cur["x"] >= box["x"] - 1 and cur["x"] + cur["width"] <= box["x"] + box["width"] + 1
             assert nav.evaluate("n => [...n.children].every(a => a.scrollWidth <= a.clientWidth + 1)")
             assert page.evaluate("document.documentElement.scrollWidth") <= 390
         page.goto(f"{server.base}/admin", wait_until="networkidle")

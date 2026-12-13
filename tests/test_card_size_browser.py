@@ -77,7 +77,8 @@ def test_deck_page_columns_on_a_phone_and_my_decks_on_a_wide_screen(server: Serv
                 ".map(parseFloat)",
                 "ul.decklist.grid",
             )
-            assert all(w >= least for w in widths) and len(widths) >= 1600 // (least + 25) - 1, (size, widths)
+            # the grid fills the page's one column (1172 px wide: C2 of the 0.7.48 round 2)
+            assert all(w >= least for w in widths) and len(widths) >= 1172 // (least + 25) - 1, (size, widths)
         browser.close()
     assert errors == [] and errors2 == []
 

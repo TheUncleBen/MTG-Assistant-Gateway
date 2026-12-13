@@ -77,6 +77,9 @@
     buttons.set(select, btn);
     selects.set(btn, select);
     accessibleName(select, btn);
+    // the reason or help beside the choice (a choice that can be off says why next to it)
+    var why = select.getAttribute("aria-describedby");
+    if (why) btn.setAttribute("aria-describedby", why);
     refresh(select);
     btn.addEventListener("click", function () {
       if (open && open.select === select) close(); else show(select);

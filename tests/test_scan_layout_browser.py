@@ -125,10 +125,15 @@ def _open(p, exe, srv: Server, sid: str, width: int, app: bool, scheme: str):
     kw["color_scheme"] = scheme
     if app:
         kw["user_agent"] = APP_UA
-    browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+    # a camera (Chromium's fake one): the shutter shows only where a camera opens (C6 of the
+    # 0.7.48 round 2: a button that cannot act is hidden, not greyed)
+    browser = p.chromium.launch(
+        executable_path=exe,
+        args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--no-sandbox"],
+    )
     ctx = browser.new_context(**kw)
     ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": srv.base}])
-    ctx.grant_permissions(["clipboard-read", "clipboard-write"])
+    ctx.grant_permissions(["clipboard-read", "clipboard-write", "camera"])
     if app:
         ctx.add_init_script("window.MtgNative = {openCamera: function () { window.__opened = 1; }};")
     page = ctx.new_page()

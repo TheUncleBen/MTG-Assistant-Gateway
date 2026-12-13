@@ -1001,7 +1001,8 @@ def _spark(values: list[int]) -> str:
 
 
 ACT_CSS = """
-.act-page .ui-chip svg.i{width:15px;height:15px;margin-right:.3rem;vertical-align:-2px}
+.act-page .ui-chip svg.i{width:max(15px,1.0714em);height:max(15px,1.0714em);margin-right:.3rem;
+  vertical-align:-2px}
 .act-page .spark{flex:1 1 100%;display:flex;align-items:flex-end;gap:3px;height:36px;margin:.1rem 0 0}
 .act-page .spark i{flex:1;display:block;min-height:2px;background:var(--text-muted);border-radius:2px 2px 0 0}
 .act-page .spark i:last-child{background:var(--text)}
@@ -1035,7 +1036,7 @@ ACT_CSS = """
 .act-table .c-btns .kebab{color:var(--text-muted);width:44px;height:44px}
 .act-table .c-more{display:inline-grid;place-items:center;width:44px;min-height:44px;padding:0;
   margin:0;color:var(--text-muted);text-decoration:none}
-.act-table .c-more svg.i{width:20px;height:20px}
+.act-table .c-more svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
 .act-table .tr.open{background:var(--surface-2)}
 .act-table .tr.open .c-more svg{transform:rotate(180deg)}
 .act-table .more-body{grid-column:1 / -1;padding:.6rem 0 .25rem;margin-top:.45rem;

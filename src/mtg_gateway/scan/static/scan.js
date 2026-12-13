@@ -235,7 +235,7 @@
   // opens them in place, never a panel. The first visit also shows the steps in short as a notice
   // with its × (firstNote), so the camera stays on a phone's first screen; after that visit
   // ("seen") only the capsule shows; "Got it" hides it on every device (true; both kept on the
-  // account, prefs.js), and the "How it works" button under the tabs brings it back open.
+  // account, prefs.js), and the "How scanning works" capsule under the tabs brings it back open (one name for it, C5).
   const INTRO_KEY = 'scan.intro';
   const introPref = () => (window.MtgPrefs ? window.MtgPrefs.get(INTRO_KEY) : undefined);
   const introSeen = () => introPref() === true;
@@ -283,7 +283,7 @@
     root.append(tabs);
     root.append(h('div', { id: 'panel' }));
     root.append(h('p', { class: 'muted snote' }, 'Scanned cards stay on this gateway until you delete them. ',
-      h('button', { type: 'button', class: 'ui-cap', id: 'how-it-works', onclick: showIntro }, 'How it works')));
+      h('button', { type: 'button', class: 'ui-cap', id: 'how-it-works', onclick: showIntro }, 'How scanning works')));
     const installBtn = h('button', { class: 'install', id: 'install-btn', onclick: install }, 'Add to home screen');
     root.append(installBtn);
     if (state.installPrompt) installBtn.classList.add('show');
@@ -697,7 +697,7 @@
   async function startCamera(video) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setStatus('This browser cannot open the camera here; use the Photo button.');
-      $('#shutter').disabled = true;
+      $('#shutter').hidden = true;
       return;
     }
     try {
@@ -709,7 +709,7 @@
       syncCameraUi();
     } catch (err) {
       setStatus('Camera unavailable: ' + cameraProblem(err) + '. Use the Photo button or type the name.');
-      const sh = $('#shutter'); if (sh) sh.disabled = true;
+      const sh = $('#shutter'); if (sh) sh.hidden = true;
       syncCameraUi();
     }
   }

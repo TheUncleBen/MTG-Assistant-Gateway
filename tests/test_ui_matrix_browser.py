@@ -1,11 +1,13 @@
 """The UI matrix's checks (tests/ui_matrix.py) in CI: every page and its opened states (the card
-viewer, the card menu, the filter sheets), on the phone app, an open Fold at 600, 884 and 984 px
-and a laptop, in the light
-and the dark theme, with the phone also at 200% text, and none may show a finding: content leaning
-to one side or lopsided, a hole beside a shorter panel, a control stranded on a line of its own, a
-blue link, text under 4.5:1, a browser-drawn control, a raw program value or a "1 cards", a touch
-target under 44 px, a word broken in two, a box a phone could take for a payment card field, a
-chip much taller than its words, or content cut off by its box.
+viewer, the card menu, the filter sheets, the package box), on the phone app, the folded Fold, an
+open Fold at 600, 884 and 984 px, a tablet, a laptop and a 1920 px desktop, in the light and the
+dark theme, each at 100% and 200% text, and none may show a finding: content leaning to one side or
+lopsided, a hole beside a shorter panel, a control stranded on a line of its own, a blue link, text
+under 4.5:1, a browser-drawn control, a raw program value or a "1 cards", a touch target under
+44 px, a word broken in two, a box a phone could take for a payment card field, a chip much taller
+than its words, content cut off by its box; and the round-2 classes: no visible title, a wrapping
+switch, a row's chevron under its title, a two-row top bar, the Android download inside the app, a
+name cut short with room to spare, a disabled control with no reason.
 
 ``python -m tests.ui_matrix OUT_DIR`` runs the whole matrix (twelve screens) with screenshots before
 a push; this is its CI share, split by screen so pytest-xdist runs the parts side by side. Skipped
@@ -22,12 +24,18 @@ from .test_suggest_browser import Server
 
 pytest.importorskip("playwright")
 
+# every screen at 100% and 200% text (round-2 gaps: 200% was drawn on three screens only, so the
+# laptop's top bar at large text and the proposal panel's lock over its notice went unseen), and the
+# 1920 px desktop (C2: no screen of 1600 px or more was checked, so grids hugging the left edge passed)
 SCREENS = {
     "app": ([d for d in M.DISPLAYS if d.key == "app"], (1, 2)),
+    "fold-cover": ([d for d in M.DISPLAYS if d.key == "fold-cover"], (1, 2)),
     "fold-600": ([d for d in M.DISPLAYS if d.key == "fold-600"], (1, 2)),
     "fold-884": ([d for d in M.DISPLAYS if d.key == "fold-884"], (1, 2)),
-    "fold-open": ([d for d in M.DISPLAYS if d.key == "fold-open"], (1,)),
-    "laptop": ([d for d in M.DISPLAYS if d.key == "laptop"], (1,)),
+    "fold-open": ([d for d in M.DISPLAYS if d.key == "fold-open"], (1, 2)),
+    "tablet": ([d for d in M.DISPLAYS if d.key == "tablet"], (1, 2)),
+    "laptop": ([d for d in M.DISPLAYS if d.key == "laptop"], (1, 2)),
+    "desktop": ([d for d in M.DISPLAYS if d.key == "desktop"], (1, 2)),
 }
 
 
@@ -68,7 +76,15 @@ a.blue{color:#1d55b3} .faint{color:#bbb}
 <style>.chip{display:inline-block;min-height:44px;border-radius:16px;background:#ddd}</style>
 <p><span class=chip>Legacy</span></p>
 <div style='height:30px;overflow:hidden;line-height:20px'>one<br>two<br>three<br>four</div>
-</main></body></html>
+<nav class=hubseg style='display:flex;flex-wrap:wrap;width:70px'><a>One</a><a>Two</a><a>Three</a></nav>
+<div class=yrow style='width:200px'><span class=lbl style='display:block'>Label</span>
+<span class=ch style='display:block'>&gt;</span></div>
+<a href='/install?for=android'>Android app</a>
+<ul><li style='width:600px'><span style='display:block;width:100px;white-space:nowrap;overflow:hidden;
+text-overflow:ellipsis'>A very long name that is cut short here</span></li></ul>
+<p><button disabled>Undo</button> <button>Redo</button></p>
+</main><header class=topbar><nav class=site style='display:flex;flex-wrap:wrap;width:60px'>
+<a>Home</a><a>Decks</a></nav></header></body></html>
 """
 
 
@@ -84,7 +100,7 @@ def test_the_checks_find_each_kind_of_problem() -> None:
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         page.set_content(FIXTURE)
-        kinds = {f["kind"] for f in page.evaluate(M.CHECKS, {"touch": True, "text": 1})}
+        kinds = {f["kind"] for f in page.evaluate(M.CHECKS, {"touch": True, "text": 1, "app": True})}
         browser.close()
     for kind in (
         "off-centre",
@@ -102,6 +118,14 @@ def test_the_checks_find_each_kind_of_problem() -> None:
         "loose-button",
         "tall-chip",
         "clipped",
+        # the round-2 classes (0.7.48): C15, C16, C17, C18, C1, C9, C6
+        "no-h1",
+        "seg-wrap",
+        "row-trail",
+        "topbar-rows",
+        "android-in-app",
+        "cut-short",
+        "disabled-no-reason",
     ):
         assert kind in kinds, (kind, kinds)
 
@@ -335,3 +359,38 @@ def test_off_centre_still_sees_lopsided_panels_beside_a_button() -> None:
         found = page.evaluate(M.CHECKS, {"touch": False, "text": 1})
         browser.close()
     assert any(f["kind"] == "off-centre" and "panels" in f["msg"] for f in found), found
+
+
+def test_stranded_sees_a_lone_control_pushed_to_the_far_side() -> None:
+    """C4 of the 0.7.48 round 2: Alerts' Settings sat alone at the right of a row of its own, a line
+    the wrapped-row check never saw (the row held one control). The check finds a control alone on
+    its line at the far side, and leaves one that shares its line with the page's title alone."""
+    from playwright.sync_api import sync_playwright
+
+    exe = _chromium_path()
+    if exe == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    lone = (
+        "<main style='width:1000px'><h1>Alerts</h1><div style='display:flex;justify-content:flex-end'>"
+        "<a class='btn' href='/s' style='border:1px solid #888;padding:8px'>Settings</a></div>"
+        "<p>What needs you.</p></main>"
+    )
+    shared = (
+        "<main style='width:1000px'><div style='display:flex;justify-content:space-between'>"
+        "<h1>Alerts</h1><a class='btn' href='/s' style='border:1px solid #888;padding:8px'>Settings</a>"
+        "</div><p>What needs you.</p></main>"
+    )
+    found = {}
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        for key, html in (("lone", lone), ("shared", shared)):
+            page.set_content(html)
+            found[key] = [
+                f["msg"]
+                for f in page.evaluate(M.CHECKS, {"touch": False, "text": 1, "app": False})
+                if f["kind"] == "stranded"
+            ]
+        browser.close()
+    assert any("far side" in m for m in found["lone"]), found
+    assert not any("far side" in m for m in found["shared"]), found

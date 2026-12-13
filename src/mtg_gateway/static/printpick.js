@@ -198,8 +198,8 @@
     if (!o.compact) {
       cap.appendChild(chips(p));
       var price = priceOf(p, o.finish || "nonfoil");
-      // a price nobody knows: "unknown", muted and plain, as the Binder and the banner say it
-      cap.appendChild(el("span", "ppprice" + (price === null ? " none unpriced" : ""), price === null ? "unknown" : money(price)));
+      // a price nobody knows: "Not priced yet", muted and plain, as the Binder and the banner say it
+      cap.appendChild(el("span", "ppprice" + (price === null ? " none unpriced" : ""), price === null ? "Not priced yet" : money(price)));
     }
     b.appendChild(cap);
     var words = [p.set_name || "", code(p), year(p)];
@@ -869,7 +869,7 @@
     (p.finishes && p.finishes.length ? p.finishes : ["nonfoil"]).forEach(function (f) {
       prices.appendChild(el("dt", "", FINISH_NAMES[f] || f));
       var v = priceOf(p, f);
-      prices.appendChild(el("dd", v === null ? "muted unpriced" : "", v === null ? "unknown" : money(v)));
+      prices.appendChild(el("dd", v === null ? "muted unpriced" : "", v === null ? "Not priced yet" : money(v)));
     });
     info.appendChild(prices);
     var same = samePrint(p, o.pending || o.current);

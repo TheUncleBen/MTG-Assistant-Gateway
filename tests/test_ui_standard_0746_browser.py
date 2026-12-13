@@ -198,7 +198,8 @@ ROWS = (
   const out = [];
   for (const el of document.querySelectorAll(sel)) {
     if (!visible(el)) continue;
-    const kids = [...el.children].filter(visible);
+    // (a name read out but not shown, out of the flow, sits on no row: Sort's "Sort by")
+    const kids = [...el.children].filter(k => visible(k) && getComputedStyle(k).position !== 'absolute');
     const tops = new Set(kids.map(k => Math.round(k.getBoundingClientRect().top)));
     if (tops.size > 1) out.push(name(el) + ' on ' + tops.size + ' rows');
   }
@@ -425,6 +426,8 @@ CUT_PARTS = (
   const out = [];
   for (const el of document.querySelectorAll(sel)) {
     if (!visible(el)) continue;
+    // scrollable tabs (seg-scroll, C16 of the 0.7.48 round 2): one row reached by scrolling it
+    if (el.classList.contains('seg-scroll')) continue;
     const box = el.getBoundingClientRect();
     if (el.scrollWidth > el.clientWidth + 1) out.push(name(el) + ' scrolls sideways');
     for (const k of [...el.children].filter(visible)) {

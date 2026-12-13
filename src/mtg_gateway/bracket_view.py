@@ -80,10 +80,12 @@ def stats_bracket_html(stats: dict[str, Any]) -> str:
                 + "".join(f"<li>Archidekt notes: “{esc(n)}”</li>" for n in notes)
                 + "</ul>"
             )
-        basis = bracket.get("basis") or []
+        basis = "; ".join(bracket.get("basis") or [])
+        # the reasons start a sentence here (C14 of the 0.7.48 round 2: "no game changers.")
+        basis = basis[:1].upper() + basis[1:]
         parts.append(
             "<p class='small muted'>"
-            + (esc("; ".join(basis)) + ". " if basis else "")
+            + (esc(basis) + ". " if basis else "")
             + "Archidekt works this out from its own card flags (game changers, mass land denial, "
             "extra turns and two-card combos), so it says what the cards suggest, not how strong the "
             "deck plays.</p>"

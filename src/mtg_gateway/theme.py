@@ -72,6 +72,9 @@ _path: ContextVar[str] = ContextVar("mtg_path", default="/")
 # pages then use the phone layout at every width and drop the website footer.
 _app: ContextVar[bool] = ContextVar("mtg_app", default=False)
 APP_UA_MARK = "MTGAssistant/"
+# True while rendering for an Android phone's or tablet's browser (its user agent says Android and
+# is not the app's): the only visitor a page offers the Android app to (offer_android).
+_android: ContextVar[bool] = ContextVar("mtg_android", default=False)
 
 # A computer's top bar lists the rail's pages (theme.rail_extra: Scan, Precons, Forum)
 # as links and drops More ▾ once the bar is this wide (0.7.46 redesign, screen 1; a container
@@ -302,7 +305,7 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .topbar .icon-btn img.av{width:28px;height:28px;border-radius:50%;object-fit:cover;display:block}
 /* the bell with Archidekt's unseen count (static/bell.js), between the search and the picture */
 .topbar .bell{position:relative;border-radius:50%}
-.topbar .bell svg.i{width:22px;height:22px}
+.topbar .bell svg.i{width:max(22px,1.5714em);height:max(22px,1.5714em)}
 .topbar .bell .n{position:absolute;top:1px;right:0;min-width:18px;height:18px;border-radius:9px;
   background:var(--orange);color:var(--on-orange);font-size:.72rem;font-weight:900;line-height:18px;
   text-align:center;padding:0 4px;font-style:normal;box-sizing:border-box}
@@ -571,7 +574,7 @@ details > summary.fold-btn::-webkit-details-marker{display:none}
 summary:hover .disc,details > summary.fold-btn:hover{background:var(--surface-3) padding-box}
 summary:focus-visible .disc,details > summary.fold-btn:focus-visible{outline:2px solid var(--focus);
   outline-offset:-2px}
-details > summary.fold-btn svg.i{width:16px;height:16px;flex:none}
+details > summary.fold-btn svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
 /* at large text the capsule's sides give way to its words (its icon and chevron grow with them,
    AE2, AG1): 14 px up to 100% text, 8 px from about 200%, so a long word ("archidekt.com:") keeps
    its line at 320 px */
@@ -800,9 +803,10 @@ button.thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 /* ... and on a phone a deck tile's tag wraps at its spaces as every tag does (deckpage.py's own
    sheet would break inside a word) */
 ul.decklist .tags .pill.pill{overflow-wrap:normal}
- /* a notice (F8): a tinted strip with a coloured left edge and no border of its own; info (blue),
-   ok (green), warn (orange) and error (red), the words in the strip's colour where that reads */
-.notice{border:0;border-left:4px solid var(--blue);background:var(--blue-tint);color:var(--text);
+ /* a notice (F8): a tinted strip with a coloured left edge and no border of its own; info (the
+   neutral grey: no blue on anything that is not a link, issue rule IR-15), ok (green), warn
+   (orange) and error (red), the words in the strip's colour where that reads */
+.notice{border:0;border-left:4px solid var(--text-muted);background:var(--surface-2);color:var(--text);
   border-radius:0 var(--radius) var(--radius) 0;padding:.7rem .9rem;margin:0 0 1rem;font-weight:700;
   overflow-wrap:anywhere}
 /* a notice laid out as a flex row with a button of its own (the held strips in the Binder's
@@ -813,7 +817,7 @@ ul.decklist .tags .pill.pill{overflow-wrap:normal}
 .notice.error{border-left-color:var(--red);background:var(--red-tint);color:var(--red-text)}
 .notice.ok{border-left-color:var(--green);background:var(--green-tint);color:var(--green-text)}
 .notice.warn{border-left-color:var(--orange);background:var(--orange-tint);color:var(--orange-text)}
-.notice.info{border-left-color:var(--blue);background:var(--blue-tint);color:var(--text)}
+.notice.info{border-left-color:var(--text-muted);background:var(--surface-2);color:var(--text)}
 /* a draft put back (static/draft.js): the words and Discard on one line where they fit */
 .notice.draft-note{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;grid-column:1/-1}
 .notice.draft-note .btn{margin:0;min-height:44px}
@@ -1011,8 +1015,8 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 /* consent page: who is asking, and where you end up */
 .consent .ask{font-size:1.1rem;margin:0 0 .75rem}
 .consent .who{display:flex;flex-direction:column;gap:.15rem;padding:.9rem 1rem;margin:0 0 1rem;
-  border:1px solid var(--border);border-left:5px solid var(--blue);border-radius:var(--radius-panel);
-  background:var(--blue-tint)}
+  border:1px solid var(--border);border-left:5px solid var(--orange);border-radius:var(--radius-panel);
+  background:var(--surface-2)}
 .consent .who .app{font-size:1.5rem;font-weight:900;line-height:1.2;overflow-wrap:anywhere}
 .consent .who .host{color:var(--text-muted);font-size:.93rem;overflow-wrap:anywhere}
 .consent .meta{font-size:1rem} .consent .meta code{font-size:1em}
@@ -1023,14 +1027,10 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
    1200 px column as a list page's (main.wrap.ui-wide), so its title, toolbar and lists start
    where every other page's do and nothing shifts sideways from page to page. */
 .wide main.wrap{max-width:1200px;padding-left:var(--gutter);padding-right:var(--gutter)}
-/* Only a grid of cards grows past the column, and only where that brings whole columns of cards
-   (a screen from 1600 px): it reaches out evenly to the screen's edges, up to 2300 px, while the
-   head and the toolbar over it stay in the column. --bleed is half of what the screen has beyond
-   the column, less room for a scroll bar. (The app's rail shifts the column: no reach there.) */
-@media (min-width:1600px){
-  body.wide:not(.app) main.wrap :is(ul.cardgrid,ul.decklist.grid,.deckview):not(:is(.mtgbox,.panel,.card) *){
-    --bleed:calc((min(100vw,2300px) - 1200px) / 2 - 10px);
-    margin-left:calc(-1 * var(--bleed));margin-right:calc(-1 * var(--bleed))} }
+/* Nothing grows past the column (C2 of the 0.7.48 round-2 review: a grid that reached out to a
+   1920 px screen's edges started at its left edge with three tiles, and the deck page's card
+   columns ran past its banner): on every screen the title, the toolbar and every list and grid sit
+   in the one centred column, their edges in line. */
 
 /* below 1024 px the links sit closer and a little smaller, so the search box keeps room for its
    whole placeholder beside an admin's eight links, in wide fonts too */
@@ -1236,6 +1236,9 @@ body .tabbar:has(details.more[open]){z-index:25}
 /* static/topbar.js: a box 1em square in the labels' font, which tells the bar a text size change */
 .tabbar > .lbl-em{position:absolute;width:1em;height:1em;font-size:var(--tab-label);visibility:hidden;
   pointer-events:none;top:0;left:0}
+/* ... and one in the top bar's own font, which tells the bar's links to try one row again */
+.topbar .wrap > .lbl-em{position:absolute;width:1em;height:1em;visibility:hidden;pointer-events:none;
+  top:0;left:0}
 .tabbar details.more summary{list-style:none;cursor:pointer}
 .tabbar details.more summary::-webkit-details-marker{display:none}
 /* the More sheet rises from its own tab, the bar's last, held at the window's right edge (0.7.47:
@@ -1245,7 +1248,7 @@ body .tabbar:has(details.more[open]){z-index:25}
   bottom:calc(56px + env(safe-area-inset-bottom) + .5rem);width:min(18rem,calc(100vw - 2rem));
   z-index:30;border-radius:16px;padding:.5rem}
 .tabbar details.more .menu.sheet a{min-height:44px;padding:0 1rem}
-.tabbar details.more .menu.sheet a svg{width:20px;height:20px}
+.tabbar details.more .menu.sheet a svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em)}
 .tabbar details.more .menu.sheet .head{padding:.6rem 1rem .2rem}
 /* the counts on the tabs (proposals waiting, the bell's unseen) sit on the icon's top right */
 .tabbar > a .nb,.tabbar > a.bell .n{position:absolute;top:4px;left:calc(50% + 5px);z-index:2}
@@ -1413,7 +1416,13 @@ CSS = CSS.replace(
     + "body.app footer.site{display:none}\n"
     + "body.app .topbar{padding-top:env(safe-area-inset-top)}\n"
     # the app shows its name beside the mark from 600 px; on a phone only the mark, as the website
-    + "@media (min-width:600px){ body.app .topbar .brand .word{display:inline} }\n",
+    + "@media (min-width:600px){ body.app .topbar .brand .word{display:inline} }\n"
+    # A computer's top bar whose links no longer fit one row (200% text, a raised font size: C18 of
+    # the 0.7.48 round 2) becomes the rail, as a tablet's does (static/topbar.js sets .navrail when
+    # the links would wrap); the wrapped rows (_NAV_ROW_RULES) stay only for a browser without scripts
+    + "@media (min-width:600px){"
+    + _RAIL_RULES.replace("{b}", ".navrail")
+    + "}\n",
 )
 # The top bar's second row for large text with a mouse (the container queries above): the brand
 # mark and the account side share the first row, the text links wrap in the row under them.
@@ -1463,11 +1472,14 @@ CSS += """
    .hubseg's padding; 1 px to a neighbour, so pills sit 2 px apart as .hubseg's do and no part
    lies over another).
    It keeps its own width wherever it sits: a toolbar row ends with it, nothing stretches it. */
-/* its parts keep their words whole; where they cannot share one row (a 320 px phone at 200% text)
-   they take a second inside the track, and a part longer than the whole track wraps by word */
-.ui-seg,.sizeseg,.spanel .segc,.budget{display:inline-flex;flex:none;flex-wrap:wrap;gap:0;padding:0;
+/* its parts keep their words whole on one row (C16 of the 0.7.48 round 2: a switch never wraps);
+   where they cannot share the row (a 320 px phone at 200% text) the track scrolls sideways as the
+   place switch's scrollable tabs do, its edge faded and the chosen part scrolled into view
+   (static/topbar.js) */
+.ui-seg,.sizeseg,.spanel .segc,.budget{display:inline-flex;flex:none;flex-wrap:nowrap;gap:0;padding:0;
   border:0;border-radius:12px;background:var(--seg-track);vertical-align:middle;width:fit-content;
-  max-width:100%}
+  max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+:is(.ui-seg,.sizeseg,.spanel .segc,.budget)::-webkit-scrollbar{display:none}
 /* .3em above and below, as a text box: at 200% text the letters grew to the box's edges (polish AL2) */
 :is(.ui-seg,.sizeseg,.spanel .segc,.budget) > :is(button,label){position:relative;display:inline-flex;
   align-items:center;justify-content:center;flex:none;max-width:100%;
@@ -1489,7 +1501,8 @@ CSS += """
 :is(.ui-seg,.sizeseg,.spanel .segc,.budget) > label:has(input:focus-visible){
   outline:2px solid var(--focus);
   outline-offset:-2px}
-:is(.ui-seg,.sizeseg,.spanel .segc,.budget) > :is(button,label) svg.i{width:16px;height:16px;flex:none}
+:is(.ui-seg,.sizeseg,.spanel .segc,.budget) > :is(button,label) svg.i{width:max(16px,1.1429em);
+  height:max(16px,1.1429em);flex:none}
 .field.cardsize .sizeseg{display:flex;width:max-content}
 @media (min-width:1000.02px){
   .listbar .controls:has(.cardsize){
@@ -1585,8 +1598,8 @@ main.wrap.ui-narrow{max-width:calc(44rem + 2 * var(--gutter))}
    Fold's inner screen beside the rail), the switch scrolls sideways inside, never the page */
 /* position:relative: a part's count words for screen readers (.sr-only, absolutely placed) stay
    inside the switch's scroller; placed against the page, they widened it on a phone at 200% text */
-.hubseg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border-radius:12px;background:var(--seg-track);
-  max-width:100%;position:relative;border:0;margin:0}
+.hubseg{display:inline-flex;flex-wrap:nowrap;gap:2px;padding:3px;border-radius:12px;background:var(--seg-track);
+  max-width:100%;position:relative;border:0;margin:0;overflow-x:auto;scrollbar-width:none}
 .hubseg::-webkit-scrollbar{display:none}
 /* the same switch as a row of tabs (role=tablist: the Export box, New deck's Cards, the Binder's
    Add cards box, the custom card's faces, the Scan page) and as the admin pages' tabs: one tab
@@ -1594,20 +1607,22 @@ main.wrap.ui-narrow{max-width:calc(44rem + 2 * var(--gutter))}
    cut off at the edge (final polish P-9) */
 .hubseg > button{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;flex:1 1 auto;
   min-height:38px;height:auto;margin:0;padding:0 1.1rem;border:0;border-radius:9px;background:transparent;
-  color:var(--text);font:inherit;font-weight:700;white-space:normal;cursor:pointer;line-height:1.2}
+  color:var(--text);font:inherit;font-weight:700;white-space:nowrap;cursor:pointer;line-height:1.2}
 .hubseg > button:hover{background:var(--surface-2);color:var(--text)}
 .hubseg > button[aria-selected=true],.hubseg > button[aria-pressed=true]{background:var(--seg-on);
   box-shadow:0 1px 3px rgba(0,0,0,.18)}
 .hubseg > button:disabled{opacity:.5;cursor:default;background:transparent}
 .hubseg > button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
-.hubseg > button svg.i{width:16px;height:16px;flex:none}
+.hubseg > button svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
 .hubseg > a,.hubseg > button{overflow-wrap:normal}
 /* more parts that way (static/topbar.js): the edge fades out */
-.hubseg.more-end{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 2.5rem),transparent);
+:is(.hubseg,.ui-seg,.sizeseg,.spanel .segc,.budget).more-end{
+  -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 2.5rem),transparent);
   mask-image:linear-gradient(to right,#000 calc(100% - 2.5rem),transparent)}
-.hubseg.more-start{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 2.5rem),transparent);
+:is(.hubseg,.ui-seg,.sizeseg,.spanel .segc,.budget).more-start{
+  -webkit-mask-image:linear-gradient(to left,#000 calc(100% - 2.5rem),transparent);
   mask-image:linear-gradient(to left,#000 calc(100% - 2.5rem),transparent)}
-.hubseg.more-start.more-end{
+:is(.hubseg,.ui-seg,.sizeseg,.spanel .segc,.budget).more-start.more-end{
   -webkit-mask-image:linear-gradient(to right,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent);
   mask-image:linear-gradient(to right,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent)}
 .hubseg a{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;flex:1 1 auto;
@@ -1615,36 +1630,26 @@ main.wrap.ui-narrow{max-width:calc(44rem + 2 * var(--gutter))}
   padding:0 1.1rem;border-radius:9px;color:var(--text);text-decoration:none;font-weight:700}
 /* a tab keeps to one line while the bar has room for it whole; one wider than the bar on its own
    (large text) wraps its words instead of running out of the window */
-.hubseg a{white-space:normal;text-align:center;min-width:0}
+.hubseg a{white-space:nowrap;text-align:center;min-width:0}
 .hubseg a:hover{background:var(--surface-2)}
 .hubseg a[aria-current=page]{background:var(--seg-on);box-shadow:0 1px 3px rgba(0,0,0,.18)}
 /* a part's count (Binder: Cards 18, Watchlist 3; mockup screen 8): a quiet grey pill */
 .hubseg a .cn{display:inline-grid;place-items:center;min-width:20px;min-height:20px;height:auto;padding:0 6px;
   border-radius:10px;background:var(--surface-3);color:var(--text);font-size:.78rem;font-weight:700}
 .hubseg a,.hubseg > button{min-height:44px}
-/* static/topbar.js: the parts in equal columns, as many a row as fit whole, the rows evenly filled
-   (confirmation NA4: parts of their own widths, and "Card models" alone on a second row). Without
-   scripts the parts wrap as above. seg-measure is the one-row layout the script measures in */
-.hubseg.seg-grid{display:inline-grid;grid-template-columns:repeat(calc(2 * var(--seg-cols)),minmax(0,1fr))}
-/* two tracks a part: a row shorter than the others starts half a part in and sits in the middle
-   (seven parts as four over three), every part the same width */
-.hubseg.seg-grid > *{grid-column-end:span 2}
-/* parts that would go one a row at their one-line widths (seven tabs on a phone) are laid out by
-   their longest word: tight sides, a part's words on two lines where needed, no word broken */
-.hubseg.seg-tight > *{padding-left:.3rem;padding-right:.3rem;text-align:center;white-space:normal!important}
-.hubseg.seg-measure.seg-words > *{white-space:normal!important;width:min-content!important}
-/* one row of parts as wide as their words, the row's room shared out (NC1) */
+/* static/topbar.js: one row always (C16, HIG segmented controls, M3 segmented buttons and tabs):
+   the parts equal where they fit at the widest one's width (seg-eq), as wide as their words with
+   the room shared out where only that fits (seg-row), and scrollable tabs where even that does
+   not (seg-scroll: the row scrolls sideways, its edge faded by .more-end). A part's words never
+   take a second line. seg-measure is the one-row layout the script measures in */
 .hubseg.seg-row{flex-wrap:nowrap}
 .hubseg.seg-row > *{flex:1 1 auto!important;white-space:nowrap}
-/* on a phone that one row's parts are equal in width too: a part's words take two lines where the
-   share is narrower than they are, and no word is broken (loop round #22: the Export box's
-   "Archidekt text" was twice as wide as "Files") */
-@media (max-width:599.98px){
-  .hubseg.seg-row > *{flex:1 1 0!important;min-width:min-content;white-space:normal!important;
-    text-align:center} }
+.hubseg.seg-row.seg-eq > *{flex:1 1 0!important;min-width:var(--seg-part,max-content)}
+.hubseg.seg-scroll{display:flex!important;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;
+  overscroll-behavior-x:contain;justify-content:flex-start;min-height:fit-content;overflow-y:hidden}
+.hubseg.seg-scroll > *{flex:none!important;white-space:nowrap!important}
 .hubseg.seg-measure{display:flex!important;flex-wrap:nowrap!important}
 .hubseg.seg-measure > *{flex:none!important;white-space:nowrap!important;min-width:auto!important}
-.hubseg.adm-nav.seg-grid,.mtgbox .body .segc.seg-grid{display:grid}
 .hubbar{display:flex;justify-content:center;margin:0 0 14px}
 /* a place's switch with no actions beside it sits in the middle, as the Assistant's does (the owner's UI
    principles: a switch is centred or full width, never leaving empty space to one side) */
@@ -1654,11 +1659,10 @@ main.wrap.ui-narrow{max-width:calc(44rem + 2 * var(--gutter))}
    checklist: everything shifted to the left on a desktop) */
 main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .wide main.wrap:has(> .yhub, > .acc, > .lp-col){max-width:calc(44rem + 2 * var(--gutter))}
-@media (max-width:599.98px){ .hubseg{display:flex;width:100%} .hubseg.seg-grid{display:grid}
+@media (max-width:599.98px){ .hubseg{display:flex;width:100%}
   .hubbar{display:block}
-  /* large text on a narrow phone: a part keeps its name on one line and moves to the next row
-     whole when the row is full (final polish AC9: "My / Decks" beside a one-line "Packages") */
-  .hubseg a,.hubseg > button{text-align:center;padding:.3rem .5rem;line-height:1.15} }
+  /* a narrow phone: tighter sides, a part's name on one line (the row scrolls before it wraps) */
+  .hubseg a,.hubseg > button{text-align:center;padding:.3rem .6rem;line-height:1.15;white-space:nowrap} }
 .ui-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem 1rem;margin:0 0 .25rem}
 .ui-head h1{margin:0;min-width:0}
 /* enlarged text on a phone: the heading shrinks with the screen so a short word stays whole
@@ -1670,6 +1674,12 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
    actions sit beside the title and the line takes the row under both */
 .ui-head > .ui-sub{flex:0 0 100%;margin:0 0 .15rem}
 @media (min-width:600px){ .ui-head > .ui-sub{order:1;margin-top:.4rem} }
+/* one action beside the title rides on the title's row on a phone too, as a top app bar's trailing
+   action does (iOS, Material); the purpose line goes under both. On a row of its own under the line
+   it stood alone at the right (C4 of the 0.7.48 round 2: Alerts' Settings) */
+@media (max-width:599.98px){
+  .ui-head.phead:has(> .acts > :only-child) > .ui-sub,
+  .al-head:not(:has(.al-acts button:not(:disabled))) > .ui-sub{order:1;margin-top:.4rem} }
 
 /* labels: a word, a colour and an icon */
 .ui-lbl{display:inline-flex;align-items:center;gap:.3rem;min-height:24px;height:auto;
@@ -1682,20 +1692,21 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 /* a review page's summary is a sentence ("1 Archidekt action; no cards change"): it wraps too */
 .summary-pills .ui-lbl{white-space:normal;height:auto;min-height:24px;max-width:100%;
   overflow-wrap:anywhere;line-height:1.2;padding-top:.15rem;padding-bottom:.15rem}
-.ui-lbl svg.i{width:15px;height:15px;stroke-width:2.2;vertical-align:0}
+.ui-lbl svg.i{width:max(15px,1.0714em);height:max(15px,1.0714em);stroke-width:2.2;vertical-align:0}
 .ui-lbl .ui-spin{width:14px;height:14px;vertical-align:0}
 .ui-lbl.orange{background:var(--orange-tint);color:var(--orange-text)}
 .ui-lbl.green{background:var(--green-tint);color:var(--green-text)}
 .ui-lbl.red{background:var(--red-tint);color:var(--red-text)}
-.ui-lbl.blue{background:var(--blue-tint);color:var(--blue-text)}
-.ui-lbl.grey{background:transparent;color:var(--text-muted);border-color:var(--card-border)}
+/* every label is a filled pill (one look, C12): grey is the muted words on the neutral fill, plain
+   the text colour on it; there is no blue label (IR-15) */
+.ui-lbl.grey{background:var(--surface-2);color:var(--text-muted)}
 .ui-lbl.plain{background:var(--surface-2);color:var(--text)}
 /* the app a row came from: its full name beside its own mark (Claude, ChatGPT, Codex: the official
    files, unmodified, static/logos/) or one neutral "connected app" icon; a dash when none is recorded.
    OpenAI's mark is black on the light theme and white on the dark one: two images, the theme shows one */
 .ui-app{display:inline-flex;align-items:center;gap:.35rem;color:var(--text);font-size:.9rem;
   white-space:nowrap}
-.ui-app svg.i{width:16px;height:16px;color:var(--text-muted);stroke-width:2}
+.ui-app svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);color:var(--text-muted);stroke-width:2}
 .ui-app img.logo{width:16px;height:16px;flex:none;display:inline-block;object-fit:contain}
 .ui-app img.on-light{display:none}
 /* OpenAI's file keeps its clear space inside the picture (the blossom fills its middle half): drawn
@@ -1734,11 +1745,9 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-chips{display:flex;flex-wrap:nowrap;gap:.4rem;margin:0 0 .6rem;overflow-x:auto;scrollbar-width:none;
   overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scroll-padding:0 1rem;padding:1px 0}
 .ui-chips::-webkit-scrollbar{display:none}
-/* from 600 px (the Fold, a computer) the chips wrap onto as many rows as they need, every one
-   whole and in view; only a phone keeps the one row that scrolls, with the fade (loop round #10) */
-@media (min-width:600px){ .ui-chips{flex-wrap:wrap;overflow-x:visible}
-  /* a chip longer than the whole row (large text) wraps its words; it never pushes the page wide */
-  .ui-chips > .ui-chip{max-width:100%;white-space:normal} }
+/* on every screen (C4 of the 0.7.48 round 2: from 600 px the chips wrapped and left "All 60" or
+   "By an administrator 0" alone on a second row): one row, scrolling sideways with the fade where
+   it runs out of room, as Material's filter chip rows do; every chip keeps its words on one line */
 /* more chips that way (static/topbar.js): the edge fades out instead of cutting a chip (N12) */
 .ui-chips.more-end{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 2.5rem),transparent);
   mask-image:linear-gradient(to right,#000 calc(100% - 2.5rem),transparent)}
@@ -1760,7 +1769,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   color:var(--orange-text)}
 .ui-chip .n{color:var(--text-muted);font-weight:700}
 .ui-chip[aria-pressed=true] .n,.ui-chip[aria-current] .n{color:inherit}
-.ui-chip svg.i{width:15px;height:15px}
+.ui-chip svg.i{width:max(15px,1.0714em);height:max(15px,1.0714em)}
 .list-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem 1rem;
   min-height:36px;margin:0 0 .5rem}
 .list-head h2{margin:0;font-size:1.2rem}
@@ -1783,12 +1792,16 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
    button (.go: a whole 44 px tap target over the field's left end) and Enter submits too; a list's
    filter has the plain magnifier. The magnifier starts where a field's words would (its side
    padding, which gives way on a very narrow box as every field's does). */
-.ui-search{--glass:min(1rem,4vw);position:relative;display:flex;align-items:center;min-width:0;margin:0;
+/* (the side padding and the gap after the magnifier stay their 100% size at large text: the magnifier
+   grows with the text since the 0.7.48 round 2, and the room it takes comes out of them, so a short
+   hint ("Find", "Search") stays whole in a narrow box) */
+.ui-search{--glass:min(1rem,4vw,14px);position:relative;display:flex;align-items:center;min-width:0;margin:0;
   font-weight:400}
 .ui-search > input,.ui-search > input[type=search]{flex:1 1 auto;width:100%;min-width:0;margin:0;
-  font-weight:400;padding-left:calc(var(--glass) + 16px + .55rem);
+  font-weight:400;padding-left:calc(var(--glass) + max(16px, 1.1429em) + min(.55rem, 8px));
   border:1px solid var(--control-border);border-radius:var(--radius)}
-.ui-search > svg.i,.ui-search > .go > svg.i{width:16px;height:16px;flex:none;color:var(--text-muted)}
+.ui-search > svg.i,.ui-search > .go > svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none;
+  color:var(--text-muted)}
 .ui-search > svg.i{position:absolute;left:var(--glass);top:50%;transform:translateY(-50%);
   pointer-events:none}
 .ui-search > button.go{position:absolute;left:0;top:0;bottom:0;z-index:1;display:inline-flex;
@@ -1997,7 +2010,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
    the words to 44 px without moving the lines around it (the padding makes the box, the negative
    margins keep the line box as it is) */
   .ui-table .title .t a,.ui-table .title a.t,.ui-table .tr.group > span a:not(.ui-cap,.btn),.ui-meta dd a,
-  .wdg .det a,
+  .wdg .det a:not(.ui-cap,.btn),
   .rv-meta a,.inst a.mdaddr,a.tap{display:inline-block;padding:14px 0;margin:-14px 0;min-width:44px}
 
 /* buttons: one orange main button; Reject, Delete and Remove as a red outline; the rest plain */
@@ -2030,12 +2043,13 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 /* a title that opens its row or group, or a deck named in a panel or a widget: the text colour,
    bold, underlined on hover and focus, so the page carries no blue text */
 .ui-table .title .t a,.ui-table .title a.t,.ui-table .tr.group > span a:not(.ui-cap,.btn),.ui-meta dd a,
-.wdg .det a,
+.wdg .det a:not(.ui-cap,.btn),
 .trend .tdata th a{color:var(--text);font-weight:700;text-decoration:none}
 .ui-table .title .t a:hover,.ui-table .title a.t:hover,.ui-table .tr.group > span a:hover,
-.ui-meta dd a:hover,.wdg .det a:hover,.trend .tdata th a:hover,
+.ui-meta dd a:hover,.wdg .det a:not(.ui-cap,.btn):hover,.trend .tdata th a:hover,
 .ui-table .title .t a:focus-visible,.ui-table .title a.t:focus-visible,
-.ui-table .tr.group > span a:focus-visible,.ui-meta dd a:focus-visible,.wdg .det a:focus-visible,
+.ui-table .tr.group > span a:focus-visible,.ui-meta dd a:focus-visible,
+.wdg .det a:not(.ui-cap,.btn):focus-visible,
 .trend .tdata th a:focus-visible{
   color:var(--text);text-decoration:underline}
 
@@ -2113,7 +2127,11 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-drawer{display:none}
 @media (min-width:1100px){
   main.wrap.ui-wide:has(.ui-split.with-panel){max-width:1200px}
-  .ui-split.with-panel{display:grid;grid-template-columns:minmax(0,1fr) min(440px,36%);gap:1rem;
+  /* 440 px, or 36% of the page where that is less; with larger text it grows with the text (22em,
+     less than either at 100%), up to half the page: at 200% a 440 px panel wrapped Apply onto three
+     lines and its answer covered its own notice (0.7.48 round 2) */
+  .ui-split.with-panel{display:grid;grid-template-columns:minmax(0,1fr) min(max(min(440px, 36%), 22em), 50%);
+    gap:1rem;
     align-items:start}
   .ui-split.with-panel .ui-drawer{display:block;position:sticky;top:var(--bar-room,60px);
     max-height:calc(100vh - var(--bar-room,60px) - 12px);overflow:auto;background:var(--surface);
@@ -2131,14 +2149,16 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
      bar does. The whole block sticks, in its own orange frame and tint (over the panel's
      surface, so the proposal does not show through the tint; the Proposals sheet takes the
      frame off a panel's block, proposals_view.py, and this puts it back where the block floats
-     over the proposal); it takes at most half the panel, and a longer one scrolls inside itself
+     over the proposal); it takes at most 70% of the panel, and a longer one scrolls inside itself
      with its buttons still at its foot */
   .ui-split.with-panel .ui-drawer .apply{position:sticky;bottom:0;z-index:2;
-    max-height:calc((100vh - var(--bar-room,60px) - 12px) * .5);overflow:auto;padding:.75rem 1rem 0;
+    max-height:calc((100vh - var(--bar-room,60px) - 12px) * .7);overflow:auto;padding:.75rem 1rem 0;
     border:2px solid var(--orange);border-radius:var(--radius-panel);
     background:linear-gradient(var(--orange-tint),var(--orange-tint)),var(--surface)}
+  /* its buttons are a pinned foot: an edge over them shows the words above scroll under it, not
+     that the lock covers them (0.7.48 round 2, the panel at 200% text) */
   .ui-split.with-panel .ui-drawer .apply > form.guarded{position:sticky;bottom:0;z-index:1;
-    margin:0 -1rem;padding:.1rem 1rem .75rem;
+    margin:0 -1rem;padding:.5rem 1rem .75rem;border-top:1px solid var(--orange);
     background:linear-gradient(var(--orange-tint),var(--orange-tint)),var(--surface)}
   .ui-split.with-panel .ui-drawer .apply .choice{margin-top:.5rem}
 }
@@ -2183,7 +2203,7 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
   letter-spacing:.04em}
 .ui-chg .add .k{color:var(--green-text);border:1px solid var(--green-text)}
 .ui-chg .rm .k{color:var(--red-text);border:1px solid var(--red-text)}
-.ui-chg .qty .k{color:var(--blue-text);border:1px solid var(--blue-text)}
+.ui-chg .qty .k{color:var(--orange-text);border:1px solid var(--orange-text)}
 .ui-chg .rm .n{text-decoration:line-through}
 .ui-chg .d{font-weight:900;font-variant-numeric:tabular-nums}
 .ui-chg .add .d{color:var(--green-text)} .ui-chg .rm .d{color:var(--red-text)}
@@ -2192,7 +2212,7 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
 .ui-actions form{display:contents}
 .ui-hint{color:var(--text-muted);font-size:.84rem;margin:.25rem 0 0}
 .ui-section{margin:1.25rem 0 .4rem;font-size:1.05rem}
-.ui-next{margin:0 0 .75rem;padding:.5rem .75rem;border-left:3px solid var(--blue-text);
+.ui-next{margin:0 0 .75rem;padding:.5rem .75rem;border-left:3px solid var(--text-muted);
   background:var(--surface-2)}
 
 /* forms (Account, Settings): rows that line up, one panel per topic, in the 52rem column */
@@ -2212,6 +2232,11 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
   /* a switch stays at the end of its label's row (the settings-list style, final polish P-10) */
   .ui-row:has(> .ctl > .switch){grid-template-columns:minmax(0,1fr) auto}
   .ui-row:has(> .ctl > .switch) .ctl{grid-column:2;grid-row:1 / span 2}}
+/* a row in a card too narrow, in its own text, for a pick list's words beside the label (a tablet
+   at 200% text): the control goes under its label, the row's width, as on a phone; a switch stays at
+   the end of its label's row (C17 of the 0.7.48 round 2: "Automatic (Archidekt picks)" cut short) */
+@container (max-width:30em){ .ui-row:not(:has(> .ctl > .switch)){grid-template-columns:1fr}
+  .ui-row:not(:has(> .ctl > .switch)) .ctl{grid-column:1;grid-row:auto} }
 /* a card too narrow for the label's words beside the switch (320 px at 200% text): the switch
    goes under the label, at the row's end */
 .mtgbox .body{container-type:inline-size}
@@ -2236,7 +2261,7 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
     border:1px solid var(--card-border);border-radius:var(--radius-panel);background:var(--surface);
     font-weight:700;cursor:pointer}
   .glance-lbl > span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
-  .glance-lbl svg.i{width:18px;height:18px;flex:none}
+  .glance-lbl svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
   .glance-lbl svg.i:last-child{transition:transform .15s}
   .glance-tgl:focus-visible + .glance-lbl{outline:2px solid var(--focus);outline-offset:2px}
   .glance-tgl:checked + .glance-lbl{border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:0}
@@ -2258,7 +2283,8 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
    goes whole under it (audit 71911eba M1: "ASSISTAN/TS" on a 320 px phone at 200% text) */
 .wdg .lab{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.4rem;color:var(--text-muted);
   font-size:.85rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em;line-height:1.3}
-.wdg .lab svg.i{width:16px;height:16px;flex:none;margin-top:max(0px,calc(.65em - 8px))}
+.wdg .lab svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none;
+  margin-top:max(0px,calc(.65em - 8px))}
 /* the words (.t) take the room beside the icon and wrap there, so the icon is never left alone on
    a line above them (loop round #13); they need their longest word's width, so only a word wider
    than that room takes the next line whole */
@@ -2273,7 +2299,7 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
   display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.35rem;overflow-wrap:normal}
 .wdg .big small{font-size:.95rem;font-weight:700;color:var(--text-muted)}
 /* a price nobody knows, wherever one shows (the Binder's Value tile and Price column, the
-   Watchlist's change cells, the card search, the deck banner): the word "unknown", muted, in
+   Watchlist's change cells, the card search, the deck banner): the words "Not priced yet", muted, in
    normal weight, never louder than a real price, whatever its parent's weight (audit N7, polish
    batch 3 N3); the banner gives it its own colour (deckpage.py) */
 .unpriced{font-weight:400}
@@ -2283,7 +2309,7 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
 .wdg .det .tx{display:inline}
 .wdg .det .tx.ui-dots{display:flex}
 .wdg .det .tx.ui-dots.balanced{display:block}
-.wdg .det a{font-weight:700}
+.wdg .det a:not(.ui-cap,.btn){font-weight:700}
 .wdg .go{margin-top:auto;padding-top:.35rem;display:flex;flex-wrap:wrap;gap:.4rem}
 .wdg .go .btn,.wdg .go button,.wdg .go a.btn-plain{min-height:var(--ctl);padding:0 1rem;margin:0}
 .wdg .go form{display:contents}
@@ -2328,7 +2354,8 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
    so a layout never squeezes "Archidekt" into one letter a line (batch 10, AB1) */
 .act-table .evt .en{display:inline-flex;align-items:flex-start;gap:.35rem;font-weight:700;font-size:.92rem;
   line-height:1.3;overflow-wrap:break-word;min-width:0}
-.act-table .evt .en svg.i{width:16px;height:16px;margin-top:.1rem;color:var(--text-muted)}
+.act-table .evt .en svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);margin-top:.1rem;
+  color:var(--text-muted)}
 """
 CSS += UI_CSS
 
@@ -2368,7 +2395,8 @@ CARD_MENU_CSS = """
   margin:0;height:32px;min-height:32px;padding:0 .55rem;border-radius:999px;border:1px solid
   var(--control-border);background:var(--surface);color:var(--text);font-size:.8rem;font-weight:700;
   line-height:1.25;box-shadow:var(--shadow);cursor:pointer}
-.wbtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;flex:none}
+.wbtn svg{width:max(15px, 1.0714em);height:max(15px, 1.0714em);fill:none;stroke:currentColor;stroke-width:2.2;
+  flex:none}
 .wbtn:hover{border-color:var(--text-muted)}
 .wbtn.on{color:var(--green-text);border-color:var(--green-text);
   box-shadow:inset 0 0 0 99px var(--green-tint),var(--shadow)}
@@ -2447,7 +2475,8 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
   height:44px;min-height:44px;min-width:44px;padding:0;margin:0;border:0;border-radius:50%;
   background:transparent;color:var(--text-muted);box-shadow:none;cursor:pointer;text-decoration:none}
 .mtgbox .bx:hover,.mtgbox .bx:focus-visible{background:var(--surface-2);color:var(--text)}
-.mtgbox .bx svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.mtgbox .bx svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em);fill:none;stroke:currentColor;
+  stroke-width:2;stroke-linecap:round}
 .mtgbox[data-locked=true] .bx{display:none}
 /* a delete box (ui.box cls="dangerbox"): the title in red, its final button the solid red one */
 .mtgbox.dangerbox .bh h2{color:var(--danger-text)}
@@ -2455,6 +2484,15 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 /* overflow-wrap: a long name with no spaces (a category's, a deck's) wraps inside the box instead of
    running off its right edge, as the title above it already does */
 .mtgbox .body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+/* a body that scrolls shows it: a soft shadow at an edge with more beyond it, gone at the end (the
+   scroll-shadow pattern; 0.7.48 round 2: at 200% Add a package's last fields sat cut at the
+   footer with nothing saying the box scrolls) */
+.mtgbox .body{background:
+  linear-gradient(var(--box-bg,var(--surface)) 30%,transparent) center top/100% 28px no-repeat local,
+  linear-gradient(transparent,var(--box-bg,var(--surface)) 70%) center bottom/100% 28px no-repeat local,
+  radial-gradient(farthest-side at 50% 0,rgba(0,0,0,.22),transparent) center top/100% 12px no-repeat scroll,
+  radial-gradient(farthest-side at 50% 100%,rgba(0,0,0,.22),transparent) center bottom/100% 12px
+    no-repeat scroll}
 .mtgbox .body > .stack{display:flex;flex-direction:column;gap:.75rem}
 .mtgbox .body p{margin:0}
 .mtgbox .body p + p{margin-top:.5rem}
@@ -2471,7 +2509,7 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox .body .files .btn{margin:0}
 /* the shared switch (.hubseg): a tab keeps its words on one line and takes the next row whole
    when the row is full (P-2: "Fi/les" in the deck list's Export box) */
-.mtgbox .body .segc{display:flex;flex-wrap:wrap;margin:0 0 .5rem}
+.mtgbox .body .segc{display:flex;flex-wrap:nowrap;margin:0 0 .5rem}
 .mtgbox .body .segc > [role=tab]{flex:1 1 auto;white-space:nowrap;overflow-wrap:normal}
 .mtgbox .body .check{display:flex;gap:.6rem;align-items:center;min-height:44px}
 .mtgbox .body .check input{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--orange-ctl);
@@ -2482,14 +2520,20 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox .tree label{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);padding:0 .5rem;flex:none;
   border-radius:var(--radius);cursor:pointer;overflow-wrap:anywhere}
 .mtgbox .tree label:hover{background:var(--surface-2)}
+/* a list too narrow for a folder's words beside its icon (a 320 px phone at 200% text: the icon
+   grows with the text since the 0.7.48 round 2) leaves the icons out, so no name's word breaks */
+.mtgbox .tree{container-type:inline-size}
+@container (max-width:12em){ .mtgbox .tree label > svg{display:none} }
 .mtgbox .tree input{margin:0;flex:none}
-.mtgbox .tree svg{width:18px;height:18px;flex:none;color:var(--orange-text);fill:none;stroke:currentColor;
+.mtgbox .tree svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none;color:var(--orange-text);
+  fill:none;stroke:currentColor;
   stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .mtgbox .boxnote{margin:.75rem 0 0}
 .mtgbox .acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;margin-top:1rem}
 .mtgbox .acts:empty{display:none}
 .mtgbox .acts button,.mtgbox .acts .btn{margin:0}
-.mtgbox .acts svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
+.mtgbox .acts svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);fill:none;stroke:currentColor;
+  stroke-width:2}
 .mtgbox .loading,.mtgbox .progress{display:flex;align-items:center;gap:.6rem}
 /* the spinner itself is the theme's one spinner (CSS, "The one progress spinner") */
 .mtgbox .loading::before,.mtgbox .progress::before{content:'';width:1rem;height:1rem;flex:none}
@@ -2544,10 +2588,10 @@ BELL_CSS = """
 .al-main:hover .al-title{text-decoration:underline}
 .al-ic{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
   background:var(--surface-2);color:var(--text)}
-.al-ic svg.i{width:20px;height:20px}
+.al-ic svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
 .al-ic.k-waiting{background:var(--orange-tint);color:var(--orange-text)}
 .al-ic.k-price{background:var(--green-tint);color:var(--green-text)}
-.al-ic.k-report{background:var(--blue-tint);color:var(--blue-text)}
+.al-ic.k-report{background:var(--surface-2);color:var(--text)}
 .al-ic.k-account{background:var(--red-tint);color:var(--red-text)}
 .al-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:.1rem;overflow-wrap:anywhere}
 .al-meta{display:flex;flex-wrap:wrap;align-items:center;column-gap:.6rem;font-size:.86rem;color:var(--text-muted)}
@@ -2567,7 +2611,7 @@ BELL_CSS = """
   text-align:left;font-weight:400}
 .al-row details.al-menu .menu button:hover{background:var(--surface-3)}
 .al-empty{text-align:center;padding:1.5rem 1rem}
-.al-empty > svg.i{width:32px;height:32px;color:var(--green-text)}
+.al-empty > svg.i{width:max(32px,2.2857em);height:max(32px,2.2857em);color:var(--green-text)}
 .al-empty p{margin:.35rem 0}
 .al-card{padding:0;overflow:hidden}
 .al-card > .notice{margin:.75rem}
@@ -2578,7 +2622,10 @@ BELL_CSS = """
    title. With one of them shown the row needs --al-row (three equal shares, each wide enough for
    "Mark all read" with its icon on one line), so 200% text stacks them sooner. A phone says
    "Read all" and leaves the icons out, so the three fit one row down to 320 px */
-.al-acts{flex:0 1 auto;margin-left:auto;min-width:0;display:flex;flex-wrap:wrap;gap:.5rem}
+/* the title takes the line's room, so the actions sit at its end beside it and at the start of a
+   line of their own when they wrap (C4 of the 0.7.48 round 2: Settings alone at the right at 200%) */
+.al-head > h1{flex:1 1 auto}
+.al-acts{flex:0 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:.5rem}
 .al-acts form:has(> button:disabled){display:none}
 .al-acts:has(button:not(:disabled)){--al-row:33em;width:min(100%,var(--al-row))}
 .al-acts:has(button:not(:disabled)) > *{flex:1 1 calc((var(--al-row) - 100%) * 999)}
@@ -2647,11 +2694,14 @@ _TOPSEARCH_CSS = """
    the input (and under 600 px its suggestion list) stopped 20rem in, short of the box's end */
 .topbar .topsearch .box > .suggest{grid-column:1 / -1}
 .topbar .topsearch .box > svg.i{position:absolute;left:min(.75rem,11px);top:50%;transform:translateY(-50%);
-  z-index:1;
+  z-index:1;width:max(16px,1.1429em);height:max(16px,1.1429em);
   color:var(--navbar-muted);pointer-events:none}
 /* the sides stop at their 100% size: at large text they ate the room the hint needs ("Search" cut
    at 717 px with the root at 200%) */
-.topbar .topsearch .box input{height:36px;padding:0 min(.9rem,13px) 0 min(2.3rem,33px);border-radius:18px;
+/* the left side makes room for the magnifier at its size: it grows with the text (C13), and a fixed
+   side left it touching the words at 200% (C14 of the 0.7.48 round 2: "QCards and decks") */
+.topbar .topsearch .box input{height:36px;
+  padding:0 min(.9rem,13px) 0 calc(min(.75rem,11px) + max(16px, 1.1429em) + 6px);border-radius:18px;
   background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);color:var(--navbar-text)}
 .topbar .topsearch .box input{height:auto;min-height:44px;padding-top:.3em;padding-bottom:.3em;
   border-radius:22px}
@@ -2716,6 +2766,20 @@ SEARCH_PANEL_CSS = """
    and the results bar (14 px) on every search page */
 .spanel > form{display:contents}
 .spanel .srow{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+/* a panel too narrow for its words (a phone at large text: under 18 of its own em) stacks its
+   controls, each taking the row's width, so none is left alone at one side of a line (C4 of the
+   0.7.48 round 2: Filters, Select and the view switch each alone on a row at 200%) */
+@container sp (max-width:18em){
+  .spanel .srow > :is(.btn,button),.spanel .rbar > :is(.btn,button,.g,.cnt){flex:1 1 100%;margin:0}
+  .spanel .rbar > :is(.btn,button){justify-content:center}
+  .spanel .rbar > .segc{flex:1 1 100%;display:flex}
+  .spanel .rbar > .segc > label{flex:1 1 0;justify-content:center}
+  .spanel .rbar > .g > :is(.segc,.sizeseg,.ui-seg){flex:1 1 auto}
+  /* the card size fills the row as the view switch does (a later .rbar .g rule sets flex:none,
+     hence the extra class) */
+  .spanel .rbar > .g.cardsize{display:flex;flex:1 1 100%}
+  .spanel .rbar > .g.cardsize > .sizeseg{display:flex;flex:1 1 auto}
+  .spanel .rbar > .g.cardsize > .sizeseg > button{flex:1 1 0;justify-content:center} }
 .spanel .sp-name{flex:1 1 16rem;min-width:0}
 .spanel .sp-name > label{display:block;font-weight:700;margin:0 0 .35rem}
 /* the name box is the one search field (.ui-search): its magnifier, inside the field, submits */
@@ -2762,7 +2826,11 @@ SEARCH_PANEL_CSS = """
    the match drop-down 10 px after them, taking a little of the group's spare width */
 .spanel .colors{container:colors/inline-size;--gw:var(--cw,50em)}
 .spanel .colors .in{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
-.spanel .pills{display:flex;flex-wrap:wrap;gap:8px;flex:none;max-width:100%}
+/* the six colour pills in even rows (C4 of the 0.7.48 round 2: wrapped as a flex row they left
+   Colorless alone on a second line): six across where they fit (the six measure 37.9em with their
+   gaps at 100%), else three and three */
+.spanel .pills{display:grid;grid-template-columns:repeat(3,max-content);gap:8px;flex:none;max-width:100%}
+@container colors (min-width:38em){ .spanel .pills{grid-template-columns:repeat(6,max-content)} }
 .spanel .tog{margin:0;position:relative;display:inline-flex;align-items:center;gap:.4rem;
   min-height:var(--ctl);
   padding:.25rem .65rem .25rem .4rem;border:1px solid var(--control-border);
@@ -2780,8 +2848,9 @@ SEARCH_PANEL_CSS = """
   .spanel .pills{max-width:max-content}
   .spanel .colors .slot{flex:none;width:100%;max-width:none} }
 /* as many pills a row as hold their widest word (Colorless) beside its pip: 7.1em each, three
-   on a 344 px phone, two on a 320 px one, fewer still with larger text */
-@container colors (max-width:519.98px){ .spanel .pills{display:grid;max-width:none;
+   on a 344 px phone, two on a 320 px one, fewer still with larger text (and wherever three at their
+   own widths, about 19.5em, would not fit: a wide window at large text) */
+@container colors (max-width:519.98px) or (max-width:21em){ .spanel .pills{display:grid;max-width:none;
   grid-template-columns:repeat(auto-fill,minmax(7.1em,1fr))}
   .spanel .tog{gap:.3rem;padding:.25rem .45rem .25rem .3rem} }
 /* a pick-several filter: a drop-down that opens a checkbox list and shows what is picked */
@@ -2827,37 +2896,49 @@ SEARCH_PANEL_CSS = """
   max-width:100%;margin:0}
 .spanel .rbar .sortw .msel-btn{min-width:8rem} .spanel .rbar .dirw .msel-btn{min-width:7rem}
 .spanel .rbar .brk,.spanel .rbar .brka{display:none;flex-basis:100%;height:0;margin-top:-8px}
-/* the card search's bar has More filters before the count (from 600 px; a phone has it in the
-   filter sheet): the count heads a row of its own and More filters leads the controls' row, as
-   Search decks lays out (final polish AC8). A phone keeps the count, Sort and the view on one row */
+/* the card search's bar: the count heads a row of its own, the controls under it, as Search decks
+   lays out (final polish AC8). A phone keeps the count, Sort and the view on one row */
 @media (min-width:600px){
-  .spanel .rbar.cards .cnt{order:-1;flex-basis:100%}
-  .spanel .rbar.cards .more{margin-right:auto} }
+  .spanel .rbar.cards .cnt{order:-1;flex-basis:100%} }
 /* A narrower panel (an open Fold) keeps the count, Sort, the view and the card size on one row:
    "Sort by" is read out but not shown (the box says what it sorts by), and the bar breaks only
    when even that row can't fit (the owner, 2026-10-25: no empty corner under the row) */
-@container sp (max-width:799.98px){ .spanel .rbar{column-gap:8px}
+/* (the panel's widths are in its own em: at large text it lays out as a narrower panel does, so the
+   card size never ends alone on a row of its own; 0.7.48 round 2) */
+@container sp (max-width:57.141em){ .spanel .rbar{column-gap:8px}
   .spanel .rbar .sort > .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);
     white-space:nowrap} }
-@container sp (max-width:659.98px){ .spanel .rbar .brk{display:block} }
+@container sp (max-width:47.141em){ .spanel .rbar .brk{display:block} }
 /* a bar in two rows (an open Fold beside the rail): the row under the count is filled from edge
    to edge, its controls sharing the width, so no corner of the panel is left empty (the owner's
    filter panel rule). The count's row keeps its controls at the right, the count at the left */
-@media (min-width:600px){ @container sp (max-width:659.98px){
-  .spanel .rbar:not(.cards) > .g.sort{flex:1 1 auto}
-  .spanel .rbar:not(.cards) > .g.sort > span{flex:1 1 auto}
-  .spanel .rbar:not(.cards) > .g.sort .msel-btn,.spanel .rbar:not(.cards) > .g.sort select{width:100%} } }
+@media (min-width:600px){ @container sp (max-width:47.141em){
+  .spanel .rbar > .g.sort{flex:1 1 auto}
+  .spanel .rbar > .g.sort > span{flex:1 1 auto}
+  .spanel .rbar > .g.sort .msel-btn,.spanel .rbar > .g.sort select{width:100%} } }
 /* (loop round #6) the view and card size switches are never part of that sharing: they keep
    their own width and end the row, on the Fold as on a computer */
 /* a bar with Select beside its count (My decks) has one piece more: on a wider open Fold the
    card size would wrap alone under the row's end, so that bar breaks after Sort up to the width
    where all of it fits one row, the second row filled the same way */
-@media (min-width:600px){ @container sp (min-width:660px) and (max-width:829.98px){
+@media (min-width:600px){ @container sp (min-width:47.143em) and (max-width:59.284em){
   .spanel .rbar:has(> .cnt + .btn) .brk{display:block} } }
-@container sp (max-width:879.98px){ .spanel .rbar.cards .brk{display:block} }
-@container sp (max-width:499.98px){ .spanel .rbar.cards .brk{display:none} .spanel .rbar.cards
+/* (the card search bar no longer breaks after Sort: More filters, which led that row, is under Filters) */
+@container sp (max-width:35.713em){ .spanel .rbar.cards .brk{display:none} .spanel .rbar.cards
   .brka{display:block} }
-.spanel .rbar .sortcw{display:none}
+/* One sort control on every list and every screen (C5 of the 0.7.48 round 2: "Sort by" beside
+   the box on a computer, nothing on a phone, the sort named inside Watchlist's box, an unlabelled
+   "Automatic" beside it): the sort icon, then one box holding the order and its direction
+   (static/searchpanel.js builds it from the two the form sends); "Sort by" is its name for screen
+   readers. Watchlist's toolbar sort is the same piece (.ui-sort). */
+.spanel .rbar .g.sort > .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);
+  white-space:nowrap}
+.spanel .rbar .sort:has(.sortcw) :is(.sortw,.dirw){display:none}
+:is(.spanel .rbar .g.sort,.ui-sort){display:inline-flex;align-items:center;gap:.4rem}
+:is(.spanel .rbar .g.sort,.ui-sort)::before{content:"";flex:none;width:max(18px,1.25em);
+  height:max(18px,1.25em);
+  background:var(--text-muted);-webkit-mask:url(/static/sort.svg) center/contain no-repeat;
+  mask:url(/static/sort.svg) center/contain no-repeat}
 /* More filters is the disclosure capsule (button.disc): only its place in the row is set here,
    its drawn edge on the panel's own (the capsule's clear 4 px edge hangs out) */
 .spanel .rbar .more{margin:0 0 0 -4px}
@@ -2879,9 +2960,8 @@ SEARCH_PANEL_CSS = """
   /* the name box beside Filters (a 344 px phone leaves the panel 286 px: 10em and the button
      fit); at large text Filters goes under it rather than over it */
   .spanel .sp-name{flex:1 1 10em}
-  .spanel .xlink,.spanel .rbar .more,.spanel .rbar .dirw,.spanel .rbar .size,.spanel .rbar .lbl,
+  .spanel .xlink,.spanel .rbar .more,.spanel .rbar .size,
   .spanel .rbar .clr,.spanel .rbar .brk,.spanel .rbar .brka,.spanel .rbar.cards .brka{display:none}
-  .spanel .rbar .sort:has(.sortcw) .sortw{display:none}
   /* the count, Sort and the view share one row (the sort fills what the count and the view
      leave), so no group is ever alone on a row */
   .spanel .rbar .sortcw{display:block;flex:1 1 7em;min-width:0}
@@ -2948,7 +3028,7 @@ SEARCH_PANEL_CSS = """
   .spanel .fmtrow .in button{width:var(--ctl);padding:0} }
 /* the narrowest phones (a 344 px screen leaves the panel 286 px; a 390 px one 332): a long count
    ("About 16 decks") gets its own line, Sort and the view under it */
-@container sp (max-width:299.98px){ .spanel .rbar.pub .brka{display:block} }
+@container sp (max-width:21.427em){ .spanel .rbar.pub .brka{display:block} }
 html.sp-sheet-open,html.sp-sheet-open body{overflow:hidden}
 /* Load more under a list: the button, and a line saying when there is no more to load */
 .loadmore{display:flex;flex-direction:column;align-items:center;gap:.5rem;margin:.5rem 0 1.5rem}
@@ -3156,8 +3236,9 @@ SPINNER = "<span class='ui-spin' aria-hidden='true'></span>"
 
 # A price nobody knows, wherever one shows (the Binder, the Watchlist, the card search; the deck
 # banner adds its tooltip): the word, muted, in normal weight (.unpriced in the CSS above). A bare
-# dash read as a broken value (audit N7, polish batch 3 N3).
-UNPRICED_HTML = "<span class='muted unpriced'>unknown</span>"
+# dash read as a broken value (audit N7, polish batch 3 N3); "unknown" read as a program's value
+# (C14 of the 0.7.48 round 2): "Not priced yet", the words the deck page says.
+UNPRICED_HTML = "<span class='muted unpriced'>Not priced yet</span>"
 
 
 def icon(name: str, *, cls: str = "i") -> str:
@@ -3177,6 +3258,13 @@ def current_path() -> str:
 def in_app() -> bool:
     """True when the page is rendered for the Android app (see :data:`APP_UA_MARK`)."""
     return _app.get()
+
+
+def offer_android() -> bool:
+    """Whether a page may offer the Android app (a link to its download or set-up steps): only to
+    an Android browser. Never inside the app itself, and never to an iPhone, an iPad or a computer,
+    which cannot install it (issue rule IR-14)."""
+    return _android.get() and not _app.get()
 
 
 def app_version() -> str:
@@ -3350,7 +3438,7 @@ def rail_extra() -> list[tuple[str, str, str]]:
 
 
 def hub_switch(label: str, items: list[tuple[str, str, str]], current: str, *, badge: int = 0) -> str:
-    """A place's own switch at the top of its pages (Decks: My Decks or Packages; Assistant:
+    """A place's own switch at the top of its pages (Decks: My decks or Packages; Assistant:
     Proposals, History or Reports), drawn as a segmented control. The switch names the page, so the
     page shows no heading of its own under it (one for screen readers only). ``items``: (href,
     label, key); ``badge``: the count on the first item (proposals waiting)."""
@@ -3386,7 +3474,16 @@ def _deck_css() -> str:
 
 # Stylesheets the pages share, served from memory at /static/<name> (companion_shell.py's static route)
 # instead of inline in every page: the browser keeps them, so a page brings only its own markup.
-STYLESHEETS: dict[str, Callable[[], str]] = {"site.css": lambda: CSS, "deck.css": _deck_css}
+def _site_css() -> str:
+    # the inset grouped list (account_hub.HUB_CSS: .ygrp, .yrow) is a shared piece, so every page
+    # has it: a pick list drawn as list rows (Compare's decks and snapshots, C11 of the 0.7.48
+    # round 2) needs no copy of its own
+    from .account_hub import HUB_CSS  # account_hub imports this module
+
+    return CSS + HUB_CSS
+
+
+STYLESHEETS: dict[str, Callable[[], str]] = {"site.css": _site_css, "deck.css": _deck_css}
 
 
 def stylesheet_link(name: str) -> str:
@@ -3690,7 +3787,7 @@ def render(
             # (the top bar already has Decks, Binder, Search and Scan)
             "<footer class='site'><div class='links'>"
             "<a href='/guide'>Guide</a><a href='/install?for=skill'>Assistant skill</a>"
-            + "<a href='/install?for=android'>Apps</a>"
+            + ("<a href='/install?for=android'>Android app</a>" if offer_android() else "")
             + ("<a href='/account'>Account</a>" if signed_in else "<a href='/login'>Sign in</a>")
             + "</div>"
             "<div class='legal'>Private deck gateway. Nothing on these pages is indexed or shared. "
@@ -3764,6 +3861,7 @@ class ThemeMiddleware:
         tz = None
         zone = None
         app = False
+        android = False
         app_ver = ""
         for k, v in scope.get("headers", []):
             if k == b"cookie":
@@ -3777,15 +3875,19 @@ class ThemeMiddleware:
                         tz = val
                     elif name == localday.ZONE_COOKIE:
                         zone = val
-            elif k == b"user-agent" and APP_UA_MARK in v.decode("latin-1", "replace"):
-                app = True
-                m = _APP_VERSION_RE.search(v.decode("latin-1", "replace"))
-                app_ver = m.group(1) if m else ""
+            elif k == b"user-agent":
+                ua = v.decode("latin-1", "replace")
+                android = "Android" in ua
+                if APP_UA_MARK in ua:
+                    app = True
+                    m = _APP_VERSION_RE.search(ua)
+                    app_ver = m.group(1) if m else ""
         token = _theme.set(theme_from_cookie(value))
         ltoken = _layout.set(layout_from_cookie(layout))
         path = scope.get("path") or "/"
         ptoken = _path.set(path)
         atoken = _app.set(app)
+        dtoken = _android.set(android)
         vtoken = _app_version.set(app_ver)
         ctoken = _card_size.set((card_size_page(path), {}))
         ztoken = localday.set_offset(localday.offset_from_cookie(tz))
@@ -3800,6 +3902,7 @@ class ThemeMiddleware:
             _layout.reset(ltoken)
             _path.reset(ptoken)
             _app.reset(atoken)
+            _android.reset(dtoken)
             _app_version.reset(vtoken)
 
 

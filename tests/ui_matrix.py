@@ -22,7 +22,8 @@ What is measured, beyond the overflow sweep's sideways scroll, clipping and over
 * ``hole``: two panels side by side whose heights differ so much that a large empty block is left
   under the shorter one (a two-column grid where one column holds three rows and the other five).
 * ``stranded``: a row of controls that wrapped so that its last control sits alone on a line of its
-  own (a proposal's More under the rest of its buttons).
+  own (a proposal's More under the rest of its buttons), a link drawn as a button counted too; or a
+  control alone at the far side of a line of its own (Alerts' Settings). Centred is allowed.
 * ``link-blue``: a link drawn in the browser's or the site's plain blue link colour: the site's
   links are text, rows or buttons in its own colours.
 * ``contrast``: text whose colour against its background is under 4.5:1 (3:1 for large text).
@@ -50,6 +51,17 @@ What is measured, beyond the overflow sweep's sideways scroll, clipping and over
   to under three lines (0.7.47's card viewer on an open Fold: rules text cut, rows clipped).
 * ``payment-autofill``: a text box a phone could take for a payment card field (its name, id,
   label or placeholder says card number, cvc, expiry…) without an autocomplete that rules it out.
+
+The 0.7.48 round-2 review's classes (tests/issue_rules.py IR-14 to IR-30):
+
+* ``no-h1``: a page with no visible ``h1`` (C15); ``h1-look``: a visible title off the standard look.
+* ``seg-wrap``: a segmented switch or a row of tabs whose parts sit on two lines, or a part whose
+  words wrap (C16; a radio laid over the part is not a line of words).
+* ``row-trail``: a settings row whose chevron dropped under its title (C17).
+* ``topbar-rows``: the computer's top bar links on more than one row (C18).
+* ``android-in-app``: inside the Android app, a link to the app's own download (C1).
+* ``cut-short``: a name ending in "…" while its row has room for it (C9).
+* ``disabled-no-reason``: a disabled control with no visible reason named by aria-describedby (C6).
 """
 
 # ruff: noqa: E501 - the checks are scripts the browser runs, kept one statement a line
@@ -201,6 +213,13 @@ STATES = {
         "document.querySelector('#rv-g-unmodeled button.cardlink[data-card]').click()",
         ".cardview.open, .cardview[open], .cardview",
     ),
+    # the deck page's Add a package box (C round 2, also-found 2: at 200% its selects ran under the
+    # footer; dialogs were never drawn at 200%)
+    "pkgbox": (
+        "(() => { if (window.MtgDeckExtras) window.MtgDeckExtras.open('package');"
+        " else window.MtgBox.openElement('package'); })()",
+        "#package[role=dialog]",
+    ),
     # a saved card model opened to what is saved (the Card models page)
     "mmopen": (
         "document.querySelector('.mm-item details').open = true",
@@ -210,6 +229,7 @@ STATES = {
 STATE_PAGES = [
     "/decks/42#viewer",
     "/decks/42#cardmenu",
+    "/decks/42#pkgbox",
     "/decks/42?view=grid#viewer",
     "/history/reports/r1#rvcard",
     "/history/models#mmopen",
@@ -435,7 +455,8 @@ CHECKS = (
     if (!/grid|flex/.test(cs.display) || (cs.display.includes('flex') && cs.flexDirection.startsWith('column')))
       continue;
     if (!visible(box)) continue;
-    const kids = [...box.children].filter(visible).filter(k => getComputedStyle(k).position !== 'absolute');
+    // a sticky side panel (Proposals' open change) follows the scroll: no space is left under it
+    const kids = [...box.children].filter(visible).filter(k => !/absolute|sticky/.test(getComputedStyle(k).position));
     if (kids.length < 2) continue;
     const rows = new Map();
     for (const k of kids) {
@@ -482,8 +503,15 @@ CHECKS = (
     if (!(cs.display.includes('flex') && cs.flexWrap === 'wrap' && !cs.flexDirection.startsWith('column'))) continue;
     if (!visible(row)) continue;
     const kids = [...row.children].filter(visible);
-    if (kids.length < 3 || !kids.every(k => k.matches(ctl) || k.querySelector(':scope > ' + ctl))) continue;
-    if (kids.every(k => /chip|pill|tag/.test(k.className))) continue;  // a cloud of chips wraps as it may
+    // a control: a button, a select, a fold's summary, or a link drawn as one (a face or an edge:
+    // the deck banner's Proposals pill, a chip); C4 of the 0.7.48 round 2: links drawn as buttons
+    // were not counted, so the banner's lone Proposals pill and Alerts' lone Settings were missed
+    const isCtl = (k) => k.matches(ctl) || !!k.querySelector(':scope > ' + ctl) ||
+      (k.matches('a[href], label') && (getComputedStyle(k).backgroundColor !== 'rgba(0, 0, 0, 0)' ||
+        parseFloat(getComputedStyle(k).borderTopWidth) > 0));
+    if (kids.length < 3 || !kids.every(isCtl)) continue;
+    // a cloud of tags or of name pills (a report's card names) wraps as it may: content, not controls
+    if (kids.every(k => /(^|[-_ ])(tags?|pills?)($|[-_ ])/.test(k.className))) continue;
     const tops = kids.map(k => Math.round(k.getBoundingClientRect().top));
     const lines = [...new Set(tops)].sort((a, b) => a - b);
     if (lines.length < 2) continue;
@@ -494,6 +522,42 @@ CHECKS = (
     if (lone && by.some(ks => ks.length >= 2))
       add('stranded', lone[0], 'alone on a line of its own beside lines of ' +
         Math.max(...by.map(ks => ks.length)) + ' controls');
+  }
+  // ... and a control alone on its line, pushed to the far side with the rest of the line empty
+  // (C4 of the 0.7.48 round 2: Alerts' "Settings" alone at the right of a row of its own)
+  for (const b of main.querySelectorAll('button, a.btn, .btn, details.dd > summary, .segc, .ui-seg, .sizeseg')) {
+    if (b.parentElement && b.parentElement.closest('.segc, .ui-seg, .sizeseg')) continue;  // a part of a switch
+    if (!visible(b) || b.closest('.menu, .ctxmenu, dialog, .sheet, [role=dialog], .mtgbox, nav, table, ' +
+      '.yrow, .ui-row, li, [hidden]')) continue;
+    const r = b.getBoundingClientRect();
+    if (r.width < 8 || r.height < 8) continue;
+    // a control laid over a corner (a deck tile's menu) is not on a line at all
+    if (['absolute', 'fixed'].includes(getComputedStyle(b).position)) continue;
+    // one that takes its own column's whole width, under that column's content, is not alone at a
+    // side (a deck column's Add category)
+    let cell = b, up = b.parentElement;
+    while (up && up !== main && up.getBoundingClientRect().width < r.width * 1.18) { cell = up; up = up.parentElement; }
+    if (cell !== b && [...cell.children].filter(visible).length > 1) continue;
+    // ... nor one laid out by its parent's columns or grid tracks (the deck's columns)
+    const pcs = getComputedStyle(b.parentElement);
+    if (pcs.columnCount !== 'auto' || pcs.columnWidth !== 'auto' || pcs.display.includes('grid')) continue;
+    // its row: the nearest box half again as wide as it, measured inside its padding
+    let box = b.parentElement;
+    while (box && box !== main && box.getBoundingClientRect().width < r.width * 1.5) box = box.parentElement;
+    if (!box) continue;
+    const bcs = getComputedStyle(box), b0 = box.getBoundingClientRect();
+    const br = { left: b0.left + parseFloat(bcs.paddingLeft), right: b0.right - parseFloat(bcs.paddingRight) };
+    br.width = br.right - br.left;
+    // centred is the owner's other allowed place for a lone control (a switch is centred or full width)
+    if (r.left - br.left < br.width * .45 || br.right - r.right > 12) continue;
+    const band = (e) => { const q = e.getBoundingClientRect();
+      return q.width > 1 && q.height > 1 && Math.min(q.bottom, r.bottom) - Math.max(q.top, r.top) > Math.min(q.height, r.height) * .5 &&
+        q.right <= r.left + 1; };
+    const near = [...box.querySelectorAll('*')].some(e => e !== b && !b.contains(e) && !e.contains(b) &&
+      (!e.children.length || e.matches('button, a, label, select, input, img, svg, h1, h2, h3') ||
+        [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) &&
+      (e instanceof SVGElement || visible(e)) && band(e));
+    if (!near) add('stranded', b, 'alone at the far side of a line of its own');
   }
   // ... and a row of labelled fields whose last field wrapped alone and stretched across the whole
   // line while the line above holds two or more (0.7.47 polish: Search decks' Owner under Format
@@ -734,6 +798,92 @@ CHECKS = (
       add('payment-autofill', el, 'looks like a payment field (' + hints.slice(0, 60) + ')');
     if (/^cc-/.test(ac)) add('payment-autofill', el, 'autocomplete=' + ac);
   }
+  // --- no-h1 (C15): every page opens with its one visible title (ui.page_head's h1, or the deck
+  // banner's on the art); a page whose head is a switch or bold body text has none
+  if (!document.querySelector('main.no-title')) {
+    const h1s = [...document.querySelectorAll('main h1, .banner h1')].filter(visible);
+    if (!h1s.length) add('no-h1', main, 'the page has no visible title (h1)');
+    // ... and the one look: an h1 outside the deck banner is the standard's size at this text size
+    for (const h of h1s) {
+      if (h.closest('.banner')) continue;
+      const px = parseFloat(getComputedStyle(h).fontSize) / opts.text;
+      if (Math.abs(px - 28) > 3.5) { add('h1-look', h, 'the title is ' + Math.round(px) + 'px at 100% text, not the standard 28px'); break; }
+    }
+  }
+
+  // --- seg-wrap (C16): a segmented switch or a row of tabs whose parts sit on more than one line,
+  // or a part whose words break onto two lines
+  for (const sg of document.querySelectorAll('.hubseg, .ui-seg, .sizeseg, .segc, [role=tablist]')) {
+    if (!visible(sg) || sg.closest('.menu, .ctxmenu') || inScroller(sg.firstElementChild || sg)) continue;
+    const parts = [...sg.children].filter(visible);
+    if (parts.length < 2) continue;
+    const tops = new Set(parts.map(k => Math.round(k.getBoundingClientRect().top / 4)));
+    if (tops.size > 1) { add('seg-wrap', sg, parts.length + ' parts on ' + tops.size + ' lines'); continue; }
+    for (const k of parts) {
+      // the lines of its words only (a radio laid over the part, or its icon, is no line of text)
+      // (a smaller count beside the words sits a little lower on the same line: a new line starts
+      // only below the one before it)
+      const rs = [], tw = document.createTreeWalker(k, NodeFilter.SHOW_TEXT);
+      for (let t = tw.nextNode(); t; t = tw.nextNode()) {
+        if (!t.textContent.trim() || !visible(t.parentElement)) continue;
+        const rg = document.createRange(); rg.selectNodeContents(t);
+        for (const x of rg.getClientRects()) if (x.width > 1) rs.push(x);
+      }
+      rs.sort((a, b) => a.top - b.top);
+      let lines = rs.length ? 1 : 0, low = rs.length ? rs[0].bottom : 0;
+      for (const x of rs.slice(1)) {
+        if (x.top >= low - 2) { lines++; low = x.bottom; } else low = Math.max(low, x.bottom);
+      }
+      if (lines > 1) { add('seg-wrap', k, 'a part\'s words on ' + lines + ' lines'); break; }
+    }
+  }
+
+  // --- row-trail (C17): a list row's chevron dropped under its title (the value wrapped beside it)
+  for (const r of document.querySelectorAll('.yrow, .ui-row')) {
+    if (!visible(r)) continue;
+    const ch = r.querySelector(':scope .ch, :scope > summary > .ch'), lb = r.querySelector('.lbl');
+    if (!ch || !lb || !visible(ch) || !visible(lb)) continue;
+    const cr = ch.getBoundingClientRect(), lr = lb.getBoundingClientRect();
+    // (centred on a stacked row it may sit lower than a one-line title: it is still at the row's end)
+    if (cr.top >= lr.bottom - 2 && cr.left < lr.right) add('row-trail', r, 'its chevron sits under its title, not at its end');
+  }
+
+  // --- topbar-rows (C18): the computer's top bar keeps its links on one row at any text size
+  const nav = document.querySelector('.topbar nav.site');
+  if (nav && visible(nav)) {
+    const ls = [...nav.children].filter(visible);
+    const tops = new Set(ls.map(k => Math.round(k.getBoundingClientRect().top / 4)));
+    if (tops.size > 1) add('topbar-rows', nav, 'the top bar\'s links wrap onto ' + tops.size + ' rows');
+  }
+
+  // --- android-in-app (C1): inside the app no page offers the Android app's download
+  if (opts.app) {
+    const a = [...document.querySelectorAll('a[href*="for=android"], a[href$="/app"]')].find(visible);
+    if (a) add('android-in-app', a, 'the app offers its own download');
+  }
+
+  // --- cut-short (C9): a name ended in "…" while its row has room for much more
+  const seenE = new Set();
+  for (const el of main.querySelectorAll('*')) {
+    if (el.children.length || !visible(el)) continue;
+    const cs = getComputedStyle(el);
+    if (cs.textOverflow !== 'ellipsis' || el.scrollWidth <= el.clientWidth + 1) continue;
+    const row = el.closest('li, .row, a, .tile, .ui-card, .panel') || el.parentElement;
+    const room = row.getBoundingClientRect().width;
+    if (el.getBoundingClientRect().width < room * .5 && room - el.getBoundingClientRect().width > 120) {
+      const k = name(el).split(' "')[0];
+      if (!seenE.has(k)) { seenE.add(k); add('cut-short', el, 'cut to ' + Math.round(el.clientWidth) + 'px in a ' + Math.round(room) + 'px row'); }
+    }
+  }
+
+  // --- disabled-no-reason (C6): a disabled control whose reason is only a hover title
+  for (const b of main.querySelectorAll('button:disabled, .btn[aria-disabled=true]')) {
+    if (!visible(b) || b.closest('form.guarded, .menu, .ctxmenu, dialog, .sheet')) continue;
+    const why = b.getAttribute('aria-describedby');
+    if (why && document.getElementById(why) && visible(document.getElementById(why))) continue;
+    add('disabled-no-reason', b, 'disabled with no reason shown beside it');
+    break;
+  }
   return out;
 }"""
 )
@@ -944,14 +1094,20 @@ def sweep(
                         redrawn(page)
                         if probe:  # a developer's question about the layout: printed, not checked
                             print(path, d.key, theme, text, page.evaluate(probe), flush=True)
-                        for f in page.evaluate(CHECKS, {"touch": d.touch, "text": text}):
+                        for f in page.evaluate(
+                            CHECKS,
+                            {"touch": d.touch, "text": text, "app": bool(d.ua and "MTGAssistant/" in d.ua)},
+                        ):
                             if kinds is None or f["kind"] in kinds:
                                 res.findings.append(
                                     Finding(path, d.key, theme, text, f["kind"], f["el"], f["msg"])
                                 )
                         if shots_dir is not None:
                             name = f"{_slug(path)}__{d.key}__{theme}__{text * 100}.png"
-                            page.screenshot(path=str(shots_dir / name), full_page=not state)
+                            if d.touch and not state:
+                                _screens_shot(page, shots_dir / name)
+                            else:
+                                page.screenshot(path=str(shots_dir / name), full_page=not state)
                             res.shots[(path, d.key, theme, text)] = name
                         # the menus' places don't change with the theme: once, in the first one
                         if menus and not state and theme == themes[0]:
@@ -959,6 +1115,38 @@ def sweep(
             ctx.close()
         browser.close()
     return res
+
+
+def _screens_shot(page, out: Path, most: int = 8) -> None:  # noqa: ANN001
+    """A touch screen's page as its member sees it, screen by screen: Playwright's full-page shot
+    on a phone or a Fold lays the page out again in one window as tall as the page, so the media
+    queries see a tall window (the computer's top bar appeared), the tab bar is drawn mid-page and a
+    dialog is cut (review-tool gap 1 of the 0.7.48 round 2). Instead the window scrolls a screen at
+    a time (at most ``most``) and the screens are stacked, a grey line between them; each screen's
+    fixed bars are where they are on the phone."""
+    import io
+
+    from PIL import Image
+
+    h = page.evaluate("() => window.innerHeight")
+    total = page.evaluate("() => document.documentElement.scrollHeight")
+    tops = list(range(0, max(total - h, 0) + 1, h))[:most]
+    if tops and tops[-1] < total - h and len(tops) < most:
+        tops.append(total - h)
+    shots = []
+    for y in tops or [0]:
+        page.evaluate("(y) => window.scrollTo(0, y)", y)
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        shots.append(Image.open(io.BytesIO(page.screenshot())))
+    page.evaluate("() => window.scrollTo(0, 0)")
+    gap = 6
+    w = max(i.width for i in shots)
+    sheet = Image.new("RGB", (w, sum(i.height for i in shots) + gap * (len(shots) - 1)), (160, 160, 160))
+    y = 0
+    for i in shots:
+        sheet.paste(i, (0, y))
+        y += i.height + gap
+    sheet.save(out)
 
 
 def _menu_pass(page, path: str, d: Display, theme: str, text: int, res: Sweep, kinds, shots_dir) -> None:  # noqa: ANN001

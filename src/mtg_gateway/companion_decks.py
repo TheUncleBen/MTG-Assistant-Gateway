@@ -45,7 +45,15 @@ from .deckpage import (
     reread_href,
 )
 from .decks import MAX_PENDING_PROPOSALS, DeckError, current_client, is_pull, is_reload, owns_deck
-from .folderview import FOLDER_CSS, arrange, filter_params, level_html, read_filters, resolve_folder
+from .folderview import (
+    FOLDER_CSS,
+    arrange,
+    breadcrumb_html,
+    filter_params,
+    level_html,
+    read_filters,
+    resolve_folder,
+)
 from .pages import (
     BROWSER_CLIENT_ID,
     _csrf,
@@ -236,10 +244,9 @@ def new_deck_box_html(
 
 
 def new_words(what: str) -> str:
-    """ "New deck" on My decks' three buttons. A phone's row shows the plus and the thing ("+ Deck",
-    "+ Folder", "+ Package": the three whole on one 360 px row at the standard button size); "New"
-    stays in the button's name for a screen reader (folderview.FOLDER_CSS .dkhead)."""
-    return f"<span><span class='nw'>New </span><span class='nn'>{what}</span></span>"
+    """ "New deck", "New folder", "New package" on My decks' three buttons: the same words on every
+    screen (C5 of the 0.7.48 round 2: a phone said "+ Deck" where a computer said "New deck")."""
+    return f"<span>New {what}</span>"
 
 
 NEW_PACKAGE_CSS = deck_extras.CSS + deck_extras.PACKAGE_FIELDS_CSS  # the New package box
@@ -261,7 +268,7 @@ NEW_DECK_CSS = """
 .nd-under{display:flex;justify-content:space-between;gap:.5rem;min-height:1.3rem;margin-top:.2rem}
 .nd-fe{display:inline-flex;align-items:center;gap:.3rem;color:var(--danger-text);font-weight:700;font-size:.88rem}
 .nd-fe[hidden]{display:none}
-.nd-fe svg.i{width:16px;height:16px}
+.nd-fe svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
 .nd-form input[aria-invalid=true]{border-color:var(--danger-text);box-shadow:0 0 0 1px var(--danger-text)}
 .nd-form .switch{justify-self:start;margin:0}
 .nd-cards{display:grid;gap:.6rem} .nd-cards > .lbl{font-weight:700}
@@ -272,7 +279,7 @@ NEW_DECK_CSS = """
 .nd-tabs [role=tab] span{white-space:normal;overflow-wrap:normal;overflow:hidden;text-overflow:ellipsis;
   min-width:0}
 @media (max-width:759.98px){ .mtgbox .body .nd-tabs [role=tab]{flex:1 1 auto} }
-.nd-tabs [role=tab] svg.i{width:16px;height:16px;flex:none}
+.nd-tabs [role=tab] svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
 .nd-src{display:grid;grid-template-columns:minmax(0,1fr);gap:.6rem}
 .nd-src textarea,.nd-src .filepick{min-width:0;max-width:100%}
 .nd-src[hidden]{display:none}
@@ -398,32 +405,33 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
         # the heading with its three actions: + New folder (a box, static/menus.js), New package (a
         # plain button; parity release 2) and New deck (the one orange button): the boxes' links
         # are the old addresses, which open this page with the box open
-        # The switch names the page (My Decks or Packages), so the heading is for screen readers only;
-        # the three actions share its row (the owner, 2026-10-25).
+        # The page's title is the place (Decks), with the three actions at its end (the owner,
+        # 2026-10-25: "New deck / New folder / New package"); the switch under it names the part
+        # (My decks or Packages), so the title never repeats it (C15 of the 0.7.48 round 2: every
+        # page opens with its one visible title, HIG large title over a segmented control)
         packages = filters["show"] == "packages"
         # the switch keeps the folder open, as the Show filter it replaced did
         in_folder = f"folder={quote(folder, safe='')}" if folder else ""
         head = (
-            "<div class='dkhead'><div class='ui-head dkrow'>"
-            f"<h1 class='sr-only'>{'Packages' if packages else 'My Decks'}</h1>"
-            + hub_switch(
-                "Decks",
-                [
-                    ("/decks" + (f"?{in_folder}" if in_folder else ""), "My Decks", ""),
-                    ("/decks?show=packages" + (f"&{in_folder}" if in_folder else ""), "Packages", "packages"),
-                ],
-                filters["show"],
-            )
-            # New deck first, then New folder and New package (the owner, 2026-10-25: "New deck / New
-            # folder / New package"); the one orange button is the page's own: New deck on My
-            # Decks, New package on Packages (0.7.46 audit D-25)
+            "<div class='dkhead'><div class='ui-head phead dkrow'><h1>Decks</h1>"
+            # New deck first, then New folder and New package; the one orange button is the
+            # page's own: New deck on My decks, New package on Packages (0.7.46 audit D-25)
             + "<span class='acts'>"
             f"<a class='btn{'' if packages else ' btn-primary'}' href='/decks/new' "
             f"{ui.box_open_attr('newdeck')}>{icon('plus')} {new_words('deck')}</a>"
             f"<button type='button' class='btn' data-new-folder>{icon('plus')} {new_words('folder')}</button>"
             f"<a class='btn{' btn-primary' if packages else ''}' href='/decks/new-package' "
             f"{ui.box_open_attr('newpkg')}>{icon('plus')} {new_words('package')}</a>"
-            "</span></div></div>"
+            "</span></div><div class='hubbar'>"
+            + hub_switch(
+                "Decks",
+                [
+                    ("/decks" + (f"?{in_folder}" if in_folder else ""), "My decks", ""),
+                    ("/decks?show=packages" + (f"&{in_folder}" if in_folder else ""), "Packages", "packages"),
+                ],
+                filters["show"],
+            )
+            + "</div></div>"
         )
         notice = ""
         if qp.get("err") == "bad_ref":
@@ -479,10 +487,15 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
             covers = covers_for(shown, state.db.deck_covers([str(d["id"]) for d in shown]))
             listing = (f"<p class='notice error'>{_esc(problem)}</p>" if problem else "") + unread_html
             if not (unreadable and not total):  # nothing read: the notice instead of "No decks yet"
-                listing += level_html(level, covers=covers, q=q, view=view, order=order, tick=True)
+                listing += level_html(
+                    level, covers=covers, q=q, view=view, order=order, tick=True, crumb=False
+                )
             listing = f"<div id='decks-list'>{listing}</div>"
+        # the way back from an open folder: at the page's top, above the title (ui.back_link's place)
+        crumb = "" if pending else breadcrumb_html(level, order=order)
         body = (
-            head
+            crumb
+            + head
             + notice
             + box
             + deck_list_controls_html(
@@ -513,7 +526,7 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
             )
         )
         resp = page(
-            ("Packages" if filters["show"] == "packages" else "My Decks")
+            ("Packages" if filters["show"] == "packages" else "My decks")
             if new_deck is None and new_package is None
             else "New deck"
             if new_deck

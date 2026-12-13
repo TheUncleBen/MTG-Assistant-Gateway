@@ -111,11 +111,11 @@ def test_the_deck_page_banner_list_and_tools_line_up(server: Server, width: int)
         )
         mid = lambda r: (r[1] + r[3]) / 2  # noqa: E731
         assert abs(mid(n) - mid(heart)) <= 1 and abs(mid(n) - mid(chip)) <= 1.5, (n, heart, chip)
-        # C7: no price yet reads "unknown" in muted text, never an orange dash. The banner's own
+        # C7: no price yet reads "Not priced yet" in muted text, never an orange dash. The banner's own
         # muted colour, not the page's: that grey was 1.5:1 on the shade (polish R2,
         # test_recheck_0746_browser measures the contrast)
         est = page.locator(".banner .unpriced")
-        assert est.inner_text() == "unknown"
+        assert est.inner_text() == "Not priced yet"
         assert est.evaluate("e => getComputedStyle(e).color") == "rgba(255, 255, 255, 0.72)" != _muted(page)
         assert "–" not in est.locator("xpath=..").inner_text()
         # B2: every name in the list starts at the same x, owned dot and two-digit quantity or not
@@ -139,6 +139,9 @@ def test_the_deck_page_banner_list_and_tools_line_up(server: Server, width: int)
         if width >= 1280:
             # B4: Undo and Redo are drawn as their neighbour Select cards is: a bordered 44 px button
             undo = page.locator(".bulkbar .histtools button").first
+            # Undo shows once there is a change to put back (C6 of the 0.7.48 round 2): shown here
+            # to measure its look
+            undo.evaluate("e => { e.hidden = false; }")
             select = page.locator(".bulkbar > button").first
             style = (
                 "e => { const c = getComputedStyle(e);"

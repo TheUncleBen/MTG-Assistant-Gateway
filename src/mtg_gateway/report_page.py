@@ -886,9 +886,9 @@ def widgets_html(r: dict[str, Any], s: dict[str, Any], *, stats_section: bool = 
             if x
         ]
         if not price or stats.get("priced_cards") == 0:
-            # no card had a price: "Price unknown" in the shared muted word, never a $0 deck
+            # no card had a price: the shared muted "Not priced yet", never a $0 deck
             price = None
-            facts.append(f"Price {UNPRICED_HTML}")
+            facts.append(UNPRICED_HTML)
         out.append(
             ui.widget(
                 "Deck",
@@ -1683,7 +1683,7 @@ def head_to_head_html(a: dict[str, Any], b: dict[str, Any], *, csrf: str = "") -
         else ""
     )
     more = more_html(fa, csrf, str(a.get("report_id") or "")) if csrf else ""
-    back = ui.back_link("Back to the report", f"/history/reports/{b.get('report_id') or ''}")
+    back = ui.back_link("Report", f"/history/reports/{b.get('report_id') or ''}")
     return (
         f"<div class='h2h-page gb-dash'{marks}>{back}"
         + ui.page_head("Head to head", HEAD_TO_HEAD_SUB)
@@ -1833,7 +1833,7 @@ def report_page_html(
     on_deck = is_digits(str(r.get("deck_id") or ""))
     # one way back, a level up (docs/UI-STANDARD.md); the deck and its history are the page's
     # own actions, standard buttons at the head's end (0.7.48 loop round: three capsules)
-    crumbs = ui.back_link("All reports", "/reports")
+    crumbs = ui.back_link("Reports", "/reports")
     deck_acts = (
         ui.button_link("Open the deck", f"/decks/{r.get('deck_id')}", icon_name="decks")
         + ui.button_link("Deck history", f"/history?deck_id={r.get('deck_id')}", icon_name="history")
@@ -2064,7 +2064,8 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-list .v b{color:var(--text)}
 .rv-page .ig-list a{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;flex:1;
   align-self:stretch;min-height:44px;color:inherit;text-decoration:none}
-.rv-page .ig-list a svg{transform:rotate(-90deg);color:var(--text-muted);width:16px;height:16px;flex:none}
+.rv-page .ig-list a svg{transform:rotate(-90deg);color:var(--text-muted);width:max(16px, 1.1429em);
+  height:max(16px, 1.1429em);flex:none}
 .rv-page .ig-list a:hover .nm{text-decoration:underline}
 .rv-page .ig-list .dot{width:12px;height:12px;border-radius:50%;flex:none}
 .rv-page .ig-cards .cardlink{display:block;width:100%;min-height:44px;text-align:left}
@@ -2104,7 +2105,8 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-dis > summary .v{margin-left:auto}
 .rv-page .ig-dis > ul li{padding-left:28px}
 .rv-page .ig-dis > summary .v{color:var(--text-muted);font-size:.9rem}
-.rv-page .ig-dis svg{width:16px;height:16px;color:var(--text-muted);transform:rotate(-90deg);
+.rv-page .ig-dis svg{width:max(16px, 1.1429em);height:max(16px, 1.1429em);color:var(--text-muted);
+  transform:rotate(-90deg);
   transition:transform .15s}
 .rv-page .ig-dis[open] > summary svg{transform:none}
 .rv-page .ig-dis > ul{border-top:1px solid var(--border-soft);background:var(--bg)}
@@ -2286,7 +2288,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-since-l .mv,.rv-page .rv-since-l .cl{flex-basis:100%;display:flex;align-items:center;gap:.3rem;
   font-size:.9rem}
 .rv-page .rv-since-l .cl{color:var(--text-muted)}
-.rv-page .rv-since-l .mv svg{width:16px;height:16px;flex:none}
+.rv-page .rv-since-l .mv svg{width:max(16px, 1.1429em);height:max(16px, 1.1429em);flex:none}
 .rv-page .rv-since-l li.better .mv{color:var(--green-text);font-weight:700}
 .rv-page .rv-since-l li.worse .mv{color:var(--red-text);font-weight:700}
 .rv-page .rv-since-l li.same .mv{color:var(--text-muted)}

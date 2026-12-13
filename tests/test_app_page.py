@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from .conftest import FakeIdP, Harness, make_settings, running
+from .conftest import ANDROID_BROWSER_UA, FakeIdP, Harness, make_settings, running
 from .test_decks_and_proxy import Browser
 
 FAKE_APK = b"PK\x03\x04" + b"\0" * 4000
@@ -75,7 +75,7 @@ async def test_signed_in_user_gets_page_and_apk(harness: Harness) -> None:
         assert r.headers["cache-control"] == "no-store"
         assert r.content == FAKE_APK
 
-        account = await b.http.get("/account/details")
+        account = await b.http.get("/account/details", headers={"User-Agent": ANDROID_BROWSER_UA})
         assert "href='/install?for=android'" in account.text
     finally:
         await b.aclose()

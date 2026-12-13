@@ -439,7 +439,9 @@ async def test_the_commander_bracket_is_off_unless_the_deck_is_commander(stack: 
     b = await linked_browser(stack)
     try:
         page = (await b.http.get("/decks/42/settings", headers=NAV)).text
-        assert "<select id='edh_bracket' name='edh_bracket' disabled>" in page
+        assert (
+            "<select id='edh_bracket' name='edh_bracket' aria-describedby='edh_bracket-why' disabled>" in page
+        )
         assert "Commander only." in page
         assert "<select id='deck_format' name='deck_format'>" in page  # the format stays on
     finally:
@@ -451,6 +453,6 @@ async def test_a_commander_decks_bracket_stays_on(stack: Stack) -> None:
     b = await linked_browser(stack)
     try:
         page = (await b.http.get("/decks/42/settings", headers=NAV)).text
-        assert "<select id='edh_bracket' name='edh_bracket'>" in page
+        assert "<select id='edh_bracket' name='edh_bracket' aria-describedby='edh_bracket-why'>" in page
     finally:
         await b.aclose()

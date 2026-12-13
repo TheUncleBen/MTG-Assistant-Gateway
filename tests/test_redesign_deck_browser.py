@@ -403,13 +403,13 @@ def test_the_phone_deck_page_starts_with_the_cards_near_the_top(server: Server) 
             "() => document.querySelector('.deckview .stack').getBoundingClientRect().top + window.scrollY"
         )
         assert first <= 430, first  # the mockup's 294 with a thumbnail; this deck has no art
-        # the banner's buttons in their short form
+        # the banner's buttons: the same words as on every screen (C5 of the 0.7.48 round 2)
         shown = page.evaluate(
             "() => [...document.querySelectorAll('.banner .btn')].filter(e => e.getClientRects().length)"
             ".map(e => ({ t: e.innerText.trim(), h: e.getBoundingClientRect().height }))"
         )
         words = {b["t"] for b in shown}
-        assert {"Clone", "Test", "More"} <= words and "Edit" not in words, shown
+        assert {"Clone deck", "Test", "More"} <= words and "Edit" not in words, shown
         assert all(b["h"] >= 44 for b in shown), shown
         assert page.locator(".banner .btn .lg").first.is_hidden()
         # the toolbar: one row with Add a card, View and ⋮ (which holds More ways to add); the
@@ -445,14 +445,13 @@ def test_the_phone_deck_page_starts_with_the_cards_near_the_top(server: Server) 
         sheet.locator(".viewsheet .switch").click()
         page.locator(".mtgbox-scrim").wait_for(state="detached")
         assert page.locator(".bulkbar.on").is_visible()
-        # the ⋮: the ways to add (Paste a list…, Add from a scan…, Add a package…), Undo and Redo
-        # (nothing to undo yet)
+        # the ⋮: the ways to add (Paste a list…, Add from a scan…, Add a package…); Undo and Redo only
+        # once they can act (nothing to undo yet, so they are left out, like the toolbar's own buttons)
         page.locator(".toolbar .toolmore").click()
         menu = page.locator(".ctxmenu[role=menu]")
         menu.wait_for(timeout=3000)
-        want = ["Paste a list…", "Add from a scan…", "Add a package…", "Undo", "Redo"]
+        want = ["Paste a list…", "Add from a scan…", "Add a package…"]
         assert _items(page) == want, _items(page)
-        assert menu.locator("[role=menuitem]", has_text="Undo").get_attribute("disabled") is not None
         menu.locator("[role=menuitem]", has_text="Add a package…").click()
         page.locator("#package").wait_for(state="visible", timeout=3000)
         page.keyboard.press("Escape")

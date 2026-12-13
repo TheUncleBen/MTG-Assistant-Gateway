@@ -219,7 +219,7 @@ def test_a_deck_with_no_prices_reads_unknown_as_the_site_does() -> None:
     r = {"report_id": "rep_x", "stats": stats}
     widgets = widgets_html(r, report_sections(r))
     assert "$0.00" not in widgets and "No price" not in widgets, widgets
-    assert f"Price {UNPRICED_HTML}" in widgets, widgets
+    assert f"<span>{UNPRICED_HTML}</span>" in widgets and "Price <span" not in widgets, widgets
     assert "$310.00" in widgets_html(
         {"stats": {**stats, "price_total": 310.0, "priced_cards": 90}}, report_sections({})
     )

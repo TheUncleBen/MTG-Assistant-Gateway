@@ -107,8 +107,11 @@ async def test_the_all_list_rows_carry_their_status_and_the_order_switch(stack: 
         for r in rows:
             pid = re.search(r"href='/proposals/(p\d\d)\?show=all'", r).group(1)
             assert f"<a class='t' href='/proposals/{pid}?show=all'>" in r
+            # the row's action word: Review while it waits for a decision, Open once it is decided
+            # (one word per kind of row, C5 of the 0.7.48 round 2)
+            word = "Review" if ">Waiting</span>" in r else "Open"
             assert (
-                f"<span class='act'>{OPEN.format(href=f'/proposals/{pid}?show=all', word='Review')}"
+                f"<span class='act'>{OPEN.format(href=f'/proposals/{pid}?show=all', word=word)}"
                 f"<a class='kebab' href='/proposals/{pid}?show=all'" in r
             ), r
             assert "md-hide" not in r
@@ -159,7 +162,7 @@ async def test_history_rows_open_their_details_and_keep_restore_in_the_menu(stac
         assert " href='/decks/42'" not in snap  # no deck link in the row (the menu reads data-deck-href)
         rep = next(r for r in rows if "/history/reports/rep_a'" in r)
         assert "<a class='t' href='/history/reports/rep_a'>Liesa Test Deck</a>" in rep
-        open_cap = OPEN.format(href="/history/reports/rep_a", word="Open report")
+        open_cap = OPEN.format(href="/history/reports/rep_a", word="Open")
         assert f"{open_cap}<a class='kebab' href='/history/reports/rep_a'" in rep
         # the details: the deck's page, one explanation, one row of buttons
         opened = (await b.http.get("/history?open=s-s00", headers=NAV)).text

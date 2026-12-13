@@ -321,7 +321,7 @@ def test_the_banners_unknown_price_reads_at_4_5_to_1_in_both_themes(
         browser, page, errors = _page(p, server, sid, width, theme, exe)
         page.goto(f"{server.base}/decks/42", wait_until="networkidle")
         est = page.locator(".banner .row .unpriced")
-        assert est.inner_text() == "unknown"
+        assert est.inner_text() == "Not priced yet"
         color = est.evaluate("e => getComputedStyle(e).color")
         word, row = (
             est.evaluate(RECT),
@@ -513,7 +513,7 @@ def test_the_binders_unknown_prices_say_so_in_words(
         )
         assert dashes == [], dashes
         value = page.locator(".wdg", has_text="Value").locator(".big .unpriced")
-        assert value.inner_text() == "unknown"
+        assert value.inner_text() == "Not priced yet"
         assert page.locator(".ui-table .prc .unpriced").count() == 0
         assert page.evaluate(CONTRAST, ".wdg .big .unpriced") == []
         assert page.evaluate(MEASURE) == [] and errors == []

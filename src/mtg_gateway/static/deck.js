@@ -2127,7 +2127,7 @@
   }
   // the deck's cost as the page draws it on a load (deckpage.est_cost_html): a dash while no card
   // has a price, never "$0.00"
-  // no card priced: a muted "unknown" with its tooltip, as deckpage.est_cost_html draws it (polish C7)
+  // no card priced: a muted "Not priced yet" with its tooltip, as deckpage.est_cost_html draws it (polish C7)
   function setCost(b, st) {
     if (!b) return;
     var cost = b.closest(".banner .cost");
@@ -2135,7 +2135,7 @@
     b.textContent = "";
     if (st.priced_cards === 0) {
       var u = document.createElement("span");
-      u.className = "muted unpriced"; u.title = "No prices from Archidekt yet"; u.textContent = "unknown";
+      u.className = "muted unpriced"; u.title = "No prices from Archidekt yet"; u.textContent = "Not priced yet";
       b.appendChild(u);
     } else b.textContent = money(st.price_total);
   }
@@ -2233,9 +2233,12 @@
   var past = [], future = [], histBusy = false;
   var undoBtnEl = null, redoBtnEl = null;
   function syncHist() {
-    // an edit still saving in the background goes first; Undo and Redo wait for it
-    if (undoBtnEl) undoBtnEl.disabled = histBusy || bgBusy() || !past.length;
-    if (redoBtnEl) redoBtnEl.disabled = histBusy || bgBusy() || !future.length;
+    // Undo shows once there is a change to put back, Redo once there is one to send again: a
+    // button that cannot act is hidden, not greyed with its reason in a hover title a touch screen
+    // never shows (C6 of the 0.7.48 round 2; docs/UI-STANDARD.md "Every button does something").
+    // While an edit still saves in the background they wait for it (disabled for that moment).
+    if (undoBtnEl) { undoBtnEl.hidden = !past.length; undoBtnEl.disabled = histBusy || bgBusy(); }
+    if (redoBtnEl) { redoBtnEl.hidden = !future.length; redoBtnEl.disabled = histBusy || bgBusy(); }
   }
   function record(changes, inverse) {
     future = [];
@@ -3611,9 +3614,13 @@
         if (!Menu) return;
         // the toolbar's More ways to add, which the phone hides to keep the name box wide
         var items = addWays && !addWays.hasAttribute("aria-disabled") ? addWayItems() : [];
-        if (items.length) items.push(Menu.sep());
-        items.push(Menu.item("Undo", "history", undoLast, { disabled: !undoBtnEl || undoBtnEl.disabled, title: "Nothing to undo" }));
-        items.push(Menu.item("Redo", "history", redoLast, { disabled: !redoBtnEl || redoBtnEl.disabled, title: "Nothing to redo" }));
+        var sepItem = items.length ? Menu.sep() : null;
+        if (sepItem) items.push(sepItem);
+        // Undo and Redo only when they can act, like the toolbar's own buttons (C6: hidden, not grey)
+        var can = function (b) { return b && !b.hidden && !b.disabled; };
+        if (can(undoBtnEl)) items.push(Menu.item("Undo", "history", undoLast));
+        if (can(redoBtnEl)) items.push(Menu.item("Redo", "history", redoLast));
+        if (items.length && items[items.length - 1] === sepItem) items.pop();
         var r = moreBtn.getBoundingClientRect();
         Menu.open({ head: "Deck tools", label: "Deck tools", items: items, focusBack: moreBtn, anchor: moreBtn }, r.left, r.bottom + 4);
       });

@@ -26,7 +26,16 @@ from mtg_gateway import notify, prices
 from mtg_gateway.config import ConfigError, load_settings
 from mtg_gateway.db import Database
 
-from .conftest import FakeIdP, Stack, StackOptions, build_stack, open_stack, run_stack, stack_with
+from .conftest import (
+    ANDROID_BROWSER_UA,
+    FakeIdP,
+    Stack,
+    StackOptions,
+    build_stack,
+    open_stack,
+    run_stack,
+    stack_with,
+)
 from .test_decks_and_proxy import Browser, call, mcp_token, structured
 
 SOL_RING = "Sol Ring"  # frc 21 in the fixtures: $1.28, €1.13, non-foil only
@@ -414,7 +423,8 @@ async def test_notifications_are_off_and_harmless_without_a_server(plain: Stack)
     b = await _browser(plain)
     try:
         assert (
-            "<span class='lbl'>Push notifications</span><span class='val'>Alerts only</span>"
+            "<span class='lbl'>Push notifications</span>"
+            "<span class='val' title='Alerts only'>Alerts only</span>"
             in (await b.http.get("/account/details")).text
         )
         page = (await b.http.get(N)).text
@@ -439,8 +449,9 @@ async def test_opt_in_topic_test_button_and_the_token_never_logged(stack: Stack,
         assert r.headers["location"] == f"{N}?ok=notify_saved#notifications"
         topic = notify.prefs(stack.h.db, "user-1")["ntfy_topic"]
         assert re.fullmatch(r"mtg-[A-Za-z0-9_-]{22}", topic)
-        page = (await b.http.get(N)).text
-        # in a browser: no topic or server on show (the app is the only way to read them), Send test
+        page = (await b.http.get(N, headers={"User-Agent": ANDROID_BROWSER_UA})).text
+        # in an Android phone's browser: no topic or server on show (the app is the only way to read
+        # them), Send test, and the way to the app (offered there only, IR-14)
         assert topic not in page and "https://ntfy.test" not in page and "Send test" in page
         assert "data-native='startNotifications'" not in page and "/install?for=android" in page
         assert TOKEN not in page

@@ -59,6 +59,15 @@
         if (mine !== seq) return null;  // a newer load is on its way: this one says nothing
         box.removeAttribute("aria-busy");
         box.innerHTML = data.html; // rendered by the gateway, as the page itself would have
+        // an open folder's way back goes to the page's top, above the title, where the page itself
+        // draws it (folderview.level_html crumb=False): never under the filter panel
+        var head = document.querySelector("main .dkhead");
+        if (head) {
+          var back = box.querySelector(":scope > .ui-back-line, :scope > nav.crumbs");
+          var old = head.previousElementSibling;
+          if (old && old.matches(".ui-back-line, nav.crumbs")) old.remove();
+          if (back) head.parentNode.insertBefore(back, head);
+        }
         fillToolbar(data);
         box.dispatchEvent(new CustomEvent("decks:loaded", { bubbles: true, detail: data }));
         return data;
@@ -125,7 +134,7 @@
     if (window.MtgMenu && window.MtgMenu.icon) return window.MtgMenu.icon("package");
     return el("span", null, "P");
   }
-  // My Decks (decks only) or Packages (packages only), the switch at the top of the page (the owner,
+  // My decks (decks only) or Packages (packages only), the switch at the top of the page (the owner,
   // 2026-10-25; its value rides in the form)
   function showMode() {
     var s = form.querySelector("input[name=show]");
@@ -323,7 +332,7 @@
     if (window.MtgSearchPanel) window.MtgSearchPanel.closeSheet();
   });
 
-  // -- My Decks or Packages: the switch at the top works in place ----------------------------------
+  // -- My decks or Packages: the switch at the top works in place ----------------------------------
   // Its links are whole pages (a reload or a shared link shows the same side); with scripts a
   // press draws the other side at once, without a page load: the form's show value, the heading,
   // the filter box's words, the page's orange button and the address follow it (the browser's
@@ -343,10 +352,9 @@
       if (isPackages(a.getAttribute("href")) === packages) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     });
-    var word = packages ? "Packages" : "My Decks";
-    var h1 = $(".dkhead h1");
-    if (h1) h1.textContent = word;
-    document.title = document.title.replace(/^(My Decks|Packages)/, word);
+    // the page's title stays the place, "Decks"; the switch and the tab's name say which part (C15)
+    var word = packages ? "Packages" : "My decks";
+    document.title = document.title.replace(/^(My [Dd]ecks|Packages)/, word);
     var newDeck = $(".dkhead .acts a[href='/decks/new']"), newPkg = $(".dkhead .acts a[href='/decks/new-package']");
     if (newDeck) newDeck.classList.toggle("btn-primary", !packages);
     if (newPkg) newPkg.classList.toggle("btn-primary", packages);

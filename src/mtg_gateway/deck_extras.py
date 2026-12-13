@@ -985,13 +985,13 @@ CSS = """
 .dx-box .body .ui-lbl{vertical-align:middle}
 .dx-box .boxnote{margin-top:.75rem}
 .dx-pdf-done a{display:inline-flex;align-items:center;gap:.3rem;min-height:44px;font-weight:700}
-.dx-pdf-done a svg.i{width:16px;height:16px}
+.dx-pdf-done a svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
 .dx-strip{border:1px solid var(--card-border);border-left:4px solid var(--orange);
   border-radius:var(--radius-panel);background:var(--surface);padding:.6rem .9rem;margin:0 0 12px;
   display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center}
 .dx-strip .t{flex:1 1 16rem;min-width:0}
 .dx-strip .t b{display:flex;align-items:center;gap:.4rem}
-.dx-strip .t b svg.i{width:18px;height:18px;flex:none}
+.dx-strip .t b svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
 .dx-strip .t .muted{display:block}
 .dx-strip .btn{margin:0}
 @media (max-width:599.98px){

@@ -1,6 +1,6 @@
 """The Watchlist as a dashboard: widgets, the "Watch a card" panel, chips with
 counts, search, finish filter and sort, the cards table with pictures, changes as an arrow and a
-word, alerts as blue labels, one row opened in place with "30 days" and "Full history (N days)",
+word, alerts as plain labels, one row opened in place with "30 days" and "Full history (N days)",
 red-outline Remove and the plain "Watch deck"; the JSON unwatch behind Card search's Undo, and the
 watch call taking a printing."""
 
@@ -117,7 +117,7 @@ def test_words_for_changes_alerts_and_days() -> None:
         ("+5% above added price", "Rises 5% above the price when added")
     ]
     assert alert_label({"alerts": {"pct": 12.5}}) == (
-        "<span class='ui-lbl blue' title='Moves more than 12.5%'>" + ui.icon("tag") + "±12.5%</span>"
+        "<span class='ui-lbl plain' title='Moves more than 12.5%'>" + ui.icon("tag") + "±12.5%</span>"
     )
     # the Watch a card box's Card search line: no right-click in the app (final audit D33)
     assert search_hint(False) == SEARCH_HINT and "right-click" in SEARCH_HINT
@@ -174,7 +174,7 @@ def test_rows_show_picture_finish_changes_and_alerts() -> None:
     assert "Non-foil" not in page
     assert "<span class='none'>No price alert</span>" in page
     # one pill per condition, each one line in a phone row (polish B8)
-    assert "class='ui-lbl blue'" in page and "Above $45.00</span>" in page and "Below $30.00</span>" in page
+    assert "class='ui-lbl plain'" in page and "Above $45.00</span>" in page and "Below $30.00</span>" in page
     assert "Above $45.00 · below $30.00" not in page
     assert "7 days <span class='dl down'>" in page and "<span class='kv'>in 7 days</span>" in page
     assert len(re.findall(r"<div class='wx' id='wx-[\w]+' hidden>", page)) == 5  # every panel closed
@@ -226,7 +226,7 @@ def test_an_opened_row_has_its_chart_range_alert_and_remove() -> None:
     assert ">30 days</button>" in panel and ">Full history (45 days)</button>" in panel
     assert "class='pcl'" in panel and "<div class='pc-x' aria-hidden='true'>" in panel
     assert "Price history table" in panel and panel.count("<tr><th scope='row'>") == 30
-    assert "Price alert <span class='ui-lbl blue'>" in panel and ">On</span>" in panel
+    assert "Price alert <span class='ui-lbl plain'>" in panel and ">On</span>" in panel
     assert "<button class='btn-plain' type='submit'>Save price alert</button>" in panel
     assert "class='btn btn-plain' href='/cards?q=Mana%20Crypt'>Open card</a>" in panel
     assert "<button class='btn-outline-danger' type='submit' form='rm-w_b'" in panel

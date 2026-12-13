@@ -9,7 +9,8 @@ MENUS_CSS = """
   height:44px;min-height:0;min-width:0;padding:0;margin:0;border:0;border-radius:50%;
   background:transparent;color:var(--text-muted);box-shadow:none;cursor:pointer}
 .kebab:hover,.kebab:focus-visible,button.kebab:hover{background:var(--surface-2);color:var(--text)}
-.kebab svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.kebab svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em);fill:none;stroke:currentColor;stroke-width:2;
+  stroke-linecap:round}
 /* a deck tile: the ⋮ at the end of the title line, under the picture at every card size (its height
    is --deck-thumb), outside the tile's link; a press and hold on the tile opens the same menu, so
    nothing is selected or called out under the finger */

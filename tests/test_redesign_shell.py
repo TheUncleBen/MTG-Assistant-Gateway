@@ -304,11 +304,14 @@ BAR = """() => {
 }"""
 FULL = ["Home", "Decks", "Binder", "Assistant", "Scan", "Precons", "Forum"]
 WITH_MORE = ["Home", "Decks", "Binder", "Assistant", "More▾"]
+TO_RAIL: list[str] = []  # the bar's links would wrap under the brand: the rail takes over (C18)
 
 
 def test_the_computer_bar_drops_more_where_the_links_fit(chromium, server: Server) -> None:
     """At 1280 (the mockup's desktop) and wider the bar lists every page on one 50 px row with
-    the search box beside them; a narrower window or 200% text folds them back into More ▾."""
+    the search box beside them; a narrower window folds them back into More ▾; 200% text, where
+    even that would wrap under the brand, switches to the rail, as a tablet's (C18 of the 0.7.48
+    round 2)."""
     with _page(chromium, server, 1280, 800, touch=False) as page:
         for width, zoom, want in [
             (1280, "none", FULL),
@@ -318,9 +321,9 @@ def test_the_computer_bar_drops_more_where_the_links_fit(chromium, server: Serve
             (900, "none", WITH_MORE),
             (700, "none", WITH_MORE),
             (600, "none", WITH_MORE),
-            (1280, "root", WITH_MORE),
-            (1280, "text", WITH_MORE),
-            (1024, "root", WITH_MORE),
+            (1280, "root", TO_RAIL),
+            (1280, "text", TO_RAIL),
+            (1024, "root", TO_RAIL),
         ]:
             page.set_viewport_size({"width": width, "height": 800})
             page.goto(f"{server.base}/history", wait_until="load")
@@ -328,7 +331,10 @@ def test_the_computer_bar_drops_more_where_the_links_fit(chromium, server: Serve
             got = page.evaluate(BAR)
             assert got["links"] == want, (width, zoom, got)
             assert not got["overlap"] and got["doc"] == got["win"], (width, zoom, got)
-            if want is FULL:
+            if want is TO_RAIL:
+                assert page.evaluate("() => document.body.classList.contains('navrail')"), (width, zoom)
+                assert page.locator("nav.tabbar").is_visible(), (width, zoom)
+            elif want is FULL:
                 assert (got["rows"], got["height"]) == (1, 50) and got["search"] >= 200, (width, zoom, got)
                 assert (
                     page.evaluate("() => getComputedStyle(document.querySelector('.navmore')).display")

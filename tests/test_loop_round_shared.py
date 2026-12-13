@@ -39,11 +39,12 @@ def test_a_head_with_actions_writes_its_purpose_line_right_after_the_title() -> 
 # --- #10 chip rows -------------------------------------------------------------------------------
 
 
-def test_a_chip_row_scrolls_only_below_600px() -> None:
-    assert "flex-wrap:nowrap" in _rule(".ui-chips")
-    assert "@media (min-width:600px){ .ui-chips{flex-wrap:wrap;overflow-x:visible}\n" in CSS
-    # a chip longer than the whole row wraps its words, it does not push the page wide
-    assert ".ui-chips > .ui-chip{max-width:100%;white-space:normal} }" in CSS
+def test_a_chip_row_is_one_scrolling_row_on_every_screen() -> None:
+    # one row on every screen, never wrapping into a ragged second row (C4 of the 0.7.48 round 2)
+    assert "flex-wrap:nowrap" in _rule(".ui-chips") and "overflow-x:auto" in _rule(".ui-chips")
+    assert ".ui-chips{flex-wrap:wrap" not in CSS
+    # a chip keeps its words on one line; the row scrolls, it does not push the page wide
+    assert ".ui-chips > .ui-chip{max-width:100%;white-space:normal}" not in CSS
 
 
 # --- #11 selects ---------------------------------------------------------------------------------
@@ -120,8 +121,8 @@ def test_a_list_heads_side_is_a_centred_row() -> None:
 
 
 def test_a_one_row_switch_has_equal_parts_on_a_phone() -> None:
-    phone = r"@media \(max-width:599\.98px\)\{\s*"
-    assert re.search(phone + r"\.hubseg\.seg-row > \*\{flex:1 1 0!important;min-width:min-content;", CSS)
+    # equal parts wherever the widest part fits (seg-eq), on every screen (C16 of the 0.7.48 round 2)
+    assert ".hubseg.seg-row.seg-eq > *{flex:1 1 0!important;min-width:max-content}" in CSS
 
 
 # --- #33 Alerts ----------------------------------------------------------------------------------

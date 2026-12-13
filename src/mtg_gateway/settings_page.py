@@ -265,9 +265,8 @@ SETTINGS_CSS = """
 /* the form is the standard's narrow column (44rem, docs/UI-STANDARD.md), centred under the tab
    bar; the page itself is the admin tabs' 1200 px, so the tab bar stays in one place on every tab */
 .set-page{max-width:44rem;margin-left:auto;margin-right:auto}
-/* (0.7.47 polish) centred under the tab bar, not hugging its left; with room the group chips wrap
-   onto a second line rather than run out of the column with no sign that more follow */
-@media (min-width:900px){.set-nav{flex-wrap:wrap;overflow:visible}}
+/* the group chips are the shared chip row (one row that scrolls, its end faded: docs/UI-STANDARD.md);
+   their own wrap left "Set in your stack" alone on a second line (C4 of the 0.7.48 round 2) */
 .set-page .notice{margin:0 0 1rem}
 .set-nav{margin:0 0 1rem}
 .set-group{padding:1rem 1rem .25rem;scroll-margin-top:4.5rem}
@@ -287,7 +286,7 @@ SETTINGS_CSS = """
 .set-group details > summary .sum{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .75rem;
   min-width:0}
 .set-group details > summary .sum .ui-sub{margin:0}
-.set-group details > summary > svg.i{width:20px;height:20px;flex:none}
+.set-group details > summary > svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);flex:none}
 .set-group details[open] > summary > svg.i{transform:rotate(180deg)}
 .set-row{display:grid;grid-template-columns:minmax(0,1fr) 16rem;gap:.35rem 1.5rem;align-items:start;
   padding:.85rem 0;border-top:1px solid var(--border-soft);scroll-margin-top:4.5rem}
@@ -363,7 +362,7 @@ form > .set-row:first-of-type{border-top:0}
 .set-confirm .lead{display:flex;gap:.4rem;align-items:flex-start;margin:0 0 .25rem;color:var(--orange-text);
   font-weight:700;font-size:.92rem}
 .set-confirm .lead[hidden]{display:none}
-.set-confirm .lead svg.i{width:18px;height:18px;flex:none;margin-top:.05rem}
+.set-confirm .lead svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none;margin-top:.05rem}
 .set-confirm .tick{display:flex;align-items:flex-start;gap:.6rem;margin:0;min-height:44px;padding:.35rem 0;
   font-weight:400;font-size:.92rem;line-height:1.4;color:var(--text)}
 .set-confirm .tick input{flex:none;width:20px;height:20px;margin:.1rem 0 0;accent-color:var(--orange-ctl)}

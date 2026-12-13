@@ -173,7 +173,8 @@ def test_the_collaborator_box_quotes_names_and_ends_red_when_removing() -> None:
 def test_a_notice_is_a_tinted_strip_with_a_coloured_left_edge_and_no_border() -> None:
     css = theme.CSS
     base = re.search(r"\n\.notice\{([^}]*)\}", css).group(1)
-    assert "border:0;border-left:4px solid var(--blue);background:var(--blue-tint)" in base
+    # an information notice is grey: blue is kept for links (C3 of the 0.7.48 round 2)
+    assert "border:0;border-left:4px solid var(--text-muted);background:var(--surface-2)" in base
     assert "border-radius:0 var(--radius) var(--radius) 0" in base
     assert "border:1px solid var(--border)" not in base
     for kind, colour in (("error", "red"), ("ok", "green"), ("warn", "orange")):
@@ -228,7 +229,10 @@ def test_the_app_chip_shows_the_full_name_beside_the_connected_app_icon() -> Non
         assert out == "<span class='ui-app none'><span class='sr-only'>No app</span></span>"
     # the neutral icon is the gateway's own stroke, not a company's mark
     assert "app" in theme.ICONS and "<path" in theme.ICONS["app"] and "fill='#" not in theme.ICONS["app"]
-    assert ".ui-app svg.i{width:16px;height:16px" in theme.UI_CSS and ".ui-app i{" not in theme.UI_CSS
+    assert (
+        ".ui-app svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)" in theme.UI_CSS
+        and ".ui-app i{" not in theme.UI_CSS
+    )
     assert ".ui-app img.logo{width:16px;height:16px" in theme.UI_CSS
 
 

@@ -88,9 +88,9 @@ def test_deck_page_notes_after_instant_saves(
         # the cost's part of the facts: "Est cost: " on a wide screen and "Est " on a phone, then
         # the value (the redesigned banner, mockup screen 5)
         cost = page.locator(".banner .row > span", has=page.locator("span.lg", has_text="Est cost:"))
-        # no price yet: a muted "unknown", not an orange dash (polish C7)
+        # no price yet: a muted "Not priced yet", not an orange dash (polish C7)
         assert (
-            "unknown" in cost.inner_text()
+            "Not priced yet" in cost.inner_text()
             and "–" not in cost.inner_text()
             and "$0.00" not in cost.inner_text()
         )
@@ -110,8 +110,8 @@ def test_deck_page_notes_after_instant_saves(
         assert "breaks its format's rules" in text and "more than one copy" in text, text
         assert "warn" in (page.locator(".deck-toast").get_attribute("class") or "")
         assert page.locator(".deck-toast button", has_text="Undo").count() == 1
-        # no card has a price: the cost stays "unknown" after the save, in the banner and the tile
-        assert "$0.00" not in cost.inner_text() and "unknown" in cost.inner_text()
+        # no card has a price: the cost stays "Not priced yet" after the save, in the banner and the tile
+        assert "$0.00" not in cost.inner_text() and "Not priced yet" in cost.inner_text()
         assert "–" not in cost.inner_text() and cost.locator(".unpriced").count() == 1
         assert "$0.00" not in page.locator(".stats .tiles").inner_text()
         # no such card: refused, no Try again (it would fail the same way), a search instead

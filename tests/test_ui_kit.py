@@ -40,8 +40,8 @@ STATUS_TABLE = [
     ("waiting", "Waiting", "orange", "clock"),
     ("needs_look", "Needs a look", "red", "alert"),
     ("held", "Held", "orange", "pause"),
-    ("updated", "Updated", "blue", "refresh"),
-    ("applying", "Applying", "blue", "spinner"),
+    ("updated", "Updated", "plain", "refresh"),
+    ("applying", "Applying", "orange", "spinner"),
     ("applied", "Applied", "green", "check"),
     ("rejected", "Rejected", "grey", "x"),
     ("withdrawn", "Withdrawn", "grey", "back"),
@@ -52,7 +52,7 @@ STATUS_TABLE = [
 RISK_TABLE = [
     ("low", "Low", "green", "shield"),
     ("high", "High", "orange", "triangle"),
-    ("your_press", "Your press", "blue", "hand"),
+    ("your_press", "Your press", "plain", "hand"),
     ("delete", "Delete", "red", "trash"),
 ]
 NEW_ICONS = (

@@ -28,7 +28,17 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from . import card_models, modes, tool_labels, ui
 from .pages import _csrf, browser_session
-from .theme import ASSISTANT_PAGES, NAV_LINKS, binder_pages, icon, in_app, more_groups, rail_extra, render
+from .theme import (
+    ASSISTANT_PAGES,
+    NAV_LINKS,
+    binder_pages,
+    icon,
+    in_app,
+    more_groups,
+    offer_android,
+    rail_extra,
+    render,
+)
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -56,18 +66,22 @@ GUIDE_CSS = """
   grid-template-columns:repeat(auto-fit,minmax(min(100%,max(18rem,calc(50% - .5rem))),1fr))}
 @container (min-width:76rem){.gcontents{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .gcontents .gpart{margin:0}
-.gtoc{list-style:none;margin:0;padding:0}
+.gtoc{list-style:none;margin:0;padding:0;container-type:inline-size}
+/* a list too narrow for a topic's words beside its icon (a 320 px phone at 200% text: the icon
+   grows with the text since the 0.7.48 round 2) leaves the icons out, so no topic spills */
+@container (max-width:10em){ .gtoc a svg{display:none} }
 .gtoc li{margin:0}
 .gtoc a{display:flex;align-items:center;gap:.5rem;min-height:44px;padding:.4rem .5rem;
   border-radius:var(--radius);color:var(--text);text-decoration:none;font-weight:700}
-.gtoc a svg{color:var(--orange);width:18px;height:18px;flex:none}
+.gtoc a svg{color:var(--orange);width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none}
 .gtoc a:hover,.gtoc a:focus-visible{background:var(--surface-2)}
 /* a topic page: the way back, the topic, the topics before and after */
 .gcrumbs{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin:0 0 .5rem;color:var(--text-muted)}
 /* the icon sits in the heading's text, so a long word wraps under it at 200% text on a narrow
    phone instead of being squeezed beside it (re-audit N02) */
 .gmain .ui-head h1{display:block}
-.gmain .ui-head h1 svg{color:var(--orange);width:28px;height:28px;vertical-align:-.2em;margin-right:.4rem}
+.gmain .ui-head h1 svg{color:var(--orange);width:max(28px, 2.0em);height:max(28px, 2.0em);
+  vertical-align:-.2em;margin-right:.4rem}
 .gturn{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.75rem;margin:1.5rem 0 0;
   padding-top:1rem;
   border-top:1px solid var(--border-soft)}
@@ -172,7 +186,9 @@ details.gnav > summary::-webkit-details-marker{display:none}
   /* the contents column: 16rem, or 30% at large text, so the topic keeps room for its heading */
   /* the topic is the standard's reading column (44rem) beside the contents, the two centred in
      the page's 1200 px together, so a wide window has the same margin on both sides */
-  .guide{grid-template-columns:min(16rem,30%) minmax(0,44rem);gap:1.5rem;justify-content:center}
+  /* (never under 9rem: at large text beside the rail, with the magnifier growing with the text
+     since the 0.7.48 round 2, 30% left "Search" cut in its box) */
+  .guide{grid-template-columns:minmax(9rem,min(16rem,30%)) minmax(0,44rem);gap:1.5rem;justify-content:center}
   .guide .gside{position:sticky;top:4rem;max-height:calc(100vh - 5rem);overflow:auto;padding-right:.25rem}
   /* the contents column is narrow at large text: the field's sides give way so its hint
      ("Search") stays whole beside the magnifier */
@@ -881,8 +897,17 @@ def build(
         )
         + "</ul>"
     )
+    # the download is offered only to an Android browser (theme.offer_android); inside the app the
+    # topic is about the app being read
+    app_name = (
+        "This app"
+        if app
+        else "The <a href='/install?for=android'>Android app</a>"
+        if offer_android()
+        else "The Android app"
+    )
     how_app = (
-        "<p>The <a href='/install?for=android'>Android app</a> shows these same pages as a "
+        f"<p>{app_name} shows these same pages as a "
         "native-feeling app with the phone "
         "camera built in. Sign in once, then it opens on your home page. The app's own actions (Scan "
         "cards, Reload, Open a copied link, Change gateway, Check for app updates) are under "
@@ -1355,7 +1380,7 @@ def build(
         "exp-playtest": exp_playtest,
     }
     # the app's own words for a topic's title
-    titles = {"exp-playtest": PLAYTEST_TITLES[True]} if app else {}
+    titles = {"exp-playtest": PLAYTEST_TITLES[True], "how-app": "Use this app"} if app else {}
     parts = [
         (
             pid,

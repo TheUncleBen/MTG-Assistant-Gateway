@@ -758,7 +758,7 @@ ADMIN_CSS = """
 .ao .ui-card details > summary:not(.fold-btn){display:flex;align-items:center;gap:.4rem;min-height:44px;
   cursor:pointer;font-weight:700;list-style:none}
 .ao .ui-card details > summary::-webkit-details-marker{display:none}
-.ao .ui-card details > summary svg.i{width:18px;height:18px;flex:none}
+.ao .ui-card details > summary svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
 .ao .ui-card details[open] > summary svg.i{transform:rotate(180deg)}
 .ao .ui-card details p{font-size:.93rem}
 @media (max-width:899.98px){
@@ -1042,8 +1042,10 @@ def _overview_body(state: Any, now: float | None = None) -> str:
         ui.widget(
             "System",
             "box",
-            working if counted else "Gateway only",
-            unit=f"of {len(counted)} services working" if counted else "",
+            # a tile's number is a number (C14 of the 0.7.48 round 2: "Gateway only" was drawn at the
+            # number's size): with no other service, the one that runs is the gateway itself
+            working if counted else 1,
+            unit=f"of {len(counted)} services working" if counted else "service: the gateway",
             detail_html="<span class='ui-dots'>"
             + "".join(
                 f"<span>{part}</span>"
@@ -1063,7 +1065,7 @@ def _overview_body(state: Any, now: float | None = None) -> str:
             found["version"] if found else str(u["running"]),
             unit="available" if found else "running",
             detail=f"This gateway runs {u['running']}" if found else _update_state_text(u),
-            actions=[ui.button_link("How to update", "#updates")],
+            # no "How to update" here: the Updates panel below has it, once (C5 of the 0.7.48 round 2)
             tone="accent" if found else "",
         ),
     ]
@@ -1417,7 +1419,7 @@ def _status_labels(u: Mapping[str, Any], admin_sub: str, *, is_admin: bool) -> s
         else ui.label("Active", "green", "check")
     )
     if is_admin:
-        out += ui.label("Admin", "blue", "shield")
+        out += ui.label("Admin", "plain", "shield")
     if u["sub"] == admin_sub:
         out += ui.label("You", "grey", "user")
     return out
@@ -1429,7 +1431,7 @@ def _arch_label(u: Mapping[str, Any], *, name: bool = True, caption: bool = Fals
     if u["archidekt_username"]:
         cap = "<span class='k'>Archidekt</span> " if caption else ""
         who = f" <span class='u'>{cap}{html.escape(u['archidekt_username'])}</span>" if name else ""
-        return f"<span class='arch'>{ui.label('Linked', 'blue', 'link')}{who}</span>"
+        return f"<span class='arch'>{ui.label('Linked', 'green', 'link')}{who}</span>"
     return f"<span class='arch'>{ui.label('Not linked', 'grey', 'x')}</span>"
 
 
@@ -1841,7 +1843,7 @@ def _user_panel(
         + delete
         + boxes
     )
-    return ui.side_panel(heading, body, label=name, close_href=list_href, back_text="All members")
+    return ui.side_panel(heading, body, label=name, close_href=list_href, back_text="Members")
 
 
 # -- Metrics ---------------------------------------------------------------------------------------

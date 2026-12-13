@@ -512,14 +512,14 @@ async def test_packages_json_rows_carry_budget_and_formats_for_the_tiles(stack: 
 
 
 async def test_my_decks_and_packages_is_a_switch_that_the_address_keeps(stack: Stack) -> None:
-    """The Decks page's switch (Sam, 2026-10-25): My Decks lists decks only, Packages packages
+    """The Decks page's switch (Sam, 2026-10-25): My decks lists decks only, Packages packages
     only; the choice rides in the address and the list's form, and keeps the open folder."""
     b, _token = await _member(stack)
     try:
         page = (await b.http.get("/decks")).text
         assert "<select id='f-show'" not in page
         assert (
-            "<nav class='hubseg' aria-label='Decks'><a href='/decks' aria-current=page>My Decks</a>" in page
+            "<nav class='hubseg' aria-label='Decks'><a href='/decks' aria-current=page>My decks</a>" in page
         )
         assert "<a href='/decks?show=packages'>Packages</a>" in page
         assert "name='show' value='packages'" not in page
@@ -527,7 +527,7 @@ async def test_my_decks_and_packages_is_a_switch_that_the_address_keeps(stack: S
         assert "<a href='/decks?show=packages' aria-current=page>Packages</a>" in page
         assert "<input type='hidden' name='show' value='packages'>" in page
         page = (await b.http.get("/decks?show=nonsense")).text
-        assert "<a href='/decks' aria-current=page>My Decks</a>" in page
+        assert "<a href='/decks' aria-current=page>My decks</a>" in page
         j = (await b.http.get("/api/decks/mine?shape=list&show=packages")).json()
         assert j["ok"] is True and "Sample Commander Deck" in j["html"]
     finally:

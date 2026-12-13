@@ -356,13 +356,14 @@ LAYOUT = """({touch, rail}) => {
   }
   const site = q('.topbar #site-q');
   if (site && site.getClientRects().length) out.siteSearchH = R(site).h;
-  // the way back from a folder: the standard capsule one level down, the trail deeper (0.7.48)
+  // the way back from a folder: the standard capsule one level down, the trail deeper (0.7.48),
+  // at the page's top above the title as on every page (C5 of the 0.7.48 round 2)
   const head = q('.dkhead, .ui-head.phead'), panel = q('.spanel');
-  const crumbs = q('#decks-list nav.crumbs, #decks-list .ui-back-line a'), here = q('#fv-here');
+  const crumbs = q('main nav.crumbs, main .ui-back-line a'), here = q('#fv-here');
   const areas = qa('section.fv-area');
   if (head && panel) out.headToPanel = R(panel).t - R(head).b;
-  if (panel && crumbs) out.panelToCrumbs = R(crumbs).t - R(panel).b;
-  if (crumbs && here) out.crumbsToArea = R(here).t - R(crumbs).b;  // the folder's heading under it
+  if (head && crumbs) out.crumbsToHead = R(head).t - R(crumbs).b;
+  if (panel && here) out.panelToArea = R(here).t - R(panel).b;  // the folder's heading under it
   if (areas.length) out.areaBorders = areas.map(a => parseFloat(getComputedStyle(a).borderTopWidth));
   if (panel) {
     const grid = panel.querySelector('.fgrid'), rbar = panel.querySelector('.rbar');
@@ -409,8 +410,8 @@ def test_my_decks_matches_the_mockup(server: Server, width: int, app: bool, touc
             assert got["siteSearchH"] >= 44, got
         # 10: the spacing: 8 px inside a group, 12 to 16 between; no bordered areas
         assert 8 <= got["headToPanel"] <= 16, got
-        assert 8 <= got["panelToCrumbs"] <= 16, got
-        assert 4 <= got["crumbsToArea"] <= 16, got
+        assert 0 <= got["crumbsToHead"] <= 16, got
+        assert 8 <= got["panelToArea"] <= 16, got
         assert all(b == 0 for b in got["areaBorders"]), got
         if width >= 600:
             assert 10 <= got["gridToBar"] <= 18, got

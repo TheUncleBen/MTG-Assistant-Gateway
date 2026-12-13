@@ -14,7 +14,7 @@ import pytest
 
 from mtg_gateway import setup_hub
 
-from .conftest import GATEWAY, FakeIdP, Harness, make_settings, running
+from .conftest import ANDROID_BROWSER_UA, GATEWAY, FakeIdP, Harness, make_settings, running
 from .test_decks_and_proxy import Browser
 
 REPO = Path(__file__).resolve().parent.parent
@@ -69,6 +69,7 @@ async def test_the_hub_has_every_section_with_steps_copy_buttons_and_icon(harnes
     b = Browser(harness)
     try:
         await b.login("/install")
+        b.http.headers["User-Agent"] = ANDROID_BROWSER_UA  # the app is offered there only (IR-14)
         hub = (await b.http.get("/install")).text
         for key in ("claude", "claude-code", "chatgpt", "codex", "skill", "android"):
             assert f"href='/install?for={key}'" in hub, key
@@ -162,6 +163,7 @@ async def test_the_app_list_is_a_grouped_list_and_the_drop_down_marks_the_picked
     b = Browser(harness)
     try:
         await b.login("/install")
+        b.http.headers["User-Agent"] = ANDROID_BROWSER_UA  # the app is offered there only (IR-14)
         hub = (await b.http.get("/install")).text
         # the purpose line under the title; the page is the standard's narrow column
         # (docs/UI-STANDARD.md: Install is a narrow page with an inset grouped list)
@@ -300,8 +302,8 @@ async def test_app_mode_hides_android_choice(harness: Harness) -> None:
         assert "href='/install?for=skill'" in app and "href='/install?for=claude'" in app
         r = await b.http.get("/install?for=android", headers=APP_UA)
         assert r.status_code == 303 and r.headers["location"] == "/account"
-        # the website keeps it
-        web = (await b.http.get("/install")).text
+        # an Android phone's browser keeps it
+        web = (await b.http.get("/install", headers={"User-Agent": ANDROID_BROWSER_UA})).text
         assert "href='/install?for=android'" in web
     finally:
         await b.aclose()

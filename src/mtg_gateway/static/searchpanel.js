@@ -378,7 +378,7 @@
     if (phoneQuery.addEventListener) phoneQuery.addEventListener("change", onWidth); else if (phoneQuery.addListener) phoneQuery.addListener(onWidth);
   }
 
-  // -- Sort and its direction as one drop-down on phones ----------------------------------------
+  // -- Sort and its direction as one drop-down on every screen (C5) ----------------------------------------
   $$(".rbar .g.sort", panel).forEach(function (g) {
     var sortf = $(".sortf", g), dir = $(".dir", g);
     if (!sortf || !dir) return;
@@ -410,23 +410,6 @@
     });
     sortf.addEventListener("change", function (e) { if (e.target === sortf) build(); });
     dir.addEventListener("change", build);
-  });
-
-  // -- More filters from the results bar ----------------------------------------------------------
-  $$("[data-more-filters]", panel).forEach(function (btn) {
-    var more = document.getElementById(btn.getAttribute("aria-controls"));
-    if (!more) return;
-    more.classList.add("jsx");
-    btn.hidden = false;
-    btn.setAttribute("aria-expanded", more.open ? "true" : "false");
-    btn.addEventListener("click", function () {
-      // More filters sits inside the folded groups: they open first, else nothing would show
-      if (folded()) { setFold(true); more.open = false; }
-      more.open = !more.open;
-      btn.setAttribute("aria-expanded", more.open ? "true" : "false");
-      if (more.open) { var f = $("input, select, button", more); if (f) f.focus(); }
-    });
-    more.addEventListener("toggle", function () { btn.setAttribute("aria-expanded", more.open ? "true" : "false"); });
   });
 
   // -- a form that applies a drop-down or view choice at once ------------------------------------

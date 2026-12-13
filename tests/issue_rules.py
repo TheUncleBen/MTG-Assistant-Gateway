@@ -140,4 +140,192 @@ RULES: list[Rule] = [
         ("tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",),
         covers=("every page on every touch screen",),
     ),
+    # -- the 0.7.48 round-2 review's classes (C1-C18), each fixed once in the shared part and rolled
+    # out to every page; the matrix kinds are proved by the fixture test, the pages by the screen test
+    Rule(
+        "IR-14",
+        "The Android app's download is offered inside the Android app, or to an iPhone, iPad or computer",
+        (
+            "tests/test_android_offer.py::test_no_page_offers_the_android_app_to_who_cannot_install_it",
+            "tests/test_android_offer.py::test_an_android_browser_is_offered_the_app",
+            "tests/test_android_offer.py::test_the_guide_calls_the_app_this_app_inside_it",
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_checks_find_each_kind_of_problem",
+        ),
+        covers=("every page that offers the app", "inside the app, iOS, Windows, Android browser"),
+    ),
+    Rule(
+        "IR-15",
+        "Blue on things that are not links (labels, notices, chips, banners)",
+        (
+            "tests/test_no_blue.py::test_nothing_but_a_chart_is_painted_blue",
+            "tests/test_no_blue.py::test_no_status_label_is_blue",
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+        ),
+        covers=("every stylesheet, script and in-chat card", "every page, light and dark"),
+    ),
+    Rule(
+        "IR-16",
+        "One thing under several names (Clone / Clone deck, My Decks / My decks, Sort: / Sort by, "
+        "Back to … / the destination, two names for one setting)",
+        (
+            "tests/test_one_name.py::test_retired_names_are_gone_from_every_page",
+            "tests/test_one_name.py::test_the_deck_actions_say_the_same_words_on_every_screen",
+        ),
+        human="a new name for an existing thing: the every-page eye review",
+        covers=("every page's source",),
+    ),
+    Rule(
+        "IR-17",
+        "On a wide screen a page's content hugs the left edge, or a grid runs past its column",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_off_centre_sees_a_column_at_the_left_under_a_full_width_heading",
+        ),
+        covers=("every page at 1280 and 1920 px",),
+    ),
+    Rule(
+        "IR-18",
+        "A control stranded alone on its row with empty space beside it",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_checks_find_each_kind_of_problem",
+            "tests/test_ui_matrix_browser.py::test_stranded_sees_a_lone_control_pushed_to_the_far_side",
+        ),
+        covers=(
+            "every page",
+            "phone, Fold, tablet, laptop, 1920 desktop",
+            "100% and 200% text",
+            "side panels and dialogs",
+        ),
+    ),
+    Rule(
+        "IR-19",
+        "A disabled control with no reason beside it",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_checks_find_each_kind_of_problem",
+        ),
+        covers=(
+            "every page",
+            "phone, Fold, tablet, laptop, 1920 desktop",
+            "100% and 200% text",
+            "side panels and dialogs",
+        ),
+    ),
+    Rule(
+        "IR-20",
+        "A name cut short while there is room for it",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_checks_find_each_kind_of_problem",
+        ),
+        covers=(
+            "every page",
+            "phone, Fold, tablet, laptop, 1920 desktop",
+            "100% and 200% text",
+            "side panels and dialogs",
+        ),
+    ),
+    Rule(
+        "IR-21",
+        "Technical text (a server address) as a page's main content",
+        ("tests/test_round2_pages.py::test_the_connection_tile_shows_no_server_address_as_its_content",),
+        human="whether any other value on a page reads as a program's (the eye review)",
+        covers=("Home's connection tile; the eye review for the rest",),
+    ),
+    Rule(
+        "IR-22",
+        "A page whose title is not its page title (no visible h1, or a switch standing in for it)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_checks_find_each_kind_of_problem",
+        ),
+        covers=(
+            "every page",
+            "phone, Fold, tablet, laptop, 1920 desktop",
+            "100% and 200% text",
+            "side panels and dialogs",
+        ),
+    ),
+    Rule(
+        "IR-23",
+        "A segmented switch or a row of tabs that wraps onto a second line, or a part's words that wrap",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_checks_find_each_kind_of_problem",
+        ),
+        covers=(
+            "every page",
+            "phone, Fold, tablet, laptop, 1920 desktop",
+            "100% and 200% text",
+            "side panels and dialogs",
+        ),
+    ),
+    Rule(
+        "IR-24",
+        "An empty group of rows drawn as a heading over nothing",
+        ("tests/test_round2_pages.py::test_an_empty_group_of_rows_is_not_drawn_on_any_page",),
+        covers=("every inset grouped list",),
+    ),
+    Rule(
+        "IR-25",
+        "Icons that stay small beside text at 200%",
+        ("tests/test_icons_scale.py::test_every_icon_size_grows_with_the_text",),
+        human="the tab bar keeps its icon size (platform convention)",
+        covers=("every stylesheet",),
+    ),
+    Rule(
+        "IR-26",
+        "A settings row's trailing value wraps under its icon or pushes its chevron off the line",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_checks_find_each_kind_of_problem",
+        ),
+        covers=(
+            "every page",
+            "phone, Fold, tablet, laptop, 1920 desktop",
+            "100% and 200% text",
+            "side panels and dialogs",
+        ),
+    ),
+    Rule(
+        "IR-27",
+        "The computer's top bar breaks onto two rows at large text",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_checks_find_each_kind_of_problem",
+        ),
+        covers=("every page on laptop and desktop at 200% text",),
+    ),
+    Rule(
+        "IR-28",
+        "One status label role drawn in several looks (outlined beside filled)",
+        (
+            "tests/test_no_blue.py::test_no_status_label_is_blue",
+            "tests/test_ui_cohesion_browser.py::test_every_page_draws_each_role_in_the_standards_looks",
+        ),
+        human="that a label's colour says the same thing on every page",
+        covers=("every status label",),
+    ),
+    Rule(
+        "IR-29",
+        "An inline action drawn as bare text or a one-off look instead of the capsule",
+        (
+            "tests/test_ui_cohesion_browser.py::test_every_page_draws_each_role_in_the_standards_looks",
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+        ),
+        human="whether an action reads as one (the eye review)",
+        covers=("every page's inline and row actions",),
+    ),
+    Rule(
+        "IR-30",
+        "A pick list drawn as uneven wrapping pills instead of list rows",
+        (
+            "tests/test_ui_cohesion_browser.py::test_every_page_draws_each_role_in_the_standards_looks",
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+        ),
+        human="whether a new pick list uses the inset list rows (the eye review)",
+        covers=("every pick list of decks, snapshots or pages",),
+    ),
 ]

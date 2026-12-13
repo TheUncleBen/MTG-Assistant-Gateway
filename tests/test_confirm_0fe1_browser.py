@@ -293,14 +293,22 @@ SEG_ROWS = """() => {
     if (kids.length < 2) continue;
     const sr = s.getBoundingClientRect();
     const rows = new Map();
+    // scrollable tabs (seg-scroll, C16 of the 0.7.48 round 2): one row reached by scrolling it,
+    // only where the parts do not fit one row even at their own widths
+    const scrolls = s.classList.contains('seg-scroll');
+    if (scrolls) {
+      const m = natural(s);
+      if (m.sum + (m.n - 1) * m.gap <= m.room + 0.5) out.push('scrolls where its parts fit one row');
+    }
     for (const k of kids) {
       const r = k.getBoundingClientRect();
-      if (r.left < sr.left - 1 || r.right > sr.right + 1) out.push(k.textContent.trim() + ' cut off');
+      if (!scrolls && (r.left < sr.left - 1 || r.right > sr.right + 1))
+        out.push(k.textContent.trim() + ' cut off');
       const t = Math.round(r.top);
       const key = [...rows.keys()].find(x => Math.abs(x - t) < 3);
       if (key === undefined) rows.set(t, [r]); else rows.get(key).push(r);
     }
-    if (s.scrollWidth > s.clientWidth + 1) out.push('scrolls sideways');
+    if (!scrolls && s.scrollWidth > s.clientWidth + 1) out.push('scrolls sideways');
     const counts = [...rows.values()].map(r => r.length);
     const name = (s.getAttribute('aria-label') || s.className) + ' (' +
       kids.map(k => k.textContent.trim()).join('|') + ')';
@@ -309,7 +317,7 @@ SEG_ROWS = """() => {
       out.push(name + ' rows of ' + counts.join('+'));
     const ws = kids.map(k => k.getBoundingClientRect().width);
     // one row of parts as wide as their words is right where equal parts would not fit it (NC1)
-    if (Math.max(...ws) - Math.min(...ws) > 2 && (rows.size > 1 || !equalPartsOverflow(s)))
+    if (!scrolls && Math.max(...ws) - Math.min(...ws) > 2 && (rows.size > 1 || !equalPartsOverflow(s)))
       out.push(name + ' parts of ' + ws.map(Math.round).join('/') + ' px');
   }
   return out;
@@ -319,7 +327,8 @@ SEG_ROWS = """() => {
 def test_switches_keep_equal_parts_in_balanced_rows(server: Server, site) -> None:  # noqa: F811
     """NA4: the switches' parts lost their equal widths and one could sit alone on a row ("Card
     models" at 412 px, "Watchlist" at 320 px with a 28 px root). Each part is as wide as the
-    others and the rows hold as many parts each (one apart at most); none scrolls or is cut."""
+    others and the rows hold as many parts each (one apart at most); none scrolls or is cut,
+    except scrollable tabs (seg-scroll, C16), only where the parts do not fit one row."""
     from playwright.sync_api import sync_playwright
 
     exe, sid, _ = site

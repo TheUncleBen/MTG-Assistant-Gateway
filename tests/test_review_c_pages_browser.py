@@ -118,7 +118,7 @@ def test_the_goldfish_way_back_is_the_grey_capsule(server: Server) -> None:
                 assert page.locator(".gf-back").count() == 0
                 back = page.locator(".gf-crumbs a.ui-cap")
                 assert back.count() == 1 and back.get_attribute("href") == "/decks/42"
-                assert "Back to the deck" in back.inner_text()
+                assert back.inner_text().strip() == "Deck"  # the place it goes back to (C5)
                 box = back.bounding_box()
                 assert box and box["height"] >= 44, box
                 colours = page.evaluate(

@@ -87,8 +87,8 @@ def test_every_page_has_the_one_way_back_above_its_title(server: Server) -> None
         "/binder/settings": "Binder",
         "/binder?show=all": "Binder",
         "/collection?view=list": "Binder",
-        f"/proposals/{pending}": "Back to Proposals",
-        "/decks/42/settings": None,  # the deck's name
+        f"/proposals/{pending}": "Proposals",
+        "/decks/42/settings": "Deck",  # the place it goes back to (C5)
     }
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 412, "light", exe)

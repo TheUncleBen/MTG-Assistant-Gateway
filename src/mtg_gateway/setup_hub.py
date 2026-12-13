@@ -37,7 +37,7 @@ from .plugin_page import (
     claude_connect_link,
     plugin_slug,
 )
-from .theme import icon, in_app, render
+from .theme import icon, in_app, offer_android, render
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -712,7 +712,7 @@ MD_LEAD = "These steps connect your AI assistant to this site. You need the acco
 PURPOSE = (
     "Connect Claude, ChatGPT or Codex to this gateway, add the assistant skill, or install the Android app."
 )
-# inside the Android app: no install-the-app line (audit D15)
+# where the Android app is not offered (inside it, an iPhone, a computer): no install-the-app line
 PURPOSE_APP = "Connect Claude, ChatGPT or Codex to this gateway, or add the assistant skill."
 PICK = "Which app will you use?"
 
@@ -854,7 +854,7 @@ def _picker(client: str | None, e) -> str:
     as an inset grouped list (the assistants, then the skill and the Android app). With one
     picked: the "Steps for:" drop-down, the picked app marked in its list."""
     # inside the Android app, no Android app download (Account › This app checks for updates)
-    apps = [(k, label) for k, label in SECTIONS.items() if not (k == "android" and in_app())]
+    apps = [(k, label) for k, label in SECTIONS.items() if k != "android" or offer_android()]
     n = len(CLIENTS)  # the assistants, a divider, then the skill and the app
     if client is None:
 
@@ -961,7 +961,7 @@ def add_setup_routes(server: MCPServer, state: AppState) -> None:
                 + (block_html(_after(ctx), "After connecting", ctx) if client in CLIENTS else "")
             )
         body = (
-            f"<div class='inst'>{ui.page_head('Guided setup', PURPOSE_APP if in_app() else PURPOSE)}"
+            f"<div class='inst'>{ui.page_head('Guided setup', PURPOSE if offer_android() else PURPOSE_APP)}"
             f"{picker}{right}</div>"
         )
         # Signed in, the page gets the member's navigation (tab bar, rail, account menu).

@@ -50,6 +50,11 @@ IDP = "https://idp.test/application/o/mtg"
 GATEWAY = "https://mtg.test"
 CLIENT_ID = "gateway-client"
 CLIENT_SECRET = "gateway-secret-value"
+# an Android phone's browser: the only one a page may offer the Android app to (issue rule IR-14)
+ANDROID_BROWSER_UA = (
+    "Mozilla/5.0 (Linux; Android 15; SM-S938U) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/130.0 Mobile Safari/537.36"
+)
 
 
 class FakeIdP:

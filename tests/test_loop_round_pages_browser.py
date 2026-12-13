@@ -41,14 +41,15 @@ def test_alerts_actions_are_one_row_on_a_phone(server: Server, width: int) -> No
     sid, _pending, exe = _start(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "light", exe)
-        # nothing kept: only Settings is drawn, at its own width, after the purpose line (a
-        # phone's order: the title, what the page holds, then its actions)
+        # nothing kept: only Settings is drawn, at its own width, on the title's row at its end as a
+        # top app bar's trailing action (C4 of the 0.7.48 round 2), the purpose line under both
         page.goto(f"{server.base}/notifications", wait_until="networkidle")
         acts = page.evaluate(SHOWN, ".al-acts button, .al-acts a")
         (h1,) = page.evaluate(SHOWN, "main h1")
         assert [a["text"] for a in acts] == ["Settings"], acts
         (sub,) = page.evaluate(SHOWN, "main .al-head > .ui-sub")
-        assert h1["bottom"] - 1 <= sub["top"] and sub["bottom"] <= acts[0]["top"] + 1, (h1, sub, acts)
+        assert acts[0]["top"] < h1["bottom"] and acts[0]["bottom"] > h1["top"], (h1, acts)
+        assert h1["bottom"] - 1 <= sub["top"] and acts[0]["bottom"] <= sub["top"] + 1, (h1, sub, acts)
         assert acts[0]["width"] < width / 2 and acts[0]["right"] > width - 24, acts
         # with alerts to mark and clear: three whole buttons on one row, in a phone's short words
         for i in range(2):
@@ -182,9 +183,12 @@ def test_a_folders_way_back_is_one_row_over_its_heading(server: Server, width: i
     with sync_playwright() as p:
         browser, page, _errors = _page(p, server, sid, width, "light", exe)
         page.goto(f"{server.base}/decks?folder=501", wait_until="networkidle")
-        (back,) = page.evaluate(SHOWN, "#decks-list a.ui-back")
+        # the way back at the page's top, above the title, as on every page (C5 of the 0.7.48
+        # round 2); the folder's own heading further down
+        (back,) = page.evaluate(SHOWN, "main a.ui-back")
+        (title,) = page.evaluate(SHOWN, "main h1")
         (head,) = page.evaluate(SHOWN, "#fv-here")
-        assert back["text"] == "Decks" and back["bottom"] <= head["top"], (back, head)
+        assert back["text"] == "Decks" and back["bottom"] <= title["top"] < head["top"], (back, title, head)
         assert head["text"].startswith("Commander decks in progress") and head["text"].endswith("1 deck")
         assert "›" not in page.locator("#decks-list").inner_text()
         size = page.evaluate("getComputedStyle(document.querySelector('#fv-here')).fontSize")
@@ -255,7 +259,7 @@ def test_a_reports_title_is_one_line_with_its_deck_under_it(server: Server) -> N
         )
         assert whole  # the deck's name is not cut
         backs = page.evaluate(SHOWN, "main a.ui-back")
-        assert [b["text"] for b in backs] == ["All reports"]
+        assert [b["text"] for b in backs] == ["Reports"]
         acts = [a["text"] for a in page.evaluate(SHOWN, ".rv-acts > a.btn")]
         assert acts[:2] == ["Open the deck", "Deck history"], acts
         browser.close()

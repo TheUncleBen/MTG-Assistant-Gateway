@@ -20,6 +20,10 @@ from .test_deck_menu_browser import PNG
 from .test_editor_browser import _link
 from .test_suggest_browser import Server
 
+# the one sort box (C5 of the 0.7.48 round 2) sets the hidden order box and tells the form, as
+# static/searchpanel.js does
+PICK_ORDER = "(s, v) => { s.value = v; s.dispatchEvent(new Event('change', {bubbles: true})); }"
+
 pytest.importorskip("playwright")
 
 WIDTHS = [344, 390, 810, 1024, 1280]
@@ -318,7 +322,7 @@ def test_deck_search_filters_apply_in_place_and_keep_the_address(server: Server,
             page.locator(".sp-show").click()
             page.wait_for_function("() => !document.getElementById('sp-filters').classList.contains('open')")
         else:
-            page.locator("#s-order").select_option("-createdAt")
+            page.locator("#s-order").evaluate(PICK_ORDER, "-createdAt")
             page.wait_for_function("() => location.search.includes('order=-createdAt')", timeout=5000)
             page.wait_for_function("() => !document.querySelector('#s-results[aria-busy]')", timeout=5000)
             assert page.evaluate("() => window.__same")
@@ -376,11 +380,11 @@ def test_my_decks_filters_in_the_browser_as_you_type_and_pick(server: Server, wi
             page.wait_for_function("() => !document.getElementById('sp-filters').classList.contains('open')")
         else:
             # the sort and its direction
-            page.locator("#f-order").select_option("name")
+            page.locator("#f-order").evaluate(PICK_ORDER, "name")
             page.wait_for_function("() => location.search.includes('order=name')", timeout=5000)
             page.wait_for_function("() => !document.querySelector('#decks-list[aria-busy]')", timeout=5000)
             assert _names(page) == ["Another sample deck", "Fresh brew", "Sample Commander Deck"]
-            page.locator("select[name=dir]").select_option("desc")
+            page.locator("select[name=dir]").evaluate(PICK_ORDER, "desc")
             page.wait_for_function("() => location.search.includes('dir=desc')", timeout=5000)
             page.wait_for_function("() => !document.querySelector('#decks-list[aria-busy]')", timeout=5000)
             assert _names(page) == ["Sample Commander Deck", "Fresh brew", "Another sample deck"]

@@ -75,29 +75,31 @@ def test_decks_filter_opens_a_themed_list_and_a_pick_applies(server: Server) -> 
         )
         assert all(n["label"] == n["chosen"] for n in natives), natives
         assert page.locator("#msel-list").count() == 0  # nothing built until a list opens
-        trigger = page.locator("#f-order-btn")
-        assert trigger.get_attribute("aria-labelledby") and trigger.get_attribute("aria-expanded") == "false"
+        # the one sort box (C5 of the 0.7.48 round 2): the order and its direction in one list
+        trigger = page.locator(".rbar .sortcw .msel-btn")
+        combined = ".rbar .sortcw select"
+        assert trigger.get_attribute("aria-label") == "Sort by"
+        assert trigger.get_attribute("aria-expanded") == "false"
         trigger.click()
         listbox = page.locator("#msel-list[role=listbox]")
         listbox.wait_for(state="visible", timeout=3000)
         assert trigger.get_attribute("aria-expanded") == "true"
         assert "sheet" not in listbox.get_attribute("class").split()
         options = listbox.locator("[role=option]")
-        assert options.count() == page.locator("#f-order option").count() > 1
+        assert options.count() == page.locator(f"{combined} option").count() > 1
         # the chosen row is marked and highlighted; focus stays on the trigger
         assert listbox.locator("[role=option].on").count() == 1
-        assert page.evaluate("() => document.activeElement.id") == "f-order-btn"
+        assert page.evaluate("() => document.activeElement.matches('.rbar .sortcw .msel-btn')")
         active = trigger.get_attribute("aria-activedescendant")
         assert active and listbox.locator(f"#{active}").get_attribute("aria-selected") == "true"
-        before = page.locator("#f-order").input_value()
+        before = page.locator(combined).input_value()
         page.keyboard.press("ArrowDown")
         page.keyboard.press("Enter")
-        page.wait_for_function("() => location.search.includes('order=')", timeout=5000)
-        after = page.locator("#f-order").input_value()
-        assert after != before and f"order={after}" in page.url  # My decks sorts in place (0.7.36)
-        assert (
-            page.locator("#f-order-btn").inner_text() == page.locator("#f-order option:checked").inner_text()
-        )
+        page.wait_for_function("() => /(order|dir)=/.test(location.search)", timeout=5000)
+        after = page.locator(combined).input_value()
+        order, _way = after.split("|")
+        assert after != before and f"order={order}" in page.url  # My decks sorts in place (0.7.36)
+        assert trigger.inner_text() == page.locator(f"{combined} option:checked").inner_text()
         # a click outside closes without a change; a click on a row applies (the deck page's View as)
         page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
         page.locator("#f-view-btn").click()
@@ -228,9 +230,9 @@ def test_natives_stay_and_triggers_take_the_focus(server: Server) -> None:
             assert focusable, path
             assert page.evaluate("() => document.documentElement.scrollWidth") <= 1366
         # a hidden native select focused by a label's click hands the focus to its trigger
-        page.goto(f"{server.base}/search", wait_until="networkidle")
-        page.locator("label[for=s-order]").click()
-        assert page.evaluate("() => document.activeElement.id") == "s-order-btn"
+        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        page.locator("label[for=deck_format]").click()
+        assert page.evaluate("() => document.activeElement.id") == "deck_format-btn"
         # the file picker on New deck: the input is off-screen but reachable, the button is themed
         page.goto(f"{server.base}/decks/new", wait_until="networkidle")
         page.locator("#ndf [role=tab][data-src=file]").click()  # the box's From a file tab
@@ -273,8 +275,8 @@ def test_a_tap_outside_the_touch_sheet_only_closes_it(server: Server, width: int
         )
         page = ctx.new_page()
         page.goto(f"{server.base}/decks", wait_until="networkidle")
-        # the sort drop-down: on a phone the combined one, else Sort by itself (0.7.36)
-        btn = page.locator(".rbar .sortcw .msel-btn:visible, #f-order-btn:visible").first.bounding_box()
+        # the one sort box (C5 of the 0.7.48 round 2)
+        btn = page.locator(".rbar .sortcw .msel-btn:visible").first.bounding_box()
         assert btn is not None
         page.touchscreen.tap(btn["x"] + btn["width"] / 2, btn["y"] + btn["height"] / 2)
         listbox = page.locator("#msel-list[role=listbox].sheet")
@@ -291,7 +293,7 @@ def test_a_tap_outside_the_touch_sheet_only_closes_it(server: Server, width: int
         # the sheet still works after that: a row tap picks. The button is measured again: the
         # sheet scrolls the page to keep the button above it (select.js keepAbove), and on a
         # phone Sort sits on the bar's second row, under the count and Select, so it did
-        btn = page.locator(".rbar .sortcw .msel-btn:visible, #f-order-btn:visible").first.bounding_box()
+        btn = page.locator(".rbar .sortcw .msel-btn:visible").first.bounding_box()
         assert btn is not None
         page.touchscreen.tap(btn["x"] + btn["width"] / 2, btn["y"] + btn["height"] / 2)
         listbox.wait_for(state="visible", timeout=3000)

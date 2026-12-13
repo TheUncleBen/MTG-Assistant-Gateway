@@ -79,8 +79,8 @@ TOOLBAR = (("bold", "Bold", "**"), ("italic", "Italic", "_"), ("link", "Link", "
 # the thread marks Archidekt's list carries (forum.THREAD_TYPES), as section-4 labels
 MARKS = {
     "sticky": ("Sticky", "orange", "bookmark"),
-    "global": ("Global", "blue", "bell"),
-    "news": ("News", "blue", "bell"),
+    "global": ("Global", "plain", "bell"),
+    "news": ("News", "plain", "bell"),
     "features": ("Features", "green", "check"),
     "contest": ("Contest", "orange", "trophy"),
 }
@@ -140,7 +140,8 @@ CSS = """
   color:var(--text-muted);cursor:pointer}
 .fm .fm-post .ph .kebab:hover,.fm .fm-post .ph .kebab:focus-visible{background:var(--surface-2);
   color:var(--text)}
-.fm .fm-post .ph .kebab svg.i{width:20px;height:20px;fill:currentColor;stroke:currentColor}
+.fm .fm-post .ph .kebab svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);fill:currentColor;
+  stroke:currentColor}
 /* the reply box: the text style buttons above it, the public line and Post reply under it */
 .comments form.newcomment .rt{display:flex;gap:.25rem;margin:0}
 .comments form.newcomment .rt button{width:44px;min-height:44px;margin:0;padding:0;display:inline-flex;
@@ -148,11 +149,11 @@ CSS = """
   border-radius:var(--radius);background:var(--surface);color:var(--text)}
 .comments form.newcomment .rt button:hover,.comments form.newcomment .rt button:focus-visible{
   background:var(--surface-2)}
-.comments form.newcomment .rt button svg.i{width:18px;height:18px}
+.comments form.newcomment .rt button svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em)}
 .comments form.newcomment .racts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .comments form.newcomment .racts .pub{flex:1 1 16rem;color:var(--text-muted);font-size:.9rem;
   display:inline-flex;gap:.35rem;align-items:center}
-.comments form.newcomment .racts .pub svg.i{width:16px;height:16px;flex:none}
+.comments form.newcomment .racts .pub svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
 .comments form.newcomment .racts button{margin:0;align-self:auto}
 /* the contest strip (deck_extras' strip) and the entries fold */
 .fm .dx-strip .t .muted a{color:inherit}
@@ -553,7 +554,7 @@ def contest_html(
             if r["deck_id"]
             else esc(r["deck_name"])
         )
-        you = ui.label("You", "blue", "user") if me is not None and r["owner_id"] == str(me) else ""
+        you = ui.label("You", "plain", "user") if me is not None and r["owner_id"] == str(me) else ""
         mark = ""
         if r["reviewed"] is True:
             mark = ui.label(CONTEST_REVIEWED, "green", "check")

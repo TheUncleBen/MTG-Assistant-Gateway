@@ -61,8 +61,10 @@ def test_the_four_places_and_more_at_every_width_and_large_text(server: Server) 
     sid = server.sign_in()
     bar = ["Home", "Decks", "Binder", "Assistant", "More▾"]
     # a bar wide enough lists the rail's pages instead of More ▾ (0.7.46 redesign, screen 1);
-    # 200% text brings More ▾ back
+    # 200% text brings More ▾ back where the bar's links still share one row, and where they would
+    # wrap (1280 px at 200%) the rail takes the top bar's place (C18 of the 0.7.48 round 2)
     full = ["Home", "Decks", "Binder", "Assistant", "Scan", "Precons", "Forum"]
+    rail: list[str] = []
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         for width, zoom, touch, want in [
@@ -70,7 +72,7 @@ def test_the_four_places_and_more_at_every_width_and_large_text(server: Server) 
             (1280, False, False, full),
             (1000, False, False, full),
             (700, False, False, bar),
-            (1280, True, False, bar),
+            (1280, True, False, rail),
             (390, False, True, []),
             (673, False, True, []),
         ]:
@@ -93,5 +95,8 @@ def test_the_four_places_and_more_at_every_width_and_large_text(server: Server) 
             elif want:
                 page.locator(".topbar nav.site a.xtra", has_text="Forum").click()
                 page.wait_for_url("**/forum")
+            elif want is rail:
+                assert page.evaluate("document.body.classList.contains('navrail')"), (width, zoom)
+                assert page.locator("nav.tabbar").is_visible(), (width, zoom)
             ctx.close()
         browser.close()

@@ -22,6 +22,10 @@ from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .waits import expect, frame, poll, settled
 
+# the one sort box (C5 of the 0.7.48 round 2) sets the hidden order box and tells the form, as
+# static/searchpanel.js does
+PICK_ORDER = "(s, v) => { s.value = v; s.dispatchEvent(new Event('change', {bubbles: true})); }"
+
 pytest.importorskip("playwright")
 
 SHOTS = os.environ.get("MTG_CARD_SEARCH_SHOTS")
@@ -250,7 +254,7 @@ def test_load_more_reads_to_the_end_and_the_list_view_and_sort_stay_in_the_searc
         assert page.locator("#cardgrid").get_attribute("class") == "cardlist"
         # a sort change runs the search again with that order
         before = len(server.sf.searches)
-        page.locator("#f-order").select_option("cmc")
+        page.locator("#f-order").evaluate(PICK_ORDER, "cmc")
         page.wait_for_function("() => location.search.includes('order=cmc')", timeout=5000)
         # the search itself, as the fake Scryfall saw it (a wait for the network to go quiet
         # returned at once on CI: the page had gone quiet already, before the new search began)

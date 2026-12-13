@@ -212,7 +212,8 @@ def page_html(models: list[dict[str, Any]], *, csrf: str, remove: str = "", noti
                 "</label>"
                 + ui.search_field(
                     "q",
-                    placeholder="Card name",
+                    # a short hint where the box is narrow (a phone at 200% text)
+                    placeholder="Card name|Name",
                     input_id="mm-q",
                     attrs=" data-models-filter autocomplete='off'",
                 )

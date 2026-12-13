@@ -51,13 +51,14 @@ CHIPS = (
     ("decks", "Decks"),
 )
 SORTS = (
-    # every choice says it is the order: the box has no label beside it, and a bare "Price" beside
-    # "Any finish" read as a filter once it was chosen
-    ("", "Sort: Name"),
-    ("price", "Sort: Price"),
-    ("d1", "Sort: Change, 1 day"),
-    ("d7", "Sort: Change, 7 days"),
-    ("d30", "Sort: Change, 30 days"),
+    # the box carries the site's sort icon before it (.ui-sort), which says it is the order, as on
+    # every list (C5 of the 0.7.48 round 2: the order named inside the box here, "Sort by" beside
+    # the box elsewhere)
+    ("", "Name"),
+    ("price", "Price"),
+    ("d1", "Change, 1 day"),
+    ("d7", "Change, 7 days"),
+    ("d30", "Change, 30 days"),
 )
 CHANGE_KEYS = (("1 day", "change_1d_pct"), ("7 days", "change_7d_pct"), ("30 days", "change_30d_pct"))
 SHORT_DAYS = 30
@@ -304,7 +305,7 @@ def alert_label(v: dict[str, Any]) -> str:
     if not alerts:
         return "<span class='none'>No price alert</span>"
     return "".join(
-        ui.label(short, "blue", "tag", title="" if short == full else full)
+        ui.label(short, "plain", "tag", title="" if short == full else full)
         for short, full in alert_pills(
             alerts, v.get("currency") or "usd", v.get("added_price"), float(v.get("floor") or 0)
         )
@@ -558,7 +559,7 @@ def card_row(
     alerts = v.get("alerts") or {}
     cur = v.get("currency") or "usd"
     fields = alert_fields_html({k: alerts.get(k, "") for k in ALERT_KINDS}, suffix=wid)
-    on = " " + ui.label("On", "blue", "tag") if alerts else ""
+    on = " " + ui.label("On", "plain", "tag") if alerts else ""
     added = v.get("added_price")
     added_line = (
         f"<p class='ui-hint'>Added at {esc(money(added, v.get('added_currency') or cur))}.</p>"
@@ -1240,7 +1241,10 @@ def watchlist_page_html(
         f"{icon('plus')}Watch a card</a>"
         "<button type='button' class='btn-plain w-select' aria-pressed='false' hidden>"
         f"{icon('check')}Select</button>"
-        + ui.filter_select("sort", "Sort by", list(SORTS), query.sort)
+        # the site's one sort piece: the sort icon before the box, "Sort by" its name (C5)
+        + ui.filter_select("sort", "Sort by", list(SORTS), query.sort).replace(
+            "<span class='f'>", "<span class='f ui-sort'>", 1
+        )
         + ui.filter_select("finish", "Finish", [("", "Any finish"), *FINISH_WORDS.items()], query.finish)
         + "<noscript><button type='submit' class='btn-plain'>Search</button></noscript></form>"
     )
@@ -1290,8 +1294,11 @@ def watchlist_page_html(
             ui.Column(""),
         ]
     )
+    # New list and Watch a deck open a box, as Watch a card does: the same standard button
+    # (docs/UI-STANDARD.md: an action that stands for a panel; C12 of the 0.7.48 round 2: capsules
+    # beside Watch a card's button)
     new_list = (
-        f"<a class='ui-cap' href='{esc(query.href(box='newlist'))}' {ui.box_open_attr('w-newlist')}>"
+        f"<a class='btn btn-plain' href='{esc(query.href(box='newlist'))}' {ui.box_open_attr('w-newlist')}>"
         f"{icon('plus')}New list</a>"
     )
     worth = [c["price"] for c in listed if c.get("price") is not None]
@@ -1320,7 +1327,7 @@ def watchlist_page_html(
     deck_body, deck_pager = deck_rows_html(decks, csrf_in, today, query, deck_history)
     usd = [d["price"] for d in decks if d.get("price") is not None]
     watch_deck = (
-        f"<a class='ui-cap' href='{esc(query.href(box='deck'))}' {ui.box_open_attr('w-deck')}>"
+        f"<a class='btn btn-plain' href='{esc(query.href(box='deck'))}' {ui.box_open_attr('w-deck')}>"
         f"{icon('plus')}Watch a deck</a>"
     )
     deck_list = (
@@ -1369,7 +1376,11 @@ WATCH_PAGE_CSS = (
   gap:.4rem .75rem}
 .watch-page .w-sec .list-head{margin:0;flex:1 1 auto}
 .watch-page .w-secacts{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.5rem}
-.watch-page .w-secacts .ui-cap{white-space:nowrap}
+.watch-page .w-secacts{min-width:0;max-width:100%}
+/* a button's words stay on one line while they fit, and wrap rather than leave the window (a
+   320 px phone at 200% text: Watch a deck was 340 px wide) */
+.watch-page .w-secacts :is(.ui-cap,.btn){white-space:nowrap;margin:0;max-width:100%}
+.watch-page .w-secacts .btn{white-space:normal}
 .watch-page .w-addrow{display:grid;gap:.6rem 1rem;align-items:end;grid-template-columns:1fr 1fr}
 .watch-page .w-addrow .wide{grid-column:1 / -1}
 .watch-page .w-addrow label,.watch-page .w-deckadd label{display:flex;flex-direction:column;gap:.25rem;
@@ -1393,7 +1404,8 @@ WATCH_PAGE_CSS = (
   text-align:center;
   color:var(--text-muted);padding:2px;overflow-wrap:anywhere}
 .watch-page .w-t .thumb img{width:100%;height:100%;object-fit:cover}
-.watch-page .w-t .thumb.deckart{height:48px;background:var(--orange-tint);color:var(--orange-text)}
+/* a deck without a picture: the same grey placeholder as a card's, square (C12 of the 0.7.48 round 2) */
+.watch-page .w-t .thumb.deckart{height:48px}
 .watch-page .w-t .title .t a{font-weight:700}
 /* the grid's card name is a 44 px target on a touch screen (audit D07) */
 .watch-page a.wcard{display:inline-flex;align-items:center;min-height:44px}

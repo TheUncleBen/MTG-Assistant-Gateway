@@ -520,17 +520,17 @@
     wrap.appendChild(det);
     return wrap;
   }
-  // the one wording of a price nobody knows yet (audit A1, B7): the shared muted "unknown" and
+  // the one wording of a price nobody knows yet (audit A1, B7): the shared muted "Not priced yet" and
   // when it comes, on one line
   function noPriceLine(lead) {
     var p = el("p", "muted", lead || "");
-    p.appendChild(el("span", "muted unpriced", "unknown"));
+    p.appendChild(el("span", "muted unpriced", "Not priced yet"));
     p.appendChild(document.createTextNode(" \u00b7 comes with the next daily check"));
     return p;
   }
-  // a day with no price reads "unknown", as every missing price on the site does
+  // a day with no price reads "Not priced yet", as every missing price on the site does
   function money(v, cur) {
-    if (v === null || v === undefined) return "unknown";
+    if (v === null || v === undefined) return "Not priced yet";
     return (cur === "eur" ? "€" : "$") + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
   function priceButton(card) {

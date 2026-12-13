@@ -252,7 +252,7 @@ async def test_deck_settings_use_the_shared_form_rows(stack: Stack) -> None:
         assert "<p class='ui-sub'>“Sample Commander Deck”</p>" in page
         assert (
             "<a class='ui-cap ui-back' href='/decks/42'>" in page
-            and "<span>Sample Commander Deck</span></a>" in page
+            and "<span>Deck</span></a>" in page  # the back link names the place (C5)
         )
         assert page.count("btn-primary") == 1 and "Save changes</button>" in page
         assert "Commander only. Changing the format clears it." in page

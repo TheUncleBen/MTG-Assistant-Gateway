@@ -480,7 +480,7 @@ def test_drag_between_stacks_saves_set_category_with_the_zone(server: Server) ->
         # the deck now holds two Sol Ring rows, so a set_category back would move both: no Undo
         assert page.locator(".deck-toast button", has_text="Undo").count() == 0
         assert page.locator(".deck-toast a", has_text="History").count() == 1
-        assert page.locator(".histtools button", has_text="Undo").is_disabled()  # nor in the history
+        assert page.locator(".histtools button", has_text="Undo").is_hidden()  # nor in the history
         assert errors == []
         browser.close()
 
@@ -757,7 +757,8 @@ def test_drag_saves_at_once_with_undo_and_redo_buttons_and_keys(server: Server) 
         sent = _edits(page)
         undo = page.locator(".histtools button", has_text="Undo")
         redo = page.locator(".histtools button", has_text="Redo")
-        assert undo.is_disabled() and redo.is_disabled()
+        # nothing to put back yet: neither shows (C6: hidden, not greyed with a hover-only reason)
+        assert undo.is_hidden() and redo.is_hidden()
         page.drag_and_drop(
             ".stack[data-group='Ramp'] .row[data-card='Cultivate']", ".stack[data-group='Lands'] .stackhead"
         )
@@ -765,7 +766,7 @@ def test_drag_saves_at_once_with_undo_and_redo_buttons_and_keys(server: Server) 
         assert sent == [[{"action": "set_category", "card_name": "Cultivate", "category": "Lands"}]]
         assert _cats(server, "Cultivate") == ["Lands"] and page.locator(".movebar").count() == 0
         assert page.locator(".stack[data-group='Lands'] .row[data-card='Cultivate']").count() == 1
-        assert not undo.is_disabled() and redo.is_disabled()
+        assert undo.is_visible() and not undo.is_disabled() and redo.is_hidden()
 
         def wait_for(text: str) -> None:
             page.locator(".deck-toast .msg", has_text=text).wait_for(timeout=8000)
@@ -777,7 +778,7 @@ def test_drag_saves_at_once_with_undo_and_redo_buttons_and_keys(server: Server) 
         assert sent[-1] == [{"action": "set_category", "card_name": "Cultivate", "category": "Ramp"}]
         assert _cats(server, "Cultivate") == ["Ramp"]
         assert page.locator(".stack[data-group='Ramp'] .row[data-card='Cultivate']").count() == 1
-        assert undo.is_disabled() and not redo.is_disabled()
+        assert undo.is_hidden() and redo.is_visible() and not redo.is_disabled()
         # Ctrl+Shift+Z redoes it
         page.keyboard.press("Control+Shift+z")
         wait_for("Redone")

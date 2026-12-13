@@ -2626,7 +2626,8 @@ ul.colllist .cardc .tagrow{margin-top:.25rem}
   width:var(--ctl);height:var(--ctl);margin:-.5rem 0 -.5rem -5px;border-radius:50%;color:inherit;flex:none}
 #col-notes .notice .nx:hover{background:rgba(0,0,0,.08)}
 #col-notes .notice .nx:focus-visible{outline:2px solid var(--focus)}
-#col-notes .notice .nx svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;
+#col-notes .notice .nx svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);fill:none;stroke:currentColor;
+  stroke-width:2;
   stroke-linecap:round}
 #col-notes .notice .nt{flex:1 1 0;min-width:0}
 #col-notes .notice p{margin:0}
@@ -2651,12 +2652,14 @@ ul.colllist .cardc .tagrow{margin-top:.25rem}
   border-radius:var(--radius);
   background:var(--surface);color:var(--text)}
 .collection .spanel .rbar .dirbtn:hover{background:var(--surface-2)}
-.collection .spanel .rbar .dirbtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
+.collection .spanel .rbar .dirbtn svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);fill:none;
+  stroke:currentColor;stroke-width:2}
 .collection .spanel .rbar .sortcw select{min-width:0}
 .collection .spanel .apply{margin:.5rem 0 0}
+/* one sort box on every screen (theme.py's sort piece, C5): its direction is in the box */
+.collection .spanel .rbar .sort:has(.sortcw) .dirbtn{display:none}
 @media (max-width:599.98px){
-  .collection .spanel .rbar .brka{display:block}
-  .collection .spanel .rbar .sort:has(.sortcw) .dirbtn{display:none} }
+  .collection .spanel .rbar .brka{display:block} }
 /* the tiles: card search's, with the stepper under the name; the finish and condition on the
    picture; no mana row, so the name block is one row */
 ul.collgrid{margin:0 0 1rem}
@@ -2727,7 +2730,8 @@ ul.colllist .cardc .chk{margin-left:-.4rem}
 .collection main form.qty > button:hover{background:var(--surface-2)}
 .collection main form.qty > button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .collection main form.qty > button[disabled]{opacity:.5;cursor:default}
-.collection main form.qty > button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;
+.collection main form.qty > button svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);fill:none;
+  stroke:currentColor;stroke-width:2;
   stroke-linecap:round}
 .collection form.qty output{min-width:2rem;text-align:center;font-weight:700;
   font-variant-numeric:tabular-nums}
@@ -2809,7 +2813,8 @@ ul.colllist .th .qc{justify-self:start}
 .coll-empty .actions{justify-content:center}
 .coll-empty .actions .btn{margin:0}
 /* the Add cards and Details boxes */
-.mtgbox .body .coltabs [role=tab] svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;
+.mtgbox .body .coltabs [role=tab] svg{width:max(16px, 1.1429em);height:max(16px, 1.1429em);fill:none;
+  stroke:currentColor;stroke-width:2;
   margin-right:.3rem}
 .mtgbox .body .fl{display:grid;grid-template-columns:1fr 1fr;gap:.6rem .75rem}
 .mtgbox .body .fl .field{display:flex;flex-direction:column;gap:.25rem;margin:0;min-width:0}
@@ -2829,7 +2834,11 @@ ul.colllist .th .qc{justify-self:start}
 .mtgbox .body .filepick .btn{margin:0}
 @media (max-width:420px){ .mtgbox .body .fl{grid-template-columns:1fr} }
 /* how to import the Export CSV on archidekt.com: a fold under the list with a two-column table */
-.collection details.csvhelp{margin:0 0 1rem}
+.collection details.csvhelp{margin:0 0 1rem;container-type:inline-size}
+/* a capsule too narrow for its words beside the icon (a phone at large text) leaves the icon out,
+   so a word ("archidekt.com:") is never broken; the icon grows with the text since the 0.7.48
+   round 2 */
+@container (max-width:16em){ .collection details.csvhelp > summary > svg.i{display:none} }
 .collection details.csvhelp > summary .t{min-width:0;overflow-wrap:anywhere}
 .csvhelp .tbl{overflow-x:auto;max-width:min(100%,40rem)}
 .csvhelp table{border-collapse:collapse;width:100%;font-size:.95rem}
