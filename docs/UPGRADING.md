@@ -243,6 +243,9 @@ reach past the stack, so if your old version is older than the one named, also:
     `propose_deck_help`, `propose_report` and `propose_contest_entry` are now one tool,
     `propose_account_action`; a script that calls the old names must switch. Assistants pick up
     the new tool by themselves.
+- **0.7.47 or older:** the research image moves to `1.3.2-mag9` (two library security updates,
+  nothing else), which the new stack file pulls by itself. If you pinned the image yourself,
+  change it to that tag.
 
 Every version's full notes are in the [CHANGELOG](../CHANGELOG.md), and the older update steps
 are kept below for reference.
