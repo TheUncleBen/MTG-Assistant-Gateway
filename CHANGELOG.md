@@ -52,7 +52,10 @@ odd input gets a plain answer instead of an error page, and a connected app read
 - The intros of My activity, History, Proposals, Reports, Search decks, Cards, Alerts, the
   Archidekt lists and custom cards are two lines at most on a phone.
 - Every list sorts with the same piece: the sort icon, then one box holding the order and its
-  direction ("Name, A to Z"), on every screen.
+  direction ("Name, A to Z"), on every screen; on a narrow phone the icon steps aside so the order
+  stays on one line.
+- The deck page's toolbar keeps its rows when View as changes: picking a picture view adds Card
+  size in its own place instead of moving the other boxes under the pointer.
 - **One look for each thing, everywhere.** Status labels are filled pills and none is blue (blue
   is for links only); an information notice is grey. A switch never wraps: its parts share one
   row, equal where they fit, and where they don't fit (Admin's seven tabs on a phone) it scrolls
