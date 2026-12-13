@@ -114,3 +114,17 @@ def test_the_end_to_end_suite_runs_for_a_scanner_change() -> None:
     assert not relevant(["src/mtg_gateway/scan/static/scan.js"])
     assert not relevant(["docs/SCANNING.md"])
     assert relevant(["src/mtg_gateway/decks.py"])
+
+
+def test_the_ui_page_check_runs_in_a_job_of_its_own() -> None:
+    """The UI page check (tests/test_ui_matrix_browser.py, eight screens at both text sizes) took
+    the unit tests' job to its 90-minute limit (0.7.48 round 2): it runs in the page-check job
+    beside it, every other test still runs in test, and a release waits for both."""
+    import yaml
+
+    jobs = yaml.safe_load(CI)["jobs"]
+    runs = lambda job: " ".join(st.get("run", "") for st in jobs[job]["steps"])  # noqa: E731
+    assert "--ignore=tests/test_ui_matrix_browser.py" in runs("test")
+    assert "pytest -q -rs -n auto tests/test_ui_matrix_browser.py" in runs("page-check")
+    assert jobs["page-check"]["timeout-minutes"] <= 90
+    assert "page-check" in jobs["claim"]["needs"] and "test" in jobs["claim"]["needs"]
