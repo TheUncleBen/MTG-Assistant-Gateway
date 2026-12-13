@@ -228,6 +228,10 @@ reach past the stack, so if your old version is older than the one named, also:
   serves that file. Not wanted? Turn off **Keep a local copy of card printings** on the Settings
   page (General): the copy is deleted at once and nothing more is downloaded
   ([SCANNING.md](SCANNING.md#operator-notes)).
+- **0.7.47 or older:** Forge moves to version 2.0.16 (image `2.0.16-mag1`), which the new stack
+  file pulls by itself. It knows the Star Trek cards and most Unfinity cards. Its computer
+  players changed too, so the same seed plays a different game than before: a report from before
+  the update and one after can differ, and a same-seed repeat only matches within one version.
 - **0.7.45 or older:** a few steps for your members, which you may want to pass on:
   - **Update the Android app** from inside the app (it offers the update) after the gateway
     update. Auto opening the phone's camera already scanning, pull to refresh, push notifications
@@ -243,6 +247,9 @@ reach past the stack, so if your old version is older than the one named, also:
     `propose_deck_help`, `propose_report` and `propose_contest_entry` are now one tool,
     `propose_account_action`; a script that calls the old names must switch. Assistants pick up
     the new tool by themselves.
+- **0.7.47 or older:** the research image moves to `1.3.2-mag9` (two library security updates,
+  nothing else), which the new stack file pulls by itself. If you pinned the image yourself,
+  change it to that tag.
 
 Every version's full notes are in the [CHANGELOG](../CHANGELOG.md), and the older update steps
 are kept below for reference.

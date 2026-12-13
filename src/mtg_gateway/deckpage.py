@@ -384,7 +384,8 @@ def banner_html(
     brackets = banner_bracket_html(deck, stats)  # bracket_view.py
     salt = salt_text(stats)
     # the deck's tags; none: no "No deck tags" line (noise, as on the tiles)
-    pills = "".join(f"<span class='pill'>{esc(t)}</span>" for t in deck.tags)
+    # each tag's title has it whole: from 600 px a long tag is one line ending in "…"
+    pills = "".join(f"<span class='pill' title='{esc(t)}'>{esc(t)}</span>" for t in deck.tags)
     tags = f"<div class='tags'>{icon('tag')} {pills}</div>" if deck.tags else ""
     csrf_in = f"<input type='hidden' name='csrf' value='{esc(csrf)}'>" if csrf else ""
     did = esc(deck.id)
@@ -1038,11 +1039,11 @@ def toolbar_html(
         + (card_size_control() if view in PICTURE_VIEWS else "")
         + _select("group", GROUPS, group, "Group by", "grid")
         + _select("sort", SORTS, sort, "Sort by", "sort")
-        + "<div class='field filter'><label for='q'>Local filter</label><span class='search'>"
-        f"<input id='q' type='search' name='q' value='{esc(q)}' placeholder='Find' "
-        "autocomplete='off'>"
-        f"<button type='submit' aria-label='Apply filter' title='Apply filter'>{icon('search')}</button>"
-        "</span></div><noscript><button type='submit' class='apply'>Apply</button></noscript>"
+        # the site's one search field (ui.search_field): it filters as you type (deck.js), and Enter
+        # submits the form, which the script keeps on the page; without scripts Apply sends it
+        + "<div class='field filter'><label for='q'>Local filter</label>"
+        + ui.search_field("q", value=q, placeholder="Find", input_id="q", attrs=" autocomplete='off'")
+        + "</div><noscript><button type='submit' class='apply'>Apply</button></noscript>"
         "</form></div></section>"
     )
 
@@ -1443,7 +1444,11 @@ def cards_html(
         own_customs = customs.get(name, [])
         qty = sum(c.quantity for c in cards) + sum(c.quantity for c in own_customs)
         price = sum((c.price or 0) * c.quantity for c in cards)
-        strike = " strike" if name in excluded else ""
+        # a category kept out of the deck (the maybeboard): its name muted and a "Not in deck" tag,
+        # never struck through (a struck heading reads as deleted)
+        out = name in excluded
+        strike = " out" if out else ""
+        out_tag = "<span class='ui-tag outtag'>Not in deck</span>" if out else ""
         menu = (
             f"<details class='dd catdd'><summary class='icon-only btn-ghost' "
             f"aria-label='Options for {esc(name)}' title='Category options'>{icon('more')}</summary>"
@@ -1459,7 +1464,8 @@ def cards_html(
             # "4 cards · $12.30": the count and the price as words, not "Qty: 4 · Price: $12.30"
             f"<div class='meta'>{plural(qty, 'card')}"
             + (f" · {money(price)}" if price else "")
-            + "</div></div>"
+            # under the count, so a narrow stack's heading keeps its whole row for the name
+            + f"</div>{out_tag}</div>"
         )
         if view in ROW_VIEWS:
             body = (
@@ -2733,7 +2739,7 @@ def goldfish_guide_html(*, hidden: bool = False) -> str:
         "<button type='button' class='disc gf-allsteps' aria-expanded='false' aria-controls='gf-steps' "
         f"data-all='{esc(GOLDFISH_GUIDE_ALL)}' data-current='{esc(GOLDFISH_GUIDE_CURRENT)}'>"
         f"{esc(GOLDFISH_GUIDE_ALL)}</button>"
-        f"<button type='button' class='btn small' data-guide='hide'>{esc(GOLDFISH_GUIDE_HIDE)}</button>"
+        f"<button type='button' class='ui-cap' data-guide='hide'>{esc(GOLDFISH_GUIDE_HIDE)}</button>"
         "</span></div>"
         f"<ol class='gf-steps' id='gf-steps'>{steps}</ol>"
         "</section>"
@@ -3359,24 +3365,23 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .deltatable th{text-align:left;font-weight:500;padding:.3rem 1rem .3rem 0}
 .deltatable td{text-align:right;font-variant-numeric:tabular-nums}
 .banner .social{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.9rem}
-/* a phone (mockup screen 5): the chips on one row, each its icon and count, the words for a
-   screen reader; a confirmation (social.js) takes the row under them. The chips are equal (each
-   grows from nothing); a chip the confirmation stands in for is hidden and the others share the
-   row (a grid's columns did not: with the confirmation across them the chips fell on top of each
-   other) */
+/* a phone: two to a row, each with its icon and its word (an icon alone did not say which was
+   which; 0.7.48 review), one to a row when large text leaves no room for two words side by side;
+   a confirmation (social.js) takes the row under them. A button the confirmation stands in for is
+   hidden and the others share the row (a grid's columns did not: with the confirmation across them
+   the buttons fell on top of each other) */
 @media (max-width:599.98px){
-  .banner .social{display:flex;flex-wrap:wrap;gap:.4rem;margin:0;flex:1 1 auto;order:5;align-items:center}
-  .banner .social .soc{flex:1 1 0}
-  /* the chips' row narrower than 20em (large text): two and two, never three and one (P-17) */
-  .banner .info{container-type:inline-size}
-  @container (max-width:20em){ .banner .social .soc{flex:0 1 calc(50% - .2rem)} }
-  .banner .social .soc{justify-content:center;min-width:44px;height:36px;padding:0 .6rem;gap:.3rem}
-  .banner .social .soc > span:not(.nb){position:absolute;width:1px;height:1px;overflow:hidden;
-    clip:rect(0 0 0 0);white-space:nowrap;padding:0;margin:0;line-height:1}
+  .banner .social{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));gap:.4rem;
+    margin:0;flex:1 1 auto;order:5;align-items:stretch;min-width:0}
+  .banner .social .soc{justify-content:center;min-width:0;min-height:40px;padding:0 .6rem;gap:.35rem}
+  /* a long word (Follow and the owner's name) ends in "…" rather than breaking mid-word; the
+     button's title has it whole */
+  .banner .social .soc > span:not(.nb){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .banner .social .soc svg{flex:none}
   /* the count stands alone beside the heart here: its box is trimmed to the digit's cap height, so
      centring the box centres the ink (a digit's ink sits above its line box's centre: polish B1) */
   .banner .social .soc .n{text-box:trim-both cap alphabetic}
-  .banner .social .confirm{flex:1 1 100%} }
+  .banner .social .confirm{flex:1 1 100%;grid-column:1 / -1} }
 .banner .social .soc{display:inline-flex;align-items:center;gap:.4rem;min-height:34px;height:auto;
   padding:0 .85rem;
   border-radius:17px;border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.28);color:#fff;
@@ -3392,7 +3397,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   color:#111;border-radius:17px;padding:.25rem .35rem .25rem .85rem;min-height:34px;max-width:100%;
   font-size:.9rem;font-weight:700;box-sizing:border-box}
 .banner .social .confirm button{margin:0;height:26px;padding:0 .7rem;border-radius:13px;font-size:.85rem}
-.banner .social .note{flex-basis:100%;color:#ffd9b3;font-size:.9rem}
+.banner .social .note{flex-basis:100%;grid-column:1 / -1;color:#ffd9b3;font-size:.9rem}
 .banner .social .note a{color:#fff}
 .comments .panel-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;
   gap:0 1rem}
@@ -3512,6 +3517,11 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 /* toolbar panel (filterBar) */
 .toolbar{padding:.5rem 1rem 1rem;position:relative;z-index:1}
 .toolbar .controls{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,2fr);gap:1rem;align-items:end}
+/* the grid views' Card size makes five fields: under the width that holds them beside the add row,
+   the add row takes the first row whole and the five share the next (never a blank top left) */
+@media (max-width:1339.98px){ .toolbar .controls:has(.cardsize){grid-template-columns:1fr}
+  .toolbar .controls .views:has(.cardsize){grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
+  .toolbar .controls .views:has(.cardsize) .filter{grid-column:auto} }
 /* a deck that is not the member's own has no Quick add, so the view controls take the whole row:
    the first child, not the only one, because static/deck.js adds the phone's View and More
    buttons after the form (with :only-child the form sat in the 1.2fr column at 1280 px and at
@@ -3545,8 +3555,13 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
      which keeps its own width; under 360 px the field has the first row to itself and View fills
      the next one beside ⋮ */
   .toolbar.compact form.quick{flex:1 1 9rem;min-width:0;margin:0}
+  /* the label is for a screen reader here (shown, it set the field's row apart from View and ⋮);
+     a + at the field's start says it adds (a mid grey: 3:1 or more on both themes' fields; a
+     file of the gateway's own, as the page's img-src allows no data: picture) */
   .toolbar.compact form.quick > label{position:absolute;width:1px;height:1px;overflow:hidden;
     clip:rect(0 0 0 0)}
+  .toolbar.compact #quick{padding-left:32px;background-repeat:no-repeat;background-position:10px center;
+    background-size:16px 16px;background-image:url(/static/plus.svg)}
   .toolbar.compact .quickrow{flex-wrap:nowrap}
   /* Add a card here's chip on a phone: the form takes the row and the box wraps under the chip
      when both don't fit, so the box keeps room to type in */
@@ -3683,7 +3698,8 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   font-weight:700;min-height:28px;margin:0}
 /* min-width 0: a long unbroken name shortens with … instead of widening the stack past the screen */
 .stackhead .title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.stackhead .title.strike{text-decoration:line-through;color:var(--text-muted)}
+.stackhead .title.out{color:var(--text-muted)}
+.stackhead .outtag{margin-top:.3rem}
 .stackhead .meta{font-size:.857rem;color:var(--text-muted);display:block}
 .stackhead summary.icon-only{min-width:28px;min-height:28px;width:auto;height:auto;border:0;
   background:transparent;
@@ -4402,6 +4418,8 @@ ul.decklist.list .deck{margin-bottom:.5rem}
 .printpick{position:fixed;inset:0;z-index:62;display:none;align-items:center;justify-content:center;
   background:var(--scrim-strong,rgba(0,0,0,.78));padding:1.5rem;
   -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+/* opened from a box (the Add a card preview's Printing): over the box and its scrim (theme.py) */
+body:has(.mtgbox-scrim) .printpick{z-index:98}
 .printpick.open{display:flex}
 html.printpick-open{overflow:hidden}
 .printpick .ppbox{position:relative;width:min(100%,76rem);height:min(100%,56rem);display:flex;

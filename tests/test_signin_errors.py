@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import html
 import logging
+import re
 import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -198,7 +199,9 @@ async def test_absurd_id_token_is_still_refused(h: Harness, idp: FakeIdP, caplog
     with caplog.at_level(logging.WARNING):
         r = await _browser_signin(h)
     assert r.status_code == 500
-    assert "ExceededSizeError (Payload size exceeds" in caplog.text
+    # joserfc 1.7.6 checks the whole token against the three limits before it splits it
+    # ("Value size exceeds"); earlier releases named the payload. Either way it is the size.
+    assert re.search(r"ExceededSizeError \((Value|Payload) size exceeds", caplog.text)
 
 
 async def test_id_token_rules_still_refuse_other_algorithms():
