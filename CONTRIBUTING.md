@@ -112,11 +112,12 @@ docs. Please keep it that way:
 - Commits and pull requests: a title that says what changes for a user or
   operator, and a description with what it was like before, what it's like
   after, and how you checked it. The pull request template has the outline.
-- Every pull request is a release once merged, so raise `VERSION` (MAJOR for a
-  big update, MINOR for a mid-sized one, PATCH for a small fix), change the
-  other version strings to match (`tests/test_version.py` lists them) and add a
-  `## [x.y.z]` section to [CHANGELOG.md](CHANGELOG.md) saying what a user or
-  operator would notice. CI checks both. See [docs/VERSIONS.md](docs/VERSIONS.md).
+- Every pull request is a release once merged, so set the version to the UTC day
+  it will be released with `python3 scripts/release_version.py set 2026.12.24`
+  (`2026.12.24.1` for a second release that day), which changes `VERSION`, the
+  other version strings and the newest `CHANGELOG.md` heading together, and say
+  in that [CHANGELOG.md](CHANGELOG.md) section what a user or operator would
+  notice. CI checks both. See [docs/VERSIONS.md](docs/VERSIONS.md).
 
 ## Mystic Forge
 
