@@ -299,7 +299,7 @@ A test pins the hidden list, and the tool descriptions say who owns what.
 
 ### Status
 
-The gateway is in testing: versions below 1.0.0 can still change in small ways
+The gateway is in testing: until the stage called 1.0 it can still change in small ways
 between releases ([docs/VERSIONS.md](docs/VERSIONS.md)).
 
 | Area | State |

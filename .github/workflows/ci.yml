@@ -9,7 +9,7 @@ name: CI
 #                  v<version> is created on this commit (which claims the version, so no other commit can
 #                  publish it), the Android app is built and signed (only when the upload-key secrets are
 #                  set), the linux/arm64 + linux/amd64 image is published as <version> and, unless a
-#                  higher version is already tagged, <major>.<minor> and latest are moved to it; finally
+#                  higher version is already tagged, latest is moved to it; finally
 #                  the read-only branch release/<version> and the GitHub release are created.
 #   recovery       a release that stopped partway is finished with "Re-run failed jobs" (or "Re-run all
 #                  jobs") on its own run: every step accepts what an earlier attempt of the same commit
@@ -79,7 +79,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
-      minor: ${{ steps.v.outputs.minor }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -122,7 +121,7 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -eu
-          [[ "$VERSION" =~ ^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$ ]] || { echo "bad version: $VERSION"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[1-9][0-9]?)?$ ]] || { echo "bad version: $VERSION"; exit 1; }
           if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA" >/dev/null 2>"$RUNNER_TEMP/err"; then
             have=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --jq '.object.type + " " + .object.sha' 2>/dev/null || true)
             # An annotated tag (made by hand) points at a tag object; follow it to its commit.
@@ -396,7 +395,7 @@ jobs:
 
   image:
     # A release (main): the same smoke test, then the linux/arm64 + linux/amd64 image is published as
-    # <version>. <major>.<minor> and latest are moved to it afterwards, unless a higher version is already
+    # <version>. latest is moved to it afterwards, unless a higher version is already
     # tagged, so a slower run for an older commit never moves them back. The android job
     # fails a release only when it fails, not when its secrets are missing (then the image has no app).
     needs: [test, version, claim, android]
@@ -474,29 +473,28 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Move <major>.<minor> and latest to this version (unless a higher version is tagged)
+      - name: Move latest to this version (unless a higher version is tagged)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE_NAME: ${{ steps.name.outputs.image }}
           VERSION: ${{ needs.version.outputs.version }}
-          MINOR: ${{ needs.version.outputs.minor }}
         run: |
           set -eu
           # Versions only go up along main, so the highest v* tag is the newest claimed version. If a newer
           # commit has claimed a higher one, latest belongs to that commit's run.
           highest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref' \
-            | sed -n 's#^refs/tags/v##p' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+            | sed -n 's#^refs/tags/v##p' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$' | sort -V | tail -n1)
           if [ "$(printf '%s\n%s\n' "$VERSION" "$highest" | sort -V | tail -n1)" != "$VERSION" ]; then
-            echo "::notice::v$highest is newer, so latest and $MINOR are left to that version's run."
+            echo "::notice::v$highest is newer, so latest is left to that version's run."
             exit 0
           fi
-          docker buildx imagetools create -t "$IMAGE_NAME:$MINOR" -t "$IMAGE_NAME:latest" "$IMAGE_NAME:$VERSION"
+          docker buildx imagetools create -t "$IMAGE_NAME:latest" "$IMAGE_NAME:$VERSION"
 
   release:
     # The last step of a release, after the image is published: the read-only branch release/<version>
     # on this exact commit (the tag v<version> was created by the claim job) and the GitHub release with
     # the changelog section and, when the app was built, the signed APK. Nothing here runs code from the
-    # repository: the version comes from the version job, which only accepts MAJOR.MINOR.PATCH, and is
+    # repository: the version comes from the version job, which only accepts a dated version, and is
     # checked again below. Refs made with GITHUB_TOKEN start no other workflow runs.
     needs: [version, android, image]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -521,7 +519,7 @@ jobs:
           IMAGE_NAME: ${{ env.IMAGE }}
         run: |
           set -eu
-          [[ "$VERSION" =~ ^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$ ]] || { echo "bad version: $VERSION"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[1-9][0-9]?)?$ ]] || { echo "bad version: $VERSION"; exit 1; }
           image=$(printf '%s' "$IMAGE_NAME" | tr 'A-Z' 'a-z')
           # Create the branch on this commit; if it already exists (a re-run), it must point at this commit.
           ref="heads/release/$VERSION"

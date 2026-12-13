@@ -82,7 +82,9 @@ _android: ContextVar[bool] = ContextVar("mtg_android", default=False)
 # still in it). None: More ▾ at every width, as before. Open for the owner.
 TOPBAR_FULL_FROM: str | None = "70em"
 # The app's version follows the mark ("MTGAssistant/0.7.22"); the Account page shows it.
-_APP_VERSION_RE = re.compile(r"MTGAssistant/(\d{1,3}\.\d{1,3}\.\d{1,3})(?![\w.])")
+_APP_VERSION_RE = re.compile(
+    r"MTGAssistant/(\d{4}\.\d{2}\.\d{2}(?:\.[1-9]\d?)?|\d{1,3}\.\d{1,3}\.\d{1,3})(?![\w.])", re.ASCII
+)
 _app_version: ContextVar[str] = ContextVar("mtg_app_version", default="")
 # The signed-in member's card sizes (prefs.py) by pref name, and the page drawn, set by
 # pages.browser_session for this request.
@@ -2649,6 +2651,7 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .unpriced-big{display:block;line-height:1.1}
 .unpriced-cap{display:block;font-size:.82rem;font-weight:400;color:var(--text-muted);line-height:1.3}
 .wdg .big:has(> .unpriced-big){flex-direction:column;align-items:flex-start}
+.wdg .big .ver{font-size:.75em}
 .wdg .det{color:var(--text-muted);font-size:.88rem;display:flex;flex-wrap:wrap;gap:.3rem .5rem;
   align-items:center}
 .wdg .det .tx{display:inline}
@@ -3787,7 +3790,6 @@ def offer_android() -> bool:
 
 
 def app_version() -> str:
-    """The Android app's version from its user agent (MAJOR.MINOR.PATCH), or "" if not shown."""
     return _app_version.get()
 
 

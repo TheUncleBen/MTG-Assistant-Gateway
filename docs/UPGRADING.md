@@ -250,6 +250,14 @@ reach past the stack, so if your old version is older than the one named, also:
 - **0.7.47 or older:** the research image moves to `1.3.2-mag9` (two library security updates,
   nothing else), which the new stack file pulls by itself. If you pinned the image yourself,
   change it to that tag.
+- **0.7.47 or older:** versions are dates from here on ([VERSIONS.md](VERSIONS.md)). If your
+  variables set `MTG_TAG=0.7`, set `latest` or a dated version instead: `0.7` stays on 0.7.47.
+  Update to the first dated version before the next one, because 0.7.47 and older don't announce
+  a release dated January to September or on the 1st to the 9th of a month.
+- **0.7.47 or older:** members with the Android app install the new app once with **Download the
+  app (APK)** on the setup page's Android section (`/install?for=android`), because the 0.7.47
+  app's own update check can't read a dated version. The new app installs over the old one and
+  keeps its data; from then on the app offers its updates itself again.
 
 Every version's full notes are in the [CHANGELOG](../CHANGELOG.md), and the older update steps
 are kept below for reference.

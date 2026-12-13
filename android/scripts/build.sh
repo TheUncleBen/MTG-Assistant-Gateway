@@ -145,8 +145,11 @@ log "Signed APK: $OUT/$NAME-release.apk"
 
 # Metadata the gateway's /app page shows next to the download (see src/mtg_gateway/app_page.py).
 VERSION_NAME="$(head -1 "$ROOT/../VERSION" | tr -d '[:space:]')"
-VERSION_CODE="$(python3 -c 'import sys; a,b,c=map(int,sys.argv[1].split(".")); print(a*1000000+b*1000+c)' "$VERSION_NAME" 2>/dev/null \
-  || awk -F. '{print $1*1000000+$2*1000+$3}' <<< "$VERSION_NAME")"
+VERSION_CODE="$(python3 "$ROOT/../scripts/release_version.py" code)"
+AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)"
+[ -n "$AAPT2" ] || { echo "aapt2 not found under $ANDROID_HOME/build-tools" >&2; exit 1; }
+APK_CODE="$("$AAPT2" dump badging "$OUT/$NAME-release.apk" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)"
+[ "$APK_CODE" = "$VERSION_CODE" ] || { echo "the APK's versionCode $APK_CODE is not $VERSION_CODE, VERSION's code" >&2; exit 1; }
 APK_SHA="$(sha256sum "$OUT/$NAME-release.apk" | cut -d' ' -f1)"
 # package_name and cert_sha256 are also what the gateway vouches for in /.well-known/assetlinks.json
 # and what its browser sign-in hands back to (app_page.py), so a build with its own package ID needs no setting.

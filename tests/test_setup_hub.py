@@ -333,3 +333,18 @@ def test_a_computer_shows_a_qr_code_that_opens_the_android_section_on_the_phone(
     css = Path(theme.__file__).read_text(encoding="utf-8")
     assert "@media (hover:none) and (pointer:coarse){.qr-desk{display:none}}" in css
     assert ".qr-code svg{display:block;background:#fff" in css
+
+
+@pytest.mark.parametrize("version", ["2027.01.05", "2026.12.24.1", "0.7.47"])
+async def test_account_names_a_dated_app_version(harness: Harness, version: str) -> None:
+    ua = {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 16; wv) Chrome/140 Mobile Safari/537.36 "
+        f"MTGAssistant/{version}"
+    }
+    b = Browser(harness)
+    try:
+        await b.login("/account")
+        page = (await b.http.get("/account", headers=ua)).text
+        assert "Check for app updates" in page and f">{version}<" in page
+    finally:
+        await b.aclose()

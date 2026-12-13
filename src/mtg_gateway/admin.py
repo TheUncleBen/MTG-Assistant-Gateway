@@ -1040,6 +1040,8 @@ def _overview_body(state: Any, now: float | None = None) -> str:
         copies_line = "no copy yet"
     u = sysd["updates"]
     found = update_check.newer()
+    shown = found["version"] if found else str(u["running"])
+    state_word = "available" if found else "running"
     widgets = [
         ui.widget(
             "Members",
@@ -1101,13 +1103,14 @@ def _overview_body(state: Any, now: float | None = None) -> str:
         ui.widget(
             "Updates",
             "download",
-            found["version"] if found else str(u["running"]),
-            unit="available" if found else "running",
+            "",
+            big_html=f"<span class='ver'>{html.escape(shown)}</span><small>{state_word}</small>",
             detail=f"This gateway runs {u['running']}" if found else _update_state_text(u),
             # no "How to update" here: the Updates panel below has it, once (C5 of the 0.7.48 round 2);
             # the tile's button goes there, as System's does (settled item 46: a tile with no button)
             actions=[ui.button_link("Update details", "#updates")],
             tone="accent" if found else "",
+            wide_sm=True,
         ),
     ]
     # the System panel: every row as today, the same wording

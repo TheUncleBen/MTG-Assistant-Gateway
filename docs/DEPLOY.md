@@ -314,7 +314,7 @@ name and tag: a version's tag exists only once its release is published
    | `MTG_BACKUP_DIR` | `/srv/mtg-gateway/backups` |
    | `PUID`, `PGID` | the user and group that own the folders from step 2, for example `1000` |
    | `MTG_NETWORK_NAME` | the overlay network from step 1, spelled exactly (`mtg-gateway` there) |
-   | `MTG_TAG` | `latest` to follow every new version, or one version to stay on it, written `X.Y.Z` (the versions are in [VERSIONS.md](VERSIONS.md)) |
+   | `MTG_TAG` | `latest` to follow every new version, or one version to stay on it, written as its date, `YYYY.MM.DD` (the versions are in [VERSIONS.md](VERSIONS.md)) |
    | `TIMEZONE` | your time zone, for example `Europe/London` |
    | `MTG_WRITES_ENABLED` | `true` (the default) lets approved proposals change Archidekt; `false` keeps everything review-only. Make your first edit on a deck you don't care about |
 
@@ -863,7 +863,7 @@ without touching the stack.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `MTG_TAG` | `latest` | Gateway image tag. A version such as `0.7.46` stays on it |
+| `MTG_TAG` | `latest` | Gateway image tag. A version such as `2026.12.24` stays on it |
 | `TIMEZONE` | `UTC` | Passed to the containers as `TZ` |
 | `MTG_SERVER_NAME` | empty (the Settings page's **Gateway name**, `MTG Assistant Gateway` until changed there) | Empty in the example files. The name in the top bar, on sign-in and in the assistants' connector lists, up to 100 characters. A name here locks the Settings page's **Gateway name** row, which then shows it is set in your stack |
 | `MTG_BACKUP_COPY_DIR` | empty (no second copy) | A host folder (another disk, or shared storage) every backup is also copied to and pruned the same way. It must already exist. A failed copy is logged and shown on the admin page. See [OPERATIONS.md](OPERATIONS.md#backups) |

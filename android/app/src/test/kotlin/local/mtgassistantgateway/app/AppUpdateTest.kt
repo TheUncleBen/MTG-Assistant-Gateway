@@ -25,6 +25,28 @@ class AppUpdateTest {
         for (bad in listOf("v0.7", "0.7.12-rc1", "latest", "v01.2.3", "", null)) assertNull(bad, AppUpdate.versionCode(bad))
     }
 
+    @Test fun datedVersionsHaveRisingCodes() {
+        assertEquals(26_122_400, AppUpdate.versionCode("2026.12.24"))
+        assertEquals(26_122_401, AppUpdate.versionCode("v2026.12.24.1"))
+        assertEquals(27_010_500, AppUpdate.versionCode("2027.01.05"))
+        assertEquals(2_099_123_199, AppUpdate.versionCode("4099.12.31.99"))
+        val order = listOf("0.7.47", "2026.12.24", "2026.12.24.1", "2026.12.24.99", "2026.12.25", "2027.01.05", "2099.12.31.99")
+        val codes = order.map { AppUpdate.versionCode(it)!! }
+        assertEquals(codes.sorted(), codes)
+        assertEquals(codes.size, codes.toSet().size)
+        assertTrue(codes.last() <= 2_100_000_000)
+        for (bad in listOf("2026.12.24.0", "2026.12.24.100", "2026.13.01", "2026.02.30", "2026.1.5", "1999.12.31", "4100.01.01", "2026.12.24-rc1")) {
+            assertNull(bad, AppUpdate.versionCode(bad))
+        }
+    }
+
+    @Test fun aDatedAppIsOfferedOverTheLastNumberedOne() {
+        val o = offer(name = "2027.01.05", code = 27_010_500, installed = 7047)!!
+        assertEquals("2027.01.05", o.version)
+        assertNull(offer(name = "2026.12.24", code = 26_122_400, installed = 26_122_401))
+        assertEquals(26_122_401, offer(name = "2026.12.24.1", code = null, installed = 26_122_400)!!.versionCode)
+    }
+
     @Test fun theGatewayIsAskedNotGitHub() {
         assertEquals("https://mtg.example.com/app/latest.json", AppUpdate.latestUrl(origin))
         assertEquals("https://mtg.example.com/app/latest.json", AppUpdate.latestUrl("$origin/"))
