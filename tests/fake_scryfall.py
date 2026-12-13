@@ -10,7 +10,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote_plus
 
 import httpx
 
@@ -81,6 +81,16 @@ def _archidekt_cards() -> dict[str, dict[str, Any]]:
         p["oracleCard"]["name"] for p in PRINTINGS
     ]:
         out.setdefault(_norm(name), {"object": "card", "name": name})
+    # Scryfall gives every paper card its EDHREC page and TCGplayer's partner link (which forwards
+    # to the product page in its u parameter), so the card viewer shows both for each of these too
+    for card in out.values():
+        q = quote_plus(card["name"])
+        card.setdefault("related_uris", {"edhrec": f"https://edhrec.com/route/?cc={q}"})
+        target = quote_plus(f"https://www.tcgplayer.com/search/magic/product?q={q}")
+        card.setdefault(
+            "purchase_uris",
+            {"tcgplayer": f"https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u={target}"},
+        )
     # an exact lookup by a double-faced card's front face finds the card, as on Scryfall
     for card in list(out.values()):
         out.setdefault(_norm(card["name"].split("//")[0]), card)
@@ -102,7 +112,10 @@ class FakeScryfall:
                 if isinstance(c, dict) and c.get("object") == "card" and c["id"] not in seen:
                     seen.add(c["id"])
                     self.cards.append(c)
+        from .fake_archidekt import CARD_DB
+
         self.archidekt_cards = _archidekt_cards()
+        self._pool_size = len(CARD_DB)
         self.fuzzy = {
             "sol rng": _load("named_fuzzy_sol_rng.json"),  # Scryfall really answers Oathsworn Giant
             "aesi": _load("named_fuzzy_aesi_ambiguous.json"),
@@ -174,6 +187,16 @@ class FakeScryfall:
             "supertypes": ["Basic", "Legendary"],
             "creature-types": ["Goblin", "Time Lord", "Elemental"],
         }
+
+    def archidekt_card(self, name: str) -> dict[str, Any] | None:
+        """A card the fake Archidekt knows, by name; a card a test or seed added to its pool after
+        this fake was made is found too (the pool is read again when it has grown)."""
+        from .fake_archidekt import CARD_DB
+
+        if len(CARD_DB) != self._pool_size:
+            self.archidekt_cards = _archidekt_cards()
+            self._pool_size = len(CARD_DB)
+        return self.archidekt_cards.get(_norm(name))
 
     def names_catalog(self) -> list[str]:
         """An offline card-name catalog (``/catalog/card-names``): the recorded cards' names, then
@@ -367,7 +390,7 @@ class FakeScryfall:
             if "exact" in q:
                 card = self.by_name(q["exact"], q.get("set"))
                 if card is None and not q.get("set"):
-                    card = self.archidekt_cards.get(_norm(q["exact"]))
+                    card = self.archidekt_card(q["exact"])
                 return (
                     httpx.Response(200, json=card)
                     if card

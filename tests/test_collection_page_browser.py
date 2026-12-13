@@ -311,9 +311,11 @@ def test_the_first_card_is_on_the_first_phone_screen_and_every_control_still_rea
         assert page.locator(".col-vis a[data-box-open]").is_visible()  # Make it public… still on it
         assert page.locator(".glance-lbl").is_visible() and not page.locator(".ui-widgets").is_visible()
         sort = _box(page, ".rbar .sortcw .msel-btn")
-        # "Set release, newest first" whole (D12): one line from 412 px; on a 360 px phone, with the
-        # sort icon before the box (C5 of the 0.7.48 round 2), it may take a second line, never cut
-        assert sort["height"] <= (48 if width >= 412 else 66), sort
+        # "Set release, newest first" whole and on one line (D12), on a 360 px phone too, where the
+        # sort icon steps aside so the order fits beside the view switch
+        assert sort["height"] <= 46, sort
+        icon = page.locator(".rbar .g.sort").evaluate("g => getComputedStyle(g, '::before').display")
+        assert icon == ("none" if width < 412 else "block"), icon
         assert page.locator(".rbar .sortcw .msel-txt").evaluate(
             "t => t.scrollWidth <= t.clientWidth + 1 && t.scrollHeight <= t.clientHeight + 1"
         )

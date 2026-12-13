@@ -61,6 +61,20 @@ LONG_CATS = [
 # case this sweep uses. Everything a member can type is long and, where possible, unbroken.
 
 
+def _report_cards() -> list[str]:
+    """Every card the seeded report names: its commander and the goldfish run's card lists."""
+    from .test_history_page import GOLDFISH
+
+    metrics = json.loads(GOLDFISH.split("```json", 1)[1].split("```", 1)[0])["metrics"]["honesty"]
+    names = {"Liesa, Forgotten Archangel", *metrics["modeled_low_impact"]}
+    names |= {c["name"] for c in metrics["unrecognized"]}
+    names |= {c["name"] for group in metrics["out_of_scope"].values() for c in group}
+    return sorted(names)
+
+
+REPORT_CARDS = _report_cards()
+
+
 @pytest.fixture
 def server(tmp_path: Path):
     # the sweep covers the Watchlist page too; writes on, so the seed can add to the collection
@@ -68,6 +82,11 @@ def server(tmp_path: Path):
     long_cards = ((9801, CARDS[-2]), (9802, CARDS[-1]))
     for cid, name in long_cards:
         FA.CARD_DB.setdefault(name.lower(), {"id": cid, "oracleCard": {"name": name}})
+    # the report's cards are real cards, which Scryfall knows (the card viewer reads their text
+    # and links from it); a fake that did not know them would hide the viewer's TCGplayer link
+    added = [n.lower() for n in REPORT_CARDS if n.lower() not in FA.CARD_DB]
+    for k, name in enumerate(REPORT_CARDS):
+        FA.CARD_DB.setdefault(name.lower(), {"id": 9900 + k, "oracleCard": {"name": name}})
     fixture = Path(__file__).parent / "fixtures" / "sample_deck.csv"
     cards = parse_export(fixture.read_text(encoding="utf-8"))
     s.ark.decks[44] = to_deck_json(cards, deck_id=44, name=LONG_COPY, owner="alice")
@@ -108,6 +127,8 @@ def server(tmp_path: Path):
         yield s
     finally:
         s.stop()
+        for key in added:  # the pool is shared by the tests after this one
+            FA.CARD_DB.pop(key, None)
 
 
 def _pages(server: Server, pending: str) -> list[str]:
@@ -519,3 +540,43 @@ def test_follow_question_can_be_answered(server: Server, touch: bool) -> None:
         Path(os.environ["SWEEP_OUT"]).write_text("\n".join(problems))
     assert errors == []
     assert problems == [], "\n".join(problems[:80])
+
+
+def test_the_reports_card_viewer_offers_the_same_shops_as_the_deck_pages(server: Server) -> None:
+    """A card pressed on the seeded report opens the one card viewer with EDHREC, TCGplayer and
+    Scryfall, as on the deck page: the review seed's fake Scryfall knows the report's cards, so the
+    eye review and the click sweep see what the app shows with real Scryfall."""
+    from playwright.sync_api import sync_playwright
+
+    exe = _chromium_path()
+    if exe == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    sid, _pending = _seed(server)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+        ctx = browser.new_context(viewport={"width": 1366, "height": 900})
+        ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
+        ctx.route(
+            re.compile(r"https://cards\.scryfall\.io/.*"),
+            lambda route: route.fulfill(status=200, content_type="image/png", body=PNG),
+        )
+        page = ctx.new_page()
+        failed: list[str] = []
+        page.on(
+            "response",
+            lambda r: failed.append(r.url) if "/cards/api/text" in r.url and r.status != 200 else None,
+        )
+        page.goto(f"{server.base}/history/reports/r1", wait_until="networkidle")
+        page.locator("button.cardlink[data-card]").first.click()
+        page.wait_for_selector("[data-shop='tcgplayer']", timeout=10_000)
+        shops = page.eval_on_selector_all(
+            "a[aria-label$='(opens a new tab)']",
+            "as => as.filter(a => a.offsetParent).map(a => a.textContent)",
+        )
+        browser.close()
+    assert failed == []
+    assert [s.split(" ")[0] for s in shops if s.split(" ")[0] in ("EDHREC", "TCGplayer", "Scryfall")] == [
+        "EDHREC",
+        "TCGplayer",
+        "Scryfall",
+    ]

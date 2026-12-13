@@ -328,4 +328,21 @@ RULES: list[Rule] = [
         human="whether a new pick list uses the inset list rows (the eye review)",
         covers=("every pick list of decks, snapshots or pages",),
     ),
+    Rule(
+        "IR-31",
+        "A toolbar that moves its rows or grows when a choice inside it changes (View as)",
+        ("tests/test_deck_toolbar_rows_browser.py::test_the_toolbar_keeps_its_rows_when_the_view_changes",),
+        human="that the deck toolbar stays still while switching views",
+        covers=("the deck page toolbar in every view",),
+    ),
+    Rule(
+        "IR-32",
+        "A sort box's chosen order wrapping onto two lines on a 360 px phone",
+        (
+            "tests/test_collection_page_browser.py::"
+            "test_the_first_card_is_on_the_first_phone_screen_and_every_control_still_reaches",
+        ),
+        human="that a phone's sort box reads on one line",
+        covers=("the shared sort piece on every search panel",),
+    ),
 ]

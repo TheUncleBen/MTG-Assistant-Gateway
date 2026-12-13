@@ -2981,6 +2981,13 @@ SEARCH_PANEL_CSS = """
     .spanel .rbar .g.sort{flex:1 1 100%;min-width:0;order:1}
     .spanel .rbar .clr{order:2}
   }
+  /* a narrow phone (360 px) where Sort still shares its row with the view: the sort icon steps
+     aside, as the other pieces' icons do when space runs out, so the chosen order ("Set release,
+     newest first") stays on one line */
+  @container sp (min-width:20.001em) and (max-width:23em){
+    .spanel .rbar .g.sort{gap:0}
+    .spanel .rbar .g.sort::before{display:none}
+  }
   .spanel .rbar .sortw,.spanel .rbar .sortw select,.spanel .rbar .sortw .msel-btn,
   .spanel .rbar .sortcw select,.spanel .rbar .sortcw .msel-btn{width:100%;flex:1 1 auto}
   .spanel .rbar .sortcw .msel-btn{padding:.4rem 1.6rem .4rem .6rem;background-position:right .5rem center;

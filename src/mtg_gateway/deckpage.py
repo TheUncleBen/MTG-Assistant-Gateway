@@ -3439,12 +3439,14 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 /* one-word headings can't wrap whole: with large text on a narrow phone they stop growing at 8% of the
    screen width (min(), so 100% text and wider screens are unchanged); a longer word still breaks */
 .panel.description > h2,.comments .panel-head h2{min-width:0;overflow-wrap:anywhere}
-/* the View as / Group by / Sort by boxes on a phone: two a row as before (each column at least half
-   the row, so never three), one a row when large text makes a box wider than half the row (scripts
-   off, the longest choice used to push the page 39 px wide) */
-@media (max-width:600px){
-  .toolbar form.views{
-    grid-template-columns:repeat(auto-fit,minmax(min(100%,max(7.5rem,calc(50% - .5rem))),1fr))} }
+/* the View as / Group by / Sort by boxes on a phone without scripts: one a row (the longest choice
+   used to push the page 39 px wide) */
+/* a phone: two a row (each box at least half the row, so never three), one a row on the
+   narrowest phones and when large text makes a box wider than half the row */
+@media (max-width:599.98px){ .toolbar form.views{
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,max(7.5rem,calc(50% - .5rem))),1fr))}
+  .toolbar form.views > .field{grid-column:auto!important;grid-row:auto!important}
+  @container (max-width:18em){ .toolbar form.views{grid-template-columns:minmax(0,1fr)} } }
 .toolbar form.views .field,.toolbar form.views .sel,.toolbar form.views select{min-width:0}
 .comments .thread{margin:.75rem 0 1rem}
 .comments .cmt{border-top:1px solid var(--border);padding:.6rem 0 .4rem}
@@ -3555,12 +3557,11 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 
 /* toolbar panel (filterBar) */
 .toolbar{padding:.5rem 1rem 1rem;position:relative;z-index:1}
-.toolbar .controls{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,2fr);gap:1rem;align-items:end}
-/* the grid views' Card size makes five fields: under the width that holds them beside the add row,
-   the add row takes the first row whole and the five share the next (never a blank top left) */
-@media (max-width:1339.98px){ .toolbar .controls:has(.cardsize){grid-template-columns:1fr}
-  .toolbar .controls .views:has(.cardsize){grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
-  .toolbar .controls .views:has(.cardsize) .filter{grid-column:auto} }
+.toolbar .controls{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:end}
+/* One layout whatever the view: the add row on top, the view's boxes in the row under it, sharing
+   it and wrapping whole boxes. The picture views' Card size is one box more in the same row, so
+   switching View as to a picture view no longer moves the add row or the boxes onto other rows
+   (0.7.48 round 2: at 1280 px the toolbar went from one row to two) */
 /* a deck that is not the member's own has no Quick add, so the view controls take the whole row:
    the first child, not the only one, because static/deck.js adds the phone's View and More
    buttons after the form (with :only-child the form sat in the 1.2fr column at 1280 px and at
@@ -3578,10 +3579,31 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .toolbar .quickrow .addto{flex:none;max-width:12rem;min-height:var(--ctl);margin:0}
 .toolbar .quickrow .addto .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .toolbar form.quick.looking input{cursor:progress}
-.toolbar .views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(10rem,1.4fr);
-  gap:.5rem 1rem;margin:0}
-.toolbar .views .field{margin:0}
-.toolbar .views .hint{grid-column:1 / -1;margin:0;color:var(--text-muted);font-size:.9rem;align-self:center}
+/* View as, Group by and Sort by share the first row in thirds; the filter takes the next row, and in
+   a picture view Card size ends that row in the last third, so both views have the same rows */
+.toolbar .views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:.5rem 1rem;
+  margin:0}
+.toolbar .views > .field{margin:0;min-width:0}
+.toolbar .views > .field.filter{grid-column:1 / -1;grid-row:2}
+.toolbar .views:has(> .field.cardsize) > .field.filter{grid-column:1 / 3}
+.toolbar .views > .field.cardsize{grid-column:3;grid-row:2}
+.toolbar .views > .field.cardsize .sizeseg{width:100%}
+.toolbar .views > .field.cardsize .sizeseg button{flex:1 1 0}
+.toolbar .views .hint{margin:0;color:var(--text-muted);font-size:.9rem;align-self:center}
+/* a wide toolbar: every box on one row under the add row, Card size after View as in a picture view */
+@container (min-width:62em){
+  .toolbar .views{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.4fr)}
+  .toolbar .views:has(> .field.cardsize){
+    grid-template-columns:minmax(0,1fr) auto repeat(2,minmax(0,1fr)) minmax(0,1.4fr)}
+  .toolbar .views > .field.filter,.toolbar .views:has(> .field.cardsize) > .field.filter,
+  .toolbar .views > .field.cardsize{grid-column:auto;grid-row:auto} }
+/* one select a row where three do not fit their words (a narrow window at large text); the filter
+   and Card size still share the last row, so both views keep the same rows there too */
+@container (max-width:26em){ .toolbar .views{grid-template-columns:minmax(0,1fr) auto}
+  .toolbar .views > .field{grid-column:1 / -1}
+  .toolbar .views > .field.filter{grid-column:1 / -1;grid-row:4}
+  .toolbar .views:has(> .field.cardsize) > .field.filter{grid-column:1}
+  .toolbar .views > .field.cardsize{grid-column:2;grid-row:4} }
 /* a phone (mockup screen 5): one row, Quick add with its +, View and ⋮. View opens a sheet with
    Layout, Group by, Sort by, Filter and Select cards (deck.js); ⋮ holds the ways to add, Undo and
    Redo. The server's View as / Group by / Sort by form and the More ways to add button stay for
@@ -3637,12 +3659,6 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 /* with the card size switch (0.7.29) next to View as: it takes only its own width. Above 1200 px the
    boxes share one row while they fit and wrap onto the next row when large text makes them wider
    (one grid row let Group by and Sort by run over each other at 200% text) */
-@media (min-width:1200.02px){
-  .toolbar .views:has(.cardsize){display:flex;flex-wrap:wrap;align-items:flex-end}
-  .toolbar .views:has(.cardsize) > .field{flex:1 1 8rem;min-width:max-content}
-  .toolbar .views:has(.cardsize) > .field.cardsize{flex:0 0 auto}
-  .toolbar .views:has(.cardsize) > .field.filter{flex:1.4 1 10rem;min-width:10rem}
-  .toolbar .views:has(.cardsize) > .hint{flex:1 1 240px;min-width:0} }
 .field .sel{position:relative;display:block}
 .field .sel > svg{position:absolute;left:.75rem;top:50%;transform:translateY(-50%);color:var(--orange);
   pointer-events:none}
@@ -3650,23 +3666,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .field .search{margin:0}
 .toolbar .apply{margin-top:.5rem}
 .toolbar{container-type:inline-size}
-@container (max-width:80em){ .toolbar .controls{grid-template-columns:1fr}
-  .toolbar .views{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .toolbar .views:has(.cardsize){grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
-  .toolbar .views .field.cardsize .sizeseg{width:100%}
-  .toolbar .views .field.cardsize .sizeseg button{flex:1 1 0}
-  .toolbar .filter{grid-column:1 / -1} }
-/* three selects need 9em each (Categories, with its icon): two to a row under that, one under 18em */
-@container (max-width:30em){ .toolbar .controls .views{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .toolbar .controls .views:has(.cardsize){grid-template-columns:repeat(2,minmax(0,1fr))}
-  .toolbar .controls .views .field:nth-child(3){grid-column:1 / -1} }
-@container (max-width:18em){ .toolbar .controls .views,.toolbar .controls .views:has(.cardsize){
-    grid-template-columns:1fr}
-  .toolbar .controls .views .field:nth-child(3){grid-column:auto} }
 @media (max-width:600px){ .toolbar{padding:.5rem .75rem .75rem}
-  .toolbar .views{grid-template-columns:1fr 1fr}
-  .toolbar .views .field:nth-child(3){grid-column:1 / -1}
-  .toolbar .views:has(.cardsize) .field:nth-child(3){grid-column:auto}
   .toolbar .quickrow .addways{flex:1 1 100%;justify-content:center;min-width:0;white-space:normal;
     text-align:center;height:auto;min-height:var(--ctl)} }
 

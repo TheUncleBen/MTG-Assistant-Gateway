@@ -224,7 +224,7 @@ def test_link_archidekt_account_in_the_browser(clients, env: Env, user: str, arc
             # linking lands on the Account details list, its Archidekt row naming the account
             await page.wait_for_url(f"{PUBLIC_URL}/account/details?ok=linked", timeout=30_000)
             text = await page.inner_text("main")
-            assert "Archidekt account linked." in text and f"{archidekt_user} · linked" in text, text
+            assert "Archidekt account linked." in text and f"{archidekt_user}\u00a0· linked" in text, text
             await page.click("a.yrow[href='/account/details/archidekt']")
             await page.wait_for_url(f"{PUBLIC_URL}{ARCHIDEKT_PAGE}", timeout=30_000)
             text = await page.inner_text("main")
