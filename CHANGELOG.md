@@ -51,7 +51,23 @@ odd input gets a plain answer instead of an error page, and a connected app read
   date like the others in the list.
 - The intros of My activity, History, Proposals, Reports, Search decks, Cards, Alerts, the
   Archidekt lists and custom cards are two lines at most on a phone.
-- Every choice in the Watchlist's order menu says it is the order ("Sort: Name").
+- Every list sorts with the same piece: the sort icon, then one box holding the order and its
+  direction ("Name, A to Z"), on every screen.
+- **One look for each thing, everywhere.** Status labels are filled pills and none is blue (blue
+  is for links only); an information notice is grey. A switch never wraps: its parts share one
+  row, equal where they fit, and where they don't fit (Admin's seven tabs on a phone) it scrolls
+  sideways with the chosen part in view. Quick-filter chips are one scrolling row. A way back
+  names where it goes ("Deck", "Reports"), and a list row's open action reads Open, Details or
+  Review.
+- The Android app is offered only to an Android browser, never inside the app itself.
+- On a wide screen the page is one centred column; at large text the top bar gives way to the
+  side rail rather than taking two rows.
+- Icons grow with the text. Every page opens with its title. A row's value stays on one line or
+  goes under its label on a narrow phone, with the arrow kept at the row's end.
+- A button that can't do anything yet is hidden rather than greyed: Undo and Redo, and the
+  scanner's shutter when there is no camera.
+- One name for each thing: Clone deck, Decks, Price alert defaults (was Watch settings), Not
+  priced yet (was unknown), How scanning works, More filters only under Filters.
 - In the Reports list, a report without Forge games reads "Forge no games" instead of "Won no Forge".
 - Deck stats leave cards in a category marked Not in price out of the price total, and say how
   many were left out.
