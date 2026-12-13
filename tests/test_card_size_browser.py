@@ -24,6 +24,12 @@ SHOTS = os.environ.get("MTG_SIZE_SHOTS", "")
 # the size switch's save (static/prefs.js): the test waits for its answer, not a fixed time
 SAVED = "**/api/v1/prefs"
 COLS = "s => getComputedStyle(document.querySelector(s)).gridTemplateColumns.split(' ').length"
+# the stacks flow down newspaper columns (column layout): their count is the stacks' distinct left edges
+STACK_COLS = (
+    "s => new Set([...document.querySelector(s).children].filter(e => e.offsetParent)"
+    ".map(e => Math.round(e.getBoundingClientRect().left))).size"
+)
+STACK_W = "s => document.querySelector(s + ' > .stack').getBoundingClientRect().width"
 
 
 @pytest.fixture
@@ -65,7 +71,7 @@ def test_deck_page_columns_on_a_phone_and_my_decks_on_a_wide_screen(server: Serv
             page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
             assert page.evaluate(COLS, ".deckview.grid .cards") == across, size
             page.goto(f"{server.base}/decks/42?view=stacks", wait_until="networkidle")
-            assert page.evaluate(COLS, ".deckview.stacks") == across, size
+            assert page.evaluate(STACK_COLS, ".deckview.stacks") == across, size
             assert (size, page.evaluate(MEASURE)) == (size, [])
         browser.close()
         browser, page, errors2 = _page(p, server, sid, 1600)
@@ -99,7 +105,8 @@ def test_the_switch_applies_at_once_and_follows_the_account(server: Server, widt
         assert page.get_attribute("html", "data-card-size") == "m"
         assert page.get_attribute(".toolbar [data-card-size-set=m]", "aria-pressed") == "true"
         url = page.url
-        before = page.evaluate(COLS, ".deckview.stacks")
+        # S makes every stack narrower (more fit a row where the stacks fill one)
+        before = page.evaluate(STACK_W, ".deckview.stacks")
         if phone:
             page.locator(".toolbar .viewbtn").click()
             sheet = page.locator(".mtgbox[role=dialog]:not([hidden]) .viewsheet")
@@ -122,7 +129,7 @@ def test_the_switch_applies_at_once_and_follows_the_account(server: Server, widt
             assert pick.get_attribute("aria-pressed") == "true"
             page.keyboard.press("Escape")
             page.locator(".mtgbox-scrim").wait_for(state="detached")
-        assert page.evaluate(COLS, ".deckview.stacks") > before
+        assert page.evaluate(STACK_W, ".deckview.stacks") < before - 10
         assert server.db.get_pref("user-1", "card.size.deck") == "s"
         if not phone:
             # as tall as the selects beside it (39 px with its border; 46 px on a touch screen)

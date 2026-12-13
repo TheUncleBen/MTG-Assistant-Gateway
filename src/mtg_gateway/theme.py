@@ -1508,17 +1508,17 @@ CSS += """
   .listbar .controls:has(.cardsize){
     grid-template-columns:1fr minmax(140px,auto) auto minmax(140px,auto) auto} }
 /* the deck page: stacks, grid and scroll */
-html[data-card-size=s] .deckview.stacks{grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr))}
-html[data-card-size=l] .deckview.stacks{grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr))}
+html[data-card-size=s] .deckview.stacks{columns:max(140px,7.2em)}
+html[data-card-size=l] .deckview.stacks{columns:max(240px,7.2em)}
 html[data-card-size=s] .deckview.grid .cards{grid-template-columns:repeat(auto-fill,minmax(128px,1fr))}
 html[data-card-size=l] .deckview.grid .cards{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
-html[data-card-size=s] .deckview.scroll .c{flex-basis:clamp(105px,16.5vw,150px)}
+html[data-card-size=s] .deckview.scroll .c{flex-basis:clamp(max(105px,7.2em),16.5vw,150px)}
 /* at S a stack's name gets its own line under the grip and menu, so a narrow stack still shows it
    whole (a tile without a picture keeps its text clear of the corners at every size: deckpage.py) */
 html[data-card-size=s] .deckview.stacks .stackhead h2{flex-wrap:wrap;row-gap:0}
 html[data-card-size=s] .deckview.stacks .stackhead .title{
   order:2;flex:1 0 100%;white-space:normal;overflow-wrap:anywhere}
-html[data-card-size=l] .deckview.scroll .c{flex-basis:clamp(190px,30vw,270px)}
+html[data-card-size=l] .deckview.scroll .c{flex-basis:clamp(max(190px,7.2em),30vw,270px)}
 /* My decks and the folders in it: as many deck tiles as fit (S 160, M 220, L 300 px at least) */
 html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr))}
 html[data-card-size=l] ul.decklist.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
@@ -1571,10 +1571,10 @@ html[data-card-size=s] .erow .thumb,html[data-card-size=l] .erow .thumb{
   .printpick[data-card-size=s] .ppgrid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
   .printpick[data-card-size=l] .ppgrid{grid-template-columns:repeat(auto-fill,minmax(186px,1fr))} }
 @media (max-width:600px){
-  html[data-card-size=s] .deckview.grid .cards,
-  html[data-card-size=s] .deckview.stacks{grid-template-columns:repeat(3,minmax(0,1fr))}
-  html[data-card-size=l] .deckview.grid .cards,
-  html[data-card-size=l] .deckview.stacks{grid-template-columns:minmax(0,1fr)}
+  html[data-card-size=s] .deckview.grid .cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+  html[data-card-size=s] .deckview.stacks{columns:7.2em 3}
+  html[data-card-size=l] .deckview.grid .cards{grid-template-columns:minmax(0,1fr)}
+  html[data-card-size=l] .deckview.stacks{columns:1}
   html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
 """
 

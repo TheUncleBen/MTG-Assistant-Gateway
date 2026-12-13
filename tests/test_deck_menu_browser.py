@@ -926,14 +926,26 @@ def test_drag_onto_the_stack_directly_below_in_the_stacks_view(server: Server) -
     _chromium()
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
-        # Fold width: three columns, Creature (the tallest) with Land directly below it
+        # Fold width: the stacks flow down columns, so a stack of three or more cards has another
+        # stack directly below it in the same column
         browser, page, errors = _page(p, server, sid, 673)
         page.goto(f"{server.base}/decks/42?view=stacks", wait_until="networkidle")
         sent = _edits(page)
-        creature = page.locator(".stack[data-group='Creature']")
-        land = page.locator(".stack[data-group='Land']")
-        c, ld = creature.bounding_box(), land.bounding_box()
-        assert abs(c["x"] - ld["x"]) < 2 and c["y"] + c["height"] < ld["y"]  # the same column, below
+        pair = page.evaluate(
+            """() => { const st = [...document.querySelectorAll('.deckview.stacks > .stack[data-group]')]
+                 .map(e => ({g: e.dataset.group, n: e.querySelectorAll('.c').length,
+                             r: e.getBoundingClientRect()}));
+               for (const a of st) { if (a.n < 3) continue;
+                 const b = st.filter(o => Math.abs(o.r.left - a.r.left) < 2 && o.r.top > a.r.bottom)
+                   .sort((x, y) => x.r.top - y.r.top)[0];
+                 if (b) return [a.g, b.g]; }
+               return null; }"""
+        )
+        assert pair, "no stack of three or more cards with a stack below it"
+        upper, lower = pair
+        creature = page.locator(f".stack[data-group={json.dumps(upper)}]")
+        land = page.locator(f".stack[data-group={json.dumps(lower)}]")
+        ld = land.bounding_box()
         page.evaluate("y => window.scrollBy(0, y)", ld["y"] - 650)
         # the third card from the end: the two after it fan out over Land's head
         source = creature.locator(".c").nth(-3)
@@ -948,7 +960,7 @@ def test_drag_onto_the_stack_directly_below_in_the_stacks_view(server: Server) -
         page.mouse.move(head["x"] + head["width"] / 2, head["y"] + head["height"] / 2, steps=8)
         page.mouse.up()
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
-        assert sent == [[{"action": "set_category", "card_name": name, "category": "Land"}]]
+        assert sent == [[{"action": "set_category", "card_name": name, "category": lower}]]
         assert land.locator(f".c[data-card={json.dumps(name)}]").count() == 1
         assert errors == []
         browser.close()

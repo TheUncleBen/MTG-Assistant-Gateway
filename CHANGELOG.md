@@ -56,6 +56,9 @@ odd input gets a plain answer instead of an error page, and a connected app read
   stays on one line.
 - The deck page's toolbar keeps its rows when View as changes: picking a picture view adds Card
   size in its own place instead of moving the other boxes under the pointer.
+- Stacks flow down columns like the Text view's categories, so a short stack (the Commander)
+  leaves no empty space beside a long one; with large text the stacks and the Scroll view's cards
+  widen, and a card's type line breaks only between words.
 - **One look for each thing, everywhere.** Status labels are filled pills and none is blue (blue
   is for links only); an information notice is grey. A switch never wraps: its parts share one
   row, equal where they fit, and where they don't fit (Admin's seven tabs on a phone) it scrolls

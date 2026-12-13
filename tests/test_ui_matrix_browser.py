@@ -53,6 +53,31 @@ def test_every_page_meets_the_ui_standard(server: Server, screen: str) -> None: 
     assert lines == [], "\n".join(lines[:60]) + more
 
 
+def test_the_stacks_view_leaves_no_hole_and_breaks_no_word(server: Server) -> None:  # noqa: F811
+    """The deck page's Stacks view (not among the matrix's pages): the stacks flow down columns
+    like the text view's categories, so the one-card Commander stack leaves no empty space beside a
+    long stack (Fold 600, tablet); and a card's type line breaks between words only at 200% text,
+    a type too long for a narrow stack ending in "…" ("Enchant / ment" before)."""
+    if _chromium_path() == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    sid, _pending = _seed(server)
+    server.app.state.gateway.decks.archidekt_budget.per_window = 100_000
+    displays = [d for d in M.DISPLAYS if d.key in ("app", "fold-600", "fold-884", "tablet", "laptop")]
+    res = M.sweep(
+        server,
+        sid,
+        ["/decks/42?view=stacks"],
+        displays=displays,
+        themes=("light",),
+        texts=(1, 2),
+        kinds={"mid-word", "hole"},
+        menus=False,
+    )
+    lines = [f.line() for f in res.findings]
+    assert res.errors == [], "\n".join(res.errors[:20])
+    assert lines == [], "\n".join(lines)
+
+
 # -- the checks find what they are for (each on a page made to fail it) -----------------------------
 
 FIXTURE = """

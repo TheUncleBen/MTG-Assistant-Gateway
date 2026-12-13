@@ -345,4 +345,11 @@ RULES: list[Rule] = [
         human="that a phone's sort box reads on one line",
         covers=("the shared sort piece on every search panel",),
     ),
+    Rule(
+        "IR-33",
+        "The deck's Stacks view (no matrix page) with a hole beside a short stack or a word broken in two",
+        ("tests/test_ui_matrix_browser.py::test_the_stacks_view_leaves_no_hole_and_breaks_no_word",),
+        human="the Stacks view by eye at 200% text",
+        covers=("the deck page's Stacks view",),
+    ),
 ]

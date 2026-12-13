@@ -444,9 +444,11 @@ def test_the_deck_page_toolbar_shows_the_size_beside_the_view_with_the_drag_hint
         if width >= 600:
             for size_key, least in (("s", 140), ("m", 170), ("l", 240)):
                 page.evaluate(f"() => document.documentElement.setAttribute('data-card-size', '{size_key}')")
+                # the stacks flow down newspaper columns: one width per column (distinct left edges)
                 cols = page.evaluate(
-                    "() => getComputedStyle(document.querySelector('.deckview.stacks')).gridTemplateColumns"
-                    ".split(' ').map(parseFloat)"
+                    "() => { const w = new Map(); for (const e of document.querySelector('.deckview.stacks')"
+                    ".querySelectorAll(':scope > .stack')) { const r = e.getBoundingClientRect();"
+                    " w.set(Math.round(r.left), r.width); } return [...w.values()]; }"
                 )
                 assert len(cols) >= 2 and all(c >= least for c in cols), (size_key, cols)
         assert errors == [], errors

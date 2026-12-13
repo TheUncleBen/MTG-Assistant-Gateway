@@ -973,7 +973,7 @@ DECK_CSS_A = (
 .mtgbox .body .field label{display:block;font-weight:700;margin:0 0 .25rem}
 .mtgbox .body .field input:not([type=file]),.mtgbox .body .field select{width:100%}
 /* a phone at card size L: one stack a row (S and M stay two a row) */
-@media (max-width:420px){ html[data-card-size=l] .deckview.stacks{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:420px){ html[data-card-size=l] .deckview.stacks{columns:1} }
 """
 )
 
@@ -3932,12 +3932,18 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padd
 .deckview.scroll .stack{margin-bottom:1rem;min-width:0}
 .deckview.scroll .cards{display:flex;gap:.75rem;overflow-x:auto;overscroll-behavior-x:contain;
   scroll-snap-type:x proximity;padding:.25rem .1rem .75rem}
-.deckview.scroll .c{flex:0 0 clamp(140px,22vw,200px);scroll-snap-align:start}
+/* a card grows with the text (7.2em, as the grid's columns), so a type line's longest word
+   ("Enchantment") stays whole at 200% */
+.deckview.scroll .c{flex:0 0 clamp(max(140px,7.2em),22vw,200px);scroll-snap-align:start}
 /* image cards: stacks and grid (basicCard 5:7, 4.5% radius, 2px border, corner quantity) */
-.deckview.stacks,.deckview.grid{display:grid;gap:1rem;align-items:start}
+.deckview.grid{display:grid;gap:1rem;align-items:start}
+/* stacks flow down columns like the text view's categories (a newspaper), so a short stack (the
+   one-card Commander) leaves no hole under it beside a long one; a column grows with the text, as
+   the grid's do (7.2em), so a type line's longest word ("Enchantment") stays whole at 200% */
+.deckview.stacks{display:block;columns:max(170px,7.2em);column-gap:1rem}
+.deckview.stacks > *{break-inside:avoid;page-break-inside:avoid;margin:0 0 1rem}
 /* a stack never widens its column for a long unbroken category name (its heading shortens with …) */
 .deckview .stack{min-width:0}
-.deckview.stacks{grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr))}
 .deckview.grid{grid-template-columns:1fr}
 .deckview .c{position:relative;aspect-ratio:5/7;border-radius:4.5%;border:2px solid var(--card-border);
   overflow:hidden;background:var(--surface-2);transition:transform .3s ease-in-out}
@@ -3965,13 +3971,15 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padd
 .deckview .c:has(> .ph) > .ph{flex:1 1 auto}
 .deckview .c .ph .t{display:flex;justify-content:space-between;gap:.3rem;align-items:flex-start}
 .deckview .c .ph .nm{font-weight:700;overflow-wrap:anywhere;min-width:0}
-.deckview .c .ph .ty{color:var(--text);font-size:.72rem;overflow-wrap:anywhere;min-width:0}
+/* the type line wraps between words only: a word too long for a narrow tile (a stack at 200%
+   text) ends in "…" instead of breaking in two */
+.deckview .c .ph .ty{color:var(--text);font-size:.72rem;overflow-wrap:normal;min-width:0;overflow:hidden;
+  text-overflow:ellipsis}
 .deckview.stacks .cards{display:flex;flex-direction:column}
 .deckview.stacks .c + .c{margin-top:-123%}
 .deckview.stacks .c .ph{padding:3% 6% max(8%,26px) 42px}
 .deckview{container-type:inline-size}
 .deckview > .deck-empty{grid-column:1 / -1;margin:0}
-@container (max-width:16em){ .deckview.stacks .addcat{grid-column:1 / -1} }
 .deckview.stacks .c:has(.corner) .ph .t{padding-right:26px}
 .deckview.stacks .c .ph .t{align-items:center;min-height:0}
 .deckview.stacks .c .ph .nm{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;
@@ -4205,7 +4213,9 @@ html.cardview-open{overflow:hidden}
 .deckview.grid .cards{display:grid;gap:1rem;
   grid-template-columns:repeat(auto-fill,minmax(min(100%,max(170px,7.2em)),1fr))}
 @media (max-width:600px){ .deckview.grid .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .deckview.stacks{grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem} }
+  /* two a row, one when large text makes a stack too narrow for a whole word (7.2em, as the grid) */
+  .deckview.stacks{columns:7.2em 2;column-gap:.75rem}
+  .deckview.stacks > *{margin-bottom:.75rem} }
 /* a stack never widens its column past the window (its header's name ellipsises; 0.7.29 fix: at
    360 px a stack's Options button sat 11 px outside the window) */
 .deckview.stacks .stack{min-width:0}
