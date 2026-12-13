@@ -14,7 +14,8 @@ Reports are your own days instead of the server's, page intros are two lines at 
 odd input gets a plain answer instead of an error page, and a connected app reads less about you.
 
 ### Upgrade notes
-- **Nothing to do.** No new settings and no database change.
+- **Nothing to do** unless you pinned the research image yourself (see below). No new settings
+  and no database change.
 - **Days follow each member's browser.** The pages set a small cookie, `mtg_tzo`, that holds the
   browser's offset from UTC in minutes and nothing else. Without it the days are UTC days, as before.
 - **A second day cookie, `mtg_tz`,** holds the browser's time zone name ("Europe/London") and
@@ -23,8 +24,19 @@ odd input gets a plain answer instead of an error page, and a connected app read
   answers with the member's name, account and how it signed in, and `/api/v1/activity` lists
   only that app's own entries. A member signed in with the browser sees what they saw before.
   [docs/API.md](docs/API.md) has both.
+- **The deck editor page is gone.** Everything it did is on the deck page now. Its old address
+  (`/decks/{id}/edit`) opens the deck page, so bookmarks and the Scan page's Add to deck still work.
+- **The research image is `1.3.2-mag9`.** The example stack and compose files name it; change it
+  if you pinned the image yourself. Only two library versions changed in it (see Security).
 
 ### Changed
+- **Edit your deck right on its page.** Add a card now shows a preview before anything is saved:
+  the card's picture and rules text, how many copies are already in the deck, and a choice of
+  copies, category (Auto by type, any of the deck's, the maybeboard, or a new one), printing and
+  finish. A category's menu has Add a card here. More ways to add holds Paste a list, Add from a
+  scan and Add a package; a list or a scan is checked first, with a category for each card and
+  the closest name for a line that matched nothing. Move to in a card's menu can make a new
+  category. Every change saves at once, with Undo.
 - Card models moved from the rail and More to the Account page, under Assistants and apps, and
   their page has a way back to Account.
 - Account › This app in the Android app no longer shows a Sign-in line: you are signed in when
@@ -83,13 +95,17 @@ odd input gets a plain answer instead of an error page, and a connected app read
   covering the proposal.
 - At very large text on a phone, the third button of the Decks and Binder headings fills its
   line instead of sitting alone at half width.
-- On a desktop, Card size sits beside its switch in the deck editor's bar, and Mark all read on
-  Alerts stays on one line.
+- Mark all read on Alerts stays on one line.
 - The docs name all five Docker secrets.
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.
 - A connected app's token reads only what the consent page says (see the upgrade notes).
+- Four libraries move to the releases that fix published advisories: Pillow 13.0.0 (picture
+  uploads: memory-safety and slow-file fixes), joserfc 1.7.6 (oversized sign-in tokens),
+  certifi 2026.11.20 (includes 2026.10.18's removal of a certificate authority whose keys leaked) and opentelemetry-api
+  1.45.2 (slow trace headers). The research image (`1.3.2-mag9`) gets the same certifi and
+  opentelemetry-api releases. A test keeps each pin at or above its fixed release.
 
 ## [0.7.47] - 2026-11-11
 
