@@ -45,9 +45,7 @@ def _row(
 
 def _row_html(r: Row) -> str:
     label, ic, href, value, fold, native, states = r
-    # a "·" between two parts ("alice · linked") stays with the part before it when the value wraps
-    shown = html.escape(value).replace(" · ", "\u00a0· ")
-    val = f"<span class='val' title='{html.escape(value)}'>{shown}</span>" if value else ""
+    val = ui.row_value(value)
     inner = f"{icon(ic)}<span class='lbl'>{html.escape(label)}</span>{val}"
     if states:
         # a line the app's ``native`` method words (feedback.js): hidden until the app answers, so
@@ -278,7 +276,7 @@ HUB_CSS = """
      the chevron keeps its size, so no word of a label is broken */
   .ygrp .rows > .yrow > svg.i,.ygrp .rows > details.yrow > summary > svg.i{
     width:max(20px,1em);height:max(20px,1em)}
-  .ygrp .rows .ch svg.i{width:16px;height:16px}
+  .ygrp .rows .ch svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
 }
 /* narrower still (a 320 px phone at 200% text) the row leaves its icon and its chevron out (the
    whole row is still the link) and keeps its sides to 6 px, so a label's long word

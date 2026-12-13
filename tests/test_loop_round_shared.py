@@ -122,7 +122,7 @@ def test_a_list_heads_side_is_a_centred_row() -> None:
 
 def test_a_one_row_switch_has_equal_parts_on_a_phone() -> None:
     # equal parts wherever the widest part fits (seg-eq), on every screen (C16 of the 0.7.48 round 2)
-    assert ".hubseg.seg-row.seg-eq > *{flex:1 1 0!important;min-width:max-content}" in CSS
+    assert ".hubseg.seg-row.seg-eq > *{flex:1 1 0!important;min-width:var(--seg-part,max-content)}" in CSS
 
 
 # --- #33 Alerts ----------------------------------------------------------------------------------

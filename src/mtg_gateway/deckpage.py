@@ -2535,7 +2535,7 @@ def _compare_chip(did: str, ref: str, text: str, sub: str = "", *, other_ref: st
     count at the end, a chevron), not a pill (C11 of the 0.7.48 round 2: long names made uneven
     wrapping pills; HIG and M3 pick a long-labelled choice from a list)."""
     cur = " aria-current='true'" if ref == other_ref else ""
-    val = f"<span class='val' title='{esc(sub)}'>{esc(sub)}</span>" if sub else ""
+    val = ui.row_value(sub)
     href = f"/decks/{did}/compare?with={esc(ref)}"
     return (
         f"<a class='yrow cmp-pick' href='{href}'{cur}><span class='lbl'>{esc(text)}</span>{val}"

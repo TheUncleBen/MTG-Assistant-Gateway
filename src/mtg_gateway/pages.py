@@ -2166,7 +2166,7 @@ def _yrow(
 ) -> str:
     """A row that opens a page or a box: the icon, the label, its value at the right, and a
     chevron where it opens a page."""
-    val = f"<span class='val' title='{html.escape(value)}'>{html.escape(value)}</span>" if value else ""
+    val = ui.row_value(value)
     ch = f"<span class='ch'>{icon('chev')}</span>" if chev else ""
     a = f" {attrs}" if attrs else ""
     c = f" {cls}" if cls else ""
@@ -2178,7 +2178,7 @@ def _yrow(
 
 def _yfold(label: str, ic: str, body: str, *, value: str = "", rid: str = "") -> str:
     """A row that folds open in place (as Theme on the Account page): ``body`` under the row."""
-    val = f"<span class='val' title='{html.escape(value)}'>{html.escape(value)}</span>" if value else ""
+    val = ui.row_value(value)
     i = f" id='{rid}'" if rid else ""
     return (
         f"<details class='yrow'{i}><summary>{icon(ic)}<span class='lbl'>{html.escape(label)}</span>{val}"

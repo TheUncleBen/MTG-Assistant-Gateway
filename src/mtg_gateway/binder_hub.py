@@ -173,8 +173,8 @@ def _row_label(
     return (
         f"<a class='yrow{' on' if on else ''}' href='{esc(href)}'{cur}>{icon(icon_name)}"
         f"<span class='lbl'>{esc(label)}{small}</span>"
-        f"<span class='val' title='{esc(value)}'>{esc(value)}</span>"
-        f"<span class='ch'>{icon('chev')}</span></a>"
+        + ui.row_value(value)
+        + f"<span class='ch'>{icon('chev')}</span></a>"
     )
 
 

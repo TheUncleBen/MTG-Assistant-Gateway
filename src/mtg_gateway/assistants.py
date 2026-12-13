@@ -294,7 +294,7 @@ def proposals_href(a: Assistant) -> str:
 
 # -- the pages ----------------------------------------------------------------------------------
 def _row(label: str, ic: str, value: str = "", href: str = "", *, chev: bool = True) -> str:
-    val = f"<span class='val' title='{html.escape(value)}'>{html.escape(value)}</span>" if value else ""
+    val = ui.row_value(value)
     inner = f"{icon(ic)}<span class='lbl'>{html.escape(label)}</span>{val}"
     if href:
         ch = f"<span class='ch'>{icon('chev')}</span>" if chev else ""
@@ -317,8 +317,8 @@ def _app_row(a: Assistant, default: str) -> str:
         f"<a class='yrow app' href='{a.href}'>{logo(a)}<span class='lbl'><span class='nm'>"
         f"{html.escape(a.name)}{new}</span><span class='sb'>{html.escape(a.where)}"
         f"{f' · last used {html.escape(used)}' if used else ''}</span></span>"
-        f"<span class='val' title='{html.escape(mode)}'>{html.escape(mode)}</span>"
-        f"<span class='ch'>{icon('chev')}</span></a>"
+        + ui.row_value(mode)
+        + f"<span class='ch'>{icon('chev')}</span></a>"
     )
 
 

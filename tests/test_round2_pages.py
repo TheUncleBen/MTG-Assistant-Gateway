@@ -27,3 +27,25 @@ def test_the_connection_tile_shows_no_server_address_as_its_content() -> None:
 def test_an_empty_group_of_rows_is_not_drawn_on_any_page() -> None:
     css = theme._site_css()
     assert ".ygrp:not(:has(.yrow:not([hidden]), .ui-empty)){display:none}" in css
+
+
+def test_a_list_rows_text_value_is_drawn_by_the_one_shared_piece() -> None:
+    """C17: one list row on every page. A row's text value (with its whole text in its title, and a
+    "·" kept with the part before it) is ui.row_value; no page draws its own copy."""
+    from pathlib import Path
+
+    from mtg_gateway import ui
+
+    src = Path(theme.__file__).parent
+    own = [
+        f"{p.name}:{n}"
+        for p in sorted(src.glob("*.py"))
+        if p.name != "ui.py"
+        for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
+        if "<span class='val' title=" in line
+    ]
+    assert own == []
+    assert ui.row_value("alice · linked") == (
+        "<span class='val' title='alice · linked'>alice · linked</span>"
+    )
+    assert ui.row_value("") == ""

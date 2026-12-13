@@ -33,6 +33,18 @@ from .theme import (
 # and theme.natural_key
 __all__ = ["card_size_control", "natural_key"]
 
+
+def row_value(value: str) -> str:
+    """A list row's trailing value (C17 of the 0.7.48 round 2: one list row on every page): one line,
+    ending in "…" only where the row has no room, its whole text in its title; a "·" between two
+    parts ("alice · linked") stays with the part before it where the value wraps (a narrow phone,
+    where the row stacks it under its label). Empty for no value."""
+    if not value:
+        return ""
+    shown = esc(value).replace(" · ", "\u00a0· ")
+    return f"<span class='val' title='{esc(value)}'>{shown}</span>"
+
+
 # --- status labels: a word, a colour and an icon -------------------------------------------------
 
 

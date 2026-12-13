@@ -185,7 +185,7 @@
     var len = kids.length;
     // equal parts: each at least the widest one's width (a switch that is as wide as its parts,
     // as on a computer, otherwise keeps each part at its own width)
-    n.style.setProperty("--seg-part", Math.ceil(w) + "px");
+    n.style.setProperty("--seg-part", w + "px");
     if (len * w + (len - 1) * gap <= room + 0.5) n.classList.add("seg-row", "seg-eq");
     else if (sum + (len - 1) * gap <= room + 0.5) n.classList.add("seg-row");
     else n.classList.add("seg-scroll");

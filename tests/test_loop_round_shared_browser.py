@@ -202,10 +202,12 @@ def test_a_switchs_parts_are_equal_in_width_on_a_phone(server: Server) -> None: 
     for key, segs in got.items():
         assert segs, key
         for s in segs:
-            # equal parts where they fit; where even their own widths do not, scrollable tabs at
-            # their own widths (C16 of the 0.7.48 round 2: one row always, never wrapped)
-            scrolls = "seg-scroll" in s["cls"].split()
-            assert (scrolls or s["spread"] <= 1) and not s["broken"] and s["out"] <= 0, (key, s)
+            # equal parts where they fit (seg-eq); one row at their own widths where only that fits
+            # (seg-row, the Export box's four tabs at 412 and 480 px); where even that does not,
+            # scrollable tabs (C16 of the 0.7.48 round 2: one row always, never wrapped)
+            cls = s["cls"].split()
+            own = "seg-scroll" in cls or ("seg-row" in cls and "seg-eq" not in cls)
+            assert (own or s["spread"] <= 1) and not s["broken"] and s["out"] <= 0, (key, s)
 
 
 # --- #2 the purpose line -------------------------------------------------------------------------
@@ -394,6 +396,11 @@ def test_more_filters_is_the_disclosure_capsule(server: Server) -> None:  # noqa
         for w in (FOLD, LAPTOP):
             browser, page, errors = _page(p, server, sid, w, "light", exe)
             page.goto(f"{server.base}/cards", wait_until="networkidle")
+            # More filters is under Filters: open the panel where it starts folded (an open Fold)
+            opener = page.locator(".sp-open")
+            if opener.is_visible() and not page.locator("#cs-more-filters > summary").is_visible():
+                opener.click()
+                page.locator("#cs-more-filters > summary").wait_for(state="visible", timeout=3000)
             frame(page)
             cap = page.evaluate(CAPSULE)
             assert cap, w
