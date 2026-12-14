@@ -362,9 +362,12 @@ def test_deck_settings_package_panel_and_add_template(server: Server, width: int
         assert panel.locator("input[name=budget][value='2']").is_checked()
         assert page.evaluate(MEASURE) == [] and page.evaluate(CONTRAST, TEXT) == []
         if width < 900:
-            assert min(_targets(page, "#package .budget label, #package .fmts label")) >= 43.5
+            assert min(_targets(page, "#package .budget label, #package .fmts-pick > summary")) >= 43.5
         panel.get_by_text("$$$", exact=True).click()
+        # Intended formats is the site's pick list (loop pass 1, P6.3): it opens, then a tick
+        panel.locator(".fmts-pick > summary").click()
         panel.locator(".fmts input[value='pauper']").check()
+        assert "Pauper" in panel.locator(".fmts-pick .v").inner_text()
         panel.locator("button", has_text="Save package").click()
         page.wait_for_url("**/settings?ok=package**")
         assert "Package settings saved to Archidekt and read back" in page.content()
@@ -409,7 +412,11 @@ def test_new_package_on_my_decks_and_add_to_a_deck_on_my_lists(
         assert page.evaluate(MEASURE) == [] and page.evaluate(CONTRAST, TEXT) == []
         if width < 900:
             assert (
-                min(_targets(page, "#newpkg .acts button, #newpkg .budget label, #newpkg .fmts label"))
+                min(
+                    _targets(
+                        page, "#newpkg .acts button, #newpkg .budget label, #newpkg .fmts-pick > summary"
+                    )
+                )
                 >= 43.5
             )
         # the pills and the budget choices keep their shape inside a box (whose labels are block)
@@ -429,6 +436,7 @@ def test_new_package_on_my_decks_and_add_to_a_deck_on_my_lists(
         assert "Give it at least one keyword." in box.locator(".boxnote").inner_text()
         box.locator("input[name=keywords]").fill("fetchlands")
         box.locator(".budget label", has_text="$$").first.click()
+        box.locator(".fmts-pick > summary").click()
         box.locator(".fmts label", has_text="Commander").first.click()
         go.click()
         page.wait_for_url("**/decks/*?ok=created")

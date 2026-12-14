@@ -168,7 +168,10 @@ def copy_field(key: str, label: str, value: str, rows: int = 0) -> str:
     box = (
         f"<textarea id='{key}' rows='{rows}' readonly>{e(value)}</textarea>"
         if rows
-        else f"<input id='{key}' type='text' readonly value='{e(value)}'>"
+        # one line that grows to show a value too long for it whole (an address), never cut
+        # with no "…" (loop pass 1, P3.2): sized to its words by CSS where the browser can,
+        # else by static/export.js
+        else f"<textarea id='{key}' class='fit' rows='1' readonly spellcheck='false'>{e(value)}</textarea>"
     )
     return (
         f"<div class='copyfield'><label for='{key}'>{e(label)}</label><div class='copyline'>{box}<button "
@@ -818,6 +821,14 @@ INSTALL_CSS = (
     # (200% text on a phone) it takes the line under it instead of breaking "Assistan/t" (batch 10, AB4)
     ".inst .drop>summary .v{flex:1 1 12em;min-width:min-content;font-weight:700;overflow-wrap:break-word}"
     ".inst .drop>summary .sfk{color:var(--text-muted);font-size:.86rem}"
+    # a narrow drop-down (200% text on a phone): "Steps for:" over the app's name, the chevron at
+    # the row's end beside both, two lines at most, as a settings row (loop pass 1, P9.2)
+    ".inst .drop{container-type:inline-size}"
+    "@container (max-width:22em){.inst .drop>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;"
+    "column-gap:.5rem;row-gap:0;padding-block:.35rem}"
+    ".inst .drop>summary .sfk{grid-column:1;grid-row:1}"
+    ".inst .drop>summary .v{grid-column:1;grid-row:2;min-width:0}"
+    ".inst .drop>summary svg{grid-column:2;grid-row:1 / span 2}}"
     ".inst .drop>summary svg{flex:none;transition:transform .15s}"
     ".inst .drop[open]>summary svg{transform:rotate(180deg)}"
     ".inst .drop .list{border-top:1px solid var(--border-soft);padding:.25rem 0}"
@@ -830,6 +841,9 @@ INSTALL_CSS = (
     "padding-right:min(1rem,14px)}"
     # a phone: a step's main action (the orange download) takes the row, as every page's does
     "@media (max-width:599.98px){.inst .actions .step-main{flex:1 1 100%;justify-content:center}}"
+    # a step's one action takes the row on every screen, never alone at its start with the rest of
+    # the line empty (UI-STANDARD Rows of controls; loop pass 1: the ChatGPT plugin's Download)
+    ".inst .actions > .btn:only-child{flex:1 1 100%;justify-content:center}"
     # a link inside the steps' sentences: the text's colour, bold, underlined in orange (the guide's)
     ".inst :is(p,li) a:not([class]){color:var(--text);font-weight:700;text-decoration:underline;"
     "text-decoration-color:var(--orange);text-underline-offset:2px}"
@@ -845,6 +859,8 @@ INSTALL_CSS = (
     ".copyline input,.copyline textarea{flex:1 1 8em;min-width:0;margin:0;"
     "font-family:ui-monospace,SFMono-Regular,Menlo,monospace}"
     ".copyline .btn{flex:none;margin:0}"
+    ".copyline textarea.fit{resize:none;overflow:hidden;field-sizing:content;min-height:var(--ctl);"
+    "overflow-wrap:anywhere}"
     ".notice.stepnote{margin:.5rem 0 0;overflow-wrap:anywhere}"
 )
 

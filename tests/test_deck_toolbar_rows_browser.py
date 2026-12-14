@@ -19,7 +19,12 @@ ROWS = """() => { const t = document.querySelector('.toolbar'), q = t.querySelec
   const top = t.getBoundingClientRect().top;
   return {h: Math.round(t.getBoundingClientRect().height),
           quick: Math.round(q.getBoundingClientRect().top - top),
-          sw: document.documentElement.scrollWidth}; }"""
+          sw: document.documentElement.scrollWidth,
+          // each box's place, by its label: View as, Group by, Sort by and the filter stay put
+          at: Object.fromEntries([...t.querySelectorAll('form.views > .field:not(.cardsize)')]
+            .map(f => [f.querySelector('label') ? f.querySelector('label').textContent.trim() : f.className,
+                       Math.round(f.getBoundingClientRect().left) + ',' +
+                       Math.round(f.getBoundingClientRect().top - top)]))}; }"""
 
 
 @pytest.fixture
@@ -50,5 +55,9 @@ def test_the_toolbar_keeps_its_rows_when_the_view_changes(server: Server, width:
                 got[view] = page.evaluate(ROWS)
                 assert got[view]["sw"] <= width, (width, zoom, view, got[view])
             assert len({(g["h"], g["quick"]) for g in got.values()}) == 1, (width, zoom, got)
+            # pass 1 (P2.4): the boxes keep their places too, not only the rows (on the laptop and
+            # the desktop Card size used to push Group by, Sort by and the filter to the right)
+            places = {v: g["at"] for v, g in got.items()}
+            assert len({tuple(sorted(a.items())) for a in places.values()}) == 1, (width, zoom, places)
         browser.close()
     assert errors == []

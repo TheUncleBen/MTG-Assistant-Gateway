@@ -55,10 +55,7 @@ TITLE = "Archidekt lists"
 # the want list; the pins keep Archidekt's own name)
 WANTS = "/collection/wants"
 WANTS_TITLE = "Binder: Pinned cards"
-WANTS_SUB = (
-    "The cards you pinned on Archidekt, with a note and the copies you are after. Pin one from "
-    "any card's menu."
-)
+WANTS_SUB = "Cards you pinned on Archidekt, with a note and the copies you want. Pin from a card's menu."
 HUB_SUB = "The lists that shape your decks on Archidekt."
 # under every list: what the generic purpose line said before each list had its own
 KEPT_NOTE = "<p class='ui-hint lp-kept'>A copy from before each change is kept under History.</p>"

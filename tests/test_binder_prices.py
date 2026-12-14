@@ -498,7 +498,8 @@ async def test_pin_card_from_a_card_menu_pins_it_on_archidekt(stack: Stack) -> N
         assert [p["card"]["oracleCard"]["name"] for p in pins] == ["Sol Ring"]
         # the purpose line under Binder's switch is escaped text now (ui.binder_head)
         page = html.unescape((await b.http.get("/collection/wants")).text)
-        assert "Pin one from any card's menu" in page or "Pin card" in page
+        # (the purpose line says it in fewer words: loop pass 1, P10)
+        assert "Pin from a card's menu" in page or "Pin card" in page
     finally:
         await b.aclose()
 

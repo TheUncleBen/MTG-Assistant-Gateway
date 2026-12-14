@@ -1241,11 +1241,15 @@ def watchlist_page_html(
         f"{icon('plus')}Watch a card</a>"
         "<button type='button' class='btn-plain w-select' aria-pressed='false' hidden>"
         f"{icon('check')}Select</button>"
-        # the site's one sort piece: the sort icon before the box, "Sort by" its name (C5)
+        # the site's one sort piece: the sort icon before the box, "Sort by" its name (C5); the
+        # sort and the finish wrap together (ui-fgrp), so the finish never takes a row alone
+        # (loop pass 1, P1.4)
+        + "<span class='ui-fgrp'>"
         + ui.filter_select("sort", "Sort by", list(SORTS), query.sort).replace(
             "<span class='f'>", "<span class='f ui-sort'>", 1
         )
         + ui.filter_select("finish", "Finish", [("", "Any finish"), *FINISH_WORDS.items()], query.finish)
+        + "</span>"
         + "<noscript><button type='submit' class='btn-plain'>Search</button></noscript></form>"
     )
     defaults_link = (
@@ -1374,8 +1378,11 @@ WATCH_PAGE_CSS = (
 .watch-page .w-status .dl{font-size:inherit}
 .watch-page .w-sec{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
   gap:.4rem .75rem}
-.watch-page .w-sec .list-head{margin:0;flex:1 1 auto}
-.watch-page .w-secacts{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.watch-page .w-sec .list-head{margin:0;flex:1000 1 auto}
+/* the section's actions share the heading's line; where they wrap under it they fill their line,
+   the button growing, never alone at its start (loop pass 1, P1.2) */
+.watch-page .w-secacts{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.5rem;flex:1 0 auto}
+.watch-page .w-secacts > .btn{flex:1 1 auto;justify-content:center}
 .watch-page .w-secacts{min-width:0;max-width:100%}
 /* a button's words stay on one line while they fit, and wrap rather than leave the window (a
    320 px phone at 200% text: Watch a deck was 340 px wide) */
@@ -1464,8 +1471,6 @@ WATCH_PAGE_CSS = (
   .watch-page .w-t .act{flex-wrap:wrap;justify-content:flex-end;min-width:0;white-space:normal}
   .watch-page .w-t .act .more{white-space:nowrap}
   /* the row's main action is its 44 px chevron, as a History row's; it points down while open */
-  .watch-page .w-t .act .more{padding:0;border:0;background:none;min-width:44px;justify-content:center}
-  .watch-page .w-t .act .more:hover{background:var(--surface-2)}
   .watch-page .w-t .act .more[aria-expanded=true] .chev{transform:rotate(90deg)}
   .watch-page .w-t .sub .dl{white-space:normal}
 }
@@ -1485,16 +1490,20 @@ WATCH_PAGE_CSS = (
 @container (max-width:11em){
   .watch-page .w-top > .btn,.watch-page .w-top > button.w-select{flex:1 1 100%;min-width:0;
     white-space:normal;height:auto} }
+/* the row's end stays at the row's end, on the title's line, as the shared row list's does (theme
+   .ui-table.ui-rows): where the ⋮ is drawn (it has Details) the chevron goes, so the name keeps its
+   room; no line of actions under the row (loop pass 1, P1.3) */
 @container (max-width:25em){
-  .watch-page .w-t .tr{grid-template-columns:32px 48px minmax(0,1fr)}
-  .watch-page .w-t .tr > .act{grid-column:3;justify-self:end;margin-top:.25rem}
+  .watch-page .w-t .tr:not(.group){grid-template-columns:32px 48px minmax(0,1fr) auto}
+  .watch-page .w-t .tr:not(.group) > .act{grid-column:4;grid-row:1;justify-self:end}
+  .watch-page .w-t .tr:not(.group) > .act:has(.kebab) > .btn{display:none}
 }
 @container (max-width:20em){
   .watch-page .w-top .f{flex:1 1 100%}
   .watch-page .w-sec .w-size{display:none}
-  .watch-page .w-t .tr{grid-template-columns:32px minmax(0,1fr)}
+  .watch-page .w-t .tr:not(.group){grid-template-columns:32px minmax(0,1fr) auto}
   .watch-page .w-t .tr > .thumb{display:none}
-  .watch-page .w-t .tr > .act{grid-column:2;justify-self:end;margin-top:.25rem}
+  .watch-page .w-t .tr:not(.group) > .act{grid-column:3;grid-row:1;justify-self:end}
   .watch-page .w-t .tr.wgrp{grid-template-columns:32px minmax(0,1fr)}
   .watch-page .w-t .wgrp .meta{grid-column:2;width:100%;justify-content:space-between}
 }

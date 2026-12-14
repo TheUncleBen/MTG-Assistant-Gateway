@@ -128,9 +128,11 @@ def test_home_title_keeps_its_size_and_the_headings_sit_over_their_panels(server
         (h1,) = page.evaluate(SHOWN, ".home .hero h1")
         (sub,) = page.evaluate(SHOWN, ".home .hero .ui-sub")
         (new,) = page.evaluate(SHOWN, ".home .hero > a.btn")
-        # the title at the standard's 2rem over the whole row; New deck under the purpose line
-        assert size == 28 and h1["width"] >= 412 - 32, (size, h1)
-        assert new["top"] >= sub["bottom"], (new, sub)
+        # the title at the standard's 2rem; New deck rides on the title's row (UI-STD "Rows of
+        # controls"), the purpose line under both (loop pass 1, P1.2)
+        assert size == 28, size
+        assert new["top"] < h1["bottom"] and new["left"] >= h1["right"], (new, h1)
+        assert sub["top"] >= max(h1["bottom"], new["bottom"]) - 1, (sub, h1, new)
         (head,) = page.evaluate(SHOWN, ".home-decks > .list-head")
         (panel,) = page.evaluate(SHOWN, ".home-decks > .panel")
         assert head["text"].startswith("My decks") and head["bottom"] <= panel["top"], (head, panel)

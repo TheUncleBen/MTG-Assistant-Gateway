@@ -134,6 +134,11 @@ SETTINGS_CSS = """
 .ds .acts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;border-top:1px solid var(--border-soft);
   padding-top:.75rem;margin-top:.75rem}
 .ds .acts .btn,.ds .acts button{margin:0;width:auto}
+/* a row's own action after the Save buttons (Add template…): at their row's end while it shares
+   the line, the whole line when it wraps or the Save buttons are gone (UI-STANDARD Rows of
+   controls; loop pass 1: alone at the start of a line of its own from 600 px) */
+.ds .acts > .ds-save{flex:1000 1 auto;min-width:0}
+.ds .acts > a.btn{flex:1 1 auto;justify-content:center;min-width:0}
 /* the Save buttons go once the scripts save each change as it is made (static/decksettings.js) */
 .ds .ds-save[hidden]{display:none}
 .ds .foot{margin:.5rem 0 0}

@@ -688,7 +688,7 @@ def _menu_shot(page, what: str, width: int, scheme: str) -> None:
 def _select_cards(page) -> None:
     """Starts (or ends) selecting: the select bar's button where the bar shows, else the View
     sheet's Select cards switch (a phone, mockup screen 5), which closes the sheet."""
-    btn = page.locator(".bulkbar button", has_text="Select cards")
+    btn = page.locator("button.pickstart", has_text="Select cards")
     if btn.is_visible():
         btn.click()
         return

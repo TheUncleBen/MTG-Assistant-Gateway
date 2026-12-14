@@ -154,9 +154,13 @@ def test_home_section_headings_sit_outside_their_panels() -> None:
 
 
 def test_home_title_keeps_its_size_on_a_phone() -> None:
+    # (loop pass 1, P1.2: New deck rides on the title's row, as UI-STD "Rows of controls" says; the
+    # greeting keeps its size and wraps beside it, the button filling a line of its own if not)
     hero = theme.CSS.split(".home .hero{", 1)[1].split(".home .tiles", 1)[0]
-    assert "align-items:flex-start" in hero.split("}", 1)[0]
-    assert "@media (max-width:599.98px){ .home .hero > div{flex-basis:100%} }" in hero
+    assert (
+        ".home .hero h1{margin:0;flex:1000 1 0%;min-width:min(100%,min-content);overflow-wrap:break-word}"
+    ) in hero
+    assert "font-size" not in hero
 
 
 # -- Scan (#8) ----------------------------------------------------------------------------------
@@ -224,7 +228,7 @@ def test_a_folder_page_counts_its_decks_beside_its_name(server: Server) -> None:
     ("path", "title", "purpose"),
     [
         ("/lists/custom", "Custom cards", "Cards you made on Archidekt."),
-        ("/collection/wants", "Pinned cards", "The cards you pinned on Archidekt"),
+        ("/collection/wants", "Pinned cards", "Cards you pinned on Archidekt"),
         ("/lists/templates", "Category templates", "Categories you can add to any deck in one press."),
     ],
 )
@@ -273,7 +277,9 @@ def test_a_watchlist_rows_main_action_is_the_row_helper(server: Server) -> None:
     # the script changes the word, never the whole button (the chevron stays)
     js = (SRC / "static" / "watchlist.js").read_text()
     assert 'link.textContent = opening ? "Close" : "Details"' not in js
-    assert ".watch-page .w-t .act .more{padding:0;border:0;background:none" in watchlist_page.WATCH_PAGE_CSS
+    # the bare chevron's look is the shared row list's, not the page's own (loop pass 1, P2.3)
+    assert ".watch-page .w-t .act .more{padding:0" not in watchlist_page.WATCH_PAGE_CSS
+    assert ".ui-table .tr .act > a.btn:has(> .chev){padding:0;border:0;background:none" in theme.CSS
 
 
 # -- A report (#23, #24) ------------------------------------------------------------------------

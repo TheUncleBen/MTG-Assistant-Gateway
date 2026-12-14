@@ -229,6 +229,16 @@ MEASURE = """
   const ctrls = [...document.querySelectorAll(sel)].filter(visible)
     .filter(el => !el.matches('select[aria-hidden=true]'))
     .map(el => ({ el, r: el.getBoundingClientRect(), pinned: pinned(el) }));
+  // what a row that scrolls sideways shows of a control: the part inside the row (a chip scrolled
+  // past the row's edge is not drawn over its neighbour; loop pass 1: the deck stats' chip row)
+  const seen = (el, r) => {
+    const c = clipper(el);
+    const rolls = c && c.scrollWidth > c.clientWidth && /(auto|scroll)/.test(getComputedStyle(c).overflowX);
+    if (!rolls) return r;
+    const cr = c.getBoundingClientRect();
+    const left = Math.max(r.left, cr.left), right = Math.min(r.right, cr.right);
+    return { left, right, top: r.top, bottom: r.bottom };
+  };
   for (const { el, r } of ctrls) {
     if (r.right <= 0 || r.left >= vw) continue; // parked off screen on purpose (a hidden file input)
     const c = clipper(el);
@@ -256,8 +266,9 @@ MEASURE = """
     // the one search field's magnifier is its form's submit button, drawn inside the field
     // (ui.search_field, docs/UI-STANDARD.md)
     if (pa === b.el.parentElement && pa.classList.contains('ui-search')) continue;
-    const ox = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
-    const oy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+    const ra = seen(a.el, a.r), rb = seen(b.el, b.r);
+    const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
+    const oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
     if (ox > 1 && oy > 1)
       out.push(name(a.el) + ' overlaps ' + name(b.el) + ' by ' + Math.round(ox) + 'x' + Math.round(oy) +
         'px');

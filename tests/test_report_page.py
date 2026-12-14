@@ -200,7 +200,9 @@ def test_the_two_buttons_sit_together_under_the_cards() -> None:
     )[1]
     actions = model.split("<div class='ig-actions two'>")[1].split("<section")[0]
     assert actions.index("data-copy='ask-model'") < actions.index("Card models")
-    assert ".rv-page .ig-actions.two{grid-template-columns:repeat(2,minmax(0,1fr))}" in rp.REPORT_PAGE_CSS
+    # even while both keep their words on one line; each takes the row where they do not (loop
+    # pass 1, P6.1: "Card models" broke onto two lines at 200% text in the half-row grid)
+    assert ".rv-page .ig-actions.two > *{flex:1 1 0;min-width:min(100%,max-content)}" in rp.REPORT_PAGE_CSS
 
 
 def test_one_orange_button_and_a_red_outline_remove(monkeypatch: pytest.MonkeyPatch) -> None:

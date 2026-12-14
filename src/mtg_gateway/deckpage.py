@@ -1523,6 +1523,7 @@ def cards_html(
                 "plus",
                 "collection",
                 "layers",
+                "user",
             )
         )
         + "</template>"
@@ -1907,9 +1908,11 @@ def curve_html(cards: list[DeckCard]) -> str:
     """The mana curve with Archidekt's "Mana curve by" choice: None, Type or Category."""
     return (
         "<div class='curvebox statbox'>"
-        "<div class='statctl' role='group' aria-label='Mana curve by' hidden><span>Mana curve by</span>"
+        "<div class='statctl' role='group' aria-label='Mana curve by' hidden>"
+        "<span class='lbl'>Mana curve by</span>"
+        "<span class='ui-chips'>"
         + "".join(_toggle("curve", v, label, v == "none") for v, label in CURVE_MODES)
-        + "</div>"
+        + "</span></div>"
         + "".join(
             f"<div data-curve='{v}'{'' if v == 'none' else ' hidden'}>{_curve_variant(cards, v)}</div>"
             for v, _ in CURVE_MODES
@@ -2046,12 +2049,12 @@ def colours_html(deck: Deck, stats: dict[str, Any]) -> str:
             f"<div data-chart='bar'>{bar}</div><div data-chart='pie' hidden>{pie}</div></div>"
         )
     ctl = (
-        "<div class='statctl' role='group' aria-label='Colors' hidden><span>Colors</span>"
-        "<span class='seg2' role='group' aria-label='Chart'>"
+        "<div class='statctl' role='group' aria-label='Colors' hidden><span class='lbl'>Colors</span>"
+        "<span class='ui-chips'><span class='seg2' role='group' aria-label='Chart'>"
         + _toggle("chart", "bar", "Bar", True)
         + _toggle("chart", "pie", "Pie", False)
         + "</span><button type='button' class='ui-chip' data-set='lands' aria-pressed='false'>"
-        "Lands only</button></div>"
+        "Lands only</button></span></div>"
     )
     return f"<div class='colourbox statbox'>{ctl}{''.join(variants)}{_identity_html(deck, stats)}</div>"
 
@@ -2632,11 +2635,13 @@ def compare_forge_html(deck: Deck, other: Any, other_name: str, *, csrf: str | N
 COMPARE_CSS = """
 .cmp-ab .cmp-ab-forge{display:flex;width:100%;min-height:44px;margin:.25rem 0 .75rem}
 .cmp-form{margin:0 0 1rem}
-.cmp-form .row{display:flex;gap:.5rem;align-items:flex-end}
-.cmp-form .row .fld{flex:1;min-width:0;margin:0}
+/* the field keeps room for its words (12em): where the button no longer fits beside it, the button
+   takes the line under it, whole (loop pass 1: "Link or ID" squeezed to "Li" at 200% text) */
+.cmp-form .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-end}
+.cmp-form .row .fld{flex:1000 1 12em;min-width:0;margin:0}
 .cmp-form .fld label{display:block;font-weight:700;margin:0 0 .25rem}
 .cmp-form .fld input{width:100%}
-.cmp-form .row button{margin:0;flex:none}
+.cmp-form .row button{margin:0;flex:1 0 auto;justify-content:center}
 .cmp-form .fold{margin-top:.5rem}
 .cmp-form textarea{width:100%;min-height:6rem;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
   font-size:.9rem}
@@ -2729,7 +2734,11 @@ def goldfish_data(deck: Deck) -> dict[str, Any]:
 # GOLDFISH_GUIDE_PREF).
 GOLDFISH_GUIDE_PREF = "goldfish_guide"
 GOLDFISH_GUIDE_STEPS = (
-    ("hand", "Look at your seven cards. Press Keep hand, or Mulligan for seven new ones."),
+    (
+        "hand",
+        "Look at your seven cards. Press Keep hand, or Mulligan for seven new ones. You are on the play: "
+        "no draw on your first turn.",
+    ),
     (
         "bottom",
         "After a mulligan, press Keep hand. If the game asks for cards to go on the bottom, select them, "
@@ -2745,7 +2754,8 @@ GOLDFISH_GUIDE_SHOW = "How to play"
 # Phones show the step the game is at; this opens all six
 GOLDFISH_GUIDE_ALL = "Show all steps"
 GOLDFISH_GUIDE_CURRENT = "Show the current step only"
-GOLDFISH_NOTE = "Nothing is saved or sent to Archidekt"
+# (the intro is two lines at most on a phone, UI-STD Purpose line: loop pass 1, P10)
+GOLDFISH_NOTE = "Nothing goes to Archidekt"
 GOLDFISH_NO_SOLO = "No solo test yet."
 
 
@@ -2774,13 +2784,11 @@ def goldfish_guide_html(*, hidden: bool = False) -> str:
 
 
 def goldfish_intro(size: int, *, commander: bool) -> str:
-    """The one intro line: the rules as a few words, and that nothing leaves the browser."""
-    rule = (
-        "Commander: first mulligan free"
-        if commander
-        else "No commander: every mulligan puts one more card on the bottom"
-    )
-    return f"{plural(size, 'card')} · {rule} · on the play · {GOLDFISH_NOTE}"
+    """The one intro line: the rules as a few words, and that nothing leaves the browser. (Being on
+    the play is the guide's first step: the line keeps to two lines on a 360 px phone, loop pass 1,
+    P10.)"""
+    rule = "first mulligan free" if commander else "No commander"
+    return f"{plural(size, 'card')} · {rule} · {GOLDFISH_NOTE}"
 
 
 def forge_solo_line(deck: Deck, solo: dict[str, Any] | None, *, csrf: str | None) -> str:
@@ -2828,13 +2836,16 @@ def goldfish_page_html(
     forge_solo: Any = _NO_SOLO_LINE,
     csrf: str | None = None,
     extra_head: str = "",
+    models: str = "",
 ) -> str:
     """Goldfish by hand: shuffle, an opening hand with London mulligans, then draw, play, tap and
     pass turns, all in the browser (static/goldfish.js) on the deck already read for the page.
     Nothing is sent anywhere and nothing is kept, except whether the member hid the guide.
     ``forge_solo``: the newest Forge solo test's figures, None for none yet; left out when the
     gateway has no such results (no line then). ``extra_head``: markup under the solo line (the
-    My card models opener, card_models_view)."""
+    notice after a Card models removal). ``models``: the Card models opener, which rides on the
+    solo line's row beside Run test or Open the report, or with no solo line on the game's row
+    (loop pass 1, P1.2: it sat alone on a row of its own)."""
     did = esc(deck.id)
     name = esc(deck_title(deck))
     data = goldfish_data(deck)
@@ -2846,6 +2857,8 @@ def goldfish_page_html(
     )
     js_data = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
     solo = "" if forge_solo is _NO_SOLO_LINE else forge_solo_line(deck, forge_solo, csrf=csrf)
+    if models and solo.endswith("</div>"):
+        solo, models = solo[: -len("</div>")] + models + "</div>", ""
     return (
         # the page's head as on Compare (no panel around it): the way back, the title, and the facts
         # line led by the deck's name; the game's panel follows
@@ -2870,9 +2883,10 @@ def goldfish_page_html(
         f"<button type='button' data-act='reset'>{icon('refresh')} New game</button>"
         f"<button type='button' class='gf-guide-show' data-guide='show'{'' if guide_hidden else ' hidden'}>"
         f"{icon('guide')} {esc(GOLDFISH_GUIDE_SHOW)}</button>"
+        + models
         # the card size every page with card pictures follows (theme.card_size_control, prefs.js),
         # at the end of the game buttons' row
-        f"<div class='gf-size'>{card_size_control()}</div>"
+        + f"<div class='gf-size'>{card_size_control()}</div>"
         "</div>"
         "<p class='sr-only' id='gf-live' aria-live='polite'></p>"
         "<noscript><p class='notice error'>The goldfish needs JavaScript.</p></noscript>"
@@ -2893,6 +2907,10 @@ GOLDFISH_CSS = """
 .gf-intro .gf-deck{font-weight:700;color:var(--text);overflow-wrap:anywhere}
 .gf-solo{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0}
 .gf-solo form.inline{display:contents} .gf-solo button{margin:0}
+/* the line's words take the spare width of a shared line; buttons that wrap under them (Run test,
+   Card models) share their own line edge to edge, none alone at its start (loop pass 1, P1.2) */
+.gf-solo > span{flex:1000 1 auto;min-width:0}
+.gf-solo :is(button,.btn){margin:0;flex:1 1 auto;justify-content:center}
 .gf-status{font-weight:700;margin:.6rem 0 .25rem}
 .gf-hint{margin:0 0 .5rem} .gf-hint:empty{display:none}
 .gf-controls{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
@@ -3575,9 +3593,23 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .toolbar .quickrow > .suggest{flex:1 1 10rem;min-width:min(10rem,100%)}
 .toolbar .quickrow > .suggest > input{width:100%}
 .toolbar .quickrow .addways{margin:0;flex:none;white-space:nowrap}
+/* Select cards, Undo and Redo ride on the add row (static/deck.js). The name box takes nearly all
+   the spare width of a shared row; buttons that wrap under it share their own line from edge to
+   edge, so none is left alone at its start (loop pass 1, P1.2) */
+.toolbar .quickrow > :is(.suggest,input){flex-grow:1000}
+.toolbar .quickrow > :is(.addways,.pickstart){flex:1 0 auto;justify-content:center;margin:0;
+  white-space:nowrap}
+.toolbar .quickrow > .histtools{flex:1 0 auto;display:inline-flex;gap:.5rem}
+.toolbar .quickrow > .histtools > button{flex:1 0 auto;margin:0;justify-content:center}
+.toolbar .quickrow > .histtools:not(:has(> :not([hidden]))){display:none}
+.bulkbar:not(.on):not(:has(> .pickstart)):not(:has(> .status:not(:empty))){display:none}
+@media (max-width:599.98px){ .toolbar .quickrow > :is(.pickstart,.histtools){display:none} }
 /* Add a card here: the category chip in front of the name box, which the next adds start in */
-.toolbar .quickrow .addto{flex:none;max-width:12rem;min-height:var(--ctl);margin:0}
-.toolbar .quickrow .addto .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+/* (its name, not the chip, is capped: a chip that wraps onto a line of its own, a phone or large
+   text, fills that line rather than sit alone at its start; loop pass 1, P1.2) */
+.toolbar .quickrow .addto{flex:1 0 auto;max-width:100%;min-height:var(--ctl);margin:0;justify-content:center}
+.toolbar .quickrow .addto .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;
+  max-width:12rem}
 .toolbar form.quick.looking input{cursor:progress}
 /* View as, Group by and Sort by share the first row in thirds; the filter takes the next row, and in
    a picture view Card size ends that row in the last third, so both views have the same rows */
@@ -3590,25 +3622,37 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .toolbar .views > .field.cardsize .sizeseg{width:100%}
 .toolbar .views > .field.cardsize .sizeseg button{flex:1 1 0}
 .toolbar .views .hint{margin:0;color:var(--text-muted);font-size:.9rem;align-self:center}
-/* a wide toolbar: every box on one row under the add row, Card size after View as in a picture view */
+/* a wide toolbar: every box on one row under the add row. Card size ends the row, in a column the
+   text views give to the filter, so View as, Group by, Sort by and the filter keep their places
+   whichever view is chosen (pass 1, P2.4) */
 @container (min-width:62em){
-  .toolbar .views{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.4fr)}
-  .toolbar .views:has(> .field.cardsize){
-    grid-template-columns:minmax(0,1fr) auto repeat(2,minmax(0,1fr)) minmax(0,1.4fr)}
-  .toolbar .views > .field.filter,.toolbar .views:has(> .field.cardsize) > .field.filter,
-  .toolbar .views > .field.cardsize{grid-column:auto;grid-row:auto} }
+  .toolbar .views{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.4fr) 10rem}
+  .toolbar .views > .field{grid-row:1}
+  .toolbar .views > .field.filter{grid-column:4 / 6}
+  .toolbar .views:has(> .field.cardsize) > .field.filter{grid-column:4}
+  .toolbar .views > .field.cardsize{grid-column:5} }
 /* one select a row where three do not fit their words (a narrow window at large text); the filter
-   and Card size still share the last row, so both views keep the same rows there too */
-@container (max-width:26em){ .toolbar .views{grid-template-columns:minmax(0,1fr) auto}
+   and Card size still share the last row, so both views keep the same rows there too. Up to 31em
+   once the bar is wider than a phone's (400 px): the open Fold at 200% text beside the rail (28em)
+   cut "Categories" to its first letters three a row (loop pass 1 neighbour run) */
+@container (max-width:26em) or ((max-width:31em) and (min-width:400px)){
+  .toolbar .views{grid-template-columns:minmax(0,1fr) auto;column-gap:.5rem}
   .toolbar .views > .field{grid-column:1 / -1}
   .toolbar .views > .field.filter{grid-column:1 / -1;grid-row:4}
   .toolbar .views:has(> .field.cardsize) > .field.filter{grid-column:1}
-  .toolbar .views > .field.cardsize{grid-column:2;grid-row:4} }
+  .toolbar .views > .field.cardsize{grid-column:2;grid-row:4}
+  /* S, M and L take one letter's room each, so the filter beside them keeps room for its words
+     (loop pass 1: "Find" squeezed to nothing at 200% text on an open Fold) */
+  .toolbar .views > .field.cardsize .sizeseg{width:auto}
+  .toolbar .views > .field.cardsize .sizeseg button{flex:none;padding-inline:0;min-width:max(44px,1.6em)} }
 /* a phone (mockup screen 5): one row, Quick add with its +, View and ⋮. View opens a sheet with
    Layout, Group by, Sort by, Filter and Select cards (deck.js); ⋮ holds the ways to add, Undo and
    Redo. The server's View as / Group by / Sort by form and the More ways to add button stay for
    wider screens and for a page without scripts. */
 .toolbar .viewbtn,.toolbar .toolmore{display:none}
+/* View and its ⋮ (deck.js .vgrp): one piece of the phone's row, so they wrap together and fill
+   their line; outside the phone layout the group is not a box at all */
+.toolbar .vgrp{display:contents}
 @media (max-width:599.98px){
   .toolbar.compact{padding:.5rem .75rem}
   .toolbar.compact .controls{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
@@ -3639,6 +3683,11 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .toolbar.compact .controls > .viewbtn:first-child{flex:1 1 auto;justify-content:center}
   .toolbar.compact .toolmore{display:inline-flex;flex:0 0 auto;margin:0;width:var(--ctl);min-width:var(--ctl);
     min-height:var(--ctl);padding:0;justify-content:center}
+  .toolbar.compact .vgrp{display:inline-flex;flex-wrap:wrap;gap:.5rem;flex:1 1 auto;min-width:0;
+    max-width:100%}
+  .toolbar.compact .vgrp > .viewbtn{flex:1000 1 auto;min-width:min(100%,max-content);
+    justify-content:center}
+  .toolbar.compact .vgrp > .toolmore{flex:1 0 auto}
   /* the select bar shows while cards are being selected (the View sheet's switch) */
   .bulkbar:not(.on){display:none}
   /* the one "hold a card to move it" line, at the top (deck.js), instead of one under every category */
@@ -3659,10 +3708,8 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 /* with the card size switch (0.7.29) next to View as: it takes only its own width. Above 1200 px the
    boxes share one row while they fit and wrap onto the next row when large text makes them wider
    (one grid row let Group by and Sort by run over each other at 200% text) */
-.field .sel{position:relative;display:block}
-.field .sel > svg{position:absolute;left:.75rem;top:50%;transform:translateY(-50%);color:var(--orange);
-  pointer-events:none}
-.field .sel > svg ~ select,.field .sel > svg ~ .msel-btn{padding-left:calc(.75rem + 20px)}
+/* (the box's leading icon is the site's .sel, theme.py: its padding grows with the icon; loop pass 1,
+   P4.3 removed this page's own fixed 20 px copy) */
 .field .search{margin:0}
 .toolbar .apply{margin-top:.5rem}
 .toolbar{container-type:inline-size}
@@ -3846,6 +3893,9 @@ ul.rows .hover img{width:100%;height:100%;display:block}
    keeps the row's width, so a name wraps between words and never inside one (re-audit, 320 px) */
 ul.rows{container-type:inline-size}
 @container (max-width:22em){
+  /* the set code and the price go, as on a phone: in two columns they took the name's line (loop
+     pass 1, P7.2) */
+  ul.rows .set,ul.rows .price{display:none}
   ul.rows .row:not(.brew){grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr)}
   ul.rows .row:not(.brew) > .mc{grid-column:2;grid-row:2;justify-self:start;margin:-.1rem 0 .3rem}
   ul.rows .row:not(.brew) > .mc:empty{display:none}
@@ -3940,7 +3990,9 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padd
 /* stacks flow down columns like the text view's categories (a newspaper), so a short stack (the
    one-card Commander) leaves no hole under it beside a long one; a column grows with the text, as
    the grid's do (7.2em), so a type line's longest word ("Enchantment") stays whole at 200% */
-.deckview.stacks{display:block;columns:max(170px,7.2em);column-gap:1rem}
+/* (8.2em: the name and type lines start clear of the quantity corner, which grows with the text,
+   so at large text a column keeps room for "Enchantment" after it; 170 px rules at 100%) */
+.deckview.stacks{display:block;columns:max(170px,8.2em);column-gap:1rem}
 .deckview.stacks > *{break-inside:avoid;page-break-inside:avoid;margin:0 0 1rem}
 /* a stack never widens its column for a long unbroken category name (its heading shortens with …) */
 .deckview .stack{min-width:0}
@@ -3977,7 +4029,9 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padd
   text-overflow:ellipsis}
 .deckview.stacks .cards{display:flex;flex-direction:column}
 .deckview.stacks .c + .c{margin-top:-123%}
-.deckview.stacks .c .ph{padding:3% 6% max(8%,26px) 42px}
+/* the name starts clear of the quantity corner, which grows with the text (3.17em of .857rem: 38 px
+   at 100%), so at 200% the corner never covers its first letters (loop pass 1, P7.1) */
+.deckview.stacks .c .ph{padding:3% 6% max(8%,26px) max(42px,calc(2.717rem + 4px))}
 .deckview{container-type:inline-size}
 .deckview > .deck-empty{grid-column:1 / -1;margin:0}
 .deckview.stacks .c:has(.corner) .ph .t{padding-right:26px}
@@ -4259,11 +4313,15 @@ html.cardview-open{overflow:hidden}
 .statbox{min-width:0}
 .statctl{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin:.75rem 0 .25rem;font-size:.9rem}
 .statctl[hidden]{display:none}
-.statctl span{font-weight:700;margin-right:.25rem}
-/* the toggles are the site's choice chips (.ui-chip); Bar and Pie sit together, Lands only a gap
-   apart (polish B5). Wrapped to a line of its own (large text on a phone), Lands only starts at
-   the line's edge (0.7.47) */
-.statctl .seg2{display:inline-flex;flex-wrap:wrap;gap:.35rem;margin-right:.5rem}
+.statctl > .lbl{font-weight:700;margin-right:.25rem}
+/* the toggles are the site's choice chips (.ui-chip) in the shared chip row (.ui-chips): one row
+   that scrolls sideways when it does not fit, never a chip alone on a second line (UI-STANDARD;
+   loop pass 1: "Category" alone under "Mana curve by" at 200% text). The row shares the label's
+   line while 12em of it fit there, else it takes the line under it. Bar and Pie sit together,
+   Lands only a gap apart (polish B5) */
+.statctl > .ui-chips{flex:1 1 12em;min-width:0;margin:0;align-items:center}
+.statctl .seg2{display:inline-flex;flex-wrap:nowrap;gap:.35rem;margin-right:.5rem;flex:none}
+.statctl .ui-chips > .ui-chip,.statctl .seg2 > .ui-chip{flex:none}
 .statctl .ui-chip{min-width:var(--ctl);justify-content:center}  /* "Pie": a 44 px target too */
 .sg{display:block;flex:1 1 0;min-height:2px;background:var(--orange);cursor:pointer}
 .k1{background:#3987e5} .k2{background:#eb6834} .k3{background:#1baf7a} .k4{background:#eda100}
@@ -4308,6 +4366,11 @@ html.cardview-open{overflow:hidden}
    left a hole beside the last tiles at large text) */
 .panel.stats .tiles{display:flex;flex-wrap:wrap}
 .panel.stats .tiles > *{flex:1 1 min(100%,6.5rem);min-width:0}
+/* four tiles go four a row, or two and two: never three and one stretched under them (loop pass 1,
+   P6.2); measured in the row's own em (4 x 6.5em and three .5rem gaps) */
+.panel.stats .tiles{container-type:inline-size}
+@container (max-width:27.5em){ .panel.stats .tiles:has(> :nth-child(4):last-child) > *{
+  flex-basis:calc(50% - .25rem)} }
 /* fixed columns: the numbers' column is narrow, the names have the rest, and a name breaks between
    its words ("Enchantment" stays whole at large text); only a word longer than the whole column
    (an unbroken category name) breaks inside */

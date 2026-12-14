@@ -62,6 +62,16 @@ The 0.7.48 round-2 review's classes (tests/issue_rules.py IR-14 to IR-30):
 * ``android-in-app``: inside the Android app, a link to the app's own download (C1).
 * ``cut-short``: a name ending in "…" while its row has room for it (C9).
 * ``disabled-no-reason``: a disabled control with no visible reason named by aria-describedby (C6).
+
+The 0.7.48 loop pass 1 classes (IR-34 to IR-46): ``stranded`` widened (either side of a line, the
+results bar's switches, inside open boxes); ``chevron-box`` a row's bare chevron in a button box;
+``copy-cut`` a read-only value cut by its box; ``squeezed`` empty grid columns beside a clamped name,
+or a select showing a few letters; ``icon-touch`` an icon touching its words; ``pinned-box`` a sticky
+box over 60% of its panel; ``two-line-btn`` a button's words on two lines though it fits whole;
+``lone-tile`` one tile stretched under three; ``badge-cover`` a corner badge over a name's first
+letter; ``label-twice`` one label twice in a table row; ``bare-dash`` a dash as a value;
+``row-stacked`` a settings row stacked though it fits one line; ``purpose-long`` a phone's purpose
+line over two lines.
 """
 
 # ruff: noqa: E501 - the checks are scripts the browser runs, kept one statement a line
@@ -222,7 +232,9 @@ STATES = {
     ),
     # a saved card model opened to what is saved (the Card models page)
     "mmopen": (
-        "document.querySelector('.mm-item details').open = true",
+        # (scrolled into view, so the screenshot shows the opened row: pass 1 brief, screenshots)
+        "(() => { const d = document.querySelector('.mm-item details'); d.open = true;"
+        " d.scrollIntoView({block: 'center'}); })()",
         ".mm-item details[open] .mm-body",
     ),
 }
@@ -512,27 +524,49 @@ CHECKS = (
     if (kids.length < 3 || !kids.every(isCtl)) continue;
     // a cloud of tags or of name pills (a report's card names) wraps as it may: content, not controls
     if (kids.every(k => /(^|[-_ ])(tags?|pills?)($|[-_ ])/.test(k.className))) continue;
-    const tops = kids.map(k => Math.round(k.getBoundingClientRect().top));
-    const lines = [...new Set(tops)].sort((a, b) => a - b);
-    if (lines.length < 2) continue;
+    // lines by overlap: controls of one line can differ in height, so their tops differ (the deck
+    // toolbar's View and ⋮ on a phone at 200% text)
+    const by = [];
+    for (const k of kids) {
+      const q = k.getBoundingClientRect();
+      const ln = by.find(l => { const p = l[0].getBoundingClientRect();
+        return Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > Math.min(p.height, q.height) * .5; });
+      if (ln) ln.push(k); else by.push([k]);
+    }
+    if (by.length < 2) continue;
     const w = (ks) => ks.reduce((t, k) => t + k.getBoundingClientRect().width, 0);
     const rw = row.getBoundingClientRect().width;
-    const by = lines.map(t => kids.filter((k, i) => tops[i] === t));
     const lone = by.find(ks => ks.length === 1 && w(ks) < rw * .6);
     if (lone && by.some(ks => ks.length >= 2))
       add('stranded', lone[0], 'alone on a line of its own beside lines of ' +
         Math.max(...by.map(ks => ks.length)) + ' controls');
+    // ... or one a line, each at its own width (pass 1, P1: the deck banner's three buttons and the
+    // report's six at 200% text on an open Fold): a wrapped row's lines are filled
+    else if (lone && by.every(ks => ks.length === 1))
+      add('stranded', lone[0], 'one control a line, each at its own width, the rest of each line empty');
   }
-  // ... and a control alone on its line, pushed to the far side with the rest of the line empty
-  // (C4 of the 0.7.48 round 2: Alerts' "Settings" alone at the right of a row of its own)
+  // ... and a control alone on its line with the rest of the line empty, at either side (C4 of the
+  // 0.7.48 round 2: Alerts' "Settings" alone at the right of a row of its own; pass 1, P1: round 2
+  // moved such controls to the left, where they were still alone, and this looked at the right only)
   for (const b of main.querySelectorAll('button, a.btn, .btn, details.dd > summary, .segc, .ui-seg, .sizeseg')) {
     if (b.parentElement && b.parentElement.closest('.segc, .ui-seg, .sizeseg')) continue;  // a part of a switch
-    if (!visible(b) || b.closest('.menu, .ctxmenu, dialog, .sheet, [role=dialog], .mtgbox, nav, table, ' +
-      '.yrow, .ui-row, li, [hidden]')) continue;
+    // menus are lists, not rows; an open dialog's rows are checked like the page's (P1 item 4)
+    if (!visible(b) || b.closest('.menu, .ctxmenu, nav, table, .yrow, .ui-row, li, [hidden]')) continue;
+    // a tile's own action at its foot (UI-STANDARD §3a) and an empty state's next step are those
+    // pieces' places, not a row of controls
+    if (b.closest('.wdg .go, .ui-empty')) continue;
     const r = b.getBoundingClientRect();
     if (r.width < 8 || r.height < 8) continue;
     // a control laid over a corner (a deck tile's menu) is not on a line at all
     if (['absolute', 'fixed'].includes(getComputedStyle(b).position)) continue;
+    // a labelled field (its label on the line above it, the sheet's Card size): a field, not a row
+    // of controls (UI-STANDARD Fields; the compact switch keeps its own width)
+    const lab = b.previousElementSibling;
+    if (lab && lab.matches('label, legend, .lbl, .ui-lbl, h2, h3, h4') && lab.getClientRects().length &&
+        lab.getBoundingClientRect().bottom <= r.top + 2) continue;
+    // a form's Save starts its row (UI-STANDARD, Fields)
+    if (b.matches('button[type=submit], button:not([type])') && b.form &&
+        b.form.querySelector('input:not([type=hidden]), select, textarea')) continue;
     // one that takes its own column's whole width, under that column's content, is not alone at a
     // side (a deck column's Add category)
     let cell = b, up = b.parentElement;
@@ -548,16 +582,40 @@ CHECKS = (
     const bcs = getComputedStyle(box), b0 = box.getBoundingClientRect();
     const br = { left: b0.left + parseFloat(bcs.paddingLeft), right: b0.right - parseFloat(bcs.paddingRight) };
     br.width = br.right - br.left;
-    // centred is the owner's other allowed place for a lone control (a switch is centred or full width)
-    if (r.left - br.left < br.width * .45 || br.right - r.right > 12) continue;
+    // a narrow box (under 20em of its own text) may hold one control a line
+    if (br.width < 20 * parseFloat(bcs.fontSize)) continue;
+    // the rest of the line more than 40% empty
+    if (r.width > br.width * .6) continue;
+    const atEnd = br.right - r.right <= 12, atStart = r.left - br.left <= 12;
+    // centred is the owner's other allowed place for a lone control
+    if (!atEnd && !atStart) continue;
     const band = (e) => { const q = e.getBoundingClientRect();
       return q.width > 1 && q.height > 1 && Math.min(q.bottom, r.bottom) - Math.max(q.top, r.top) > Math.min(q.height, r.height) * .5 &&
-        q.right <= r.left + 1; };
+        (q.right <= r.left + 1 || q.left >= r.right - 1); };
     const near = [...box.querySelectorAll('*')].some(e => e !== b && !b.contains(e) && !e.contains(b) &&
       (!e.children.length || e.matches('button, a, label, select, input, img, svg, h1, h2, h3') ||
         [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) &&
       (e instanceof SVGElement || visible(e)) && band(e));
-    if (!near) add('stranded', b, 'alone at the far side of a line of its own');
+    if (!near) add('stranded', b, atEnd ? 'alone at the far side of a line of its own'
+      : 'alone at the start of a line of its own, the rest of the line empty');
+  }
+  // ... and a results bar whose last line is mostly empty (pass 1, P1.1: Grid/List and S/M/L alone
+  // on a right-aligned row)
+  for (const bar of main.querySelectorAll('.rbar')) {
+    if (!visible(bar)) continue;
+    const kids = [...bar.children].filter(k => visible(k) && k.getBoundingClientRect().width > 1);
+    if (kids.length < 2) continue;
+    // lines by overlap, not by top: the pieces are centred on their line, so their tops differ
+    const rs = kids.map(k => k.getBoundingClientRect());
+    const low = rs.reduce((a, q) => (q.top > a.top ? q : a));
+    const same = (q) => Math.min(q.bottom, low.bottom) - Math.max(q.top, low.top) > Math.min(q.height, low.height) * .5;
+    const onLast = kids.filter((k, i) => same(rs[i]));
+    if (onLast.length === kids.length) continue;
+    const bw = bar.getBoundingClientRect().width;
+    const used = onLast.reduce((t, k) => t + k.getBoundingClientRect().width, 0);
+    // (the count's line may be short; a later line of controls leaving 40% empty is not: the
+    // switches alone, or Cards' controls right-aligned under its heading with the left half empty)
+    if (used < bw * .6) add('stranded', onLast[0], 'a line of the bar holding ' + onLast.length + ' control(s), ' + Math.round(100 - used / bw * 100) + '% of it empty');
   }
   // ... and a row of labelled fields whose last field wrapped alone and stretched across the whole
   // line while the line above holds two or more (0.7.47 polish: Search decks' Owner under Format
@@ -884,6 +942,243 @@ CHECKS = (
     add('disabled-no-reason', b, 'disabled with no reason shown beside it');
     break;
   }
+
+  // ---- the 0.7.48 loop pass 1 classes (tests/issue_rules.py IR-34 to IR-46) ----
+  // lines of an element's own words: its text's rectangles grouped by overlap
+  const textLines = (el) => {
+    const rs = [];
+    const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let t = tw.nextNode(); t; t = tw.nextNode()) {
+      if (!t.textContent.trim() || !visible(t.parentElement)) continue;
+      const rg = document.createRange(); rg.selectNodeContents(t);
+      rs.push(...[...rg.getClientRects()].filter(x => x.width > 1 && x.height > 1));
+    }
+    rs.sort((a, b) => a.top - b.top);
+    let n = rs.length ? 1 : 0, low = rs.length ? rs[0].bottom : 0;
+    for (const x of rs.slice(1)) {
+      if (x.top >= low - x.height * .5) { n++; low = x.bottom; } else low = Math.max(low, x.bottom);
+    }
+    return n;
+  };
+  const textWidth = (el) => {
+    let w = 0;
+    const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let t = tw.nextNode(); t; t = tw.nextNode()) {
+      const rg = document.createRange(); rg.selectNodeContents(t);
+      for (const x of rg.getClientRects()) w += x.width;
+    }
+    return w;
+  };
+  // an icon is aria-hidden: visible() leaves it out, so its own test
+  const shownIcon = (el) => { const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+  const wordsRect = (el) => {
+    const rs = [];
+    for (const t of el.childNodes) {
+      if (t.nodeType === 3 && t.textContent.trim()) { const rg = document.createRange(); rg.selectNodeContents(t); rs.push(...rg.getClientRects()); }
+      else if (t.nodeType === 1 && t.tagName !== 'svg' && t.tagName !== 'SVG' && visible(t) && t.innerText && t.innerText.trim()) rs.push(t.getBoundingClientRect());
+    }
+    return rs.filter(x => x.width > 1);
+  };
+
+  // --- chevron-box (P2.3, IR-38): a row's main action shown as a bare chevron still drawn in a box
+  for (const a of main.querySelectorAll('.ui-table .act > a.btn, .ui-table .act > button.btn')) {
+    const w = a.querySelector('.sm-hide');
+    if (!visible(a) || !w || visible(w) || !a.querySelector('.chev, svg')) continue;
+    const cs = getComputedStyle(a), bw = parseFloat(cs.borderTopWidth);
+    const fill = rgb(cs.backgroundColor), line = rgb(cs.borderTopColor);
+    const painted = (fill && fill.length > 3 ? fill[3] > .05 : fill && cs.backgroundColor !== 'transparent') || (bw > 0 && line && (line.length < 4 || line[3] > .05));
+    if (painted) { add('chevron-box', a, 'a bare chevron drawn in a button box'); break; }
+  }
+
+  // --- copy-cut (P3.2, IR-39): a read-only value cut by its box with no "…"
+  for (const f of main.querySelectorAll('input[readonly], textarea[readonly]')) {
+    if (!visible(f) || f.type === 'hidden') continue;
+    // (a text area of several rows scrolls on purpose: only a one-line copy box must show it whole)
+    const oneLine = f.tagName === 'INPUT' || f.rows === 1 || f.classList.contains('fit');
+    if (oneLine && (f.scrollWidth > f.clientWidth + 1 || (f.tagName === 'TEXTAREA' && f.scrollHeight > f.clientHeight + 2)))
+      add('copy-cut', f, 'its value runs past its box (' + f.scrollWidth + ' > ' + f.clientWidth + ' px)');
+  }
+
+  // --- squeezed (P3.1/P3.3, IR-39): a grid that leaves empty tracks beside a clamped name; a select
+  // squeezed to a few letters of its choice
+  for (const g of main.querySelectorAll('ul, ol, div')) {
+    const cs = getComputedStyle(g);
+    if (cs.display !== 'grid' || !visible(g)) continue;
+    const kids = [...g.children].filter(visible);
+    // (deck tiles keep one tile's width in a fixed grid on purpose: the fix brief's "must not
+    // change"; their whole name is in the tile's title)
+    if (kids.some(k => k.matches('.deck'))) continue;
+    // (auto-fit folds its empty tracks to 0px: those are not empty columns on the screen)
+    const cols = cs.gridTemplateColumns.split(' ').filter(x => /px$/.test(x) && parseFloat(x) > 0).length;
+    if (!kids.length || cols <= kids.length) continue;
+    const top = kids[0].getBoundingClientRect().top;
+    if (kids.some(k => Math.abs(k.getBoundingClientRect().top - top) > 2)) continue;
+    const clamped = kids.flatMap(k => [...k.querySelectorAll('*')]).find(e =>
+      visible(e) && !e.children.length && getComputedStyle(e).webkitLineClamp !== 'none' && e.scrollHeight > e.clientHeight + 1);
+    if (clamped) add('squeezed', clamped, 'cut while ' + (cols - kids.length) + ' empty column(s) sit beside it');
+  }
+  const meas = document.createElement('span');
+  meas.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;left:-9999px;top:0';
+  document.body.appendChild(meas);
+  const boxes = 'main, dialog[open], .mtgbox, .dx-box, [role=dialog]';
+  for (const sl of document.querySelectorAll(':is(' + boxes + ') :is(select, .msel-btn, input[type=text], input:not([type]), input[type=search])')) {
+    if (!visible(sl) || sl.multiple || (sl.tagName === 'SELECT' && sl.selectedIndex < 0)) continue;
+    const cs = getComputedStyle(sl);
+    const shown = sl.tagName === 'SELECT' ? sl.options[sl.selectedIndex].text
+      : (sl.tagName === 'BUTTON' ? sl.textContent.trim() : (sl.value || sl.placeholder || ''));
+    if (!shown.trim()) continue;
+    meas.style.font = cs.font; meas.textContent = shown;
+    const room = sl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const want = meas.getBoundingClientRect().width, ch = parseFloat(cs.fontSize) * .55;
+    if (want > room + 1 && room < ch * 6) add('squeezed', sl, 'shows ' + Math.max(0, Math.floor(room / ch)) + ' letters of "' + meas.textContent.slice(0, 20) + '"');
+  }
+
+  // --- icon-touch (P4.3, IR-40): a button's icon touching its words
+  for (const b of main.querySelectorAll('button, .btn, summary.btn')) {
+    if (!visible(b)) continue;
+    const ic = [...b.children].find(k => k.tagName.toLowerCase() === 'svg' && shownIcon(k));
+    if (!ic) continue;
+    const ws = wordsRect(b);
+    if (!ws.length) continue;
+    const ir = ic.getBoundingClientRect();
+    const w = ws.find(x => x.top < ir.bottom && x.bottom > ir.top);
+    if (!w) continue;
+    const gap = w.left >= ir.right ? w.left - ir.right : (ir.left >= w.right ? ir.left - w.right : -1);
+    if (gap < 3.5) { add('icon-touch', b, 'its icon sits ' + gap.toFixed(1) + ' px from its words'); break; }
+  }
+
+  // ... and a field's leading icon laid over its box (the deck toolbar's selects)
+  for (const ic of main.querySelectorAll('svg')) {
+    if (getComputedStyle(ic).position !== 'absolute' || !shownIcon(ic) || ic.closest('[hidden]')) continue;
+    // (a themed select's own box is its .msel-btn; the native select under it is hidden)
+    const f = ic.parentElement && ic.parentElement.querySelector(':scope > .msel-btn, :scope > select:not(.msel-native), :scope > input:not([type=hidden])');
+    if (!f || !visible(f)) continue;
+    const ir = ic.getBoundingClientRect(), fr = f.getBoundingClientRect(), fcs = getComputedStyle(f);
+    if (ir.left < fr.left || ir.right > fr.right || ir.top > fr.bottom || ir.bottom < fr.top) continue;
+    const start = fr.left + parseFloat(fcs.borderLeftWidth) + parseFloat(fcs.paddingLeft);
+    if (start - ir.right < 3.5) { add('icon-touch', f, 'its icon sits ' + (start - ir.right).toFixed(1) + ' px from its words'); break; }
+  }
+
+  // --- pinned-box (P5, IR-41): a sticky box covering more than 60% of the panel it scrolls in (at 100% the
+  // proposal's answer box takes 31-39% of a computer's panel and stays pinned, as the brief keeps it)
+  for (const el of document.querySelectorAll('body *')) {
+    if (getComputedStyle(el).position !== 'sticky' || !visible(el)) continue;
+    let sc = el.parentElement;
+    while (sc && sc !== document.body) { const o = getComputedStyle(sc).overflowY; if (/(auto|scroll)/.test(o)) break; sc = sc.parentElement; }
+    if (!sc || sc === document.body || sc === document.documentElement) continue;
+    if (sc.scrollHeight <= sc.clientHeight + 1) continue;
+    const h = el.getBoundingClientRect().height;
+    if (h > sc.clientHeight * 0.6) add('pinned-box', el, 'pinned over ' + Math.round(h / sc.clientHeight * 100) + '% of its panel');
+  }
+
+  // --- two-line-btn (P6.1, IR-42): a button's words on two lines though the whole button fits its row
+  for (const b of main.querySelectorAll(':is(a, button):is(.btn, .btn-plain, .btn-primary)')) {
+    if (!visible(b) || b.closest('.ui-table, .tile, .c, .card, .menu, .ctxmenu')) continue;
+    if (textLines(b) < 2) continue;
+    const ws = b.style.whiteSpace, mw = b.style.maxWidth; b.style.whiteSpace = 'nowrap'; b.style.maxWidth = 'none';
+    const bcs0 = getComputedStyle(b);
+    const need = b.scrollWidth + parseFloat(bcs0.borderLeftWidth) + parseFloat(bcs0.borderRightWidth);
+    b.style.whiteSpace = ws; b.style.maxWidth = mw;
+    const par = b.parentElement, pcs = getComputedStyle(par);
+    const room = par.clientWidth - parseFloat(pcs.paddingLeft) - parseFloat(pcs.paddingRight);
+    if (need + 1 < room) { add('two-line-btn', b, 'words on two lines though it fits its row whole (' + need + ' <= ' + Math.round(room) + ' px)'); break; }
+  }
+
+  // --- lone-tile (P6.2, IR-42): a row of tiles ending in one tile stretched under three or more
+  for (const r of main.querySelectorAll('.ui-widgets, .panel.stats .tiles')) {
+    const ks = [...r.children].filter(visible);
+    if (ks.length < 3) continue;
+    const rows = [];
+    for (const k of ks) { const t = Math.round(k.getBoundingClientRect().top); const ln = rows.find(x => Math.abs(x.t - t) < 4); if (ln) ln.n++; else rows.push({t, n: 1}); }
+    if (rows.length > 1 && rows[rows.length - 1].n === 1 && rows[rows.length - 2].n >= 3) add('lone-tile', ks[ks.length - 1], 'one tile alone under ' + rows[rows.length - 2].n);
+  }
+
+  // --- badge-cover (P7.1, IR-43): a small corner badge drawn over the first letters of a name
+  for (const bd of main.querySelectorAll('*')) {
+    const cs = getComputedStyle(bd);
+    if (cs.position !== 'absolute' || !visible(bd) || !bd.innerText || !bd.innerText.trim()) continue;
+    const br = bd.getBoundingClientRect();
+    if (br.width > 120 || br.height > 120) continue;
+    const box = bd.parentElement;
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    let hit = null;
+    for (let t = walker.nextNode(); t && !hit; t = walker.nextNode()) {
+      if (bd.contains(t) || !t.textContent.trim() || !visible(t.parentElement)) continue;
+      const rg = document.createRange(); const i = t.textContent.search(/\S/); rg.setStart(t, i); rg.setEnd(t, i + 1);
+      const x = rg.getBoundingClientRect();
+      if (x.width && x.left < br.right - 1 && x.right > br.left + 1 && x.top < br.bottom - 1 && x.bottom > br.top + 1) hit = t.parentElement;
+    }
+    // the badge drawn there (a clipped corner covers only its triangle): what is hit at the letter
+    if (hit) {
+      const y0 = window.scrollY;
+      hit.scrollIntoView({block: 'center'});
+      const tw2 = document.createTreeWalker(hit, NodeFilter.SHOW_TEXT);
+      let t = tw2.nextNode(); while (t && !t.textContent.trim()) t = tw2.nextNode();
+      let over = false;
+      if (t) {
+        const rg = document.createRange(); const i = t.textContent.search(/\S/); rg.setStart(t, i); rg.setEnd(t, i + 1);
+        const x = rg.getBoundingClientRect(), at = document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2);
+        over = !!at && (bd === at || bd.contains(at));
+      }
+      window.scrollTo(0, y0);
+      if (over) { add('badge-cover', hit, 'its first letter is under ' + name(bd)); break; }
+    }
+  }
+
+  // --- label-twice (P7.3, IR-43): a table row showing the same label twice: two screen sizes' own
+  // copies of it (.sub, .sm-only, .md-hide...) drawn at once (two facts that happen to read alike,
+  // a member's name and Archidekt account, are not this)
+  for (const tr of main.querySelectorAll('.ui-table .tr, table tr')) {
+    if (!visible(tr)) continue;
+    const seen = new Map();
+    let dup = null;
+    const tw = document.createTreeWalker(tr, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+      const t = n.textContent.trim();
+      if (t.length < 3 || /^[\d.,$%:\s\/-]+$/.test(t) || !visible(n.parentElement)) continue;
+      const variant = !!n.parentElement.closest('.sub, .sm-only, .md-hide, .sm-hide, .lg-only, .md-only');
+      if (seen.has(t) && variant && seen.get(t)) { dup = n.parentElement; break; }
+      if (!seen.has(t)) seen.set(t, variant);
+    }
+    if (dup) { add('label-twice', dup, 'the same label twice in one row'); break; }
+  }
+
+  // --- bare-dash (P8.2, IR-44): a dash standing in for a value
+  for (const e of main.querySelectorAll('td, dd, span, div, b, strong, p')) {
+    if (e.children.length || !visible(e)) continue;
+    if (/^[—–-]$/.test((e.textContent || '').trim())) { add('bare-dash', e, 'a bare dash as a value'); break; }
+  }
+
+  // --- row-stacked (P9.1, IR-45): a settings row stacked though its label, its whole value and its
+  // chevron fit one line at the row's own side-by-side spacing (the gaps and sides of .ygrp .yrow)
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  for (const r of main.querySelectorAll('.ygrp .rows > .yrow')) {
+    const row = r.matches('details') ? r.querySelector(':scope > summary') : r;
+    const lb = row && row.querySelector(':scope > .lbl'), v = row && row.querySelector(':scope > .val');
+    if (!visible(r) || !lb || !v || !visible(lb) || !visible(v)) continue;
+    const lr = lb.getBoundingClientRect(), vr = v.getBoundingClientRect();
+    if (vr.top < lr.bottom - 2) continue;
+    if (textLines(lb) !== 1) continue;
+    // (a row's icon is aria-hidden: counted by its box)
+    const ks = [...row.children].filter(k => visible(k) || (k.tagName.toLowerCase() === 'svg' && shownIcon(k)));
+    const width = (k) => (k === lb || k === v) ? textWidth(k) : k.getBoundingClientRect().width;
+    const need = ks.reduce((t, k) => t + width(k), 0) + .8 * rem * (ks.length - 1) + 2 * rem;
+    // (a margin for the sub-pixel widths the row's own script measures: it alone decides the rows
+    // that fit by a hair)
+    if (need < row.clientWidth - Math.max(16, row.clientWidth * .04)) add('row-stacked', r, 'stacked though it needs ' + Math.round(need) + ' of ' + Math.round(row.clientWidth) + ' px');
+  }
+
+  // --- purpose-long (P10, IR-46): a page's purpose line over two lines on a phone at 100% text
+  if (opts.text === 1 && vw < 600) {
+    const h1 = [...document.querySelectorAll('h1')].find(visible);
+    // the purpose line: the first .ui-sub after the title, in its head or just under it
+    const sub = h1 && [...document.querySelectorAll('.ui-sub')].find(e => visible(e) &&
+      (h1.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+      e.getBoundingClientRect().top - h1.getBoundingClientRect().bottom < 160);
+    if (sub && visible(sub) && textLines(sub) > 2) add('purpose-long', sub, 'the purpose line runs to ' + textLines(sub) + ' lines');
+  }
+  meas.remove();
   return out;
 }"""
 )
@@ -1022,6 +1317,8 @@ class Sweep:
     findings: list[Finding] = field(default_factory=list)
     shots: dict[tuple[str, str, str, int], str] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
+    # each probe's answer: (path, display, theme, text, answer)
+    probes: list[tuple[str, str, str, int, object]] = field(default_factory=list)
 
 
 def _slug(path: str) -> str:
@@ -1093,7 +1390,9 @@ def sweep(
                             page.evaluate(TEXT_200)
                         redrawn(page)
                         if probe:  # a developer's question about the layout: printed, not checked
-                            print(path, d.key, theme, text, page.evaluate(probe), flush=True)
+                            ans = page.evaluate(probe)
+                            res.probes.append((path, d.key, theme, text, ans))
+                            print(path, d.key, theme, text, ans, flush=True)
                         for f in page.evaluate(
                             CHECKS,
                             {"touch": d.touch, "text": text, "app": bool(d.ua and "MTGAssistant/" in d.ua)},
@@ -1314,6 +1613,7 @@ def main(argv: list[str] | None = None) -> int:
         "combinations that had findings there are drawn again",
     )
     ap.add_argument("--probe", default="", help="a script evaluated on each layout, its answer printed")
+    ap.add_argument("--kinds", default="", help="only these kinds of finding, comma separated")
     a = ap.parse_args(argv)
 
     from . import conftest  # noqa: F401  (the offline guards)
@@ -1348,6 +1648,7 @@ def main(argv: list[str] | None = None) -> int:
             probe=a.probe,
             menus=not a.no_menus,
             only=only,
+            kinds=set(a.kinds.split(",")) if a.kinds else None,
         )
         report(res, a.out, paths, disp)
         print(f"{len(res.findings)} findings, {len(res.errors)} errors -> {a.out / 'index.html'}")

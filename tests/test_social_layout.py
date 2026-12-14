@@ -177,7 +177,9 @@ def test_navigation_has_three_tiers_in_the_stylesheet() -> None:
         ) :
     ]
     assert ".tabbar{display:flex;flex-direction:column" in rail
-    assert "body.has-tabbar{padding-left:calc(80px + env(safe-area-inset-left))}" in rail
+    # (the rail is 80 px at 100% and grows with the text up to 12% of the window: loop pass 1, P4.1)
+    assert "{--rail-w:clamp(80px,5.7143rem,12vw)}" in rail
+    assert "body.has-tabbar{padding-left:calc(var(--rail-w) + env(safe-area-inset-left))}" in rail
     app = CSS[CSS.index("@media (min-width:600px){") :]
     assert "body.app .tabbar{display:flex;flex-direction:column" in app
     assert "body.app footer.site{display:none}" in CSS

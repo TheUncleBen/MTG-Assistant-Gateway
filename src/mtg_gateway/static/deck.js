@@ -2861,6 +2861,15 @@
     if (onClick) b.addEventListener("click", function (e) { stop(e); onClick(); });
     return b;
   }
+  // an on/off row of the menu: its tick at the row's end while on
+  function switchItem(b, on) {
+    if (on) {
+      var t = icon("check");
+      if (t.classList) t.classList.add("on-mark");
+      b.appendChild(t);
+    }
+    return b;
+  }
   // the gateway's own icons, rendered by the server into a template under #cards (theme.icon); a
   // row without one keeps an empty slot of the same width, so every row's text lines up
   function iconSlot() {
@@ -3127,12 +3136,14 @@
       if (edits) {
         more.push(menuItem("Mana value…", "edit", function () { manaValueForm(card, m); }));
         // Archidekt's card menu switches: on shows a check, as the Move to list's current category
-        var comp = menuItem("Companion", card.hasAttribute("data-companion") ? "check" : "", function () { switchRow(card, "companion"); }, card.hasAttribute("data-companion") ? "on" : "");
+        // each switch has its own icon, on or off; the tick at the row's end marks it on (loop pass 1,
+        // P8.1: Companion had no icon while off, among rows that all have one)
+        var comp = switchItem(menuItem("Companion", "user", function () { switchRow(card, "companion"); }, card.hasAttribute("data-companion") ? "on" : ""), card.hasAttribute("data-companion"));
         comp.setAttribute("role", "menuitemcheckbox");
         comp.setAttribute("aria-checked", card.hasAttribute("data-companion") ? "true" : "false");
         more.push(comp);
         if (name.indexOf("//") >= 0) {
-          var back = menuItem("Show back face", card.hasAttribute("data-flipped") ? "check" : "", function () { switchRow(card, "back_face"); }, card.hasAttribute("data-flipped") ? "on" : "");
+          var back = switchItem(menuItem("Show back face", "swap", function () { switchRow(card, "back_face"); }, card.hasAttribute("data-flipped") ? "on" : ""), card.hasAttribute("data-flipped"));
           back.setAttribute("role", "menuitemcheckbox");
           back.setAttribute("aria-checked", card.hasAttribute("data-flipped") ? "true" : "false");
           more.push(back);
@@ -3296,7 +3307,7 @@
     var bar = el("div", "bulkbar");
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", "Select cards");
-    var start = el("button", "btn", "Select cards");
+    var start = el("button", "btn pickstart", "Select cards");
     start.type = "button";
     start.setAttribute("aria-pressed", "false");
     var tools = el("div", "bulktools");
@@ -3359,8 +3370,12 @@
     hist.appendChild(undoBtnEl);
     hist.appendChild(redoBtnEl);
     syncHist();
-    bar.appendChild(start);
-    bar.appendChild(hist);
+    // Select cards, Undo and Redo are toolbar controls: they share the add row with More ways to
+    // add (loop pass 1, P1.2: Select cards sat alone on a row of its own above the cards). The
+    // bar under the toolbar holds what selecting brings. A phone has them in View and in the menu
+    var qrow = $(".toolbar .quickrow");
+    (qrow || bar).appendChild(start);
+    (qrow || bar).appendChild(hist);
     bar.appendChild(tools);
     bar.appendChild(tagForm);
     bar.appendChild(status);
@@ -3603,7 +3618,11 @@
     viewBtn.appendChild(document.createTextNode("View"));
     viewBtn.appendChild(el("span", "chev", "\u2304"));
     viewBtn.addEventListener("click", openViewSheet);
-    controls.appendChild(viewBtn);
+    // View and ⋮ stay together: where the row wraps (large text) they share the next line, filling
+    // it, never ⋮ alone at a line's start (loop pass 1 full suite, 540-580 px at 200%)
+    var vgrp = own && deckId ? el("span", "vgrp", "") : null;
+    (vgrp || controls).appendChild(viewBtn);
+    if (vgrp) controls.appendChild(vgrp);
     if (own && deckId) {
       var moreBtn = el("button", "btn toolmore", "");
       moreBtn.type = "button";
@@ -3624,7 +3643,7 @@
         var r = moreBtn.getBoundingClientRect();
         Menu.open({ head: "Deck tools", label: "Deck tools", items: items, focusBack: moreBtn, anchor: moreBtn }, r.left, r.bottom + 4);
       });
-      controls.appendChild(moreBtn);
+      vgrp.appendChild(moreBtn);
     }
     toolbar.classList.add("compact");
     // the one "hold a card to move it" line, above the cards, on a touch phone: for a member's first
@@ -4811,8 +4830,8 @@
     testBtn.type = "button";
     testBtn.setAttribute("aria-haspopup", "menu");
     testBtn.appendChild(Menu.icon("play"));
-    var testLbl = el("span", "", "Test");
-    testLbl.appendChild(el("span", "lg", " and play"));  // the long label, on wide screens
+    // the same words on every screen (UI-STD Type: one thing has one name; loop pass 1, P2.1)
+    var testLbl = el("span", "", "Test and play");
     testBtn.appendChild(testLbl);
     testDd.parentNode.insertBefore(testBtn, testDd);
     testBtn.addEventListener("click", function () {

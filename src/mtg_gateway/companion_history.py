@@ -366,7 +366,7 @@ def add_history_routes(
                 actions=[ui.button_link("Open it", f"/proposals/{r['id']}")],
             )
         else:
-            w2 = ui.widget("Last restore", "undo", "—", detail="No restore yet.")
+            w2 = ui.widget("Last restore", "undo", "None yet", detail="Nothing restored from a snapshot.")
         month = localday.month_start(now)
         n_month = state.db.history_counts(sub, deck_id=deck_id, since=month)["tests"]
         latest = reports.list(sub, deck_id, limit=1)

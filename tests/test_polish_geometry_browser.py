@@ -138,11 +138,11 @@ def test_the_deck_page_banner_list_and_tools_line_up(server: Server, width: int)
         assert lands[0] - pie[2] >= (pie[0] - bar[2]) + 6, (pie, lands)
         if width >= 1280:
             # B4: Undo and Redo are drawn as their neighbour Select cards is: a bordered 44 px button
-            undo = page.locator(".bulkbar .histtools button").first
+            undo = page.locator(".histtools button").first
             # Undo shows once there is a change to put back (C6 of the 0.7.48 round 2): shown here
             # to measure its look
             undo.evaluate("e => { e.hidden = false; }")
-            select = page.locator(".bulkbar > button").first
+            select = page.locator("button.pickstart").first
             style = (
                 "e => { const c = getComputedStyle(e);"
                 " return [c.borderStyle, c.borderWidth, Math.round(e.getBoundingClientRect().height)]; }"

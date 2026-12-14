@@ -169,16 +169,31 @@ def test_watchlist_rows_open_in_place_and_draw_the_full_history(server: Server, 
             page.goto(f"{server.base}/watchlist", wait_until="networkidle")
             page.evaluate("window.__same = true")
             sol = page.locator("#wr-w_one .more")
-            # a phone's row has the 44 px chevron (the word is the button's name, ui.row_open)
             word = sol.locator(".sm-hide")
-            assert word.text_content() == "Details" and sol.bounding_box()["height"] >= 36
-            assert sol.inner_text().strip() == ("›" if width < 600 else "Details")
-            sol.click()
+            narrow = not sol.is_visible()
+
+            def toggle(rid: str, page=page, narrow=narrow) -> None:
+                # a narrow row (under 25em: a 344 px phone) leaves its chevron out, as the shared
+                # row list does, and its ⋮ holds Details (loop pass 1, P1.3); otherwise the chevron
+                if narrow:
+                    page.locator(f"#{rid} .kebab").click()
+                    page.locator("[role=menu] [role=menuitem]").filter(
+                        has_text=re.compile(r"^(Details|Close details)$")
+                    ).first.click()
+                else:
+                    page.locator(f"#{rid} .more").click()
+
+            assert word.text_content() == "Details"
+            if not narrow:
+                # a phone's row has the 44 px chevron (the word is the button's name, ui.row_open)
+                assert sol.bounding_box()["height"] >= 36
+                assert sol.inner_text().strip() == ("›" if width < 600 else "Details")
+            toggle("wr-w_one")
             assert page.locator("#wx-w_one").is_visible() and word.text_content() == "Close"
             assert sol.get_attribute("aria-expanded") == "true"
-            page.locator("#wr-w_two .more").click()
+            toggle("wr-w_two")
             assert page.locator("#wx-w_two").is_visible() and not page.locator("#wx-w_one").is_visible()
-            page.locator("#wr-w_one .more").click()
+            toggle("wr-w_one")
             chart = page.locator("#wx-w_one .pcl")
             short = chart.get_attribute("aria-label")
             with page.expect_response(lambda r: "/watchlist/api/card" in r.url):
@@ -191,7 +206,7 @@ def test_watchlist_rows_open_in_place_and_draw_the_full_history(server: Server, 
             page.locator("#wx-w_one button[data-range='30']").click()
             assert page.locator("#wx-w_one .wx-tbl tbody tr").count() == 30
             # a deck's full history is in its row
-            page.locator("#wr-d42 .more").click()
+            toggle("wr-d42")
             page.locator("#wx-d42 button[data-range=full]").click()
             page.wait_for_function(
                 "() => document.querySelectorAll('#wx-d42 .wx-tbl tbody tr').length === 40"
@@ -309,9 +324,22 @@ def test_the_rows_menu_sits_beside_details_and_the_card_size_switch_is_on_the_pa
             row = page.locator(".w-t .tr[id^='wr-']").first
             more = row.locator(".act .more").bounding_box()
             kebab = row.locator(".act .kebab").bounding_box()
-            assert more and kebab, width
-            assert abs(more["y"] - kebab["y"]) < 4, (width, more, kebab)  # on one line
-            assert kebab["x"] >= more["x"] + more["width"] - 1, (width, more, kebab)  # beside, not under
+            title = row.locator(".title").bounding_box()
+            assert kebab and title, width
+            # at the row's end, on the title's line, never under it (loop pass 1, P1.3)
+            assert (
+                kebab["y"] < title["y"] + title["height"] and kebab["x"] >= title["x"] + title["width"] - 1
+            ), (
+                width,
+                kebab,
+                title,
+            )
+            if more is None:
+                # a narrow row leaves its chevron out, as the shared row list does: the ⋮ has Details
+                assert width < 400, width
+            else:
+                assert abs(more["y"] - kebab["y"]) < 4, (width, more, kebab)  # on one line
+                assert kebab["x"] >= more["x"] + more["width"] - 1, (width, more, kebab)  # beside, not under
             assert page.locator(".w-size .sizeseg").is_visible()
             over = sideways(page)
             assert over <= 0, width

@@ -422,15 +422,14 @@ def add_deck_tool_routes(
                 forge_solo = None
         # Card models: the page's button by the solo line (card_models_view), and the notice
         # after a Remove that came back here
-        extra = ""
+        extra = models = ""
         if getattr(getattr(reports, "models", None), "available", False):
             from .report_view import MODEL_NOTICES
 
             note = MODEL_NOTICES.get(request.query_params.get("models") or "", "")
             kind = "error" if request.query_params.get("models") == "error" else "ok"
-            extra = (ui.notice(note, kind, role="status") if note else "") + (
-                f"<div class='gf-models'>{card_models_view.opener()}</div>"
-            )
+            extra = ui.notice(note, kind, role="status") if note else ""
+            models = card_models_view.opener()
         return page(
             f"Goldfish: {deck_title(deck)}",
             goldfish_page_html(
@@ -439,6 +438,7 @@ def add_deck_tool_routes(
                 forge_solo=forge_solo if isinstance(forge_solo, dict) else None,
                 csrf=_csrf(s, sid),
                 extra_head=_checking(deck, how) + extra,
+                models=models,
             ),
             sub=sub,
             sid=sid,

@@ -1985,7 +1985,10 @@ REPORT_PAGE_CSS = (
 /* on a phone the report's actions fill their rows evenly (two a row; a row's lone last one takes
    the row), instead of four buttons of four widths ending raggedly */
 @media (max-width:599.98px){.rv-page .rv-acts{width:100%}
-  .rv-page .rv-acts > :not(.sr-only):not([hidden]){flex:1 1 calc(50% - .25rem);min-width:min-content}
+  /* whole buttons wrap: none is narrower than its words on one line, unless those are wider than
+     the row itself (UI-STD Buttons; loop pass 1, P6.1: "Copy as Markdown" on two lines at 360) */
+  .rv-page .rv-acts > :not(.sr-only):not([hidden]){flex:1 1 calc(50% - .25rem);
+    min-width:min(100%,max-content);max-width:100%}
   .rv-page .rv-acts > form > button,.rv-page .rv-acts > span > .btn,
   .rv-page .rv-acts > span > button{width:100%}}
 .rv-page .ci-w{position:relative;display:block;width:100%;height:8px;border-radius:4px;
@@ -2128,14 +2131,17 @@ REPORT_PAGE_CSS = (
 .rv-page .sc-cards .cardlink:hover{background:var(--surface-2);color:var(--text);text-decoration:none}
 .rv-page .ig-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;margin:.75rem auto 0;
   max-width:46rem}
-.rv-page .ig-actions.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* two buttons: side by side at equal widths while both keep their words on one line, else each
+   takes the row whole (UI-STD Buttons; loop pass 1: "Card models" on two lines at 200% text) */
+.rv-page .ig-actions.two{display:flex;flex-wrap:wrap}
+.rv-page .ig-actions.two > *{flex:1 1 0;min-width:min(100%,max-content)}
 .rv-page .ig-actions .ask{position:relative;display:flex;margin:0}
 .rv-page .ig-actions .ask [role=status]{position:absolute;top:100%;left:0;right:0;text-align:center}
 .rv-page .ig-actions button,.rv-page .ig-actions .btn{display:flex;align-items:center;justify-content:center;
   gap:.4rem;width:100%;margin:0;white-space:normal;text-align:center;line-height:1.25;
   box-sizing:border-box}
 .rv-page .ig-actions svg{flex:none}
-@media (max-width:480px){.rv-page .ig-actions.two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:480px){.rv-page .ig-actions.two > *{flex-basis:100%}}
 .rv-page .ig-cards li.fill{display:none}
 .rv-page .ig-list .sp{width:16px;flex:none}
 @media (min-width:600px){.rv-page .ig-info h3{flex-basis:auto}}

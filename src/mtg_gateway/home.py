@@ -455,20 +455,21 @@ def add_home_routes(server: MCPServer, state: AppState) -> None:
         # New deck is the page's orange button, unless proposals wait: then Review them is
         new_deck_cls = "btn" if pending else "btn btn-primary"
         hero = (
-            f"<div class='hero'><div><h1>Hi {_esc(who)}</h1>"
-            + (
-                "<p class='ui-sub'>Archidekt account "
-                f"<strong>{_esc(link['archidekt_username'] or '')}</strong> is linked.</p>"
-                if link["linked"]
-                else "<p class='ui-sub'>Link your Archidekt account to see and edit your decks here.</p>"
-            )
-            + "</div>"
+            # the title, its one action on the title's row (UI-STD "Rows of controls"), then the
+            # purpose line under both
+            f"<div class='hero'><h1>Hi {_esc(who)}</h1>"
             + (
                 "<a class='btn btn-primary' href='/account/details/archidekt'>"
                 f"{icon('account')} Link Archidekt</a>"
                 if not link["linked"]
                 else f"<a class='{new_deck_cls}' href='/decks/new' data-box-open='newdeck'>{icon('plus')} "
                 "New deck</a>"
+            )
+            + (
+                "<p class='ui-sub'>Archidekt account "
+                f"<strong>{_esc(link['archidekt_username'] or '')}</strong> is linked.</p>"
+                if link["linked"]
+                else "<p class='ui-sub'>Link your Archidekt account to see and edit your decks here.</p>"
             )
             + "</div>"
         )

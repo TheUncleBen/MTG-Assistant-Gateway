@@ -49,10 +49,7 @@ GROUPS: tuple[tuple[str, str, str], ...] = (
 )
 FOLDED = frozenset({"scan"})
 # the page's purpose line (admin.py draws it with the title, above the tab bar)
-PURPOSE = (
-    "Settings for the whole gateway. A setting your stack sets is shown greyed out with its value, "
-    "and can only be changed in the stack."
-)
+PURPOSE = "Settings for the whole gateway. One your stack sets is greyed out and changes only there."
 
 # key -> (label, one-line help)
 TEXT: dict[str, tuple[str, str]] = {

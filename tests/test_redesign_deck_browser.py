@@ -409,7 +409,7 @@ def test_the_phone_deck_page_starts_with_the_cards_near_the_top(server: Server) 
             ".map(e => ({ t: e.innerText.trim(), h: e.getBoundingClientRect().height }))"
         )
         words = {b["t"] for b in shown}
-        assert {"Clone deck", "Test", "More"} <= words and "Edit" not in words, shown
+        assert {"Clone deck", "Test and play", "More"} <= words and "Edit" not in words, shown
         assert all(b["h"] >= 44 for b in shown), shown
         assert page.locator(".banner .btn .lg").first.is_hidden()
         # the toolbar: one row with Add a card, View and ⋮ (which holds More ways to add); the

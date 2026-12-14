@@ -447,8 +447,10 @@ def main_html(
         + notice
         + f"<nav class='hubseg bn-seg' aria-label='Show'>{segs}</nav>"
         f"<form class='bn-tools' method='get' action='{PATH}'>{hidden}"
-        f"<label class='sr-only' for='bn-sort'>Order</label>"
-        f"<select id='bn-sort' name='sort' data-autosubmit>{sorts}</select>"
+        # the site's one sort piece (.ui-sort: the sort icon, then the box), named "Sort by" as on
+        # every list (UI-STD Fields; loop pass 1, P2.2)
+        f"<span class='f ui-sort'><label class='sr-only' for='bn-sort'>Sort by</label>"
+        f"<select id='bn-sort' name='sort' data-autosubmit>{sorts}</select></span>"
         + (
             f"<label class='sr-only' for='bn-tag'>Archidekt tag</label><select id='bn-tag' name='tag' "
             f"data-autosubmit><option value=''>Any tag</option>{tag_opts}</select>"
@@ -749,13 +751,16 @@ CSS = """
 .bn-seg a{flex:1 1 0;justify-content:center}
 .bn-tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:0}
 .bn-tools select,.bn-tools .msel-btn{flex:1 1 9rem;width:auto;min-width:0;max-width:16rem}
+.bn-tools > .ui-sort{flex:1 1 calc(9rem + 1.65em);min-width:0;max-width:calc(16rem + 1.65em)}
+.bn-tools > .ui-sort :is(select,.msel-btn){flex:1 1 auto;width:100%;max-width:none}
 /* Select ends the row beside the order on every screen (a form's button is full width on a
    phone by default, which left it alone on a line of its own) */
 main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;width:auto;flex:none}
 /* a row too narrow for the order and Select together (a phone at large text) stacks them, each the
    row's whole width, so Select is never alone at the right of a line (C4 of the 0.7.48 round 2) */
 .bn-tools{container-type:inline-size}
-@container (max-width:24em){ .bn-tools :is(select,.msel-btn){flex:1 1 100%;max-width:none}
+@container (max-width:24em){ .bn-tools :is(select,.msel-btn),.bn-tools > .ui-sort{flex:1 1 100%;
+  max-width:none}
   main form.bn-tools > button.bn-select:not(.mini):not(.inline){flex:1 1 100%;margin:0;
     justify-content:center} }
 .bn-tools .bn-select[aria-pressed=true]{background:var(--orange-tint);color:var(--orange-text);

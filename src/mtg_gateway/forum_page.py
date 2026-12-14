@@ -99,8 +99,10 @@ CSS = """
 .fm .fm-link p{flex:1 1 16rem;margin:0}
 .fm .fm-link .btn{margin:0;flex:none}
 .fm .fm-why{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .75rem;margin:0 0 .75rem}
-.fm .fm-why .btn{margin:0;flex:none}
-.fm .fm-why span{flex:1 1 14rem;color:var(--text-muted);font-size:.9rem}
+/* the button and its line share a row; where the line wraps under it the button fills its own
+   line, never alone at its start (loop pass 1, P1.2) */
+.fm .fm-why .btn{margin:0;flex:1 1 auto;min-width:min(100%,max-content);justify-content:center}
+.fm .fm-why span{flex:1000 1 14rem;color:var(--text-muted);font-size:.9rem}
 .fm .ui-head.phead .acts .btn{margin:0}
 .fm .list-head{margin-top:1rem}
 .fm .ui-table a.tr{color:inherit;text-decoration:none}

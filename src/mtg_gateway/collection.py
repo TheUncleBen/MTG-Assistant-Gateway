@@ -2587,9 +2587,12 @@ COLLECTION_CSS = """
 /* on a phone Add cards takes the row and More ends it (one row above the list, as the other
    tabs: final audit N11, F10) */
 @media (max-width:599.98px){ .collection .ui-head .acts{margin-left:0;width:100%;flex-wrap:wrap}
-  .collection .ui-head .acts .btn{flex:1 1 auto;justify-content:center;min-width:0}
-  .collection .ui-head .acts details.colmore{flex:0 0 auto;order:2}
-  .collection .ui-head .acts details.colmore > summary.btn{width:auto;box-sizing:border-box} }
+  .collection .ui-head .acts > .btn{flex:1000 1 auto;justify-content:center;min-width:0}
+  /* (large text: where More wraps under Add cards it fills its line, never alone at its start;
+     loop pass 1, P1.2) */
+  .collection .ui-head .acts details.colmore{flex:1 0 auto;order:2}
+  .collection .ui-head .acts details.colmore > summary.btn{width:100%;box-sizing:border-box;
+    justify-content:center} }
 /* a tag as a chip: the tag's colour as a dot (--tagc) beside its name in the page's own text colour,
    so it reads in both themes whatever colour the member picked */
 /* the look is the site's tag (.ui-tag, theme.py) */

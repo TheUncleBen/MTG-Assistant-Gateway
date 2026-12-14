@@ -294,6 +294,9 @@ CSS = """
 .mm-sum .nm{overflow-wrap:break-word}
 .mm-when{color:var(--text-muted);font-weight:400;font-size:.85rem;overflow-wrap:break-word}
 .mm-item>.kebab{margin:2px 4px 0 0}
+/* the fold's chevron centres on the ⋮ beside it (its centre 24 px from the row's top), however many
+   lines the name and its date take at large text (loop pass 1, P4.4) */
+.mm-sum > .chev{align-self:flex-start;margin-top:calc(16px - .5em)}
 /* what is saved and its buttons use the row's whole width, under the ⋮ too (48 px: the ⋮ and its margin) */
 .mm-body{padding:0 12px 12px;margin-right:-48px}
 .mm-body h3{margin-top:.25rem}

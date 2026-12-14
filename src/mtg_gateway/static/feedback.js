@@ -476,42 +476,85 @@
     navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
   }
 
+  // A pick-several list outside a search panel (a package's Intended formats: deck_extras.py) shows
+  // what is picked on its button, as the panel's do (static/searchpanel.js); Esc closes it
+  document.addEventListener("change", function (e) {
+    var d = e.target && e.target.closest ? e.target.closest("details.pickm") : null;
+    if (!d || d.closest(".spanel")) return;
+    var v = d.querySelector(".v");
+    if (!v) return;
+    var picked = Array.prototype.map.call(d.querySelectorAll("input:checked"), function (i) {
+      return (i.parentNode.textContent || "").trim();
+    });
+    v.textContent = picked.length ? picked.join(", ") : d.getAttribute("data-none") || "";
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    var d = e.target && e.target.closest ? e.target.closest("details.pickm[open]") : null;
+    if (!d || d.closest(".spanel")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    d.open = false;
+    var b = d.querySelector("summary");
+    if (b) b.focus();
+  }, true);
+
   // Rows of buttons that wrap never leave one alone on its last line (audit AU2: at 600 px the deck
   // page's More and a report's Delete… sat by themselves under three buttons). Laid out as they
   // are, a row whose last line holds less than half of its first becomes an even grid: four
   // buttons two and two. Measured again whenever the row's room or its text size changes. A row
   // that is a grid of its own (the deck page's buttons on a phone) is left as it is.
-  var EVEN_ROWS = ".banner .controls .primary, .rv-page .rv-acts, [data-even-rows]";
+  var EVEN_ROWS = ".banner .controls .primary, .rv-page .rv-acts, .spanel .srow, .spanel .colors .in, .gf-controls, .mtgbox .acts, [data-even-rows]";
   function rowItems(row) {
     var out = [];
     Array.prototype.forEach.call(row.children, function (c) {
       var cs = getComputedStyle(c);
       if (cs.display === "contents") { out = out.concat(rowItems(c)); return; }
       if (cs.display === "none" || cs.position === "absolute" || cs.position === "fixed" || !c.getClientRects().length) return;
+      // a piece given a line of its own (flex-basis 100%: Goldfish's card size on a phone) keeps it
+      if (cs.flexBasis === "100%") return;
       out.push(c);
     });
     return out;
   }
   function evenRow(row) {
-    row.classList.remove("even-rows");
+    row.classList.remove("even-rows", "fill-lines", "grow-lines");
     Array.prototype.forEach.call(row.querySelectorAll(".even-span"), function (c) { c.classList.remove("even-span"); });
     if (getComputedStyle(row).display !== "flex") return;
     var items = rowItems(row);
-    if (items.length < 3) return;
-    var tops = items.map(function (c) { return Math.round(c.getBoundingClientRect().top); });
-    var seen = [];
-    tops.forEach(function (t) { if (seen.every(function (u) { return Math.abs(u - t) > 3; })) seen.push(t); });
-    var lines = seen.length;
+    if (items.length < 2) return;
+    // lines by overlap: controls of one line can differ in height (a field with its label beside
+    // a button, bottom-aligned), so their tops differ
+    var found = [];
+    items.forEach(function (c) {
+      var r = c.getBoundingClientRect(), hit = null;
+      found.forEach(function (l) {
+        if (!hit && Math.min(l.b, r.bottom) - Math.max(l.t, r.top) > Math.min(l.h, r.height) * 0.5) hit = l;
+      });
+      if (hit) hit.n++;
+      else found.push({ t: r.top, b: r.bottom, h: r.height, n: 1 });
+    });
+    var lines = found.length;
     if (lines < 2) return;
+    // every control on a line of its own (a search field's "Search decks instead" under the field
+    // at large text): each takes its line's full width, the standard's "takes the full width"
+    // (loop pass 1, P1.2), rather than sitting at the start of an empty line
+    if (items.length === lines) { row.classList.add("fill-lines"); return; }
     // a line holding one button beside a line of two or more: the one reads as left behind (the
     // matrix's stranded check), whichever line it is on and however many lines there are
-    var counts = seen.map(function (u) { return tops.filter(function (t) { return Math.abs(t - u) <= 3; }).length; });
-    if (!(counts.some(function (n) { return n === 1; }) && counts.some(function (n) { return n >= 2; }))) return;
+    var counts = found.map(function (l) { return l.n; });
+    // ... or lines of uneven length (a report's six buttons four and two: loop pass 1, P1.6)
+    var most = Math.max.apply(null, counts), least = Math.min.apply(null, counts);
+    var lone = counts.some(function (n) { return n === 1; }) && most >= 2;
+    if (!lone && most - least < 2) return;
     var cols = Math.ceil(items.length / lines);
     row.style.setProperty("--even-cols", String(cols));
     row.classList.add("even-rows");
     // an odd one over in the last line takes the whole line rather than half of it
     if (items.length % cols === 1) items[items.length - 1].classList.add("even-span");
+    Array.prototype.forEach.call(row.children, function (c) {
+      if (getComputedStyle(c).flexBasis === "100%") c.classList.add("even-span");
+    });
     // a button wider than its cell (a long word at a large text size, a page's min-content rule)
     // would lie over its neighbour (0.7.48 CI: a report's Markdown over HTML page at 412 px): the
     // row keeps its wrapped layout instead
@@ -521,6 +564,9 @@
       row.classList.remove("even-rows");
       row.style.removeProperty("--even-cols");
       Array.prototype.forEach.call(row.querySelectorAll(".even-span"), function (c) { c.classList.remove("even-span"); });
+      // ... with each line's buttons grown to fill it, so none sits alone at a line's start (a
+      // report's "Open the deck" at 200% on a 720 px Fold beside the rail)
+      row.classList.add("grow-lines");
     }
   }
   function overlaps(a, b) {

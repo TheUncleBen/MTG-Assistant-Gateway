@@ -249,7 +249,10 @@ def test_the_deck_page_tool_row_keeps_its_menu_on_the_one_row(server: Server, wi
         page = ctx.new_page()
         page.goto(f"{server.base}/decks/42", wait_until="networkidle")
         page.locator(".toolbar.compact .toolmore").wait_for(state="visible")
-        boxes = page.evaluate(BOXES, ".toolbar.compact .controls > *")
+        # (View and ⋮ are one group, deck.js .vgrp, so they wrap together: their boxes count one by one)
+        boxes = page.evaluate(
+            BOXES, ".toolbar.compact .controls > :not(.vgrp), .toolbar.compact .controls > .vgrp > *"
+        )
         tops = {b["top"] for b in boxes}
         assert len(boxes) >= 3 and len(tops) == 1, boxes
         browser.close()

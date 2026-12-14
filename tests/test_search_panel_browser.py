@@ -422,9 +422,15 @@ def test_the_deck_page_toolbar_shows_the_size_beside_the_view_with_the_drag_hint
         # no lone grip icon in the toolbar (polish B3): each category says where to drag
         assert page.locator(".toolbar .hint").count() == 0
         if width >= 600:
+            # the card size ends the boxes' row: beside the view where they share one row, after
+            # the local filter where the wide toolbar keeps every box in its place (loop pass 1,
+            # P2.4: at 62em and wider Card size is the last cell, so the other boxes never move)
             view = page.locator(".toolbar #f-view-btn").bounding_box()
             size = page.locator(".toolbar .cardsize .sizeseg").bounding_box()
-            assert view and size and abs(view["y"] - size["y"]) <= 2, (view, size)
+            find = page.locator(".toolbar .field.filter #q").bounding_box()
+            beside = lambda a, b: abs((a["y"] + a["height"] / 2) - (b["y"] + b["height"] / 2)) <= 2  # noqa: E731
+            assert view and size and find, (view, size, find)
+            assert beside(view, size) or (beside(find, size) and size["x"] > find["x"]), (view, size, find)
             assert page.get_by_role("button", name="Select cards").is_visible()
         else:
             # a phone's toolbar is one row (Quick add, View, ⋮; redesign-deck, mockup screen 5):

@@ -677,6 +677,8 @@ USER_CHIPS = (
 )
 METRIC_DAYS = (7, 30, 90)
 # the Metrics table's short kind word (the chip and widget word is tool_labels.METRIC_KINDS)
+# a card model's Changed cell before any change: said in words, muted (never a bare dash)
+NOT_CHANGED = "<span class=muted>Not changed</span>"
 KIND_WORDS = {
     "tool": "Tool call",
     "error": "Error",
@@ -753,6 +755,7 @@ ADMIN_CSS = """
 /* the Speed card's labels are page addresses (/history/reports/{rid}/head-to-head): they wrap
    anywhere, so at 200% text on a phone they never push the page wider than the screen */
 .ao #speed .ui-row .lab{overflow-wrap:anywhere;min-width:0}
+.ao .ui-row .lab .seg{display:inline-block;max-width:100%}
 .ao .ui-card .notice{margin:.75rem 0 0}
 .ao .ui-card details{margin:.5rem 0 0}
 .ao .ui-card details > summary:not(.fold-btn){display:flex;align-items:center;gap:.4rem;min-height:44px;
@@ -808,7 +811,10 @@ ADMIN_CSS = """
   .am .ui-table .tr{grid-template-columns:var(--cols-sm);padding:.55rem 8px}
   .am .ui-table .th{display:none}
   .am .ui-table .sm-hide{display:none}
-  .am .ui-table .sm-only{display:inline;color:var(--text-muted);font-size:.84rem;flex-basis:100%} } }
+  .am .ui-table .sm-only{display:inline;color:var(--text-muted);font-size:.84rem;flex-basis:100%}
+  /* the one-line summary stands in for the folded line, as on a phone: both showed the kind twice
+     (loop pass 1, P7.3) */
+  .am .ui-table .sub{display:none} } }
 .am .ui-table .tr.mrow{cursor:pointer}
 .am .ui-table .tr.mrow:hover{background:var(--surface-2)}
 /* the row's toggle is the title's whole line (block): its 44 px finger height then pushes the
@@ -921,10 +927,16 @@ def _row(label: str, value: Any, *, note: str = "") -> str:
     """One lined-up row of a panel (``.ui-row``, as on Settings): the label, then the value. A
     label that is a page address (the Speed card's /decks/{deck_id}/export) may break after any
     of its slashes, so a segment moves down whole; the column's overflow-wrap:anywhere is left
-    for a segment wider than the column (final polish AA1: "expor" then "t" at 1280 px)."""
+    for a segment wider than the column (final polish AA1: "expor" then "t" at 1280 px). A segment
+    with a hyphen (head-to-head) is one box (.seg), so it never breaks at its hyphen while the
+    slash before it can break: "head-to-" then "head" at 200% text beside the wider rail."""
     shown = value if isinstance(value, _Html) else html.escape(str(value))
     extra = f" <span class='muted'>{html.escape(note)}</span>" if note else ""
-    lab = f"<p class='lab'>{html.escape(label).replace('/', '/<wbr>')}{extra}</p>"
+    words = "/<wbr>".join(
+        f"<span class='seg'>{html.escape(part)}</span>" if "-" in part and "/" in label else html.escape(part)
+        for part in label.split("/")
+    )
+    lab = f"<p class='lab'>{words}{extra}</p>"
     return f"<div class='ui-row'>{lab}<div class='ctl'>{shown}</div></div>"
 
 
@@ -2303,7 +2315,8 @@ def _models_body(
             f"<span class='sm-only'>{html.escape(who(adder))} · "
             f"{'changed ' + updated if is_changed else 'added ' + added}</span></span>"
             f"<span class='md-hide'>{html.escape(who(adder))}</span><span class='md-hide'>{added}</span>"
-            f"<span class='sm-hide'>{updated if is_changed else '<span class=muted>—</span>'}</span>"
+            # (said in words, never a bare dash: loop pass 1, P8.2)
+            + f"<span class='sm-hide'>{updated if is_changed else NOT_CHANGED}</span>"
             f"<span class='md-hide muted'>{size}</span>"
             f"<span class='act'><a class='kebab' href='{html.escape(remove_href)}' "
             f"aria-label='Actions for {html.escape(name)}' "

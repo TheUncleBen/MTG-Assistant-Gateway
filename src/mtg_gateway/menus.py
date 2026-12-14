@@ -47,6 +47,13 @@ ul.folderlist .folder > .kebab{position:absolute;right:.4rem;top:50%;transform:t
 /* a row of actions that wraps (200% text on a tablet) fills each line evenly, never a lone button
    under the others (the owner's UI principles: balanced button rows) */
 .ui-head.phead .acts > .btn,.ui-head.phead .acts > button,.ui-head.phead .acts > details{flex:1 1 auto}
+/* the title takes the spare width of its line; actions that wrap under it (large text) fill their
+   own line instead of sitting at its start (loop pass 1, P1.2: New custom card, New thread) */
+.ui-head.phead > h1{flex-grow:1000}
+.ui-head.phead > .acts{flex:1 1 auto;justify-content:flex-end}
+/* a drop-down among them (Binder's More) grows with the row too: its button fills it, so the menu
+   lines up with the button's edge, not the wider box's */
+.ui-head.phead .acts > details > summary{width:100%;box-sizing:border-box;justify-content:center}
 /* My decks: the switch starts the row (the Binder's pages, .bnhead: their heading), the actions
    end it; on a phone the switch takes the width and the three actions share the row under it, one
    third each */

@@ -277,6 +277,8 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 /* a drop-down's item icons: one size, link or button (see .ctxmenu .i) */
 .menu :is(a, button, .item) > svg.i{width:max(18px,.85em);height:max(18px,.85em);min-width:0;min-height:0;
   flex:none}
+/* an on/off row's tick at the row's end while it is on (its own icon leads the row) */
+:is(.menu,.ctxmenu) :is(a,button,.item) > svg.on-mark{margin-left:auto;color:var(--orange-text)}
 @media (prefers-reduced-motion: reduce){ *{transition:none !important;animation:none !important} }
 
 /* global toolbar (navbar): flat, 50px, links bold white turning orange */
@@ -317,8 +319,17 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 /* a row of buttons that would leave one alone on its last line, as an even grid (static/feedback.js) */
 .even-rows{display:grid!important;grid-template-columns:repeat(var(--even-cols,2),minmax(0,1fr))}
 .even-rows .even-span{grid-column:1 / -1}
+/* a row whose controls each sit on a line of their own: each takes the line (static/feedback.js) */
+.fill-lines > :not(.sr-only){flex:1 1 100%!important;max-width:100%!important}
+/* wrapped buttons too wide for an even grid: each line's buttons grow to fill it, whole words */
+.grow-lines > :not(.sr-only){flex:1 1 auto!important;min-width:min(100%,max-content);max-width:100%}
+.grow-lines > :is(a,button,.btn):not(.sr-only){justify-content:center}
+.fill-lines > :is(a,button,.btn):not(.sr-only){justify-content:center}
+.fill-lines > :is(span,form):not(.sr-only) > :is(.btn,button){width:100%;justify-content:center}
+/* (a button's words stay on one line, UI-STD Buttons: where they do not fit a cell the row keeps its
+   wrapped layout, static/feedback.js; loop pass 1, P6.1) */
 .even-rows > :is(a,button,summary,details,.btn):not(.sr-only),.even-rows > form > :is(button,.btn){width:100%;
-  min-width:0;margin:0;justify-content:center;white-space:normal}
+  min-width:0;margin:0;justify-content:center;white-space:nowrap}
 details.dd{position:relative;margin:0}
 details.dd > summary{list-style:none;cursor:pointer;user-select:none}
 details.dd > summary::-webkit-details-marker{display:none}
@@ -1154,14 +1165,18 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
   @container topbar (width < 42.5em){ __NAVROW__ } }
 @media (width >= 900px){ @container topbar (width < 58em){ __NAVROW__ } }
 /* home dashboard: section tiles (Archidekt's landing cards) */
-.home .hero{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:.5rem 1rem;
+.home .hero{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 1rem;
   margin:0 0 1rem}
-.home .hero > div{flex:1 1 14rem;min-width:0}
-.home .hero h1{margin:0}
-.home .hero .ui-sub{margin:.1rem 0 0}
-/* a phone: the greeting takes the row at the title's own size, the button the line under its
-   purpose line (0.7.48 loop round: beside the button a long name was drawn two sizes down) */
-@media (max-width:599.98px){ .home .hero > div{flex-basis:100%} }
+/* the one action rides on the title's row, on a phone too (UI-STD "Rows of controls"); a long
+   greeting wraps beside it at the title's own size (never drawn smaller: the 0.7.48 loop round's
+   fault). Where the greeting and the button can't share the row (a long name, large text), the
+   button takes the whole line under the title, never alone at its start, and the greeting wraps
+   between its words (loop pass 1, P1.2): the title starts from nothing and takes the room the
+   button leaves, down to its longest word (break-word, not anywhere: anywhere makes that one
+   letter wide). The purpose line goes under both */
+.home .hero h1{margin:0;flex:1000 1 0%;min-width:min(100%,min-content);overflow-wrap:break-word}
+.home .hero > .btn{flex:1 1 auto;margin:0;justify-content:center}
+.home .hero .ui-sub{margin:.1rem 0 0;flex:0 0 100%}
 .home .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,14rem),1fr));gap:1rem;
   margin:0 0 1rem}
 .home .tile{display:flex;flex-direction:column;gap:.35rem;padding:1rem;background:var(--surface);
@@ -1374,26 +1389,37 @@ _MOBILE_RULES = """
 _RAIL_RULES = """
   body{b} .topbar nav.site{display:none}
   body{b} .topbar a.bell{display:none}
-  body{b}.has-tabbar{padding-left:calc(80px + env(safe-area-inset-left))}
+  /* the rail grows with the text (80 px at 100%), its icons and their pills with it (loop pass 1,
+     P4.1: at 200% the icons stayed 24 px beside doubled labels), up to 12% of the window, so the
+     page beside it keeps its room (a 600 px window at 200% scrolled sideways by 47 px, and the app's
+     search box ran into its name at 717 px); where the labels then do not fit, the rail shows its
+     icons alone (static/topbar.js) */
+  body{b}{--rail-w:clamp(80px,5.7143rem,12vw)}
+  body{b}.has-tabbar{padding-left:calc(var(--rail-w) + env(safe-area-inset-left))}
   body{b} .topbar .wrap{padding:0 1.25rem;padding-right:max(1.25rem,env(safe-area-inset-right));height:56px}
   html:has(> body{b}){scroll-padding-top:var(--bar-room,66px)}  /* the rail's 56 px bar; the app's only */
   body{b} .tabbar{display:flex;flex-direction:column;align-items:stretch;gap:.25rem;position:fixed;left:0;
-    top:0;bottom:0;width:calc(80px + env(safe-area-inset-left));z-index:9;background:var(--toolbar-bg);
+    top:0;bottom:0;width:calc(var(--rail-w) + env(safe-area-inset-left));z-index:9;
+    background:var(--toolbar-bg);
     color:var(--toolbar-text);border-right:1px solid var(--border);overflow-y:auto;scrollbar-width:none;
     padding:calc(.75rem + env(safe-area-inset-top)) 0 calc(.5rem + env(safe-area-inset-bottom))
       env(safe-area-inset-left)}
   body{b} .tabbar > a{position:relative;display:flex;flex-direction:column;align-items:center;
-    justify-content:center;gap:.3rem;height:auto;min-height:64px;flex:0 1 auto;color:var(--toolbar-text);
+    justify-content:center;gap:.3rem;height:auto;min-height:64px;flex:0 1 auto;
+    color:var(--toolbar-text);
     text-decoration:none;
     font-weight:700;font-size:var(--tab-label);-webkit-tap-highlight-color:transparent}
-  body{b} .tabbar > a svg{width:24px;height:24px;position:relative;z-index:1}
+  body{b} .tabbar > a svg{width:min(max(24px,1.7143rem),calc(var(--rail-w) - 32px));
+    height:min(max(24px,1.7143rem),calc(var(--rail-w) - 32px));position:relative;z-index:1}
   body{b} .tabbar > a > .lbl{max-width:100%;white-space:normal;overflow-wrap:normal;line-height:1.1;
     text-align:center;padding:0 2px}  /* "Card models" takes two lines */
   body{b} .tabbar.icons > a > .lbl{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;
     clip:rect(0 0 0 0);white-space:nowrap}
   body{b} .tabbar.icons > a{gap:0}
-  body{b} .tabbar > a::before{content:'';position:absolute;top:7px;left:50%;width:56px;height:32px;
-    margin-left:-28px;border-radius:16px;background:transparent;transition:background .15s ease}
+  body{b} .tabbar > a::before{content:'';position:absolute;top:7px;left:50%;
+    width:min(max(56px,4rem),calc(var(--rail-w) - 16px));height:max(32px,2.2857rem);
+    margin-left:calc(min(max(56px,4rem),calc(var(--rail-w) - 16px)) / -2);border-radius:16px;
+    background:transparent;transition:background .15s ease}
   body{b} .tabbar > a:hover::before,
   body{b} .tabbar > a:focus-visible::before{background:rgba(127,127,127,.18)}
   body{b} .tabbar > a[aria-current=page]{color:var(--toolbar-active)}
@@ -1441,6 +1467,14 @@ _NAV_ROW_RULES = (
     "body:not(.app) .topbar .right{margin-left:auto;padding-left:0;min-height:50px;align-self:flex-end}"
 )
 CSS = CSS.replace("__NAVROW__", _NAV_ROW_RULES)
+# Where a row's main action is drawn as its chevron (a phone, or a table under 38em of its own text),
+# the chevron has no button box on any list (loop pass 1, P2.3: Watchlist's was boxed on an open
+# Fold while History's and the phone's were plain): one rule here, no page's own
+_ROW_CHEV_RULES = (
+    ".ui-table .tr .act > a.btn:has(> .chev){padding:0;border:0;background:none;"
+    "min-width:44px;justify-content:center;box-shadow:none}"
+    ".ui-table .tr .act > a.btn:has(> .chev):hover{background:var(--surface-2)}"
+)
 # A computer's bar wide enough for every page (TOPBAR_FULL_FROM, screen 1 of the 0.7.46 redesign):
 # the rail's pages as links and no More ▾. The query is in the bar's own em, so 200% text or a
 # narrower window folds them back into More ▾.
@@ -1799,6 +1833,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   font-weight:400}
 .ui-search > input,.ui-search > input[type=search]{flex:1 1 auto;width:100%;min-width:0;margin:0;
   font-weight:400;padding-left:calc(var(--glass) + max(16px, 1.1429em) + min(.55rem, 8px));
+  padding-right:min(1rem,14px);
   border:1px solid var(--control-border);border-radius:var(--radius)}
 .ui-search > svg.i,.ui-search > .go > svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none;
   color:var(--text-muted)}
@@ -1816,6 +1851,10 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
    wraps a whole control onto the next row before any value is cut (loop round #11) */
 .ui-tools .f{flex:1 1 auto;min-width:min(100%,9rem);display:flex;align-items:center;align-self:stretch}
 .ui-tools .f > :not(.msel-native){width:100%}  /* the hidden native select keeps its own size */
+/* filter boxes that go together (a sort and a filter): they wrap as one piece and share its line,
+   so one is never left alone on a row of its own (loop pass 1, P1.4) */
+.ui-tools .ui-fgrp{display:flex;flex-wrap:wrap;gap:.5rem;flex:1 1 auto;min-width:0;align-self:stretch}
+.ui-tools .ui-fgrp > .f{flex:1 1 9rem}
 .ui-tools select{margin:0}
 /* a phone: two a row. Three share one row (audit D31: never two and the third alone under them),
    each as wide as its value needs, with tighter sides so three values fit a 360 px phone whole;
@@ -1907,6 +1946,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-table .act .chev{display:inline-grid;place-items:center;width:44px;height:44px;font-size:1.7rem;
     line-height:1;color:var(--text);flex-basis:auto}
   .ui-table .act:is(.ui-cap,.btn){padding:0;border:0;background:none}
+  __ROWCHEV__
 }
 /* the same two folds by the table's own width in em (large text): a table narrower than 46em of
    its text folds its low-priority columns, one narrower than 38em takes the two-line rows. At 100%
@@ -1929,6 +1969,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-table .act .chev{display:inline-grid;place-items:center;width:44px;height:44px;font-size:1.7rem;
     line-height:1;color:var(--text);flex-basis:auto}
   .ui-table .act:is(.ui-cap,.btn){padding:0;border:0;background:none}
+  __ROWCHEV__
   /* a row list's main action is its chevron here too, as on a phone */
   .ui-table.ui-rows .tr:not(.group) .act > .btn{padding:0;border:0;background:none}
 }
@@ -2160,6 +2201,10 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-split.with-panel .ui-drawer .apply > form.guarded{position:sticky;bottom:0;z-index:1;
     margin:0 -1rem;padding:.5rem 1rem .75rem;border-top:1px solid var(--orange);
     background:linear-gradient(var(--orange-tint),var(--orange-tint)),var(--surface)}
+  /* an answer taller than 60% of the panel (large text) sits in the panel's flow after the
+     proposal, in its frame, its buttons reached by scrolling (static/clickguard.js, loop pass 1, P5) */
+  .ui-split.with-panel .ui-drawer .apply.flow{position:static;max-height:none;overflow:visible}
+  .ui-split.with-panel .ui-drawer .apply.flow > form.guarded{position:static}
   .ui-split.with-panel .ui-drawer .apply .choice{margin-top:.5rem}
 }
 @media (max-width:1099.98px){
@@ -2325,6 +2370,17 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
    200% text on a 720 px window, where a price and its unit no longer fit a line; below 25.75 em
    (two tiles of 12.5 em and the gap) each tile takes the row. At 100% the row has 40 em at 600 px */
 .ui-widgets{container-type:inline-size}
+/* four tiles go four a row, or two and two: never three and one stretched under them (loop pass 1,
+   P6.2); measured in the row's own em (4 x 13em and three .75rem gaps). Under 25.75em two do not
+   fit either: the rules below give each tile the row */
+@container (min-width:25.75em) and (max-width:54.25em){
+  .ui-widgets:has(> .wdg:nth-child(4):last-child) > .wdg{flex-basis:calc(50% - .375rem)} }
+/* five tiles (or nine) the same from 900 px (under it they go two a row): three a row, never four
+   and one stretched under them (the admin Users and Activity tiles at 984 px), up to where five
+   fit one row (5 x 13em and four gaps) */
+@media (min-width:900px){ @container (min-width:40.5em) and (max-width:68em){
+  .ui-widgets:is(:has(> .wdg:nth-child(5):last-child),:has(> .wdg:nth-child(9):last-child)) > .wdg{
+    flex-basis:calc((100% - 1.5rem) / 3)} } }
 @media (min-width:600px) and (max-width:899.98px){
   @container (max-width:25.75em){ .ui-widgets > .wdg{flex-basis:100%} } }
 @media (max-width:599.98px){
@@ -2357,6 +2413,7 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
 .act-table .evt .en svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);margin-top:.1rem;
   color:var(--text-muted)}
 """
+UI_CSS = UI_CSS.replace("__ROWCHEV__", _ROW_CHEV_RULES)
 CSS += UI_CSS
 
 
@@ -2648,6 +2705,10 @@ BELL_CSS = """
 h1 .bell-badge{display:inline-block;font-size:.8rem;line-height:1.6;min-height:0;border-radius:999px;
   padding:0 8px}
 .bell-foot{margin:.75rem 0 0}
+.al-foot{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:.75rem 0 0}
+.al-foot > .bell-foot{flex:1000 1 18em;margin:0;min-width:0}
+.al-foot > .btn{flex:1 1 auto;min-width:0;margin:0;justify-content:center;white-space:normal;
+  text-align:center;height:auto}
 /* the bell's box: Mark all read and Clear all over a framed list; each row's words two lines at
    most (the page shows them whole). The box's own list indent (.mtgbox .body ul) and the old
    negative margin pushed the rows out of the box's left side, where they were cut. */
@@ -2853,34 +2914,37 @@ SEARCH_PANEL_CSS = """
 @container colors (max-width:519.98px) or (max-width:21em){ .spanel .pills{display:grid;max-width:none;
   grid-template-columns:repeat(auto-fill,minmax(7.1em,1fr))}
   .spanel .tog{gap:.3rem;padding:.25rem .45rem .25rem .3rem} }
-/* a pick-several filter: a drop-down that opens a checkbox list and shows what is picked */
-.spanel .pickm{position:relative}
+/* a pick-several list: a drop-down that opens a checkbox list and shows what is picked; the search
+   panels' filters and a package's Intended formats (loop pass 1, P6.3) */
+.pickm{position:relative}
 /* it grows with its text from 44 px, as a drop-down does (polish AL2: it stayed 44 px at 200%) */
-.spanel .pickm-btn{display:flex;align-items:center;gap:.4rem;width:100%;height:auto;min-height:var(--ctl);
+.pickm-btn{display:flex;align-items:center;gap:.4rem;width:100%;height:auto;min-height:var(--ctl);
   padding:.3em .6rem .3em 1rem;
   border:1px solid var(--control-border);border-radius:var(--radius);background:var(--surface);
     color:var(--text);
   cursor:pointer;list-style:none;font-weight:400;box-sizing:border-box}
-.spanel .pickm-btn::-webkit-details-marker{display:none}
-.spanel .pickm-btn .v{flex:1 1 auto;min-width:0;overflow-wrap:break-word}  /* what is picked, whole */
+.pickm-btn::-webkit-details-marker{display:none}
+.pickm-btn .v{flex:1 1 auto;min-width:0;overflow-wrap:break-word}  /* what is picked, whole */
 /* its arrow in the orange of every drop-down's arrow (chevron.svg) */
-.spanel .pickm-btn svg{transition:transform .15s;color:var(--orange)}
-.spanel .pickm[open] > .pickm-btn{border-color:var(--orange)}
-.spanel .pickm[open] > .pickm-btn svg{transform:rotate(180deg)}
-.spanel .pickm-btn:hover{background:var(--surface-2)}
-.spanel .pickm-pop{position:absolute;left:0;top:calc(100% + 4px);z-index:25;min-width:100%;
+.pickm-btn svg{transition:transform .15s;color:var(--orange)}
+.pickm[open] > .pickm-btn{border-color:var(--orange)}
+.pickm[open] > .pickm-btn svg{transform:rotate(180deg)}
+.pickm-btn:hover{background:var(--surface-2)}
+.pickm-pop{position:absolute;left:0;top:calc(100% + 4px);z-index:25;min-width:100%;
   background:var(--surface-2);
   border:1px solid var(--border);border-radius:var(--radius-panel);box-shadow:var(--shadow);padding:4px 0}
-.spanel .pickm-pop label{display:flex;align-items:center;gap:.6rem;min-height:40px;padding:0 .9rem;margin:0;
+.pickm-pop label{display:flex;align-items:center;gap:.6rem;min-height:40px;padding:0 .9rem;margin:0;
   white-space:nowrap;cursor:pointer;font-weight:400}
-.spanel .pickm-pop label:hover{background:var(--border)}
-.spanel .pickm-pop label{min-height:44px}
+.pickm-pop label:hover{background:var(--border)}
+.pickm-pop label{min-height:44px}
 .pickm-scrim{position:fixed;inset:0;z-index:199;background:var(--scrim)}
-.spanel .pickm.sheet .pickm-pop{position:fixed;left:0;right:0;top:auto;bottom:0;z-index:200;min-width:0;
+.pickm.sheet .pickm-pop{position:fixed;left:0;right:0;top:auto;bottom:0;z-index:200;min-width:0;
   max-height:min(70vh,70dvh);overflow:auto;overscroll-behavior:contain;border-bottom:0;
   border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;padding:.5rem 0 calc(.5rem +
     env(safe-area-inset-bottom))}
-.spanel .pickm.sheet .pickm-pop label{min-height:44px}
+.pickm.sheet .pickm-pop label{min-height:44px}
+/* in a box or a settings row the list opens in place under its button, inside the box's own scroll */
+:is(.mtgbox,.ds) .pickm-pop{position:static;margin-top:4px;max-height:16rem;overflow:auto;box-shadow:none}
 /* the results bar at the panel's foot: the count at the left, the control groups at the right, each
    group one piece; the bar breaks after Sort when it is narrow, so no group is ever alone on a row */
 .spanel .rbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 12px;
@@ -3036,6 +3100,35 @@ SEARCH_PANEL_CSS = """
 /* the narrowest phones (a 344 px screen leaves the panel 286 px; a 390 px one 332): a long count
    ("About 16 decks") gets its own line, Sort and the view under it */
 @container sp (max-width:21.427em){ .spanel .rbar.pub .brka{display:block} }
+/* From 600 px the results bar is laid out by static/topbar.js (loop pass 1, P1), after the rules
+   above have given each piece its look: one row (rb-one) when the count, Select, Sort and the two
+   switches fit side by side at their own widths, otherwise two (rb-two), the count and Select on
+   the first, Sort on the second grown to fill what the switches leave, the switches ending it.
+   The switches keep their own width and are never alone on a line that is mostly empty. Without
+   the script the breaks above stay */
+@media (min-width:600px){
+  .spanel .rbar.rb.rb-one :is(.brk,.brka),.spanel .rbar.rb.rb-two .brk:is(.brk){display:none}
+  .spanel .rbar.rb.rb-two .brka:is(.brka){display:block}
+  .spanel .rbar.rb.cards:is(.rb-one,.rb-two) .cnt{order:0;flex-basis:auto}
+  .spanel .rbar.rb.rb-one > .g.sort,.spanel .rbar.rb.rb-one > .g.sort > span{flex:none}
+  .spanel .rbar.rb.rb-one > .g.sort :is(.msel-btn,select){width:auto}
+  .spanel .rbar.rb.rb-two > .g.sort,.spanel .rbar.rb.rb-two > .g.sort > span{flex:1 1 auto}
+  .spanel .rbar.rb.rb-two > .g.sort :is(.msel-btn,select){width:100%}
+  /* (rb-three: Sort and the switches do not fit one line; the switches end the count's line and
+     Sort, with Clear filters, takes the next one whole. rb-four: not even beside the count and
+     Select; Select goes down to Sort's line, the count and the switches keep the first) */
+  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) .brk:is(.brk){display:none}
+  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) .brka:is(.brka){display:block;order:4}
+  .spanel .rbar.rb.cards:is(.rb-three,.rb-four,.rb-five) .cnt{order:0;flex-basis:auto}
+  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) > :is(.g.sort,.clr){order:5}
+  .spanel .rbar.rb.rb-four > .cnt + .btn{order:5}
+  /* (rb-five: not even that; the count takes its line, Select and the switches the next, Select
+     grown to fill it, and Sort the last, whole: Decks at 200% on a 673 px Fold) */
+  .spanel .rbar.rb.rb-five > .cnt:is(.cnt){flex-basis:100%}
+  .spanel .rbar.rb.rb-five > .cnt + .btn{flex:1 1 auto;justify-content:center}
+  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) > .g.sort,
+  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) > .g.sort > span{flex:1 1 auto}
+  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) > .g.sort :is(.msel-btn,select){width:100%} }
 html.sp-sheet-open,html.sp-sheet-open body{overflow:hidden}
 /* Load more under a list: the button, and a line saying when there is no more to load */
 .loadmore{display:flex;flex-direction:column;align-items:center;gap:.5rem;margin:.5rem 0 1.5rem}

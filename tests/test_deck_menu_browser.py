@@ -1145,8 +1145,9 @@ def test_the_companion_corner_follows_the_switch_in_the_grid_and_the_list(server
 
 
 def test_card_menu_rows_without_an_icon_keep_the_slot_so_text_lines_up(server: Server) -> None:
-    """UI review 0.7.42 (L5): a switch row that is off has no check, but keeps an empty slot the
-    icon's width, so the text of every row starts at the same place."""
+    """UI review 0.7.42 (L5): every row's text starts at the same place. Loop pass 1 (P8.1, IR-44):
+    a switch row has its own icon whether it is on or off (Companion had none while off, only an
+    empty slot); the tick that says "on" sits at the row's end."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -1161,7 +1162,8 @@ def test_card_menu_rows_without_an_icon_keep_the_slot_so_text_lines_up(server: S
         menu.wait_for(timeout=3000)
         comp = menu.locator("[role=menuitemcheckbox]", has_text="Companion")
         assert comp.get_attribute("aria-checked") == "false"
-        assert comp.locator(".ic-slot[aria-hidden=true]").count() == 1 and comp.locator("svg").count() == 0
+        assert comp.locator(".ic-slot").count() == 0 and comp.locator("svg:not(.on-mark)").count() == 1
+        assert comp.locator("svg.on-mark").count() == 0  # off: no tick
         starts = page.evaluate(MENU_TEXT_X)
         assert {s["text"] for s in starts} >= {"Open card", "Companion", "Add to binder", "Copy name"}, starts
         xs = {s["x"] for s in starts}

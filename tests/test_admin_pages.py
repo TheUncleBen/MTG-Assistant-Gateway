@@ -377,7 +377,7 @@ async def test_settings_opens_with_the_heading_purpose_and_tab_bar_in_the_wide_c
     try:
         text = await _get(b, "/admin/settings")
         h1 = text.index("<h1>Admin: settings</h1>")
-        purpose = text.index("Settings for the whole gateway. A setting your stack sets is shown greyed out")
+        purpose = text.index("Settings for the whole gateway. One your stack sets is greyed out")
         nav = text.index("<nav class='hubseg adm-nav'")
         groups = text.index("<nav class='ui-chips set-nav'")
         assert h1 < purpose < nav < groups

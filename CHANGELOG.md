@@ -125,6 +125,28 @@ odd input gets a plain answer instead of an error page, and a connected app read
   line instead of sitting alone at half width.
 - Mark all read on Alerts stays on one line.
 - The docs name all five Docker secrets.
+- **No button sits alone on a line with the rest of the line empty**, at either side: the
+  results bar above Decks, Cards, Search, Precons and the Archidekt collection keeps one row while
+  it fits and otherwise fills its second row; Goldfish's Card models, the deck page's Select cards,
+  Alerts' Archidekt link, Home's New deck (on the title's row on a phone), deck settings' Add
+  template, the ChatGPT plugin download, the deck banner and the report's buttons share or fill
+  their lines. The mana curve's and colours' choices are one chip row that scrolls sideways.
+- One name and one look for one thing: the deck's Test and play says so on every screen; the
+  Binder's sort box is the shared one, named Sort by; a row's chevron has no button box on any list;
+  the deck toolbar's boxes keep their places when the view changes.
+- At 200% text: the side rail's icons and width grow with the text; the scanner's Photo, Type and
+  Scan area keep their words; a select's icon no longer touches its words; Stacks' quantity corner
+  no longer covers a card's name; the Text view keeps the set code beside the name or hides it;
+  Admin metrics shows a kind once a row; a proposal's answer box in the side panel sits under the
+  proposal instead of covering it.
+- Names and values show whole when there is room: folder tiles share the row's width, the setup
+  page's copy boxes wrap a long address, and the package box puts each field on a row of its own at
+  large text. New package's formats are a pick list instead of 25 pills.
+- Tile rows go four, or two and two, never three and one stretched; a button keeps its words on
+  one line where it fits whole; a settings row keeps a short value beside its label on a phone.
+- A card model never changed says "Not changed" instead of a dash; the card menu's Companion and
+  Show back face have their icons; Pinned cards, Admin settings and Goldfish say what they are for
+  in two lines on a phone.
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.

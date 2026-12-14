@@ -417,7 +417,9 @@ ul.decklist .deck.pkg-extra .info.plain{min-height:75px}
 .fv-area .empty{margin:0;color:var(--text-muted)}
 .fv-area ul.decklist{margin-bottom:0}
 ul.folderlist{display:grid;gap:10px;margin:0}
-ul.folderlist.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr))}
+/* the tiles share the row's width: no empty tracks beside a folder name cut to two lines (loop
+   pass 1, P3.1); the clamp stays the last resort, the whole name in the title */
+ul.folderlist.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))}
 ul.folderlist.list{grid-template-columns:minmax(0,1fr);gap:.5rem}
 ul.folderlist .folder,ul.folderlist .folder a,ul.folderlist .text{min-width:0}
 /* the right padding keeps the tile's ⋮ (menus.py, absolute at the row's end) off the name */

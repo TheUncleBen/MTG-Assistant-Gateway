@@ -260,15 +260,23 @@ HUB_CSS = """
    review 2, L11; the Assistants and Binder › Lists rows the same) */
 .ygrp .rows{container-type:inline-size}
 /* (26em: a 360 px phone's rows stack, so a long value shows whole under its label instead of ending
-   in "…" beside a label wrapped onto two lines; C9 and C17 of the 0.7.48 round 2) */
-@container (max-width:26em){
-  .ygrp .rows > .yrow:not(details),.ygrp .rows > details.yrow > summary{display:grid;
+   in "…" beside a label wrapped onto two lines; C9 and C17 of the 0.7.48 round 2. 28em since loop
+   pass 1: the open Fold at 200% beside the rail left 26.6em, where "Ask me every time" ended in
+   "…"; a row that fits one line keeps it, .fits below) */
+/* (a row whose label and one-line value fit side by side keeps them so: static/topbar.js marks it
+   .fits, so "All cards 2" trails at 360 px as at 412; loop pass 1, P9.1. :where() keeps these
+   rules' weight, so the narrower rule below still wins: "Preconstructed" split at 320 px) */
+@container (max-width:28em){
+  .ygrp .rows > .yrow:not(details):where(:not(.fits)),.ygrp .rows > details.yrow:where(:not(.fits)) > summary{
+    display:grid;
     grid-template-columns:auto minmax(0,1fr) auto;column-gap:.45rem;row-gap:.1rem;align-items:center;
     padding:.45rem .4rem .45rem .5rem}  /* the words get the room the 1 rem sides took */
   .ygrp .rows > .yrow > svg.i,.ygrp .rows > details.yrow > summary > svg.i,
   .ygrp .rows > .yrow > .alogo,.ygrp .rows > .yrow > .radio{grid-column:1;grid-row:1 / span 2}
   .ygrp .rows .yrow .lbl{grid-column:2;grid-row:1}
-  .ygrp .rows .yrow .val,.ygrp .rows .yrow.app .val{grid-column:2;grid-row:2;justify-self:start;
+  .ygrp .rows .yrow:where(:not(.fits)) .val,.ygrp .rows .yrow.app:where(:not(.fits)) .val{grid-column:2;
+    grid-row:2;
+    justify-self:start;
     text-align:left;margin:0;max-width:none;white-space:normal}
   .ygrp .rows .yrow .ch,.ygrp .rows .yrow > details.dd{grid-column:3;grid-row:1 / span 2}
   .ygrp .rows .yrow .ch{margin-right:-.2rem}

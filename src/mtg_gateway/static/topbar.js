@@ -240,6 +240,132 @@
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { navs.forEach(show); });
 })();
 
+/* The results bar at a search panel's foot (theme.py .spanel .rbar), from 600 px: one row when the
+   count, Select, Sort and the view and card size switches fit side by side at their own widths
+   (rb-one); otherwise two rows (rb-two), the count and Select on the first, Sort on the second
+   grown to fill what the switches leave, the switches ending it. So the switches are never alone
+   on a line that is mostly empty, and the bar never breaks while there is room (loop pass 1, P1).
+   A phone keeps its own layout (theme.py). */
+(function () {
+  "use strict";
+  var wide = window.matchMedia ? window.matchMedia("(min-width:600px)") : null;
+  var bars = [];
+  // the pieces of a bar that are drawn (the breaks left out)
+  function pieces(b) {
+    return Array.prototype.filter.call(b.children, function (k) {
+      return !k.matches(".brk, .brka") && k.getBoundingClientRect().width > 0;
+    });
+  }
+  // one line: every piece's box crosses one line (they are centred on it)
+  function oneLine(ks) {
+    if (ks.length < 2) return true;
+    var top = -Infinity, bottom = Infinity;
+    ks.forEach(function (k) {
+      var r = k.getBoundingClientRect();
+      top = Math.max(top, r.top);
+      bottom = Math.min(bottom, r.bottom);
+    });
+    return top < bottom - 0.5;
+  }
+  function lay(b) {
+    b.classList.remove("rb-one", "rb-two", "rb-three", "rb-four", "rb-five");
+    if (!wide || !wide.matches || !b.getClientRects().length) { b.classList.remove("rb"); return; }
+    b.classList.add("rb", "rb-one");
+    if (oneLine(pieces(b))) return;
+    var sort = b.querySelector(":scope > .g.sort");
+    var sw = function () { return pieces(b).filter(function (k) { return k.matches(".segc, .size, .cardsize, .view"); }); };
+    var lead = function () { return pieces(b).filter(function (k) { return k.matches(".cnt, .more, .cnt + .btn"); }); };
+    // two rows: the count (and Select) on the first; Sort, grown, and the switches on the second
+    b.classList.replace("rb-one", "rb-two");
+    if (!sort || oneLine([sort].concat(sw()))) return;
+    // Sort and the switches do not share a line: the switches join the count's line instead, and
+    // Sort takes the next line whole (with Clear filters), so they are never alone on one
+    b.classList.replace("rb-two", "rb-three");
+    if (oneLine(lead().concat(sw()))) return;
+    // not beside the count and Select either: Select goes down beside Sort, the count keeps the
+    // switches (200% text on a tablet: S / M / L was alone on a third line)
+    b.classList.replace("rb-three", "rb-four");
+    var cnt = pieces(b).filter(function (k) { return k.matches(".cnt, .more"); });
+    var sel = pieces(b).filter(function (k) { return k.matches(".cnt + .btn"); });
+    if (oneLine(cnt.concat(sw())) && oneLine(sel.concat([sort]))) return;
+    // nor that: the count on its own line, Select and the switches the next (Select filling it),
+    // Sort the last (200% text on a 673 px Fold: S / M / L alone on a line)
+    b.classList.replace("rb-four", "rb-five");
+    if (oneLine(sel.concat(sw()))) return;
+    b.classList.replace("rb-five", "rb-two");
+  }
+  function all() { bars.forEach(lay); }
+  Array.prototype.forEach.call(document.querySelectorAll(".spanel .rbar"), function (b) { bars.push(b); });
+  if (!bars.length) return;
+  all();
+  if (window.ResizeObserver) {
+    // in the next frame, once: the bar's width, and its pieces' (a count that changes its words)
+    var queued = false;
+    var ro = new ResizeObserver(function () {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(function () { queued = false; all(); });
+    });
+    bars.forEach(function (b) {
+      ro.observe(b);
+      Array.prototype.forEach.call(b.children, function (k) { ro.observe(k); });
+    });
+  }
+  window.addEventListener("resize", all);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(all);
+})();
+
+/* A settings row (account_hub .ygrp .yrow) stacks its value under its label only where the two do
+   not fit one line: on a narrow phone or at large text the rows stack (the container rule), but a
+   row whose label stays one line beside its whole value keeps them side by side (.fits), as at a
+   wider width (UI-STD Settings row; loop pass 1, P9.1: "All cards" over a lone "2" at 360 px) */
+(function () {
+  "use strict";
+  var groups = document.querySelectorAll(".ygrp .rows");
+  if (!groups.length) return;
+  function fitRow(r) {
+    r.classList.remove("fits");
+    var row = r.matches("details") ? r.querySelector(":scope > summary") : r;
+    var v = row && row.querySelector(":scope > .val"), l = row && row.querySelector(":scope > .lbl");
+    // a row with no one-line value (Compare's deck list: a name and its line under it) keeps the
+    // stacked layout
+    if (!v || !l || !v.textContent.trim()) return;
+    r.classList.add("fits");
+    // the label's own words on one line (a sub-line under it, <small>, is not counted: it is a
+    // second line by design and sits under the label beside the value too)
+    var tops = [];
+    Array.prototype.forEach.call(l.childNodes, function (n) {
+      if (n.nodeType !== 3 || !n.textContent.trim()) return;
+      var rg = document.createRange();
+      rg.selectNodeContents(n);
+      Array.prototype.forEach.call(rg.getClientRects(), function (q) {
+        if (q.width > 1 && !tops.some(function (t) { return Math.abs(t - q.top) < q.height / 2; })) tops.push(q.top);
+      });
+    });
+    // ... and whole: a long label (a deck's name in Compare's list) kept on one line by the wide
+    // layout ran past the row; it stacks instead
+    var whole = v.scrollWidth <= v.clientWidth + 1 && l.scrollWidth <= l.clientWidth + 1 &&
+        row.scrollWidth <= row.clientWidth + 1 && r.scrollWidth <= r.clientWidth + 1,
+      oneLine = tops.length <= 1;
+    if (!(whole && oneLine)) r.classList.remove("fits");
+  }
+  function all() {
+    Array.prototype.forEach.call(groups, function (g) {
+      Array.prototype.forEach.call(g.querySelectorAll(":scope > .yrow"), fitRow);
+    });
+  }
+  all();
+  if (window.ResizeObserver) {
+    var queued = false, ro = new ResizeObserver(function () {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(function () { queued = false; all(); });
+    });
+    Array.prototype.forEach.call(groups, function (g) { ro.observe(g); });
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(all);
+})();
+
 /* Fitting to the text (confirmation P-1, P-13), again whenever the window, the text size or the
    page changes:
    - a heading word wider than the heading's whole line (a phone's font scale: "Preconstructed"

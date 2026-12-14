@@ -768,7 +768,8 @@ def test_the_rows_of_the_list_pages_have_their_menus(tmp_path: Path) -> None:
             page.keyboard.press("Escape")
             page.locator("#wr-d42 .act button.kebab").click()
             _menu(page)
-            assert _items(page) == ["Open", "Price alert…", "Stop watching"]
+            # Details as on a card's row: a narrow row leaves its chevron out (loop pass 1, P1.3)
+            assert _items(page) == ["Open", "Details", "Price alert…", "Stop watching"]
             _pick(page, "Price alert…")
             assert page.locator("#wx-d42").is_visible()  # a deck row has no alert fields: its details open
             # a card row's Price alert… is a box (M16) with the row's three fields, posting as the row's form

@@ -99,7 +99,8 @@ async def test_install_steps_type_the_same_name_as_the_plugin_file(
     monkeypatch.setattr("mtg_gateway.plugin_page.PLUGIN_DIRS", (REPO_PLUGIN,))
     async with running(Harness(make_settings(tmp_path, server_name=HOSTILE), idp)) as h:
         page, md = await _install(h)
-    assert f"readonly value='{html.escape(HOSTILE_CUT)}'>" in page
+    # (a textarea that shows the whole name: loop pass 1, P3.1)
+    assert f"readonly spellcheck='false'>{html.escape(HOSTILE_CUT)}</textarea>" in page
     assert f"Name: `{HOSTILE_CUT}`" in md
     assert f"Use “{HOSTILE_CUT}” and the description below." in md
     assert f"Chat inside that project with the {HOSTILE_CUT} connector on." in md
