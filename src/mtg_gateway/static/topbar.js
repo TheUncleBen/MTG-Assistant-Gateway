@@ -101,6 +101,10 @@
       // a label wraps between its words; its longest word must fit the tab whole
       if (cs.display === "none") continue;
       ctx.font = cs.fontStyle + " " + cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
+      // ... and the tab holds its icon and label in its height: the rail's tabs give up height on a
+      // short screen, and at 200% text the grown icon and label no longer fit it (CI's fonts, 840 x
+      // 700 open Fold: every label cut at its foot)
+      if (tab.scrollHeight > tab.clientHeight + 1) return false;
       var room = tab.getBoundingClientRect().width - 4, words = lbl.textContent.split(/\s+/);
       for (var j = 0; j < words.length; j++)
         if (room > 0 && ctx.measureText(words[j]).width > room) return false;
