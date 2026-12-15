@@ -43,7 +43,8 @@ async def test_signed_in_user_gets_page_and_zip(harness: Harness) -> None:
         page = await b.http.get("/install?for=skill")
         assert page.status_code == 200
         assert "/skill/mtg-gateway.zip" in page.text
-        assert "<textarea id='gpt-text' rows='14' readonly>" in page.text
+        # every copy box is sized to its value (class fit, loop pass 2, Q7.1); 14 rows the least it shows
+        assert "<textarea id='gpt-text' class='fit' rows='14' readonly spellcheck='false'>" in page.text
         assert "data-copy='gpt-text'" in page.text
         expected = skill_page.chatgpt_text(REPO_SKILL)
         assert expected and expected.splitlines()[0][:40] in page.text

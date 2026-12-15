@@ -357,6 +357,7 @@ RULES: list[Rule] = [
         "A control alone on a line with the rest of the line empty, at either side",
         (
             "tests/test_loop_pass1_browser.py::test_the_pass1_class_is_gone_where_it_was_found",
+            "tests/test_loop_pass2_browser.py::test_the_pass2_class_is_gone_where_it_was_found",
             "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
         ),
         human="that a wrapped row of buttons reads as one group (the eye review)",
@@ -401,6 +402,10 @@ RULES: list[Rule] = [
         "A name or value cut while its row has room, or a field squeezed instead of wrapped",
         (
             "tests/test_loop_pass1_browser.py::test_the_pass1_class_is_gone_where_it_was_found",
+            "tests/test_loop_pass2_browser.py::test_the_chatgpt_description_box_shows_its_whole_value",
+            "tests/test_loop_pass2_browser.py::test_a_switch_row_gives_its_words_the_room_and_ends_with_the_switch",
+            "tests/test_loop_pass2_browser.py::test_the_odds_tables_columns_stay_in_view",
+            "tests/test_loop_pass2_browser.py::test_the_pass2_class_is_gone_where_it_was_found",
             "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
         ),
         human="whether a cut name has room to show (the eye review)",
@@ -420,20 +425,26 @@ RULES: list[Rule] = [
     ),
     Rule(
         "IR-41",
-        "A pinned box that covers more than 60% of its panel",
+        # loop pass 2, Q5: one third of what it is pinned in (was 60%), at every text size
+        "A pinned part taller than one third of the panel or window it is pinned in",
         (
             "tests/test_loop_pass1_browser.py::test_the_proposal_panels_answer_box_covers_nothing_at_large_text",
             "tests/test_loop_pass1_browser.py::test_the_pass1_class_is_gone_where_it_was_found",
+            "tests/test_loop_pass2_browser.py::test_the_answer_buttons_leave_the_change_list_in_view_at_125_percent",
+            "tests/test_loop_pass2_browser.py::test_the_answer_buttons_stay_pinned_at_100_percent",
+            "tests/test_loop_pass2_browser.py::test_the_pass2_class_is_gone_where_it_was_found",
             "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
         ),
-        human="the proposal side panel at 200% text",
-        covers=("every sticky box inside a scrolling panel",),
+        human="the proposal side panel at 125%, 150% and 175% text",
+        covers=("every sticky box inside a scrolling panel and the phone's pinned answer bar",),
     ),
     Rule(
         "IR-42",
-        "A button's words on two lines, or a tile row ending in one stretched tile",
+        "A button's words on two lines, uneven lines of buttons, or a tile row ending in one stretched tile",
         (
             "tests/test_loop_pass1_browser.py::test_the_pass1_class_is_gone_where_it_was_found",
+            "tests/test_loop_pass2_browser.py::test_the_reports_buttons_are_even_lines_of_whole_words",
+            "tests/test_loop_pass2_browser.py::test_the_pass2_class_is_gone_where_it_was_found",
             "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
         ),
         human="tile rows and button rows at 200% text",
@@ -481,5 +492,41 @@ RULES: list[Rule] = [
         ),
         human="that a purpose line reads in two lines on a phone",
         covers=("every page's purpose line",),
+    ),
+    Rule(
+        "IR-47",
+        "A toolbar grid line with empty columns beside its fields",
+        (
+            "tests/test_loop_pass2_browser.py::test_the_deck_toolbar_is_one_row_with_the_selects_in_place_in_every_view",
+            "tests/test_loop_pass2_browser.py::test_the_pass2_class_is_gone_where_it_was_found",
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_checks_find_each_kind_of_problem",
+        ),
+        human="the deck toolbar on a laptop and a desktop in each view",
+        covers=("every grid of fields (toolbars, filter rows)",),
+    ),
+    Rule(
+        "IR-48",
+        "A table column folded away with nothing in its row standing in for it",
+        (
+            "tests/test_loop_pass2_browser.py::test_the_pass2_class_is_gone_where_it_was_found",
+            "tests/test_round2_pages.py::test_no_page_hides_a_tables_stand_in_lines",
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_checks_find_each_kind_of_problem",
+        ),
+        human="the Admin tables between 600 px and their own fold",
+        covers=("every .ui-table row's sm-hide and md-hide cells",),
+    ),
+    Rule(
+        "IR-49",
+        "Rows of one list drawn two ways (icons, labels, chevrons, trailing or stacked values)",
+        (
+            "tests/test_loop_pass2_browser.py::test_every_count_in_the_binder_trails_its_label_at_large_text",
+            "tests/test_loop_pass2_browser.py::test_the_pass2_class_is_gone_where_it_was_found",
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_checks_find_each_kind_of_problem",
+        ),
+        human="Account, Binder and Lists at 200% text",
+        covers=("every settings group (.ygrp .rows)",),
     ),
 ]

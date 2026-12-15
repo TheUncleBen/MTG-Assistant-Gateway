@@ -263,7 +263,8 @@ async def test_chatgpt_steps_offer_the_name_description_url_and_icon_to_copy(
         fit = "class='fit' rows='1' readonly spellcheck='false'"
         assert f"<textarea id='gpt-name' {fit}>Deck Helper</textarea>" in text
         desc = html.escape(plugin_page.SERVER_DESCRIPTION)
-        assert f"<textarea id='gpt-desc' rows='3' readonly>{desc}</textarea>" in text
+        area = "class='fit' rows='3' readonly spellcheck='false'"
+        assert f"<textarea id='gpt-desc' {area}>{desc}</textarea>" in text
         assert f"<textarea id='gpt-url' {fit}>{GATEWAY}/mcp</textarea>" in text
         for key in ("gpt-name", "gpt-desc", "gpt-url"):
             assert f"data-copy='{key}'" in text

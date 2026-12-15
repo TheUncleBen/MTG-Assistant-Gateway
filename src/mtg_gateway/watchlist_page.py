@@ -463,12 +463,19 @@ def _row(
     price = view.get("price")
     px = esc(money(price, cur)) if price is not None else UNPRICED_HTML
     when = day_text(view.get("day"), today) if price is not None else "No price yet"
-    seven = view.get("change_7d_pct")
     row_hist = view.get("history") or []
     short = row_hist[-SHORT_DAYS:]
     sub = (
         f"<b class='px'>{px}</b>"
-        + (f"{change_html(seven)}<span class='kv'>in 7 days</span>" if seven is not None else "")
+        # the day of the price, as its folded-away Price column says it (loop pass 2, IR-48)
+        + (f"<span class='kv'>{esc(when)}</span>" if price is not None else "")
+        # every period its folded-away Change column has (loop pass 2, IR-48: the phone line had
+        # the 7 days' change only, the day's and the month's were nowhere in the row)
+        + "".join(
+            f"<span class='chg'>{change_html(view.get(key))}<span class='kv'>in {label}</span></span>"
+            for label, key in CHANGE_KEYS
+            if view.get(key) is not None
+        )
         + alert
     )
     # without the script, Details is a link to the page with this row open: it keeps the chip, the
@@ -1426,6 +1433,7 @@ WATCH_PAGE_CSS = (
 .watch-page .dl span{margin-right:.15rem}
 .watch-page .w-t .sub{flex-wrap:wrap;gap:.2rem .5rem;align-items:center}
 .watch-page .w-t .sub .kv{color:var(--text-muted);font-size:.84rem}
+.watch-page .w-t .sub .chg{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 .3rem}
 /* the alert column from 900 px only: below, the labels sit in the row's .sub line */
 @media (min-width:900px){.watch-page .w-t .lbls{display:flex;flex-wrap:wrap;gap:.25rem}}
 /* From 900 px, lined up, the fixed price, change, 30 days, alert and action columns left the
@@ -1514,6 +1522,12 @@ WATCH_PAGE_CSS = (
 .watch-page .w-size{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.5rem;
   margin:0;max-width:100%}
 .watch-page .w-size .sizeseg{max-width:100%}
+/* the card size grows with New list as Goldfish's does (the shared even rows' switch rule), so on
+   a line of its own (a 320 px phone) it fills it instead of leaving a third of it empty (loop
+   pass 2, found by the width sweep); beside the title it takes no more than its own width */
+.watch-page .w-secacts > .w-size{flex:1 1 auto}
+.watch-page .w-secacts > .w-size .sizeseg{display:flex;flex:1 1 auto}
+.watch-page .w-secacts > .w-size .sizeseg > button{flex:1 1 0;justify-content:center}
 .watch-page .w-size .lbl{color:var(--text-muted);font-size:.9rem}
 .watch-page .w-bulkform{display:none}
 /* a card's alert label is one line ("±12.5%": the short form, its words in the tooltip, polish B8),

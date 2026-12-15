@@ -49,3 +49,29 @@ def test_a_list_rows_text_value_is_drawn_by_the_one_shared_piece() -> None:
         "<span class='val' title='alice · linked'>alice · linked</span>"
     )
     assert ui.row_value("") == ""
+
+
+def test_no_page_hides_a_tables_stand_in_lines() -> None:
+    """IR-48 (loop pass 2, Q4): a table's folded cells are said again in its row: the md-hide cells
+    in .sub, the sm-hide cells in .sm-only, and the theme's fold rules show each line when they
+    hide its cells. A page's own rule that hides one of those lines outright (Admin's
+    `.adm .ui-table .sm-only{display:none}` hid Count, Share, Last seen and Changed between 600 px
+    and the table's own fold) is how a column went missing; only the theme's resting rules (no
+    fold: neither line drawn) and a page's own resting rule for a line its own fold shows may."""
+    from pathlib import Path
+
+    src = Path(theme.__file__).parent
+    hide = re.compile(r"([^{}]*\.ui-table[^{}]*\.(?:sm-only|sub)\b[^{}]*)\{[^}]*display:none")
+    allowed = {
+        ("theme.py", ".ui-table .sub"),
+        ("theme.py", ".ui-table .sm-only"),
+        # the lists' flag line: hidden at rest, shown by the lists' own folds (lists_page.py)
+        ("lists_page.py", ".lp .ui-table .sm-only.flags"),
+    }
+    found = []
+    for f in sorted(src.glob("*.py")):
+        for m in hide.finditer(f.read_text()):
+            sel = m.group(1).strip().split("\n")[-1].strip().split("}")[-1].strip()
+            if (f.name, sel) not in allowed:
+                found.append((f.name, sel))
+    assert found == []

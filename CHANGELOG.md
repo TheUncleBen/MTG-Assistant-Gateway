@@ -147,6 +147,20 @@ odd input gets a plain answer instead of an error page, and a connected app read
 - A card model never changed says "Not changed" instead of a dash; the card menu's Companion and
   Show back face have their icons; Pinned cards, Admin settings and Goldfish say what they are for
   in two lines on a phone.
+- Rows of buttons that wrap are even lines (three and three, never one, two, one, two) on My
+  decks, the report, Card models, Goldfish, Alerts and the setup page; a field or a button never
+  sits alone on a line with the rest of it empty, on Scan's options too.
+- The deck toolbar is one row on a computer in every view, its boxes in the same places, with no
+  empty column beside them.
+- A proposal's answer in the side panel: only its buttons stay pinned at the panel's foot, so
+  "What will change" and the first change stay in view at large text.
+- A settings group's rows line up (icon, label and chevron in one column each); a count stays
+  beside its label.
+- A table that folds a column away on a smaller screen says it on the row's own line: Admin users'
+  Last seen, metrics' count and share, Card models' Changed, and the Watchlist's price day and every
+  period's change.
+- The deck settings switch rows keep the switch at the row's end; Stacks' Add category keeps its
+  words on one line; the Probability of draw table fits its panel.
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.

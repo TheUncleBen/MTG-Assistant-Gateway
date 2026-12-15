@@ -504,7 +504,7 @@
   // are, a row whose last line holds less than half of its first becomes an even grid: four
   // buttons two and two. Measured again whenever the row's room or its text size changes. A row
   // that is a grid of its own (the deck page's buttons on a phone) is left as it is.
-  var EVEN_ROWS = ".banner .controls .primary, .rv-page .rv-acts, .spanel .srow, .spanel .colors .in, .gf-controls, .mtgbox .acts, main form.bn-tools, [data-even-rows]";
+  var EVEN_ROWS = ".banner .controls .primary, .ui-head.phead > .acts, .rv-page .rv-acts, .rv-page .ig-actions.two, .mm-acts, .spanel .srow, .spanel .colors .in, .gf-controls, .mtgbox .acts, main form.bn-tools, [data-even-rows]";
   function rowItems(row) {
     var out = [];
     Array.prototype.forEach.call(row.children, function (c) {
@@ -517,10 +517,34 @@
     });
     return out;
   }
+  // a piece's own width with its words on one line (a button grown by its row, or squeezed by it,
+  // measured as itself)
+  function ownWidth(c) {
+    var els = [c].concat(Array.prototype.slice.call(c.children));
+    var keep = els.map(function (e) { return e.getAttribute("style"); });
+    els.forEach(function (e) { e.style.setProperty("white-space", "nowrap", "important"); });
+    c.style.setProperty("width", "max-content", "important");
+    c.style.setProperty("max-width", "none", "important");
+    c.style.setProperty("min-width", "0", "important");
+    c.style.setProperty("flex", "none", "important");
+    var w = c.getBoundingClientRect().width;
+    els.forEach(function (e, i) { if (keep[i] === null) e.removeAttribute("style"); else e.setAttribute("style", keep[i]); });
+    return w;
+  }
+  // A row that wraps is laid out as even lines (loop pass 2, Q6; UI-STD Buttons): as many columns
+  // as hold the widest piece's words on one line, the pieces spread over as few lines as that
+  // allows and shared out evenly (six in three columns are three and three; five, three and two),
+  // each piece its column's width. Where not even two columns hold it, one a line, each taking the
+  // line. Before, the number of columns came from how the row happened to wrap: lines of 1, 2, 1, 2
+  // on a 673 px Fold at 200%, and "Copy as Markdown" on two lines in a cell too narrow for it at
+  // 360 px.
   function evenRow(row) {
     row.classList.remove("even-rows", "fill-lines", "grow-lines");
+    row.style.removeProperty("--even-cols");
     Array.prototype.forEach.call(row.querySelectorAll(".even-span"), function (c) { c.classList.remove("even-span"); });
-    if (getComputedStyle(row).display !== "flex") return;
+    var rcs0 = getComputedStyle(row);
+    // a column is one piece a line already (the search panel's colour pills over their mode on a phone)
+    if (rcs0.display !== "flex" || rcs0.flexDirection.indexOf("column") === 0) return;
     var items = rowItems(row);
     if (items.length < 2) return;
     // lines by overlap: controls of one line can differ in height (a field with its label beside
@@ -534,40 +558,40 @@
       if (hit) hit.n++;
       else found.push({ t: r.top, b: r.bottom, h: r.height, n: 1 });
     });
-    var lines = found.length;
-    if (lines < 2) return;
-    // every control on a line of its own (a search field's "Search decks instead" under the field
-    // at large text): each takes its line's full width, the standard's "takes the full width"
-    // (loop pass 1, P1.2), rather than sitting at the start of an empty line
-    if (items.length === lines) { row.classList.add("fill-lines"); return; }
-    // a line holding one button beside a line of two or more: the one reads as left behind (the
-    // matrix's stranded check), whichever line it is on and however many lines there are
-    var counts = found.map(function (l) { return l.n; });
-    // ... or lines of uneven length (a report's six buttons four and two: loop pass 1, P1.6)
-    var most = Math.max.apply(null, counts), least = Math.min.apply(null, counts);
-    var lone = counts.some(function (n) { return n === 1; }) && most >= 2;
-    if (!lone && most - least < 2) return;
-    var cols = Math.ceil(items.length / lines);
+    var own = items.map(ownWidth), widest = Math.max.apply(null, own);
+    // a piece narrower than its words on one line (squeezed by its row: its words on two lines)
+    // (a button's words, not a group that wraps its own pieces: the colour pills)
+    var squeezed = items.some(function (c, i) {
+      return c.matches("a, button, summary, .btn") && c.getBoundingClientRect().width + 1 < own[i];
+    });
+    // a row on one line, its words whole, stays as it is
+    if (found.length < 2 && !squeezed) return;
+    var cs = getComputedStyle(row);
+    var gap = parseFloat(cs.columnGap) || 0;
+    var room = row.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    // a page head's actions that wrap take the line under the title whole (theme .phead), so their
+    // columns are counted in that line, not in the part left beside the title
+    if (row.matches(".ui-head.phead > .acts")) {
+      var hcs = getComputedStyle(row.parentElement);
+      room = row.parentElement.clientWidth - parseFloat(hcs.paddingLeft) - parseFloat(hcs.paddingRight);
+    }
+    var cols = Math.max(1, Math.min(items.length, Math.floor((room + gap) / (widest + gap) + 0.001)));
+    if (cols < 2) { row.classList.add("fill-lines"); return; }
+    var lines = Math.ceil(items.length / cols);
+    cols = Math.ceil(items.length / lines);
     row.style.setProperty("--even-cols", String(cols));
     row.classList.add("even-rows");
-    // an odd one over in the last line takes the whole line rather than half of it
+    // an odd one over in the last line takes the whole line rather than part of it
     if (items.length % cols === 1) items[items.length - 1].classList.add("even-span");
     Array.prototype.forEach.call(row.children, function (c) {
       if (getComputedStyle(c).flexBasis === "100%") c.classList.add("even-span");
     });
-    // a button wider than its cell (a long word at a large text size, a page's min-content rule)
-    // would lie over its neighbour (0.7.48 CI: a report's Markdown over HTML page at 412 px): the
-    // row keeps its wrapped layout instead
-    var room = row.getBoundingClientRect().right + 1;
-    if (items.some(function (c) { var r = c.getBoundingClientRect(); return c.scrollWidth > c.clientWidth + 1 || r.right > room; }) ||
-        items.some(function (c, i) { return items.slice(i + 1).some(function (d) { return overlaps(c, d); }); })) {
-      row.classList.remove("even-rows");
-      row.style.removeProperty("--even-cols");
-      Array.prototype.forEach.call(row.querySelectorAll(".even-span"), function (c) { c.classList.remove("even-span"); });
-      // ... with each line's buttons grown to fill it, so none sits alone at a line's start (a
-      // report's "Open the deck" at 200% on a 720 px Fold beside the rail)
-      row.classList.add("grow-lines");
-    }
+  }
+  var WHOLE = ".deckview .addcat";
+  function wholeWords(b) {
+    b.classList.remove("whole-span");
+    if (!b.getClientRects().length) return;
+    if (ownWidth(b) > b.getBoundingClientRect().width + 1) b.classList.add("whole-span");
   }
   function overlaps(a, b) {
     var p = a.getBoundingClientRect(), q = b.getBoundingClientRect();
@@ -582,6 +606,14 @@
       });
       rows.forEach(evenRow);
     });
+    // A button alone in a column narrower than its words (the deck's "+ Add category" under the
+    // last stack at large text, loop pass 2, Q6.3) takes the whole row instead, its words on one
+    // line (UI-STD Buttons); where the column holds them it keeps the column's width
+    var wideRO = new ResizeObserver(function (entries) {
+      entries.forEach(function (e) {
+        Array.prototype.forEach.call(e.target.querySelectorAll(WHOLE), wholeWords);
+      });
+    });
     var watchRows = function () {
       Array.prototype.forEach.call(document.querySelectorAll(EVEN_ROWS), function (row) {
         if (row.__evenWatched) return;
@@ -589,6 +621,13 @@
         evenRO.observe(row);
         if (row.parentElement) evenRO.observe(row.parentElement);
         evenRow(row);
+      });
+      Array.prototype.forEach.call(document.querySelectorAll(WHOLE), function (b) {
+        var box = b.parentElement;
+        if (!box || box.__wideWatched) return;
+        box.__wideWatched = true;
+        wideRO.observe(box);
+        wholeWords(b);
       });
     };
     watchRows();

@@ -2927,6 +2927,11 @@ GOLDFISH_CSS = """
 .gf-size .sizeseg{max-width:100%}
 .gf-size .sizeseg button{flex:0 1 auto;min-width:min(2.75rem,44px)}
 .gf-size .sizeseg button{min-width:44px}
+/* Card size ends the game buttons' row at its own width; where it has a line or a cell of its own
+   (a phone, large text: static/feedback.js lays the row out in even lines) its switch fills it,
+   as the results bars' do, rather than sit at the start of an empty line (loop pass 2, Q1) */
+.gf-controls:is(.even-rows,.fill-lines) .gf-size .sizeseg{flex:1 1 auto}
+.gf-controls:is(.even-rows,.fill-lines) .gf-size .sizeseg button{flex:1 1 0}
 /* each zone is a panel in the site's one look (.panel: the card edge, 1rem inside) */
 .gf-zone{background:var(--surface);border:1px solid var(--card-border);border-radius:var(--radius-panel);
   padding:1rem;margin:0 0 1rem;min-width:0}
@@ -3004,6 +3009,7 @@ html[data-card-size=s] .gf-c .kebab{display:none}
     grid-template-columns:repeat(auto-fill,minmax(max(calc((100% - 8px) / 3),5.5em),1fr))}
   .gf-card .ph{padding:3px;font-size:.6rem}
   .gf-size{margin-left:0;flex-basis:100%}
+  .gf-size .sizeseg{flex:1 1 auto} .gf-size .sizeseg button{flex:1 1 0}
 }
 """
 
@@ -3622,15 +3628,18 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .toolbar .views > .field.cardsize .sizeseg{width:100%}
 .toolbar .views > .field.cardsize .sizeseg button{flex:1 1 0}
 .toolbar .views .hint{margin:0;color:var(--text-muted);font-size:.9rem;align-self:center}
-/* a wide toolbar: every box on one row under the add row. Card size ends the row, in a column the
-   text views give to the filter, so View as, Group by, Sort by and the filter keep their places
-   whichever view is chosen (pass 1, P2.4) */
+/* a wide toolbar: every box on one row under the add row. View as, Group by and Sort by take a
+   share of the row's own width each, so they keep their place and width whichever view is chosen
+   (pass 1, P2.4); the filter takes the room left, and Card size, in the views that have it, ends
+   the row at its own width (UI-STD Switches). Loop pass 2, Q2: the filter's and Card size's
+   second-row rules above outweighed a plain grid-row:1 here, which left a hole in row 1 */
 @container (min-width:62em){
-  .toolbar .views{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.4fr) 10rem}
-  .toolbar .views > .field{grid-row:1}
+  .toolbar .views{grid-template-columns:repeat(3,minmax(0,18%)) minmax(0,1fr) auto}
+  .toolbar .views > .field,.toolbar .views > .field:is(.filter,.cardsize){grid-row:1}
   .toolbar .views > .field.filter{grid-column:4 / 6}
   .toolbar .views:has(> .field.cardsize) > .field.filter{grid-column:4}
-  .toolbar .views > .field.cardsize{grid-column:5} }
+  .toolbar .views > .field.cardsize{grid-column:5}
+  .toolbar .views > .field.cardsize .sizeseg{width:auto} }
 /* one select a row where three do not fit their words (a narrow window at large text); the filter
    and Card size still share the last row, so both views keep the same rows there too. Up to 31em
    once the bar is wider than a phone's (400 px): the open Fold at 200% text beside the rail (28em)
@@ -3808,6 +3817,9 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   width:100%;min-height:var(--ctl);margin:.5rem 0 0;
   break-inside:avoid;page-break-inside:avoid}
 .deckview.text .addcat,.deckview.brewer .addcat{display:inline-flex;width:100%}
+/* ... and where a stack is narrower than its words (large text), the whole row, its words on one
+   line (static/feedback.js marks it; UI-STD Buttons, loop pass 2, Q6.3) */
+.deckview .addcat.whole-span{column-span:all;grid-column:1 / -1;max-width:100%}
 /* the category boxes (Rename, Add category, Add from template, Delete; deck.js): the switches
    in one row, each a finger-sized label; the template list one tick per line */
 .mtgbox .catform .ds-sw{display:flex;flex-wrap:wrap;gap:0 1rem;margin-top:.5rem}
@@ -4395,12 +4407,28 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .odds .oddsform select:not(.msel-native),.odds .oddsform .msel,.odds .oddsform .msel-btn{max-width:100%}
 .odds .oddsform input{width:4rem;min-width:4rem}
 .odds .qtyscroll{margin-top:.5rem}
+/* a panel too narrow for the sentence's first words on one line (320 px at 200% text: "At least"
+   alone on its line, the rest of it empty) gives its two choices whole lines of their own, the
+   words and numbers between them on the lines between (loop pass 2, found by the width sweep) */
+.odds{container-type:inline-size}
+@container (max-width:16em){
+  .odds .oddsform > :is(.msel,select:not(.msel-native)){flex:1 1 100%}
+  .odds .oddsform .msel-btn{width:100%} }
 .odds .oddstable th{text-align:left;padding:.3rem .25rem;font-size:.85rem;color:var(--text-muted)}
 .odds .oddstable td:nth-child(2),.odds .oddstable td:nth-child(3),
 .odds .oddstable th:nth-child(2),.odds .oddstable th:nth-child(3){text-align:right;white-space:nowrap;
   width:1%}
 .odds .oddstable th{text-align:left;font-weight:600;color:var(--text-muted);font-size:.8rem}
 .odds .oddstable th:last-child{text-align:right}
+/* the group's name ends in "…" (its whole name in its title, static/deck.js), as the category's
+   heading does for the same name, so Qty and Odds always stay in view: no sideways scroller here
+   (loop pass 2, Q7.3: a long unbroken name pushed them out of the table's box) */
+.odds .qtyscroll{overflow-x:hidden}
+/* Qty and Odds as wide as their numbers (width 1%, no wrap), the name the rest of the row: its
+   max-width 0 lets the cell give way instead of widening the table */
+.odds .oddstable{width:100%}
+.odds .oddstable td:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:0;
+  width:100%}
 .checks ul{list-style:none;margin:.25rem 0 0;padding:0} .checks li{display:flex;gap:.4rem;
   align-items:baseline;
   padding:.2rem 0;border-top:1px solid var(--border)} .checks li:first-child{border-top:0}

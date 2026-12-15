@@ -319,6 +319,9 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 /* a row of buttons that would leave one alone on its last line, as an even grid (static/feedback.js) */
 .even-rows{display:grid!important;grid-template-columns:repeat(var(--even-cols,2),minmax(0,1fr))}
 .even-rows .even-span{grid-column:1 / -1}
+/* a page head's actions laid out in lines take the line under the title whole, as they did while
+   they wrapped (static/feedback.js counts their columns in that line) */
+.ui-head.phead > .acts:is(.even-rows,.fill-lines){flex:1 1 100%}
 /* a row whose controls each sit on a line of their own: each takes the line (static/feedback.js) */
 .fill-lines > :not(.sr-only){flex:1 1 100%!important;max-width:100%!important}
 /* wrapped buttons too wide for an even grid: each line's buttons grow to fill it, whole words */
@@ -1806,6 +1809,19 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-chip svg.i{width:max(15px,1.0714em);height:max(15px,1.0714em)}
 .list-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem 1rem;
   min-height:36px;margin:0 0 .5rem}
+/* One rule for one action beside a heading (a list's heading, Alerts' title, Goldfish's guide): it
+   rides on the heading's line at its own width while it fits there, and where it does not (large
+   text on a phone) it takes its own line's full width, never alone at the line's start (UI-STD
+   Rows of controls; loop pass 2, Q1: Home's All decks, Alerts' Settings, Hide the guide). The
+   heading takes the line's spare room; the action's box grows only once it is on a line of its own */
+:is(.list-head,.al-head,.gf-guide-head) > :is(h1,h2){flex-grow:1000}
+:is(.list-head,.gf-guide-head) > :not(h1,h2):has(> :is(.btn,button):only-child),
+.gf-guide-head > .gf-guide-btns,
+.al-head > .al-acts:not(:has(button:not(:disabled))){display:flex;flex:1 1 auto;justify-content:flex-end}
+:is(.list-head,.gf-guide-head) > :not(h1,h2):has(> :is(.btn,button):only-child) > :is(.btn,button),
+.gf-guide-head > .gf-guide-btns > :is(.btn,button),
+.al-head > .al-acts:not(:has(button:not(:disabled))) > :is(.btn,button,form){
+  flex:1 1 auto;justify-content:center}
 .list-head h2{margin:0;font-size:1.2rem}
 .list-head h2 .ui-sub{font-size:1rem;margin:0}
 /* the note at the row's end, with or without a capsule in it (Reports: "Newest first" and "Show
@@ -1853,7 +1869,12 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-tools .f > :not(.msel-native){width:100%}  /* the hidden native select keeps its own size */
 /* filter boxes that go together (a sort and a filter): they wrap as one piece and share its line,
    so one is never left alone on a row of its own (loop pass 1, P1.4) */
-.ui-tools .ui-fgrp{display:flex;flex-wrap:wrap;gap:.5rem;flex:1 1 auto;min-width:0;align-self:stretch}
+/* The group is one piece: its boxes side by side on one line, the group wrapping whole onto a
+   line of its own where the row has no room for both (loop pass 2, Q1: at 884 px the finish wrapped
+   under the sort inside the group, both floating between the row's two lines). Only a row too
+   narrow for the two side by side (under 20em, the rule below) stacks them, each the whole line */
+.ui-tools .ui-fgrp{display:flex;flex-wrap:nowrap;gap:.5rem;flex:1 1 auto;min-width:min(100%,18.5rem);
+  align-self:stretch}
 .ui-tools .ui-fgrp > .f{flex:1 1 9rem}
 .ui-tools select{margin:0}
 /* a phone: two a row. Three share one row (audit D31: never two and the third alone under them),
@@ -1875,7 +1896,8 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
    cut to "All…" (0.7.46 audit D31); it names .n3 and .n4 too, so the rules above for so many
    filters never keep two a row here */
 @container (max-width:20em){ .ui-tools .f,.ui-tools.n3 .f,.ui-tools.n4 .f,.ui-tools .search{flex-basis:100%;
-  grid-column:1 / -1} }
+  grid-column:1 / -1}
+  .ui-tools .ui-fgrp{flex-wrap:wrap} }
 /* three filters that do not fit one row (3 × 9.5em and the gaps) would fall two and one, the last
    stretched alone across the row (audit N10: History at 717 px with 200% text): one a row instead.
    From 600 px only, since a phone keeps three a row at a third each (the media rule above) */
@@ -1950,8 +1972,11 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 }
 /* the same two folds by the table's own width in em (large text): a table narrower than 46em of
    its text folds its low-priority columns, one narrower than 38em takes the two-line rows. At 100%
-   neither fires: a table in a 52rem page has 49em and more, one on a 600 px phone 38.4em and more
-   (the first fold stays off the phone media rules, which already fold further) */
+   a table in a 52rem page has 49em and more, so neither fires; on a 600 px window beside the rail
+   a table has about 35em, so the two-line rows do (loop pass 2, Q4: the comment said 38.4em). The
+   first fold stays off the phone media rules, which already fold further. Each fold shows the
+   stand-in of what it hides (.sub for md-hide, .sm-only for sm-hide) in the same rule, and no page
+   may hide a stand-in again (tests/test_round2_pages.py, IR-48) */
 .ui-table{container-type:inline-size}
 @media (min-width:600px){ @container (max-width:46em){
   .ui-table .tr{grid-template-columns:var(--cols-md)}
@@ -2185,27 +2210,25 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   /* the tiles beside the open panel go two a row: four narrow columns wrapped every label
      (loop round #19) */
   .with-panel .ui-widgets{--wdg-min:calc(50% - .375rem)}
-  /* ... and the panel's answer (the .apply block: what applying does, its warnings, Apply and
-     Reject) stays at the panel's foot while the proposal scrolls above it, as the phone page's
-     bar does. The whole block sticks, in its own orange frame and tint (over the panel's
-     surface, so the proposal does not show through the tint; the Proposals sheet takes the
-     frame off a panel's block, proposals_view.py, and this puts it back where the block floats
-     over the proposal); it takes at most 70% of the panel, and a longer one scrolls inside itself
-     with its buttons still at its foot */
-  .ui-split.with-panel .ui-drawer .apply{position:sticky;bottom:0;z-index:2;
-    max-height:calc((100vh - var(--bar-room,60px) - 12px) * .7);overflow:auto;padding:.75rem 1rem 0;
-    border:2px solid var(--orange);border-radius:var(--radius-panel);
+  /* ... and the panel's answer: as the phone's bar does, only the buttons (.choice: the lock's note, Apply,
+     Reject and Not now) stay at the panel's foot while the proposal scrolls above them, in the answer's
+     orange frame and tint (pass 1) over the panel's surface, so the proposal does not show through. The
+     heading "Apply to Archidekt?" and what applying does flow in the panel after the proposal (loop pass 2,
+     Q5: the whole block pinned took 59% of a laptop's panel at 125% text and covered Expires, Version and
+     "What will change"). The block and its form give their box to the panel (display:contents), so the
+     buttons pin to the panel's foot rather than to the foot of the block they sit in */
+  .ui-split.with-panel .ui-drawer .apply,.ui-split.with-panel .ui-drawer .apply > form.guarded{
+    display:contents}
+  .ui-split.with-panel .ui-drawer .apply > :first-child{margin-top:1rem}
+  .ui-split.with-panel .ui-drawer .apply form.guarded .choice{position:sticky;z-index:2;
+    /* at the panel's very foot, over its bottom padding: 1.5rem more of the proposal in view */
+    bottom:-1.5rem;
+    margin:.75rem 0 0;padding:.5rem;border:2px solid var(--orange);border-radius:var(--radius-panel);
     background:linear-gradient(var(--orange-tint),var(--orange-tint)),var(--surface)}
-  /* its buttons are a pinned foot: an edge over them shows the words above scroll under it, not
-     that the lock covers them (0.7.48 round 2, the panel at 200% text) */
-  .ui-split.with-panel .ui-drawer .apply > form.guarded{position:sticky;bottom:0;z-index:1;
-    margin:0 -1rem;padding:.5rem 1rem .75rem;border-top:1px solid var(--orange);
-    background:linear-gradient(var(--orange-tint),var(--orange-tint)),var(--surface)}
-  /* an answer taller than 60% of the panel (large text) sits in the panel's flow after the
-     proposal, in its frame, its buttons reached by scrolling (static/clickguard.js, loop pass 1, P5) */
-  .ui-split.with-panel .ui-drawer .apply.flow{position:static;max-height:none;overflow:visible}
-  .ui-split.with-panel .ui-drawer .apply.flow > form.guarded{position:static}
-  .ui-split.with-panel .ui-drawer .apply .choice{margin-top:.5rem}
+  /* taller than a third of the panel (very large text), the buttons sit in the panel's flow after
+     the proposal, as the phone's bar does past a third of the screen (static/clickguard.js marks
+     the form .tall) */
+  .ui-split.with-panel .ui-drawer .apply form.guarded.tall .choice{position:static}
 }
 @media (max-width:1099.98px){
   .ui-split.with-panel .list-only{display:none}
@@ -2273,19 +2296,22 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
 .ui-row:first-of-type{border-top:0}
 .ui-row .lab{font-weight:700;margin:0} .ui-row .help{grid-column:1;color:var(--text-muted);font-size:.86rem}
 .ui-row .ctl{grid-column:2;grid-row:1 / span 2;min-width:0}
-@media (max-width:599.98px){.ui-row{grid-template-columns:1fr}.ui-row .ctl{grid-column:1;grid-row:auto}
-  /* a switch stays at the end of its label's row (the settings-list style, final polish P-10) */
-  .ui-row:has(> .ctl > .switch){grid-template-columns:minmax(0,1fr) auto}
-  .ui-row:has(> .ctl > .switch) .ctl{grid-column:2;grid-row:1 / span 2}}
+@media (max-width:599.98px){.ui-row{grid-template-columns:1fr}.ui-row .ctl{grid-column:1;grid-row:auto}}
+/* a switch ends its label's row at every width (the settings-list style, final polish P-10): its
+   column is its own width, so the label and its help take the rest of the row (loop pass 2, Q7.2:
+   in the pick lists' 16rem column the switch sat mid-row, the words squeezed into a third of it) */
+.ui-row:has(> .ctl > .switch){grid-template-columns:minmax(0,1fr) auto}
+.ui-row:has(> .ctl > .switch) .ctl{grid-column:2;grid-row:1 / span 2;justify-self:end}
 /* a row in a card too narrow, in its own text, for a pick list's words beside the label (a tablet
    at 200% text): the control goes under its label, the row's width, as on a phone; a switch stays at
    the end of its label's row (C17 of the 0.7.48 round 2: "Automatic (Archidekt picks)" cut short) */
 @container (max-width:30em){ .ui-row:not(:has(> .ctl > .switch)){grid-template-columns:1fr}
   .ui-row:not(:has(> .ctl > .switch)) .ctl{grid-column:1;grid-row:auto} }
 /* a card too narrow for the label's words beside the switch (320 px at 200% text): the switch
-   goes under the label, at the row's end */
+   goes under the label, at the row's end (11em since loop pass 2, Q7.2: at 13em a 360 px phone at
+   200%, 11.8em, put it under the words too, alone at the right of its line) */
 .mtgbox .body{container-type:inline-size}
-@container (max-width:13em){
+@container (max-width:11em){
   .ui-row:has(> .ctl > .switch){grid-template-columns:1fr}
   .ui-row:has(> .ctl > .switch) .ctl{grid-column:1;grid-row:auto;justify-self:end}}
 .ui-checks{display:flex;flex-direction:column;gap:.25rem}
@@ -2681,7 +2707,6 @@ BELL_CSS = """
    "Read all" and leaves the icons out, so the three fit one row down to 320 px */
 /* the title takes the line's room, so the actions sit at its end beside it and at the start of a
    line of their own when they wrap (C4 of the 0.7.48 round 2: Settings alone at the right at 200%) */
-.al-head > h1{flex:1 1 auto}
 .al-acts{flex:0 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:.5rem}
 .al-acts form:has(> button:disabled){display:none}
 .al-acts:has(button:not(:disabled)){--al-row:33em;width:min(100%,var(--al-row))}
@@ -3044,6 +3069,11 @@ SEARCH_PANEL_CSS = """
   @container sp (max-width:20em){
     .spanel .rbar .g.sort{flex:1 1 100%;min-width:0;order:1}
     .spanel .rbar .clr{order:2}
+    /* ... and the view switch grows to fill what its line leaves (beside the count, or a line of
+       its own under the count and Select), never alone at the line's end (loop pass 2: My decks
+       at 125% text on a 412 px phone and at 200% on a 580 px window) */
+    .spanel .rbar > .segc{flex:1 1 auto;display:flex}
+    .spanel .rbar > .segc > label{flex:1 1 0;justify-content:center}
   }
   /* a narrow phone (360 px) where Sort still shares its row with the view: the sort icon steps
      aside, as the other pieces' icons do when space runs out, so the chosen order ("Set release,
@@ -3128,7 +3158,13 @@ SEARCH_PANEL_CSS = """
   .spanel .rbar.rb.rb-five > .cnt + .btn{flex:1 1 auto;justify-content:center}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) > .g.sort,
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) > .g.sort > span{flex:1 1 auto}
-  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) > .g.sort :is(.msel-btn,select){width:100%} }
+  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) > .g.sort :is(.msel-btn,select){width:100%}
+  /* (rb-fill: the switches have a line with nothing else on it: they fill it, as a phone's do;
+     static/topbar.js, loop pass 2, Q1) */
+  .spanel .rbar.rb.rb-fill > :is(.segc,.g.view,.g.size,.g.cardsize){flex:1 1 auto;display:flex}
+  .spanel .rbar.rb.rb-fill > .g > :is(.segc,.sizeseg,.ui-seg){flex:1 1 auto;display:flex}
+  .spanel .rbar.rb.rb-fill :is(.segc > label,.sizeseg > button,.ui-seg > *){flex:1 1 0;
+    justify-content:center} }
 html.sp-sheet-open,html.sp-sheet-open body{overflow:hidden}
 /* Load more under a list: the button, and a line saying when there is no more to load */
 .loadmore{display:flex;flex-direction:column;align-items:center;gap:.5rem;margin:.5rem 0 1.5rem}

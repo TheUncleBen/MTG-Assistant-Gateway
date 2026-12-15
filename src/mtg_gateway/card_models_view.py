@@ -278,7 +278,10 @@ CSS = """
   margin:0 0 .5rem}
 .mm-top h2{margin:0}
 .mm-n{color:var(--text-muted);font-weight:600}
-.mm-search{margin:0;flex:1 1 14rem;max-width:20rem}
+/* the box beside the heading at 20rem; where it wraps under the heading it takes the whole line
+   (loop pass 2, Q1: at 80% of its line at 200% text) */
+.mm-top > h2{flex-grow:1000}
+.mm-search{margin:0;flex:1 1 20rem;min-width:min(100%,14rem)}
 @media (max-width:600px){.mm-search{max-width:none}}
 .mm-search input{width:100%}
 .mm-list{list-style:none;margin:0;padding:0;border:1px solid var(--border-soft);border-radius:14px;

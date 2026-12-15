@@ -165,13 +165,13 @@ def copy_field(key: str, label: str, value: str, rows: int = 0) -> str:
     """A read-only box holding ``value`` with a Copy button (export.js), its label above it.
     ``rows`` makes it a text area, so a sentence shows whole instead of scrolling."""
     e = html.escape
+    # every copy box is as tall as its value, so the whole of it shows at any width and text size,
+    # never cut with no "…" (loop pass 1, P3.2 for an address; loop pass 2, Q7.1: the Description
+    # for ChatGPT, a box of a fixed number of rows, cut mid-sentence on a phone): sized to its words
+    # by CSS where the browser can, else by static/export.js. ``rows`` is the least it shows.
     box = (
-        f"<textarea id='{key}' rows='{rows}' readonly>{e(value)}</textarea>"
-        if rows
-        # one line that grows to show a value too long for it whole (an address), never cut
-        # with no "…" (loop pass 1, P3.2): sized to its words by CSS where the browser can,
-        # else by static/export.js
-        else f"<textarea id='{key}' class='fit' rows='1' readonly spellcheck='false'>{e(value)}</textarea>"
+        f"<textarea id='{key}' class='fit' rows='{max(rows, 1)}' readonly spellcheck='false'>"
+        f"{e(value)}</textarea>"
     )
     return (
         f"<div class='copyfield'><label for='{key}'>{e(label)}</label><div class='copyline'>{box}<button "
@@ -856,9 +856,12 @@ INSTALL_CSS = (
     # the Copy button drops under the box when the two no longer share the row (a 320 px screen
     # with the browser's font doubled: final audit F02)
     ".copyline{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-start}"
-    ".copyline input,.copyline textarea{flex:1 1 8em;min-width:0;margin:0;"
+    # the box keeps at least two thirds of the row; where Copy beside it would leave it less, Copy
+    # goes under it at the row's full width (loop pass 2, Q7: a box a third of the row wide, two
+    # words a line, beside Copy). The box takes the room (flex-grow 1000), Copy only its own width
+    ".copyline input,.copyline textarea{flex:1000 1 calc(66.667% - .5rem);min-width:0;margin:0;"
     "font-family:ui-monospace,SFMono-Regular,Menlo,monospace}"
-    ".copyline .btn{flex:none;margin:0}"
+    ".copyline .btn{flex:1 0 auto;margin:0;justify-content:center}"
     ".copyline textarea.fit{resize:none;overflow:hidden;field-sizing:content;min-height:var(--ctl);"
     "overflow-wrap:anywhere}"
     ".notice.stepnote{margin:.5rem 0 0;overflow-wrap:anywhere}"

@@ -1982,13 +1982,11 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-meta .k{color:var(--text-muted);margin-right:.2rem}
 .rv-page .rv-acts{display:flex;flex-wrap:wrap;gap:.5rem}
 .rv-page .rv-acts .btn,.rv-page .rv-acts button{margin:0;display:inline-flex;align-items:center;gap:.35rem}
-/* on a phone the report's actions fill their rows evenly (two a row; a row's lone last one takes
-   the row), instead of four buttons of four widths ending raggedly */
+/* on a phone the report's actions take the row; when they wrap, the shared even lines lay them out
+   (static/feedback.js .even-rows: equal columns that hold the widest button's words on one line,
+   one a line where two columns cannot; loop pass 2, Q6: a page rule of its own here still left
+   "Copy as Markdown" on two lines at 360 px) */
 @media (max-width:599.98px){.rv-page .rv-acts{width:100%}
-  /* whole buttons wrap: none is narrower than its words on one line, unless those are wider than
-     the row itself (UI-STD Buttons; loop pass 1, P6.1: "Copy as Markdown" on two lines at 360) */
-  .rv-page .rv-acts > :not(.sr-only):not([hidden]){flex:1 1 calc(50% - .25rem);
-    min-width:min(100%,max-content);max-width:100%}
   .rv-page .rv-acts > form > button,.rv-page .rv-acts > span > .btn,
   .rv-page .rv-acts > span > button{width:100%}}
 .rv-page .ci-w{position:relative;display:block;width:100%;height:8px;border-radius:4px;

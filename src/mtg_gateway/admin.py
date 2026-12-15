@@ -724,15 +724,14 @@ ADMIN_CSS = """
 .adm .wdg .go .btn,.adm .wdg .go a.btn-plain{white-space:normal;overflow-wrap:anywhere;height:auto;
   text-align:center}
 .adm .ui-table .title .labs{display:inline-flex;flex-wrap:wrap;gap:.3rem;align-items:center}
-.adm .ui-table .sm-only{display:none}
 .adm .ui-table .sub{font-weight:400;color:var(--text-muted);font-size:.86rem}
 .adm .ui-table .tr > span{min-width:0;overflow-wrap:anywhere}
-@media (max-width:599.98px){
-  /* below 600 px the one-line summary (.sm-only) stands in for the folded line (.sub) */
-  .adm .ui-table .sub{display:none}
-  .adm .ui-table .sm-only{display:flex;flex-wrap:wrap;gap:.3rem .5rem;align-items:center;flex-basis:100%;
-    margin-top:.25rem;color:var(--text-muted);font-size:.86rem;font-weight:400}
-}
+/* The table's two folds are the theme's (theme.py .ui-table): the folded columns' line (.sub,
+   for the md-hide cells) and the phone's line (.sm-only, for the sm-hide cells) each hold only
+   their own cells' facts, so both show together and nothing is said twice. Loop pass 2, Q4: an
+   Admin rule hid .sm-only outside a phone's media rule, so between 600 px and the table's own fold
+   Count, Share, Last seen and Changed were hidden with nothing standing in for them */
+.adm .ui-table .sm-only{margin-top:.25rem;color:var(--text-muted);font-size:.86rem;font-weight:400}
 /* Overview: six widgets three a row, then System left, Updates and Activity by day right. Three a
    row gave a tile 10 em at 200% text on a 900-1024 px window, where System's "Gateway" ran out
    of its tile (audit 71911eba M1); the row is a container (theme .ui-widgets) measured in its own
@@ -811,10 +810,7 @@ ADMIN_CSS = """
   .am .ui-table .tr{grid-template-columns:var(--cols-sm);padding:.55rem 8px}
   .am .ui-table .th{display:none}
   .am .ui-table .sm-hide{display:none}
-  .am .ui-table .sm-only{display:inline;color:var(--text-muted);font-size:.84rem;flex-basis:100%}
-  /* the one-line summary stands in for the folded line, as on a phone: both showed the kind twice
-     (loop pass 1, P7.3) */
-  .am .ui-table .sub{display:none} } }
+  .am .ui-table .sm-only{display:inline;flex-basis:100%} } }
 .am .ui-table .tr.mrow{cursor:pointer}
 .am .ui-table .tr.mrow:hover{background:var(--surface-2)}
 /* the row's toggle is the title's whole line (block): its 44 px finger height then pushes the
@@ -1663,7 +1659,8 @@ def _users_body(
             f"<span class='title'><a class='t' href='{html.escape(open_href(sub))}'>{_member_html(u)}</a>"
             f"{email}"
             f"<span class='sub'>{status} {_arch_label(u, caption=True)} {_apps_html(u, caption=True)}</span>"
-            f"<span class='sm-only'>{status} {_arch_label(u, name=False)} {when}</span></span>"
+            # (the phone's line holds what its sm-hide cell holds: the rest is in .sub, loop pass 2, Q4)
+            f"<span class='sm-only'>Last seen {when}</span></span>"
             f"<span class='md-hide labs'>{status}</span>"
             f"<span class='md-hide'>{_arch_label(u)}</span>"
             f"<span class='md-hide apps'>{_apps_html(u)}</span>"
@@ -2020,7 +2017,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             f"aria-expanded='{'true' if is_open else 'false'}' aria-controls='{rid}-more'>"
             f"{html.escape(words(k, name))}</a>"
             f"<span class='sub'>{kind_lbl}</span>"
-            f"<span class='sm-only'>{kind_lbl} <span class='am-n'>{n:,}</span> {bar}</span></span>"
+            f"<span class='sm-only'><span class='am-n'>{n:,}</span> {bar}</span></span>"
             f"<span class='md-hide'>{kind_lbl}</span><span class='sm-hide am-n'>{n:,}</span>"
             f"<span class='sm-hide'>{bar}</span>"
             f"<div class='more-body' id='{rid}-more'{'' if is_open else ' hidden'}>{more}</div></div>"
@@ -2305,15 +2302,17 @@ def _models_body(
             path, q=q, member=member, changed=changed, offset=offset, remove=r["card_key"], by=adder
         )
         size = _size_text(r["size"])
+        sub_facts = ui.facts((f"added by {html.escape(who(adder))}", added, html.escape(size)), html=True)
         items.append(
             f"<div class='tr model' id='cm-{offset + i}' data-card='{html.escape(name)}' "
             f"data-who='{html.escape(who(adder))}' data-remove='{html.escape(remove_href)}' "
             f"data-member='{html.escape(_href(path, member=adder))}' "
             f"data-open='/cards?q={quote(name, safe='')}'>"
             f"<span class='title'><span class='t'>{html.escape(name)}</span>"
-            f"<span class='sub'>added by {html.escape(who(adder))} · {added} · {size}</span>"
-            f"<span class='sm-only'>{html.escape(who(adder))} · "
-            f"{'changed ' + updated if is_changed else 'added ' + added}</span></span>"
+            # one span a fact, the dots drawn and an empty fact left out (ui.facts): shown below the
+            # table's fold since loop pass 2 (Q4), "added by alice · · 116 B" ended a line in a dot
+            f"<span class='sub'>{sub_facts}</span>"
+            f"<span class='sm-only'>{'Changed ' + updated if is_changed else NOT_CHANGED}</span></span>"
             f"<span class='md-hide'>{html.escape(who(adder))}</span><span class='md-hide'>{added}</span>"
             # (said in words, never a bare dash: loop pass 1, P8.2)
             + f"<span class='sm-hide'>{updated if is_changed else NOT_CHANGED}</span>"

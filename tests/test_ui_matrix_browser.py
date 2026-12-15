@@ -419,3 +419,48 @@ def test_stranded_sees_a_lone_control_pushed_to_the_far_side() -> None:
         browser.close()
     assert any("far side" in m for m in found["lone"]), found
     assert not any("far side" in m for m in found["shared"]), found
+
+
+# the loop pass 2 kinds, each on a page made to fail it (IR-47 to IR-49, IR-42's uneven lines)
+FIXTURE_P2 = """
+<!doctype html><html><head><meta name=viewport content='width=device-width'>
+<style>body{margin:0;background:#fff;color:#111;font:16px sans-serif}
+.tb{display:grid;grid-template-columns:repeat(5,150px);gap:8px;width:800px}
+.tb .f{grid-row:1} .tb .f.flt{grid-column:4 / 6;grid-row:2}
+.ui-table .tr{display:grid;grid-template-columns:1fr 6rem} .ui-table .sm-hide{display:none}
+.ygrp .rows .yrow{display:flex;align-items:center;gap:8px;width:360px}
+.ygrp .rows .yrow.big svg{width:30px;height:30px} .ygrp .rows .yrow svg{width:20px;height:20px}
+.ur{display:flex;flex-wrap:wrap;gap:8px;width:330px} .ur button{height:44px;width:150px}
+.ur button.w{width:320px}
+</style></head><body><main>
+<div class=tb><div class=f><label>View</label><select><option>Text</option></select></div>
+<div class=f><label>Group</label><select><option>Type</option></select></div>
+<div class=f><label>Sort</label><select><option>Name</option></select></div>
+<div class='f flt'><label>Filter</label><input></div></div>
+<div class=ui-table><div class=tr><span class=title>Sol Ring</span>
+<span class=sm-hide>45 calls</span></div></div>
+<div class=ygrp><div class=rows>
+<a class='yrow big'><svg class=i viewBox='0 0 1 1'></svg><span class=lbl>Account</span></a>
+<a class=yrow><svg class=i viewBox='0 0 1 1'></svg><span class=lbl>Lists</span></a></div></div>
+<div class=ur><button class=w>One</button><button>Two</button><button>Three</button>
+<button class=w>Four</button></div>
+</main></body></html>
+"""
+
+
+def test_the_pass2_checks_find_what_they_are_for() -> None:
+    """row-hole, column-lost, row-mixed and uneven-lines each fire on a page made to fail them, so
+    a check that stops working fails here rather than passing quietly."""
+    from playwright.sync_api import sync_playwright
+
+    exe = _chromium_path()
+    if exe == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page.set_content(FIXTURE_P2)
+        kinds = {f["kind"] for f in page.evaluate(M.CHECKS, {"touch": False, "text": 1, "app": False})}
+        browser.close()
+    for kind in ("row-hole", "column-lost", "row-mixed", "uneven-lines"):
+        assert kind in kinds, (kind, kinds)

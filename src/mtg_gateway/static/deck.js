@@ -119,7 +119,9 @@
           var K = group[name];
           var p = mode === "exact" ? pExact(odds.size, K, n, k) : pAtLeast(odds.size, K, n, k);
           var tr = el("tr");
-          tr.appendChild(el("td", null, name));
+          var nm = el("td", null, name);
+          nm.title = name;  // the cell ends in "…" where the name is longer than its column
+          tr.appendChild(nm);
           tr.appendChild(el("td", null, String(K)));
           tr.appendChild(el("td", null, (p >= 0.995 && p < 1 ? ">99" : Math.round(p * 100)) + "%"));
           tbody.appendChild(tr);

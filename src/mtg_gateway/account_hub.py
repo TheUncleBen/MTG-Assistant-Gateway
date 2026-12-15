@@ -262,37 +262,49 @@ HUB_CSS = """
 /* (26em: a 360 px phone's rows stack, so a long value shows whole under its label instead of ending
    in "…" beside a label wrapped onto two lines; C9 and C17 of the 0.7.48 round 2. 28em since loop
    pass 1: the open Fold at 200% beside the rail left 26.6em, where "Ask me every time" ended in
-   "…"; a row that fits one line keeps it, .fits below) */
-/* (a row whose label and one-line value fit side by side keeps them so: static/topbar.js marks it
-   .fits, so "All cards 2" trails at 360 px as at 412; loop pass 1, P9.1. :where() keeps these
-   rules' weight, so the narrower rule below still wins: "Preconstructed" split at 320 px) */
+   "…") */
+/* Every row of a group takes the same grid here, with or without a value, so icons, labels and
+   chevrons line up (loop pass 2, Q3: a row kept side by side was drawn in the wide layout, its icon
+   larger and set in, its label 17 px further right). A value that fits on one line beside its
+   one-line label trails it (.fits); static/topbar.js decides that for the whole group, so one
+   list never mixes the two, and a count always trails. The columns: icon, label, trailing value,
+   chevron; spacing is each piece's own margin, so a row with no value or no icon keeps its label
+   and its chevron where its neighbours have theirs */
 @container (max-width:28em){
-  .ygrp .rows > .yrow:not(details):where(:not(.fits)),.ygrp .rows > details.yrow:where(:not(.fits)) > summary{
+  .ygrp .rows > .yrow:not(details),.ygrp .rows > details.yrow > summary{
     display:grid;
-    grid-template-columns:auto minmax(0,1fr) auto;column-gap:.45rem;row-gap:.1rem;align-items:center;
+    grid-template-columns:auto minmax(0,1fr) auto auto;column-gap:0;row-gap:.1rem;align-items:center;
     padding:.45rem .4rem .45rem .5rem}  /* the words get the room the 1 rem sides took */
   .ygrp .rows > .yrow > svg.i,.ygrp .rows > details.yrow > summary > svg.i,
-  .ygrp .rows > .yrow > .alogo,.ygrp .rows > .yrow > .radio{grid-column:1;grid-row:1 / span 2}
+  .ygrp .rows > .yrow > .alogo,.ygrp .rows > .yrow > .radio{grid-column:1;grid-row:1 / span 2;
+    margin-right:.45rem}
   .ygrp .rows .yrow .lbl{grid-column:2;grid-row:1}
-  .ygrp .rows .yrow:where(:not(.fits)) .val,.ygrp .rows .yrow.app:where(:not(.fits)) .val{grid-column:2;
-    grid-row:2;
-    justify-self:start;
+  .ygrp .rows .yrow .val{grid-column:2;grid-row:2;justify-self:start;
     text-align:left;margin:0;max-width:none;white-space:normal}
-  .ygrp .rows .yrow .ch,.ygrp .rows .yrow > details.dd{grid-column:3;grid-row:1 / span 2}
+  .ygrp .rows .yrow.fits .val{grid-column:3;grid-row:1 / span 2;justify-self:end;text-align:right;
+    margin-left:.45rem;white-space:nowrap}
+  .ygrp .rows .yrow .ch,.ygrp .rows .yrow > details.dd{grid-column:4;grid-row:1 / span 2;
+    margin-left:.45rem}
   .ygrp .rows .yrow .ch{margin-right:-.2rem}
   /* here the words need the room: the icon grows with them only as far as their own size, and
      the chevron keeps its size, so no word of a label is broken */
   .ygrp .rows > .yrow > svg.i,.ygrp .rows > details.yrow > summary > svg.i{
     width:max(20px,1em);height:max(20px,1em)}
   .ygrp .rows .ch svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
+  /* a row whose icon is inside its label (a list's row with its own menu: Binder, Lists) draws it
+     at the same size and the same distance from the words as its neighbours' */
+  .ygrp .rows .yrow > .lbl:has(> svg.i:first-child){gap:.45rem}
+  .ygrp .rows .yrow > .lbl > svg.i:first-child{width:max(20px,1em);height:max(20px,1em)}
 }
 /* narrower still (a 320 px phone at 200% text) the row leaves its icon and its chevron out (the
    whole row is still the link) and keeps its sides to 6 px, so a label's long word
-   ("Preconstructed", "notifications") keeps the room and is never broken */
-@container (max-width:12em){
+   ("Preconstructed", "notifications") keeps the room and is never broken. 11em since loop pass 2,
+   Q3: at 12em a 360 px phone at 200% (11.8em) lost them too, and "the chevron stays at the row's
+   end" (UI-STD Settings row) */
+@container (max-width:11em){
   .ygrp .rows > .yrow:not(details) > svg.i,.ygrp .rows > details.yrow > summary > svg.i,
   .ygrp .rows > a.yrow > .ch{display:none}
-  .ygrp .rows > .yrow:not(details),.ygrp .rows > details.yrow > summary{padding-inline:6px;column-gap:0}
+  .ygrp .rows > .yrow:not(details),.ygrp .rows > details.yrow > summary{padding-inline:6px}
 }
 @media (hover:hover) and (pointer:fine){
   .ygrp .yrow{min-height:44px} .ygrp details.yrow > summary{min-height:44px}

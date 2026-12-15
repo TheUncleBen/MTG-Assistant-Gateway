@@ -271,7 +271,25 @@
     });
     return top < bottom - 0.5;
   }
+  // the switches on a line that holds nothing else (a bar with no Select: Preconstructed decks at
+  // 200% text on a 673 px Fold) fill it, as a phone's do, rather than sit at its end with the rest
+  // of the line empty (UI-STD Rows of controls; loop pass 2, Q1)
+  function fill(b) {
+    var ks = pieces(b);
+    var sws = ks.filter(function (k) { return k.matches(".segc, .size, .cardsize, .view"); });
+    if (!sws.length) return;
+    var others = ks.filter(function (k) { return sws.indexOf(k) < 0; });
+    var alone = !others.some(function (o) {
+      return sws.some(function (w) { return oneLine([o, w]); });
+    });
+    if (alone && others.length) b.classList.add("rb-fill");
+  }
   function lay(b) {
+    b.classList.remove("rb-fill");
+    layout(b);
+    if (b.classList.contains("rb") && !b.classList.contains("rb-one")) fill(b);
+  }
+  function layout(b) {
     b.classList.remove("rb-one", "rb-two", "rb-three", "rb-four", "rb-five");
     if (!wide || !wide.matches || !b.getClientRects().length) { b.classList.remove("rb"); return; }
     b.classList.add("rb", "rb-one");
@@ -320,20 +338,26 @@
 })();
 
 /* A settings row (account_hub .ygrp .yrow) stacks its value under its label only where the two do
-   not fit one line: on a narrow phone or at large text the rows stack (the container rule), but a
-   row whose label stays one line beside its whole value keeps them side by side (.fits), as at a
-   wider width (UI-STD Settings row; loop pass 1, P9.1: "All cards" over a lone "2" at 360 px) */
+   not fit one line: on a narrow phone or at large text the rows stack (the container rule), but
+   rows whose labels stay one line beside their whole values keep them side by side (.fits), as at
+   a wider width (UI-STD Settings row; loop pass 1, P9.1: "All cards" over a lone "2" at 360 px).
+   Decided for the whole group (loop pass 2, Q3: decided row by row, one list showed some values
+   trailing and others stacked): every row trails when every one fits, otherwise every row stacks;
+   a count (a number alone) trails in any case, as it always fits beside its label */
 (function () {
   "use strict";
   var groups = document.querySelectorAll(".ygrp .rows");
   if (!groups.length) return;
-  function fitRow(r) {
-    r.classList.remove("fits");
+  function valueOf(r) {
     var row = r.matches("details") ? r.querySelector(":scope > summary") : r;
     var v = row && row.querySelector(":scope > .val"), l = row && row.querySelector(":scope > .lbl");
     // a row with no one-line value (Compare's deck list: a name and its line under it) keeps the
     // stacked layout
-    if (!v || !l || !v.textContent.trim()) return;
+    if (!v || !l || !v.textContent.trim()) return null;
+    return { r: r, row: row, v: v, l: l, count: /^\d[\d,]*$/.test(v.textContent.trim()) };
+  }
+  function fitRow(x) {
+    var r = x.r, row = x.row, v = x.v, l = x.l;
     r.classList.add("fits");
     // the label's own words on one line (a sub-line under it, <small>, is not counted: it is a
     // second line by design and sits under the label beside the value too)
@@ -349,15 +373,23 @@
     // ... and whole: a long label (a deck's name in Compare's list) kept on one line by the wide
     // layout ran past the row; it stacks instead
     var whole = v.scrollWidth <= v.clientWidth + 1 && l.scrollWidth <= l.clientWidth + 1 &&
-        row.scrollWidth <= row.clientWidth + 1 && r.scrollWidth <= r.clientWidth + 1,
-      oneLine = tops.length <= 1;
-    if (!(whole && oneLine)) r.classList.remove("fits");
+        row.scrollWidth <= row.clientWidth + 1 && r.scrollWidth <= r.clientWidth + 1;
+    return whole && tops.length <= 1;
   }
-  function all() {
-    Array.prototype.forEach.call(groups, function (g) {
-      Array.prototype.forEach.call(g.querySelectorAll(":scope > .yrow"), fitRow);
+  function group(g) {
+    var rows = [];
+    Array.prototype.forEach.call(g.querySelectorAll(":scope > .yrow"), function (r) {
+      r.classList.remove("fits");
+      var x = valueOf(r);
+      if (x) rows.push(x);
     });
+    // each measured on its own (the others stacked), then the group's answer for all of them
+    var ok = rows.map(fitRow);
+    rows.forEach(function (x) { x.r.classList.remove("fits"); });
+    var all = ok.every(Boolean);
+    rows.forEach(function (x) { if (all || x.count) x.r.classList.add("fits"); });
   }
+  function all() { Array.prototype.forEach.call(groups, group); }
   all();
   if (window.ResizeObserver) {
     var queued = false, ro = new ResizeObserver(function () {

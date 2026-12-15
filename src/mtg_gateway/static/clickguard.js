@@ -156,10 +156,13 @@
       check();
     }
   };
-  // A phone pins Apply and Reject to the foot of the screen (theme.py). With very large text the
-  // box grows past a third of the screen and hides the proposal it is about: it then sits in the
-  // page under the proposal and scrolls like everything else. Once in the page it stays there
-  // (the hint leaving on unlock must not move the buttons under a finger) until the width changes.
+  // A phone pins Apply and Reject to the foot of the screen, and a list's side panel (Proposals
+  // beside the list on a computer) pins them to the panel's foot (theme.py). With large text the
+  // pinned buttons grow past a third of what they are pinned in and would hide the proposal they
+  // are about: they then sit in the page (or the panel) under the proposal and scroll like
+  // everything else. One rule for both (loop pass 2, Q5: the panel had its own 60% rule). Once in
+  // the page they stay there (the hint leaving on unlock must not move the buttons under a finger)
+  // until the width changes.
   var fitWidth = window.innerWidth;
   function fitChoice(again) {
     var guarded = document.querySelectorAll(".apply form.guarded");
@@ -167,20 +170,13 @@
       var box = guarded[i].querySelector(".choice");
       if (!box) continue;
       if (again) guarded[i].classList.remove("tall");
-      if (getComputedStyle(box).position === "fixed" &&
-          box.getBoundingClientRect().height > window.innerHeight / 3) guarded[i].classList.add("tall");
-    }
-    // the same in a list's side panel (Proposals beside the list on a computer): an answer pinned
-    // at the panel's foot that would take more than 60% of the panel (large text: 65-70% at 200%
-    // on a laptop or desktop) sits in the panel's flow after the proposal instead, so it never
-    // covers what it answers (loop pass 1, P5). At 100% it stays pinned, as it was (31-39% of a
-    // laptop's or desktop's panel, 50% of a 640 px window's; the side panel's own test allows 60%)
-    var pinned = document.querySelectorAll(".ui-split.with-panel .ui-drawer .apply");
-    for (var j = 0; j < pinned.length; j++) {
-      var ap = pinned[j], drawer = ap.closest(".ui-drawer");
-      if (again) ap.classList.remove("flow");
-      if (drawer && getComputedStyle(ap).position === "sticky" &&
-          ap.getBoundingClientRect().height > drawer.clientHeight * 0.6) ap.classList.add("flow");
+      var pos = getComputedStyle(box).position, room = 0;
+      if (pos === "fixed") room = window.innerHeight;
+      else if (pos === "sticky") {
+        var drawer = box.closest(".ui-drawer");
+        room = drawer ? drawer.clientHeight : window.innerHeight;
+      }
+      if (room && box.getBoundingClientRect().height > room / 3) guarded[i].classList.add("tall");
     }
   }
   fitChoice(false);
@@ -188,8 +184,6 @@
     var watcher = new ResizeObserver(function () { fitChoice(false); });
     var boxes = document.querySelectorAll(".apply form.guarded .choice");
     for (var b = 0; b < boxes.length; b++) watcher.observe(boxes[b]);
-    var aps = document.querySelectorAll(".ui-split.with-panel .ui-drawer .apply");
-    for (var c = 0; c < aps.length; c++) watcher.observe(aps[c]);
   }
   window.addEventListener("resize", function () {
     if (window.innerWidth === fitWidth) return;  // a phone's address bar sliding away is not a new layout

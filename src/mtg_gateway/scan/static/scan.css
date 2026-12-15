@@ -62,6 +62,13 @@
 .scan .switch[aria-checked=true]{background:var(--orange-tint);border-color:var(--orange-text);color:var(--orange-text)}
 /* a toggle hugs its word, as every chip does */
 .scan .scan-opts .switch{flex:0 1 auto;min-width:0}
+/* a row too narrow for the Set box and both toggles (about 18 em: 412 px at 200% text) has the
+   box on a line of its own and Foil and Auto sharing the next one evenly, never Auto alone on its
+   line (loop pass 2, UI-STD Buttons: no piece stranded on a line of its own) */
+.scan .scan-opts{container:scanopts/inline-size}
+@container scanopts (max-width:18em){
+  .scan .scan-opts .setbox{flex:1 1 100%;width:auto;box-sizing:border-box}
+  .scan .scan-opts .switch{flex:1 1 0} }
 .scan .shutter.live{animation:scan-live 1.2s ease-in-out infinite}
 @keyframes scan-live{0%,100%{outline:3px solid transparent;outline-offset:3px}50%{outline:3px solid var(--orange-select);outline-offset:9px}}
 
