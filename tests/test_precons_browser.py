@@ -10,6 +10,7 @@ import pytest
 
 from .test_overflow_sweep_browser import MEASURE
 from .test_printing_picker_browser import Server, _chromium, _page
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -37,7 +38,7 @@ def test_show_all_hides_while_the_tiles_fit_and_the_name_box_filters_in_place(
     ark.decks[999] = {**first_deck, "id": 999, "name": "Zephyr Starter", "private": False}
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme=theme, touch=width < 900)
-        page.goto(f"{server.base}/precons?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/precons?view=grid")
         assert page.evaluate(MEASURE) == []
         groups = page.locator("section.pre-grp")
         assert groups.count() == 2

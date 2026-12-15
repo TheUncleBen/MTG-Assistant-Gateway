@@ -16,7 +16,7 @@ from .conftest import guard_ready_for_tap
 from .test_editor_browser import _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import frame
+from .waits import frame, open_page
 
 pytest.importorskip("playwright")
 
@@ -118,7 +118,7 @@ def test_review_page_reads_in_both_themes_on_desktop_and_phone(server: Server) -
                     )
                     ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
                     page = ctx.new_page()
-                    page.goto(f"{server.base}/proposals/{details}", wait_until="networkidle")
+                    open_page(page, f"{server.base}/proposals/{details}")
                     for value in ("apply", "reject"):
                         # the locked look: the click guard unlocks after any pointer or key event
                         # plus 800 ms on the page, which a slow runner can reach before this line,
@@ -131,7 +131,7 @@ def test_review_page_reads_in_both_themes_on_desktop_and_phone(server: Server) -
                     assert tags.count() == 1 and "budget" in tags.locator(".was").inner_text()
                     assert rows.filter(has_text="Sol Ring").locator(".was").inner_text() == "Sol Ring"
                     assert "current" not in page.locator("ul.changes").inner_text()
-                    page.goto(f"{server.base}/proposals/{edit}", wait_until="networkidle")
+                    open_page(page, f"{server.base}/proposals/{edit}")
                     for kind in ("add", "del"):
                         li = page.locator(f"ul.changes li.{kind}").first
                         box, qty = li.bounding_box(), li.locator(".qty").bounding_box()
@@ -213,7 +213,7 @@ def test_every_change_label_fits_its_box(server: Server, tmp_path: Path) -> None
                     )
                     ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
                     page = ctx.new_page()
-                    page.goto(f"{server.base}/proposals/{details}", wait_until="networkidle")
+                    open_page(page, f"{server.base}/proposals/{details}")
                     if zoom != "none":
                         page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
                     got = page.evaluate(LABEL_FITS)
@@ -253,7 +253,7 @@ def test_the_first_tap_on_a_locked_button_moves_neither_focus_nor_the_page(serve
             ctx = browser.new_context(viewport={"width": 390, "height": 700}, is_mobile=True, has_touch=True)
             ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
             page = ctx.new_page()
-            page.goto(f"{server.base}/proposals/{edit}", wait_until="networkidle")
+            open_page(page, f"{server.base}/proposals/{edit}")
             apply = page.locator("form.guarded button[value=apply]")
             apply.scroll_into_view_if_needed()
             frame(page)  # scrolled

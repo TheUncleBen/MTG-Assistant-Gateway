@@ -14,6 +14,7 @@ import pytest
 from .test_history_page import store_report
 from .test_report_page import forge_enough_games
 from .test_social_browser import Server
+from .waits import open_page
 
 
 @pytest.fixture
@@ -183,7 +184,7 @@ def test_a_filter_applies_on_pick_with_no_show_button(server: Server, width: int
         ctx = browser.new_context(viewport={"width": width, "height": 900}, **touch)
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
-        page.goto(f"{server.base}/reports", wait_until="networkidle")
+        open_page(page, f"{server.base}/reports")
         visible = page.evaluate(
             "[...document.querySelectorAll('.ui-tools button:not(.msel-btn), .ui-tools [type=submit]')]"
             ".filter(e => e.getClientRects().length).map(e => e.textContent.trim())"

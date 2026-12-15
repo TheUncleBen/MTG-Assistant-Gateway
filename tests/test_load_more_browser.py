@@ -12,6 +12,7 @@ import pytest
 from .test_history_page import seed_history
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
+from .waits import open_page, reload_page
 
 pytest.importorskip("playwright")
 
@@ -46,7 +47,7 @@ def test_load_more_adds_rows_in_place(server: Server, width: int, scheme: str) -
             errors: list[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             for path, table in (("/history", ".hy-table"), ("/proposals?show=all", ".pr-table")):
-                page.goto(f"{server.base}{path}", wait_until="networkidle")
+                open_page(page, f"{server.base}{path}")
                 rows = page.locator(f"{table} > .tr:not(.th):not(.daygroup):not(.group)")
                 before = rows.count()
                 assert before == 25, (path, before)
@@ -83,7 +84,7 @@ def _history(p, server: Server, sid: str, exe: str):
     page = ctx.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(f"{server.base}/history", wait_until="networkidle")
+    open_page(page, f"{server.base}/history")
     return browser, page, errors
 
 
@@ -114,13 +115,13 @@ def test_the_pages_loaded_come_back_after_back_and_a_reload_with_the_scroll(serv
             y = page.evaluate("() => window.scrollY")
             assert y > 0
             # away and Back: the rows and the place are back
-            page.goto(f"{server.base}/account", wait_until="networkidle")
+            open_page(page, f"{server.base}/account")
             page.go_back()
             page.wait_for_function(f"() => {ROWS} === {n}", timeout=5000)
             page.wait_for_function(f"() => Math.abs(window.scrollY - {y}) < 40", timeout=5000)
             assert page.evaluate("() => history.state && history.state.mtgmore") == 1
             # a reload: the same
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             page.wait_for_function(f"() => {ROWS} === {n}", timeout=5000)
             page.wait_for_function(f"() => Math.abs(window.scrollY - {y}) < 40", timeout=5000)
             assert errors == [], errors
@@ -193,14 +194,14 @@ def test_a_reload_with_a_layer_open_keeps_the_pages_loaded(server: Server) -> No
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(f"{server.base}/history", wait_until="networkidle")
+            open_page(page, f"{server.base}/history")
             assert page.evaluate("() => MtgLayers.mode") == "history"
             page.locator(".loadmore [data-load-more]").click()
             page.wait_for_function(f"() => {ROWS} > 25", timeout=5000)
             n = page.evaluate(f"() => {ROWS}")
             page.evaluate("() => MtgLayers.open({name: 'probe', close: function () {}})")
             assert page.evaluate("() => !!(history.state && history.state.mtglayer)")
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             page.wait_for_function(f"() => {ROWS} === {n}", timeout=5000)
             assert page.evaluate("() => !(history.state && history.state.mtglayer)")
             assert page.evaluate("() => history.state && history.state.mtgmore") == 1

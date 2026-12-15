@@ -15,7 +15,7 @@ from .test_overflow_sweep_browser import MEASURE, _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -57,7 +57,7 @@ def test_pages_hold_together_at_200_percent_on_the_narrowest_screens(server: Ser
         ctx = _context(browser, server, sid, width, 882, touch=True)
         page = ctx.new_page()
         for path in ZOOM_PAGES:
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             page.evaluate(ROOT_200)
             redrawn(page)
             # the Goldfish hand scrolls sideways on purpose; nothing else may
@@ -77,7 +77,7 @@ def test_watchlist_inputs_are_styled_like_every_other_input(server: Server) -> N
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         ctx = _context(browser, server, sid, 344, touch=True)
         page = ctx.new_page()
-        page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+        open_page(page, f"{server.base}/watchlist")
         # the add form is in the Watch a card box since the want-list redesign: open it as a member does
         page.locator("[data-box-open='w-add']").first.click()
         page.locator("#w-name").wait_for(state="visible")
@@ -115,7 +115,7 @@ def test_a_plain_fold_out_keeps_its_marker_on_a_touch_screen(server: Server) -> 
         page = ctx.new_page()
         rows = []
         for path in ("/admin/users", "/account", "/account/details", "/account/details/archidekt"):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             rows += page.evaluate(
                 # the approval mode's own chevron fold (mode-info) and the Account page's rows that
                 # open in place (yrow, a settings list's chevron) are drawn by their own rules
@@ -143,7 +143,7 @@ def test_thumbnail_buttons_show_a_focus_ring(server: Server) -> None:  # noqa: F
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         ctx = _context(browser, server, sid, 1366, touch=False)
         page = ctx.new_page()
-        page.goto(f"{server.base}/collection?view=list", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=list")
         page.focus("button.thumbbtn")
         page.keyboard.press("Shift+Tab")
         page.keyboard.press("Tab")  # a keyboard focus, so :focus-visible applies
@@ -169,7 +169,7 @@ def test_tab_reaches_the_deck_owner_before_the_deck_buttons(server: Server) -> N
         for width, touch in ((344, True), (1366, False)):
             ctx = _context(browser, server, sid, width, touch=touch)
             page = ctx.new_page()
-            page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42")
             page.focus("main")
             order: list[str] = []
             for _ in range(40):
@@ -230,7 +230,7 @@ def test_small_links_and_buttons_are_44px_targets_on_a_touch_screen(server: Serv
         ctx = _context(browser, server, sid, 412, 915, touch=True)
         page = ctx.new_page()
         for path, sel in TOUCH_TARGETS.items():
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             if path == "/decks/42":
                 if page.locator("#stats").count():
                     page.locator("#stats").scroll_into_view_if_needed()
@@ -278,7 +278,7 @@ def test_the_commander_question_fits_a_phone_and_its_buttons_are_finger_sized(se
         for zoom in (False, True):
             ctx = _context(browser, server, sid, 344, 800, touch=True)
             page = ctx.new_page()
-            page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42?view=text")
             if zoom:
                 page.evaluate(ROOT_200)
                 redrawn(page)

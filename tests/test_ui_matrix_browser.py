@@ -21,6 +21,7 @@ from . import ui_matrix as M
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -180,7 +181,7 @@ def test_a_filter_sheets_foot_never_covers_its_last_control(server: Server, path
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         ctx.route(re.compile(r"https://cards\.scryfall\.io/.*"), lambda r: r.fulfill(status=200, body=PNG))
         page = ctx.new_page()
-        page.goto(f"{server.base}{path}", wait_until="networkidle")
+        open_page(page, f"{server.base}{path}")
         page.evaluate(M.TEXT_200)
         page.locator(".sp-open").first.click()
         page.locator(".sp-filters.open").wait_for(state="visible")

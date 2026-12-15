@@ -70,7 +70,7 @@ from .test_overflow_sweep_browser import (
     server,  # noqa: F401
 )
 from .test_suggest_browser import Server
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -1213,7 +1213,7 @@ def _goto(page, url: str):  # noqa: ANN001, ANN202
     except PlaywrightError:
         pass
     for attempt in range(5):
-        r = page.goto(url, wait_until="networkidle")
+        r = open_page(page, url)
         if r is not None and r.status in (429, 503) and attempt < 4:
             # fixed wait: the server's busy answer (429/503) asks for a pause before the next try
             page.wait_for_timeout(1500)
@@ -1330,7 +1330,7 @@ def test_every_page_holds_its_text_and_controls_at_every_size(server: Server, sh
                         problems.append(
                             f"{path} [{state}] @{w}px: {what} left the page for {page.url} ({exc})"
                         )
-                        page.goto(f"{server.base}{path}", wait_until="networkidle")
+                        open_page(page, f"{server.base}{path}")
                         continue
                     for f in found:
                         if f.startswith("layer: "):

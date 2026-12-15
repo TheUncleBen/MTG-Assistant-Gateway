@@ -15,7 +15,7 @@ from mtg_gateway.app_signin import RETURN_PATH, challenge_of
 
 from .test_consent_browser import _chromium_or_skip, _launch
 from .test_guide_browser import Server
-from .waits import poll, redrawn
+from .waits import open_page, poll, redrawn
 
 pytest.importorskip("playwright")
 
@@ -177,7 +177,7 @@ def test_the_page_before_the_provider_reads_and_fits_everywhere(idp_server, widt
                 )
                 page = ctx.new_page()
                 page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-                page.goto(_leg_url(idp_server.base))
+                open_page(page, _leg_url(idp_server.base), idle=False)
                 assert page.locator("h1").inner_text() == "Sign in to the app?"
                 assert page.get_by_text("An app asked to sign in to").is_visible()
                 assert page.locator("header .btn.signin").count() == 0
@@ -208,7 +208,7 @@ def test_continue_goes_to_the_provider_and_cancel_ends_the_leg(idp_server) -> No
             page.on("console", lambda m: console.append(m.text))
             left: list[str] = []
             page.on("request", lambda r: left.append(r.url) if r.url.startswith(idp_server.outside) else None)
-            page.goto(_leg_url(idp_server.base), wait_until="networkidle")
+            open_page(page, _leg_url(idp_server.base))
             assert not left, left
             page.get_by_role("button", name="Continue").click()
             page.wait_for_url(f"{idp_server.outside}/application/o/authorize/**", timeout=10_000)
@@ -216,7 +216,7 @@ def test_continue_goes_to_the_provider_and_cancel_ends_the_leg(idp_server) -> No
             assert q.get("prompt") == ["login"] and q.get("max_age") == ["0"]  # the scheme leg's rule
             assert not [m for m in console if "form-action" in m or "Refused" in m], console
 
-            page.goto(_leg_url(idp_server.base))
+            open_page(page, _leg_url(idp_server.base), idle=False)
             page.get_by_role("button", name="Cancel").click()
             page.locator("h1", has_text="Sign-in canceled").wait_for(timeout=10_000)
             assert page.url.startswith(idp_server.base) and not left[1:], left

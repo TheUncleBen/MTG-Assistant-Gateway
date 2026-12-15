@@ -26,7 +26,7 @@ import re
 import pytest
 
 from .test_scan_browser import Server, _chromium_path, server  # noqa: F401
-from .waits import settled
+from .waits import open_page, reload_page, settled
 
 pytest.importorskip("playwright")
 
@@ -167,7 +167,7 @@ def _page(
     page.route(f"{srv.base}/scan", scan_html)
     page.route(f"{srv.base}/scan/api/identify", identify)
     page.route(f"{srv.base}/scan/api/miss", miss)
-    page.goto(f"{srv.base}/scan")
+    open_page(page, f"{srv.base}/scan", idle=False)
     page.wait_for_function("() => window.__scan && window.__scan.ownCamera")
     page.evaluate(STAND_IN_OCR)
     return browser, page, errors, calls
@@ -376,7 +376,7 @@ def test_the_scan_area_moves_resizes_and_is_kept_on_the_device(server: Server) -
         page.locator("#area-bar .done").click()
         kept = json.loads(page.evaluate("() => localStorage.getItem('mtg-scan-area')"))
         assert 0.25 <= kept["w"] <= 0.9 and kept["y"] < 0.5
-        page.reload()
+        reload_page(page, idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.ownCamera")
         settled(page)
         # kept as shares of the viewfinder: the same place in it, wherever the page put the viewfinder

@@ -17,6 +17,7 @@ from mtg_gateway import report_page
 from .test_history_page import store_report
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -67,7 +68,7 @@ def test_a_running_test_shows_on_its_deck_page_and_on_home_until_it_is_done(serv
         try:
             ctx = _phone(browser, server, sid)
             page = ctx.new_page()
-            page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42")
             mark = page.locator("p.notice.testing")
             assert mark.count() == 1
             assert "Test running: Forge has played 2 of 5 games." in mark.inner_text()
@@ -76,7 +77,7 @@ def test_a_running_test_shows_on_its_deck_page_and_on_home_until_it_is_done(serv
             assert link.get_attribute("href") == "/history/reports/rep_run"
             box = link.bounding_box()
             assert box and box["height"] >= 44, box
-            page.goto(f"{server.base}/", wait_until="networkidle")
+            open_page(page, f"{server.base}/")
             row = page.locator("section.needs li", has_text="test running")
             assert row.count() == 1
             assert "1 test running: Forge has played 2 of 5 games." in row.inner_text()
@@ -85,16 +86,16 @@ def test_a_running_test_shows_on_its_deck_page_and_on_home_until_it_is_done(serv
             assert "Forge test" not in page.locator("section.needs").inner_text()
             # the research service's part still out: its own words
             _set(server, "rep_run", research_state="running")
-            page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42")
             assert (
                 "the solo test is running on the research service"
                 in page.locator("p.notice.testing").inner_text()
             )
             # every part done: the mark is gone from both pages
             _set(server, "rep_run", research_state=None, forge_state="done")
-            page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42")
             assert page.locator("p.notice.testing").count() == 0
-            page.goto(f"{server.base}/", wait_until="networkidle")
+            open_page(page, f"{server.base}/")
             assert "test running" not in page.locator("body").inner_text()
             ctx.close()
         finally:
@@ -114,7 +115,7 @@ def test_the_goldfish_way_back_is_the_grey_capsule(server: Server) -> None:
             for scheme in ("light", "dark"):
                 ctx = _phone(browser, server, sid, scheme)
                 page = ctx.new_page()
-                page.goto(f"{server.base}/decks/42/goldfish", wait_until="networkidle")
+                open_page(page, f"{server.base}/decks/42/goldfish")
                 assert page.locator(".gf-back").count() == 0
                 back = page.locator(".gf-crumbs a.ui-cap")
                 assert back.count() == 1 and back.get_attribute("href") == "/decks/42"
@@ -149,7 +150,7 @@ def test_every_card_name_on_a_report_reads_the_same_on_a_touch_screen(server: Se
         try:
             ctx = _phone(browser, server, sid)
             page = ctx.new_page()
-            page.goto(f"{server.base}/history/reports/rep_done", wait_until="networkidle")
+            open_page(page, f"{server.base}/history/reports/rep_done")
             assert not page.evaluate("() => matchMedia('(hover: hover)').matches")  # a phone
             names = page.locator("button.cardlink[data-card]")
             assert names.count() >= 2
@@ -180,7 +181,7 @@ def test_deck_names_on_history_and_reports_are_finger_sized(server: Server) -> N
                 ("/history", ".hy-table .title a.t"),
                 ("/reports", ".reports-page .rp-t .title .t a"),
             ):
-                page.goto(f"{server.base}{path}", wait_until="networkidle")
+                open_page(page, f"{server.base}{path}")
                 links = page.locator(selector)
                 assert links.count() >= 3, path
                 for i in range(links.count()):

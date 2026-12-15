@@ -20,6 +20,7 @@ from mtg_gateway.companion import STATIC_DIR
 from .conftest import Stack, stack_with
 from .test_companion import COMPANION
 from .test_decks_and_proxy import Browser
+from .waits import open_page
 
 stack_options = stack_with(COMPANION)
 
@@ -309,7 +310,7 @@ def test_the_openai_mark_follows_the_sites_theme_and_every_mark_reads_at_344_px(
             cookies.append({"name": "mtg_theme", "value": want, "url": chip_server.base})
         ctx.add_cookies(cookies)
         page = ctx.new_page()
-        page.goto(f"{chip_server.base}/app-chips", wait_until="networkidle")
+        open_page(page, f"{chip_server.base}/app-chips")
         logos = page.evaluate(LOGOS_JS)
         bg = page.evaluate(BG_JS)
         wide = page.evaluate(
@@ -385,7 +386,7 @@ def test_every_mark_is_drawn_at_the_chips_size(chip_server: ChipServer, want: st
         ctx = browser.new_context(viewport={"width": 344, "height": 882}, color_scheme=want)
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": chip_server.base}])
         page = ctx.new_page()
-        page.goto(f"{chip_server.base}/app-chips", wait_until="networkidle")
+        open_page(page, f"{chip_server.base}/app-chips")
         boxes = page.evaluate(
             """() => [...document.querySelectorAll('.ui-app')].filter(c => c.querySelector('img.logo'))
                 .map(c => { const n = c.querySelector('.nm').getBoundingClientRect();
@@ -426,7 +427,7 @@ def test_the_openai_mark_does_not_make_its_row_taller(chip_server: ChipServer) -
         ctx = browser.new_context(viewport={"width": 1280, "height": 900})
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": chip_server.base}])
         page = ctx.new_page()
-        page.goto(f"{chip_server.base}/app-chips", wait_until="networkidle")
+        open_page(page, f"{chip_server.base}/app-chips")
         rows = page.evaluate(
             """() => [...document.querySelectorAll('.chips .row')].filter(r => r.querySelector('.nm'))
                 .map(r => { const b = r.getBoundingClientRect();

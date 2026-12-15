@@ -13,7 +13,7 @@ from .test_cardsearch_browser import _page
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import frame, settled
+from .waits import frame, open_page, settled
 
 pytest.importorskip("playwright")
 
@@ -39,7 +39,7 @@ def _each(server: Server, widths, paths, script: str):  # noqa: F811
         for w in widths:
             browser, page, errors = _page(p, server, sid, w, "light", exe)
             for path in paths:
-                page.goto(f"{server.base}{path.replace('PENDING', pending)}", wait_until="networkidle")
+                open_page(page, f"{server.base}{path.replace('PENDING', pending)}")
                 frame(page)
                 got[(w, path)] = page.evaluate(script)
             browser.close()
@@ -347,7 +347,7 @@ def test_enter_submits_a_search_form_and_the_magnifier_does_too(server: Server) 
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, PHONE, "light", exe)
         # the Guide: Enter goes to the results page (its list also fills as you type)
-        page.goto(f"{server.base}/guide", wait_until="networkidle")
+        open_page(page, f"{server.base}/guide")
         box = page.locator("#guide-q")
         box.fill("proposal")
         box.press("Enter")
@@ -358,17 +358,17 @@ def test_enter_submits_a_search_form_and_the_magnifier_does_too(server: Server) 
         page.locator("main form.gsearch .ui-search button[type=submit]").click()
         page.wait_for_url("**/guide/search?q=deck")
         # Search decks: Enter and the magnifier both submit
-        page.goto(f"{server.base}/search", wait_until="networkidle")
+        open_page(page, f"{server.base}/search")
         name = page.locator("main .spanel .ui-search input[type=search]")
         name.fill("sample")
         name.press("Enter")
         page.wait_for_url("**/search?*sample*")
-        page.goto(f"{server.base}/search", wait_until="networkidle")
+        open_page(page, f"{server.base}/search")
         page.locator("main .spanel .ui-search input[type=search]").fill("aesi")
         page.locator("main .spanel .ui-search button[type=submit]").click()
         page.wait_for_url("**/search?*aesi*")
         # a list's filter (no button): Enter submits its form
-        page.goto(f"{server.base}/forum", wait_until="networkidle")
+        open_page(page, f"{server.base}/forum")
         q = page.locator("main .ui-tools .ui-search input")
         q.fill("rules")
         q.press("Enter")
@@ -395,7 +395,7 @@ def test_more_filters_is_the_disclosure_capsule(server: Server) -> None:  # noqa
     with sync_playwright() as p:
         for w in (FOLD, LAPTOP):
             browser, page, errors = _page(p, server, sid, w, "light", exe)
-            page.goto(f"{server.base}/cards", wait_until="networkidle")
+            open_page(page, f"{server.base}/cards")
             # More filters is under Filters: open the panel where it starts folded (an open Fold)
             opener = page.locator(".sp-open")
             if opener.is_visible() and not page.locator("#cs-more-filters > summary").is_visible():
@@ -477,7 +477,7 @@ def test_a_proposal_beside_the_list_keeps_apply_and_reject_in_view(server: Serve
         browser, page, errors = _page(p, server, sid, LAPTOP, "light", exe)
         # a laptop's window: the panel is shorter than the proposal it shows
         page.set_viewport_size({"width": LAPTOP, "height": 640})
-        page.goto(f"{server.base}/proposals/{pending}", wait_until="networkidle")
+        open_page(page, f"{server.base}/proposals/{pending}")
         frame(page)
         got = page.evaluate(DRAWER)
         assert got["scrolls"] > 40 and got["n"] >= 2, got
@@ -503,7 +503,7 @@ def test_a_proposal_beside_the_list_keeps_apply_and_reject_in_view(server: Serve
         browser.close()
         # without the panel they keep their one row
         browser, page, errors2 = _page(p, server, sid, LAPTOP, "light", exe)
-        page.goto(f"{server.base}/proposals", wait_until="networkidle")
+        open_page(page, f"{server.base}/proposals")
         frame(page)
         tiles = page.evaluate(
             "() => new Set([...document.querySelectorAll('main .ui-widgets > .wdg')].map(t => Math.round(t.getBoundingClientRect().top))).size"

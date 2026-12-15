@@ -171,6 +171,8 @@ RULES: list[Rule] = [
         (
             "tests/test_one_name.py::test_retired_names_are_gone_from_every_page",
             "tests/test_one_name.py::test_the_deck_actions_say_the_same_words_on_every_screen",
+            # pass 3, R3: a card's condition, "NM" on the phone, "Near Mint (NM)" in the table
+            "tests/test_loop_pass3.py::test_a_condition_has_one_name_on_every_line",
         ),
         human="a new name for an existing thing: the every-page eye review",
         covers=("every page's source",),
@@ -528,5 +530,27 @@ RULES: list[Rule] = [
         ),
         human="Account, Binder and Lists at 200% text",
         covers=("every settings group (.ygrp .rows)",),
+    ),
+    Rule(
+        "IR-50",
+        "A browser check measures a page before it has finished loading (Playwright's network idle "
+        'returned with the document still loading, or on the Archidekt "being read" frame)',
+        (
+            "tests/test_page_ready_rule.py::test_every_page_load_in_the_tests_waits_for_the_finished_page",
+            "tests/test_page_ready_rule.py::test_the_rule_sees_each_kind_of_wait",
+            "tests/test_page_ready_browser.py::test_open_page_returns_on_the_styled_page_when_the_browser_is_slow",
+            "tests/test_page_ready_browser.py::test_open_page_waits_out_the_being_read_frame",
+        ),
+        covers=("every browser test and the UI tools (matrix, clicks, shot diff, census, layers)",),
+    ),
+    Rule(
+        "IR-51",
+        "A timing budget that cannot allow for a busy runner (a fixed ms, or a share of a "
+        "calibration that does not grow with the load)",
+        (
+            "tests/test_loop_pass3.py::test_the_row_relayout_budget_allows_for_a_busy_runner",
+            "tests/test_responsiveness_browser.py::test_a_change_in_one_deck_row_relays_out_its_stack_alone",
+        ),
+        covers=("every timing budget in tests/test_responsiveness_browser.py",),
     ),
 ]

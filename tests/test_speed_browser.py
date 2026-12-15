@@ -17,7 +17,7 @@ import pytest
 from .test_editor_browser import _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import poll
+from .waits import open_page, poll
 
 pytest.importorskip("playwright")
 
@@ -128,7 +128,7 @@ def test_the_bell_and_watched_names_are_asked_once_across_pages(server: Server) 
         page.on("requestfinished", ended)
         page.on("requestfailed", ended)
         for path in ("/", "/decks", "/decks/42", "/collection"):
-            page.goto(f"{server.base}{path}", wait_until="load")
+            open_page(page, f"{server.base}{path}", idle=False)
             page.evaluate(
                 "() => new Promise(r => requestIdleCallback(() => r(), {timeout: 2000}))"
             )  # the bell asks once the page is idle
@@ -154,7 +154,7 @@ def test_an_older_deck_page_on_reload_shows_at_once_and_loads_the_change(server:
         ctx = browser.new_context(viewport={"width": 390, "height": 800})
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
-        page.goto(f"{server.base}/decks/42", wait_until="load")
+        open_page(page, f"{server.base}/decks/42", idle=False)
         decks._page_decks = {
             k: (t - decks_mod.PAGE_DECK_RELOAD - 1, d) for k, (t, d) in decks._page_decks.items()
         }

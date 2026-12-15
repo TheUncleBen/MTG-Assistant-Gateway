@@ -17,6 +17,7 @@ from .test_editor_browser import PNG
 from .test_overflow_sweep_browser import MEASURE, _seed, server  # noqa: F401
 from .test_printing_picker_browser import Server
 from .test_scan_browser import _chromium_path
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -98,7 +99,7 @@ def test_the_deck_page_banner_list_and_tools_line_up(server: Server, width: int)
         browser, page, errors = _open(p, exe, server, sid, width, dark=width == 412)
         # "load", then the parts measured: a view load after the page's kept read has aged starts
         # the /decks/{id}/check long-poll, which "networkidle" would wait out (audit, section 6)
-        page.goto(f"{server.base}/decks/42?view=list", wait_until="load")
+        open_page(page, f"{server.base}/decks/42?view=list", idle=False)
         page.locator("ul.rows .row .name").first.wait_for(timeout=10_000)
         page.locator(".statctl[aria-label=Colors] button").first.wait_for(state="attached", timeout=10_000)
         assert page.evaluate(MEASURE) == []
@@ -163,7 +164,7 @@ def test_the_goldfish_facts_never_dangle_a_dot(server: Server) -> None:  # noqa:
     with sync_playwright() as p:
         browser, page, errors = _open(p, exe, server, sid, 412)
         # C1: the goldfish intro's dots never dangle at a line end
-        page.goto(f"{server.base}/decks/42/goldfish", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/goldfish")
         _no_dangling_dot(page, ".gf-intro.ui-dots")
         assert errors == []
         browser.close()
@@ -177,7 +178,7 @@ def test_binder_tags_tiles_and_clear_filters(server: Server, view: str) -> None:
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _open(p, exe, server, sid, 412)
-        page.goto(f"{server.base}/collection?view={view}", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view={view}")
         assert page.evaluate(MEASURE) == []
         # B6, then the no-cut-text rule (after c246456a): a long tag shows its whole name in its
         # pill, on more lines where one has no room, and the pill stays inside its card
@@ -218,7 +219,7 @@ def test_watchlist_pills_and_facts_line(server: Server) -> None:  # noqa: F811
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _open(p, exe, server, sid, 412)
-        page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+        open_page(page, f"{server.base}/watchlist")
         assert page.evaluate(MEASURE) == []
         # B8: each alert pill is one line inside its cell, the words in its hover text
         pills = page.locator(".w-t .sub .ui-lbl")
@@ -244,7 +245,7 @@ def test_report_capsules_and_facts_admin_line_and_the_deck_count(server: Server)
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _open(p, exe, server, sid, 412)
-        page.goto(f"{server.base}/history/reports/r1", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/r1")
         assert page.evaluate(MEASURE) == []
         # B11, then the 0.7.48 loop round: one way back; the deck and its history are buttons in
         # the action row, 8 px apart like any button row
@@ -260,19 +261,19 @@ def test_report_capsules_and_facts_admin_line_and_the_deck_count(server: Server)
             page.locator(".wdg .det .tx.ui-dots").first.evaluate("e => getComputedStyle(e).display") == "flex"
         )
         # D02: the Move to a folder box leaves a gap between its sentence and the Folder field
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         page.evaluate("() => { document.getElementById('decks-bulk-move').hidden = false; }")
         sentence = page.locator("#decks-bulk-move .body p").evaluate(RECT)
         field = page.locator("#decks-bulk-move .body .field").evaluate(RECT)
         assert field[1] - sentence[3] >= 10, (sentence, field)
         # C5: the count says every deck as Home does, and how many sit in folders
         assert page.locator("#decks-total").inner_text() == "5 decks · 2 in folders"
-        page.goto(f"{server.base}/", wait_until="networkidle")
+        open_page(page, f"{server.base}/")
         # Home's count sits beside its heading (0.7.48 loop round: "My decks 5", as a list's)
         page.wait_for_selector(".home-decks .list-head h2 .ui-sub")
         assert page.locator(".home-decks .list-head h2").inner_text() == "My decks 5"
         # C3: Scan's empty list badge is grey
-        page.goto(f"{server.base}/scan", wait_until="networkidle")
+        open_page(page, f"{server.base}/scan")
         badge = page.locator("#list-badge")
         assert badge.inner_text() == "0" and "zero" in (badge.get_attribute("class") or "")
         assert badge.evaluate("e => getComputedStyle(e).backgroundColor") != page.evaluate(
@@ -289,7 +290,7 @@ def test_the_admin_overview_facts_line_at_desktop_width(server: Server) -> None:
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _open(p, exe, server, sid, 1280)
-        page.goto(f"{server.base}/admin", wait_until="networkidle")
+        open_page(page, f"{server.base}/admin")
         _no_dangling_dot(page, ".wdg .det .ui-dots")
         # N13, then the tag rule (docs/UI-STANDARD.md; the 0.7.48 loop round): a long listing tag
         # on the Decks list stays inside its row on one line, ends in "…" and carries its whole
@@ -305,7 +306,7 @@ def test_the_admin_overview_facts_line_at_desktop_width(server: Server) -> None:
             return r
 
         server.ark._listing_row = row
-        page.goto(f"{server.base}/decks?view=list", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?view=list")
         pills = page.locator("ul.decklist .tags .pill")
         assert pills.count() >= 2
         wrapped = 0
@@ -330,7 +331,7 @@ def test_a_chip_row_that_runs_out_of_room_fades_its_edge(server: Server) -> None
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _open(p, exe, server, sid, 412)
-        page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+        open_page(page, f"{server.base}/watchlist")
         nav = page.locator("nav.ui-chips").first
         assert nav.evaluate("n => n.scrollWidth > n.clientWidth + 1"), "the chips run out of room at 412"
         page.wait_for_function("() => document.querySelector('nav.ui-chips').classList.contains('more-end')")

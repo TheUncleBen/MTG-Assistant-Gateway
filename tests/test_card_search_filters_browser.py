@@ -20,7 +20,7 @@ from .test_cardsearch_browser import SIZES, _chromium, _page
 from .test_editor_browser import _link
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
-from .waits import expect, frame, poll, settled
+from .waits import expect, frame, open_page, page_ready, poll, reload_page, settled
 
 # the one sort box (C5 of the 0.7.48 round 2) sets the hidden order box and tells the form, as
 # static/searchpanel.js does
@@ -139,7 +139,7 @@ def test_typing_updates_the_tiles_in_place_and_the_address_follows(server: Serve
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/cards", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards")
         page.evaluate("window.__same = 1")
         assert "Find a card" in page.locator("#cs-results").inner_text()
         page.locator("#c-q").press_sequentially("sol", delay=20)
@@ -160,7 +160,7 @@ def test_typing_updates_the_tiles_in_place_and_the_address_follows(server: Serve
         # the address restores the search on reload
         page.locator("#c-q").fill("sol r")
         _wait_count(page, "1 card")
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         assert page.locator("#c-q").input_value() == "sol r"
         assert _names(page) == ["Sol Ring"]
         assert errors == [], errors
@@ -174,7 +174,7 @@ def test_a_type_chip_narrows_and_flips_to_not_and_clear_empties_everything(serve
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, "dark", exe)
-        page.goto(f"{server.base}/cards?q=mountain", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=mountain")
         _wait_count(page, "2 cards")
         page.locator(".sp-open").click()  # the filters wait folded on a desktop
         box = page.locator("#p-t")
@@ -226,10 +226,10 @@ def test_load_more_reads_to_the_end_and_the_list_view_and_sort_stay_in_the_searc
     _more_lands(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/cards?q=test+land", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=test+land")
         _wait_count(page, "60 cards")
         page.wait_for_function(MORE_SETTLED, timeout=5000)  # the screen's fill has ended
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         first = page.locator("#cardgrid .cc").count()
         assert 0 < first < 60
         page.mouse.wheel(0, 8000)
@@ -250,7 +250,7 @@ def test_load_more_reads_to_the_end_and_the_list_view_and_sort_stay_in_the_searc
         page.locator(".segc label[title=List]").click()
         page.wait_for_selector("#cardgrid.cardlist", timeout=5000)
         assert page.evaluate(MEASURE) == []
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         assert page.locator("#cardgrid").get_attribute("class") == "cardlist"
         # a sort change runs the search again with that order
         before = len(server.sf.searches)
@@ -273,7 +273,7 @@ def test_the_filters_fit_every_width_and_the_phone_panel_opens_and_closes(
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/cards?q=sol&r=r&t=artifact", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol&r=r&t=artifact")
         _wait_count(page, "1 card")
         assert page.evaluate(MEASURE) == []
         if width < 600:
@@ -340,7 +340,7 @@ def test_a_printing_tile_adds_that_printing(server: Server) -> None:
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/cards?q=sol+ring&prints=1", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol+ring&prints=1")
         page.wait_for_selector("#cardgrid[data-printing]", timeout=5000)
         first = page.locator("#cardgrid button[data-add]").first
         code, number = first.get_attribute("data-set-code"), first.get_attribute("data-number")
@@ -364,7 +364,7 @@ def test_a_search_that_failed_can_be_asked_again_and_old_tiles_go(server: Server
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         _wait_count(page, "2 cards")
         server.sf.fail_with = 503
         page.locator("#c-q").fill("sol r")
@@ -383,7 +383,7 @@ def test_a_search_that_failed_can_be_asked_again_and_old_tiles_go(server: Server
         assert page.locator("#cs-status").inner_text() == ""
         # the page's own first search failed: Enter asks it again
         server.sf.fail_with = 503
-        page.goto(f"{server.base}/cards?q=sol+t", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol+t")
         assert "Scryfall can't be reached right now." in page.locator("#cs-status").inner_text()
         server.sf.fail_with = None
         page.locator("#c-q").press("Enter")
@@ -459,13 +459,13 @@ def test_a_late_next_page_is_not_added_to_a_newer_search(server: Server, handler
         assert page.locator("#cs-more [data-more]").is_hidden()
         # "Load more" within the typing pause asks for the next page of the tiles on screen
         page.unroute("**/cards/api/search?*page=2*")
-        page.goto(f"{server.base}/cards?q=test+land", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=test+land")
         _wait_count(page, "60 cards")
         asked: list[str] = []
         page.on("request", lambda r: asked.append(r.url) if "page=" in r.url else None)
         page.locator("#c-q").press_sequentially("x", delay=10)  # the search waits 400 ms
         page.evaluate("document.querySelector('#cs-more [data-more]').click()")
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         # fixed wait: a negative check over the search's 400 ms debounce: no request for the new
         # words' page goes out within 600 ms
         page.wait_for_timeout(600)
@@ -488,7 +488,7 @@ def test_a_search_too_long_for_scryfall_says_so_at_every_size(server: Server, wi
     query = urlencode([("t", f"{'abcdefghij' * 3}{i:02d}") for i in range(40)])
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/cards?{query}", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?{query}")
         notice = page.locator("#cs-status .notice.error")
         assert notice.inner_text().strip() == words
         assert page.evaluate(MEASURE) == []
@@ -510,7 +510,7 @@ def test_a_tap_above_a_dropdown_sheet_in_the_phone_panel_only_closes_it(server: 
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 360, "light", exe)
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         page.locator(".sp-open").click()
         page.locator("#sp-filters.open").wait_for(timeout=3000)
         settled(page)
@@ -542,7 +542,7 @@ def test_one_escape_closes_the_dropdown_sheet_and_not_the_filters_panel(server: 
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 360, "light", exe)
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         page.locator(".sp-open").click()
         panel = page.locator("#sp-filters.open")
         panel.wait_for(timeout=3000)
@@ -571,7 +571,7 @@ def test_on_a_fold_and_desktop_the_filters_wait_behind_a_filters_button_that_rem
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "dark", exe)
-        page.goto(f"{server.base}/cards?q=sol&r=r&t=artifact", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol&r=r&t=artifact")
         _wait_count(page, "1 card")
         btn = page.locator(".sp-open")
         assert btn.is_visible() and btn.get_attribute("aria-expanded") == "false"
@@ -591,7 +591,7 @@ def test_on_a_fold_and_desktop_the_filters_wait_behind_a_filters_button_that_rem
         assert page.evaluate(MEASURE) == []
         assert page.locator("#cs-results").bounding_box()["y"] > folded_top + 100
         # the choice follows the account: the page comes back open, with no flash of a closed panel
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         _wait_count(page, "1 card")
         assert page.locator("#p-t").is_visible()
         assert page.locator(".sp-open").get_attribute("aria-expanded") == "true"
@@ -604,7 +604,7 @@ def test_on_a_fold_and_desktop_the_filters_wait_behind_a_filters_button_that_rem
         page.locator("#p-t").wait_for(state="hidden", timeout=3000)
         assert page.locator(".sp-open").get_attribute("aria-expanded") == "false"
         assert page.evaluate("document.activeElement.classList.contains('sp-open')")
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         _wait_count(page, "1 card")
         assert not page.locator("#p-t").is_visible()
         assert server.db.get_pref("user-1", "cards.filters") == "closed"
@@ -626,7 +626,7 @@ def test_without_scripts_the_filters_show_at_every_width(server: Server, width: 
         ctx = browser.new_context(viewport={"width": width, "height": 860}, java_script_enabled=False)
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         assert page.locator("#p-t").is_visible()
         assert page.locator(".sp-open").is_hidden()
         assert page.locator(".sp-sheet-head").is_hidden()

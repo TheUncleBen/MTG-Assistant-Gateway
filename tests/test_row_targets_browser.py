@@ -20,6 +20,7 @@ from .test_printing_picker_browser import (
     _page,
     _server,
 )
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -60,7 +61,7 @@ def test_a_side_row_of_a_card_with_two_changes_on_its_own(server: Server) -> Non
     assert set(before) == {"", "Maybeboard", "Optional Artwork"}
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         maybe = page.locator(".deckview .row[data-card='Sol Ring'][data-cat='Maybeboard']")
         art = page.locator(".deckview .row[data-card='Sol Ring'][data-cat='Optional Artwork']")
         assert maybe.count() == 1 and art.count() == 1

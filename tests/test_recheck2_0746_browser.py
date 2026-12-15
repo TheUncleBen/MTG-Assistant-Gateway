@@ -17,7 +17,7 @@ from .test_overflow_sweep_browser import MEASURE, _seed, server  # noqa: F401
 from .test_recheck_0746_browser import TOOL_ROWS, _balanced_facts
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import expect, redrawn
+from .waits import expect, open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -55,7 +55,7 @@ def test_the_reports_deck_tile_facts_never_break_inside_a_fact(
     sid, _pending = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/history/reports/r1", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/r1")
         fold = page.locator("label.glance-lbl").first  # the tiles fold on a phone
         if fold.count() and fold.is_visible():
             fold.click()
@@ -99,7 +99,7 @@ def test_no_dot_floats_before_a_chip_in_a_facts_line(
     sid, _pending = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+        open_page(page, f"{server.base}/watchlist")
         got = page.evaluate(DOTS)
         chips = [g for g in got if g["chip"]]
         assert any("Price alert defaults" in g["text"] for g in chips), got
@@ -129,7 +129,7 @@ def test_a_price_nobody_knows_reads_the_same_way_everywhere(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
         # the Binder: the Value tile and the list's Price column
-        page.goto(f"{server.base}/collection?view=list", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=list")
         expect(page.locator("[data-value-reading]")).to_have_count(0)  # the Value tile followed the read
         fold = page.locator("label.glance-lbl").first
         if fold.count() and fold.is_visible():
@@ -140,7 +140,7 @@ def test_a_price_nobody_knows_reads_the_same_way_everywhere(
         assert page.locator(".ui-table .prc .unpriced, .ui-table .pr .unpriced").count() == 0
         assert page.evaluate(MEASURE) == []
         # the Watchlist: the 7-day and 30-day change cells on a card with too little history
-        page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+        open_page(page, f"{server.base}/watchlist")
         dashes = page.evaluate(
             "() => [...document.querySelectorAll('.w-t .chgs *, .w-t .px, .w-t .sub .px')]"
             ".filter(e => !e.children.length && e.textContent.trim() === '–').length"
@@ -149,7 +149,7 @@ def test_a_price_nobody_knows_reads_the_same_way_everywhere(
         assert page.locator(".w-t .unpriced").count() == 0  # only the periods with history
         assert page.evaluate(MEASURE) == []
         # the deck banner keeps its own colour on the banner, with the same word and weight
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         # no card priced: the cost is left out (marked hidden, and drawn hidden)
         assert page.locator(".banner .cost").is_hidden()
         assert page.evaluate(MEASURE) == [] and errors == []
@@ -191,7 +191,7 @@ def test_a_changes_label_is_sentence_case_at_every_width(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
         for path in (f"/proposals/{pid}",):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             labels = page.locator("ul.changes .act, .pending .changes .act")
             assert labels.count() >= 1, path
             got = labels.evaluate_all(
@@ -231,7 +231,7 @@ def test_the_filters_sheets_clear_filters_hides_until_a_filter_is_set(
         browser, page, errors = _page(p, server, sid, width, theme, exe)
         for path in SHEET_PAGES:
             for query, shown in (("", False), ("?q=Sol", True)):
-                page.goto(f"{server.base}{path}{query}", wait_until="networkidle")
+                open_page(page, f"{server.base}{path}{query}")
                 page.locator(".spanel .sp-open").click()
                 page.locator("#sp-filters.open").wait_for()
                 clear = page.locator("#sp-filters .sp-sheet-foot .sp-clear")
@@ -263,16 +263,16 @@ def test_the_binders_grid_and_phone_lines_and_the_picker_say_unknown_too(
     sid, _pending = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/collection?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=grid")
         assert page.locator("#cards .cc").count() >= 1
         assert page.locator("#cards .cc .unpriced").count() == 0
         if width < 900:
-            page.goto(f"{server.base}/collection?view=list", wait_until="networkidle")
+            open_page(page, f"{server.base}/collection?view=list")
             assert page.locator("#cards .tr .sub").count() >= 1
             assert page.locator("#cards .tr .sub .unpriced").count() == 0
         assert page.evaluate(MEASURE) == []
         if width >= 720:
-            page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42?view=text")
             _open_picker(page, page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']"))
             tiles = page.locator(".printpick .pptile .ppprice")
             assert tiles.count() >= 1
@@ -307,7 +307,7 @@ def test_the_activity_toolbars_wrap_as_every_list_does(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "light", exe)
         for path in ("/admin/activity", "/activity"):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             if zoom == "root":
                 page.evaluate(ROOT_200)
                 redrawn(page)
@@ -337,7 +337,7 @@ def test_historys_three_filters_never_leave_one_stretched_alone(
     sid, _pending = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "dark", exe)
-        page.goto(f"{server.base}/history", wait_until="networkidle")
+        open_page(page, f"{server.base}/history")
         if zoom == "root":
             page.evaluate(ROOT_200)
             redrawn(page)
@@ -379,7 +379,7 @@ def test_the_activity_tables_fold_their_columns_at_200_percent_text(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "light", exe)
         for path in ("/admin/activity", "/activity"):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             page.evaluate(ROOT_200)
             redrawn(page)
             assert page.locator(".act-table .tr.ev").count() >= 1, path
@@ -409,10 +409,10 @@ def test_try_again_in_the_held_strip_is_a_button_not_an_underlined_link(
     sid, _pending = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/collection", wait_until="networkidle")  # read and kept
+        open_page(page, f"{server.base}/collection")  # read and kept
         server.ark.fail_collection_reads = True
         try:
-            page.goto(f"{server.base}/collection", wait_until="networkidle")
+            open_page(page, f"{server.base}/collection")
             again = page.locator(".notice.held a.btn", has_text="Try again")
             assert again.count() == 1
             got = again.evaluate(
@@ -469,7 +469,7 @@ def test_the_binders_phone_sheet_is_titled_by_what_it_holds(
             server.ark.collection_tag_lists["alice"] = (
                 {21: {"id": 21, "name": "trade binder page 12", "color": "#d33"}} if tags else {}
             )
-            page.goto(f"{server.base}/collection", wait_until="networkidle")
+            open_page(page, f"{server.base}/collection")
             opener = page.locator(".spanel .sp-open")
             assert opener.inner_text().strip() == word, (tags, opener.inner_text())
             # the View button is no filter: it carries the eye, not the funnel (re-check S4)
@@ -533,7 +533,7 @@ def test_a_price_nobody_knows_reads_unknown_on_the_report_and_in_the_card_viewer
         )
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/history/reports/r2", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/r2")
         deck = page.locator(".rv-page .wdg", has_text="Deck").first
         assert "Not priced yet" in deck.inner_text() and "$0" not in deck.inner_text(), deck.inner_text()
         _one_treatment(page, ".rv-page .wdg .ui-dots .unpriced")
@@ -544,7 +544,7 @@ def test_a_price_nobody_knows_reads_unknown_on_the_report_and_in_the_card_viewer
         assert "No price" not in page.content() and "$0.00" not in page.content()
         assert page.evaluate(MEASURE) == []
         # the card viewer's Price history: a watch with no price yet
-        page.goto(f"{server.base}/cards?q=Sol Ring", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=Sol Ring")
         page.locator(".cardgrid .pic[data-card='Sol Ring']").first.click()
         page.wait_for_selector(".cardview.open", timeout=3000)
         page.get_by_role("button", name="Price history").click()
@@ -598,15 +598,15 @@ def test_a_button_in_a_notice_stays_whole_and_goes_under_the_words(
     decks = server.app.state.gateway.decks
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "light", exe)
-        page.goto(f"{server.base}/collection", wait_until="networkidle")  # read and kept
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection")  # read and kept
+        open_page(page, f"{server.base}/decks/42")
         server.ark.fail_collection_reads = True
         server.ark.fail_deck_reads = True
         # the deck's kept copy, too old to show: the read fails and the last read is held
         decks._page_decks = {k: (v[0] - 7 * 3600, v[1]) for k, v in decks._page_decks.items()}
         try:
             for path in ("/collection", "/decks/42"):
-                page.goto(f"{server.base}{path}", wait_until="networkidle")
+                open_page(page, f"{server.base}{path}")
                 if zoom == "text":
                     page.evaluate(TEXT_200)
                     redrawn(page)
@@ -678,7 +678,7 @@ def test_a_notices_words_keep_their_room_beside_or_above_its_button(
         browser, page, errors = _page(p, server, sid, width, "light", exe)
 
         def strips(path: str) -> list[dict]:
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             if zoom == "root":
                 page.evaluate(ROOT_200)
                 redrawn(page)
@@ -691,8 +691,8 @@ def test_a_notices_words_keep_their_room_beside_or_above_its_button(
             server.ark.fail_collection_reads = True
             busy = strips("/collection")  # never read: the busy strip (busy.busy_body)
             server.ark.fail_collection_reads = False
-            page.goto(f"{server.base}/collection", wait_until="networkidle")  # read and kept
-            page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+            open_page(page, f"{server.base}/collection")  # read and kept
+            open_page(page, f"{server.base}/decks/42")
             server.ark.fail_collection_reads = True
             server.ark.fail_deck_reads = True
             decks._page_decks = {k: (v[0] - 7 * 3600, v[1]) for k, v in decks._page_decks.items()}
@@ -721,7 +721,7 @@ def test_a_tap_on_the_sheets_backdrop_closes_it_and_reaches_nothing_under_it(
     server.ark.collection_tag_lists["alice"] = {}
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/collection", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection")
         url = page.url
         add = page.locator("a.btn-primary, .btn-primary", has_text="Add cards").first
         target = add.bounding_box()
@@ -801,7 +801,7 @@ def test_a_tiles_facts_never_leave_a_dot_at_the_end_of_a_line(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "light", exe)
         for path, tile in DOTTED_TILES:
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             fold = page.locator("label.glance-lbl").first  # the tiles fold on a phone
             if fold.count() and fold.is_visible():
                 fold.click()

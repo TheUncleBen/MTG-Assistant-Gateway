@@ -1578,16 +1578,10 @@ def _rid(value: Any) -> int:
 
 # -- the page's pieces (UI overhaul 2026-10-21, mockup 20-collection) ----------------------------
 SHOWN = 24  # a screenful: the rows a page shows before its Load more button
-CONDITION_LABELS = {
-    "": "Not set",
-    "NM": "Near Mint (NM)",
-    "LP": "Lightly Played (LP)",
-    "MP": "Moderately Played (MP)",
-    "HP": "Heavily Played (HP)",
-    "DMG": "Damaged (DMG)",
-}
 DIRECTION_WORDS = {"desc": "newest set first", "asc": "oldest set first"}
 PRICE_WORDS = {"desc": "highest first", "asc": "lowest first"}
+# A condition has one name on every page and screen (UI-STANDARD: the phone's line, the wide
+# table's column, the pickers, the grid's line, sentences): its words, never its code.
 CONDITION_WORDS = {
     "NM": "Near Mint",
     "LP": "Lightly Played",
@@ -1595,6 +1589,7 @@ CONDITION_WORDS = {
     "HP": "Heavily Played",
     "DMG": "Damaged",
 }
+CONDITION_LABELS = {"": "Not set", **CONDITION_WORDS}
 PURPOSE = "The cards you own (your Archidekt collection)."
 TABLE_COLS = "minmax(0,1fr) 9rem 5.5rem 10.5rem 6.5rem 7.5rem 8.5rem var(--ctl)"
 TABLE_MD = "minmax(0,1fr) 8.5rem var(--ctl)"
@@ -1836,17 +1831,18 @@ def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, s
     shims = _shims(r, csrf_in)
     set_line = _esc(_set_line(r))
     if view == "grid":
-        badges = (f"<span class='fin'>{finish}</span>" if finish else "") + (
-            f"<span class='cond' title='{_esc(CONDITION_LABELS.get(cond, cond))}'>{_esc(cond)}</span>"
-            if cond
-            else ""
-        )
+        badges = f"<span class='fin'>{finish}</span>" if finish else ""
         body = (
             f"<img src='{_esc(img)}' alt='' loading='lazy' decoding='async'>"
             if img
             else f"<span class='ph'>{name}</span>"
         )
-        sub = set_line + (f" · {_esc(_language_name(lang))}" if lang != "EN" else "") + _added_mark(r)
+        sub = (
+            set_line
+            + (f" · {_esc(CONDITION_LABELS.get(cond, cond))}" if cond else "")
+            + (f" · {_esc(_language_name(lang))}" if lang != "EN" else "")
+            + _added_mark(r)
+        )
         price = price_text(r)
         chips = tag_chips([str(t) for t in (r.get("tags") or [])], tag_colors)
         return (
@@ -1877,7 +1873,7 @@ def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, s
         (
             set_line,
             fin_word,
-            _esc(cond or "Not set"),
+            cond_word,
             lang_word,
             price and f"<span class='pr'>{price}</span>",
         ),  # noqa: E501
@@ -2663,16 +2659,16 @@ ul.colllist .cardc .tagrow{margin-top:.25rem}
 .collection .spanel .rbar .sort:has(.sortcw) .dirbtn{display:none}
 @media (max-width:599.98px){
   .collection .spanel .rbar .brka{display:block} }
-/* the tiles: card search's, with the stepper under the name; the finish and condition on the
-   picture; no mana row, so the name block is one row */
+/* the tiles: card search's, with the stepper under the name; the finish on the picture, the
+   condition in words on the card's line (one name everywhere); no mana row, so the name block is
+   one row */
 ul.collgrid{margin:0 0 1rem}
 ul.collgrid > li[hidden],ul.colllist > li[hidden]{display:none}
 ul.collgrid .nm{grid-template-rows:auto}
 ul.collgrid .nm .name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
   min-height:2.5em;min-width:0}
-ul.collgrid .pic .fin,ul.collgrid .pic .cond{position:absolute;bottom:6px;font-size:.72rem;font-weight:700;
+ul.collgrid .pic .fin{position:absolute;bottom:6px;right:6px;font-size:.72rem;font-weight:700;
   line-height:1.5;padding:0 .4rem;border-radius:4px;background:rgba(0,0,0,.72);color:#fff}
-ul.collgrid .pic .fin{right:6px} ul.collgrid .pic .cond{left:6px}
 ul.collgrid .act{display:flex;align-items:center;min-width:0}
 /* the tiles of a row share a height (the grid's), and the stepper sits at every tile's foot, so
    steppers line up across a row whatever a tile's tags (polish B7) */

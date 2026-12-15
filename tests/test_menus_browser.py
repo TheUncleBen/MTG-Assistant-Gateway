@@ -28,7 +28,7 @@ from .test_editor_browser import _link
 from .test_history_page import seed_history, store_report
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import expect, quiet
+from .waits import expect, open_page, page_ready, quiet
 
 pytest.importorskip("playwright")
 
@@ -151,7 +151,7 @@ def test_a_deck_tile_menu_opens_four_ways_and_lists_the_owners_actions(tmp_path:
         sid = _link(server)
         with sync_playwright() as p:
             browser, page, errors = _page(p, server, sid, 1280, "dark", exe)
-            page.goto(f"{server.base}/decks?folder=503", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks?folder=503")
             tile = page.locator("li.deck[data-deck-id='42']")
             assert tile.get_attribute("data-own") == "1" and tile.get_attribute("data-folder") == "503"
             # a right-click
@@ -190,7 +190,7 @@ def test_a_deck_tile_menu_opens_four_ways_and_lists_the_owners_actions(tmp_path:
             tile.locator(".name").click()
             page.wait_for_url(re.compile(r"/decks/42$"), timeout=5000)
             # Home's recent decks: the same menu from the ⋮ over the picture
-            page.goto(f"{server.base}/", wait_until="networkidle")
+            open_page(page, f"{server.base}/")
             page.locator(".home .recent .rd[data-deck-id='42'] button.kebab").wait_for(timeout=5000)
             page.locator(".home .recent .rd[data-deck-id='42'] button.kebab").click()
             _menu(page)
@@ -210,13 +210,13 @@ def test_someone_elses_deck_and_watchlists_off_change_the_items(tmp_path: Path) 
         sid = _link(server)
         with sync_playwright() as p:
             browser, page, errors = _page(p, server, sid, 1280, "light", exe)
-            page.goto(f"{server.base}/decks?folder=501", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks?folder=501")
             page.locator("li.deck[data-deck-id='202'] .name").click(button="right")
             _menu(page)
             assert _items(page) == [x for x in OWN if x != "Watch deck price"]
             page.keyboard.press("Escape")
             # a deck in the public listing is someone else's here
-            page.goto(f"{server.base}/users/alice", wait_until="networkidle")
+            open_page(page, f"{server.base}/users/alice")
             tile = page.locator("li.deck[data-deck-id='42']")
             if tile.count():
                 assert tile.get_attribute("data-own") == "0"
@@ -246,7 +246,7 @@ def test_a_hold_on_a_deck_tile_opens_its_menu_and_leaves_nothing_stuck(tmp_path:
         sid = _link(server)
         with sync_playwright() as p:
             browser, page, errors = _page(p, server, sid, 390, "dark", exe)
-            page.goto(f"{server.base}/decks?folder=503&view=list", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks?folder=503&view=list")
             tile = page.locator("li.deck[data-deck-id='42']")
             tile.scroll_into_view_if_needed()
             box = tile.locator(".info").bounding_box()
@@ -306,7 +306,7 @@ def test_a_tap_on_the_menu_right_after_a_hold_acts(tmp_path: Path) -> None:
         sid = _link(server)
         with sync_playwright() as p:
             browser, page, errors = _page(p, server, sid, 390, "dark", exe)
-            page.goto(f"{server.base}/decks?folder=503&view=list", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks?folder=503&view=list")
             tile = page.locator("li.deck[data-deck-id='42']")
             tile.scroll_into_view_if_needed()
             box = tile.locator(".info").bounding_box()
@@ -348,7 +348,7 @@ def test_the_deck_boxes_rename_move_export_compare_and_delete(tmp_path: Path) ->
         sid = _link(server)
         with sync_playwright() as p:
             browser, page, errors = _page(p, server, sid, 1280, "dark", exe)
-            page.goto(f"{server.base}/decks?folder=503", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks?folder=503")
             # Rename
             page.locator("li.deck[data-deck-id='42'] button.kebab").click()
             _pick(page, "Rename…")
@@ -360,8 +360,9 @@ def test_the_deck_boxes_rename_move_export_compare_and_delete(tmp_path: Path) ->
             box.locator("button", has_text="Rename").click()
             assert box.locator(".boxnote").inner_text() == "Type a name."
             name.fill("Renamed deck")
-            with page.expect_navigation(wait_until="networkidle"):
+            with page.expect_navigation(wait_until="load"):
                 box.locator("button", has_text="Rename").click()
+            page_ready(page, idle=True)
             assert page.url.endswith("/decks?folder=503&ok=saved")
             assert _notice(page) == "Deck renamed on Archidekt."
             assert ark.decks[42]["name"] == "Renamed deck"
@@ -377,13 +378,14 @@ def test_the_deck_boxes_rename_move_export_compare_and_delete(tmp_path: Path) ->
             assert labels == ["No folder", "Archive", "Commander", "Brews", "Precons"]
             assert box.locator(".tree input:checked").evaluate("i => i.value") == "503"
             box.locator(".tree label", has_text="Archive").click()
-            with page.expect_navigation(wait_until="networkidle"):
+            with page.expect_navigation(wait_until="load"):
                 box.locator("button", has_text="Move").click()
+            page_ready(page, idle=True)
             assert page.url.endswith("/decks?folder=503&ok=moved")
             assert _notice(page) == "Deck moved on Archidekt."
             assert ark.deck_folder[42] == 504
             # Export: a wide box, the texts under tabs and the seven files
-            page.goto(f"{server.base}/decks?folder=504", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks?folder=504")
             page.locator("li.deck[data-deck-id='42'] button.kebab").click()
             _pick(page, "Export…")
             box = _box(page)
@@ -414,11 +416,12 @@ def test_the_deck_boxes_rename_move_export_compare_and_delete(tmp_path: Path) ->
             assert "Renamed deck" not in options and "Loose deck" in options
             assert options[-1] == "Any Archidekt deck (paste a link)…"
             box.locator("select#mb-cmp").select_option("202")
-            with page.expect_navigation(wait_until="networkidle"):
+            with page.expect_navigation(wait_until="load"):
                 box.locator("button", has_text="Compare").click()
+            page_ready(page, idle=True)
             assert page.url.endswith("/decks/42/compare?with=202")
             # Delete: today's words, the typed name in any capitals, the red button
-            page.goto(f"{server.base}/decks?folder=504", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks?folder=504")
             page.locator("li.deck[data-deck-id='42'] button.kebab").click()
             _pick(page, "Delete deck…")
             box = _box(page)
@@ -430,8 +433,9 @@ def test_the_deck_boxes_rename_move_export_compare_and_delete(tmp_path: Path) ->
             assert box.locator("button", has_text="Keep it").count() == 1
             box.locator("input#mb-typed").fill("renamed DECK")
             assert red.is_enabled()
-            with page.expect_navigation(wait_until="networkidle"):
+            with page.expect_navigation(wait_until="load"):
                 red.click()
+            page_ready(page, idle=True)
             assert page.url.endswith("/decks?ok=deleted")
             assert _notice(page).startswith("Deck deleted on Archidekt.")
             assert 42 not in ark.decks
@@ -454,7 +458,7 @@ def test_the_folder_menu_new_rename_and_move_boxes(tmp_path: Path) -> None:
         sid = _link(server)
         with sync_playwright() as p:
             browser, page, errors = _page(p, server, sid, 1280, "light", exe)
-            page.goto(f"{server.base}/decks", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks")
             # the heading: + New folder beside New deck, the one orange button
             head = page.locator(".dkhead")
             assert head.locator("h1").inner_text() == "Decks"
@@ -484,8 +488,9 @@ def test_the_folder_menu_new_rename_and_move_boxes(tmp_path: Path) -> None:
             assert box.locator("input#mb-fname").input_value() == "Cube"
             box.locator("button", has_text="Next").click()
             page.locator(".mtgbox h2", has_text="Create this folder?").wait_for(timeout=3000)
-            with page.expect_navigation(wait_until="networkidle"):
+            with page.expect_navigation(wait_until="load"):
                 box.locator("button", has_text="Create folder").click()
+            page_ready(page, idle=True)
             assert page.url.endswith("/decks?ok=folder_created")
             assert _notice(page) == "Folder created on Archidekt."
             cube = [f for f in ark.folders["alice"] if f["name"] == "Cube"]
@@ -503,8 +508,9 @@ def test_the_folder_menu_new_rename_and_move_boxes(tmp_path: Path) -> None:
             assert box.locator("h2").inner_text() == "Rename folder"
             assert box.locator("input#mb-fname").input_value() == "Archive"
             box.locator("input#mb-fname").fill("Old lists")
-            with page.expect_navigation(wait_until="networkidle"):
+            with page.expect_navigation(wait_until="load"):
                 box.locator("button", has_text="Rename").click()
+            page_ready(page, idle=True)
             assert page.url.endswith("/decks?ok=folder_renamed")
             assert _notice(page) == "Folder renamed on Archidekt."
             assert [f["name"] for f in ark.folders["alice"] if f["id"] == 504] == ["Old lists"]
@@ -522,8 +528,9 @@ def test_the_folder_menu_new_rename_and_move_boxes(tmp_path: Path) -> None:
                 "folders are not listed."
             )
             box.locator(".tree label", has_text="Old lists").click()
-            with page.expect_navigation(wait_until="networkidle"):
+            with page.expect_navigation(wait_until="load"):
                 box.locator("button", has_text="Move").click()
+            page_ready(page, idle=True)
             assert page.url.endswith("/decks?ok=folder_moved")
             assert _notice(page) == "Folder moved on Archidekt."
             assert [f.get("parent") for f in ark.folders["alice"] if f["id"] == 501] == [504]
@@ -543,7 +550,7 @@ def test_the_delete_folder_box_counts_asks_for_the_name_and_shows_the_progress(t
         sid = _link(server)
         with sync_playwright() as p:
             browser, page, errors = _page(p, server, sid, 390, "dark", exe)
-            page.goto(f"{server.base}/decks", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks")
             page.locator("li.folder[data-folder-id='501'] button.kebab").click()
             _menu(page)
             _pick(page, "Delete folder…")
@@ -596,7 +603,7 @@ def test_a_folder_holding_the_backup_folder_is_refused_in_the_box(tmp_path: Path
         sid = _link(server)
         with sync_playwright() as p:
             browser, page, errors = _page(p, server, sid, 1280, "light", exe)
-            page.goto(f"{server.base}/decks", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks")
             page.locator("li.folder[data-folder-id='504'] button.kebab").click()
             _pick(page, "Delete folder…")
             box = _box(page)
@@ -630,7 +637,7 @@ def test_the_collaborator_form_asks_in_a_box_before_it_is_sent(tmp_path: Path) -
         sid = _link(server)
         with sync_playwright() as p:
             browser, page, errors = _page(p, server, sid, 1280, "dark", exe)
-            page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42/settings")
             section = page.locator("#collaborators")
             assert section.get_attribute("data-deck-name") == "Sample Commander Deck"
             page.locator("#collabname").fill("bob")
@@ -649,8 +656,9 @@ def test_the_collaborator_form_asks_in_a_box_before_it_is_sent(tmp_path: Path) -
             assert "/settings" in page.url
             # Add sends the form with its confirmation; no confirmation page in between
             section.locator("form.addtag button").click()
-            with page.expect_navigation(wait_until="networkidle"):
+            with page.expect_navigation(wait_until="load"):
                 _box(page).locator("button", has_text="Add “bob”").click()
+            page_ready(page, idle=True)
             assert page.locator("form.confirmform").count() == 0
             assert page.locator("#collaborators").count() == 1
             assert errors == [], errors
@@ -702,7 +710,7 @@ def test_the_rows_of_the_list_pages_have_their_menus(tmp_path: Path) -> None:
         with sync_playwright() as p:
             browser, page, errors = _page(p, server, sid, 1280, "dark", exe)
             # Proposals: a waiting change may be applied from its row
-            page.goto(f"{server.base}/proposals", wait_until="networkidle")
+            open_page(page, f"{server.base}/proposals")
             row = page.locator(".pr-table .tr", has_text="Arcane Signet").first
             # the row's ⋮ is the page's own (a link without scripts), beside Review, never inline
             assert row.locator("a.kebab").count() == 1 and row.locator("a button").count() == 0
@@ -713,7 +721,7 @@ def test_the_rows_of_the_list_pages_have_their_menus(tmp_path: Path) -> None:
             assert page.locator(".ctxmenu a[href='/decks/42']").count() == 1
             page.keyboard.press("Escape")
             # History: Details, Restore (review first), Open report, Open the deck, Delete…
-            page.goto(f"{server.base}/history", wait_until="networkidle")
+            open_page(page, f"{server.base}/history")
             rows = page.locator(".hy-table .tr:not(.th):not(.daygroup):not(.group)")
             found: set[str] = set()
             # History is the decks' timeline (0.7.46): changes, snapshots and tests interleave, so
@@ -741,7 +749,7 @@ def test_the_rows_of_the_list_pages_have_their_menus(tmp_path: Path) -> None:
                 "Delete…",
             }, found
             # Reports
-            page.goto(f"{server.base}/reports", wait_until="networkidle")
+            open_page(page, f"{server.base}/reports")
             row = page.locator(".rp-t .tr", has_text="Sample Commander Deck").first
             assert row.locator("a button").count() == 0 and row.locator(".kebab.inline").count() == 0
             row.locator("a.kebab").click()
@@ -750,7 +758,7 @@ def test_the_rows_of_the_list_pages_have_their_menus(tmp_path: Path) -> None:
             assert page.locator(".ctxmenu a[href='/history/reports/rep_menu#forge-more']").count() == 1
             page.keyboard.press("Escape")
             # the Watchlist: a card row and a deck row
-            page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+            open_page(page, f"{server.base}/watchlist")
             page.locator("#wr-w_one .title").click(button="right")
             _menu(page)
             assert _items(page) == [
@@ -799,7 +807,7 @@ def test_cards_have_their_menus_on_search_and_the_collection(tmp_path: Path) -> 
         with sync_playwright() as p:
             browser, page, errors = _page(p, server, sid, 1280, "light", exe)
             # Card search: every tile has a ⋮; the menu adds to the collection
-            page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+            open_page(page, f"{server.base}/cards?q=sol")
             page.locator("#cardgrid .cc").first.wait_for(timeout=5000)
             tile = page.locator("#cardgrid .cc").first
             assert tile.locator("button.kebab").count() == 1
@@ -815,7 +823,7 @@ def test_cards_have_their_menus_on_search_and_the_collection(tmp_path: Path) -> 
                 has_text=re.compile(r"Added (“.+” as a new entry|1 copy to the “.+” entry)"),
             ).wait_for(timeout=5000)
             # the Collection: the quantity row, Details…, Remove from binder
-            page.goto(f"{server.base}/collection?view=list", wait_until="networkidle")
+            open_page(page, f"{server.base}/collection?view=list")
             row = page.locator("ul.colllist li.row[data-id]").first
             row.locator(".name").click(button="right")
             menu = _menu(page)

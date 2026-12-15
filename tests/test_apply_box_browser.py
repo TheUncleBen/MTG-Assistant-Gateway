@@ -15,6 +15,7 @@ import pytest
 from .test_editor_browser import _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -120,7 +121,7 @@ def test_apply_from_the_bar_and_a_rows_menu_asks_in_a_guarded_box_and_applies_on
             url = f"{server.base}/proposals"
 
             # 1. the bar: tick Opt, press Apply
-            page.goto(url, wait_until="networkidle")
+            open_page(page, url)
             page.locator(f"input[name=pick][value='{opt}']").check()
             page.locator(".ui-bar button[name=action][value=apply]").first.click()
             box = page.locator("#apply-box[role=dialog]:not([hidden])")
@@ -148,7 +149,7 @@ def test_apply_from_the_bar_and_a_rows_menu_asks_in_a_guarded_box_and_applies_on
             assert after_bar >= 1
 
             # 2. a row's ⋮: Apply checks that row alone and presses the bar's Apply
-            page.goto(url, wait_until="networkidle")
+            open_page(page, url)
             row = page.locator(ROW, has_text="Arcane Signet").first
             row.locator("a.kebab").click()
             page.locator(".ctxmenu[role=menu]").wait_for(timeout=3000)

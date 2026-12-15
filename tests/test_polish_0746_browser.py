@@ -18,7 +18,7 @@ from .test_history_page import store_report
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import redrawn, settled, sideways
+from .waits import open_page, redrawn, settled, sideways
 
 pytest.importorskip("playwright")
 
@@ -99,7 +99,7 @@ def test_account_rows_keep_label_and_value_apart_at_200_percent(chromium, server
     label; the value now wraps on its side and the label keeps its words."""
     sid = _link(server)
     with _page(chromium, server, sid, width) as page:
-        page.goto(f"{server.base}/account", wait_until="networkidle")
+        open_page(page, f"{server.base}/account")
         page.evaluate(ZOOMS[zoom])
         redrawn(page)
         rows = page.evaluate(ROWS)
@@ -135,7 +135,7 @@ def test_the_review_facts_stay_inside_the_page_at_344_px_and_200_percent(chromiu
     sid = _link(server)
     pid = _pending(server)
     with _page(chromium, server, sid, 344) as page:
-        page.goto(f"{server.base}/proposals/{pid}", wait_until="networkidle")
+        open_page(page, f"{server.base}/proposals/{pid}")
         page.evaluate(ZOOMS[zoom])
         redrawn(page)
         assert sideways(page) == 0
@@ -161,7 +161,7 @@ def test_reports_strips_scroll_inside_and_never_the_page(chromium, server, width
     sid = _link(server)
     store_report(server.db, "user-1", "r1", deck_name=LONGER)
     with _page(chromium, server, sid, width) as page:
-        page.goto(f"{server.base}/reports", wait_until="networkidle")
+        open_page(page, f"{server.base}/reports")
         page.evaluate(ZOOMS[zoom])
         redrawn(page)
         assert sideways(page) == 0
@@ -201,7 +201,7 @@ def test_forge_seats_fit_the_table_at_large_text(chromium, server, width, zoom) 
             (json.dumps(FORGE_DONE),),
         )
     with _page(chromium, server, sid, width) as page:
-        page.goto(f"{server.base}/history/reports/rep_forge", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/rep_forge")
         if zoom != "100":
             page.evaluate(ZOOMS[zoom])
         redrawn(page)
@@ -242,7 +242,7 @@ def test_compare_lists_my_decks_on_a_cold_start_and_wraps_a_long_name(chromium, 
     with _page(chromium, server, sid, width, touch=width < 1024) as page:
         held: list = []  # the chips' answer, held back until the loading box has been looked at
         page.route(re.compile(r".*/api/decks/mine\?shape=pick.*"), lambda route: held.append(route))
-        page.goto(f"{server.base}/decks/42/compare", wait_until="load")
+        open_page(page, f"{server.base}/decks/42/compare", idle=False)
         box = page.locator(".cmp-mine [data-pick-src]")
         assert box.get_attribute("aria-busy") == "true" and "skeleton" in (box.get_attribute("class") or "")
         assert box.get_attribute("data-pick-src") == "/api/decks/mine?shape=pick&deck=42&with="
@@ -282,7 +282,7 @@ RESULT = """
 
 
 def _scan(page, server: Server) -> None:
-    page.goto(f"{server.base}/scan")
+    open_page(page, f"{server.base}/scan", idle=False)
     page.wait_for_function("() => window.__scan && window.__scan.showTab")
 
 
@@ -427,7 +427,7 @@ def test_the_remember_tick_box_is_a_44_px_target_across_its_label(chromium, serv
     tap at its far end toggles the box."""
     sid = _link(server)
     with _page(chromium, server, sid, width, touch=width < 1024) as page:
-        page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+        open_page(page, f"{server.base}/watchlist")
         # the add form is in the Watch a card box since the want-list redesign: open it as a member does
         page.locator("[data-box-open='w-add']").first.click()
         page.locator(".w-addrow label.check").wait_for(state="visible")

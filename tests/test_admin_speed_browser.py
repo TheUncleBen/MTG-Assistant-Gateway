@@ -19,7 +19,7 @@ from .test_overflow_sweep_browser import MEASURE
 from .test_settings_page_browser import _admin
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -68,7 +68,7 @@ def test_the_speed_cards_addresses_break_only_after_a_slash(
     sid = _admin(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "light", exe)
-        page.goto(f"{server.base}/admin", wait_until="networkidle")
+        open_page(page, f"{server.base}/admin")
         if zoom != "none":
             page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
             redrawn(page)

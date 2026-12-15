@@ -22,7 +22,7 @@ from mtg_gateway.oidc import OIDCClient
 
 from .conftest import CLIENT_ID, CLIENT_SECRET, IDP, make_settings
 from .test_scan_browser import _chromium_path, _free_port, _serve
-from .waits import frame, settled, sideways
+from .waits import frame, open_page, settled, sideways
 
 pytest.importorskip("playwright")
 
@@ -92,7 +92,7 @@ def _page(p, server: Server, sid: str, width: int):
     page = ctx.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(f"{server.base}/guide", wait_until="networkidle")
+    open_page(page, f"{server.base}/guide")
     return browser, page, errors
 
 
@@ -108,7 +108,7 @@ def test_contents_topic_old_anchor_search_and_drawer(server: Server) -> None:
     with sync_playwright() as p:
         for width in (360, 1366):
             browser, page, errors = _page(p, server, sid, width)
-            page.goto(f"{server.base}/guide", wait_until="networkidle")
+            open_page(page, f"{server.base}/guide")
             assert _overflow(page) == 0
             assert page.locator(".gcontents .gpart").count() == 4
             # a topic from the contents
@@ -128,9 +128,9 @@ def test_contents_topic_old_anchor_search_and_drawer(server: Server) -> None:
             page.locator(".gturn a[rel='next']").click()
             page.wait_for_url("**/guide/how-compare")
             # an old one-page address lands on the topic's page, a heading inside one at the heading
-            page.goto(f"{server.base}/guide#how-approve", wait_until="networkidle")
+            open_page(page, f"{server.base}/guide#how-approve")
             page.wait_for_url("**/guide/how-approve")
-            page.goto(f"{server.base}/guide#how-export-deck", wait_until="networkidle")
+            open_page(page, f"{server.base}/guide#how-export-deck")
             page.wait_for_url("**/guide/how-export#how-export-deck")
             # the search: the list under the box as you type, the count announced, Escape clears
             box = page.locator("#guide-q")
@@ -151,7 +151,7 @@ def test_contents_topic_old_anchor_search_and_drawer(server: Server) -> None:
             page.wait_for_url("**/guide/search?q=F10")
             assert page.locator(".gresults a").first.locator(".t").inner_text() == "Keyboard shortcuts"
             # Back to top on a long topic
-            page.goto(f"{server.base}/guide/ref-keys", wait_until="networkidle")
+            open_page(page, f"{server.base}/guide/ref-keys")
             assert not page.locator(".gtop").is_visible()
             page.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
             frame(page)  # the scroll's handler ran

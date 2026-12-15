@@ -8,6 +8,7 @@ import pytest
 
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -40,7 +41,7 @@ def test_the_confirm_chip_shows_a_focus_ring_on_yes(server: Server, scheme: str)
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(f"{server.base}/decks/43", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/43")
             page.locator("[data-social=vote]").click()
             chip = page.locator(".banner .social .confirm")
             chip.wait_for(timeout=5000)
@@ -78,7 +79,7 @@ def test_the_comment_confirms_show_a_focus_ring(server: Server) -> None:
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(f"{server.base}/decks/43", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/43")
             form = page.locator("form.newcomment")
             if form.count() == 0:
                 pytest.skip("this deck page draws no comment form")
@@ -118,7 +119,7 @@ def test_the_user_page_follow_confirm_shows_a_focus_ring(server: Server) -> None
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(f"{server.base}/users/amy", wait_until="networkidle")
+            open_page(page, f"{server.base}/users/amy")
             follow = page.locator(".profile [data-social=follow]")
             page.wait_for_function(
                 "() => { const b = document.querySelector('.profile [data-social=follow]');"
@@ -172,7 +173,7 @@ def test_a_follow_state_not_known_offers_follow_and_unfollow(server: Server, whe
                     route.continue_()
 
             page.route("**/social/api/users/*/follow", unknown)
-            page.goto(url, wait_until="networkidle")
+            open_page(page, url)
             unfollow = page.locator(f"{scope} [data-social=unfollow]")
             unfollow.wait_for(timeout=5000)
             assert page.locator(f"{scope} [data-social=follow]").is_visible()
@@ -210,7 +211,7 @@ def test_a_down_vote_shows_as_voted_down_and_can_be_taken_back(server: Server) -
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(f"{server.base}/decks/43", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/43")
             vote = page.locator(".banner [data-social=vote]")
             assert vote.locator("span").inner_text() == "Voted down"
             assert vote.get_attribute("aria-pressed") == "false"
@@ -277,7 +278,7 @@ def test_with_writes_off_the_unknown_follows_unfollow_is_off_too(tmp_path, monke
                     (f"{server.base}/decks/43", ".banner"),
                     (f"{server.base}/users/amy", ".profile"),
                 ):
-                    page.goto(url, wait_until="networkidle")
+                    open_page(page, url)
                     unfollow = page.locator(f"{scope} [data-social=unfollow]")
                     unfollow.wait_for(timeout=5000)
                     follow = page.locator(f"{scope} [data-social=follow]")

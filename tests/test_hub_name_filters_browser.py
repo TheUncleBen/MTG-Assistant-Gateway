@@ -9,6 +9,7 @@ import pytest
 from .test_cardsearch_browser import _chromium, _page
 from .test_editor_browser import _link
 from .test_forum_browser import Server, server  # noqa: F401
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -20,7 +21,7 @@ def test_the_lists_hub_narrows_its_rows_as_you_type(server: Server) -> None:  # 
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390, "dark", exe)
-        page.goto(f"{server.base}/collection/lists", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection/lists")
         rows = page.locator(".lp-hub .yrow[data-q]")
         total = rows.count()
         assert total >= 6, total

@@ -16,7 +16,7 @@ from .test_overflow_sweep_browser import FOLDERS, MEASURE, _seed, server  # noqa
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import TEXT_200
-from .waits import expect, redrawn, settled
+from .waits import expect, open_page, page_ready, redrawn, settled
 
 pytest.importorskip("playwright")
 
@@ -243,15 +243,15 @@ def _goto(server: Server, page, path: str, zoom: str | None = None) -> None:  # 
 
     server.db.delete_prefs("user-1", prefixes=("view.",))
     try:
-        r = page.goto(f"{server.base}{path}", wait_until="networkidle")
+        r = open_page(page, f"{server.base}{path}")
     except PlaywrightError as exc:
         # a drop-down the sweep closed gives its history entry back as the next page is asked
         # for, and the browser keeps the page's own back() and drops the sweep's navigation:
         # once that back() has landed, the page is asked for again
         if "ERR_ABORTED" not in str(exc):
             raise
-        page.wait_for_load_state("networkidle")
-        r = page.goto(f"{server.base}{path}", wait_until="networkidle")
+        page_ready(page, idle=True)
+        r = open_page(page, f"{server.base}{path}")
     assert r is not None and r.status == 200, (path, r and r.status)
     if zoom:
         page.evaluate(zoom)
@@ -356,7 +356,7 @@ def test_every_control_is_a_44_px_target(server: Server, walk, kw: dict) -> None
                         timeout=3000
                     )
                 except PlaywrightTimeoutError:
-                    page.wait_for_load_state("networkidle")
+                    page_ready(page, idle=True)
                     if page.url == before:
                         problems.append(f"{path}: the first ⋮ opened no menu")
                     # else the row's ⋮ is its link to the row's own page (admin's card models)
@@ -369,7 +369,7 @@ def test_every_control_is_a_44_px_target(server: Server, walk, kw: dict) -> None
                 " && !(window.MtgDropdowns && window.MtgDropdowns.backPending())"
                 " && !(window.MtgMenu && window.MtgMenu.backPending && window.MtgMenu.backPending())"
             )
-            page.wait_for_load_state("networkidle")
+            page_ready(page, idle=True)
         browser.close()
     assert errors == []
     more = f"\n… {len(problems)} in all" if len(problems) > 60 else ""

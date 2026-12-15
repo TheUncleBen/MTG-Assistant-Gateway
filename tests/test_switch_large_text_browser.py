@@ -11,7 +11,7 @@ import pytest
 
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -60,7 +60,7 @@ def test_the_switch_shows_its_page_and_that_it_scrolls(server: Server, scheme: s
                 " document.head.appendChild(s); });"
             )
             for path in PAGES:
-                page.goto(f"{server.base}{path}", wait_until="networkidle")
+                open_page(page, f"{server.base}{path}")
                 redrawn(page)
                 st = page.evaluate(STATE)
                 assert st["page"] <= 0, (path, st)

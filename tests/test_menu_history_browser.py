@@ -17,7 +17,7 @@ import pytest
 from .test_editor_browser import PNG, _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import frame, quiet
+from .waits import back_page, frame, open_page, quiet
 
 pytest.importorskip("playwright")
 
@@ -90,8 +90,8 @@ def _open(server: Server):
     # navigation. The deck page: its category ⋮ (the shared menu since 0.7.46) and the tab bar's
     # More are two visible menus on a phone (the account menu left the top bar in navigation
     # round 2)
-    page.goto(f"{server.base}/account/details", wait_until="networkidle")
-    page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+    open_page(page, f"{server.base}/account/details")
+    open_page(page, f"{server.base}/decks/42")
     page.locator(".stackhead .kebab").first.wait_for(timeout=5000)
     return p, browser, page, errors
 
@@ -137,7 +137,7 @@ def test_a_menu_opened_straight_from_another_keeps_its_back_entry(server: Server
         quiet(page)
         assert page.url == url, "Back left the page"
         assert page.evaluate(STATE) == {"menu": False, "open": 0}
-        page.go_back(wait_until="networkidle")
+        back_page(page)
         assert page.url.endswith("/account/details"), "the menus left exactly one entry behind"
         assert errors == []
     finally:
@@ -165,7 +165,7 @@ def test_closing_one_menu_and_opening_another_quickly_goes_back_once(server: Ser
         quiet(page)
         assert page.url == url, "Back left the page"
         assert page.evaluate(STATE) == {"menu": False, "open": 0}
-        page.go_back(wait_until="networkidle")
+        back_page(page)
         assert page.url.endswith("/account/details"), "a second Back should leave the deck, not stay"
         assert errors == []
     finally:
@@ -231,7 +231,7 @@ def test_back_in_the_same_instant_as_opening_another_menu_stays_on_the_page(serv
             page.go_back(wait_until="commit")
             _settled(page)
             assert page.url == url and page.evaluate(STATE) == {"menu": False, "open": 0}
-        page.go_back(wait_until="networkidle")
+        back_page(page)
         assert page.url.endswith("/account/details"), "one more Back leaves the deck exactly once"
         assert errors == []
     finally:
@@ -249,7 +249,7 @@ def test_back_with_a_menu_open_closes_it_and_stays(server: Server) -> None:
         page.wait_for_function(CLOSED)  # the Back landed: no menu, no entry
         quiet(page)
         assert page.url == url and page.evaluate(STATE) == {"menu": False, "open": 0}
-        page.go_back(wait_until="networkidle")
+        back_page(page)
         assert page.url.endswith("/account/details"), "closing by Back gave nothing back a second time"
         assert errors == []
     finally:

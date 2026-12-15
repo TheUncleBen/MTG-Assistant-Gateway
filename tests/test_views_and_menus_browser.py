@@ -24,7 +24,7 @@ from .page_checks import HOSTILE
 from .test_editor_browser import PNG, _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import redrawn
+from .waits import open_page, page_ready, redrawn
 
 pytest.importorskip("playwright")
 
@@ -73,8 +73,9 @@ def _start(server: Server, width: int, *, touch: bool = False):
 def _pick(page, select_id: str, label: str) -> None:
     """Choose ``label`` in the themed View as dropdown (the list opens from its button)."""
     page.locator(f".field:has(#{select_id}) .msel-btn").click()
-    with page.expect_navigation(wait_until="networkidle"):
+    with page.expect_navigation(wait_until="load"):
         page.locator("[role=listbox] [role=option]", has_text=label).first.click()
+    page_ready(page, idle=True)
 
 
 def _pick_view(page, label: str) -> None:
@@ -86,24 +87,27 @@ def _pick_view(page, label: str) -> None:
     page.locator(".toolbar .viewbtn").click()
     layout = page.locator(".viewsheet #vs-view")
     layout.wait_for(timeout=3000)
-    with page.expect_navigation(wait_until="networkidle"):
+    with page.expect_navigation(wait_until="load"):
         layout.select_option(label=label)
+    page_ready(page, idle=True)
 
 
 def _to_collection(page) -> None:
     """Binder in the site's own links, then its Archidekt collection row (One Binder, 0.7.47)."""
     _nav(page, "/binder")
     if not page.url.rstrip("/").endswith("/collection"):
-        with page.expect_navigation(wait_until="networkidle"):
+        with page.expect_navigation(wait_until="load"):
             page.locator(".bn-lib a.yrow[href='/collection']").click()
+        page_ready(page, idle=True)
 
 
 def _nav(page, href: str) -> None:
     """Follow the site's own link to ``href`` (tab bar on a phone, top bar on a desktop)."""
     link = page.locator(f".tabbar > a[href='{href}']:visible, .topbar nav.site a[href='{href}']:visible")
     link = link.first
-    with page.expect_navigation(wait_until="networkidle"):
+    with page.expect_navigation(wait_until="load"):
         link.click()
+    page_ready(page, idle=True)
 
 
 @pytest.mark.parametrize("width,touch", [(360, True), (1366, False)])
@@ -111,13 +115,14 @@ def test_view_as_is_remembered_after_leaving_and_coming_back(server: Server, wid
     p, browser, page, errors = _start(server, width, touch=touch)
     try:
         # the deck page: Text by default, Stacks picked, then away to the deck list and back in
-        page.goto(f"{server.base}/decks/{DECK}", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/{DECK}")
         assert page.locator("#cards.deckview.text").count() == 1
         _pick_view(page, "Stacks")
         assert "view=stacks" in page.url and page.locator("#cards.deckview.stacks").count() == 1
         _nav(page, "/decks")
-        with page.expect_navigation(wait_until="networkidle"):
+        with page.expect_navigation(wait_until="load"):
             page.locator(f"a[href='/decks/{DECK}']").first.click()
+        page_ready(page, idle=True)
         assert page.url == f"{server.base}/decks/{DECK}", page.url
         assert page.locator("#cards.deckview.stacks").count() == 1, "the deck went back to Text"
         # the View as box says so (hidden on a phone, where the View sheet mirrors it)
@@ -133,31 +138,32 @@ def test_view_as_is_remembered_after_leaving_and_coming_back(server: Server, wid
         # My decks' view is the search panel's Grid or List switch, which redraws the list in place
         page.locator("#listform .segc.view label[title=List]").click()
         page.wait_for_selector("ul.decklist.list")
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         _to_collection(page)
         _nav(page, "/decks")
         assert page.url == f"{server.base}/decks", page.url
         assert page.locator("ul.decklist.list").count() == 1, "the deck list went back to Grid"
         assert "value='list' checked>" in page.request.get(f"{server.base}/decks").text()
         # the deck page keeps its own choice: the two do not share one setting
-        page.goto(f"{server.base}/decks/{DECK}", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/{DECK}")
         assert page.locator("#cards.deckview.stacks").count() == 1
 
         # the collection: List picked, away and back
         _to_collection(page)
-        with page.expect_navigation(wait_until="networkidle"):
+        with page.expect_navigation(wait_until="load"):
             page.locator(".rbar .segc.view label", has_text="List").click()
+        page_ready(page, idle=True)
         _nav(page, "/decks")
         _to_collection(page)
         assert page.url == f"{server.base}/collection"
         assert page.locator(".rbar .segc.view input[value=list]").is_checked()
         assert "value='list' checked>" in page.request.get(f"{server.base}/collection").text()
         # a view named in the address still wins, and becomes the remembered one
-        page.goto(f"{server.base}/decks/{DECK}?view=grid", wait_until="networkidle")
-        page.goto(f"{server.base}/decks/{DECK}", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/{DECK}?view=grid")
+        open_page(page, f"{server.base}/decks/{DECK}")
         assert page.locator("#cards.deckview.grid").count() == 1
         # an unknown view in the address is ignored, the remembered one kept
-        page.goto(f"{server.base}/decks/{DECK}?view=bogus", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/{DECK}?view=bogus")
         assert page.locator("#cards.deckview.grid").count() == 1
         assert page.evaluate("() => document.documentElement.scrollWidth") <= width
         assert errors == []
@@ -205,7 +211,7 @@ def test_short_menu_items_keep_one_line(server: Server, width: int, touch: bool)
     try:
         problems: list[str] = []
         for path in (f"/decks/{DECK}", "/decks", "/collection?view=list"):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             summaries = page.locator("details.dd > summary")
             for i in range(summaries.count()):
                 s = summaries.nth(i)
@@ -234,7 +240,7 @@ def test_tab_out_of_a_drop_down_menu_closes_it(server: Server) -> None:
     Tab left it. It closes the moment the focus leaves it, forwards or backwards."""
     p, browser, page, errors = _start(server, 1280)
     try:
-        page.goto(f"{server.base}/collection?view=list", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=list")
         summaries = page.locator("details.dd > summary")
         opened = 0
         for i in range(summaries.count()):

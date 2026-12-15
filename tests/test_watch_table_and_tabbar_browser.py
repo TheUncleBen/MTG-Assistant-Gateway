@@ -15,7 +15,7 @@ from .test_cardsearch_browser import _chromium, _page
 from .test_overflow_sweep_browser import CARDS, MEASURE, _seed, server  # noqa: F401
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import BROWSER_200, ROOT_200, TEXT_200
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -90,7 +90,7 @@ def test_the_watchlist_tables_keep_their_name_column_from_the_fold_to_a_desktop(
     sid, _pending = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "light", exe)
-        page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+        open_page(page, f"{server.base}/watchlist")
         if zoom != "none":
             page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
             redrawn(page)
@@ -164,7 +164,7 @@ def test_the_watched_rows_labels_fit_a_phone_at_200_percent_text(
             )
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "light", exe)
-        page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+        open_page(page, f"{server.base}/watchlist")
         if zoom != "none":
             page.evaluate({"browser": BROWSER_200, "root": ROOT_200, "text": TEXT_200}[zoom])
             redrawn(page)
@@ -242,7 +242,7 @@ def test_the_tab_bars_assistant_count_never_covers_its_icon(server: Server, zoom
         )
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 412, "light", exe)
-        page.goto(f"{server.base}/collection", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection")
         if zoom != "none":
             page.evaluate({"browser": BROWSER_200, "root": ROOT_200, "text": TEXT_200}[zoom])
             redrawn(page)

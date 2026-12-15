@@ -18,7 +18,7 @@ from .test_notify_app import APP_UA
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import TEXT_200
-from .waits import expect, redrawn, settled
+from .waits import expect, open_page, redrawn, settled
 
 TEXT = (
     ".ygrp h2, .ygrp .lbl, .ygrp .val, .yme b, .yme .sub, .ui-back, h1, .yfold p, .yfold dt, .yfold dd, "
@@ -134,7 +134,7 @@ def test_the_list_and_every_page_fit_each_surface(
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, width, theme, exe, app=app)
         for path in PAGES:
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             if zoom:
                 page.evaluate(TEXT_200)
                 redrawn(page)
@@ -192,11 +192,11 @@ def test_the_rows_open_their_pages_and_the_boxes_ask_first(server: Server) -> No
         browser, page, errors = _page(p, server, sid, 375, "dark", exe)
         # an old link to a part of the page (a summary email, an older app) lands on that part's
         # page (pages.js); each is a fresh load, as such a link opens
-        page.goto(f"{server.base}/account/details#summary", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/details#summary")
         page.wait_for_url("**/account/details/notifications#summary")
-        page.goto(f"{server.base}/account/details#archidekt-disclosure", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/details#archidekt-disclosure")
         page.wait_for_url("**/account/details/archidekt#archidekt-disclosure")
-        page.goto(f"{server.base}/account/details", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/details")
         page.locator(".yrow", has_text="Push notifications").click()
         page.wait_for_url("**/account/details/notifications")
         assert page.locator("main h1").inner_text() == "Push notifications"

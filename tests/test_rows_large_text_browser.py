@@ -17,7 +17,7 @@ from .test_cardsearch_browser import PNG
 from .test_deck_categories import _give_categories
 from .test_menus_browser import _exe, _seed_rows, _server
 from .test_text_zoom_browser import TEXT_200
-from .waits import redrawn, sideways
+from .waits import open_page, redrawn, sideways
 
 pytest.importorskip("playwright")
 
@@ -131,7 +131,7 @@ def test_every_row_list_reads_at_200_percent_text_on_a_phone(tmp_path: Path, app
             errors: list[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             for path, sel in PAGES.items():
-                page.goto(f"{server.base}{path}", wait_until="networkidle")
+                open_page(page, f"{server.base}{path}")
                 page.evaluate(TEXT_200)
                 redrawn(page)
                 over = sideways(page)
@@ -181,7 +181,7 @@ def test_the_watchlists_long_names_wrap_by_word_not_by_letter(tmp_path: Path) ->
                 lambda r: r.fulfill(content_type="image/png", body=PNG),
             )
             page = ctx.new_page()
-            page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+            open_page(page, f"{server.base}/watchlist")
             page.evaluate(TEXT_200)
             redrawn(page)
             lines = page.evaluate(

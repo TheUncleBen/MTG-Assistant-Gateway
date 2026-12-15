@@ -12,7 +12,8 @@
   var list = $("#cards");
   var notes = $("#col-notes");
   var FIN = { nonfoil: "Normal", foil: "Foil", etched: "Etched" };
-  var COND = { "": "Not set", NM: "Near Mint (NM)", LP: "Lightly Played (LP)", MP: "Moderately Played (MP)", HP: "Heavily Played (HP)", DMG: "Damaged (DMG)" };
+  // a condition's one name (collection.CONDITION_LABELS): its words on every line and screen
+  var COND = { "": "Not set", NM: "Near Mint", LP: "Lightly Played", MP: "Moderately Played", HP: "Heavily Played", DMG: "Damaged" };
   var LANG = { EN: "English", ES: "Spanish", FR: "French", DE: "German", IT: "Italian", PT: "Portuguese", JA: "Japanese", KO: "Korean", RU: "Russian", ZHS: "Chinese (Simplified)", ZHT: "Chinese (Traditional)" };
   var NOT_ANSWERING = "Archidekt can't be reached right now. Try again later.";
   var ICON_X = "<svg class='i' viewBox='0 0 24 24' aria-hidden='true'><path d='M18 6L6 18M6 6l12 12'/></svg>";
@@ -294,14 +295,12 @@
     var fin = FIN[row.finish] || "Normal", cond = row.condition || "", lang = row.lang || "EN";
     row.lang_name = LANG[lang] || lang;
     var ty = $(".meta .ty", item);
-    if (ty) ty.textContent = (item.getAttribute("data-setline") || "") + (lang !== "EN" ? " \u00B7 " + row.lang_name : "");
+    if (ty) ty.textContent = (item.getAttribute("data-setline") || "") + (cond ? " \u00B7 " + (COND[cond] || cond) : "") + (lang !== "EN" ? " \u00B7 " + row.lang_name : "");
     var pic = $(".pic", item);
     if (pic) {
-      var f = $(".fin", pic), c = $(".cond", pic);
+      var f = $(".fin", pic);
       if (fin !== "Normal") { if (!f) { f = document.createElement("span"); f.className = "fin"; pic.appendChild(f); } f.textContent = fin; }
       else if (f) f.remove();
-      if (cond) { if (!c) { c = document.createElement("span"); c.className = "cond"; pic.appendChild(c); } c.textContent = cond; c.title = COND[cond] || cond; }
-      else if (c) c.remove();
     }
     var cells = $$(".md-hide", item);
     if (cells.length === 4) {
@@ -326,7 +325,7 @@
     var sub = $(".sub", item);
     if (sub) facts(sub, [item.getAttribute("data-setline"), item.getAttribute("data-setname"), fin, COND[cond] || cond || "Not set", row.lang_name || lang]);
     var sm = $(".smline", item);
-    if (sm) facts(sm, [item.getAttribute("data-setline"), fin, cond || "Not set", row.lang_name || lang]);
+    if (sm) facts(sm, [item.getAttribute("data-setline"), fin, COND[cond] || cond || "Not set", row.lang_name || lang]);
   }
   if (detailsBox) {
     detailsBox.addEventListener("click", function (e) {

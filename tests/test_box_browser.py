@@ -21,7 +21,7 @@ from .test_card_search_filters_browser import CONTRAST
 from .test_overflow_sweep_browser import MEASURE
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import quiet
+from .waits import open_page, page_ready, quiet
 
 pytest.importorskip("playwright")
 
@@ -149,7 +149,7 @@ def test_the_box_opens_from_its_button_and_closes_with_escape_focus_back_on_the_
     sid = kit.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _ctx(p, kit, sid, 1280, theme_name=theme_name, exe=exe)
-        page.goto(f"{kit.base}/box-kit", wait_until="networkidle")
+        open_page(page, f"{kit.base}/box-kit")
         opener = page.locator("[data-box-open=export]")
         assert opener.get_attribute("href") == "/box-kit/open"  # the old address, for no scripts
         assert page.locator("#export").is_hidden()
@@ -205,8 +205,9 @@ def test_the_box_opens_from_its_button_and_closes_with_escape_focus_back_on_the_
         # the form inside the box submits as it would have on the old page
         opener.click()
         _box(page).locator("#nm").fill("Meren 2")
-        with page.expect_navigation(wait_until="networkidle"):
+        with page.expect_navigation(wait_until="load"):
             _box(page).locator(".acts button", has_text="Save").click()
+        page_ready(page, idle=True)
         assert page.locator("#sent").inner_text() == "Saved Meren 2"
         browser.close()
     assert errors == [], errors
@@ -221,7 +222,7 @@ def test_the_old_address_opens_the_page_with_the_box_open_and_closing_puts_the_a
     sid = kit.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _ctx(p, kit, sid, 1280, exe=exe)
-        page.goto(f"{kit.base}/box-kit/open", wait_until="networkidle")
+        open_page(page, f"{kit.base}/box-kit/open")
         box = _box(page)
         assert box.locator(".bh h2").inner_text() == "Export “Meren”"
         assert box.locator(".bx").get_attribute("href") == "/box-kit"
@@ -242,7 +243,7 @@ def test_without_scripts_the_button_is_a_link_and_the_old_address_shows_the_box_
     sid = kit.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _ctx(p, kit, sid, 1280, exe=exe, java_script_enabled=False)
-        page.goto(f"{kit.base}/box-kit", wait_until="networkidle")
+        open_page(page, f"{kit.base}/box-kit")
         assert page.locator("#export").is_hidden()
         page.locator("[data-box-open=export]").click()
         page.wait_for_url(f"{kit.base}/box-kit/open")
@@ -267,7 +268,7 @@ def test_on_a_phone_the_box_is_a_sheet_from_the_bottom_and_back_closes_it(kit: B
     sid = kit.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _ctx(p, kit, sid, 390, exe=exe, has_touch=True, is_mobile=True)
-        page.goto(f"{kit.base}/box-kit", wait_until="networkidle")
+        open_page(page, f"{kit.base}/box-kit")
         page.locator("[data-box-open=export]").click()
         _box(page)
         page.wait_for_function(SHEET)
@@ -298,7 +299,7 @@ def test_under_reduced_motion_the_box_comes_and_goes_at_once(kit: BoxServer) -> 
     sid = kit.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _ctx(p, kit, sid, 1280, exe=exe, reduced_motion="reduce")
-        page.goto(f"{kit.base}/box-kit", wait_until="networkidle")
+        open_page(page, f"{kit.base}/box-kit")
         page.locator("[data-box-open=export]").click()
         # no frame of waiting: the open state is there as soon as the click is handled
         assert page.locator(".mtgbox-scrim.in").count() == 1
@@ -322,7 +323,7 @@ def test_the_notice_strips_have_no_border_of_their_own_and_read_at_4_5_to_1(kit:
     with sync_playwright() as p:
         for theme_name in ("dark", "light"):
             browser, page, errors = _ctx(p, kit, sid, 1280, theme_name=theme_name, exe=exe)
-            page.goto(f"{kit.base}/box-kit", wait_until="networkidle")
+            open_page(page, f"{kit.base}/box-kit")
             for sel in (".notice.ok", ".notice.error"):
                 st = page.evaluate(BORDERS, sel)
                 assert st[:3] == ["0px", "0px", "0px"] and st[3] == "4px", (sel, st)
@@ -343,7 +344,7 @@ def test_the_menus_rename_box_wears_the_same_header(tmp_path: Path) -> None:
         sid = _link(server)
         with sync_playwright() as p:
             browser, page, errors = _ctx(p, server, sid, 1280, exe=exe)
-            page.goto(f"{server.base}/decks?folder=503", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks?folder=503")
             page.locator("li.deck[data-deck-id='42'] button.kebab").click()
             _menu(page)
             _pick(page, "Rename…")
@@ -375,7 +376,7 @@ def test_a_box_opened_from_a_menu_on_a_touch_screen_stays_until_back_is_pressed(
         sid = _link(server)
         with sync_playwright() as p:
             browser, page, errors = _ctx(p, server, sid, 720, exe=exe, has_touch=True, is_mobile=True)
-            page.goto(f"{server.base}/decks", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks")
             page.locator("li.folder[data-folder-id='504'] button.kebab").click()
             _menu(page)
             _pick(page, "Rename…")

@@ -11,6 +11,7 @@ import pytest
 from .test_cardsearch_browser import _chromium
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -76,7 +77,7 @@ def test_the_filters_sheet_holds_its_controls_at_200_percent_text(
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(server.base + path, wait_until="networkidle")
+        open_page(page, server.base + path)
         opener = page.locator(".spanel .sp-open")
         # every page here has a Filters button at 320 px: wait for it, never skip (CI ran
         # /precons before its button showed and counted the skip as a failure)

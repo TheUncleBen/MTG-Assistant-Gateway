@@ -12,6 +12,7 @@ import pytest
 from mtg_gateway import notify, theme
 
 from .test_consent_browser import _chromium_or_skip, _launch
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -48,7 +49,7 @@ def _page(p, exe: str | None, body: str, state: str | None):
         page.add_init_script(f"window.phoneState = {state!r};" + BRIDGE)
     html = f"<!doctype html><style>{theme.CSS}</style><main>{body}</main><script>{FEEDBACK_JS}</script>"
     page.route("https://mtg.test/**", lambda route: route.fulfill(content_type="text/html", body=html))
-    page.goto("https://mtg.test/account")
+    open_page(page, "https://mtg.test/account", idle=False)
     return browser, page
 
 

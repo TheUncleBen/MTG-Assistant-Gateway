@@ -13,7 +13,7 @@ import pytest
 from .test_history_page import seed_history, store_report
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
-from .waits import expect, redrawn
+from .waits import expect, open_page, page_ready, redrawn, reload_page
 
 pytest.importorskip("playwright")
 
@@ -56,7 +56,7 @@ def test_report_and_history_pages_fit(server: Server, width: int, scheme: str) -
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
 
-        page.goto(f"{server.base}/history/reports/rep_browser", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/rep_browser")
         state = page.evaluate(
             """() => {
               const tile = document.querySelector('.tiles.wide .tile');
@@ -92,7 +92,7 @@ def test_report_and_history_pages_fit(server: Server, width: int, scheme: str) -
         assert "goldfish_" not in state["text"] and "What the quick solo test leaves out" in state["text"]
         assert state["bodyBg"] == ("rgb(24, 24, 24)" if scheme == "dark" else "rgb(249, 250, 251)")
 
-        page.goto(f"{server.base}/history?deck_id=42", wait_until="networkidle")
+        open_page(page, f"{server.base}/history?deck_id=42")
         hist = page.evaluate(
             """() => {
               const sel = document.querySelector('.ui-tools select');
@@ -121,13 +121,13 @@ def test_report_and_history_pages_fit(server: Server, width: int, scheme: str) -
         # Restore (review first) in it
         details = page.locator(".hy-table a[href*='open=s-']:visible").first
         details.click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         restore = page.locator(".ui-drawer .hy-restore button")
         assert restore.is_visible() and "Restore (review first)" in restore.inner_text()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         # the "When" and "Group by" selects are themed selects (no native date input) and reach
         # the URL as soon as they change
-        page.goto(f"{server.base}/history?deck_id=42", wait_until="networkidle")
+        open_page(page, f"{server.base}/history?deck_id=42")
         assert page.locator("input[type=date]").count() == 0
         for name in ("when", "group"):
             sel = f".ui-tools select[name={name}]"
@@ -137,10 +137,10 @@ def test_report_and_history_pages_fit(server: Server, width: int, scheme: str) -
             )
         with page.expect_navigation():
             page.select_option(".ui-tools select[name=when]", "7d")
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         with page.expect_navigation():
             page.select_option(".ui-tools select[name=group]", "deck")
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert "when=7d" in page.url and "group=deck" in page.url and "deck_id=42" in page.url
         assert page.locator(".hy-table .tr.group").count() == 1
         assert (
@@ -192,7 +192,7 @@ def test_forge_section_refreshes_itself_until_the_run_ends(server: Server) -> No
         polls: list[str] = []
         page.on("request", lambda r: polls.append(r.url) if "/api/v1/reports/" in r.url else None)
         page.clock.install()
-        page.goto(f"{server.base}/history/reports/rep_forge", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/rep_forge")
         assert page.locator(".forge[data-forge-live]").count() == 1
         assert "updates by itself" in page.locator(".forge").inner_text()
         assert page.locator("#rep-status").inner_text().startswith("Forge running")  # the overall status
@@ -282,7 +282,7 @@ def test_report_trends_fit_and_read(server: Server, width: int, scheme: str) -> 
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/history?deck_id=42", wait_until="networkidle")
+        open_page(page, f"{server.base}/history?deck_id=42")
         page.locator(".trend details.tdata summary").click()
         _shot(page, f"trends-{width}-{scheme}")
         state = page.evaluate(
@@ -411,7 +411,7 @@ def test_forge_results_fit_and_read(server: Server, width: int, scheme: str) -> 
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/history/reports/rep_forge", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/rep_forge")
         summary = page.locator(".forge details.games summary")
         assert summary.bounding_box()["height"] >= 44
         summary.click()
@@ -487,7 +487,7 @@ def test_reports_page_fits_and_reads(server: Server, width: int, scheme: str) ->
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/reports", wait_until="networkidle")
+        open_page(page, f"{server.base}/reports")
         fold = page.locator("label.glance-lbl")
         if fold.is_visible():  # a phone: the tiles sit behind one line until it is tapped
             fold.click()
@@ -536,7 +536,7 @@ def test_reports_page_fits_and_reads(server: Server, width: int, scheme: str) ->
         from .test_text_zoom_browser import ROOT_200, TEXT_200
 
         for zoom in (ROOT_200, TEXT_200):
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             page.evaluate(zoom)
             redrawn(page)
             fit = page.evaluate(
@@ -557,7 +557,7 @@ def test_reports_page_fits_and_reads(server: Server, width: int, scheme: str) ->
                 page.screenshot(path=f"{shots}/reports-page-{width}-{scheme}-text200.png", full_page=True)
         page.select_option("select[name=deck_id]", "43")
         page.wait_for_url("**deck_id=43**")
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert page.locator(".rp-t .tr:not(.th)").count() == 1
         assert not errors, errors
         browser.close()
@@ -613,7 +613,7 @@ def test_saved_descriptions_and_remove_fit_and_read(
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/history/reports/rep_kept", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/rep_kept")
         kept = page.locator(".report .kept")
         kept.scroll_into_view_if_needed()
         if shots:
@@ -653,7 +653,7 @@ def test_saved_descriptions_and_remove_fit_and_read(
         assert "Remove the card model of “Sol Ring”?" in box.inner_text()
         assert any(k[1] == "sol ring" for k in store.rows)  # nothing removed yet
         box.locator("button.danger").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert "models=removed" in page.url and not any(k[1] == "sol ring" for k in store.rows)
         assert "The card model was removed." in page.locator("main").inner_text()
         assert page.locator(".report .kept button").count() == 0
@@ -685,7 +685,7 @@ def test_compare_page_never_scrolls_sideways_at_200_percent_text(
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
         for zoom in ("none", ROOT_200, TEXT_200):
-            page.goto(f"{server.base}/decks/42/compare?with=43", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42/compare?with=43")
             assert page.locator(".cmp-cols .cmp-col").count() >= 2  # both decks' columns
             if zoom != "none":
                 page.evaluate(zoom)
@@ -754,7 +754,7 @@ def test_play_more_games_fits_reads_and_starts(server: Server, width: int, schem
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         for zoom in ("none", ROOT_200, TEXT_200):
-            page.goto(f"{server.base}/history/reports/rep_more", wait_until="networkidle")
+            open_page(page, f"{server.base}/history/reports/rep_more")
             if zoom != "none":
                 page.evaluate(zoom)
                 redrawn(page)
@@ -783,18 +783,18 @@ def test_play_more_games_fits_reads_and_starts(server: Server, width: int, schem
             )
             assert state["sw"] <= state["vw"] and not state["out"], (label, state)
             assert state["buttonHeight"] >= 44 and state["checked"] >= 2 and not state["low"], (label, state)
-        page.goto(f"{server.base}/history/reports/rep_more", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/rep_more")
         page.locator("#forge-more button").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert page.url.endswith("/history/reports/rep_more")
         assert len(fake.started) == 1 and fake.started[0]["games"] == 5  # the games-per-report default
         assert [d.get("precon") for d in fake.started[0]["decks"][1:]] == seats[1:]
         assert page.locator("#forge-more button").count() == 0  # none while the games play
         # a refusal, shown from its code
-        page.goto(f"{server.base}/history/reports/rep_more?more=queue", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/rep_more?more=queue")
         notice = page.locator("p.notice.warn").first.inner_text()
         assert notice.startswith("You already have 2 reports waiting for Forge")
-        page.goto(f"{server.base}/history/reports/rep_more?more=pairqueue", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/rep_more?more=pairqueue")
         notice = page.locator("p.notice.warn").first.inner_text()
         assert notice.startswith("You already have at least one report waiting for Forge")
         assert not errors, errors
@@ -834,7 +834,7 @@ def test_each_compare_row_has_a_menu_button_beside_the_card(server: Server, widt
         ctx = browser.new_context(viewport={"width": width, "height": 900})
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
-        page.goto(f"{server.base}/decks/42/compare?with=43", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/compare?with=43")
         got = page.evaluate(COMPARE_KEBABS)
         assert got and all(got), got
         for k in got:

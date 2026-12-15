@@ -15,6 +15,7 @@ import pytest
 from .test_card_search_filters_browser import CONTRAST
 from .test_overflow_sweep_browser import MEASURE
 from .test_printing_picker_browser import Server, _chromium, _page
+from .waits import open_page, page_ready
 
 pytest.importorskip("playwright")
 
@@ -64,7 +65,7 @@ def test_the_page_fits_and_its_controls_are_44px_at_every_width(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme=theme, touch=width < 900)
         for view in ("grid", "list"):
-            page.goto(f"{server.base}/collection?view={view}", wait_until="networkidle")
+            open_page(page, f"{server.base}/collection?view={view}")
             assert page.evaluate(MEASURE) == [], (view, width)
             assert (
                 page.evaluate(
@@ -96,7 +97,7 @@ def test_the_page_fits_and_its_controls_are_44px_at_every_width(
                 page.locator("#sp-filters .sp-sheet-head .close").click()
                 page.wait_for_function("() => !document.querySelector('#sp-filters.open')")
             assert page.locator("#cards > li[data-id]").count() == 24
-        page.goto(f"{server.base}/collection?q=Sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?q=Sol")
         assert page.locator(".rbar .clr").is_visible() == (width >= 600)
         if width < 600:
             page.locator(".spanel .sp-open").click()
@@ -130,7 +131,7 @@ def test_the_stepper_removes_the_last_copy_with_undo_and_the_menu_reaches_the_de
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
         page.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss()))
-        page.goto(f"{server.base}/collection?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=grid")
         first = page.locator("#cards > li[data-id]").last  # the oldest entry, with three copies
         rid = first.get_attribute("data-id")
         # + and − save in place
@@ -199,10 +200,8 @@ def test_the_stepper_removes_the_last_copy_with_undo_and_the_menu_reaches_the_de
         )
         rec = server.ark.collections["alice"][int(rid)]
         assert rec["modifier"] == "Foil"
-        assert (
-            first.locator(".pic .fin").inner_text() == "Foil"
-            and first.locator(".pic .cond").inner_text() == "LP"
-        )
+        assert first.locator(".pic .fin").inner_text() == "Foil" and first.locator(".pic .cond").count() == 0
+        assert "Lightly Played" in first.locator(".ty").inner_text()  # one name for it (pass 3, R3)
         assert "Japanese" in first.locator(".ty").inner_text()
         assert (
             page.locator("#col-notes .notice.ok").inner_text().strip() == "Card details saved to your binder."
@@ -220,7 +219,7 @@ def test_the_add_box_tabs_the_filter_and_load_more(server: Server) -> None:
     _seed(server, 30)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 810, touch=True)
-        page.goto(f"{server.base}/collection?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=grid")
         # + Add cards opens the box on Add a card; the Import tab swaps the pane and the button
         page.locator("a.btn-primary[data-box-open=col-add]").click()
         box = page.locator("#col-add")
@@ -296,7 +295,7 @@ def test_the_first_card_is_on_the_first_phone_screen_and_every_control_still_rea
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme=theme, touch=True)
         page.set_viewport_size({"width": width, "height": height})
-        page.goto(f"{server.base}/collection?view=list&sort=edition&dir=desc", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=list&sort=edition&dir=desc")
         assert page.evaluate(MEASURE) == []
         first = _box(page, "#cards > li[data-id]")
         # everything above the list stays under 600 px (it was 734-739 px, and 845 with the price
@@ -336,7 +335,7 @@ def test_the_first_card_is_on_the_first_phone_screen_and_every_control_still_rea
         assert tagf.is_visible()
         tagf.select_option("trade")
         page.wait_for_url(lambda u: "tag=trade" in u)
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         page.locator(".spanel .sp-open").click()
         page.locator("#sp-filters.open").wait_for()
         assert page.locator("#sp-filters .sp-sheet-foot .sp-clear").is_visible()

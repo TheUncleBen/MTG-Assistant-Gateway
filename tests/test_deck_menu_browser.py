@@ -28,7 +28,7 @@ from mtg_gateway.oidc import OIDCClient
 from .conftest import CLIENT_ID, CLIENT_SECRET, IDP, make_settings
 from .fake_archidekt import FakeArchidekt
 from .test_scan_browser import _chromium_path, _free_port, _serve
-from .waits import expect, frame, quiet, settled, sideways
+from .waits import expect, frame, open_page, quiet, reload_page, settled, sideways
 
 pytest.importorskip("playwright")
 
@@ -172,7 +172,7 @@ def test_right_click_menu_and_quantity_plus_redraw_in_place(server: Server, widt
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width)
-        page.goto(f"{server.base}/decks/42?view={view}", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view={view}")
         url = page.url
         sel = ".deckview .c" if view == "grid" else ".deckview .row"
         card = page.locator(f"{sel}[data-card='Cultivate']").first
@@ -283,7 +283,7 @@ def test_undo_of_a_remove_puts_back_printing_finish_tag_and_mana_value(server: S
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         card = page.locator(".deckview .c[data-card='Cultivate']").first
         card.scroll_into_view_if_needed()
         card.click()
@@ -345,7 +345,7 @@ def test_undo_of_a_maybeboard_remove_puts_back_its_printing(server: Server) -> N
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         card = page.locator(".deckview .c[data-card='Sol Ring'][data-zone='side']").first
         card.scroll_into_view_if_needed()
         card.click()
@@ -382,7 +382,7 @@ def test_viewer_quantity_buttons_and_remove(server: Server) -> None:
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         card = page.locator(".deckview .c[data-card='Cultivate']").first
         card.scroll_into_view_if_needed()
         card.click()
@@ -428,7 +428,7 @@ def test_drag_between_stacks_saves_set_category_with_the_zone(server: Server) ->
         browser, page, errors = _page(p, server, sid, 1366)
         # the Maybeboard stack comes last now (0.7.46 audit D-14): a window tall enough for both
         page.set_viewport_size({"width": 1366, "height": 1400})
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         url = page.url
         source = ".deckview .row[data-card='Sol Ring'][data-zone='side']"
         # text rows take focus, Enter opens the viewer and Shift+F10 the menu, as grid cards do
@@ -492,7 +492,7 @@ def test_press_and_hold_opens_the_menu_on_touch(server: Server) -> None:
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390, has_touch=True, is_mobile=True)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Cultivate']").first
         card.scroll_into_view_if_needed()
         box = card.bounding_box()
@@ -536,7 +536,7 @@ def test_a_hold_that_also_starts_the_browsers_drag_leaves_no_card_stuck(server: 
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 900, has_touch=True, is_mobile=True)
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         card = page.locator(".deckview .c[data-card='Cultivate']").first
         card.scroll_into_view_if_needed()
         box = card.bounding_box()
@@ -596,7 +596,7 @@ def test_a_pen_never_starts_the_browsers_drag_and_a_hold_left_over_ends_at_the_n
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 900, has_touch=True, is_mobile=True)
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         card = page.locator(".deckview .c[data-card='Cultivate']").first
         other = page.locator(".deckview .c:not([data-card='Cultivate'])").first
         card.scroll_into_view_if_needed()
@@ -628,7 +628,7 @@ def test_a_mouse_drag_the_browser_never_ended_is_cleared_by_the_next_press(serve
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         card = page.locator(".deckview .c[data-card='Cultivate']").first
         card.scroll_into_view_if_needed()
         assert card.get_attribute("draggable") == "true"
@@ -678,7 +678,7 @@ def test_a_declined_confirmation_rejects_the_proposal_it_made(server: Server) ->
                 route.fulfill(status=200, json={"ok": True}),
             ),
         )
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         for close in ("Cancel", "Dismiss", "viewer"):
             card = page.locator(".deckview .c[data-card='Cultivate']").first
             card.scroll_into_view_if_needed()
@@ -753,7 +753,7 @@ def test_drag_saves_at_once_with_undo_and_redo_buttons_and_keys(server: Server) 
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         sent = _edits(page)
         undo = page.locator(".histtools button", has_text="Undo")
         redo = page.locator(".histtools button", has_text="Redo")
@@ -821,7 +821,7 @@ def test_undo_of_a_remove_restores_every_category_and_a_note_is_warned_about(ser
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         sent = _edits(page)
         card = page.locator(".deckview .row[data-card='Cultivate']").first
         assert json.loads(card.get_attribute("data-allcats")) == ["Ramp", "Value"]
@@ -879,7 +879,7 @@ def test_undo_of_a_move_files_a_card_back_under_every_category(server: Server) -
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         sent = _edits(page)
         card = page.locator(".deckview .row[data-card='Cultivate']").first
         assert json.loads(card.get_attribute("data-allcats")) == ["Ramp", "Value"]
@@ -929,7 +929,7 @@ def test_drag_onto_the_stack_directly_below_in_the_stacks_view(server: Server) -
         # Fold width: the stacks flow down columns, so a stack of three or more cards has another
         # stack directly below it in the same column
         browser, page, errors = _page(p, server, sid, 673)
-        page.goto(f"{server.base}/decks/42?view=stacks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=stacks")
         sent = _edits(page)
         pair = page.evaluate(
             """() => { const st = [...document.querySelectorAll('.deckview.stacks > .stack[data-group]')]
@@ -985,7 +985,7 @@ def test_a_late_refresh_that_takes_a_card_off_closes_its_menu(server: Server) ->
 
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         page.route(EDIT_URL, answer)
         card = page.locator(".deckview .c[data-card='Cultivate']").first
         card.scroll_into_view_if_needed()
@@ -1014,7 +1014,7 @@ def test_the_card_menu_switches_companion_and_back_face(server: Server) -> None:
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         card = page.locator(".deckview .c[data-card='Cultivate']").first
         card.scroll_into_view_if_needed()
         card.click(button="right")
@@ -1071,7 +1071,7 @@ def test_every_card_menu_row_and_step_is_finger_sized_on_a_phone(server: Server)
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390, has_touch=True, is_mobile=True)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card^='Delver of Secrets']").first
         card.scroll_into_view_if_needed()
         box = card.bounding_box()
@@ -1107,7 +1107,7 @@ def test_the_companion_corner_follows_the_switch_in_the_grid_and_the_list(server
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         card = page.locator(".deckview .c[data-card='Cultivate']").first
         corner = card.locator(".corner.comp")
         assert corner.count() == 0
@@ -1125,14 +1125,14 @@ def test_the_companion_corner_follows_the_switch_in_the_grid_and_the_list(server
         assert corner.count() == 1 and card.get_attribute("data-companion") == "1"
         assert corner.get_attribute("role") == "img" and corner.get_attribute("aria-label") == "Companion"
         assert corner.bounding_box()["width"] >= 20
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         card = page.locator(".deckview .c[data-card='Cultivate']").first
         corner = card.locator(".corner.comp")
         assert corner.count() == 1
         switch()
         assert corner.count() == 0 and card.get_attribute("data-companion") is None
         # the list view shows the word, and drops it, the same way
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Cultivate']").first
         mark = card.locator(".compmark")
         assert mark.count() == 0
@@ -1154,7 +1154,7 @@ def test_card_menu_rows_without_an_icon_keep_the_slot_so_text_lines_up(server: S
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         card = page.locator(".deckview .c[data-card='Cultivate']").first
         card.scroll_into_view_if_needed()
         card.click(button="right")
@@ -1188,7 +1188,7 @@ def test_show_back_face_swaps_the_picture_at_once_and_the_viewer_opens_on_it(ser
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
         page.route(re.compile(r"https://cards\.scryfall\.io/.*"), serve_faces)  # before the context's PNG
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         card = page.locator(".deckview .c[data-card^='Delver of Secrets']").first
         img = card.locator("img")
         front, back = card.get_attribute("data-img"), card.get_attribute("data-back")
@@ -1229,7 +1229,7 @@ def test_show_back_face_swaps_the_picture_at_once_and_the_viewer_opens_on_it(ser
         assert viewer.locator(".pane img").get_attribute("src") == front
         page.keyboard.press("Escape")
         viewer.wait_for(state="hidden", timeout=3000)
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         card = page.locator(".deckview .c[data-card^='Delver of Secrets']").first
         img = card.locator("img")
         assert img.get_attribute("src") == back
@@ -1238,7 +1238,7 @@ def test_show_back_face_swaps_the_picture_at_once_and_the_viewer_opens_on_it(ser
         assert img.get_attribute("src") == front and card.get_attribute("data-flipped") is None
         drawn("front")
         # the list row's hover preview follows too
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         row = page.locator(".deckview .row[data-card^='Delver of Secrets']").first
         row.scroll_into_view_if_needed()
         row.click(button="right")
@@ -1262,7 +1262,7 @@ def test_a_refused_back_face_save_puts_the_front_picture_back(server: Server) ->
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
         server.ark.fail_card_writes = True  # Archidekt refuses the save
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         card = page.locator(".deckview .c[data-card^='Delver of Secrets']").first
         front = card.get_attribute("data-img")
         card.scroll_into_view_if_needed()

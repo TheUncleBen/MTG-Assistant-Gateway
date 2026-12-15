@@ -19,7 +19,7 @@ from mtg_gateway.modes import MODE_LABELS
 from mtg_gateway.scan.bulk import as_of_line
 
 from .test_consent_browser import _chromium_or_skip, _launch
-from .waits import settled
+from .waits import frame, settled
 
 pytest.importorskip("playwright")
 
@@ -291,6 +291,10 @@ def _shot(page, name: str) -> None:
     where = os.environ.get("MTG_CARD_SHOTS")
     if where:
         Path(where).mkdir(parents=True, exist_ok=True)
+        # the card's frame drawn: a card put in by srcdoc is laid out before its first paint, and
+        # a picture taken then was the host's empty background (pass 3: 18 of 30 were blank)
+        for f in page.frames:
+            frame(f)
         page.screenshot(path=str(Path(where) / f"{name}.png"), full_page=True)
 
 

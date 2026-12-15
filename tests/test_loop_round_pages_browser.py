@@ -15,6 +15,7 @@ from .test_cardsearch_browser import _page
 from .test_overflow_sweep_browser import LONGUSER, _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -43,7 +44,7 @@ def test_alerts_actions_are_one_row_on_a_phone(server: Server, width: int) -> No
         browser, page, errors = _page(p, server, sid, width, "light", exe)
         # nothing kept: only Settings is drawn, at its own width, on the title's row at its end as a
         # top app bar's trailing action (C4 of the 0.7.48 round 2), the purpose line under both
-        page.goto(f"{server.base}/notifications", wait_until="networkidle")
+        open_page(page, f"{server.base}/notifications")
         acts = page.evaluate(SHOWN, ".al-acts button, .al-acts a")
         (h1,) = page.evaluate(SHOWN, "main h1")
         assert [a["text"] for a in acts] == ["Settings"], acts
@@ -54,7 +55,7 @@ def test_alerts_actions_are_one_row_on_a_phone(server: Server, width: int) -> No
         # with alerts to mark and clear: three whole buttons on one row, in a phone's short words
         for i in range(2):
             server.db.add_gateway_alert("user-1", "applied", f"Applied · Deck {i}", "Done.", "/history")
-        page.goto(f"{server.base}/notifications", wait_until="networkidle")
+        open_page(page, f"{server.base}/notifications")
         acts = page.evaluate(SHOWN, ".al-acts button, .al-acts a")
         assert [a["text"] for a in acts] == ["Read all", "Clear all", "Settings"], acts
         # each button's name is the words on it (voice control: "press Read all")
@@ -88,7 +89,7 @@ def test_alerts_actions_keep_their_words_on_a_computer(server: Server) -> None: 
     server.db.add_gateway_alert("user-1", "applied", "Applied · Deck", "Done.", "/history")
     with sync_playwright() as p:
         browser, page, _errors = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/notifications", wait_until="networkidle")
+        open_page(page, f"{server.base}/notifications")
         acts = page.evaluate(SHOWN, ".al-acts button, .al-acts a")
         assert [a["text"] for a in acts] == ["Mark all read", "Clear all", "Settings"], acts
         assert len({a["top"] for a in acts}) == 1
@@ -107,7 +108,7 @@ def test_binder_picked_view_has_no_hole_under_its_title(server: Server) -> None:
     sid, _pending, exe = _start(server)
     with sync_playwright() as p:
         browser, page, _errors = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/binder?show=all", wait_until="networkidle")
+        open_page(page, f"{server.base}/binder?show=all")
         (h1,) = page.evaluate(SHOWN, ".bn-top h1")
         (switch,) = page.evaluate(SHOWN, ".bn-main .hubseg")
         # the switch follows the title (0.7.48 left 110 px between them)
@@ -121,7 +122,7 @@ def test_home_title_keeps_its_size_and_the_headings_sit_over_their_panels(server
     sid, _pending, exe = _start(server)
     with sync_playwright() as p:
         browser, page, _errors = _page(p, server, sid, 412, "light", exe)
-        page.goto(f"{server.base}/", wait_until="networkidle")
+        open_page(page, f"{server.base}/")
         size = page.evaluate(
             "parseFloat(getComputedStyle(document.querySelector('.home .hero h1')).fontSize)"
         )
@@ -140,7 +141,7 @@ def test_home_title_keeps_its_size_and_the_headings_sit_over_their_panels(server
         browser.close()
         # a computer: the two sections start level, their headings on one line
         browser, page, _errors = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/", wait_until="networkidle")
+        open_page(page, f"{server.base}/")
         (panel,) = page.evaluate(SHOWN, ".home-decks > .panel")
         first = page.evaluate(SHOWN, ".home .needs li")[0]
         assert abs(panel["top"] - first["top"]) <= 4, (panel, first)
@@ -154,7 +155,7 @@ def test_scan_page_keeps_the_camera_on_a_phones_first_screen(server: Server) -> 
     server.db.delete_pref("user-1", "scan.intro")
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 412, "light", exe)
-        page.goto(f"{server.base}/scan")
+        open_page(page, f"{server.base}/scan", idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.showTab")
         # the first visit: the steps in short as a notice with its ×, the capsule under it folded
         note = page.locator("#scan-first")
@@ -184,7 +185,7 @@ def test_a_folders_way_back_is_one_row_over_its_heading(server: Server, width: i
     sid, _pending, exe = _start(server)
     with sync_playwright() as p:
         browser, page, _errors = _page(p, server, sid, width, "light", exe)
-        page.goto(f"{server.base}/decks?folder=501", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?folder=501")
         # the way back at the page's top, above the title, as on every page (C5 of the 0.7.48
         # round 2); the folder's own heading further down
         (back,) = page.evaluate(SHOWN, "main a.ui-back")
@@ -204,7 +205,7 @@ def test_a_watchlist_rows_main_action_is_its_chevron_on_a_phone(server: Server) 
     sid, _pending, exe = _start(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 412, "light", exe)
-        page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+        open_page(page, f"{server.base}/watchlist")
         more = page.locator(".w-t .tr .more").first
         box = more.bounding_box()
         assert box["width"] == 44 and box["height"] >= 44, box
@@ -217,7 +218,7 @@ def test_a_watchlist_rows_main_action_is_its_chevron_on_a_phone(server: Server) 
         assert errors == []
         browser.close()
         browser, page, _errors = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+        open_page(page, f"{server.base}/watchlist")
         more = page.locator(".w-t .tr .more").first
         assert more.inner_text().strip() == "Details"
         more.click()
@@ -231,11 +232,11 @@ def test_a_forms_main_action_takes_a_phones_row(server: Server) -> None:  # noqa
     sid, _pending, exe = _start(server)
     with sync_playwright() as p:
         browser, page, _errors = _page(p, server, sid, 412, "light", exe)
-        page.goto(f"{server.base}/binder/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/binder/settings")
         (save,) = page.evaluate(SHOWN, ".bn-save .primary")
         (form,) = page.evaluate(SHOWN, ".bn-save")
         assert save["width"] == form["width"] >= 300, (save, form)
-        page.goto(f"{server.base}/install?for=chatgpt", wait_until="networkidle")
+        open_page(page, f"{server.base}/install?for=chatgpt")
         for btn, row in zip(
             page.evaluate(SHOWN, ".inst .actions .btn-primary"),
             page.evaluate(SHOWN, ".inst .actions:has(.btn-primary)"),
@@ -251,7 +252,7 @@ def test_a_reports_title_is_one_line_with_its_deck_under_it(server: Server) -> N
     sid, _pending, exe = _start(server)
     with sync_playwright() as p:
         browser, page, _errors = _page(p, server, sid, 412, "light", exe)
-        page.goto(f"{server.base}/history/reports/r1", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/r1")
         (h1,) = page.evaluate(SHOWN, ".rv-title h1")
         (deck,) = page.evaluate(SHOWN, ".rv-title .rv-deck")
         assert h1["text"] == "Deck test report" and h1["height"] <= 40, h1
@@ -273,7 +274,7 @@ def test_a_profiles_follow_button_is_one_word(server: Server) -> None:  # noqa: 
     sid, _pending, exe = _start(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/users/{LONGUSER}", wait_until="networkidle")
+        open_page(page, f"{server.base}/users/{LONGUSER}")
         btn = page.locator("[data-social=follow]")
         assert btn.inner_text().strip() in ("Follow", "Following")
         assert btn.get_attribute("aria-label").endswith(LONGUSER)
@@ -288,7 +289,7 @@ def test_admin_settings_chips_share_the_forms_column(server: Server) -> None:  #
     sid, _pending, exe = _start(server)
     with sync_playwright() as p:
         browser, page, _errors = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/admin/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/admin/settings")
         (nav,) = page.evaluate(SHOWN, ".set-nav")
         group = page.evaluate(SHOWN, ".set-group")[0]
         assert (nav["left"], nav["right"]) == (group["left"], group["right"]), (nav, group)

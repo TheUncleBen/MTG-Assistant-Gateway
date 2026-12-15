@@ -12,7 +12,7 @@ import pytest
 from .test_cardsearch_browser import _chromium, _page
 from .test_settings_page_browser import _admin
 from .test_suggest_browser import Server
-from .waits import expect, frame
+from .waits import expect, frame, open_page
 
 pytest.importorskip("playwright")
 
@@ -38,7 +38,7 @@ def test_admin_tabs_are_one_scrolling_row_on_a_phone_and_filters_fill_their_row(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390, "light", exe)
         for path in ("/admin", "/admin/models", "/admin/scanner"):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             nav = page.locator("nav.adm-nav")
             frame(page)
             box = nav.bounding_box()
@@ -54,12 +54,12 @@ def test_admin_tabs_are_one_scrolling_row_on_a_phone_and_filters_fill_their_row(
             assert cur and cur["x"] >= box["x"] - 1 and cur["x"] + cur["width"] <= box["x"] + box["width"] + 1
             assert nav.evaluate("n => [...n.children].every(a => a.scrollWidth <= a.clientWidth + 1)")
             assert page.evaluate("document.documentElement.scrollWidth") <= 390
-        page.goto(f"{server.base}/admin", wait_until="networkidle")
+        open_page(page, f"{server.base}/admin")
         page.locator("nav.adm-nav a", has_text="Card scanner").click()
         page.wait_for_url("**/admin/scanner")
         # Card models: the name box and the member picker each take the row's whole width on a
         # phone (no 9.5rem picker with an empty corner beside it), the picker's words on one line
-        page.goto(f"{server.base}/admin/models", wait_until="networkidle")
+        open_page(page, f"{server.base}/admin/models")
         tools = page.locator(".amo .ui-tools").bounding_box()
         pick = page.locator(".amo .ui-tools .f .msel-btn").bounding_box()
         assert tools and pick and pick["width"] >= tools["width"] - 2, (tools, pick)
@@ -70,14 +70,14 @@ def test_admin_tabs_are_one_scrolling_row_on_a_phone_and_filters_fill_their_row(
         browser, page, errors2 = _page(p, server, sid, 1280, "light", exe)
         places = []
         for path in ("/admin", "/admin/settings", "/admin/users"):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             frame(page)
             b = page.locator("nav.adm-nav").bounding_box()
             assert b
             places.append((round(b["x"]), round(b["y"]), round(b["width"])))
         assert len(set(places)) == 1, places
         # Settings: the form is the standard's narrow column, centred under the tab bar
-        page.goto(f"{server.base}/admin/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/admin/settings")
         form = page.locator(".set-page").bounding_box()
         assert form and abs(form["width"] - NARROW) <= 1, form
         assert abs(form["x"] - (1280 - form["x"] - form["width"])) <= 16, form
@@ -99,7 +99,7 @@ def test_account_pages_share_the_narrow_column_title_and_way_back(server: Server
         browser, page, errors = _page(p, server, sid, 1280, "light", exe)
         looks = {}
         for path in ("/account", "/account/details", "/account/assistants", "/account/assistants/default"):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             h1 = page.locator("main .ui-head h1")
             expect(h1).to_have_count(1)
             looks[path] = page.evaluate(
@@ -115,7 +115,7 @@ def test_account_pages_share_the_narrow_column_title_and_way_back(server: Server
         assert (size, weight, width) == ("28px", "700", NARROW) and left == h1_left, looks
         assert abs(left - (1280 - left - width)) <= 16, looks
         # the group labels are the shared h2.ui-group, in one look
-        page.goto(f"{server.base}/account", wait_until="networkidle")
+        open_page(page, f"{server.base}/account")
         labels = page.evaluate(
             """() => [...document.querySelectorAll('main .ygrp h2')].filter(h => h.offsetParent).map(h => {
               const cs = getComputedStyle(h);
@@ -134,7 +134,7 @@ def test_account_pages_share_the_narrow_column_title_and_way_back(server: Server
         )
         assert box and abs(box["width"] - NARROW) <= 1 and box["height"] == 44 and mid <= 1, (box, mid)
         # the way back a level goes back
-        page.goto(f"{server.base}/account/details", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/details")
         page.locator("a.ui-back").click()
         page.wait_for_url("**/account")
         browser.close()
@@ -148,7 +148,7 @@ def test_a_guide_topic_is_the_reading_column_beside_its_contents(server: Server)
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1920, "light", exe)
-        page.goto(f"{server.base}/guide/how-export", wait_until="networkidle")
+        open_page(page, f"{server.base}/guide/how-export")
         side = page.locator(".guide .gside").bounding_box()
         text = page.locator(".guide .gmain").bounding_box()
         assert side and text and side["x"] + side["width"] <= text["x"]

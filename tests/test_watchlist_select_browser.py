@@ -21,7 +21,7 @@ from .test_menus_browser import _items, _menu, _pick
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import TEXT_200
-from .waits import expect, quiet, redrawn, sideways
+from .waits import expect, open_page, page_ready, quiet, redrawn, sideways
 
 pytest.importorskip("playwright")
 
@@ -116,7 +116,7 @@ def test_on_a_phone_the_first_card_is_on_the_first_screen_and_select_works(serve
     sid = seed(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, width=375, height=800, theme="dark", exe=exe)
-        page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+        open_page(page, f"{server.base}/watchlist")
         assert sideways(page) == 0
         # the first watched card, on the first screen
         first = page.locator(".w-t .tr[id^='wr-']").first
@@ -253,14 +253,14 @@ def test_every_surface_fits_at_100_and_200_percent_text(
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, width=width, height=height, theme=theme, exe=exe, ua=ua)
         for path in ("/watchlist", "/watchlist?box=add", "/collection/lists", "/collection/wants"):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             assert sideways(page) == 0, (path, width)
             page.evaluate(TEXT_200)
             redrawn(page)
             assert sideways(page) == 0, (path, width, "200%")
         # Binder › Lists: the five Archidekt lists stacked as rows, each whole on the screen, their
         # counts filled by the script; the watchlist's lists under them
-        page.goto(f"{server.base}/collection/lists", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection/lists")
         rows = page.locator(".lp-hubrows a.yrow")
         assert rows.count() == 6  # five Archidekt lists and Binder tags
         for i in range(6):
@@ -270,7 +270,7 @@ def test_every_surface_fits_at_100_and_200_percent_text(
         page.wait_for_function(f"() => /^\\d+$/.test(document.querySelector('{pins_val}').textContent)")
         # One Binder (0.7.47): the watchlist's lists are on the Binder page
         assert page.locator(".lp-hub .wlrow").count() == 0
-        page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+        open_page(page, f"{server.base}/watchlist")
         # the heading names the page and counts the cards; Select is a real control everywhere
         assert page.locator(".ui-head h1").inner_text().startswith("Watchlist")
         assert page.locator(".ui-head h1 .cn").inner_text() == "3"
@@ -296,7 +296,7 @@ def test_a_list_row_on_the_binder_page_opens_its_menu_from_a_right_click_and_a_h
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, width=1280, height=900, theme="light", exe=exe)
-        page.goto(f"{server.base}/binder", wait_until="networkidle")
+        open_page(page, f"{server.base}/binder")
         row = page.locator(".bn-lib .yrow.wlrow", has_text="Meren wants")
         row.locator("a.lbl").click(button="right")
         _menu(page)
@@ -310,8 +310,9 @@ def test_a_list_row_on_the_binder_page_opens_its_menu_from_a_right_click_and_a_h
         _menu(page)
         assert _items(page) == ["Rename list…", "Delete list…"]
         # Rename list… opens the list with its box drawn open, the name filled in
-        with page.expect_navigation(wait_until="networkidle"):
+        with page.expect_navigation(wait_until="load"):
             page.locator(".ctxmenu [role=menuitem]", has_text="Rename list…").click()
+        page_ready(page, idle=True)
         box = page.locator("#bn-rename")
         expect(box).to_be_visible()
         assert box.locator("input[name=new_name]").input_value() == "Meren wants"
@@ -321,7 +322,7 @@ def test_a_list_row_on_the_binder_page_opens_its_menu_from_a_right_click_and_a_h
         browser.close()
         # a phone: the hold, as Chrome on Android sends it (the touch, then its contextmenu)
         browser, page, errors = _open(p, server, sid, width=375, height=812, theme="dark", exe=exe, ua=APP_UA)
-        page.goto(f"{server.base}/binder", wait_until="networkidle")
+        open_page(page, f"{server.base}/binder")
         row = page.locator(".bn-lib .yrow.wlrow", has_text="Meren wants")
         row.scroll_into_view_if_needed()
         b = row.locator("a.lbl").bounding_box()

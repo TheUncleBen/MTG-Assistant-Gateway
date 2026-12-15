@@ -18,6 +18,7 @@ from __future__ import annotations
 import pytest
 
 from .test_scan_browser import Server, _chromium_path, server  # noqa: F401
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -62,7 +63,7 @@ def _page(p, exe, srv: Server, *, init: str = "", width: int = 412):
     page = ctx.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(f"{srv.base}/scan")
+    open_page(page, f"{srv.base}/scan", idle=False)
     page.wait_for_function("() => window.__scan && window.__scan.tierOf")
     return browser, page, errors
 

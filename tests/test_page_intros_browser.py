@@ -9,6 +9,7 @@ import pytest
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -45,7 +46,7 @@ def test_page_intros_are_two_lines_at_most_on_a_phone(server: Server, width: int
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
         for path, sel in INTROS:
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             got = page.evaluate(LINES, sel)
             assert got, (path, sel)  # the page still has the paragraph this test is about
             long += [f"{path} @{width}: {n} lines: {text}" for n, text in got if n > 2]

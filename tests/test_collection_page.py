@@ -137,7 +137,9 @@ async def test_list_view_is_a_table_with_the_card_size_in_the_bar(stack: Stack) 
         assert "class='g size cardsize'" in page  # R-175: the switch stays in List view
         row = page.split("<li class='tr row' role='row'")[1].split("</li>")[0]
         assert "class='thumb'" in row and "class='kebab'" in row
-        assert "Normal" in row and "Near Mint (NM)" in row and "English" in row
+        assert "Normal" in row and "Near Mint" in row and "English" in row
+        # one name for the condition, on the phone's line and in the column (pass 3, R3)
+        assert "(NM)" not in row and ">NM<" not in row
         assert "class='mc'" not in page  # no mana cost column
     finally:
         await b.aclose()
@@ -178,8 +180,8 @@ async def test_the_add_cards_box_has_two_tabs_and_opens_from_the_old_address(sta
         box = page.split("id='col-add'")[1].split("</form></div></div>")[0]
         assert "role='tab'" in box and ">Add a card</button>" in box and ">Import a list</button>" in box
         assert "<option value='nonfoil' selected>Normal</option>" in box and "Non-foil" not in page
-        assert "<option value='NM' selected>Near Mint (NM)</option>" in box
-        assert "<option value='DMG'>Damaged (DMG)</option>" in box
+        assert "<option value='NM' selected>Near Mint</option>" in box
+        assert "<option value='DMG'>Damaged</option>" in box
         assert "placeholder='Name'" in box and "“Name (SET) 123” adds one printing." in box
         assert "Scanning a pile is quicker" in box
         assert (

@@ -29,6 +29,7 @@ from mtg_gateway.scan.scryfall import ScryfallClient
 
 from .conftest import CLIENT_ID, CLIENT_SECRET, IDP, make_settings
 from .fake_scryfall import FakeScryfall
+from .waits import open_page
 
 VENDOR = Path(__file__).resolve().parents[1] / "src" / "mtg_gateway" / "scan" / "static" / "vendor"
 FONT_CANDIDATES = [
@@ -246,11 +247,11 @@ def test_scan_page_end_to_end(server: Server, tmp_path: Path) -> None:
 
         # Anonymous visitors are sent to sign in.
         anon = browser.new_context().new_page()
-        anon.goto(f"{server.base}/scan")
+        open_page(anon, f"{server.base}/scan", idle=False)
         assert anon.url.endswith("/login?next=/scan") or "Sign-in" in anon.content()
         anon.close()
 
-        page.goto(f"{server.base}/scan")
+        open_page(page, f"{server.base}/scan", idle=False)
         expect(page.get_by_role("tab", name="Camera")).to_be_visible()
         # The fake camera streams, so the OCR engine loads (worker + wasm + language data, all same-origin).
         expect(page.locator("#cam-status")).to_contain_text("Ready", timeout=90_000)
@@ -350,7 +351,7 @@ def test_two_quick_scans_do_not_collide(server: Server) -> None:
             "response",
             lambda r: statuses.append(r.status) if r.url.endswith("/scan/api/resolve") else None,
         )
-        page.goto(f"{server.base}/scan")
+        open_page(page, f"{server.base}/scan", idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.api")
 
         # Two scans fired at once: both resolve, and the page never sent them concurrently.
@@ -397,7 +398,7 @@ def test_photo_scan_reads_the_info_line_and_picks_the_printing(server: Server, t
         ctx = browser.new_context(viewport={"width": 412, "height": 915}, is_mobile=True, has_touch=True)
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
-        page.goto(f"{server.base}/scan")
+        open_page(page, f"{server.base}/scan", idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.parseInfoLine")
 
         # The parser on its own, without pixels: numbers lose leading zeros, glyphs decide foil.
@@ -473,7 +474,7 @@ def test_skewed_photo_is_flattened_before_reading(server: Server, tmp_path: Path
         ctx = browser.new_context(viewport={"width": 412, "height": 915}, is_mobile=True, has_touch=True)
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
-        page.goto(f"{server.base}/scan")
+        open_page(page, f"{server.base}/scan", idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.flattenCard && window.ScanGeometry")
 
         # Glare is measured on raw pixels: a blown-out crop reads as all glare, a grey one as none.
@@ -533,7 +534,7 @@ def test_continuous_scan_sorts_reads_into_tiers(server: Server) -> None:
         ctx = browser.new_context(viewport={"width": 412, "height": 915}, is_mobile=True, has_touch=True)
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
-        page.goto(f"{server.base}/scan")
+        open_page(page, f"{server.base}/scan", idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.tierOf")
         # Stand-in OCR: the title and info reads are whatever the test says.
         page.evaluate(
@@ -660,7 +661,7 @@ def test_printing_picker_hooks(server: Server) -> None:
         ctx = browser.new_context(viewport={"width": 412, "height": 915}, is_mobile=True, has_touch=True)
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
-        page.goto(f"{server.base}/scan")
+        open_page(page, f"{server.base}/scan", idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.loadPrints")
         out = page.evaluate(
             """async () => {
@@ -719,7 +720,7 @@ def test_printing_picker_keeps_the_chosen_finish(server: Server) -> None:
         ctx = browser.new_context(viewport={"width": 412, "height": 915}, is_mobile=True, has_touch=True)
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
-        page.goto(f"{server.base}/scan")
+        open_page(page, f"{server.base}/scan", idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.openPicker")
         both = page.evaluate(
             """async () => {
@@ -780,7 +781,7 @@ def test_a_card_lying_sideways_is_read_the_right_way_up(server: Server, tmp_path
         ctx = browser.new_context(viewport={"width": 412, "height": 915}, is_mobile=True, has_touch=True)
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
-        page.goto(f"{server.base}/scan")
+        open_page(page, f"{server.base}/scan", idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.flattenCard && window.ScanGeometry")
         page.set_input_files("#photo-file", str(photo))
         expect(page.locator("#result h3")).to_have_text("Sol Ring", timeout=90_000)
@@ -846,7 +847,7 @@ def test_android_glue_drives_the_real_page(server: Server, tmp_path: Path) -> No
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/scan")
+        open_page(page, f"{server.base}/scan", idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.flattenCard")
         # The app's bridge object and a stand-in OCR (the title read is whatever the test says).
         page.evaluate(
@@ -1008,7 +1009,7 @@ def test_the_app_camera_loads_text_recognition_at_once_and_shows_progress(tmp_pa
             ctx.add_init_script("navigator.mediaDevices.getUserMedia = () => new Promise(() => {});")
             page = ctx.new_page()
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(f"{srv.base}/scan")
+            open_page(page, f"{srv.base}/scan", idle=False)
             page.wait_for_function("() => window.__scan && window.__scan.flattenCard")
             page.evaluate(
                 """() => { window.__events = [];

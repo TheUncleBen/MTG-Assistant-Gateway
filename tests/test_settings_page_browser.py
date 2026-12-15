@@ -18,6 +18,7 @@ from .test_cardsearch_browser import SIZES, _chromium, _page
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
+from .waits import open_page, page_ready
 
 pytest.importorskip("playwright")
 
@@ -77,7 +78,7 @@ def test_the_settings_page_reads_and_works_everywhere(server: Server, width: int
     sid = _admin(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/admin/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/admin/settings")
         assert page.locator(".set-row").count() >= 40
         assert page.evaluate(MEASURE) == []
         assert page.evaluate(CONTRAST, TEXT) == []
@@ -92,7 +93,7 @@ def test_the_settings_page_reads_and_works_everywhere(server: Server, width: int
         # a refused value: nothing saved, the message by the field, the typed value kept
         page.fill("#f-archidekt_backup_copies", "99")
         page.locator("#g-backups button.primary").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         err = page.locator("#e-archidekt_backup_copies")
         assert err.is_visible() and "Must be between 1 and 50" in err.inner_text()
         assert page.input_value("#f-archidekt_backup_copies") == "99"
@@ -107,7 +108,7 @@ def test_the_settings_page_reads_and_works_everywhere(server: Server, width: int
         page.fill("#f-archidekt_backup_copies", "12")
         page.locator("#s-row-backup_hour_utc input").fill("5")
         page.locator("#g-backups button.primary").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert "saved=backups" in page.url
         notice = page.locator(".notice.ok")
         assert notice.is_visible()
@@ -155,7 +156,7 @@ def test_review_round_1_settings_details(server: Server, width: int, zoom: str) 
     sid = _admin(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "light", exe)
-        page.goto(f"{server.base}/admin/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/admin/settings")
         if zoom:  # 200% text, as test_text_zoom_browser makes it
             page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
         code = page.locator("#s-deck_sync_minutes code")
@@ -177,7 +178,7 @@ def test_review_round_1_settings_details(server: Server, width: int, zoom: str) 
         page.fill("#f-archidekt_backup_copies", "99")
         page.fill("#f-snapshots_per_deck", "10")
         page.locator("#g-backups button.primary").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         tick = page.locator("#s-row-snapshots_per_deck input[type=checkbox]")
         red = page.locator("#e-archidekt_backup_copies").evaluate("e => getComputedStyle(e).color")
         assert tick.evaluate("t => getComputedStyle(t).borderTopColor") != red
@@ -187,13 +188,13 @@ def test_review_round_1_settings_details(server: Server, width: int, zoom: str) 
         )
 
         # Back to default with another unsaved value in the section: kept, and said
-        page.goto(f"{server.base}/admin/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/admin/settings")
         page.locator("#s-row-backup_hour_utc input").fill("5")
         page.locator("#g-backups button.primary").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         page.fill("#f-backup_keep_days", "20")
         page.locator("#s-row-backup_hour_utc .reset").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert page.input_value("#f-backup_keep_days") == "20"
         assert page.input_value("#s-row-backup_hour_utc input") == "3"
         warn = page.locator(".notice.warn", has_text="Not saved yet")
@@ -291,7 +292,7 @@ def test_a_setting_the_stack_sets_shows_greyed_out_and_cannot_be_changed(
     sid = _admin(locked_server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, locked_server, sid, width, theme, exe)
-        page.goto(f"{locked_server.base}/admin/settings", wait_until="networkidle")
+        open_page(page, f"{locked_server.base}/admin/settings")
         rows = {r["key"]: r for r in page.evaluate(LOCKED_ROWS, list(LOCKED))}
         for key, r in rows.items():
             env = "MTG_" + key.upper()
@@ -398,7 +399,7 @@ def test_a_locked_setting_shows_its_value_in_words_and_its_variable_whole(
     sid = _admin(locked_server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, locked_server, sid, width, theme, exe)
-        page.goto(f"{locked_server.base}/admin/settings", wait_until="networkidle")
+        open_page(page, f"{locked_server.base}/admin/settings")
         if zoom:
             page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
         assert page.evaluate(MIDWORD_BREAKS) == []
@@ -432,7 +433,7 @@ def test_a_confirmation_tick_shows_only_after_lowering_or_turning_off(
     sid = _admin(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/admin/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/admin/settings")
         assert page.evaluate(CONFIRMS) == []
         hint = page.locator("#g-backups .set-save .unsaved")
         assert hint.inner_text() == ""
@@ -454,14 +455,14 @@ def test_a_confirmation_tick_shows_only_after_lowering_or_turning_off(
         # lowered and saved without the tick: refused, the box still there with its sentence
         page.fill("#f-snapshots_per_deck", "10")
         page.locator("#g-backups button.primary").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert page.evaluate(CONFIRMS) == [
             "s-row-snapshots_per_deck: You lowered this from 25 to 10. Tick the box below to confirm "
             "lowering this."
         ]
         page.check("input[name=confirm_snapshots_per_deck]")
         page.locator("#g-backups button.primary").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert "saved=backups" in page.url
         browser.close()
     assert errors == []

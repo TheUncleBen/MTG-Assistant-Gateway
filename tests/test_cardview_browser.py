@@ -13,7 +13,7 @@ import pytest
 
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
-from .waits import expect, settled
+from .waits import expect, open_page, settled
 
 pytest.importorskip("playwright")
 
@@ -51,7 +51,7 @@ def test_viewer_draws_symbols_and_fits(server: Server, width: int) -> None:
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         target = page.locator(".deckview .c[data-text*='{']").first
         assert target.count() == 1, "the sample deck has a card whose rules text carries a symbol"
         target.scroll_into_view_if_needed()
@@ -100,7 +100,7 @@ def test_the_viewers_buttons_follow_its_text(server: Server, width: int) -> None
             lambda route: route.fulfill(status=200, content_type="image/png", body=PNG),
         )
         page = ctx.new_page()
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         page.locator(".deckview .c[data-card='Sol Ring']").first.click()
         page.wait_for_selector(".cardview.open", timeout=3000)
         settled(page)

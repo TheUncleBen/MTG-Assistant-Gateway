@@ -40,6 +40,7 @@ from .conftest import (
 )
 from .test_cimd import CLIENT_URL, DocHost, document
 from .test_scan_browser import _free_port, _serve
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -199,7 +200,7 @@ def test_consent_buttons_navigate_off_site(server: Server) -> None:
             page.on("console", lambda m: console.append(m.text))
 
             # Approve: the browser must end up at the identity provider's sign-in page.
-            page.goto(server.authorize_url())
+            open_page(page, server.authorize_url(), idle=False)
             assert "Example Assistant" in page.content()
             _unlock(page)
             page.get_by_role("button", name="Approve and sign in").click()
@@ -207,7 +208,7 @@ def test_consent_buttons_navigate_off_site(server: Server) -> None:
             assert "outside:/application/o/authorize/" in page.content()
 
             # Deny: the browser must end up back at the client with access_denied.
-            page.goto(server.authorize_url())
+            open_page(page, server.authorize_url(), idle=False)
             _unlock(page)
             page.get_by_role("button", name="Deny").click()
             page.wait_for_url(f"{server.outside}/cb**", timeout=10_000)
@@ -236,7 +237,7 @@ def test_consent_click_guard_defeats_a_double_click_swap(server: Server) -> None
             page = browser.new_page()
             errors: list[str] = []
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-            page.goto(server.authorize_url())
+            open_page(page, server.authorize_url(), idle=False)
             page.wait_for_selector(APPROVE)
             assert page.is_disabled(APPROVE)
             page.locator(APPROVE).scroll_into_view_if_needed()  # the panel is taller than 720 px
@@ -300,7 +301,7 @@ def test_consent_page_without_javascript_enforces_a_minimum_delay(
         browser = _launch(p, exe)
         try:
             page = browser.new_context(java_script_enabled=False).new_page()
-            page.goto(server.authorize_url())
+            open_page(page, server.authorize_url(), idle=False)
             assert not page.locator("form.guarded").is_visible()
             # at once: refused, and the page is shown again (with a new stamp, at this time)
             page.get_by_role("button", name="Approve and sign in").click()
@@ -329,7 +330,7 @@ def test_consent_on_a_phone_unlocks_with_a_first_tap(server: Server) -> None:
         browser = _launch(p, exe)
         try:
             page = browser.new_context(has_touch=True, is_mobile=True).new_page()
-            page.goto(server.authorize_url())
+            open_page(page, server.authorize_url(), idle=False)
             page.wait_for_selector(APPROVE)
             # fixed wait: past the guard's 800 ms dwell (a timer of clickguard.js the page does not show),
             # so only the touch is missing
@@ -368,7 +369,7 @@ def test_consent_unlocking_tap_is_swallowed_even_when_its_click_comes_late(serve
         browser = _launch(p, exe)
         try:
             page = browser.new_context(has_touch=True, is_mobile=True).new_page()
-            page.goto(server.authorize_url())
+            open_page(page, server.authorize_url(), idle=False)
             page.wait_for_selector(APPROVE)
             # fixed wait: past the guard's 800 ms dwell (a timer of clickguard.js the page does not show)
             page.wait_for_timeout(1000)

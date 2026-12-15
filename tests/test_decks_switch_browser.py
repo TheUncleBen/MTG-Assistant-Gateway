@@ -12,6 +12,7 @@ from .test_deck_extras_browser import server  # noqa: F401
 from .test_editor_browser import _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -46,7 +47,7 @@ def test_the_switch_draws_the_other_side_in_place_and_back_returns(server: Serve
         ctx = browser.new_context(viewport={"width": 412, "height": 915}, has_touch=True, is_mobile=True)
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         page.wait_for_function("() => document.querySelector(\"li.deck[data-deck-id='50']\")")
         page.wait_for_function("() => window.MtgPackages")  # the packages read landed
         page.evaluate("() => { window.__stayed = 1; }")
@@ -80,7 +81,7 @@ def test_the_switch_draws_the_other_side_in_place_and_back_returns(server: Serve
         assert back["deck42"] and not back["pkg50"] and back["orange"] == ["New deck"], back
         assert back["placeholder"] == "Deck name" and back["show"] == "", back
         # the link itself is still the whole page: a reload shows the side the address names
-        page.goto(f"{server.base}/decks?show=packages", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?show=packages")
         page.wait_for_function("() => window.MtgPackages")
         fresh = page.evaluate(STATE)
         assert fresh["h1"] == "Decks" and fresh["pkg50"] and not fresh["deck42"], fresh

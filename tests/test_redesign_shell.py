@@ -18,7 +18,7 @@ from mtg_gateway import theme
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 NAV = {"Accept": "text/html"}
 APP_UA = "Mozilla/5.0 (Linux; Android 16) Chrome/140 Mobile Safari/537.36 MTGAssistant/0.7.46"
@@ -218,7 +218,7 @@ def test_the_open_fold_rail_holds_every_page_without_scrolling(
     if zoom != "none" and theme_ == "light":
         pytest.skip("the text size is the same in both themes")
     with _page(chromium, server, 840, 700, touch=True, app=app, theme_=theme_) as page:
-        page.goto(f"{server.base}/decks", wait_until="load")
+        open_page(page, f"{server.base}/decks", idle=False)
         _zoom(page, zoom)
         got = page.evaluate(RAIL)
     assert got["order"] == [
@@ -260,7 +260,7 @@ CURRENT = (
 
 def test_the_fold_rail_marks_a_more_page_as_its_own_tab(chromium, server: Server) -> None:
     with _page(chromium, server, 840, 1000, touch=True, app=True) as page:
-        page.goto(f"{server.base}/precons", wait_until="load")
+        open_page(page, f"{server.base}/precons", idle=False)
         assert page.evaluate(CURRENT) == ["/precons"]
         page.locator(".tabbar > a[href='/forum']").click()
         page.wait_for_url("**/forum")
@@ -270,7 +270,7 @@ def test_the_fold_rail_marks_a_more_page_as_its_own_tab(chromium, server: Server
 @pytest.mark.parametrize("app", [False, True])
 def test_the_phone_keeps_its_tab_bar_and_more_sheet(chromium, server: Server, app: bool) -> None:
     with _page(chromium, server, 375, 812, touch=True, app=app) as page:
-        page.goto(f"{server.base}/decks", wait_until="load")
+        open_page(page, f"{server.base}/decks", idle=False)
         got = page.evaluate(RAIL)
         assert got["order"] == ["/", "/decks", "/binder", "/proposals", "dd"], got
         assert got["more"] and got["moreItems"] == [
@@ -326,7 +326,7 @@ def test_the_computer_bar_drops_more_where_the_links_fit(chromium, server: Serve
             (1024, "root", TO_RAIL),
         ]:
             page.set_viewport_size({"width": width, "height": 800})
-            page.goto(f"{server.base}/history", wait_until="load")
+            open_page(page, f"{server.base}/history", idle=False)
             _zoom(page, zoom)
             got = page.evaluate(BAR)
             assert got["links"] == want, (width, zoom, got)
@@ -369,7 +369,7 @@ def test_the_page_tells_the_app_when_a_touch_may_pull(chromium, server: Server) 
     ctx.add_init_script(STUB)
     page = ctx.new_page()
     try:
-        page.goto(f"{server.base}/decks", wait_until="load")
+        open_page(page, f"{server.base}/decks", idle=False)
         page.evaluate(
             """() => {
               const main = document.querySelector('main');
@@ -419,7 +419,7 @@ def test_no_pull_while_a_box_holds_typed_words(chromium, server: Server) -> None
     ctx.add_init_script(STUB)
     page = ctx.new_page()
     try:
-        page.goto(f"{server.base}/decks", wait_until="load")
+        open_page(page, f"{server.base}/decks", idle=False)
         page.evaluate(
             """() => {
               const f = document.createElement('form'); f.id = 'f'; f.action = 'javascript:void 0';
@@ -458,7 +458,7 @@ def test_no_pull_on_a_drag_a_changed_choice_or_a_page_that_says_so(chromium, ser
     ctx.add_init_script(STUB)
     page = ctx.new_page()
     try:
-        page.goto(f"{server.base}/decks", wait_until="load")
+        open_page(page, f"{server.base}/decks", idle=False)
         page.evaluate(
             """() => {
               const main = document.querySelector('main');
@@ -486,7 +486,7 @@ def test_no_pull_on_a_drag_a_changed_choice_or_a_page_that_says_so(chromium, ser
 def test_the_hook_waits_for_an_app_that_has_it(chromium, server: Server) -> None:
     """A browser, or an older app without the bridge method, gets no hook at all."""
     with _page(chromium, server, 390, 844, touch=True, app=True) as page:
-        page.goto(f"{server.base}/decks", wait_until="load")
+        open_page(page, f"{server.base}/decks", idle=False)
         assert page.evaluate("() => typeof window.mtgMayPull") == "undefined"
 
 

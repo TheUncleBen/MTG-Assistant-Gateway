@@ -18,6 +18,8 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
+from .waits import open_page
+
 MEASURE = r"""
 (el) => {
   const px = (v) => Math.round(parseFloat(v) || 0);
@@ -75,7 +77,7 @@ def layers(server, sid: str, paths: list[str], displays) -> list[dict]:  # noqa:
                     page = ctx.new_page()
                     for path in paths:
                         try:
-                            r = page.goto(f"{server.base}{path}", wait_until="networkidle", timeout=30_000)
+                            r = open_page(page, f"{server.base}{path}", timeout=30_000)
                         except Exception:  # noqa: BLE001
                             continue
                         if r is None or r.status != 200:

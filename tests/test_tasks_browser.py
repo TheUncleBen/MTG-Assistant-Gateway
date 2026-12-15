@@ -26,6 +26,7 @@ from .test_editor_browser import PNG, _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .ui_matrix import DISPLAYS
+from .waits import open_page, page_ready, reload_page
 
 pytest.importorskip("playwright")
 
@@ -136,7 +137,7 @@ def test_add_a_card_to_a_category(server: Server, display) -> None:  # noqa: ANN
         s = Screen(p, server, sid, display)
         page = s.page
         total = _deck_total(page, server.base)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         box = page.locator("#quick")
         box.click()
         box.press_sequentially("swam", delay=20)
@@ -151,7 +152,7 @@ def test_add_a_card_to_a_category(server: Server, display) -> None:  # noqa: ANN
         # 1. the store: exactly two Swamps under Enchantment, nothing else
         assert delta(before, deck_rows(server)) == {("Swamp", ("Enchantment",)): 2}
         # 2. the page after a reload
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         assert page.locator(".stack[data-group='Enchantment'] [data-card='Swamp']").count() >= 1
         # 3. the deck list's total for the deck went up by two
         assert _deck_total(page, server.base) == total + 2
@@ -174,7 +175,7 @@ def test_change_copies_then_remove_a_card(server: Server, display) -> None:  # n
         s = Screen(p, server, sid, display)
         page = s.page
         total = _deck_total(page, server.base)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         menu = _card_menu(page, name)
         menu.locator(".qtyrow .step").nth(1).click()
         _toast(page, "Saved")
@@ -191,7 +192,7 @@ def test_change_copies_then_remove_a_card(server: Server, display) -> None:  # n
         )
         d = delta(before, deck_rows(server))
         assert d == {k: -n for k, n in before.items() if k[0] == name}, d
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         assert page.locator(f".deckview [data-card='{name}']").count() == 0
         assert _deck_total(page, server.base) == total - held
         s.done()
@@ -212,7 +213,7 @@ def test_move_a_card_to_another_category(server: Server, display) -> None:  # no
     with sync_playwright() as p:
         s = Screen(p, server, sid, display)
         page = s.page
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         menu = _card_menu(page, name)
         menu.locator(".more").click()
         menu.locator(".sub button", has_text="Land").first.click()
@@ -221,7 +222,7 @@ def test_move_a_card_to_another_category(server: Server, display) -> None:  # no
         want = {k: -before[k] for k in old}
         want[(name, ("Land",))] = want.get((name, ("Land",)), 0) + copies
         assert d == {k: v for k, v in want.items() if v}, d
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         assert page.locator(f".stack[data-group='Land'] [data-card='{name}']").count() >= 1
         others = page.locator(f".stack:not([data-group='Land']) [data-card='{name}']")
         assert others.count() == 0
@@ -246,7 +247,7 @@ def test_read_and_clear_notifications(server: Server, display) -> None:  # noqa:
         page = s.page
         # another page first: the bell counts the three new alerts
         assert _bell(page, f"{server.base}/decks") == 3
-        page.goto(f"{server.base}/notifications", wait_until="networkidle")
+        open_page(page, f"{server.base}/notifications")
         assert page.locator(".al-row").count() == 3
         row = page.locator(f".al-row[data-alert='{ids[0]}']")
         row.locator(".al-kebab").click()
@@ -257,7 +258,7 @@ def test_read_and_clear_notifications(server: Server, display) -> None:  # noqa:
         page.locator("[data-al-all='clear_all']").click()
         page.get_by_text("You're all caught up.").wait_for()
         assert server.db.gateway_alerts("user-1") == []
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         page.get_by_text("You're all caught up.").wait_for()
         # the bell on another page: the list was opened, nothing is new
         assert _bell(page, f"{server.base}/decks") == 0
@@ -266,7 +267,7 @@ def test_read_and_clear_notifications(server: Server, display) -> None:  # noqa:
 
 def _deck_total(page, base: str) -> int:  # noqa: ANN001
     """The deck's card count as the deck list states it (another page than the deck's own)."""
-    page.goto(f"{base}/decks", wait_until="networkidle")
+    open_page(page, f"{base}/decks")
     text = page.locator("a[href='/decks/42'] .views").first.inner_text()
     m = re.search(r"(\d+)\s*cards?", text)
     assert m, text
@@ -276,12 +277,12 @@ def _deck_total(page, base: str) -> int:  # noqa: ANN001
 def _bell(page, url: str) -> int:  # noqa: ANN001
     """The bell's count in the top bar of ``url`` (0 when it shows none), as a member sees it once
     the page has settled: the bell asks for its count when the browser is next idle."""
-    page.goto(url, wait_until="load")
+    open_page(page, url, idle=False)
     page.evaluate(
         "() => new Promise(r => (window.requestIdleCallback || setTimeout)"
         "(() => setTimeout(r, 0), {timeout: 2100}))"
     )
-    page.wait_for_load_state("networkidle")
+    page_ready(page, idle=True)
     return int(
         page.evaluate(
             "() => { const b = document.querySelector('[data-bell] .n');"
@@ -317,7 +318,7 @@ def test_change_a_wants_copies_and_note(lists_server: Server, display) -> None: 
     with sync_playwright() as p:
         s = Screen(p, server, sid, display)
         page = s.page
-        page.goto(f"{server.base}/collection/wants", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection/wants")
         row = page.locator(".lp .ui-table .tr[data-row]").first
         row.locator(".lp-step button[aria-label='One more']").click()
         _toast(page, "Saved on Archidekt.")
@@ -330,7 +331,7 @@ def test_change_a_wants_copies_and_note(lists_server: Server, display) -> None: 
         after = server.ark.account.pins["alice"]
         assert after[0]["quantity"] == before[0]["quantity"] + 1 and after[0]["notes"] == "Trade for it"
         assert after[1:] == before[1:], "another pin changed"
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         row = page.locator(".lp .ui-table .tr[data-row]").first
         assert row.locator(".lp-step .n").inner_text() == str(before[0]["quantity"] + 1)
         assert row.locator("textarea").input_value() == "Trade for it"

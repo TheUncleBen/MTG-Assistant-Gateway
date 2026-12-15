@@ -20,7 +20,7 @@ from .test_cardsearch_browser import CATALOG, _chromium
 from .test_deck_menu_browser import PNG
 from .test_suggest_browser import Server
 from .test_watchlist import Clock, _browser, _options
-from .waits import quiet
+from .waits import open_page, quiet, reload_page
 
 stack_options = stack_with(_options())
 
@@ -145,7 +145,7 @@ def test_watch_toast_undo_and_the_card_menu(server: Server, width: int) -> None:
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         btn = page.locator(".wbtn[data-watch='Sol Ring']").first
         box = btn.bounding_box()
         assert box and box["height"] >= (44 if width < 900 else 32)
@@ -256,7 +256,7 @@ def test_the_deck_page_card_menu_watches_a_card_and_opens_art_variants(tmp_path:
         sid = s.sign_in_and_link()
         with sync_playwright() as p:
             browser, page, errors = dm._page(p, s, sid, 1280)
-            page.goto(f"{s.base}/decks/42?view=grid", wait_until="networkidle")
+            open_page(page, f"{s.base}/decks/42?view=grid")
             card = page.locator(".deckview .c[data-card='Sol Ring'][data-zone='main']").first
             card.click(button="right")
             menu = page.locator(".ctxmenu[role=menu]")
@@ -283,7 +283,7 @@ def test_the_deck_page_card_menu_watches_a_card_and_opens_art_variants(tmp_path:
             page.locator(".deck-toast", has_text="added to your watchlist").wait_for(timeout=5000)
             for again in (False, True):
                 if again:
-                    page.reload(wait_until="networkidle")
+                    reload_page(page)
                 card.click(button="right")
                 menu.wait_for(timeout=3000)
                 labels = [t.strip() for t in menu.locator("[role=menuitem]").all_inner_texts()]

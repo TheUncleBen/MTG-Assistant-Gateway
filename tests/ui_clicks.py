@@ -23,6 +23,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .ui_matrix import DISPLAYS, pages
+from .waits import open_page, page_ready
 
 # Every control a member can press, in document order. Layers (menus, sheets, boxes) are scoped by
 # ``root``. Repeats of one kind (forty card rows) are cut to the first two: their handler is shared.
@@ -315,7 +316,7 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                 server.db.delete_prefs("user-1", prefixes=("view.",))
                 for attempt in range(3):
                     try:
-                        r = page.goto(f"{base}{path}", wait_until="load", timeout=30_000)
+                        r = open_page(page, f"{base}{path}", timeout=30_000, idle=False)
                         break
                     except Exception as exc:  # noqa: BLE001
                         cut = "interrupted by another navigation" in str(exc) or "ERR_ABORTED" in str(exc)
@@ -330,7 +331,7 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                     log(f"  load failed {path}: status {r and r.status}")
                     return False
                 try:
-                    page.wait_for_load_state("networkidle", timeout=8000)
+                    page_ready(page, idle=True, timeout=8000)
                 except Exception:  # noqa: BLE001  (a page that keeps a connection open)
                     pass
                 redrawn(page)
@@ -369,7 +370,7 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                         return {"verdict": "unclickable", "detail": str(exc).splitlines()[0][:160]}
                     if not last:
                         try:
-                            page.wait_for_load_state("networkidle", timeout=3000)
+                            page_ready(page, idle=True, timeout=3000)
                         except Exception:  # noqa: BLE001
                             pass
                         redrawn(page)
@@ -384,7 +385,7 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                     except Exception:  # noqa: BLE001  (navigated away: the context is gone; or nothing happened)
                         pass
                     try:
-                        page.wait_for_load_state("networkidle", timeout=4000)
+                        page_ready(page, idle=True, timeout=4000)
                     except Exception:  # noqa: BLE001
                         pass
                     try:

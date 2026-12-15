@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from .test_deck_menu_browser import Server, _chromium, _page
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -30,7 +31,7 @@ def test_slash_and_ctrl_k_focus_the_search_and_question_mark_lists_the_keys(serv
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
         try:
-            page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42")
             page.locator("body").click(position={"x": 5, "y": 400})
             page.keyboard.press("/")
             page.wait_for_function("() => document.activeElement && document.activeElement.id === 'site-q'")
@@ -74,7 +75,7 @@ def test_the_keys_wait_behind_the_card_viewer_and_work_from_a_ticked_box(server:
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
         try:
-            page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42?view=grid")
             card = page.locator(".deckview .c").first
             card.scroll_into_view_if_needed()
             card.click()
@@ -87,7 +88,7 @@ def test_the_keys_wait_behind_the_card_viewer_and_work_from_a_ticked_box(server:
             page.keyboard.press("Escape")
             page.wait_for_function("() => !document.querySelector('.cardview.open')")
             # a ticked box on My decks (Select) has the focus; the keys still work from it
-            page.goto(f"{server.base}/decks?view=list", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks?view=list")
             page.locator(".decks-select").click()
             tick = page.locator("#decks-list .deck .chk input[name=deck_id]").first
             tick.click()
@@ -132,7 +133,7 @@ def test_the_keys_do_nothing_under_a_sheet_a_menu_or_a_drop_down_list(server: Se
                     )
                     assert page.locator(".mtgbox[role=dialog]:visible").count() == 0, (where, key)
 
-            page.goto(f"{server.base}/cards", wait_until="networkidle")
+            open_page(page, f"{server.base}/cards")
             page.locator(".spanel .sp-open").click()
             page.locator("#sp-filters.open").wait_for()
             page.locator("#sp-filters .sp-sheet-head .close").focus()
@@ -140,7 +141,7 @@ def test_the_keys_do_nothing_under_a_sheet_a_menu_or_a_drop_down_list(server: Se
             assert page.locator("#sp-filters.open").count() == 1
             page.keyboard.press("Escape")
             page.wait_for_function("() => !document.querySelector('#sp-filters.open')")
-            page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42")
             card = page.locator("[data-card]").first
             card.scroll_into_view_if_needed()
             card.evaluate(
@@ -152,7 +153,7 @@ def test_the_keys_do_nothing_under_a_sheet_a_menu_or_a_drop_down_list(server: Se
             assert page.locator(".ctxmenu[role=menu]").count() == 1
             page.keyboard.press("Escape")
             page.wait_for_function("() => !document.querySelector('.ctxmenu[role=menu]')")
-            page.goto(f"{server.base}/decks?view=list", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks?view=list")
             if page.locator(".msel-btn:visible").count() == 0:
                 page.locator(".spanel .sp-open").click()
                 page.locator("#sp-filters.open").wait_for()

@@ -30,7 +30,7 @@ from .test_profile_browser import NOTES
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import TEXT_200
 from .test_ui_pass_c_browser import _close_box, _close_menu, _seed
-from .waits import settled
+from .waits import open_page, page_ready, reload_page, settled
 
 BOX_TEXT = ".mtgbox h2, .mtgbox p, .mtgbox label, .mtgbox .acts button"
 
@@ -87,7 +87,7 @@ def _box(page, sel: str):
 def _account(page, base: str, section: str = "defaults", ready: str = "#pr-group_by-btn") -> None:
     """One of Account details' Archidekt pages (0.7.46: each card on its own page) with its card
     drawn (a slow first read draws the page without it); ``ready`` is a control of that card."""
-    page.goto(f"{base}/account/details/{section}", wait_until="networkidle")
+    open_page(page, f"{base}/account/details/{section}")
     from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
     for _ in range(3):
@@ -95,7 +95,7 @@ def _account(page, base: str, section: str = "defaults", ready: str = "#pr-group
             page.locator(ready).first.wait_for(state="attached", timeout=1500)
             break
         except PlaywrightTimeoutError:
-            page.reload(wait_until="networkidle")
+            reload_page(page)
     page.locator(ready).first.wait_for(state="visible")
 
 
@@ -211,7 +211,7 @@ def _reload_with_the_list_script_late(page, server: Server) -> None:
     for rid in held:
         cdp.send("Fetch.continueRequest", {"requestId": rid})
     cdp.send("Fetch.disable")
-    page.wait_for_load_state("networkidle")
+    page_ready(page, idle=True)
 
 
 @pytest.mark.parametrize("width,theme", [(390, "dark"), (1280, "light")])
@@ -241,7 +241,7 @@ def test_a_big_removal_asks_in_a_box_and_a_question_left_open_is_rejected(
 
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         ask(page)
         box = page.locator(".mtgbox-scrim .mtgbox")
         assert box.locator("h2").inner_text() == "Remove 20 copies of “Spirit Token Pile”?"
@@ -273,7 +273,7 @@ def test_a_big_removal_asks_in_a_box_and_a_question_left_open_is_rejected(
             ".map(k => [k, localStorage.getItem(k)])"
         )
         assert all(k.startswith("mtg_reject_owed:") and v == "[]" for k, v in owed), owed
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         assert copies() == 20 and page.locator(".banner .soc.prop .nb").count() == 0
         # saying no rejects it too, and the card is back where it was
         ask(page)
@@ -296,7 +296,7 @@ def test_enter_a_deck_starts_on_a_pick_and_leaves_packages_out(
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/forum/thread/700007", wait_until="networkidle")
+        open_page(page, f"{server.base}/forum/thread/700007")
         page.locator("#fm-contest .btn", has_text="Enter a deck").click()
         box = page.locator("#enter")
         box.wait_for(state="visible")
@@ -336,7 +336,7 @@ def test_the_two_new_controls_are_finger_sized_on_touch(server: Server) -> None:
     with sync_playwright() as p:
         # a phone: Approval mode's chevron is 44 px and each mode's name keeps its one row
         browser, page, errors = _page(p, server, sid, 390, "light", exe)
-        page.goto(f"{server.base}/account/assistants/default", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/assistants/default")
         page.locator("#mode .mode-list").scroll_into_view_if_needed()
         for i in range(page.locator("#mode details.mode-info > summary").count()):
             b = page.locator("#mode details.mode-info > summary").nth(i).bounding_box()
@@ -350,7 +350,7 @@ def test_the_two_new_controls_are_finger_sized_on_touch(server: Server) -> None:
         browser.close()
         # the Fold: the New custom card box's switch is 44 px tall outside .lp (the box moves into the scrim)
         browser, page, errors2 = _page(p, server, sid, 810, "light", exe)
-        page.goto(f"{server.base}/lists/custom", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/custom")
         page.locator(".lp .btn", has_text="New custom card").first.click()
         box = page.locator("#cc-box")
         box.wait_for(state="visible")
@@ -369,7 +369,7 @@ def test_phone_thread_rows_have_two_lines(server: Server) -> None:
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390, "dark", exe)
-        page.goto(f"{server.base}/forum/Archidekt/General", wait_until="networkidle")
+        open_page(page, f"{server.base}/forum/Archidekt/General")
         row = page.locator(".fm a.tr[data-id='700002']")
         sub = row.locator(".sub")
         # text_content: innerText breaks between flex items even when they sit on one line
@@ -401,7 +401,7 @@ def test_comment_menus_the_vote_button_and_the_post_reply_icon(server: Server) -
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 810, "light", exe)
         # the deck page: a comment's ⋮ at the row's right edge, as on the forum; the ▲ vote button
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         page.evaluate("() => document.getElementById('comments').scrollIntoView()")
         page.locator("#comments .cmt .who .kebab").first.wait_for(state="visible", timeout=15000)
         who = _box(page, "#comments .cmt .who")
@@ -413,7 +413,7 @@ def test_comment_menus_the_vote_button_and_the_post_reply_icon(server: Server) -
         assert vote.get_attribute("aria-label").startswith("Vote up (")
         assert "+" not in vote.inner_text()
         # the forum: Post this reply? carries the send icon on its button
-        page.goto(f"{server.base}/forum/thread/700002", wait_until="networkidle")
+        open_page(page, f"{server.base}/forum/thread/700002")
         page.locator("#ctext").fill("Sol Ring")
         page.locator("form.newcomment button[type=submit]").click()
         box = page.locator(".mtgbox-scrim .mtgbox")
@@ -440,7 +440,7 @@ def test_a_hold_opens_the_menu_and_the_lift_leaves_it_open(server: Server) -> No
             ("/lists/custom", ".lp .ui-table .tr[data-row]"),
             ("/decks/42", ".comments .cmt[data-owner='amy'] > p"),
         ):
-            page.goto(f"{server.base}{url}", wait_until="networkidle")
+            open_page(page, f"{server.base}{url}")
             if url.startswith("/decks/"):
                 page.evaluate("() => document.getElementById('comments').scrollIntoView()")
             loc = page.locator(sel).first
@@ -459,7 +459,7 @@ def test_the_add_template_box_says_add_categories_when_nothing_is_ticked(server:
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         page.locator("[data-box-open='tplbox']").click()
         box = page.locator("#tplbox")
         box.wait_for(state="visible")
@@ -480,7 +480,7 @@ def test_my_lists_tabs_count_and_the_current_tab_stays_in_view(server: Server) -
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390, "light", exe)
-        page.goto(f"{server.base}/lists/custom", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/custom")
         # a first visit: every tab has its count, not the open one alone (six lists: Pinned cards
         # is a tab again, at /collection/wants, since the Binder redesign, and Binder tags joined
         # them in 0.7.46: lists_page.TABS)
@@ -507,7 +507,7 @@ def test_the_tag_preview_words_and_the_custom_card_box_layout(server: Server) ->
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390, "light", exe)
-        page.goto(f"{server.base}/lists/tags", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/tags")
         page.locator(".lp .btn", has_text="New").first.click()
         box = page.locator("#tag-box")
         box.wait_for(state="visible")
@@ -519,7 +519,7 @@ def test_the_tag_preview_words_and_the_custom_card_box_layout(server: Server) ->
         )
         assert page.evaluate(CONTRAST, "#tag-pv .nm") == []
         _close_box(page)
-        page.goto(f"{server.base}/lists/custom", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/custom")
         page.locator(".lp .btn", has_text="New custom card").first.click()
         box = page.locator("#cc-box")
         box.wait_for(state="visible")
@@ -556,7 +556,7 @@ def test_notification_rows_line_up(server: Server) -> None:
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, "dark", exe)
-        page.goto(f"{server.base}/notifications", wait_until="networkidle")
+        open_page(page, f"{server.base}/notifications")
         # Archidekt's alerts, kept here (0.7.47): two it had not shown as seen, one read
         assert page.locator(".al-row.unread").count() == 2
         assert page.locator(".al-row:not(.unread)").count() >= 1
@@ -576,7 +576,7 @@ def test_package_settings_budget_sits_in_the_controls_column(server: Server) -> 
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/decks/50/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/50/settings")
         page.locator("#package").scroll_into_view_if_needed()
         kw = _box(page, "#pkg-kw")
         budget = _box(page, "#package .budget")
@@ -594,7 +594,7 @@ def test_the_card_viewers_controls_are_finger_sized_on_touch(server: Server) -> 
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390, "light", exe)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         row = page.locator(".deckview .row[data-custom-id='41']")
         row.scroll_into_view_if_needed()
         row.tap()
@@ -619,7 +619,7 @@ def test_a_threads_line_comes_before_open_on_archidekt_on_a_phone(server: Server
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390, "dark", exe)
-        page.goto(f"{server.base}/forum/thread/700002", wait_until="networkidle")
+        open_page(page, f"{server.base}/forum/thread/700002")
         sub = _box(page, ".fm .ui-sub")
         btn = _box(page, ".fm .fm-links .btn")
         title = _box(page, ".fm h1")

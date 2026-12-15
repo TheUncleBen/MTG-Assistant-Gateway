@@ -18,6 +18,7 @@ from .test_cardsearch_browser import SIZES, _chromium, _page
 from .test_editor_browser import _link
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
+from .waits import open_page, page_ready
 
 pytest.importorskip("playwright")
 
@@ -57,11 +58,12 @@ def server(tmp_path: Path):
 
 
 def _import(page, server: Server, text: str) -> None:
-    page.goto(f"{server.base}/collection?add=import", wait_until="networkidle")
+    open_page(page, f"{server.base}/collection?add=import")
     page.wait_for_function("() => !document.getElementById('col-add').hidden")
     page.fill("#importtext", text)
-    with page.expect_navigation(wait_until="networkidle"):
+    with page.expect_navigation(wait_until="load"):
         page.locator("#col-add button[form=col-importform]").click()
+    page_ready(page, idle=True)
 
 
 def _check(page, name: str, width: int, theme: str) -> None:

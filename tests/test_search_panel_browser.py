@@ -19,6 +19,7 @@ from .test_cardsearch_browser import CATALOG, _chromium
 from .test_deck_menu_browser import PNG
 from .test_editor_browser import _link
 from .test_suggest_browser import Server
+from .waits import open_page, page_ready
 
 # the one sort box (C5 of the 0.7.48 round 2) sets the hidden order box and tells the form, as
 # static/searchpanel.js does
@@ -109,7 +110,7 @@ def test_the_deck_search_panel_fits_every_width(server: Server, width: int) -> N
     sid = server.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, exe)
-        page.goto(f"{server.base}/search?format=3", wait_until="networkidle")
+        open_page(page, f"{server.base}/search?format=3")
         assert page.locator("#s-count").inner_text() == "3 decks"
         if width < 600:
             assert (
@@ -132,7 +133,7 @@ def test_the_deck_search_panel_fits_every_width(server: Server, width: int) -> N
         # the tiles: as many as fit, each at least 220 px wide (M). Show refreshes the list in
         # place (static/decks.js), so the grid is measured once the list is back and laid out, not
         # while it is being replaced (on a busy runner the columns once read "none")
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         page.wait_for_function(
             "() => { const ul = document.querySelector('ul.decklist.grid');"
             " return !!ul && !ul.closest('[aria-busy=true]')"
@@ -159,7 +160,7 @@ def test_the_card_search_panel_fits_every_width_and_rarity_shows_its_picks(
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, exe)
-        page.goto(f"{server.base}/cards?q=s", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=s")
         # card search's filters wait behind the Filters button at every width (a sheet on a
         # phone, folded in place on a Fold or desktop)
         page.locator(".sp-open").click()
@@ -201,7 +202,7 @@ def test_load_more_decks_appends_the_next_page_and_says_when_the_cap_is_reached(
     sid = server.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, exe)
-        page.goto(f"{server.base}/search?format=3", wait_until="networkidle")
+        open_page(page, f"{server.base}/search?format=3")
         assert page.locator("ul.decklist li.deck").count() == 2
         assert page.locator("#s-count").inner_text() == "3 decks"
         more = page.locator("#s-more [data-more]")
@@ -215,7 +216,7 @@ def test_load_more_decks_appends_the_next_page_and_says_when_the_cap_is_reached(
         # at Archidekt's cap (page 17 with more behind it) the line says so and there is no button
         for did in range(100, 140):
             server.ark.decks[did] = dict(server.ark.decks[42], id=did, name=f"Deck {did}")
-        page.goto(f"{server.base}/search?format=3&page=17", wait_until="networkidle")
+        open_page(page, f"{server.base}/search?format=3&page=17")
         server.ark.search_page_size = 0
         assert page.locator("#s-more p").is_visible() and more.is_hidden()
         assert "at most 1,000 decks" in page.locator("#s-more p").inner_text()
@@ -230,7 +231,7 @@ def test_a_deck_link_in_the_name_box_offers_to_open_it(server: Server) -> None:
     sid = server.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, exe)
-        page.goto(f"{server.base}/search", wait_until="networkidle")
+        open_page(page, f"{server.base}/search")
         assert page.locator(".openhint").count() == 0
         page.locator("#s-name").fill("https://archidekt.com/decks/42")
         hint = page.locator(".openhint")
@@ -243,7 +244,7 @@ def test_a_deck_link_in_the_name_box_offers_to_open_it(server: Server) -> None:
         page.wait_for_function("() => !document.querySelector('.openhint')", timeout=3000)
         # the page itself shows it for a link in the address, without asking Archidekt
         searches = len(server.ark.search_params)
-        page.goto(f"{server.base}/search?name=https://archidekt.com/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/search?name=https://archidekt.com/decks/42")
         assert page.locator(".openhint a").get_attribute("href") == "/decks/open?ref=42"
         assert len(server.ark.search_params) == searches
         with page.expect_navigation():
@@ -260,17 +261,17 @@ def test_exactly_these_colours_keep_only_decks_of_those_colours(server: Server) 
     sid = server.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, exe)
-        page.goto(f"{server.base}/search?format=3&c=U&c=G&cm=exact", wait_until="networkidle")
+        open_page(page, f"{server.base}/search?format=3&c=U&c=G&cm=exact")
         assert page.locator("ul.decklist li.deck").count() == 3  # every fake deck is blue and green
         assert server.ark.search_params[-1]["colors"] == "U,G"
         assert page.locator("select[name=cm]").input_value() == "exact"
-        page.goto(f"{server.base}/search?format=3&c=U&cm=exact", wait_until="networkidle")
+        open_page(page, f"{server.base}/search?format=3&c=U&cm=exact")
         assert page.locator("ul.decklist li.deck").count() == 0
         assert "No public decks match" in page.locator("main").inner_text()
         assert page.locator("#s-count").inner_text() == "0 decks"
         # a pick from the drop-down applies at once, in place as Card search does (0.7.46 full
         # review, D, F10): the results and the count change, the address follows, nothing reloads
-        page.goto(f"{server.base}/search?format=3&c=U", wait_until="networkidle")
+        open_page(page, f"{server.base}/search?format=3&c=U")
         assert page.locator("ul.decklist li.deck").count() == 3
         page.evaluate("() => { window.__same = true; }")
         page.locator("select[name=cm]").select_option("exact")
@@ -307,7 +308,7 @@ def test_deck_search_filters_apply_in_place_and_keep_the_address(server: Server,
     sid = server.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, exe)
-        page.goto(f"{server.base}/search?name=deck", wait_until="networkidle")
+        open_page(page, f"{server.base}/search?name=deck")
         page.wait_for_selector("ul.decklist li.deck")
         page.evaluate("() => { window.__same = true; }")
         if width < 600:
@@ -346,7 +347,7 @@ def test_my_decks_filters_in_the_browser_as_you_type_and_pick(server: Server, wi
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, exe)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         page.wait_for_selector("ul.decklist li.deck")
         assert page.locator("#decks-total").inner_text() == "3 decks"
         page.evaluate("() => { window.__same = true; }")
@@ -418,7 +419,7 @@ def test_the_deck_page_toolbar_shows_the_size_beside_the_view_with_the_drag_hint
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, exe)
-        page.goto(f"{server.base}/decks/42?view=stacks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=stacks")
         # no lone grip icon in the toolbar (polish B3): each category says where to drag
         assert page.locator(".toolbar .hint").count() == 0
         if width >= 600:
@@ -494,7 +495,7 @@ def test_the_navigation_rail_reaches_1279_px_on_a_touch_screen(
     sid = server.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, exe, touch=touch)
-        page.goto(f"{server.base}/search", wait_until="networkidle")
+        open_page(page, f"{server.base}/search")
         got = page.evaluate(RAIL)
         if expect == "phone":
             assert got["tabbar"] and got["more"] and not got["rail"], got

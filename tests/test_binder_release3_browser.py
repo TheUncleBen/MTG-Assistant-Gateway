@@ -10,6 +10,7 @@ import pytest
 
 from .test_overflow_sweep_browser import MEASURE
 from .test_printing_picker_browser import Server, _chromium, _page
+from .waits import open_page, page_ready
 
 pytest.importorskip("playwright")
 
@@ -49,7 +50,7 @@ def test_the_tag_filter_and_the_details_tags_fit(server: Server, width: int, the
     _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme=theme, touch=width < 900)
-        page.goto(f"{server.base}/collection?view=list", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=list")
         assert page.evaluate(MEASURE) == [], width
         if width < 600:
             # on a phone the tag filter lives in the Filters sheet, with the size and Clear filters
@@ -76,7 +77,7 @@ def test_the_details_box_ticks_and_saves_tags_and_the_filter_applies_on_change(s
     tags = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 412, touch=True)
-        page.goto(f"{server.base}/collection?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=grid")
         rows = page.locator("#cards > li[data-id]")
         tagged = rows.last  # the oldest: tagged Trade
         rid = int(tagged.get_attribute("data-id"))
@@ -102,7 +103,7 @@ def test_the_details_box_ticks_and_saves_tags_and_the_filter_applies_on_change(s
         page.locator("#sp-filters.open").wait_for()
         page.select_option("#sp-filters #col-tag", "Keep")
         page.wait_for_url("**/collection?**tag=Keep**")
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert page.locator("#cards > li[data-id]").count() == 1
         assert page.locator(f"#cards > li[data-id='{rid}']").count() == 1
         assert errors == []

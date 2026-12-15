@@ -11,7 +11,7 @@ import pytest
 from .test_cardsearch_browser import _chromium, _page
 from .test_overflow_sweep_browser import MEASURE, _seed, server  # noqa: F401
 from .test_suggest_browser import Server
-from .waits import frame, redrawn
+from .waits import frame, open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -93,7 +93,7 @@ def test_an_open_sheet_keeps_the_keyboard_and_escape_closes_it_from_anywhere(
     )
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}{path}", wait_until="networkidle")
+        open_page(page, f"{server.base}{path}")
         opener = page.locator(".spanel .sp-open")
         title = opener.inner_text().strip().split("\n")[0].strip()
         assert title in ("View", "Filters"), (name, title)
@@ -212,7 +212,7 @@ def test_a_sheet_open_in_a_window_that_grows_past_phone_width_lets_the_page_go(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, start, "light", exe)
         page.set_viewport_size({"width": 360, "height": 860})
-        page.goto(f"{server.base}{path}", wait_until="networkidle")
+        open_page(page, f"{server.base}{path}")
         _open_sheet(page)
         page.set_viewport_size({"width": 1280, "height": 860})
         page.wait_for_function("() => !document.querySelector('#sp-filters.open')")
@@ -263,8 +263,8 @@ def test_back_closes_an_open_sheet_and_no_way_of_closing_it_leaves_an_entry_behi
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 360, "light", exe)
         for way in ("back", "escape", "x", "scrim"):
-            page.goto(prev, wait_until="networkidle")
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, prev)
+            open_page(page, f"{server.base}{path}")
             here = page.url
             _open_sheet(page)
             if way == "back":

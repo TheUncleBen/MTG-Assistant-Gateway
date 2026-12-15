@@ -15,7 +15,7 @@ import pytest
 from .test_cardsearch_browser import _page
 from .test_menus_browser import _exe, _items, _menu, _seed_rows, _server
 from .test_text_zoom_browser import TEXT_200
-from .waits import redrawn
+from .waits import open_page, page_ready, redrawn
 
 pytest.importorskip("playwright")
 
@@ -59,7 +59,7 @@ def test_the_menu_button_shares_the_title_line_and_a_phone_gets_44px_targets(
         with sync_playwright() as p:
             browser, page, errors = _page(p, server, sid, width, "dark", exe)
             for path, sel in ROWS.items():
-                page.goto(f"{server.base}{path}", wait_until="networkidle")
+                open_page(page, f"{server.base}{path}")
                 boxes = page.evaluate(BOXES, sel)
                 assert boxes, path
                 for b in boxes:
@@ -78,7 +78,7 @@ def test_the_menu_button_shares_the_title_line_and_a_phone_gets_44px_targets(
                 # every filter shares the next; the old "search always full width at 840" rule
                 # was the viewport media query the fix replaced
                 for path in ROWS:
-                    page.goto(f"{server.base}{path}", wait_until="networkidle")
+                    open_page(page, f"{server.base}{path}")
                     tools = page.evaluate(
                         """() => { const f = document.querySelector('.ui-tools'); if (!f) return null;
                         const r = (el) => el.getBoundingClientRect();
@@ -107,7 +107,7 @@ def test_the_rows_menus_open_from_a_tap_and_a_right_click_and_restore_sends_its_
         sid = _seed_rows(server)
         with sync_playwright() as p:
             browser, page, errors = _page(p, server, sid, 375, "light", exe)
-            page.goto(f"{server.base}/proposals", wait_until="networkidle")
+            open_page(page, f"{server.base}/proposals")
             row = page.locator(ROWS["/proposals"], has_text="Arcane Signet").first
             row.locator("a.kebab").tap()
             _menu(page)
@@ -119,7 +119,7 @@ def test_the_rows_menus_open_from_a_tap_and_a_right_click_and_restore_sends_its_
             assert _items(page) == ["Review", "Apply", "Reject", "Open the deck"]
             page.keyboard.press("Escape")
             # History: Restore from the ⋮ sends the row's hidden form, to the proposal to review
-            page.goto(f"{server.base}/history", wait_until="networkidle")
+            open_page(page, f"{server.base}/history")
             rows = page.locator(ROWS["/history"])
             snap = None
             for i in range(rows.count()):
@@ -189,7 +189,7 @@ def test_a_history_row_on_a_phone_is_its_title_its_words_and_its_facts(tmp_path:
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(f"{server.base}/history", wait_until="networkidle")
+            open_page(page, f"{server.base}/history")
             # the longest relative time the rows show (after 7 days it is a date)
             long_time = (
                 "document.querySelectorAll('.hy-table time.ui-when')"
@@ -232,7 +232,7 @@ def test_a_history_row_on_a_phone_is_its_title_its_words_and_its_facts(tmp_path:
             ctx = browser.new_context(viewport={"width": 1280, "height": 860})
             ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
             page = ctx.new_page()
-            page.goto(f"{server.base}/history", wait_until="networkidle")
+            open_page(page, f"{server.base}/history")
             page.evaluate(long_time)
             for r in page.evaluate(HISTORY_ROWS):
                 assert r["links"] == [] and r["deck_lines"] == 1 and r["sub_lines"] == 1, r
@@ -253,7 +253,7 @@ def test_at_200_percent_text_the_rows_hold_their_line(tmp_path: Path) -> None:
             for width in (375, 840):
                 browser, page, errors = _page(p, server, sid, width, "dark", exe)
                 for path, sel in ROWS.items():
-                    page.goto(f"{server.base}{path}", wait_until="networkidle")
+                    open_page(page, f"{server.base}{path}")
                     page.evaluate(TEXT_200)
                     redrawn(page)
                     assert page.evaluate(NO_SIDEWAYS), f"{path} @{width}px 200%"
@@ -278,7 +278,7 @@ def test_the_row_menus_reject_and_apply_ask_in_the_page_like_the_bar(tmp_path: P
         sid = _seed_rows(server)
         with sync_playwright() as p:
             browser, page, errors = _page(p, server, sid, 375, "light", exe)
-            page.goto(f"{server.base}/proposals", wait_until="networkidle")
+            open_page(page, f"{server.base}/proposals")
             url = page.url
             row = page.locator(ROWS["/proposals"], has_text="Arcane Signet").first
             pid = row.locator("input[name=pick]").get_attribute("value")
@@ -319,7 +319,7 @@ def test_the_row_menus_reject_and_apply_ask_in_the_page_like_the_bar(tmp_path: P
             box.locator("textarea#reject-reason").fill("Not this week")
             with page.expect_navigation():
                 box.locator(".acts button.danger").click()
-            page.wait_for_load_state("networkidle")
+            page_ready(page, idle=True)
             told = server.app.state.gateway.decks.describe("user-1", pid)
             assert told["state"] == "rejected" and told["reject_reason"] == "Not this week"
             assert errors == [], errors

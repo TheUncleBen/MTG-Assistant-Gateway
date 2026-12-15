@@ -22,7 +22,7 @@ from .test_editor_browser import PNG, _link
 from .test_history_page import seed_history, store_report
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -481,7 +481,7 @@ def test_no_page_scrolls_sideways_or_clips_a_control(server: Server, touch: bool
             # next: each address is swept in the view it names, or the default
             ctx.clear_cookies(name=re.compile(r"^mtg_view_"))
             server.db.delete_prefs("user-1", prefixes=("view.",))  # on the account from 0.7.29
-            r = page.goto(f"{server.base}{path}", wait_until="networkidle")
+            r = open_page(page, f"{server.base}{path}")
             assert r is not None and r.status == 200, (path, r and r.status)
             # measure only once every stylesheet has applied: on a busy runner a page was once
             # measured unstyled (17 px inline links overlapping, a 493 px wide document)
@@ -534,7 +534,7 @@ def test_follow_question_can_be_answered(server: Server, touch: bool) -> None:
         for path in FOLLOW_PAGES:
             for w in WIDTHS:
                 page.set_viewport_size({"width": w, "height": 900})
-                r = page.goto(f"{server.base}{path}", wait_until="networkidle")
+                r = open_page(page, f"{server.base}{path}")
                 assert r is not None and r.status == 200, (path, r and r.status)
                 btn = page.locator("[data-social=follow]")
                 btn.wait_for(state="visible")
@@ -577,7 +577,7 @@ def test_the_reports_card_viewer_offers_the_same_shops_as_the_deck_pages(server:
             "response",
             lambda r: failed.append(r.url) if "/cards/api/text" in r.url and r.status != 200 else None,
         )
-        page.goto(f"{server.base}/history/reports/r1", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/r1")
         page.locator("button.cardlink[data-card]").first.click()
         page.wait_for_selector("[data-shop='tcgplayer']", timeout=10_000)
         shops = page.eval_on_selector_all(

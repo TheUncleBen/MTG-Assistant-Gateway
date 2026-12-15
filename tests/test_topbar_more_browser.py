@@ -13,6 +13,7 @@ import pytest
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -80,7 +81,7 @@ def test_the_four_places_and_more_at_every_width_and_large_text(server: Server) 
             ctx = browser.new_context(viewport={"width": width, "height": 800}, **kw)
             ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
             page = ctx.new_page()
-            page.goto(f"{server.base}/", wait_until="networkidle")
+            open_page(page, f"{server.base}/")
             if zoom:
                 page.evaluate(ROOT_200)
             assert page.evaluate(SHOWN) == want, (width, zoom, touch)

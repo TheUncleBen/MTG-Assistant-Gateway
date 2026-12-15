@@ -12,7 +12,7 @@ import pytest
 from .test_cardview_browser import PNG
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import redrawn, sideways
+from .waits import open_page, page_ready, redrawn, sideways
 
 pytest.importorskip("playwright")
 
@@ -46,10 +46,10 @@ def test_card_viewer_watches_a_card_and_shows_its_price(server: Server) -> None:
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/cards?q=Sol Ring", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=Sol Ring")
         page.locator(".cardgrid .pic[data-card='Sol Ring']").first.click()
         page.wait_for_selector(".cardview.open", timeout=3000)
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         btn = page.get_by_role("button", name="Price history")
         btn.click()
         page.wait_for_selector("#cardview-prices >> text=not on your watchlist", timeout=3000)
@@ -95,10 +95,10 @@ def test_card_viewer_has_no_price_buttons_with_watchlists_off(tmp_path: Path) ->
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(f"{server.base}/cards?q=Sol Ring", wait_until="networkidle")
+            open_page(page, f"{server.base}/cards?q=Sol Ring")
             page.locator(".cardgrid .pic[data-card='Sol Ring']").first.click()
             page.wait_for_selector(".cardview.open", timeout=3000)
-            page.wait_for_load_state("networkidle")
+            page_ready(page, idle=True)
             assert page.get_by_role("button", name="Rulings").count() == 1
             assert page.get_by_role("button", name="Price history").count() == 0
             assert page.locator("#cardview-prices").count() == 0
@@ -166,7 +166,7 @@ def test_watchlist_rows_open_in_place_and_draw_the_full_history(server: Server, 
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
-            page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+            open_page(page, f"{server.base}/watchlist")
             page.evaluate("window.__same = true")
             sol = page.locator("#wr-w_one .more")
             word = sol.locator(".sm-hide")
@@ -259,7 +259,7 @@ def test_load_more_adds_the_next_rows_in_place(server: Server, width: int) -> No
         page.on("pageerror", lambda e: errors.append(str(e)))
         asked: list[str] = []
         page.on("request", lambda r: asked.append(r.url) if "part=" in r.url else None)
-        page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+        open_page(page, f"{server.base}/watchlist")
         page.evaluate("window.__same = true")
         rows = "() => document.querySelectorAll('.w-t[aria-label=\"Watched cards\"] .tr:not(.th)').length"
         assert page.evaluate(rows) == 25
@@ -306,7 +306,7 @@ def test_the_rows_menu_sits_beside_details_and_the_card_size_switch_is_on_the_pa
             lambda route: route.fulfill(status=200, content_type="image/png", body=PNG),
         )
         page = ctx.new_page()
-        page.goto(f"{server.base}/cards?q=Sol Ring", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=Sol Ring")
         page.locator(".cardgrid .wbtn[data-watch='Sol Ring']").first.click()
         page.wait_for_selector(".cardgrid .wbtn.on", timeout=5000)
         ctx.close()
@@ -320,7 +320,7 @@ def test_the_rows_menu_sits_beside_details_and_the_card_size_switch_is_on_the_pa
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e, errs=errors: errs.append(str(e)))
-            page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+            open_page(page, f"{server.base}/watchlist")
             row = page.locator(".w-t .tr[id^='wr-']").first
             more = row.locator(".act .more").bounding_box()
             kebab = row.locator(".act .kebab").bounding_box()

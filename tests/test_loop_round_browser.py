@@ -15,6 +15,7 @@ from .test_alerts_box_browser import _open
 from .test_alerts_center_browser import _alerts, _exe
 from .test_consent_browser import _chromium_or_skip, _launch
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -40,7 +41,7 @@ def test_dismissing_the_shown_rows_brings_the_older_ones_in(server: Server) -> N
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, 1280, "light", False, False, exe)
         try:
-            page.goto(f"{server.base}/decks")
+            open_page(page, f"{server.base}/decks", idle=False)
             page.wait_for_load_state("load")
             page.locator("[data-bell]:visible").first.click()
             box = page.locator(".mtgbox.al-box")
@@ -76,7 +77,7 @@ def _days_page(p, exe: str | None, zone: str, cookies: dict[str, str]):  # noqa:
         f"<script>{FEEDBACK_JS}</script>"
     )
     page.route("https://mtg.test/**", lambda route: route.fulfill(content_type="text/html", body=html))
-    page.goto("https://mtg.test/history")
+    open_page(page, "https://mtg.test/history", idle=False)
     page.wait_for_load_state("load")
     page.wait_for_timeout(300)  # fixed wait: a reload that may not come has no event to wait on
     page.wait_for_load_state("load")

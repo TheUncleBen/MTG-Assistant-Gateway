@@ -14,7 +14,7 @@ from mtg_gateway import theme as site_theme
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_suggest_browser import server as _server
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -65,7 +65,7 @@ def _settle(page) -> None:
 
 
 def _open(page, url: str) -> None:
-    page.goto(url, wait_until="load")
+    open_page(page, url, idle=False)
     _settle(page)
 
 

@@ -20,7 +20,7 @@ from .test_editor_browser import _link
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import LIFT_WATCH, expect, lifted, quiet, settled
+from .waits import LIFT_WATCH, expect, lifted, open_page, quiet, settled
 
 TEXT = (
     ".ctxmenu [role=menuitem], .ctxmenu .head, .mtgbox h2, .mtgbox p, .mtgbox label, .mtgbox .acts button, "
@@ -171,7 +171,7 @@ def test_the_menus_carry_the_new_items_and_every_box_fits(server: Server, width:
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         assert page.evaluate(MEASURE) == []
         # the deck menu from its ⋮: the new items in the mockup's order
         page.locator(".banner .deckmenu").click()
@@ -261,7 +261,7 @@ def test_the_deck_menu_and_a_box_hold_together_on_a_phone_at_200_percent_text(
         browser, page, errors = _page(p, server, sid, 390, "light", exe)
         # the zoom is applied once per page (TEXT_200 doubles what is there: twice would be 400%),
         # after the menu or the box is on the page, as a browser's text zoom reaches both
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         page.locator(".banner .deckmenu").click()
         page.locator(".ctxmenu").wait_for(state="visible")
         page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
@@ -269,7 +269,7 @@ def test_the_deck_menu_and_a_box_hold_together_on_a_phone_at_200_percent_text(
         assert page.evaluate(MEASURE) == []
         assert "Deck help…" in _menu_items(page)
         _close_menu(page)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         _open_from_deck_menu(page, "Deck help…", "help")
         page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
         settled(page)
@@ -287,7 +287,7 @@ def test_the_boxes_work_in_place_or_land_on_the_review_page(server: Server) -> N
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366, "light", exe)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         # the lock: applied in place, said in a toast
         card = page.locator(".deckview .row[data-card='Sol Ring']").first
         card.click(button="right")
@@ -320,7 +320,7 @@ def test_the_boxes_work_in_place_or_land_on_the_review_page(server: Server) -> N
         page.wait_for_url("**/proposals/**")
         assert ark.account.help == {}  # the review page's press, not the form's
         # a package: its radio fills the field, then the review page
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         pkg = _open_from_deck_menu(page, "Add a package…", "package")
         pkg.locator(".dx-mine .tree label").first.wait_for(state="visible")
         pkg.locator(".acts button", has_text="Review the cards").click()
@@ -331,7 +331,7 @@ def test_the_boxes_work_in_place_or_land_on_the_review_page(server: Server) -> N
         page.wait_for_url("**/proposals/**")
         assert "Golgari staples" in page.content()
         # a report from the card menu
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring']").first
         card.click(button="right")
         _pick_card_item(page, "Report card…")
@@ -355,7 +355,7 @@ def test_deck_settings_package_panel_and_add_template(server: Server, width: int
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks/50/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/50/settings")
         panel = page.locator("#package")
         assert panel.is_visible() and "Save package" in panel.inner_text()
         assert panel.locator("input[name=keywords]").input_value() == "golgari, staples"
@@ -403,7 +403,7 @@ def test_new_package_on_my_decks_and_add_to_a_deck_on_my_lists(
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         opener = page.locator("[data-box-open='newpkg']")
         assert "btn-primary" not in (opener.get_attribute("class") or "")  # New deck stays the orange one
         opener.click()
@@ -443,7 +443,7 @@ def test_new_package_on_my_decks_and_add_to_a_deck_on_my_lists(
         made = next(d for d in ark.decks.values() if d["name"] == "Fetches")
         assert made["cardPackage"]["keywords"] == "fetchlands" and made["cards"] == []
         # My lists: Add to a deck… from the row's menu, the decks read when the box opens
-        page.goto(f"{server.base}/lists/templates", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/templates")
         row = page.locator(".lp .ui-table .tr[data-row]").filter(has_text="Draw").first
         row.locator(".kebab").click()
         page.locator(".ctxmenu [role=menuitem]", has_text="Add to a deck…").click()
@@ -496,7 +496,7 @@ def test_the_add_a_package_box_has_chips_filters_and_a_load_more_button(
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         box = _open_from_deck_menu(page, "Add a package…", "package")
         _wait_names(page, box, ["Golgari staples"])
         assert box.locator(".dx-mine .lbl").inner_text() == "Your packages"
@@ -566,7 +566,7 @@ def test_my_decks_and_packages_mark_package_tiles_and_add_one_to_a_deck(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
         # My decks lists the decks only (Sam, 2026-10-25): the package waits under Packages
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         tile = page.locator("li.deck[data-deck-id='50']")
         page.locator("li.deck[data-deck-id='50'][data-package='1']").wait_for(state="hidden")
         assert page.locator("li.deck[data-deck-id='42']").get_attribute("data-package") is None
@@ -648,7 +648,7 @@ def test_my_decks_draws_a_package_the_deck_list_left_out_and_says_when_it_cannot
                 body=json.dumps({"ok": True, "packages": [ghost], "more": False}),
             ),
         )
-        page.goto(f"{server.base}/decks?show=packages", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?show=packages")
         extra = page.locator("li.deck[data-deck-id='777']")
         extra.wait_for(state="visible")
         assert extra.locator("a").get_attribute("href") == "/decks/777"
@@ -664,7 +664,7 @@ def test_my_decks_draws_a_package_the_deck_list_left_out_and_says_when_it_cannot
         page.unroute("**/decks/api/packages**")
         # the read fails: one muted line, every deck shown, the switch still there
         page.route("**/decks/api/packages**", lambda r: r.abort())
-        page.goto(f"{server.base}/decks?show=packages", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?show=packages")
         note = page.locator("#pk-note")
         note.wait_for(state="visible")
         assert (
@@ -702,7 +702,7 @@ def test_my_decks_reads_its_packages_once_more_after_archidekt_was_busy(server: 
                 route.continue_()
 
         page.route("**/decks/api/packages**", once_busy)
-        page.goto(f"{server.base}/decks?show=packages", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?show=packages")
         page.locator("li.deck.pkg[data-deck-id='50']").wait_for(state="visible", timeout=8000)
         assert len(sent) == 2
         assert page.locator("#pk-note").is_hidden()
@@ -716,7 +716,7 @@ def test_my_decks_reads_its_packages_once_more_after_archidekt_was_busy(server: 
             )
 
         page.route("**/decks/api/packages**", always_busy)
-        page.goto(f"{server.base}/decks?show=packages", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?show=packages")
         page.locator("#pk-note").wait_for(state="visible", timeout=8000)
         # fixed wait: the page retries once after Retry-After (1 s) and then stops: 1.5 s proves the
         # retry came and no third request followed (a timer of the page and a negative check)
@@ -734,7 +734,7 @@ def test_the_new_deck_and_new_package_boxes_pick_a_folder(server: Server, width:
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         made = page.evaluate(
             "() => fetch('/decks/api/folders', {method: 'POST', credentials: 'same-origin', headers: "
             "{'Content-Type': 'application/json', "
@@ -742,7 +742,7 @@ def test_the_new_deck_and_new_package_boxes_pick_a_folder(server: Server, width:
             "body: JSON.stringify({name: 'Brews', parent_id: null})}).then(r => r.json())"
         )
         assert made["ok"], made
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         fid = page.locator("li.folder[data-folder-id]").first.get_attribute("data-folder-id")
         for opener, box_id, sel_id in (
             ("newdeck", "newdeck", "nd-folder"),
@@ -764,7 +764,7 @@ def test_the_new_deck_and_new_package_boxes_pick_a_folder(server: Server, width:
             assert page.evaluate(MEASURE) == [] and page.evaluate(CONTRAST, TEXT) == []
             _close_box(page)
         # opened from inside the folder, the box starts on it
-        page.goto(f"{server.base}/decks?folder={fid}", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?folder={fid}")
         page.locator("[data-box-open='newdeck']").click()
         page.locator("#newdeck").wait_for(state="visible")
         assert page.locator("#nd-folder").input_value() == fid

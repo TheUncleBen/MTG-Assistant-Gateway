@@ -13,6 +13,7 @@ from mtg_gateway import link_disclosure
 from mtg_gateway.theme import DEFAULT_CSP
 
 from .test_consent_browser import _chromium_or_skip, _launch
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -49,7 +50,7 @@ def _open(browser, body: str, *, scripts: bool = True):
             route.fulfill(body=body, content_type="text/html", headers=headers)
 
     page.route(f"{ORIGIN}/**", handle)
-    page.goto(f"{ORIGIN}/account/details")
+    open_page(page, f"{ORIGIN}/account/details", idle=False)
     page.wait_for_load_state("load")
     return ctx, page
 

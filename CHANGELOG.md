@@ -161,6 +161,9 @@ odd input gets a plain answer instead of an error page, and a connected app read
   period's change.
 - The deck settings switch rows keep the switch at the row's end; Stacks' Add category keeps its
   words on one line; the Probability of draw table fits its panel.
+- A card's condition has one name everywhere in the collection: "Near Mint" on a phone's line, in
+  the table's column, in the pickers and on a grid card's line (the phone said "NM", the table
+  "Near Mint (NM)", and the grid put an "NM" badge on the picture).
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.

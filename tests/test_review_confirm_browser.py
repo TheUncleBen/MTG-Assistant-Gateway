@@ -19,6 +19,7 @@ from .test_lists_page import _seed as seed_lists
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_track_a_pages_browser import _no_sideways, _readable
+from .waits import open_page, page_ready
 
 pytest.importorskip("playwright")
 
@@ -152,7 +153,7 @@ def test_deleting_a_deck_asks_in_the_box_and_only_its_red_button_deletes(server:
                 page = ctx.new_page()
                 errors: list[str] = []
                 page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
-                page.goto(url, wait_until="networkidle")
+                open_page(page, url)
                 # one Delete control before the press, outlined; no solid red button anywhere
                 delete = page.locator("button", has_text="Delete this deck")
                 assert [b.is_visible() for b in delete.all()].count(True) == 1, where
@@ -223,7 +224,7 @@ def test_deleting_a_deck_asks_in_the_box_and_only_its_red_button_deletes(server:
             page = ctx.new_page()
             errors = []
             page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
-            page.goto(url, wait_until="networkidle")
+            open_page(page, url)
             assert page.evaluate("() => document.body.classList.contains('app')")
             _unlock(page)
             _open(page)
@@ -232,8 +233,9 @@ def test_deleting_a_deck_asks_in_the_box_and_only_its_red_button_deletes(server:
             assert page.url == url and _state(server, pid) == "pending"
             box = _open(page)
             assert server.ark.deleted == []
-            with page.expect_navigation(wait_until="networkidle"):
+            with page.expect_navigation(wait_until="load"):
                 box.locator("button.danger").click()
+            page_ready(page, idle=True)
             assert "err=" not in page.url, (page.url, page.locator(".notice").all_inner_texts())
             _wait_state(server, pid, "applied")
             assert server.ark.deleted == [42]
@@ -268,7 +270,7 @@ def test_custom_cards_out_and_list_deletes_ask_in_the_same_box(server: Server) -
                 ("lists", "Delete from your Archidekt lists?", "Keep them", "Delete 1 entry"),
             ):
                 url = f"{server.base}/proposals/{ids[which]}"
-                page.goto(url, wait_until="networkidle")
+                open_page(page, url)
                 assert page.evaluate(VISIBLE_RED) == 0, which
                 _unlock(page)
                 box = _open(page)
@@ -285,11 +287,12 @@ def test_custom_cards_out_and_list_deletes_ask_in_the_same_box(server: Server) -
                 _gone(page)
                 assert _state(server, ids[which]) == "pending", which
             # the red button applies the list delete: the template is gone on Archidekt
-            page.goto(f"{server.base}/proposals/{ids['lists']}", wait_until="networkidle")
+            open_page(page, f"{server.base}/proposals/{ids['lists']}")
             _unlock(page)
             box = _open(page)
-            with page.expect_navigation(wait_until="networkidle"):
+            with page.expect_navigation(wait_until="load"):
                 box.locator("button.danger").click()
+            page_ready(page, idle=True)
             _wait_state(server, ids["lists"], "applied")
             assert [t["name"] for t in server.ark.account.templates["alice"]] == ["Commander"]
             assert errors == [], errors

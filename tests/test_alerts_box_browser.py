@@ -12,7 +12,7 @@ import pytest
 
 from .test_alerts_center_browser import _alerts, _exe
 from .test_suggest_browser import Server
-from .waits import settled
+from .waits import open_page, settled
 
 APP_UA = (
     "Mozilla/5.0 (Linux; Android 15; SM-F966U; wv) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -86,7 +86,7 @@ def test_the_bell_box_reads_marks_and_clears_with_undo(
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, width, theme, touch, app, exe)
         try:
-            page.goto(f"{server.base}/decks")
+            open_page(page, f"{server.base}/decks", idle=False)
             page.wait_for_load_state("load")
             _press(page.locator("[data-bell]:visible").first, touch)
             box = page.locator(".mtgbox.al-box")
@@ -147,7 +147,7 @@ def test_the_pages_menu_is_a_button_that_opens(
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, width, theme, touch, app, exe)
         try:
-            page.goto(f"{server.base}/notifications")
+            open_page(page, f"{server.base}/notifications", idle=False)
             page.wait_for_load_state("load")
             kebab = page.locator(f".al-row[data-alert='{a1}'] .al-kebab")
             kebab.wait_for()
@@ -178,7 +178,7 @@ def test_the_page_actions_keep_their_words_on_one_line(server: Server, width: in
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, width, "dark", width < 1000, False, exe)
         try:
-            page.goto(f"{server.base}/notifications")
+            open_page(page, f"{server.base}/notifications", idle=False)
             page.wait_for_load_state("load")
             if scale == 2:
                 page.evaluate(TEXT_200)
@@ -219,7 +219,7 @@ def test_the_box_counts_every_unread_alert_and_its_rows_sit_together(server: Ser
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, 1280, "light", False, False, exe)
         try:
-            page.goto(f"{server.base}/decks")
+            open_page(page, f"{server.base}/decks", idle=False)
             page.wait_for_load_state("load")
             page.locator("[data-bell]:visible").first.click()
             box = page.locator(".mtgbox.al-box")
@@ -274,7 +274,7 @@ def test_the_box_buttons_keep_their_words_on_one_line_at_200_percent(server: Ser
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, width, "dark", True, False, exe)
         try:
-            page.goto(f"{server.base}/decks")
+            open_page(page, f"{server.base}/decks", idle=False)
             page.wait_for_load_state("load")
             page.evaluate(TEXT_200)
             page.locator("[data-bell]:visible").first.tap()

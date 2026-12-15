@@ -18,7 +18,7 @@ from .test_cardview_browser import PNG
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
 from .ui_matrix import FOLD_UA, TEXT_200
-from .waits import settled
+from .waits import open_page, settled
 
 pytest.importorskip("playwright")
 
@@ -75,7 +75,7 @@ def _open_long_card(p, exe: str, server: Server, sid: str, width: int, height: i
         ),
     )
     page = ctx.new_page()
-    page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+    open_page(page, f"{server.base}/decks/42")
     page.evaluate(
         "([t, l]) => { const r = document.querySelector('.deckview .row, .deckview .c');"
         " r.setAttribute('data-text', t); r.setAttribute('data-legal', l);"

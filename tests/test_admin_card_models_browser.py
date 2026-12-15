@@ -13,7 +13,7 @@ from .test_overflow_sweep_browser import MEASURE
 from .test_settings_page_browser import _admin, _shot
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import LIFT_WATCH, expect, lifted
+from .waits import LIFT_WATCH, expect, lifted, open_page, page_ready
 
 pytest.importorskip("playwright")
 
@@ -70,7 +70,7 @@ def test_the_card_models_page_fits_reads_and_removes_from_the_row_menu(
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/admin/models", wait_until="networkidle")
+        open_page(page, f"{server.base}/admin/models")
         rows = page.locator(".amo .ui-table .tr.model")
         assert rows.count() == 4
         assert page.evaluate(MEASURE) == []
@@ -109,7 +109,7 @@ def test_the_card_models_page_fits_reads_and_removes_from_the_row_menu(
         assert last.inner_text().strip() == "Remove model"
         assert "danger" in (last.get_attribute("class") or "")
         last.click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert "Card model removed." in page.locator(".notice.ok").inner_text()
         assert page.locator(".amo .ui-table .tr.model").count() == 3
         assert page.locator("#remove").count() == 0
@@ -125,7 +125,7 @@ def test_cancel_and_the_close_link_leave_the_model_alone(server: Server) -> None
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390, "light", exe)
-        page.goto(f"{server.base}/admin/models?remove=opt&by=user-9", wait_until="networkidle")
+        open_page(page, f"{server.base}/admin/models?remove=opt&by=user-9")
         box = page.locator("#remove")
         assert box.is_visible()
         box.locator(".acts button", has_text="Keep it").click()
@@ -152,7 +152,7 @@ def test_the_card_models_page_fits_a_phone_at_200_percent_text(server: Server, w
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "light", exe)
-        page.goto(f"{server.base}/admin/models", wait_until="networkidle")
+        open_page(page, f"{server.base}/admin/models")
         page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
         assert page.evaluate(MEASURE) == []
         assert page.evaluate(CONTRAST, TEXT) == []

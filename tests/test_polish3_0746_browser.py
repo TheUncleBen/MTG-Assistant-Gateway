@@ -19,7 +19,7 @@ from .test_card_search_filters_browser import CONTRAST
 from .test_overflow_sweep_browser import MEASURE
 from .test_printing_picker_browser import Server, _chromium, _page
 from .test_text_zoom_browser import TEXT_200
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -147,7 +147,7 @@ def test_the_binder_with_tags_the_strip_and_the_menu_fits_each_surface(
     touch = width < 900
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme=theme, touch=touch)
-        page.goto(f"{server.base}/collection?view={view}&import=job1", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view={view}&import=job1")
         tag = f"{view}-{width}-{theme}"
         assert page.evaluate(MEASURE) == [], tag
         assert page.evaluate(CONTRAST, TEXT) == [], tag
@@ -195,9 +195,9 @@ def test_the_details_box_tag_chips_are_44px_and_scroll_with_many_tags(
     _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme=theme, touch=width < 900)
-        page.goto(f"{server.base}/collection?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=grid")
         rid = page.locator("#cards > li[data-id]:has(.pill.tag.more)").first.get_attribute("data-id")
-        page.goto(f"{server.base}/collection?view=grid&details={rid}", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=grid&details={rid}")
         box = page.locator("#col-details")
         assert box.is_visible()
         ticks = box.locator("label.tagck")
@@ -234,7 +234,7 @@ def test_the_restore_question_is_a_box_on_the_binder_page(server: Server, width:
     _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme=theme, touch=width < 900)
-        page.goto(f"{server.base}/collection?view=grid&restore=bindercopy1", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=grid&restore=bindercopy1")
         box = page.locator("#col-restore")
         assert box.is_visible() and box.get_attribute("role") == "dialog"
         assert box.locator("h2").inner_text() == "Your binder is not empty"
@@ -264,7 +264,7 @@ def test_the_list_view_holds_together_at_200_percent_text_on_a_desktop(server: S
     _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, theme=theme)
-        page.goto(f"{server.base}/collection?view=list", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=list")
         page.evaluate(TEXT_200)
         redrawn(page)
         assert page.evaluate(MEASURE) == []

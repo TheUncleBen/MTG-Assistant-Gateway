@@ -16,6 +16,7 @@ from .test_editor_browser import _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_suggest_browser import server as _server
+from .waits import back_page, open_page
 
 pytest.importorskip("playwright")
 
@@ -61,7 +62,7 @@ def test_a_narrow_window_with_a_mouse_has_the_magnifier_and_it_opens_the_box(chr
     sid = server.sign_in()
     for width in (600, 700, 899):
         with _page(chromium, server, sid, width) as page:
-            page.goto(f"{server.base}/decks", wait_until="load")
+            open_page(page, f"{server.base}/decks", idle=False)
             assert page.evaluate(SHOWN, ".topbar .searchbtn"), width
             assert not page.evaluate(SHOWN, ".topbar .topsearch"), width
             page.click(".topbar .searchbtn")
@@ -77,12 +78,12 @@ def test_a_narrow_window_with_a_mouse_has_the_magnifier_and_it_opens_the_box(chr
             assert page.evaluate(SHOWN, ".topbar nav.site"), width
     # a touch screen at the same width keeps the box in the bar and no magnifier
     with _page(chromium, server, sid, 700, touch=True) as page:
-        page.goto(f"{server.base}/decks", wait_until="load")
+        open_page(page, f"{server.base}/decks", idle=False)
         assert page.evaluate(SHOWN, ".topbar .topsearch")
         assert not page.evaluate(SHOWN, ".topbar .searchbtn")
     # 900 px with a mouse: the box in the bar, as before
     with _page(chromium, server, sid, 900) as page:
-        page.goto(f"{server.base}/decks", wait_until="load")
+        open_page(page, f"{server.base}/decks", idle=False)
         assert page.evaluate(SHOWN, ".topbar .topsearch")
         assert not page.evaluate(SHOWN, ".topbar .searchbtn")
 
@@ -102,7 +103,7 @@ LIST_AND_BOX = """() => {
 def test_the_folded_out_search_list_is_as_wide_as_its_box(chromium, server, width: int, touch: bool) -> None:
     sid = server.sign_in()
     with _page(chromium, server, sid, width, touch=touch) as page:
-        page.goto(f"{server.base}/decks", wait_until="load")
+        open_page(page, f"{server.base}/decks", idle=False)
         page.click(".topbar .searchbtn")
         page.fill("#site-q", "Shelob")
         page.wait_for_function(
@@ -121,7 +122,7 @@ def test_the_folded_out_search_list_is_as_wide_as_its_box(chromium, server, widt
 def test_the_bell_says_signed_out_when_the_session_has_ended(chromium, server) -> None:
     sid = server.sign_in()
     with _page(chromium, server, sid, 1280) as page:
-        page.goto(f"{server.base}/decks", wait_until="load")
+        open_page(page, f"{server.base}/decks", idle=False)
         page.wait_for_function("() => !!window.MtgBell")
         # signed out in another tab: the session is gone on the server
         server.db.delete_browser_session(sid)
@@ -142,7 +143,7 @@ def test_the_bell_still_says_no_connection_when_the_gateway_cannot_be_reached(ch
     with _page(chromium, server, sid, 1280, service_workers="block") as page:
         # the list's address fails from the start (the count, /notifications/count, still answers)
         page.route("**/notifications", lambda route: route.abort())
-        page.goto(f"{server.base}/decks", wait_until="load")
+        open_page(page, f"{server.base}/decks", idle=False)
         page.wait_for_function("() => !!window.MtgBell")
         page.click(".topbar a.bell")
         # the box's own note under the body is there from the start, hidden: wait for the body's
@@ -161,7 +162,7 @@ def test_home_keeps_two_deck_tiles_a_row_down_to_320_px(chromium, server, width:
         server.ark.users["alice"]["decks"].append(did)
     sid = _link(server)
     with _page(chromium, server, sid, width, touch=True) as page:
-        page.goto(f"{server.base}/", wait_until="networkidle")
+        open_page(page, f"{server.base}/")
         page.wait_for_selector(".home .recent:not(.skeleton) a", timeout=10_000)
         tops = page.evaluate(
             "() => [...document.querySelectorAll('.home .recent:not(.skeleton) > *')]"
@@ -178,7 +179,7 @@ def test_home_keeps_two_deck_tiles_a_row_down_to_320_px(chromium, server, width:
 def test_the_app_shows_only_the_brand_mark_on_a_phone(chromium, server, width: int, shown: bool) -> None:
     sid = server.sign_in()
     with _page(chromium, server, sid, width, touch=True, user_agent=APP_UA) as page:
-        page.goto(f"{server.base}/decks", wait_until="load")
+        open_page(page, f"{server.base}/decks", idle=False)
         assert page.evaluate("() => document.body.classList.contains('app')")
         assert page.evaluate(SHOWN, ".topbar .brand .mark")
         assert page.evaluate(SHOWN, ".topbar .brand .word") == shown
@@ -190,15 +191,15 @@ def test_the_app_shows_only_the_brand_mark_on_a_phone(chromium, server, width: i
 def test_back_after_a_theme_change_goes_to_the_page_before(chromium, server) -> None:
     sid = server.sign_in()
     with _page(chromium, server, sid, 1280, color_scheme="light") as page:
-        page.goto(f"{server.base}/decks", wait_until="load")
-        page.goto(f"{server.base}/account", wait_until="load")
+        open_page(page, f"{server.base}/decks", idle=False)
+        open_page(page, f"{server.base}/account", idle=False)
         page.click("details.yrow summary:has-text('Theme')")
         with page.expect_navigation(wait_until="load"):
             page.click("form[action='/theme'] button[value='dark']")
         assert page.url == f"{server.base}/account"
         assert page.evaluate("() => document.documentElement.getAttribute('data-theme')") == "dark"
         assert page.locator("details.yrow summary:has-text('Theme') .val").inner_text() == "Dark"
-        page.go_back(wait_until="load")
+        back_page(page, idle=False)
         assert page.url == f"{server.base}/decks"
         # the choice stuck: the page before is dark too
         assert page.evaluate("() => document.documentElement.getAttribute('data-theme')") == "dark"
@@ -209,7 +210,7 @@ def test_back_after_a_theme_change_goes_to_the_page_before(chromium, server) -> 
             page.click("form[action='/layout'] button[value='desktop']")
         assert page.url == f"{server.base}/account"
         assert page.locator("details.yrow summary:has-text('Layout') .val").inner_text() == "Desktop layout"
-        page.go_back(wait_until="load")
+        back_page(page, idle=False)
         assert page.url == f"{server.base}/decks"
 
 
@@ -220,7 +221,7 @@ def test_back_after_a_theme_change_goes_to_the_page_before(chromium, server) -> 
 def test_the_tab_and_rail_labels_grow_with_the_text_size(chromium, server, width: int, touch: bool) -> None:
     sid = server.sign_in()
     with _page(chromium, server, sid, width, touch=touch) as page:
-        page.goto(f"{server.base}/decks", wait_until="load")
+        open_page(page, f"{server.base}/decks", idle=False)
         size = "() => parseFloat(getComputedStyle(document.querySelector('.tabbar > a')).fontSize)"
         normal = page.evaluate(size)
         page.evaluate("() => document.documentElement.style.setProperty('font-size', '28px', 'important')")
@@ -268,7 +269,7 @@ CONTRAST = """() => {
 def test_the_install_pages_plain_text_address_reads_clearly(chromium, server, scheme: str) -> None:
     sid = server.sign_in()
     with _page(chromium, server, sid, 390, color_scheme=scheme) as page:
-        page.goto(f"{server.base}/install?for=chatgpt", wait_until="load")
+        open_page(page, f"{server.base}/install?for=chatgpt", idle=False)
         g = page.evaluate(CONTRAST)
         assert g["ratio"] >= 4.5, g
         # the address is not drawn on the waiting count's orange

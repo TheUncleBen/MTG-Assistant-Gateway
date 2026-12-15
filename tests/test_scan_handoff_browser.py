@@ -25,6 +25,7 @@ from .test_scan_browser import (  # noqa: F401
     server,
     skewed_photo,
 )
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -102,7 +103,7 @@ def test_the_app_photo_reaches_the_page_through_its_service_worker(server, exe, 
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/scan")
+        open_page(page, f"{server.base}/scan", idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.flattenCard")
         # The worker controls the page, as it does on the phone after the first visit.
         page.wait_for_function(

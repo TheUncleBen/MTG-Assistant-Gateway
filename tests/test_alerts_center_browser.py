@@ -12,6 +12,7 @@ import pytest
 
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page, reload_page
 
 SIZES = [(360, "light"), (673, "dark"), (1280, "light"), (1280, "dark")]
 
@@ -82,7 +83,7 @@ def test_a_saved_notice_is_gone_after_a_reload_and_its_x_takes_it_away(
         browser, page, errors = _browser(p, server, sid, width, theme, exe)
         try:
             url = f"{server.base}/account/details/notifications?ok=notify_saved"
-            page.goto(url)
+            open_page(page, url, idle=False)
             note = page.locator(".notice.ok", has_text="Push notifications saved.")
             note.wait_for()
             assert page.url == url  # the first showing changes nothing
@@ -93,9 +94,9 @@ def test_a_saved_notice_is_gone_after_a_reload_and_its_x_takes_it_away(
             x.click()
             assert page.locator(".notice.ok", has_text="Push notifications saved.").count() == 0
             # shown again, then reloaded: gone, and so is that part of the address
-            page.goto(url)
+            open_page(page, url, idle=False)
             note.wait_for()
-            page.reload()
+            reload_page(page, idle=False)
             page.wait_for_url(f"{server.base}/account/details/notifications")
             page.wait_for_load_state("load")
             assert page.locator(".notice.ok", has_text="Push notifications saved.").count() == 0
@@ -114,7 +115,7 @@ def test_the_alerts_page_reads_and_works_at_every_size(server: Server, width: in
     with sync_playwright() as p:
         browser, page, errors = _browser(p, server, sid, width, theme, exe)
         try:
-            page.goto(f"{server.base}/notifications")
+            open_page(page, f"{server.base}/notifications", idle=False)
             rows = page.locator(".al-row")
             assert rows.count() == 3
             # nothing runs off the screen, the long title wraps inside its row
@@ -150,7 +151,7 @@ def test_the_alerts_page_reads_and_works_at_every_size(server: Server, width: in
             page.get_by_text("You're all caught up.").wait_for()
             assert server.db.gateway_alerts("user-1") == []
             # a reload shows the same: what was cleared stays cleared
-            page.reload()
+            reload_page(page, idle=False)
             page.get_by_text("You're all caught up.").wait_for()
             assert errors == []
         finally:
@@ -171,7 +172,7 @@ def test_the_page_actions_sit_in_one_row_or_stacked(server: Server, width: int, 
     with sync_playwright() as p:
         browser, page, errors = _browser(p, server, sid, width, "light", exe)
         try:
-            page.goto(f"{server.base}/notifications")
+            open_page(page, f"{server.base}/notifications", idle=False)
             if scale == 2:
                 page.evaluate(TEXT_200)
             tops = page.evaluate(

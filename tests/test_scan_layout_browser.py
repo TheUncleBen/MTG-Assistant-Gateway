@@ -16,7 +16,7 @@ from .test_cardsearch_browser import _chromium
 from .test_cardview_browser import PNG
 from .test_editor_browser import _link
 from .test_suggest_browser import Server, server  # noqa: F401
-from .waits import redrawn, sideways
+from .waits import open_page, redrawn, reload_page, sideways
 
 pytest.importorskip("playwright")
 
@@ -139,7 +139,7 @@ def _open(p, exe, srv: Server, sid: str, width: int, app: bool, scheme: str):
     page = ctx.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(f"{srv.base}/scan")
+    open_page(page, f"{srv.base}/scan", idle=False)
     page.wait_for_function("() => window.__scan && window.__scan.showTab")
     return browser, page, errors, touch
 
@@ -562,7 +562,7 @@ def _intro_round(p, exe: str | None, server: Server, sid: str, scheme: str) -> N
     page.on("pageerror", lambda e: errors.append(str(e)))
 
     def visit() -> None:
-        page.goto(f"{server.base}/scan")
+        open_page(page, f"{server.base}/scan", idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.showTab")
 
     visit()
@@ -651,7 +651,7 @@ def test_type_puts_the_cursor_in_the_name_field(server: Server, app: bool) -> No
         page.locator("#type-input").wait_for()
         assert page.evaluate("() => document.activeElement && document.activeElement.id") == "type-input"
         # a reload that lands on the Type tab does not grab the keyboard on its own
-        page.reload()
+        reload_page(page, idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.showTab")
         if page.locator("#type-input").count():
             assert page.evaluate("() => document.activeElement && document.activeElement.id") != "type-input"

@@ -17,7 +17,7 @@ from mtg_gateway import theme, ui
 
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import SCROLL_WATCH, scrolled
+from .waits import SCROLL_WATCH, open_page, scrolled
 
 pytest.importorskip("playwright")
 
@@ -261,7 +261,7 @@ def test_components_fit_touch_and_read_at_every_size(kit: KitServer) -> None:
                 errors: list[str] = []
                 page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
                 for path in ("/ui-kit", "/ui-kit/3"):
-                    page.goto(kit.base + path, wait_until="networkidle")
+                    open_page(page, kit.base + path)
                     where = (scheme, w, path)
                     # no sideways scroll
                     sw = page.evaluate("document.documentElement.scrollWidth")
@@ -320,7 +320,7 @@ def test_table_switches_layout_at_600_and_900(kit: KitServer) -> None:
         browser = _browser(p, exe)
         ctx = _ctx(browser, kit, sid, 1280, 800, False, "light")
         page = ctx.new_page()
-        page.goto(kit.base + "/ui-kit", wait_until="networkidle")
+        open_page(page, kit.base + "/ui-kit")
         # below 600 px the widgets sit behind their one line until it is tapped: open them
         page.evaluate("document.querySelector('.glance-tgl').checked = true")
         for width, cols, head, md, sub, stin in (
@@ -361,7 +361,7 @@ def test_side_panel_beside_the_list_from_1100_and_its_own_page_below(kit: KitSer
         browser = _browser(p, exe)
         ctx = _ctx(browser, kit, sid, 1280, 800, False, "dark")
         page = ctx.new_page()
-        page.goto(kit.base + "/ui-kit/3", wait_until="networkidle")
+        open_page(page, kit.base + "/ui-kit/3")
         for width in (1100, 1280, 1600):
             page.set_viewport_size({"width": width, "height": 800})
             lst = page.locator(".list-only").bounding_box()
@@ -414,7 +414,7 @@ def test_selection_bar_stays_above_the_phone_tab_bar(kit: KitServer) -> None:
         browser = _browser(p, exe)
         ctx = _ctx(browser, kit, sid, 390, 844, True, "light")
         page = ctx.new_page()
-        page.goto(kit.base + "/ui-kit", wait_until="networkidle")
+        open_page(page, kit.base + "/ui-kit")
         page.locator(".ui-table").first.scroll_into_view_if_needed()
         bar = page.locator(".ui-bar").bounding_box()
         tabs = page.locator(".tabbar").bounding_box()
@@ -436,7 +436,7 @@ def test_dates_follow_the_rule_in_the_viewers_time_zone(kit: KitServer) -> None:
             browser, kit, sid, 1280, 800, False, "light", locale="en-US", timezone_id="Pacific/Auckland"
         )
         page = ctx.new_page()
-        page.goto(kit.base + "/ui-kit", wait_until="networkidle")
+        open_page(page, kit.base + "/ui-kit")
         first = page.locator("time[data-fmt=rel]").first
         assert first.inner_text() == "2 h ago"
         title = first.get_attribute("title") or ""
@@ -474,7 +474,7 @@ def test_dates_follow_the_rule_in_the_viewers_time_zone(kit: KitServer) -> None:
         noscript = browser.new_context(java_script_enabled=False)
         noscript.add_cookies([{"name": "mtg_session", "value": sid, "url": kit.base}])
         pg = noscript.new_page()
-        pg.goto(kit.base + "/ui-kit")
+        open_page(pg, kit.base + "/ui-kit", idle=False)
         t = pg.locator("time[data-fmt=rel]").first
         assert t.inner_text() == "2 h ago" and t.get_attribute("title").endswith(" UTC")
         assert pg.locator("form.ui-tools noscript").count() == 1
@@ -521,7 +521,7 @@ def test_phone_search_box_heading_and_widgets_at_200_percent_text(kit: KitServer
         for w in (344, 360, 390):
             ctx = _ctx(browser, kit, sid, w, 800, True, "light")
             page = ctx.new_page()
-            page.goto(kit.base + "/ui-kit", wait_until="networkidle")
+            open_page(page, kit.base + "/ui-kit")
             page.locator("label.glance-lbl").click()  # the widgets open on a tap on a phone
             got = page.evaluate(PHONE_FIT_JS)
             assert got["border"] == ["1px"] * 4, (w, got)

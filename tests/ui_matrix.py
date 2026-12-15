@@ -90,6 +90,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .waits import open_page
+
 APP_UA = (
     "Mozilla/5.0 (Linux; Android 15; SM-S938U) AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/130.0 Mobile Safari/537.36 MTGAssistant/0.7.47"
@@ -1344,10 +1346,8 @@ CHECKS = (
       const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
       for (let t = tw.nextNode(); t; t = tw.nextNode()) words.push(...t.textContent.replace(/\s+/g, ' ').trim().toLowerCase().split(' ').filter(w => /[a-z0-9]/.test(w)));
       // (an empty cell's "none" is said in the folded line with its subject: "No apps")
-      // (a name with its short form in brackets, "Near Mint (NM)", is kept by the short form)
-      const abbr = [...cell.textContent.matchAll(/\(([A-Za-z0-9]{1,6})\)/g)].map(m => m[1].toLowerCase());
-      // (facts side by side, their dots drawn, run together in innerText: "NormalNMEnglish")
-      if (abbr.length && abbr.every(a => shown.includes(a))) continue;
+      // (facts side by side, their dots drawn, run together in innerText: "NormalNear MintEnglish",
+      // so a word is looked for anywhere in the row's text)
       const gone = words.filter(w => !shown.includes(w.replace(/[.,;:]$/, '')) && !(w === 'none' && /\bno\b/.test(shown)));
       if (gone.length) { add('column-lost', cell, 'its "' + words.join(' ').slice(0, 40) + '" is shown nowhere else in the row'); break; }
     }
@@ -1602,7 +1602,7 @@ def sweep(
                         server.db.delete_prefs("user-1", prefixes=("view.",))
                         url, _, state = path.partition("#")
                         try:
-                            r = page.goto(f"{server.base}{url}", wait_until="networkidle", timeout=30_000)
+                            r = open_page(page, f"{server.base}{url}", timeout=30_000)
                         except Exception as exc:  # noqa: BLE001
                             res.errors.append(f"{path} {d.key}: {exc}")
                             continue
@@ -1754,7 +1754,7 @@ def _menu_pass(page, path: str, d: Display, theme: str, text: float, res: Sweep,
             pass
         if page.url.split("#")[0] != url.split("#")[0]:
             # a button that went to another page: back to this one, and on with the next button
-            page.goto(url, wait_until="networkidle", timeout=30_000)
+            open_page(page, url, timeout=30_000)
             if text > 1:
                 page.evaluate(TEXT_SCALE, text)
             ids = [j for j in page.evaluate(MENU_FIND) if j not in done]

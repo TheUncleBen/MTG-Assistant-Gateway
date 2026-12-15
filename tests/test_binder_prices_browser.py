@@ -13,6 +13,7 @@ import pytest
 from .test_card_search_filters_browser import CONTRAST
 from .test_overflow_sweep_browser import MEASURE
 from .test_printing_picker_browser import Server, _chromium, _page
+from .waits import open_page, page_ready, reload_page
 
 pytest.importorskip("playwright")
 
@@ -66,23 +67,24 @@ def test_binder_value_prices_and_add_box_fit(server: Server, width: int, theme: 
     _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme=theme, touch=width < 900)
-        page.goto(f"{server.base}/collection", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection")
         if width < 600:  # a phone: the widgets sit behind their one line until it is tapped
             page.locator("label.glance-lbl").click()
         now_btn = page.locator(".wdg button", has_text="Work it out now")
         b = now_btn.bounding_box()
         assert b is not None and b["height"] >= (44 if width < 900 else 36)
-        with page.expect_navigation(wait_until="networkidle"):
+        with page.expect_navigation(wait_until="load"):
             now_btn.click()
+        page_ready(page, idle=True)
         for _ in range(100):
             if "$14.79" in page.content():
                 break
             page.wait_for_timeout(100)  # fixed wait: poll interval of a loop with a deadline
-            page.reload(wait_until="networkidle")
+            reload_page(page)
         widgets = page.locator(".ui-widgets").inner_text()
         assert "$14.79" in widgets and "1 entry has no price" in widgets, widgets
         for view in ("grid", "list"):
-            page.goto(f"{server.base}/collection?sort=price&view={view}", wait_until="networkidle")
+            open_page(page, f"{server.base}/collection?sort=price&view={view}")
             assert page.evaluate(MEASURE) == [], (view, width)
             assert page.evaluate(CONTRAST, ".wdg .det, .wdg .big, #cards .pr, #cards .prc") == []
             names = page.locator("#cards .name").all_inner_texts()
@@ -90,14 +92,14 @@ def test_binder_value_prices_and_add_box_fit(server: Server, width: int, theme: 
             assert "2 × $1.28" in page.locator("#cards").inner_text()
             _shot(page, f"binder-price-{view}", width, theme)
         # the Add box: Language and "Use … next time"
-        page.goto(f"{server.base}/collection?add=1", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?add=1")
         assert page.locator("#addlang").is_visible()
         check = page.locator("#col-addform label.check").bounding_box()
         assert check and check["height"] >= 44
         assert page.evaluate(MEASURE) == []
         _shot(page, "binder-addbox", width, theme)
         # the card viewer: the owned printing's price history
-        page.goto(f"{server.base}/collection?view=list&sort=price", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=list&sort=price")
         page.locator("#cards .thumbbtn").nth(1).click()
         page.locator(".cardview button", has_text="Price history").click()
         owned = page.locator(".cardview .pv-owned")
@@ -121,7 +123,7 @@ def test_pin_card_from_the_card_menu(server: Server, width: int) -> None:
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, touch=width < 900)
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         pic = page.locator(".cc .pic").first
         if width < 900:
             pic.dispatch_event("contextmenu")
@@ -159,7 +161,7 @@ def test_the_value_being_worked_out_follows_the_read_by_itself(
     _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme=theme, touch=width < 900)
-        page.goto(f"{server.base}/collection", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection")
         if width < 600:  # a phone: the widgets sit behind their one line until it is tapped
             page.locator("label.glance-lbl").click()
         gate = threading.Event()

@@ -23,6 +23,7 @@ base commit and from the change, compared pixel by pixel. No AI looks at a page 
 # ruff: noqa: C901, E501 - the run is one pass over pages and screens; its page scripts are one statement a line
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
@@ -106,6 +107,13 @@ def capture(out: Path, displays: list[str], only: list[str], themes: list[str]) 
     from tests.ui_matrix import DISPLAYS, pages
     from tests.waits import redrawn
 
+    # the page waits of this checkout's tests/waits.py, loaded by path: the base tree's capture runs
+    # this script too, and both sides must open pages the same way (open_page: the finished page)
+    spec = importlib.util.spec_from_file_location("shot_diff_waits", HERE.parent / "waits.py")
+    waits = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(waits)
+    open_page = waits.open_page
+
     out.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="shots"))
     fx = OS.server
@@ -148,9 +156,7 @@ def capture(out: Path, displays: list[str], only: list[str], themes: list[str]) 
                             for name, path in named.items():
                                 server.db.delete_prefs("user-1", prefixes=("view.",))
                                 try:
-                                    r = page.goto(
-                                        f"{server.base}{path}", wait_until="networkidle", timeout=30_000
-                                    )
+                                    r = open_page(page, f"{server.base}{path}", timeout=30_000)
                                 except Exception as e:  # noqa: BLE001
                                     index.setdefault(name, {})["error"] = str(e)[:200]
                                     continue

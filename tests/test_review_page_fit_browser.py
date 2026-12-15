@@ -14,7 +14,7 @@ import pytest
 from .test_card_search_filters_browser import CONTRAST
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
-from .waits import sideways
+from .waits import open_page, sideways
 
 pytest.importorskip("playwright")
 
@@ -103,7 +103,7 @@ def test_review_pages_fit_and_offer_only_what_works(
             errors: list[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             for pid in ("del1", "del2", "ed1"):
-                page.goto(f"{server.base}/proposals/{pid}", wait_until="networkidle")
+                open_page(page, f"{server.base}/proposals/{pid}")
                 if big:
                     page.add_style_tag(content="html{font-size:200% !important}")
                 over = sideways(page)

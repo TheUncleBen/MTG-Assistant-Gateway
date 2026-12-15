@@ -11,7 +11,7 @@ import pytest
 
 from .test_printing_picker_browser import Server, _chromium, _page
 from .test_text_zoom_browser import TEXT_200
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -48,7 +48,7 @@ def test_the_toolbar_keeps_its_rows_when_the_view_changes(server: Server, width:
         for zoom in (False, True):
             got = {}
             for view in ("list", "text", "grid", "stacks"):
-                page.goto(f"{server.base}/decks/42?view={view}", wait_until="networkidle")
+                open_page(page, f"{server.base}/decks/42?view={view}")
                 if zoom:
                     page.evaluate(TEXT_200)
                     redrawn(page)

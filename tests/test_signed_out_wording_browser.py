@@ -14,6 +14,7 @@ import httpx
 import pytest
 
 from .test_deck_menu_browser import Server, _chromium, _page
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -57,7 +58,7 @@ def test_deck_quick_add_signed_out_offers_sign_in_and_offline_says_no_connection
         browser, page, errors = _page(p, server, sid, width)
         try:
             url = f"{server.base}/decks/42?view=text"
-            page.goto(url)
+            open_page(page, url, idle=False)
             page.locator("#quick").wait_for()
             # the session ends while the page is open (cleared cookie), then a card is added
             page.context.clear_cookies()
@@ -77,7 +78,7 @@ def test_deck_quick_add_signed_out_offers_sign_in_and_offline_says_no_connection
 
             # signed in again, but the network is gone
             page.context.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
-            page.goto(url)
+            open_page(page, url, idle=False)
             page.locator("#quick").wait_for()
             page.context.set_offline(True)
             page.locator("#quick").fill("Arcane Signet")
@@ -105,7 +106,7 @@ def test_binder_stepper_offline_and_signed_out_say_it_once(server: Server, width
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width)
         try:
-            page.goto(f"{server.base}/collection?view=list")
+            open_page(page, f"{server.base}/collection?view=list", idle=False)
             inc = page.locator("li[data-id] form.qty button[value=inc]").first
             inc.wait_for()
             page.context.set_offline(True)

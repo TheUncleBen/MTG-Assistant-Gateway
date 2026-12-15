@@ -21,7 +21,7 @@ from .test_overflow_sweep_browser import MEASURE, _seed, server  # noqa: F401
 from .test_polish_geometry_browser import RECT, _muted
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import TEXT_200
-from .waits import expect, redrawn
+from .waits import expect, open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -83,7 +83,7 @@ def test_the_like_counts_ink_sits_on_the_hearts_centre_on_a_phone(
     server.ark.votes[("someone-else", 300042)] = 1
     with sync_playwright() as p:
         browser, page, errors = _hires(p, server, sid, width, theme, exe, 3)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         soc = page.locator(".banner .social .soc[data-social=vote]")
         assert soc.get_attribute("aria-pressed") == "false"  # white ink on the dark chip
         heart, digit, chip = (
@@ -163,7 +163,7 @@ def test_the_goldfish_status_wraps_without_a_dangling_dot_or_a_lone_fact(
     sid, _pending = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks/42/goldfish", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/goldfish")
         status = page.locator("#gf-status")
         # 0.7.47: the turn and the library; each zone's heading carries its own count
         assert "Opening hand" in status.inner_text() and "Library" in status.inner_text()
@@ -205,15 +205,15 @@ def test_the_binders_clear_filters_hides_until_a_filter_is_set(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
         for path in ("/collection", "/collection?view=list", "/collection?sort=name"):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             assert page.evaluate(CLEARS) == [], path
             assert all(c.evaluate("e => e.hidden") for c in page.locator(".spanel .sp-clear").all()), path
-        page.goto(f"{server.base}/collection?q=Sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?q=Sol")
         if width >= 600:
             assert page.evaluate(CLEARS) != [], "a name filter is set: Clear filters shows"
         assert not any(c.evaluate("e => e.hidden") for c in page.locator(".spanel .sp-clear").all())
         # typing a name shows it, clearing the box hides it again
-        page.goto(f"{server.base}/collection", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection")
         page.locator("#col-q").fill("Sol")
         page.wait_for_function(
             "() => [...document.querySelectorAll('.spanel .sp-clear')].every(c => !c.hidden)"
@@ -319,7 +319,7 @@ def test_the_banners_unknown_price_reads_at_4_5_to_1_in_both_themes(
     sid, _pending = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         est = page.locator(".banner .row .unpriced")
         assert est.inner_text() == "Not priced yet"
         color = est.evaluate("e => getComputedStyle(e).color")
@@ -359,7 +359,7 @@ def test_the_watchlists_price_alert_defaults_chip_is_one_line(
     sid, _pending = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+        open_page(page, f"{server.base}/watchlist")
         chip = page.locator(".w-status a.ui-cap", has_text="Price alert defaults")
         assert chip.count() == 1
         got = chip.evaluate(
@@ -404,7 +404,7 @@ def test_the_groups_open_deck_sits_as_far_in_as_the_tick_box(
     sid, _pending = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/proposals", wait_until="networkidle")
+        open_page(page, f"{server.base}/proposals")
         g = page.evaluate(GROUP_ROW)
         assert abs(g["pillRight"] - g["tickLeft"]) <= 2.5, g
         assert abs(g["pillRight"] - g["kebabRight"]) <= 1, g
@@ -440,7 +440,7 @@ def test_the_proposals_filters_share_rows_beside_the_open_panel(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "light", exe)
         for path in (f"/proposals/{pending}", "/proposals"):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             if path != "/proposals":
                 assert page.locator(".ui-split.with-panel").count() == 1
             got = page.evaluate(TOOL_ROWS)
@@ -466,7 +466,7 @@ def test_the_watchlist_bars_stop_watching_has_an_icon_of_its_own(
     sid, _pending = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+        open_page(page, f"{server.base}/watchlist")
         page.locator("button.w-select").click()
         bar = page.locator(".ui-bar[aria-label='Selected cards']")
         bar.wait_for(state="visible")
@@ -504,7 +504,7 @@ def test_the_binders_unknown_prices_say_so_in_words(
     sid, _pending = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/collection?view=list", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=list")
         expect(page.locator("[data-value-reading]")).to_have_count(0)  # the Value tile followed the read
         dashes = page.evaluate(
             "() => [...document.querySelectorAll('main *')]"

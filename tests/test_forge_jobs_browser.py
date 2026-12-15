@@ -15,7 +15,7 @@ import pytest
 from .test_history_page import store_report
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
-from .waits import sideways
+from .waits import open_page, sideways
 
 pytest.importorskip("playwright")
 
@@ -83,7 +83,7 @@ def test_the_deck_page_and_home_follow_a_test_until_it_ends(server: Server, tmp_
         try:
             ctx = _context(browser, server, sid, 360)
             page = ctx.new_page()
-            page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42")
             mark = page.locator("p.notice.testing")
             assert "Test running: Forge has played 2 of 5 games." in mark.inner_text()
             assert "5 min so far." in mark.inner_text()
@@ -98,7 +98,7 @@ def test_the_deck_page_and_home_follow_a_test_until_it_ends(server: Server, tmp_
             _no_sideways_scroll(page)
             # Home, at the same time
             home = ctx.new_page()
-            home.goto(f"{server.base}/", wait_until="networkidle")
+            open_page(home, f"{server.base}/")
             row = home.locator("section.needs li", has_text="test running")
             assert "1 test running: Forge has played 3 of 5 games." in row.inner_text()
             # the deck and the time are two facts, the dot between them drawn (ui.facts)
@@ -142,7 +142,7 @@ def test_the_report_page_follows_a_test_and_stops_it(server: Server, tmp_path: P
             ]:
                 ctx = _context(browser, server, sid, width, scheme, scale)
                 page = ctx.new_page()
-                page.goto(f"{server.base}/history/reports/rep_run", wait_until="networkidle")
+                open_page(page, f"{server.base}/history/reports/rep_run")
                 panel = page.locator("#rv-progress")
                 assert panel.is_visible()
                 assert "Forge has played 2 of 5 games." in panel.inner_text()
@@ -160,7 +160,7 @@ def test_the_report_page_follows_a_test_and_stops_it(server: Server, tmp_path: P
                 ctx.close()
             ctx = _context(browser, server, sid, 412)
             page = ctx.new_page()
-            page.goto(f"{server.base}/history/reports/rep_run", wait_until="networkidle")
+            open_page(page, f"{server.base}/history/reports/rep_run")
             page.evaluate("() => { document.querySelector('#rv-progress [aria-live]').kept = '1'; }")
             _playing(server, "rep_run", 3)
             page.wait_for_function(
