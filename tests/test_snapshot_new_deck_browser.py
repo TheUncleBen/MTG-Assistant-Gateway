@@ -14,7 +14,7 @@ import pytest
 from .test_notify_app import APP_UA
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
-from .waits import sideways
+from .waits import open_page, page_ready, sideways
 
 pytest.importorskip("playwright")
 
@@ -79,7 +79,7 @@ def test_make_a_new_deck_shows_and_opens_its_review(server: Server, width, schem
                     " const s = document.createElement('style');"
                     " s.textContent = 'html{font-size:200% !important}'; document.head.appendChild(s); });"
                 )
-            page.goto(f"{server.base}/history?open=s-{SNAP}", wait_until="networkidle")
+            open_page(page, f"{server.base}/history?open=s-{SNAP}")
             button = page.locator("button:visible", has_text="Make a new deck from this").first
             assert button.is_visible()
             assert page.locator("text=Restore (review first)").locator("visible=true").count() == 0
@@ -87,7 +87,7 @@ def test_make_a_new_deck_shows_and_opens_its_review(server: Server, width, schem
             box = button.bounding_box()
             assert box and box["x"] >= 0 and box["x"] + box["width"] <= width + 1, box
             button.click()
-            page.wait_for_load_state("networkidle")
+            page_ready(page, idle=True)
             assert "/proposals/" in page.url, page.url
             assert "Gone But Kept" in page.content()
             assert sideways(page) <= 0

@@ -15,6 +15,7 @@ import pytest
 from .test_editor_browser import PNG, _link, server  # noqa: F401  (the fixture)
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page, reload_page
 
 pytest.importorskip("playwright")
 
@@ -65,7 +66,7 @@ def test_a_typed_card_opens_a_preview_and_adds_to_the_chosen_category(server: Se
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, width)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         # no way left into the old editor, and the toolbar has no bare + button
         assert page.locator("a[href$='/decks/42/edit']").count() == 0
         assert page.locator("form.quick button[type=submit], form.quick button:not([type])").count() == 0
@@ -126,7 +127,7 @@ def test_a_name_no_card_has_says_so_and_saves_nothing(server: Server) -> None:  
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         box = page.locator("#quick")
         box.fill("Zzyzx Notacard")
         box.press("Enter")
@@ -145,7 +146,7 @@ def test_paste_a_list_is_checked_then_added_with_a_category_each(server: Server,
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, width)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         # More ways to add: the toolbar's button on a wide screen, the ⋮ on a phone
         if width < 600:
             page.locator(".toolbar .toolmore").click()
@@ -161,7 +162,7 @@ def test_paste_a_list_is_checked_then_added_with_a_category_each(server: Server,
         box.locator("textarea").fill("2 Sol Ring\n1 Zzyzx Notacard\nSideboard\n")
         if width > 600:
             # what was typed survives a reload: Paste a list opens with it again
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             page.locator(".toolbar .addways").click()
             page.locator("[role=menu]:visible [role=menuitem]", has_text="Paste a list").click()
             box.wait_for(timeout=3000)
@@ -194,7 +195,7 @@ def test_add_a_card_here_starts_the_preview_in_that_category(server: Server) -> 
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=stacks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=stacks")
         page.locator(".stack[data-group='Artifact'] .stackhead .kebab").click()
         page.locator("[role=menuitem]:visible", has_text="Add a card here").click()
         chip = page.locator("form.quick .addto")
@@ -222,7 +223,7 @@ def test_move_to_can_make_a_new_category(server: Server) -> None:  # noqa: F811
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".stack [data-card='Cultivate']").first
         card.click(button="right")
         page.locator("[role=menu] button", has_text="Move to").first.click()
@@ -248,7 +249,7 @@ def test_add_to_deck_saves_once_and_a_typed_new_category_counts(server: Server) 
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         box = page.locator("#quick")
         box.fill("Swamp")
         box.press("Enter")
@@ -287,7 +288,7 @@ def test_paste_a_list_says_which_lines_it_left_out(server: Server) -> None:  # n
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         page.locator(".toolbar .addways").click()
         page.locator("[role=menu]:visible [role=menuitem]", has_text="Paste a list").click()
         box = page.locator(".mtgbox.batchbox")
@@ -311,7 +312,7 @@ def test_the_add_row_keeps_its_box_wide_and_cancel_leaves_it_empty(server: Serve
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, width)
-        page.goto(f"{server.base}/decks/42?view=stacks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=stacks")
         quick = page.locator("#quick")
         if width > 600:
             ways = page.locator(".toolbar .addways").bounding_box()
@@ -347,7 +348,7 @@ def test_a_deck_page_with_no_cards_shown_still_adds(server: Server, how: str) ->
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
         extra = "&add=Swamp" if how == "add-link" else ""
-        page.goto(f"{server.base}/decks/42?q=zzzqqq{extra}", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?q=zzzqqq{extra}")
         assert page.locator("#cards.deckview .deck-empty").inner_text() == "No cards match the filter."
         if how == "filter":
             box = page.locator("#quick")
@@ -368,7 +369,7 @@ def test_undo_after_a_list_takes_each_card_back_once(server: Server) -> None:  #
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         assert page.locator("#cards [data-card='Swamp']").count() == 0
         page.locator(".toolbar .addways").click()
         page.locator("[role=menu]:visible [role=menuitem]", has_text="Paste a list").click()

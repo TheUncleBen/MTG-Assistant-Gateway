@@ -22,6 +22,7 @@ import pytest
 
 from .test_scan_browser import _chromium_path, _free_port, _held_socket
 from .test_suggest_browser import Server
+from .waits import open_page, reload_page
 
 pytest.importorskip("playwright")
 
@@ -173,14 +174,14 @@ def _drive(served, run: Callable[[Any, Any, str, Relay, Steps], None]) -> None:
             page = ctx.new_page()
             page.set_default_timeout(15_000)
             steps.now = "first load and the service worker getting ready"
-            page.goto(f"{base}/decks")
+            open_page(page, f"{base}/decks", idle=False)
             # bounded: a worker that never gets ready fails the test instead of hanging it
             ready = (
                 "Promise.race([navigator.serviceWorker.ready.then(() => true),"
                 " new Promise(r => setTimeout(() => r(false), 15000))])"
             )
             assert page.evaluate(ready), "the service worker never became ready"
-            page.goto(f"{base}/decks")  # this load goes through the worker
+            open_page(page, f"{base}/decks", idle=False)  # this load goes through the worker
             assert page.evaluate("!!navigator.serviceWorker.controller")
             run(page, ctx, base, relay, steps)
             steps.now = "closing Chromium"
@@ -209,15 +210,15 @@ def test_one_reload_after_the_connection_returns_loads_the_page(served) -> None:
         # so each reload here follows the cut at once, well before its first check.
         steps.now = "the gateway cut off, then back"
         relay.cut()
-        page.goto(f"{base}/history")
+        open_page(page, f"{base}/history", idle=False)
         assert _offline(page)
         relay.restore()
-        page.reload()
+        reload_page(page, idle=False)
         assert page.title().startswith("Assistant: History"), page.title()
 
         steps.now = "the Try again link"
         relay.cut()
-        page.goto(f"{base}/history")
+        open_page(page, f"{base}/history", idle=False)
         assert _offline(page)
         relay.restore()
         with page.expect_navigation():
@@ -230,11 +231,11 @@ def test_one_reload_after_the_connection_returns_loads_the_page(served) -> None:
         cdp = ctx.new_cdp_session(page)
         cdp.send("ServiceWorker.enable")
         relay.cut()
-        page.goto(f"{base}/decks")
+        open_page(page, f"{base}/decks", idle=False)
         assert _offline(page)
         cdp.send("ServiceWorker.stopAllWorkers")
         relay.restore()
-        page.reload()
+        reload_page(page, idle=False)
         assert page.title().startswith("My decks"), page.title()
 
     _drive(served, run)
@@ -251,7 +252,7 @@ def test_the_offline_page_reloads_itself_once_the_connection_is_back(served) -> 
     def run(page, ctx, base: str, relay: Relay, steps: Steps) -> None:
         steps.now = "the browser offline, then online again"
         ctx.set_offline(True)
-        page.goto(f"{base}/history")
+        open_page(page, f"{base}/history", idle=False)
         assert _offline(page)
         ctx.set_offline(False)
         _wait_for_title(page, "Assistant: History", int((CHECK_EVERY - 1) * 1000))
@@ -260,7 +261,7 @@ def test_the_offline_page_reloads_itself_once_the_connection_is_back(served) -> 
         checks: list[float] = []
         page.on("request", lambda r: checks.append(time.monotonic()) if r.url.endswith("/healthz") else None)
         relay.cut()
-        page.goto(f"{base}/history")
+        open_page(page, f"{base}/history", idle=False)
         assert _offline(page)
         shown = time.monotonic()
         # fixed wait: a window that counts the page's own timed checks (every CHECK_EVERY s): two or
@@ -291,7 +292,7 @@ def test_the_worker_keeps_trying_a_failed_load_for_about_five_seconds(served) ->
         back = threading.Timer(2.5, relay.restore)
         back.start()
         try:
-            page.goto(f"{base}/history")
+            open_page(page, f"{base}/history", idle=False)
         finally:
             back.cancel()
             relay.restore()
@@ -300,7 +301,7 @@ def test_the_worker_keeps_trying_a_failed_load_for_about_five_seconds(served) ->
         steps.now = "a longer cut shows the offline page after the tries"
         relay.cut()
         started = time.monotonic()
-        page.goto(f"{base}/history")
+        open_page(page, f"{base}/history", idle=False)
         took = time.monotonic() - started
         assert _offline(page)
         assert 4.0 <= took <= 12.0, took
@@ -319,7 +320,7 @@ def test_a_browser_that_knows_it_is_offline_gets_the_offline_page_at_once(served
         steps.now = "the browser offline"
         ctx.set_offline(True)
         started = time.monotonic()
-        page.goto(f"{base}/history")
+        open_page(page, f"{base}/history", idle=False)
         took = time.monotonic() - started
         assert _offline(page)
         assert took < 2.5, took  # it used to take about 5 s of tries
@@ -340,7 +341,7 @@ def test_a_page_that_keeps_failing_is_reloaded_three_times_at_most(served) -> No
         page.on("load", lambda: loads.append(time.monotonic()))
         steps.now = "a page that keeps failing while /healthz answers"
         relay.refuse = b"GET /history "
-        page.goto(f"{base}/history")
+        open_page(page, f"{base}/history", idle=False)
         assert _offline(page)
         # each try: about 5 s of the worker's tries, then the next check 5 s later finds the
         # gateway up and loads the page again; 3 tries take about 30 s

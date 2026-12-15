@@ -25,6 +25,7 @@ from .test_scan_browser import (  # noqa: F401
     android_glue,
     server,
 )
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -165,7 +166,7 @@ def _open(p, exe, srv, sid, ocr: bool = True):
     page = ctx.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(f"{srv.base}/scan")
+    open_page(page, f"{srv.base}/scan", idle=False)
     page.wait_for_function("() => window.__scan && window.__scan.flattenCard && window.ScanGeometry")
     if ocr:
         page.evaluate("() => window.__scan.ensureOcr()")
@@ -450,7 +451,7 @@ def test_a_big_photo_never_needs_its_full_size_in_memory(server, exe, tmp_path: 
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/scan")
+        open_page(page, f"{server.base}/scan", idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.flattenCard && window.ScanGeometry")
         page.evaluate("() => window.__scan.ensureOcr()")
         page.wait_for_function("() => window.__scan.state.ocrState === 'ready'", timeout=120_000)

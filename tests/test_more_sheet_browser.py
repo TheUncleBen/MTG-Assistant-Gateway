@@ -13,7 +13,7 @@ from .test_history_page import store_report
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -57,7 +57,7 @@ def test_the_more_sheet_stays_inside_a_344px_window_at_200_percent(server: Serve
         ctx.route("https://cards.scryfall.io/**", lambda r: r.abort())
         page = ctx.new_page()
         for path in ("/reports", "/history/reports/rep_sheet", "/watchlist", "/cards", "/"):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
             page.locator(".tabbar details.more > summary").click()
             redrawn(page)

@@ -15,7 +15,7 @@ from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import TEXT_200
-from .waits import frame
+from .waits import frame, open_page
 
 pytest.importorskip("playwright")
 
@@ -50,7 +50,7 @@ def test_a_proposal_as_its_own_page_says_its_number_once(server: Server) -> None
     sid, pending, exe = _start(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 412, "light", exe)
-        page.goto(f"{server.base}/proposals/{pending}", wait_until="networkidle")
+        open_page(page, f"{server.base}/proposals/{pending}")
         head = page.evaluate(
             """() => { const d = document.querySelector('.ui-drawer');
               const shown = (e) => e && e.getClientRects().length > 0;
@@ -65,7 +65,7 @@ def test_a_proposal_as_its_own_page_says_its_number_once(server: Server) -> None
         # beside the list (a computer) the panel keeps its numbered heading and its ×; the page's
         # title is the list's
         browser, page, errors2 = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/proposals/{pending}", wait_until="networkidle")
+        open_page(page, f"{server.base}/proposals/{pending}")
         side = page.evaluate(
             """() => { const d = document.querySelector('.ui-drawer');
               const shown = (e) => e && e.getClientRects().length > 0;
@@ -87,14 +87,14 @@ def test_every_page_has_the_one_way_back_above_its_title(server: Server) -> None
         "/binder/settings": "Binder",
         "/binder?show=all": "Binder",
         "/collection?view=list": "Binder",
-        f"/proposals/{pending}": "Back to Proposals",
-        "/decks/42/settings": None,  # the deck's name
+        f"/proposals/{pending}": "Proposals",
+        "/decks/42/settings": "Deck",  # the place it goes back to (C5)
     }
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 412, "light", exe)
         seen = {}
         for path, text in paths.items():
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             frame(page)
             got = page.evaluate(BACK)
             assert got, path
@@ -103,7 +103,7 @@ def test_every_page_has_the_one_way_back_above_its_title(server: Server) -> None
             seen[path] = got["look"]
         assert len(set(seen.values())) == 1, seen
         # the arrow grows with the words (200% text)
-        page.goto(f"{server.base}/account/details", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/details")
         small = page.locator("main a.ui-back svg.i").bounding_box()
         row = page.locator("main .ygrp .yrow > svg.i").first.bounding_box()
         page.evaluate(TEXT_200)
@@ -113,7 +113,7 @@ def test_every_page_has_the_one_way_back_above_its_title(server: Server) -> None
         assert small and big and big["width"] >= 1.8 * small["width"], (small, big)
         assert row and row2 and row2["width"] >= 1.3 * row["width"], (row, row2)
         # and it goes back
-        page.goto(f"{server.base}/binder/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/binder/settings")
         page.locator("main a.ui-back").click()
         page.wait_for_url("**/binder")
         browser.close()
@@ -136,7 +136,7 @@ def test_the_binder_page_has_the_account_pages_title_and_column(server: Server) 
         browser, page, errors = _page(p, server, sid, 800, "light", exe)
         got = {}
         for path in ("/account", "/binder"):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             frame(page)
             got[path] = page.evaluate(measure)
         a, b = got["/account"], got["/binder"]
@@ -146,7 +146,7 @@ def test_the_binder_page_has_the_account_pages_title_and_column(server: Server) 
         # a picked view on a phone: the way back, then its name as the page's title
         browser.close()
         browser, page, errors2 = _page(p, server, sid, 412, "light", exe)
-        page.goto(f"{server.base}/binder?show=all", wait_until="networkidle")
+        open_page(page, f"{server.base}/binder?show=all")
         frame(page)
         title = page.evaluate(
             """() => { const h = [...document.querySelectorAll('main h1')].filter(x => x.getClientRects().length);
@@ -160,7 +160,7 @@ def test_the_binder_page_has_the_account_pages_title_and_column(server: Server) 
         browser.close()
         # a computer: the library beside the list, the switch in the middle of the list
         browser, page, errors3 = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/binder?show=all", wait_until="networkidle")
+        open_page(page, f"{server.base}/binder?show=all")
         frame(page)
         seg = page.locator(".bn-seg").bounding_box()
         main = page.locator(".bn-main").bounding_box()
@@ -179,7 +179,7 @@ def test_scan_area_keeps_its_words_outside_the_cards_guide(server: Server) -> No
     sid, _pending, exe = _start(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 412, "light", exe)
-        page.goto(f"{server.base}/scan", wait_until="networkidle")
+        open_page(page, f"{server.base}/scan")
         btn = page.locator("#area-btn")
         btn.wait_for(state="visible")
         got = page.evaluate(
@@ -203,7 +203,7 @@ def test_the_size_switch_is_not_alone_and_row_actions_are_buttons(server: Server
     with sync_playwright() as p:
         # an open Fold beside the rail leaves the panel about 780 px
         browser, page, errors = _page(p, server, sid, 884, "light", exe)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         frame(page)
         tops = page.evaluate(
             """() => { const bar = document.querySelector('.spanel .rbar');
@@ -216,7 +216,7 @@ def test_the_size_switch_is_not_alone_and_row_actions_are_buttons(server: Server
         browser.close()
         # Reports on a computer: the tile's Open report and a row's Open are the same button
         browser, page, errors2 = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/reports", wait_until="networkidle")
+        open_page(page, f"{server.base}/reports")
         looks = page.evaluate(
             """() => { const look = (e) => { const cs = getComputedStyle(e);
                 return [cs.backgroundColor, cs.borderTopWidth, cs.borderTopColor, cs.borderTopLeftRadius,

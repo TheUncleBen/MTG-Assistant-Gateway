@@ -22,6 +22,7 @@ from .test_report_page import forge_enough_games
 from .test_report_view import report
 from .test_reports_browser import FORGE_DONE
 from .test_social_browser import Server
+from .waits import open_page
 
 STATIC = Path(__file__).parents[1] / "src" / "mtg_gateway" / "static"
 
@@ -301,7 +302,7 @@ def test_the_section_refreshes_itself_until_the_solo_run_ends(server: Server) ->
         polls: list[str] = []
         page.on("request", lambda r: polls.append(r.url) if "/api/v1/reports/" in r.url else None)
         page.clock.install()
-        page.goto(f"{server.base}/history/reports/rep_solo", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/rep_solo")
         assert page.locator("#rv-solo-forge[data-forge-live]").count() == 1
         assert page.locator(".forge[data-forge-live]").count() == 0  # the Forge games are done
         assert "updates by itself" in page.locator("#rv-solo-forge").inner_text()

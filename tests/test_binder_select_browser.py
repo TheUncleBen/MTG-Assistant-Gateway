@@ -13,7 +13,7 @@ import pytest
 
 from .test_overflow_sweep_browser import MEASURE
 from .test_printing_picker_browser import Server, _chromium, _page
-from .waits import quiet
+from .waits import open_page, page_ready, quiet
 
 pytest.importorskip("playwright")
 
@@ -57,7 +57,7 @@ def test_select_ticks_the_rows_and_the_bar_changes_and_removes_them(
     rows = server.ark.collections["alice"]
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme=theme, touch=width < 900)
-        page.goto(f"{server.base}/collection?view={view}", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view={view}")
         ticks = page.locator("#cards .chk input[name=sel]")
         assert ticks.count() == 4
         assert not ticks.first.is_visible()  # the tick boxes come with the select mode
@@ -96,7 +96,7 @@ def test_select_ticks_the_rows_and_the_bar_changes_and_removes_them(
         _shot(page, f"binder-select-{view}-{width}-{theme}-box")
         box.locator("button[value=condition]").click()
         page.wait_for_url("**/collection?*ok=bulk*", timeout=8000)
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         notice = page.locator("#col-notes .notice.ok")
         assert notice.inner_text().strip() == "Condition set on 3 cards."
         assert sorted(r["condition"] for r in rows.values()) == [1, 2, 2, 2]
@@ -106,7 +106,7 @@ def test_select_ticks_the_rows_and_the_bar_changes_and_removes_them(
         page.locator("#cards .chk input[name=sel]").first.click()
         page.locator(".ui-bar[aria-label='Selected cards'] button[value=remove]").click()
         page.wait_for_url("**/collection?*ok=bulk*", timeout=8000)
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         notice = page.locator("#col-notes .notice.ok")
         assert notice.inner_text().strip().startswith("3 cards removed from your binder.")
         # one × only: the strip's own (a second, added for one-time notices, covered Undo on CI)
@@ -115,7 +115,7 @@ def test_select_ticks_the_rows_and_the_bar_changes_and_removes_them(
         _shot(page, f"binder-select-{view}-{width}-{theme}-removed")
         notice.locator("button", has_text="Undo").click()
         page.wait_for_url("**/collection?*ok=bulk*", timeout=8000)
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert (
             page.locator("#col-notes .notice.ok").inner_text().strip() == "3 cards are back in your binder."
         )
@@ -150,7 +150,7 @@ def test_the_bar_is_one_slim_row_on_a_phone(server: Server, width: int, theme: s
     _seed(server, 12)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme=theme, touch=True)
-        page.goto(f"{server.base}/collection", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection")
         page.locator(".col-select").click()
         bar = page.locator(".ui-bar[aria-label='Selected cards']")
         bar.wait_for(state="visible", timeout=3000)

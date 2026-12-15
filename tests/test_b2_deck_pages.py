@@ -252,7 +252,7 @@ async def test_deck_settings_use_the_shared_form_rows(stack: Stack) -> None:
         assert "<p class='ui-sub'>“Sample Commander Deck”</p>" in page
         assert (
             "<a class='ui-cap ui-back' href='/decks/42'>" in page
-            and "<span>Sample Commander Deck</span></a>" in page
+            and "<span>Deck</span></a>" in page  # the back link names the place (C5)
         )
         assert page.count("btn-primary") == 1 and "Save changes</button>" in page
         assert "Commander only. Changing the format clears it." in page
@@ -296,8 +296,8 @@ async def test_goldfish_intro_and_forge_solo_line(stack: Stack) -> None:
         assert (
             "<p class='ui-sub gf-intro ui-dots'><span class='gf-deck'>Sample Commander Deck</span>"
             "<span>100 cards</span>"
-            "<span>Commander: first mulligan free</span><span>on the play</span>"
-            "<span>Nothing is saved or sent to Archidekt" in page
+            "<span>first mulligan free</span>"
+            "<span>Nothing goes to Archidekt" in page
         )
         assert "class='gf-size'" in page and "data-card-size-set='m'" in page
         assert "Keep this hand, or take a mulligan" not in page

@@ -140,7 +140,8 @@ CSS = """
    at 200% text ran past a 360 px screen); the choice's words are cut with an ellipsis instead */
 .acc .pr-two > form{min-width:0}
 .acc .pr-two .msel-btn{overflow:hidden;text-overflow:ellipsis}
-.acc .pr-hist svg.i,.pr-box .pr-hist svg.i{width:15px;height:15px;vertical-align:-2px}
+.acc .pr-hist svg.i,.pr-box .pr-hist svg.i{width:max(15px,1.0714em);height:max(15px,1.0714em);
+  vertical-align:-2px}
 .acc .card .notice{margin:.5rem 0}
 .pr-box .pr-me{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:.75rem 0}
 .pr-box .pr-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
@@ -163,18 +164,22 @@ COLLECTION_CSS = """
 .col-vis{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .75rem;
   padding:.3rem .8rem;border:1px solid var(--card-border);border-radius:var(--radius-panel);
   background:var(--surface)}
-.col-vis .t{flex:1 1 auto;min-width:0;font-size:.95rem}
+.col-vis .t{flex:999 1 auto;min-width:0;font-size:.95rem}
+/* the button shares the words' line; wrapped under them it takes the whole line, never alone at
+   the right (C4 of the 0.7.48 round 2) */
+.col-vis > :is(.btn,form){flex:1 0 auto;margin:0;max-width:100%;justify-content:center}
+.col-vis > form > button{width:100%}
 .col-vis .t .muted{white-space:nowrap}
 /* a row too narrow for the sentence and the button together (a 412 px phone): "Private" with its
    icon says it, and the button keeps the row */
 .col-vis{container-type:inline-size}
 @container (max-width:28em){ .col-vis .t .muted{display:none} }
 .col-vis .t b{display:inline-flex;align-items:center;gap:.3rem;vertical-align:-3px}
-.col-vis .t b svg.i{width:16px;height:16px}
+.col-vis .t b svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
 .col-vis form{margin:0}
 .col-vis .btn,.col-vis button{margin:0}
 .col-vis .notice{flex:1 1 100%;margin:0}
-.col-visbox .pr-hist svg.i{width:15px;height:15px;vertical-align:-2px}
+.col-visbox .pr-hist svg.i{width:max(15px,1.0714em);height:max(15px,1.0714em);vertical-align:-2px}
 """
 
 

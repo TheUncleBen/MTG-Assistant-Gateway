@@ -41,7 +41,7 @@ from .test_card_search_filters_browser import CONTRAST
 from .test_deck_menu_browser import PNG
 from .test_overflow_sweep_browser import MEASURE
 from .test_scan_browser import _chromium_path, _free_port, _serve
-from .waits import expect, quiet, settled
+from .waits import expect, open_page, quiet, reload_page, settled
 
 pytest.importorskip("playwright")
 
@@ -335,7 +335,7 @@ def test_change_printing_from_the_card_menu_saves_with_undo(server: Server) -> N
     assert server.sol_ring() == [("cmr", "472", "Normal")]
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         url = page.url
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         side = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='side']")
@@ -527,7 +527,7 @@ def test_picker_keyboard_escape_and_the_phone_preview(server: Server) -> None:
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         _open_picker(page, card)
         # Tab stays inside the dialog, both ways
@@ -555,7 +555,7 @@ def test_picker_keyboard_escape_and_the_phone_preview(server: Server) -> None:
         browser.close()
         # a phone: a tap shows the preview over the list, Back to printings and Escape return
         browser, page, errors = _page(p, server, sid, 360, touch=True, height=780)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         _open_picker(page, card)
         assert page.locator(".pppreview").is_hidden()
@@ -591,7 +591,7 @@ def test_load_more_pages_and_filters_go_to_scryfall(tmp_path: Path) -> None:
         sid = s.sign_in_and_link()
         with sync_playwright() as p:
             browser, page, errors = _page(p, s, sid, 1280)
-            page.goto(f"{s.base}/decks/42?view=text", wait_until="networkidle")
+            open_page(page, f"{s.base}/decks/42?view=text")
             _open_picker(page, page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']"))
             status = page.locator(".ppstatus")
             assert status.inner_text().startswith("Showing 10 of 30 printings."), status.inner_text()
@@ -662,7 +662,7 @@ def test_writes_off_keeps_the_printing_change_as_a_proposal(tmp_path: Path) -> N
         sid = s.sign_in_and_link()
         with sync_playwright() as p:
             browser, page, errors = _page(p, s, sid, 1280)
-            page.goto(f"{s.base}/decks/42?view=text", wait_until="networkidle")
+            open_page(page, f"{s.base}/decks/42?view=text")
             _open_picker(page, page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']"))
             page.locator(".printpick .pptile", has_text="SLD #1075").click()
             page.locator(".pppreview .ppuse").click()
@@ -684,7 +684,7 @@ def test_card_menu_near_the_bottom_keeps_move_to_usable(server: Server) -> None:
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366, height=900)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Cultivate']").first
         card.scroll_into_view_if_needed()
         card.evaluate(
@@ -771,7 +771,7 @@ def test_picker_fits_reads_and_touches_at_every_size(server: Server, width: int,
         browser, page, errors = _page(
             p, server, sid, width, theme=theme, touch=touch, height=800 if touch else 900
         )
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         card = page.locator(".deckview .c[data-card='Sol Ring'][data-zone='main']")
         _open_menu(page, card)
         _shot(page, f"menu-{width}-{theme}")
@@ -877,7 +877,7 @@ def test_a_resting_pointer_never_takes_the_keyboards_place_in_the_preview(server
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         _open_picker(page, card)
         page.locator(".printpick .pptile", has_text="LEA #270").focus()
@@ -915,7 +915,7 @@ def test_the_picker_finds_the_rows_own_printing_and_waits_out_a_busy_answer(serv
                 route.continue_()
 
         page.route(prints, once_busy)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         _open_picker(page, card)
         assert any(t.startswith("CMR #472") for t in _tiles(page)), _tiles(page)
@@ -929,7 +929,7 @@ def test_the_picker_finds_the_rows_own_printing_and_waits_out_a_busy_answer(serv
         # words, and Retry loads the list once it answers
         page.unroute(prints)
         page.route(prints, lambda r: r.fulfill(status=503, content_type="application/json", body=down))
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         _open_menu(page, card)
         page.locator(".ctxmenu [role=menuitem]", has_text="Printings…").click()
         status = page.locator(".printpick .ppstatus.error")
@@ -966,7 +966,7 @@ def test_the_picker_spins_while_it_looks_and_says_plainly_when_other_lookups_hol
                 route.continue_()
 
         page.route(prints, busy_twice)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         _open_menu(page, card)
         page.locator(".ctxmenu [role=menuitem]", has_text="Printings…").click()
@@ -980,7 +980,7 @@ def test_the_picker_spins_while_it_looks_and_says_plainly_when_other_lookups_hol
         page.wait_for_function("() => !document.querySelector('.printpick.open')")
         page.unroute(prints)
         page.route(prints, lambda r: r.fulfill(status=429, content_type="application/json", body=busy))
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         _open_menu(page, card)
         page.locator(".ctxmenu [role=menuitem]", has_text="Printings…").click()
         error = page.locator(".printpick .ppstatus.error")
@@ -1007,7 +1007,7 @@ def test_the_filter_box_says_it_filters_by_set_and_offers_a_card_search(server: 
     with sync_playwright() as p:
         for theme in ("light", "dark"):
             browser, page, errors = _page(p, server, sid, width, theme=theme, touch=width == 375)
-            page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42?view=text")
             _open_picker(page, page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']"))
             box = page.locator("#pp-q")
             assert box.get_attribute("placeholder") == "Filter by set"
@@ -1049,7 +1049,7 @@ def test_the_card_menu_sets_the_finish_with_undo(server: Server) -> None:
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         side = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='side']")
         _open_menu(page, side)
@@ -1095,7 +1095,7 @@ def test_the_printing_detail_offers_the_finishes_it_is_made_in(server: Server) -
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         _open_picker(page, card)
         page.mouse.move(640, 4)
@@ -1179,7 +1179,7 @@ def test_an_answer_from_the_local_copy_says_how_old_it_is_above_the_list(
             p, server, sid, width, theme=theme, touch=touch, height=800 if touch else 900, tz=FAR_EAST
         )
         page.route(prints, from_copy)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']")
         _open_picker(page, card)
         note = page.locator(".printpick .ppasof")
@@ -1225,7 +1225,7 @@ def test_an_answer_from_the_local_copy_says_how_old_it_is_above_the_list(
         page.wait_for_function("() => !document.querySelector('.printpick.open')")
         # a day the page can't read: the gateway's own line
         as_of["as_of"] = "soon"
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         _open_picker(page, card)
         note.wait_for(state="visible", timeout=3000)
         assert note.inner_text().strip() == AS_OF_NOTE
@@ -1233,7 +1233,7 @@ def test_an_answer_from_the_local_copy_says_how_old_it_is_above_the_list(
         page.wait_for_function("() => !document.querySelector('.printpick.open')")
         # a live answer (a fresh page: the picker keeps the lists it read): nothing extra
         page.unroute(prints)
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         _open_picker(page, card)
         assert page.locator(".printpick .ppasof:visible").count() == 0
         assert not errors, errors

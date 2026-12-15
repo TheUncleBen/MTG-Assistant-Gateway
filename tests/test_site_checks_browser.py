@@ -70,7 +70,7 @@ from .test_overflow_sweep_browser import (
     server,  # noqa: F401
 )
 from .test_suggest_browser import Server
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -751,14 +751,18 @@ CHECKS = r"""async ([o]) => {
       const sr = rect(s), rows = [];
       const name = 'the switch ' + (s.getAttribute('aria-label') || nm(s)) + ' (' + kids.map(txt).join('|') +
         ')';
+      // a switch whose parts do not fit one row even at their own widths is scrollable tabs
+      // (seg-scroll, C16 of the 0.7.48 round 2: HIG/M3): its far parts are reached by scrolling it
+      const scrolls = s.classList.contains('seg-scroll');
       for (const k of kids) {
         const r = rect(k);
-        if (r.left < sr.left - 1 || r.right > sr.right + 1) add('seg', name + '|cut', name + ': "' + txt(k) +
-          '" is cut off');
+        if (!scrolls && (r.left < sr.left - 1 || r.right > sr.right + 1)) add('seg', name + '|cut', name +
+          ': "' + txt(k) + '" is cut off');
         const row = rows.find(x => Math.abs(x.top - r.top) < 3);
         if (row) row.n++; else rows.push({ top: r.top, n: 1 });
       }
-      if (s.scrollWidth > s.clientWidth + 1) add('seg', name + '|scroll', name + ' scrolls sideways');
+      if (!scrolls && s.scrollWidth > s.clientWidth + 1)
+        add('seg', name + '|scroll', name + ' scrolls sideways');
       const counts = rows.map(r => r.n), most = Math.max(...counts);
       if (most - Math.min(...counts) > 1 || (most > 1 && counts[counts.length - 1] === 1))
         add('seg', name + '|rows', name + ' has rows of ' + counts.join('+'));
@@ -785,6 +789,9 @@ CHECKS = r"""async ([o]) => {
       c.remove();
       if (rows.length > 1 && sum + gap * (n - 1) <= room)
         add('seg', name + '|stack', name + ' takes ' + rows.length + ' rows where its parts fit one');
+      if (scrolls && sum + gap * (n - 1) <= room + 0.5)
+        add('seg', name + '|scrolls', name + ' scrolls where its parts fit one row');
+      if (scrolls) continue;  // scrollable tabs keep their own widths
       const ws = kids.map(k => rect(k).width);
       const equalFit = n * widest + gap * (n - 1) <= room + 0.5;
       if (Math.max(...ws) - Math.min(...ws) > 2 && (rows.length > 1 || equalFit))
@@ -1206,7 +1213,7 @@ def _goto(page, url: str):  # noqa: ANN001, ANN202
     except PlaywrightError:
         pass
     for attempt in range(5):
-        r = page.goto(url, wait_until="networkidle")
+        r = open_page(page, url)
         if r is not None and r.status in (429, 503) and attempt < 4:
             # fixed wait: the server's busy answer (429/503) asks for a pause before the next try
             page.wait_for_timeout(1500)
@@ -1323,7 +1330,7 @@ def test_every_page_holds_its_text_and_controls_at_every_size(server: Server, sh
                         problems.append(
                             f"{path} [{state}] @{w}px: {what} left the page for {page.url} ({exc})"
                         )
-                        page.goto(f"{server.base}{path}", wait_until="networkidle")
+                        open_page(page, f"{server.base}{path}")
                         continue
                     for f in found:
                         if f.startswith("layer: "):

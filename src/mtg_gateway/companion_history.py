@@ -218,7 +218,7 @@ def add_history_routes(
         )
         # the deck's report trends (none with fewer than two reports)
         trend = trend_html(reports.trend(sub, deck_id)) if deck_id else ""
-        back = ui.back_link("Back to the deck", f"/decks/{deck_id}") if deck_id else ""
+        back = ui.back_link("Deck", f"/decks/{deck_id}") if deck_id else ""
         if shown:
             listing = events_html(shown, group=query["group"], query=query, now=int(now))
             # Load more (Standard 13): the next page's link, whose rows static/loadmore.js adds
@@ -366,7 +366,7 @@ def add_history_routes(
                 actions=[ui.button_link("Open it", f"/proposals/{r['id']}")],
             )
         else:
-            w2 = ui.widget("Last restore", "undo", "—", detail="No restore yet.")
+            w2 = ui.widget("Last restore", "undo", "None yet", detail="Nothing restored from a snapshot.")
         month = localday.month_start(now)
         n_month = state.db.history_counts(sub, deck_id=deck_id, since=month)["tests"]
         latest = reports.list(sub, deck_id, limit=1)

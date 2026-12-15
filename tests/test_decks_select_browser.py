@@ -16,6 +16,7 @@ from .test_editor_browser import _link
 from .test_folder_view_browser import server  # noqa: F401  (the fixture: alice's folders and decks)
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
+from .waits import open_page, page_ready
 
 pytest.importorskip("playwright")
 
@@ -49,7 +50,7 @@ def test_select_ticks_the_decks_and_the_bar_moves_them(
     ark = server.ark
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks?view={view}&q=a", wait_until="networkidle")  # every folder
+        open_page(page, f"{server.base}/decks?view={view}&q=a")  # every folder
         page.wait_for_selector("section.fv-area", timeout=10_000)
         ticks = page.locator("#decks-list .deck .chk input[name=deck_id]")
         assert ticks.count() == 4  # the sample deck and the three seeded
@@ -87,7 +88,7 @@ def test_select_ticks_the_decks_and_the_bar_moves_them(
         _shot(page, f"decks-select-{view}-{width}-{theme}-box")
         box.locator("button[value=move]").click()
         page.wait_for_url("**/decks?*ok=bulk*", timeout=10_000)
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         notice = page.locator(".decks-bulk-notice")
         assert notice.inner_text().strip() == "3 decks moved to “Archive”."
         for did in (42, 61, 62, 63):
@@ -118,7 +119,7 @@ def test_the_bar_is_one_slim_row_on_a_phone(server: Server) -> None:  # noqa: F8
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 412, "light", exe)
-        page.goto(f"{server.base}/decks?q=a", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?q=a")
         page.wait_for_selector("section.fv-area", timeout=10_000)
         page.locator(".decks-select").click()
         bar = page.locator(".ui-bar[aria-label='Selected decks']")
@@ -166,7 +167,7 @@ def test_the_tick_box_leaves_the_card_count_readable(server: Server, width: int)
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "light", exe)
-        page.goto(f"{server.base}/decks?q=a&view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?q=a&view=grid")
         page.wait_for_selector("section.fv-area", timeout=10_000)
         page.locator(".decks-select").click()
         tick = page.locator("#decks-list .deck .chk input[name=deck_id]").first

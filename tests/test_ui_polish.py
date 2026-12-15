@@ -85,7 +85,7 @@ def test_link_preview_image_is_absolute() -> None:
 def test_est_cost_delta_and_csv_types() -> None:
     assert (
         deckpage.est_cost_html({"price_total": 0, "priced_cards": 0})
-        == "<span class='muted unpriced' title='No prices from Archidekt yet'>unknown</span>"
+        == "<span class='muted unpriced' title='No prices from Archidekt yet'>Not priced yet</span>"
     )
     assert deckpage.est_cost_html({"price_total": 12.5, "priced_cards": 3}) == "$12.50"
     assert (
@@ -227,11 +227,11 @@ async def test_the_account_page_names_archidekt_writes_in_plain_words(stack: Sta
     try:
         page = (await b.http.get("/account/details", headers=NAV)).text
         # the row on the settings list carries the state; the fold under it the label and the note
-        assert "<span class='lbl'>Archidekt writes</span><span class='val'>On</span>" in page
+        assert "<span class='lbl'>Archidekt writes</span><span class='val' title='On'>On</span>" in page
         assert "<p><span class='ui-lbl green'>" in page and note in page
         decks.settings = dataclasses.replace(decks.settings, writes_enabled=False)
         page = (await b.http.get("/account/details", headers=NAV)).text
-        assert "<span class='lbl'>Archidekt writes</span><span class='val'>Off</span>" in page
+        assert "<span class='lbl'>Archidekt writes</span><span class='val' title='Off'>Off</span>" in page
         assert "<p><span class='ui-lbl grey'>" in page and note in page
         for old in ("Deck writes", "MTG_WRITES_ENABLED", "by its operator"):
             assert old not in page, old

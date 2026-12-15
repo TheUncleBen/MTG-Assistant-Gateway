@@ -101,6 +101,10 @@
       // a label wraps between its words; its longest word must fit the tab whole
       if (cs.display === "none") continue;
       ctx.font = cs.fontStyle + " " + cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
+      // ... and the tab holds its icon and label in its height: the rail's tabs give up height on a
+      // short screen, and at 200% text the grown icon and label no longer fit it (CI's fonts, 840 x
+      // 700 open Fold: every label cut at its foot)
+      if (tab.scrollHeight > tab.clientHeight + 1) return false;
       var room = tab.getBoundingClientRect().width - 4, words = lbl.textContent.split(/\s+/);
       for (var j = 0; j < words.length; j++)
         if (room > 0 && ctx.measureText(words[j]).width > room) return false;
@@ -147,22 +151,21 @@
 (function () {
   "use strict";
   // the quick-filter chip rows (ui.chips) scroll the same way, with the same faded edges (N12)
-  var SEL = ".hubseg, .ui-chips";
+  // and the compact switches (.ui-seg: a chart's range, Grid / List, S / M / L, Budget), which
+  // never wrap either (C16) and scroll where their parts do not fit
+  var SEL = ".hubseg, .ui-chips, .ui-seg, .sizeseg, .spanel .segc, .budget";
   var navs = [];
   function edges(n) {
     var over = n.scrollWidth > n.clientWidth + 1;
     n.classList.toggle("more-start", over && n.scrollLeft > 1);
     n.classList.toggle("more-end", over && n.scrollLeft + n.clientWidth < n.scrollWidth - 1);
   }
-  // a switch's parts are all as wide as its widest one, in rows that hold as many each (one apart
-  // at most): as many a row as fit whole, then spread evenly over the rows needed, so no part sits
-  // alone under a full row ("Card models" at 412 px) and none is cut (confirmation NA4, P-9).
-  // Where equal parts would need a second row but the parts fit one at their own widths, they keep
-  // to one row (NC1). A row shorter than the others (seven parts as four over three) sits in the
-  // middle, its parts as wide as every other. Where parts at their one-line widths would go one a
-  // row (seven admin tabs on a phone: seven rows), they are laid out by their longest word
-  // instead (seg-tight: a part's words may take two lines, no word is ever broken), as many a
-  // row as keep every word whole
+  // A switch never wraps (C16 of the 0.7.48 round-2 review, HIG segmented controls and M3
+  // segmented buttons and tabs): its parts keep one row and every part's words one line. Parts
+  // that fit side by side all as wide as the widest are equal (seg-row seg-eq); parts that fit
+  // only at their own widths share the row's room (seg-row); parts that do not fit at all (seven
+  // admin tabs on a phone, large text) are scrollable tabs (seg-scroll): the row scrolls sideways
+  // with its edge faded, the chosen part scrolled into view.
   function balance(n) {
     if (!n.matches(".hubseg") || !n.getClientRects().length) return;
     var kids = Array.prototype.filter.call(n.children, function (k) {
@@ -174,18 +177,7 @@
     var room = Math.min(n.parentElement.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight),
       document.documentElement.clientWidth) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) -
       parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth), w = 0;
-    // each part measured on one line at its own width
-    n.classList.remove("seg-grid", "seg-row", "seg-tight");
-    // each part measured without the padding a wrapped label's centring gave it (below): New deck's
-    // "Paste a list" kept 110 px of it, so the parts no longer fitted one row and went one a row,
-    // then fitted again, by turns
-    kids.forEach(function (k) {
-      k.style.removeProperty("grid-column-start");
-      if (!k.hasAttribute("data-fit-pad")) return;
-      k.style.removeProperty("padding-left");
-      k.style.removeProperty("padding-right");
-      k.removeAttribute("data-fit-pad");
-    });
+    n.classList.remove("seg-row", "seg-eq", "seg-scroll");
     n.classList.add("seg-measure");
     var sum = 0;
     kids.forEach(function (k) {
@@ -195,41 +187,18 @@
     });
     n.classList.remove("seg-measure");
     var len = kids.length;
-    // parts that fit the line side by side at their own widths stay on one row, each as wide as
-    // its words and the row's room shared out (NC1: the Binder's Cards, Lists and Watchlist went
-    // one a row at 320 px, each as wide as "Watchlist 2", and the Scan page's tabs two by two)
-    if (len * w + (len - 1) * gap > room + 0.5 && sum + (len - 1) * gap <= room + 0.5) {
-      n.classList.add("seg-row");
-      return;
-    }
-    function even(width) {
-      var c = Math.max(1, Math.min(len, Math.floor((room + gap) / (width + gap) + 0.001)));
-      c = Math.ceil(len / Math.ceil(len / c));
-      // a last row of one part under fuller rows is a part alone: fewer a row until none is
-      while (c > 1 && len % c === 1) c--;
-      return c;
-    }
-    var cols = even(w);
-    if (cols === 1 && len > 2) {
-      // one a row: the same parts by their longest word, with the tight sides they then get
-      n.classList.add("seg-measure", "seg-tight", "seg-words");
-      var word = 0;
-      kids.forEach(function (k) { word = Math.max(word, k.getBoundingClientRect().width); });
-      n.classList.remove("seg-measure", "seg-words");
-      var tight = even(Math.ceil(word));
-      if (tight > 1) cols = tight;
-      else n.classList.remove("seg-tight");
-    }
-    n.style.setProperty("--seg-cols", String(cols));
-    n.classList.add("seg-grid");
-    // a shorter last row sits in the middle (the grid has two tracks a part, so a row may start
-    // half a part in)
-    var rest = len % cols;
-    if (cols > 1 && rest) kids[len - rest].style.setProperty("grid-column-start", String(cols - rest + 1));
+    // equal parts: each at least the widest one's width (a switch that is as wide as its parts,
+    // as on a computer, otherwise keeps each part at its own width)
+    n.style.setProperty("--seg-part", w + "px");
+    if (len * w + (len - 1) * gap <= room + 0.5) n.classList.add("seg-row", "seg-eq");
+    else if (sum + (len - 1) * gap <= room + 0.5) n.classList.add("seg-row");
+    else n.classList.add("seg-scroll");
   }
   function show(n) {
     balance(n);
-    var cur = n.querySelector("[aria-current=page], [aria-selected=true]");
+    var cur = n.querySelector("[aria-current=page], [aria-selected=true], [aria-pressed=true]") ||
+      n.querySelector("input:checked");
+    if (cur && cur.matches("input")) cur = cur.closest("label") || cur;
     if (cur && n.scrollWidth > n.clientWidth + 1) {
       var r = n.getBoundingClientRect(), c = cur.getBoundingClientRect();
       if (c.right > r.right) n.scrollLeft += c.right - r.right + 8;
@@ -273,6 +242,164 @@
   }
   window.addEventListener("resize", function () { navs.forEach(show); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { navs.forEach(show); });
+})();
+
+/* The results bar at a search panel's foot (theme.py .spanel .rbar), from 600 px: one row when the
+   count, Select, Sort and the view and card size switches fit side by side at their own widths
+   (rb-one); otherwise two rows (rb-two), the count and Select on the first, Sort on the second
+   grown to fill what the switches leave, the switches ending it. So the switches are never alone
+   on a line that is mostly empty, and the bar never breaks while there is room (loop pass 1, P1).
+   A phone keeps its own layout (theme.py). */
+(function () {
+  "use strict";
+  var wide = window.matchMedia ? window.matchMedia("(min-width:600px)") : null;
+  var bars = [];
+  // the pieces of a bar that are drawn (the breaks left out)
+  function pieces(b) {
+    return Array.prototype.filter.call(b.children, function (k) {
+      return !k.matches(".brk, .brka") && k.getBoundingClientRect().width > 0;
+    });
+  }
+  // one line: every piece's box crosses one line (they are centred on it)
+  function oneLine(ks) {
+    if (ks.length < 2) return true;
+    var top = -Infinity, bottom = Infinity;
+    ks.forEach(function (k) {
+      var r = k.getBoundingClientRect();
+      top = Math.max(top, r.top);
+      bottom = Math.min(bottom, r.bottom);
+    });
+    return top < bottom - 0.5;
+  }
+  // the switches on a line that holds nothing else (a bar with no Select: Preconstructed decks at
+  // 200% text on a 673 px Fold) fill it, as a phone's do, rather than sit at its end with the rest
+  // of the line empty (UI-STD Rows of controls; loop pass 2, Q1)
+  function fill(b) {
+    var ks = pieces(b);
+    var sws = ks.filter(function (k) { return k.matches(".segc, .size, .cardsize, .view"); });
+    if (!sws.length) return;
+    var others = ks.filter(function (k) { return sws.indexOf(k) < 0; });
+    var alone = !others.some(function (o) {
+      return sws.some(function (w) { return oneLine([o, w]); });
+    });
+    if (alone && others.length) b.classList.add("rb-fill");
+  }
+  function lay(b) {
+    b.classList.remove("rb-fill");
+    layout(b);
+    if (b.classList.contains("rb") && !b.classList.contains("rb-one")) fill(b);
+  }
+  function layout(b) {
+    b.classList.remove("rb-one", "rb-two", "rb-three", "rb-four", "rb-five");
+    if (!wide || !wide.matches || !b.getClientRects().length) { b.classList.remove("rb"); return; }
+    b.classList.add("rb", "rb-one");
+    if (oneLine(pieces(b))) return;
+    var sort = b.querySelector(":scope > .g.sort");
+    var sw = function () { return pieces(b).filter(function (k) { return k.matches(".segc, .size, .cardsize, .view"); }); };
+    var lead = function () { return pieces(b).filter(function (k) { return k.matches(".cnt, .more, .cnt + .btn"); }); };
+    // two rows: the count (and Select) on the first; Sort, grown, and the switches on the second
+    b.classList.replace("rb-one", "rb-two");
+    if (!sort || oneLine([sort].concat(sw()))) return;
+    // Sort and the switches do not share a line: the switches join the count's line instead, and
+    // Sort takes the next line whole (with Clear filters), so they are never alone on one
+    b.classList.replace("rb-two", "rb-three");
+    if (oneLine(lead().concat(sw()))) return;
+    // not beside the count and Select either: Select goes down beside Sort, the count keeps the
+    // switches (200% text on a tablet: S / M / L was alone on a third line)
+    b.classList.replace("rb-three", "rb-four");
+    var cnt = pieces(b).filter(function (k) { return k.matches(".cnt, .more"); });
+    var sel = pieces(b).filter(function (k) { return k.matches(".cnt + .btn"); });
+    if (oneLine(cnt.concat(sw())) && oneLine(sel.concat([sort]))) return;
+    // nor that: the count on its own line, Select and the switches the next (Select filling it),
+    // Sort the last (200% text on a 673 px Fold: S / M / L alone on a line)
+    b.classList.replace("rb-four", "rb-five");
+    if (oneLine(sel.concat(sw()))) return;
+    b.classList.replace("rb-five", "rb-two");
+  }
+  function all() { bars.forEach(lay); }
+  Array.prototype.forEach.call(document.querySelectorAll(".spanel .rbar"), function (b) { bars.push(b); });
+  if (!bars.length) return;
+  all();
+  if (window.ResizeObserver) {
+    // in the next frame, once: the bar's width, and its pieces' (a count that changes its words)
+    var queued = false;
+    var ro = new ResizeObserver(function () {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(function () { queued = false; all(); });
+    });
+    bars.forEach(function (b) {
+      ro.observe(b);
+      Array.prototype.forEach.call(b.children, function (k) { ro.observe(k); });
+    });
+  }
+  window.addEventListener("resize", all);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(all);
+})();
+
+/* A settings row (account_hub .ygrp .yrow) stacks its value under its label only where the two do
+   not fit one line: on a narrow phone or at large text the rows stack (the container rule), but
+   rows whose labels stay one line beside their whole values keep them side by side (.fits), as at
+   a wider width (UI-STD Settings row; loop pass 1, P9.1: "All cards" over a lone "2" at 360 px).
+   Decided for the whole group (loop pass 2, Q3: decided row by row, one list showed some values
+   trailing and others stacked): every row trails when every one fits, otherwise every row stacks;
+   a count (a number alone) trails in any case, as it always fits beside its label */
+(function () {
+  "use strict";
+  var groups = document.querySelectorAll(".ygrp .rows");
+  if (!groups.length) return;
+  function valueOf(r) {
+    var row = r.matches("details") ? r.querySelector(":scope > summary") : r;
+    var v = row && row.querySelector(":scope > .val"), l = row && row.querySelector(":scope > .lbl");
+    // a row with no one-line value (Compare's deck list: a name and its line under it) keeps the
+    // stacked layout
+    if (!v || !l || !v.textContent.trim()) return null;
+    return { r: r, row: row, v: v, l: l, count: /^\d[\d,]*$/.test(v.textContent.trim()) };
+  }
+  function fitRow(x) {
+    var r = x.r, row = x.row, v = x.v, l = x.l;
+    r.classList.add("fits");
+    // the label's own words on one line (a sub-line under it, <small>, is not counted: it is a
+    // second line by design and sits under the label beside the value too)
+    var tops = [];
+    Array.prototype.forEach.call(l.childNodes, function (n) {
+      if (n.nodeType !== 3 || !n.textContent.trim()) return;
+      var rg = document.createRange();
+      rg.selectNodeContents(n);
+      Array.prototype.forEach.call(rg.getClientRects(), function (q) {
+        if (q.width > 1 && !tops.some(function (t) { return Math.abs(t - q.top) < q.height / 2; })) tops.push(q.top);
+      });
+    });
+    // ... and whole: a long label (a deck's name in Compare's list) kept on one line by the wide
+    // layout ran past the row; it stacks instead
+    var whole = v.scrollWidth <= v.clientWidth + 1 && l.scrollWidth <= l.clientWidth + 1 &&
+        row.scrollWidth <= row.clientWidth + 1 && r.scrollWidth <= r.clientWidth + 1;
+    return whole && tops.length <= 1;
+  }
+  function group(g) {
+    var rows = [];
+    Array.prototype.forEach.call(g.querySelectorAll(":scope > .yrow"), function (r) {
+      r.classList.remove("fits");
+      var x = valueOf(r);
+      if (x) rows.push(x);
+    });
+    // each measured on its own (the others stacked), then the group's answer for all of them
+    var ok = rows.map(fitRow);
+    rows.forEach(function (x) { x.r.classList.remove("fits"); });
+    var all = ok.every(Boolean);
+    rows.forEach(function (x) { if (all || x.count) x.r.classList.add("fits"); });
+  }
+  function all() { Array.prototype.forEach.call(groups, group); }
+  all();
+  if (window.ResizeObserver) {
+    var queued = false, ro = new ResizeObserver(function () {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(function () { queued = false; all(); });
+    });
+    Array.prototype.forEach.call(groups, function (g) { ro.observe(g); });
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(all);
 })();
 
 /* Fitting to the text (confirmation P-1, P-13), again whenever the window, the text size or the
@@ -688,4 +815,45 @@
     var ok = mayPull(e.target);
     try { app.pullAllowed(ok); } catch (err) { /* an older app without the hook */ }
   }, { capture: true, passive: true });
+})();
+
+/* A computer's top bar keeps its links on one row (C18 of the 0.7.48 round 2): with text too
+   large for that (200% text, a raised font size, a text-only zoom) the links would wrap into rows
+   under the brand, so the page switches to the rail instead, as a tablet's does (.navrail,
+   theme.py). Measured with the bar's own links shown, in one frame (nothing is painted between the
+   class changes), again when the bar, the window or the text size changes. */
+(function () {
+  "use strict";
+  var body = document.body, nav = document.querySelector(".topbar nav.site");
+  if (!nav || body.classList.contains("app")) return;
+  // the bar's pieces (the brand, each link, the search and account side) are on more than one row:
+  // their middles differ by more than a third of a row (they are centred on one row)
+  function wraps() {
+    if (getComputedStyle(nav).display === "none") return false;
+    var ks = Array.prototype.filter.call(nav.children, function (k) { return k.getClientRects().length; });
+    if (!ks.length) return false;
+    var brand = document.querySelector(".topbar .brand"), right = document.querySelector(".topbar .right");
+    [brand, right].forEach(function (e) { if (e && e.getClientRects().length) ks.push(e); });
+    var mid = function (k) { var r = k.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+    var first = mid(ks[0]), row = ks[0].getBoundingClientRect().height;
+    return ks.some(function (k) { return Math.abs(mid(k) - first) > row / 3; });
+  }
+  function fit() {
+    var had = body.classList.contains("navrail");
+    if (had) body.classList.remove("navrail");
+    var on = wraps();
+    if (on !== had || on) body.classList.toggle("navrail", on);
+  }
+  fit();
+  if (window.ResizeObserver) {
+    var ro = new ResizeObserver(fit);
+    var wrap = document.querySelector(".topbar .wrap");
+    // a text size changed in place changes the size of a box 1em square in the bar's font
+    var em = document.createElement("span");
+    em.className = "lbl-em";
+    em.setAttribute("aria-hidden", "true");
+    (wrap || nav.parentNode).appendChild(em);
+    ro.observe(em);
+  }
+  window.addEventListener("resize", fit);
 })();

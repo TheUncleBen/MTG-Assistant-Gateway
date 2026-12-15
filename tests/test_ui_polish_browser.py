@@ -14,7 +14,7 @@ import pytest
 from .test_editor_browser import _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import expect
+from .waits import expect, open_page
 
 pytest.importorskip("playwright")
 
@@ -60,7 +60,7 @@ def test_skip_link_times_images_and_copy_button(server: Server) -> None:
     exe = _exe()
     with sync_playwright() as p:
         browser, page, dialogs, errors = _open(p, exe, server, sid)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         page.keyboard.press("Tab")
         assert page.evaluate("() => document.activeElement.className") == "skip"
         assert (
@@ -98,7 +98,7 @@ def test_skip_link_times_images_and_copy_button(server: Server) -> None:
         k.fill("1")
         assert page.locator("[data-plural=k]").inner_text() == "card"
         # the export page: Copy keeps its icon after a press
-        page.goto(f"{server.base}/decks/42/export", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/export")
         btn = page.locator(".copybtn").first
         btn.click()
         expect(btn.locator(".label")).to_have_text(re.compile(r"^(Copied|Select and copy)$"))
@@ -121,8 +121,8 @@ def test_skip_link_times_images_and_copy_button(server: Server) -> None:
         area_id = btn.get_attribute("data-copy")
         assert page.evaluate("() => window.copied") == page.locator(f"#{area_id}").input_value()
         # server times are shown in the viewer's zone, with the UTC time kept in the tooltip
-        page.goto(f"{server.base}/proposals", wait_until="networkidle")
-        page.goto(f"{server.base}/history", wait_until="networkidle")
+        open_page(page, f"{server.base}/proposals")
+        open_page(page, f"{server.base}/history")
         times = page.locator("time[datetime]")
         if times.count():
             assert "UTC" not in times.first.inner_text() and "UTC" in (
@@ -140,7 +140,7 @@ def test_scan_page_asks_with_a_themed_bar(server: Server) -> None:
     with sync_playwright() as p:
         browser, page, dialogs, errors = _open(p, exe, server, sid, width=390)
         server.db.set_pref("user-1", "scan.intro", True)  # the intro dismissed (on the account)
-        page.goto(f"{server.base}/scan", wait_until="networkidle")
+        open_page(page, f"{server.base}/scan")
         # an empty list is a grey badge (polish C3); with a card in, dark text on orange
         page.locator("[data-tab=list]").click()
         badge = page.locator("#list-badge")

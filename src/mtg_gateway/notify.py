@@ -50,7 +50,7 @@ from .busy import outage
 from .db import Database
 from .digits import is_digits
 from .theme import esc as _esc
-from .theme import icon, in_app
+from .theme import icon, in_app, offer_android
 from .ui import label
 
 if TYPE_CHECKING:
@@ -1445,8 +1445,13 @@ def account_card_html(
     else:
         phone = (
             "<p class='ui-hint'>Push notifications arrive in the gateway's Android app, also while it is "
-            "closed. To get them, install the app from the <a href='/install?for=android'>Android app</a> "
-            "page and sign in. Then open this page in the app, tick Send me push notifications and press "
+            "closed. To get them, install the app "
+            + (
+                "from the <a href='/install?for=android'>Android app</a> page"
+                if offer_android()
+                else "on an Android phone"
+            )
+            + " and sign in. Then open this page in the app, tick Send me push notifications and press "
             "Save push notifications.</p>"
         )
     test = (

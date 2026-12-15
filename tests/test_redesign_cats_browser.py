@@ -29,7 +29,7 @@ from .test_deck_categories import _give_categories
 from .test_deck_menu_browser import _EXE, PNG, Server, _chromium
 from .test_overflow_sweep_browser import MEASURE
 from .test_text_zoom_browser import TEXT_200
-from .waits import expect, quiet, settled
+from .waits import expect, open_page, quiet, settled
 
 pytest.importorskip("playwright")
 
@@ -91,7 +91,7 @@ def _open(p, server: Server, sid: str, width: int, theme: str, touch: bool, app:
     page = ctx.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+    open_page(page, f"{server.base}/decks/42?view=text")
     page.locator(".stackhead .kebab").first.wait_for(timeout=5000)
     return browser, page, errors
 

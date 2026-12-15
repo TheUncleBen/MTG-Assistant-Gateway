@@ -134,6 +134,11 @@ SETTINGS_CSS = """
 .ds .acts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;border-top:1px solid var(--border-soft);
   padding-top:.75rem;margin-top:.75rem}
 .ds .acts .btn,.ds .acts button{margin:0;width:auto}
+/* a row's own action after the Save buttons (Add template…): at their row's end while it shares
+   the line, the whole line when it wraps or the Save buttons are gone (UI-STANDARD Rows of
+   controls; loop pass 1: alone at the start of a line of its own from 600 px) */
+.ds .acts > .ds-save{flex:1000 1 auto;min-width:0}
+.ds .acts > a.btn{flex:1 1 auto;justify-content:center;min-width:0}
 /* the Save buttons go once the scripts save each change as it is made (static/decksettings.js) */
 .ds .ds-save[hidden]{display:none}
 .ds .foot{margin:.5rem 0 0}
@@ -218,6 +223,10 @@ SETTINGS_CSS = """
 .ds .follownote p.lead{font-weight:700}
 .ds .follownote .btn{color:var(--text)}
 .ds .taglist button.mini{width:44px;height:44px}
+/* a card too narrow in its own text for the cover beside its picker (a tablet at 200% text): the
+   picker goes under the picture, as on a phone, so its choice is not cut short (C17 of the 0.7.48
+   round 2) */
+@container (max-width:30em){ .ds .ds-cover{grid-template-columns:1fr}.ds .ds-cover .pv{max-width:12rem} }
 @media (max-width:599.98px){
   .ds .ui-row.plain .ctl{justify-self:stretch}
   .ds .ui-row.plain .ctl > .btn{display:flex;width:100%;margin:0;height:auto;white-space:normal}
@@ -230,7 +239,7 @@ SETTINGS_CSS = """
 /* the Package panel (packages.py): the budget row and the format pills are deck_extras.PACKAGE_FIELDS_CSS;
    their inputs keep their own size (the row's inputs are otherwise full width) */
 .ds .ds-pkg h2{display:flex;align-items:center;gap:.5rem}
-.ds .ds-pkg h2 svg.i{width:20px;height:20px}
+.ds .ds-pkg h2 svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
 /* the Add template box: a checklist of the templates the deck doesn't have yet */
 .mtgbox.ds-tplbox .tree label{font-weight:400}
 .mtgbox.ds-tplbox .tree label input{width:20px;height:20px;accent-color:var(--orange-ctl)}
@@ -370,9 +379,12 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
     s = h.s
 
     # -- deck settings (details proposal) ---------------------------------------
-    def row(lab: str, help_html: str, ctl: str, cls: str = "") -> str:
-        """One shared form row: label (and help) on the left, the control on the right."""
-        help_part = f"<p class='help'>{help_html}</p>" if help_html else ""
+    def row(lab: str, help_html: str, ctl: str, cls: str = "", hint_id: str = "") -> str:
+        """One shared form row: label (and help) on the left, the control on the right. hint_id
+        names the help so the control can point at it (aria-describedby): a control that can be
+        off then has its reason beside it."""
+        idp = f" id='{hint_id}'" if hint_id else ""
+        help_part = f"<p class='help'{idp}>{help_html}</p>" if help_html else ""
         return (
             f"<div class='ui-row {cls}'><p class='lab'>{lab}</p>{help_part}<div class='ctl'>{ctl}</div></div>"
         )
@@ -501,7 +513,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         return (
             "<div class='ds-wrap'>"
             + nav
-            + f"<div class='ds'>{ui.back_link(title, f'/decks/{did}')}"
+            + f"<div class='ds'>{ui.back_link('Deck', f'/decks/{did}')}"
             + ui.page_head("Deck settings", f"“{title}”" + (" · package" if is_package else ""))
             + f"<form method='post' action='/decks/{did}/settings' class='panel ds-card settings' "
             "id='ds-main' "
@@ -527,7 +539,9 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
                 "<label for='edh_bracket'>Commander bracket</label>",
                 "Commander only. Changing the format clears it. It does not influence the estimated "
                 "bracket on the deck page.",
-                f"<select id='edh_bracket' name='edh_bracket'{bracket_off}>{bracket_opts}</select>",
+                f"<select id='edh_bracket' name='edh_bracket' aria-describedby='edh_bracket-why'"
+                f"{bracket_off}>{bracket_opts}</select>",
+                hint_id="edh_bracket-why",
             )
             + "<div class='ui-row full'><p class='lab'><label for='description'>Description</label></p>"
             f"<div class='ctl'><textarea id='description' name='description' rows='8'>{_esc(description)}"

@@ -17,7 +17,9 @@ async def test_the_assistant_pages_carry_the_tabs_name(stack: Stack) -> None:
         for path, part in (("/proposals", "Proposals"), ("/history", "History"), ("/reports", "Reports")):
             page = (await b.http.get(path, headers=NAV)).text
             assert f"<title>Assistant: {part} · " in page, path
-            assert f"<h1 class='sr-only'>Assistant: {part}</h1>" in page, path
+            # one visible title names the place; the switch names the part (C15 of the 0.7.48 round 2)
+            assert "<div class='ui-head'><h1>Assistant</h1></div>" in page, path
+            assert f"<a href='{path}' aria-current=page>{part}" in page, path
             for other in ("Proposals", "History", "Reports"):
                 assert f">{other}</a>" in page or f">{other}<" in page, (path, other)
     finally:

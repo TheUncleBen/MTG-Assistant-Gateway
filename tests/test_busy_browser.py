@@ -22,6 +22,7 @@ from .test_box_browser import _ctx, _exe
 from .test_card_search_filters_browser import CONTRAST
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -144,7 +145,7 @@ def test_a_scripts_save_shows_one_note_with_try_again_and_keeps_what_was_typed(
     sid = kit.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _ctx(p, kit, sid, width, theme_name=theme_name, exe=exe)
-        page.goto(f"{kit.base}/busy-kit", wait_until="networkidle")
+        open_page(page, f"{kit.base}/busy-kit")
         page.fill("#note", "Keep this note")
         kit.busy = True
         page.click("#save")
@@ -182,7 +183,7 @@ def test_a_plain_fetch_that_bypasses_mtgfetch_gets_the_same_note_and_retry(kit: 
     sid = kit.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _ctx(p, kit, sid, 412, theme_name="light", exe=exe)
-        page.goto(f"{kit.base}/busy-kit", wait_until="networkidle")
+        open_page(page, f"{kit.base}/busy-kit")
         page.fill("#note", "Plain way")
         kit.busy = True
         page.click("#raw")
@@ -213,7 +214,7 @@ def test_a_posted_form_lands_on_the_busy_page_whose_try_again_posts_it_again(
     sid = kit.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _ctx(p, kit, sid, width, theme_name=theme_name, exe=exe)
-        page.goto(f"{kit.base}/busy-kit", wait_until="networkidle")
+        open_page(page, f"{kit.base}/busy-kit")
         page.fill("#nm", "Meren & co")
         kit.busy = True
         page.click("#send")
@@ -249,7 +250,7 @@ def test_the_busy_page_at_200_percent_text_has_no_sideways_scroll(kit: BusyServe
     sid = kit.sign_in()
     with sync_playwright() as p:
         browser, page, _errors = _ctx(p, kit, sid, 360, theme_name="dark", exe=exe)
-        page.goto(f"{kit.base}/busy-kit", wait_until="networkidle")
+        open_page(page, f"{kit.base}/busy-kit")
         page.fill("#nm", "x")
         kit.busy = True
         page.click("#send")
@@ -268,7 +269,7 @@ def test_a_form_with_a_file_goes_back_to_the_filled_in_form(kit: BusyServer) -> 
     sid = kit.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _ctx(p, kit, sid, 412, theme_name="light", exe=exe)
-        page.goto(f"{kit.base}/busy-kit", wait_until="networkidle")
+        open_page(page, f"{kit.base}/busy-kit")
         page.fill("#cap", "A caption")
         kit.busy = True
         page.click("#upload")
@@ -296,7 +297,7 @@ def test_the_busy_page_is_also_the_answer_in_the_android_app(kit: BusyServer) ->
     with sync_playwright() as p:
         ua = "Mozilla/5.0 (Linux; Android 14) MTGAssistant/0.7.46"
         browser, page, errors = _ctx(p, kit, sid, 412, theme_name="dark", exe=exe, user_agent=ua)
-        page.goto(f"{kit.base}/busy-kit", wait_until="networkidle")
+        open_page(page, f"{kit.base}/busy-kit")
         page.fill("#nm", "From the app")
         kit.busy = True
         with page.expect_response(f"{kit.base}/busy-kit/sent") as got:
@@ -318,7 +319,7 @@ def test_a_form_with_a_password_goes_back_and_the_password_is_nowhere(kit: BusyS
     sid = kit.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _ctx(p, kit, sid, 412, theme_name="dark", exe=exe)
-        page.goto(f"{kit.base}/busy-kit", wait_until="networkidle")
+        open_page(page, f"{kit.base}/busy-kit")
         page.fill("#lg", "alice")
         page.fill("#pw", "hunter2")
         kit.busy = True

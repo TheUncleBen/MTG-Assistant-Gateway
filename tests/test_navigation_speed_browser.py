@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from .test_deck_menu_browser import Server, _chromium, _page
-from .waits import poll
+from .waits import open_page, poll
 
 pytest.importorskip("playwright")
 
@@ -46,7 +46,7 @@ def test_stylesheets_apply_and_a_tap_shows_the_navigation_bar(server: Server) ->
         refused: list[str] = []
         page.on("console", lambda m: refused.append(m.text) if "Content Security Policy" in m.text else None)
         for path in PAGES:
-            page.goto(server.base + path, wait_until="load")
+            open_page(page, server.base + path, idle=False)
             # site.css: the dark top bar; deck.css on the deck pages: the card grid
             bar = page.evaluate(
                 "() => getComputedStyle(document.querySelector('header.topbar')).backgroundColor"
@@ -57,7 +57,7 @@ def test_stylesheets_apply_and_a_tap_shows_the_navigation_bar(server: Server) ->
                 assert page.evaluate(grid) == "grid"
         assert refused == [] and errors == []
 
-        page.goto(server.base + "/proposals", wait_until="load")
+        open_page(page, server.base + "/proposals", idle=False)
         assert not page.evaluate("() => document.documentElement.classList.contains('navigating')")
         # a tap on a link to another page: the bar shows before that page has answered. The answer
         # is held until the check has run, so a quick /decks never replaces the page mid-check.

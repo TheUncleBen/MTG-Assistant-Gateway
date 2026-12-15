@@ -67,7 +67,7 @@ async def test_a_proposals_resulting_deck_is_simulated_and_kept_under_its_deck(s
         page = (await b.http.get(f"/proposals/{p['proposal_id']}", headers=NAV)).text
         assert f"href='/history/reports/{rep['report_id']}'" in page, page
         reports = (await b.http.get("/reports", headers=NAV)).text
-        assert f"<span class='ui-lbl blue src'>Proposal #{p['board_no']} for" in reports
+        assert f"<span class='ui-lbl plain src'>Proposal #{p['board_no']} for" in reports
         history = (await b.http.get("/history", headers=NAV)).text
         assert f"/history/reports/{rep['report_id']}" in history and "Proposal #" in history
         report = (await b.http.get(f"/history/reports/{rep['report_id']}", headers=NAV)).text
@@ -102,7 +102,7 @@ async def test_a_pasted_list_is_listed_on_reports_and_history_with_no_deck(stack
         reports = (await b.http.get("/reports", headers=NAV)).text
         table = reports.split("class='ui-table rp-t ui-rows'", 1)[1]
         row = table.split(f"/history/reports/{rep['report_id']}'", 1)[1].split("<div class='tr'>", 1)[0]
-        assert "<span class='ui-lbl blue src'>Pasted list</span>" in row, row
+        assert "<span class='ui-lbl plain src'>Pasted list</span>" in row, row
         assert "data-deck=" not in table  # no deck to open from its menu
         # the Latest report widget offers no deck trend for it, and Decks tested counts no deck
         assert "deck_id=&amp;type=reports" not in reports and "0<small>decks · 1 report" in reports

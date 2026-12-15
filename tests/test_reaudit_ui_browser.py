@@ -15,6 +15,7 @@ from .test_editor_browser import PNG
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page, page_ready
 
 pytest.importorskip("playwright")
 
@@ -90,7 +91,7 @@ def test_the_binder_list_gives_the_name_the_row_on_phones_and_folds(server: Serv
         for w in PHONES + FOLDS:
             ctx = _ctx(browser, server, sid, w, app=app)
             page = ctx.new_page()
-            r = page.goto(f"{server.base}/collection?view=list", wait_until="networkidle")
+            r = open_page(page, f"{server.base}/collection?view=list")
             assert r is not None and r.status == 200
             rows = page.evaluate(LIST_ROWS)
             assert len(rows) == 4
@@ -136,7 +137,7 @@ def test_a_hold_on_a_deck_page_row_opens_its_menu_during_the_hold(server: Server
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         row = page.locator(".deckview .row[data-card='Cultivate']").first
         row.scroll_into_view_if_needed()
         row.evaluate(TOUCH_START)
@@ -168,15 +169,15 @@ def test_the_deck_page_comes_back_to_where_it_was_after_back_every_time(server: 
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         for _ in range(10):
-            page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42")
             page.evaluate("() => scrollTo(0, 2200)")
             page.wait_for_function("() => Math.abs(scrollY - 2200) < 2")
             page.evaluate("() => location.assign('/decks/42/settings')")
             page.wait_for_url(re.compile(r"/decks/42/settings$"))
-            page.wait_for_load_state("networkidle")
+            page_ready(page, idle=True)
             page.go_back()
             page.wait_for_url(re.compile(r"/decks/42$"))
-            page.wait_for_load_state("networkidle")
+            page_ready(page, idle=True)
             # once the page has settled (no scroll change over a frame)
             page.wait_for_function(
                 "() => new Promise(r => { const y = scrollY; requestAnimationFrame(() =>"
@@ -212,7 +213,7 @@ def test_home_puts_what_needs_you_beside_the_decks_on_a_desktop(server: Server) 
         for w in (1280, 1440, 1024):
             ctx = _ctx(browser, server, sid, w, touch=False)
             page = ctx.new_page()
-            r = page.goto(f"{server.base}/", wait_until="networkidle")
+            r = open_page(page, f"{server.base}/")
             assert r is not None and r.status == 200
             (needs,) = page.evaluate(BOXES, ".home .needs")
             (panel,) = page.evaluate(BOXES, ".home .home-grid > .home-decks")
@@ -247,9 +248,12 @@ def test_the_deck_page_tool_row_keeps_its_menu_on_the_one_row(server: Server, wi
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         ctx = _ctx(browser, server, sid, width, app=True)
         page = ctx.new_page()
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         page.locator(".toolbar.compact .toolmore").wait_for(state="visible")
-        boxes = page.evaluate(BOXES, ".toolbar.compact .controls > *")
+        # (View and ⋮ are one group, deck.js .vgrp, so they wrap together: their boxes count one by one)
+        boxes = page.evaluate(
+            BOXES, ".toolbar.compact .controls > :not(.vgrp), .toolbar.compact .controls > .vgrp > *"
+        )
         tops = {b["top"] for b in boxes}
         assert len(boxes) >= 3 and len(tops) == 1, boxes
         browser.close()
@@ -270,7 +274,7 @@ def test_the_sort_drop_downs_show_their_choice_on_one_line_in_the_app(server: Se
         ctx = _ctx(browser, server, sid, 412, app=True)
         page = ctx.new_page()
         for path, sel in (("/precons", ".g.sort select"), ("/collection", ".g.sort select")):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             for sel_box in page.evaluate(BOXES, sel):
                 line = page.evaluate("() => parseFloat(getComputedStyle(document.body).lineHeight) || 24")
                 if sel_box["height"] > 48 or sel_box["height"] > line * 2:
@@ -293,7 +297,7 @@ def test_the_activity_filters_share_one_row_on_phones(server: Server, width: int
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         ctx = _ctx(browser, server, sid, width, app=True)
         page = ctx.new_page()
-        page.goto(f"{server.base}/activity", wait_until="networkidle")
+        open_page(page, f"{server.base}/activity")
         boxes = page.evaluate(BOXES, ".ui-tools .f")
         assert len(boxes) == 3, boxes
         assert len({b["top"] for b in boxes}) == 1, boxes
@@ -350,7 +354,7 @@ def test_the_glance_tiles_fold_behind_one_line_on_phones(server: Server) -> None
         ctx = _ctx(browser, server, sid, 412, app=True, height=915)
         page = ctx.new_page()
         for path, list_sel in (("/proposals", ".ui-table"), ("/collection", ".ui-table, ul.collgrid")):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             label = page.locator("label.glance-lbl").first
             assert label.is_visible(), path
             (lbox,) = page.evaluate(BOXES, "label.glance-lbl")
@@ -363,7 +367,7 @@ def test_the_glance_tiles_fold_behind_one_line_on_phones(server: Server) -> None
         ctx.close()
         ctx = _ctx(browser, server, sid, 1280, touch=False)
         page = ctx.new_page()
-        page.goto(f"{server.base}/proposals", wait_until="networkidle")
+        open_page(page, f"{server.base}/proposals")
         assert not page.locator("label.glance-lbl").first.is_visible()
         assert page.locator("section.ui-widgets").first.is_visible()
         browser.close()
@@ -419,7 +423,7 @@ def test_the_binder_lists_facts_read_as_one_wrapping_line(server: Server, width:
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         ctx = _ctx(browser, server, sid, width, app=False)
         page = ctx.new_page()
-        r = page.goto(f"{server.base}/collection?view=list", wait_until="networkidle")
+        r = open_page(page, f"{server.base}/collection?view=list")
         assert r is not None and r.status == 200
         assert page.locator("ul.colllist .ui-dots.balanced:visible").count()
         found = page.evaluate(FACTS_LINE)

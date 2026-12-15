@@ -105,9 +105,10 @@ async def test_the_overview_is_six_widgets_then_system_updates_and_activity_by_d
         assert "<span class='big'>86</span>" in text  # 84 + 2 tool calls
         assert "<span class='big'>3</span><span class='det'>3 today</span>" in text  # the errors
         assert "<div class='wdg alert'>" in text  # errors in the alert tone
-        # no Mystic Forge, Forge or clean-up here: the System widget says what runs, in words,
-        # not "0 services set up" (re-audit D31)
-        assert "<span class='big'>Gateway only</span>" in text and "services set up" not in text
+        # no Mystic Forge, Forge or clean-up here: the System widget says what runs, not "0 services
+        # set up" (re-audit D31); its number is a number, the gateway itself (C14 of the 0.7.48 round 2)
+        assert "<span class='big'>1<small>service: the gateway</small></span>" in text
+        assert "Gateway only" not in text and "services set up" not in text
         assert "Mystic Forge, Forge and member clean-up are not set up" in text
         assert "class='spark' role='img' aria-label='Tool calls per day, oldest first:" in text
         assert "<section class='ui-card' id='system'" in text and "<details id='how-to-update'>" in text
@@ -218,9 +219,7 @@ async def test_a_members_panel_holds_the_ids_the_actions_and_the_two_boxes(gw: H
     try:
         text = await _get(b, "/admin/users?open=user-2")
         panel = text.split("<aside class='ui-drawer' aria-label='bob'>", 1)[1]
-        assert (
-            "<a class='ui-cap ui-back' href='/admin/users'>" in panel and "<span>All members</span>" in panel
-        )
+        assert "<a class='ui-cap ui-back' href='/admin/users'>" in panel and "<span>Members</span>" in panel
         assert "<code>user-2</code>" in panel and "<code>claude-app</code>" in panel
         assert "<span class='nm'>Claude</span>" in panel and "bob_brews" in panel
         assert "class='btn btn-outline-danger' href='/admin/users?open=user-2&box=disable'" in panel
@@ -351,7 +350,8 @@ async def test_card_models_search_member_filter_and_widgets(gw: Harness) -> None
         assert ">bob</option>" in opts and ">a member with no name</option>" in opts
         rows = text.split("<div class='ui-table'", 1)[1].split("<nav class='ui-pager'", 1)[0]
         assert rows.count("class='tr model'") == 2
-        assert "added by a member with no name · " in rows
+        # (the facts in their own spans, the dots drawn: ui.facts, loop pass 2)
+        assert "<span>added by a member with no name</span><span>" in rows
         assert "data-who='a member with no name'" in rows
         assert "user-9" not in re.sub(r"(href|data-\w+)='[^']*'", "", rows)
         assert "href='/admin/models?remove=sol+ring&by=user-9' aria-label='Actions for Sol Ring'" in rows
@@ -378,7 +378,7 @@ async def test_settings_opens_with_the_heading_purpose_and_tab_bar_in_the_wide_c
     try:
         text = await _get(b, "/admin/settings")
         h1 = text.index("<h1>Admin: settings</h1>")
-        purpose = text.index("Settings for the whole gateway. A setting your stack sets is shown greyed out")
+        purpose = text.index("Settings for the whole gateway. One your stack sets is greyed out")
         nav = text.index("<nav class='hubseg adm-nav'")
         groups = text.index("<nav class='ui-chips set-nav'")
         assert h1 < purpose < nav < groups

@@ -16,7 +16,7 @@ from .test_card_search_filters_browser import MORE_SETTLED
 from .test_cardsearch_browser import CATALOG, _chromium
 from .test_deck_menu_browser import PNG
 from .test_suggest_browser import Server
-from .waits import redrawn
+from .waits import open_page, page_ready, redrawn
 
 pytest.importorskip("playwright")
 
@@ -95,7 +95,7 @@ def test_add_to_deck_buttons_share_a_row_bottom_edge_on_a_computer(server: Serve
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, 1280, exe)
-        page.goto(f"{server.base}/cards?q=test+land", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=test+land")
         page.wait_for_function(MORE_SETTLED, timeout=5000)  # the screen's fill has ended
         before = page.evaluate(ADDS_JS)
         assert len(before) % 7  # the last row is part-filled, so Load more adds cards to it
@@ -126,7 +126,7 @@ def test_card_search_fills_the_screen_then_waits_for_load_more(server: Server, w
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, width, exe)
-        page.goto(f"{server.base}/cards?q=test+land", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=test+land")
         page.wait_for_function(MORE_SETTLED, timeout=5000)  # the screen's fill has ended
         shown = page.locator("#cardgrid .cc").count()
         assert shown > 6  # more than the first page: the screen was filled
@@ -138,7 +138,7 @@ def test_card_search_fills_the_screen_then_waits_for_load_more(server: Server, w
             page.mouse.wheel(0, 5000)
             # fixed wait: a negative check: each scroll loads nothing within 250 ms
             page.wait_for_timeout(250)
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert page.locator("#cardgrid .cc").count() == shown  # scrolling never loads
         more.click()
         page.wait_for_function(f"() => document.querySelectorAll('#cardgrid .cc').length === {shown + 6}")
@@ -182,7 +182,7 @@ def test_filter_controls_keep_their_rows(server: Server, width: int) -> None:
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, width, exe)
-        page.goto(f"{server.base}/cards?q=s", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=s")
         page.locator(".sp-open").click()  # a sheet on a phone, folded in place from 600 px
         if width < 600:
             page.locator("#sp-filters.open").wait_for(timeout=3000)
@@ -225,7 +225,7 @@ def test_a_phone_shows_two_cards_a_row_at_the_default_size(server: Server, width
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, width, exe)
-        page.goto(f"{server.base}/cards?q=Sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=Sol")
         page.wait_for_selector("#cardgrid .cc")
         assert page.evaluate("() => document.documentElement.getAttribute('data-card-size')") == "m"
         tops = page.evaluate(

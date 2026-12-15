@@ -217,7 +217,9 @@ async def test_browser_login_link_status_unlink(stack: Stack) -> None:
     # encrypted, no password
     assert "pw-alice" not in row["secret_enc"] and "tok-alice" not in row["secret_enc"]
     page = await b.http.get("/account/details?ok=linked")
-    assert "<span class='val'>alice · linked</span>" in page.text  # the list's row
+    assert (
+        "<span class='val' title='alice · linked'>alice\u00a0· linked</span>" in page.text
+    )  # the list's row
     page = await b.http.get("/account/details/archidekt")
     assert "Linked to <strong>alice</strong>" in page.text
 

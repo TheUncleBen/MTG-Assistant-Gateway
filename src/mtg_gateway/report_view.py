@@ -2593,7 +2593,7 @@ ul,ol{padding-left:min(1.25rem, 6vw)}
   font-size:.93rem}
 .meta dt{color:var(--text-muted);font-weight:700} .meta dd{margin:0;overflow-wrap:break-word}
 h2 .ui-lbl{margin-left:.35rem}
-.notice{border:1px solid var(--card-border);border-left:4px solid var(--blue);background:var(--surface);
+.notice{border:1px solid var(--card-border);border-left:4px solid var(--text-muted);background:var(--surface);
   border-radius:var(--radius-panel);padding:.7rem .9rem;margin:0 0 1rem;font-weight:700}
 .notice.warn{border-left-color:var(--orange);background:var(--orange-tint);color:var(--orange-text)}
 pre{font-size:.86rem;line-height:1.5;background:var(--bg);border:1px solid var(--border-soft);

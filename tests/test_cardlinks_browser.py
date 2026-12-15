@@ -15,7 +15,7 @@ import pytest
 from .test_history_page import store_report
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
-from .waits import expect
+from .waits import expect, open_page
 
 pytest.importorskip("playwright")
 
@@ -68,7 +68,7 @@ def test_a_card_name_on_the_report_page_opens_the_card_viewer(server: Server) ->
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
-            page.goto(f"{server.base}/history/reports/rep_links", wait_until="networkidle")
+            open_page(page, f"{server.base}/history/reports/rep_links")
             link = page.locator("button.cardlink[data-card]:visible").first
             name = link.get_attribute("data-card")
             assert name

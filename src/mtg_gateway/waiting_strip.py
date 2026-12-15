@@ -235,7 +235,8 @@ form.guarded button[data-guard][aria-disabled=true],
 .propbox .yall{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin:.5rem 0 0;
   padding:0 .75rem;border-radius:14px;border:1px solid var(--border-soft);background:var(--surface);
   color:var(--text);text-decoration:none;font-weight:700}
-.propbox .yall svg.i{transform:rotate(-90deg);width:16px;height:16px;color:var(--text-muted)}
+.propbox .yall svg.i{transform:rotate(-90deg);width:max(16px, 1.1429em);height:max(16px, 1.1429em);
+  color:var(--text-muted)}
 .order{margin:0 0 1rem;padding-left:1.4rem}
 .order li{margin:.3rem 0;overflow-wrap:break-word}
 .order .held{display:block;font-size:.9rem;margin-top:.2rem}

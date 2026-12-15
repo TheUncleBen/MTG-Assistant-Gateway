@@ -20,6 +20,7 @@ from mtg_gateway.export_formats import EDHPLAY_SIDEBOARD_MAX, EDHPLAY_URL, to_ed
 from .fake_archidekt import FakeArchidekt
 from .test_deck_menu_browser import Server, _chromium, _overflow, _page
 from .test_deck_views_browser import _shot
+from .waits import open_page, page_ready, reload_page
 
 
 def _deck():
@@ -398,9 +399,9 @@ def test_the_button_opens_a_dialog_then_copies_and_launches(server: Server, widt
             re.compile(r"https://edhplay\.com/.*"),
             lambda route: (opened.append(route.request.url), route.fulfill(status=200, body="edhplay"))[1],
         )
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         page.evaluate("() => localStorage.setItem('mtg.edhplay.tip', '1')")  # left by 0.7.25 or 0.7.26
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         assert page.evaluate("() => localStorage.getItem('mtg.edhplay.tip')") is None
         btn = page.locator(".banner a[data-edhplay]")
         assert btn.count() == 1 and btn.inner_text().strip() == "Play on EDHPlay"
@@ -481,7 +482,7 @@ def test_the_button_opens_a_dialog_then_copies_and_launches(server: Server, widt
         assert page.evaluate(CONTRAST) >= 4.5
         assert page.evaluate("() => localStorage.getItem('mtg.edhplay.tip')") is None
         # after a launch the box still opens on every press, with the steps folded away
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         dialog = _open_dialog(page)
         how = dialog.locator("details.edhplay-steps")
         assert how.get_attribute("open") is None and not dialog.locator("ol").is_visible()
@@ -512,7 +513,7 @@ def test_a_cut_sideboard_is_named_in_one_line(server: Server, width: int, scheme
         )
         page.context.route(re.compile(r"https://edhplay\.com/.*"), lambda route: route.fulfill(status=200))
         page.clock.install()  # runs as usual until the test moves it on past the note's 8 s
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         dialog = _open_dialog(page)
         assert dialog.locator(".notice.warn").inner_text() == cut
         assert "maybeboard and tokens" in dialog.locator("p.muted").inner_text()
@@ -608,7 +609,7 @@ def test_the_box_waits_for_the_list_and_says_when_it_cannot_have_it(
             re.compile(r"https://edhplay\.com/.*"),
             lambda route: (opened.append(route.request.url), route.fulfill(status=200, body="edhplay"))[1],
         )
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         held: list = []  # the list's request, held until let go
         page.route("**/edhplay.json", lambda route: held.append(route))
         dialog = _open_dialog(page, ready=False)
@@ -684,7 +685,7 @@ def test_the_box_says_what_to_set_on_edhplay(server: Server, width: int, scheme:
     lines = ".edhplay-state .notice:not(.warn):not(.error)"
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         dialog = _open_dialog(page)
         page.wait_for_function("() => !document.querySelector('.edhplay-dialog .acts a[aria-busy]')")
         assert dialog.locator(lines).count() == 0
@@ -698,9 +699,9 @@ def test_the_box_says_what_to_set_on_edhplay(server: Server, width: int, scheme:
         # a Reload half a minute on shows the copy on show, reads the deck behind it and, as it
         # changed, loads the page again (static/feedback.js)
         _age(server, PAGE_DECK_RELOAD + 1)
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         page.locator("[data-card='Yavimaya Elder']").first.wait_for(state="attached")
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert page.locator("[data-check]").count() == 0
         dialog = _open_dialog(page)
         page.wait_for_function("() => !document.querySelector('.edhplay-dialog .acts a[aria-busy]')")
@@ -730,7 +731,7 @@ def test_the_box_shows_only_the_approved_messages(server: Server, width: int, sc
     busy = "Archidekt is busy right now; try again later."
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         logged: list[str] = []
         page.on("console", lambda m: logged.append(m.text))
         answers = [
@@ -827,7 +828,7 @@ def test_the_box_covers_the_bars_and_takes_the_old_note_down(
         )
         page.set_viewport_size({"width": width, "height": height})
         page.context.route(re.compile(r"https://edhplay\.com/.*"), lambda route: route.fulfill(status=200))
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         _open_dialog(page)
         _launch(page)
         assert page.locator(".edhplay-toast").is_visible()

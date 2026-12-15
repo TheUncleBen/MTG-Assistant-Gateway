@@ -9,7 +9,7 @@ import re
 
 from mtg_gateway import notify, summary
 
-from .conftest import Stack, stack_with
+from .conftest import ANDROID_BROWSER_UA, Stack, stack_with
 from .test_notify_app import APP_UA
 from .test_watchlist import TOKEN, Clock, _browser, _opt_in, _options, _post
 
@@ -28,12 +28,13 @@ def _orange(html: str) -> int:
 async def test_each_card_has_one_orange_button_and_every_tick_its_own_row(stack: Stack) -> None:
     b = await _browser(stack)
     try:
+        b.http.headers["User-Agent"] = ANDROID_BROWSER_UA  # the phone hint offers the app there (IR-14)
         page = (await b.http.get(N)).text
         notes, summ = _card(page, "notifications"), _card(page, "summary")
         # not on yet: no On label, no Your phones buttons; the list's row says Off
         assert "ui-lbl green" not in notes and "Send test" not in notes
         assert (
-            "<span class='lbl'>Push notifications</span><span class='val'>Off</span>"
+            "<span class='lbl'>Push notifications</span><span class='val' title='Off'>Off</span>"
             in (await b.http.get("/account/details")).text
         )
         await _opt_in(b)
@@ -44,7 +45,7 @@ async def test_each_card_has_one_orange_button_and_every_tick_its_own_row(stack:
         assert "aria-label='Push notifications'><div class='gh'><span class='ui-lbl green'>" in notes
         assert "On</span>" in notes
         assert (
-            "<span class='lbl'>Push notifications</span><span class='val'>On</span>"
+            "<span class='lbl'>Push notifications</span><span class='val' title='On'>On</span>"
             in (await b.http.get("/account/details")).text
         )
         # the summary is its own card after Notifications, not a part inside it

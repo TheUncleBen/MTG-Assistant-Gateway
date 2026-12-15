@@ -23,7 +23,7 @@ from .test_editor_browser import _link
 from .test_menus_browser import _box, _exe, _items, _menu, _pick
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import TEXT_200
-from .waits import expect, poll, quiet, settled
+from .waits import expect, open_page, page_ready, poll, quiet, reload_page, settled
 
 pytest.importorskip("playwright")
 
@@ -135,7 +135,7 @@ def test_a_late_deck_list_answer_never_overwrites_a_newer_one(server: Server) ->
                 route.continue_()
 
         page.route("**/api/decks/mine*", gate)
-        page.goto(f"{server.base}/decks?folder=501", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?folder=501")
         box = page.locator("#q")
         box.fill("ur")
         poll(page, lambda: len(held) >= 1)  # past the 250 ms pause: the "ur" request is out and held
@@ -166,7 +166,7 @@ def test_load_more_decks_keeps_the_search_the_results_are_of(server: Server) -> 
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, 1280, touch=False)
-        page.goto(f"{server.base}/search?format=3", wait_until="networkidle")
+        open_page(page, f"{server.base}/search?format=3")
         assert page.locator("ul.decklist li.deck").count() == 12
         page.locator(".spanel .tog input[value=U]").check()  # not sent: no search runs
         # fixed wait: a negative check: no search runs within 300 ms of the tick
@@ -189,7 +189,7 @@ def test_the_delete_folder_box_stays_until_its_job_ends(server: Server) -> None:
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, 1280, touch=False)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         page.locator("li.folder[data-folder-id='501'] button.kebab").click()
         _menu(page)
         _pick(page, "Delete folder…")
@@ -224,8 +224,8 @@ def test_back_closes_a_menu_in_the_app_and_on_a_tablet(server: Server, width: in
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, width, app=app, touch=True)
-        page.goto(f"{server.base}/", wait_until="networkidle")
-        page.goto(f"{server.base}/decks?folder=503", wait_until="networkidle")
+        open_page(page, f"{server.base}/")
+        open_page(page, f"{server.base}/decks?folder=503")
         page.locator("li.deck[data-deck-id='42'] button.kebab").click()
         _menu(page)
         page.go_back()
@@ -234,7 +234,7 @@ def test_back_closes_a_menu_in_the_app_and_on_a_tablet(server: Server, width: in
         assert page.locator(".ctxmenu").count() == 0
         assert urlparse(page.url).path == "/decks", page.url  # still on My decks
         # the deck page's own card menu
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         card = page.locator(".deckview .c, .deckview .row").first
         card.click(button="right")
         page.locator(".ctxmenu[role=menu]").wait_for(timeout=3000)
@@ -253,7 +253,7 @@ def test_an_unnamed_deck_reads_unnamed_deck_everywhere_and_can_be_deleted(server
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, 1280, touch=False)
-        page.goto(f"{server.base}/decks?folder=501", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?folder=501")
         tile = page.locator("li.deck[data-deck-id='204']")
         assert tile.locator(".name").inner_text() == "Unnamed deck"
         assert tile.locator("button.kebab").get_attribute("aria-label") == "Menu for Unnamed deck"
@@ -287,7 +287,7 @@ def test_the_deck_menu_on_another_members_deck_has_no_owner_items(server: Server
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, 1280, touch=False)
-        page.goto(f"{server.base}/search?format=3", wait_until="networkidle")
+        open_page(page, f"{server.base}/search?format=3")
         tile = page.locator("li.deck[data-deck-id='100']")
         assert tile.get_attribute("data-own") == "0"
         tile.locator("button.kebab").click()
@@ -296,7 +296,7 @@ def test_the_deck_menu_on_another_members_deck_has_no_owner_items(server: Server
         assert not [i for i in OWNER_ONLY if i in items], items
         assert "Clone into my decks" in items and "Bookmark" in items and "Open on Archidekt" in items, items
         page.keyboard.press("Escape")
-        page.goto(f"{server.base}/decks?folder=501", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?folder=501")
         page.locator("li.deck[data-deck-id='202'] button.kebab").click()
         _menu(page)
         items = _items(page)
@@ -314,7 +314,7 @@ def test_the_backup_folders_tile_offers_no_move_or_delete(server: Server) -> Non
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, 1280, touch=False)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         assert page.locator("li.folder[data-folder-id='505']").count() == 0
         # a tile with the backup mark (folderview.py adds it when the folder is a backup one)
         page.evaluate(
@@ -356,13 +356,14 @@ LAYOUT = """({touch, rail}) => {
   }
   const site = q('.topbar #site-q');
   if (site && site.getClientRects().length) out.siteSearchH = R(site).h;
-  // the way back from a folder: the standard capsule one level down, the trail deeper (0.7.48)
+  // the way back from a folder: the standard capsule one level down, the trail deeper (0.7.48),
+  // at the page's top above the title as on every page (C5 of the 0.7.48 round 2)
   const head = q('.dkhead, .ui-head.phead'), panel = q('.spanel');
-  const crumbs = q('#decks-list nav.crumbs, #decks-list .ui-back-line a'), here = q('#fv-here');
+  const crumbs = q('main nav.crumbs, main .ui-back-line a'), here = q('#fv-here');
   const areas = qa('section.fv-area');
   if (head && panel) out.headToPanel = R(panel).t - R(head).b;
-  if (panel && crumbs) out.panelToCrumbs = R(crumbs).t - R(panel).b;
-  if (crumbs && here) out.crumbsToArea = R(here).t - R(crumbs).b;  // the folder's heading under it
+  if (head && crumbs) out.crumbsToHead = R(head).t - R(crumbs).b;
+  if (panel && here) out.panelToArea = R(here).t - R(panel).b;  // the folder's heading under it
   if (areas.length) out.areaBorders = areas.map(a => parseFloat(getComputedStyle(a).borderTopWidth));
   if (panel) {
     const grid = panel.querySelector('.fgrid'), rbar = panel.querySelector('.rbar');
@@ -399,7 +400,7 @@ def test_my_decks_matches_the_mockup(server: Server, width: int, app: bool, touc
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, width, app=app, touch=touch, theme=theme)
-        page.goto(f"{server.base}/decks?folder=501", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?folder=501")
         got = page.evaluate(LAYOUT, {"touch": touch, "rail": 600 <= width < 1280})
         assert got["sideways"] <= 0, got
         # 1: the lock replaces the folder icon; nothing over the ⋮
@@ -409,14 +410,14 @@ def test_my_decks_matches_the_mockup(server: Server, width: int, app: bool, touc
             assert got["siteSearchH"] >= 44, got
         # 10: the spacing: 8 px inside a group, 12 to 16 between; no bordered areas
         assert 8 <= got["headToPanel"] <= 16, got
-        assert 8 <= got["panelToCrumbs"] <= 16, got
-        assert 4 <= got["crumbsToArea"] <= 16, got
+        assert 0 <= got["crumbsToHead"] <= 16, got
+        assert 8 <= got["panelToArea"] <= 16, got
         assert all(b == 0 for b in got["areaBorders"]), got
         if width >= 600:
             assert 10 <= got["gridToBar"] <= 18, got
         # 11: the Filters count badge (a phone) reads at 4.5:1
         if width < 600:
-            page.goto(f"{server.base}/decks?folder=501&c=U", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks?folder=501&c=U")
             got = page.evaluate(LAYOUT, {"touch": touch, "rail": False})
             assert got.get("badge") and _contrast(got["badge"]["fg"], got["badge"]["bg"]) >= 4.5, got
         assert errors == [], errors
@@ -444,7 +445,7 @@ def test_deck_page_targets_are_44_px_on_touch(server: Server, width: int, app: b
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, width, app=app, touch=touch)
-        page.goto(f"{server.base}/decks/42?view=stacks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=stacks")
         got = page.evaluate(DECK_TARGETS)
         assert got["sideways"] <= 0, got
         assert got["stat"] and all(h >= 44 for h in got["stat"]), got
@@ -480,7 +481,7 @@ def test_the_phone_results_bar_and_name_row(server: Server, width: int, path: st
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, width, app=True, touch=True)
-        page.goto(f"{server.base}{path}", wait_until="networkidle")
+        open_page(page, f"{server.base}{path}")
         got = page.evaluate(PHONE_BAR)
         assert abs(got["sort"] - got["view"]) < 2, got  # the same row: their middles meet
         if path.startswith("/decks"):
@@ -511,7 +512,7 @@ def test_card_search_controls_read_at_200_percent_text_on_a_desktop(server: Serv
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, 1280, touch=False)
-        page.goto(f"{server.base}/cards?q=s", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=s")
         page.locator(".sp-open").click()  # the filters wait folded on a desktop
         page.locator("#p-t").wait_for(state="visible", timeout=3000)
         page.evaluate(TEXT_200)
@@ -547,7 +548,7 @@ def test_phone_text_at_200_percent_keeps_tab_labels_whole_and_controls_readable(
     server.db.set_pref("user-1", "scan.intro", True)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, 390, app=True, touch=True)
-        page.goto(f"{server.base}/decks?folder=501", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?folder=501")
         page.evaluate(TEXT_200)
         settled(page)
         got = page.evaluate(ZOOM_390)
@@ -556,7 +557,7 @@ def test_phone_text_at_200_percent_keeps_tab_labels_whole_and_controls_readable(
         assert all(t["lines"] == 1 for t in got["tabs"] if " " not in t["t"]), got
         assert got["sortFits"] is not False, got
         # 8: the Scan page's Set box can be typed in
-        page.goto(f"{server.base}/scan", wait_until="networkidle")
+        open_page(page, f"{server.base}/scan")
         page.evaluate(TEXT_200)
         settled(page)
         got = page.evaluate(ZOOM_390)
@@ -578,7 +579,7 @@ def test_the_brand_is_whole_at_1280_px_with_every_link(server: Server, path: str
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, 1280, touch=False)
-        page.goto(f"{server.base}{path}", wait_until="networkidle")
+        open_page(page, f"{server.base}{path}")
         got = page.evaluate(BRAND)
         assert got["text"] == "MTG Assistant Gateway" and not got["cut"], got
         # the four places and the rail's pages, none dropped: a computer's bar this wide shows
@@ -597,7 +598,7 @@ def test_a_drop_down_keeps_its_chevron_while_hovered(server: Server) -> None:
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, 1280, touch=False)
-        page.goto(f"{server.base}/cards?q=s", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=s")
         page.locator(".sp-open").click()  # the filters wait folded on a desktop
         page.locator("#p-t").wait_for(state="visible", timeout=3000)
         btn = page.locator(".spanel .colors .msel-btn").first
@@ -630,7 +631,7 @@ def test_stack_cards_without_an_image_show_their_whole_name(server: Server) -> N
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, 1280, touch=False)
-        page.goto(f"{server.base}/decks/42?view=stacks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=stacks")
         got = page.evaluate(STACKS)
         assert got, "no stacked placeholder cards"
         covered = [g for g in got if g["nmB"] > g["nextT"] + 1]
@@ -661,7 +662,7 @@ def test_card_tiles_keep_the_kebab_beside_the_name(
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, width, app=app, touch=touch)
-        page.goto(f"{server.base}/cards?q=s", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=s")
         page.locator("ul.cardgrid li.cc .kebab").first.wait_for(timeout=5000)
         rows = page.evaluate(TILES)
         assert rows and any(t["mana"] for r in rows for t in r), rows
@@ -681,17 +682,17 @@ def test_load_more_decks_pages_come_back_after_back_and_a_reload(server: Server)
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, 1280, touch=False)
-        page.goto(f"{server.base}/search?format=3", wait_until="networkidle")
+        open_page(page, f"{server.base}/search?format=3")
         page.locator("#s-more [data-more]").click()
         page.wait_for_function(
             "() => document.querySelectorAll('ul.decklist li.deck').length === 24", timeout=5000
         )
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         page.go_back()
         page.wait_for_function(
             "() => document.querySelectorAll('ul.decklist li.deck').length === 24", timeout=5000
         )
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         page.wait_for_function(
             "() => document.querySelectorAll('ul.decklist li.deck').length === 24", timeout=5000
         )
@@ -707,7 +708,7 @@ def test_load_more_decks_that_could_not_be_read_says_so_in_the_one_wording(serve
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, 1280, touch=False)
-        page.goto(f"{server.base}/search?format=3", wait_until="networkidle")
+        open_page(page, f"{server.base}/search?format=3")
         how = {"answer": "abort"}
 
         def answer(route):  # noqa: ANN001
@@ -757,8 +758,8 @@ def test_rapid_filters_from_the_sheet_leave_one_entry_and_the_address_the_list_s
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, 360, touch=True)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
-        page.goto(f"{server.base}/search", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
+        open_page(page, f"{server.base}/search")
         _settle(page)
         depth = page.evaluate("() => history.length")
         page.evaluate(SLOW)
@@ -785,14 +786,14 @@ def test_rapid_filters_from_the_sheet_leave_one_entry_and_the_address_the_list_s
         page.wait_for_url(f"{server.base}/decks")
         # My decks: two ticks at once, then Back on the sheet; the address names the ticked boxes
         for i in range(5):
-            page.goto(f"{server.base}/decks", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks")
             _settle(page)
             _open_sheet(page)
             _tick(page, "box")
             page.locator("#sp-filters input[type=checkbox]:visible").nth(1).check()
             page.go_back()
             page.wait_for_function("() => !document.querySelector('#sp-filters.open')")
-            page.wait_for_load_state("networkidle", timeout=10000)
+            page_ready(page, idle=True, timeout=10000)
             _settle(page)
             form = page.evaluate(
                 "() => { const fd = new FormData(document.querySelector('.spanel form'));"

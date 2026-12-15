@@ -25,6 +25,7 @@ from .conftest import CLIENT_ID, CLIENT_SECRET, IDP, make_settings
 from .fake_archidekt import FakeArchidekt
 from .fake_scryfall import FakeScryfall
 from .test_scan_browser import _chromium_path, _free_port, _serve
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -111,7 +112,7 @@ def test_commander_box_suggests_from_a_themed_listbox(server: Server) -> None:
         page.on("pageerror", lambda e: errors.append(str(e)))
         searches: list[str] = []
         page.on("request", lambda r: searches.append(r.url) if "/scan/api/search" in r.url else None)
-        page.goto(f"{server.base}/search", wait_until="networkidle")
+        open_page(page, f"{server.base}/search")
         assert page.locator("datalist").count() == 0
         box = page.locator("#s-cmd")
         assert box.get_attribute("role") == "combobox"
@@ -169,7 +170,7 @@ def test_no_match_and_escape(server: Server) -> None:
         ctx = browser.new_context(viewport={"width": 390, "height": 800}, is_mobile=True, has_touch=True)
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
-        page.goto(f"{server.base}/search", wait_until="networkidle")
+        open_page(page, f"{server.base}/search")
         page.locator(".sp-open").click()  # a phone keeps the filters (the Commander box too) in a sheet
         box = page.locator("#s-cmd")
         box.wait_for(state="visible")
@@ -240,7 +241,7 @@ def test_sign_out_acts_on_the_first_click_and_says_so(server: Server) -> None:
             " e.preventDefault(); });"
         )
         page = ctx.new_page()
-        page.goto(f"{server.base}/account", wait_until="networkidle")
+        open_page(page, f"{server.base}/account")
         button = page.locator("form.ysignout button:not([name])")
         button.click()
         page.wait_for_function(  # the lock comes a tick after the form is handed to the browser
@@ -271,10 +272,10 @@ def test_desktop_layout_switch_gives_a_phone_the_computer_layout(server: Server)
         ctx = browser.new_context(**phone)
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         assert page.locator(".tabbar").is_visible() and not page.locator(".topbar nav a").first.is_visible()
         ctx.add_cookies([{"name": "mtg_layout", "value": "desktop", "url": server.base}])
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         assert page.evaluate("() => document.documentElement.clientWidth") == 1280
         assert not page.locator(".tabbar").is_visible() and page.locator(".topbar nav a").first.is_visible()
         # a one-pixel rounding of the 1280 -> 390 scaling is not an overflow (no element crosses the edge)

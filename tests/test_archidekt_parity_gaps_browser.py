@@ -19,7 +19,7 @@ from .test_notify_app import APP_UA
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import TEXT_200
-from .waits import redrawn, settled
+from .waits import open_page, redrawn, settled
 
 pytest.importorskip("playwright")
 
@@ -102,7 +102,7 @@ def test_the_parity_pages_fit_each_surface(
             page = ctx.new_page()
             page.on("pageerror", lambda e: errors.append(str(e)))
         for path in PAGES:
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             if zoom:
                 page.evaluate(TEXT_200)
                 redrawn(page)
@@ -126,7 +126,7 @@ def test_the_delete_box_moves_the_backup_folder_out_and_asks_again(server: Serve
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 412, "dark", exe)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         page.locator("li.folder[data-folder-id='504'] button.kebab").click()
         page.locator(".ctxmenu[role=menu] [role=menuitem]", has_text="Delete").click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")
@@ -154,7 +154,7 @@ def test_follow_works_on_a_profile_with_no_public_decks(server: Server) -> None:
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 360, "light", exe)
-        page.goto(f"{server.base}/users/bo", wait_until="networkidle")
+        open_page(page, f"{server.base}/users/bo")
         btn = page.locator("[data-social=follow]")
         assert btn.get_attribute("data-state") == "0"  # read from Archidekt: not followed yet
         btn.click()

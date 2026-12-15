@@ -22,7 +22,7 @@ from .test_editor_browser import PNG, _link
 from .test_history_page import seed_history, store_report
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -61,6 +61,20 @@ LONG_CATS = [
 # case this sweep uses. Everything a member can type is long and, where possible, unbroken.
 
 
+def _report_cards() -> list[str]:
+    """Every card the seeded report names: its commander and the goldfish run's card lists."""
+    from .test_history_page import GOLDFISH
+
+    metrics = json.loads(GOLDFISH.split("```json", 1)[1].split("```", 1)[0])["metrics"]["honesty"]
+    names = {"Liesa, Forgotten Archangel", *metrics["modeled_low_impact"]}
+    names |= {c["name"] for c in metrics["unrecognized"]}
+    names |= {c["name"] for group in metrics["out_of_scope"].values() for c in group}
+    return sorted(names)
+
+
+REPORT_CARDS = _report_cards()
+
+
 @pytest.fixture
 def server(tmp_path: Path):
     # the sweep covers the Watchlist page too; writes on, so the seed can add to the collection
@@ -68,6 +82,11 @@ def server(tmp_path: Path):
     long_cards = ((9801, CARDS[-2]), (9802, CARDS[-1]))
     for cid, name in long_cards:
         FA.CARD_DB.setdefault(name.lower(), {"id": cid, "oracleCard": {"name": name}})
+    # the report's cards are real cards, which Scryfall knows (the card viewer reads their text
+    # and links from it); a fake that did not know them would hide the viewer's TCGplayer link
+    added = [n.lower() for n in REPORT_CARDS if n.lower() not in FA.CARD_DB]
+    for k, name in enumerate(REPORT_CARDS):
+        FA.CARD_DB.setdefault(name.lower(), {"id": 9900 + k, "oracleCard": {"name": name}})
     fixture = Path(__file__).parent / "fixtures" / "sample_deck.csv"
     cards = parse_export(fixture.read_text(encoding="utf-8"))
     s.ark.decks[44] = to_deck_json(cards, deck_id=44, name=LONG_COPY, owner="alice")
@@ -108,6 +127,8 @@ def server(tmp_path: Path):
         yield s
     finally:
         s.stop()
+        for key in added:  # the pool is shared by the tests after this one
+            FA.CARD_DB.pop(key, None)
 
 
 def _pages(server: Server, pending: str) -> list[str]:
@@ -208,6 +229,16 @@ MEASURE = """
   const ctrls = [...document.querySelectorAll(sel)].filter(visible)
     .filter(el => !el.matches('select[aria-hidden=true]'))
     .map(el => ({ el, r: el.getBoundingClientRect(), pinned: pinned(el) }));
+  // what a row that scrolls sideways shows of a control: the part inside the row (a chip scrolled
+  // past the row's edge is not drawn over its neighbour; loop pass 1: the deck stats' chip row)
+  const seen = (el, r) => {
+    const c = clipper(el);
+    const rolls = c && c.scrollWidth > c.clientWidth && /(auto|scroll)/.test(getComputedStyle(c).overflowX);
+    if (!rolls) return r;
+    const cr = c.getBoundingClientRect();
+    const left = Math.max(r.left, cr.left), right = Math.min(r.right, cr.right);
+    return { left, right, top: r.top, bottom: r.bottom };
+  };
   for (const { el, r } of ctrls) {
     if (r.right <= 0 || r.left >= vw) continue; // parked off screen on purpose (a hidden file input)
     const c = clipper(el);
@@ -235,8 +266,9 @@ MEASURE = """
     // the one search field's magnifier is its form's submit button, drawn inside the field
     // (ui.search_field, docs/UI-STANDARD.md)
     if (pa === b.el.parentElement && pa.classList.contains('ui-search')) continue;
-    const ox = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
-    const oy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+    const ra = seen(a.el, a.r), rb = seen(b.el, b.r);
+    const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
+    const oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
     if (ox > 1 && oy > 1)
       out.push(name(a.el) + ' overlaps ' + name(b.el) + ' by ' + Math.round(ox) + 'x' + Math.round(oy) +
         'px');
@@ -263,8 +295,10 @@ async () => {
     if (sm.getBoundingClientRect().width === 0) continue;
     sm.click();
     await new Promise(r => setTimeout(r, 0));
-    if (!d.open) { out.push(name(d) + ' did not open'); continue; }
-    const m = d.querySelector(':scope > .menu');
+    // a row's menu (details.rowmenu) opens as the shared menu (cardmenu.js) instead of the details
+    const shared = !d.open && window.MtgMenu && MtgMenu.isOpen() ? document.querySelector('.ctxmenu') : null;
+    if (!d.open && !shared) { out.push(name(d) + ' did not open'); continue; }
+    const m = shared || d.querySelector(':scope > .menu');
     if (m) {
       const r = m.getBoundingClientRect();
       if (r.left < -1 || r.right > vw + 1 || r.width > vw + 1)
@@ -273,6 +307,10 @@ async () => {
       if (document.documentElement.scrollWidth > vw)
         out.push(name(d) + ' open: document scrolls sideways by ' +
           (document.documentElement.scrollWidth - vw) + 'px');
+    }
+    if (shared) {
+      MtgMenu.close();
+      continue;
     }
     sm.click();
     await new Promise(r => setTimeout(r, 0));
@@ -332,9 +370,15 @@ def _seed(server: Server) -> tuple[str, str]:
         json={"items": [{"name": n, "quantity": 1 + i % 3} for i, n in enumerate(CARDS)], "source": "scan"},
     )
     assert r.status_code == 200, r.text
+    tags = [{"id": 21, "name": LONG_TAGS[0]}, {"id": 22, "name": "trade binder page 12"}]
     for i, row in enumerate(server.ark.collections.get("alice", {}).values()):  # long collection tags
         if i % 2 == 0:
-            row["tags"] = [{"id": 21, "name": LONG_TAGS[0]}, {"id": 22, "name": "trade binder page 12"}]
+            row["tags"] = [dict(t) for t in tags]
+    # the member's own tag list holds them too, as on Archidekt, so a write of such a record is accepted
+    server.ark.collection_tag_lists.setdefault("alice", {}).update(
+        {t["id"]: {**t, "color": "#6b7280"} for t in tags}
+    )
+    server.ark.next_collection_tag_id = max(server.ark.next_collection_tag_id, 22)
     import time
 
     seed_history(server.db, "user-1", now=int(time.time()))
@@ -437,7 +481,7 @@ def test_no_page_scrolls_sideways_or_clips_a_control(server: Server, touch: bool
             # next: each address is swept in the view it names, or the default
             ctx.clear_cookies(name=re.compile(r"^mtg_view_"))
             server.db.delete_prefs("user-1", prefixes=("view.",))  # on the account from 0.7.29
-            r = page.goto(f"{server.base}{path}", wait_until="networkidle")
+            r = open_page(page, f"{server.base}{path}")
             assert r is not None and r.status == 200, (path, r and r.status)
             # measure only once every stylesheet has applied: on a busy runner a page was once
             # measured unstyled (17 px inline links overlapping, a 493 px wide document)
@@ -490,7 +534,7 @@ def test_follow_question_can_be_answered(server: Server, touch: bool) -> None:
         for path in FOLLOW_PAGES:
             for w in WIDTHS:
                 page.set_viewport_size({"width": w, "height": 900})
-                r = page.goto(f"{server.base}{path}", wait_until="networkidle")
+                r = open_page(page, f"{server.base}{path}")
                 assert r is not None and r.status == 200, (path, r and r.status)
                 btn = page.locator("[data-social=follow]")
                 btn.wait_for(state="visible")
@@ -507,3 +551,43 @@ def test_follow_question_can_be_answered(server: Server, touch: bool) -> None:
         Path(os.environ["SWEEP_OUT"]).write_text("\n".join(problems))
     assert errors == []
     assert problems == [], "\n".join(problems[:80])
+
+
+def test_the_reports_card_viewer_offers_the_same_shops_as_the_deck_pages(server: Server) -> None:
+    """A card pressed on the seeded report opens the one card viewer with EDHREC, TCGplayer and
+    Scryfall, as on the deck page: the review seed's fake Scryfall knows the report's cards, so the
+    eye review and the click sweep see what the app shows with real Scryfall."""
+    from playwright.sync_api import sync_playwright
+
+    exe = _chromium_path()
+    if exe == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    sid, _pending = _seed(server)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+        ctx = browser.new_context(viewport={"width": 1366, "height": 900})
+        ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
+        ctx.route(
+            re.compile(r"https://cards\.scryfall\.io/.*"),
+            lambda route: route.fulfill(status=200, content_type="image/png", body=PNG),
+        )
+        page = ctx.new_page()
+        failed: list[str] = []
+        page.on(
+            "response",
+            lambda r: failed.append(r.url) if "/cards/api/text" in r.url and r.status != 200 else None,
+        )
+        open_page(page, f"{server.base}/history/reports/r1")
+        page.locator("button.cardlink[data-card]").first.click()
+        page.wait_for_selector("[data-shop='tcgplayer']", timeout=10_000)
+        shops = page.eval_on_selector_all(
+            "a[aria-label$='(opens a new tab)']",
+            "as => as.filter(a => a.offsetParent).map(a => a.textContent)",
+        )
+        browser.close()
+    assert failed == []
+    assert [s.split(" ")[0] for s in shops if s.split(" ")[0] in ("EDHREC", "TCGplayer", "Scryfall")] == [
+        "EDHREC",
+        "TCGplayer",
+        "Scryfall",
+    ]

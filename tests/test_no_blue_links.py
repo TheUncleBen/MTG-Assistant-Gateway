@@ -17,6 +17,7 @@ from mtg_gateway import ui
 from .test_history_page import seed_history, store_report
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
+from .waits import open_page
 
 
 def test_the_capsule_link_and_the_rows_open() -> None:
@@ -83,13 +84,13 @@ def test_the_assistant_pages_have_no_blue_text_links(server: Server, scheme: str
             page = ctx.new_page()
             found: dict[str, list[str]] = {}
             for path in pages:
-                page.goto(f"{server.base}{path}", wait_until="networkidle")
+                open_page(page, f"{server.base}{path}")
                 blue = page.evaluate(BLUE)
                 if blue:
                     found[path] = sorted(set(blue))
             assert not found, found
             # the capsules are 44 px tall tap targets
-            page.goto(f"{server.base}/proposals?show=all", wait_until="networkidle")
+            open_page(page, f"{server.base}/proposals?show=all")
             heights = page.evaluate(
                 "() => Array.from(document.querySelectorAll('main .ui-cap'))"
                 ".filter(a => a.offsetParent).map(a => a.getBoundingClientRect().height)"
@@ -140,13 +141,13 @@ def test_the_shell_pages_have_no_blue_text_links(server: Server, scheme: str) ->
             page = ctx.new_page()
             found: dict[str, list[str]] = {}
             for path in SHELL_PAGES:
-                page.goto(f"{server.base}{path}", wait_until="networkidle")
+                open_page(page, f"{server.base}{path}")
                 blue = page.evaluate(BLUE) + page.evaluate(CRUMBS)
                 if blue:
                     found[path] = sorted(set(blue))
             assert not found, found
             # the forum's crumbs are capsules, 44 px tall
-            page.goto(f"{server.base}/forum/thread/700002", wait_until="networkidle")
+            open_page(page, f"{server.base}/forum/thread/700002")
             heights = page.evaluate(
                 "() => Array.from(document.querySelectorAll('.fm nav.crumbs a'))"
                 ".map(a => a.getBoundingClientRect().height)"

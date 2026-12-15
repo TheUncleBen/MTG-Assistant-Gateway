@@ -32,7 +32,7 @@ from .test_cardsearch_browser import _chromium, _page
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_sheet_focus_browser import FREE, SHEETS, _open_sheet
 from .test_suggest_browser import Server
-from .waits import history_step, quiet, redrawn
+from .waits import history_step, open_page, page_ready, quiet, redrawn, reload_page
 
 pytest.importorskip("playwright")
 
@@ -109,7 +109,7 @@ NO_LAYER = """() => !(window.MtgLayers && window.MtgLayers.top()) && ![...docume
 
 
 def _settle(page) -> None:  # noqa: ANN001
-    page.wait_for_load_state("networkidle")
+    page_ready(page, idle=True)
     page.wait_for_function("() => !document.querySelector('[aria-busy=true]')")
 
 
@@ -131,8 +131,8 @@ def _shows(page, sig: str, where: str) -> None:  # noqa: ANN001
 
 def _arrive(page, base: str, path: str) -> str:  # noqa: ANN001
     """The page one entry after PREV, settled; its address."""
-    page.goto(f"{base}{PREV}", wait_until="networkidle")
-    page.goto(f"{base}{path}", wait_until="networkidle")
+    open_page(page, f"{base}{PREV}")
+    open_page(page, f"{base}{path}")
     _settle(page)
     return page.url
 
@@ -229,7 +229,7 @@ def test_a_filter_set_in_the_sheet_keeps_its_address_whichever_way_the_sheet_clo
         sig = page.evaluate(SIG)
         _close(page, way)
         _closed_on(page, filtered, name, way)
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         _settle(page)
         assert page.url == filtered, (name, way, page.url)
         assert page.locator("#sp-filters.open").count() == 0
@@ -263,12 +263,12 @@ def test_a_filter_that_reloads_the_page_from_the_sheet_leaves_no_entry_behind(
         _open_sheet(page)
         page.locator(select).first.select_option(index=1)
         page.wait_for_url(lambda u: u != here)
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert page.locator("#sp-filters.open").count() == 0, (name, "a new page")
         assert page.evaluate(PLAIN)
         page.go_back()
         page.wait_for_url(here)
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         got = page.evaluate(FREE)
         assert got["open"] is False and got["inert"] == 0, (name, got)
         page.go_back()
@@ -383,7 +383,7 @@ def test_a_page_reloaded_with_the_sheet_open_shows_the_page_on_a_plain_entry(
         here = _arrive(page, server.base, path)
         before = page.evaluate(SIG)
         _open_sheet(page)
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         _settle(page)
         assert page.url == here, (name, page.url)
         assert page.locator("#sp-filters.open").count() == 0, (name, "the sheet came back with the reload")
@@ -402,7 +402,7 @@ def test_a_page_reloaded_with_the_sheet_open_shows_the_page_on_a_plain_entry(
         page.go_back()
         _closed_on(page, filtered, name, "back")
         if kind:
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             _settle(page)
             assert page.url == filtered, (name, page.url)
             assert page.evaluate(SIG) == sig, (name, page.evaluate(SIG), sig)
@@ -467,7 +467,7 @@ def test_show_results_from_the_sheet_keeps_the_filters_and_leaves_one_entry_at_m
         got = page.evaluate(FREE)
         assert got["inert"] == 0 and got["role"] is None and got["scrim"] == 0, (name, got)
         assert page.evaluate(PLAIN), name
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         _settle(page)
         assert page.url == shown and page.evaluate(SIG) == sig, (name, page.url, page.evaluate(SIG), sig)
         page.go_back()
@@ -500,7 +500,7 @@ def test_clear_filters_from_the_sheet_is_one_entry_over_the_filtered_page(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 360, "light", exe)
         if kind == "set":
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             value = page.locator("#sp-filters select option").nth(1).get_attribute("value")
             path = f"{path}?set={value}"
         here = _arrive(page, server.base, path)
@@ -569,7 +569,7 @@ def test_a_search_landing_while_the_sheets_back_is_on_its_way_keeps_its_address(
         assert "format=" in filtered and page.evaluate(PLAIN), filtered
         sig = page.evaluate(SIG)
         assert sig.split(" | ")[0] != "", sig
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         _settle(page)
         assert page.url == filtered and page.evaluate(SIG) == sig, (page.url, page.evaluate(SIG), sig)
         page.go_back()
@@ -726,7 +726,7 @@ def test_every_layer_leaves_the_history_as_it_was_for_back_forward_reload_show_a
             # a reload with the layer open
             _open_layer(page, how)
             _wait_shown(page, shown, True, (name, "reload"), layer)
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             _settle(page)
             page.wait_for_function("() => history.state === null")
             _nothing_open_on(page, here, (name, "reload"))
@@ -736,7 +736,7 @@ def test_every_layer_leaves_the_history_as_it_was_for_back_forward_reload_show_a
             page.go_back()
             page.wait_for_url(f"{server.base}{PREV}")
             # the window widening past phone width, with the layer open
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             _settle(page)
             _open_layer(page, how)
             _wait_shown(page, shown, True, (name, "widen"), layer)

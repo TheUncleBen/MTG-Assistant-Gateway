@@ -26,6 +26,7 @@ from mtg_gateway.oidc import OIDCClient
 from .conftest import CLIENT_ID, CLIENT_SECRET, IDP, make_settings
 from .fake_archidekt import FakeArchidekt
 from .test_scan_browser import _chromium_path, _free_port, _serve
+from .waits import open_page
 
 
 class Server:
@@ -111,7 +112,7 @@ def test_like_on_someone_elses_deck_confirms_then_votes(server: Server) -> None:
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/decks/43", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/43")
         like = page.locator("[data-social=vote]")
         assert like.get_attribute("data-state") == "0"
         like.click()
@@ -159,8 +160,8 @@ def test_back_closes_the_card_viewer_instead_of_leaving_the_deck(server: Server)
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
+        open_page(page, f"{server.base}/decks/42")
         depth = page.evaluate("() => history.length")
         page.locator("[data-card]").first.click()
         viewer = page.locator(".cardview.open")

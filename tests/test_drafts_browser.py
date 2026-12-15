@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from .test_deck_menu_browser import Server, _chromium, _page
+from .waits import open_page, reload_page
 
 pytest.importorskip("playwright")
 
@@ -43,13 +44,13 @@ def test_new_deck_box_keeps_its_draft_through_a_reload_and_an_ended_sign_in(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width)
         try:
-            page.goto(f"{server.base}/decks/new", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/new")
             _open_paste(page)
             page.locator("#newdeck #name").fill("Kept draft")
             page.locator("#newdeck #source").fill(LIST)
             page.locator("#newdeck input[name=private]").check()
             # a reload: the name, the list, the switch and the Paste tab are back
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             box = page.locator("#newdeck")
             box.wait_for()
             assert box.locator("#name").input_value() == "Kept draft"
@@ -68,7 +69,7 @@ def test_new_deck_box_keeps_its_draft_through_a_reload_and_an_ended_sign_in(
             page.wait_for_url("**/login?next=/decks/new?draft=1", timeout=8000)
             # signed in again, the sign-in lands on that address: the form is filled in again
             page.context.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
-            page.goto(f"{server.base}/decks/new?draft=1", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/new?draft=1")
             box = page.locator("#newdeck")
             box.wait_for()
             assert box.locator("#name").input_value() == "Kept draft"
@@ -77,7 +78,7 @@ def test_new_deck_box_keeps_its_draft_through_a_reload_and_an_ended_sign_in(
             # created: the deck exists, and the next New deck box starts empty
             box.locator(".acts button.primary", has_text="Create deck").click()
             page.wait_for_url("**/decks/*?ok=created", timeout=15000)
-            page.goto(f"{server.base}/decks/new", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/new")
             box = page.locator("#newdeck")
             box.wait_for()
             assert box.locator("#name").input_value() == ""
@@ -95,19 +96,19 @@ def test_binder_import_and_deck_comment_keep_their_drafts(server: Server) -> Non
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
         try:
-            page.goto(f"{server.base}/collection?add=import", wait_until="networkidle")
+            open_page(page, f"{server.base}/collection?add=import")
             area = page.locator("#importtext")
             area.wait_for()
             area.fill("4 Lightning Bolt\n2 Counterspell")
-            page.reload(wait_until="networkidle")
-            page.goto(f"{server.base}/collection?add=import", wait_until="networkidle")
+            reload_page(page)
+            open_page(page, f"{server.base}/collection?add=import")
             assert page.locator("#importtext").input_value() == "4 Lightning Bolt\n2 Counterspell"
 
-            page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42")
             ctext = page.locator("#ctext")
             ctext.scroll_into_view_if_needed()
             ctext.fill("A long comment typed on a phone")
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             assert page.locator("#ctext").input_value() == "A long comment typed on a phone"
             # another member on this browser never sees it: the draft is keyed by the member
             page.evaluate(
@@ -135,7 +136,7 @@ def test_a_draft_put_back_says_so_and_discard_clears_it_while_esc_keeps_it(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width)
         try:
-            page.goto(f"{server.base}/decks/new", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/new")
             box = page.locator("#newdeck")
             box.wait_for()
             assert box.locator(".draft-note").count() == 0  # nothing to put back: no note
@@ -143,7 +144,7 @@ def test_a_draft_put_back_says_so_and_discard_clears_it_while_esc_keeps_it(
             # Esc closes the box; New deck opens it again with the draft and the note
             page.keyboard.press("Escape")
             page.wait_for_function("() => document.getElementById('newdeck').hidden")
-            page.goto(f"{server.base}/decks/new", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/new")
             box = page.locator("#newdeck")
             box.wait_for()
             assert box.locator("#name").input_value() == "Old idea"
@@ -156,7 +157,7 @@ def test_a_draft_put_back_says_so_and_discard_clears_it_while_esc_keeps_it(
             # Cancel keeps it too
             box.locator(".acts button", has_text="Cancel").click()
             page.wait_for_function("() => document.getElementById('newdeck').hidden")
-            page.goto(f"{server.base}/decks/new", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/new")
             box = page.locator("#newdeck")
             box.wait_for()
             assert box.locator("#name").input_value() == "Old idea"
@@ -165,18 +166,18 @@ def test_a_draft_put_back_says_so_and_discard_clears_it_while_esc_keeps_it(
             assert box.locator("#name").input_value() == ""
             assert box.locator(".draft-note").count() == 0
             assert box.locator(".nd-pt").inner_text() == "Unnamed deck"  # the preview followed
-            page.goto(f"{server.base}/decks/new", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/new")
             box = page.locator("#newdeck")
             box.wait_for()
             assert box.locator("#name").input_value() == "" and box.locator(".draft-note").count() == 0
 
             # a deck's comment: the same note, and typing on takes the note away (the draft is
             # the member's again; Discard would throw away the new typing)
-            page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42")
             ctext = page.locator("#ctext")
             ctext.scroll_into_view_if_needed()
             ctext.fill("A comment typed on a phone")
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             form = page.locator("form.newcomment")
             assert form.locator("#ctext").input_value() == "A comment typed on a phone"
             note = form.locator(".draft-note")
@@ -184,7 +185,7 @@ def test_a_draft_put_back_says_so_and_discard_clears_it_while_esc_keeps_it(
             form.locator("#ctext").press("End")
             form.locator("#ctext").type(" and more")
             assert form.locator(".draft-note").count() == 0
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             form = page.locator("form.newcomment")
             assert form.locator("#ctext").input_value() == "A comment typed on a phone and more"
             form.locator(".draft-note button", has_text="Discard").click()
@@ -280,7 +281,7 @@ def test_every_free_text_field_keeps_what_was_typed_through_a_reload(server: Ser
         browser, page, errors = _page(p, server, sid, 1280)
         try:
             for path, how, fields in FIELDS:
-                page.goto(f"{server.base}{path}", wait_until="networkidle")
+                open_page(page, f"{server.base}{path}")
                 _open(page, how)
                 for sel, text in fields.items():
                     f = page.locator(sel).first
@@ -288,14 +289,14 @@ def test_every_free_text_field_keeps_what_was_typed_through_a_reload(server: Ser
                     f.click()
                     page.keyboard.press("Control+a")
                     f.press_sequentially(text)
-                page.reload(wait_until="networkidle")
+                reload_page(page)
                 _open(page, how)
                 for sel, text in fields.items():
                     assert page.locator(sel).first.input_value() == text, (path, sel)
                 assert page.locator(".draft-note:visible").count() >= 1, path
                 page.evaluate("() => localStorage.clear()")
             # the Reject reason: the confirm is the answer to a post, so it is asked again
-            page.goto(f"{server.base}/proposals", wait_until="networkidle")
+            open_page(page, f"{server.base}/proposals")
             csrf = page.locator("input[name=csrf]").first.input_value()
             _post_reject(page, server.base, csrf)
             page.locator("#reject-reason").press_sequentially("Not this week")

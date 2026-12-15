@@ -468,7 +468,9 @@ def add_alerts_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             f"{tools_html(csrf_in, any_unread=any_unread, any_rows=kept_any) if not cross_site else ''}</div>"
             f"{note}{tools}{link_note}<div class='card al-card' data-al-page>{body_list}</div>"
             # the button under it says where Archidekt's own alerts are chosen: not said twice
-            f"<p class='muted small bell-foot'>{esc(FOOT)}</p><p class='al-ark'>{ARK_CHOICE}</p></div>",
+            # (one row: the words, then the button beside them or filling the line under them, so the
+            # button is never alone at the start of a line; loop pass 1, P1.2)
+            f"<div class='al-foot'><p class='muted small bell-foot'>{esc(FOOT)}</p>{ARK_CHOICE}</div></div>",
             sub=sub,
             sid=sid,
             current="/notifications",

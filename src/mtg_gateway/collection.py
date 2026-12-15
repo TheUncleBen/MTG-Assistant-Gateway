@@ -1578,16 +1578,10 @@ def _rid(value: Any) -> int:
 
 # -- the page's pieces (UI overhaul 2026-10-21, mockup 20-collection) ----------------------------
 SHOWN = 24  # a screenful: the rows a page shows before its Load more button
-CONDITION_LABELS = {
-    "": "Not set",
-    "NM": "Near Mint (NM)",
-    "LP": "Lightly Played (LP)",
-    "MP": "Moderately Played (MP)",
-    "HP": "Heavily Played (HP)",
-    "DMG": "Damaged (DMG)",
-}
 DIRECTION_WORDS = {"desc": "newest set first", "asc": "oldest set first"}
 PRICE_WORDS = {"desc": "highest first", "asc": "lowest first"}
+# A condition has one name on every page and screen (UI-STANDARD: the phone's line, the wide
+# table's column, the pickers, the grid's line, sentences): its words, never its code.
 CONDITION_WORDS = {
     "NM": "Near Mint",
     "LP": "Lightly Played",
@@ -1595,6 +1589,7 @@ CONDITION_WORDS = {
     "HP": "Heavily Played",
     "DMG": "Damaged",
 }
+CONDITION_LABELS = {"": "Not set", **CONDITION_WORDS}
 PURPOSE = "The cards you own (your Archidekt collection)."
 TABLE_COLS = "minmax(0,1fr) 9rem 5.5rem 10.5rem 6.5rem 7.5rem 8.5rem var(--ctl)"
 TABLE_MD = "minmax(0,1fr) 8.5rem var(--ctl)"
@@ -1836,17 +1831,18 @@ def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, s
     shims = _shims(r, csrf_in)
     set_line = _esc(_set_line(r))
     if view == "grid":
-        badges = (f"<span class='fin'>{finish}</span>" if finish else "") + (
-            f"<span class='cond' title='{_esc(CONDITION_LABELS.get(cond, cond))}'>{_esc(cond)}</span>"
-            if cond
-            else ""
-        )
+        badges = f"<span class='fin'>{finish}</span>" if finish else ""
         body = (
             f"<img src='{_esc(img)}' alt='' loading='lazy' decoding='async'>"
             if img
             else f"<span class='ph'>{name}</span>"
         )
-        sub = set_line + (f" · {_esc(_language_name(lang))}" if lang != "EN" else "") + _added_mark(r)
+        sub = (
+            set_line
+            + (f" · {_esc(CONDITION_LABELS.get(cond, cond))}" if cond else "")
+            + (f" · {_esc(_language_name(lang))}" if lang != "EN" else "")
+            + _added_mark(r)
+        )
         price = price_text(r)
         chips = tag_chips([str(t) for t in (r.get("tags") or [])], tag_colors)
         return (
@@ -1877,7 +1873,7 @@ def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, s
         (
             set_line,
             fin_word,
-            _esc(cond or "Not set"),
+            cond_word,
             lang_word,
             price and f"<span class='pr'>{price}</span>",
         ),  # noqa: E501
@@ -2587,9 +2583,12 @@ COLLECTION_CSS = """
 /* on a phone Add cards takes the row and More ends it (one row above the list, as the other
    tabs: final audit N11, F10) */
 @media (max-width:599.98px){ .collection .ui-head .acts{margin-left:0;width:100%;flex-wrap:wrap}
-  .collection .ui-head .acts .btn{flex:1 1 auto;justify-content:center;min-width:0}
-  .collection .ui-head .acts details.colmore{flex:0 0 auto;order:2}
-  .collection .ui-head .acts details.colmore > summary.btn{width:auto;box-sizing:border-box} }
+  .collection .ui-head .acts > .btn{flex:1000 1 auto;justify-content:center;min-width:0}
+  /* (large text: where More wraps under Add cards it fills its line, never alone at its start;
+     loop pass 1, P1.2) */
+  .collection .ui-head .acts details.colmore{flex:1 0 auto;order:2}
+  .collection .ui-head .acts details.colmore > summary.btn{width:100%;box-sizing:border-box;
+    justify-content:center} }
 /* a tag as a chip: the tag's colour as a dot (--tagc) beside its name in the page's own text colour,
    so it reads in both themes whatever colour the member picked */
 /* the look is the site's tag (.ui-tag, theme.py) */
@@ -2626,7 +2625,8 @@ ul.colllist .cardc .tagrow{margin-top:.25rem}
   width:var(--ctl);height:var(--ctl);margin:-.5rem 0 -.5rem -5px;border-radius:50%;color:inherit;flex:none}
 #col-notes .notice .nx:hover{background:rgba(0,0,0,.08)}
 #col-notes .notice .nx:focus-visible{outline:2px solid var(--focus)}
-#col-notes .notice .nx svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;
+#col-notes .notice .nx svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);fill:none;stroke:currentColor;
+  stroke-width:2;
   stroke-linecap:round}
 #col-notes .notice .nt{flex:1 1 0;min-width:0}
 #col-notes .notice p{margin:0}
@@ -2651,22 +2651,24 @@ ul.colllist .cardc .tagrow{margin-top:.25rem}
   border-radius:var(--radius);
   background:var(--surface);color:var(--text)}
 .collection .spanel .rbar .dirbtn:hover{background:var(--surface-2)}
-.collection .spanel .rbar .dirbtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
+.collection .spanel .rbar .dirbtn svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);fill:none;
+  stroke:currentColor;stroke-width:2}
 .collection .spanel .rbar .sortcw select{min-width:0}
 .collection .spanel .apply{margin:.5rem 0 0}
+/* one sort box on every screen (theme.py's sort piece, C5): its direction is in the box */
+.collection .spanel .rbar .sort:has(.sortcw) .dirbtn{display:none}
 @media (max-width:599.98px){
-  .collection .spanel .rbar .brka{display:block}
-  .collection .spanel .rbar .sort:has(.sortcw) .dirbtn{display:none} }
-/* the tiles: card search's, with the stepper under the name; the finish and condition on the
-   picture; no mana row, so the name block is one row */
+  .collection .spanel .rbar .brka{display:block} }
+/* the tiles: card search's, with the stepper under the name; the finish on the picture, the
+   condition in words on the card's line (one name everywhere); no mana row, so the name block is
+   one row */
 ul.collgrid{margin:0 0 1rem}
 ul.collgrid > li[hidden],ul.colllist > li[hidden]{display:none}
 ul.collgrid .nm{grid-template-rows:auto}
 ul.collgrid .nm .name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
   min-height:2.5em;min-width:0}
-ul.collgrid .pic .fin,ul.collgrid .pic .cond{position:absolute;bottom:6px;font-size:.72rem;font-weight:700;
+ul.collgrid .pic .fin{position:absolute;bottom:6px;right:6px;font-size:.72rem;font-weight:700;
   line-height:1.5;padding:0 .4rem;border-radius:4px;background:rgba(0,0,0,.72);color:#fff}
-ul.collgrid .pic .fin{right:6px} ul.collgrid .pic .cond{left:6px}
 ul.collgrid .act{display:flex;align-items:center;min-width:0}
 /* the tiles of a row share a height (the grid's), and the stepper sits at every tile's foot, so
    steppers line up across a row whatever a tile's tags (polish B7) */
@@ -2727,7 +2729,8 @@ ul.colllist .cardc .chk{margin-left:-.4rem}
 .collection main form.qty > button:hover{background:var(--surface-2)}
 .collection main form.qty > button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .collection main form.qty > button[disabled]{opacity:.5;cursor:default}
-.collection main form.qty > button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;
+.collection main form.qty > button svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);fill:none;
+  stroke:currentColor;stroke-width:2;
   stroke-linecap:round}
 .collection form.qty output{min-width:2rem;text-align:center;font-weight:700;
   font-variant-numeric:tabular-nums}
@@ -2809,7 +2812,8 @@ ul.colllist .th .qc{justify-self:start}
 .coll-empty .actions{justify-content:center}
 .coll-empty .actions .btn{margin:0}
 /* the Add cards and Details boxes */
-.mtgbox .body .coltabs [role=tab] svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;
+.mtgbox .body .coltabs [role=tab] svg{width:max(16px, 1.1429em);height:max(16px, 1.1429em);fill:none;
+  stroke:currentColor;stroke-width:2;
   margin-right:.3rem}
 .mtgbox .body .fl{display:grid;grid-template-columns:1fr 1fr;gap:.6rem .75rem}
 .mtgbox .body .fl .field{display:flex;flex-direction:column;gap:.25rem;margin:0;min-width:0}
@@ -2829,7 +2833,11 @@ ul.colllist .th .qc{justify-self:start}
 .mtgbox .body .filepick .btn{margin:0}
 @media (max-width:420px){ .mtgbox .body .fl{grid-template-columns:1fr} }
 /* how to import the Export CSV on archidekt.com: a fold under the list with a two-column table */
-.collection details.csvhelp{margin:0 0 1rem}
+.collection details.csvhelp{margin:0 0 1rem;container-type:inline-size}
+/* a capsule too narrow for its words beside the icon (a phone at large text) leaves the icon out,
+   so a word ("archidekt.com:") is never broken; the icon grows with the text since the 0.7.48
+   round 2 */
+@container (max-width:16em){ .collection details.csvhelp > summary > svg.i{display:none} }
 .collection details.csvhelp > summary .t{min-width:0;overflow-wrap:anywhere}
 .csvhelp .tbl{overflow-x:auto;max-width:min(100%,40rem)}
 .csvhelp table{border-collapse:collapse;width:100%;font-size:.95rem}

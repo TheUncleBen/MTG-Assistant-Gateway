@@ -11,7 +11,8 @@
 .card{max-width:720px}
 /* the state and risk labels, by colour */
 .badge.pending,.badge.risk.high{background:var(--amber-bg);color:var(--amber)}
-.badge.applying,.badge.updated,.badge.risk.consent{background:var(--blue-bg);color:var(--blue)}
+.badge.applying{background:var(--amber-bg);color:var(--amber)}
+.badge.updated,.badge.risk.consent{background:var(--bg2);color:var(--muted)}
 .badge.applied,.badge.risk.low{background:var(--green-bg);color:var(--green)}
 .badge.failed,.badge.needs_look,.badge.risk.destructive{background:var(--red-bg);color:var(--red)}
 .badge.rejected,.badge.expired,.badge.withdrawn,.badge.replaced{background:var(--bg2);color:var(--muted)}
@@ -21,7 +22,7 @@ ul.changes li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-i
 ul.changes li:first-child{border-top:0}
 ul.changes li.add{border-left-color:var(--green)} ul.changes li.remove{border-left-color:var(--red)}
 ul.changes li.change,ul.changes li.category,ul.changes li.finish,ul.changes li.printing,ul.changes li.commander,
-ul.changes li.detail,ul.changes li.description{border-left-color:var(--blue)}
+ul.changes li.detail,ul.changes li.description{border-left-color:var(--muted)}
 /* A row with no picture (a setting, or a picture that did not load) leaves no empty column. */
 ul.changes li.nopic{grid-template-columns:minmax(0,1fr) auto}
 .act{font-size:.6875rem;font-weight:700;color:var(--muted);display:block}

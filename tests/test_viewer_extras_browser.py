@@ -16,6 +16,7 @@ import pytest
 from .test_editor_browser import _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -102,7 +103,7 @@ def test_viewer_rulings_links_and_back_face(server: Server, width: int, scheme: 
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         # the fake deck's rows carry no picture; give Sol Ring one so the viewer shows an image
         sol = page.locator(".deckview .c[data-card='Sol Ring']").first
         sol.evaluate("e => e.setAttribute('data-img', 'https://cards.scryfall.io/small/front/s.jpg')")
@@ -150,7 +151,7 @@ def test_vote_on_someone_elses_comment(server: Server) -> None:
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/decks/43", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/43")
         page.locator("#comments").scroll_into_view_if_needed()
         # the footer's ▲ button carries the points (the mockup's post footer); its menu says Vote up
         up = page.locator(".cmt[data-id='555001'] > .acts button.vote")

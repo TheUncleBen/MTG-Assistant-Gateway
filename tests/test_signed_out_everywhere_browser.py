@@ -15,6 +15,7 @@ from urllib.parse import quote
 import pytest
 
 from .test_deck_menu_browser import Server, _chromium, _page
+from .waits import open_page, reload_page
 
 pytest.importorskip("playwright")
 
@@ -52,7 +53,7 @@ def test_a_scripts_own_save_signed_out_or_offline_gets_the_one_note(server: Serv
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width)
         try:
-            page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42?view=grid")
             small = page.locator("[data-card-size-set=s]:visible").first
             small.wait_for()
             page.context.clear_cookies()
@@ -69,7 +70,7 @@ def test_a_scripts_own_save_signed_out_or_offline_gets_the_one_note(server: Serv
             assert page.locator(".session-toast").count() == 0
 
             page.context.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             page.context.set_offline(True)
             page.locator("[data-card-size-set=l]:visible").first.click()
             note = _note(page, "offline-toast")
@@ -94,7 +95,7 @@ def test_a_scripts_own_read_signed_out_gets_the_note_too(server: Server) -> None
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
         try:
-            page.goto(f"{server.base}/decks?sort=name", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks?sort=name")
             box = page.locator("#q")
             box.wait_for()
             page.context.clear_cookies()

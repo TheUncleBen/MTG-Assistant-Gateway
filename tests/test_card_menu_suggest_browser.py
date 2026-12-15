@@ -14,7 +14,7 @@ import pytest
 from .test_editor_browser import PNG
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import expect
+from .waits import expect, open_page
 
 pytest.importorskip("playwright")
 
@@ -79,7 +79,7 @@ def test_the_top_bar_suggestions_get_the_card_menu_only(tmp_path: Path, width: i
             page = _context(browser, server, sid, width).new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(f"{server.base}/account/details", wait_until="networkidle")
+            open_page(page, f"{server.base}/account/details")
             if width < 600:
                 page.locator(".topbar .searchbtn").click()
             box = page.locator("#site-q")
@@ -127,7 +127,7 @@ def test_the_top_bar_menu_has_no_watch_with_watchlists_off(tmp_path: Path) -> No
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
             page = _context(browser, server, sid, 1280).new_page()
-            page.goto(f"{server.base}/account/details", wait_until="networkidle")
+            open_page(page, f"{server.base}/account/details")
             box = page.locator("#site-q")
             box.click()
             box.press_sequentially("sol", delay=30)
@@ -162,7 +162,7 @@ def test_a_pen_hold_opens_the_menu_and_a_slide_or_a_later_key_does_not_stick(ser
         page = _context(browser, server, sid, 390).new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         pic = page.locator(".cc .pic").first
         box = pic.bounding_box()
         assert box
@@ -227,7 +227,7 @@ def test_the_list_stays_open_when_the_box_gets_its_focus_back_at_once(tmp_path: 
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
             page = _context(browser, server, sid, 1280).new_page()
-            page.goto(f"{server.base}/account/details", wait_until="networkidle")
+            open_page(page, f"{server.base}/account/details")
             box = page.locator("#site-q")
             box.click()
             box.press_sequentially("sol", delay=30)

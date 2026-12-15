@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from .test_guide_browser import _EXE, Server, _chromium
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -90,7 +91,7 @@ def test_the_guide_tables_stay_readable_at_every_width_and_text_size(server: Ser
                     tables = []
                     # a page a topic (decision C8): each reference table on its topic's page
                     for topic in TABLE_TOPICS:
-                        page.goto(f"{server.base}/guide/{topic}", wait_until="networkidle")
+                        open_page(page, f"{server.base}/guide/{topic}")
                         found = page.evaluate(TABLES)
                         assert len(found) == 1, (where, topic, found)
                         tables += found

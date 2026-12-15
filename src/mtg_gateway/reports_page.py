@@ -194,7 +194,7 @@ def source_label_html(r: dict[str, Any]) -> str:
     proposal's resulting deck, a comparison), as a blue label; "" for a deck's own report."""
     src = r.get("source")
     label = src.get("label") if isinstance(src, dict) else r.get("source_label")
-    return f"<span class='ui-lbl blue src'>{esc(str(label))}</span>" if label else ""
+    return f"<span class='ui-lbl plain src'>{esc(str(label))}</span>" if label else ""
 
 
 def deck_line(r: dict[str, Any]) -> str:
@@ -606,6 +606,9 @@ REPORTS_PAGE_CSS = (
     + """
 /* the Reports page */
 .reports-page .rp-paste{margin:1rem 0}
+/* the one action under the list sits in the middle, as Load more does: never alone at one side
+   (C4 of the 0.7.48 round 2); its form opens under it at the full width */
+.reports-page .rp-paste > summary{display:flex;width:fit-content;max-width:100%;margin-inline:auto}
 .reports-page .rp-paste-f{display:flex;flex-direction:column;gap:.5rem;align-items:flex-start;
   margin-top:.5rem}
 .reports-page .rp-paste-f textarea{width:100%;min-height:8rem;

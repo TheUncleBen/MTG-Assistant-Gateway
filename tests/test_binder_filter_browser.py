@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from .test_printing_picker_browser import Server, _chromium, _page
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -44,7 +45,7 @@ def test_typing_a_name_finds_a_card_past_the_first_screen(server: Server) -> Non
     _seed(server, 60)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/collection", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection")
         assert page.locator("#col-count").inner_text() == "61 entries"
         assert page.locator("#cards li[data-id='1']").count() == 0  # not loaded yet
         page.locator("#col-q").fill("Acid")
@@ -76,7 +77,7 @@ def test_plus_adds_to_what_archidekt_holds_and_the_picture_button_is_44px(server
     _seed(server, 3)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390, touch=True)
-        page.goto(f"{server.base}/collection?view=list", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=list")
         row = page.locator("#cards li[data-id='1']")
         assert row.locator("output").first.inner_text() == "2"
         server.ark.collections["alice"][1]["quantity"] = 5  # another tab added three meanwhile

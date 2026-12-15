@@ -155,7 +155,7 @@ What's on it:
 
 The first visit shows a short "How scanning works" card; on later visits it
 is folded to its title, so the camera stays on the first screen. **Got it**
-hides it, and the **How it works** button under the tabs brings it back.
+hides it, and the **How scanning works** button under the tabs brings it back.
 
 A card lying on its side is found too: the page reads its name both ways up.
 A black-bordered card is hard to find on a dark table; lay it on something

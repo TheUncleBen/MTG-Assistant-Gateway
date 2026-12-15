@@ -326,10 +326,14 @@ def level_html(
     view: str,
     order: str,
     tick: bool = False,
+    crumb: bool = True,
 ) -> str:
     """The breadcrumb, the Folders area (when there are folders to show) and the Decks area.
-    ``tick``: Select's tick boxes on the deck tiles (deck_bulk.py)."""
-    out = breadcrumb_html(level, order=order) + folder_head_html(level)
+    ``tick``: Select's tick boxes on the deck tiles (deck_bulk.py). ``crumb``: False when the page
+    draws the way back itself, at its top above the title as every page does (C5 of the 0.7.48
+    round 2: it sat under the filter panel); a list sent to decks.js keeps it and the script
+    moves it there."""
+    out = (breadcrumb_html(level, order=order) if crumb else "") + folder_head_html(level)
     # inside a folder its name is the section's heading, and the areas are its sub-headings
     hx = "h3" if level.current is not None else "h2"
     if not level.tree:
@@ -374,34 +378,12 @@ def level_html(
 
 
 FOLDER_CSS = """
-/* My decks' head: the switch names the page and sits in the middle (full width on a phone, the
-   shared .hubseg rule), New deck, New folder and New package at the row's end; where the row
-   has no room for both, the three buttons share a row of their own under the switch. Whole
-   buttons at the standard size at every width: three on one row while their words fit, one a row
-   when they don't (large text), never two and one */
-.dkhead{container:dkhead/inline-size;margin:0 0 12px}
-.dkhead .dkrow{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-items:center;
-  gap:12px;margin:0}
-.dkhead .acts{display:flex;gap:8px;align-items:center;min-width:0;max-width:100%}
-.dkhead .acts > *{margin:0;flex:1 1 auto;white-space:nowrap}
-@container dkhead (min-width:76em){
-  .dkhead .dkrow{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
-  .dkhead .hubseg{grid-column:2}
-  .dkhead .acts{grid-column:3;justify-self:end} }
-@container dkhead (max-width:29em){
-  .dkhead .acts{flex-direction:column;align-items:stretch}
-  .dkhead .acts > *{white-space:normal} }
-/* a phone: the plus and the thing ("+ Deck", "+ Folder", "+ Package"), so the three whole
-   buttons fit a 360 px row at the standard size; "New" stays in each button's name */
-.dkhead .acts .nn{display:inline-block}
-@media (max-width:599.98px){
-  .dkhead .dkrow{justify-items:stretch}
-  .dkhead .acts .nw{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);
-    white-space:nowrap}
-  .dkhead .acts .nn::first-letter{text-transform:uppercase}
-  @container dkhead (min-width:22.2em){
-    .dkhead .acts{flex-direction:row;align-items:center}
-    .dkhead .acts > *{white-space:nowrap} } }
+/* My decks' head (ui.page_head's look): the title, Decks, with New deck, New folder and New package
+   at its end (they wrap under it whole and evenly, .phead), then the switch (My decks or
+   Packages) under it in the middle, full width on a phone (the shared .hubseg rule) */
+.dkhead{margin:0 0 12px}
+.dkhead .dkrow{margin:0 0 12px}
+.dkhead .hubbar{margin:0}
 /* My decks' Show filter (Decks and packages, Decks only, Packages only), the package tiles
    static/decks.js marks (the package icon in place of the initial, a Package label in the
    detail line) and the tiles it hides */
@@ -422,8 +404,10 @@ ul.decklist .deck.pkg-extra .info.plain{min-height:75px}
 .crumbs li{display:inline-flex;align-items:center;gap:.4rem;min-width:0;max-width:100%}
 .crumbs li + li::before{content:'›';color:var(--text-muted)}
 .crumbs a{overflow-wrap:anywhere}
-/* the open folder: its section's heading under the way back, its count beside its name */
-.fv-head{margin:4px 0 10px}
+/* the open folder: its section's heading under the filter panel (the way back is at the page's
+   top since C5 of the 0.7.48 round 2), its count beside its name; the panel's own 14 px is the
+   gap above it, with no capsule to make room for (min-height) */
+.fv-head{margin:0 0 10px;min-height:0}
 .fv-head h2{min-width:0;overflow-wrap:anywhere}
 .fv-area{margin:0 0 14px}
 /* the areas' headings are the standard h2; the folders' count beside its word, as a list's
@@ -433,15 +417,24 @@ ul.decklist .deck.pkg-extra .info.plain{min-height:75px}
 .fv-area .empty{margin:0;color:var(--text-muted)}
 .fv-area ul.decklist{margin-bottom:0}
 ul.folderlist{display:grid;gap:10px;margin:0}
-ul.folderlist.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr))}
+/* the tiles share the row's width: no empty tracks beside a folder name cut to two lines (loop
+   pass 1, P3.1); the clamp stays the last resort, the whole name in the title */
+ul.folderlist.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))}
 ul.folderlist.list{grid-template-columns:minmax(0,1fr);gap:.5rem}
 ul.folderlist .folder,ul.folderlist .folder a,ul.folderlist .text{min-width:0}
 /* the right padding keeps the tile's ⋮ (menus.py, absolute at the row's end) off the name */
 ul.folderlist .folder a{display:flex;align-items:center;gap:.75rem;min-height:64px;
   padding:.65rem calc(var(--ctl) + .85rem) .65rem .85rem;
-  border:1px solid var(--border);border-radius:5px;background:var(--surface-2);color:var(--text);
+  border:1px solid var(--border);border-radius:var(--radius-panel);background:var(--surface);
+  color:var(--text);
   text-decoration:none}
+/* (C12 of the 0.7.48 round 2: folder rows were grey-filled under the bordered deck rows of the same
+   list; one row look, the panel's) */
 ul.folderlist.list .folder a{min-height:52px}
+/* a tile too narrow for its name's words (a phone at large text) leaves its folder icon out, so a
+   word is never broken across two lines (0.7.48 round 2: "Commander" broken at 200%) */
+ul.folderlist .folder{container-type:inline-size}
+@container (max-width:16em){ ul.folderlist .folder a .ic{display:none} }
 ul.folderlist .folder a:hover{border-color:var(--text-muted)}
 ul.folderlist .folder a:hover .name{text-decoration:underline}
 ul.folderlist .folder a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
@@ -449,7 +442,10 @@ ul.folderlist .ic{flex:none;display:inline-flex;align-items:center;justify-conte
   height:2.4rem;border-radius:6px;background:var(--orange-tint);color:var(--orange-text,var(--text));
   font-size:1.25rem}
 ul.folderlist .text{display:flex;flex-direction:column;gap:.1rem;flex:1}
-ul.folderlist .name{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* a folder's name takes up to two lines before its "…", as a deck tile's does (C9 of the 0.7.48
+   round 2: one line cut a name to about 9 letters in a tile with room for more) */
+ul.folderlist .name{font-weight:700;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;
+  -webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
 ul.folderlist .sub,ul.folderlist .where{font-size:.86rem;color:var(--text-muted);white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
 """

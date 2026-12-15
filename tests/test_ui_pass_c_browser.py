@@ -25,7 +25,7 @@ from .test_forum_page import _contest, _reply
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import TEXT_200
-from .waits import LIFT_WATCH, expect, lifted, quiet, settled
+from .waits import LIFT_WATCH, expect, lifted, open_page, quiet, reload_page, settled
 
 TEXT = (
     ".fm .ui-table .t, .fm .ui-table .sub, .fm .ui-table .th span, .fm .fm-section, .fm .fm-post .text, "
@@ -110,7 +110,7 @@ def test_the_thread_table_and_the_posts_menus_fit_and_open_every_way(
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/forum/Archidekt/General", wait_until="networkidle")
+        open_page(page, f"{server.base}/forum/Archidekt/General")
         _fits(page, "section", width)
         row = page.locator(".fm a.tr[data-id='700002']")
         # no Section column or chip: the page's heading names the section (every row is in it)
@@ -124,7 +124,7 @@ def test_the_thread_table_and_the_posts_menus_fit_and_open_every_way(
                 "e => e.getBoundingClientRect().height"
             )
         # the thread: the first post's ⋮ opens its menu; so do a right-click and a press and hold
-        page.goto(f"{server.base}/forum/thread/700002", wait_until="networkidle")
+        open_page(page, f"{server.base}/forum/thread/700002")
         page.locator(".comments .cmt .who .kebab").first.wait_for(state="visible")
         _fits(page, "thread", width)
         post = page.locator(".fm-post")
@@ -190,7 +190,7 @@ def test_the_text_style_buttons_and_the_post_this_reply_box(server: Server, widt
     ark = server.ark
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/forum/thread/700002", wait_until="networkidle")
+        open_page(page, f"{server.base}/forum/thread/700002")
         page.locator(".comments .cmt .who .kebab").first.wait_for(state="visible")
         ta = page.locator("#ctext")
         ta.fill("Sol Ring")
@@ -270,7 +270,7 @@ def test_a_contest_thread_enters_and_withdraws_a_deck(server: Server, width: int
     ark = server.ark
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/forum/thread/700007", wait_until="networkidle")
+        open_page(page, f"{server.base}/forum/thread/700007")
         strip = page.locator("#fm-contest")
         assert strip.is_visible() and "Contest · No decks entered yet" in strip.inner_text()
         page.locator(".comments .thread p.muted", has_text="No replies yet. Be the first.").wait_for(
@@ -292,7 +292,7 @@ def test_a_contest_thread_enters_and_withdraws_a_deck(server: Server, width: int
             page.evaluate(TEXT_200)
             settled(page)
             assert page.evaluate(MEASURE) == []
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             strip.locator(".btn", has_text="Enter a deck…").click()
             box.wait_for(state="visible")
             page.wait_for_function("() => !document.querySelector('#enter select[name=deck]').disabled")
@@ -317,7 +317,7 @@ def test_a_contest_thread_enters_and_withdraws_a_deck(server: Server, width: int
         # the apply's write to Archidekt forgets what the gateway kept for the member
         # (decks.short_reads); set straight in the fake here, so forget it the same way
         server.app.state.gateway.decks.short_reads.clear()
-        page.goto(f"{server.base}/forum/thread/700007", wait_until="networkidle")
+        open_page(page, f"{server.base}/forum/thread/700007")
         assert "Your entry: Sample Commander Deck" in strip.inner_text()
         assert (
             page.locator(".entries li", has_text="Sample Commander Deck")
@@ -353,7 +353,7 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
 
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-custom-id='41']")
         card.scroll_into_view_if_needed()
         # one Custom mark, under the name (the Set column is hidden on a phone, so its cell is blank)
@@ -526,7 +526,7 @@ def test_a_custom_cards_picture_on_the_deck_page(server: Server, width: int, the
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks/42?view=stacks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=stacks")
         mentor = page.locator(".deckview .c.custom[data-custom-id='41']")
         ranger = page.locator(".deckview .c.custom[data-custom-id='44']")
         mentor.scroll_into_view_if_needed()
@@ -573,7 +573,7 @@ def test_a_custom_cards_picture_on_the_deck_page(server: Server, width: int, the
         ), "the Custom mark shows through the card stacked over it"
         _fits(page, "stacks", width)
         # the list view's hover picture and the viewer draw the same picture
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         row41 = page.locator(".deckview .row[data-custom-id='41']")
         assert (
             row41.locator(".hover img").get_attribute("src") == "/decks/api/custom_picture/42/41?face=front"
@@ -636,7 +636,7 @@ def test_custom_card_pictures_on_my_lists(server: Server, width: int, theme: str
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/lists/custom", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/custom")
         rows = page.locator(".lp .ui-table .tr[data-row]")
         mentor = rows.filter(has_text="Grizzled Mentor").first
         ranger = rows.filter(has_text="Old Ranger").first
@@ -701,7 +701,7 @@ def test_add_to_deck_on_my_lists_custom_cards(server: Server, width: int, theme:
     ark.decks[42]["customCards"] = []
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/lists/custom", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/custom")
         row = page.locator(".lp .ui-table .tr[data-row]").filter(has_text="Grizzled Mentor").first
         row.locator(".kebab").click()
         page.locator(".ctxmenu").wait_for(state="visible")
@@ -722,7 +722,7 @@ def test_add_to_deck_on_my_lists_custom_cards(server: Server, width: int, theme:
             page.evaluate(TEXT_200)
             settled(page)
             assert page.evaluate(MEASURE) == []
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             row.locator(".kebab").click()
             page.locator(".ctxmenu [role=menuitem]", has_text="Add to deck…").click()
             box.wait_for(state="visible")

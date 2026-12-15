@@ -12,6 +12,7 @@ from mtg_gateway.app import create_app
 
 from .conftest import OUTBOUND, make_settings
 from .test_consent_browser import _chromium_or_skip, _launch
+from .waits import open_page
 
 
 def test_a_request_to_another_host_is_refused() -> None:
@@ -37,7 +38,9 @@ def test_chromium_reaches_only_this_machine_and_routed_pages() -> None:
         # a name that exists nowhere (.invalid), so even a broken setup sends nothing to a real
         # service; refused before any name is looked up, whatever this machine's DNS or proxy does
         with pytest.raises(Error, match="ERR_NAME_NOT_RESOLVED|ERR_PROXY_CONNECTION_FAILED"):
-            page.goto("https://api.scryfall.invalid/cards/named?exact=Sol+Ring", timeout=10_000)
+            open_page(
+                page, "https://api.scryfall.invalid/cards/named?exact=Sol+Ring", timeout=10_000, idle=False
+            )
         page.route("https://cards.scryfall.io/**", lambda r: r.fulfill(body=b"ok"))
-        assert page.goto("https://cards.scryfall.io/x").ok
+        assert open_page(page, "https://cards.scryfall.io/x", idle=False).ok
         browser.close()

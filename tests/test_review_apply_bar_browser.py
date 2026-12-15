@@ -12,7 +12,7 @@ import pytest
 from .test_proposal_review_browser import _proposals
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import SCROLL_WATCH, scrolled
+from .waits import SCROLL_WATCH, open_page, scrolled
 
 pytest.importorskip("playwright")
 
@@ -43,7 +43,7 @@ def test_apply_is_on_the_first_screen_of_a_phone(server: Server, width: int, hei
             )
             ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
             page = ctx.new_page()
-            page.goto(f"{server.base}/proposals/{edit}", wait_until="networkidle")
+            open_page(page, f"{server.base}/proposals/{edit}")
             # one line, then the way to the longer story
             apply_text = page.locator(".apply > p").first.inner_text()
             assert apply_text.count(".") <= 2 and "How it works" in apply_text, apply_text

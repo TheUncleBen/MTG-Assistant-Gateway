@@ -212,7 +212,8 @@ def page_html(models: list[dict[str, Any]], *, csrf: str, remove: str = "", noti
                 "</label>"
                 + ui.search_field(
                     "q",
-                    placeholder="Card name",
+                    # a short hint where the box is narrow (a phone at 200% text)
+                    placeholder="Card name|Name",
                     input_id="mm-q",
                     attrs=" data-models-filter autocomplete='off'",
                 )
@@ -277,7 +278,10 @@ CSS = """
   margin:0 0 .5rem}
 .mm-top h2{margin:0}
 .mm-n{color:var(--text-muted);font-weight:600}
-.mm-search{margin:0;flex:1 1 14rem;max-width:20rem}
+/* the box beside the heading at 20rem; where it wraps under the heading it takes the whole line
+   (loop pass 2, Q1: at 80% of its line at 200% text) */
+.mm-top > h2{flex-grow:1000}
+.mm-search{margin:0;flex:1 1 20rem;min-width:min(100%,14rem)}
 @media (max-width:600px){.mm-search{max-width:none}}
 .mm-search input{width:100%}
 .mm-list{list-style:none;margin:0;padding:0;border:1px solid var(--border-soft);border-radius:14px;
@@ -293,6 +297,9 @@ CSS = """
 .mm-sum .nm{overflow-wrap:break-word}
 .mm-when{color:var(--text-muted);font-weight:400;font-size:.85rem;overflow-wrap:break-word}
 .mm-item>.kebab{margin:2px 4px 0 0}
+/* the fold's chevron centres on the ⋮ beside it (its centre 24 px from the row's top), however many
+   lines the name and its date take at large text (loop pass 1, P4.4) */
+.mm-sum > .chev{align-self:flex-start;margin-top:calc(16px - .5em)}
 /* what is saved and its buttons use the row's whole width, under the ⋮ too (48 px: the ⋮ and its margin) */
 .mm-body{padding:0 12px 12px;margin-right:-48px}
 .mm-body h3{margin-top:.25rem}

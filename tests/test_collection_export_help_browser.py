@@ -15,6 +15,7 @@ from .test_cardsearch_browser import SIZES, _chromium, _page
 from .test_editor_browser import _link
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -53,7 +54,7 @@ def test_export_help_fits_and_reads_at_every_width(server: Server, width: int, t
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/collection", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection")
         fold = page.locator("details.csvhelp")
         assert fold.count() == 1 and not fold.evaluate("d => d.open")
         assert page.evaluate(MEASURE) == []

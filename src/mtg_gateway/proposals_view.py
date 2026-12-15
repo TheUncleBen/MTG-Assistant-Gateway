@@ -677,7 +677,7 @@ def list_row(
 ) -> str:
     """One proposal on every chip but Waiting, on one line: the change (a link to it) and its
     deck, the facts line (risk, status, the app, when) with the closing line under it, then
-    Review and the ⋮."""
+    Review (a change still waiting) or Open, and the ⋮."""
     no = _no(it)
     num = f"<span class='no'>{esc(no)}</span><wbr>" if no else ""  # the number and the words may part
     closing = _closing_html(it, csrf=csrf, replaced_by=replaced_by, now=now)
@@ -694,7 +694,9 @@ def list_row(
         f"<span class='deck'>{esc(_deck_line(it))}</span>"
         f"<span class='sub'>{_risk_label(it)}{_status_label(it)}{_chip(it)}"
         f"{ui.when(it['created_at'], now=now)}</span>{flag}</span>"
-        + _row_actions(it, href, "Review")
+        # a finished change is opened, not reviewed: "Open", the word every list uses for an item's
+        # own page (C5 of the 0.7.48 round 2); "Review" stays for a change still waiting on you
+        + _row_actions(it, href, "Review" if it["state"] == "pending" else "Open")
         + "</div>"
     )
 

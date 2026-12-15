@@ -14,7 +14,7 @@ import pytest
 
 from .test_app_signin_browser import _leg_url, idp_server  # noqa: F401
 from .test_consent_browser import _chromium_or_skip, _launch
-from .waits import poll
+from .waits import open_page, poll
 
 pytest.importorskip("playwright")
 
@@ -56,7 +56,7 @@ def test_nothing_fades_in_from_the_browsers_own_colours(idp_server, scheme: str)
                 route.continue_()
 
             page.route("**/static/site.css*", late)
-            page.goto(_leg_url(idp_server.base))
+            open_page(page, _leg_url(idp_server.base), idle=False)
             assert page.evaluate(RUNNING) == []
             assert page.evaluate("() => window.__runs") == []  # none ran and ended before the look
             cancel = page.get_by_role("button", name="Cancel")

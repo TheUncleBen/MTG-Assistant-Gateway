@@ -81,9 +81,9 @@ COLOURS = (("W", "White"), ("U", "Blue"), ("B", "Black"), ("R", "Red"), ("G", "G
 # the decks whose colours include every picked colour, from each page's colour pips (Archidekt has
 # no search for either).
 COLOUR_MODES = (
-    ("incl", "Including these colors"),
-    ("exact", "Exactly these colors"),
-    ("atmost", "At most these colors"),
+    ("incl", "Including these"),
+    ("exact", "Exactly these"),
+    ("atmost", "At most these"),
 )
 # the sort direction: Automatic is Archidekt's own way for the order (newest first, the biggest
 # first, the lowest bracket first); the other way sends the order without its leading "-" (the
@@ -109,8 +109,14 @@ BROWSE_CSS = """
 .profile .social-off{flex-basis:100%;margin:0}
 .profile .who{display:flex;flex-direction:column;flex:1 1 16rem;min-width:0}
 
-.profile .social{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-left:auto;flex:0 0 auto;
+.profile .social{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;flex:0 0 auto;
   max-width:100%}
+/* the name takes the line's room, so the buttons end the line beside it; where the head is too
+   narrow for both (large text on a tablet) they take a line of their own, its whole width, as on a
+   phone, never alone at the right (C4 of the 0.7.48 round 2) */
+.profile{container-type:inline-size}
+@container (max-width:42em){ .profile .social{flex-basis:100%}
+  .profile .social > .btn,.profile .social > .soc{flex:1 1 auto;justify-content:center} }
 .profile .social .btn,.profile .social .soc{margin:0;display:inline-flex;align-items:center;gap:.4rem}
 .profile .social .soc[hidden]{display:none}
 .profile .social .soc.on{background:var(--orange);border-color:var(--orange);color:var(--on-orange)}
@@ -127,10 +133,8 @@ BROWSE_CSS = """
 /* a phone: the row's buttons share its width, none hanging at the left */
 @media (max-width:600px){ .profile .social{margin-left:0;flex-basis:100%}
   .profile .social > .btn,.profile .social > .soc{flex:1 1 auto;justify-content:center} }
-.popular{display:flex;flex-wrap:wrap;gap:.4rem;margin:0}
-/* the ready-made searches are the shared chips (.ui-chip); a long one wraps its words at large text */
-.popular .ui-chip{flex:0 1 auto;max-width:100%;white-space:normal;padding-block:.1rem;flex-wrap:wrap;
-  overflow-wrap:anywhere}
+/* the ready-made searches: the shared inset grouped list (account_hub.HUB_CSS, in site.css) */
+.popular{margin:0}
 /* the preconstructed decks: a heading per set, the first row of tiles until Show all */
 .precons .pre-grp{margin:0 0 1.25rem}
 .precons .pre-gh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;
@@ -799,8 +803,11 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
                 )
         else:
             body += search_form_html(query, view=view)
+            # starting points as rows of the inset grouped list, not wrapping pills (C11 of the
+            # 0.7.48 round 2: long labels made uneven pills on a phone)
             popular = "".join(
-                f"<a class='ui-chip' href='{_esc(search_link(read_query({}), **q))}'>{_esc(label)}</a>"
+                f"<a class='yrow' href='{_esc(search_link(read_query({}), **q))}'>{icon('search')}"
+                f"<span class='lbl'>{_esc(label)}</span><span class='ch'>{icon('chev')}</span></a>"
                 for label, q in (
                     ("Most viewed Commander decks", {"deck_format": 3, "order_by": "-viewCount"}),
                     ("Newest Commander decks", {"deck_format": 3, "order_by": "-createdAt"}),
@@ -812,9 +819,10 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
                 )
             )
             body += (
-                "<div id='s-results'><section class='panel'><h2>Browse public decks</h2>"
-                f"<div class='popular'>{popular}"
-                f"<a class='ui-chip' href='/precons'>{icon('box')} Preconstructed decks by set</a></div>"
+                "<div id='s-results'><section class='ygrp popular'><h2 class='ui-group'>Browse public decks"
+                f"</h2><div class='rows'>{popular}"
+                f"<a class='yrow' href='/precons'>{icon('box')}<span class='lbl'>Preconstructed decks by set"
+                f"</span><span class='ch'>{icon('chev')}</span></a></div>"
                 "</section></div>"
             )
         return remembered(page("Search decks", body, sub=sub, sid=sid, heading=False), sub, view, remember)

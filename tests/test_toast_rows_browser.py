@@ -15,7 +15,7 @@ from .test_deck_toasts_browser import _commander
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -98,7 +98,7 @@ def test_every_toast_keeps_its_icon_its_first_line_and_its_x_on_one_row(
     server.app.state.gateway.scan.names.set_names(["Cultivate"])
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "light", exe)
-        page.goto(f"{server.base}/collection?view=list", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=list")
         _zoom(page, zoom)
         # the Binder's own: a row removed, with Undo
         row = page.locator("li[data-id]").first
@@ -113,7 +113,7 @@ def test_every_toast_keeps_its_icon_its_first_line_and_its_x_on_one_row(
             page.locator(".toast.cards-toast").wait_for()
             _check(f"{kind} @{width} {zoom}", page.evaluate(ROW, ".toast.cards-toast"), icon=with_icon)
         # the deck page's own, after a quick add
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         _zoom(page, zoom)
         add_card(page, "Cultivate")
         page.locator(".deck-toast .msg", has_text="Added Cultivate").wait_for(timeout=8000)

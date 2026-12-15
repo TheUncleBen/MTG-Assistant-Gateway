@@ -831,17 +831,29 @@ def budget_html(budget: str, *, labelled_by: str = "") -> str:
     return f"<span class='budget' role='radiogroup' {lab}>{budgets}</span>"
 
 
+FORMATS_NONE = "No format picked"
+
+
 def formats_html(formats: str, *, labelled_by: str = "") -> str:
-    """Intended formats as pills, one checkbox each. ``formats``: the picked format names joined by
-    newlines (the shape the posted ``format_list`` has)."""
+    """Intended formats as the site's pick-several list (searchpanel.pick_group's look: a drop-down
+    showing what is picked, opening a list with a tick box for each), not 25 wrapping pills (loop
+    pass 1, P6.3). ``formats``: the picked format names joined by newlines (the shape the posted
+    ``format_list`` has)."""
     picked = {f for f in formats.split("\n") if f}
     fmts = "".join(
         f"<label><input type='checkbox' name='format' value='{esc(n)}'{' checked' if n in picked else ''}>"
-        f"{esc(format_label(n))}</label>"
+        f"<span>{esc(format_label(n))}</span></label>"
         for n in PACKAGE_FORMATS
     )
+    shown = ", ".join(format_label(n) for n in PACKAGE_FORMATS if n in picked) or FORMATS_NONE
+    vid = f"pv-{labelled_by or 'fmts'}"
+    named = f"aria-labelledby='{esc(labelled_by)} {vid}'" if labelled_by else "aria-label='Intended formats'"
     lab = f"aria-labelledby='{esc(labelled_by)}'" if labelled_by else "aria-label='Intended formats'"
-    return f"<div class='fmts' role='group' {lab}>{fmts}</div>"
+    return (
+        f"<details class='pickm fmts-pick' data-none='{FORMATS_NONE}'><summary class='pickm-btn' {named}>"
+        f"<span class='v' id='{vid}'>{esc(shown)}</span>{icon('chev')}</summary>"
+        f"<div class='pickm-pop fmts' role='group' {lab}>{fmts}</div></details>"
+    )
 
 
 def new_package_box_html(
@@ -915,17 +927,15 @@ PACKAGE_FIELDS_CSS = """
    settings and the New package box */
 /* Budget is the site's compact segmented switch (theme.py, .ui-seg): only its radios are here */
 .budget input{position:absolute;opacity:0;width:0;height:0;margin:0}
-.fmts{display:flex;flex-wrap:wrap;gap:.35rem}
-.fmts label{display:inline-flex;align-items:center;gap:.35rem;min-height:44px;
-  border:1px solid var(--control-border);border-radius:999px;padding:0 .7rem;cursor:pointer;
-  font-weight:400;margin:0}
-.fmts input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--orange-ctl)}
+/* (Intended formats is the site's pick-several list, theme.py .pickm; only its tick boxes' size is
+   kept here, where a box or a settings row would draw its inputs full width) */
+.fmts input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--orange-ctl);flex:none}
 /* a box's or a settings row's inputs are otherwise full width and its labels block: these keep
    their own shape */
 .mtgbox .body .field .fmts input[type=checkbox],.ds .ui-row .ctl .fmts input{width:18px;height:18px}
 .mtgbox .body .field .budget input[type=radio],.ds .ui-row .ctl .budget input{width:0;height:0}
-.mtgbox .body .field .fmts label,.dx-box .body .field .fmts label{display:inline-flex;margin:0;
-  font-weight:400}
+.mtgbox .body .field .fmts label,.dx-box .body .field .fmts label,.ds .ui-row .ctl .fmts label{display:flex;
+  margin:0;font-weight:400}
 /* the only box with a Budget is the New package box (.dx-box) */
 .dx-box .body .field .budget label{display:inline-flex;margin:0;font-weight:700}
 .np-box .body .field .lbl{display:block;font-weight:700;margin:0 0 .25rem}
@@ -966,7 +976,10 @@ CSS = """
 .dx-box .body .dx-pkf .field{margin:0;min-width:0}
 .dx-box .body .dx-pkf .field input[type=search]{width:100%;min-height:44px}
 .dx-box .body .dx-pkf .msel-btn{max-width:100%}
-@media (max-width:599.98px){ .dx-box .body .dx-pkf{grid-template-columns:minmax(0,1fr)} }
+/* one field a row where three do not fit their values, by the box's own width in em, so at large
+   text each field's value reads whole (loop pass 1, P3.3; a phone falls under it too) */
+.dx-box .body:has(> * .dx-pkf){container:dxbody / inline-size}
+@container dxbody (max-width:36em){ .dx-box .body .dx-pkf{grid-template-columns:minmax(0,1fr)} }
 .dx-box .body .dx-mine .tree{max-height:18rem;overflow:auto}
 .dx-box .body .dx-mine .tree label{min-height:44px}
 .dx-box .body .dx-more{margin:.5rem 0 0}
@@ -985,13 +998,13 @@ CSS = """
 .dx-box .body .ui-lbl{vertical-align:middle}
 .dx-box .boxnote{margin-top:.75rem}
 .dx-pdf-done a{display:inline-flex;align-items:center;gap:.3rem;min-height:44px;font-weight:700}
-.dx-pdf-done a svg.i{width:16px;height:16px}
+.dx-pdf-done a svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
 .dx-strip{border:1px solid var(--card-border);border-left:4px solid var(--orange);
   border-radius:var(--radius-panel);background:var(--surface);padding:.6rem .9rem;margin:0 0 12px;
   display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center}
 .dx-strip .t{flex:1 1 16rem;min-width:0}
 .dx-strip .t b{display:flex;align-items:center;gap:.4rem}
-.dx-strip .t b svg.i{width:18px;height:18px;flex:none}
+.dx-strip .t b svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
 .dx-strip .t .muted{display:block}
 .dx-strip .btn{margin:0}
 @media (max-width:599.98px){

@@ -24,12 +24,18 @@ odd input gets a plain answer instead of an error page, and a connected app read
   answers with the member's name, account and how it signed in, and `/api/v1/activity` lists
   only that app's own entries. A member signed in with the browser sees what they saw before.
   [docs/API.md](docs/API.md) has both.
+- **Forge 2.0.16.** The stack file and the Compose file name the new Forge image `2.0.16-mag1`;
+  the update pulls it by itself. The same seed plays a different game than on 2.0.15, so compare
+  reports run on the same version.
 - **The deck editor page is gone.** Everything it did is on the deck page now. Its old address
   (`/decks/{id}/edit`) opens the deck page, so bookmarks and the Scan page's Add to deck still work.
 - **The research image is `1.3.2-mag9`.** The example stack and compose files name it; change it
   if you pinned the image yourself. Only two library versions changed in it (see Security).
 
 ### Changed
+- **Forge games run on Forge 2.0.16** (was 2.0.15). Forge now plays the Star Trek cards, most
+  Unfinity cards and newer Alchemy cards: 99.99% of the cards legal in Commander (2.0.15 now
+  reaches 98.62%, as it lacks the Star Trek set) and 99.93% of the cards legal in any format.
 - **Edit your deck right on its page.** Add a card now shows a preview before anything is saved:
   the card's picture and rules text, how many copies are already in the deck, and a choice of
   copies, category (Auto by type, any of the deck's, the maybeboard, or a new one), printing and
@@ -45,7 +51,29 @@ odd input gets a plain answer instead of an error page, and a connected app read
   date like the others in the list.
 - The intros of My activity, History, Proposals, Reports, Search decks, Cards, Alerts, the
   Archidekt lists and custom cards are two lines at most on a phone.
-- Every choice in the Watchlist's order menu says it is the order ("Sort: Name").
+- Every list sorts with the same piece: the sort icon, then one box holding the order and its
+  direction ("Name, A to Z"), on every screen; on a narrow phone the icon steps aside so the order
+  stays on one line.
+- The deck page's toolbar keeps its rows when View as changes: picking a picture view adds Card
+  size in its own place instead of moving the other boxes under the pointer.
+- Stacks flow down columns like the Text view's categories, so a short stack (the Commander)
+  leaves no empty space beside a long one; with large text the stacks and the Scroll view's cards
+  widen, and a card's type line breaks only between words.
+- **One look for each thing, everywhere.** Status labels are filled pills and none is blue (blue
+  is for links only); an information notice is grey. A switch never wraps: its parts share one
+  row, equal where they fit, and where they don't fit (Admin's seven tabs on a phone) it scrolls
+  sideways with the chosen part in view. Quick-filter chips are one scrolling row. A way back
+  names where it goes ("Deck", "Reports"), and a list row's open action reads Open, Details or
+  Review.
+- The Android app is offered only to an Android browser, never inside the app itself.
+- On a wide screen the page is one centred column; at large text the top bar gives way to the
+  side rail rather than taking two rows.
+- Icons grow with the text. Every page opens with its title. A row's value stays on one line or
+  goes under its label on a narrow phone, with the arrow kept at the row's end.
+- A button that can't do anything yet is hidden rather than greyed: Undo and Redo, and the
+  scanner's shutter when there is no camera.
+- One name for each thing: Clone deck, Decks, Price alert defaults (was Watch settings), Not
+  priced yet (was unknown), How scanning works, More filters only under Filters.
 - In the Reports list, a report without Forge games reads "Forge no games" instead of "Won no Forge".
 - Deck stats leave cards in a category marked Not in price out of the price total, and say how
   many were left out.
@@ -97,6 +125,45 @@ odd input gets a plain answer instead of an error page, and a connected app read
   line instead of sitting alone at half width.
 - Mark all read on Alerts stays on one line.
 - The docs name all five Docker secrets.
+- **No button sits alone on a line with the rest of the line empty**, at either side: the
+  results bar above Decks, Cards, Search, Precons and the Archidekt collection keeps one row while
+  it fits and otherwise fills its second row; Goldfish's Card models, the deck page's Select cards,
+  Alerts' Archidekt link, Home's New deck (on the title's row on a phone), deck settings' Add
+  template, the ChatGPT plugin download, the deck banner and the report's buttons share or fill
+  their lines. The mana curve's and colours' choices are one chip row that scrolls sideways.
+- One name and one look for one thing: the deck's Test and play says so on every screen; the
+  Binder's sort box is the shared one, named Sort by; a row's chevron has no button box on any list;
+  the deck toolbar's boxes keep their places when the view changes.
+- At 200% text: the side rail's icons and width grow with the text; the scanner's Photo, Type and
+  Scan area keep their words; a select's icon no longer touches its words; Stacks' quantity corner
+  no longer covers a card's name; the Text view keeps the set code beside the name or hides it;
+  Admin metrics shows a kind once a row; a proposal's answer box in the side panel sits under the
+  proposal instead of covering it.
+- Names and values show whole when there is room: folder tiles share the row's width, the setup
+  page's copy boxes wrap a long address, and the package box puts each field on a row of its own at
+  large text. New package's formats are a pick list instead of 25 pills.
+- Tile rows go four, or two and two, never three and one stretched; a button keeps its words on
+  one line where it fits whole; a settings row keeps a short value beside its label on a phone.
+- A card model never changed says "Not changed" instead of a dash; the card menu's Companion and
+  Show back face have their icons; Pinned cards, Admin settings and Goldfish say what they are for
+  in two lines on a phone.
+- Rows of buttons that wrap are even lines (three and three, never one, two, one, two) on My
+  decks, the report, Card models, Goldfish, Alerts and the setup page; a field or a button never
+  sits alone on a line with the rest of it empty, on Scan's options too.
+- The deck toolbar is one row on a computer in every view, its boxes in the same places, with no
+  empty column beside them.
+- A proposal's answer in the side panel: only its buttons stay pinned at the panel's foot, so
+  "What will change" and the first change stay in view at large text.
+- A settings group's rows line up (icon, label and chevron in one column each); a count stays
+  beside its label.
+- A table that folds a column away on a smaller screen says it on the row's own line: Admin users'
+  Last seen, metrics' count and share, Card models' Changed, and the Watchlist's price day and every
+  period's change.
+- The deck settings switch rows keep the switch at the row's end; Stacks' Add category keeps its
+  words on one line; the Probability of draw table fits its panel.
+- A card's condition has one name everywhere in the collection: "Near Mint" on a phone's line, in
+  the table's column, in the pickers and on a grid card's line (the phone said "NM", the table
+  "Near Mint (NM)", and the grid put an "NM" badge on the picture).
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.

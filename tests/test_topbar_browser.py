@@ -14,7 +14,7 @@ from mtg_gateway import theme as site_theme
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_suggest_browser import server as _server
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -65,7 +65,7 @@ def _settle(page) -> None:
 
 
 def _open(page, url: str) -> None:
-    page.goto(url, wait_until="load")
+    open_page(page, url, idle=False)
     _settle(page)
 
 
@@ -381,6 +381,13 @@ def test_the_top_bar_links_fit_at_every_width_and_text_size(chromium, server: Se
                         # the 50 px bar, as before
                         full = 4 + len(site_theme.rail_extra())
                         want = full if zoom == "none" and width >= 1000 else 5
+                        # where even those would wrap under the brand (200% text) the rail takes
+                        # the bar's links, as a tablet's (C18 of the 0.7.48 round 2)
+                        rail = page.evaluate("() => document.body.classList.contains('navrail')")
+                        if rail:
+                            want = 0
+                            if not page.locator("nav.tabbar").is_visible():
+                                problems.append(f"rail {where}")
                         if not touch and width >= 600 and g["links"] != want:
                             problems.append(f"links {where}")
                         if (
@@ -400,7 +407,8 @@ def test_the_top_bar_links_fit_at_every_width_and_text_size(chromium, server: Se
 # now follows the bar's height (static/topbar.js).
 FOCUSED = """() => {
   const el = document.activeElement, bar = document.querySelector('.topbar').getBoundingClientRect();
-  if (!el || el === document.body || el.closest('.topbar') || el.matches('a.skip')) return null;
+  // the rail (nav.tabbar) stands beside the bar, never under it
+  if (!el || el === document.body || el.closest('.topbar, nav.tabbar') || el.matches('a.skip')) return null;
   const r = el.getBoundingClientRect();
   if (!r.width && !r.height) return null;
   return {what: (el.outerHTML || '').slice(0, 80), top: r.top, bottom: r.bottom, bar: bar.bottom,
@@ -492,7 +500,10 @@ def test_tab_goes_through_the_top_bar_in_the_order_it_reads(chromium, server: Se
                 if g is not None:
                     stops.append(g)
             where = f"@{width}px {zoom}"
-            if len(stops) < 8:  # the brand, five links, More ▾ and the account button at least
+            # the brand, five links, More ▾ and the account button at least; with the rail in
+            # their place (200% text, C18 of the 0.7.48 round 2) the brand, search and account
+            rail = page.evaluate("() => document.body.classList.contains('navrail')")
+            if len(stops) < (3 if rail else 8):
                 problems.append(f"{where}: {len(stops)} stops")
             for a, b in zip(stops, stops[1:], strict=False):
                 row = b["top"] < a["bottom"] - 1 and a["top"] < b["bottom"] - 1

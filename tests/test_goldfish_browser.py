@@ -14,7 +14,7 @@ import pytest
 
 from .test_deck_menu_browser import Server, _chromium, _overflow, _page
 from .test_deck_views_browser import SHOTS, _shot
-from .waits import expect, quiet, redrawn
+from .waits import expect, open_page, page_ready, quiet, redrawn, reload_page
 
 pytest.importorskip("playwright")
 
@@ -107,12 +107,12 @@ def test_commander_goldfish_by_mouse(server: Server, width: int, scheme: str) ->
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
         requests: list[str] = []
         page.on("request", lambda r: requests.append(r.url))
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         # the banner's Test and play opens its menu (navigation round 2)
         page.locator(".banner .decktestbtn").click()
         page.locator(".ctxmenu[role=menu] [role=menuitem]", has_text="Goldfish").click()
         page.wait_for_url(re.compile(r"/decks/42/goldfish$"))
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         requests.clear()
         # the commander waits in the command zone; seven in hand; the rest is the library
         assert _count(page, "command") == 1
@@ -207,7 +207,7 @@ def test_sixty_card_goldfish_by_keyboard_and_touch(server: Server) -> None:
     total = _main_count(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 412, has_touch=True, is_mobile=True)
-        page.goto(f"{server.base}/decks/42/goldfish", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/goldfish")
         assert page.locator("#gf-command").count() == 0
         assert _count(page, "hand") == 7 and _library(page) == total - 7
         assert "free" not in page.locator(".gf-intro").inner_text()
@@ -277,7 +277,7 @@ def test_goldfish_guide_walks_a_first_game_and_can_be_hidden(server: Server, wid
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
-        page.goto(f"{server.base}/decks/42/goldfish", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/goldfish")
         guide = page.locator("#gf-guide")
         assert guide.is_visible() and page.locator("[data-guide=show]").is_hidden()
         assert guide.locator("li").count() == 6
@@ -338,12 +338,12 @@ def test_goldfish_guide_walks_a_first_game_and_can_be_hidden(server: Server, wid
         assert show.is_visible() and page.evaluate("() => document.activeElement.dataset.guide") == "show"
         # the same size as the game's other buttons beside it
         assert show.bounding_box()["height"] == page.locator("[data-act=reset]").bounding_box()["height"]
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         assert page.locator("#gf-guide").is_hidden() and page.locator("[data-guide=show]").is_visible()
         with page.expect_response(lambda r: r.url.endswith("/goldfish/guide")):
             page.locator("[data-guide=show]").click()
         assert page.locator("#gf-guide").is_visible()
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         assert page.locator("#gf-guide").is_visible()
         assert errors == []
         browser.close()
@@ -397,7 +397,7 @@ def test_goldfish_cards_follow_the_card_size(server: Server, width: int, scheme:
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
-        page.goto(f"{server.base}/decks/42/goldfish", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/goldfish")
         seen = {"m": page.evaluate(SIZE_STATE)}
         assert seen["m"]["size"] == "m", seen
         for size in ("s", "l"):
@@ -410,7 +410,7 @@ def test_goldfish_cards_follow_the_card_size(server: Server, width: int, scheme:
         assert seen["s"]["card"] < seen["m"]["card"] < seen["l"]["card"], seen
         assert server.db.get_pref("user-1", "card.size.goldfish") == "l"
         # the account keeps it: the next visit draws the cards large
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         assert page.evaluate(SIZE_STATE)["size"] == "l"
         for zoom in (None, TEXT_200):
             if zoom:
@@ -465,7 +465,7 @@ def test_each_goldfish_card_has_a_menu_button_beside_it(server: Server, width: i
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width)
-        page.goto(f"{server.base}/decks/42/goldfish", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/goldfish")
         page.locator("[data-act=keep]").click()
         got = page.evaluate(KEBABS)
         assert got and all(got), got
@@ -527,7 +527,7 @@ def test_a_card_placeholder_stays_inside_its_card_at_200_percent_text(
         browser, page, errors = _page(p, server, sid, 344)
         # no picture ever loads: every card shows its placeholder
         page.context.route(re.compile(r"https://cards\.scryfall\.io/.*"), lambda route: route.abort())
-        page.goto(f"{server.base}{path}", wait_until="networkidle")
+        open_page(page, f"{server.base}{path}")
         page.evaluate(TEXT_200)
         redrawn(page)
         for size in ("s", "m", "l"):

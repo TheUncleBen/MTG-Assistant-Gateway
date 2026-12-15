@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from .test_card_menu_suggest_browser import _context, _exe, _server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -37,7 +38,7 @@ def test_enter_opens_the_typed_card_or_the_highlighted_row_else_searches_decks(
             page = _context(browser, server, sid, width).new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(f"{server.base}/account/details", wait_until="networkidle")
+            open_page(page, f"{server.base}/account/details")
             # the exact name, its suggestion on screen, nothing highlighted: Enter opens the card
             box = _box(page, width)
             box.press_sequentially("sol ring", delay=30)
@@ -47,7 +48,7 @@ def test_enter_opens_the_typed_card_or_the_highlighted_row_else_searches_decks(
             box.press("Enter")
             page.wait_for_url(re.compile(r".*/cards\?q=Sol(%20|\+)Ring$"), timeout=5000)
             # a highlighted row: Enter opens it
-            page.goto(f"{server.base}/account/details", wait_until="networkidle")
+            open_page(page, f"{server.base}/account/details")
             box = _box(page, width)
             box.press_sequentially("sol", delay=30)
             row.wait_for(timeout=3000)
@@ -62,7 +63,7 @@ def test_enter_opens_the_typed_card_or_the_highlighted_row_else_searches_decks(
                 "q=" + picked.replace(" ", "+")
             ), (page.url, picked)
             # part of a name, nothing highlighted: the deck search, as typed
-            page.goto(f"{server.base}/account/details", wait_until="networkidle")
+            open_page(page, f"{server.base}/account/details")
             box = _box(page, width)
             box.press_sequentially("sol", delay=30)
             row.wait_for(timeout=3000)

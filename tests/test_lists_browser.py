@@ -17,7 +17,7 @@ from .test_lists_page import _seed
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import LIFT_WATCH, expect, lifted, quiet, settled
+from .waits import LIFT_WATCH, expect, lifted, open_page, page_ready, quiet, settled
 
 TEXT = (
     ".lp .ui-table .t, .lp .ui-table .s, .lp .ui-table .sm-only, .lp .list-head, .lp .ui-sub, .lp .btn, "
@@ -59,7 +59,7 @@ def test_every_tab_fits_and_its_menu_opens_three_ways(server: Server, width: int
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
         for slug in PAGES:
-            page.goto(f"{server.base}{slug}", wait_until="networkidle")
+            open_page(page, f"{server.base}{slug}")
             assert page.evaluate(MEASURE) == [], slug
             assert page.evaluate(CONTRAST, TEXT) == [], slug
             sizes = _targets(page, ".lp .ui-table .kebab, .lp-step button, .lp .list-head .btn, .lp-tabs a")
@@ -67,7 +67,7 @@ def test_every_tab_fits_and_its_menu_opens_three_ways(server: Server, width: int
                 assert sizes and min(sizes) >= 43.5, (slug, sizes)
             # the ⋮ is a plain drop-down without scripts; with them it opens the shared menu
             assert page.locator(".lp details.rowmenu[open]").count() == 0
-        page.goto(f"{server.base}/lists/templates", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/templates")
         row = page.locator(".lp .ui-table .tr[data-row]").filter(has_text="Ramp").first
         row.locator(".kebab").click()
         menu = page.locator(".ctxmenu")
@@ -124,10 +124,10 @@ def test_the_page_holds_together_on_a_phone_at_200_percent_text(server: Server, 
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390, "light", exe)
         for slug in PAGES:
-            page.goto(f"{server.base}{slug}", wait_until="networkidle")
+            open_page(page, f"{server.base}{slug}")
             page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
             assert page.evaluate(MEASURE) == [], slug
-        page.goto(f"{server.base}/lists/custom", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/custom")
         page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
         page.locator("[data-box-open='cc-box']").click()
         page.locator("#cc-box").wait_for(state="visible")
@@ -146,7 +146,7 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366, "light", exe)
         # pins: one more copy, then a note saved on leaving the field
-        page.goto(f"{server.base}/collection/wants", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection/wants")
         row = page.locator(".lp .ui-table .tr[data-row]").first
         row.locator(".lp-step button[aria-label='One more']").click()
         page.locator(".toast").wait_for(state="visible")
@@ -168,13 +168,13 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         box.wait_for(state="visible")
         assert "Remove the pin on “Sol Ring”?" in box.inner_text()
         box.locator(".acts button").last.click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert (
             ark.pins["alice"] == [] and "Pin removed on Archidekt." in page.locator(".notice.ok").inner_text()
         )
 
         # color tags: the picker, the hex and the preview move together; the save goes through
-        page.goto(f"{server.base}/lists/tags", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/tags")
         page.locator("[data-box-open='tag-box']").click()
         box = page.locator("#tag-box")
         box.wait_for(state="visible")
@@ -185,12 +185,12 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         assert box.locator("#tag-pv .nm").inner_text() == "Keep"
         assert "rgb(30, 187, 108)" in box.locator("#tag-pv").evaluate("e => getComputedStyle(e).borderColor")
         box.locator(".acts button").last.click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert [t["name"] for t in ark.tags["alice"]] == ["Cut", "Keep"]
         assert "Color tag created on Archidekt and read back." in page.locator(".notice.ok").inner_text()
 
         # default categories: the main one follows the ticks
-        page.goto(f"{server.base}/lists/defaults", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/defaults")
         page.locator(".lp .ui-table .tr[data-row] .kebab").first.click()
         page.locator(".ctxmenu [role=menuitem]", has_text="Change categories…").click()
         box = page.locator("#def-box")
@@ -209,7 +209,7 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         page.locator(".mtgbox-scrim").wait_for(state="detached")
 
         # custom cards: the two checks before anything is sent, then the cropped picture
-        page.goto(f"{server.base}/lists/custom", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/custom")
         page.locator("[data-box-open='cc-box']").click()
         box = page.locator("#cc-box")
         box.wait_for(state="visible")
@@ -262,7 +262,7 @@ def test_the_boxes_and_rows_work_in_place(server: Server) -> None:
         box.locator("[data-gate]").check()
         assert final.is_enabled()
         final.click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert ark.customs["alice"] == []
         assert "Deleted “Grizzled Mentor” on Archidekt." in page.locator(".notice.ok").inner_text()
         browser.close()

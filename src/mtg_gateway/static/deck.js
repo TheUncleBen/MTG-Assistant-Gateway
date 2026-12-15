@@ -119,7 +119,9 @@
           var K = group[name];
           var p = mode === "exact" ? pExact(odds.size, K, n, k) : pAtLeast(odds.size, K, n, k);
           var tr = el("tr");
-          tr.appendChild(el("td", null, name));
+          var nm = el("td", null, name);
+          nm.title = name;  // the cell ends in "…" where the name is longer than its column
+          tr.appendChild(nm);
           tr.appendChild(el("td", null, String(K)));
           tr.appendChild(el("td", null, (p >= 0.995 && p < 1 ? ">99" : Math.round(p * 100)) + "%"));
           tbody.appendChild(tr);
@@ -2127,7 +2129,7 @@
   }
   // the deck's cost as the page draws it on a load (deckpage.est_cost_html): a dash while no card
   // has a price, never "$0.00"
-  // no card priced: a muted "unknown" with its tooltip, as deckpage.est_cost_html draws it (polish C7)
+  // no card priced: a muted "Not priced yet" with its tooltip, as deckpage.est_cost_html draws it (polish C7)
   function setCost(b, st) {
     if (!b) return;
     var cost = b.closest(".banner .cost");
@@ -2135,7 +2137,7 @@
     b.textContent = "";
     if (st.priced_cards === 0) {
       var u = document.createElement("span");
-      u.className = "muted unpriced"; u.title = "No prices from Archidekt yet"; u.textContent = "unknown";
+      u.className = "muted unpriced"; u.title = "No prices from Archidekt yet"; u.textContent = "Not priced yet";
       b.appendChild(u);
     } else b.textContent = money(st.price_total);
   }
@@ -2233,9 +2235,12 @@
   var past = [], future = [], histBusy = false;
   var undoBtnEl = null, redoBtnEl = null;
   function syncHist() {
-    // an edit still saving in the background goes first; Undo and Redo wait for it
-    if (undoBtnEl) undoBtnEl.disabled = histBusy || bgBusy() || !past.length;
-    if (redoBtnEl) redoBtnEl.disabled = histBusy || bgBusy() || !future.length;
+    // Undo shows once there is a change to put back, Redo once there is one to send again: a
+    // button that cannot act is hidden, not greyed with its reason in a hover title a touch screen
+    // never shows (C6 of the 0.7.48 round 2; docs/UI-STANDARD.md "Every button does something").
+    // While an edit still saves in the background they wait for it (disabled for that moment).
+    if (undoBtnEl) { undoBtnEl.hidden = !past.length; undoBtnEl.disabled = histBusy || bgBusy(); }
+    if (redoBtnEl) { redoBtnEl.hidden = !future.length; redoBtnEl.disabled = histBusy || bgBusy(); }
   }
   function record(changes, inverse) {
     future = [];
@@ -2858,6 +2863,15 @@
     if (onClick) b.addEventListener("click", function (e) { stop(e); onClick(); });
     return b;
   }
+  // an on/off row of the menu: its tick at the row's end while on
+  function switchItem(b, on) {
+    if (on) {
+      var t = icon("check");
+      if (t.classList) t.classList.add("on-mark");
+      b.appendChild(t);
+    }
+    return b;
+  }
   // the gateway's own icons, rendered by the server into a template under #cards (theme.icon); a
   // row without one keeps an empty slot of the same width, so every row's text lines up
   function iconSlot() {
@@ -3124,12 +3138,14 @@
       if (edits) {
         more.push(menuItem("Mana value…", "edit", function () { manaValueForm(card, m); }));
         // Archidekt's card menu switches: on shows a check, as the Move to list's current category
-        var comp = menuItem("Companion", card.hasAttribute("data-companion") ? "check" : "", function () { switchRow(card, "companion"); }, card.hasAttribute("data-companion") ? "on" : "");
+        // each switch has its own icon, on or off; the tick at the row's end marks it on (loop pass 1,
+        // P8.1: Companion had no icon while off, among rows that all have one)
+        var comp = switchItem(menuItem("Companion", "user", function () { switchRow(card, "companion"); }, card.hasAttribute("data-companion") ? "on" : ""), card.hasAttribute("data-companion"));
         comp.setAttribute("role", "menuitemcheckbox");
         comp.setAttribute("aria-checked", card.hasAttribute("data-companion") ? "true" : "false");
         more.push(comp);
         if (name.indexOf("//") >= 0) {
-          var back = menuItem("Show back face", card.hasAttribute("data-flipped") ? "check" : "", function () { switchRow(card, "back_face"); }, card.hasAttribute("data-flipped") ? "on" : "");
+          var back = switchItem(menuItem("Show back face", "swap", function () { switchRow(card, "back_face"); }, card.hasAttribute("data-flipped") ? "on" : ""), card.hasAttribute("data-flipped"));
           back.setAttribute("role", "menuitemcheckbox");
           back.setAttribute("aria-checked", card.hasAttribute("data-flipped") ? "true" : "false");
           more.push(back);
@@ -3293,7 +3309,7 @@
     var bar = el("div", "bulkbar");
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", "Select cards");
-    var start = el("button", "btn", "Select cards");
+    var start = el("button", "btn pickstart", "Select cards");
     start.type = "button";
     start.setAttribute("aria-pressed", "false");
     var tools = el("div", "bulktools");
@@ -3356,8 +3372,12 @@
     hist.appendChild(undoBtnEl);
     hist.appendChild(redoBtnEl);
     syncHist();
-    bar.appendChild(start);
-    bar.appendChild(hist);
+    // Select cards, Undo and Redo are toolbar controls: they share the add row with More ways to
+    // add (loop pass 1, P1.2: Select cards sat alone on a row of its own above the cards). The
+    // bar under the toolbar holds what selecting brings. A phone has them in View and in the menu
+    var qrow = $(".toolbar .quickrow");
+    (qrow || bar).appendChild(start);
+    (qrow || bar).appendChild(hist);
     bar.appendChild(tools);
     bar.appendChild(tagForm);
     bar.appendChild(status);
@@ -3600,7 +3620,11 @@
     viewBtn.appendChild(document.createTextNode("View"));
     viewBtn.appendChild(el("span", "chev", "\u2304"));
     viewBtn.addEventListener("click", openViewSheet);
-    controls.appendChild(viewBtn);
+    // View and ⋮ stay together: where the row wraps (large text) they share the next line, filling
+    // it, never ⋮ alone at a line's start (loop pass 1 full suite, 540-580 px at 200%)
+    var vgrp = own && deckId ? el("span", "vgrp", "") : null;
+    (vgrp || controls).appendChild(viewBtn);
+    if (vgrp) controls.appendChild(vgrp);
     if (own && deckId) {
       var moreBtn = el("button", "btn toolmore", "");
       moreBtn.type = "button";
@@ -3611,13 +3635,17 @@
         if (!Menu) return;
         // the toolbar's More ways to add, which the phone hides to keep the name box wide
         var items = addWays && !addWays.hasAttribute("aria-disabled") ? addWayItems() : [];
-        if (items.length) items.push(Menu.sep());
-        items.push(Menu.item("Undo", "history", undoLast, { disabled: !undoBtnEl || undoBtnEl.disabled, title: "Nothing to undo" }));
-        items.push(Menu.item("Redo", "history", redoLast, { disabled: !redoBtnEl || redoBtnEl.disabled, title: "Nothing to redo" }));
+        var sepItem = items.length ? Menu.sep() : null;
+        if (sepItem) items.push(sepItem);
+        // Undo and Redo only when they can act, like the toolbar's own buttons (C6: hidden, not grey)
+        var can = function (b) { return b && !b.hidden && !b.disabled; };
+        if (can(undoBtnEl)) items.push(Menu.item("Undo", "history", undoLast));
+        if (can(redoBtnEl)) items.push(Menu.item("Redo", "history", redoLast));
+        if (items.length && items[items.length - 1] === sepItem) items.pop();
         var r = moreBtn.getBoundingClientRect();
         Menu.open({ head: "Deck tools", label: "Deck tools", items: items, focusBack: moreBtn, anchor: moreBtn }, r.left, r.bottom + 4);
       });
-      controls.appendChild(moreBtn);
+      vgrp.appendChild(moreBtn);
     }
     toolbar.classList.add("compact");
     // the one "hold a card to move it" line, above the cards, on a touch phone: for a member's first
@@ -4804,8 +4832,8 @@
     testBtn.type = "button";
     testBtn.setAttribute("aria-haspopup", "menu");
     testBtn.appendChild(Menu.icon("play"));
-    var testLbl = el("span", "", "Test");
-    testLbl.appendChild(el("span", "lg", " and play"));  // the long label, on wide screens
+    // the same words on every screen (UI-STD Type: one thing has one name; loop pass 1, P2.1)
+    var testLbl = el("span", "", "Test and play");
     testBtn.appendChild(testLbl);
     testDd.parentNode.insertBefore(testBtn, testDd);
     testBtn.addEventListener("click", function () {

@@ -37,7 +37,7 @@ from .plugin_page import (
     claude_connect_link,
     plugin_slug,
 )
-from .theme import icon, in_app, render
+from .theme import icon, in_app, offer_android, render
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -165,10 +165,13 @@ def copy_field(key: str, label: str, value: str, rows: int = 0) -> str:
     """A read-only box holding ``value`` with a Copy button (export.js), its label above it.
     ``rows`` makes it a text area, so a sentence shows whole instead of scrolling."""
     e = html.escape
+    # every copy box is as tall as its value, so the whole of it shows at any width and text size,
+    # never cut with no "…" (loop pass 1, P3.2 for an address; loop pass 2, Q7.1: the Description
+    # for ChatGPT, a box of a fixed number of rows, cut mid-sentence on a phone): sized to its words
+    # by CSS where the browser can, else by static/export.js. ``rows`` is the least it shows.
     box = (
-        f"<textarea id='{key}' rows='{rows}' readonly>{e(value)}</textarea>"
-        if rows
-        else f"<input id='{key}' type='text' readonly value='{e(value)}'>"
+        f"<textarea id='{key}' class='fit' rows='{max(rows, 1)}' readonly spellcheck='false'>"
+        f"{e(value)}</textarea>"
     )
     return (
         f"<div class='copyfield'><label for='{key}'>{e(label)}</label><div class='copyline'>{box}<button "
@@ -712,7 +715,7 @@ MD_LEAD = "These steps connect your AI assistant to this site. You need the acco
 PURPOSE = (
     "Connect Claude, ChatGPT or Codex to this gateway, add the assistant skill, or install the Android app."
 )
-# inside the Android app: no install-the-app line (audit D15)
+# where the Android app is not offered (inside it, an iPhone, a computer): no install-the-app line
 PURPOSE_APP = "Connect Claude, ChatGPT or Codex to this gateway, or add the assistant skill."
 PICK = "Which app will you use?"
 
@@ -818,6 +821,14 @@ INSTALL_CSS = (
     # (200% text on a phone) it takes the line under it instead of breaking "Assistan/t" (batch 10, AB4)
     ".inst .drop>summary .v{flex:1 1 12em;min-width:min-content;font-weight:700;overflow-wrap:break-word}"
     ".inst .drop>summary .sfk{color:var(--text-muted);font-size:.86rem}"
+    # a narrow drop-down (200% text on a phone): "Steps for:" over the app's name, the chevron at
+    # the row's end beside both, two lines at most, as a settings row (loop pass 1, P9.2)
+    ".inst .drop{container-type:inline-size}"
+    "@container (max-width:22em){.inst .drop>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;"
+    "column-gap:.5rem;row-gap:0;padding-block:.35rem}"
+    ".inst .drop>summary .sfk{grid-column:1;grid-row:1}"
+    ".inst .drop>summary .v{grid-column:1;grid-row:2;min-width:0}"
+    ".inst .drop>summary svg{grid-column:2;grid-row:1 / span 2}}"
     ".inst .drop>summary svg{flex:none;transition:transform .15s}"
     ".inst .drop[open]>summary svg{transform:rotate(180deg)}"
     ".inst .drop .list{border-top:1px solid var(--border-soft);padding:.25rem 0}"
@@ -830,6 +841,9 @@ INSTALL_CSS = (
     "padding-right:min(1rem,14px)}"
     # a phone: a step's main action (the orange download) takes the row, as every page's does
     "@media (max-width:599.98px){.inst .actions .step-main{flex:1 1 100%;justify-content:center}}"
+    # a step's one action takes the row on every screen, never alone at its start with the rest of
+    # the line empty (UI-STANDARD Rows of controls; loop pass 1: the ChatGPT plugin's Download)
+    ".inst .actions > .btn:only-child{flex:1 1 100%;justify-content:center}"
     # a link inside the steps' sentences: the text's colour, bold, underlined in orange (the guide's)
     ".inst :is(p,li) a:not([class]){color:var(--text);font-weight:700;text-decoration:underline;"
     "text-decoration-color:var(--orange);text-underline-offset:2px}"
@@ -842,9 +856,14 @@ INSTALL_CSS = (
     # the Copy button drops under the box when the two no longer share the row (a 320 px screen
     # with the browser's font doubled: final audit F02)
     ".copyline{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-start}"
-    ".copyline input,.copyline textarea{flex:1 1 8em;min-width:0;margin:0;"
+    # the box keeps at least two thirds of the row; where Copy beside it would leave it less, Copy
+    # goes under it at the row's full width (loop pass 2, Q7: a box a third of the row wide, two
+    # words a line, beside Copy). The box takes the room (flex-grow 1000), Copy only its own width
+    ".copyline input,.copyline textarea{flex:1000 1 calc(66.667% - .5rem);min-width:0;margin:0;"
     "font-family:ui-monospace,SFMono-Regular,Menlo,monospace}"
-    ".copyline .btn{flex:none;margin:0}"
+    ".copyline .btn{flex:1 0 auto;margin:0;justify-content:center}"
+    ".copyline textarea.fit{resize:none;overflow:hidden;field-sizing:content;min-height:var(--ctl);"
+    "overflow-wrap:anywhere}"
     ".notice.stepnote{margin:.5rem 0 0;overflow-wrap:anywhere}"
 )
 
@@ -854,7 +873,7 @@ def _picker(client: str | None, e) -> str:
     as an inset grouped list (the assistants, then the skill and the Android app). With one
     picked: the "Steps for:" drop-down, the picked app marked in its list."""
     # inside the Android app, no Android app download (Account › This app checks for updates)
-    apps = [(k, label) for k, label in SECTIONS.items() if not (k == "android" and in_app())]
+    apps = [(k, label) for k, label in SECTIONS.items() if k != "android" or offer_android()]
     n = len(CLIENTS)  # the assistants, a divider, then the skill and the app
     if client is None:
 
@@ -961,7 +980,7 @@ def add_setup_routes(server: MCPServer, state: AppState) -> None:
                 + (block_html(_after(ctx), "After connecting", ctx) if client in CLIENTS else "")
             )
         body = (
-            f"<div class='inst'>{ui.page_head('Guided setup', PURPOSE_APP if in_app() else PURPOSE)}"
+            f"<div class='inst'>{ui.page_head('Guided setup', PURPOSE if offer_android() else PURPOSE_APP)}"
             f"{picker}{right}</div>"
         )
         # Signed in, the page gets the member's navigation (tab bar, rail, account menu).

@@ -294,7 +294,7 @@ def proposals_href(a: Assistant) -> str:
 
 # -- the pages ----------------------------------------------------------------------------------
 def _row(label: str, ic: str, value: str = "", href: str = "", *, chev: bool = True) -> str:
-    val = f"<span class='val'>{html.escape(value)}</span>" if value else ""
+    val = ui.row_value(value)
     inner = f"{icon(ic)}<span class='lbl'>{html.escape(label)}</span>{val}"
     if href:
         ch = f"<span class='ch'>{icon('chev')}</span>" if chev else ""
@@ -317,7 +317,8 @@ def _app_row(a: Assistant, default: str) -> str:
         f"<a class='yrow app' href='{a.href}'>{logo(a)}<span class='lbl'><span class='nm'>"
         f"{html.escape(a.name)}{new}</span><span class='sb'>{html.escape(a.where)}"
         f"{f' · last used {html.escape(used)}' if used else ''}</span></span>"
-        f"<span class='val'>{html.escape(mode)}</span><span class='ch'>{icon('chev')}</span></a>"
+        + ui.row_value(mode)
+        + f"<span class='ch'>{icon('chev')}</span></a>"
     )
 
 
@@ -591,7 +592,7 @@ LOGO_CSS = """
 :root[data-theme=dark] .alogo img.on-dark{display:block}
 :root[data-theme=light] .alogo img.on-light{display:block}
 :root[data-theme=light] .alogo img.on-dark{display:none}
-.alogo.term svg.i{width:26px;height:26px;color:var(--text-muted)}
+.alogo.term svg.i{width:max(26px,1.8571em);height:max(26px,1.8571em);color:var(--text-muted)}
 """
 
 CSS = (
@@ -604,7 +605,7 @@ CSS = (
 .ygrp .yrow.app .lbl{display:flex;flex-direction:column;gap:.15rem;min-width:0}
 .ygrp .yrow.app .lbl .nm{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;font-weight:600}
 .ygrp .yrow.app .lbl .sb{font-size:.86rem;color:var(--text-muted);line-height:1.35;overflow-wrap:anywhere}
-.ygrp .yrow.app .val{flex:0 1 auto;max-width:44%;text-align:right;line-height:1.3}
+.ygrp .yrow.app .val{line-height:1.3}
 @media (max-width:599.98px){ .ygrp .yrow.app .val{max-width:38%;font-size:.86rem} }
 /* a choice row: a radio circle in the icon slot (a button: one press saves it) */
 .ygrp .ychoice{min-height:50px}
@@ -620,7 +621,7 @@ CSS = (
 .yhub .yme .alogo.big{width:56px;height:56px;border-radius:50%;background:var(--surface-2)}
 .yhub .yme .alogo.big img{width:40px;height:40px}
 .yhub .yme .alogo.big.oa img{width:60px;height:60px;margin:-10px}
-.yhub .yme .alogo.big.term svg.i{width:32px;height:32px}
+.yhub .yme .alogo.big.term svg.i{width:max(32px,2.2857em);height:max(32px,2.2857em)}
 .yhub .yme b{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
 /* the page's foot action spans the column, as Account's Sign out does (0.7.46: a 16rem button
    centred under the rows, a pattern no other page had) */
@@ -642,7 +643,7 @@ HOME_CSS = (
   background:var(--orange-tint);color:var(--text)}
 .justin .alogo,.justin .alogo img{width:24px;height:24px}
 .justin .alogo.oa img{width:36px;height:36px;margin:-6px}
-.justin .alogo.term svg.i{width:22px;height:22px}
+.justin .alogo.term svg.i{width:max(22px,1.5714em);height:max(22px,1.5714em)}
 .justin .t{flex:1 1 14rem;min-width:0;line-height:1.35}
 .justin .t b{font-weight:700}
 .justin .btn{min-height:44px;white-space:normal;text-align:center}

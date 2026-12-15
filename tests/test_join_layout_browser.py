@@ -15,7 +15,7 @@ from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import frame, redrawn, settled
+from .waits import frame, open_page, redrawn, settled
 
 pytest.importorskip("playwright")
 
@@ -94,7 +94,7 @@ def test_tab_never_hides_a_control_under_the_bars_at_the_foot(
             ctx = _context(browser, server, sid, width, height, touch, script)
             page = ctx.new_page()
             for path in ("/proposals", "/guide"):
-                page.goto(f"{server.base}{path}", wait_until="load")
+                open_page(page, f"{server.base}{path}", idle=False)
                 if ZOOM[zoom]:
                     page.evaluate(ZOOM[zoom])
                 _settle(page, script)
@@ -153,7 +153,7 @@ def test_the_deck_pages_view_boxes_never_overlap_at_desktop_width(server: Server
                 # "load", then the boxes themselves: once the page's kept read has aged (20 s), a
                 # view switch starts the /decks/{id}/check long-poll (up to 25 s), which
                 # "networkidle" would wait out on a starved runner (audit, section 6)
-                page.goto(f"{server.base}/decks/42?view={view}", wait_until="load")
+                open_page(page, f"{server.base}/decks/42?view={view}", idle=False)
                 page.locator(".toolbar form.views .field").first.wait_for(timeout=10_000)
                 if ZOOM[zoom]:
                     page.evaluate(ZOOM[zoom])
@@ -175,7 +175,7 @@ def test_reports_is_in_the_assistant_switch_at_desktop_width(server: Server) -> 
         for width in (1000, 1366, 1920):
             ctx = _context(browser, server, sid, width, 800, touch=False)
             page = ctx.new_page()
-            page.goto(f"{server.base}/history", wait_until="load")
+            open_page(page, f"{server.base}/history", idle=False)
             link = page.locator("nav.hubseg a[href='/reports']")
             assert link.is_visible(), width
             assert link.inner_text().strip() == "Reports"

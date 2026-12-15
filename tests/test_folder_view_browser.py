@@ -18,6 +18,11 @@ from .test_cardsearch_browser import SIZES, _chromium, _page
 from .test_editor_browser import _link
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
+from .waits import open_page, page_ready
+
+# the one sort box (C5 of the 0.7.48 round 2) sets the hidden order box and tells the form, as
+# static/searchpanel.js does
+PICK_ORDER = "(s, v) => { s.value = v; s.dispatchEvent(new Event('change', {bubbles: true})); }"
 
 pytest.importorskip("playwright")
 
@@ -63,7 +68,7 @@ def test_folders_open_the_breadcrumb_goes_back_and_the_filter_searches_everywher
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         page.wait_for_selector("ul.folderlist", timeout=10_000)
         tiles = page.locator("ul.folderlist .folder .name").all_inner_texts()
         assert tiles == ["Archive", "Commander"], tiles  # A to Z, the backup folder never shows
@@ -71,7 +76,7 @@ def test_folders_open_the_breadcrumb_goes_back_and_the_filter_searches_everywher
         page.locator("ul.folderlist .folder a", has_text="Commander").click()
         # one level down: the folder is the section's heading, the way back the standard capsule
         page.wait_for_selector("#fv-here >> text=Commander")
-        assert page.locator("#decks-list a.ui-back").inner_text().strip() == "Decks"
+        assert page.locator("main a.ui-back").inner_text().strip() == "Decks"
         assert page.locator("nav.crumbs").count() == 0
         assert page.locator("ul.folderlist .folder .name").all_inner_texts() == [LONG, "Precons"]
         assert _names(page) == ["Brewing Zur the Enchanter"]
@@ -82,7 +87,7 @@ def test_folders_open_the_breadcrumb_goes_back_and_the_filter_searches_everywher
         assert _names(page) == ["Atraxa precon"]
         assert page.locator("ul.folderlist").count() == 0  # no subfolders: no Folders area
         # Sort by keeps the open folder (the list refreshes in place; the address follows)
-        page.locator("#f-order").select_option("name")
+        page.locator("#f-order").evaluate(PICK_ORDER, "name")
         page.wait_for_function("() => location.search.includes('order=name')", timeout=5000)
         page.wait_for_function("() => !document.querySelector('#decks-list[aria-busy]')", timeout=5000)
         assert "folder=502" in page.url and "order=name" in page.url, page.url
@@ -91,10 +96,10 @@ def test_folders_open_the_breadcrumb_goes_back_and_the_filter_searches_everywher
         page.locator("nav.crumbs a", has_text="Commander").click()
         page.wait_for_selector("#fv-here >> text=Commander")
         assert "order=name" in page.url
-        page.locator("#decks-list a.ui-back", has_text="Decks").click()
+        page.locator("main a.ui-back", has_text="Decks").click()
         page.wait_for_function("() => !document.querySelector('#fv-here')")
         # the filter, from inside a folder, finds decks in every folder and names each one's folder
-        page.goto(f"{server.base}/decks?folder=502", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?folder=502")
         page.locator("#q").fill("a")
         with page.expect_navigation():
             page.locator("#q").press("Enter")
@@ -122,16 +127,16 @@ def test_a_sort_change_refreshes_the_list_in_place_once(server: Server) -> None:
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/decks?folder=502", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?folder=502")
         page.wait_for_selector("ul.decklist .deck")
         reads: list[str] = []
         loads: list[str] = []
         page.on("request", lambda r: reads.append(r.url) if "/api/decks/mine" in r.url else None)
         page.on("request", lambda r: loads.append(r.url) if r.resource_type == "document" else None)
-        page.locator("#f-order").select_option("name")
+        page.locator("#f-order").evaluate(PICK_ORDER, "name")
         page.wait_for_function("() => location.search.includes('order=name')", timeout=10_000)
         page.wait_for_function("() => !document.querySelector('#decks-list[aria-busy]')", timeout=10_000)
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert loads == [], loads
         assert len(reads) == 1, reads
         assert "folder=502" in page.url
@@ -150,7 +155,7 @@ def test_my_decks_by_folder_fits_every_width(server: Server, width: int, theme: 
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
         for where in ("", "folder=501", "folder=503", "q=precon"):
-            page.goto(f"{server.base}/decks?view={view}&{where}", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks?view={view}&{where}")
             page.wait_for_selector("section.fv-area", timeout=10_000)
             assert page.evaluate(MEASURE) == [], where
             assert page.evaluate(CONTROLS, "main") == [], where
@@ -190,7 +195,7 @@ def _backup_name_refused(server: Server, width: int, theme: str) -> None:
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         page.locator("li.folder[data-folder-id='504'] button.kebab").click()
         page.locator(".ctxmenu[role=menu] [role=menuitem]", has_text="Rename…").click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")  # the page holds other boxes closed

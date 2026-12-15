@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from .test_scan_browser import _chromium_path, _perspective_coeffs, card_photo, server  # noqa: F401
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -103,7 +104,7 @@ def _open(p, exe, srv, sid):
     page = ctx.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(f"{srv.base}/scan")
+    open_page(page, f"{srv.base}/scan", idle=False)
     page.wait_for_function("() => window.__scan && window.__scan.flattenCard && window.ScanGeometry")
     # Stand-in text recognition: keeps every strip it is given and reads the title as "Sol Ring".
     page.evaluate(

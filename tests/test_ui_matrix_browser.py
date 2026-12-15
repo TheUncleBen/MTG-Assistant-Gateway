@@ -1,11 +1,13 @@
 """The UI matrix's checks (tests/ui_matrix.py) in CI: every page and its opened states (the card
-viewer, the card menu, the filter sheets), on the phone app, an open Fold at 600, 884 and 984 px
-and a laptop, in the light
-and the dark theme, with the phone also at 200% text, and none may show a finding: content leaning
-to one side or lopsided, a hole beside a shorter panel, a control stranded on a line of its own, a
-blue link, text under 4.5:1, a browser-drawn control, a raw program value or a "1 cards", a touch
-target under 44 px, a word broken in two, a box a phone could take for a payment card field, a
-chip much taller than its words, or content cut off by its box.
+viewer, the card menu, the filter sheets, the package box), on the phone app, the folded Fold, an
+open Fold at 600, 884 and 984 px, a tablet, a laptop and a 1920 px desktop, in the light and the
+dark theme, each at 100% and 200% text, and none may show a finding: content leaning to one side or
+lopsided, a hole beside a shorter panel, a control stranded on a line of its own, a blue link, text
+under 4.5:1, a browser-drawn control, a raw program value or a "1 cards", a touch target under
+44 px, a word broken in two, a box a phone could take for a payment card field, a chip much taller
+than its words, content cut off by its box; and the round-2 classes: no visible title, a wrapping
+switch, a row's chevron under its title, a two-row top bar, the Android download inside the app, a
+name cut short with room to spare, a disabled control with no reason.
 
 ``python -m tests.ui_matrix OUT_DIR`` runs the whole matrix (twelve screens) with screenshots before
 a push; this is its CI share, split by screen so pytest-xdist runs the parts side by side. Skipped
@@ -19,15 +21,22 @@ from . import ui_matrix as M
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
+# every screen at 100% and 200% text (round-2 gaps: 200% was drawn on three screens only, so the
+# laptop's top bar at large text and the proposal panel's lock over its notice went unseen), and the
+# 1920 px desktop (C2: no screen of 1600 px or more was checked, so grids hugging the left edge passed)
 SCREENS = {
     "app": ([d for d in M.DISPLAYS if d.key == "app"], (1, 2)),
+    "fold-cover": ([d for d in M.DISPLAYS if d.key == "fold-cover"], (1, 2)),
     "fold-600": ([d for d in M.DISPLAYS if d.key == "fold-600"], (1, 2)),
     "fold-884": ([d for d in M.DISPLAYS if d.key == "fold-884"], (1, 2)),
-    "fold-open": ([d for d in M.DISPLAYS if d.key == "fold-open"], (1,)),
-    "laptop": ([d for d in M.DISPLAYS if d.key == "laptop"], (1,)),
+    "fold-open": ([d for d in M.DISPLAYS if d.key == "fold-open"], (1, 2)),
+    "tablet": ([d for d in M.DISPLAYS if d.key == "tablet"], (1, 2)),
+    "laptop": ([d for d in M.DISPLAYS if d.key == "laptop"], (1, 2)),
+    "desktop": ([d for d in M.DISPLAYS if d.key == "desktop"], (1, 2)),
 }
 
 
@@ -43,6 +52,31 @@ def test_every_page_meets_the_ui_standard(server: Server, screen: str) -> None: 
     more = f"\n… {len(lines)} in all" if len(lines) > 60 else ""
     assert res.errors == [], "\n".join(res.errors[:20])
     assert lines == [], "\n".join(lines[:60]) + more
+
+
+def test_the_stacks_view_leaves_no_hole_and_breaks_no_word(server: Server) -> None:  # noqa: F811
+    """The deck page's Stacks view (not among the matrix's pages): the stacks flow down columns
+    like the text view's categories, so the one-card Commander stack leaves no empty space beside a
+    long stack (Fold 600, tablet); and a card's type line breaks between words only at 200% text,
+    a type too long for a narrow stack ending in "…" ("Enchant / ment" before)."""
+    if _chromium_path() == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    sid, _pending = _seed(server)
+    server.app.state.gateway.decks.archidekt_budget.per_window = 100_000
+    displays = [d for d in M.DISPLAYS if d.key in ("app", "fold-600", "fold-884", "tablet", "laptop")]
+    res = M.sweep(
+        server,
+        sid,
+        ["/decks/42?view=stacks"],
+        displays=displays,
+        themes=("light",),
+        texts=(1, 2),
+        kinds={"mid-word", "hole"},
+        menus=False,
+    )
+    lines = [f.line() for f in res.findings]
+    assert res.errors == [], "\n".join(res.errors[:20])
+    assert lines == [], "\n".join(lines)
 
 
 # -- the checks find what they are for (each on a page made to fail it) -----------------------------
@@ -68,7 +102,15 @@ a.blue{color:#1d55b3} .faint{color:#bbb}
 <style>.chip{display:inline-block;min-height:44px;border-radius:16px;background:#ddd}</style>
 <p><span class=chip>Legacy</span></p>
 <div style='height:30px;overflow:hidden;line-height:20px'>one<br>two<br>three<br>four</div>
-</main></body></html>
+<nav class=hubseg style='display:flex;flex-wrap:wrap;width:70px'><a>One</a><a>Two</a><a>Three</a></nav>
+<div class=yrow style='width:200px'><span class=lbl style='display:block'>Label</span>
+<span class=ch style='display:block'>&gt;</span></div>
+<a href='/install?for=android'>Android app</a>
+<ul><li style='width:600px'><span style='display:block;width:100px;white-space:nowrap;overflow:hidden;
+text-overflow:ellipsis'>A very long name that is cut short here</span></li></ul>
+<p><button disabled>Undo</button> <button>Redo</button></p>
+</main><header class=topbar><nav class=site style='display:flex;flex-wrap:wrap;width:60px'>
+<a>Home</a><a>Decks</a></nav></header></body></html>
 """
 
 
@@ -84,7 +126,7 @@ def test_the_checks_find_each_kind_of_problem() -> None:
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         page.set_content(FIXTURE)
-        kinds = {f["kind"] for f in page.evaluate(M.CHECKS, {"touch": True, "text": 1})}
+        kinds = {f["kind"] for f in page.evaluate(M.CHECKS, {"touch": True, "text": 1, "app": True})}
         browser.close()
     for kind in (
         "off-centre",
@@ -102,6 +144,14 @@ def test_the_checks_find_each_kind_of_problem() -> None:
         "loose-button",
         "tall-chip",
         "clipped",
+        # the round-2 classes (0.7.48): C15, C16, C17, C18, C1, C9, C6
+        "no-h1",
+        "seg-wrap",
+        "row-trail",
+        "topbar-rows",
+        "android-in-app",
+        "cut-short",
+        "disabled-no-reason",
     ):
         assert kind in kinds, (kind, kinds)
 
@@ -131,7 +181,7 @@ def test_a_filter_sheets_foot_never_covers_its_last_control(server: Server, path
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         ctx.route(re.compile(r"https://cards\.scryfall\.io/.*"), lambda r: r.fulfill(status=200, body=PNG))
         page = ctx.new_page()
-        page.goto(f"{server.base}{path}", wait_until="networkidle")
+        open_page(page, f"{server.base}{path}")
         page.evaluate(M.TEXT_200)
         page.locator(".sp-open").first.click()
         page.locator(".sp-filters.open").wait_for(state="visible")
@@ -335,3 +385,83 @@ def test_off_centre_still_sees_lopsided_panels_beside_a_button() -> None:
         found = page.evaluate(M.CHECKS, {"touch": False, "text": 1})
         browser.close()
     assert any(f["kind"] == "off-centre" and "panels" in f["msg"] for f in found), found
+
+
+def test_stranded_sees_a_lone_control_pushed_to_the_far_side() -> None:
+    """C4 of the 0.7.48 round 2: Alerts' Settings sat alone at the right of a row of its own, a line
+    the wrapped-row check never saw (the row held one control). The check finds a control alone on
+    its line at the far side, and leaves one that shares its line with the page's title alone."""
+    from playwright.sync_api import sync_playwright
+
+    exe = _chromium_path()
+    if exe == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    lone = (
+        "<main style='width:1000px'><h1>Alerts</h1><div style='display:flex;justify-content:flex-end'>"
+        "<a class='btn' href='/s' style='border:1px solid #888;padding:8px'>Settings</a></div>"
+        "<p>What needs you.</p></main>"
+    )
+    shared = (
+        "<main style='width:1000px'><div style='display:flex;justify-content:space-between'>"
+        "<h1>Alerts</h1><a class='btn' href='/s' style='border:1px solid #888;padding:8px'>Settings</a>"
+        "</div><p>What needs you.</p></main>"
+    )
+    found = {}
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        for key, html in (("lone", lone), ("shared", shared)):
+            page.set_content(html)
+            found[key] = [
+                f["msg"]
+                for f in page.evaluate(M.CHECKS, {"touch": False, "text": 1, "app": False})
+                if f["kind"] == "stranded"
+            ]
+        browser.close()
+    assert any("far side" in m for m in found["lone"]), found
+    assert not any("far side" in m for m in found["shared"]), found
+
+
+# the loop pass 2 kinds, each on a page made to fail it (IR-47 to IR-49, IR-42's uneven lines)
+FIXTURE_P2 = """
+<!doctype html><html><head><meta name=viewport content='width=device-width'>
+<style>body{margin:0;background:#fff;color:#111;font:16px sans-serif}
+.tb{display:grid;grid-template-columns:repeat(5,150px);gap:8px;width:800px}
+.tb .f{grid-row:1} .tb .f.flt{grid-column:4 / 6;grid-row:2}
+.ui-table .tr{display:grid;grid-template-columns:1fr 6rem} .ui-table .sm-hide{display:none}
+.ygrp .rows .yrow{display:flex;align-items:center;gap:8px;width:360px}
+.ygrp .rows .yrow.big svg{width:30px;height:30px} .ygrp .rows .yrow svg{width:20px;height:20px}
+.ur{display:flex;flex-wrap:wrap;gap:8px;width:330px} .ur button{height:44px;width:150px}
+.ur button.w{width:320px}
+</style></head><body><main>
+<div class=tb><div class=f><label>View</label><select><option>Text</option></select></div>
+<div class=f><label>Group</label><select><option>Type</option></select></div>
+<div class=f><label>Sort</label><select><option>Name</option></select></div>
+<div class='f flt'><label>Filter</label><input></div></div>
+<div class=ui-table><div class=tr><span class=title>Sol Ring</span>
+<span class=sm-hide>45 calls</span></div></div>
+<div class=ygrp><div class=rows>
+<a class='yrow big'><svg class=i viewBox='0 0 1 1'></svg><span class=lbl>Account</span></a>
+<a class=yrow><svg class=i viewBox='0 0 1 1'></svg><span class=lbl>Lists</span></a></div></div>
+<div class=ur><button class=w>One</button><button>Two</button><button>Three</button>
+<button class=w>Four</button></div>
+</main></body></html>
+"""
+
+
+def test_the_pass2_checks_find_what_they_are_for() -> None:
+    """row-hole, column-lost, row-mixed and uneven-lines each fire on a page made to fail them, so
+    a check that stops working fails here rather than passing quietly."""
+    from playwright.sync_api import sync_playwright
+
+    exe = _chromium_path()
+    if exe == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page.set_content(FIXTURE_P2)
+        kinds = {f["kind"] for f in page.evaluate(M.CHECKS, {"touch": False, "text": 1, "app": False})}
+        browser.close()
+    for kind in ("row-hole", "column-lost", "row-mixed", "uneven-lines"):
+        assert kind in kinds, (kind, kinds)

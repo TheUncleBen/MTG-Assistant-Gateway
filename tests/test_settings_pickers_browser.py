@@ -16,6 +16,7 @@ import pytest
 from .test_editor_browser import PNG, _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page, page_ready
 
 pytest.importorskip("playwright")
 
@@ -129,7 +130,7 @@ def test_collaborator_box_picks_from_the_people_followed(server: Server, width: 
                 posted.append(r.post_data or "") if r.method == "POST" and "collaborators" in r.url else None
             ),
         )
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         section = page.locator("#collaborators")
         assert section.locator("datalist").count() == 0
         # the collaborator is a row with its remove button; the box is the site's combobox
@@ -209,13 +210,13 @@ def test_a_person_not_followed_is_refused_under_the_box(server: Server, width: i
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _page(p, exe, server, sid, width, scheme)
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         box = page.locator("#collabname")
         box.fill("nobody")
         page.keyboard.press("Escape")
         with page.expect_navigation():
             page.locator("#collaborators form.addtag button").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         # the answer opens on the section, the message right under the box, nothing at the top
         msg = page.locator("#collaborators-msg")
         assert msg.is_visible() and page.url.endswith("#collaborators")
@@ -244,7 +245,7 @@ def test_nobody_followed_offers_a_way_to_find_people(server: Server) -> None:
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _page(p, exe, server, sid, 390, "light")
-        page.goto(f"{server.base}/decks/42/settings#collaborators", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings#collaborators")
         box = page.locator("#collabname")
         # a plain box: nothing to pick from, so no list opens
         assert box.get_attribute("data-suggest") is None and box.get_attribute("role") is None
@@ -268,7 +269,7 @@ def test_tag_box_suggests_archidekts_tags(server: Server, width: int, scheme: st
         browser, page, errors = _page(p, exe, server, sid, width, scheme)
         asked: list[str] = []
         page.on("request", lambda r: asked.append(r.url) if "/decks/api/tags" in r.url else None)
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         box = page.locator("#tagname")
         assert box.get_attribute("role") == "combobox"
         listbox = page.locator("#tagname-list[role=listbox]")
@@ -297,7 +298,7 @@ def test_tag_box_suggests_archidekts_tags(server: Server, width: int, scheme: st
         assert box.input_value() == "budget" and not listbox.is_visible()
         with page.expect_navigation():
             page.locator("#tags form.addtag button").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert page.url.endswith("#tags")
         assert "budget" in page.locator("#tags .taglist").inner_text()
         assert page.locator("#tags .notice.ok").inner_text() == "Tag added on Archidekt."
@@ -314,7 +315,7 @@ def test_tag_box_stays_a_plain_box_when_the_lookup_fails(server: Server) -> None
     with sync_playwright() as p:
         browser, page, errors = _page(p, exe, server, sid, 1280, "light")
         page.route(re.compile(r".*/decks/api/tags.*"), lambda r: r.fulfill(status=429, body="{}"))
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         box = page.locator("#tagname")
         box.click()
         box.press_sequentially("budget", delay=40)
@@ -352,7 +353,7 @@ def test_collaborator_picker_fits_names_its_list_and_has_finger_sized_rows(
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _page(p, exe, server, sid, width, scheme)
-        page.goto(f"{server.base}/decks/42/settings#collaborators", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings#collaborators")
         section = page.locator("#collaborators")
         box = page.locator("#collabname")
         text, room = page.evaluate(PLACEHOLDER_ROOM)

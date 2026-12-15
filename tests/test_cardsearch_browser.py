@@ -21,6 +21,7 @@ from .test_editor_browser import _link
 from .test_overflow_sweep_browser import MEASURE
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import SHELOBS, Server
+from .waits import open_page, page_ready
 
 pytest.importorskip("playwright")
 
@@ -157,7 +158,7 @@ def test_the_top_bar_search_lists_cards_and_decks_without_overflow(
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         _open_site_search(page, width)
         box = page.locator("#site-q")
         box.press_sequentially("aesi", delay=25)
@@ -199,7 +200,7 @@ def test_rows_open_the_card_page_the_deck_search_and_enter_searches_decks(server
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         # a card row (click) opens the card page for that card
         page.locator("#site-q").click()
         page.locator("#site-q").press_sequentially("sol t", delay=25)
@@ -247,7 +248,7 @@ def test_add_to_deck_from_the_card_page_saves_through_the_edit_endpoint(
         browser, page, errors = _page(p, server, sid, width, theme, exe)
         edits: list[str] = []
         page.on("request", lambda r: edits.append(r.url) if r.method == "POST" else None)
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         assert page.evaluate(MEASURE) == []
         # the picture opens the shared viewer with an Add to deck action
         page.locator(".cc .pic").nth(1).click()
@@ -316,7 +317,7 @@ def test_save_anyway_in_the_add_dialog_sends_the_version_it_was_asked_about(serv
                 bodies.append(r.post_data_json) if r.method == "POST" and r.url.endswith("/edit") else None
             ),
         )
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         page.locator("button[data-add]").nth(1).click()
         page.locator(".addsheet.open").wait_for(timeout=3000)
         page.wait_for_function("() => document.querySelectorAll('#ad-deck option').length >= 3", timeout=5000)
@@ -353,7 +354,7 @@ def test_with_writes_off_the_add_is_kept_for_review_and_nothing_is_written(serve
     before = len(server.ark.patches)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 720, "light", exe)
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         page.locator("button[data-add]").nth(1).click()
         page.locator(".addsheet.open").wait_for(timeout=3000)
         page.wait_for_function("() => document.querySelectorAll('#ad-deck option').length >= 3", timeout=5000)
@@ -379,7 +380,7 @@ def test_a_member_without_a_link_cannot_open_the_dialog(server: Server) -> None:
     sid = server.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 360, "dark", exe)
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         assert page.evaluate(MEASURE) == []
         btn = page.locator("button[data-add]").first
         assert btn.is_disabled()
@@ -423,11 +424,11 @@ def test_the_top_bar_search_suggests_on_every_page_without_csp_violations(server
             "console",
             lambda m: blocked.append(m.text) if "Content Security Policy" in m.text else None,
         )
-        page.goto(f"{server.base}{path}", wait_until="networkidle")
+        open_page(page, f"{server.base}{path}")
         page.locator("#site-q").click()
         page.locator("#site-q").press_sequentially("sol r", delay=25)
         page.locator(".topbar [role=option]", has_text="Sol Ring").first.wait_for(timeout=3000)
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert blocked == [], blocked
         assert errors == [], errors
         browser.close()
@@ -457,7 +458,7 @@ def test_a_category_outside_the_deck_adds_to_the_maybeboard_or_sideboard(
                 bodies.append(r.post_data_json) if r.method == "POST" and r.url.endswith("/edit") else None
             ),
         )
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         page.locator("button[data-add]").nth(1).click()
         page.locator(".addsheet.open").wait_for(timeout=3000)
         page.wait_for_function("() => document.querySelectorAll('#ad-deck option').length >= 3", timeout=5000)
@@ -503,7 +504,7 @@ def test_a_printing_tile_keeps_its_printing_outside_the_deck(server: Server) -> 
                 bodies.append(r.post_data_json) if r.method == "POST" and r.url.endswith("/edit") else None
             ),
         )
-        page.goto(f"{server.base}/cards?q=sol+ring&prints=1", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol+ring&prints=1")
         page.wait_for_selector("#cardgrid[data-printing]", timeout=5000)
         first = page.locator("#cardgrid button[data-add]").first
         code, number = first.get_attribute("data-set-code"), first.get_attribute("data-number")

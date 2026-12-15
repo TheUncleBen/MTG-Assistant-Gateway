@@ -23,7 +23,7 @@ from .test_editor_browser import PNG
 from .test_overflow_sweep_browser import MEASURE, _seed, server  # noqa: F401
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import BROWSER_200, ROOT_200, TEXT_200
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -137,7 +137,7 @@ def test_the_new_deck_box_stacks_its_fields_when_the_text_is_large(server: Serve
         browser, errors, open_at = _contexts(p, server, sid, "light", exe)
         for width in WIDTHS:
             ctx, page = open_at(width)
-            page.goto(f"{server.base}/decks/new", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/new")
             _zoom(page, zoom)
             got = page.evaluate(NEW_DECK)
             where = (width, zoom, got)
@@ -190,7 +190,7 @@ def test_the_users_table_folds_to_rows_when_the_text_is_large(server: Server, zo
         browser, errors, open_at = _contexts(p, server, sid, "light", exe)
         for width in WIDTHS:
             ctx, page = open_at(width)
-            page.goto(f"{server.base}/admin/users", wait_until="networkidle")
+            open_page(page, f"{server.base}/admin/users")
             _zoom(page, zoom)
             got = page.evaluate(USERS_TABLE)
             assert got["rows"] >= 1 and "alice@example.test" in got["emails"], (width, zoom, got)
@@ -245,7 +245,7 @@ def test_the_settings_rows_stack_the_label_over_the_control_when_the_text_is_lar
         browser, errors, open_at = _contexts(p, server, sid, "light", exe)
         for width in WIDTHS:
             ctx, page = open_at(width)
-            page.goto(f"{server.base}/admin/settings", wait_until="networkidle")
+            open_page(page, f"{server.base}/admin/settings")
             _zoom(page, zoom)
             rows = page.evaluate(SETTING_ROWS)
             assert any(r["label"] == "Approval mode for new members" for r in rows), (width, zoom)
@@ -299,7 +299,7 @@ def test_the_skill_download_button_wraps_at_spaces_only(server: Server, zoom: st
         browser, errors, open_at = _contexts(p, server, sid, "light", exe)
         for width in WIDTHS:
             ctx, page = open_at(width)
-            page.goto(f"{server.base}/skill", wait_until="networkidle")
+            open_page(page, f"{server.base}/skill")
             _zoom(page, zoom)
             got = page.evaluate(DOWNLOAD)
             assert got and got["text"] == "Download the skill (ZIP)", (width, zoom, got)
@@ -360,7 +360,7 @@ def test_the_reports_deck_tile_keeps_its_value_and_unit_whole(
         browser, errors, open_at = _contexts(p, server, sid, theme, exe)
         for width in WIDTHS:
             ctx, page = open_at(width)
-            page.goto(f"{server.base}/history/reports/r1", wait_until="networkidle")
+            open_page(page, f"{server.base}/history/reports/r1")
             _zoom(page, zoom)
             tiles = page.evaluate(KEY_NUMBERS)
             deck = next((t for t in tiles if t["label"] == "Deck"), None)
@@ -456,7 +456,7 @@ def test_every_widget_tile_keeps_its_value_whole_and_unclipped(
         browser, errors, open_at = _contexts(p, server, sid, "light", exe)
         for width in WIDTHS:
             ctx, page = open_at(width)
-            page.goto(f"{server.base}{page_path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{page_path}")
             page.wait_for_function(VALUE_TILE, timeout=10_000)
             _zoom(page, zoom)
             tiles = page.evaluate(TILES)

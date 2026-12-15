@@ -13,6 +13,7 @@ from .test_deck_custom_cards import _custom
 from .test_editor_browser import _link
 from .test_suggest_browser import Server
 from .test_ui_pass_c_browser import _seed
+from .waits import open_page
 
 VIEWS = ("text", "table", "brewer")
 # the row's elements whose own text is the word Custom, on screen
@@ -50,7 +51,7 @@ def test_a_custom_row_says_custom_once_under_its_whole_name(server: Server, widt
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "light", exe)
         for view in VIEWS:
-            page.goto(f"{server.base}/decks/42?view={view}", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42?view={view}")
             for cid in (41, 45):
                 row = page.locator(f".deckview .row[data-custom-id='{cid}']")
                 row.scroll_into_view_if_needed()

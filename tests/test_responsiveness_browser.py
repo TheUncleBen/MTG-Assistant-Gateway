@@ -36,7 +36,7 @@ from .test_overflow_sweep_browser import CARDS, _seed
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_ui_pass_c_browser import _seed as _parity_seed
-from .waits import expect, frame, quiet, settled
+from .waits import expect, frame, open_page, quiet, settled
 
 pytest.importorskip("playwright")
 
@@ -237,7 +237,7 @@ class Driver:
             self.perf.append(int(message.text[7:]))
 
     def goto(self, path: str) -> None:
-        self.page.goto(self.server.base + path, wait_until="load")
+        open_page(self.page, self.server.base + path, idle=False)
         frame(self.page)  # the deferred scripts ran before load; the first frame is up
 
     def load(self) -> float:
@@ -433,7 +433,7 @@ def _box_from_menu(d: Driver, item: str) -> int:
 
 def _longest_task(d: Driver, path: str) -> int:
     """Load ``path``: the longest task in ms, from the start of the page."""
-    d.page.goto(d.server.base + path, wait_until="load")
+    open_page(d.page, d.server.base + path, idle=False)
     # fixed wait: the measure's window: the long tasks of the first 700 ms after load are what
     # counts (a time window to measure in, not a guess at a condition)
     d.page.wait_for_timeout(700)
@@ -831,11 +831,26 @@ def test_category_boxes_and_the_companion_switch_respond_at_once(server: Server)
 
 
 RELAYOUT_MS = 25  # a change inside one row of the text view: its stack alone, not every column
-# ...or, on a busy runner (where every time grows with the load), at most this share of what the
-# same change costs with the stacks laid out as before L13 (every column again), timed in turn
-# with it on the same page: about half at 390 px and a thirtieth at 1366 px when fixed, all of it
-# when the old layout is back, whatever the load
+# A row's time over RELAYOUT_MS is read against the runner's load (load_factor, at most MAX_LOAD),
+# as every other budget here is (0.7.48 loop pass 3, F2: at 390 px the text view is one column,
+# so the change costs about what it costs unclipped, 27 vs 29 ms on a busy CI runner, and a share of
+# the unclipped time could not allow for the load). Where the stacks are several columns (1366 px),
+# the clipped change also stays at most this share of the same change with the stacks laid out as
+# before L13 (every column again), timed in turn with it on the same page: a thirtieth when fixed,
+# all of it when the old layout is back, whatever the load.
 RELAYOUT_SHARE = 0.75
+RELAYOUT_WIDE = 1000  # px: from here the text view has several columns
+
+
+def relayout_over(width: int, row_ms: float, all_ms: float, load: float) -> list[str]:
+    """What a row change measured at ``width`` breaks: the time budget (read against ``load``, the
+    runner's load factor) and, with several columns, the share of the unclipped change."""
+    over = []
+    if row_ms > RELAYOUT_MS and row_ms / min(MAX_LOAD, max(1.0, load)) > RELAYOUT_MS:
+        over.append(f"{row_ms:.0f} ms over {RELAYOUT_MS} at load {load:.2f}")
+    if width >= RELAYOUT_WIDE and row_ms > all_ms * RELAYOUT_SHARE:
+        over.append(f"{row_ms:.0f} ms over {RELAYOUT_SHARE} of the unclipped {all_ms:.0f} ms")
+    return over
 
 
 def test_a_change_in_one_deck_row_relays_out_its_stack_alone(server: Server) -> None:
@@ -843,13 +858,14 @@ def test_a_change_in_one_deck_row_relays_out_its_stack_alone(server: Server) -> 
     count) relaid out every row of every column, 45-145 ms at 4x, the whole of the Companion
     switch's cost (review 2, L13). Each stack is now one piece for the column layout, so the
     change costs a few ms: measured as a forced layout right after a mark is added to a row.
-    On a loaded CI runner the same work measured 30 ms once (0.7.48), so the budget also holds as
-    a share of the same change on the stacks without their clip, timed in turn with it."""
+    On a loaded CI runner the same work measured 30 ms once (0.7.48), so a time over the budget is
+    read against the runner's load (relayout_over)."""
     from playwright.sync_api import sync_playwright
 
     sid, _pending = _seed(server)
     exe = _exe()
     slow: list[tuple] = []
+    over: list[tuple] = []
     with sync_playwright() as p:
         for d in _drivers(p, server, sid, exe):
             d.goto("/decks/42?view=text")
@@ -885,9 +901,12 @@ def test_a_change_in_one_deck_row_relays_out_its_stack_alone(server: Server) -> 
                   return [row, all];
                 }"""
             )
-            budget = max(RELAYOUT_MS, all_ms * RELAYOUT_SHARE)
-            slow.append(("row relayout", d.width, round(row_ms), round(budget), "unclipped", round(all_ms)))
+            load = d.load() if row_ms > RELAYOUT_MS else 1.0  # timed right after, on the same page
+            slow.append(
+                ("row relayout", d.width, round(row_ms), "unclipped", round(all_ms), "load", round(load, 2))
+            )
+            for problem in relayout_over(d.width, row_ms, all_ms, load):
+                over.append((d.width, problem))
             assert d.errors == [], d.errors
     print("row relayout (ms at 4x):", slow)
-    over = [s for s in slow if s[2] > s[3]]
     assert not over, f"over budget at 4x: {over}; all: {slow}"

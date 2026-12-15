@@ -26,7 +26,7 @@ from .test_history_page import store_report
 from .test_overflow_sweep_browser import MEASURE
 from .test_social_browser import Server as ReportsServer
 from .test_text_zoom_browser import TEXT_200
-from .waits import expect, redrawn, settled
+from .waits import expect, open_page, redrawn, settled
 
 pytest.importorskip("playwright")
 
@@ -137,7 +137,7 @@ def _context(p, base: str, sid: str, width: int, theme: str, touch: bool):
 def _deck_page(page, server: Server) -> None:
     # "load", then the stacks themselves: a view load after the page's kept read has aged starts
     # the /decks/{id}/check long-poll, which "networkidle" would wait out (audit, section 6)
-    page.goto(f"{server.base}/decks/42?view=text", wait_until="load")
+    open_page(page, f"{server.base}/decks/42?view=text", idle=False)
     page.locator(".stackhead .kebab").first.wait_for(timeout=5000)
 
 
@@ -233,7 +233,7 @@ def test_the_reports_tiles_are_two_a_row_on_a_phone(reports: ReportsServer, widt
     _chromium()
     with sync_playwright() as p:
         browser, page, errors = _context(p, reports.base, sid, width, theme, True)
-        page.goto(f"{reports.base}/reports", wait_until="networkidle")
+        open_page(page, f"{reports.base}/reports")
         page.locator("label.glance-lbl").click()  # the tiles open on a tap on a phone
         got = page.evaluate(WIDGETS)
         _shot(page, f"reports-tiles-{width}-{theme}")
@@ -242,7 +242,7 @@ def test_the_reports_tiles_are_two_a_row_on_a_phone(reports: ReportsServer, widt
         assert got["share"] >= 0.4, got
         assert got["targets"] and min(got["targets"]) >= 44, got
         assert got["sideways"] <= 0, got
-        page.goto(f"{reports.base}/proposals", wait_until="networkidle")
+        open_page(page, f"{reports.base}/proposals")
         page.locator("label.glance-lbl").click()
         same = page.evaluate(WIDGETS)
         assert same["columns"] <= 2 and same["share"] >= 0.4, same

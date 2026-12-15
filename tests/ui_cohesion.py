@@ -23,6 +23,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from .ui_matrix import DISPLAYS, Display, pages
+from .waits import open_page
 
 CENSUS = r"""
 () => {
@@ -201,7 +202,7 @@ def census(server, sid: str, paths: list[str], displays: list[Display], themes=(
                         continue
                     server.db.delete_prefs("user-1", prefixes=("view.",))
                     try:
-                        r = page.goto(f"{server.base}{path}", wait_until="networkidle", timeout=30_000)
+                        r = open_page(page, f"{server.base}{path}", timeout=30_000)
                     except Exception:  # noqa: BLE001
                         continue
                     if r is None or r.status != 200:

@@ -15,6 +15,7 @@ import time
 import pytest
 
 from .test_deck_menu_browser import _EXE, Server, _chromium, _page
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -60,10 +61,10 @@ def test_a_deck_page_load_never_waits_on_the_check_long_poll(server: Server) -> 
         browser, page, errors = _page(p, server, sid, 1366)
         failed: list[str] = []
         page.on("requestfailed", lambda r: failed.append(r.url))
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")  # reads and keeps it
+        open_page(page, f"{server.base}/decks/42?view=text")  # reads and keeps it
         reads = _age_and_slow(server)
         started = time.monotonic()
-        page.goto(f"{server.base}/decks/42?view=table", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=table")
         took = time.monotonic() - started
         assert reads == ["42"], reads  # the copy was shown as last read and read again behind it
         assert page.locator("[data-check]").count() == 1  # the page asked for the check...
@@ -84,14 +85,14 @@ def test_a_test_of_the_check_itself_opts_out_and_gets_the_answer(server: Server)
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="load")
+        open_page(page, f"{server.base}/decks/42?view=text", idle=False)
         reads = _age_and_slow(server)
         server.ark.decks[42]["name"] = "Renamed on Archidekt"  # what the re-read will find
         started = time.monotonic()
         with page.expect_response(
             lambda r: r.url == f"{server.base}/decks/42/check", timeout=(SLOW_REREAD + 10) * 1000
         ) as answer:
-            page.goto(f"{server.base}/decks/42?view=table", wait_until="load")
+            open_page(page, f"{server.base}/decks/42?view=table", idle=False)
             assert "Renamed on Archidekt" not in page.content()  # shown as last read, at once
         assert answer.value.status == 200
         assert time.monotonic() - started >= SLOW_REREAD - 0.5  # it was held for the re-read
@@ -167,7 +168,7 @@ def test_a_deck_that_changed_offers_the_changes_in_a_strip_with_a_button(
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _themed_page(p, server, sid, width, theme, routes=False)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="load")  # reads and keeps it
+        open_page(page, f"{server.base}/decks/42?view=text", idle=False)  # reads and keeps it
         reads = _age_and_slow(server)
         server.ark.decks[42]["name"] = "Renamed on Archidekt"  # what the re-read will find
         # another view, picked in the page (a GET form, no reload header): the copy is shown as
@@ -219,13 +220,13 @@ def test_a_deck_archidekt_could_not_reread_says_how_old_the_copy_is(
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _themed_page(p, server, sid, width, theme)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         reads = _age_and_slow(server)
         server.ark.fail_deck_reads = True  # Archidekt answers 503 to the re-read
         with page.expect_response(
             lambda r: r.url == f"{server.base}/decks/42/check", timeout=(SLOW_REREAD + 10) * 1000
         ) as answer:
-            page.goto(f"{server.base}/decks/42?view=table", wait_until="load")
+            open_page(page, f"{server.base}/decks/42?view=table", idle=False)
         assert answer.value.status == 200 and answer.value.json() == {"changed": False, "failed": True}
         strip = page.locator("[data-check]")
         strip.wait_for(state="visible", timeout=5000)

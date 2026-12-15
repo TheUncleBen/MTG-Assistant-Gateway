@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from .test_printing_picker_browser import Server, _chromium, _page
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -41,7 +42,7 @@ def test_the_page_waits_for_the_deck_with_its_edits_off_then_reloads(server: Ser
             _making(server)
             browser, page, errors = _page(p, server, sid, width, theme=theme, touch=width == 375)
             try:
-                page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+                open_page(page, f"{server.base}/decks/42?view=text")
                 notice = page.locator("p.notice.making")
                 assert notice.is_visible()
                 assert notice.get_attribute("role") == "status"

@@ -14,6 +14,7 @@ import re
 from .fake_printings import sol_ring_printings
 from .test_deck_add_browser import _link, _open, _skip_without_chromium, server  # noqa: F401
 from .test_suggest_browser import Server
+from .waits import open_page
 
 
 def _preview(page, name: str):  # noqa: ANN001, ANN202
@@ -45,7 +46,7 @@ def test_the_preview_printing_opens_its_picker_on_top(server: Server) -> None:  
     with sync_playwright() as p:
         for width in (390, 1366):
             browser, page, errors, edits = _open(p, server, sid, width)
-            page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42")
             preview = _preview(page, "Sol Ring")
             preview.locator("#ap-print").click()
             page.locator(".printpick.open .pptile").first.wait_for(timeout=5000)
@@ -72,7 +73,7 @@ def test_an_add_to_a_sideboard_goes_outside_the_deck(server: Server) -> None:  #
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         preview = _preview(page, "Swamp")
         page.locator("#ap-cat").select_option("New category…")
         preview.locator(".newcat input").fill("Sideboard")
@@ -90,7 +91,7 @@ def test_a_list_over_40_stops_where_a_save_fails_and_keeps_the_rest(server: Serv
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         # 41 lines of 99: one name the gateway sends as 41 changes (99 at most each), so two saves
         box = _paste(page, "99 Swamp\n" * 41)
         failed = []
@@ -121,7 +122,7 @@ def test_an_add_in_another_printing_offers_no_undo_that_could_take_the_old_row(s
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         assert page.locator("#cards [data-card='Sol Ring'][data-zone='main']").count() == 1
         preview = _preview(page, "Sol Ring")
         assert "the copies keep its category and finish" in preview.locator(".aphave").inner_text()
@@ -147,7 +148,7 @@ def test_an_add_that_grows_a_row_names_no_category_it_did_not_use(server: Server
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         _preview(page, "Sol Ring")
         page.locator("#ap-cat").select_option("Creature")
         page.locator(".mtgbox.addbox-preview button", has_text="Add to deck").click()
@@ -168,7 +169,7 @@ def test_more_ways_to_add_loads_no_package_list_for_its_menu(server: Server) -> 
         browser, page, errors, edits = _open(p, server, sid, 1366)
         asked: list[str] = []
         page.on("request", lambda r: asked.append(r.url) if "package" in r.url else None)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         asked.clear()
         page.locator(".toolbar .addways").click()
         page.locator("[role=menu]:visible").wait_for(timeout=3000)
@@ -185,7 +186,7 @@ def test_the_first_card_on_an_empty_page_replaces_its_text(server: Server) -> No
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?q=zzzqqq", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?q=zzzqqq")
         preview = _preview(page, "Swamp")
         preview.locator("button", has_text="Add to deck").click()
         page.locator(".toast", has_text="Added Swamp").first.wait_for(timeout=8000)
@@ -206,7 +207,7 @@ def test_cancel_on_put_them_in_keeps_each_cards_category(server: Server) -> None
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         box = _paste(page, "1 Swamp\n2 Sol Ring\n")
         box.locator("#batch-cat-0").select_option("Artifact")
         before = box.locator("#batch-cat-1").input_value()
@@ -226,7 +227,7 @@ def test_ctrl_z_does_nothing_behind_an_open_box(server: Server) -> None:  # noqa
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         preview = _preview(page, "Swamp")
         preview.locator("button", has_text="Add to deck").click()
         page.locator(".toast", has_text="Added Swamp").first.wait_for(timeout=8000)
@@ -248,7 +249,7 @@ def test_the_phone_add_field_and_banner_buttons_say_what_they_are(server: Server
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 390)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         # the label is for a screen reader on a phone; a + at the field's start says it adds
         assert "/static/plus.svg" in page.eval_on_selector(
             "#quick", "e => getComputedStyle(e).backgroundImage"
@@ -269,7 +270,7 @@ def test_the_grid_toolbar_keeps_the_add_row_first_on_a_laptop(server: Server) ->
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         add = page.locator("form.quick").bounding_box()
         views = page.locator("#viewform").bounding_box()
         assert add["y"] < views["y"], (add, views)  # the add row is above, not beside a blank

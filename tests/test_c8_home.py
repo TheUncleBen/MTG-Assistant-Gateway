@@ -15,7 +15,7 @@ import pytest
 from mtg_gateway import home
 
 from .test_suggest_browser import Server
-from .waits import bell_read
+from .waits import bell_read, open_page
 
 NOW = 1_800_000_000.0
 
@@ -131,7 +131,7 @@ def test_the_needs_you_section_follows_the_alert_count_in_a_browser() -> None:
                     _answer("application/json", f'{{"ok": true, "unseen": {n}}}'),
                 )
                 page.route("https://mtg.test/", _answer("text/html", body))
-                page.goto("https://mtg.test/")
+                open_page(page, "https://mtg.test/", idle=False)
                 bell_read(page)
                 assert page.locator("#needs-h").is_visible() is shown, n
                 assert page.locator("[data-bell-row]").is_visible() is shown, n
@@ -227,7 +227,7 @@ def test_the_brand_mark_is_a_whole_touch_target_on_a_phone(server: Server, ua: s
             )
             ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
             page = ctx.new_page()
-            page.goto(f"{server.base}/", wait_until="networkidle")
+            open_page(page, f"{server.base}/")
             box = page.locator(".topbar .brand").bounding_box()
             assert box and box["width"] >= 44 and box["height"] >= 44, box
             wide = page.evaluate("() => document.documentElement.scrollWidth > innerWidth")

@@ -111,7 +111,7 @@ def _removed_html(r: dict[str, Any], deck_id: str, csrf_in: str) -> str:
 
 def page_html(got: dict[str, Any], csrf_in: str) -> str:
     did = got["deck_id"]
-    back = ui.back_link("Back to the deck's History", f"/history?deck_id={quote(did)}")
+    back = ui.back_link("History", f"/history?deck_id={quote(did)}")
     intro = (
         f"<p class='ui-sub'>Archidekt's own record of changes to “{esc(got['deck_name'])}”, as Archidekt "
         "keeps it. The gateway's own snapshots and changes are on the deck's History.</p>"

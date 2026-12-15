@@ -33,12 +33,24 @@ from .theme import (
 # and theme.natural_key
 __all__ = ["card_size_control", "natural_key"]
 
+
+def row_value(value: str) -> str:
+    """A list row's trailing value (C17 of the 0.7.48 round 2: one list row on every page): one line,
+    ending in "…" only where the row has no room, its whole text in its title; a "·" between two
+    parts ("alice · linked") stays with the part before it where the value wraps (a narrow phone,
+    where the row stacks it under its label). Empty for no value."""
+    if not value:
+        return ""
+    shown = esc(value).replace(" · ", "\u00a0· ")
+    return f"<span class='val' title='{esc(value)}'>{shown}</span>"
+
+
 # --- status labels: a word, a colour and an icon -------------------------------------------------
 
 
 class Label(NamedTuple):
     word: str
-    colour: str  # orange, green, red, blue or grey (theme.UI_CSS .ui-lbl.<colour>)
+    colour: str  # orange, green, red, grey or plain (theme.UI_CSS .ui-lbl.<colour>)
     icon: str  # a theme.ICONS name
     meaning: str  # the standard's one line (for docs and tests; pages give their own reason)
 
@@ -56,11 +68,11 @@ LABELS: dict[str, Label] = {
     "held": Label("Held", "orange", "pause", "Can't be applied as it stands."),
     "updated": Label(
         "Updated",
-        "blue",
+        "plain",
         "refresh",
         "The deck changed since this was made, and the change still does exactly what you reviewed.",
     ),
-    "applying": Label("Applying", "blue", "spinner", "Being sent now."),
+    "applying": Label("Applying", "orange", "spinner", "Being sent now."),
     "applied": Label("Applied", "green", "check", "Done on Archidekt."),
     "rejected": Label("Rejected", "grey", "x", "You said no."),
     "withdrawn": Label("Withdrawn", "grey", "back", "The app took it back."),
@@ -70,7 +82,7 @@ LABELS: dict[str, Label] = {
     # risk
     "low": Label("Low", "green", "shield", "A small deck or binder change."),
     "high": Label("High", "orange", "triangle", "Bigger, or touches commanders or deck details."),
-    "your_press": Label("Your press", "blue", "hand", "An account action. It always waits for you."),
+    "your_press": Label("Your press", "plain", "hand", "An account action. It always waits for you."),
     "delete": Label(
         "Delete", "red", "trash", "Deletes or takes out something for good. It always waits for you."
     ),
@@ -100,12 +112,13 @@ STATUS_KEYS = (
     "failed",
 )
 RISK_KEYS = ("low", "high", "your_press", "delete")
-COLOURS = ("orange", "green", "red", "blue", "grey", "plain")
+# no blue: blue is for nothing that is not a link (issue rule IR-15, the owner's 0.7.46 and v39 notes)
+COLOURS = ("orange", "green", "red", "grey", "plain")
 
 
 def label(word: str, colour: str, icon_name: str, *, title: str = "", cls: str = "") -> str:
     """A status label for any status (a report's Running, a watch's Alert sent): the word, the
-    colour (orange waiting or running, green done, red failed, grey closed, blue informational) and
+    colour (orange waiting or running, green done, red failed, grey closed, plain informational) and
     an icon. Use ``status_label`` / ``risk_label`` for the standard's own words."""
     if colour not in COLOURS:
         raise ValueError(f"unknown label colour {colour!r}")
@@ -381,7 +394,7 @@ def notice(
     text: str, kind: str = "info", *, html: bool = False, role: str = "", cls: str = "", id: str = ""
 ) -> str:
     """One notice strip (F8): a tinted strip with a coloured left edge and no border of its own.
-    ``kind``: info (blue), ok (green), warn (orange) or error (red). ``html=True`` takes ``text`` as
+    ``kind``: info (neutral grey), ok (green), warn (orange) or error (red). ``html=True`` takes ``text`` as
     markup the caller built. ``role``: "status" for a result the page announces, "alert" for an
     error that needs attention; empty for a strip that is simply part of the page. ``id`` names the
     strip for an ``aria-describedby``."""
@@ -426,13 +439,15 @@ def page_head(
 
 
 def assistant_head(current: str, title: str, sub: str = "", *, sub_html: str = "") -> str:
-    """The head of the Assistant place's pages (Proposals, History, Reports): their switch in the
-    middle, which names the page, so the page's heading is for screen readers only, then the
-    purpose line (``sub`` as text, or ``sub_html`` already escaped). ``current``: the page's path."""
+    """The head of the Assistant place's pages (Proposals, History, Reports): the place's title,
+    Assistant (every page opens with its one visible title, C15; the switch names the part, so the
+    title never repeats it), the switch in the middle under it, then the purpose line (``sub`` as
+    text, or ``sub_html`` already escaped). ``current``: the page's path, marked in the switch;
+    ``title`` is the browser tab's name for the page and is not drawn here."""
     sub_html = sub_html or esc(sub)
     line = f"<p class='ui-sub'>{sub_html}</p>" if sub_html else ""
     switch = hub_switch("Assistant", [(href, text, href) for href, text, _ic in ASSISTANT_PAGES], current)
-    return f"<div class='hubbar'><h1 class='sr-only'>{esc(title)}</h1>{switch}</div>{line}"
+    return f"<div class='ui-head'><h1>Assistant</h1></div><div class='hubbar'>{switch}</div>{line}"
 
 
 def binder_head(
@@ -480,10 +495,9 @@ def binder_head(
             f"{back_link('Binder', '/binder')}"
             f"<div class='ui-head phead bnhead'><h1>{esc(name)}{cn}</h1>{line}{acts}</div>"
         )
-    switch = f"<nav class='hubseg' aria-label='Binder'>{links}</nav>"
-    return (
-        f"<div class='ui-head phead hubhead'><h1 class='sr-only'>{esc(title)}</h1>{switch}{acts}</div>{line}"
-    )
+    switch = f"<nav class='hubseg' aria-label='Binder: {esc(title.removeprefix('Binder: '))}'>{links}</nav>"
+    # the place's title with the page's actions at its end, the switch under it (C15)
+    return f"<div class='ui-head phead'><h1>Binder</h1>{acts}</div><div class='hubbar'>{switch}</div>{line}"
 
 
 def list_head(title: str, total: int | None = None, note: str = "", *, note_html: str = "") -> str:
@@ -956,10 +970,11 @@ def menu_opener(text: str, href: str, box_id: str, *, icon_name: str = "") -> st
 
 def back_link(text: str, href: str, *, cls: str = "", attrs: str = "", line: bool = True) -> str:
     """The way back a level, one look on every page (docs/UI-STANDARD.md): the grey capsule with
-    the back arrow, in a line of its own at the page's top left, above the title. ``text`` names
-    where it goes ("Binder", "Back to Proposals"). ``cls``: more classes for the line.
+    the back arrow, in a line of its own at the page's top left, above the title. ``text`` is the
+    name of the place it goes back to, and only that ("Binder", "Proposals", "Deck": C5 of the
+    0.7.48 round 2, as an iOS back button names the screen before). ``cls``: more classes for the line.
     ``line=False``: the capsule alone, for a row that has other ways to go beside it (a report's
-    Back to the deck, Deck history, All reports)."""
+    Open the deck, Deck history, Reports)."""
     extra = f" {attrs}" if attrs else ""
     link = f"<a class='ui-cap ui-back' href='{esc(href)}'{extra}>{icon('back')}<span>{esc(text)}</span></a>"
     if not line:

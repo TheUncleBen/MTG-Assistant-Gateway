@@ -18,7 +18,7 @@ from .test_editor_browser import _link
 from .test_proposal_review_browser import CONTRAST
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import settled
+from .waits import open_page, settled
 
 pytest.importorskip("playwright")
 
@@ -119,7 +119,7 @@ def test_proposals_page_strip_and_formatting_review_in_the_browser(server: Serve
                 page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
 
                 # the Proposals page: rows to tick, grouped by deck
-                page.goto(f"{server.base}/proposals", wait_until="networkidle")
+                open_page(page, f"{server.base}/proposals")
                 for pid in ids:
                     assert page.locator(f"input[name=pick][value='{pid}']").count() == 1, where
                 _readable(page, "main a, main label, main .st, main h2, main p", where)
@@ -144,7 +144,7 @@ def test_proposals_page_strip_and_formatting_review_in_the_browser(server: Serve
                     page.screenshot(path=f"{shots}/a-proposals-ticked-{where}.png")
 
                 # the deck page's Proposals pill and its box (navigation round 2)
-                page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+                open_page(page, f"{server.base}/decks/42")
                 page.locator(".banner .soc.prop").click()
                 strip = page.locator("#proposals form.ybox")
                 strip.wait_for(timeout=5000)
@@ -155,7 +155,7 @@ def test_proposals_page_strip_and_formatting_review_in_the_browser(server: Serve
                     page.screenshot(path=f"{shots}/a-strip-{where}.png")
 
                 # the review page of a change that keeps formatting draws how it will look
-                page.goto(f"{server.base}/proposals/{fmt}", wait_until="networkidle")
+                open_page(page, f"{server.base}/proposals/{fmt}")
                 assert page.get_by_text("How it will look on Archidekt").count() >= 1, where
                 assert page.locator(".qdoc strong", has_text="ramp").count() == 1, where
                 _readable(page, ".qdoc, .qdoc strong, .qdoc a", where)
@@ -170,7 +170,7 @@ def test_proposals_page_strip_and_formatting_review_in_the_browser(server: Serve
             page = ctx.new_page()
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(f"{server.base}/proposals", wait_until="networkidle")
+            open_page(page, f"{server.base}/proposals")
             page.locator(f"input[name=pick][value='{ids[0]}']").check()
             page.locator(f"input[name=pick][value='{ids[1]}']").check()
             page.locator("button[name=action][value=apply]").first.click()
@@ -292,7 +292,7 @@ def test_the_checked_bar_at_200_percent_text_on_a_phone(server: Server) -> None:
                     " { document.documentElement.style.fontSize = '200%'; });"
                 )
                 page = ctx.new_page()
-                page.goto(f"{server.base}/proposals", wait_until="networkidle")
+                open_page(page, f"{server.base}/proposals")
                 bar = page.locator(".ui-bar").first  # the list's selection bar
                 assert not bar.locator("button.clear").is_visible(), where  # nothing checked yet
                 page.locator(f"input[name=pick][value='{ids[0]}']").check()
@@ -346,7 +346,7 @@ def test_reject_asks_first_on_the_list_and_the_deck_strip(server: Server) -> Non
                 page = ctx.new_page()
                 errors: list[str] = []
                 page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
-                page.goto(f"{server.base}/proposals", wait_until="networkidle")
+                open_page(page, f"{server.base}/proposals")
                 bar = page.locator(".ui-bar").first  # the list's selection bar
                 page.locator(f"input[name=pick][value='{ids[0]}']").check()
                 page.locator(f"input[name=pick][value='{ids[1]}']").check()
@@ -378,7 +378,7 @@ def test_reject_asks_first_on_the_list_and_the_deck_strip(server: Server) -> Non
             # the box's Reject rejects the checked ones, in the deck's Proposals box too
             ctx = _context(browser, server, sid, 390, 844, True, "light")
             page = ctx.new_page()
-            page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42")
             # navigation round 2: the banner's Proposals pill opens the deck's box
             page.locator(".banner .soc.prop").click()
             strip = page.locator("#proposals form.ybox")
@@ -432,7 +432,7 @@ def test_the_full_test_buttons_fit_every_screen_and_text_size(tmp_path: Path) ->
                                 f" {{ document.documentElement.style.fontSize = '{text}'; }});"
                             )
                             page = ctx.new_page()
-                            page.goto(f"{s.base}/decks/42", wait_until="networkidle")
+                            open_page(page, f"{s.base}/decks/42")
                             # navigation round 2: the banner's Test and play opens the shared
                             # menu; its Run test and Solo test only submit the banner's hidden
                             # forms, whose buttons keep the busy label and the title
@@ -574,7 +574,7 @@ def test_the_deck_page_never_scrolls_sideways(tmp_path: Path) -> None:
 
                                 ctx.route("**/decks/42", sized)
                                 page = ctx.new_page()
-                                page.goto(f"{s.base}/decks/42", wait_until="load")
+                                open_page(page, f"{s.base}/decks/42", idle=False)
                                 # a page drawn late (its frame first) fills in after "load"
                                 page.locator("section.panel.description").wait_for(state="attached")
                                 assert page.locator("section.panel.description").count() == 1, where
@@ -627,7 +627,7 @@ def test_card_search_keeps_its_name_and_no_mana_data_is_readable(tmp_path: Path)
                         where = f"{vw}-{scheme}"
                         ctx = _context(browser, s, sid, vw, vh, phone, scheme)
                         page = ctx.new_page()
-                        page.goto(f"{s.base}/decks/42", wait_until="networkidle")
+                        open_page(page, f"{s.base}/decks/42")
                         # Add a card's other ways: the toolbar's named button on a wide screen,
                         # inside the ⋮ (named for what it holds) on a phone
                         ways = page.locator(".toolbar .addways")
@@ -674,7 +674,7 @@ def test_the_deck_menus_run_full_test_submits_the_full_test(tmp_path: Path) -> N
                 page = ctx.new_page()
                 errors: list[str] = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
-                page.goto(f"{s.base}/decks/42", wait_until="networkidle")
+                open_page(page, f"{s.base}/decks/42")
                 page.locator(".banner .decktestbtn").click()
                 page.locator(".ctxmenu[role=menu] [role=menuitem]", has_text="Run test").click()
                 page.wait_for_url(re.compile(r"/(history/reports|decks/42/report)"), timeout=60000)

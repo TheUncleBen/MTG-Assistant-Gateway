@@ -21,7 +21,7 @@ from .test_notify_app import APP_UA
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import redrawn, settled
+from .waits import open_page, page_ready, redrawn, settled
 
 pytest.importorskip("playwright")
 
@@ -117,7 +117,7 @@ def test_the_assistant_pages_fit_and_read_everywhere(server: Server, width: int,
         browser, page, errors = _page(p, server, sid, width, theme, exe)
         # Home first, while ChatGPT is still new (its page, opened below, ends the notice)
         for name, path in [PAGES[-1], *PAGES[:-1]]:
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             _check(page, f"{path} {width} {theme}", touch=width < 900)
             _shot(page, f"{name}-{width}-{theme}.png")
             if name == "home":
@@ -146,7 +146,7 @@ def test_the_assistant_pages_hold_at_200_percent_text(server: Server, zoom: str)
     with sync_playwright() as p:
         browser, page, _errors = _page(p, server, sid, 375, "dark", exe)
         for name, path in [PAGES[-1], *PAGES[:-1]]:
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
             redrawn(page)
             assert page.evaluate(MEASURE) == [], (path, zoom)
@@ -171,13 +171,13 @@ def test_the_assistant_pages_in_the_android_app(server: Server) -> None:
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         for name, path in [PAGES[-1], *PAGES[:-1]]:
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             _check(page, f"app {path}")
             _shot(page, f"{name}-app-412.png")
         # the confirm box's Allow saves the mode, as the box says
-        page.goto(f"{server.base}/account/assistants/chatgpt?confirm=auto", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/assistants/chatgpt?confirm=auto")
         page.locator("#pmode .acts button.primary").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert "Saved: “ChatGPT” applies changes without asking." in page.inner_text("main")
         assert server.db.assistant_mode("user-1", "openai") == "auto"
         assert errors == []
@@ -191,18 +191,18 @@ def test_a_loosening_press_opens_the_box_and_cancel_changes_nothing(server: Serv
     sid = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 375, "dark", exe)
-        page.goto(f"{server.base}/account/assistants/chatgpt", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/assistants/chatgpt")
         page.locator("button.ychoice[value='semi']").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         box = page.locator("#pmode")
         assert box.is_visible() and "low-risk changes" in box.inner_text()
         box.locator("button[data-cancel]").click()
         box.wait_for(state="hidden", timeout=3000)
         assert server.db.assistant_mode("user-1", "openai") is None
         # tightening Claude is one press, no box
-        page.goto(f"{server.base}/account/assistants/claude", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/assistants/claude")
         page.locator("button.ychoice[value='manual']").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert server.db.assistant_mode("user-1", "claude") == "manual"
         assert page.locator("#pmode").count() == 0
         assert errors == []

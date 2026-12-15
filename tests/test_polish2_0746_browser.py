@@ -16,7 +16,7 @@ from .test_history_page import store_report
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import redrawn, sideways
+from .waits import open_page, redrawn, sideways
 
 pytest.importorskip("playwright")
 
@@ -89,7 +89,7 @@ def test_a_rows_menu_button_sits_at_the_right_of_its_title_line(chromium, server
     for i in range(3):
         store_report(server.db, "user-1", f"r{i}", deck_name=f"Deck {i} with a long name for the row")
     with _page(chromium, server, sid, 390) as page:
-        page.goto(f"{server.base}{path}", wait_until="networkidle")
+        open_page(page, f"{server.base}{path}")
         page.evaluate(ZOOMS[zoom])
         redrawn(page)
         got = page.evaluate(KEBABS, table)
@@ -111,7 +111,7 @@ def test_reports_load_more_adds_the_next_rows_in_place(chromium, server) -> None
     for i in range(n):
         store_report(server.db, "user-1", f"r{i:03d}", deck_name=f"Deck {i}", taken_at=1_700_000_000 + i)
     with _page(chromium, server, sid, 390) as page:
-        page.goto(f"{server.base}/reports", wait_until="networkidle")
+        open_page(page, f"{server.base}/reports")
         assert page.locator(".ui-pager").count() == 0
         rows = page.locator(".rp-t .tr:not(.th)")
         assert rows.count() == PAGE
@@ -146,7 +146,7 @@ def test_the_grid_view_keeps_a_long_category_name_inside_the_screen(chromium, se
     server.ark.users["alice"]["decks"].append(50)
     sid = _link(server)
     with _page(chromium, server, sid, 344) as page:
-        page.goto(f"{server.base}/decks/50?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/50?view=grid")
         page.evaluate(ZOOMS[zoom])
         redrawn(page)
         assert sideways(page) == 0

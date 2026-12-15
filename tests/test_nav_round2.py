@@ -1,6 +1,6 @@
 """The navigation's second round (the owner, 2026-10-25): four places (Home, Decks, Binder, Assistant)
 and More in two groups; the picture opens a settings-style Account page (account_hub.py) whose
-first row is Account details (/account/details); a switch at the top of Decks (My Decks or
+first row is Account details (/account/details); a switch at the top of Decks (My decks or
 Packages) and of Assistant (Proposals, History or Reports); the deck page's Test and play, its
 grouped More and its Proposals pill."""
 
@@ -15,6 +15,7 @@ import pytest
 from mtg_gateway import account_hub, theme
 from mtg_gateway.deckpage import banner_html
 
+from .conftest import ANDROID_BROWSER_UA
 from .test_deck_stats import card, deck
 from .test_suggest_browser import Server
 
@@ -97,19 +98,15 @@ def test_the_history_purpose_line_links_to_proposals(server: Server) -> None:
     assert "&lt;a href" not in page
 
 
-def test_a_long_word_wraps_the_switch_not_the_page() -> None:
-    # the switch's parts wrap onto a second line at every width instead of scrolling inside it, so
-    # every part is in sight (large text on a Fold's inner screen beside the rail pushed the page
-    # sideways); full width on a phone; position:relative keeps its hidden counts inside the switch
-    # (they widened /collection at 200% text)
+def test_a_switch_is_one_row_that_scrolls_rather_than_wrapping() -> None:
+    # one row always (C16 of the 0.7.48 round 2, HIG segmented controls and M3 tabs): where the
+    # parts do not fit the row scrolls sideways inside the switch, never the page; position:relative
+    # keeps its hidden counts inside the switch (they widened /collection at 200% text)
     assert (
-        ".hubseg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border-radius:12px;"
-        "background:var(--seg-track);\n  max-width:100%;position:relative;border:0;margin:0}"
+        ".hubseg{display:inline-flex;flex-wrap:nowrap;gap:2px;padding:3px;border-radius:12px;"
+        "background:var(--seg-track);\n  max-width:100%;position:relative;border:0;margin:0;overflow-x:auto;"
+        "scrollbar-width:none}"
     ) in theme.CSS
-    assert "overflow-x:auto;scrollbar-width:none;position:relative" not in theme.CSS
-    assert ".hubseg{display:flex;width:100%}" in theme.CSS
-    js = (Path(theme.__file__).parent / "static" / "topbar.js").read_text(encoding="utf-8")
-    assert 'seg.querySelector("[aria-current=page]")' in js
 
 
 def test_the_assistant_place_counts_what_waits(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -144,7 +141,8 @@ def test_the_account_hub_is_one_centred_column_on_every_screen() -> None:
 
 def test_the_account_page_is_a_settings_list_and_details_is_one_row_in(server: Server) -> None:
     h = _client(server)
-    hub = h.get("/account").text
+    # an Android browser, the one place the Android app is offered (IR-14)
+    hub = h.get("/account", headers={"User-Agent": ANDROID_BROWSER_UA}).text
     assert "<title>Account · " in hub and "<div class='yhub'>" in hub
     for name in ("Your account", "Look", "Assistants and apps"):
         assert f"<h2 class='ui-group'>{name}</h2>" in hub, name
@@ -329,20 +327,23 @@ def test_the_deck_pills_share_one_row_on_a_phone() -> None:
     css = " ".join(DECK_CSS.split())
     # the phone block runs to its last rule, the confirmation's row (a container rule inside it
     # closes with "} }" too)
-    phone = css.split("@media (max-width:599.98px){ .banner .social{")[1]
+    start = ".banner .social{display:flex;flex-wrap:wrap;gap:.4rem;"
+    phone = start.split("{", 1)[1] + css.split("@media (max-width:599.98px){", 1)[1].split(start, 1)[1]
     phone = phone.split(".banner .social .confirm{flex:1 1 100%;grid-column:1 / -1} }")[0]
     # each button with its icon and its word (0.7.48 loop round: icons alone did not say which was
-    # which), as many to a row as fit at 8.5rem, one to a row when large text needs it
-    assert phone.startswith(
-        "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));"
-    )
+    # which); whole buttons share each line and grow to fill it, so none is ever left alone beside
+    # empty room (C4 of the 0.7.48 round 2)
+    assert phone.startswith("display:flex;flex-wrap:wrap;gap:.4rem;")
+    assert ".banner .social > *{flex:1 1 8.5rem;min-width:0}" in phone
     assert ".banner .social .soc{justify-content:center;min-width:0;min-height:40px;" in phone
     assert "position:absolute;width:1px" not in phone
     assert ".banner .social .confirm{flex:1 1 100%;grid-column:1 / -1} }" in css
+    assert ".banner .controls .primary{display:flex;flex-wrap:wrap;width:100%;gap:.4rem}" in css
+    # each piece as wide as its words, growing to share its line (one row of three on a phone)
     assert (
-        ".banner .controls .primary{display:grid;width:100%;gap:.4rem; "
-        "grid-template-columns:repeat(auto-fit,minmax(min(100%,4.6rem),1fr))}"
-    ) in css
+        ".banner .controls .primary > :is(.btn,button,details.dd,form){flex:1 1 auto;width:auto;min-width:0}"
+        in (css)
+    )
     assert "grid-template-columns:1fr 1fr}" not in phone
 
 
@@ -350,7 +351,11 @@ def test_menu_icons_read_at_3_to_1_on_the_light_menu() -> None:
     """The bright orange was 1.8:1 on the light menu's #dedede; --orange-text (#944b00) is 4:1."""
     rule = theme.CSS.split(".ctxmenu .ic,.ctxmenu .i{", 1)[1].split("}", 1)[0]
     assert "color:var(--orange-text);" in rule
-    assert ".mtgbox .tree svg{width:18px;height:18px;flex:none;color:var(--orange-text);" in theme.CSS
+    # the icon grows with the words (C12 of the 0.7.48 round 2)
+    assert (
+        ".mtgbox .tree svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none;"
+        "color:var(--orange-text);" in theme.CSS
+    )
 
 
 def test_the_decks_heading_leaves_the_count_to_the_results_bar() -> None:

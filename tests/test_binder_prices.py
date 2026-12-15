@@ -498,7 +498,8 @@ async def test_pin_card_from_a_card_menu_pins_it_on_archidekt(stack: Stack) -> N
         assert [p["card"]["oracleCard"]["name"] for p in pins] == ["Sol Ring"]
         # the purpose line under Binder's switch is escaped text now (ui.binder_head)
         page = html.unescape((await b.http.get("/collection/wants")).text)
-        assert "Pin one from any card's menu" in page or "Pin card" in page
+        # (the purpose line says it in fewer words: loop pass 1, P10)
+        assert "Pin from a card's menu" in page or "Pin card" in page
     finally:
         await b.aclose()
 
@@ -689,7 +690,7 @@ def test_a_binder_with_no_priced_entry_shows_no_value_not_zero() -> None:
         now=0.0,
     )
     assert "$0.00" not in out and "–" not in out
-    assert "<span class='big'><span class='muted unpriced'>unknown</span></span>" in out
+    assert "<span class='big'><span class='muted unpriced'>Not priced yet</span></span>" in out
     assert "1 entry has no price" in out
     one = value_widget(
         {"usd": 0.0, "priced": 1, "unpriced": 0, "entries": 1, "complete": True, "day": None},
@@ -720,7 +721,7 @@ def test_a_binder_read_whole_with_no_prices_yet_says_so(tmp_path) -> None:
     assert value and value["entries"] == 3 and value["unpriced"] == 3 and value["day"] is None
     out = value_widget(value, reading=False, now=1_700_000_000.0)
     assert "$0.00" not in out and "–" not in out
-    assert "<span class='big'><span class='muted unpriced'>unknown</span></span>" in out
+    assert "<span class='big'><span class='muted unpriced'>Not priced yet</span></span>" in out
     assert "3 entries have no price" in out
     assert "Prices come with the daily price check." in out
     # one priced entry: its value, the others counted as without a price, no hint

@@ -20,7 +20,7 @@ from .test_editor_browser import PNG
 from .test_overflow_sweep_browser import FOLDERS, MEASURE, MENUS, _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
@@ -110,7 +110,7 @@ def test_main_pages_hold_together_at_200_percent_text(server: Server, zoom: str)
                 ctx.clear_cookies(name=re.compile(r"^mtg_view_"))
                 server.db.delete_prefs("user-1", prefixes=("view.",))  # on the account from 0.7.29
                 page.set_viewport_size({"width": w, "height": 800})
-                r = page.goto(f"{server.base}{path}", wait_until="networkidle")
+                r = open_page(page, f"{server.base}{path}")
                 assert r is not None and r.status == 200, (path, r and r.status)
                 page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
                 redrawn(page)
@@ -169,7 +169,7 @@ def test_pages_hold_together_at_320_with_the_browser_font_doubled(server: Server
         for path in [*BROWSER_200_PAGES, f"/proposals/{pending}"]:
             ctx.clear_cookies(name=re.compile(r"^mtg_view_"))
             server.db.delete_prefs("user-1", prefixes=("view.",))
-            r = page.goto(f"{server.base}{path}", wait_until="networkidle")
+            r = open_page(page, f"{server.base}{path}")
             assert r is not None and r.status == 200, (path, r and r.status)
             page.evaluate(BROWSER_200)
             redrawn(page)
@@ -222,7 +222,7 @@ def test_the_scan_preview_keeps_its_shape_and_the_card_guide_inside_it(
         for zoom in ("none", "root", "text"):
             for w in (360, 620, 673, 699, 700, 717, 900, 1280):
                 page.set_viewport_size({"width": w, "height": 800})
-                page.goto(f"{server.base}/scan", wait_until="networkidle")
+                open_page(page, f"{server.base}/scan")
                 if zoom != "none":
                     page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
                 redrawn(page)
@@ -327,7 +327,7 @@ def test_names_and_headings_keep_whole_words_at_200_percent_on_narrow_phones(ser
                 ctx.clear_cookies(name=re.compile(r"^mtg_view_"))
                 server.db.delete_prefs("user-1", prefixes=("view.",))
                 page.set_viewport_size({"width": w, "height": 800})
-                r = page.goto(f"{server.base}{path}", wait_until="networkidle")
+                r = open_page(page, f"{server.base}{path}")
                 assert r is not None and r.status == 200, (path, r and r.status)
                 page.evaluate(TEXT_200)
                 redrawn(page)
@@ -357,7 +357,7 @@ def test_the_apply_box_leaves_the_foot_of_a_phone_when_large_text_makes_it_tall(
         ctx = browser.new_context(viewport={"width": 412, "height": 915}, has_touch=True, is_mobile=True)
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
-        page.goto(f"{server.base}/proposals/{pending}", wait_until="networkidle")
+        open_page(page, f"{server.base}/proposals/{pending}")
         normal = page.evaluate(box)
         assert normal["position"] == "fixed" and normal["share"] < 1 / 3 and normal["notNow"] == "none", (
             normal
@@ -373,8 +373,9 @@ def test_the_apply_box_leaves_the_foot_of_a_phone_when_large_text_makes_it_tall(
 
 
 def test_the_decks_heading_buttons_never_leave_one_alone_at_half_width(server: Server) -> None:  # noqa: F811
-    """New deck, New folder, New package on a phone: three in a row at the normal size; at 200%
-    text each takes a line of its own, never two and one."""
+    """New deck, New folder, New package on a phone, their full names on every screen (C5 of the
+    0.7.48 round 2): every line of buttons is filled edge to edge at the normal size and at 200%
+    text, so none sits at half width beside nothing (C4)."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -390,15 +391,15 @@ def test_the_decks_heading_buttons_never_leave_one_alone_at_half_width(server: S
         ctx = browser.new_context(viewport={"width": 412, "height": 915}, has_touch=True, is_mobile=True)
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         normal = page.evaluate(widths)
-        assert len({top for top, _ in normal}) == 1 and all(28 <= share <= 36 for _, share in normal), normal
         page.evaluate(TEXT_200)
         redrawn(page)
         large = page.evaluate(widths)
-        lines: dict[int, list[int]] = {}
-        for top, share in large:
-            lines.setdefault(top, []).append(share)
-        for shares in lines.values():  # every line is filled: no button at half width beside nothing
-            assert sum(shares) >= 95, large
+        for got in (normal, large):
+            lines: dict[int, list[int]] = {}
+            for top, share in got:
+                lines.setdefault(top, []).append(share)
+            for shares in lines.values():  # every line is filled: no button at half width beside nothing
+                assert sum(shares) >= 95, got
         browser.close()

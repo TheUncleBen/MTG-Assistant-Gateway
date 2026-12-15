@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from .test_deck_menu_browser import Server, _chromium, _overflow, _page
-from .waits import expect, quiet, settled
+from .waits import expect, open_page, page_ready, quiet, settled
 
 pytest.importorskip("playwright")
 
@@ -45,7 +45,7 @@ def test_the_deck_menu_opens_from_more_and_a_right_click(server: Server, width: 
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         banner = page.locator(".banner[data-deck-id='42']")
         assert banner.get_attribute("data-menu-ready") is not None
         assert banner.locator("details.deckmore").is_hidden()
@@ -128,7 +128,7 @@ def test_the_clone_box_and_a_cards_own_menu(server: Server) -> None:
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         page.locator(".banner button[data-box-open='clone']").click()
         box = _box(page, "clone")
         assert box.locator("#clone-name").input_value() == "Copy of - Sample Commander Deck"
@@ -140,7 +140,7 @@ def test_the_clone_box_and_a_cards_own_menu(server: Server) -> None:
         new_id = int(page.url.split("/decks/")[1].split("?")[0])
         assert server.ark.deck_folder.get(new_id) == 501
         # your own deck's card menu carries Add to another deck… and Open on Scryfall too (F6)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         page.locator(".deckview .row[data-card='Cultivate']").first.click(button="right")
         labels = [t.strip() for t in _menu(page).locator("[role=menuitem]").all_inner_texts()]
         assert any(x == "Add to another deck…" for x in labels), labels
@@ -158,7 +158,7 @@ def test_the_new_deck_box_tabs_preview_and_name_check(server: Server, width: int
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         page.locator("a[data-box-open='newdeck']").first.click()
         box = _box(page, "newdeck")
         assert box.locator("#source").is_hidden() and box.locator(".filepick").is_hidden()
@@ -180,7 +180,7 @@ def test_the_new_deck_box_tabs_preview_and_name_check(server: Server, width: int
         assert box.locator("#nd-ne").is_visible() and page.url.endswith("/decks")
         assert _overflow(page) == 0
         # the old address opens the page with the box; closing it puts /decks in the bar
-        page.goto(f"{server.base}/decks/new", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/new")
         assert _box(page, "newdeck").is_visible()
         page.keyboard.press("Escape")
         page.wait_for_function("() => document.getElementById('newdeck').hidden", timeout=3000)
@@ -197,7 +197,7 @@ def test_goldfish_cards_have_the_shared_menu_with_the_games_moves(server: Server
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42/goldfish", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/goldfish")
         assert page.locator("#gf-hint").inner_text().strip() == ""
         page.locator("[data-act=keep]").click()
         card = page.locator("#gf-hand .gf-card").first
@@ -222,7 +222,7 @@ def test_deck_settings_rows_fit_every_width(server: Server, width: int, scheme: 
     with sync_playwright() as p:
         touch = width < 600  # a phone: finger-sized controls (44 px); a mouse keeps the theme's --ctl
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme, has_touch=touch)
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         assert _overflow(page) == 0
         assert page.locator(".ds-nav").is_visible() == (width >= 1100)
         assert page.locator("#ds-delete a[data-box-open='delete']").bounding_box()["height"] >= (
@@ -274,7 +274,7 @@ def test_the_categories_panel_fits_reads_and_saves_everywhere(
     with sync_playwright() as p:
         touch = width < 600
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme, has_touch=touch)
-        page.goto(f"{server.base}{'/decks/42/settings'}", wait_until="networkidle")
+        open_page(page, f"{server.base}{'/decks/42/settings'}")
         assert _overflow(page) == 0
         rows = page.evaluate(CAT_ROWS)
         assert {r["name"] for r in rows} >= {"Commander", "Ramp", "Maybeboard"}, rows
@@ -356,7 +356,7 @@ def test_create_and_delete_categories_ask_in_the_box(server: Server, width: int,
     with sync_playwright() as p:
         touch = width < 600
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme, has_touch=touch)
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         assert _overflow(page) == 0
         panel = page.locator("#categories")
         for b in panel.locator("button.del").all() + [panel.locator("#catnew button")]:
@@ -367,7 +367,7 @@ def test_create_and_delete_categories_ask_in_the_box(server: Server, width: int,
         panel.locator("#newcat").fill("Removal")
         panel.locator("#catnew button").click()
         page.wait_for_url(lambda u: "ok=category_created" in u, timeout=5000)
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert page.evaluate(OPEN_BOXES) == 0
         assert [c["name"] for c in server.ark.category_creates] == ["Removal"]
         # Delete on a category with cards: the box asks where they go
@@ -386,7 +386,7 @@ def test_create_and_delete_categories_ask_in_the_box(server: Server, width: int,
         assert server.ark.category_deletes == []
         box.locator(".acts button.danger").click()
         page.wait_for_url(lambda u: "ok=category_deleted" in u, timeout=5000)
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert len(server.ark.category_deletes) == 1 and server.ark.category_deletes_with_cards == []
         rows = [r for r in server.ark.decks[42]["cards"] if r["card"]["oracleCard"]["name"] in RAMP]
         assert rows and all(r["categories"] == ["Removal"] for r in rows), rows
@@ -411,7 +411,7 @@ def test_the_delete_box_says_when_the_picked_category_makes_the_cards_commanders
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         page.locator("#categories li[data-name='Ramp'] button.del").click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")
         box.wait_for(timeout=3000)
@@ -449,7 +449,7 @@ def test_the_delete_unused_and_new_category_boxes_say_what_they_do(server: Serve
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         panel = page.locator("#categories")
         unused = panel.locator("button[value=unused]")
         # its own line, right-aligned, under the list of categories
@@ -536,7 +536,7 @@ def test_category_rows_are_one_grid_with_the_delete_buttons_lined_up(server: Ser
     with sync_playwright() as p:
         touch = width < 600
         browser, page, errors = _page(p, server, sid, width, has_touch=touch)
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         assert _overflow(page) == 0
         rows = [r for r in page.evaluate(CAT_GRID) if r["del"]]
         assert len(rows) >= 3, rows
@@ -564,7 +564,7 @@ def test_the_new_deck_preview_tile_shows_theorycrafted_and_the_game_type(server:
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         page.locator("a[data-box-open='newdeck']").first.click()
         box = _box(page, "newdeck")
         fmt = box.locator(".nd-pf")
@@ -607,7 +607,7 @@ def test_the_switches_sit_as_close_under_the_name_as_beside_each_other(server: S
     with sync_playwright() as p:
         touch = width < 600
         browser, page, errors = _page(p, server, sid, width, has_touch=touch)
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         assert _overflow(page) == 0
         m = page.evaluate(SWITCH_TRACKS, "Ramp")
         assert len(m["tracks"]) == 3 and all(h >= (44 if touch else 36) for h in m["labels"]), m
@@ -647,7 +647,7 @@ def test_the_new_deck_fields_line_up_and_the_preview_tile_sits_at_the_top(server
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         page.locator("a[data-box-open='newdeck']").first.click()
         _box(page, "newdeck")
         settled(page)
@@ -716,7 +716,7 @@ def test_a_tiles_marks_never_sit_on_its_text(server: Server, width: int) -> None
         for size in ("s", "m", "l"):
             server.db.set_pref("user-1", "card.size", size)
             for view in ("grid", "stacks"):
-                page.goto(f"{server.base}/decks/42?view={view}", wait_until="networkidle")
+                open_page(page, f"{server.base}/decks/42?view={view}")
                 assert page.locator(".deckview .c .corner.comp").count() == 1, (size, view)
                 assert page.locator(".deckview .c .owned").count() >= 2, (size, view)
                 assert page.evaluate(TILE_MARKS) == [], (width, size, view)
@@ -748,7 +748,7 @@ def test_the_companion_word_sits_under_the_name_which_keeps_its_room(server: Ser
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, has_touch=width < 600)
         for view in ("text", "table"):
-            page.goto(f"{server.base}/decks/42?view={view}", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42?view={view}")
             assert _overflow(page) == 0
             m, other = page.evaluate(LIST_NAME, "Delver"), page.evaluate(LIST_NAME, "Cultivate")
             assert m["mark"] and not other["mark"], (view, m, other)
@@ -778,7 +778,7 @@ def test_box_bodies_stack_their_paragraphs_with_the_standard_gap(server: Server)
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         page.locator("#categories li[data-name='Ramp'] button.del").click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")
         box.wait_for(timeout=3000)
@@ -819,7 +819,7 @@ def test_the_toasts_cross_stays_on_its_first_line(server: Server, width: int) ->
     with sync_playwright() as p:
         # a phone and a folded tablet are touch screens (44 px buttons, which is what wrapped the ×)
         browser, page, errors = _page(p, server, sid, width, has_touch=width < 1366)
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         card = page.locator(".deckview .c[data-card='Cultivate']").first
         card.scroll_into_view_if_needed()
         card.click(button="right")

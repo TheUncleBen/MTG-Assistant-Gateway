@@ -9,7 +9,16 @@ import html
 from typing import Any
 
 from . import card_models, modes, ui
-from .theme import app_version, current_layout, current_path, current_theme, display_name, icon, in_app
+from .theme import (
+    app_version,
+    current_layout,
+    current_path,
+    current_theme,
+    display_name,
+    icon,
+    in_app,
+    offer_android,
+)
 
 # what a sign-out clears on the device (Clear-Site-Data "storage", pages.logout_post): said on
 # the sign-out page and under this page's Sign out alike (audit F-14)
@@ -36,7 +45,7 @@ def _row(
 
 def _row_html(r: Row) -> str:
     label, ic, href, value, fold, native, states = r
-    val = f"<span class='val'>{html.escape(value)}</span>" if value else ""
+    val = ui.row_value(value)
     inner = f"{icon(ic)}<span class='lbl'>{html.escape(label)}</span>{val}"
     if states:
         # a line the app's ``native`` method words (feedback.js): hidden until the app answers, so
@@ -117,7 +126,7 @@ def groups(csrf: str, *, admin: bool, app: bool) -> list[tuple[int, str, list[Ro
                 *([_row("Card models", "layers", "/history/models")] if card_models.SWITCHED_ON else []),
                 _row("Guide", "guide", "/guide"),
                 _row("Assistant skill", "report", "/install?for=skill"),
-                *([] if app else [_row("Android app", "download", "/install?for=android")]),
+                *([_row("Android app", "download", "/install?for=android")] if offer_android() else []),
                 *([_row("Admin", "shield", "/admin")] if admin else []),
             ],
         ),
@@ -206,7 +215,9 @@ HUB_CSS = """
 .ygrp{margin:0 0 1.25rem}
 /* a group with no row left (This app in an app without the bridge, or an older one) shows no
    heading over nothing (audit D16); feedback.js hides the rows an app can't answer */
-.ygrp:not(:has(.yrow:not([hidden]))){display:none}
+/* ... but a group standing in for its empty list (ui.empty: Assistants' "Connected" with none yet,
+   C10 of the 0.7.48 round 2) shows: the empty state is its content */
+.ygrp:not(:has(.yrow:not([hidden]), .ui-empty)){display:none}
 /* the group's label is the shared h2.ui-group (docs/UI-STANDARD.md); the rows are the inset
    grouped list: --group-bg, --radius-lg, a divider between rows */
 .ygrp .rows{background:var(--group-bg);border:1px solid var(--border-soft);border-radius:var(--radius-lg);
@@ -218,10 +229,15 @@ HUB_CSS = """
 /* a row's icon and chevron grow with its words (200% text) */
 .ygrp .yrow > svg.i,.ygrp summary > svg.i{width:max(20px,1.4em);height:max(20px,1.4em);flex:none;
   color:var(--orange-text)}
-/* the label and the value (“Fit the screen”) each wrap by word at large text, neither squeezed
-   under its longest word, so one never runs over the other */
-.ygrp .yrow .lbl{flex:1 1 auto}
-.ygrp .yrow .val{flex:0 1 auto;text-align:right;color:var(--text-muted);font-size:.92rem}
+/* One list row on every page (Account, Account details, Assistants, Binder, Lists; C17 of the
+   0.7.48 round 2, HIG and M3 list rows): the label takes the room and wraps between its words;
+   the trailing value keeps to one line, ending in "…" only where the row has no more room (its
+   whole text in its title); the chevron stays at the row's end. When even that does not fit
+   (large text, a narrow phone) the row stacks the label over the value (the container rule below) */
+.ygrp .yrow .lbl{flex:1 1 auto;overflow-wrap:break-word}  /* never narrower than its longest word */
+.ygrp .yrow .val{flex:0 1 auto;min-width:0;text-align:right;color:var(--text-muted);
+  font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ygrp .yrow .ch{flex:none;margin-left:auto}
 .ygrp .ch svg.i{width:max(16px,1.1em);height:max(16px,1.1em);color:var(--text-muted)}
 .ygrp div.yrow{cursor:default}
 .ygrp .yrow[hidden]{display:none}
@@ -234,29 +250,61 @@ HUB_CSS = """
 .ygrp .yfold form{display:flex;flex-direction:column;margin:0;padding:0 0 .4rem 2.8rem}
 .ygrp .yfold button{display:flex;align-items:center;gap:.6rem;min-height:44px;margin:0;padding:0 1rem 0 0;
   border:0;background:transparent;color:var(--text);font:inherit;justify-content:flex-start;text-align:left}
-.ygrp .yfold button svg.i,.ygrp .yfold button .i{width:18px;height:18px;flex:none;color:var(--orange-text)}
+.ygrp .yfold button svg.i,.ygrp .yfold button .i{width:max(18px, 1.2857em);height:max(18px, 1.2857em);
+  flex:none;
+  color:var(--orange-text)}
 .ygrp .yfold button.on{font-weight:700}
 /* large text on a narrow phone (the group under about 20 em of its own text: 200% at 375 px): a
    row is a grid of its icon, its words and its chevron, the value on a line under the label, so
    the icon never sits above the label and the chevron never drops to the left (independent
    review 2, L11; the Assistants and Binder › Lists rows the same) */
 .ygrp .rows{container-type:inline-size}
-@container (max-width:20em){
-  .ygrp .rows > .yrow:not(details),.ygrp .rows > details.yrow > summary{display:grid;
-    grid-template-columns:auto minmax(0,1fr) auto;column-gap:.45rem;row-gap:.1rem;align-items:center;
+/* (26em: a 360 px phone's rows stack, so a long value shows whole under its label instead of ending
+   in "…" beside a label wrapped onto two lines; C9 and C17 of the 0.7.48 round 2. 28em since loop
+   pass 1: the open Fold at 200% beside the rail left 26.6em, where "Ask me every time" ended in
+   "…") */
+/* Every row of a group takes the same grid here, with or without a value, so icons, labels and
+   chevrons line up (loop pass 2, Q3: a row kept side by side was drawn in the wide layout, its icon
+   larger and set in, its label 17 px further right). A value that fits on one line beside its
+   one-line label trails it (.fits); static/topbar.js decides that for the whole group, so one
+   list never mixes the two, and a count always trails. The columns: icon, label, trailing value,
+   chevron; spacing is each piece's own margin, so a row with no value or no icon keeps its label
+   and its chevron where its neighbours have theirs */
+@container (max-width:28em){
+  .ygrp .rows > .yrow:not(details),.ygrp .rows > details.yrow > summary{
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr) auto auto;column-gap:0;row-gap:.1rem;align-items:center;
     padding:.45rem .4rem .45rem .5rem}  /* the words get the room the 1 rem sides took */
   .ygrp .rows > .yrow > svg.i,.ygrp .rows > details.yrow > summary > svg.i,
-  .ygrp .rows > .yrow > .alogo,.ygrp .rows > .yrow > .radio{grid-column:1;grid-row:1 / span 2}
+  .ygrp .rows > .yrow > .alogo,.ygrp .rows > .yrow > .radio{grid-column:1;grid-row:1 / span 2;
+    margin-right:.45rem}
   .ygrp .rows .yrow .lbl{grid-column:2;grid-row:1}
-  .ygrp .rows .yrow .val,.ygrp .rows .yrow.app .val{grid-column:2;grid-row:2;justify-self:start;
-    text-align:left;margin:0;max-width:none}
-  .ygrp .rows .yrow .ch,.ygrp .rows .yrow > details.dd{grid-column:3;grid-row:1 / span 2}
+  .ygrp .rows .yrow .val{grid-column:2;grid-row:2;justify-self:start;
+    text-align:left;margin:0;max-width:none;white-space:normal}
+  .ygrp .rows .yrow.fits .val{grid-column:3;grid-row:1 / span 2;justify-self:end;text-align:right;
+    margin-left:.45rem;white-space:nowrap}
+  .ygrp .rows .yrow .ch,.ygrp .rows .yrow > details.dd{grid-column:4;grid-row:1 / span 2;
+    margin-left:.45rem}
   .ygrp .rows .yrow .ch{margin-right:-.2rem}
   /* here the words need the room: the icon grows with them only as far as their own size, and
      the chevron keeps its size, so no word of a label is broken */
   .ygrp .rows > .yrow > svg.i,.ygrp .rows > details.yrow > summary > svg.i{
     width:max(20px,1em);height:max(20px,1em)}
-  .ygrp .rows .ch svg.i{width:16px;height:16px}
+  .ygrp .rows .ch svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
+  /* a row whose icon is inside its label (a list's row with its own menu: Binder, Lists) draws it
+     at the same size and the same distance from the words as its neighbours' */
+  .ygrp .rows .yrow > .lbl:has(> svg.i:first-child){gap:.45rem}
+  .ygrp .rows .yrow > .lbl > svg.i:first-child{width:max(20px,1em);height:max(20px,1em)}
+}
+/* narrower still (a 320 px phone at 200% text) the row leaves its icon and its chevron out (the
+   whole row is still the link) and keeps its sides to 6 px, so a label's long word
+   ("Preconstructed", "notifications") keeps the room and is never broken. 11em since loop pass 2,
+   Q3: at 12em a 360 px phone at 200% (11.8em) lost them too, and "the chevron stays at the row's
+   end" (UI-STD Settings row) */
+@container (max-width:11em){
+  .ygrp .rows > .yrow:not(details) > svg.i,.ygrp .rows > details.yrow > summary > svg.i,
+  .ygrp .rows > a.yrow > .ch{display:none}
+  .ygrp .rows > .yrow:not(details),.ygrp .rows > details.yrow > summary{padding-inline:6px}
 }
 @media (hover:hover) and (pointer:fine){
   .ygrp .yrow{min-height:44px} .ygrp details.yrow > summary{min-height:44px}

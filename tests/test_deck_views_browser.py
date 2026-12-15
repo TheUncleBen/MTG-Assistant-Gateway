@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from .test_deck_menu_browser import EDIT_URL, Server, _cats, _chromium, _edits, _file_under, _overflow, _page
-from .waits import expect, frame, settled
+from .waits import expect, frame, open_page, reload_page, settled
 
 pytest.importorskip("playwright")
 
@@ -50,7 +50,7 @@ def test_table_and_scroll_views(server: Server, width: int, scheme: str) -> None
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
-        page.goto(f"{server.base}/decks/42?view=table", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=table")
         assert page.locator(".deckview.table").count() == 1
         assert page.locator(".deckview.table .th").count() >= 1
         row = page.locator(".deckview.table .row[data-card='Cultivate']").first
@@ -64,7 +64,7 @@ def test_table_and_scroll_views(server: Server, width: int, scheme: str) -> None
         # by that traversal on a busy machine (net::ERR_ABORTED)
         page.wait_for_selector(".cardview.open", state="detached", timeout=3000)
 
-        page.goto(f"{server.base}/decks/42?view=scroll", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=scroll")
         strip = page.locator(".deckview.scroll .cards").first
         assert strip.evaluate("e => getComputedStyle(e).overflowX") == "auto"
         # a group wider than the window scrolls sideways in its own strip
@@ -94,13 +94,13 @@ def test_stacks_follow_archidekts_category_order_with_no_handles(server: Server)
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
-        page.goto(f"{server.base}{'/decks/42?view=text'}", wait_until="networkidle")
+        open_page(page, f"{server.base}{'/decks/42?view=text'}")
         names = page.evaluate(ORDER)
         assert names == expected, names
         assert page.locator(".stackgrip, .stack-reset").count() == 0
         # a stack order an earlier version kept on the account changes nothing
         server.db.set_pref("user-1", "stack:42:category", [names[2], names[0], names[1], *names[3:]])
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         assert page.evaluate(ORDER) == names
         assert errors == []
         browser.close()
@@ -118,7 +118,7 @@ def test_choices_kept_in_the_browser_before_are_copied_to_the_account_once(serve
     server.db.set_pref("user-1", "edhplay.steps", True)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         names = page.eval_on_selector_all(".deckview .stack", "l => l.map(s => s.dataset.group)")
         mine = [names[2], names[0], names[1], *names[3:]]
         page.evaluate(
@@ -127,7 +127,7 @@ def test_choices_kept_in_the_browser_before_are_copied_to_the_account_once(serve
             " localStorage.setItem('mtg.edhplay.steps', '1'); localStorage.setItem('mtg-other', 'x'); }",
             mine,
         )
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         assert page.eval_on_selector_all(".deckview .stack", "l => l.map(s => s.dataset.group)") == names
         page.wait_for_function("() => localStorage.getItem('mtg-stack-order:42:category') === null")
         assert server.db.get_pref("user-1", "stack:42:category") is None
@@ -151,9 +151,9 @@ def test_after_forget_a_devices_old_choices_are_never_shown(server: Server) -> N
     server.db.set_pref("user-1", FORGOTTEN, True)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         page.evaluate("() => localStorage.setItem('mtg.deckstats', JSON.stringify({chart: 'pie'}))")
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         page.wait_for_function("() => localStorage.getItem('mtg.deckstats') === null")
         assert server.db.get_pref("user-1", "deckstats") is None
         assert errors == []
@@ -189,7 +189,7 @@ def test_a_held_card_drags_to_a_category_off_screen_by_touch(server: Server) -> 
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390, has_touch=True, is_mobile=True)
         cdp = page.context.new_cdp_session(page)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         row = page.locator(".stack[data-group='Commander'] .row").first
         row.scroll_into_view_if_needed()
         b = row.bounding_box()
@@ -319,7 +319,7 @@ def test_edge_auto_scroll_is_measured(server: Server, how: str, hz: int | None) 
 
         for view in views:
             page.clock.resume()
-            page.goto(f"{server.base}/decks/42?view={view}", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42?view={view}")
             h = page.evaluate("innerHeight")
             zone = min(96, h * 0.15)
             what = page.locator(".stack .row" if how == "card" else ".stack .stackgrip").first
@@ -373,7 +373,7 @@ def test_bulk_move_finish_and_remove(server: Server, width: int, scheme: str, vi
     picks = ["Cultivate", "Kodama's Reach"]
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
-        page.goto(f"{server.base}/decks/42?view={view}", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view={view}")
         sel = ".deckview .c, .deckview .row"
         _select_cards(page)
         tools = page.locator(".bulkbar .bulktools")
@@ -460,7 +460,7 @@ def test_colour_tag_from_the_card_menu_and_undo(server: Server, width: int, sche
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         row = page.locator(".deckview .row[data-card='Cultivate']").first
         row.scroll_into_view_if_needed()
         row.click(button="right")
@@ -485,7 +485,7 @@ def test_colour_tag_from_the_card_menu_and_undo(server: Server, width: int, sche
         assert _overflow(page) == 0
         _shot(page, f"deck-tagged-{width}-{scheme}")
         # the page after a reload draws the same tag from Archidekt's row
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         dot = page.locator(".deckview .row[data-card='Cultivate'] .tagdot")
         assert dot.get_attribute("title") == "Tag: Have"
         _select_cards(page)
@@ -522,7 +522,7 @@ def test_bulk_edge_cases_at_320(server: Server) -> None:
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 320, color_scheme="dark")
         page.on("dialog", lambda d: errors.append("dialog: " + d.message))
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         _select_cards(page)
         side = page.locator(".deckview .row[data-zone='side'][data-card='Sol Ring']").first
         side.click()
@@ -557,7 +557,7 @@ def test_brewer_view_and_custom_mana_value(server: Server, width: int, scheme: s
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
-        page.goto(f"{server.base}/decks/42?view=brewer", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=brewer")
         assert page.locator(".deckview.brewer").count() == 1
         row = page.locator(".deckview.brewer .row.brew[data-card='Cultivate']").first
         assert "Sorcery" in row.locator(".ty").inner_text()
@@ -606,7 +606,7 @@ def test_mana_value_saves_in_the_background(server: Server, width: int, scheme: 
     server.ark.hold_card_writes = held
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
-        page.goto(f"{server.base}/decks/42?view=brewer", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=brewer")
         row = page.locator(".deckview.brewer .row.brew[data-card='Cultivate']").first
         row.scroll_into_view_if_needed()
 
@@ -670,7 +670,7 @@ def _menu_page(p, server: Server, width: int, height: int, scheme: str, *, clock
     if clock:
         page.clock.install()  # runs as usual until _hold_timers
     page.set_viewport_size({"width": width, "height": height})
-    page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+    open_page(page, f"{server.base}/decks/42?view=text")
     return browser, page, errors
 
 
@@ -688,7 +688,7 @@ def _menu_shot(page, what: str, width: int, scheme: str) -> None:
 def _select_cards(page) -> None:
     """Starts (or ends) selecting: the select bar's button where the bar shows, else the View
     sheet's Select cards switch (a phone, mockup screen 5), which closes the sheet."""
-    btn = page.locator(".bulkbar button", has_text="Select cards")
+    btn = page.locator("button.pickstart", has_text="Select cards")
     if btn.is_visible():
         btn.click()
         return
@@ -924,7 +924,7 @@ def test_mana_value_grouping_restacks_at_once(server: Server, width: int, height
         sid = server.sign_in_and_link()
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
         page.set_viewport_size({"width": width, "height": height})
-        page.goto(f"{server.base}/decks/42?view=table&group=mv", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=table&group=mv")
         row = page.locator(".deckview .row[data-card='Cultivate']").first
         cell = row.locator(".mv")
 
@@ -1114,7 +1114,7 @@ def test_two_refused_mana_values_put_back_the_value_archidekt_has(
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
-        page.goto(f"{server.base}/decks/42?view=brewer", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=brewer")
         row = page.locator(".deckview.brewer .row.brew[data-card='Cultivate']").first
         row.scroll_into_view_if_needed()
 

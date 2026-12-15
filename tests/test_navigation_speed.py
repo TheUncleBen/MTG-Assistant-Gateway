@@ -55,7 +55,7 @@ async def test_pages_name_static_files_by_digest_and_link_the_shared_stylesheets
             style_src = r.headers["content-security-policy"].split("style-src")[1].split(";")[0]
             assert "'self'" in style_src.split(), (path, style_src)
         site = await b.http.get(re.search(r"href='(/static/site\.css\?v=[0-9a-f]+)'", r.text)[1])
-        assert site.status_code == 200 and site.text == theme.CSS
+        assert site.status_code == 200 and site.text == theme.STYLESHEETS["site.css"]()
         assert site.headers["content-type"].startswith("text/css")
         deck = await b.http.get("/decks/42", headers=NAV)
         css = await b.http.get(re.search(r"href='(/static/deck\.css\?v=[0-9a-f]+)'", deck.text)[1])
@@ -99,7 +99,7 @@ def test_gzipped_copy_is_the_file() -> None:
     from mtg_gateway.companion import _static_payload
 
     body, gz, media = _static_payload("site.css")
-    assert body == theme.CSS.encode() and gz is not None and gzip.decompress(gz) == body
+    assert body == theme.STYLESHEETS["site.css"]().encode() and gz is not None and gzip.decompress(gz) == body
     assert media == "text/css"
 
 

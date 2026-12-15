@@ -124,12 +124,20 @@ def test_home_connect_is_a_widget_with_the_guided_setup_button() -> None:
     box = home.connect_html("https://gw.test/mcp")
     assert box.startswith("<section class='connect'") and "<div class='wdg'>" in box
     assert "<a class='btn btn-plain' href='/install'>Guided setup</a>" in box
-    # the connector address is there to read, with Copy beside it, for a member who needs only that
-    assert "<code class='addr'>https://gw.test/mcp</code>" in box
+    # Copy address for a member who needs only the address (the address itself is not the tile's
+    # content: QOL-22)
+    assert "<code class='addr'>" not in box
     assert "data-copy-text='https://gw.test/mcp'" in box and ">Copy address</button>" in box
-    # ... and the two other ways in keep their own links (the review of the 0.7.48 round)
-    assert "<a href='/install?for=skill'>Assistant skill</a>" in box
-    assert "<a href='/install?for=android'>Android app</a>" in box
+    # ... and the other ways in as the standard's capsules; the Android app only to an Android
+    # browser (IR-14)
+    assert ui.cap_link("Assistant skill", "/install?for=skill", icon_name="report") in box
+    assert "/install?for=android" not in box
+    token = theme._android.set(True)
+    try:
+        android = home.connect_html("https://gw.test/mcp")
+    finally:
+        theme._android.reset(token)
+    assert ui.cap_link("Android app", "/install?for=android", icon_name="download") in android
     assert "<details" not in box
 
 
@@ -146,9 +154,13 @@ def test_home_section_headings_sit_outside_their_panels() -> None:
 
 
 def test_home_title_keeps_its_size_on_a_phone() -> None:
+    # (loop pass 1, P1.2: New deck rides on the title's row, as UI-STD "Rows of controls" says; the
+    # greeting keeps its size and wraps beside it, the button filling a line of its own if not)
     hero = theme.CSS.split(".home .hero{", 1)[1].split(".home .tiles", 1)[0]
-    assert "align-items:flex-start" in hero.split("}", 1)[0]
-    assert "@media (max-width:599.98px){ .home .hero > div{flex-basis:100%} }" in hero
+    assert (
+        ".home .hero h1{margin:0;flex:1000 1 0%;min-width:min(100%,min-content);overflow-wrap:break-word}"
+    ) in hero
+    assert "font-size" not in hero
 
 
 # -- Scan (#8) ----------------------------------------------------------------------------------
@@ -216,7 +228,7 @@ def test_a_folder_page_counts_its_decks_beside_its_name(server: Server) -> None:
     ("path", "title", "purpose"),
     [
         ("/lists/custom", "Custom cards", "Cards you made on Archidekt."),
-        ("/collection/wants", "Pinned cards", "The cards you pinned on Archidekt"),
+        ("/collection/wants", "Pinned cards", "Cards you pinned on Archidekt"),
         ("/lists/templates", "Category templates", "Categories you can add to any deck in one press."),
     ],
 )
@@ -265,7 +277,9 @@ def test_a_watchlist_rows_main_action_is_the_row_helper(server: Server) -> None:
     # the script changes the word, never the whole button (the chevron stays)
     js = (SRC / "static" / "watchlist.js").read_text()
     assert 'link.textContent = opening ? "Close" : "Details"' not in js
-    assert ".watch-page .w-t .act .more{padding:0;border:0;background:none" in watchlist_page.WATCH_PAGE_CSS
+    # the bare chevron's look is the shared row list's, not the page's own (loop pass 1, P2.3)
+    assert ".watch-page .w-t .act .more{padding:0" not in watchlist_page.WATCH_PAGE_CSS
+    assert ".ui-table .tr .act > a.btn:has(> .chev){padding:0;border:0;background:none" in theme.CSS
 
 
 # -- A report (#23, #24) ------------------------------------------------------------------------
@@ -274,7 +288,7 @@ def test_a_watchlist_rows_main_action_is_the_row_helper(server: Server) -> None:
 def test_a_report_has_one_way_back_and_its_deck_under_its_title() -> None:
     html = rp.report_page_html(report(status="complete"), stats_html="")
     head = html.split("<header", 1)[0]
-    assert head.endswith(ui.back_link("All reports", "/reports")) and html.count("ui-cap ui-back") == 1
+    assert head.endswith(ui.back_link("Reports", "/reports")) and html.count("ui-cap ui-back") == 1
     assert "rv-crumbs" not in html
     assert "<h1>Deck test report</h1>" in html
     # the deck's name whole, as words: the way to the deck is the button

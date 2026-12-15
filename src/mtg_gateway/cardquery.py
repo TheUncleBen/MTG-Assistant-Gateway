@@ -43,8 +43,9 @@ MAX_QUERY = 1000  # characters in the search sent to Scryfall; a longer one is r
 COLORS = ("W", "U", "B", "R", "G", "C")
 COLOR_NAMES = {"W": "White", "U": "Blue", "B": "Black", "R": "Red", "G": "Green", "C": "Colorless"}
 # Scryfall's three colour comparisons, by the short names the page's address uses
-COLOR_COMPARE = {"eq": ("=", "Exactly these colors"), "ge": (">=", "Including these colors"),
-                 "le": ("<=", "At most these colors")}  # fmt: skip
+# one wording for the colour modes on every page (C5 of the 0.7.48 round 2): "Including these"
+COLOR_COMPARE = {"eq": ("=", "Exactly these"), "ge": (">=", "Including these"),
+                 "le": ("<=", "At most these")}  # fmt: skip
 # How the commander colours match (Scryfall's identity comparisons, its syntax page read
 # 2026-10-20): "within" is commander:, cards that fit a commander of these colours (today's one
 # meaning, the default); "exact" is id=; "incl" is id>=.

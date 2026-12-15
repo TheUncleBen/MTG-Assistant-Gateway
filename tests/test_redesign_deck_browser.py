@@ -27,7 +27,7 @@ import pytest
 from .test_card_search_filters_browser import CONTRAST
 from .test_overflow_sweep_browser import MEASURE
 from .test_printing_picker_browser import Server, _chromium, _page
-from .waits import expect, redrawn, settled
+from .waits import expect, open_page, redrawn, settled
 
 pytest.importorskip("playwright")
 
@@ -121,7 +121,7 @@ def test_the_card_menu_has_one_standard_shape(server: Server, width: int, theme:
     _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme=theme)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         _open_card_menu(page, width)
         menu = page.locator(".ctxmenu[role=menu]")
         # the head: the name and the count with its − and +
@@ -184,7 +184,7 @@ def test_on_a_phone_the_card_menu_is_a_sheet_that_scrolls(server: Server) -> Non
     _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 375, theme="dark", height=812, touch=True)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         _open_card_menu(page, 375)
         menu = page.locator(".ctxmenu[role=menu]")
         assert "cs-menu" in menu.get_attribute("class") and page.locator(".cs-scrim").count() == 1
@@ -237,7 +237,7 @@ def test_a_tap_opens_the_viewer_whose_printing_row_opens_the_printings_sheet(
     _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme="light", touch=width < 600)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(ROW).first
         card.scroll_into_view_if_needed()
         card.click()
@@ -327,7 +327,7 @@ def test_the_deck_menu_is_grouped_and_the_contests_and_the_pdf_have_new_homes(
     _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme="dark", touch=width < 600)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         page.locator(".banner .deckmenu").click()
         menu = page.locator(".ctxmenu[role=menu]")
         menu.wait_for(timeout=3000)
@@ -397,19 +397,19 @@ def test_the_phone_deck_page_starts_with_the_cards_near_the_top(server: Server) 
     _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 375, theme="dark", height=812, touch=True)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         assert "No deck tags" not in page.locator(".banner").inner_text()
         first = page.evaluate(
             "() => document.querySelector('.deckview .stack').getBoundingClientRect().top + window.scrollY"
         )
         assert first <= 430, first  # the mockup's 294 with a thumbnail; this deck has no art
-        # the banner's buttons in their short form
+        # the banner's buttons: the same words as on every screen (C5 of the 0.7.48 round 2)
         shown = page.evaluate(
             "() => [...document.querySelectorAll('.banner .btn')].filter(e => e.getClientRects().length)"
             ".map(e => ({ t: e.innerText.trim(), h: e.getBoundingClientRect().height }))"
         )
         words = {b["t"] for b in shown}
-        assert {"Clone", "Test", "More"} <= words and "Edit" not in words, shown
+        assert {"Clone deck", "Test and play", "More"} <= words and "Edit" not in words, shown
         assert all(b["h"] >= 44 for b in shown), shown
         assert page.locator(".banner .btn .lg").first.is_hidden()
         # the toolbar: one row with Add a card, View and ⋮ (which holds More ways to add); the
@@ -445,14 +445,13 @@ def test_the_phone_deck_page_starts_with_the_cards_near_the_top(server: Server) 
         sheet.locator(".viewsheet .switch").click()
         page.locator(".mtgbox-scrim").wait_for(state="detached")
         assert page.locator(".bulkbar.on").is_visible()
-        # the ⋮: the ways to add (Paste a list…, Add from a scan…, Add a package…), Undo and Redo
-        # (nothing to undo yet)
+        # the ⋮: the ways to add (Paste a list…, Add from a scan…, Add a package…); Undo and Redo only
+        # once they can act (nothing to undo yet, so they are left out, like the toolbar's own buttons)
         page.locator(".toolbar .toolmore").click()
         menu = page.locator(".ctxmenu[role=menu]")
         menu.wait_for(timeout=3000)
-        want = ["Paste a list…", "Add from a scan…", "Add a package…", "Undo", "Redo"]
+        want = ["Paste a list…", "Add from a scan…", "Add a package…"]
         assert _items(page) == want, _items(page)
-        assert menu.locator("[role=menuitem]", has_text="Undo").get_attribute("disabled") is not None
         menu.locator("[role=menuitem]", has_text="Add a package…").click()
         page.locator("#package").wait_for(state="visible", timeout=3000)
         page.keyboard.press("Escape")

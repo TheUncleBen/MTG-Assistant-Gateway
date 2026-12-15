@@ -9,7 +9,7 @@ import re
 
 import pytest
 
-from .conftest import COLLECTION, Stack, sse_json, stack_with
+from .conftest import ANDROID_BROWSER_UA, COLLECTION, Stack, sse_json, stack_with
 from .test_decks_and_proxy import Browser, call, mcp_token, structured
 
 NAV = {"Sec-Fetch-Mode": "navigate", "Accept": "text/html"}
@@ -501,11 +501,12 @@ async def test_android_app_gets_the_app_layout(stack: Stack) -> None:
 
 async def test_account_page_in_the_app_has_a_this_app_group(stack: Stack) -> None:
     """Inside the app the Account page has This app (with the installed version on Check for app
-    updates), not the Android app row; in a browser the other way round."""
+    updates), not the Android app row; in an Android browser the other way round (the app is
+    offered to an Android browser only, IR-14)."""
     b = Browser(stack.h)
     try:
         await b.login("/account")
-        web = await b.http.get("/account", headers=NAV)
+        web = await b.http.get("/account", headers={**NAV, "User-Agent": ANDROID_BROWSER_UA})
         assert web.status_code == 200
         assert "<a class='yrow' href='/install?for=android'>" in web.text
         assert "<h2 class='ui-group'>This app</h2>" not in web.text and "data-native" not in web.text
@@ -515,7 +516,7 @@ async def test_account_page_in_the_app_has_a_this_app_group(stack: Stack) -> Non
         main = app.text[app.text.index("</header>") :]
         assert "href='/install?for=android'" not in main and "<h2 class='ui-group'>This app</h2>" in main
         row = main[main.index("data-native='checkForUpdates'") :]
-        assert "<span class='val'>0.6.4</span>" in row[: row.index("</button>")]
+        assert "<span class='val' title='0.6.4'>0.6.4</span>" in row[: row.index("</button>")]
         # the details page no longer has an App card of its own
         details = await b.http.get("/account/details", headers={**NAV, **APP_UA})
         assert "<div class='card' id='app'>" not in details.text

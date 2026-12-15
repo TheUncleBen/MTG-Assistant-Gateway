@@ -146,9 +146,9 @@ async def test_deck_search_says_colors_and_counts_what_it_found(stack: Stack) ->
     b = await _signed_in(stack, "/search")
     try:
         r = await b.http.get("/search?q=Sample", headers=NAV)
-        assert "<option value='incl' selected>Including these colors</option>" in r.text
-        assert "<option value='exact'>Exactly these colors</option>" in r.text
-        assert "<option value='atmost'>At most these colors</option>" in r.text
+        assert "<option value='incl' selected>Including these</option>" in r.text
+        assert "<option value='exact'>Exactly these</option>" in r.text
+        assert "<option value='atmost'>At most these</option>" in r.text
         assert "id='s-count' aria-live='polite'>1 deck</h2>" in r.text
         assert ">Decks</h2>" not in r.text
     finally:

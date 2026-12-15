@@ -338,7 +338,7 @@ async def test_the_binder_page_lists_every_card_and_its_library(stack: Stack, mo
             "Price alerts",
             "Upgrades",
             "New list…",
-            "Watch settings",
+            "Price alert defaults",
         ):
             assert words in html, words
         assert "Archidekt lists" in html and "Decks I watch" in html

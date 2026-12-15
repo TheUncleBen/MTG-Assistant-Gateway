@@ -14,6 +14,7 @@ import pytest
 from .deck_add import add_card
 from .test_deck_being_made_browser import _making
 from .test_deck_menu_browser import Server, _chromium, _file_under, _page
+from .waits import open_page, quiet, reload_page  # noqa: E402
 
 pytest.importorskip("playwright")
 
@@ -43,7 +44,7 @@ def test_the_deck_menu_offers_no_edits_while_the_deck_is_made(server: Server, wi
     _making(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         page.locator(".banner button.deckmenu").click()
         items = _items(page)
         assert "Deck stats" in items and "Share…" in items and "Export…" in items
@@ -70,7 +71,7 @@ def test_the_card_menu_names_the_category_a_side_row_leaves(server: Server) -> N
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         side = page.locator(".deckview .row.side[data-card='Rampant Growth']").first
         side.click(button="right")
         items = _items(page)
@@ -93,7 +94,7 @@ def test_a_folder_tiles_menu_button_never_sits_on_its_name(server: Server, width
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         tile = page.locator("ul.folderlist li.folder").first
         name = tile.locator(".name").bounding_box()
         kebab = tile.locator("button.kebab").bounding_box()
@@ -110,7 +111,7 @@ def test_the_packages_tab_shows_one_empty_state_under_its_heading(server: Server
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390)
-        page.goto(f"{server.base}/decks?show=packages", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?show=packages")
         empty = page.locator("#pk-empty")
         empty.wait_for(timeout=5000)
         assert page.locator("p.empty:visible").count() == 1
@@ -121,7 +122,7 @@ def test_the_packages_tab_shows_one_empty_state_under_its_heading(server: Server
         folders = page.locator("#fv-folders").bounding_box()
         at = empty.bounding_box()
         assert folders["y"] < head["y"] < at["y"], (folders, head, at)
-        page.goto(f"{server.base}/decks?show=packages&folder=501", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks?show=packages&folder=501")
         page.locator("#pk-empty").wait_for(timeout=5000)
         shown = page.locator("p.empty:visible")
         assert shown.count() == 1 and "No packages here yet" in shown.inner_text()
@@ -133,7 +134,6 @@ def test_the_packages_tab_shows_one_empty_state_under_its_heading(server: Server
 from mtg_gateway import decks as decks_mod  # noqa: E402
 
 from .test_deck_views_browser import _error, _held, _menu_page, _open_menu  # noqa: E402
-from .waits import quiet  # noqa: E402
 
 
 def test_a_save_archidekt_took_unanswered_is_saved(server: Server) -> None:
@@ -275,7 +275,7 @@ def test_a_reload_during_a_slow_save_shows_the_strip_then_the_result(server: Ser
             with page.expect_response(lambda r: r.url.endswith("/api/v1/decks/42/edit")):
                 menu.locator(".qtyrow .step").nth(1).click()
             page.locator(".deck-toast .msg", has_text="Saving Cultivate").wait_for(timeout=5000)
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             strip = page.locator("p.notice.saving[data-busy]")
             assert strip.is_visible() and "Saving 1 change…" in strip.inner_text()
             assert strip.get_attribute("role") == "status"
@@ -309,7 +309,7 @@ def test_deck_settings_save_each_change_at_once_with_undo(server: Server, width:
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         # no Save buttons: each change saves itself (the foot says so)
         assert page.locator("#ds-main button:visible", has_text="Save changes").count() == 0
         assert page.locator("#catform button:visible", has_text="Save categories").count() == 0
@@ -369,8 +369,9 @@ _LABELS = (
 
 @pytest.mark.parametrize("width", [390, 1280])
 def test_a_rename_on_deck_settings_renames_the_pages_own_labels(server: Server, width: int) -> None:
-    """0.7.46 polish A3: after a rename saved on Deck settings the back chip and the quoted line
-    under the heading say the new name, as a reload does; Undo puts the old one back on both."""
+    """0.7.46 polish A3: after a rename saved on Deck settings the quoted line under the heading
+    says the new name, as a reload does; Undo puts the old one back. The back chip names the place,
+    "Deck", throughout (C5 of the 0.7.48 round 2)."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -378,19 +379,19 @@ def test_a_rename_on_deck_settings_renames_the_pages_own_labels(server: Server, 
     old = server.ark.decks[42]["name"]
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width)
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
-        assert page.evaluate(_LABELS) == [old, f"“{old}”"]
+        open_page(page, f"{server.base}/decks/42/settings")
+        assert page.evaluate(_LABELS) == ["Deck", f"“{old}”"]
         name = page.locator("#name")
         name.fill("Renamed on the page")
         name.press("Tab")
         page.locator(".toast .msg", has_text="Saved to Archidekt").wait_for(timeout=8000)
         assert server.ark.decks[42]["name"] == "Renamed on the page"
-        assert page.evaluate(_LABELS) == ["Renamed on the page", "“Renamed on the page”"]
+        assert page.evaluate(_LABELS) == ["Deck", "“Renamed on the page”"]
         page.locator(".toast button", has_text="Undo").click()
         page.wait_for_function(_WAS % ("name", old), timeout=8000)
-        assert page.evaluate(_LABELS) == [old, f"“{old}”"]
-        page.reload(wait_until="networkidle")
-        assert page.evaluate(_LABELS) == [old, f"“{old}”"]
+        assert page.evaluate(_LABELS) == ["Deck", f"“{old}”"]
+        reload_page(page)
+        assert page.evaluate(_LABELS) == ["Deck", f"“{old}”"]
         assert errors == []
         browser.close()
 
@@ -402,7 +403,7 @@ def test_leaving_deck_settings_while_a_save_runs_asks_first(server: Server) -> N
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         asks = (
             "() => { const e = new Event('beforeunload', {cancelable: true}); window.dispatchEvent(e);"
             " return e.defaultPrevented; }"
@@ -437,7 +438,7 @@ def test_the_commander_bracket_turns_on_with_the_commander_format(server: Server
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width)
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         bracket = page.locator("#edh_bracket")
         shown = page.locator("#ds-main .ui-row:has(#edh_bracket) button.msel-btn")
         assert bracket.is_disabled()
@@ -548,7 +549,7 @@ def test_an_edit_in_place_leaves_the_banner_as_a_reload_draws_it(
         page.locator(".deck-toast .msg", has_text="Added Swamp").wait_for(timeout=8000)
         added = page.evaluate(_BANNER_FACTS)
         assert added != before, added
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         assert page.evaluate(_BANNER_FACTS) == added
         # and Undo of a second add (the fake stamps each card write with a later date)
         add_card(page, "Swamp")
@@ -556,7 +557,7 @@ def test_an_edit_in_place_leaves_the_banner_as_a_reload_draws_it(
         page.locator(".deck-toast button", has_text="Undo").click()
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         undone = page.evaluate(_BANNER_FACTS)
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         assert page.evaluate(_BANNER_FACTS) == undone
         assert errors == []
         browser.close()

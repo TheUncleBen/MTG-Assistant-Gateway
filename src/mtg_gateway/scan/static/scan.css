@@ -62,6 +62,13 @@
 .scan .switch[aria-checked=true]{background:var(--orange-tint);border-color:var(--orange-text);color:var(--orange-text)}
 /* a toggle hugs its word, as every chip does */
 .scan .scan-opts .switch{flex:0 1 auto;min-width:0}
+/* a row too narrow for the Set box and both toggles (about 18 em: 412 px at 200% text) has the
+   box on a line of its own and Foil and Auto sharing the next one evenly, never Auto alone on its
+   line (loop pass 2, UI-STD Buttons: no piece stranded on a line of its own) */
+.scan .scan-opts{container:scanopts/inline-size}
+@container scanopts (max-width:18em){
+  .scan .scan-opts .setbox{flex:1 1 100%;width:auto;box-sizing:border-box}
+  .scan .scan-opts .switch{flex:1 1 0} }
 .scan .shutter.live{animation:scan-live 1.2s ease-in-out infinite}
 @keyframes scan-live{0%,100%{outline:3px solid transparent;outline-offset:3px}50%{outline:3px solid var(--orange-select);outline-offset:9px}}
 
@@ -224,11 +231,16 @@ body.picker-open{overflow:hidden}
 /* the two buttons either side of the shutter look alike: bordered, one height, an icon and a text label */
 .scan .controls .ctl,.scan .controls label.ctl{width:auto;max-width:100%;min-height:var(--ctl);height:auto;
   margin:0;min-width:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
-/* a control bar too narrow for its words (large text on a 320 px screen: final audit F02) keeps
-   the icons alone, their words in the title, rather than pushing the page sideways or breaking
-   a word in two; 18.5 em of the bar's own text holds Photo, the capture button and Type */
+/* a control bar too narrow for Photo, the capture button and Type on one row (18.5 em of the bar's
+   own text: large text on a phone) keeps their words: the capture button takes a row of its own,
+   Photo and Type the row under it, each half the width (loop pass 1, P4.2: the words went) */
 .scan .controls{container-type:inline-size}
-@container (max-width:18.5em){.scan .controls .ctl > span{display:none}}
+@container (max-width:18.5em){
+  .scan .controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr);row-gap:.6rem}
+  .scan .controls .shutter{grid-column:1 / -1;grid-row:1;justify-self:center}
+  .scan .controls .ctl{grid-row:2;width:100%}
+  .scan .controls > .ctl:first-child{grid-column:1}
+  .scan .controls > .ctl:last-child{grid-column:2} }
 /* a yes/no question in place of the browser's confirm box */
 .scan .confirmbar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.5rem 0;padding:.5rem .75rem;
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel)}
@@ -472,8 +484,11 @@ body.picker-open{overflow:hidden}
 .scan .area-btn[hidden]{display:none}
 .scan .area-btn:hover{background:var(--navbar-bg);color:var(--navbar-text)}
 .scan .camera{container-type:inline-size}
-@container (max-width:20em){.scan .area-btn .lbl,.scan .torch .lbl{display:none}
-  /* the icon alone is a round 44 px button, so it stays clear of the guide at large text */
+@container (max-width:20em){.scan .torch .lbl{display:none}}
+/* Scan area keeps its word wherever the viewfinder is wider than the button with it (loop pass 1,
+   P4.2); only a viewfinder narrower still keeps the icon alone, a round 44 px button clear of the
+   guide */
+@container (max-width:11em){.scan .area-btn .lbl{display:none}
   .scan .area-btn{padding:0;width:var(--ctl);border-radius:50%}}
 .scan .area-bar{position:absolute;left:.5rem;right:.5rem;bottom:.5rem;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;
   padding:.5rem;border-radius:var(--radius);background:var(--surface-2);border:1px solid var(--border);box-shadow:var(--shadow);color:var(--text)}

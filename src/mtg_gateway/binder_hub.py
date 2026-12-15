@@ -2,7 +2,7 @@
 member owns or wants, in place of the three-part switch (Cards, Lists, Watchlist).
 
 ``/binder`` is a grouped library (All cards, Owned, Want, Price alerts, the member's lists, and
-More: Archidekt collection, Decks I watch, Watch settings, Archidekt lists) beside one list of
+More: Archidekt collection, Decks I watch, Price alert defaults, Archidekt lists) beside one list of
 rows. On a phone the library is the page until a row of it is picked (``show`` or ``list`` in
 the address); then the list is the page, with "‹ Binder" back. When the page is about 56 em wide
 in its own text size (900 px at normal text size), both show side by side (split view).
@@ -12,7 +12,8 @@ the shared card viewer with this page's actions. Select ticks rows for the bar: 
 Add to list, Watch, Stop watching, Tag on Archidekt and Remove from binder; each change says what
 it did and offers Undo (the Archidekt ones through the Binder's own bulk change and its Undo).
 
-``/binder/settings`` (Watch settings) holds the member's price alert defaults, shown in dollars
+``/binder/settings`` (Price alert defaults; the Account row and the Watchlist use the same name)
+holds the member's price alert defaults, shown in dollars
 for a sample card. Cards that follow the defaults change with them (prices.apply_defaults).
 
 Watching never writes to Archidekt; Tag on Archidekt and Remove from binder post to the Binder's
@@ -62,7 +63,7 @@ OK_WORDS = {
     "newlist": "List {l} made.",
     "renamed": "List renamed to {l}.",
     "deleted": "List {l} deleted. Its cards stay in your binder and watchlist.",
-    "settings": "Watch settings saved. {n} follow them.",
+    "settings": "Price alert defaults saved. {n} follow them.",
 }
 
 _undos: dict[str, tuple[str, float, str, Any]] = {}
@@ -171,8 +172,9 @@ def _row_label(
     cur = " aria-current='page'" if on else ""
     return (
         f"<a class='yrow{' on' if on else ''}' href='{esc(href)}'{cur}>{icon(icon_name)}"
-        f"<span class='lbl'>{esc(label)}{small}</span><span class='val'>{esc(value)}</span>"
-        f"<span class='ch'>{icon('chev')}</span></a>"
+        f"<span class='lbl'>{esc(label)}{small}</span>"
+        + ui.row_value(value)
+        + f"<span class='ch'>{icon('chev')}</span></a>"
     )
 
 
@@ -246,7 +248,7 @@ def library_html(
         + _row_label(
             "/watchlist?show=decks", "decks", "Decks I watch", f"{decks:,}", "Whole-deck value each day"
         )
-        + _row_label(SETTINGS, "settings", "Watch settings", "", words)
+        + _row_label(SETTINGS, "settings", "Price alert defaults", "", words)
         + _row_label(
             "/collection/lists",
             "folder",
@@ -294,7 +296,7 @@ def _chips(r: dict[str, Any]) -> str:
         out.append(ui.label(f"Own {r['own_any']:,} (any printing)", "green", "check"))
     if r["watch_id"]:
         if r["past"]:
-            out.append(ui.label("Past its alert", "blue", "bell"))
+            out.append(ui.label("Past its alert", "orange", "bell"))
         else:
             out.append(ui.label("Want", "orange", "eye"))
         band = []
@@ -445,8 +447,10 @@ def main_html(
         + notice
         + f"<nav class='hubseg bn-seg' aria-label='Show'>{segs}</nav>"
         f"<form class='bn-tools' method='get' action='{PATH}'>{hidden}"
-        f"<label class='sr-only' for='bn-sort'>Order</label>"
-        f"<select id='bn-sort' name='sort' data-autosubmit>{sorts}</select>"
+        # the site's one sort piece (.ui-sort: the sort icon, then the box), named "Sort by" as on
+        # every list (UI-STD Fields; loop pass 1, P2.2)
+        f"<span class='f ui-sort'><label class='sr-only' for='bn-sort'>Sort by</label>"
+        f"<select id='bn-sort' name='sort' data-autosubmit>{sorts}</select></span>"
         + (
             f"<label class='sr-only' for='bn-tag'>Archidekt tag</label><select id='bn-tag' name='tag' "
             f"data-autosubmit><option value=''>Any tag</option>{tag_opts}</select>"
@@ -509,7 +513,7 @@ def boxes_html(
     def num(name: str, label: str, unit: str, value: str = "", hint: str = "") -> str:
         pre, post = ("$", "") if unit == "$" else ("", unit)
         return (
-            f"<label class='bn-num'><span>{label}</span><span class='in'>{pre}"
+            f"<label class='bn-num'><span>{label}</span><span class='in'><span class='pre'>{pre}</span>"
             f"<input name='{name}' inputmode='decimal' value='{esc(value)}' placeholder='Off' "
             f"aria-describedby='{name}-u'><span id='{name}-u'>{post}</span></span>{hint}</label>"
         )
@@ -674,10 +678,10 @@ def settings_html(d: dict[str, float], split: tuple[int, int], csrf: str, notice
     return (
         "<div class='yhub bn-set'>"
         + ui.back_link("Binder", PATH)
-        + ui.page_head("Watch settings")
+        + ui.page_head("Price alert defaults")
         + notice
         + f"<form method='post' action='{SETTINGS}'><input type='hidden' name='csrf' value='{esc(csrf)}'>"
-        "<section class='ygrp bn-keep'><h2 class='ui-group'>Price alert defaults</h2>"
+        "<section class='ygrp bn-keep'>"
         "<div class='rows bn-fields'>"
         "<p class='ui-hint'>Every card you watch gets these, unless you give it its own.</p>"
         "<label class='bn-num'><span>Under the price when added by</span><span class='in'>"
@@ -690,7 +694,7 @@ def settings_html(d: dict[str, float], split: tuple[int, int], csrf: str, notice
         "<input name='alert_pct' "
         f"inputmode='decimal' value='{val('pct')}' placeholder='Off'><span>%</span></span></label>"
         "<label class='bn-num'><span>Ignore moves smaller than</span>"
-        "<span class='in'>$<input name='alert_floor' "
+        "<span class='in'><span class='pre'>$</span><input name='alert_floor' "
         f"inputmode='decimal' value='{floor_text}' placeholder='0.00'></span></label>"
         f"<p class='bn-example'>{'<br>'.join(ex)}</p>"
         f"<p class='ui-hint'>{plural(follow, 'card')} use these. "
@@ -747,9 +751,18 @@ CSS = """
 .bn-seg a{flex:1 1 0;justify-content:center}
 .bn-tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:0}
 .bn-tools select,.bn-tools .msel-btn{flex:1 1 9rem;width:auto;min-width:0;max-width:16rem}
+.bn-tools > .ui-sort{flex:1 1 calc(9rem + 1.65em);min-width:0;max-width:calc(16rem + 1.65em)}
+.bn-tools > .ui-sort :is(select,.msel-btn){flex:1 1 auto;width:100%;max-width:none}
 /* Select ends the row beside the order on every screen (a form's button is full width on a
    phone by default, which left it alone on a line of its own) */
 main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;width:auto;flex:none}
+/* a row too narrow for the order and Select together (a phone at large text) stacks them, each the
+   row's whole width, so Select is never alone at the right of a line (C4 of the 0.7.48 round 2) */
+.bn-tools{container-type:inline-size}
+@container (max-width:24em){ .bn-tools :is(select,.msel-btn),.bn-tools > .ui-sort{flex:1 1 100%;
+  max-width:none}
+  main form.bn-tools > button.bn-select:not(.mini):not(.inline){flex:1 1 100%;margin:0;
+    justify-content:center} }
 .bn-tools .bn-select[aria-pressed=true]{background:var(--orange-tint);color:var(--orange-text);
   border-color:var(--orange-text)}
 .bn-sum{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem;margin:0;
@@ -798,14 +811,19 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
   font-size:.85rem;color:var(--text-muted)}
 .bn-row .meta:empty{display:none}
 .bn-row .meta .ui-lbl{white-space:normal;max-width:100%;overflow-wrap:anywhere}
-.bn-row .ui-tag svg.i{width:14px;height:14px;flex:none}
+.bn-row .ui-tag svg.i{width:max(14px,1em);height:max(14px,1em);flex:none}
 .bn-row .band{font-variant-numeric:tabular-nums}
 .bn-empty{padding:1.5rem 1rem;text-align:center;border:1px dashed var(--border);border-radius:14px}
 .bn-more{display:flex;justify-content:center;margin:.25rem 0 0}
 .bn .ui-bar.slim{margin:0}
 .bn-num{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0}
 .bn-num > span:first-child{flex:1 1 11rem;min-width:0}
-.bn-num .in{display:inline-flex;align-items:center;gap:.3rem;font-weight:700}
+/* one box size and place for every number: a $ before it and a % after it take the same slots
+   (C14: the $ box sat offset from the % boxes above it) */
+.bn-num .in{display:inline-grid;grid-template-columns:1ch 7rem 1ch;align-items:center;gap:.3rem;
+  font-weight:700}
+.bn-num .in .pre{grid-column:1}.bn-num .in input{grid-column:2;
+  width:100%}.bn-num .in > span:last-child{grid-column:3}
 .bn-num input{width:7rem;min-height:44px;text-align:right}
 .bn-choice{border:0;margin:0 0 .5rem;padding:0;display:flex;flex-direction:column;gap:.25rem}
 .bn-choice label{display:flex;gap:.6rem;align-items:flex-start;min-height:44px;padding:.35rem 0}
@@ -821,7 +839,8 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-set .ygrp.bn-keep{display:block}  /* a group of fields, no rows: the empty-group rule would hide it */
 .bn-set .bn-fields{display:flex;flex-direction:column;gap:.75rem;padding:.9rem 1rem}
 .bn-set .bn-fields .ui-hint{margin:0}
-.bn-save{display:flex;justify-content:flex-end}
+/* a form's Save starts its row, as Admin settings and Deck settings do (C5 of the 0.7.48 round 2) */
+.bn-save{display:flex;justify-content:flex-start}
 /* a phone: the page's main action takes the row, as every form's does */
 @media (max-width:599.98px){ .bn-save .primary{flex:1 1 100%} }
 /* the split view needs room for the words, not only pixels: the queries are on the page's width
@@ -1136,13 +1155,13 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         if qp.get("ok") == "settings":
             n = _count(qp.get("n"))
             notice = ui.notice(
-                OK_WORDS["settings"].format(n=n) if n else "Watch settings saved.", "ok", role="status"
+                OK_WORDS["settings"].format(n=n) if n else "Price alert defaults saved.", "ok", role="status"
             )
         elif qp.get("err"):
             said = _read_note(sub, qp.get("m") or "")
             notice = ui.notice(said or "Those settings could not be saved.", "error", role="alert")
         body = settings_html(svc.defaults_of(sub), svc.defaults_split(sub), _csrf(s, sid) or "", notice)
-        return page("Watch settings", body, sub=sub, sid=sid, main_class="ui-narrow")
+        return page("Price alert defaults", body, sub=sub, sid=sid, main_class="ui-narrow")
 
     @server.custom_route(SETTINGS, methods=["POST"], include_in_schema=False)
     async def settings_post(request: Request) -> Response:

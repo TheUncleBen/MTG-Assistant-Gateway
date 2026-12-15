@@ -886,9 +886,9 @@ def widgets_html(r: dict[str, Any], s: dict[str, Any], *, stats_section: bool = 
             if x
         ]
         if not price or stats.get("priced_cards") == 0:
-            # no card had a price: "Price unknown" in the shared muted word, never a $0 deck
+            # no card had a price: the shared muted "Not priced yet", never a $0 deck
             price = None
-            facts.append(f"Price {UNPRICED_HTML}")
+            facts.append(UNPRICED_HTML)
         out.append(
             ui.widget(
                 "Deck",
@@ -1683,7 +1683,7 @@ def head_to_head_html(a: dict[str, Any], b: dict[str, Any], *, csrf: str = "") -
         else ""
     )
     more = more_html(fa, csrf, str(a.get("report_id") or "")) if csrf else ""
-    back = ui.back_link("Back to the report", f"/history/reports/{b.get('report_id') or ''}")
+    back = ui.back_link("Report", f"/history/reports/{b.get('report_id') or ''}")
     return (
         f"<div class='h2h-page gb-dash'{marks}>{back}"
         + ui.page_head("Head to head", HEAD_TO_HEAD_SUB)
@@ -1833,7 +1833,7 @@ def report_page_html(
     on_deck = is_digits(str(r.get("deck_id") or ""))
     # one way back, a level up (docs/UI-STANDARD.md); the deck and its history are the page's
     # own actions, standard buttons at the head's end (0.7.48 loop round: three capsules)
-    crumbs = ui.back_link("All reports", "/reports")
+    crumbs = ui.back_link("Reports", "/reports")
     deck_acts = (
         ui.button_link("Open the deck", f"/decks/{r.get('deck_id')}", icon_name="decks")
         + ui.button_link("Deck history", f"/history?deck_id={r.get('deck_id')}", icon_name="history")
@@ -1982,10 +1982,11 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-meta .k{color:var(--text-muted);margin-right:.2rem}
 .rv-page .rv-acts{display:flex;flex-wrap:wrap;gap:.5rem}
 .rv-page .rv-acts .btn,.rv-page .rv-acts button{margin:0;display:inline-flex;align-items:center;gap:.35rem}
-/* on a phone the report's actions fill their rows evenly (two a row; a row's lone last one takes
-   the row), instead of four buttons of four widths ending raggedly */
+/* on a phone the report's actions take the row; when they wrap, the shared even lines lay them out
+   (static/feedback.js .even-rows: equal columns that hold the widest button's words on one line,
+   one a line where two columns cannot; loop pass 2, Q6: a page rule of its own here still left
+   "Copy as Markdown" on two lines at 360 px) */
 @media (max-width:599.98px){.rv-page .rv-acts{width:100%}
-  .rv-page .rv-acts > :not(.sr-only):not([hidden]){flex:1 1 calc(50% - .25rem);min-width:min-content}
   .rv-page .rv-acts > form > button,.rv-page .rv-acts > span > .btn,
   .rv-page .rv-acts > span > button{width:100%}}
 .rv-page .ci-w{position:relative;display:block;width:100%;height:8px;border-radius:4px;
@@ -2064,7 +2065,8 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-list .v b{color:var(--text)}
 .rv-page .ig-list a{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;flex:1;
   align-self:stretch;min-height:44px;color:inherit;text-decoration:none}
-.rv-page .ig-list a svg{transform:rotate(-90deg);color:var(--text-muted);width:16px;height:16px;flex:none}
+.rv-page .ig-list a svg{transform:rotate(-90deg);color:var(--text-muted);width:max(16px, 1.1429em);
+  height:max(16px, 1.1429em);flex:none}
 .rv-page .ig-list a:hover .nm{text-decoration:underline}
 .rv-page .ig-list .dot{width:12px;height:12px;border-radius:50%;flex:none}
 .rv-page .ig-cards .cardlink{display:block;width:100%;min-height:44px;text-align:left}
@@ -2104,7 +2106,8 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-dis > summary .v{margin-left:auto}
 .rv-page .ig-dis > ul li{padding-left:28px}
 .rv-page .ig-dis > summary .v{color:var(--text-muted);font-size:.9rem}
-.rv-page .ig-dis svg{width:16px;height:16px;color:var(--text-muted);transform:rotate(-90deg);
+.rv-page .ig-dis svg{width:max(16px, 1.1429em);height:max(16px, 1.1429em);color:var(--text-muted);
+  transform:rotate(-90deg);
   transition:transform .15s}
 .rv-page .ig-dis[open] > summary svg{transform:none}
 .rv-page .ig-dis > ul{border-top:1px solid var(--border-soft);background:var(--bg)}
@@ -2126,14 +2129,17 @@ REPORT_PAGE_CSS = (
 .rv-page .sc-cards .cardlink:hover{background:var(--surface-2);color:var(--text);text-decoration:none}
 .rv-page .ig-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;margin:.75rem auto 0;
   max-width:46rem}
-.rv-page .ig-actions.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* two buttons: side by side at equal widths while both keep their words on one line, else each
+   takes the row whole (UI-STD Buttons; loop pass 1: "Card models" on two lines at 200% text) */
+.rv-page .ig-actions.two{display:flex;flex-wrap:wrap}
+.rv-page .ig-actions.two > *{flex:1 1 0;min-width:min(100%,max-content)}
 .rv-page .ig-actions .ask{position:relative;display:flex;margin:0}
 .rv-page .ig-actions .ask [role=status]{position:absolute;top:100%;left:0;right:0;text-align:center}
 .rv-page .ig-actions button,.rv-page .ig-actions .btn{display:flex;align-items:center;justify-content:center;
   gap:.4rem;width:100%;margin:0;white-space:normal;text-align:center;line-height:1.25;
   box-sizing:border-box}
 .rv-page .ig-actions svg{flex:none}
-@media (max-width:480px){.rv-page .ig-actions.two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:480px){.rv-page .ig-actions.two > *{flex-basis:100%}}
 .rv-page .ig-cards li.fill{display:none}
 .rv-page .ig-list .sp{width:16px;flex:none}
 @media (min-width:600px){.rv-page .ig-info h3{flex-basis:auto}}
@@ -2286,7 +2292,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-since-l .mv,.rv-page .rv-since-l .cl{flex-basis:100%;display:flex;align-items:center;gap:.3rem;
   font-size:.9rem}
 .rv-page .rv-since-l .cl{color:var(--text-muted)}
-.rv-page .rv-since-l .mv svg{width:16px;height:16px;flex:none}
+.rv-page .rv-since-l .mv svg{width:max(16px, 1.1429em);height:max(16px, 1.1429em);flex:none}
 .rv-page .rv-since-l li.better .mv{color:var(--green-text);font-weight:700}
 .rv-page .rv-since-l li.worse .mv{color:var(--red-text);font-weight:700}
 .rv-page .rv-since-l li.same .mv{color:var(--text-muted)}

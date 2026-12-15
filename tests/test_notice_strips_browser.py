@@ -17,7 +17,7 @@ from .test_cardsearch_browser import _chromium, _page
 from .test_overflow_sweep_browser import MEASURE, _seed, server  # noqa: F401
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import redrawn
+from .waits import open_page, page_ready, redrawn
 
 pytest.importorskip("playwright")
 
@@ -220,7 +220,7 @@ def test_every_notice_keeps_its_x_its_words_and_its_buttons_in_the_strip(
         browser, page, errors = _page(p, server, sid, width, "light", exe)
 
         def look(path: str, expect: str, *, name: str = "") -> None:
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             _zoom(page, zoom)
             _check(f"{name or path} @{width} {zoom}", page.evaluate(STRIPS), expect=expect, touch=touch)
 
@@ -262,9 +262,9 @@ def test_every_notice_keeps_its_x_its_words_and_its_buttons_in_the_strip(
         # navigation and was aborted under load (net::ERR_ABORTED), so the page's own move is the
         # condition to wait for
         page.wait_for_url(re.compile(r"ok=imported|err=nothingimported"))
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         # a draft put back: Discard beside the words
-        page.goto(f"{server.base}/decks/new", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/new")
         page.locator("#newdeck #name").fill("Old idea")
         page.keyboard.press("Escape")
         page.wait_for_function("() => document.getElementById('newdeck').hidden")
@@ -281,7 +281,7 @@ def test_every_notice_keeps_its_x_its_words_and_its_buttons_in_the_strip(
             "/search?q=Sample",
         ):
             assert h.get(path).status_code == 200, path
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         csrf = page.evaluate("() => document.querySelector('[name=csrf]').value")
         r = h.post(
             "/collection/api/add",
@@ -311,7 +311,7 @@ def test_every_notice_keeps_its_x_its_words_and_its_buttons_in_the_strip(
         # the words with a Sign in or Undo button): Undo after a removal, where the strip stands
         # in for the shared menus' toast, and Sign in when a change fails because the session
         # ended. The first seeded card is one copy, so its − removes the row
-        page.goto(f"{server.base}/collection?view=list", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=list")
         _zoom(page, zoom)
         page.evaluate("() => { window.MtgMenu.toast = null; }")
         row = page.locator("li[data-id]").first

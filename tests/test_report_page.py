@@ -40,7 +40,7 @@ def _page(forge: dict | None = None, **over) -> str:
 def test_head_meta_and_crumbs() -> None:
     html = _page()
     # one way back; the deck is a button in the page's action row (0.7.48 loop round)
-    assert "<span>All reports</span></a></p>" in html and "Back to the deck" not in html
+    assert "<span>Reports</span></a></p>" in html and "Back to the deck" not in html
     assert ">Open the deck</a>" in html and "<h1>Deck test report</h1>" in html
     assert "<span id='rep-status'><span class='ui-lbl green'>" in html and ">Complete</span>" in html
     assert "<span class='k'>Solo test games</span> 300, through turn 10" in html
@@ -200,7 +200,9 @@ def test_the_two_buttons_sit_together_under_the_cards() -> None:
     )[1]
     actions = model.split("<div class='ig-actions two'>")[1].split("<section")[0]
     assert actions.index("data-copy='ask-model'") < actions.index("Card models")
-    assert ".rv-page .ig-actions.two{grid-template-columns:repeat(2,minmax(0,1fr))}" in rp.REPORT_PAGE_CSS
+    # even while both keep their words on one line; each takes the row where they do not (loop
+    # pass 1, P6.1: "Card models" broke onto two lines at 200% text in the half-row grid)
+    assert ".rv-page .ig-actions.two > *{flex:1 1 0;min-width:min(100%,max-content)}" in rp.REPORT_PAGE_CSS
 
 
 def test_one_orange_button_and_a_red_outline_remove(monkeypatch: pytest.MonkeyPatch) -> None:

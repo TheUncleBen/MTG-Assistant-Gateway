@@ -15,6 +15,7 @@ import pytest
 from .test_editor_browser import _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -73,7 +74,7 @@ def test_a_slow_apply_shows_progress_at_once_then_its_outcome_without_a_reload(
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(f"{server.base}/proposals/{pid}", wait_until="networkidle")
+            open_page(page, f"{server.base}/proposals/{pid}")
             button = page.locator(APPLY).first
             page.mouse.move(5, 5)
             page.mouse.move(60, 90, steps=5)

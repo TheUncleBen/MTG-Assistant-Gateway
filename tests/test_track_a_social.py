@@ -12,7 +12,7 @@ from .test_approval_modes import _set_mode
 from .test_decks_and_proxy import call, linked_user, structured
 from .test_social_layout import linked, post
 from .track_a_helpers import account_call
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 ROOT = 300043
 
@@ -161,7 +161,7 @@ def test_show_more_comments_then_vote_on_page_two_in_the_browser(tmp_path) -> No
                 page = ctx.new_page()
                 errors: list[str] = []
                 page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
-                page.goto(f"{server.base}/decks/43#comments", wait_until="networkidle")
+                open_page(page, f"{server.base}/decks/43#comments")
                 page.locator("#comments").scroll_into_view_if_needed()
                 page.wait_for_selector("#comments .cmt[data-id='555002']", timeout=10000)
                 more = page.locator("#comments .more-comments button")
@@ -222,7 +222,7 @@ def test_post_reply_edit_and_delete_a_comment_in_the_browser(tmp_path) -> None:
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(f"{server.base}/decks/43#comments", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/43#comments")
             page.locator("#comments").scroll_into_view_if_needed()
             page.wait_for_selector("#comments .cmt[data-id='555001']", timeout=10000)
             count = page.locator("#comments [data-count]")
@@ -357,7 +357,7 @@ def test_with_writes_switched_off_the_deck_page_is_read_only(tmp_path, monkeypat
                 page = ctx.new_page()
                 errors: list[str] = []
                 page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
-                page.goto(f"{server.base}/decks/43#comments", wait_until="networkidle")
+                open_page(page, f"{server.base}/decks/43#comments")
                 like = page.locator("[data-social=vote]")
                 assert like.is_disabled() and like.get_attribute("title") == (
                     "Archidekt writes are switched off on this gateway"
@@ -381,7 +381,7 @@ def test_with_writes_switched_off_the_deck_page_is_read_only(tmp_path, monkeypat
                 assert "can be read here but not posted" in page.locator("#comments").inner_text()
                 assert page.locator("#comments .cmt button").count() == 0  # no Reply, votes or edits
                 # a user's page: Follow is off too, and says why
-                page.goto(f"{server.base}/users/amy", wait_until="networkidle")
+                open_page(page, f"{server.base}/users/amy")
                 follow = page.locator("[data-social=follow]")
                 assert follow.count() == 1 and follow.is_disabled(), where
                 line = page.locator(".profile .social-off")

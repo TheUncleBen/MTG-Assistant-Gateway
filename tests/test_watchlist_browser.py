@@ -12,7 +12,7 @@ import pytest
 from .test_cardview_browser import PNG
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import redrawn, sideways
+from .waits import open_page, page_ready, redrawn, sideways
 
 pytest.importorskip("playwright")
 
@@ -46,10 +46,10 @@ def test_card_viewer_watches_a_card_and_shows_its_price(server: Server) -> None:
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/cards?q=Sol Ring", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=Sol Ring")
         page.locator(".cardgrid .pic[data-card='Sol Ring']").first.click()
         page.wait_for_selector(".cardview.open", timeout=3000)
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         btn = page.get_by_role("button", name="Price history")
         btn.click()
         page.wait_for_selector("#cardview-prices >> text=not on your watchlist", timeout=3000)
@@ -95,10 +95,10 @@ def test_card_viewer_has_no_price_buttons_with_watchlists_off(tmp_path: Path) ->
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(f"{server.base}/cards?q=Sol Ring", wait_until="networkidle")
+            open_page(page, f"{server.base}/cards?q=Sol Ring")
             page.locator(".cardgrid .pic[data-card='Sol Ring']").first.click()
             page.wait_for_selector(".cardview.open", timeout=3000)
-            page.wait_for_load_state("networkidle")
+            page_ready(page, idle=True)
             assert page.get_by_role("button", name="Rulings").count() == 1
             assert page.get_by_role("button", name="Price history").count() == 0
             assert page.locator("#cardview-prices").count() == 0
@@ -166,19 +166,34 @@ def test_watchlist_rows_open_in_place_and_draw_the_full_history(server: Server, 
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
-            page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+            open_page(page, f"{server.base}/watchlist")
             page.evaluate("window.__same = true")
             sol = page.locator("#wr-w_one .more")
-            # a phone's row has the 44 px chevron (the word is the button's name, ui.row_open)
             word = sol.locator(".sm-hide")
-            assert word.text_content() == "Details" and sol.bounding_box()["height"] >= 36
-            assert sol.inner_text().strip() == ("›" if width < 600 else "Details")
-            sol.click()
+            narrow = not sol.is_visible()
+
+            def toggle(rid: str, page=page, narrow=narrow) -> None:
+                # a narrow row (under 25em: a 344 px phone) leaves its chevron out, as the shared
+                # row list does, and its ⋮ holds Details (loop pass 1, P1.3); otherwise the chevron
+                if narrow:
+                    page.locator(f"#{rid} .kebab").click()
+                    page.locator("[role=menu] [role=menuitem]").filter(
+                        has_text=re.compile(r"^(Details|Close details)$")
+                    ).first.click()
+                else:
+                    page.locator(f"#{rid} .more").click()
+
+            assert word.text_content() == "Details"
+            if not narrow:
+                # a phone's row has the 44 px chevron (the word is the button's name, ui.row_open)
+                assert sol.bounding_box()["height"] >= 36
+                assert sol.inner_text().strip() == ("›" if width < 600 else "Details")
+            toggle("wr-w_one")
             assert page.locator("#wx-w_one").is_visible() and word.text_content() == "Close"
             assert sol.get_attribute("aria-expanded") == "true"
-            page.locator("#wr-w_two .more").click()
+            toggle("wr-w_two")
             assert page.locator("#wx-w_two").is_visible() and not page.locator("#wx-w_one").is_visible()
-            page.locator("#wr-w_one .more").click()
+            toggle("wr-w_one")
             chart = page.locator("#wx-w_one .pcl")
             short = chart.get_attribute("aria-label")
             with page.expect_response(lambda r: "/watchlist/api/card" in r.url):
@@ -191,7 +206,7 @@ def test_watchlist_rows_open_in_place_and_draw_the_full_history(server: Server, 
             page.locator("#wx-w_one button[data-range='30']").click()
             assert page.locator("#wx-w_one .wx-tbl tbody tr").count() == 30
             # a deck's full history is in its row
-            page.locator("#wr-d42 .more").click()
+            toggle("wr-d42")
             page.locator("#wx-d42 button[data-range=full]").click()
             page.wait_for_function(
                 "() => document.querySelectorAll('#wx-d42 .wx-tbl tbody tr').length === 40"
@@ -205,7 +220,8 @@ def test_watchlist_rows_open_in_place_and_draw_the_full_history(server: Server, 
                     """() => [document.documentElement.scrollWidth, innerWidth,
                       [...document.querySelectorAll('main *')].filter(e => e.getClientRects().length
                         && e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.tbl')
-                        && !e.closest('.ui-chips') && !e.closest('.hubseg'))
+                        && !e.closest('.ui-chips') && !e.closest('.hubseg')
+                        && !e.closest('.ui-seg'))
                         .map(e => e.tagName + '.' + e.className).slice(0, 5)]"""
                 )
                 assert out[0] <= out[1] and not out[2], (scheme, zoom, out)
@@ -243,7 +259,7 @@ def test_load_more_adds_the_next_rows_in_place(server: Server, width: int) -> No
         page.on("pageerror", lambda e: errors.append(str(e)))
         asked: list[str] = []
         page.on("request", lambda r: asked.append(r.url) if "part=" in r.url else None)
-        page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+        open_page(page, f"{server.base}/watchlist")
         page.evaluate("window.__same = true")
         rows = "() => document.querySelectorAll('.w-t[aria-label=\"Watched cards\"] .tr:not(.th)').length"
         assert page.evaluate(rows) == 25
@@ -290,7 +306,7 @@ def test_the_rows_menu_sits_beside_details_and_the_card_size_switch_is_on_the_pa
             lambda route: route.fulfill(status=200, content_type="image/png", body=PNG),
         )
         page = ctx.new_page()
-        page.goto(f"{server.base}/cards?q=Sol Ring", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=Sol Ring")
         page.locator(".cardgrid .wbtn[data-watch='Sol Ring']").first.click()
         page.wait_for_selector(".cardgrid .wbtn.on", timeout=5000)
         ctx.close()
@@ -304,13 +320,26 @@ def test_the_rows_menu_sits_beside_details_and_the_card_size_switch_is_on_the_pa
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e, errs=errors: errs.append(str(e)))
-            page.goto(f"{server.base}/watchlist", wait_until="networkidle")
+            open_page(page, f"{server.base}/watchlist")
             row = page.locator(".w-t .tr[id^='wr-']").first
             more = row.locator(".act .more").bounding_box()
             kebab = row.locator(".act .kebab").bounding_box()
-            assert more and kebab, width
-            assert abs(more["y"] - kebab["y"]) < 4, (width, more, kebab)  # on one line
-            assert kebab["x"] >= more["x"] + more["width"] - 1, (width, more, kebab)  # beside, not under
+            title = row.locator(".title").bounding_box()
+            assert kebab and title, width
+            # at the row's end, on the title's line, never under it (loop pass 1, P1.3)
+            assert (
+                kebab["y"] < title["y"] + title["height"] and kebab["x"] >= title["x"] + title["width"] - 1
+            ), (
+                width,
+                kebab,
+                title,
+            )
+            if more is None:
+                # a narrow row leaves its chevron out, as the shared row list does: the ⋮ has Details
+                assert width < 400, width
+            else:
+                assert abs(more["y"] - kebab["y"]) < 4, (width, more, kebab)  # on one line
+                assert kebab["x"] >= more["x"] + more["width"] - 1, (width, more, kebab)  # beside, not under
             assert page.locator(".w-size .sizeseg").is_visible()
             over = sideways(page)
             assert over <= 0, width

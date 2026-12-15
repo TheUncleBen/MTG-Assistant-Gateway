@@ -15,6 +15,7 @@ from .test_cardsearch_browser import PNG
 from .test_overflow_sweep_browser import MEASURE, _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -49,7 +50,7 @@ def test_open_deck_sits_in_its_row_and_the_bar_waits_for_a_tick(server: Server, 
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/proposals", wait_until="networkidle")
+        open_page(page, f"{server.base}/proposals")
         group = page.locator(".pr-table .tr.group").first
         cap = group.locator(".act > .btn", has_text="Open deck")
         g, c = group.bounding_box(), cap.bounding_box()

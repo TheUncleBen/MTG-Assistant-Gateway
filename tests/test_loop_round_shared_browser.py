@@ -13,7 +13,7 @@ from .test_cardsearch_browser import _page
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import frame, settled
+from .waits import frame, open_page, settled
 
 pytest.importorskip("playwright")
 
@@ -39,7 +39,7 @@ def _each(server: Server, widths, paths, script: str):  # noqa: F811
         for w in widths:
             browser, page, errors = _page(p, server, sid, w, "light", exe)
             for path in paths:
-                page.goto(f"{server.base}{path.replace('PENDING', pending)}", wait_until="networkidle")
+                open_page(page, f"{server.base}{path.replace('PENDING', pending)}")
                 frame(page)
                 got[(w, path)] = page.evaluate(script)
             browser.close()
@@ -57,19 +57,16 @@ CHIPS = """() => [...document.querySelectorAll('main .ui-chips')].filter(n => n.
           fade: n.classList.contains('more-end')}; })"""
 
 
-def test_a_chip_row_wraps_from_600px_and_scrolls_only_on_a_phone(server: Server) -> None:  # noqa: F811
+def test_a_chip_row_is_one_row_that_scrolls_on_every_screen(server: Server) -> None:  # noqa: F811
+    """One row on every screen, never a ragged second row (C4 of the 0.7.48 round 2: from 600 px
+    the chips wrapped and left one alone on a second row); more chips than fit end in the fade."""
     got = _each(server, (PHONE, FOLD, LAPTOP), ("/proposals", "/reports", "/admin/activity"), CHIPS)
     for (w, path), rows in got.items():
         assert rows, (w, path)
         for row in rows:
-            if w >= 600:
-                assert row["wrap"] == "wrap" and row["over"] <= 1 and not row["cut"], (w, path, row)
-                assert not row["fade"], (w, path, row)
-            else:
-                assert row["wrap"] == "nowrap" and row["rows"] == 1, (w, path, row)
-                # a row with more chips than fit ends in the fade, never a hard cut
-                assert not row["cut"] or row["fade"], (w, path, row)
-    assert any(r["rows"] > 1 for r in got[(FOLD, "/proposals")]), got[(FOLD, "/proposals")]
+            assert row["wrap"] == "nowrap" and row["rows"] == 1, (w, path, row)
+            # a row with more chips than fit ends in the fade, never a hard cut
+            assert not row["cut"] or row["fade"], (w, path, row)
 
 
 # --- #11 selects ---------------------------------------------------------------------------------
@@ -205,7 +202,12 @@ def test_a_switchs_parts_are_equal_in_width_on_a_phone(server: Server) -> None: 
     for key, segs in got.items():
         assert segs, key
         for s in segs:
-            assert s["spread"] <= 1 and not s["broken"] and s["out"] <= 0, (key, s)
+            # equal parts where they fit (seg-eq); one row at their own widths where only that fits
+            # (seg-row, the Export box's four tabs at 412 and 480 px); where even that does not,
+            # scrollable tabs (C16 of the 0.7.48 round 2: one row always, never wrapped)
+            cls = s["cls"].split()
+            own = "seg-scroll" in cls or ("seg-row" in cls and "seg-eq" not in cls)
+            assert (own or s["spread"] <= 1) and not s["broken"] and s["out"] <= 0, (key, s)
 
 
 # --- #2 the purpose line -------------------------------------------------------------------------
@@ -345,7 +347,7 @@ def test_enter_submits_a_search_form_and_the_magnifier_does_too(server: Server) 
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, PHONE, "light", exe)
         # the Guide: Enter goes to the results page (its list also fills as you type)
-        page.goto(f"{server.base}/guide", wait_until="networkidle")
+        open_page(page, f"{server.base}/guide")
         box = page.locator("#guide-q")
         box.fill("proposal")
         box.press("Enter")
@@ -356,17 +358,17 @@ def test_enter_submits_a_search_form_and_the_magnifier_does_too(server: Server) 
         page.locator("main form.gsearch .ui-search button[type=submit]").click()
         page.wait_for_url("**/guide/search?q=deck")
         # Search decks: Enter and the magnifier both submit
-        page.goto(f"{server.base}/search", wait_until="networkidle")
+        open_page(page, f"{server.base}/search")
         name = page.locator("main .spanel .ui-search input[type=search]")
         name.fill("sample")
         name.press("Enter")
         page.wait_for_url("**/search?*sample*")
-        page.goto(f"{server.base}/search", wait_until="networkidle")
+        open_page(page, f"{server.base}/search")
         page.locator("main .spanel .ui-search input[type=search]").fill("aesi")
         page.locator("main .spanel .ui-search button[type=submit]").click()
         page.wait_for_url("**/search?*aesi*")
         # a list's filter (no button): Enter submits its form
-        page.goto(f"{server.base}/forum", wait_until="networkidle")
+        open_page(page, f"{server.base}/forum")
         q = page.locator("main .ui-tools .ui-search input")
         q.fill("rules")
         q.press("Enter")
@@ -377,50 +379,41 @@ def test_enter_submits_a_search_form_and_the_magnifier_does_too(server: Server) 
 
 # --- #9 the disclosure capsule -------------------------------------------------------------------
 
-CAPSULE = """() => { const b = document.querySelector('main [data-more-filters]');
+CAPSULE = """() => { const b = document.querySelector('#cs-more-filters > summary');
   if (!b || !b.getClientRects().length) return null;
-  // the standard's capsule, drawn fresh beside it
-  const ref = document.createElement('button'); ref.type = 'button'; ref.className = 'disc'; ref.textContent = 'More';
-  b.parentElement.appendChild(ref);
-  const look = (e) => { const cs = getComputedStyle(e), af = getComputedStyle(e, '::after');
-    return [cs.backgroundColor, cs.borderTopLeftRadius, cs.borderTopWidth, cs.borderTopColor, cs.fontSize, cs.fontWeight,
-            cs.color, Math.round(e.getBoundingClientRect().height), af.content, af.borderBottomWidth].join(' | '); };
-  const got = {look: look(b), ref: look(ref), svg: !!b.querySelector('svg'), text: b.innerText.trim(),
-               left: Math.round(b.getBoundingClientRect().left - b.closest('.rbar').getBoundingClientRect().left)};
-  ref.remove(); return got; }"""
+  const af = getComputedStyle(b, '::after');
+  return {fold: b.classList.contains('fold-btn'), svg: !!b.querySelector('svg'), text: b.innerText.trim(),
+          turn: af.transform, extra: document.querySelectorAll('main [data-more-filters]').length}; }"""
 
 
 def test_more_filters_is_the_disclosure_capsule(server: Server) -> None:  # noqa: F811
+    """One More filters, the panel's own disclosure capsule, on every screen (C5 of the 0.7.48
+    round 2: a second More filters in the results bar was the same thing under another look)."""
     from playwright.sync_api import sync_playwright
 
     sid, _pending, exe = _start(server)
     with sync_playwright() as p:
         for w in (FOLD, LAPTOP):
             browser, page, errors = _page(p, server, sid, w, "light", exe)
-            page.goto(f"{server.base}/cards", wait_until="networkidle")
+            open_page(page, f"{server.base}/cards")
+            # More filters is under Filters: open the panel where it starts folded (an open Fold)
+            opener = page.locator(".sp-open")
+            if opener.is_visible() and not page.locator("#cs-more-filters > summary").is_visible():
+                opener.click()
+                page.locator("#cs-more-filters > summary").wait_for(state="visible", timeout=3000)
             frame(page)
             cap = page.evaluate(CAPSULE)
             assert cap, w
-            # one look for "show more in place": the capsule, its chevron drawn by the capsule itself
-            assert cap["look"] == cap["ref"] and not cap["svg"] and cap["text"] == "More filters", (w, cap)
-            assert cap["left"] <= 16, (w, cap)  # it leads the controls' row
-            if w == FOLD:
-                browser.close()
-        btn = page.locator("main [data-more-filters]")
-        assert btn.get_attribute("aria-expanded") == "false"
-        closed = page.evaluate(
-            "getComputedStyle(document.querySelector('main [data-more-filters]'), '::after').transform"
-        )
-        btn.click()
-        page.locator("#cs-more-filters[open]").wait_for(timeout=3000)
-        assert btn.get_attribute("aria-expanded") == "true"
-        settled(page)  # the chevron's turn has ended
-        opened = page.evaluate(
-            "getComputedStyle(document.querySelector('main [data-more-filters]'), '::after').transform"
-        )
-        assert opened != closed, (closed, opened)
-        browser.close()
-        assert not errors, errors
+            # the standard's capsule (summary.fold-btn, the .disc look), its chevron drawn by itself
+            assert cap["fold"] and not cap["svg"] and cap["text"] == "More filters", (w, cap)
+            assert cap["extra"] == 0, (w, cap)
+            closed = cap["turn"]
+            page.locator("#cs-more-filters > summary").click()
+            page.locator("#cs-more-filters[open]").wait_for(timeout=3000)
+            settled(page)  # the chevron's turn has ended
+            assert page.evaluate(CAPSULE)["turn"] != closed, w
+            browser.close()
+            assert not errors, errors
 
 
 # --- #17 the empty state -------------------------------------------------------------------------
@@ -468,7 +461,7 @@ DRAWER = """() => { const d = document.querySelector('.ui-split.with-panel .ui-d
   const rows = {}; tiles.forEach(t => { const y = Math.round(t.getBoundingClientRect().top); rows[y] = (rows[y] || 0) + 1; });
   return {scrolls: d.scrollHeight - d.clientHeight, top: d.scrollTop, n: bs.length, seen: bs.filter(inView).length,
           words: bs.map(b => b.innerText.trim()), perRow: Object.values(rows),
-          box: (() => { const a = d.querySelector('.apply'), cs = getComputedStyle(a), r = a.getBoundingClientRect();
+          box: (() => { const a = d.querySelector('.apply form.guarded .choice'), cs = getComputedStyle(a), r = a.getBoundingClientRect();
             return {display: cs.display, border: cs.borderTopWidth + ' ' + cs.borderTopStyle, tint: cs.backgroundColor + cs.backgroundImage,
                     holds: bs.every(b => { const q = b.getBoundingClientRect(); return q.top >= r.top && q.bottom <= r.bottom && q.left >= r.left && q.right <= r.right; }),
                     whole: r.top >= dr.top - 1 && r.bottom <= Math.min(dr.bottom, innerHeight) + 1,
@@ -484,7 +477,7 @@ def test_a_proposal_beside_the_list_keeps_apply_and_reject_in_view(server: Serve
         browser, page, errors = _page(p, server, sid, LAPTOP, "light", exe)
         # a laptop's window: the panel is shorter than the proposal it shows
         page.set_viewport_size({"width": LAPTOP, "height": 640})
-        page.goto(f"{server.base}/proposals/{pending}", wait_until="networkidle")
+        open_page(page, f"{server.base}/proposals/{pending}")
         frame(page)
         got = page.evaluate(DRAWER)
         assert got["scrolls"] > 40 and got["n"] >= 2, got
@@ -498,18 +491,19 @@ def test_a_proposal_beside_the_list_keeps_apply_and_reject_in_view(server: Serve
             frame(page)
             now = page.evaluate(DRAWER)
             assert now["seen"] == now["n"] and now["cover"], (at, now)
-            # ... in the answer's own box: the orange frame and tint around its words and its
-            # buttons (not loose text in the panel), whole in the panel and not most of it
+            # ... in the pinned part's own box: the orange frame and tint around the buttons, whole
+            # in the panel and at most a third of it. Loop pass 2 (Q5): only the buttons (.choice)
+            # are pinned; the heading and its words flow with the proposal (they were in the box)
             box = now["box"]
             assert box["display"] != "contents" and box["border"] == "2px solid", (at, box)
             assert box["tint"] not in ("rgba(0, 0, 0, 0)none", ""), (at, box)
-            assert box["holds"] and box["whole"] and box["share"] <= 0.6, (at, box)
+            assert box["holds"] and box["whole"] and box["share"] <= 1 / 3, (at, box)
         # the tiles beside the open panel go two a row (four narrow columns wrapped their labels)
         assert got["perRow"] and set(got["perRow"]) == {2}, got
         browser.close()
         # without the panel they keep their one row
         browser, page, errors2 = _page(p, server, sid, LAPTOP, "light", exe)
-        page.goto(f"{server.base}/proposals", wait_until="networkidle")
+        open_page(page, f"{server.base}/proposals")
         frame(page)
         tiles = page.evaluate(
             "() => new Set([...document.querySelectorAll('main .ui-widgets > .wdg')].map(t => Math.round(t.getBoundingClientRect().top))).size"
@@ -550,7 +544,7 @@ def test_every_wide_page_is_the_one_centred_column_on_a_laptop(server: Server) -
                 assert kid["l"] >= -4 and kid["r"] <= 4, (path, kid)
 
 
-def test_on_a_wide_screen_only_a_card_grid_grows_past_the_column(server: Server) -> None:  # noqa: F811
+def test_on_a_wide_screen_the_card_grid_stays_in_the_column(server: Server) -> None:  # noqa: F811
     pages = (
         "/decks",
         "/collection?view=grid",
@@ -573,8 +567,9 @@ def test_on_a_wide_screen_only_a_card_grid_grows_past_the_column(server: Server)
             assert part["l"] >= 0 and part["r"] <= 0, (path, part)
         for g in c["grids"]:
             grown += 1
-            # the grid alone reaches out, evenly, to the screen's gutters
-            assert g["w"] > 1700 and 8 <= g["l"] <= 32 and abs(g["l"] - g["gapR"]) <= 1, (path, g)
+            # the grid stays in the page's one centred column (no bleed to the screen's gutters: the
+            # owner's "everything shifted to the left" and C2 of the 0.7.48 round 2)
+            assert g["w"] <= 1172 and abs(g["l"] - g["gapR"]) <= 1, (path, g)
     assert grown >= 5, got
     assert not got[(1920, "/collection?view=list")]["grids"] and not got[(1920, "/proposals")]["grids"]
 

@@ -149,7 +149,7 @@ def test_the_html_file_reads_in_both_schemes_at_every_width(scheme: str, width: 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_an_unknown_price_in_the_html_file_reads_as_on_the_site(scheme: str) -> None:
-    """A deck with no prices says "unknown" in the exported file as the site does: muted, normal
+    """A deck with no prices says "Not priced yet" in the exported file as the site does: muted, normal
     weight, quieter than a value and larger than the tile's label (0.7.46 polish N3, audit N7)."""
     from playwright.sync_api import sync_playwright
 
@@ -171,7 +171,7 @@ def test_an_unknown_price_in_the_html_file_reads_as_on_the_site(scheme: str) -> 
                     label: parseFloat(getComputedStyle(tile.querySelector(':scope > span')).fontSize),
                     value: parseFloat(getComputedStyle(tile.querySelector(':scope > b')).fontSize)} }"""
             )
-            assert got["text"] == "unknown" and got["weight"] == "400", got
+            assert got["text"] == "Not priced yet" and got["weight"] == "400", got
             assert got["label"] < got["size"] <= got["value"], got
             for name, ratio in page.evaluate(CONTRAST_JS):
                 assert ratio >= 4.5, (name, round(ratio, 2))

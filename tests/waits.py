@@ -42,6 +42,119 @@ def quiet(page, timeout: float = 5000) -> None:  # noqa: ANN001
     page.wait_for_function(QUIET_JS, timeout=timeout)
 
 
+# --- the page is ready (0.7.48 loop pass 3, F1; IR-50) ------------------------------------------
+# Playwright's "networkidle" can return before the document has finished loading (on a starved
+# runner: readyState still "loading", deferred scripts not run, a stylesheet not applied), and a
+# page still being read from Archidekt comes first as the site's frame with a skeleton that loads
+# the finished page again (latepage.py, static/feedback.js section 8). A check that measures then
+# measures the wrong page. Every browser test opens, reloads and steps back to a page through
+# these helpers (tests/test_page_ready_rule.py), which wait for the finished page:
+# the document loaded, no "being read" frame, every stylesheet applied, and html.preload lifted
+# (static/topbar.js lifts it once site.css is in; with scripts off nothing lifts it, and READY_JS
+# leaves that part out).
+READY_JS = """() => {
+  // scripts on? A <noscript> written in is parsed as markup only when they are off; with them off
+  // nothing lifts html.preload, so that part is left out (a page that works without scripts)
+  const probe = document.createElement('div');
+  probe.innerHTML = '<noscript><b></b></noscript>';
+  const scripts = probe.firstChild.children.length === 0;
+  return document.readyState === 'complete'
+    && !document.querySelector('[data-late]')
+    && [...document.querySelectorAll('link[rel=stylesheet]')].every(l => l.sheet)
+    && (!scripts || !document.documentElement.classList.contains('preload'));
+}"""
+
+PAGE_MS = 30_000
+
+
+def page_ready(page, *, timeout: float = PAGE_MS, idle: bool = False) -> None:  # noqa: ANN001
+    """The page in the tab is the finished one (READY_JS), looked at from the test's side so it
+    works with scripts off too. A navigation under way (the "being read" frame's reload) destroys
+    the context a look runs in: wait for its load and look again. ``idle``: then also no network
+    for 500 ms, for a test that waits out the fetches a page starts on load (after the page is
+    ready, never instead of it)."""
+    import time
+
+    from playwright.sync_api import Error
+
+    end = time.monotonic() + timeout / 1000
+
+    def left() -> float:
+        return max(1.0, (end - time.monotonic()) * 1000)
+
+    def ready() -> bool:
+        try:
+            return bool(page.evaluate(READY_JS))
+        except Error as exc:
+            text = str(exc)
+            if "context was destroyed" in text or "navigat" in text.lower():
+                page.wait_for_load_state("load", timeout=left())
+                return False
+            raise
+
+    page.wait_for_load_state("load", timeout=left())
+    poll(page, ready, timeout=left())
+    if idle:
+        page.wait_for_load_state("networkidle", timeout=left())
+
+
+def _final_document(page, go):  # noqa: ANN001, ANN202
+    """Run ``go`` (a goto, reload or history step) and return the response of the document the tab
+    ends on: the finished page's, when a "being read" frame loaded it again."""
+    docs = []
+
+    def seen(resp) -> None:  # noqa: ANN001
+        try:
+            if resp.frame == page.main_frame and resp.request.is_navigation_request():
+                docs.append(resp)
+        except Exception:  # noqa: BLE001  (a frame already gone)
+            pass
+
+    page.on("response", seen)
+    try:
+        first = go()
+    finally:
+        page.remove_listener("response", seen)
+    return docs[-1] if docs else first
+
+
+def open_page(page, url: str, *, timeout: float = PAGE_MS, idle: bool = True, **goto_kw):  # noqa: ANN001, ANN003, ANN201
+    """``page.goto(url)`` that returns on the finished page (page_ready); returns the response of
+    the document the tab ends on, so a caller can check its status. ``idle`` (the default): then no
+    network for 500 ms as well, as the old "networkidle" open waited; ``idle=False`` for a page that
+    keeps a request open (a deck's /check long-poll)."""
+    goto_kw.pop("wait_until", None)
+
+    def go():  # noqa: ANN202
+        r = page.goto(url, wait_until="load", timeout=timeout, **goto_kw)
+        page_ready(page, timeout=timeout, idle=idle)
+        return r
+
+    return _final_document(page, go)
+
+
+def reload_page(page, *, timeout: float = PAGE_MS, idle: bool = True, **kw):  # noqa: ANN001, ANN003, ANN201
+    kw.pop("wait_until", None)
+
+    def go():  # noqa: ANN202
+        r = page.reload(wait_until="load", timeout=timeout, **kw)
+        page_ready(page, timeout=timeout, idle=idle)
+        return r
+
+    return _final_document(page, go)
+
+
+def back_page(page, *, timeout: float = PAGE_MS, idle: bool = True, **kw):  # noqa: ANN001, ANN003, ANN201
+    kw.pop("wait_until", None)
+
+    def go():  # noqa: ANN202
+        r = page.go_back(wait_until="load", timeout=timeout, **kw)
+        page_ready(page, timeout=timeout, idle=idle)
+        return r
+
+    return _final_document(page, go)
+
+
 def expect(*args, **kwargs):  # noqa: ANN002, ANN003, ANN201
     """Playwright's retrying ``expect``, imported when called (the browser tests skip without it)."""
     from playwright.sync_api import expect as _expect

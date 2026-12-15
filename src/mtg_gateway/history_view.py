@@ -455,7 +455,7 @@ KIND_LABELS = {
     "change": ("Change", "green", "check"),
     "snapshot": ("Snapshot", "grey", "bookmark"),
     "restore": ("Restore", "green", "undo"),
-    "report": ("Test", "blue", "report"),
+    "report": ("Test", "plain", "report"),
 }
 REPORT_STATES = {
     "running": ("Running", "orange", "spinner"),
@@ -505,7 +505,9 @@ def _row_html(e: dict[str, Any], query: dict[str, Any], *, now: float) -> str:
     stays in the row, out of sight, for the menu to send."""
     name = _esc(e["deck_name"])
     href = e.get("href") or "/history" + query_string(query, open=e["key"])
-    word = "Open report" if e.get("href") else "Details"
+    # Open: the item's own page (a test's report), as Reports and Proposals say; Details unfolds
+    # the entry in place (C5 of the 0.7.48 round 2)
+    word = "Open" if e.get("href") else "Details"
     who = (
         _chip(e) if e["who"] else f"<span class='ui-when'><span class='sr-only'>{_esc(NO_WHO)}</span></span>"
     )
@@ -659,7 +661,7 @@ def details_panel(
         body,
         label=f"{word} details",
         close_href="/history" + query_string(query, open=""),
-        back_text="Back to History",
+        back_text="History",
         # its own page (a phone, a Fold) has the page's title; beside the list the list's page has
         # it. The title says what the panel's heading says, so the heading is not drawn twice
         page_title=f"{word}: {e['deck_name']}",
@@ -986,7 +988,7 @@ HISTORY_CSS = (
 /* the search box keeps its hint ("Deck name") whole on a 360 px phone at 200% text */
 .ui-tools .search input{padding-right:.4rem}
 .hy-copies .act .btn{display:inline-flex;align-items:center;gap:.35rem;margin:0}
-.hy-copies .act .chev svg.i{width:20px;height:20px}
+.hy-copies .act .chev svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
 /* a group row's meta wraps rather than push the page sideways at large text sizes */
 .ui-table .group > *{min-width:0}
 .ui-table .group .meta{white-space:normal}

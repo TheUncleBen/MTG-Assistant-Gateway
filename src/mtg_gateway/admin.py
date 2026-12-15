@@ -677,6 +677,8 @@ USER_CHIPS = (
 )
 METRIC_DAYS = (7, 30, 90)
 # the Metrics table's short kind word (the chip and widget word is tool_labels.METRIC_KINDS)
+# a card model's Changed cell before any change: said in words, muted (never a bare dash)
+NOT_CHANGED = "<span class=muted>Not changed</span>"
 KIND_WORDS = {
     "tool": "Tool call",
     "error": "Error",
@@ -722,15 +724,14 @@ ADMIN_CSS = """
 .adm .wdg .go .btn,.adm .wdg .go a.btn-plain{white-space:normal;overflow-wrap:anywhere;height:auto;
   text-align:center}
 .adm .ui-table .title .labs{display:inline-flex;flex-wrap:wrap;gap:.3rem;align-items:center}
-.adm .ui-table .sm-only{display:none}
 .adm .ui-table .sub{font-weight:400;color:var(--text-muted);font-size:.86rem}
 .adm .ui-table .tr > span{min-width:0;overflow-wrap:anywhere}
-@media (max-width:599.98px){
-  /* below 600 px the one-line summary (.sm-only) stands in for the folded line (.sub) */
-  .adm .ui-table .sub{display:none}
-  .adm .ui-table .sm-only{display:flex;flex-wrap:wrap;gap:.3rem .5rem;align-items:center;flex-basis:100%;
-    margin-top:.25rem;color:var(--text-muted);font-size:.86rem;font-weight:400}
-}
+/* The table's two folds are the theme's (theme.py .ui-table): the folded columns' line (.sub,
+   for the md-hide cells) and the phone's line (.sm-only, for the sm-hide cells) each hold only
+   their own cells' facts, so both show together and nothing is said twice. Loop pass 2, Q4: an
+   Admin rule hid .sm-only outside a phone's media rule, so between 600 px and the table's own fold
+   Count, Share, Last seen and Changed were hidden with nothing standing in for them */
+.adm .ui-table .sm-only{margin-top:.25rem;color:var(--text-muted);font-size:.86rem;font-weight:400}
 /* Overview: six widgets three a row, then System left, Updates and Activity by day right. Three a
    row gave a tile 10 em at 200% text on a 900-1024 px window, where System's "Gateway" ran out
    of its tile (audit 71911eba M1); the row is a container (theme .ui-widgets) measured in its own
@@ -753,12 +754,13 @@ ADMIN_CSS = """
 /* the Speed card's labels are page addresses (/history/reports/{rid}/head-to-head): they wrap
    anywhere, so at 200% text on a phone they never push the page wider than the screen */
 .ao #speed .ui-row .lab{overflow-wrap:anywhere;min-width:0}
+.ao .ui-row .lab .seg{display:inline-block;max-width:100%}
 .ao .ui-card .notice{margin:.75rem 0 0}
 .ao .ui-card details{margin:.5rem 0 0}
 .ao .ui-card details > summary:not(.fold-btn){display:flex;align-items:center;gap:.4rem;min-height:44px;
   cursor:pointer;font-weight:700;list-style:none}
 .ao .ui-card details > summary::-webkit-details-marker{display:none}
-.ao .ui-card details > summary svg.i{width:18px;height:18px;flex:none}
+.ao .ui-card details > summary svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
 .ao .ui-card details[open] > summary svg.i{transform:rotate(180deg)}
 .ao .ui-card details p{font-size:.93rem}
 @media (max-width:899.98px){
@@ -808,7 +810,7 @@ ADMIN_CSS = """
   .am .ui-table .tr{grid-template-columns:var(--cols-sm);padding:.55rem 8px}
   .am .ui-table .th{display:none}
   .am .ui-table .sm-hide{display:none}
-  .am .ui-table .sm-only{display:inline;color:var(--text-muted);font-size:.84rem;flex-basis:100%} } }
+  .am .ui-table .sm-only{display:inline;flex-basis:100%} } }
 .am .ui-table .tr.mrow{cursor:pointer}
 .am .ui-table .tr.mrow:hover{background:var(--surface-2)}
 /* the row's toggle is the title's whole line (block): its 44 px finger height then pushes the
@@ -921,10 +923,16 @@ def _row(label: str, value: Any, *, note: str = "") -> str:
     """One lined-up row of a panel (``.ui-row``, as on Settings): the label, then the value. A
     label that is a page address (the Speed card's /decks/{deck_id}/export) may break after any
     of its slashes, so a segment moves down whole; the column's overflow-wrap:anywhere is left
-    for a segment wider than the column (final polish AA1: "expor" then "t" at 1280 px)."""
+    for a segment wider than the column (final polish AA1: "expor" then "t" at 1280 px). A segment
+    with a hyphen (head-to-head) is one box (.seg), so it never breaks at its hyphen while the
+    slash before it can break: "head-to-" then "head" at 200% text beside the wider rail."""
     shown = value if isinstance(value, _Html) else html.escape(str(value))
     extra = f" <span class='muted'>{html.escape(note)}</span>" if note else ""
-    lab = f"<p class='lab'>{html.escape(label).replace('/', '/<wbr>')}{extra}</p>"
+    words = "/<wbr>".join(
+        f"<span class='seg'>{html.escape(part)}</span>" if "-" in part and "/" in label else html.escape(part)
+        for part in label.split("/")
+    )
+    lab = f"<p class='lab'>{words}{extra}</p>"
     return f"<div class='ui-row'>{lab}<div class='ctl'>{shown}</div></div>"
 
 
@@ -1042,8 +1050,10 @@ def _overview_body(state: Any, now: float | None = None) -> str:
         ui.widget(
             "System",
             "box",
-            working if counted else "Gateway only",
-            unit=f"of {len(counted)} services working" if counted else "",
+            # a tile's number is a number (C14 of the 0.7.48 round 2: "Gateway only" was drawn at the
+            # number's size): with no other service, the one that runs is the gateway itself
+            working if counted else 1,
+            unit=f"of {len(counted)} services working" if counted else "service: the gateway",
             detail_html="<span class='ui-dots'>"
             + "".join(
                 f"<span>{part}</span>"
@@ -1063,7 +1073,7 @@ def _overview_body(state: Any, now: float | None = None) -> str:
             found["version"] if found else str(u["running"]),
             unit="available" if found else "running",
             detail=f"This gateway runs {u['running']}" if found else _update_state_text(u),
-            actions=[ui.button_link("How to update", "#updates")],
+            # no "How to update" here: the Updates panel below has it, once (C5 of the 0.7.48 round 2)
             tone="accent" if found else "",
         ),
     ]
@@ -1417,7 +1427,7 @@ def _status_labels(u: Mapping[str, Any], admin_sub: str, *, is_admin: bool) -> s
         else ui.label("Active", "green", "check")
     )
     if is_admin:
-        out += ui.label("Admin", "blue", "shield")
+        out += ui.label("Admin", "plain", "shield")
     if u["sub"] == admin_sub:
         out += ui.label("You", "grey", "user")
     return out
@@ -1429,7 +1439,7 @@ def _arch_label(u: Mapping[str, Any], *, name: bool = True, caption: bool = Fals
     if u["archidekt_username"]:
         cap = "<span class='k'>Archidekt</span> " if caption else ""
         who = f" <span class='u'>{cap}{html.escape(u['archidekt_username'])}</span>" if name else ""
-        return f"<span class='arch'>{ui.label('Linked', 'blue', 'link')}{who}</span>"
+        return f"<span class='arch'>{ui.label('Linked', 'green', 'link')}{who}</span>"
     return f"<span class='arch'>{ui.label('Not linked', 'grey', 'x')}</span>"
 
 
@@ -1649,7 +1659,8 @@ def _users_body(
             f"<span class='title'><a class='t' href='{html.escape(open_href(sub))}'>{_member_html(u)}</a>"
             f"{email}"
             f"<span class='sub'>{status} {_arch_label(u, caption=True)} {_apps_html(u, caption=True)}</span>"
-            f"<span class='sm-only'>{status} {_arch_label(u, name=False)} {when}</span></span>"
+            # (the phone's line holds what its sm-hide cell holds: the rest is in .sub, loop pass 2, Q4)
+            f"<span class='sm-only'>Last seen {when}</span></span>"
             f"<span class='md-hide labs'>{status}</span>"
             f"<span class='md-hide'>{_arch_label(u)}</span>"
             f"<span class='md-hide apps'>{_apps_html(u)}</span>"
@@ -1841,7 +1852,7 @@ def _user_panel(
         + delete
         + boxes
     )
-    return ui.side_panel(heading, body, label=name, close_href=list_href, back_text="All members")
+    return ui.side_panel(heading, body, label=name, close_href=list_href, back_text="Members")
 
 
 # -- Metrics ---------------------------------------------------------------------------------------
@@ -2006,7 +2017,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             f"aria-expanded='{'true' if is_open else 'false'}' aria-controls='{rid}-more'>"
             f"{html.escape(words(k, name))}</a>"
             f"<span class='sub'>{kind_lbl}</span>"
-            f"<span class='sm-only'>{kind_lbl} <span class='am-n'>{n:,}</span> {bar}</span></span>"
+            f"<span class='sm-only'><span class='am-n'>{n:,}</span> {bar}</span></span>"
             f"<span class='md-hide'>{kind_lbl}</span><span class='sm-hide am-n'>{n:,}</span>"
             f"<span class='sm-hide'>{bar}</span>"
             f"<div class='more-body' id='{rid}-more'{'' if is_open else ' hidden'}>{more}</div></div>"
@@ -2291,17 +2302,20 @@ def _models_body(
             path, q=q, member=member, changed=changed, offset=offset, remove=r["card_key"], by=adder
         )
         size = _size_text(r["size"])
+        sub_facts = ui.facts((f"added by {html.escape(who(adder))}", added, html.escape(size)), html=True)
         items.append(
             f"<div class='tr model' id='cm-{offset + i}' data-card='{html.escape(name)}' "
             f"data-who='{html.escape(who(adder))}' data-remove='{html.escape(remove_href)}' "
             f"data-member='{html.escape(_href(path, member=adder))}' "
             f"data-open='/cards?q={quote(name, safe='')}'>"
             f"<span class='title'><span class='t'>{html.escape(name)}</span>"
-            f"<span class='sub'>added by {html.escape(who(adder))} · {added} · {size}</span>"
-            f"<span class='sm-only'>{html.escape(who(adder))} · "
-            f"{'changed ' + updated if is_changed else 'added ' + added}</span></span>"
+            # one span a fact, the dots drawn and an empty fact left out (ui.facts): shown below the
+            # table's fold since loop pass 2 (Q4), "added by alice · · 116 B" ended a line in a dot
+            f"<span class='sub'>{sub_facts}</span>"
+            f"<span class='sm-only'>{'Changed ' + updated if is_changed else NOT_CHANGED}</span></span>"
             f"<span class='md-hide'>{html.escape(who(adder))}</span><span class='md-hide'>{added}</span>"
-            f"<span class='sm-hide'>{updated if is_changed else '<span class=muted>—</span>'}</span>"
+            # (said in words, never a bare dash: loop pass 1, P8.2)
+            + f"<span class='sm-hide'>{updated if is_changed else NOT_CHANGED}</span>"
             f"<span class='md-hide muted'>{size}</span>"
             f"<span class='act'><a class='kebab' href='{html.escape(remove_href)}' "
             f"aria-label='Actions for {html.escape(name)}' "

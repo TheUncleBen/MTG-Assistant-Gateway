@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from .test_deck_menu_browser import Server, _chromium, _overflow, _page
+from .waits import open_page, reload_page
 
 pytest.importorskip("playwright")
 
@@ -78,7 +79,7 @@ def test_stats_toggles_and_focus(server: Server, width: int, scheme: str) -> Non
         # wait for them, or on a slow runner the last save is still queued and the reload drops it
         saves: list = []
         page.on("request", lambda r: saves.append(r) if r.url.endswith("/api/v1/prefs") else None)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         stats = page.locator("#stats")
         stats.scroll_into_view_if_needed()
         assert _overflow(page) == 0
@@ -153,7 +154,7 @@ def test_stats_toggles_and_focus(server: Server, width: int, scheme: str) -> Non
             arg=len(saves),
             timeout=20_000,
         )
-        page.reload(wait_until="networkidle")
+        reload_page(page)
         assert page.locator("#stats [data-curve=category]").is_visible()
         assert page.locator("#stats [data-src=lands] [data-chart=pie]").is_visible()
         assert _overflow(page) == 0
@@ -172,7 +173,7 @@ def test_stats_page_without_storage_still_works(server: Server) -> None:
         page.add_init_script(
             "Object.defineProperty(window, 'localStorage', {get() { throw new Error('blocked'); }})"
         )
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         page.locator("#stats [data-set=curve][data-value=type]").click()
         assert page.locator("#stats [data-curve=type]").is_visible()
         page.locator("#stats [data-curve=type] .curveaxis .mv", has_text="3").click()

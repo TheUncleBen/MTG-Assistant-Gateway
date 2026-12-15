@@ -163,11 +163,11 @@
       mainSaved[k] = fieldValue(c);
     });
   }
-  // the page's own labels of the deck's name (companion_settings: the back chip, the quoted line
-  // under the heading, which may go on " · package"), as the save's answer names it
+  // the page's own label of the deck's name (companion_settings: the quoted line under the
+  // heading, which may go on " · package"), as the save's answer names it; the back chip names the
+  // place, "Deck", whatever the deck is called (C5 of the 0.7.48 round 2)
   function drawTitle(name) {
-    var back = $(".ds > .ui-back-line .ui-back span"), line = $(".ds > .ui-sub");
-    if (back) back.textContent = name;
+    var line = $(".ds > .ui-sub");
     if (line) {
       var t = line.textContent, end = t.lastIndexOf("”");
       line.textContent = "“" + name + (end >= 0 ? t.slice(end) : "”");

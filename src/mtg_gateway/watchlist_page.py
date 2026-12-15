@@ -51,13 +51,14 @@ CHIPS = (
     ("decks", "Decks"),
 )
 SORTS = (
-    # every choice says it is the order: the box has no label beside it, and a bare "Price" beside
-    # "Any finish" read as a filter once it was chosen
-    ("", "Sort: Name"),
-    ("price", "Sort: Price"),
-    ("d1", "Sort: Change, 1 day"),
-    ("d7", "Sort: Change, 7 days"),
-    ("d30", "Sort: Change, 30 days"),
+    # the box carries the site's sort icon before it (.ui-sort), which says it is the order, as on
+    # every list (C5 of the 0.7.48 round 2: the order named inside the box here, "Sort by" beside
+    # the box elsewhere)
+    ("", "Name"),
+    ("price", "Price"),
+    ("d1", "Change, 1 day"),
+    ("d7", "Change, 7 days"),
+    ("d30", "Change, 30 days"),
 )
 CHANGE_KEYS = (("1 day", "change_1d_pct"), ("7 days", "change_7d_pct"), ("30 days", "change_30d_pct"))
 SHORT_DAYS = 30
@@ -304,7 +305,7 @@ def alert_label(v: dict[str, Any]) -> str:
     if not alerts:
         return "<span class='none'>No price alert</span>"
     return "".join(
-        ui.label(short, "blue", "tag", title="" if short == full else full)
+        ui.label(short, "plain", "tag", title="" if short == full else full)
         for short, full in alert_pills(
             alerts, v.get("currency") or "usd", v.get("added_price"), float(v.get("floor") or 0)
         )
@@ -462,12 +463,19 @@ def _row(
     price = view.get("price")
     px = esc(money(price, cur)) if price is not None else UNPRICED_HTML
     when = day_text(view.get("day"), today) if price is not None else "No price yet"
-    seven = view.get("change_7d_pct")
     row_hist = view.get("history") or []
     short = row_hist[-SHORT_DAYS:]
     sub = (
         f"<b class='px'>{px}</b>"
-        + (f"{change_html(seven)}<span class='kv'>in 7 days</span>" if seven is not None else "")
+        # the day of the price, as its folded-away Price column says it (loop pass 2, IR-48)
+        + (f"<span class='kv'>{esc(when)}</span>" if price is not None else "")
+        # every period its folded-away Change column has (loop pass 2, IR-48: the phone line had
+        # the 7 days' change only, the day's and the month's were nowhere in the row)
+        + "".join(
+            f"<span class='chg'>{change_html(view.get(key))}<span class='kv'>in {label}</span></span>"
+            for label, key in CHANGE_KEYS
+            if view.get(key) is not None
+        )
         + alert
     )
     # without the script, Details is a link to the page with this row open: it keeps the chip, the
@@ -558,7 +566,7 @@ def card_row(
     alerts = v.get("alerts") or {}
     cur = v.get("currency") or "usd"
     fields = alert_fields_html({k: alerts.get(k, "") for k in ALERT_KINDS}, suffix=wid)
-    on = " " + ui.label("On", "blue", "tag") if alerts else ""
+    on = " " + ui.label("On", "plain", "tag") if alerts else ""
     added = v.get("added_price")
     added_line = (
         f"<p class='ui-hint'>Added at {esc(money(added, v.get('added_currency') or cur))}.</p>"
@@ -1240,8 +1248,15 @@ def watchlist_page_html(
         f"{icon('plus')}Watch a card</a>"
         "<button type='button' class='btn-plain w-select' aria-pressed='false' hidden>"
         f"{icon('check')}Select</button>"
-        + ui.filter_select("sort", "Sort by", list(SORTS), query.sort)
+        # the site's one sort piece: the sort icon before the box, "Sort by" its name (C5); the
+        # sort and the finish wrap together (ui-fgrp), so the finish never takes a row alone
+        # (loop pass 1, P1.4)
+        + "<span class='ui-fgrp'>"
+        + ui.filter_select("sort", "Sort by", list(SORTS), query.sort).replace(
+            "<span class='f'>", "<span class='f ui-sort'>", 1
+        )
         + ui.filter_select("finish", "Finish", [("", "Any finish"), *FINISH_WORDS.items()], query.finish)
+        + "</span>"
         + "<noscript><button type='submit' class='btn-plain'>Search</button></noscript></form>"
     )
     defaults_link = (
@@ -1290,8 +1305,11 @@ def watchlist_page_html(
             ui.Column(""),
         ]
     )
+    # New list and Watch a deck open a box, as Watch a card does: the same standard button
+    # (docs/UI-STANDARD.md: an action that stands for a panel; C12 of the 0.7.48 round 2: capsules
+    # beside Watch a card's button)
     new_list = (
-        f"<a class='ui-cap' href='{esc(query.href(box='newlist'))}' {ui.box_open_attr('w-newlist')}>"
+        f"<a class='btn btn-plain' href='{esc(query.href(box='newlist'))}' {ui.box_open_attr('w-newlist')}>"
         f"{icon('plus')}New list</a>"
     )
     worth = [c["price"] for c in listed if c.get("price") is not None]
@@ -1320,7 +1338,7 @@ def watchlist_page_html(
     deck_body, deck_pager = deck_rows_html(decks, csrf_in, today, query, deck_history)
     usd = [d["price"] for d in decks if d.get("price") is not None]
     watch_deck = (
-        f"<a class='ui-cap' href='{esc(query.href(box='deck'))}' {ui.box_open_attr('w-deck')}>"
+        f"<a class='btn btn-plain' href='{esc(query.href(box='deck'))}' {ui.box_open_attr('w-deck')}>"
         f"{icon('plus')}Watch a deck</a>"
     )
     deck_list = (
@@ -1367,9 +1385,16 @@ WATCH_PAGE_CSS = (
 .watch-page .w-status .dl{font-size:inherit}
 .watch-page .w-sec{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
   gap:.4rem .75rem}
-.watch-page .w-sec .list-head{margin:0;flex:1 1 auto}
-.watch-page .w-secacts{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.5rem}
-.watch-page .w-secacts .ui-cap{white-space:nowrap}
+.watch-page .w-sec .list-head{margin:0;flex:1000 1 auto}
+/* the section's actions share the heading's line; where they wrap under it they fill their line,
+   the button growing, never alone at its start (loop pass 1, P1.2) */
+.watch-page .w-secacts{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.5rem;flex:1 0 auto}
+.watch-page .w-secacts > .btn{flex:1 1 auto;justify-content:center}
+.watch-page .w-secacts{min-width:0;max-width:100%}
+/* a button's words stay on one line while they fit, and wrap rather than leave the window (a
+   320 px phone at 200% text: Watch a deck was 340 px wide) */
+.watch-page .w-secacts :is(.ui-cap,.btn){white-space:nowrap;margin:0;max-width:100%}
+.watch-page .w-secacts .btn{white-space:normal}
 .watch-page .w-addrow{display:grid;gap:.6rem 1rem;align-items:end;grid-template-columns:1fr 1fr}
 .watch-page .w-addrow .wide{grid-column:1 / -1}
 .watch-page .w-addrow label,.watch-page .w-deckadd label{display:flex;flex-direction:column;gap:.25rem;
@@ -1393,7 +1418,8 @@ WATCH_PAGE_CSS = (
   text-align:center;
   color:var(--text-muted);padding:2px;overflow-wrap:anywhere}
 .watch-page .w-t .thumb img{width:100%;height:100%;object-fit:cover}
-.watch-page .w-t .thumb.deckart{height:48px;background:var(--orange-tint);color:var(--orange-text)}
+/* a deck without a picture: the same grey placeholder as a card's, square (C12 of the 0.7.48 round 2) */
+.watch-page .w-t .thumb.deckart{height:48px}
 .watch-page .w-t .title .t a{font-weight:700}
 /* the grid's card name is a 44 px target on a touch screen (audit D07) */
 .watch-page a.wcard{display:inline-flex;align-items:center;min-height:44px}
@@ -1407,6 +1433,7 @@ WATCH_PAGE_CSS = (
 .watch-page .dl span{margin-right:.15rem}
 .watch-page .w-t .sub{flex-wrap:wrap;gap:.2rem .5rem;align-items:center}
 .watch-page .w-t .sub .kv{color:var(--text-muted);font-size:.84rem}
+.watch-page .w-t .sub .chg{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 .3rem}
 /* the alert column from 900 px only: below, the labels sit in the row's .sub line */
 @media (min-width:900px){.watch-page .w-t .lbls{display:flex;flex-wrap:wrap;gap:.25rem}}
 /* From 900 px, lined up, the fixed price, change, 30 days, alert and action columns left the
@@ -1452,8 +1479,6 @@ WATCH_PAGE_CSS = (
   .watch-page .w-t .act{flex-wrap:wrap;justify-content:flex-end;min-width:0;white-space:normal}
   .watch-page .w-t .act .more{white-space:nowrap}
   /* the row's main action is its 44 px chevron, as a History row's; it points down while open */
-  .watch-page .w-t .act .more{padding:0;border:0;background:none;min-width:44px;justify-content:center}
-  .watch-page .w-t .act .more:hover{background:var(--surface-2)}
   .watch-page .w-t .act .more[aria-expanded=true] .chev{transform:rotate(90deg)}
   .watch-page .w-t .sub .dl{white-space:normal}
 }
@@ -1473,16 +1498,20 @@ WATCH_PAGE_CSS = (
 @container (max-width:11em){
   .watch-page .w-top > .btn,.watch-page .w-top > button.w-select{flex:1 1 100%;min-width:0;
     white-space:normal;height:auto} }
+/* the row's end stays at the row's end, on the title's line, as the shared row list's does (theme
+   .ui-table.ui-rows): where the ⋮ is drawn (it has Details) the chevron goes, so the name keeps its
+   room; no line of actions under the row (loop pass 1, P1.3) */
 @container (max-width:25em){
-  .watch-page .w-t .tr{grid-template-columns:32px 48px minmax(0,1fr)}
-  .watch-page .w-t .tr > .act{grid-column:3;justify-self:end;margin-top:.25rem}
+  .watch-page .w-t .tr:not(.group){grid-template-columns:32px 48px minmax(0,1fr) auto}
+  .watch-page .w-t .tr:not(.group) > .act{grid-column:4;grid-row:1;justify-self:end}
+  .watch-page .w-t .tr:not(.group) > .act:has(.kebab) > .btn{display:none}
 }
 @container (max-width:20em){
   .watch-page .w-top .f{flex:1 1 100%}
   .watch-page .w-sec .w-size{display:none}
-  .watch-page .w-t .tr{grid-template-columns:32px minmax(0,1fr)}
+  .watch-page .w-t .tr:not(.group){grid-template-columns:32px minmax(0,1fr) auto}
   .watch-page .w-t .tr > .thumb{display:none}
-  .watch-page .w-t .tr > .act{grid-column:2;justify-self:end;margin-top:.25rem}
+  .watch-page .w-t .tr:not(.group) > .act{grid-column:3;grid-row:1;justify-self:end}
   .watch-page .w-t .tr.wgrp{grid-template-columns:32px minmax(0,1fr)}
   .watch-page .w-t .wgrp .meta{grid-column:2;width:100%;justify-content:space-between}
 }
@@ -1493,6 +1522,12 @@ WATCH_PAGE_CSS = (
 .watch-page .w-size{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.5rem;
   margin:0;max-width:100%}
 .watch-page .w-size .sizeseg{max-width:100%}
+/* the card size grows with New list as Goldfish's does (the shared even rows' switch rule), so on
+   a line of its own (a 320 px phone) it fills it instead of leaving a third of it empty (loop
+   pass 2, found by the width sweep); beside the title it takes no more than its own width */
+.watch-page .w-secacts > .w-size{flex:1 1 auto}
+.watch-page .w-secacts > .w-size .sizeseg{display:flex;flex:1 1 auto}
+.watch-page .w-secacts > .w-size .sizeseg > button{flex:1 1 0;justify-content:center}
 .watch-page .w-size .lbl{color:var(--text-muted);font-size:.9rem}
 .watch-page .w-bulkform{display:none}
 /* a card's alert label is one line ("±12.5%": the short form, its words in the tooltip, polish B8),

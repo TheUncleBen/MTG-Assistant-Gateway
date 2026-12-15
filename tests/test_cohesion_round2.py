@@ -60,9 +60,10 @@ def test_the_tag_rule_keeps_to_tags_and_dead_rules_are_gone() -> None:
     sheet = (SRC / "theme.py").read_text()
     assert ".ui-tag,.pill{" in sheet and "span.chip" not in sheet.split(".ui-tag,.pill{")[0][-400:]
     assert "span.chip," not in sheet and ".ds .ui-card" not in sheet
-    # the admin tab bar has no layout of its own: the switch's script lays seven parts four over three
+    # the admin tab bar has no layout of its own: the shared switch script lays it out, one row
+    # (C16 of the 0.7.48 round 2: a switch never wraps; it scrolls instead)
     assert "seg-cols" not in admin.ADMIN_CSS
-    assert "seg-tight" in (SRC / "static" / "topbar.js").read_text()
+    assert "seg-scroll" in (SRC / "static" / "topbar.js").read_text()
 
 
 def test_days_are_said_as_the_members_own() -> None:

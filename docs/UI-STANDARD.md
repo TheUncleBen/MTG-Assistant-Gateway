@@ -14,8 +14,20 @@ Two tools hold the standard:
   page, from a fresh page each time, and reports any that do nothing, throw a script error or
   lead to a failed request.
 
-The UI matrix (`tests/ui_matrix.py`) still checks each page for overflow, contrast, 44 px touch
-targets, 200% text, menus and stranded buttons.
+The UI matrix (`tests/ui_matrix.py`) checks each page on every screen (phone to 1920 px, light
+and dark, 100% and 200% text, side panels and dialogs open) for overflow, contrast, 44 px touch
+targets, menus, stranded controls, wrapping switches, cut-short names, titles, blue that is not a
+link, disabled controls without a reason, and the Android offer inside the app. Each check is a
+rule in `tests/issue_rules.py`.
+
+Platform conventions lead (iOS Human Interface Guidelines, Material 3 for Android), themed with
+Archidekt's look wherever it fits.
+
+## Colour
+
+Blue is for links only. A button, a label, a notice, a chip or a row is never blue. A status label
+has no blue colour (`ui.label` has none); an information notice is neutral grey with a muted edge.
+Charts and their legends keep their own series colours.
 
 ## Type (root 14 px)
 
@@ -27,9 +39,16 @@ targets, 200% text, menus and stranded buttons.
 | Group label | `h2.ui-group` | .8rem, 700, upper case, `--menu-head` | over an inset grouped list (Account, Binder, Install) |
 | Sub-heading | `h3` | 1.05rem, 700 | inside a section |
 
-Exceptions, on purpose: the deck page's title sits on the deck's art in white (the deck banner);
-pages whose switch names them (Assistant, Decks) keep the `h1` for screen readers only;
-the deck list's category headings are part of the list.
+Every page opens with one visible `h1`, the place's name (Decks, Assistant, Binder), and a page
+with a switch has the switch under the title (`ui.assistant_head`, `ui.binder_head`, the Decks
+head): the switch names the part, so the title never repeats it. Exception, on purpose: the deck
+page's title sits on the deck's art in white (the deck banner); the deck list's category headings
+are part of the list.
+
+A way back (`ui.back_link`) names its destination only: "Deck", "History", "Decks", never "Back
+to …", and it sits above the title, also on a folder page. One thing has one name on every page
+and screen: "My decks", "Clone deck", "Price alert defaults", "New deck / New folder / New
+package" (a phone too).
 
 ## Buttons
 
@@ -63,8 +82,8 @@ control height (`--ctl`, 44 px). A narrow row wraps whole buttons onto the next 
 | Role | Class | Look |
 |---|---|---|
 | Filter or choice chip (pressable) | `.ui-chip` | pill, 44 px tall, .9rem 700, `--control-border`; chosen: orange tint and orange edge |
-| A row of filter chips | `.ui-chips` (`ui.chips`) | from 600 px the chips wrap, every one whole; on a phone one row that scrolls sideways, its end faded |
-| Status label | `.ui-lbl.<colour>` (`ui.label`) | pill, 24 px, .82rem 700, a colour and an icon |
+| A row of filter chips | `.ui-chips` (`ui.chips`) | one row on every screen that scrolls sideways when it does not fit, its end faded; never a chip alone on a second line |
+| Status label | `.ui-lbl.<colour>` (`ui.label`) | a filled pill (never an outline), 24 px, .82rem 700, a colour and an icon: green, orange, red, grey (muted words), plain (text colour); no blue. A row of summary pills is all labels |
 | Tag (a deck's or a card's tag, a count) | `.ui-tag` (`ui.tag`) | pill, 24 px, .82rem 600, `--surface-2` fill, no edge; never cut where its `title` cannot be read: under 600 px a tag longer than its row wraps at its spaces (whole words, still a pill, 12 px corners), from 600 px it is one line ending in "…"; it always carries its whole text in `title`, a script-built one too |
 
 ## Panels and lists
@@ -73,12 +92,17 @@ control height (`--ctl`, 44 px). A narrow row wraps whole buttons onto the next 
 |---|---|---|
 | Panel | `.panel`, `.card`, `.ui-card` | `--surface` fill, 1 px `--card-border`, `--radius-panel` (3 px), 1rem padding |
 | Inset grouped list | `.ygrp .rows` (account_hub.HUB_CSS: Account, Binder, Install) | `--group-bg`, `--radius-lg`, rows 44 px with a divider |
-| Notice | `ui.notice` | tinted strip with a coloured left edge |
+| Notice | `ui.notice` | tinted strip with a coloured left edge; the information notice is neutral grey |
+| Settings row | `.yrow` (`.lbl`, `.val`, `.ch`) | the label takes the room, the trailing value is one line ending in "…" (its whole text in `title`), the chevron stays at the row's end; where even that cannot fit, the row stacks |
 | Tile / widget | `ui.widget` | as §3a of the dashboard rule; its label wraps beside its icon |
 | Empty state | `ui.empty(title, text, action=None)` (`.ui-empty`) | a panel of its own, 1rem padding: one bold line (what is missing), one muted line (what to do), at most one standard button. It stands in for the whole list or table: no column header over nothing, and never inside another panel |
 | A list's heading | `ui.list_head` (`.list-head`) | the `h2` with its count, a note at the row's end (the order, with its capsule), both centred on one 36 px row |
 
-No panel sits inside another panel's border.
+No panel sits inside another panel's border. An empty group of rows is not drawn, unless it holds
+its empty state (`ui.empty`) with its next step.
+
+A row's main action: "Open" goes to the item's own page, "Details" unfolds it in place, "Review" is
+a change still waiting on you. Rows of one list share one look (a folder row is a deck row's panel).
 
 ## Fields
 
@@ -89,7 +113,11 @@ A select's or a pick list's chosen value is one line, ending in "…" where the 
 row of filters (`ui.toolbar`) wraps whole controls onto the next row instead of squeezing one.
 
 A search field is `ui.search_field` (`.ui-search`) on every page: the magnifier inside the field at
-its left, no button beside it. Where the field's form submits (Decks, Search, Cards, Precons, the
+its left (its room grows with the icon at large text), no button beside it.
+
+One sort control on every list (`.g.sort`, `.ui-sort`): the sort icon, then one box holding the
+order and its direction; "Sort by" is its name for screen readers. A form's Save starts its row
+(full width on a phone). Where the field's form submits (Decks, Search, Cards, Precons, the
 Binder's collection, the Guide), the magnifier is that form's submit button inside the field and
 Enter submits; a list's filter has the plain magnifier and filters as you type.
 
@@ -99,11 +127,28 @@ One look on every page: a grey track (`--seg-track`) with the chosen part as a r
 (`--seg-on`). Two sizes of it:
 
 - The place switch and tabs (`.hubseg`): centred, or full width on a phone, never left hanging
-  to one side. Parts are equal in width, on a phone too; where they need more than one row, a
-  shorter last row sits in the middle (seven parts: four over three), and no word is broken.
+  to one side. One row, always: parts equal in width when they all fit at the widest part's
+  width, else at their own widths, else the row scrolls sideways (static/topbar.js picks). A part's
+  words never wrap; a switch never breaks onto a second row.
 - The compact switch (`.ui-seg`; also `.sizeseg`, the search panel's `.segc`, `.budget`: Grid /
   List, S / M / L, a chart's range, a package's budget): the control height (44 px). It keeps its
-  own width and ends its toolbar row on the Fold and a computer; nothing stretches it.
+  own width and ends its toolbar row on the Fold and a computer; nothing stretches it. Its parts
+never wrap either.
+
+## Rows of controls
+
+A row of controls never leaves one control alone with empty space beside it: it shares the row,
+takes the full width, or sits in the middle (Load more, Test a pasted list). One action beside a
+page's title rides on the title's row on a phone too, as a top app bar's trailing action does.
+
+## Icons
+
+Icons grow with the text (`max(Npx, N/14 em)`), in lists, fields, the rail and the bell.
+
+## Top bar
+
+On a computer the top bar holds the places on one row. When they no longer fit (large text, a
+narrow window) the side rail takes their place (`body.navrail`, static/topbar.js).
 
 ## Page column
 
@@ -113,12 +158,20 @@ One look on every page: a grey track (`--seg-track`) with the chosen part as a r
 | Narrow (forms, settings, grouped lists, reading) | 44rem (616 px) | Account and its pages, the Binder page where it is one column (a phone, an open Fold), Binder settings, Alerts, Card models, Scan, deck settings, Install |
 
 Both are centred, with the page's gutter at the sides on a phone. Every wide page has the same
-left edge: the title, the toolbar and the lists of `render(wide=True)` and of
-`render(main_class="ui-wide")` sit in the one 1200 px column. Only a grid of cards (`ul.cardgrid`,
-`ul.decklist.grid`, the deck's `.deckview`) grows past it, from a 1600 px screen, evenly to the
-screen's edges and at most 2300 px; its head and toolbar stay in the column.
+left edge: the title, the toolbar, the lists and the grids of `render(wide=True)` and of
+`render(main_class="ui-wide")` sit in the one 1200 px column, centred on a 1920 px screen too.
+Nothing grows past it (a grid that did left its head at the left on wide screens).
 
 ## Every button does something
 
 A control that is shown can be pressed and does what it says. A control that cannot act right
-now is either hidden or disabled with the reason beside it. The click sweep holds this.
+now is either hidden (Undo and Redo until there is something to undo, the shutter with no camera)
+or disabled with the reason beside it (`aria-describedby` naming the visible reason, as Commander
+bracket's "Commander only"). A chart part with nothing behind it is a plain label, not a button.
+The click sweep and the matrix's `disabled-no-reason` check hold this.
+
+## Platform fit
+
+The Android app's download is offered only to an Android browser: never inside the app, never to
+iOS, Windows or Mac. Inside the app the guide says "Use this app". The main content is never a
+technical value (a server address): it goes in a copy row or a fold.

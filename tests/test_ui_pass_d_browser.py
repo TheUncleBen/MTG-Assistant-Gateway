@@ -27,7 +27,7 @@ from .test_editor_browser import _link
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_ui_pass_c_browser import _close_menu, _items, _seed, _targets
-from .waits import expect, frame, redrawn, settled
+from .waits import expect, frame, open_page, redrawn, settled
 
 SIZES = [(344, "dark"), (390, "light"), (1280, "dark"), (1280, "light")]
 # the one list date (ui.when_text / MtgText.rel): "just now", "40 min ago", "2 h ago", "3 days ago",
@@ -124,7 +124,7 @@ def test_forum_dates_votes_and_the_menu_in_its_column(server: Server, width: int
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/forum/thread/700002", wait_until="networkidle")
+        open_page(page, f"{server.base}/forum/thread/700002")
         page.locator(".comments .cmt .who .kebab").first.wait_for(state="visible")
         # one date format: the first post's date and every reply's are the same list date
         first = page.locator(".fm-post .ph time.ui-when[data-fmt=rel]")
@@ -227,7 +227,7 @@ def test_the_deck_pages_custom_card_viewer_and_a_failed_picture(
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks/42?view=stacks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=stacks")
         # the banner's date reads at 4.5:1 in both themes
         when = page.locator(".banner .row time.ui-when")
         assert when.count() == 1 and when.inner_text()
@@ -291,9 +291,7 @@ def test_the_deck_pages_custom_card_viewer_and_a_failed_picture(
 
 
 @pytest.mark.parametrize("width,theme", [(344, "light"), (390, "dark"), (1280, "light")])
-def test_my_lists_tabs_are_whole_on_a_phone_and_one_row_on_a_computer(
-    server: Server, width: int, theme: str
-) -> None:
+def test_my_lists_tabs_are_one_row_on_a_phone_and_a_computer(server: Server, width: int, theme: str) -> None:
     from playwright.sync_api import sync_playwright
 
     sid = _link(server)
@@ -301,7 +299,7 @@ def test_my_lists_tabs_are_whole_on_a_phone_and_one_row_on_a_computer(
     account_lists.forget_counts("user-1")
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/lists/custom", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/custom")
         tabs = page.locator(".lp-tabs a")
         # six lists: Pinned cards is a tab again (at /collection/wants) since the Binder redesign,
         # and Binder tags joined them in 0.7.46 (lists_page.TABS)
@@ -311,16 +309,13 @@ def test_my_lists_tabs_are_whole_on_a_phone_and_one_row_on_a_computer(
         tops = [_rect(tabs.nth(i))["t"] for i in range(6)]
         heights = [_rect(tabs.nth(i))["h"] for i in range(6)]
         if width < 600:
-            # rows of whole tabs (a tab that doesn't fit takes the next row, final polish P-9): every
-            # tab inside the switch, none cut off at a scrolled edge, every tab the same height
+            # one row of scrollable tabs (C16 of the 0.7.48 round 2: a switch never wraps; six
+            # lists that do not fit a phone scroll sideways), the open list's tab whole in view
             nav = _rect(page.locator(".lp-tabs"))
-            for i in range(6):
-                tab = _rect(tabs.nth(i))
-                assert tab["l"] >= nav["l"] - 1 and tab["r"] <= nav["r"] + 1, (i, tab, nav)
-            assert page.evaluate(
-                "() => { const n = document.querySelector('.lp-tabs');"
-                " return n.scrollWidth <= n.clientWidth + 1; }"
-            )
+            assert len(set(round(t) for t in tops)) == 1, tops
+            assert "seg-scroll" in (page.locator(".lp-tabs").get_attribute("class") or "")
+            cur = _rect(page.locator(".lp-tabs a[aria-current]"))
+            assert cur["l"] >= nav["l"] - 1 and cur["r"] <= nav["r"] + 1, (cur, nav)
             assert page.locator(".lp-tabs a[aria-current]").inner_text().startswith("Custom cards")
             sizes = _targets(page, ".lp-tabs a")
             assert min(sizes) >= 43.5, sizes
@@ -341,7 +336,7 @@ def test_the_color_tag_sheet_never_covers_its_field(server: Server, width: int, 
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         box = _open_from_deck_menu(page, "Add a package…", "package")
         btn = box.locator("#dx-ptag-btn")
         btn.scroll_into_view_if_needed()
@@ -403,7 +398,7 @@ def test_every_approval_mode_name_keeps_one_row(server: Server, width: int, them
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
         # the list is on Account > Assistants > Default for new assistants
-        page.goto(f"{server.base}/account/assistants/default", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/assistants/default")
         page.locator("#mode .mode-opt .mode-pick").first.wait_for(state="visible")
         settled(page)
         rows = page.evaluate(MODE_LINES)

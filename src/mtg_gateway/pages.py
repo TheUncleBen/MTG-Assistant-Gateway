@@ -1333,7 +1333,7 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
             ),
             label=f"Proposal {no}for {where}",
             close_href=close,
-            back_text="Back to Proposals",
+            back_text="Proposals",
             # its own page (a phone, a Fold, "Open as a full page") has the page's title, which
             # carries the number: the heading under it then says only what changes
             page_title=f"Proposal {no}for {where}",
@@ -1934,14 +1934,7 @@ ACCOUNT_CSS = (
     ".ydetails .yfold{container-type:inline-size}"
     "@container (max-width:15em){.ydetails .yfold dl.meta{grid-template-columns:1fr}}"
     ".ydetails .yfold .ui-caps{margin:.4rem 0}"
-    # a row's label and value wrap between their words, never squeezed under their longest word
-    # (as on the Account page): when both do not fit one line (large text on a phone) the value
-    # and the chevron go to a line of their own, at the right. A word breaks inside only when it is
-    # wider than the whole row (break-word, not anywhere: anywhere let the row squeeze the label
-    # until it broke "Approval mode" inside "mode" at 200% text)
-    ".ydetails .ygrp .yrow,.ydetails .ygrp details.yrow > summary{flex-wrap:wrap;row-gap:.1rem}"
-    ".ydetails .yrow .lbl{overflow-wrap:break-word}"
-    ".ydetails .yrow .val{flex:0 1 auto;margin-left:auto;max-width:100%;min-width:0;overflow-wrap:break-word}"
+    # a row's value and chevron: the shared list row (account_hub.HUB_CSS, C17), no copy here
     ".ydetails .yme .sub{overflow-wrap:anywhere}"
     # the one red row: Delete my data…
     ".ygrp .yrow.ydanger,.ygrp .yrow.ydanger > svg.i{color:var(--danger-text)}"
@@ -1955,7 +1948,6 @@ ACCOUNT_CSS = (
     # as the Account page (two columns from 700 px)
     ".acc{max-width:44rem;margin-left:auto;margin-right:auto}"
     ".acc .card{margin-bottom:1rem}"
-    ".acc .notice.disclosure{background:var(--blue-tint);border-left-color:var(--blue)}"
     ".acc .ui-actions .btn,.acc .ui-actions button{white-space:normal;max-width:100%;text-align:center}"
     ".acc form.inbox{margin:0}.acc form.inbox p{margin:0 0 .5rem}"
     "@media (max-width:599.98px){.acc .ui-actions .btn,.acc .ui-actions button{flex:1 1 auto}}"
@@ -2174,7 +2166,7 @@ def _yrow(
 ) -> str:
     """A row that opens a page or a box: the icon, the label, its value at the right, and a
     chevron where it opens a page."""
-    val = f"<span class='val'>{html.escape(value)}</span>" if value else ""
+    val = ui.row_value(value)
     ch = f"<span class='ch'>{icon('chev')}</span>" if chev else ""
     a = f" {attrs}" if attrs else ""
     c = f" {cls}" if cls else ""
@@ -2186,7 +2178,7 @@ def _yrow(
 
 def _yfold(label: str, ic: str, body: str, *, value: str = "", rid: str = "") -> str:
     """A row that folds open in place (as Theme on the Account page): ``body`` under the row."""
-    val = f"<span class='val'>{html.escape(value)}</span>" if value else ""
+    val = ui.row_value(value)
     i = f" id='{rid}'" if rid else ""
     return (
         f"<details class='yrow'{i}><summary>{icon(ic)}<span class='lbl'>{html.escape(label)}</span>{val}"
@@ -3516,7 +3508,7 @@ def _proposal_body(
     if p.get("kind") == "details":
         rows, total = _detail_rows(p.get("rows"), p["diff"])
         summary = [
-            f"<span class='ui-tag'>{total} deck detail{'s' if total != 1 else ''} changed; "
+            f"<span class='ui-lbl plain'>{total} deck detail{'s' if total != 1 else ''} changed; "
             "no cards change</span>"
         ]
         heading, aria = "Deck details that will change", "Deck details"
@@ -3524,13 +3516,16 @@ def _proposal_body(
         # the deck's own categories (decks.category_line): said in words, no card count
         rows, total = _category_rows(p.get("rows"), p["diff"])
         summary = [
-            f"<span class='ui-tag'>{total} category change{'s' if total != 1 else ''}; no cards change</span>"
+            f"<span class='ui-lbl plain'>{total} category change{'s' if total != 1 else ''}; "
+            "no cards change</span>"
         ]
         heading, aria = "Categories that will change", "Category changes"
     else:
         rows, counts, net = _change_rows(p.get("rows"), p["diff"])
+        # one look for the summary's pills: every one a status label (C12 of the 0.7.48 round 2: the
+        # totals were tags beside labels); the colour says what kind of change, the totals are plain
         total = sum(counts.values())
-        summary = [f"<span class='ui-tag'>{total} change{'s' if total != 1 else ''}</span>"]
+        summary = [f"<span class='ui-lbl plain'>{total} change{'s' if total != 1 else ''}</span>"]
         if counts["add"]:
             summary.append(f"<span class='ui-lbl green'>{counts['add']} added</span>")
         if counts["del"]:
@@ -3540,19 +3535,19 @@ def _proposal_body(
         if counts["cat"]:
             summary.append(f"<span class='ui-lbl orange'>{counts['cat']} recategorized</span>")
         summary.append(
-            f"<span class='ui-tag'>Net {'+' if net > 0 else ''}{net} "
+            f"<span class='ui-lbl plain'>Net {'+' if net > 0 else ''}{net} "
             f"card{'s' if abs(net) != 1 else ''}</span>"
         )
         heading, aria = "What will change", "Card changes"
         if p.get("kind") == "lists":  # the member's account-wide lists: no cards change
             summary = [
-                f"<span class='ui-tag'>{total} change{'s' if total != 1 else ''} to your Archidekt "
+                f"<span class='ui-lbl plain'>{total} change{'s' if total != 1 else ''} to your Archidekt "
                 "lists; no deck changes</span>"
             ]
             heading, aria = "What will change", "List changes"
         if p.get("kind") == "action":  # an Archidekt account action: no cards change
             summary = [
-                f"<span class='ui-tag'>{total} Archidekt action{'s' if total != 1 else ''}; "
+                f"<span class='ui-lbl plain'>{total} Archidekt action{'s' if total != 1 else ''}; "
                 "no cards change</span>"
             ]
             heading, aria = "What will happen", "Archidekt action"

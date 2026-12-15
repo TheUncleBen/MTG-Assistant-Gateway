@@ -108,7 +108,9 @@
     rows.forEach(function (f) {
       if (f.id !== null && skip[f.id]) return;
       var lab = el("label");
-      lab.style.paddingLeft = (0.4 + 1.2 * Math.max(0, f.depth - 1)) + "rem";
+      // each level in by 1.2rem, at most 18 px a level: with large text the folder icon grows and the
+      // names keep the room (a name's word broke at 200% on a 320 px phone)
+      lab.style.paddingLeft = "calc(.4rem + " + Math.max(0, f.depth - 1) + " * min(1.2rem, 18px))";
       var r = el("input");
       r.type = "radio";
       r.name = name || "mv";
@@ -753,10 +755,11 @@
     var rmBtn = wx ? $("form.rm button, button[form^='rm-']", wx) : null;
     var remove = rmBtn ? item("Stop watching", "eye-off", function () { rmBtn.click(); }, { danger: true }) : null;
     var card = $(".wcard[data-card]", tr);
+    // Details opens the row in place (a narrow row leaves its chevron out: loop pass 1, P1.3)
+    var details = more ? item(more.getAttribute("aria-expanded") === "true" ? "Close details" : "Details", "stats", function () { more.click(); }) : null;
     if (card) {
       var name = card.getAttribute("data-card");
-      // Details opens the row in place; Move to list… selects this row alone and opens the Move box
-      var details = more ? item(more.getAttribute("aria-expanded") === "true" ? "Close details" : "Details", "stats", function () { more.click(); }) : null;
+      // Move to list… selects this row alone and opens the Move box
       var W = window.MtgWatchlist;
       var move = W && $("#w-move") ? item("Move to list…", "folder", function () { W.selectOnly(tr); W.open("w-move", more || tr); }) : null;
       Card.open(cardMenuBase(name, {
@@ -769,6 +772,7 @@
     var name2 = title ? title.textContent.trim() : "Deck";
     var items = [];
     if (open) items.push(link("Open", "eye", open.getAttribute("href")));
+    if (details) items.push(details);
     items.push(alert);
     if (remove) { items.push(sep()); items.push(remove); }
     Menu.open({ head: name2, label: "Deck: " + name2, items: items, focusBack: more || tr }, x, y);
