@@ -914,7 +914,8 @@ def test_android_glue_drives_the_real_page(server: Server, tmp_path: Path) -> No
         assert page.evaluate(items) == [["Sol Ring", 1]]
         # Undo takes the copy off and reports it.
         assert page.evaluate("() => window.__mtgNative.undo()") == "ok"
-        evs = events()
+        # Text recognition can finish loading at any moment (slow runners): its report is not Undo's.
+        evs = [e for e in events() if e["type"] != "ocr"]
         assert [e["type"] for e in evs] == ["undo"] and evs[0]["total"] == 0 and evs[0]["undoable"] == 0, evs
         assert page.evaluate("() => window.__mtgNative.undo()") == "nothing"
         # A frame with no card in it reads nothing and says so; three of them let the card come back.
