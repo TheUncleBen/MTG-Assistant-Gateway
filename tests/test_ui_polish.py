@@ -243,8 +243,7 @@ async def test_the_account_page_names_archidekt_writes_in_plain_words(stack: Sta
 async def test_signed_out_shell_offers_sign_in(stack: Stack) -> None:  # noqa: F811
     page = (await stack.h.http.get("/no-such-page", headers=NAV)).text
     assert "<a class='btn signin' href='/login'>" in page and "Sign in</a>" in page
-    assert "<a href='/decks'>Decks</a>" not in page.split("<footer")[1]  # the footer lists public pages only
-    assert "<a href='/login'>Sign in</a>" in page.split("<footer")[1]
+    assert "<footer" not in page  # no page has a footer (owner's pass-4 answer Q1)
 
 
 async def test_nav_highlights_export_and_proposals_and_copy_keeps_its_icon(stack: Stack) -> None:  # noqa: F811

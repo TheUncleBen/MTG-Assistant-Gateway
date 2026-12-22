@@ -446,7 +446,7 @@ def test_a_focused_control_is_never_hidden_under_the_top_bar(
                     # control measured while it runs would read as hidden
                     page.evaluate(SCROLL_TO, start)
                     if key == "Shift+Tab":
-                        page.evaluate("document.querySelector('footer.site a:last-of-type')?.focus()")
+                        page.evaluate("[...document.querySelectorAll('main a[href]')].pop()?.focus()")
                     for _ in range(40):
                         page.keyboard.press(key)
                         g = page.evaluate(FOCUSED)

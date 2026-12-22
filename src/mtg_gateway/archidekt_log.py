@@ -47,10 +47,10 @@ CSS = (
     ".alog ol.entries li,.alog ul.removed li{display:flex;flex-wrap:wrap;gap:.25rem .75rem;"
     "align-items:center;padding:.6rem 0;border-top:1px solid var(--border-soft)}"
     ".alog ol.entries li:first-child,.alog ul.removed li:first-child{border-top:0}"
-    ".alog .what{flex:1 1 16rem;min-width:0;overflow-wrap:anywhere}"
+    ".alog .what{flex:1 1 16rem;min-width:0;overflow-wrap:break-word}"
     ".alog .alog-meta{color:var(--text-muted);font-size:.9rem}"
     ".alog ul.removed form{margin:0 0 0 auto}"
-    ".alog ul.removed button{min-height:44px}"
+    ".alog ul.removed button{min-height:var(--ctl)}"
 )
 
 

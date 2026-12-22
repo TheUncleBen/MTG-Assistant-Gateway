@@ -214,7 +214,8 @@ def new_deck_box_html(
         "</div></div></div>"
         "<aside class='nd-prev' aria-label='How it will look in My decks'>"
         "<div class='ndtile'><span class='thumb noart'><span class='ini'>"
-        f"{_esc((name.strip() or '?')[:1].upper())}</span><span class='views nd-pn'>0 cards</span></span>"
+        f"{_esc((name.strip() or 'Unnamed deck')[:1].upper())}</span>"
+        "<span class='views nd-pn'>0 cards</span></span>"
         f"<span class='info'><span class='name nd-pt{'' if name.strip() else ' muted'}'>"
         f"{_esc(name.strip() or 'Unnamed deck')}</span>"
         f"<span class='fmt nd-pf'>{_esc(format_label(fmt))} · {'Private' if private else 'Public'}</span>"
@@ -271,13 +272,15 @@ NEW_DECK_CSS = """
 .nd-fe svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
 .nd-form input[aria-invalid=true]{border-color:var(--danger-text);box-shadow:0 0 0 1px var(--danger-text)}
 .nd-form .switch{justify-self:start;margin:0}
+/* two switches in a row are one group: their 44 px rows touch, as a settings list's do, instead of
+   the fields' .9rem gap between them (pass 4, item 31: ~56 px from Private to Theorycrafted) */
+.nd-fields > .switch + .switch{margin-top:-.9rem}
 .nd-cards{display:grid;gap:.6rem} .nd-cards > .lbl{font-weight:700}
 /* three tabs on one row; at large text they wrap instead of widening the sheet */
 .mtgbox .body .nd-tabs{display:flex;width:100%;margin:0}
 .mtgbox .body .nd-tabs [role=tab]{flex:1 1 0;min-width:0;gap:.35rem;display:inline-flex;align-items:center;
   justify-content:center}
-.nd-tabs [role=tab] span{white-space:normal;overflow-wrap:normal;overflow:hidden;text-overflow:ellipsis;
-  min-width:0}
+.nd-tabs [role=tab] span{white-space:normal;overflow-wrap:break-word;min-width:0}
 @media (max-width:759.98px){ .mtgbox .body .nd-tabs [role=tab]{flex:1 1 auto} }
 .nd-tabs [role=tab] svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
 .nd-src{display:grid;grid-template-columns:minmax(0,1fr);gap:.6rem}
@@ -306,7 +309,7 @@ NEW_DECK_CSS = """
 .ndtile .views{position:absolute;left:.5rem;top:.5rem;font-size:.857rem;color:#fff;background:rgba(0,0,0,.55);
   padding:.1rem .4rem;border-radius:3px}
 .ndtile .info{display:flex;flex-direction:column;gap:.1rem;padding:.5rem .75rem;min-width:0}
-.ndtile .name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ndtile .name{font-weight:700;overflow-wrap:break-word}
 .ndtile .fmt{font-size:.86rem;color:var(--text-muted)}
 .nd-pc{margin:.4rem 0 0;text-align:center} .nd-pc[hidden]{display:none}
 .nd-box .notice{margin:0 0 .75rem}
@@ -316,8 +319,9 @@ NEW_DECK_CSS = """
 /* without scripts the box is a panel: every field shows, the tabs are not drawn */
 .ui-box.nd-box:not(.in-scrim) .nd-tabs{display:none}
 @media (max-width:759.98px){ .nd-grid{grid-template-columns:minmax(0,1fr)} .nd-prev{display:none} }
-@media (max-width:599.98px){ .nd-top{grid-template-columns:minmax(0,1fr)}
-  .nd-tabs [role=tab] svg.i{display:none} }
+/* the Cards switch keeps its icons on a phone too, as every place switch (loop pass 4, A36: icons
+   from 600 px up only); where its parts do not fit, it scrolls with its faded edge (topbar.js) */
+@media (max-width:599.98px){ .nd-top{grid-template-columns:minmax(0,1fr)} }
 /* The folds follow the text size too (final polish Z1): at 200% text on a 900-1024 px window
    the tile's 13 rem and Format's 11 rem doubled and left Deck name about 70 px, one letter a
    line, with "0/120" one character a line. The form and the fields column are containers
@@ -327,7 +331,9 @@ NEW_DECK_CSS = """
    and the fields 33 from 760 px up, so nothing moves there. */
 .nd-form{container:ndform/inline-size}
 .nd-fields{container:ndfields/inline-size}
-@container ndform (max-width:40em){ .nd-grid{grid-template-columns:minmax(0,1fr)} .nd-prev{display:none} }
+/* 45 em (loop pass 4 A4): at 200% on a laptop the form has 42.4 em and the preview squeezed the
+   Cards switch to a sliver beside an empty tile; at 100% it has 47.4 em and keeps its preview */
+@container ndform (max-width:45em){ .nd-grid{grid-template-columns:minmax(0,1fr)} .nd-prev{display:none} }
 @container ndfields (max-width:26em){ .nd-top{grid-template-columns:minmax(0,1fr)} }
 """
 
@@ -519,7 +525,7 @@ def add_deck_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> N
                 f"<p class='muted small backups-note'>{hidden} backup "
                 f"{'copy' if hidden == 1 else 'copies'} made before changes "
                 "are kept out of this list (a deck named like a copy counts as one): "
-                + ui.cap_link("See them under History", "/history#backups")
+                + ui.text_link("See them under History", "/history#backups")
                 + "</p>"
                 if hidden
                 else ""

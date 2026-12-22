@@ -195,8 +195,7 @@ def test_tab_reaches_the_deck_owner_before_the_deck_buttons(server: Server) -> N
 
 
 TOUCH_TARGETS = {
-    "/": ".topbar .icon-btn, a.brand, footer.site .links a, main .btn, main button,"
-    " main input:not([type=hidden])",
+    "/": ".topbar .icon-btn, a.brand, main .btn, main button, main input:not([type=hidden])",
     "/reports": ".rp-t .title .t a, .rp-t .act > a",
     "/collection?view=list": ".ui-widgets a.ext",
     "/guide/how-export": ".guide h2 .anchor",
@@ -213,7 +212,7 @@ def test_small_links_and_buttons_are_44px_targets_on_a_touch_screen(server: Serv
     """The report list's deck names, the collection's Open on Archidekt link, the Guide's heading
     anchors, the mana curve's axis buttons, the stats panel's card-picking buttons and the editor's Foil
     tick were 17 to 28 px tall for a finger, and the theme's older touch rule made the top bar's
-    buttons, the brand, footer links, fold-outs, list links, crumbs, the banner's social buttons and
+    buttons, the brand, fold-outs, list links, crumbs, the banner's social buttons and
     the table view's rows 40 px, and every standard button, input and select was 39 px (the theme's
     control height): the touch rule makes them all 44 px now."""
     import time
@@ -284,16 +283,23 @@ def test_the_commander_question_fits_a_phone_and_its_buttons_are_finger_sized(se
                 redrawn(page)
             # the main deck's Sol Ring, from the stack under Commander: the Maybeboard copy sits
             # below every stack that counts now (0.7.46 audit D-14), a drag of thousands of pixels.
-            # The page is scrolled so the Commander stack's head sits clear of the sticky top bar
-            # with the card in view under it: the drag's own scroll centres the card, which at
-            # 200% text can leave the head under the bar, where the drop never lands
+            # The whole Commander stack takes the drop. The page is scrolled so the card sits just
+            # above the tab bar and the foot of the Commander stack's card is in view above it: at
+            # 200% text a row holds its marks and mana on lines of their own (loop pass 4, the
+            # owner's Q8/Q10) and the card is 640 px below the stack's head, more than the room
+            # between the bars, so the head and the card are never in view together
             page.evaluate(
-                "() => { document.querySelector(\".stack[data-group='Commander'] .stackhead\")"
-                ".scrollIntoView({block: 'start'}); window.scrollBy(0, -120); }"
+                "() => { const r = document.querySelector("
+                "\".deckview .row[data-card='Sol Ring'][data-zone='main']\");"
+                " r.scrollIntoView({block: 'end'}); const bar = document.querySelector('.tabbar');"
+                " if (bar) window.scrollBy(0, bar.getBoundingClientRect().height + 4); }"
             )
+            target = page.locator(".stack[data-group='Commander'] .row").last
+            tb = target.bounding_box()
             page.drag_and_drop(
                 ".deckview .row[data-card='Sol Ring'][data-zone='main']",
-                ".stack[data-group='Commander'] .stackhead",
+                ".stack[data-group='Commander'] .row >> nth=-1",
+                target_position={"x": tb["width"] / 2, "y": tb["height"] - 12},
             )
             dialog = page.locator(".mtgbox-scrim.in > .mtgbox")
             dialog.wait_for(timeout=5000)

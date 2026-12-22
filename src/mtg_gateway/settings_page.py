@@ -49,7 +49,7 @@ GROUPS: tuple[tuple[str, str, str], ...] = (
 )
 FOLDED = frozenset({"scan"})
 # the page's purpose line (admin.py draws it with the title, above the tab bar)
-PURPOSE = "Settings for the whole gateway. One your stack sets is greyed out and changes only there."
+PURPOSE = "Settings for the whole gateway. One that your stack sets is greyed out and changes only there."
 
 # key -> (label, one-line help)
 TEXT: dict[str, tuple[str, str]] = {
@@ -259,9 +259,9 @@ def needs_confirm(key: str, before: Any, after: Any) -> bool:
 SETTINGS_CSS = """
 /* the admin Settings page: one flat card per group, one row per setting,
    every control in the same 16rem column so the boxes, switches and lists line up */
-/* the form is the standard's narrow column (44rem, docs/UI-STANDARD.md), centred under the tab
-   bar; the page itself is the admin tabs' 1200 px, so the tab bar stays in one place on every tab */
-.set-page{max-width:44rem;margin-left:auto;margin-right:auto}
+/* the form takes the admin pages' wide column, its left edge the title's (UI-STANDARD Page column:
+   Admin is a wide list; loop pass 4, A42: a 616 px column centred under the 1200 px title) */
+.set-page{max-width:none}
 /* the group chips are the shared chip row (one row that scrolls, its end faded: docs/UI-STANDARD.md);
    their own wrap left "Set in your stack" alone on a second line (C4 of the 0.7.48 round 2) */
 .set-page .notice{margin:0 0 1rem}
@@ -278,7 +278,7 @@ SETTINGS_CSS = """
   padding-top:.15rem;padding-bottom:.15rem}
 .set-group .intro{margin:0 0 .25rem}
 .set-group details > summary{list-style:none;display:flex;align-items:center;justify-content:space-between;
-  gap:.75rem;min-height:44px;cursor:pointer;margin:-.25rem 0 .5rem}
+  gap:.75rem;min-height:var(--ctl);cursor:pointer;margin:-.25rem 0 .5rem}
 .set-group details > summary::-webkit-details-marker{display:none}
 .set-group details > summary .sum{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .75rem;
   min-width:0}
@@ -287,23 +287,33 @@ SETTINGS_CSS = """
 .set-group details[open] > summary > svg.i{transform:rotate(180deg)}
 .set-row{display:grid;grid-template-columns:minmax(0,1fr) 16rem;gap:.35rem 1.5rem;align-items:start;
   padding:.85rem 0;border-top:1px solid var(--border-soft);scroll-margin-top:4.5rem}
+/* a number takes a number's box (its digits and its unit), and its name takes the rest: a 16rem
+   box left a Watchlist row's name 58% of a 720 px row (settled item 47, UI-STANDARD Settings row:
+   the label takes the room) */
+@media (min-width:720px){ @container not (max-width:40em){
+  .set-row:has(> .set-ctl > .set-num){grid-template-columns:minmax(0,1fr) 11rem} } }
 /* an On/Off setting: the switch at the end of its name's row at every width (as the deck
    settings' switches); a locked one, greyed, also says its state in words beside it */
 .set-row.sw,.set-row.sw.ui-row{grid-template-columns:minmax(0,1fr) auto!important;column-gap:1rem}
 .set-row.sw .set-ctl{grid-column:2;grid-row:1;align-items:flex-end}
 .set-row.sw .set-ctl .reset{align-self:auto}
-.set-sw{min-height:44px;margin:0;gap:.5rem;font-weight:700}
+.set-sw{min-height:var(--ctl);margin:0;gap:.5rem;font-weight:700}
 .set-sw .w-on,.set-sw .w-off{display:none}
 .set-row.locked .set-sw input:checked ~ .w-on,.set-row.locked .set-sw input:not(:checked) ~ .w-off{
   display:inline}
 .set-row.locked .set-sw{cursor:not-allowed;color:var(--text-muted)}
 .set-row .set-sw input:disabled{opacity:0}
-.set-row.locked .set-sw .track{opacity:.6;outline:1px dashed var(--text-muted);outline-offset:2px}
+/* a locked switch is greyed with its state word beside it and the row's lock label: no dashed ring
+   around it, a look no other control has (loop pass 4, settled item 47; a field's own edge goes
+   dashed, below, as its border) */
+.set-row.locked .set-sw .track{opacity:.6}
 form > .set-row:first-of-type{border-top:0}
 /* a setting with a list of choices: the list under its name, the column's whole width, so each
    choice keeps one line and no empty block is left beside a three-row list */
 .set-row:has(.set-choices){grid-template-columns:minmax(0,1fr)}
-.set-row .sl{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem}
+/* a setting's labels (After a restart, Set in your stack) sit on their own line under its name on
+   every row and screen, never beside it on one and under it on the next (settled item 47) */
+.set-row .sl{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem}
 .set-label{display:inline;margin:0;font-weight:700}
 /* a row's label ("Set in your stack") wraps inside the row on a narrow phone at large text, as the
    group's does, instead of running a pixel out of the page */
@@ -334,9 +344,9 @@ form > .set-row:first-of-type{border-top:0}
   border-radius:var(--radius);overflow:hidden;min-width:0}
 /* the gap and side padding stop at their 100% size (8 and 11 px), so that at 200% text on a
    320 px phone the words keep a column wide enough for "changes" (audit 71911eba Z3: "change/s") */
-.set-choices label{position:relative;display:flex;align-items:center;gap:min(.6rem,8px);min-height:44px;
+.set-choices label{position:relative;display:flex;align-items:center;gap:min(.6rem,8px);min-height:var(--ctl);
   padding:.45rem min(.75rem,11px);margin:0;cursor:pointer;font-weight:400;background:var(--surface);
-  overflow-wrap:anywhere;line-height:1.3}
+  overflow-wrap:break-word;line-height:1.3}
 .set-choices label + label{border-top:1px solid var(--control-border)}
 .set-choices input{flex:none;margin:0;width:1.1rem;height:1.1rem;accent-color:var(--orange)}
 .set-choices label:has(input:checked){background:var(--orange-tint);font-weight:700}
@@ -360,12 +370,19 @@ form > .set-row:first-of-type{border-top:0}
   font-weight:700;font-size:.92rem}
 .set-confirm .lead[hidden]{display:none}
 .set-confirm .lead svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none;margin-top:.05rem}
-.set-confirm .tick{display:flex;align-items:flex-start;gap:.6rem;margin:0;min-height:44px;padding:.35rem 0;
+.set-confirm .tick{display:flex;align-items:flex-start;gap:.6rem;margin:0;min-height:var(--ctl);
+  padding:.35rem 0;
   font-weight:400;font-size:.92rem;line-height:1.4;color:var(--text)}
-.set-confirm .tick input{flex:none;width:20px;height:20px;margin:.1rem 0 0;accent-color:var(--orange-ctl)}
-.set-save{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.85rem 0 .75rem;
-  border-top:1px solid var(--border-soft)}
+.set-confirm .tick input{flex:none;width:max(20px,1.4286em);height:max(20px,1.4286em);margin:.1rem 0 0;
+  accent-color:var(--orange-ctl)}
+/* a form's Save at the right end of its row, its note before it (owner's pass-4 answer Q14) */
+.set-save{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.5rem 1rem;
+  padding:.85rem 0 .75rem;border-top:1px solid var(--border-soft)}
+.set-save .ui-hint{order:-1;margin-right:auto}
 .set-save button{min-height:var(--ctl);margin:0}
+/* a Save whose words are longer than the row ("Save Archidekt and Scryfall pacing" at 200% on a
+   phone) wraps them inside the row instead of running past its left edge (Q4: normal wrap) */
+.set-save .primary{min-width:0;max-width:100%;white-space:normal}
 .set-save .ui-hint{margin:0}
 p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
 /* "Set in your stack": only the rows the stack sets (the chip, or ?locked=1 without scripts) */
@@ -717,7 +734,12 @@ def _source(d: dict[str, Any], spec: SettingSpec, running: Any, who: Callable, w
         text = "Default."
     now = getattr(running, spec.key, d["value"])
     if spec.restart and now != d["value"]:
-        text += f" The gateway uses {html.escape(shown(spec, now))} until it restarts."
+        # what the control shows is the saved value; say so beside what runs now, so a switch at On
+        # never reads as wrong beside "Off" (loop pass 4, settled item 47)
+        text += (
+            f" Saved as {html.escape(shown(spec, d['value']))}; the gateway uses "
+            f"{html.escape(shown(spec, now))} until it restarts."
+        )
     return text
 
 
@@ -765,10 +787,12 @@ def _control(spec: SettingSpec, value: Any, *, locked: bool, described: str) -> 
     step = "1" if spec.kind == "int" else "any"
     shown_value = value if isinstance(value, str) else (_plain(value))
     lo = "0" if spec.zero_ok else _plain(spec.lo)
+    # the range written as the box writes its number ("3600", never "3,600" over a box showing
+    # "3600": loop pass 4, settled item 47; a number box draws no thousands separator)
     span = (
-        f"0 (off), or {_number(spec.lo)} to {_number(spec.hi)}"
+        f"0 (off), or {_plain(spec.lo)} to {_plain(spec.hi)}"
         if spec.zero_ok
-        else f"{_number(spec.lo)} to {_number(spec.hi)}"
+        else f"{_plain(spec.lo)} to {_plain(spec.hi)}"
     )
     # the unit sits inside the box at its right, so every box is the same width (K-04)
     unit = f"<span class='unit' id='u-{key}'>{html.escape(spec.unit)}</span>" if spec.unit else ""

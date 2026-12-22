@@ -2576,7 +2576,7 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 /* the big headings keep their size until the text is large for the window, then come down towards
    the body's size, so a long word ("opponents") keeps its line at 320 px and 200% (polish AI2), but
    never below the next level: h1 1.3, h2 1.2, h3 1.1 and h4 1 times the text at the least (AK1) */
-h1{font-size:min(2rem, max(1.3rem, 10vw));margin:.25rem 0 .75rem;overflow-wrap:anywhere}
+h1{font-size:min(2rem, max(1.3rem, 10vw));margin:.25rem 0 .75rem;overflow-wrap:break-word}
 h2{font-size:min(1.5rem, max(1.2rem, 7.5vw));margin:0 0 .6rem}
 h3{font-size:1.1rem;margin:.75rem 0 .4rem} h4{font-size:1rem;margin:.6rem 0 .2rem} p{margin:.5rem 0}
 h3 small,h4 small{font-weight:400;color:var(--text-muted);font-size:.86rem;margin-left:.4rem}
@@ -2597,10 +2597,11 @@ h2 .ui-lbl{margin-left:.35rem}
   border-radius:var(--radius-panel);padding:.7rem .9rem;margin:0 0 1rem;font-weight:700}
 .notice.warn{border-left-color:var(--orange);background:var(--orange-tint);color:var(--orange-text)}
 pre{font-size:.86rem;line-height:1.5;background:var(--bg);border:1px solid var(--border-soft);
-  border-radius:var(--radius);padding:.75rem .9rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+  border-radius:var(--radius);padding:.75rem .9rem;overflow:auto;white-space:pre-wrap;
+    overflow-wrap:break-word}
 /* a fold is the site's grey capsule with its chevron (theme.py .disc, summary.fold-btn) */
 details > summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:8px;
-  max-width:100%;min-height:44px;margin:0 0 0 -4px;padding:6px 14px;border:4px solid transparent;
+  max-width:100%;min-height:var(--ctl);margin:0 0 0 -4px;padding:6px 14px;border:4px solid transparent;
   border-radius:22px;background:var(--surface-2) padding-box;color:var(--text);font-weight:600;
   font-size:.9rem;line-height:1.2}
 details > summary::-webkit-details-marker{display:none}
@@ -2686,7 +2687,7 @@ def print_css() -> str:
         "body{background:#fff;padding:0} .card{background:#fff;break-inside:avoid}"
         ".report{max-width:none} details.raw{display:none}"
         "a[href^='http']::after{content:' (' attr(href) ')';font-size:.86rem;color:var(--text-muted);"
-        "overflow-wrap:anywhere}}\n"
+        "overflow-wrap:break-word}}\n"
     )
 
 
@@ -2715,7 +2716,7 @@ REPORT_CSS = """
 .report .kept .names li{flex-wrap:wrap;align-items:center}
 .report .kept .names li i{white-space:normal}
 .report .kept .names form{margin:0}
-.report .kept .names button{min-height:44px}
+.report .kept .names button{min-height:var(--ctl)}
 .report .vlines{margin:.25rem 0 0;padding-left:min(1.25rem, 6vw)}
 .report .vlines li{margin:.2rem 0;overflow-wrap:break-word}
 .report .sumlines{margin:.5rem 0 0;padding-left:min(1.25rem, 6vw)}

@@ -856,6 +856,25 @@ async def test_each_deck_value_names_its_price_source(stack: Stack, monkeypatch)
         await b.aclose()
 
 
+async def test_deck_rows_tick_like_card_rows_and_stop_watching_together(stack: Stack, monkeypatch) -> None:
+    """Q11 (the owner, 12-16): a watched deck's row has the same tick box as a card row, so Select can stop
+    watching decks too; price alerts and lists stay for cards and say so."""
+    Clock(monkeypatch)
+    b = await _browser(stack, link=True)
+    try:
+        assert (await _post(b, "/watchlist", {"action": "add_deck", "deck": "42"})).status_code == 303
+        page = (await b.http.get("/watchlist")).text
+        assert "name='deck_id' value='42' aria-label='Select Sample Commander Deck' form='w-bulk'>" in page
+        assert "Your Binder and your decks are not touched." in page
+        refused = await _post(b, "/watchlist", {"action": "bulk", "do": "alerts", "deck_id": "42"})
+        assert "Price alerts and lists are for cards: tick a card." in refused.text
+        done = await _post(b, "/watchlist", {"action": "bulk", "do": "remove", "deck_id": "42"})
+        assert done.status_code == 303, done.text
+        assert "name='deck_id' value='42'" not in (await b.http.get("/watchlist")).text
+    finally:
+        await b.aclose()
+
+
 @pytest.mark.parametrize(("watched", "remove"), [(["1"], "Remove 1"), (["1", "2", "3"], "Remove 3")])
 def test_the_deck_limit_says_how_many_to_remove(watched: list[str], remove: str) -> None:
     """0.7.29: a lowered limit can leave a member several over, so the refusal counts them."""

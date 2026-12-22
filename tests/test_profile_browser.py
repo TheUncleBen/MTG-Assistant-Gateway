@@ -8,6 +8,7 @@ the page loads and its box lists the notifications; the page holds together at 2
 from __future__ import annotations
 
 import io
+import re
 
 import pytest
 
@@ -242,7 +243,8 @@ def test_make_it_public_asks_once_more_and_private_is_one_press(server: Server) 
         open_page(page, f"{server.base}/collection")
         form_aged(page)  # the click guard
         vis = page.locator("#visibility")
-        assert "Private · only you can see it" in vis.inner_text()
+        # (the dot between the state and its note is drawn: ui.facts, loop pass 4)
+        assert re.search(r"Private\s*only you can see it", vis.inner_text())
         page.locator("[data-box-open='col-vis']").click()
         box = page.locator("#col-vis")
         box.wait_for(state="visible")
@@ -261,7 +263,7 @@ def test_make_it_public_asks_once_more_and_private_is_one_press(server: Server) 
         form_aged(page)
         assert me["profile"]["is_collection_public"] is True
         vis = page.locator("#visibility")
-        assert "Public · anyone can see it on your Archidekt profile" in vis.inner_text()
+        assert re.search(r"Public\s*anyone can see it on your Archidekt profile", vis.inner_text())
         assert "Your binder is public on Archidekt." in vis.inner_text()
         vis.locator("button", has_text="Make it private").click()
         page.wait_for_url("**/collection?ok=private*")

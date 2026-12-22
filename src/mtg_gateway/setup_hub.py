@@ -161,6 +161,28 @@ def inline_html(text: str, public_url: str) -> str:
     return "".join(out)
 
 
+def _last_two_glued(text: str) -> str:
+    """A step's last two words with a no-break space between them, so its last word is never
+    alone on a line (owner's pass-4 answer Q5): the browser's own balancing (body's
+    text-wrap:pretty) left "**Deny**." and "**file creation**." alone at 200% on a phone. Only a
+    pair of 20 letters or fewer (its marks not counted), which fits a phone's line at 200%: a
+    longer one would have to break inside a word."""
+    i = text.rfind(" ")
+    if i < 0:
+        return text
+    pair = text[text.rfind(" ", 0, i) + 1 :]
+    if len(re.sub(r"\*\*|`", "", pair)) > 20 or "](" in pair:
+        return text
+    return text[:i] + "\u00a0" + text[i + 1 :]
+
+
+def break_points(value: str) -> str:
+    """``value`` escaped, with a line-break chance (``<wbr>``) after each ``/ _ . : ? & = |`` that
+    a letter or digit follows: a technical value wraps at its parts, never inside one (A1.2; loop
+    pass 4: "add|remove|set_quantity" broke inside "set" at 200% on a phone)."""
+    return re.sub(r"([/_.:?&=|])(?=[0-9A-Za-z])", r"\1<wbr>", html.escape(value, quote=False))
+
+
 def copy_field(key: str, label: str, value: str, rows: int = 0) -> str:
     """A read-only box holding ``value`` with a Copy button (export.js), its label above it.
     ``rows`` makes it a text area, so a sentence shows whole instead of scrolling."""
@@ -169,12 +191,30 @@ def copy_field(key: str, label: str, value: str, rows: int = 0) -> str:
     # never cut with no "…" (loop pass 1, P3.2 for an address; loop pass 2, Q7.1: the Description
     # for ChatGPT, a box of a fixed number of rows, cut mid-sentence on a phone): sized to its words
     # by CSS where the browser can, else by static/export.js. ``rows`` is the least it shows.
-    box = (
-        f"<textarea id='{key}' class='fit' rows='{max(rows, 1)}' readonly spellcheck='false'>"
-        f"{e(value)}</textarea>"
-    )
+    # A one-line value (an address, a command) is a technical value: drawn as code that breaks at its
+    # / _ . : ? & = and spaces, never inside a run of letters or digits (loop pass 4, A1.2: the box
+    # split "47361" in the Connector URL). A text of several rows wraps at its spaces and keeps each
+    # identifier whole, the box scrolling sideways where one is wider than it (the skill box).
+    # A text of several rows is drawn as preformatted text, all of it showing, that breaks at its
+    # spaces and at an identifier's parts (``set_<wbr>quantity``), with Copy under it at the row's
+    # full width (loop pass 4, A1.2 and A21: a text area kept the skill's identifiers whole by
+    # scrolling sideways, and Copy beside it left the box under two thirds of the row). ``rows``
+    # is kept for the callers: it no longer sizes anything.
+    if rows:
+        box = (
+            f"<pre id='{key}' class='copyval copytext' tabindex='0' role='textbox' aria-readonly='true' "
+            f"aria-multiline='true' aria-labelledby='{key}-lab' data-value='{e(value)}'>"
+            f"{break_points(value)}</pre>"
+        )
+        lab = f"<label id='{key}-lab'>{e(label)}</label>"
+    else:
+        box = (
+            f"<code id='{key}' class='copyval' tabindex='0' role='textbox' aria-readonly='true' "
+            f"aria-labelledby='{key}-lab' data-value='{e(value)}'>{break_points(value)}</code>"
+        )
+        lab = f"<label id='{key}-lab'>{e(label)}</label>"
     return (
-        f"<div class='copyfield'><label for='{key}'>{e(label)}</label><div class='copyline'>{box}<button "
+        f"<div class='copyfield'>{lab}<div class='copyline'>{box}<button "
         f"type='button' class='btn small copybtn' data-copy='{key}' "
         f"aria-describedby='{key}-status'>{icon('copy')} <span "
         f"class='label'>Copy</span></button></div><span class='sr-only' id='{key}-status' role='status' "
@@ -208,7 +248,7 @@ def block_html(block: Block, heading: str | None, ctx: Context) -> str:
     if block.steps:
         out.append("<ol class='setup'>")
         for s in block.steps:
-            out.append(f"<li>{inline_html(s.text, ctx.public_url)}")
+            out.append(f"<li>{inline_html(_last_two_glued(s.text), ctx.public_url)}")
             if s.copy:
                 out.append(copy_field(s.copy.key, s.copy.label, s.copy.value, s.copy.rows))
             if s.warn:
@@ -607,11 +647,16 @@ def _android(ctx: Context) -> Section:
             EXTRAS["android"],
             (
                 intro,
+                # the gateway's address is a technical value: in a copy row, not bold in the sentence
+                # (UI-STANDARD Platform fit; loop pass 4, A43)
                 Block(
                     "No app file on this gateway",
                     paras=(
                         "The person who runs this gateway hasn't added the app file yet. In the meantime, "
-                        f"open **{ctx.public_url}** in your phone's browser and add it to your home screen.",
+                        "open this gateway's address in your phone's browser and add it to your home screen.",
+                    ),
+                    steps=(
+                        Step("This gateway's address:", copy=Copy("app-addr", "Address", ctx.public_url)),
                     ),
                 ),
             ),
@@ -805,7 +850,7 @@ Connector URL: `{mcp}`
 # buttons). The picked app is tinted with an orange edge, never an orange button, so each
 # section's own main button is the page's one orange.
 INSTALL_CSS = (
-    ".inst .drop .list a{display:flex;align-items:center;min-height:44px;white-space:normal;"
+    ".inst .drop .list a{display:flex;align-items:center;min-height:var(--ctl);white-space:normal;"
     "line-height:1.25;width:100%;text-align:left;border:0;border-left:3px solid transparent;border-radius:0;"
     "background:transparent;color:var(--text);font-weight:700;padding:.4rem .6rem;text-decoration:none}"
     ".inst .drop .list a:hover{background:var(--surface-2)}"
@@ -814,7 +859,7 @@ INSTALL_CSS = (
     ".inst .drop .list .grp{border-top:1px solid var(--border-soft);margin:.25rem 0}"
     ".inst .drop{border:1px solid var(--border);border-radius:var(--radius-panel);background:var(--surface);"
     "margin:0 0 1rem}"
-    ".inst .drop>summary{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-height:44px;"
+    ".inst .drop>summary{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-height:var(--ctl);"
     "padding:0 .75rem;cursor:pointer;list-style:none}"
     ".inst .drop>summary::-webkit-details-marker{display:none}"
     # the picked app is at least its longest word wide; when that does not fit beside "Steps for:"
@@ -832,7 +877,7 @@ INSTALL_CSS = (
     ".inst .drop>summary svg{flex:none;transition:transform .15s}"
     ".inst .drop[open]>summary svg{transform:rotate(180deg)}"
     ".inst .drop .list{border-top:1px solid var(--border-soft);padding:.25rem 0}"
-    ".inst p,.inst li{overflow-wrap:anywhere}"
+    ".inst p,.inst li{overflow-wrap:break-word}"
     # a step's button keeps its words whole and wraps at its spaces, inside its step: the steps'
     # overflow-wrap above reached the Download button and broke "Downlo/ad" at 200% text (final
     # polish Z4). Its side padding stops at 14 px (the 1 rem of 100%), so that the icon, the
@@ -844,13 +889,21 @@ INSTALL_CSS = (
     # a step's one action takes the row on every screen, never alone at its start with the rest of
     # the line empty (UI-STANDARD Rows of controls; loop pass 1: the ChatGPT plugin's Download)
     ".inst .actions > .btn:only-child{flex:1 1 100%;justify-content:center}"
+    # a step too narrow for the icon, the padding and "Download" in one line (a 320 px phone with
+    # the browser's font doubled, in a list numbered past 9) leaves the icon out, so the word keeps
+    # inside its button (the hide-the-icon pattern of the folder lists)
+    ".inst .actions{container-type:inline-size}"
+    "@container (max-width:7em){.inst .actions .btn > svg{display:none}}"
     # a link inside the steps' sentences: the text's colour, bold, underlined in orange (the guide's)
     ".inst :is(p,li) a:not([class]){color:var(--text);font-weight:700;text-decoration:underline;"
     "text-decoration-color:var(--orange);text-underline-offset:2px}"
     ".inst :is(p,li) a:not([class]):hover{color:var(--orange-text)}"
     # the address in the text colour (its class was .nb, the waiting count's orange badge since 0.7.45,
     # which drew dark text on orange); it breaks at its <wbr> first, mid-word only when too wide
-    ".inst a.mdaddr{color:var(--text)} .inst a.mdaddr code{overflow-wrap:anywhere}"
+    # and underlined in orange as the steps' other links are (loop pass 4, settled item 44: the
+    # address underlined in the text colour beside orange-underlined links)
+    ".inst a.mdaddr{color:var(--text);text-decoration-color:var(--orange);text-underline-offset:2px}"
+    " .inst a.mdaddr code{overflow-wrap:break-word}"
     ".setup>li{margin:.7rem 0}"
     ".copyfield{margin:.5rem 0}.copyfield label{margin:.2rem 0 .3rem}"
     # the Copy button drops under the box when the two no longer share the row (a 320 px screen
@@ -862,9 +915,18 @@ INSTALL_CSS = (
     ".copyline input,.copyline textarea{flex:1000 1 calc(66.667% - .5rem);min-width:0;margin:0;"
     "font-family:ui-monospace,SFMono-Regular,Menlo,monospace}"
     ".copyline .btn{flex:1 0 auto;margin:0;justify-content:center}"
-    ".copyline textarea.fit{resize:none;overflow:hidden;field-sizing:content;min-height:var(--ctl);"
-    "overflow-wrap:anywhere}"
-    ".notice.stepnote{margin:.5rem 0 0;overflow-wrap:anywhere}"
+    ".copyline textarea.fit{resize:none;overflow-x:auto;overflow-y:hidden;field-sizing:content;"
+    "min-height:var(--ctl);overflow-wrap:normal;word-break:normal;white-space:pre-wrap}"
+    # a one-line value drawn as code: the field's frame, its text breaking at its parts (A1.2)
+    ".copyline .copyval{flex:1000 1 66.667%;min-width:0;display:block;box-sizing:border-box;"
+    "min-height:var(--ctl);padding:.55rem .75rem;border:1px solid var(--control-border);"
+    "border-radius:var(--radius);background:var(--surface);color:var(--text);font-size:.95rem;"
+    "line-height:1.45;overflow-wrap:break-word;white-space:normal}"
+    # a text of several rows takes the whole row, Copy under it at full width (A21)
+    ".copyline .copytext{flex-basis:100%;margin:0;white-space:pre-wrap;font-family:ui-monospace,"
+    "SFMono-Regular,Menlo,monospace;font-size:.9rem}"
+    ".copyline:has(> .copytext) > .btn{flex-basis:100%}"
+    ".notice.stepnote{margin:.5rem 0 0;overflow-wrap:break-word}"
 )
 
 
@@ -941,6 +1003,15 @@ def add_setup_routes(server: MCPServer, state: AppState) -> None:
         if client == "android" and in_app():
             # the app's own updates are under Account › This app (Check for app updates)
             return RedirectResponse("/account", status_code=303)
+        if (
+            client == "android"
+            and not offer_android()
+            and request.headers.get("sec-fetch-mode") == "navigate"
+        ):
+            # a browser that cannot install the app (a computer, an iPhone) is not shown its steps as
+            # the chosen app: it gets the pick list, which offers the app only to Android (UI-STANDARD
+            # Platform fit, issue rule IR-14; loop pass 4, A43: "Steps for: Android app" on a laptop)
+            return RedirectResponse("/install", status_code=303)
         sub, sid = browser_session(state, request)
         if sub is None and request.headers.get("sec-fetch-mode") != "navigate":
             # An AI agent handed this address ("install this plugin") gets the same public steps as

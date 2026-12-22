@@ -1511,7 +1511,8 @@ class FakeArchidekt:
                 return {
                     "id": card_id,
                     "collectorNumber": "1",
-                    "edition": {"editioncode": "xxx"},
+                    # a real set code (The List), not a placeholder: the seeded pages show it
+                    "edition": {"editioncode": "plst"},
                     "oracleCard": v["oracleCard"],
                     **({"uid": v["uid"]} if "uid" in v else {}),
                 }

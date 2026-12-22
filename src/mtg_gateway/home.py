@@ -54,7 +54,7 @@ HOME_CSS = """
 .home .needs li svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);flex:none;color:var(--orange-text)}
 .home .needs li .what{flex:1 1 14rem;min-width:0}
 .home .needs li .what b{font-variant-numeric:tabular-nums}
-.home .needs li .what small{display:block;color:var(--text-muted);overflow-wrap:anywhere}
+.home .needs li .what small{display:block;color:var(--text-muted);overflow-wrap:break-word}
 .home .needs li .go{margin:0;flex:none}
 .home .needs li[hidden]{display:none}
 /* a section's heading sits over its panel, as a list's (ui.list_head): the decks with their count

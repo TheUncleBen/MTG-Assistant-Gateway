@@ -49,7 +49,7 @@
   function reduced() { return !!(MOTION && MOTION.matches); }
   var Layers = window.MtgLayers;  // the history and the Back key for every layer (static/layers.js)
   var FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex='0']";
-  var FIRST = "input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([disabled]), textarea:not([disabled]), select:not([disabled]), input[type=radio]:checked, .acts button:not([disabled]), .acts a[href]";
+  var FIRST = "input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([disabled]), textarea:not([disabled]):not([readonly]), select:not([disabled]), input[type=radio]:checked, .acts button:not([disabled]), .acts a[href]";
 
   var box = null, leaving = null;
 
@@ -71,6 +71,8 @@
         try { history.replaceState(history.state, "", b.closeHref); } catch (e) { /* the address stays */ }
       }
     }
+    if (b.unfit) b.unfit();
+    b.panel.classList.remove("flow", "more-start", "more-end");
     b.scrim.remove();
     if (!box && !leaving) document.documentElement.classList.remove("mtgbox-open");
     if (b.onClose) b.onClose();
@@ -91,6 +93,53 @@
     leaving = b;
     b.scrim.addEventListener("transitionend", function (e) { if (e.target === b.scrim) finish(b); });
     b.timer = setTimeout(function () { finish(b); }, 320);
+  }
+
+  // -- fitting: the pinned title and footer, the body's fade -------------------------------------
+  // The title and the action row stay pinned while the body scrolls between them, until together
+  // they take more than a third of the window (large text on a phone: a three-line title and a
+  // stacked footer left the body 200 px); then the whole box scrolls as one (class "flow") and
+  // nothing is pinned (pass-2 Q5, loop pass 4 A4). A scrolling part fades at an end with more
+  // beyond it (class more-start / more-end), on every width.
+  function scroller(b) { return b.panel.classList.contains("flow") ? b.panel : b.panel.querySelector(".body"); }
+  function fade(b) {
+    [b.panel, b.panel.querySelector(".body")].forEach(function (s) {
+      if (!s) return;
+      var on = s === scroller(b);
+      s.classList.toggle("more-start", on && s.scrollTop > 1);
+      s.classList.toggle("more-end", on && s.scrollTop + s.clientHeight < s.scrollHeight - 1);
+    });
+  }
+  function fit(b) {
+    var panel = b.panel;
+    if (!panel.isConnected) return;
+    var head = panel.querySelector(".bh"), acts = panel.querySelector(".acts");
+    panel.classList.remove("flow");
+    var body = panel.querySelector(".body");
+    // everything of the box that is not its scrolling body: the title, the footer and the box's own
+    // padding and gaps (the title and footer alone left 60 px uncounted at 200% text)
+    var pinned = body ? Math.min(panel.getBoundingClientRect().height, window.innerHeight) - body.clientHeight
+      : (head ? head.offsetHeight : 0) + (acts ? acts.offsetHeight : 0);
+    var scrolls = body && body.scrollHeight > body.clientHeight + 1;
+    if (scrolls && pinned > window.innerHeight / 3) panel.classList.add("flow");
+    fade(b);
+  }
+  function watchFit(b) {
+    // a frame later, once: a fit changes the box's own size, which must not call itself again
+    var queued = false;
+    var again = function () {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(function () { queued = false; fit(b); });
+    };
+    var body = b.panel.querySelector(".body");
+    b.panel.addEventListener("scroll", function () { fade(b); }, { passive: true });
+    if (body) body.addEventListener("scroll", function () { fade(b); }, { passive: true });
+    window.addEventListener("resize", again);
+    var ro = window.ResizeObserver ? new ResizeObserver(again) : null;
+    if (ro) { ro.observe(b.panel); if (body) ro.observe(body); }
+    b.unfit = function () { window.removeEventListener("resize", again); if (ro) ro.disconnect(); };
+    fit(b);
   }
 
   // -- opening: the scrim, the keys, focus --------------------------------------------------------
@@ -120,6 +169,7 @@
     // the transition starts from the drawn state: the class comes a frame later
     if (reduced()) sc.classList.add("in");
     else requestAnimationFrame(function () { sc.classList.add("in"); });
+    watchFit(b);
     b.focusFirst();
     // the phone's Back closes the box (static/layers.js); a box the address opened is the page's
     // own state and takes no history entry of its own

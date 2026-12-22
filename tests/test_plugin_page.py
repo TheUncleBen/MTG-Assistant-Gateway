@@ -259,13 +259,12 @@ async def test_chatgpt_steps_offer_the_name_description_url_and_icon_to_copy(
         finally:
             await b.aclose()
         text = page.text
-        # (one-line values are a textarea that grows to show them whole: loop pass 1, P3.1)
-        fit = "class='fit' rows='1' readonly spellcheck='false'"
-        assert f"<textarea id='gpt-name' {fit}>Deck Helper</textarea>" in text
+        # (each value is drawn whole and copied whole from its data-value: loop pass 1, P3.1; loop
+        # pass 4, A1.2: a technical value breaks only at its parts)
+        assert "<code id='gpt-name' class='copyval'" in text and "data-value='Deck Helper'>" in text
         desc = html.escape(plugin_page.SERVER_DESCRIPTION)
-        area = "class='fit' rows='3' readonly spellcheck='false'"
-        assert f"<textarea id='gpt-desc' {area}>{desc}</textarea>" in text
-        assert f"<textarea id='gpt-url' {fit}>{GATEWAY}/mcp</textarea>" in text
+        assert "<pre id='gpt-desc' class='copyval copytext'" in text and f"data-value='{desc}'>" in text
+        assert "<code id='gpt-url' class='copyval'" in text and f"data-value='{GATEWAY}/mcp'>" in text
         for key in ("gpt-name", "gpt-desc", "gpt-url"):
             assert f"data-copy='{key}'" in text
         # what runs the Copy buttons

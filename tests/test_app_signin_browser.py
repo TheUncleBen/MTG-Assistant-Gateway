@@ -1,5 +1,5 @@
 """The Android app sign-in's last page in headless Chromium (app_signin.return_body,
-static/app-signin.js): the whole page is drawn, small print and footer included, before anything
+static/app-signin.js): the whole page is drawn, small print included, before anything
 leaves it; the top bar has no Sign in under the page's "Signed in"; and the page opens the app by
 itself only when the gateway marked the code as made after a sign-in during the leg. Skipped
 without a Chromium build."""
@@ -30,6 +30,10 @@ def server(tmp_path: Path):
         s.stop()
 
 
+# the page's last part: the script tags after the content (no page has a footer: owner's answer Q1)
+PAGE_END = "script[src*='/static/select.js']"
+
+
 def _open(p, exe, server: Server, *, fresh: bool, width: int = 390):
     code = server.app.state.gateway.app_signins.issue("user-1", challenge_of("v" * 43), "/decks", fresh=fresh)
     browser = _launch(p, exe)
@@ -39,7 +43,7 @@ def _open(p, exe, server: Server, *, fresh: bool, width: int = 390):
     # (headless Chromium has no app for the intent: link, so a page that follows it never ends
     # loading: the parsed page is what is looked at)
     page.goto(f"{server.base}{RETURN_PATH}?code={code}", wait_until="commit")
-    page.locator("footer.site").wait_for(state="attached", timeout=10_000)
+    page.locator(PAGE_END).wait_for(state="attached", timeout=10_000)
     if fresh:
         # its try of the app's link (the page then follows it, so its own load never reports)
         poll(page, lambda: len(tried) >= 1)
@@ -62,7 +66,7 @@ def test_the_return_page_is_drawn_whole_and_opens_the_app_only_when_marked(
         try:
             assert page.locator("h1").inner_text() == "Signed in"
             assert page.get_by_text("The link works once, for two minutes.").is_visible()
-            assert page.locator("footer.site").count() == 1
+            assert page.locator(PAGE_END).count() == 1  # the end of the page
             # no Sign in in the top bar of a page that says the person is signed in
             assert page.locator("header .btn.signin").count() == 0
             assert page.locator("#app-return").is_visible()
@@ -73,7 +77,7 @@ def test_the_return_page_is_drawn_whole_and_opens_the_app_only_when_marked(
             assert all(href.startswith(u.split("#")[0]) for u in tried), (tried, href)
             # a reload never tries again
             page.reload(wait_until="commit")
-            page.locator("footer.site").wait_for(state="attached", timeout=10_000)
+            page.locator(PAGE_END).wait_for(state="attached", timeout=10_000)
             # fixed wait: a negative check: the reload tries no link within 300 ms
             page.wait_for_timeout(300)
             assert len(tried) == (1 if fresh else 0), tried
@@ -245,7 +249,7 @@ def test_the_return_page_keeps_no_code_in_storage_and_tries_once_per_code(server
                 codes.append(code)
                 for _ in range(2):  # the page, then a reload of it
                     page.goto(f"{server.base}{RETURN_PATH}?code={code}", wait_until="commit")
-                    page.locator("footer.site").wait_for(state="attached", timeout=10_000)
+                    page.locator(PAGE_END).wait_for(state="attached", timeout=10_000)
                     page.wait_for_function(
                         "() => { try { return sessionStorage.getItem('mtg-app-return') !== null; }"
                         " catch (e) { return false; } }",

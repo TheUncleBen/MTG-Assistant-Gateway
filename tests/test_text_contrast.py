@@ -88,7 +88,7 @@ def test_site_text_tokens_pass_in_light_and_dark() -> None:
     assert not re.search(r"[{;]color:var\(--danger-fill\)", deckpage.DECK_CSS + theme.CSS)
     assert ".menu .on{color:var(--toolbar-active)" in theme.CSS  # the shared menu panel class
     # the dark bars keep the orange ring; everything on an orange fill uses the dark text token
-    assert ".topbar,footer.site,.banner{--focus:#fa890d}" in theme.CSS
+    assert ".topbar,.banner{--focus:#fa890d}" in theme.CSS
     assert "a:hover{color:var(--orange-text)}" in theme.CSS
     assert "border:1px solid var(--control-border)" in theme.CSS
     assert "input[type=radio]:checked{border:.35rem solid var(--orange-ctl)" in theme.CSS

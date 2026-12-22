@@ -514,6 +514,14 @@
       m.style.maxHeight = (window.innerHeight - parseFloat(m.style.top) - pad) + "px";
     }
     m.style.visibility = "";
+    // a menu taller than its room scrolls, and says so: its end fades while more lies below or
+    // above (loop pass 4 A12: the last items, Remove from deck among them, sat out of sight)
+    var ends = function () {
+      m.classList.toggle("more-start", m.scrollTop > 1);
+      m.classList.toggle("more-end", m.scrollTop + m.clientHeight < m.scrollHeight - 1);
+    };
+    m.addEventListener("scroll", ends, { passive: true });
+    ends();
     menu = m;
     menuBack = s.focusBack || null;
     menuScroll = [window.scrollX, window.scrollY];

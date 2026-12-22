@@ -1271,7 +1271,7 @@ async def test_snapshots_list_and_restore_through_a_proposal(stack: Stack) -> No
         "+1 Acidic Slime (cmr 421)",
         "+1 Aesi, Tyrant of Gyre Strait (cmr 365, Foil) [Commander]",
         "-1 Aesi, Tyrant of Gyre Strait (cmr 365)",
-        "-1 Arcane Signet (xxx 1) [Ramp]",
+        "-1 Arcane Signet (plst 1) [Ramp]",
         "14 -> 15 Forest (cmr 510)",
         # Ramp came with the Arcane Signet the edit added: the deck had no such category then
         # (0.7.42: a restore deletes a category added since, once its cards are gone)

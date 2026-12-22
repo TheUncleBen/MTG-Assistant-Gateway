@@ -109,7 +109,7 @@ _DECK_ACTIONS = ("collaborator_add", "collaborator_remove", "delete_deck", "purg
 
 # Waiting list: tick box, the change with its facts, then Review and the ⋮ (one line at every
 # width, ui-rows); every other chip: the change with its facts, then Review and the ⋮.
-WAIT_COLS = ("32px minmax(0,1fr) auto",) * 3
+WAIT_COLS = ("var(--chk-col) minmax(0,1fr) auto",) * 3
 ALL_COLS = ("minmax(0,1fr) auto",) * 3
 
 
@@ -646,7 +646,7 @@ def _closing_html(
     if st == "replaced":
         if replaced_by is not None:
             no = f"#{replaced_by['board_no']}" if replaced_by.get("board_no") else "a newer change"
-            return "Replaced by " + ui.cap_link(no, f"/proposals/{replaced_by['id']}")
+            return "Replaced by " + ui.text_link(no, f"/proposals/{replaced_by['id']}")
         return ""
     if st == "withdrawn":
         return (
@@ -972,7 +972,7 @@ def list_html(
         waiting_href = "/proposals" + query_string(query, show="waiting", offset=0)
         parts.append(
             "<p class='ui-note'>To apply or reject several at once, open "
-            + ui.cap_link("Waiting", waiting_href)
+            + ui.text_link("Waiting", waiting_href)
             + ".</p>"
         )
         if query["order"] == "old":
@@ -1035,13 +1035,20 @@ PROPOSALS_CSS = """
 /* a list narrow in its own text (under 12em: 200% text on a phone) puts Review and the ⋮ under the
    change, so its words keep the row's width ("Counterspell," broke beside them at 320 px) */
 .pr-table{container-type:inline-size}
+/* (as specific as the shared row list's columns, .ui-table.ui-rows .tr, which silently won before:
+   the rule never applied, loop pass 4) */
 @container (max-width:12em){
-  .pr-table .tr{grid-template-columns:32px minmax(0,1fr)}
-  .pr-table .tr > .act{grid-column:2;justify-self:end} }
+  .ui-table.ui-rows.pr-table .tr{grid-template-columns:var(--chk-col) minmax(0,1fr)}
+  .ui-table.ui-rows.pr-table .tr > .act{grid-column:2;justify-self:end}
+  /* ... Review and the ⋮ side by side on that line (not one over the other, as beside a title) */
+  .ui-table.ui-rows.pr-table .tr:not(.group) > .act:has(> .kebab){flex-direction:row;align-items:center} }
 .pr-table label.title{display:block}
 .pr-table .flag .ui-lbl{margin-right:.25rem}
-/* the waiting list's one header row: the check-every box and the word */
-.pr-table .tr.th{min-height:40px}
+/* the waiting list's one header row: the check-every box and the word. It shows on every screen
+   and at every text size, where the shared table hides its header (a phone, a narrow table): the
+   box that checks every change is an option, never there on one screen and gone on another
+   (loop pass 4, settled item 43; SAME-OPTIONS) */
+.pr-table .tr.th{min-height:40px;display:grid}
 .ui-drawer .apply{background:none;border:0;padding:0;margin-top:1rem}
 .ui-drawer details>summary:not(.fold-btn){align-items:center;gap:.4rem}
 .ui-drawer details>summary:not(.fold-btn)::before{content:"";border:5px solid transparent;
@@ -1090,7 +1097,8 @@ PROPOSALS_CSS = """
 .ui-drawer .apply .choice > details{flex:1 1 auto}
 .ui-drawer .apply .choice > form > button{width:100%}
 .ui-drawer .pr-tech pre{max-height:22rem;overflow:auto;font-size:.82rem}
-.ui-drawer details > summary:not(.fold-btn){min-height:44px;display:flex;align-items:center;cursor:pointer}
+.ui-drawer details > summary:not(.fold-btn){min-height:var(--ctl);display:flex;align-items:center;
+  cursor:pointer}
 /* "Open as a full page": the panel alone, in the page's own column */
 .pr-full .ui-split.with-panel{display:block}
 .pr-full .ui-split.with-panel .ui-drawer{display:block;position:static;max-height:none;overflow:visible;

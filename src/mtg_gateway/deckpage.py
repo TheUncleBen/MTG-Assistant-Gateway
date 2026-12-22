@@ -53,7 +53,7 @@ from .deck_stats import (
 from .decks import DELETE_KEPT_NOTE, category_keys, mana_value_text, split_label
 from .export_formats import EDHPLAY_URL
 from .mana import mana_html as _mana_html
-from .theme import SPINNER, card_size_control, esc, icon, plural
+from .theme import SPINNER, UNPRICED_TILE_HTML, card_size_control, esc, icon, plural
 from .views import cards_by_category
 
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -147,11 +147,13 @@ def money(value: float | None) -> str:
 UNPRICED = "Not priced yet"
 
 
-def est_cost_html(stats: dict[str, Any]) -> str:
+def est_cost_html(stats: dict[str, Any], *, tile: bool = False) -> str:
     """The deck's estimated cost: "Not priced yet", muted, while no card has a price (an orange
     dash read as a broken value: polish C7; "unknown" read as a program's value: C14 of the 0.7.48
     round 2, QOL-09)."""
     if not stats.get("priced_cards"):
+        if tile:  # a tile's value: the big dash and its caption (owner's pass-4 answer Q9)
+            return UNPRICED_TILE_HTML
         return f"<span class='muted unpriced' title='No prices from Archidekt yet'>{UNPRICED}</span>"
     return money(stats.get("price_total"))
 
@@ -886,14 +888,11 @@ def comments_html(deck: Deck, *, writes_enabled: bool = True) -> str:
         f"data-root='{esc(deck.comment_root or '')}'>"
         f"<div class='panel-head'><h2>Comments</h2><span class='muted small' data-count></span></div>"
         f"<div class='thread' data-src='/social/api/decks/{did}/comments'><p class='muted'>Comments from "
-        "Archidekt appear here. "
-        + ui.cap_link(
-            "Read the thread on Archidekt",
-            f"https://archidekt.com/decks/{did}",
-            icon_name="external",
-            attrs="target='_blank' rel='noreferrer noopener'",
-        )
-        + "</p></div>"
+        "Archidekt appear here.</p>"
+        # the card's main action: its own button under the sentence (owner's pass-4 answer Q6)
+        f"<div class='ui-actions center'><a class='btn btn-plain' href='https://archidekt.com/decks/{did}' "
+        f"target='_blank' rel='noreferrer noopener'>{icon('external')}Read the thread on Archidekt</a></div>"
+        "</div>"
         f"{form}</section>"
     )
 
@@ -905,17 +904,17 @@ DECK_CSS_A = (
     # comments and social actions: a long name wraps instead of running off a phone screen, replies
     # indent less on a phone, and a button disabled because writes are off says so by its cursor
     + """
-.banner .social .soc{height:auto;min-height:34px;max-width:100%}
+.banner .social .soc{height:auto;min-height:var(--ctl);max-width:100%}
 /* focus moves to Yes by script after a click, which :focus-visible may not mark: always ring it
    (the banner's chips, a comment's vote, edit and delete, and posting) */
 .banner .social .confirm button:focus,.comments .confirm button:focus,.comments .confirmbar button:focus{
   outline:2px solid var(--focus);outline-offset:2px}
-.banner .social .soc span{min-width:0;overflow-wrap:anywhere;line-height:1.2;padding:.35rem 0}
+.banner .social .soc span{min-width:0;overflow-wrap:break-word;line-height:1.2;padding:.35rem 0}
 .banner .social[data-writes=off] .soc[disabled]{cursor:not-allowed}
 .banner .social-off{display:inline-block;margin:.5rem 0 0;padding:.3rem .65rem;border-radius:6px;
-  background:rgba(0,0,0,.72);color:#fff;font-size:.85rem;overflow-wrap:anywhere}
+  background:rgba(0,0,0,.72);color:#fff;font-size:.85rem;overflow-wrap:break-word}
 .comments .cmt .who{flex-wrap:wrap}
-.comments .cmt .who b{overflow-wrap:anywhere}
+.comments .cmt .who b{overflow-wrap:break-word}
 @media (max-width:600px){.comments .cmt .replies{margin-left:.35rem;padding-left:.5rem}}
 /* the deck menu (deck.js): the ⋮ More button replaces the no-script drop-down once the script runs */
 .banner .deckmenu{display:inline-flex;align-items:center;gap:.4rem;margin:0}
@@ -955,8 +954,8 @@ DECK_CSS_A = (
   border:1px solid var(--danger-text)}
 .ybox .wbar button.danger:hover:not(:disabled){background:var(--red-tint);color:var(--danger-text)}
 /* the drag hint is the grip icon's hover text */
-.toolbar .views .hint{display:inline-flex;align-items:center;justify-content:center;width:44px;
-  min-height:44px;
+.toolbar .views .hint{display:inline-flex;align-items:center;justify-content:center;width:var(--ctl);
+  min-height:var(--ctl);
   color:var(--text-muted);grid-column:auto}
 .toolbar .views .hint svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em)}
 /* the Export box: tabs over one pane at a time (every pane without scripts), Copy at the top right */
@@ -1057,8 +1056,14 @@ DRAG_HINT = "Drag a card onto another category to move it; on touch, hold it fir
 
 
 def _finish_badge(card: DeckCard) -> str:
+    """The finish's letter on the card (F: Foil, the one foil mark; E: Etched), named for a screen
+    reader and on hover (owner's pass-4 answer Q8); the card viewer says it in words."""
     if card.modifier and card.modifier != "Normal":
-        return f"<span class='finish' title='{esc(card.modifier)}'>{esc(card.modifier[:1])}</span>"
+        word = esc(card.modifier)
+        return (
+            f"<span class='finish' role='img' aria-label='{word}' title='{word}'>"
+            f"<span aria-hidden='true'>{esc(card.modifier[:1])}</span></span>"
+        )
     return ""
 
 
@@ -1087,13 +1092,18 @@ def _label_dot(card: DeckCard) -> str:
 
 
 def _owned_dot(card: DeckCard, owned: dict[str, int] | None) -> str:
-    """Archidekt's green collection dot: the member owns copies of this card (by name)."""
+    """Archidekt's green collection dot: the member owns a copy of this card (by name), named "You
+    own a copy" for a screen reader and on hover (owner's pass-4 answer Q8); the card viewer says
+    it in words. Never on the Binder's own cards, which are all the member's."""
     if not owned:
         return ""
     n = owned.get(card.name.lower()) or owned.get(front_name(card.name).lower())
     if not n:
         return ""
-    return f"<span class='owned' title='You own {n}'><span class='sr-only'>owned {n}</span></span>"
+    return OWNED_DOT
+
+
+OWNED_DOT = "<span class='owned' role='img' aria-label='You own a copy' title='You own a copy'></span>"
 
 
 def front_name(name: str) -> str:
@@ -1780,19 +1790,23 @@ def checks_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
         rows.append(
             (
                 "Categories",
-                "every card has one"
-                if not uncat
-                else f"{len(uncat)} without: "
-                + ", ".join(esc(x) for x in uncat[:6])
-                + ("…" if len(uncat) > 6 else ""),
+                "every card has one" if not uncat else f"{len(uncat)} without one",
                 not uncat,
             )
+        )
+        # the cards without a category, every one, in a fold under the line: the line was cut to six
+        # names and "…" (loop pass 4, A2.4)
+        uncat_fold = (
+            "<details class='fold chk-list'><summary class='fold-btn'>Show the cards</summary>"
+            f"<p>{', '.join(esc(x) for x in uncat)}</p></details>"
+            if uncat
+            else ""
         )
         checks_html = (
             "<div class='checks'><h3>Deck checks</h3><ul>"
             + "".join(
                 f"<li class='{'ok' if ok else 'bad'}'>{icon('check' if ok else 'x')} <b>{label}</b> "
-                f"<span>{value}</span></li>"
+                f"<span>{value}</span>{uncat_fold if label == 'Categories' else ''}</li>"
                 for label, value, ok in rows
             )
             + "</ul></div>"
@@ -1817,11 +1831,17 @@ def _focus(cards: list[DeckCard], label: str) -> str:
     return f" data-focus='{esc(json.dumps(names))}' data-focus-label='{esc(label)}'"
 
 
-def _toggle(group: str, value: str, label: str, pressed: bool) -> str:
+def _seg(group: str, label: str, options: list[tuple[str, str]], current: str) -> str:
+    """A chart's choice (Mana curve by, Bar / Pie): the site's compact segmented switch (.ui-seg,
+    docs/UI-STANDARD.md [Switches] "a chart's range"), not choice chips (pass 4, item 16)."""
     return (
-        # the site's choice chip (.ui-chip, docs/UI-STANDARD.md): chosen = orange tint and edge
-        f"<button type='button' class='ui-chip' data-set='{group}' data-value='{value}' "
-        f"aria-pressed='{'true' if pressed else 'false'}'>{esc(label)}</button>"
+        f"<span class='ui-seg' role='group' aria-label='{esc(label)}'>"
+        + "".join(
+            f"<button type='button' data-set='{group}' data-value='{v}' "
+            f"aria-pressed='{'true' if v == current else 'false'}'>{esc(t)}</button>"
+            for v, t in options
+        )
+        + "</span>"
     )
 
 
@@ -1875,7 +1895,7 @@ def _curve_variant(cards: list[DeckCard], mode: str) -> str:
             segs = f"<i class='sg'{_focus(cs, mv)}></i>" if cs else ""
             said.append(f"{b}: {n}")
         bars.append(
-            f"<div class='bar'><b>{n}</b><span class='col' style='height:{max(2, round(100 * n / top))}%'>"
+            f"<div class='bar'><b>{n}</b><span class='col' style='--p:{max(2, round(100 * n / top))}%'>"
             f"{segs}</span></div>"
         )
         # a bar with no cards is a plain axis label, not a button that can never do anything (C6)
@@ -1911,7 +1931,7 @@ def curve_html(cards: list[DeckCard]) -> str:
         "<div class='statctl' role='group' aria-label='Mana curve by' hidden>"
         "<span class='lbl'>Mana curve by</span>"
         "<span class='ui-chips'>"
-        + "".join(_toggle("curve", v, label, v == "none") for v, label in CURVE_MODES)
+        + _seg("curve", "Mana curve by", list(CURVE_MODES), "none")
         + "</span></div>"
         + "".join(
             f"<div data-curve='{v}'{'' if v == 'none' else ' hidden'}>{_curve_variant(cards, v)}</div>"
@@ -1995,11 +2015,16 @@ def _colour_cards(
         f"<div class='lbl'>Cost</div><div class='pbar'><span class='fill seg-{col}' "
         f"style='width:{100 * pips.get(col, 0) / pip_total:.0f}%'></span>"
         f"<b>{100 * pips.get(col, 0) / pip_total:.0f}%</b></div>"
-        f"<div class='sub'>{plural(pips.get(col, 0), 'pip')} · {plural(cost_cards.get(col, 0), 'card')}</div>"
+        # (the shared facts line: the dot goes with the fact after it, never alone at a line's start)
+        + "<div class='sub'>"
+        + ui.facts([plural(pips.get(col, 0), "pip"), plural(cost_cards.get(col, 0), "card")])
+        + "</div>"
         f"<div class='lbl'>Production</div><div class='pbar'><span class='fill seg-{col}' "
         f"style='width:{100 * sources.get(col, 0) / src_total:.0f}%'></span>"
         f"<b>{100 * sources.get(col, 0) / src_total:.0f}%</b></div>"
-        f"<div class='sub'>{sources.get(col, 0):g} mana · {plural(prod_cards.get(col, 0), 'card')}</div>"
+        + "<div class='sub'>"
+        + ui.facts([f"{sources.get(col, 0):g} mana", plural(prod_cards.get(col, 0), "card")])
+        + "</div>"
         "</div>"
         for col in WUBRG
         if pips.get(col) or sources.get(col)
@@ -2050,10 +2075,9 @@ def colours_html(deck: Deck, stats: dict[str, Any]) -> str:
         )
     ctl = (
         "<div class='statctl' role='group' aria-label='Colors' hidden><span class='lbl'>Colors</span>"
-        "<span class='ui-chips'><span class='seg2' role='group' aria-label='Chart'>"
-        + _toggle("chart", "bar", "Bar", True)
-        + _toggle("chart", "pie", "Pie", False)
-        + "</span><button type='button' class='ui-chip' data-set='lands' aria-pressed='false'>"
+        "<span class='ui-chips'>"
+        + _seg("chart", "Chart", [("bar", "Bar"), ("pie", "Pie")], "bar")
+        + "<button type='button' class='ui-chip' data-set='lands' aria-pressed='false'>"
         "Lands only</button></span></div>"
     )
     return f"<div class='colourbox statbox'>{ctl}{''.join(variants)}{_identity_html(deck, stats)}</div>"
@@ -2138,7 +2162,7 @@ def stats_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
         f"<div class='tiles'><div class='tile'><b>{stats.get('card_count', 0)}</b>"
         "<span>Deck size</span></div>"
         f"<div class='tile'><b>{stats.get('land_count', 0)}</b><span>Lands</span></div>"
-        f"<div class='tile'><b>{est_cost_html(stats)}</b><span>Est cost (Archidekt)</span></div>"
+        f"<div class='tile'><b>{est_cost_html(stats, tile=True)}</b><span>Est cost (Archidekt)</span></div>"
         f"<div class='tile'><b>{stats.get('priced_cards', 0)}</b><span>Priced cards</span></div></div>"
         f"<h3>Quantity of types</h3><table class='qty'><tbody>{type_rows or no_types}</tbody></table>"
         + (f"<h3>Rarity</h3><table class='qty'><tbody>{rarity_rows}</tbody></table>" if rarity_rows else "")
@@ -2436,8 +2460,10 @@ def compare_page_html(
     empty = "<div class='tr'><span class='muted'>None</span></div>"
     lists = (
         "<div class='cmp-cols'>"
-        + _compare_table(f"Taken out of {oname}", len(removed_rows), removed)
-        + _compare_table(f"Put into “{name}”", len(added_rows), added)
+        # each list's count is its cards, as the widgets above count them ("3 put in" over a list of
+        # 1 Arcane Signet and 2 Cultivate said 2: item 12, T6)
+        + _compare_table(f"Taken out of {oname}", sum(r["quantity"] for r in removed_rows), removed)
+        + _compare_table(f"Put into “{name}”", sum(r["quantity"] for r in added_rows), added)
         + "<section class='cmp-col'><h2 class='cmp-h'>Changed counts "
         f"<span class='n'>{len(result['changed'])}</span></h2>"
         f"<div class='ui-table cmp-t' role='list'>{changed or empty}</div>"
@@ -2633,11 +2659,14 @@ def compare_forge_html(deck: Deck, other: Any, other_name: str, *, csrf: str | N
 
 
 COMPARE_CSS = """
-.cmp-ab .cmp-ab-forge{display:flex;width:100%;min-height:44px;margin:.25rem 0 .75rem}
+.cmp-ab .cmp-ab-forge{display:flex;width:100%;min-height:var(--ctl);margin:.25rem 0 .75rem}
 .cmp-form{margin:0 0 1rem}
 /* the field keeps room for its words (12em): where the button no longer fits beside it, the button
    takes the line under it, whole (loop pass 1: "Link or ID" squeezed to "Li" at 200% text) */
 .cmp-form .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-end}
+/* a row, never the phone's column of a generic .row: as a column the field's 12em basis became its
+   height, a 100 px empty band under Other deck (loop pass 4, A32) */
+.cmp-form .row:is(.row){flex-direction:row}
 .cmp-form .row .fld{flex:1000 1 12em;min-width:0;margin:0}
 .cmp-form .fld label{display:block;font-weight:700;margin:0 0 .25rem}
 .cmp-form .fld input{width:100%}
@@ -2647,16 +2676,16 @@ COMPARE_CSS = """
   font-size:.9rem}
 .cmp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1rem;
   align-items:start;margin:0 0 1rem}
-.cmp-h{display:flex;align-items:baseline;gap:.35rem;margin:0 0 .5rem;overflow-wrap:anywhere}
+.cmp-h{display:flex;align-items:baseline;gap:.35rem;margin:0 0 .5rem;overflow-wrap:break-word}
 .cmp-h .n{color:var(--text-muted);font-weight:400}
 .cmp-sub{margin-top:1rem}
 .cmp-t{--cols:4rem minmax(0,1fr) 44px;--cols-md:4rem minmax(0,1fr) 44px;--cols-sm:3.6rem minmax(0,1fr) 44px}
-.cmp-t .tr{min-height:44px;align-items:center}
+.cmp-t .tr{min-height:var(--ctl);align-items:center}
 .cmp-t .q{font-weight:900;color:var(--text-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
-.cmp-t .cardlink{display:flex;flex-direction:column;align-items:flex-start;min-height:44px;
+.cmp-t .cardlink{display:flex;flex-direction:column;align-items:flex-start;min-height:var(--ctl);
   justify-content:center;
   width:100%;color:var(--text);text-align:left;cursor:pointer;user-select:none;-webkit-touch-callout:none}
-.cmp-t .cardlink .nm{color:var(--link);font-weight:700;overflow-wrap:anywhere}
+.cmp-t .cardlink .nm{color:var(--link);font-weight:700;overflow-wrap:break-word}
 .cmp-t .cardlink .s{display:block;font-size:.86rem;color:var(--text-muted)}
 .cmp-t .cardlink:hover .nm{text-decoration:underline}
 .cmp-stats{margin:0 0 1rem}
@@ -2805,7 +2834,12 @@ def forge_solo_line(deck: Deck, solo: dict[str, Any] | None, *, csrf: str | None
             if csrf
             else ""
         )
-        return f"<div class='notice info gf-solo'><span>{GOLDFISH_NO_SOLO}</span>{run}</div>"
+        # the buttons are one group (Card models joins it): they wrap together and share their
+        # line evenly, never one beside the words and one alone under them (pass 4, item 15)
+        return (
+            f"<div class='notice info gf-solo'><span>{GOLDFISH_NO_SOLO}</span>"
+            f"<span class='gf-acts'>{run}</span></div>"
+        )
     games = int(solo.get("games") or 0)
     rate = solo.get("won_rate")
     pct = (
@@ -2857,7 +2891,9 @@ def goldfish_page_html(
     )
     js_data = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
     solo = "" if forge_solo is _NO_SOLO_LINE else forge_solo_line(deck, forge_solo, csrf=csrf)
-    if models and solo.endswith("</div>"):
+    if models and solo.endswith("</span></div>") and "gf-acts" in solo:
+        solo, models = solo[: -len("</span></div>")] + models + "</span></div>", ""
+    elif models and solo.endswith("</div>"):
         solo, models = solo[: -len("</div>")] + models + "</div>", ""
     return (
         # the page's head as on Compare (no panel around it): the way back, the title, and the facts
@@ -2904,13 +2940,16 @@ def goldfish_page_html(
 
 
 GOLDFISH_CSS = """
-.gf-intro .gf-deck{font-weight:700;color:var(--text);overflow-wrap:anywhere}
+.gf-intro .gf-deck{font-weight:700;color:var(--text);overflow-wrap:break-word}
 .gf-solo{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0}
 .gf-solo form.inline{display:contents} .gf-solo button{margin:0}
 /* the line's words take the spare width of a shared line; buttons that wrap under them (Run test,
    Card models) share their own line edge to edge, none alone at its start (loop pass 1, P1.2) */
 .gf-solo > span{flex:1000 1 auto;min-width:0}
 .gf-solo :is(button,.btn){margin:0;flex:1 1 auto;justify-content:center}
+.gf-solo .gf-acts{display:flex;flex-wrap:wrap;gap:.5rem;flex:1 1 auto}
+.gf-solo .gf-acts:empty{display:none}
+.gf-solo .gf-acts :is(button,.btn){flex:1 1 max-content}
 .gf-status{font-weight:700;margin:.6rem 0 .25rem}
 .gf-hint{margin:0 0 .5rem} .gf-hint:empty{display:none}
 .gf-controls{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
@@ -2926,20 +2965,29 @@ GOLDFISH_CSS = """
    let them shrink, down to 44px, instead of the switch cutting off L */
 .gf-size .sizeseg{max-width:100%}
 .gf-size .sizeseg button{flex:0 1 auto;min-width:min(2.75rem,44px)}
-.gf-size .sizeseg button{min-width:44px}
+.gf-size .sizeseg button{min-width:var(--ctl)}
 /* Card size ends the game buttons' row at its own width; where it has a line or a cell of its own
    (a phone, large text: static/feedback.js lays the row out in even lines) its switch fills it,
    as the results bars' do, rather than sit at the start of an empty line (loop pass 2, Q1) */
 .gf-controls:is(.even-rows,.fill-lines) .gf-size .sizeseg{flex:1 1 auto}
 .gf-controls:is(.even-rows,.fill-lines) .gf-size .sizeseg button{flex:1 1 0}
+/* ... and where the switch keeps its own width (loop pass 4, A19), Card size takes the rest of its
+   line, its label leading and the switch ending it, as a settings row's does, so neither sits alone
+   beside an empty part */
+.gf-controls .gf-size{flex:1 1 auto}
+.gf-controls .gf-size .cardsize{justify-content:space-between}
 /* each zone is a panel in the site's one look (.panel: the card edge, 1rem inside) */
 .gf-zone{background:var(--surface);border:1px solid var(--card-border);border-radius:var(--radius-panel);
   padding:1rem;margin:0 0 1rem;min-width:0}
 .gf-zone h2{margin:0 0 .5rem}
 .gf-zone .gf-n{color:var(--text-muted);font-weight:400}
 /* the cards wrap at every size: a grid of columns the card's width (--gw), never a sideways scroll */
-.gf-row{--gw:130px;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--gw),1fr));gap:.5rem;
-  align-items:start;min-height:2rem}
+/* a column grows to 1.7 times the card size's width at most (220 px at M), and the card fills it,
+   so a card never sits centred in a wide cell with wide gaps around it (pass 4, item 15: two a
+   row with wide gaps on a tablet at 200%) */
+.gf-row{--gw:130px;display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(var(--gw),calc(var(--gw) * 1.7)));
+  gap:.5rem;align-items:start;min-height:2rem}
 html[data-card-size=s] .gf-row{--gw:92px} html[data-card-size=l] .gf-row{--gw:180px}
 /* a row with a card shown without its picture: as wide as above at the usual text size, wider
    at large text (200%), so a long word in a card's name or type stays whole (0.7.47 join: "Reclamation"
@@ -2953,7 +3001,7 @@ html[data-card-size=l] .gf-row:has(.ph){--gw:max(180px,11.25em)}
 .gf-c{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
 .gf-c .kebab{flex:none}
 html[data-card-size=s] .gf-c .kebab{display:none}
-.gf-card{position:relative;width:100%;max-width:220px;aspect-ratio:63/88;height:auto;
+.gf-card{position:relative;width:100%;aspect-ratio:63/88;height:auto;
   min-height:0;padding:0;border:1px solid var(--card-border);border-radius:4.5%/3.2%;
   background:var(--surface-2);color:var(--text);overflow:hidden;display:block;cursor:pointer;
   user-select:none;-webkit-touch-callout:none;transition:transform .15s}
@@ -2963,12 +3011,12 @@ html[data-card-size=s] .gf-c .kebab{display:none}
    card of a row at 344 px with 200% text, past the window) */
 .gf-card .ph{display:flex;flex-direction:column;justify-content:space-between;min-height:100%;padding:.35rem;
   font-size:.78rem;text-align:left;line-height:1.2;min-width:0;max-width:100%;box-sizing:border-box}
-.gf-card .ph .nm{min-width:0;overflow-wrap:anywhere}
-.gf-card .ph .ty{color:var(--text);min-width:0;overflow-wrap:anywhere}
+.gf-card .ph .nm{min-width:0;overflow-wrap:break-word}
+.gf-card .ph .ty{color:var(--text);min-width:0;overflow-wrap:break-word}
 /* a placeholder tile (no picture) grows taller than the card's ratio when its words need it
    (200% text), instead of clipping them (final polish P-12) */
 .gf-card:has(> .ph){min-height:auto;overflow:visible;display:flex;flex-direction:column}
-.gf-card:has(> .ph) > .ph{flex:1 1 auto}
+.gf-card:has(> .ph) > .ph{flex:1 1 auto;align-self:stretch;width:100%}
 .gf-card:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 /* a tapped permanent turns sideways inside its cell */
 .gf-card.tapped{transform:rotate(90deg) scale(.72)}
@@ -3129,9 +3177,9 @@ def deck_list_html(
             return (
                 f"<div class='panel'><p>No decks in the folder “{esc(folder)}”"
                 + (f" matching “{esc(q)}”" if q else "")
-                + ". "
-                + ui.cap_link("Show every folder", "/decks")
-                + "</p></div>"
+                + ".</p>"
+                + f"<div class='ui-actions center'>{ui.button_link('Show every folder', '/decks')}</div>"
+                + "</div>"
             )
         return (
             "<div class='panel'><p>No decks yet"
@@ -3430,20 +3478,27 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .banner .social{display:flex;flex-wrap:wrap;gap:.4rem;
     margin:0;flex:1 1 auto;order:5;align-items:stretch;min-width:0}
   .banner .social > *{flex:1 1 8.5rem;min-width:0}
-  .banner .social .soc{justify-content:center;min-width:0;min-height:40px;padding:0 .6rem;gap:.35rem}
+  /* a button of one fixed word (Comments, Like) keeps it whole: a line that cannot hold it moves
+     it to the next line (pass-4 answer Q3: no "…"; it broke as "Comment / s" at 412 px); only
+     Follow and the owner's name, which can be longer than any line, may break inside */
+  .banner .social > .soc:not([data-social=follow]){min-width:min-content}
+  .banner .social .soc{justify-content:center;min-width:0;padding:0 .6rem;gap:.35rem}
   /* a long word (Follow and the owner's name) ends in "…" rather than breaking mid-word; the
      button's title has it whole */
-  .banner .social .soc > span:not(.nb){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .banner .social .soc > span:not(.nb){overflow-wrap:break-word;min-width:0}
   .banner .social .soc svg{flex:none}
   /* the count stands alone beside the heart here: its box is trimmed to the digit's cap height, so
      centring the box centres the ink (a digit's ink sits above its line box's centre: polish B1) */
   .banner .social .soc .n{text-box:trim-both cap alphabetic}
   .banner .social .confirm{flex:1 1 100%;grid-column:1 / -1} }
-.banner .social .soc{display:inline-flex;align-items:center;gap:.4rem;min-height:34px;height:auto;
-  padding:0 .85rem;
-  border-radius:17px;border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.28);color:#fff;
-  font-weight:700;font-size:.9rem;text-decoration:none;cursor:pointer;margin:0;line-height:1.2}
-.banner .social .soc:hover,.banner .social .soc:focus-visible{border-color:var(--orange);color:var(--orange)}
+/* Like, Bookmark, Follow, Comments and Proposals are standard buttons, as Clone deck, Test and play
+   and More beside them (UI-STANDARD Buttons; loop pass 4 A16: they were dark round pills, a second
+   look); a chosen one (liked, bookmarked) is filled orange */
+.banner .social .soc{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;
+  min-height:var(--ctl);height:auto;padding:0 1rem;border-radius:var(--radius);
+  border:1px solid var(--control-border);background:var(--surface);color:var(--text);
+  font-weight:700;font-size:1rem;text-decoration:none;cursor:pointer;margin:0;line-height:1.2}
+.banner .social .soc:hover,.banner .social .soc:focus-visible{background:var(--surface-2);color:var(--text)}
 /* dark text on orange (white on Archidekt's orange is 2.4:1) */
 .banner .social .soc.on{background:var(--orange);border-color:var(--orange);color:var(--on-orange)}
 .banner .social .soc.on:hover{color:var(--on-orange);filter:brightness(1.08)}
@@ -3462,7 +3517,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .comments .panel-head h2{margin:0}
 /* one-word headings can't wrap whole: with large text on a narrow phone they stop growing at 8% of the
    screen width (min(), so 100% text and wider screens are unchanged); a longer word still breaks */
-.panel.description > h2,.comments .panel-head h2{min-width:0;overflow-wrap:anywhere}
+.panel.description > h2,.comments .panel-head h2{min-width:0;overflow-wrap:break-word}
 /* the View as / Group by / Sort by boxes on a phone without scripts: one a row (the longest choice
    used to push the page 39 px wide) */
 /* a phone: two a row (each box at least half the row, so never three), one a row on the
@@ -3475,17 +3530,18 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .comments .thread{margin:.75rem 0 1rem}
 .comments .cmt{border-top:1px solid var(--border);padding:.6rem 0 .4rem}
 .comments .cmt .who{display:flex;gap:.5rem;align-items:center;font-size:.85rem;color:var(--text-muted);
-  min-height:44px}
+  min-height:var(--ctl)}
 .comments .cmt .who b{color:var(--text)}
 /* the comment's ⋮ (social.js): at the row's right edge, 44 px, here and on the forum's thread page */
-.comments .cmt .who .kebab{display:inline-flex;align-items:center;justify-content:center;width:44px;
-  height:44px;margin:-8px 0 -8px auto;padding:0;border:0;background:transparent;border-radius:50%;
+.comments .cmt .who .kebab{display:inline-flex;align-items:center;justify-content:center;
+  width:var(--ctl-icon);
+  height:var(--ctl);margin:-8px 0 -8px auto;padding:0;border:0;background:transparent;border-radius:50%;
   color:var(--text-muted);cursor:pointer}
 .comments .cmt .who .kebab:hover,.comments .cmt .who .kebab:focus-visible{background:var(--surface-2);
   color:var(--text)}
 .comments .cmt .who .kebab svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);fill:currentColor;
   stroke:currentColor}
-.comments .cmt p{margin:.3rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.comments .cmt p{margin:.3rem 0;white-space:pre-wrap;overflow-wrap:break-word}
 .comments .cmt .replies{margin-left:1rem;border-left:2px solid var(--border);padding-left:.75rem}
 .comments .cmt .acts .del{color:var(--danger-text)}
 .comments .cmt form.editcomment{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.3rem 0}
@@ -3500,10 +3556,10 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   font-variant-numeric:tabular-nums}
 .comments .cmt .acts button.vote svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
 .comments .cmt .acts button.vote[aria-pressed=true]{color:var(--orange-text);font-weight:700}
-  .comments .cmt .acts button{min-height:44px;height:auto;padding:0 .75rem}
+  .comments .cmt .acts button{min-height:var(--ctl);height:auto;padding:0 .75rem}
 .comments .cmt .acts .confirm{display:inline-flex;flex-wrap:wrap;gap:.4rem;align-items:center;min-width:0;
   font-size:.85rem}
-.comments .cmt .acts .confirm > span{min-width:0;overflow-wrap:anywhere}
+.comments .cmt .acts .confirm > span{min-width:0;overflow-wrap:break-word}
 .comments .cmt .acts .notice{flex-basis:100%;margin:.25rem 0 0}
 .comments form.newcomment{display:flex;flex-direction:column;gap:.5rem}
 .comments form.newcomment textarea{width:100%;resize:vertical;min-height:4.5rem}
@@ -3518,7 +3574,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   text-decoration:none;font-weight:700;max-width:160px;flex:none;order:1}
 .banner .owner:hover{color:var(--orange)}
 .banner .strip{display:none}
-.banner .owner .uname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px}
+.banner .owner .uname{overflow-wrap:break-word;min-width:0;max-width:160px}
 /* initials in the page's text colour on surface-3: 6.5:1 light, 6.8:1 dark (white was 1.8:1 in light) */
 .avatar{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;
   background:var(--surface-3);color:var(--text);font-weight:900;border:1px solid var(--border);flex:none}
@@ -3554,10 +3610,10 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .banner .rows .fmt,.banner .rows .owner-sm{font-weight:700;color:#fff}
   /* an owner's name can be one long word (Archidekt allows 64 letters): it breaks inside the
      line rather than widen the page */
-  .banner .rows .owner-sm{text-decoration:none;max-width:100%;overflow-wrap:anywhere}
+  .banner .rows .owner-sm{text-decoration:none;max-width:100%;overflow-wrap:break-word}
   /* a 44 px tap target on the facts line without a taller line: the padding makes the box, the
      negative margins keep the line box as it is (review 2, L8) */
-  .banner .rows .owner-sm{padding:10px 0;margin-top:-10px;margin-bottom:-10px;min-width:44px}
+  .banner .rows .owner-sm{padding:10px 0;margin-top:-10px;margin-bottom:-10px;min-width:var(--ctl)}
   .banner .rows .owner-sm:hover,.banner .rows .owner-sm:focus-visible{color:var(--orange);
     text-decoration:underline}
   .banner .lg{display:none} .banner .sm{display:inline}
@@ -3573,7 +3629,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
      width (width:100%) took a line of its own, three rows on a 360 px phone */
   .banner .controls .primary > :is(.btn,button,details.dd,form){flex:1 1 auto;width:auto;min-width:0}
   .banner .controls .primary .btn,.banner .controls .primary button{padding-left:.6rem;padding-right:.6rem;
-    white-space:nowrap;text-align:center;min-height:44px;gap:.3rem;justify-content:center}
+    white-space:nowrap;text-align:center;min-height:var(--ctl);gap:.3rem;justify-content:center}
   .banner .controls .primary form.inline{display:contents}
   .banner .controls details.dd > summary.btn{width:100%}
   .banner .social-off{flex-basis:100%;margin:0;order:7}
@@ -3614,8 +3670,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 /* (its name, not the chip, is capped: a chip that wraps onto a line of its own, a phone or large
    text, fills that line rather than sit alone at its start; loop pass 1, P1.2) */
 .toolbar .quickrow .addto{flex:1 0 auto;max-width:100%;min-height:var(--ctl);margin:0;justify-content:center}
-.toolbar .quickrow .addto .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;
-  max-width:12rem}
+.toolbar .quickrow .addto .t{overflow-wrap:break-word;min-width:0;max-width:12rem}
 .toolbar form.quick.looking input{cursor:progress}
 /* View as, Group by and Sort by share the first row in thirds; the filter takes the next row, and in
    a picture view Card size ends that row in the last third, so both views have the same rows */
@@ -3709,10 +3764,10 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .viewsheet .vrow:first-child{border-top:0}
 .viewsheet .vrow > label,.viewsheet .vrow > .lbl{font-weight:600;flex:0 0 auto}
 .viewsheet .vrow select,.viewsheet .vrow input[type=search]{width:auto;max-width:58%;min-width:0;margin:0;
-  min-height:44px}
+  min-height:var(--ctl)}
 .viewsheet .vrow .sizeseg{margin:0}
 /* the sheet is for a phone: its size buttons are as tall as its selects (44 px), mouse or touch */
-.viewsheet .vrow .sizeseg button{min-height:44px;min-width:44px}
+.viewsheet .vrow .sizeseg button{min-height:var(--ctl);min-width:var(--ctl)}
 .viewsheet .vrow .switch{margin:0}
 /* with the card size switch (0.7.29) next to View as: it takes only its own width. Above 1200 px the
    boxes share one row while they fit and wrap onto the next row when large text makes them wider
@@ -3752,7 +3807,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .addpreview .apstep .n{min-width:2ch;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
 .addpreview .apprint{display:flex;width:100%;justify-content:space-between;gap:.5rem;margin:0;text-align:left;
   min-height:var(--ctl);height:auto;flex-wrap:wrap}
-.addpreview .apprint .pl{min-width:0;overflow-wrap:anywhere}
+.addpreview .apprint .pl{min-width:0;overflow-wrap:break-word}
 .addpreview .apprint .chg{color:var(--orange);font-weight:600}
 .newcat{display:flex;gap:.35rem;align-items:center;width:100%}
 .newcat input{flex:1 1 auto;min-width:0;margin:0}
@@ -3779,7 +3834,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .batch .batchlist li.miss{grid-template-columns:3ch minmax(0,1fr) auto;color:var(--text-muted)}
 .batch .batchlist li.miss .btn{margin:0}
 .batch .batchsum{margin:.5rem 0 0}
-.batch .batchbackup{display:flex;gap:.5rem;align-items:center;min-height:44px;margin:.5rem 0 0}
+.batch .batchbackup{display:flex;gap:.5rem;align-items:center;min-height:var(--ctl);margin:.5rem 0 0}
 @media (max-width:599.98px){
   .batch .batchlist li,.batch .batchlist li.miss{grid-template-columns:3ch minmax(0,1fr)}
   .batch .batchlist li > .sel,.batch .batchlist li > .btn{grid-column:2} }
@@ -3791,11 +3846,18 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .stackhead{padding-top:.5rem;margin-bottom:.25rem}
 .stackhead h2{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:1rem;
   font-weight:700;min-height:28px;margin:0}
-/* min-width 0: a long unbroken name shortens with … instead of widening the stack past the screen */
-.stackhead .title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.stackhead .title.out{color:var(--text-muted)}
+/* a category heading wraps between its words, never cut (loop pass 4, A2.2: "Enchantm…"); min-width
+   0 with break-word: a word longer than the stack's width breaks rather than widen the stack */
+.stackhead .title{min-width:0;overflow-wrap:break-word}
+/* a category kept out of the deck (the maybeboard) has the same heading as the others, marked by its
+   "Not in deck" tag (owner's pass-4 answer Q7), the tag clear of the first card under it */
+/* a heading whose longest word is wider than the room beside the ⋮ takes a line of its own under
+   the grip and the ⋮, as at card size S (static/topbar.js; loop pass 4, A1: "Enchantment" at 200%) */
+.stackhead h2.wide-word{flex-wrap:wrap;row-gap:0}
+.stackhead h2.wide-word .title{order:2;flex:1 0 100%}
+.stackhead h2.wide-word .kebab{margin-left:auto}  /* at the end of the first line (A24) */
 /* a stack narrower than the tag's words (large text beside the rail) wraps them, never cutting them */
-.stackhead .outtag{margin-top:.3rem;white-space:normal;overflow:visible;max-width:100%;line-height:1.25}
+.stackhead .outtag{margin:.3rem 0 .4rem;white-space:normal;overflow:visible;max-width:100%;line-height:1.25}
 .stackhead .meta{font-size:.857rem;color:var(--text-muted);display:block}
 .stackhead summary.icon-only{min-width:28px;min-height:28px;width:auto;height:auto;border:0;
   background:transparent;
@@ -3809,7 +3871,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .stackhead .kebab svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);fill:none;stroke:currentColor;
   stroke-width:2}
 .stackhead .kebab:hover,.stackhead .kebab:focus-visible{color:var(--orange-text);background:var(--surface-2)}
-.stackhead .kebab{width:44px;height:44px;margin:-8px -6px -8px 0}
+.stackhead .kebab{width:var(--ctl-icon);height:var(--ctl);margin:-8px -6px -8px 0}
 /* a press and hold on a category's head opens its menu: no text selection under the finger */
 .deckview[data-catinfo] .stackhead h2{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 /* "+ Add category" after the last stack: the site's plain button (.btn), the width of a stack */
@@ -3820,6 +3882,9 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 /* ... and where a stack is narrower than its words (large text), the whole row, its words on one
    line (static/feedback.js marks it; UI-STD Buttons, loop pass 2, Q6.3) */
 .deckview .addcat.whole-span{column-span:all;grid-column:1 / -1;max-width:100%}
+/* the panel under the stacks (Deck stats) keeps the panels' 1rem gap from "+ Add category" (loop pass 4,
+   A33: the link sat on the panel's top border) */
+.deckview + .panel{margin-top:1rem}
 /* the category boxes (Rename, Add category, Add from template, Delete; deck.js): the switches
    in one row, each a finger-sized label; the template list one tick per line */
 .mtgbox .catform .ds-sw{display:flex;flex-wrap:wrap;gap:0 1rem;margin-top:.5rem}
@@ -3858,7 +3923,7 @@ ul.rows .q{color:var(--text-muted);text-align:right;font-variant-numeric:tabular
 ul.rows .n{display:flex;align-items:center;gap:.35rem;min-width:0}
 /* the category and owned dots follow the name, so every name starts at the same x (polish B2) */
 ul.rows .n > .tagdot,ul.rows .n > .owned{order:1}
-ul.rows .n .name{font-weight:700;overflow-wrap:anywhere;min-width:0}
+ul.rows .n .name{font-weight:700;overflow-wrap:break-word;min-width:0}
 ul.rows .mc{min-width:0}
 ul.rows .set{font-size:.78rem;color:var(--text-muted);text-align:center}
 ul.rows .price{font-size:.86rem;color:var(--text-muted);text-align:right;font-variant-numeric:tabular-nums}
@@ -3892,9 +3957,11 @@ ul.rows .row.brew .compmark{align-self:flex-start}
 ul.rows .row > .custom-badge{grid-column:2;grid-row:2;justify-self:start;margin:-.2rem 0 .35rem}
 ul.rows .row.brew .custom-badge{align-self:flex-start}
 .deckview .c .tagdot{position:absolute;right:8px;top:8px;width:14px;height:14px;box-shadow:0 0 0 2px #fff}
-.owned{display:inline-block;width:9px;height:9px;border-radius:50%;background:#1ebb6c;flex:none;
-  box-shadow:0 0 0 2px var(--bg)}
-.deckview .c .owned{position:absolute;left:8px;bottom:8px;width:12px;height:12px;box-shadow:0 0 0 2px #fff}
+/* the owned dot grows with the text (UI-STANDARD Icons; pass-4 finding 21: it stayed 12 px) */
+.owned{display:inline-block;width:max(9px,.643rem);height:max(9px,.643rem);border-radius:50%;background:#1ebb6c;
+  flex:none;box-shadow:0 0 0 2px var(--bg)}
+.deckview .c .owned{position:absolute;left:8px;bottom:8px;width:max(12px,.857rem);height:max(12px,.857rem);
+  box-shadow:0 0 0 2px #fff}
 ul.rows .hover{display:none;position:absolute;left:2rem;top:30px;z-index:12;width:223px;aspect-ratio:5/7;
   border-radius:4.5%;overflow:hidden;box-shadow:var(--shadow);background:var(--surface-2);pointer-events:none}
 ul.rows .hover img{width:100%;height:100%;display:block}
@@ -3938,40 +4005,41 @@ ul.rows{container-type:inline-size}
 .bulkbar .tagform{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;flex-basis:100%}
 .bulkbar .tagform[hidden]{display:none}
 .bulkbar .tagform input[type=text]{width:auto;flex:1 1 10rem;min-width:0;max-width:18rem}
-.bulkbar .tagform input[type=color]{width:44px;min-width:44px;height:36px;padding:2px;border-radius:6px}
+.bulkbar .tagform input[type=color]{width:var(--ctl);min-width:var(--ctl);height:36px;padding:2px;
+  border-radius:6px}
 .bulkbar .status{margin:0;flex-basis:100%} .bulkbar .status:empty{display:none}
 .deckview.picking .c,.deckview.picking .row{cursor:pointer}
 .deckview.picking .c.picked{outline:3px solid var(--orange);outline-offset:2px}
 /* a check mark, so a chosen card differs from the focused one (same orange ring) */
 .deckview.picking .c.picked::after{content:'✓';position:absolute;left:50%;top:50%;
   transform:translate(-50%,-50%);
-  width:44px;height:44px;border-radius:50%;background:var(--orange);color:#000;font-size:26px;font-weight:700;
+  width:var(--ctl);height:var(--ctl);border-radius:50%;background:var(--orange);color:#000;font-size:26px;font-weight:700;
   display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px var(--bg)}
 .deckview.picking .row.picked{background:var(--surface-2);box-shadow:inset 4px 0 0 var(--orange)}
 .deckview.picking .row.picked .name{font-weight:700}
 /* Table view: one full-width list per group, a column each for type, mana value, cost, printing */
 .deckview.table .stack{margin-bottom:1rem}
-.deckview.table ul.rows .row,.deckview.table ul.rows .th{
+/* one set of columns for the whole list (subgrid): a row's cost no longer sizes its own last column,
+   so every value sits under its heading (loop pass 4, A28: MV under COST on a phone) */
+.deckview.table ul.rows{display:grid;column-gap:.4rem;
   grid-template-columns:2rem minmax(0,2fr) minmax(0,1.6fr) 2.5rem minmax(4rem,auto) 5.5rem 4.5rem}
+.deckview.table ul.rows > :is(.row,.th){grid-column:1 / -1;grid-template-columns:subgrid}
 .deckview.table ul.rows .th{display:grid;align-items:center;gap:.4rem;height:28px;font-size:.78rem;
   font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted)}
-.deckview.table ul.rows .ty{font-size:.86rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;
-  text-overflow:ellipsis;min-width:0}
+.deckview.table ul.rows .ty{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word;min-width:0}
 .deckview.table ul.rows .mv{text-align:center;font-variant-numeric:tabular-nums}
-.deckview.table ul.rows .set{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.deckview.table ul.rows .set{text-align:left;overflow-wrap:break-word;min-width:0}
 @media (max-width:700px){
-  .deckview.table ul.rows .row,.deckview.table ul.rows .th{
-    grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
+  .deckview.table ul.rows{grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
   .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none} }
 /* the same fold by the list's own width in its text (under 47.7em: a 668 px list at 14px, 1336 px at
    200%), so the rem-sized columns never leave the name 157 px at 900 px with large text */
 @container (max-width:47.7em){
-  .deckview.table ul.rows .row,.deckview.table ul.rows .th{
-    grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
+  .deckview.table ul.rows{grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
   .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none} }
 /* the table narrow in its own text (200% text on a phone): the name's row, as the text view's */
 @container (max-width:22em){
-  .deckview.table ul.rows .row{grid-template-columns:1.6rem minmax(0,1fr)}
+  .deckview.table ul.rows{grid-template-columns:1.6rem minmax(0,1fr)}
   .deckview.table ul.rows .th,.deckview.table ul.rows .mv{display:none} }
 /* Scroll view: each group one row of whole cards, scrolled sideways inside its own strip */
 /* brewer view: each card's picture, name and cost, type line and rules text, in columns */
@@ -3988,8 +4056,7 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padd
 .row.brew .n .q{min-width:1.6rem;text-align:right}
 .row.brew .n .mc{margin-left:auto;flex:none}
 .row.brew .ty{font-size:.82rem;color:var(--text-muted)}
-.row.brew .tx{font-size:.82rem;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:4;
-  -webkit-box-orient:vertical;overflow:hidden}
+.row.brew .tx{font-size:.82rem;white-space:pre-line}  /* the whole rules text (Q3) */
 .row.brew .price{text-align:left}
 .deckview.scroll .stack{margin-bottom:1rem;min-width:0}
 .deckview.scroll .cards{display:flex;gap:.75rem;overflow-x:auto;overscroll-behavior-x:contain;
@@ -4034,22 +4101,39 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padd
 .deckview .c:has(> .ph){overflow:visible;display:flex;flex-direction:column}
 .deckview .c:has(> .ph) > .ph{flex:1 1 auto}
 .deckview .c .ph .t{display:flex;justify-content:space-between;gap:.3rem;align-items:flex-start}
-.deckview .c .ph .nm{font-weight:700;overflow-wrap:anywhere;min-width:0}
+/* the name keeps at least 6em beside the mana cost; where the tile cannot give it that (a stack at
+   200% text left "Stormtide Leviathan" 15 px, a letter a line), the cost moves under the name
+   (loop pass 4, A1) */
+.deckview .c .ph .t{flex-wrap:wrap}
+.deckview .c .ph .nm{font-weight:700;overflow-wrap:break-word;min-width:0;flex:1 1 6em}
+/* ... and a name whose longest word is wider than the room beside the cost takes the line whole
+   (static/topbar.js marks the row; loop pass 4, A1: "Sporemound", "Wickerbough" at 200%) */
+.deckview .c .ph .t.wide-word > .nm{flex-basis:100%}
 /* the type line wraps between words only: a word too long for a narrow tile (a stack at 200%
    text) ends in "…" instead of breaking in two */
-.deckview .c .ph .ty{color:var(--text);font-size:.72rem;overflow-wrap:normal;min-width:0;overflow:hidden;
-  text-overflow:ellipsis}
+.deckview .c .ph .ty{color:var(--text);font-size:.72rem;overflow-wrap:break-word;min-width:0}
 .deckview.stacks .cards{display:flex;flex-direction:column}
 .deckview.stacks .c + .c{margin-top:-123%}
 /* the name starts clear of the quantity corner, which grows with the text (3.17em of .857rem: 38 px
    at 100%), so at 200% the corner never covers its first letters (loop pass 1, P7.1) */
 .deckview.stacks .c .ph{padding:3% 6% max(8%,26px) max(42px,calc(2.717rem + 4px))}
+/* a name whose longest word does not fit beside the quantity corner (static/topbar.js marks it
+   wide-word) takes the full width under the corner, not the narrow band beside it ("Terramorphic"
+   broke in two at 125% on a phone, loop pass 4, A1): the first line keeps the corner's room */
+.deckview.stacks .c .ph:has(> .t.wide-word){padding-left:6%}
+.deckview.stacks .c .ph > .t.wide-word::before{content:"";flex:0 0 100%;
+  height:max(34px,calc(2.717rem - 4px))}
 .deckview{container-type:inline-size}
 .deckview > .deck-empty{grid-column:1 / -1;margin:0}
 .deckview.stacks .c:has(.corner) .ph .t{padding-right:26px}
 .deckview.stacks .c .ph .t{align-items:center;min-height:0}
-.deckview.stacks .c .ph .nm{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;
-  text-overflow:ellipsis}
+/* a name is shown whole, on as many lines as it takes (owner's pass-4 answer Q3), and the card under
+   it starts below it: static/topbar.js sets --above, the height the name's line needs, on the next
+   card (loop pass 4, A2.1: "Beast Wit…" where two cards could not be told apart) */
+.deckview.stacks .c .ph .nm{flex:1 1 6em;min-width:0;overflow-wrap:break-word}
+.deckview.stacks .c:has(> .ph) + .c{margin-top:calc(-140% + max(17%, calc(3% + 2.5rem), var(--above, 0px)))}
+.deckview.stacks .cards.fanned .c:has(> .ph) + .c{
+  margin-top:calc(-140% + max(32%, calc(3% + 2.5rem), var(--above, 0px)))}
 .deckview.stacks .c .ph .mana{flex:none}
 .deckview .c{cursor:pointer}
 .deckview .c:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
@@ -4082,7 +4166,7 @@ html.cardview-open{overflow:hidden}
 .cardview img,.cardview .ph{width:100%;aspect-ratio:5/7;border-radius:4.5%;object-fit:cover;
   background:var(--surface-2);display:block}
 .cardview .ph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35rem;
-  color:var(--text);padding:1rem;text-align:center;font-weight:700;font-size:1rem;overflow-wrap:anywhere}
+  color:var(--text);padding:1rem;text-align:center;font-weight:700;font-size:1rem;overflow-wrap:break-word}
 .cardview .ph .ty{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .cardview .ph .custom-badge{margin-top:.25rem}
 .cardview .info{grid-area:info;min-width:0;display:flex;flex-direction:column;gap:.75rem;min-height:0;
@@ -4091,35 +4175,40 @@ html.cardview-open{overflow:hidden}
 .cardview .head{grid-area:head;display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;
   min-width:0}
 .cardview h3{margin:0;font-size:1.35rem;line-height:1.25;display:flex;align-items:center;gap:.6rem;
-  flex-wrap:wrap;overflow-wrap:anywhere;min-width:0}
+  flex-wrap:wrap;overflow-wrap:break-word;min-width:0}
 .cardview .close{flex:none;margin:0;width:2.4rem;min-height:2.4rem;height:2.4rem;font-size:1.5rem;
   line-height:1;font-weight:400;border-radius:50%}
 /* "In this test" (a report's card: report_page.py _ctx, cardview.js ctxBlock) */
 .cardview .cv-ctx{border:1px solid var(--border-soft);border-left:3px solid var(--orange);
   border-radius:var(--radius);background:var(--surface-2);padding:.6rem .8rem;margin:0 0 .75rem}
-.cardview .cv-ctx p{margin:0;overflow-wrap:anywhere}
+.cardview .cv-ctx p{margin:0;overflow-wrap:break-word}
 .cardview .cv-ctx .k{font-size:.78rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
   color:var(--text-muted)}
 .cardview .cv-ctx .t{font-weight:700;margin:.1rem 0 .2rem}
 .cardview .cv-ctx .d{color:var(--text-muted);font-size:.93rem;line-height:1.45}
 .cardview .cv-ctx .d+.d{margin-top:.35rem}
-.cardview .cv-ctx .btn{margin:.5rem 0 0;min-height:44px}
+.cardview .cv-ctx .btn{margin:.5rem 0 0;min-height:var(--ctl)}
 .cardview h4{margin:.9rem 0 .2rem;font-size:1.05rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 .cardview .face:first-child h4{margin-top:0}
 .cardview .typeline{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0 0 .5rem;
   font-weight:700;font-size:.95rem}
 .cardview .typeline .pt{padding:0 .5rem;border:1px solid var(--border);border-radius:var(--radius);
   background:var(--bg)}
-.cardview .rules{white-space:pre-line;font-size:1rem;line-height:1.5;margin:0 0 .6rem;overflow-wrap:anywhere}
+.cardview .rules{white-space:pre-line;font-size:1rem;line-height:1.5;margin:0 0 .6rem;
+  overflow-wrap:break-word}
 .cardview .flavor{font-style:italic;color:var(--text-muted);font-size:.93rem;white-space:pre-line;
-  margin:0 0 .6rem;overflow-wrap:anywhere}
+  margin:0 0 .6rem;overflow-wrap:break-word}
+/* the card's marks in words (cardview.js marksBlock; owner's pass-4 answer Q8) */
+.cardview .pv-marks{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.4rem 1rem}
+.cardview .pv-marks li{display:inline-flex;align-items:center;gap:.45rem}
+.cardview .pv-marks .finish{position:static}
 .cardview .facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.45rem 1rem;margin:0;
   font-size:.9rem;line-height:1.4;border-top:1px solid var(--border-soft);padding-top:.75rem;
   align-items:baseline}
 /* Legal in: the label level with the first line of chips, the chips evenly spaced both ways */
 .cardview .facts dd.legal{padding-top:0}
 .cardview .facts dt{color:var(--text-muted);font-weight:700}
-.cardview .facts dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.cardview .facts dd{margin:0;min-width:0;overflow-wrap:break-word}
 .cardview .facts dd.notes{white-space:pre-wrap}
 .cardview .facts .gc{color:var(--orange-text);font-weight:700}
 .cardview .chips{display:flex;flex-wrap:wrap;gap:.3rem}
@@ -4134,13 +4223,13 @@ html.cardview-open{overflow:hidden}
 .cardview .rulings{font-size:.9rem;border-top:1px solid var(--border-soft);padding-top:.5rem}
 .cardview .rulings ul{list-style:none;margin:0;padding:0;display:grid;gap:.6rem}
 .cardview .rulings time{font-weight:700;color:var(--text-muted);font-size:.82rem;display:block}
-.cardview .rulings p{margin:.1rem 0;line-height:1.45;overflow-wrap:anywhere}
+.cardview .rulings p{margin:.1rem 0;line-height:1.45;overflow-wrap:break-word}
 .cardview .rulings .src{font-size:.8rem}
 .cardview .prices table{border-collapse:collapse;font-variant-numeric:tabular-nums;margin:.3rem 0}
 .cardview .prices th,.cardview .prices td{padding:.15rem .6rem .15rem 0;text-align:left;
   border-bottom:1px solid var(--border-soft)}
 /* the Printing row: a button the width of the text column that opens the Printings sheet */
-.cardview .printrow{display:flex;align-items:center;gap:.6rem;width:100%;min-height:44px;margin:0;
+.cardview .printrow{display:flex;align-items:center;gap:.6rem;width:100%;min-height:var(--ctl);margin:0;
   padding:.5rem .85rem;text-align:left;font:inherit;color:var(--text);border:1px solid var(--border);
   border-radius:var(--radius);background:var(--surface-2);cursor:pointer}
 .cardview .printrow:hover,.cardview .printrow:focus-visible{border-color:var(--orange)}
@@ -4163,8 +4252,8 @@ html.cardview-open{overflow:hidden}
   .cardview .head{flex-direction:column-reverse;align-items:flex-end;justify-content:flex-end;gap:.5rem}
   .cardview .head h3{align-self:stretch;font-size:1.2rem}
   .cardview .info{overflow:visible}
-  .cardview .acts .btn,.cardview .acts button{min-height:44px}
-  .cardview .more .btn{min-height:44px} }
+  .cardview .acts .btn,.cardview .acts button{min-height:var(--ctl)}
+  .cardview .more .btn{min-height:var(--ctl)} }
 @media (min-width:1400px){
   .cardview .box{width:min(100%,66rem);grid-template-columns:minmax(16rem,27rem) minmax(0,1fr)} }
 /* beside the text, the picture is never taller than the window leaves it (a laptop at 200% text cut
@@ -4179,22 +4268,29 @@ html.cardview-open{overflow:hidden}
 /* the head row (mockup screen 3): the card's name with its count and − and + beside it */
 .ctxmenu .headrow{display:flex;align-items:center;gap:.5rem;padding:0 .5rem .35rem 0;margin-bottom:.25rem;
   border-bottom:1px solid var(--border)}
-.ctxmenu .headrow .head{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;font-weight:700;border-bottom:0;
+.ctxmenu .headrow .head{flex:1 1 auto;min-width:0;overflow-wrap:break-word;font-weight:700;border-bottom:0;
   margin-bottom:0;padding-bottom:0}
-.ctxmenu .qtyrow{display:flex;align-items:center;gap:.35rem;flex:none;min-height:38px;cursor:default}
+.ctxmenu .qtyrow{display:flex;align-items:center;gap:.35rem;flex:none;min-height:var(--ctl);cursor:default}
+/* a name whose longest word does not fit beside the count takes the line, the count under it at the
+   end (static/topbar.js; loop pass 4, A1: "Tyrant" broke at 200% on a phone) */
+.ctxmenu .headrow.wide-word{flex-wrap:wrap}
+.ctxmenu .headrow.wide-word .head{flex-basis:100%}
+.ctxmenu .headrow.wide-word .qtyrow{margin-left:auto}
 .ctxmenu .qtyrow .lbl{flex:1}
 .ctxmenu .mvform{display:flex;flex-direction:column;gap:.4rem;padding:.25rem .75rem .5rem}
 .ctxmenu .mvform label{font-weight:600}
 .ctxmenu .mvform input{width:6rem;min-height:38px}
 /* the custom card's colour tag form (deck.js customTagForm): the name wide, the colour a swatch */
 .ctxmenu .mvform input[type=text]{width:100%;max-width:14rem}
-.ctxmenu .mvform input[type=color]{width:44px;min-width:44px;height:38px;padding:2px;border-radius:6px}
+.ctxmenu .mvform input[type=color]{width:var(--ctl);min-width:var(--ctl);height:38px;padding:2px;
+  border-radius:6px}
 .ctxmenu .mvform .hint{margin:0;font-size:.85rem;color:var(--text-muted)}
 .ctxmenu .mvform .acts{display:flex;gap:.4rem;flex-wrap:wrap}
 .ctxmenu .mvform .acts .btn{min-height:38px;justify-content:center}
 .ctxmenu .mvform .status{margin:0;font-size:.9rem}
 .ctxmenu .mvform .status.err{color:var(--red-text)}
-.ctxmenu .qtyrow .step{width:36px;min-width:36px;height:32px;min-height:32px;padding:0;justify-content:center;
+.ctxmenu .qtyrow .step{width:var(--ctl);min-width:var(--ctl);height:var(--ctl);min-height:var(--ctl);
+  padding:0;justify-content:center;
   border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);font-size:1.15rem;
   font-weight:700;line-height:1}
 .ctxmenu .qtyrow .step:hover:not(:disabled){background:var(--border)}
@@ -4202,7 +4298,7 @@ html.cardview-open{overflow:hidden}
 /* a folded group (More on a phone): its name as a row that opens it, the chevron turning */
 .ctxmenu button.ghead.fold{display:flex;align-items:center;gap:.5rem;width:100%;padding:.35rem 1rem;
   font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--menu-head);
-  min-height:44px}
+  min-height:var(--ctl)}
 .ctxmenu .grp{display:flex;flex-direction:column}
 .ctxmenu .grp[hidden]{display:none}
 .ctxmenu .fold .chev,.ctxmenu .more .chev,.ctxmenu .finbtn .chev{margin-left:auto;color:var(--text-muted);
@@ -4217,13 +4313,13 @@ html.cardview-open{overflow:hidden}
 .ctxmenu .sub .on:disabled,.ctxmenu .finsub .on:disabled{color:var(--toolbar-active);font-weight:700}
 .ctxmenu .off[aria-disabled=true]{color:var(--text-muted);cursor:default}
 /* finger-sized on touch screens: every row, the − and + steps and the Move to list's rows */
-  .ctxmenu .qtyrow{min-height:44px}
-  .ctxmenu .qtyrow .step{width:44px;min-width:44px;height:44px;min-height:44px}
-  .ctxmenu .sub button,.ctxmenu .finsub button{min-height:44px}
-  .ctxmenu .mvform input,.ctxmenu .mvform .acts .btn{min-height:44px}
+  .ctxmenu .qtyrow{min-height:var(--ctl)}
+  .ctxmenu .qtyrow .step{width:var(--ctl);min-width:var(--ctl);height:var(--ctl);min-height:var(--ctl)}
+  .ctxmenu .sub button,.ctxmenu .finsub button{min-height:var(--ctl)}
+  .ctxmenu .mvform input,.ctxmenu .mvform .acts .btn{min-height:var(--ctl)}
   /* the viewer's × and its − / + steppers: finger-sized (set after their own rules, so this wins) */
-  .cardview .close{width:max(44px,2.4rem);height:max(44px,2.4rem);min-height:44px}
-  .cardview .acts .qtyctl button{width:44px;min-width:44px;min-height:44px}
+  .cardview .close{width:max(44px,2.4rem);height:max(44px,2.4rem);min-height:var(--ctl)}
+  .cardview .acts .qtyctl button{width:var(--ctl);min-width:var(--ctl);min-height:var(--ctl)}
 .deckview .c.held,.deckview .row.held{outline:3px solid var(--orange);outline-offset:2px}
 /* the toast after a save (theme .toast, bottom right): the message, Undo and History */
 .deck-toast{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.75rem 1rem;z-index:59;
@@ -4234,7 +4330,7 @@ html.cardview-open{overflow:hidden}
 .deck-toast[role=alertdialog],.deck-toast.error{z-index:66}
 /* a note that was there before the card menu opened goes under it (deck.js) */
 .deck-toast.under-menu{z-index:57}
-.deck-toast .msg{flex:1 1 10rem;min-width:0;overflow-wrap:anywhere}
+.deck-toast .msg{flex:1 1 10rem;min-width:0;overflow-wrap:break-word}
 .deck-toast .acts{display:inline-flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 .deck-toast .acts button,.deck-toast .acts .btn{margin:0;min-height:34px;padding:0 .75rem}
 .deck-toast .acts a:not(.btn){color:var(--orange-text);font-weight:700;text-decoration:underline}
@@ -4250,8 +4346,8 @@ html.cardview-open{overflow:hidden}
   border-radius:var(--radius-panel);border-bottom:1px solid var(--border)}
 .edhplay-dialog details.disclosure{margin:0;padding-top:.15rem}
 /* finger-sized (44 px): the fold's summary and the box's x */
-.edhplay-dialog details.disclosure > summary{min-height:44px}
-.picker.edhplay-dialog .pickbox .close{width:max(44px,2.4rem);min-height:44px;height:max(44px,2.4rem);
+.edhplay-dialog details.disclosure > summary{min-height:var(--ctl)}
+.picker.edhplay-dialog .pickbox .close{width:max(44px,2.4rem);min-height:var(--ctl);height:max(44px,2.4rem);
   margin:-.2rem -.35rem 0 0}
 .edhplay-dialog .steps{margin:.15rem 0 .2rem;padding-left:1.4rem;display:flex;flex-direction:column;gap:.4rem}
 .edhplay-dialog p{margin:0}
@@ -4291,9 +4387,10 @@ html.cardview-open{overflow:hidden}
 .stats .head{display:flex;justify-content:space-between;align-items:center;gap:1rem}
 .stats .grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(16rem,1fr);gap:1.5rem}
 /* the narrowest phones at large text (a 320 px phone at 200% text leaves the panel 7em inside its
-   padding): the stats take half of the padding and the side tables drop their cells' side
-   padding, so a type name ("Enchantment") wraps whole rather than inside the word */
-@container stats (max-width:16em){ .stats .grid{margin:0 -.5rem}
+   padding): the side tables drop their cells' side padding, so a type name ("Enchantment") wraps
+   whole rather than inside the word; the panel keeps its 1rem inside at every width (loop pass 4,
+   A27: the stats took half of it) */
+@container stats (max-width:16em){
   .stats .side table.qty td{padding-left:0;padding-right:0} .stats .side .rowbtn{margin-left:0}
   .stats .side table.qty td:last-child{padding-left:.5rem} }
 .stats .lbl{font-weight:700;margin:.75rem 0 .25rem}
@@ -4302,11 +4399,15 @@ html.cardview-open{overflow:hidden}
 .cbar.empty{align-items:center;justify-content:center;font-size:.8rem;color:var(--text-muted)}
 .seg-W{background:#f8f6d8} .seg-U{background:#92c5de} .seg-B{background:#8a8a8a} .seg-R{background:#e6948a}
 .seg-G{background:#a6d8a0} .seg-C{background:#cbc2bf}
-.ccards{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:1rem;margin-top:1rem}
+/* the colour cards share the row (auto-fit): two colours left a third of the panel empty */
+.ccards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:1rem;margin-top:1rem}
 .ccard{border:1px solid var(--border);border-radius:3px;padding:.75rem;background:var(--bg)}
 .ccard .cname{font-weight:700;display:flex;align-items:center;gap:.4rem;margin-bottom:.25rem}
 .ccard .lbl{margin:.5rem 0 .25rem;font-size:.93rem}
-.pbar{position:relative;height:26px;border-radius:3px;background:var(--surface-2);overflow:hidden}
+/* the bar holds its figure's whole line as the text grows (loop pass 4: "46%" cut at 320 px,
+   root 200%) */
+.pbar{position:relative;height:max(26px,calc(.8rem * 1.35 + 4px));border-radius:3px;
+  background:var(--surface-2);overflow:hidden}
 .pbar .fill{position:absolute;left:0;top:0;bottom:0}
 .pbar b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:.8rem;
   background:var(--surface);color:var(--text);padding:0 .35rem;border-radius:3px;
@@ -4317,24 +4418,52 @@ html.cardview-open{overflow:hidden}
   border-bottom:1px solid var(--border)}
 .curve .bar{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;
   justify-content:flex-end;height:100%;font-size:.75rem}
-.curve .bar .col{display:flex;flex-direction:column-reverse;width:70%;gap:2px;border-radius:2px 2px 0 0;
-  overflow:hidden}
+.curve .bar .col{display:flex;flex-direction:column-reverse;width:70%;height:var(--p);gap:2px;
+  border-radius:2px 2px 0 0;overflow:hidden}
+/* a box too narrow for eight control-wide columns (25.15rem: 352 px at 100%, 704 px at 200%;
+   a phone; 200% text): the curve turns on its side, one
+   44 px row a mana value, its button at the left and its bar growing to the right, so every bar
+   and count shows and every button keeps its 44 px (loop pass 4 A3: the curve scrolled sideways
+   with no cue and the 7+ bar, the tallest, was out of sight) */
+.curvebox{container:curvebox/inline-size}
+@container curvebox (max-width:25.15rem){
+  .curvebox [data-curve]:not([hidden]){display:grid;grid-template-columns:max-content minmax(0,1fr);
+    column-gap:.5rem;overflow:visible}
+  .curvebox .curve,.curvebox .curveaxis{display:contents}
+  .curvebox .curve .bar{grid-column:2;flex-direction:row-reverse;justify-content:flex-end;
+    align-items:center;gap:.4rem;height:auto;min-height:var(--ctl);font-size:.86rem;
+    border-left:1px solid var(--border)}
+  .curvebox .curve .bar b{margin:0}
+  .curvebox .curve .bar .col{flex-direction:row;width:var(--p);height:max(16px,1.1em);
+    max-width:calc(100% - 3em);
+    border-radius:0 2px 2px 0}
+  .curvebox .curveaxis .mv{grid-column:1;min-width:var(--ctl);min-height:var(--ctl);padding:0 .25rem}
+  .curvebox .slegend{grid-column:1 / -1}
+  .curvebox .curve .bar:nth-child(1),.curvebox .curveaxis .mv:nth-child(1){grid-row:1}
+  .curvebox .curve .bar:nth-child(2),.curvebox .curveaxis .mv:nth-child(2){grid-row:2}
+  .curvebox .curve .bar:nth-child(3),.curvebox .curveaxis .mv:nth-child(3){grid-row:3}
+  .curvebox .curve .bar:nth-child(4),.curvebox .curveaxis .mv:nth-child(4){grid-row:4}
+  .curvebox .curve .bar:nth-child(5),.curvebox .curveaxis .mv:nth-child(5){grid-row:5}
+  .curvebox .curve .bar:nth-child(6),.curvebox .curveaxis .mv:nth-child(6){grid-row:6}
+  .curvebox .curve .bar:nth-child(7),.curvebox .curveaxis .mv:nth-child(7){grid-row:7}
+  .curvebox .curve .bar:nth-child(8),.curvebox .curveaxis .mv:nth-child(8){grid-row:8}
+  .curvebox .slegend{grid-row:9}
+}
 .curve .bar b{font-variant-numeric:tabular-nums;margin-bottom:.15rem}
 /* stats controls (static/deckstats.js): Mana curve by, Bar / Pie, Lands only; a click on a chart part
    or a legend, axis or table button shows just those cards in the list above */
 .statbox{min-width:0}
-.statctl{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin:.75rem 0 .25rem;font-size:.9rem}
+/* the label sits above its group at every size, never beside it on one screen and under it on
+   another (pass 4, item 16: "Colors" below the chips) */
+.statctl{display:flex;flex-direction:column;align-items:stretch;gap:.35rem;margin:.75rem 0 .25rem;
+  font-size:.9rem}
 .statctl[hidden]{display:none}
-.statctl > .lbl{font-weight:700;margin-right:.25rem}
-/* the toggles are the site's choice chips (.ui-chip) in the shared chip row (.ui-chips): one row
-   that scrolls sideways when it does not fit, never a chip alone on a second line (UI-STANDARD;
-   loop pass 1: "Category" alone under "Mana curve by" at 200% text). The row shares the label's
-   line while 12em of it fit there, else it takes the line under it. Bar and Pie sit together,
-   Lands only a gap apart (polish B5) */
-.statctl > .ui-chips{flex:1 1 12em;min-width:0;margin:0;align-items:center}
-.statctl .seg2{display:inline-flex;flex-wrap:nowrap;gap:.35rem;margin-right:.5rem;flex:none}
-.statctl .ui-chips > .ui-chip,.statctl .seg2 > .ui-chip{flex:none}
-.statctl .ui-chip{min-width:var(--ctl);justify-content:center}  /* "Pie": a 44 px target too */
+.statctl > .lbl{font-weight:700}
+/* the chart's choice (the compact switch) and Lands only (a choice chip) in the shared chip row
+   (.ui-chips): one row that scrolls sideways when it does not fit, never a control alone on a
+   second line (UI-STANDARD; loop pass 1). Lands only sits a gap apart (polish B5) */
+.statctl > .ui-chips{flex:none;min-width:0;margin:0;align-items:center;gap:.75rem}
+.statctl .ui-chips > *{flex:none}
 .sg{display:block;flex:1 1 0;min-height:2px;background:var(--orange);cursor:pointer}
 .k1{background:#3987e5} .k2{background:#eb6834} .k3{background:#1baf7a} .k4{background:#eda100}
 .k5{background:#e87ba4} .k6{background:#9085e9} .k7{background:#e34948} .k0{background:#8a8a8a}
@@ -4347,7 +4476,7 @@ html.cardview-open{overflow:hidden}
 .curveaxis .mv:hover:not(:disabled),.slegend button:hover,.rowbtn:hover{background:var(--surface-2)}
 .slegend{list-style:none;display:flex;flex-wrap:wrap;gap:.25rem .5rem;margin:.5rem 0 0;padding:0}
 .slegend button{min-height:28px;padding:0 .4rem;border:0;background:none;font-size:.85rem;gap:.35rem;
-  color:var(--text);font-weight:400;max-width:100%;overflow-wrap:anywhere;text-align:left}
+  color:var(--text);font-weight:400;max-width:100%;overflow-wrap:break-word;text-align:left}
 .slegend button b{font-variant-numeric:tabular-nums}
 .slegend .sw{display:inline-block;flex:none;width:.8rem;height:.8rem;border-radius:2px}
 .cbar .seg[data-focus],.pie path[data-focus]{cursor:pointer}
@@ -4361,8 +4490,10 @@ html.cardview-open{overflow:hidden}
 .pie .slegend{flex-direction:column;gap:0}
 .pie .slegend .muted{font-size:.8rem}
 .rowbtn{min-height:24px;padding:0 .25rem;margin:0 0 0 -.25rem;border:0;background:none;color:var(--text);
-  font:inherit;text-align:left;overflow-wrap:anywhere;justify-content:flex-start;gap:.4rem;max-width:100%}
-.ccard .cname .rowbtn{font-weight:700}
+  font:inherit;text-align:left;overflow-wrap:break-word;justify-content:flex-start;gap:.4rem;max-width:100%}
+/* the colour's name heads its card: the whole head line is its button (loop pass 4, A20: a
+   button pulled 4 px left of its card's edge, alone on its line) */
+.ccard .cname .rowbtn{font-weight:700;flex:1 1 auto;margin:0}
 [data-focus].on{outline:2px solid var(--focus);outline-offset:1px}
 .ooi{display:flex;gap:.4rem;align-items:baseline;margin:.75rem 0 0;font-size:.93rem}
 .ooi svg{flex:none} .ooi.ok svg{color:var(--green-text)} .ooi.bad svg{color:var(--red-text)}
@@ -4371,7 +4502,7 @@ html.cardview-open{overflow:hidden}
 .qtyscroll{max-height:16rem;overflow:auto}
 .statfocus{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.5rem 0;padding:.5rem .75rem;
   border:1px solid var(--border);border-radius:3px;background:var(--surface)}
-.statfocus span{flex:1 1 12rem;min-width:0;overflow-wrap:anywhere}
+.statfocus span{flex:1 1 12rem;min-width:0;overflow-wrap:break-word}
 .statfocus button{min-height:32px}
 /* .tiles/.tile/.spark: theme.py (shared with the report and history pages) */
 /* the deck's tiles wrap as a row whose last line shares its width (0.7.47 polish: a grid's columns
@@ -4383,6 +4514,10 @@ html.cardview-open{overflow:hidden}
 .panel.stats .tiles{container-type:inline-size}
 @container (max-width:27.5em){ .panel.stats .tiles:has(> :nth-child(4):last-child) > *{
   flex-basis:calc(50% - .25rem)} }
+/* where two tiles a row leave a value no room ("$120.78" at 200% text on a phone broke as
+   "$120. / 78"), the tiles go one a row (loop pass 4, A1/A14) */
+@container (max-width:16em){ .panel.stats .tiles > *, .panel.stats .tiles:has(> :nth-child(4):last-child) > *{
+  flex-basis:100%} }
 /* fixed columns: the numbers' column is narrow, the names have the rest, and a name breaks between
    its words ("Enchantment" stays whole at large text); only a word longer than the whole column
    (an unbroken category name) breaks inside */
@@ -4393,7 +4528,7 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 /* the type and rarity tables sit in the stats panel's side without a scroller: a row's name wraps
    anywhere rather than widening the page (a 320 px phone at 200% text leaves "Enchantment" no
    room), while the odds table's scroller keeps its words whole */
-.stats .side table.qty td{overflow-wrap:anywhere}
+.stats .side table.qty td{overflow-wrap:break-word}
 .legality ul{margin:.25rem 0 0;padding-left:1.2rem} .legality .ok{color:var(--green-text);font-weight:700}
 .odds{margin-top:1.25rem} .odds h3{margin:0 0 .4rem}
 .odds .oddsform{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;font-size:.9rem;
@@ -4420,27 +4555,42 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
   width:1%}
 .odds .oddstable th{text-align:left;font-weight:600;color:var(--text-muted);font-size:.8rem}
 .odds .oddstable th:last-child{text-align:right}
-/* the group's name ends in "…" (its whole name in its title, static/deck.js), as the category's
-   heading does for the same name, so Qty and Odds always stay in view: no sideways scroller here
-   (loop pass 2, Q7.3: a long unbroken name pushed them out of the table's box) */
+/* the group's name wraps, as the category's heading does for the same name (loop pass 4, A2: it
+   ended in "…"), and Qty and Odds always stay in view: no sideways scroller here (loop pass 2,
+   Q7.3: a long unbroken name pushed them out of the table's box); a word longer than the cell
+   breaks rather than widen it */
 .odds .qtyscroll{overflow-x:hidden}
 /* Qty and Odds as wide as their numbers (width 1%, no wrap), the name the rest of the row: its
    max-width 0 lets the cell give way instead of widening the table */
 .odds .oddstable{width:100%}
-.odds .oddstable td:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:0;
-  width:100%}
+.odds .oddstable td:first-child{white-space:normal;overflow-wrap:break-word;max-width:0;width:100%}
+/* a panel too narrow for a type name ("Enchantment") beside Qty and Odds (a phone at 200% text):
+   each row's name takes its own line and its numbers go under it, at the right, so the name wraps
+   whole (the owner's pass-4 answer Q4: no break inside a word); only a longer unbroken name breaks */
+@container stats (max-width:16em){
+  .odds .oddstable{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:.5rem}
+  .odds .oddstable :is(thead,tbody,tr){display:contents}
+  .odds .oddstable :is(td,th):first-child{grid-column:1 / -1;max-width:none;width:auto}
+  .odds .oddstable :is(td,th):nth-child(2){grid-column:2}
+  .odds .oddstable :is(td,th):nth-child(n+2){width:auto} }
 .checks ul{list-style:none;margin:.25rem 0 0;padding:0} .checks li{display:flex;gap:.4rem;
   align-items:baseline;
   padding:.2rem 0;border-top:1px solid var(--border)} .checks li:first-child{border-top:0}
-.checks li b{flex:none} .checks li span{color:var(--text-muted);overflow-wrap:anywhere;min-width:0}
+.checks li b{flex:none} .checks li span{color:var(--text-muted);overflow-wrap:break-word;min-width:0}
+.checks li:has(> .chk-list){flex-wrap:wrap}
+.checks li > .chk-list{flex-basis:100%;margin:.15rem 0 0}
+.checks li > .chk-list p{margin:.35rem 0 0;color:var(--text-muted);overflow-wrap:break-word}
 /* large text on a narrow phone: the value goes under its label instead of past the panel, and the
    label stays beside its icon (it breaks inside a word only if that word alone is too wide). The
    value keeps its place beside the label, wrapping inside it, while at least 6rem is left there */
 .checks li{flex-wrap:wrap;column-gap:min(.4rem,2vw)} .checks li svg{flex:none}
 .checks li span{flex:1 1 6rem}
-.checks li b{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
+.checks li b{flex:0 1 auto;min-width:0;overflow-wrap:break-word}
 .checks li.ok svg{color:var(--green-text)} .checks li.bad svg{color:var(--red-text,#d33)}
 @media (max-width:1000px){ .stats .grid{grid-template-columns:minmax(0,1fr)} }
+/* at a large text size the two columns end far apart (533 px of empty side column on a laptop at
+   200%): the panel takes one column below 48em of its own text (pass 4, item 23) */
+@container stats (max-width:48em){ .stats .grid{grid-template-columns:minmax(0,1fr)} }
 
 .description{font-size:1.143rem} .description .empty{color:var(--text-muted)}
 
@@ -4458,7 +4608,7 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 @media (max-width:600px){ .listbar .controls{grid-template-columns:minmax(0,1fr)} }
 /* the list couldn't be read: the reason and Try again, a full-size touch target */
 .decks-unreadable p{margin:0}
-.decks-unreadable .actions .btn{min-height:44px}
+.decks-unreadable .actions .btn{min-height:var(--ctl)}
 /* minmax(0,1fr), never 1fr: a long deck name (the "Copy of - …" names the app itself makes) must shrink
    and ellipsise inside its tile, not widen the track and scroll the page sideways. */
 ul.decklist.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(220px,14em)),1fr));gap:25px;
@@ -4495,17 +4645,27 @@ ul.decklist .info{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;min-h
 ul.decklist .info .text{display:flex;flex-direction:column;min-width:0;gap:.1rem;flex:1 1 8rem}
 /* a deck's name: up to two lines, then an ellipsis (one line cut "Meren Graveyard Value" to
    "Meren Grave…" on a computer's tiles) */
-ul.decklist .info .name{font-size:1.143rem;font-weight:700;overflow:hidden;overflow-wrap:anywhere;
-  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
+ul.decklist .info .name{font-size:1.143rem;font-weight:700;overflow-wrap:break-word}  /* whole (Q3) */
 ul.decklist .deck a:hover .name{text-decoration:underline}
-ul.decklist .info .fmt,ul.decklist .info .sub{font-size:.86rem;color:var(--text-muted);white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:100%}
-ul.decklist .info .name{overflow-wrap:anywhere}
+ul.decklist .info .fmt,ul.decklist .info .sub{font-size:.86rem;color:var(--text-muted);
+  overflow-wrap:break-word;min-width:0;max-width:100%}
+ul.decklist .info .name{overflow-wrap:break-word}
 /* a tile narrow in its own text (200% text on a 320 px phone): the ⋮ goes onto the picture's
    corner (as Home's covers draw it) and the words keep the tile's width, so a deck's name wraps
    between words */
-ul.decklist{container-type:inline-size}
-@container (max-width:22em){
+/* (named: a tile is a container of its own since loop pass 4, and an unnamed query from inside a
+   tile measured the tile, so every S tile at 100% put its ⋮ on the picture) */
+ul.decklist{container:dlist / inline-size}
+@container dlist (max-width:22em){
+  ul.decklist.grid .deck .info{padding-right:.75rem}
+  ul.decklist.grid .deck > .kebab{top:.25rem;right:.25rem;transform:none;color:#fff;
+    background:rgba(0,0,0,.55)} }
+/* ... and the same in a tile narrow in its own text however wide the list (three tiles a row on an
+   open Fold at 200%): a whole long name (Q3) had a 127 px column between the owner's picture and
+   the ⋮ (loop pass 4, A6 squeezed text). Under 9em only: an S tile at 100% (9.8em) keeps its ⋮
+   under the picture, as the owner asked (2026-10-28) */
+ul.decklist.grid .deck{container:dtile / inline-size}
+@container dtile (max-width:9em){
   ul.decklist.grid .deck .info{padding-right:.75rem}
   ul.decklist.grid .deck > .kebab{top:.25rem;right:.25rem;transform:none;color:#fff;
     background:rgba(0,0,0,.55)} }
@@ -4534,7 +4694,7 @@ ul.decklist.list .tags{border-top:0;flex:0 0 40%;max-width:40%;justify-content:f
    (polish, check on c246456a: tags show whole names on more lines; a 30% column left a tag a
    quarter of a 609 px row, three lines for one name, on 2995cc23) */
 ul.decklist.list .deck{container-type:inline-size}
-@container (max-width:64em){ ul.decklist.list .deck a{flex-wrap:wrap}
+@container dlist (max-width:64em){ ul.decklist.list .deck a{flex-wrap:wrap}
   ul.decklist.list .tags{max-width:none;flex-basis:100%;border-top:1px solid var(--border-soft)}
   ul.decklist.list .tags:empty{display:none} }
 ul.decklist.list .deck{margin-bottom:.5rem}
@@ -4546,7 +4706,7 @@ ul.decklist.list .deck{margin-bottom:.5rem}
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel);padding:1.25rem;
   box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:hidden}
 .picker .pickbox .head{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}
-.picker .pickbox .head h2{margin:0;font-size:1.3rem;overflow-wrap:anywhere}
+.picker .pickbox .head h2{margin:0;font-size:1.3rem;overflow-wrap:break-word}
 .picker .pickbox .close{flex:none;margin:0;width:2.4rem;min-height:2.4rem;height:2.4rem;font-size:1.5rem;
   line-height:1;font-weight:400;border-radius:50%}
 .picker .status{margin:0}
@@ -4574,7 +4734,7 @@ html.printpick-open{overflow:hidden}
   flex:none}
 /* the heading shrinks towards 1rem (never under it) where the box is narrow for its words (a
    phone at 200% text), so a word such as Printings stays whole beside the × */
-.printpick .pphead h2{margin:0;font-size:min(1.3rem,max(1rem,8cqi));line-height:1.25;overflow-wrap:anywhere;
+.printpick .pphead h2{margin:0;font-size:min(1.3rem,max(1rem,8cqi));line-height:1.25;overflow-wrap:break-word;
   min-width:0}
 .printpick .close{flex:none;margin:0;width:2.4rem;min-height:2.4rem;height:2.4rem;font-size:1.5rem;
   line-height:1;font-weight:400;border-radius:50%}
@@ -4592,7 +4752,7 @@ html.printpick-open{overflow:hidden}
 .printpick .ppfiltbtn{display:none;margin:0;flex:none}
 /* the chips: All, Different art, In my binder (mockup screen 3); on a phone the row scrolls sideways */
 .printpick .ppscope{display:flex;gap:.5rem;min-width:0;overflow-x:auto;padding:1px 0}
-.printpick .ppscope .ui-chip{margin:0;min-width:44px;justify-content:center}
+.printpick .ppscope .ui-chip{margin:0;min-width:var(--ctl);justify-content:center}
 /* the card size switch (0.7.29) keeps its size; on a narrow phone it wraps under the search */
 .printpick .ppsearch{flex-wrap:wrap}
 .printpick .ppsearch input{flex-basis:10rem}
@@ -4628,11 +4788,11 @@ html.printpick-open{overflow:hidden}
   background:var(--surface-3)}
 .pptile .ppimg img{display:block;width:100%;height:100%;object-fit:cover}
 .pptile .ph,.pppreview .ph{display:flex;align-items:center;justify-content:center;width:100%;height:100%;
-  padding:.5rem;text-align:center;font-weight:700;color:var(--text-muted);overflow-wrap:anywhere}
+  padding:.5rem;text-align:center;font-weight:700;color:var(--text-muted);overflow-wrap:break-word}
 .pptile .ppcap{display:flex;flex-direction:column;gap:.2rem;min-width:0}
-.pptile .ppsetname{font-weight:700;font-size:.9rem;line-height:1.25;overflow-wrap:anywhere}
+.pptile .ppsetname{font-weight:700;font-size:.9rem;line-height:1.25;overflow-wrap:break-word}
 .pptile .ppcode{font-size:.82rem;color:var(--text-muted);font-variant-numeric:tabular-nums;
-  overflow-wrap:anywhere}
+  overflow-wrap:break-word}
 .pptile .ppprice{font-weight:700;font-size:.9rem;font-variant-numeric:tabular-nums}
 .pptile .ppprice.none{font-weight:400;color:var(--text-muted)}
 .pptile .ppmark{position:absolute;top:.7rem;left:.7rem;padding:.1rem .55rem;border-radius:1rem;
@@ -4644,7 +4804,7 @@ html.printpick-open{overflow:hidden}
 .ppchip.ppmine{border-color:var(--orange);font-weight:700}
 .pptile.compact{padding:.2rem;gap:.15rem;border-radius:6px;border-color:transparent}
 .pptile.compact.current{border-color:var(--orange)}
-.pptile.compact .ppcode{font-size:.7rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+.pptile.compact .ppcode{font-size:.7rem;overflow-wrap:break-word;
   text-align:center}
 .printpick .ppempty{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;padding:1rem 0}
 .printpick .ppempty p{margin:0}
@@ -4659,7 +4819,7 @@ html.printpick-open{overflow:hidden}
 .pppreview .ppbig img,.pppreview .ppbig .ph{display:flex;width:100%;aspect-ratio:5/7;border-radius:4.5%;
   object-fit:cover;background:var(--surface-2)}
 .pppreview .ppinfo{display:flex;flex-direction:column;gap:.4rem;min-width:0}
-.pppreview h3{margin:0;font-size:1.15rem;line-height:1.25;overflow-wrap:anywhere}
+.pppreview h3{margin:0;font-size:1.15rem;line-height:1.25;overflow-wrap:break-word}
 .pppreview .ppline{margin:0;color:var(--text-muted);font-size:.9rem;font-variant-numeric:tabular-nums}
 .pppreview .ppprices{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.2rem .9rem;
   margin:.25rem 0 0;font-variant-numeric:tabular-nums}
@@ -4703,27 +4863,25 @@ html.printpick-open{overflow:hidden}
   /* the stats panel's buttons that pick out cards (colours, types, keywords), the curve's axis
      buttons, the legend and the dialog strip's buttons: 44 px, set here, after their own rules
      above, so the touch size wins */
-  .rowbtn,.curveaxis .mv,.slegend button{min-height:44px}
-  .rowbtn{min-width:44px}
-  /* the curve's eight axis buttons share the box's width with no gap, each at least 44 px wide:
-     on a phone too narrow for eight of them (320 and 360 px) the curve scrolls inside its box,
-     the axis with it (final polish P-11) */
+  .rowbtn,.curveaxis .mv,.slegend button{min-height:var(--ctl)}
+  .rowbtn{min-width:var(--ctl)}
+  /* the curve's eight axis buttons share the box's width with no gap, each at least 44 px wide; a
+     box narrower than that turns the curve on its side (above), never a sideways scroll */
   .curveaxis{gap:0}
-  .curveaxis .mv{min-width:44px}
-  .curvebox [data-curve]{overflow-x:auto;scrollbar-width:thin}
-  .curvebox .curve,.curvebox .curveaxis{min-width:calc(8 * 44px)}
+  .curveaxis .mv{min-width:var(--ctl)}
+
   /* the curve's axis buttons share the box's width (a phone's 320 px holds no eight 44 px
      columns without a sideways scroll): 44 px high, as wide as the box lets them; the stack
      handle keeps its 28 px drawing inside the 44 px finger area its ::before draws */
-  .deck-toast .acts button,.deck-toast .acts .btn{min-height:44px}
-  .deck-toast .close{width:44px;height:44px;min-height:44px}
-  .printpick .close{width:max(44px,2.4rem);min-height:44px;height:max(44px,2.4rem)}
-  .printpick input[type=search],.printpick select{height:auto;min-height:44px}
-  .printpick .msel-btn{min-height:44px}
+  .deck-toast .acts button,.deck-toast .acts .btn{min-height:var(--ctl)}
+  .deck-toast .close{width:var(--ctl-icon);height:var(--ctl);min-height:var(--ctl)}
+  .printpick .close{width:max(44px,2.4rem);min-height:var(--ctl);height:max(44px,2.4rem)}
+  .printpick input[type=search],.printpick select{height:auto;min-height:var(--ctl)}
+  .printpick .msel-btn{min-height:var(--ctl)}
   .printpick .ppfiltbtn,.printpick .ppacts button,.printpick .ppmore .btn,.printpick .ppempty .btn,
-  .printpick .ppstatus .btn{min-height:44px}
-  .printpick .ppall{min-height:44px}
-  .bulkbar .histtools button,.bulkbar .btn-ghost.small{min-height:44px}
+  .printpick .ppstatus .btn{min-height:var(--ctl)}
+  .printpick .ppall{min-height:var(--ctl)}
+  .bulkbar .histtools button,.bulkbar .btn-ghost.small{min-height:var(--ctl)}
 /* The card viewer's actions and links as grouped lists, the Account page's iOS rows (the owner, 0.7.46
    checklist: the menu a tap on a card opens "needs a revision with all of our current UI
    standards"): Printings, then the deck's actions (Copies − n +, Move to…, Add to binder,
@@ -4758,18 +4916,42 @@ html.printpick-open{overflow:hidden}
    a viewer 600 px or wider but under 36 rem, where the picture's 14 and the text's 16 rem columns
    do not fit beside each other: an open Fold at 200% ran the text column off the viewer's right
    edge, 0.7.48. The viewer is the window less its 3 rem of padding above 700 px, so the bound is
-   600 px, not 701; at 100% text 36 rem is 576 px and this never fires): the picture, the
+   600 px, not 701; at 100% text 36 rem is 576 px and this never fires. A laptop at 200% kept two
+   columns with the formats one a line (pass 4, item 24): a viewer of 653 px and up (wider than
+   any window of 700 px or less at 100%)
+   under 44 rem too, which 100% text never reaches either): the picture, the
    name and the rows one under another, each the full width, so no word breaks in two beside the
    picture (0.7.47 UI sweep: "Tyrant", "Creature", "Mythic") */
 .cardview{container-type:inline-size}
-@container (max-width:22em) or ((min-width:600px) and (max-width:36rem)){
+/* a sheet wide enough for the card's words beside its picture (an open Fold's 600-700 px at the
+   usual size): the marks and the card's text sit beside the picture under the name, not a band of
+   empty room there with the text under the picture (pass 4, item 24); Printings and the rows below
+   take the full width */
+@media (max-width:700px){
+  /* (never where the sheet stacks below: both at once put the picture in a 0 px column, 125% text
+     on a 600 px split Fold) */
+  @container (min-width:30em) and (not ((min-width:600px) and (max-width:36rem)))
+      and (not ((min-width:653px) and (max-width:44rem))){
+    .cardview .info{display:contents}
+    .cardview .pane{grid-column:1;grid-row:1 / span 4}
+    .cardview .head{grid-column:2;grid-row:1}
+    .cardview .info > .pv-marks,.cardview .info > .cardtext{grid-column:2}
+    .cardview .info > :not(.pv-marks):not(.cardtext){grid-column:1 / -1}
+    /* the picture's spare height goes to an empty fourth row, not between the name and the text */
+    .cardview .box{grid-template-rows:min-content min-content min-content auto;grid-template-areas:none;
+      align-content:start} } }
+@container (max-width:22em) or ((min-width:600px) and (max-width:36rem))
+  or ((min-width:653px) and (max-width:44rem)){
   .cardview .box{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;
     grid-template-areas:'head' 'pic' 'info';overflow:auto;overscroll-behavior:contain}
   .cardview .info{overflow:visible}
   /* Legal in under its label, the full width, rather than one format a line beside it */
   .cardview .facts dd.legal{grid-column:1 / -1}
   .cardview .pane{width:min(100%,16rem);justify-self:center}
-  .cardview .head{flex-direction:row;align-items:flex-start} }
+  /* the name starts at the left edge, Close at the right end, as at every other size (loop pass 4,
+     A36: the phone sheet's flex-end pushed a short name right at 200%) */
+  .cardview .head{flex-direction:row;align-items:flex-start;justify-content:space-between}
+  .cardview .head h3{flex:1 1 auto;align-self:auto} }
 /* the grid's cards one a row when two would leave each under 10 of its own ems (200% text on a
    phone): a card name in two columns broke mid-word ("Terramorphic", "Wickerbough") */
 .deckview.grid{container-type:inline-size}
@@ -4785,10 +4967,11 @@ html.printpick-open{overflow:hidden}
 /* Copies: the word at the left, − n + at the right of its row */
 .cardview .acts .qtyctl{display:flex;flex:none;gap:.5rem}
 .cardview .acts .qtyctl::before{content:"Copies";flex:1 1 auto}
-.cardview .acts .qtyctl button{display:inline-flex;align-items:center;justify-content:center;width:44px;
-  min-width:44px;height:36px;min-height:36px;padding:0;border:1px solid var(--border);border-radius:10px;
+.cardview .acts .qtyctl button{display:inline-flex;align-items:center;justify-content:center;width:var(--ctl);
+  min-width:var(--ctl);height:var(--ctl);min-height:var(--ctl);padding:0;border:1px solid var(--border);
+    border-radius:10px;
   background:var(--surface);font-size:1.2rem;font-weight:700}
-@media (pointer:coarse){ .cardview .acts .qtyctl button{height:44px;min-height:44px} }
+/* 44 x 44 on every screen, a mouse's too (loop pass 4, A29: 44 x 36 at a laptop) */
 .cardview .rulings{border-top:0}
 /* Rulings and Price history open under their own row, inside the group (0.7.48: the answer showed
    at the bottom of the viewer, away from the row the owner tapped), with a chevron that turns */
@@ -4796,7 +4979,7 @@ html.printpick-open{overflow:hidden}
   color:var(--text);font-size:.92rem}
 .cardview .more > .rulings[hidden]{display:none}
 .cardview .more > .rulings p{margin:.15rem 0}
-.cardview .more > .rulings .btn{min-height:44px;margin:.4rem 0 0}
+.cardview .more > .rulings .btn{min-height:var(--ctl);margin:.4rem 0 0}
 .cardview .more > .cv-disc::after{content:"";flex:none;margin-left:auto;width:.5rem;height:.5rem;
   border:solid var(--text-muted);border-width:0 2px 2px 0;transform:rotate(-45deg);
   transition:transform .15s ease}

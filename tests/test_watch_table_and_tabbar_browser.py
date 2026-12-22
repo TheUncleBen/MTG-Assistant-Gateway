@@ -172,7 +172,9 @@ def test_the_watched_rows_labels_fit_a_phone_at_200_percent_text(
         owned = [lb for lb in labels if lb["text"].startswith("You own")]
         assert len(owned) == 2 and all(lb["text"] == "You own\u00a01" for lb in owned), labels
         assert all(lb["fits"] and lb["inside"] and lb["tail"] for lb in labels), (width, zoom, labels)
-        if zoom == "none" and width <= 375:  # one line each, the 24 px pill (polish B8)
+        # one line each, the 24 px pill (polish B8), from 360 px: at 320 the row's main action keeps
+        # the row's end (loop pass 4, A5) and a two-word pill may wrap whole within the name's column
+        if zoom == "none" and 360 <= width <= 375:
             assert all(lb["height"] <= 26 for lb in labels), labels
         pics = page.evaluate(THUMB)
         assert pics["switch"] == pics["thumb"], (width, zoom, pics)

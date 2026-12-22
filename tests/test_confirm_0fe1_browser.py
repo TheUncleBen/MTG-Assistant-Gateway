@@ -429,9 +429,12 @@ def _binder_holds_the_watched_cards(server: Server) -> None:  # noqa: F811
             )
 
 
-@pytest.mark.parametrize("width", [320, 360, 390, 412, 430])
+@pytest.mark.parametrize("width", [360, 390, 412, 430])
 def test_the_in_binder_pill_keeps_to_one_line(server: Server, site, width: int) -> None:  # noqa: F811
-    """P-8: "In binder · you own 3" wrapped to two lines at 390 and 412 px at 100% text."""
+    """P-8: "In binder · you own 3" wrapped to two lines at 390 and 412 px at 100% text. (At 320 px
+    the row keeps its picture since the owner's pass-4 answer Q10, and the pill wraps between its
+    words rather than being cut or set nowrap (Q4, WCAG 1.4.10); the matrix's mid-word check holds
+    that no word breaks.)"""
     from playwright.sync_api import sync_playwright
 
     exe, sid, _ = site
@@ -624,10 +627,10 @@ def test_the_deck_header_meets_the_top_bar_on_a_phone(server: Server, site, path
 # -- P-11: an action link in a line of help is a 44 px target ------------------------------------
 
 
-def test_the_inline_action_links_are_44_px_targets(server: Server, site) -> None:  # noqa: F811
-    """P-11: "Manage templates" in the deck settings' Add template box was 105x15 px, and "Make
-    one" in the Binder card's Details box is the same markup; every such action closing a line of
-    help is a capsule with a 44 px tap area."""
+def test_the_inline_action_links_are_underlined_text_in_their_sentence(server: Server, site) -> None:  # noqa: F811
+    """P-11 made "Manage templates" in the deck settings' Add template box a 44 px capsule; the
+    owner's pass-4 answer Q6 settles it: a link inside a sentence is plain underlined text in the
+    link colour (WCAG 2.5.8 exempts it from the target size; the underline meets 1.4.1)."""
     from playwright.sync_api import sync_playwright
 
     exe, sid, _ = site
@@ -643,8 +646,12 @@ def test_the_inline_action_links_are_44_px_targets(server: Server, site) -> None
         page.wait_for_selector(".mtgbox a[href='/lists/templates']")
         settled(page)  # the box's opening ends first: its .98 scale reads 44 px as 43.1
         redrawn(page)
-        r = page.locator(".mtgbox a[href='/lists/templates']").bounding_box()
-        assert r and r["height"] >= 43.5 and r["width"] >= 43.5, r
+        look = page.evaluate(
+            "() => { const a = document.querySelector(\".mtgbox a[href='/lists/templates']\"),"
+            " cs = getComputedStyle(a); return [a.className, cs.textDecorationLine, cs.backgroundColor]; }"
+        )
+        clear = look[2] in ("rgba(0, 0, 0, 0)", "transparent")
+        assert look[0] == "tlink" and look[1] == "underline" and clear, look
         ctx.close()
         browser.close()
 

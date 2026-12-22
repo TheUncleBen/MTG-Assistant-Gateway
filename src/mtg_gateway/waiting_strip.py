@@ -184,13 +184,13 @@ form.guarded button[data-guard][aria-disabled=true],
 /* Reject's short confirm in the bar; focus moves to its Reject by script */
 .wbar .rejectask{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;flex:1 1 100%}
 .wbar .rejectask span{flex:1 1 10rem;font-weight:700}
-.wbar .rejectask button{min-height:44px}
+.wbar .rejectask button{min-height:var(--ctl)}
 .wbar .rejectask button:focus{outline:2px solid var(--focus);outline-offset:2px}
 .wlist{list-style:none;margin:0;padding:0}
 .wrow{display:flex;flex-wrap:wrap;align-items:stretch;column-gap:.5rem;border-top:1px solid var(--surface-2)}
 .wrow:first-child{border-top:0}
 /* with big text the row has no room for Review beside it, so Review goes under */
-.pick{display:flex;align-items:flex-start;gap:.6rem;flex:1 1 12em;min-width:0;min-height:44px;
+.pick{display:flex;align-items:flex-start;gap:.6rem;flex:1 1 12em;min-width:0;min-height:var(--ctl);
   padding:.55rem .25rem;cursor:pointer;flex-wrap:wrap}
 .pick input[type=checkbox]{width:1.25rem;height:1.25rem;margin:.1rem 0 0;flex:none;
   accent-color:var(--orange-ctl)}
@@ -199,7 +199,7 @@ form.guarded button[data-guard][aria-disabled=true],
 .pick .by{color:var(--text-muted);font-size:.86rem;flex:0 1 auto}
 .pick .why{flex:1 1 100%;font-size:.88rem;color:var(--text-muted);padding-left:1.85rem}
 .pick.all{border-bottom:1px solid var(--border-soft);font-weight:700}
-.wrow .review{display:flex;align-items:center;padding:0 .6rem;min-width:44px;min-height:44px;
+.wrow .review{display:flex;align-items:center;padding:0 .6rem;min-width:var(--ctl);min-height:var(--ctl);
   justify-content:center;white-space:nowrap}
 /* a row's small facts (Expires in, Version) are tags: the standard's one tag look */
 .st{display:inline-flex;align-items:center;min-height:24px;padding:.15rem .55rem;border-radius:999px;
@@ -208,17 +208,17 @@ form.guarded button[data-guard][aria-disabled=true],
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel)}
 .wbar:not(.inline){position:sticky;bottom:.5rem;z-index:6;box-shadow:var(--shadow)}
 .wbar .count{flex:1 1 auto;font-weight:700}
-.wbar button{margin:0;width:auto;min-height:44px}
+.wbar button{margin:0;width:auto;min-height:var(--ctl)}
 .wbar[data-none] button[name=action]{opacity:.6}
 .wbar .wtop{display:flex;align-items:center;gap:.5rem;flex:1 1 auto;min-width:0}
 .wbar .clear{background:none;border:0;color:var(--link);text-decoration:underline;padding:0 .4rem}
 .wbar .clear[hidden]{display:none}
 .dgroup{margin:0 0 1rem}
 .dgroup h2{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 .25rem}
-.dgroup h2 .pick{flex:0 1 auto;padding:.3rem 0;min-height:44px;align-items:center}
+.dgroup h2 .pick{flex:0 1 auto;padding:.3rem 0;min-height:var(--ctl);align-items:center}
 .dgroup h2 .meta2{color:var(--text-muted);font-size:.86rem;font-weight:400}
 /* links a thumb taps on their own are 44 px tall */
-.dgroup h2 > a,.results li > a{display:inline-flex;align-items:center;min-height:44px}
+.dgroup h2 > a,.results li > a{display:inline-flex;align-items:center;min-height:var(--ctl)}
 /* the deck page's Proposals box: the rows as one grouped list, as a phone's settings draw one */
 .ybox .ylist{background:var(--surface);border:1px solid var(--border-soft);border-radius:14px;
   padding:0 .75rem;margin:0 0 .5rem}
@@ -232,7 +232,8 @@ form.guarded button[data-guard][aria-disabled=true],
 /* each button at least its own word wide: a row each when both can't share one (final polish P-6:
    "Appl/y" at 320 px and 200% text) */
 .ybox .wbar button[name=action]{flex:1 1 7em;min-width:min-content}
-.propbox .yall{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin:.5rem 0 0;
+.propbox .yall{display:flex;align-items:center;justify-content:space-between;min-height:var(--ctl);
+  margin:.5rem 0 0;
   padding:0 .75rem;border-radius:14px;border:1px solid var(--border-soft);background:var(--surface);
   color:var(--text);text-decoration:none;font-weight:700}
 .propbox .yall svg.i{transform:rotate(-90deg);width:max(16px, 1.1429em);height:max(16px, 1.1429em);

@@ -13,10 +13,12 @@
 #asof{margin:0 0 8px}
 .detail.flow{position:static;padding:0;overflow:visible;z-index:auto}
 .detail .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
-#detail .cap{font-size:.8125rem;color:var(--muted);overflow-wrap:anywhere}
+/* a button that wraps to a line of its own fills it rather than sit alone at its start (loop pass 4) */
+.detail .acts > *{flex:1 1 auto}
+#detail .cap{font-size:.8125rem;color:var(--muted);overflow-wrap:break-word}
 #detail .cap b{color:var(--text);font-weight:600;font-size:.9375rem}
 /* the words of the card as text, under the picture on a phone: what a small picture cannot show */
-#dtext{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.875rem;line-height:1.5;margin:0}
+#dtext{white-space:pre-wrap;overflow-wrap:break-word;font-size:.875rem;line-height:1.5;margin:0}
 #dtext.wait{color:var(--muted)}
 .more{margin:8px auto}
 /* the pictures could not load: the same tiles as a plain list of set and number */
@@ -43,7 +45,8 @@
   <p class="note hidden" id="asof" role="status"></p>
   <div class="scroll"><div class="grid" id="grid" role="list"></div><div id="morebox"></div></div>
   <div class="detail flow hidden" id="detail" role="region" aria-label="One printing">
-    <div class="top"><span class="cap" id="dcap"></span><button type="button" class="small" id="back">Back to the list</button></div>
+    <div class="top back"><button type="button" class="backcap" id="back" aria-label="Back to Printings">Printings</button></div>
+    <p class="cap" id="dcap"></p>
     <div class="body"><div id="dpic"></div><div><p id="dtext"></p><div class="acts" id="dacts"></div></div></div>
   </div>
   <p class="note hidden" id="note"></p>
@@ -276,6 +279,7 @@
       .catch(function () { B.setStatus("The printings could not be loaded (no connection to the gateway). The newest sets are in the assistant's message.", "err"); });
   }
   $("filter").addEventListener("input", redraw);
+  $("back").prepend(B.icon("back"));
   $("back").onclick = closeView;
   // Bigger pictures: one whole card across the card, in the card itself, for a chat that offers
   // no full screen (ChatGPT's phone app lists none, so Expand never shows there)

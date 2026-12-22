@@ -377,11 +377,9 @@ def list_html(
             + "</section>"
         )
         foot = ""  # the empty state has the one button to Guided setup
-    # the way back names where the member came from: Account's own Assistants row, or Account
-    # details' (final audit F06)
-    back_href, back_text = (
-        ("/account", "Account") if back == "account" else ("/account/details", "Account details")
-    )
+    # the way back names where Assistants sits: Account's own Assistants row (final audit F06;
+    # loop pass 4, settled item 45: "Account details" named a page that does not list Assistants)
+    back_href, back_text = ("/account", "Account")
     return (
         account_hub.back_head(back_href, back_text, "Assistants")
         + f"<div class='yhub ylone'><div class='ycols'><div class='ycol'>{g1}</div>"
@@ -604,7 +602,7 @@ CSS = (
 .ygrp .yrow.app{padding-top:.55rem;padding-bottom:.55rem;min-height:64px}
 .ygrp .yrow.app .lbl{display:flex;flex-direction:column;gap:.15rem;min-width:0}
 .ygrp .yrow.app .lbl .nm{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;font-weight:600}
-.ygrp .yrow.app .lbl .sb{font-size:.86rem;color:var(--text-muted);line-height:1.35;overflow-wrap:anywhere}
+.ygrp .yrow.app .lbl .sb{font-size:.86rem;color:var(--text-muted);line-height:1.35;overflow-wrap:break-word}
 .ygrp .yrow.app .val{line-height:1.3}
 @media (max-width:599.98px){ .ygrp .yrow.app .val{max-width:38%;font-size:.86rem} }
 /* a choice row: a radio circle in the icon slot (a button: one press saves it) */
@@ -646,12 +644,13 @@ HOME_CSS = (
 .justin .alogo.term svg.i{width:max(22px,1.5714em);height:max(22px,1.5714em)}
 .justin .t{flex:1 1 14rem;min-width:0;line-height:1.35}
 .justin .t b{font-weight:700}
-.justin .btn{min-height:44px;white-space:normal;text-align:center}
+.justin .btn{min-height:var(--ctl);white-space:normal;text-align:center}
 @media (max-width:599.98px){ .justin .btn{flex:1 1 100%;justify-content:center} }
 /* its ×: the top right corner at every width, out of the flow, 44 px (as a toast's) */
-.justin{position:relative;padding-right:calc(.9rem + 44px)}
+.justin{position:relative;padding-right:calc(.9rem + var(--ctl-icon))}
 .justin form.nx{position:absolute;top:.25rem;right:.25rem;margin:0}
-.justin form.nx .close{width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;
+.justin form.nx .close{width:var(--ctl-icon);height:var(--ctl);min-height:var(--ctl);padding:0;border:0;
+  border-radius:50%;
   background:transparent;color:var(--text-muted);font-size:1.4rem;line-height:1;box-shadow:none}
 .justin form.nx .close:hover,.justin form.nx .close:focus-visible{background:var(--surface-2);
   color:var(--text)}

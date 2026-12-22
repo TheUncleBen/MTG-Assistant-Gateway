@@ -55,7 +55,7 @@ def test_six_widgets_from_the_report() -> None:
     assert titles == [
         "Forge: your deck won",
         "Commander cast",
-        "40 damage dealt by turn 10",
+        "40\u00a0damage dealt by turn 10",
         "Played with their effect",
         "Validation",
         "Deck",
@@ -88,7 +88,7 @@ def test_a_few_forge_games_follow_the_solo_test_without_a_headline_rate() -> Non
     html = _page(forge=json.loads(json.dumps(FORGE_DONE)))
     widgets = html.split("aria-label='Key numbers'>")[1].split("</section>")[0]
     titles = re.findall(r"</svg><span class='t'>([^<]+)</span></span><span class='big'>", widgets)
-    assert titles[:3] == ["Commander cast", "40 damage dealt by turn 10", "Forge: your deck won"], titles
+    assert titles[:3] == ["Commander cast", "40\u00a0damage dealt by turn 10", "Forge: your deck won"], titles
     assert "40%<small>of 10 games" not in widgets
     assert rp.TOO_FEW_TEXT in widgets and "10 games so far, 95% interval 17% to 69%" in widgets
     links = html.split("aria-label='Sections of this report'>")[1].split("</nav>")[0]

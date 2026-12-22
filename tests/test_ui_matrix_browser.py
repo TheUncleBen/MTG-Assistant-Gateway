@@ -54,6 +54,36 @@ def test_every_page_meets_the_ui_standard(server: Server, screen: str) -> None: 
     assert lines == [], "\n".join(lines[:60]) + more
 
 
+@pytest.mark.parametrize("screen", list(SCREENS))
+def test_every_card_meets_the_ui_standard(screen: str) -> None:
+    """The in-chat cards on the same screens, light and dark, 100% and 200% text (loop pass 4: no
+    check had ever run inside a card, so "Sampl / e" in the deck card's title, the stats card's cut
+    Colors rows and the proposal card's blank pictures all passed). tests/ui_cards.py."""
+    if _chromium_path() == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    from . import ui_cards
+
+    displays, texts = SCREENS[screen]
+    res = ui_cards.sweep(displays=displays, texts=texts)
+    lines = [f.line() for f in res.findings]
+    more = f"\n… {len(lines)} in all" if len(lines) > 60 else ""
+    assert res.errors == [], "\n".join(res.errors[:20])
+    assert lines == [], "\n".join(lines[:60]) + more
+
+
+def test_the_page_shots_reach_the_page_end() -> None:
+    """Loop pass 4 (IR-95): a touch screen's shot stopped after 8 screens, so the bottom of every
+    long page was in no review. The screens now run to the page's end, the last one ending there,
+    and a page too long to shoot fails loudly instead of being cut."""
+    assert M.screen_tops(780, 780) == [0]
+    assert M.screen_tops(780, 10_000)[-1] == 10_000 - 780
+    tops = M.screen_tops(780, 30_000)
+    assert len(tops) > 8 and tops[-1] + 780 == 30_000
+    assert all(b - a <= 780 for a, b in zip(tops, tops[1:], strict=False))
+    with pytest.raises(ValueError):
+        M.screen_tops(100, 100_000, most=50)
+
+
 def test_the_stacks_view_leaves_no_hole_and_breaks_no_word(server: Server) -> None:  # noqa: F811
     """The deck page's Stacks view (not among the matrix's pages): the stacks flow down columns
     like the text view's categories, so the one-card Commander stack leaves no empty space beside a
@@ -96,7 +126,8 @@ a.blue{color:#1d55b3} .faint{color:#bbb}
 <input name=cardnumber placeholder='Card name'>
 <p><button style='all:revert'>Plain</button>
 <a href='#' class=btn style='display:inline-block;width:24px;height:24px'>x</a></p>
-<div style='width:70px;overflow-wrap:anywhere;font-size:20px'>Cultivating</div>
+<div style='display:flex;width:300px;font-size:20px'><span style='flex:0 1 70px;min-width:0;
+overflow-wrap:anywhere'>Cultivating</span><span style='flex:1'></span></div>
 <div style='width:1400px;height:2px'></div>
 <div style='width:860px'><div><button style='width:400px'>Sign out</button></div></div>
 <style>.chip{display:inline-block;min-height:44px;border-radius:16px;background:#ddd}</style>
@@ -465,3 +496,146 @@ def test_the_pass2_checks_find_what_they_are_for() -> None:
         browser.close()
     for kind in ("row-hole", "column-lost", "row-mixed", "uneven-lines"):
         assert kind in kinds, (kind, kinds)
+
+
+# the loop pass 4 kinds (IR-52 to IR-71), each on a page made to fail it: measured as the matrix
+# does, the sizes marked at 100% (GROW_MARK), the text doubled, then the checks, off a touch screen
+# (the 44 px target check now runs on every screen: IR-80)
+FIXTURE_P4 = """
+<!doctype html><html><head><meta name=viewport content='width=device-width'>
+<style>body{margin:0;background:#fff;color:#111;font:14px sans-serif}
+svg.i{width:20px;height:20px} .fixed{height:44px;padding:0 8px}
+select{appearance:none;background-image:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=);
+  background-size:10px 6px;
+  background-repeat:no-repeat;padding-right:2rem;height:auto}
+.rows .row{display:flex;gap:8px;width:600px}
+.tabbar{position:fixed;left:0;top:0;display:flex;flex-direction:column;width:80px}
+.tabbar a{position:relative;display:block;height:90px}
+.tabbar a::before{content:'';position:absolute;top:0;left:12px;width:56px;height:20px}
+.tabbar a svg{display:block;margin:40px auto 0;width:24px;height:24px}
+.topbar nav.site{display:flex} .navmore{display:block}
+.ui-chips{display:flex;flex-wrap:wrap;gap:6px;width:120px} .ui-chips a{padding:4px 10px;background:#eee}
+.ui-seg{display:flex;width:600px;height:30px} .ui-seg button{flex:1}
+</style></head><body><header class=topbar><nav class=site><a>Home</a>
+<details class=navmore><summary>More</summary></details></nav></header>
+<nav class=tabbar><a aria-current=page><svg viewBox='0 0 1 1'></svg><span class=lbl>Decks</span></a></nav>
+<main style='margin-left:100px'>
+<div style='display:flex;width:300px;font-size:20px'><span style='flex:0 1 70px;min-width:0;
+overflow-wrap:anywhere'>Cultivating</span><span style='flex:1'></span></div>
+<textarea readonly style='width:120px;overflow-wrap:anywhere;font:14px
+monospace'>http://127.0.0.1:47361/mcp</textarea>
+<p><svg class=i viewBox='0 0 1 1'><rect width=1 height=1></rect></svg>
+<button class=fixed>Go</button> <select><option>Any format</option></select></p>
+<div class=rows><div class=row id=la><span>Sample deck</span><a href='#' class=btn>Open</a></div></div>
+<div style='display:flex;width:600px'><span style='width:60px'>Cards added to the binder</span></div>
+<div style='overflow-x:auto;width:200px'><div class=curve style='display:flex;width:400px;
+align-items:flex-end'>
+<div class=bar style='width:40px;height:50px;background:#888'></div><div class=bar style='width:40px;
+height:60px;background:#888'></div>
+<div class=bar style='width:40px;height:30px;background:#888'></div><div class=bar style='width:40px;
+height:20px;background:#888'></div>
+<div class=bar style='width:40px;height:70px;background:#888'></div><div class=bar style='width:40px;
+height:40px;background:#888'></div>
+</div></div>
+<div role=dialog style='position:relative;height:300px;display:flex;
+flex-direction:column'><h2>Add a package</h2>
+<div class=body style='overflow:auto;height:40px'><label for=pf>Name</label><input id=pf
+style='height:44px'><input></div></div>
+<nav class=ui-chips><a>Mine</a><a>Followed</a><a>All</a><a>Packages</a></nav>
+<div class=ui-seg><button>Grid</button><button>List</button></div>
+<div style='width:800px'><div style='display:inline-flex;gap:8px;
+margin-left:220px'><button>Copy</button><button>Close</button></div></div>
+<p><a href='#' class=btn style='display:inline-block;width:44px;height:36px'>-</a></p>
+</main></body></html>
+"""
+
+
+def test_the_pass4_checks_find_what_they_are_for() -> None:
+    """mid-word (a word that fits broken beside its row's empty room, and a value split inside a
+    text box), no-grow, lost-action, squeezed-text, chart-cut, sheet-body, rail-pill, topbar-more,
+    chip-wrap, seg-width, off-centre-group and target off a touch screen each fire on a page made
+    to fail them (loop pass 4: IR-52 to IR-71, IR-80)."""
+    from playwright.sync_api import sync_playwright
+
+    exe = _chromium_path()
+    if exe == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page.set_content(FIXTURE_P4)
+        page.evaluate(M.GROW_MARK)
+        page.evaluate(M.TEXT_SCALE, 2)
+        # at the larger text the row's Open is folded away with no chevron in its place
+        page.evaluate("document.querySelector('#la a').style.display = 'none'")
+        found = page.evaluate(M.CHECKS, {"touch": False, "text": 2, "app": False})
+        browser.close()
+    kinds = {f["kind"] for f in found}
+    for kind in (
+        "mid-word",
+        "no-grow",
+        "lost-action",
+        "squeezed-text",
+        "chart-cut",
+        "sheet-body",
+        "rail-pill",
+        "topbar-more",
+        "chip-wrap",
+        "seg-width",
+        "off-centre-group",
+        "target",
+    ):
+        assert kind in kinds, (kind, sorted(kinds))
+    msgs = " ".join(f["el"] + " " + f["msg"] for f in found if f["kind"] == "mid-word")
+    assert "textarea" in msgs and "Cultivating" in msgs, msgs
+    grew = " ".join(f["msg"] for f in found if f["kind"] == "no-grow")
+    assert "chevron" in grew and "height" in grew, grew
+
+
+# the owner's pass-4 answer kinds (IR-97 to IR-100), each on a page made to fail it
+FIXTURE_ANSWERS = """
+<!doctype html><html><head><meta name=viewport content='width=device-width'>
+<style>body{margin:0;background:#fff;color:#111;font:16px sans-serif}
+.ui-cap{display:inline-block;padding:4px 10px;background:#ddd;border-radius:18px}
+.switch .track{display:inline-block;width:40px;height:20px;border-radius:20px;background:#c1c1c1;
+  position:relative}
+.switch .track::after{content:'';position:absolute;top:1px;left:1px;width:18px;height:18px;
+  border-radius:50%;background:#fff}
+.switch input{position:absolute;opacity:0}
+input.faint{appearance:none;width:20px;height:20px;border:1px solid #e8e8e8;background:#fff}
+</style></head><body><main>
+<p id=lone>Pick the cards you want to keep from the deck and press keep.</p>
+<p>Your deck has no notes yet. <a class=ui-cap href='#'>Add one</a> when you are ready.</p>
+<form style='display:flex;width:600px'><input name=n><button>Save</button><span style='flex:1'></span></form>
+<label class=switch><input type=checkbox><span class=track></span> Notify me</label>
+<label><input type=checkbox class=faint> Keep</label>
+</main></body></html>
+"""
+
+
+def test_the_answer_checks_find_what_they_are_for() -> None:
+    """lone-word (Q5), cap-in-text (Q6), save-left (Q14) and ctl-contrast (Q13) each fire on a page
+    made to fail them: a word alone on its last line, a capsule inside a sentence, a Save short of
+    its row's right end, an off switch and a tick box under 3:1."""
+    from playwright.sync_api import sync_playwright
+
+    exe = _chromium_path()
+    if exe == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page.set_content(FIXTURE_ANSWERS)
+        # the paragraph as wide as its words but the last, so "keep." is alone on its line
+        page.evaluate(
+            "() => { const p = document.getElementById('lone'), t = p.firstChild, s = t.nodeValue;"
+            " const r = document.createRange(); r.setStart(t, 0); r.setEnd(t, s.lastIndexOf(' '));"
+            " p.style.width = Math.ceil(r.getBoundingClientRect().width) + 2 + 'px'; }"
+        )
+        found = page.evaluate(M.CHECKS, {"touch": False, "text": 1, "app": False})
+        browser.close()
+    kinds = {f["kind"] for f in found}
+    for kind in ("lone-word", "cap-in-text", "save-left", "ctl-contrast"):
+        assert kind in kinds, (kind, sorted(kinds))
+    contrast = " ".join(f["el"] + " " + f["msg"] for f in found if f["kind"] == "ctl-contrast")
+    assert "track" in contrast and "faint" in contrast, contrast

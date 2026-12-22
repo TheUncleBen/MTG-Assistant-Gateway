@@ -209,7 +209,7 @@ HUB_CSS = """
 .yhub .yme{flex-wrap:wrap}
 .yhub .yme .who{display:flex;flex-direction:column;gap:.2rem;min-width:0;flex:1 1 12em}
 .yhub .yme b{font-size:1.15rem;overflow-wrap:break-word}
-.yhub .yme .sub{color:var(--text-muted);font-size:.9rem;overflow-wrap:anywhere}
+.yhub .yme .sub{color:var(--text-muted);font-size:.9rem;overflow-wrap:break-word}
 .ycols{display:grid;grid-template-columns:minmax(0,1fr);gap:0;align-items:start}
 .ycol{display:flex;flex-direction:column;min-width:0}
 .ygrp{margin:0 0 1.25rem}
@@ -222,7 +222,10 @@ HUB_CSS = """
    grouped list: --group-bg, --radius-lg, a divider between rows */
 .ygrp .rows{background:var(--group-bg);border:1px solid var(--border-soft);border-radius:var(--radius-lg);
   overflow:hidden}
-.ygrp .yrow{display:flex;align-items:center;gap:.8rem;width:100%;min-height:50px;margin:0;padding:0 1rem;
+/* a row grows with the text as the control height does (loop pass 4, A36: 50 px rows at 200% on
+   an open Fold beside 70 px on a laptop) */
+.ygrp .yrow{display:flex;align-items:center;gap:.8rem;width:100%;min-height:max(50px,var(--ctl));margin:0;
+  padding:0 1rem;
   border:0;border-radius:0;background:transparent;color:var(--text);text-decoration:none;font:inherit;
   font-weight:400;text-align:left;cursor:pointer;justify-content:flex-start}
 .ygrp .rows > * + *{border-top:1px solid var(--border-soft)}
@@ -236,19 +239,21 @@ HUB_CSS = """
    (large text, a narrow phone) the row stacks the label over the value (the container rule below) */
 .ygrp .yrow .lbl{flex:1 1 auto;overflow-wrap:break-word}  /* never narrower than its longest word */
 .ygrp .yrow .val{flex:0 1 auto;min-width:0;text-align:right;color:var(--text-muted);
-  font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  font-size:.92rem;overflow-wrap:break-word}  /* whole, wrapped (owner's pass-4 answer Q3) */
 .ygrp .yrow .ch{flex:none;margin-left:auto}
 .ygrp .ch svg.i{width:max(16px,1.1em);height:max(16px,1.1em);color:var(--text-muted)}
 .ygrp div.yrow{cursor:default}
 .ygrp .yrow[hidden]{display:none}
 .ygrp details.yrow{display:block;padding:0;min-height:0}
-.ygrp details.yrow > summary{display:flex;align-items:center;gap:.8rem;min-height:50px;padding:0 1rem;
+.ygrp details.yrow > summary{display:flex;align-items:center;gap:.8rem;min-height:max(50px,var(--ctl));
+  padding:0 1rem;
   list-style:none;cursor:pointer}
 .ygrp details.yrow > summary::-webkit-details-marker{display:none}
 .ygrp a.yrow .ch svg.i{transform:rotate(-90deg)}  /* opens a page: points on */
 .ygrp details.yrow[open] > summary .ch svg.i{transform:rotate(180deg)}  /* folds open in place */
 .ygrp .yfold form{display:flex;flex-direction:column;margin:0;padding:0 0 .4rem 2.8rem}
-.ygrp .yfold button{display:flex;align-items:center;gap:.6rem;min-height:44px;margin:0;padding:0 1rem 0 0;
+.ygrp .yfold button{display:flex;align-items:center;gap:.6rem;min-height:var(--ctl);margin:0;
+  padding:0 1rem 0 0;
   border:0;background:transparent;color:var(--text);font:inherit;justify-content:flex-start;text-align:left}
 .ygrp .yfold button svg.i,.ygrp .yfold button .i{width:max(18px, 1.2857em);height:max(18px, 1.2857em);
   flex:none;
@@ -279,6 +284,11 @@ HUB_CSS = """
   .ygrp .rows > .yrow > .alogo,.ygrp .rows > .yrow > .radio{grid-column:1;grid-row:1 / span 2;
     margin-right:.45rem}
   .ygrp .rows .yrow .lbl{grid-column:2;grid-row:1}
+  /* a row with no value under its label: the label is centred on the icon and the chevron, not
+     in the first of two rows with the second empty (loop pass 4, settled item 41: Search's
+     browse rows, the words ~3 px above the middle) */
+  .ygrp .rows .yrow:not(details):not(:has(> .val:not(:empty))) .lbl,
+  .ygrp .rows details.yrow > summary:not(:has(> .val:not(:empty))) .lbl{grid-row:1 / span 2}
   .ygrp .rows .yrow .val{grid-column:2;grid-row:2;justify-self:start;
     text-align:left;margin:0;max-width:none;white-space:normal}
   .ygrp .rows .yrow.fits .val{grid-column:3;grid-row:1 / span 2;justify-self:end;text-align:right;
@@ -286,15 +296,17 @@ HUB_CSS = """
   .ygrp .rows .yrow .ch,.ygrp .rows .yrow > details.dd{grid-column:4;grid-row:1 / span 2;
     margin-left:.45rem}
   .ygrp .rows .yrow .ch{margin-right:-.2rem}
-  /* here the words need the room: the icon grows with them only as far as their own size, and
-     the chevron keeps its size, so no word of a label is broken */
+  /* here the words need the room: the icon grows with them, a little less than their own size
+     (at 150% too: loop pass 4, A13), and the chevron keeps its size, so no word of a label is
+     broken */
   .ygrp .rows > .yrow > svg.i,.ygrp .rows > details.yrow > summary > svg.i{
-    width:max(20px,1em);height:max(20px,1em)}
+    width:max(20px,calc(.75em + 8px));height:max(20px,calc(.75em + 8px))}
   .ygrp .rows .ch svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
   /* a row whose icon is inside its label (a list's row with its own menu: Binder, Lists) draws it
      at the same size and the same distance from the words as its neighbours' */
   .ygrp .rows .yrow > .lbl:has(> svg.i:first-child){gap:.45rem}
-  .ygrp .rows .yrow > .lbl > svg.i:first-child{width:max(20px,1em);height:max(20px,1em)}
+  .ygrp .rows .yrow > .lbl > svg.i:first-child{width:max(20px,calc(.75em + 8px));
+    height:max(20px,calc(.75em + 8px))}
 }
 /* narrower still (a 320 px phone at 200% text) the row leaves its icon and its chevron out (the
    whole row is still the link) and keeps its sides to 6 px, so a label's long word
@@ -307,7 +319,7 @@ HUB_CSS = """
   .ygrp .rows > .yrow:not(details),.ygrp .rows > details.yrow > summary{padding-inline:6px}
 }
 @media (hover:hover) and (pointer:fine){
-  .ygrp .yrow{min-height:44px} .ygrp details.yrow > summary{min-height:44px}
+  .ygrp .yrow{min-height:var(--ctl)} .ygrp details.yrow > summary{min-height:var(--ctl)}
   .ygrp a.yrow:hover,.ygrp button.yrow:hover,.ygrp details.yrow > summary:hover,
   .ygrp .yfold button:hover{background:var(--surface-2)} }
 /* Sign out: a real button at the foot, its icon and words centred together, with the note on what

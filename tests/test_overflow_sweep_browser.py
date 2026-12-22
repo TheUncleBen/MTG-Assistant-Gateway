@@ -28,6 +28,13 @@ pytest.importorskip("playwright")
 
 LONG_COPY = "Copy of - Sample Commander Deck"
 LONGER = "Aesi, Tyrant of Gyre Strait: Lands Matter Big Ramp Value Pile (Budget Upgrade, v3)"
+# the longest real card name (141 characters, Unhinged; Scryfall, checked 2026-12-16): the owner's
+# pass-4 answer Q3 asks for the longest real text at every phone and tablet size, 100% and 200%
+# (tests/test_longest_text_browser.py adds it to the seed's collection)
+LONGEST_REAL = (
+    "Our Market Research Shows That Players Like Really Long Card Names So We Made this Card to Have "
+    "the Absolute Longest Card Name Ever Elemental"
+)
 CARDS = [
     "Aesi, Tyrant of Gyre Strait",
     "Delver of Secrets // Insectile Aberration",
@@ -73,6 +80,71 @@ def _report_cards() -> list[str]:
 
 
 REPORT_CARDS = _report_cards()
+
+
+_COLOUR_LETTER = {"White": "W", "Blue": "U", "Black": "B", "Red": "R", "Green": "G"}
+
+
+def _braced(cost: str) -> str:
+    """The export's mana cost ("3GG"; a hybrid symbol is its two colours around a comma, so
+    {2}{G/U}{G/U}{G/U} exports as "2G,UG,UG,U") in Archidekt's API spelling ("{3}{G}{G}")."""
+    out: list[str] = []
+    digits = "".join(ch for ch in cost if ch.isdigit())
+    if digits:
+        out.append("{" + digits + "}")
+    rest = [ch for ch in cost if not ch.isdigit()]
+    i = 0
+    while i < len(rest):
+        if i + 2 < len(rest) and rest[i + 1] == ",":
+            out.append("{" + rest[i] + "/" + rest[i + 2] + "}")
+            i += 3
+        else:
+            out.append("{" + rest[i] + "}")
+            i += 1
+    return "".join(out)
+
+
+_BASIC = {"Plains": "W", "Island": "U", "Swamp": "B", "Mountain": "R", "Forest": "G", "Wastes": "C"}
+
+
+def _production(name: str, text: str) -> dict[str, int]:
+    """The mana a card makes, from its name (a basic land) or its rules text ("Add {G}{U}")."""
+    if name in _BASIC:
+        return {_BASIC[name]: 1}
+    out: dict[str, int] = {}
+    for m in re.finditer(r"Add ((?:\{[WUBRGC]\})+)", text or ""):
+        for sym in re.findall(r"\{([WUBRGC])\}", m.group(1)):
+            out[sym] = out.get(sym, 0) + 1
+    return out
+
+
+def unpriced(server, deck_id: int = 42) -> None:  # noqa: ANN001
+    """Take the prices off one seeded deck again (a test of a deck nobody has priced yet: the
+    seed prices every deck since pass-4 item 12)."""
+    for row in server.ark.decks[deck_id]["cards"]:
+        row.get("card", {}).pop("prices", None)
+
+
+def _as_live(deck: dict, cards: list) -> None:
+    """Give a deck built from the export what the live site sends with each card and the export
+    holds too (pass-4 review item 12: the sweep's pages showed empty Cost and Price columns, "No
+    mana data" beside a filled curve and a colorless-pips check on a Simic commander): the mana
+    cost in braces, the card's colours as its colour identity, and its price."""
+    by_name = {c.name: c for c in cards}
+    for row in deck["cards"]:
+        oracle = row["card"]["oracleCard"]
+        c = by_name.get(oracle["name"])
+        if c is None:
+            continue
+        colours = [_COLOUR_LETTER[n] for n in c.colors if n in _COLOUR_LETTER]
+        oracle.update(manaCost=_braced(c.mana_cost), colors=colours, colorIdentity=colours)
+        # the mana a land or rock makes, as the live site's manaProduction (item 12, T4: with none,
+        # the Production bar said "No mana data" beside a filled curve)
+        made = _production(c.name, c.card_text)
+        if made:
+            oracle["manaProduction"] = made
+        if c.price is not None:
+            row["card"]["prices"] = {"ck": c.price, "tcg": c.price}
 
 
 @pytest.fixture
@@ -121,6 +193,8 @@ def server(tmp_path: Path):
         return r
 
     s.ark._listing_row = row
+    for deck_id in (42, 44, 45, 46, 47, 48, 49, 50):
+        _as_live(s.ark.decks[deck_id], cards)
     s.ark.add_side_row(42, "Sol Ring")
     s.start()
     try:

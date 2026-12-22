@@ -74,7 +74,7 @@ def name_row(
 ) -> str:
     """The panel's first row: the name box with its search button (``attrs`` adds attributes to
     the box), ``under_html`` right under the box (deck search's "Open this deck"), the Filters
-    button phones open the sheet with, and ``cross_html`` (the cross-link) at the end of the row,
+    button phones open the sheet with, and ``cross_html`` (the cross-link) under the box too,
     hidden on phones. ``fold``: the button shows at every width and folds the filter groups in
     place on a Fold or desktop (``filters_sheet`` with ``folded``); True when they start open.
     ``filters_word`` names the button by what the sheet holds (``filters_sheet``'s ``title``)."""
@@ -99,13 +99,14 @@ def name_row(
             attrs=f" autocomplete='off' enterkeyhint='search'{attrs}",
             cls="search",
         )
-        + f"<div class='under'>{under_html}</div></div>{fbtn}{cross_html}</div>"
+        + f"<div class='under'><div class='uh'>{under_html}</div>{cross_html}</div></div>{fbtn}</div>"
     )
 
 
 def cross_link(text: str, href: str, icon_name: str) -> str:
-    """The link to the other search at the end of the name row (hidden on phones)."""
-    return f"<a class='btn xlink' href='{esc(href)}'>{icon(icon_name)} {esc(text)}</a>"
+    """The link to the other search, under the name box (hidden on phones): a link, not a button
+    beside the box, which submits by its magnifier alone (UI-STANDARD Fields; loop pass 4, A26)."""
+    return f"<a class='xlink' href='{esc(href)}'>{icon(icon_name)} {esc(text)}</a>"
 
 
 def open_hint_html(deck_id: str, href: str) -> str:
@@ -155,13 +156,14 @@ def colours_group(
     mode_value: str,
     hint: str = "",
 ) -> str:
-    """The Colours group: the six colour buttons, then the match drop-down right after them (under
-    them when the group is narrow, three and three buttons on phones; theme.SEARCH_PANEL_CSS)."""
+    """The Colours group: the six colour buttons in one row of filter chips (``.ui-chips``: it
+    scrolls sideways with a faded end where it does not fit), then the match drop-down right after
+    them, or under them when the group is narrow (theme.SEARCH_PANEL_CSS)."""
     pills = "".join(colour_toggle(name, c, c in chosen) for c in COLORS)
     tip = f" <span class='hint'>{esc(hint)}</span>" if hint else ""
     return (
         f"<fieldset class='fg colors'><legend class='l'>{esc(label)}{tip}</legend><div class='in'>"
-        f"<div class='pills'>{pills}</div>"
+        f"<div class='pills ui-chips'>{pills}</div>"
         f"<span class='slot'><select name='{esc(mode_name)}' aria-label='How the {esc(label.lower())} match'>"
         f"{options_html(mode_options, mode_value)}</select></span></div></fieldset>"
     )

@@ -4,8 +4,8 @@ member owns or wants, in place of the three-part switch (Cards, Lists, Watchlist
 ``/binder`` is a grouped library (All cards, Owned, Want, Price alerts, the member's lists, and
 More: Archidekt collection, Decks I watch, Price alert defaults, Archidekt lists) beside one list of
 rows. On a phone the library is the page until a row of it is picked (``show`` or ``list`` in
-the address); then the list is the page, with "‹ Binder" back. When the page is about 56 em wide
-in its own text size (900 px at normal text size), both show side by side (split view).
+the address); then the list is the page, with "‹ Binder" back. When the page is about 64 em wide
+in its own text size (896 px at normal text size), both show side by side (split view).
 Every card is one row (binder_library.py): picture, name, printing, price and its move over a
 week, and chips for the copies owned, wanted, the alert's prices and the list it is in. A tap opens
 the shared card viewer with this page's actions. Select ticks rows for the bar: Price alerts,
@@ -730,14 +730,16 @@ CSS = """
 /* a list's row: the link takes the row, its ⋮ at the end (the menu also opens from a right-click
    or a press and hold, static/menus.js) */
 .bn-lib .yrow.wlrow{padding-right:.25rem;gap:.5rem}
-.bn-lib .yrow.wlrow a.lbl{display:flex;align-items:center;gap:.8rem;flex:1 1 auto;min-width:0;min-height:44px;
+.bn-lib .yrow.wlrow a.lbl{display:flex;align-items:center;gap:.8rem;flex:1 1 auto;min-width:0;
+  min-height:var(--ctl);
   color:inherit;text-decoration:none;padding:.5rem 0}
 .bn-lib .yrow.wlrow a.lbl svg.i{width:max(20px,1.4em);height:max(20px,1.4em);flex:none;
   color:var(--orange-text)}
 .bn-lib .yrow.wlrow a.lbl span{min-width:0;overflow-wrap:break-word}
 .bn-lib .yrow.wlrow a.lbl small{display:block;color:var(--text-muted);font-size:.82rem;margin-top:.1rem}
 .bn-lib .yrow.wlrow a.lbl:hover span{text-decoration:underline}
-.bn-lib .yrow.wlrow .bn-dd > summary.kebab{display:inline-grid;place-items:center;width:44px;height:44px;
+.bn-lib .yrow.wlrow .bn-dd > summary.kebab{display:inline-grid;place-items:center;width:var(--ctl-icon);
+  height:var(--ctl);
   border-radius:10px;list-style:none;cursor:pointer}
 .bn-lib .yrow.wlrow .bn-dd > summary.kebab::-webkit-details-marker{display:none}
 .bn-lib .yrow.wlrow .bn-dd > summary.kebab:hover{background:var(--surface-2)}
@@ -783,10 +785,14 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
   /* large text on a phone: the row gives its side padding to the name, so a long word stays whole */
   .bn-rows .bn-row{padding-inline:.4rem}
   .bn-rows .bn-open{column-gap:.4rem}
-  .bn-rows .bn-open .pic{width:1.9rem}
 }
 .bn-row.sel{background:var(--orange-tint)}
-.bn-row .tick{display:none;align-items:center;justify-content:center;width:44px;height:44px;
+/* a name whose longest word does not fit beside the price: the price goes under it, as in a narrow
+   list (static/topbar.js marks the row; loop pass 4, A1) */
+.bn-open.wide-word{grid-template-columns:auto minmax(0,1fr)}
+.bn-open.wide-word .pr{grid-column:2;order:3;flex-direction:row;flex-wrap:wrap;align-items:baseline;
+  gap:0 .5rem}
+.bn-row .tick{display:none;align-items:center;justify-content:center;width:var(--ctl);height:var(--ctl);
   margin:-.4rem 0 -.4rem -.6rem;
   grid-row:span 2}
 .bn.selecting .bn-row .tick{display:flex}
@@ -794,9 +800,10 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn:not(.selecting) .bn-row{grid-template-columns:minmax(0,1fr)}
 .bn-open{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.2rem .75rem;align-items:center;
   width:100%;
-  min-height:44px;margin:0;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+  min-height:var(--ctl);margin:0;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
 .bn-open:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
-.bn-open .pic{width:2.6rem;aspect-ratio:63/88;height:auto;border-radius:4px;object-fit:cover;
+/* a card's picture keeps its size at any text size; only the words grow (owner's pass-4 answer Q10) */
+.bn-open .pic{width:36px;aspect-ratio:63/88;height:auto;border-radius:4px;object-fit:cover;
   background:var(--surface-2)}
 .bn-open .nm{font-weight:700;min-width:0;overflow-wrap:break-word}
 .bn-open .nm small{display:block;font-weight:400;color:var(--text-muted);font-size:.85rem;margin-top:.1rem}
@@ -807,10 +814,13 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 
   .bn-open .dn{color:var(--green-text)} .bn-open .up{color:var(--red-text)}
   .bn-open .flat{color:var(--text-muted);font-weight:400}
-.bn-row .meta{display:flex;flex-wrap:wrap;gap:.3rem .4rem;align-items:center;padding:.35rem 0 0 3.35rem;
+/* the labels line up with the name: the picture's fixed 36 px and the row's gap (Q10: the
+   picture keeps its size at 200%, where 3.35rem put them 37 px right of the name) */
+.bn-row .meta{display:flex;flex-wrap:wrap;gap:.3rem .4rem;align-items:center;
+  padding:.5rem 0 0 calc(36px + .75rem);
   font-size:.85rem;color:var(--text-muted)}
 .bn-row .meta:empty{display:none}
-.bn-row .meta .ui-lbl{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+.bn-row .meta .ui-lbl{white-space:normal;max-width:100%;overflow-wrap:break-word}
 .bn-row .ui-tag svg.i{width:max(14px,1em);height:max(14px,1em);flex:none}
 .bn-row .band{font-variant-numeric:tabular-nums}
 .bn-empty{padding:1.5rem 1rem;text-align:center;border:1px dashed var(--border);border-radius:14px}
@@ -824,9 +834,16 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
   font-weight:700}
 .bn-num .in .pre{grid-column:1}.bn-num .in input{grid-column:2;
   width:100%}.bn-num .in > span:last-child{grid-column:3}
-.bn-num input{width:7rem;min-height:44px;text-align:right}
+/* a box with no $ before it starts at its own edge: under its label (large text, a phone) it
+   lines up with the label, not one empty slot in (loop pass 4, settled item 41); beside its label
+   every box still ends at one line, the % after it in the slot the $ box keeps empty */
+.bn-num .in:not(:has(> .pre:not(:empty))){grid-template-columns:7rem 1ch}
+.bn-num .in > .pre:empty{display:none}
+.bn-num .in:not(:has(> .pre:not(:empty))) input{grid-column:1}
+.bn-num .in:not(:has(> .pre:not(:empty))) > span:last-child{grid-column:2}
+.bn-num input{width:7rem;min-height:var(--ctl);text-align:right}
 .bn-choice{border:0;margin:0 0 .5rem;padding:0;display:flex;flex-direction:column;gap:.25rem}
-.bn-choice label{display:flex;gap:.6rem;align-items:flex-start;min-height:44px;padding:.35rem 0}
+.bn-choice label{display:flex;gap:.6rem;align-items:flex-start;min-height:var(--ctl);padding:.35rem 0}
 .bn-choice small{display:block;color:var(--text-muted)}
 .bn-own{display:flex;flex-direction:column;gap:.5rem}
 .bn-own[hidden]{display:none}
@@ -839,22 +856,25 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-set .ygrp.bn-keep{display:block}  /* a group of fields, no rows: the empty-group rule would hide it */
 .bn-set .bn-fields{display:flex;flex-direction:column;gap:.75rem;padding:.9rem 1rem}
 .bn-set .bn-fields .ui-hint{margin:0}
-/* a form's Save starts its row, as Admin settings and Deck settings do (C5 of the 0.7.48 round 2) */
-.bn-save{display:flex;justify-content:flex-start}
+/* a form's Save at its row's right end, as Admin settings and Deck settings have it (owner's pass-4
+   answer Q14; it started the row since C5 of the 0.7.48 round 2) */
+.bn-save{display:flex;justify-content:flex-end}
 /* a phone: the page's main action takes the row, as every form's does */
 @media (max-width:599.98px){ .bn-save .primary{flex:1 1 100%} }
 /* the split view needs room for the words, not only pixels: the queries are on the page's width
    in its own text size (.bn-wrap), so 200% text on an open Fold gets the phone's one column */
 .bn-wrap{container:bn / inline-size}
 /* a phone: the library, or the list once one is picked */
-@container bn (max-width:55.99em){
+@container bn (max-width:63.99em){
   .bn.picked .bn-lib{display:none}
   .bn:not(.picked) .bn-main{display:none}
   /* one column: the standard's narrow centred column, as the Account page (an open Fold too) */
   .bn-wrap > .bn{max-width:44rem;margin-inline:auto}
 }
-/* a wide screen: the library beside the list (split view), the list centred in the space left */
-@container bn (min-width:56em){
+/* a wide screen: the library beside the list (split view), the list centred in the space left.
+   From 64em (896 px): an open Fold (876 px of page) keeps the one narrow column (UI-STANDARD Page
+   column; loop pass 4, A42: it was split at 56em) */
+@container bn (min-width:64em){
   .bn{grid-template-columns:minmax(0,min(22rem,40%)) minmax(0,1fr);gap:clamp(1rem,3vw,2rem)}
   .bn-top .bn-up{display:none}
   /* "Binder" over both; a picked view's title over its list, the library beside them */

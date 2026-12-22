@@ -462,8 +462,9 @@ def test_every_widget_tile_keeps_its_value_whole_and_unclipped(
             tiles = page.evaluate(TILES)
             if page_path != "/decks/42/compare":  # the comparison's tiles need a second deck
                 assert tiles, (page_path, width, zoom)
-            if page_path == "/admin":  # the words value the audit found clipped
-                assert any(t["label"] == "System" and " " in t["value"] for t in tiles), tiles
+            if page_path == "/admin":  # the tile the audit found clipped: now a number with its
+                # unit ("1 service", settled item 46 of loop pass 4), no longer words alone
+                assert any(t["label"] == "System" and t["number"] == "1" for t in tiles), tiles
             for t in tiles:
                 assert not t["clipped"], (page_path, width, zoom, t)
                 if " " not in t["number"]:

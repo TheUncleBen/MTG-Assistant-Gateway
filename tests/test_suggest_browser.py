@@ -144,15 +144,15 @@ def test_commander_box_suggests_from_a_themed_listbox(server: Server) -> None:
         # nothing was asked of Scryfall for any of it
         assert _scryfall_calls(server) == 0
         assert errors == []
-        # the name row: the box, its Search decks button and Search cards instead on one row, one
-        # height, inside the panel
+        # the name row: the box with its magnifier (no button beside it: loop pass 4, A26), and
+        # Search cards instead under the box, inside the panel
         rects = page.evaluate(
             "() => [...document.querySelectorAll('#searchform .srow input, #searchform .srow button,"
             " #searchform .srow a.xlink')].filter(b => b.offsetParent).map(b => {"
             " const r = b.getBoundingClientRect();"
             " return [Math.round(r.top), Math.round(r.height), Math.round(r.right)]; })"
         )
-        assert len(rects) == 3 and len({r[0] for r in rects}) == 1 and len({r[1] for r in rects}) == 1, rects
+        assert len(rects) == 3 and rects[0][0] == rects[1][0] and rects[2][0] > rects[0][0], rects
         panel_right = page.evaluate("() => document.querySelector('.spanel').getBoundingClientRect().right")
         assert max(r[2] for r in rects) <= panel_right
         browser.close()

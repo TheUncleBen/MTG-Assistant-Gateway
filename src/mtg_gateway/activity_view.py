@@ -910,9 +910,9 @@ def _empty(path: str, query: Query, nothing_at_all: str) -> str:
     if query.kind == "all" and not (query.member or query.app or query.event or query.time or query.q):
         return f"<div class='ui-card'><p>{nothing_at_all}</p></div>"
     return (
-        "<div class='ui-card'><p>Nothing matches these filters. "
-        + ui.cap_link("Show all activity", path)
-        + "</p></div>"
+        "<div class='ui-card'><p>Nothing matches these filters.</p>"
+        + f"<div class='ui-actions center'>{ui.button_link('Show all activity', path)}</div>"
+        + "</div>"
     )
 
 
@@ -1015,7 +1015,7 @@ ACT_CSS = """
 .act-table .tr{column-gap:.75rem}
 /* with large text a widget's word can be wider than its half of a phone's row */
 /* the detail line only: a value or a label never breaks inside a word (audit 71911eba M1) */
-.act-page .wdg .det{overflow-wrap:anywhere}
+.act-page .wdg .det{overflow-wrap:break-word}
 @media (max-width:599.98px){
   /* two widgets a row on a phone, one when the text is large */
   .act-page .ui-widgets{--wdg-min:9rem}}
@@ -1026,15 +1026,15 @@ ACT_CSS = """
    1024 px). Below 61em the column headings no longer fit */
 .act-table{container-type:inline-size}
 @container (max-width:61em){.act-table .tr.th{display:none}}
-.act-table .c-who{font-weight:700;min-width:0;overflow-wrap:anywhere}
+.act-table .c-who{font-weight:700;min-width:0;overflow-wrap:break-word}
 .act-table .c-det{display:flex;flex-wrap:wrap;gap:.2rem .6rem;font-size:.9rem;align-items:baseline;
-  overflow-wrap:anywhere}
+  overflow-wrap:break-word}
 .act-table .kv{max-width:100%}
 .act-table .kv .k{color:var(--text-muted)}
 .act-table .c-btns{display:flex;justify-content:flex-end;align-items:center;gap:0;margin:-.45rem 0;
   justify-self:end}
-.act-table .c-btns .kebab{color:var(--text-muted);width:44px;height:44px}
-.act-table .c-more{display:inline-grid;place-items:center;width:44px;min-height:44px;padding:0;
+.act-table .c-btns .kebab{color:var(--text-muted);width:var(--ctl-icon);height:var(--ctl)}
+.act-table .c-more{display:inline-grid;place-items:center;width:var(--ctl);min-height:var(--ctl);padding:0;
   margin:0;color:var(--text-muted);text-decoration:none}
 .act-table .c-more svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
 .act-table .tr.open{background:var(--surface-2)}
@@ -1063,9 +1063,10 @@ ADMIN_CSS = (
 @container (max-width:40em){
   .act-admin .act-table .tr.ev{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem;
     position:relative;padding-right:92px}
-  /* at least its longest word wide (min-content): When goes under a name that leaves it no room */
-  .act-admin .act-table .c-ev{flex:0 0 calc(100% - 6.5rem);min-width:min-content;max-width:100%;order:1}
-  .act-admin .act-table .c-when{flex:0 0 6rem;order:2;text-align:right;font-size:.86rem}
+  /* the event's words take the line (loop pass 4 A6: a fixed 6.5 rem for When left "Cards added to
+     the binder" one word a line at 200%); When goes under them when it no longer fits beside */
+  .act-admin .act-table .c-ev{flex:1 1 12em;min-width:min-content;max-width:100%;order:1}
+  .act-admin .act-table .c-when{flex:0 0 auto;margin-left:auto;order:2;text-align:right;font-size:.86rem}
   .act-admin .act-table .c-who{order:3;font-size:.9rem}
   .act-admin .act-table .c-app{order:4;font-size:.86rem}
   .act-admin .act-table .c-det{order:5;flex:1 1 9rem;font-size:.86rem}

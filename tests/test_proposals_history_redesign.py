@@ -259,7 +259,8 @@ async def test_waiting_dashboard(stack: Stack) -> None:
         seed_history(gw.db, sub, now=int(time.time()))
         r = await b.http.get("/proposals", headers=NAV)
         body = r.text.split("<main")[1]
-        for lab in ("Waiting for you", "Needs a look", "Only you can apply", "Last 7 days"):
+        # (a number keeps to its unit with a no-break space, Q4)
+        for lab in ("Waiting for you", "Needs a look", "Only you can apply", "Last 7\u00a0days"):
             assert re.search(rf"<span class='lab'>(<svg.*?</svg>)?<span class='t'>{lab}</span></span>", body)
         # the apps the waiting ones came from are a line of the Waiting widget (the fifth widget,
         # Waiting by app, went in the 0.7.46 redesign)
@@ -334,7 +335,7 @@ async def test_all_view_pages_newest_first(stack: Stack) -> None:
         sub = gw.db._one("SELECT sub FROM users", ())["sub"]
         seed_history(gw.db, sub, now=int(time.time()))
         body = (await b.http.get("/proposals?show=all", headers=NAV)).text.split("<main")[1]
-        waiting = "<a class='ui-cap' href='/proposals'>Waiting</a>"
+        waiting = "<a class='tlink' href='/proposals'>Waiting</a>"
         assert f"To apply or reject several at once, open {waiting}." in body
         assert "name='pick'" not in body  # no tick boxes on All
         # each row links its proposal from its title, its Review and its ⋮

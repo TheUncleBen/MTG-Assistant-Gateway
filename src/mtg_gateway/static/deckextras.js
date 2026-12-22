@@ -71,6 +71,7 @@
   var WHOSE = {
     mine: { lbl: "Your packages", loading: "Reading your packages from Archidekt…",
       none: "You have no packages yet. Paste a package link or id, or make one on My decks.",
+      empty: ["You have no packages yet", "Paste a package link or id, or make one on ", "My decks", "/decks?show=packages"],
       nomatch: "None of your packages match.",
       bad: "Your packages could not be read. Paste a package link or id instead.",
       net: "No connection; your packages could not be read. Paste a package link or id instead." },
@@ -93,6 +94,15 @@
     var lbl = $(".lbl", wrap), moreWrap = $(".dx-more", wrap), moreBtn = moreWrap && $("button", moreWrap);
     function words() { return WHOSE[st.whose]; }
     function filtered() { return !!(st.q || st.format || st.budget); }
+    function empty(w) {
+      var box = el("div", "ui-empty panel");
+      box.appendChild(el("p", "t", w[0]));
+      var d = el("p", "d", w[1]);
+      var a = el("a", "", w[2]); a.href = w[3];
+      d.appendChild(a); d.appendChild(document.createTextNode("."));
+      box.appendChild(d);
+      return box;
+    }
     function status(text, loading) {
       var p = el("p", "muted small" + (loading ? " loading" : ""), text);
       if (loading) p.setAttribute("role", "status");
@@ -150,7 +160,10 @@
         st.failed = false;
         if (!next) tree.textContent = "";
         if (!d.packages.length && !next) {
-          tree.appendChild(status(filtered() ? words().nomatch : words().none));
+          // none of your own: the empty state (ui.empty's look: a bold line, a muted line with the
+          // way to make one; loop pass 4, A37)
+          if (!filtered() && words().empty) tree.appendChild(empty(words().empty));
+          else tree.appendChild(status(filtered() ? words().nomatch : words().none));
         }
         d.packages.forEach(function (pk) { tree.appendChild(row(pk)); });
         st.more = !!d.more;
@@ -293,6 +306,32 @@
   }, true);
   var addressed = $(".dx-box[data-open]");
   if (addressed && openers[addressed.id] && addressed.id !== "lock" && addressed.id !== "reportcard") openers[addressed.id](addressed, {});
+
+  // -- Add a package: "Review the cards" waits for a package, its reason shown under the form ---------
+  // (UI-STANDARD: a disabled control says why beside it; loop pass 4, settled item 51: it was orange
+  // and pressable with nothing picked)
+  (function () {
+    var f = document.getElementById("dx-pkg-f");
+    if (!f) return;
+    var box = f.closest(".dx-box"), field = $("[name=package]", f);
+    var go = box && $("button[form='dx-pkg-f'][type=submit], .acts button[type=submit].btn-primary", box);
+    if (!field || !go) return;
+    var why = el("p", "muted small dx-why", "Pick one of your packages, or paste a package link or id, to review its cards.");
+    why.id = "dx-pkg-why";
+    f.appendChild(why);
+    go.setAttribute("aria-describedby", why.id);
+    function gate() {
+      var none = !field.value.trim();
+      if (none) go.setAttribute("data-gate-off", ""); else go.removeAttribute("data-gate-off");
+      if (go.getAttribute("aria-busy") !== "true") go.disabled = none;
+      why.hidden = !none;
+    }
+    field.addEventListener("input", gate);
+    field.addEventListener("change", gate);
+    // a picked package sets the field from script (setValue): watch the radios too
+    f.addEventListener("change", gate);
+    gate();
+  })();
 
   // -- the checks before a form goes, and the two forms answered in place ------------------------------
   document.addEventListener("submit", function (e) {

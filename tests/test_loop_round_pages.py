@@ -95,7 +95,7 @@ def test_no_hand_built_head_leaves_its_purpose_line_outside_beside_actions() -> 
 
 
 def test_binder_split_view_gives_the_title_row_its_own_height() -> None:
-    wide = binder_hub.CSS.split("@container bn (min-width:56em){", 1)[1].split("@container", 1)[0]
+    wide = binder_hub.CSS.split("@container bn (min-width:64em){", 1)[1].split("@container", 1)[0]
     assert ".bn.picked{grid-template-rows:auto 1fr}" in wide
     assert ".bn.picked > .bn-main{grid-column:2;grid-row:2;align-self:start}" in wide
 
@@ -145,7 +145,7 @@ def test_home_section_headings_sit_outside_their_panels() -> None:
     decks = [{"id": 1, "name": "A"}, {"id": 2, "name": "B"}]
     inner = home.recent_panel_inner(decks, {})
     head, panel = inner.split("<div class='panel'>", 1)
-    assert head.startswith("<div class='list-head'><h2>My decks <span class='ui-sub'>2</span></h2>")
+    assert head.startswith("<div class='list-head'><h2>My decks&nbsp;<span class='ui-sub'>2</span></h2>")
     assert "href='/decks'>All decks</a>" in head and "<h2" not in panel
     for empty in (home.recent_panel_inner([], {}), home.recent_panel_inner(None, {}), home.recent_skeleton()):
         assert empty.startswith("<div class='list-head'><h2>My decks"), empty[:80]
@@ -246,7 +246,7 @@ def test_a_list_page_has_one_way_back_one_title_and_its_own_purpose(
     )
     assert "<span>Lists</span></a></p>" in body and "lp-crumbs" not in body
     # the title once, with the list's count; no heading under it saying the same
-    assert re.search(rf"<h1>{title} <span class='cn'>[^<]+</span></h1>", body), body[:600]
+    assert re.search(rf"<h1>{title}&nbsp;<span class='cn'>[^<]+</span></h1>", body), body[:600]
     assert f"<h2>{title}" not in body
     # the purpose line is in the head, right after the title and before the actions (a phone
     # shows it before them: theme .ui-head > .ui-sub)

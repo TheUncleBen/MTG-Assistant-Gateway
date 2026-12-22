@@ -940,7 +940,7 @@ PACKAGE_FIELDS_CSS = """
 .dx-box .body .field .budget label{display:inline-flex;margin:0;font-weight:700}
 .np-box .body .field .lbl{display:block;font-weight:700;margin:0 0 .25rem}
 .np-box .body .field + .field{margin-top:.75rem}
-.np-box .body .dx-switch{margin-top:.75rem;min-height:44px}
+.np-box .body .dx-switch{margin-top:.75rem;min-height:var(--ctl)}
 """
 
 CSS = """
@@ -960,8 +960,11 @@ CSS = """
 .dx-bad{color:var(--danger-text);font-weight:700}
 .dx-why{display:flex;flex-wrap:wrap;gap:.3rem .5rem;align-items:center}
 .dx-box .body .dx-switches{display:grid}
-.dx-box .body .dx-switch{min-height:44px;margin:0;border-top:1px solid var(--border-soft);font-weight:400}
-.dx-box .body .dx-switch:first-child{border-top:0}
+/* the rule between switches is a list's (.dx-switches); a lone switch (New package's Private) has
+   none, which drew as a short line as wide as its words (pass 4, item 31) */
+.dx-box .body .dx-switch{min-height:var(--ctl);margin:0;font-weight:400}
+.dx-box .body .dx-switches > .dx-switch{border-top:1px solid var(--border-soft)}
+.dx-box .body .dx-switches > .dx-switch:first-child{border-top:0}
 .dx-box .body .dx-mine .lbl{display:block;font-weight:700;margin:0 0 .25rem}
 .dx-box .body .dx-mine .tree label span{display:block;min-width:0}
 .dx-box .body .dx-mine .tree label .s{color:var(--text-muted);font-size:.86rem}
@@ -969,22 +972,24 @@ CSS = """
 /* the Add a package box's chips (Mine, Followed, All packages), its name, format and budget
    filters in one row (one under another on a phone), the list (its own scroll past 18 rem)
    and Load more */
-.dx-box .body .dx-mine .ui-chips{margin:0 0 .6rem}
+/* the source switch is its own group: the box's group gap (.75rem) under it, wider than the
+   gap between the fields it filters (pass 4, item 17: the chips sat on "Package name") */
+.dx-box .body .dx-mine .ui-chips{margin:0 0 .75rem}
 .dx-box .body .dx-mine .ui-chip{margin:0;font:inherit;font-weight:700;font-size:.9rem;line-height:1.2}
 .dx-box .body .dx-pkf{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);
   gap:.5rem .75rem;margin:0 0 .75rem}
 .dx-box .body .dx-pkf .field{margin:0;min-width:0}
-.dx-box .body .dx-pkf .field input[type=search]{width:100%;min-height:44px}
+.dx-box .body .dx-pkf .field input[type=search]{width:100%;min-height:var(--ctl)}
 .dx-box .body .dx-pkf .msel-btn{max-width:100%}
 /* one field a row where three do not fit their values, by the box's own width in em, so at large
    text each field's value reads whole (loop pass 1, P3.3; a phone falls under it too) */
 .dx-box .body:has(> * .dx-pkf){container:dxbody / inline-size}
 @container dxbody (max-width:36em){ .dx-box .body .dx-pkf{grid-template-columns:minmax(0,1fr)} }
 .dx-box .body .dx-mine .tree{max-height:18rem;overflow:auto}
-.dx-box .body .dx-mine .tree label{min-height:44px}
+.dx-box .body .dx-mine .tree label{min-height:var(--ctl)}
 .dx-box .body .dx-more{margin:.5rem 0 0}
 .dx-box .body .dx-more[hidden]{display:none}
-.dx-box .body .dx-more .btn{margin:0;min-height:44px}
+.dx-box .body .dx-more .btn{margin:0;min-height:var(--ctl)}
 .dx-box .body .dx-more .btn[aria-busy=true]{cursor:progress;opacity:.7}
 .dx-box .body .dx-mine + .field{margin-top:.75rem}
 /* the Color tag select with the chosen tag's colour beside it */
@@ -997,7 +1002,7 @@ CSS = """
 .dx-box .acts .dx-delist{margin:0}
 .dx-box .body .ui-lbl{vertical-align:middle}
 .dx-box .boxnote{margin-top:.75rem}
-.dx-pdf-done a{display:inline-flex;align-items:center;gap:.3rem;min-height:44px;font-weight:700}
+.dx-pdf-done a{display:inline-flex;align-items:center;gap:.3rem;min-height:var(--ctl);font-weight:700}
 .dx-pdf-done a svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
 .dx-strip{border:1px solid var(--card-border);border-left:4px solid var(--orange);
   border-radius:var(--radius-panel);background:var(--surface);padding:.6rem .9rem;margin:0 0 12px;

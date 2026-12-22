@@ -76,11 +76,12 @@ def test_admin_tabs_are_one_scrolling_row_on_a_phone_and_filters_fill_their_row(
             assert b
             places.append((round(b["x"]), round(b["y"]), round(b["width"])))
         assert len(set(places)) == 1, places
-        # Settings: the form is the standard's narrow column, centred under the tab bar
+        # Settings: the form takes the admin pages' wide column, its left edge the tab bar's (loop
+        # pass 4, A42: the 616 px column centred under the 1200 px title was the finding)
         open_page(page, f"{server.base}/admin/settings")
         form = page.locator(".set-page").bounding_box()
-        assert form and abs(form["width"] - NARROW) <= 1, form
-        assert abs(form["x"] - (1280 - form["x"] - form["width"])) <= 16, form
+        assert form and form["width"] > NARROW + 400, form
+        assert abs(form["x"] - b["x"]) <= 1, (form, b)
         # a group's heading is the site's section heading, the size no page sets itself
         sizes = page.evaluate(
             "() => [...document.querySelectorAll('.set-group h2')].map(h => getComputedStyle(h).fontSize)"

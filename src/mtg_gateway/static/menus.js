@@ -118,7 +118,11 @@
       r.checked = known ? f.id === current : f.id === null;
       lab.appendChild(r);
       lab.appendChild(Menu.icon(f.id === null ? "decks" : "folder"));
-      lab.appendChild(document.createTextNode(" " + f.name));
+      // the name in its own box that may shrink: a bare text node is a flex item that keeps its
+      // longest word's width, so a long unbroken folder name spilled out of the row (320 px, 200%)
+      var nm = el("span", "nm");
+      nm.textContent = f.name;
+      lab.appendChild(nm);
       wrap.appendChild(lab);
     });
     return wrap;

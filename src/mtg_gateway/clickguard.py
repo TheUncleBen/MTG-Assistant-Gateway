@@ -88,6 +88,7 @@ def guarded_form(
     tab_reachable: bool = False,
     form_id: str = "",
     opens: dict[str, str] | None = None,
+    lead: str = "",
 ) -> str:
     """HTML for a form whose submit buttons start disabled until ``clickguard.js`` enables them,
     plus a ``<noscript>`` copy with working buttons for browsers without JavaScript.
@@ -100,6 +101,9 @@ def guarded_form(
     ``opens`` maps a button's value to the id of a box the page holds (ui.box): with scripts that
     button opens the box instead of submitting (its label ends in an ellipsis), and the box's own
     button submits this form by its ``form_id``; the ``<noscript>`` copy keeps the plain submit.
+    ``lead`` (safe markup) is the sentence saying what the buttons do: it opens the buttons' box, so
+    wherever the box is pinned (a phone's bar, a side panel's foot) it never covers it (loop pass 4,
+    A31: the pinned box hid "Apply writes these changes…" and its How it works link).
     """
     act = f" action='{html.escape(action)}'" if action else ""
     fid = f" id='{html.escape(form_id)}'" if form_id else ""
@@ -132,10 +136,11 @@ def guarded_form(
         f"data-settle='{GUARD_SETTLE_MS}'>{fields}"
         # the lock's note sits in the buttons' row, above them, so it is in the pinned bar on a phone
         # (the sentence is one span, so the note's flex row holds the icon and one text)
-        f"<div class='choice'><p class='muted small guard-hint'>{icon('lock')}"
+        f"<div class='choice'>{lead}<p class='muted small guard-hint'>{icon('lock')}"
         f"<span class='t'>{GUARD_HINT_HTML}</span></p>"
         f"{row(True)}{extra}</div></form>"
         "<noscript><style>form.guarded{display:none}</style>"
-        f"<form method='post'{act}>{fields}<div class='choice'>{row(False)}{extra}</div></form></noscript>"
+        f"<form method='post'{act}>{fields}<div class='choice'>{lead}{row(False)}{extra}</div>"
+        "</form></noscript>"
         f"<script src='{GUARD_SCRIPT}' defer></script>"
     )

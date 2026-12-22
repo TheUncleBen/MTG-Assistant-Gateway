@@ -11,26 +11,26 @@
 .wl li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:9px 10px;border-top:1px solid var(--border)}
 .wl li:first-child{border-top:0}
 .wl .what{flex:1 1 220px;min-width:0}
-.wl .what .name{display:block;font-weight:600;overflow-wrap:anywhere}
-.wl .what .sub{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:anywhere}
-.wl .what .why{display:block;font-size:.75rem;color:var(--amber);overflow-wrap:anywhere;margin-top:2px}
+.wl .what .name{display:block;font-weight:600;overflow-wrap:break-word}
+.wl .what .sub{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:break-word}
+.wl .what .why{display:block;font-size:.75rem;color:var(--amber);overflow-wrap:break-word;margin-top:2px}
 .wl .btns{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.wl .btns button{min-height:44px}
+.wl .btns button{min-height:max(44px, calc(1.4em + 1rem))}
 .wl .done{font-size:.8125rem;font-weight:600;color:var(--muted)}
 .wl .done.ok{color:var(--green)} .wl .done.err{color:var(--red)}
 .order{margin:8px 0 0;padding-left:22px;font-size:.8125rem}
-.order li{margin:3px 0;overflow-wrap:anywhere}
+.order li{margin:3px 0;overflow-wrap:break-word}
 .order .why{display:block;font-size:.75rem;color:var(--muted)}
 .confirm{margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2)}
 .confirm p{margin:0;font-size:.8125rem}
 .res{margin:8px 0 0;padding-left:18px;font-size:.8125rem}
-.res li{margin:3px 0;overflow-wrap:anywhere}
+.res li{margin:3px 0;overflow-wrap:break-word}
 .res li .undo{margin-left:8px;vertical-align:middle}
 h2.dh{font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:12px 0 4px}
 /* Locked (the 700 ms after drawing, and while a press is out), a button keeps its own look, not
    faded and not outlined (as the proposal card and the review page: final audit D25) */
 button:disabled{opacity:1;cursor:wait}
-@media (max-width:480px){.wl .btns{flex:1 1 100%}.wl .btns button{flex:1 1 0}}
+@media (max-width:480px){.wl .btns{flex:1 1 100%}.wl .btns :is(button,a.link){flex:1 1 auto}}
 </style>
 </head>
 <body>
@@ -136,7 +136,7 @@ button:disabled{opacity:1;cursor:wait}
       if (d) {
         btns.appendChild(el("span", "done " + (d.kind || ""), d.text));
       } else if (codes[x.proposal_id] && data.writes_enabled) {
-        var ok = el("button", "primary small", "Apply"); ok.type = "button";
+        var ok = el("button", "small", "Apply"); ok.type = "button";  // Apply all is the one main action
         ok.setAttribute("aria-label", "Apply " + label(x));
         var no = el("button", "danger small", "Reject"); no.type = "button";
         no.setAttribute("aria-label", "Reject " + label(x));

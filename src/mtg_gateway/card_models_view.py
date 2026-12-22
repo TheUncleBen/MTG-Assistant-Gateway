@@ -155,7 +155,7 @@ def _item(m: dict[str, Any]) -> str:
         else ""
     )
     raw = (
-        f"<details class='mm-raw'><summary>{esc(SAVED_HEADING)}{icon('chev', cls='i chev')}</summary>"
+        f"<details class='mm-raw'><summary class='fold-btn'>{esc(SAVED_HEADING)}</summary>"
         f"<pre>{esc(json.dumps(model, indent=2))}</pre></details>"
         if model
         else ""
@@ -270,9 +270,8 @@ CSS = """
 .mm-q summary,.mm-sum{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 16px;
   cursor:pointer;list-style:none;font-weight:600}
 .mm-q summary::-webkit-details-marker,.mm-sum::-webkit-details-marker{display:none}
-.mm-q summary .chev,.mm-sum .chev,.mm-raw summary .chev{margin-left:auto;flex:none;transition:transform .15s}
-.mm-q[open] summary .chev,.mm-item details[open] .mm-sum .chev,
-.mm-raw[open] summary .chev{transform:rotate(180deg)}
+.mm-q summary .chev,.mm-sum .chev{margin-left:auto;flex:none;transition:transform .15s}
+.mm-q[open] summary .chev,.mm-item details[open] .mm-sum .chev{transform:rotate(180deg)}
 .mm-q p{margin:0;padding:0 1rem 1rem;color:var(--text-muted);line-height:1.5}
 .mm-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;
   margin:0 0 .5rem}
@@ -290,8 +289,8 @@ CSS = """
 .mm-item+.mm-item{border-top:1px solid var(--border-soft)}
 .mm-item[hidden]{display:none}
 .mm-item>details{min-width:0;container-type:inline-size}
-/* large text on a narrow screen: the name keeps the row's room; the row still opens on a tap */
-@container (max-width:15rem){.mm-sum .chev{display:none}}
+/* the row's chevron stays at every text size: it is the row's main action (loop pass 4, A5: at
+   200% on a phone it was hidden to give the name room); the name wraps beside it */
 .mm-sum{padding:8px 0 8px 12px}
 .mm-t{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
 .mm-sum .nm{overflow-wrap:break-word}
@@ -300,6 +299,15 @@ CSS = """
 /* the fold's chevron centres on the ⋮ beside it (its centre 24 px from the row's top), however many
    lines the name and its date take at large text (loop pass 1, P4.4) */
 .mm-sum > .chev{align-self:flex-start;margin-top:calc(16px - .5em)}
+/* a name whose longest word does not fit beside the chevron and the ⋮ (topbar.js marks the row
+   "wide-word": "Bannerkeeper" with the browser's font doubled on a 320 px phone) takes the row's
+   whole width; the chevron goes under it at the end, and the ⋮ under the fold */
+.mm-item.wide-word > details{grid-column:1 / -1}
+.mm-item.wide-word > .kebab{grid-column:2;grid-row:2}
+.mm-item.wide-word .mm-sum{flex-wrap:wrap;padding-right:12px}
+.mm-item.wide-word .mm-sum > .mm-t{flex-basis:100%}
+.mm-item.wide-word .mm-sum > .chev{margin-top:0}
+.mm-item.wide-word .mm-body{margin-right:0}  /* the fold has the row's width already */
 /* what is saved and its buttons use the row's whole width, under the ⋮ too (48 px: the ⋮ and its margin) */
 .mm-body{padding:0 12px 12px;margin-right:-48px}
 .mm-body h3{margin-top:.25rem}
@@ -307,16 +315,15 @@ CSS = """
 .mm-does li+li{margin-top:.25rem}
 .mm-older{margin:0 0 .75rem}
 .mm-raw{margin:0 0 .75rem}
-.mm-raw summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:.5rem;list-style:none;
-  color:var(--text-muted);font-weight:600}
-.mm-raw summary::-webkit-details-marker{display:none}
-.mm-raw summary .chev{margin-left:0}
+/* "Exact saved data" is the site's fold capsule (summary.fold-btn), as every Show-more fold (loop
+   pass 4, A36: it was plain muted text with a small chevron) */
+.mm-raw > summary.fold-btn{margin-bottom:.5rem}
 .mm-raw pre{margin:0;padding:.75rem;border-radius:var(--radius-panel);background:var(--surface-2,var(--bg));
   border:1px solid var(--border-soft);font-size:.85rem;line-height:1.4;white-space:pre-wrap;
-  overflow-wrap:anywhere;max-height:20rem;overflow:auto}
+  overflow-wrap:break-word;max-height:20rem;overflow:auto}
 .mm-acts{display:flex;flex-wrap:wrap;gap:.5rem}
 .mm-acts .cardlink:hover{text-decoration:none}
-.mm-acts .btn{margin:0;min-height:44px;flex:1 1 auto;justify-content:center;padding:0 1rem;gap:.4rem;
+.mm-acts .btn{margin:0;min-height:var(--ctl);flex:1 1 auto;justify-content:center;padding:0 1rem;gap:.4rem;
   text-wrap:balance}
 .mm-empty{margin:0;color:var(--text-muted)}
 .gf-models,.rv-models{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.5rem 0 0}

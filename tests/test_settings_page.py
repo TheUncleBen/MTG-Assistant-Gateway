@@ -79,7 +79,7 @@ async def test_the_page_lists_every_setting_and_locks_the_deployments(gw: Harnes
         assert "Set in your stack" not in forge and "disabled" not in forge
         # the scan thresholds start folded away; the others are open
         assert "<details><summary><span class='sum'><h2>Card scanning (advanced)</h2>" in r.text
-        assert "Allowed: 0 (off), or 30 to 1,440" in page
+        assert "Allowed: 0 (off), or 30 to 1440" in page
     finally:
         await b.aclose()
 
@@ -232,7 +232,7 @@ async def test_saving_a_section_stores_and_reports_each_change(gw: Harness) -> N
         assert "Saved." in text and "Backup copies kept per deck: 10 → 7" in _words(shown.text)
         assert "Nightly backup hour (UTC): 3 → 4 (after a restart)" in _words(shown.text)
         row = text.split("id='s-row-backup_hour_utc'", 1)[1].split("id='s-row-", 1)[0]
-        assert "Changed here by root" in row and "The gateway uses 3 until it restarts." in row
+        assert "Changed here by root" in row and "the gateway uses 3 until it restarts." in row
         audit = [a for a in gw.db.audit_recent(20, sub="admin-1") if a["event"] == "setting_changed"]
         assert {a["detail"]["key"] for a in audit} == {"archidekt_backup_copies", "backup_hour_utc"}
     finally:

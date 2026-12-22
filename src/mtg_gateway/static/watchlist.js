@@ -178,7 +178,10 @@
   // Cancel); the rows' tick boxes and the boxes' fields belong to the one bulk form, so a press
   // sends the selected cards with the box's values. Select ticks every card row on screen, or
   // clears them all; a list head's tick box does the same for its own cards.
-  function boxes() { return Array.prototype.slice.call(document.querySelectorAll(".watch-page .w-t .chk input[name=watch_id]")); }
+  // a card's box and a deck's (owner's pass-4 answer Q11: deck rows are ticked as card rows are)
+  function boxes() {
+    return Array.prototype.slice.call(document.querySelectorAll(".watch-page .w-t .chk input:is([name=watch_id],[name=deck_id])"));
+  }
   function ticked() { return boxes().filter(function (b) { return b.checked; }); }
   function rowsOfList(head) {
     var out = [], node = head.nextElementSibling;
@@ -201,12 +204,16 @@
       var c = bar.querySelector(".count"), num = c.querySelector(".n");
       if (num) num.textContent = n; else c.textContent = n + " selected";
     }
+    // Price alert… and Move to list… are for cards: hidden while only decks are ticked
+    var cards = ticked().filter(function (b) { return b.name === "watch_id"; }).length;
+    if (bar) bar.querySelectorAll("[data-box-open=w-alerts],[data-box-open=w-move]")
+      .forEach(function (a) { a.hidden = n > 0 && cards === 0; });
     var sel = document.querySelector(".watch-page .w-select");
     if (sel) sel.setAttribute("aria-pressed", n > 0 && n === boxes().length ? "true" : "false");
     var stop = document.querySelector("#w-stop [data-stop-count]");
-    if (stop) stop.textContent = n === 1 ? "The selected card goes" : "The " + n + " selected cards go";
+    if (stop) stop.textContent = n === 1 ? "The selected row goes" : "The " + n + " selected rows go";
     var word = document.querySelector("#w-stop p");
-    if (word) word.childNodes[1].textContent = (n === 1 ? " from your watchlist with its price history." : " from your watchlist with their price history.") + " Your Binder is not touched.";
+    if (word) word.childNodes[1].textContent = (n === 1 ? " from your watchlist with its price history." : " from your watchlist with their price history.") + " Your Binder and your decks are not touched.";
   }
   function stopNow() {
     var form = document.getElementById("w-bulk");
@@ -233,7 +240,7 @@
       setAll(t.checked, rowsOfList(head).map(function (r) { return r.querySelector(".chk input"); }));
       return;
     }
-    if (t.name === "watch_id") redraw();
+    if (t.name === "watch_id" || t.name === "deck_id") redraw();
   });
   // a list's Rename and Delete boxes, filled from the head they were opened for: its ⋮ is a
   // script menu (static/menus.js, which keeps the menu's history entry and the box's apart);

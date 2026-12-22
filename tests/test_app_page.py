@@ -75,7 +75,8 @@ async def test_signed_in_user_gets_page_and_apk(harness: Harness) -> None:
         assert r.headers["cache-control"] == "no-store"
         assert r.content == FAKE_APK
 
-        account = await b.http.get("/account/details", headers={"User-Agent": ANDROID_BROWSER_UA})
+        # (the footer is gone, owner's pass-4 answer Q1: the Account page offers the app)
+        account = await b.http.get("/account", headers={"User-Agent": ANDROID_BROWSER_UA})
         assert "href='/install?for=android'" in account.text
     finally:
         await b.aclose()

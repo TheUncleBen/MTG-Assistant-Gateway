@@ -232,8 +232,10 @@ def _open_picker(page, card) -> None:
 
 
 def _tiles(page) -> list[str]:
+    # the "·" is glued to its neighbours with no-break spaces (Q4): read as plain spaces
     return page.evaluate(
-        "() => [...document.querySelectorAll('.printpick .pptile .ppcode')].map(e => e.innerText)"
+        "() => [...document.querySelectorAll('.printpick .pptile .ppcode')]"
+        ".map(e => e.innerText.replace(/\\u00a0/g, ' '))"
     )
 
 
@@ -1202,7 +1204,8 @@ def test_an_answer_from_the_local_copy_says_how_old_it_is_above_the_list(
         # on a phone; the gateway's own line has the same form, its day in English (audit A2)
         assert AS_OF_NOTE == "As of 3 Nov 2026 \u00b7 Scryfall can't be reached right now"
         said = f"As of {day} \u00b7 Scryfall can't be reached right now"
-        assert note.inner_text().strip() == said
+        # (the dot holds to its words by no-break spaces: pass-4 answer Q4's targeted glue)
+        assert note.inner_text().strip().replace("\xa0", " ") == said.replace("\xa0", " ")
         assert note.get_attribute("role") == "status" and "notice" in (note.get_attribute("class") or "")
         lines = note.evaluate(
             "e => { const r = document.createRange(); r.selectNodeContents(e);"
@@ -1228,7 +1231,7 @@ def test_an_answer_from_the_local_copy_says_how_old_it_is_above_the_list(
         reload_page(page)
         _open_picker(page, card)
         note.wait_for(state="visible", timeout=3000)
-        assert note.inner_text().strip() == AS_OF_NOTE
+        assert note.inner_text().strip().replace("\xa0", " ") == AS_OF_NOTE  # (Q4 glue: no-break spaces)
         page.keyboard.press("Escape")
         page.wait_for_function("() => !document.querySelector('.printpick.open')")
         # a live answer (a fresh page: the picker keeps the lists it read): nothing extra

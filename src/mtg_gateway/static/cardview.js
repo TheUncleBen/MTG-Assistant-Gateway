@@ -226,7 +226,8 @@
     pane.appendChild(flip);
     var side = el("div", "info");
     var head = el("div", "head");
-    var title = el("h3", null, card.name || "");
+    // a hyphenated name never breaks at its hyphen (owner's Q4; static/topbar.js MtgNbName)
+    var title = el("h3", null, window.MtgNbName ? window.MtgNbName(card.name || "") : (card.name || ""));
     title.id = "cardview-title";
     v.setAttribute("aria-labelledby", "cardview-title");  // the dialog is named after the card
     if (card.mana) title.appendChild(mana(card.mana));
@@ -245,6 +246,7 @@
     head.appendChild(closeBtn);
     var faces = card.faces && card.faces.length > 1 ? card.faces : [{ type: card.type, text: card.text, pt: card.pt, loyalty: card.loyalty, flavor: card.flavor }];
     if (card.ctx) side.appendChild(ctxBlock(card));
+    side.appendChild(marksBlock(card));
     var text = el("div", "cardtext");
     faces.forEach(function (f, i) {
       if (faces.length > 1 && i === faces.length - 1 && card.flavor && !f.flavor) f.flavor = card.flavor;
@@ -498,6 +500,26 @@
     return svg;
   }
   var WHERE = { binder: "your binder", decks: "your decks" };
+  // the card's marks in words (owner's pass-4 answer Q8): each mark as it shows on the card, then
+  // what it means; nothing when the card carries none
+  function marksBlock(card) {
+    var fin = String(card.finish || "").toLowerCase();
+    var marks = [];
+    if (card.owned) marks.push(["owned", "", "You own a copy"]);
+    if (fin === "foil" || fin === "etched") marks.push(["finish", fin === "foil" ? "F" : "E", titleCase(fin)]);
+    if (!marks.length) return document.createDocumentFragment();
+    var ul = el("ul", "pv-marks");
+    ul.setAttribute("aria-label", "Marks on this card");
+    marks.forEach(function (m) {
+      var li = el("li");
+      var ic = el("span", m[0], m[1]);
+      ic.setAttribute("aria-hidden", "true");
+      li.appendChild(ic);
+      li.appendChild(el("span", "", m[2]));
+      ul.appendChild(li);
+    });
+    return ul;
+  }
   function ownedBlock(o, name) {
     var wrap = el("div", "pv-owned");
     var where = (o.where || []).map(function (k) { return WHERE[k] || k; }).join(" and ");
@@ -670,7 +692,9 @@
       // model ("new" when it has none)
       ctx: node.getAttribute("data-ctx") || "",
       ctxText: node.getAttribute("data-ctx-text") || "",
-      model: node.getAttribute("data-model") || ""
+      model: node.getAttribute("data-model") || "",
+      // the marks on the card: the owned dot and the finish letter (owner's pass-4 answer Q8)
+      owned: !!node.querySelector(".owned")
     };
   }
   window.MtgCardView = { text: extraFor, open: open, update: update, close: function () { close(false); }, fromElement: fromElement, mana: mana, symbolize: symbolize };

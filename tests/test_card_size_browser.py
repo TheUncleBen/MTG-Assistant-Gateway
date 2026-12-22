@@ -130,7 +130,8 @@ def test_the_switch_applies_at_once_and_follows_the_account(server: Server, widt
             assert pick.get_attribute("aria-pressed") == "true"
             page.keyboard.press("Escape")
             page.locator(".mtgbox-scrim").wait_for(state="detached")
-        assert page.evaluate(STACK_W, ".deckview.stacks") < before - 10
+        # (the stacks' column count follows on the next frame: the columns in use fill the row)
+        page.wait_for_function(f"() => ({STACK_W})('.deckview.stacks') < {before - 10}", timeout=3000)
         assert server.db.get_pref("user-1", "card.size.deck") == "s"
         if not phone:
             # as tall as the selects beside it (39 px with its border; 46 px on a touch screen)

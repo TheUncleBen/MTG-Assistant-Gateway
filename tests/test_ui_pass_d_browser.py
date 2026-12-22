@@ -259,7 +259,8 @@ def test_the_deck_pages_custom_card_viewer_and_a_failed_picture(
         assert tile.locator(".ty").inner_text() == "Creature — Human Advisor"
         assert view.locator(".pane img:not(.img-broken)").count() == 0
         assert view.locator("h3 .custom-badge").inner_text().lower() == "custom"
-        facts = view.locator(".facts").inner_text()
+        # the dot is glued to its neighbours with no-break spaces (loop pass 4, owner's Q4)
+        facts = view.locator(".facts").inner_text().replace("\xa0", " ")
         assert "In this deck" in facts and "1 copy · Ramp" in facts
         assert "Printing" in facts and "CST #001" in facts
         assert "Custom card, made on Archidekt" in facts

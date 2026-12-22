@@ -424,7 +424,11 @@ CHECKS = r"""async ([o]) => {
       let br = rooms.get(p);
       if (!br) {
         const bx = p.closest(o.boxSel) || document.body;
-        let rm = bx.clientWidth - px(cs(bx).paddingLeft) - px(cs(bx).paddingRight);
+        // clientWidth is a whole number: a box 230.66 px wide counts as 231, so a word that misses
+        // its room by a third of a pixel read as fitting (a card name in the Stacks at 200%)
+        const bs = cs(bx);
+        let rm = Math.min(bx.clientWidth, bx.getBoundingClientRect().width - px(bs.borderLeftWidth) -
+          px(bs.borderRightWidth)) - px(bs.paddingLeft) - px(bs.paddingRight);
         for (let e = p; e && e !== bx; e = e.parentElement) {
           const es = cs(e);
           rm -= px(es.paddingLeft) + px(es.paddingRight) + px(es.borderLeftWidth) + px(es.borderRightWidth) +
@@ -678,6 +682,20 @@ CHECKS = r"""async ([o]) => {
         const ra = a >= 0 ? at(a) : null, rb = b < chars.length ? at(b) : null;
         const around = chars.slice(Math.max(0, k - 14), k + 14).map(x => x[2]).join('').replace(/\s+/g, ' ')
           .trim();
+        // a word beside the dot wider than any line (a 60-letter user name) breaks where the line is
+        // full, wherever that falls: the dot goes where the break leaves it, nowhere else to go
+        let a0 = a, b1 = b;
+        while (a0 > 0 && !/\s/.test(chars[a0 - 1][2])) a0--;
+        while (b1 < chars.length - 1 && !/\s/.test(chars[b1 + 1][2])) b1++;
+        const split = (i, j) => { const x = at(i), y = at(j);
+          return x && y && Math.abs(x.top - y.top) > me.height / 2; };
+        if ((a >= 0 && split(a0, a)) || (b < chars.length && split(b, b1))) continue;
+        // ... and so does a dot held to its words by no-break spaces (topbar.js glue): the run of
+        // words it joins wider than the line breaks where the line is full
+        let r0 = k, r1 = k;
+        while (r0 > 0 && !/[ \t\n\r\f]/.test(chars[r0 - 1][2])) r0--;
+        while (r1 < chars.length - 1 && !/[ \t\n\r\f]/.test(chars[r1 + 1][2])) r1++;
+        if (split(r0, r1)) continue;
         const where = !ra ? '' : Math.abs(ra.top - me.top) > me.height / 2 ? 'starts' :
           rb && Math.abs(rb.top - me.top) > me.height / 2 ? 'ends' : '';
         if (where) add('dot', nm(block) + '|' + c, '"' + c + '" ' + where + ' a line in ' + nm(block) + ' "' +
@@ -847,8 +865,8 @@ CHECKS = r"""async ([o]) => {
     timed('title', t0); t0 = performance.now();
     // (17) a chart's labels: none over another, none out of the chart's box or past its edge, the
     // turn labels under the axis line, each at the size of the words around it (NC2, NC3, AF2), and
-    // a column chart's every value and turn shown (AF1); a chart drawn wider than its place scrolls
-    // sideways (.chart-x), its labels reached so
+    // a column chart's every value shown (AF1); the chart fits its place, never scrolling sideways,
+    // and its turns may thin out (loop pass 4 A3)
     const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
       Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
     for (const sv of q('.chart svg', root)) {
@@ -864,8 +882,7 @@ CHECKS = r"""async ([o]) => {
           if (meet(r, rs[j])) add('chart', title + '|' + t.textContent + '|' + ts[j].textContent,
             name + ' runs into "' + ts[j].textContent + '"');
         if (r.left < sr.left - 1 || r.right > sr.right + 1 || r.top < sr.top - 1 ||
-          r.bottom > sr.bottom + 1 ||
-          (!sv.closest('.chart-x') && (r.left < cr.left - 1 || r.right > cr.right + 1)))
+          r.bottom > sr.bottom + 1 || r.left < cr.left - 1 || r.right > cr.right + 1)
           add('chart', title + '|' + t.textContent + '|out', name + ' is cut at its edge');
         const size = px(getComputedStyle(t).fontSize) * t.getScreenCTM().a;
         if (size > body + 0.5) add('chart', title + '|' + t.textContent + '|size', name + ' is ' +
@@ -876,10 +893,10 @@ CHECKS = r"""async ([o]) => {
           add('chart', title + '|' + t.textContent + '|axis', name + ' sits on the axis line');
       });
       if (sv.querySelector('rect.col'))
-        for (const t of q('text.v, text.x', sv))
+        for (const t of q('text.v', sv))
           if (getComputedStyle(t).display === 'none')
             add('chart', title + '|' + t.textContent + '|gone', 'the chart "' + title + '": the column ' +
-              (t.classList.contains('v') ? 'value' : 'turn') + ' "' + t.textContent + '" is left out');
+              'value "' + t.textContent + '" is left out');
     }
     // (18) a button with an icon whose label wraps: its icon and label in its middle (P-13); a
     // button laid out from its start (a menu's rows) is not centred by design

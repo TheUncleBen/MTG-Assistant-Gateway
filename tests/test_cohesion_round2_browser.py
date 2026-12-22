@@ -83,7 +83,7 @@ def test_every_page_has_the_one_way_back_above_its_title(server: Server) -> None
     sid, pending, exe = _start(server)
     paths = {
         "/account/details": "Account",
-        "/account/assistants": "Account details",
+        "/account/assistants": "Account",  # listed on Account (loop pass 4, settled item 45)
         "/binder/settings": "Binder",
         "/binder?show=all": "Binder",
         "/collection?view=list": "Binder",

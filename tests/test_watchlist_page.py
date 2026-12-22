@@ -144,9 +144,9 @@ def test_status_line_list_heads_and_the_watch_a_card_box() -> None:
     # chips carry the counts, the list heads the totals
     assert "With a price alert <span class='n'>3</span>" in page
     cards = page.split("id='w-cards'")[1].split("<div class='tbl")[0]
-    assert "<h2>Cards <span class='ui-sub'>4</span></h2>" in cards and "Together $180.14 today" in cards
+    assert "<h2>Cards&nbsp;<span class='ui-sub'>4</span></h2>" in cards and "Together $180.14 today" in cards
     decks = page.split("id='w-decks'")[1].split("<div class='tbl")[0]
-    assert "<h2>Decks <span class='ui-sub'>1</span></h2>" in decks and "Together $444.14 today" in decks
+    assert "<h2>Decks&nbsp;<span class='ui-sub'>1</span></h2>" in decks and "Together $444.14 today" in decks
     assert "Meren Graveyard Value" in page and "up 4%" in page
     # the "Watch a card" box opens from the toolbar; its primary button is Watch card
     assert "data-box-open='w-add'" in page and "<h2 id='w-add-title'>Watch a card</h2>" in page
@@ -300,7 +300,7 @@ async def test_the_page_reads_a_year_and_shows_the_new_layout(stack: Stack, monk
         page = (await b.http.get("/watchlist")).text
         assert "class='wrap ui-wide'" in page and "/static/watchlist.js" in page
         assert "class='ui-table w-t'" in page and "<span>FRC 21</span><span>Normal</span>" in page
-        assert "<h2>Cards <span class='ui-sub'>1</span></h2>" in page
+        assert "<h2>Cards&nbsp;<span class='ui-sub'>1</span></h2>" in page
         assert "$1.28<small>today</small>" in page and clock.day
         assert prices.money(1.28) == "$1.28"
     finally:

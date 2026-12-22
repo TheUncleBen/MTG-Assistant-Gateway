@@ -698,8 +698,8 @@ ADMIN_CSS = """
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel)}
 .adm .miss-grid img{display:block;width:100%;height:auto;aspect-ratio:61/85;object-fit:cover;
   border-radius:var(--radius);background:var(--surface-2)}
-.adm .miss-grid .t{font-weight:700;overflow-wrap:anywhere}
-.adm .miss-grid .sub{color:var(--text-muted);font-size:.86rem;overflow-wrap:anywhere}
+.adm .miss-grid .t{font-weight:700;overflow-wrap:break-word}
+.adm .miss-grid .sub{color:var(--text-muted);font-size:.86rem;overflow-wrap:break-word}
 .adm .miss-grid form{margin:.25rem 0 0}
 .adm .miss-grid button{width:100%;min-height:var(--ctl);display:inline-flex;align-items:center;
   justify-content:center;gap:.4rem}
@@ -708,24 +708,39 @@ ADMIN_CSS = """
    theme's .ui-card > h2 still sets */
 .adm .ui-card > h2{margin-bottom:.5rem}
 .adm .notice{margin:0 0 1rem}
-.adm .ui-widgets .wdg .det{overflow-wrap:anywhere;min-width:0}
+.adm .ui-widgets .wdg .det{overflow-wrap:break-word;min-width:0}
 /* the number and its unit ("0.7.37 running") may part at 200% text: two flex items, not one word */
 .adm .wdg .big{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.35rem}
 .adm .wdg .big small{margin-left:0}
 .adm .wdg .det .tx{flex:1 1 100%}
-.adm .spark{flex:1 1 100%;display:flex;align-items:flex-end;gap:3px;height:36px;margin:.1rem 0 0}
-.adm .spark i{flex:1;display:block;min-height:2px;background:var(--text-muted);border-radius:2px 2px 0 0}
+.adm .spark{flex:1 1 100%;display:flex;align-items:flex-end;gap:3px;height:36px;margin:.1rem 0 0;
+  border-bottom:1px solid var(--border)}
+.adm .spark i{flex:1;display:block;min-height:0;background:var(--text-muted);border-radius:2px 2px 0 0}
+/* the sparkline sits at the foot of the tile's words, so the tiles of a row draw theirs on one
+   baseline whatever the lines above them (settled item 46: API calls' one line more) */
+.adm .wdg .det:has(> .spark){flex:1 1 auto;align-content:space-between}
+/* the Proposals tile's status labels: in even rows, measured in the tile's own text (a label is
+   about 9.5 em of it): every label on one line where they all fit, two a line where two fit,
+   else one a line (settled item 46: three, then "Failed 15" alone; labels stacked one a line in a
+   tile that held two) */
+.adm .wdg .lbls{container-type:inline-size;flex:1 1 100%;min-width:0}
+.adm .wdg .lbls .lg{display:grid;grid-template-columns:minmax(0,max-content);gap:.3rem .4rem;
+  justify-content:start}
+@container (min-width:19.5em){ .adm .wdg .lbls .lg{grid-template-columns:repeat(2,max-content)} }
+@container (min-width:39em){ .adm .wdg .lbls.n3 .lg{grid-template-columns:repeat(3,max-content)}
+  .adm .wdg .lbls.n4 .lg{grid-template-columns:repeat(4,max-content)} }
+@container (min-width:29.5em){ .adm .wdg .lbls.n3 .lg{grid-template-columns:repeat(3,max-content)} }
 .adm .spark i:last-child{background:var(--text)}
 .adm .nobody,.adm .kebab{color:var(--text-muted)}
 .adm .ui-table .tr.th > span:last-child{text-align:right}
 .adm .ui-table .act{justify-self:end;margin:-.5rem 0}
-.adm .ui-table .act .kebab{margin:0;width:44px;height:44px}
+.adm .ui-table .act .kebab{margin:0;width:var(--ctl-icon);height:var(--ctl)}
 /* a widget's button names a member: a long name wraps inside the button instead of pushing the page */
-.adm .wdg .go .btn,.adm .wdg .go a.btn-plain{white-space:normal;overflow-wrap:anywhere;height:auto;
+.adm .wdg .go .btn,.adm .wdg .go a.btn-plain{white-space:normal;overflow-wrap:break-word;height:auto;
   text-align:center}
 .adm .ui-table .title .labs{display:inline-flex;flex-wrap:wrap;gap:.3rem;align-items:center}
 .adm .ui-table .sub{font-weight:400;color:var(--text-muted);font-size:.86rem}
-.adm .ui-table .tr > span{min-width:0;overflow-wrap:anywhere}
+.adm .ui-table .tr > span{min-width:0;overflow-wrap:break-word}
 /* The table's two folds are the theme's (theme.py .ui-table): the folded columns' line (.sub,
    for the md-hide cells) and the phone's line (.sm-only, for the sm-hide cells) each hold only
    their own cells' facts, so both show together and nothing is said twice. Loop pass 2, Q4: an
@@ -737,7 +752,13 @@ ADMIN_CSS = """
    of its tile (audit 71911eba M1); the row is a container (theme .ui-widgets) measured in its own
    em, and below 39 em (three tiles of 12.5 em and the gaps) each tile takes the row */
 @media (min-width:900px){.ao .ui-widgets{--wdg-min:calc(33.333% - .5rem)}
-  @container (max-width:39em){ .ao .ui-widgets > .wdg{flex-basis:100%} }}
+  /* under 45 em three a row gave 13 em tiles at 200% on a laptop, their labels and words cramped
+     (settled item 46): two a row there, one a row under 26 em */
+  @container (max-width:45em){ .ao .ui-widgets > .wdg{flex-basis:calc(50% - .375rem)} }
+  @container (max-width:26em){ .ao .ui-widgets > .wdg{flex-basis:100%} }
+  /* a last row of two keeps the columns above it: its first tile spans two of them (theme) */
+  @container not (max-width:45em){ .ao .ui-widgets > .wdg:nth-child(3n+1):nth-last-child(2){
+    flex-basis:calc((100% - 1.5rem) * 2 / 3 + .75rem)} }}
 .ao .ao-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem;align-items:start}
 .ao .ao-cols > div > .ui-card:last-child{margin-bottom:0}
 .ao .ui-row{grid-template-columns:minmax(0,min(12rem,40%)) minmax(0,1fr);align-items:start}
@@ -753,11 +774,11 @@ ADMIN_CSS = """
 .ao .ui-row .lab .muted{font-weight:400;margin-left:.35rem}
 /* the Speed card's labels are page addresses (/history/reports/{rid}/head-to-head): they wrap
    anywhere, so at 200% text on a phone they never push the page wider than the screen */
-.ao #speed .ui-row .lab{overflow-wrap:anywhere;min-width:0}
+.ao #speed .ui-row .lab{overflow-wrap:break-word;min-width:0}
 .ao .ui-row .lab .seg{display:inline-block;max-width:100%}
 .ao .ui-card .notice{margin:.75rem 0 0}
 .ao .ui-card details{margin:.5rem 0 0}
-.ao .ui-card details > summary:not(.fold-btn){display:flex;align-items:center;gap:.4rem;min-height:44px;
+.ao .ui-card details > summary:not(.fold-btn){display:flex;align-items:center;gap:.4rem;min-height:var(--ctl);
   cursor:pointer;font-weight:700;list-style:none}
 .ao .ui-card details > summary::-webkit-details-marker{display:none}
 .ao .ui-card details > summary svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
@@ -773,7 +794,7 @@ ADMIN_CSS = """
 .au .ui-table .tr.mem.on{background:var(--orange-tint)}
 .au .ui-table .tr.mem .title .t{font-weight:700}
 /* the email breaks at its <wbr> (after the @, before a dot) when it does not fit, and inside a
-   word only when a piece is wider than the column; the table's overflow-wrap:anywhere (.adm above)
+   word only when a piece is wider than the column; the table's overflow-wrap:break-word (.adm above)
    broke it "alice@e/xample./test" on a 320 px phone at 200% text (audit 71911eba Z2) */
 .au .ui-table .title .deck{overflow-wrap:break-word}
 .au .ui-table .labs,.au .ui-table .apps{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center}
@@ -794,7 +815,7 @@ ADMIN_CSS = """
 .au .ui-drawer .ui-actions .btn,.au .ui-drawer .ui-actions button{margin:0}
 .au .au-del{border-top:1px solid var(--border-soft);margin-top:.75rem;padding-top:.75rem}
 .au .ui-drawer .note{color:var(--text-muted);font-size:.9rem}
-.au .ui-drawer .ui-meta code{font-size:.8rem;overflow-wrap:anywhere}
+.au .ui-drawer .ui-meta code{font-size:.8rem;overflow-wrap:break-word}
 @media (min-width:1100px){.au .with-panel .ui-table .tr.mem .arch{display:none}}
 /* Metrics: one table, the share bar, a row opens its details in place */
 /* the counted things' table folds by its own width in its em (as the Users table does): below
@@ -922,7 +943,7 @@ class _Html(str):
 def _row(label: str, value: Any, *, note: str = "") -> str:
     """One lined-up row of a panel (``.ui-row``, as on Settings): the label, then the value. A
     label that is a page address (the Speed card's /decks/{deck_id}/export) may break after any
-    of its slashes, so a segment moves down whole; the column's overflow-wrap:anywhere is left
+    of its slashes, so a segment moves down whole; the column's overflow-wrap:break-word is left
     for a segment wider than the column (final polish AA1: "expor" then "t" at 1280 px). A segment
     with a hyphen (head-to-head) is one box (.seg), so it never breaks at its hyphen while the
     slash before it can break: "head-to-" then "head" at 200% text beside the wider rail."""
@@ -941,7 +962,9 @@ def _spark(values: list[int], *, label: str) -> str:
     if not values:
         return ""
     top = max(values) or 1
-    bars = "".join(f"<i style='height:{max(4, round(v * 100 / top))}%'></i>" for v in values)
+    # a day with none draws no bar over the baseline (settled item 46: a row of zeros ended in a
+    # solid stub); a day with some keeps a bar you can see
+    bars = "".join(f"<i style='height:{max(4, round(v * 100 / top)) if v else 0}%'></i>" for v in values)
     said = ", ".join(str(v) for v in values)
     text = f"{html.escape(label)} per day, oldest first: {said}"
     return f"<span class='spark' role='img' aria-label='{text}'>{bars}</span>"
@@ -978,7 +1001,9 @@ def _proposal_labels(props: Mapping[str, int]) -> str:
             out.append(ui.label_for(key, word=f"{ui.LABELS[key].word} {n}"))
         else:
             out.append(ui.label(f"{state} {n}", "grey", "x"))
-    return "".join(out)
+    # in even rows (CSS .lbls): all on one line where they fit, else two a line, else one a line;
+    # never three and "Failed 15" alone under them (settled item 46)
+    return f"<span class='lbls n{len(out)}'><span class='lg'>{''.join(out)}</span></span>" if out else ""
 
 
 def _overview_body(state: Any, now: float | None = None) -> str:
@@ -1053,12 +1078,18 @@ def _overview_body(state: Any, now: float | None = None) -> str:
             # a tile's number is a number (C14 of the 0.7.48 round 2: "Gateway only" was drawn at the
             # number's size): with no other service, the one that runs is the gateway itself
             working if counted else 1,
-            unit=f"of {len(counted)} services working" if counted else "service: the gateway",
+            # one word beside the number, as every tile has; what it is goes on the line under it
+            # (settled item 46: "1" alone above "service: the gateway" at 200% text)
+            unit=f"of {len(counted)} services working" if counted else "service",
             detail_html="<span class='ui-dots'>"
             + "".join(
                 f"<span>{part}</span>"
                 for part in (
-                    *(() if counted else ("Mystic Forge, Forge and member clean-up are not set up",)),
+                    *(
+                        ()
+                        if counted
+                        else ("The gateway", "Mystic Forge, Forge and member clean-up are not set up")
+                    ),
                     backup_line,
                     copies_line,
                 )
@@ -1073,7 +1104,9 @@ def _overview_body(state: Any, now: float | None = None) -> str:
             found["version"] if found else str(u["running"]),
             unit="available" if found else "running",
             detail=f"This gateway runs {u['running']}" if found else _update_state_text(u),
-            # no "How to update" here: the Updates panel below has it, once (C5 of the 0.7.48 round 2)
+            # no "How to update" here: the Updates panel below has it, once (C5 of the 0.7.48 round 2);
+            # the tile's button goes there, as System's does (settled item 46: a tile with no button)
+            actions=[ui.button_link("Update details", "#updates")],
             tone="accent" if found else "",
         ),
     ]
@@ -1692,9 +1725,9 @@ def _users_body(
         )
     else:
         table = (
-            "<div class='ui-card'><p>Nobody matches these filters. "
-            + ui.cap_link("Show everyone", path)
-            + "</p></div>"
+            "<div class='ui-card'><p>Nobody matches these filters.</p>"
+            + f"<div class='ui-actions center'>{ui.button_link('Show everyone', path)}</div>"
+            + "</div>"
         )
     newer = (
         _href(path, chip=chip, app=app, seen=seen, q=q, offset=max(0, offset - PER_PAGE))
@@ -2343,7 +2376,10 @@ def _models_body(
             + "</div>"
         )
     else:
-        table = f"<div class='ui-card'><p>No card models match. {ui.cap_link('Show all', path)}</p></div>"
+        table = (
+            "<div class='ui-card'><p>No card models match.</p>"
+            f"<div class='ui-actions center'>{ui.button_link('Show all', path)}</div></div>"
+        )
     newer = (
         _href(path, q=q, member=member, changed=changed, offset=max(0, offset - PER_PAGE))
         if offset > 0

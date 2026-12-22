@@ -8,19 +8,26 @@
 <style>
 /*@BASE@*/
 h2{font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:12px 0 6px}
-.bars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;align-items:end;height:116px;
-  padding:6px 4px 0;background:var(--bg2);border-radius:var(--radius)}
-.bars .col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+/* the box grows with its counts and labels at large text, never under them (loop pass 4, A33: at
+   200% the labels ran out of the box onto the "Colors" heading) */
+.bars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;align-items:end;min-height:116px;
+  padding:6px 4px 2px;background:var(--bg2);border-radius:var(--radius);box-sizing:border-box}
+.bars .col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0}
 .bars .n{font-size:.6875rem;font-variant-numeric:tabular-nums;color:var(--text);font-weight:600;line-height:1.3}
 .bars .bar{width:100%;max-width:34px;background:var(--blue);border-radius:3px 3px 0 0;min-height:2px}
 .bars .mv{font-size:.6875rem;color:var(--muted);line-height:1.6}
 .colours{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.colours li{display:grid;grid-template-columns:4.6em minmax(0,1fr) auto;align-items:center;gap:8px;font-size:.8125rem}
+/* the name, its bar and its counts on one line where they fit; on a narrow card or at large text the
+   counts wrap under the bar, so the bar never collapses (loop pass 4, A3.2: 1-2 px bars, "16 sourc") */
+.colours li{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:.8125rem}
+.colours li > :first-child{flex:0 0 4.6em}
+.colours .track{flex:1 1 6em;min-width:6em}
+.colours .v{flex:1 0 auto;text-align:right}
 .colours .track{height:10px;background:var(--bg2);border-radius:999px;overflow:hidden;border:1px solid var(--border)}
 .colours .fill{display:block;height:100%;border-radius:999px}
 .colours .fill.W{background:#f8f1d8}.colours .fill.U{background:#9bc8e8}.colours .fill.B{background:#4b4a4a}
 .colours .fill.R{background:#e49977}.colours .fill.G{background:#97c498}.colours .fill.C{background:#c9c6bd}
-.colours .v{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap;font-size:.75rem}
+.colours .v{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.75rem;overflow-wrap:break-word}
 ul.facts{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
 ul.facts li{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;border-top:1px solid var(--border);font-size:.8125rem}
 ul.facts li:first-child{border-top:0}
@@ -28,7 +35,7 @@ ul.facts li > span:first-child{color:var(--muted);min-width:0}
 /* a value stays whole ("2 · 0 · 0"); on a narrow card the label wraps instead */
 ul.facts li b{font-weight:600;text-align:right;white-space:nowrap;flex:none}
 ul.facts li b.unpriced{font-weight:400;color:var(--muted)}
-.verdict{margin:10px 0 0;padding:9px 11px;border-radius:var(--radius);font-size:.8125rem;overflow-wrap:anywhere}
+.verdict{margin:10px 0 0;padding:9px 11px;border-radius:var(--radius);font-size:.8125rem;overflow-wrap:break-word}
 .verdict.ok{background:var(--green-bg);color:var(--green)} .verdict.bad{background:var(--red-bg);color:var(--red)}
 .verdict.info{background:var(--bg2);color:var(--text)}
 .verdict ul{margin:6px 0 0;padding-left:18px}

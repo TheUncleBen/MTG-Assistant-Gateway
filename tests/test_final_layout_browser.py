@@ -181,7 +181,8 @@ def test_the_delete_box_wraps_a_long_unbroken_category_name(
         select = box.locator("select#catmove")
         select.select_option(LONG)
         expect(box.locator(".body p").first).to_have_text(f"Its 3 cards stay in the deck, in “{LONG}”.")
-        sentence = box.locator(".body p").first.inner_text()
+        # (the last word may be glued to the one before it with a no-break space: no lone last word)
+        sentence = box.locator(".body p").first.inner_text().replace("\xa0", " ")
         assert sentence == f"Its 3 cards stay in the deck, in “{LONG}”.", sentence
         fit = page.evaluate(BOX_FIT)
         _shot(page, f"delete-box-{width}-{theme}{'-text200' if big else ''}")

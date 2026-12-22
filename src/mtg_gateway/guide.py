@@ -53,7 +53,7 @@ LEAD = "What you can do here, with or without an assistant."
 
 GUIDE_CSS = """
 .guide{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}
-.guide h2{overflow-wrap:anywhere}
+.guide h2{overflow-wrap:break-word}
 .guide .gside{min-width:0}
 .gsearch{margin:0 0 .75rem}
 .gsearch label{display:block;font-weight:700;margin-bottom:.25rem}
@@ -62,16 +62,22 @@ GUIDE_CSS = """
 .gsearch .status:empty{display:none}
 /* the contents page: a card a part, its topics as rows */
 /* (0.7.47 polish) the four parts one, two or four a row, never three and one left alone */
-.gcontents{display:grid;gap:1rem;margin-top:1rem;
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,max(18rem,calc(50% - .5rem))),1fr))}
-@container (min-width:76rem){.gcontents{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.gcontents .gpart{margin:0}
+/* newspaper columns, each part as tall as its topics: a grid row stretched every part to the
+   tallest beside it, ~350-400 px of empty panel on a laptop (pass 4, item 33) */
+.gcontents{display:block;columns:2 22rem;column-gap:1rem;margin-top:1rem}
+.gcontents .gpart{margin:0 0 1rem;break-inside:avoid;page-break-inside:avoid;container-type:inline-size}
+/* a part wide enough lists its topics two a row, so the long part (How-to) is not twice the height
+   of the others beside it */
+@container (min-width:22rem){ .gcontents .gtoc{columns:2;column-gap:1rem}
+  .gcontents .gtoc li{break-inside:avoid} }
+.gnotice{margin:2rem 0 0;color:var(--text-muted);font-size:.86rem;max-width:60rem}
+.gnotice p{margin:.4rem 0}
 .gtoc{list-style:none;margin:0;padding:0;container-type:inline-size}
 /* a list too narrow for a topic's words beside its icon (a 320 px phone at 200% text: the icon
    grows with the text since the 0.7.48 round 2) leaves the icons out, so no topic spills */
 @container (max-width:10em){ .gtoc a svg{display:none} }
 .gtoc li{margin:0}
-.gtoc a{display:flex;align-items:center;gap:.5rem;min-height:44px;padding:.4rem .5rem;
+.gtoc a{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);padding:.4rem .5rem;
   border-radius:var(--radius);color:var(--text);text-decoration:none;font-weight:700}
 .gtoc a svg{color:var(--orange);width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none}
 .gtoc a:hover,.gtoc a:focus-visible{background:var(--surface-2)}
@@ -88,7 +94,7 @@ GUIDE_CSS = """
 /* a title wraps inside its button; each button needs 14em beside the other, or takes a row of
    its own (final polish P-4: titles cut with … on every phone) */
 .gturn .btn{margin:0;flex:1 1 14em;max-width:100%;display:inline-flex;align-items:center;gap:.4rem;
-  min-height:44px;
+  min-height:var(--ctl);
   min-width:0}
 .gturn .btn span{min-width:0;overflow-wrap:break-word}
 .gturn a[rel=next]{justify-content:flex-end;text-align:end}
@@ -105,8 +111,8 @@ ul.gresults{list-style:none;margin:.35rem 0 0;padding:0}
 .gresults a{display:block;padding:.4rem .6rem;border-radius:var(--radius);color:var(--text);
   text-decoration:none;border:1px solid var(--border-soft)}
 .gresults a:hover,.gresults a:focus-visible{background:var(--surface-2);color:var(--text)}
-.gresults .t{display:block;font-weight:700;overflow-wrap:anywhere}
-.gresults .snip{display:block;color:var(--text-muted);font-size:.86rem;overflow-wrap:anywhere}
+.gresults .t{display:block;font-weight:700;overflow-wrap:break-word}
+.gresults .snip{display:block;color:var(--text-muted);font-size:.86rem;overflow-wrap:break-word}
 .gresults mark{background:var(--orange-tint);color:var(--text);border-radius:2px;padding:0 .1rem}
 details.gnav{margin:0 0 .5rem}
 details.gnav > summary{list-style:none;cursor:pointer;user-select:none;width:100%}
@@ -117,7 +123,7 @@ details.gnav > summary::-webkit-details-marker{display:none}
 .gnav li ul{margin:.1rem 0 .25rem .75rem;border-left:2px solid var(--border-soft);padding-left:.35rem}
 .gnav a{display:flex;align-items:center;gap:.5rem;padding:.4rem .6rem;border-radius:var(--radius);
   color:var(--text);text-decoration:none;min-height:2.2rem}
-.gnav a{min-height:44px}
+.gnav a{min-height:var(--ctl)}
 .gnav .part{display:block;padding:.4rem .6rem;font-weight:800}
 .gnav .part svg{color:var(--orange);vertical-align:-.2em;margin-right:.4rem}
 .gnav li ul a{font-size:.95rem;color:var(--text-muted)}
@@ -146,11 +152,15 @@ details.gnav > summary::-webkit-details-marker{display:none}
 .guide .anchor:hover{color:var(--orange-text);background:var(--surface-2)}
 .guide ul,.guide ol{padding-left:1.2rem}
 .guide li{margin:.2rem 0}
-.guide p,.guide li{overflow-wrap:anywhere}
+.guide p,.guide li{overflow-wrap:break-word}
 .guide .tip{border-left:3px solid var(--orange);padding:.5rem .75rem;background:var(--orange-tint);
   border-radius:0 var(--radius) var(--radius) 0;margin:.75rem 0}
 .guide .steps{counter-reset:step;list-style:none;padding:0}
 .guide .steps li{counter-increment:step;display:flex;gap:.6rem;margin:.4rem 0}
+/* the step's words shrink to the line, so a word longer than the line ("archidekt.com's" at 200% on a
+   320 px phone) breaks inside it rather than push the page sideways: break-word gives a flex item
+   no smaller least width (loop pass 4) */
+.guide .steps li > *{min-width:0}
 .guide .steps li::before{content:counter(step);flex:0 0 1.6rem;height:1.6rem;border-radius:50%;
   background:var(--orange);color:var(--on-orange);font-weight:900;display:inline-flex;align-items:center;
   justify-content:center;font-size:.9rem}
@@ -1466,8 +1476,24 @@ def contents_nav(g: Guide, current: str = "") -> str:
     )
 
 
-def contents_body(g: Guide, *, anchors_json: str) -> str:
-    """The contents page: the search, then a card a part listing its topics."""
+def fan_notice(site: str) -> str:
+    """The Wizards of the Coast Fan Content notice (its policy's own wording, with this site's name)
+    and the credits, once, at the end of the Guide's contents page: no page has a footer (owner's
+    pass-4 answer Q1)."""
+    return (
+        "<section class='gnotice' aria-label='About this site'>"
+        f"<p>{_esc(site)} is unofficial Fan Content permitted under the Fan Content Policy. Not "
+        "approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the "
+        "Coast. &copy;Wizards of the Coast LLC.</p>"
+        "<p>Magic: The Gathering is a trademark of Wizards of the Coast. Card data and images come from "
+        "Scryfall; decks live on Archidekt. This is a private deck gateway: nothing on these pages is "
+        "indexed or shared.</p></section>"
+    )
+
+
+def contents_body(g: Guide, *, anchors_json: str, site: str = "MTG Assistant Gateway") -> str:
+    """The contents page: the search, then a card a part listing its topics, then the Fan Content
+    notice."""
     cards = []
     for pid, ic, title, lead, sections in g.parts:
         links = "".join(
@@ -1484,6 +1510,7 @@ def contents_body(g: Guide, *, anchors_json: str) -> str:
         # the old one-page addresses (/guide#topic): the script sends them to the topic's page
         + f"<script type='application/json' id='guide-anchors'>{anchors_json}</script>"
         + f"<div class='gcontents'>{''.join(cards)}</div>"
+        + fan_notice(site)
     )
 
 
@@ -1650,7 +1677,9 @@ def add_guide_routes(server: MCPServer, state: AppState) -> None:
             m: g.owner_of(m) for body in g.bodies.values() for m in re.findall(r"id='([a-z0-9-]+)'", body)
         }
         return page(
-            request, TITLE, contents_body(g, anchors_json=json.dumps(anchors).replace("<", "\\u003c"))
+            request,
+            TITLE,
+            contents_body(g, anchors_json=json.dumps(anchors).replace("<", "\\u003c"), site=s.server_name),
         )
 
     @server.custom_route(PAGE + "/search", methods=["GET"], include_in_schema=False)

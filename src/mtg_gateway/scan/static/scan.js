@@ -283,7 +283,7 @@
     root.append(tabs);
     root.append(h('div', { id: 'panel' }));
     root.append(h('p', { class: 'muted snote' }, 'Scanned cards stay on this gateway until you delete them. ',
-      h('button', { type: 'button', class: 'ui-cap', id: 'how-it-works', onclick: showIntro }, 'How scanning works')));
+      h('button', { type: 'button', class: 'tlink', id: 'how-it-works', onclick: showIntro }, 'How scanning works'), '.'));
     const installBtn = h('button', { class: 'install', id: 'install-btn', onclick: install }, 'Add to home screen');
     root.append(installBtn);
     if (state.installPrompt) installBtn.classList.add('show');
@@ -1945,6 +1945,15 @@
     if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
   }
 
+  // a card's type and set as the site's facts line (ui.facts): the dot between them goes with the
+  // set to the next line, never alone at a line's end or start, and a narrow card (200% text on a
+  // 344 px phone) wraps it instead of scrolling sideways (loop pass 4)
+  function factsLine(parts) {
+    const kept = parts.filter(Boolean);
+    return h('div', { class: 'muted' }, h('span', { class: 'ui-dots-w' },
+      h('span', { class: 'tx ui-dots balanced' }, ...kept.map((p) => h('span', { text: p })))));
+  }
+
   function resultCard(res, handlers) {
     const card = res.card;
     const qty = h('input', { type: 'number', min: '1', max: '999', value: String(res.quantity || 1), 'aria-label': 'Quantity' });
@@ -1952,7 +1961,7 @@
     const meta = h('div', { class: 'meta' });
     if (card) {
       meta.append(h('h3', { text: card.name }),
-        h('div', { class: 'muted', text: [card.type_line, card.set_name].filter(Boolean).join(' · ') }),
+        factsLine([card.type_line, card.set_name]),
         printingLine(card, res.foil != null ? res.foil : scanOpts.foil(),
           () => openPicker(res)));
     } else {
@@ -1991,7 +2000,7 @@
     const stepper = stepperFor(qty, (v) => { res.quantity = v; });
     const meta = h('div', { class: 'meta' },
       h('h3', { text: card.name }),
-      h('div', { class: 'muted', text: [card.type_line, card.set_name].filter(Boolean).join(' · ') }),
+      factsLine([card.type_line, card.set_name]),
       h('div', { class: 'status status-' + res.status, text: statusLabel(res) }));
     if (res.note) meta.append(h('div', { class: 'note', text: res.note }));
     // Printing: the set and number Add records; "Other printings" opens every printing.

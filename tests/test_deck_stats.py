@@ -1161,7 +1161,7 @@ def test_the_solo_test_only_run_is_offered_only_when_forge_is_on() -> None:
 
 
 def test_each_banner_tag_has_its_whole_text_as_a_title() -> None:
-    """From 600 px a long tag is one line ending in "…": its title holds it whole."""
+    """A tag wraps in full (pass-4 answer Q3); its title still holds its whole text."""
     from mtg_gateway.deckpage import banner_html
 
     d = deck([card("Opt")])

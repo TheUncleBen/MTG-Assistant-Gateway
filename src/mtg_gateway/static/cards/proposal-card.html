@@ -8,7 +8,6 @@
 <style>
 /*@BASE@*/
 /* The proposal card's own look on top of the shared base. */
-.card{max-width:720px}
 /* the state and risk labels, by colour */
 .badge.pending,.badge.risk.high{background:var(--amber-bg);color:var(--amber)}
 .badge.applying{background:var(--amber-bg);color:var(--amber)}
@@ -27,11 +26,11 @@ ul.changes li.detail,ul.changes li.description{border-left-color:var(--muted)}
 ul.changes li.nopic{grid-template-columns:minmax(0,1fr) auto}
 .act{font-size:.6875rem;font-weight:700;color:var(--muted);display:block}
 li.add .act{color:var(--green)} li.remove .act{color:var(--red)}
-.name{display:block;overflow-wrap:anywhere}
+.name{display:block;overflow-wrap:break-word}
 .name .sub{display:block;font-size:.75rem;color:var(--muted);margin-top:1px}
 .qty{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;font-size:.8125rem;color:var(--muted)}
 /* A change's text (Main → Maybeboard) may wrap, so on a narrow card it never squeezes the card name to a letter a line. */
-ul.changes li .qty{white-space:normal;text-align:right;overflow-wrap:anywhere;max-width:min(20em,32vw)}
+ul.changes li .qty{white-space:normal;text-align:right;overflow-wrap:break-word;max-width:min(20em,32vw)}
 /* On a narrow card the count or change sits on the action's line, so a row takes two lines, not three. */
 @media (max-width:420px){
   /* the action label keeps its own width and a long change (Main → Maybeboard …) wraps beside
@@ -43,6 +42,18 @@ ul.changes li .qty{white-space:normal;text-align:right;overflow-wrap:anywhere;ma
   ul.changes li .pic{grid-area:pic} ul.changes li .act{grid-area:act;align-self:end}
   ul.changes li .name{grid-area:name} ul.changes li .qty{grid-area:qty;align-self:end;max-width:none;justify-self:end}
 }
+/* a change that names a place (Main → Maybeboard) takes a line of its own under the card's name,
+   the row's whole width, so its words never break inside, at every width: one move row on every
+   card (loop pass 4, A6.3, A36: squeezed beside the action label, "Maybe / board" at 200% text, and
+   three layouts of the row between 884 px and a desktop) */
+ul.changes li:not(.group):not(.more-row):not(.add):not(.remove){grid-template-columns:auto minmax(0,1fr);
+  grid-template-areas:"pic act" "pic name" "pic qty";row-gap:2px;column-gap:10px}
+ul.changes li.nopic:not(.group):not(.more-row):not(.add):not(.remove){grid-template-columns:minmax(0,1fr);
+  grid-template-areas:"act" "name" "qty"}
+ul.changes li:not(.add):not(.remove) .txt{display:contents}
+ul.changes li:not(.add):not(.remove) .pic{grid-area:pic} ul.changes li:not(.add):not(.remove) .act{grid-area:act}
+ul.changes li:not(.add):not(.remove) .name{grid-area:name}
+ul.changes li:not(.group):not(.more-row):not(.add):not(.remove) .qty{grid-area:qty;justify-self:start;text-align:left;max-width:none}
 li.add .qty{color:var(--green)} li.remove .qty{color:var(--red)}
 ul.changes li.group{display:block;padding:5px 10px;font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
   color:var(--muted);background:var(--bg2);border-left-color:var(--border)}
@@ -68,13 +79,13 @@ button:disabled{opacity:1;cursor:wait}
 .why .actions{margin-top:8px}
 /* The other changes waiting on this deck: one line, Apply all and Review all. */
 .also{margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2)}
-.also p{margin:0;font-size:.8125rem;overflow-wrap:anywhere}
+.also p{margin:0;font-size:.8125rem;overflow-wrap:break-word}
 .also .actions{margin-top:8px}
 .also ol{margin:6px 0 0;padding-left:22px;font-size:.8125rem}
 .also ol .why{display:block;font-size:.75rem;color:var(--muted)}
 /* What an Apply all did not send, each with why. */
 .notsent{margin:8px 0 0;padding-left:22px;font-size:.8125rem}
-.also ol li,.notsent li{margin:3px 0;overflow-wrap:anywhere}
+.also ol li,.notsent li{margin:3px 0;overflow-wrap:break-word}
 /* A card that no longer asks for anything (a newer card below, or a proposal decided, withdrawn,
    replaced or expired): its heading and one line, no list and no pictures. */
 .card.stub .sum,.card.stub ul.changes,.card.stub .note,.card.stub .foot,.card.stub .also,.card.stub .why,
@@ -206,7 +217,8 @@ button:disabled{opacity:1;cursor:wait}
     switch (r.kind) {
       case "add": return ["Add", label(r), "+" + r.qty];
       case "remove": return ["Remove", label(r), "−" + r.qty];
-      case "change": return ["Change", label(r), arrow(r.before, r.after)];
+      case "change": var dq = Number(r.after) - Number(r.before);  // "Add 1 X" / "Remove 1 X" (Q16)
+        return [dq >= 0 ? "Add" : "Remove", Math.abs(dq) + " " + label(r), (dq >= 0 ? "+" : "−") + Math.abs(dq) + " (" + arrow(r.before, r.after) + ")"];
       case "category": return ["Category", r.name, arrow(r.before, r.after) + (r.leaves ? " (leaves the deck, −" + r.leaves + ")" : "")];
       case "finish": return ["Finish", r.name, arrow(r.before, r.after)];
       case "printing": return ["Printing", r.name, arrow(r.before, r.after)];
@@ -753,7 +765,7 @@ button:disabled{opacity:1;cursor:wait}
         lastGroup = g;
       }
       var d = describeRow(r);
-      var li = el("li", String(r.kind || "change"));
+      var li = el("li", r.kind === "change" ? (Number(r.after) >= Number(r.before) ? "add" : "remove") : String(r.kind || "change"));
       if (CARD_KINDS[r.kind] && r.name && images < MAX_IMAGES) { li.appendChild(cardImage(String(r.name))); images++; }
       else li.classList.add("nopic");
       var n = el("span", "txt"); n.appendChild(el("span", "act", d[0]));

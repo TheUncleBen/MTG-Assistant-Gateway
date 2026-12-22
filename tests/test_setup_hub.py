@@ -56,7 +56,9 @@ async def test_page_and_markdown_come_from_one_step_list(harness: Harness) -> No
                     ol = ol[ol.index("<ol class='setup'>") : ol.index("</ol>")]
                     assert ol.count("<li>") == len(block.steps), (key, block.title)
                 for n, step in enumerate(block.steps, 1):
-                    assert setup_hub.inline_html(step.text, GATEWAY) in page, (key, step.text)
+                    # (a step's last two words are glued with a no-break space: Q5)
+                    plain = page.replace("\xa0", " ")
+                    assert setup_hub.inline_html(step.text, GATEWAY) in plain, (key, step.text)
                     assert not in_md or f"{n}. {step.text}" in md, (key, step.text)
                 for para in block.paras:
                     assert setup_hub.inline_html(para, GATEWAY) in page, (key, para)
@@ -78,7 +80,7 @@ async def test_the_hub_has_every_section_with_steps_copy_buttons_and_icon(harnes
         assert re.search(r"href='/static/gateway-icon-connector.png\?v=[0-9a-f]{12}' download=", gpt)
         skill = (await b.http.get("/install?for=skill")).text
         assert "href='/skill/mtg-gateway.zip'" in skill and "data-copy='gpt-text'" in skill
-        android = (await b.http.get("/install?for=android")).text
+        android = (await b.http.get("/install?for=android")).text.replace("\xa0", " ")  # Q5 glue
         assert "href='/app/mtg-assistant-gateway.apk'" in android and "0.7.24" in android
         assert "ab" * 32 in android
     finally:
@@ -189,7 +191,7 @@ async def test_the_app_list_is_a_grouped_list_and_the_drop_down_marks_the_picked
         assert "data-copy='mcp-url'" in hub and "On a phone?" in hub
         # a picked app: named in the "Steps for:" drop-down and tinted in its list (aria-current),
         # every other app one press away there; no orange button
-        claude = (await b.http.get("/install?for=claude")).text
+        claude = (await b.http.get("/install?for=claude")).text.replace("\xa0", " ")  # Q5 glue
         assert (
             "<a href='/install?for=claude' aria-current='true'>Claude: web, desktop, iPhone and Android</a>"
             in claude
@@ -224,7 +226,7 @@ async def test_each_section_has_one_orange_button(harness: Harness) -> None:
                 page,
             )
             assert found == orange, (key, found)
-        claude = (await b.http.get("/install?for=claude")).text
+        claude = (await b.http.get("/install?for=claude")).text.replace("\xa0", " ")  # Q5 glue
         assert re.search(
             r"<a class='btn' href='/plugin/mtg-gateway.zip'><svg.*?</svg> Download the plugin \(ZIP\)</a>",
             claude,
@@ -237,11 +239,11 @@ async def test_the_approved_wording_changes(harness: Harness, monkeypatch: pytes
     b = Browser(harness)
     try:
         await b.login("/install")
-        claude = (await b.http.get("/install?for=claude")).text
+        claude = (await b.http.get("/install?for=claude")).text.replace("\xa0", " ")  # Q5 glue
         # F12: the test step is a plain ask, not a tool name
         assert "Ask your assistant “Who am I on the MTG gateway?” It should answer with your name." in claude
         assert "whoami" not in claude.split("<h2>After connecting</h2>", 1)[1]
-        android = (await b.http.get("/install?for=android")).text
+        android = (await b.http.get("/install?for=android")).text.replace("\xa0", " ")  # Q5 glue
         assert "Play Protect may warn that the developer is unknown. That is expected" in android
         # The owner (25 Oct): a Samsung phone installs nothing while Auto Blocker is on, updates included,
         # and Play Protect's offer to scan the app may be taken or not
@@ -275,9 +277,11 @@ async def test_without_an_app_file_the_page_speaks_to_members(
             assert "<h2>No app file on this gateway</h2>" in page
             assert (
                 "<p>The person who runs this gateway hasn't added the app file yet. In the meantime, "
-                f"open <strong>{GATEWAY}</strong> in your phone's browser and add it to your home "
+                "open this gateway's address in your phone's browser and add it to your home "
                 "screen.</p>" in page
             )
+            # the address in a copy row, not bold in the sentence (loop pass 4, A43)
+            assert f"data-value='{GATEWAY}'" in page and f"<strong>{GATEWAY}</strong>" not in page
             assert "docs/ANDROID.md" not in page and "If you run the gateway" not in page
             # no odd way out of a setup page (review F6): the app list beside it is the way on
             assert "Back to decks" not in page and "btn-primary" not in page

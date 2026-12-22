@@ -21,4 +21,4 @@ def test_make_one_is_a_capsule() -> None:
     from mtg_gateway import collection
 
     html = collection._tag_boxes([], [])
-    assert "<a class='ui-cap' href='/lists/btags'>Make one</a>" in html
+    assert "<a class='tlink' href='/lists/btags'>Make one</a>" in html

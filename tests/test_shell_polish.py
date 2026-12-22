@@ -95,7 +95,9 @@ def test_the_cards_links_are_capsules_not_blue_text() -> None:
     assert rule, "a.link rule"
     body = rule.group(1)
     assert "var(--blue)" not in body and "underline" not in body, body
-    assert "color:var(--text)" in body and "min-height:44px" in body and "border-radius:22px" in body, body
+    # (a button below its sentence, as tall as the text needs and never under 44 px: owner's pass-4
+    # answers Q6 and Q10)
+    assert "color:var(--text)" in body and "min-height:max(44px," in body and "border-radius:" in body, body
 
 
 # -- the shell's remaining links ---------------------------------------------------------------------

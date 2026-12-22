@@ -94,7 +94,8 @@ CARDS_CSS = """
 .cs .opts li.none{cursor:default;color:var(--text-muted)}
 .cs .checks{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem}
 /* each tick a 44 px row of its own words (a finger's target, P-11) */
-.cs .checks label{display:inline-flex;align-items:center;gap:.4rem;min-height:44px;margin:0;font-weight:400}
+.cs .checks label{display:inline-flex;align-items:center;gap:.4rem;min-height:var(--ctl);margin:0;
+  font-weight:400}
 /* More filters: the panel's own disclosure, on every screen (C5 of the 0.7.48 round 2) */
 details.cs-more{margin:0;border-top:1px solid var(--border-soft);padding-top:.25rem}
 details.cs-more > .cs-grid{margin:.5rem 0 0}
@@ -120,9 +121,12 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cardgrid .pic img,.cardlist .pic img{width:100%;height:100%;display:block;object-fit:cover}
 /* the page's text colour: the stand-in for a picture that failed (theme.CSS .img-fallback) sits on
    a gradient whose surface-3 end gave the muted colour 3.6:1, and this rule outweighs that one */
-.cardgrid .pic .ph,.cardlist .pic .ph{position:absolute;inset:0;display:flex;align-items:center;
-  justify-content:center;padding:.5rem;text-align:center;font-weight:700;color:var(--text);
-  overflow-wrap:anywhere;font-size:.85rem}
+/* one column the stand-in's width: a name longer than the picture is wide ("Asmoranomardicadais-
+   tinaculdacar") breaks inside the picture, never runs past its sides cut (loop pass 4, settled
+   item 41): as a flex item the text kept its whole longest word as its narrowest width */
+.cardgrid .pic .ph,.cardlist .pic .ph{position:absolute;inset:0;display:grid;
+  grid-template-columns:minmax(0,1fr);align-content:center;padding:.5rem;text-align:center;font-weight:700;
+  color:var(--text);overflow-wrap:break-word;font-size:.85rem}
 .cardgrid .meta{display:flex;flex-direction:column;gap:.15rem;min-width:0}
 /* the name and its ⋮ share the first row, the mana cost the second (a row every tile keeps, so
    a land's type line sits level with its neighbours'); a long name stops at two lines, and a
@@ -131,16 +135,13 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
    buttons */
 .cardgrid .nm{display:grid;grid-template-columns:minmax(0,1fr) auto;
   grid-template-rows:auto 1.4em;align-items:start;gap:.2rem .4rem;font-weight:700;
-  line-height:1.25;overflow-wrap:anywhere;min-width:0}
-.cardgrid .nm > span:first-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
-  overflow:hidden;grid-column:1;grid-row:1;min-width:0;min-height:2.5em}
+  line-height:1.25;overflow-wrap:break-word;min-width:0}
+.cardgrid .nm > span:first-child{grid-column:1;grid-row:1;min-width:0;min-height:2.5em}  /* whole (Q3) */
 .cardgrid .nm .mana{grid-column:1 / -1;grid-row:2;min-width:0;flex-wrap:nowrap;overflow:hidden;
   max-width:100%;height:1.4em}
 .cardgrid .nm .kebab{grid-column:2;grid-row:1}
-.cardgrid .ty,.cardgrid .pr{font-size:.86rem;color:var(--text-muted);overflow-wrap:anywhere}
-.cardgrid .ty{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
-  line-height:1.3;height:2.6em}
-.cardgrid .pr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cardgrid .ty,.cardgrid .pr{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word}
+.cardgrid .ty{line-height:1.3;min-height:2.6em}  /* the whole type line (Q3) */
 .cardgrid .add,.cardlist .add{margin:0;min-width:0}
 /* every card of a row is as tall as the tallest, its Add to deck on the row's bottom edge */
 .cardgrid .add{width:100%;margin-top:auto}
@@ -154,11 +155,11 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cardlist li:first-child{border-top:0}
 .cardlist li.hd{font-size:.8rem;font-weight:700;color:var(--menu-head);text-transform:uppercase;
   letter-spacing:.04em;background:var(--surface-2);padding-top:.4rem;padding-bottom:.4rem}
-.cardlist .pic{width:3rem;border-width:1px;border-radius:6%}
+.cardlist .pic{width:42px;border-width:1px;border-radius:6%}  /* its size at any text size (Q10) */
 .cardlist .nmc{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .5rem;min-width:0}
-.cardlist .nmb{all:unset;cursor:pointer;font-weight:700;overflow-wrap:anywhere;color:var(--link)}
+.cardlist .nmb{all:unset;cursor:pointer;font-weight:700;overflow-wrap:break-word;color:var(--link)}
 .cardlist .nmb:hover{text-decoration:underline}
-.cardlist .ty{overflow-wrap:anywhere;min-width:0}
+.cardlist .ty{overflow-wrap:break-word;min-width:0}
 .cardlist .num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .cardlist .muted{color:var(--text-muted)}
 .cardlist .add{padding:0 .7rem}
@@ -202,9 +203,9 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
   border-radius:var(--radius-panel);padding:1.25rem;box-shadow:0 12px 40px rgba(0,0,0,.5);
   display:flex;flex-direction:column;gap:.9rem}
 .addsheet .head{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;min-width:0}
-.addsheet h3{margin:0;font-size:1.25rem;line-height:1.25;overflow-wrap:anywhere;min-width:0;display:flex;
+.addsheet h3{margin:0;font-size:1.25rem;line-height:1.25;overflow-wrap:break-word;min-width:0;display:flex;
   flex-wrap:wrap;align-items:center;gap:.4rem .5rem}
-.addsheet .close{flex:none;margin:0;width:max(2.4rem,44px);min-height:44px;height:max(2.4rem,44px);
+.addsheet .close{flex:none;margin:0;width:max(2.4rem,44px);min-height:var(--ctl);height:max(2.4rem,44px);
   font-size:1.5rem;line-height:1.25;font-weight:400;border-radius:50%}
 .addsheet .close .x{line-height:1.25}
 .addsheet .field{margin:0}
@@ -227,6 +228,8 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 /* Watch on each result: a pill on the picture's top right corner, a check and "On your watchlist"
    when the card is watched; icon only at card size S and in the list view; 44 px on touch */
 .cs-hint{margin:0 0 .9rem}
+.cs-hint .h-mouse{display:none}
+@media (hover:hover) and (pointer:fine){.cs-hint .h-mouse{display:inline}.cs-hint .h-touch{display:none}}
 .picwrap{position:relative;display:block}
 .picwrap > .pic{width:100%}
 .wbtn{position:absolute;z-index:1;top:.4rem;right:.4rem}
@@ -237,7 +240,7 @@ html[data-card-size=s] .cardgrid .wbtn{padding:0;justify-content:center;width:32
 .cardlist .wbtn{position:static;width:var(--ctl);height:var(--ctl);min-height:var(--ctl);
   border-radius:var(--radius);box-shadow:none}
 .cardlist .wbtn.on{box-shadow:inset 0 0 0 99px var(--green-tint)}
-html[data-card-size=s] .cardgrid .wbtn{width:44px}
+html[data-card-size=s] .cardgrid .wbtn{width:var(--ctl)}
 @media (max-width:899.98px){.cardlist .acts{grid-area:add}}
 /* two cards a row on a narrow phone at S and M (one at L), as the Binder's grid: at M a 168 px
    tile fit once across a 375 px phone, each taller than the screen (0.7.46 full review, D, F9).
@@ -249,7 +252,7 @@ html[data-card-size=s] .cardgrid .wbtn{width:44px}
   html:not([data-card-size=l]) .cardgrid .wbtn span{position:absolute;width:1px;height:1px;
     overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   html:not([data-card-size=l]) .cardgrid .wbtn{padding:0;justify-content:center;width:32px}}
-@media (max-width:420px){html:not([data-card-size=l]) .cardgrid .wbtn{width:44px}}
+@media (max-width:420px){html:not([data-card-size=l]) .cardgrid .wbtn{width:var(--ctl)}}
 /* the card menu on results: theme.CARD_MENU_CSS (static/cardmenu.js) */
 .cardgrid .pic img{-webkit-touch-callout:none}
 """
@@ -621,15 +624,15 @@ def _add_button(card: dict[str, Any], *, can_add: bool, reason: str, printing: b
     )
 
 
+# one hint, in the words of the screen it is read on (loop pass 4, settled item 49: a phone's
+# browser said "right-click it (press and hold on a phone)" where the app said "press and hold
+# it"): a touch screen says press and hold, a mouse says right-click (CSS .cs-hint, by hover)
 HINT_HTML = (
-    "<p class='ui-hint cs-hint' id='cs-hint'>Watch a card with its <b>Watch</b> button, or right-click it "
-    "(press and hold on a phone) for more.</p>"
+    "<p class='ui-hint cs-hint' id='cs-hint'>Watch a card with its <b>Watch</b> button, or "
+    "<span class='h-touch'>press and hold it</span><span class='h-mouse'>right-click it</span> for more.</p>"
 )
-# the same hint in the Android app: a phone's words only (audit D15)
-HINT_APP_HTML = (
-    "<p class='ui-hint cs-hint' id='cs-hint'>Watch a card with its <b>Watch</b> button, or press and hold "
-    "it for more.</p>"
-)
+# the Android app is a touch screen: the same words (audit D15)
+HINT_APP_HTML = HINT_HTML
 
 
 def watch_button(card: dict[str, Any], *, watched: frozenset[str], printing: bool = False) -> str:

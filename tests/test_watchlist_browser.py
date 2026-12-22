@@ -334,9 +334,16 @@ def test_the_rows_menu_sits_beside_details_and_the_card_size_switch_is_on_the_pa
                 kebab,
                 title,
             )
-            if more is None:
-                # a narrow row leaves its chevron out, as the shared row list does: the ⋮ has Details
-                assert width < 400, width
+            # the row keeps its main action at every width (loop pass 4, A5: a narrow row had
+            # left its chevron out)
+            assert more is not None, width
+            if width < 400 and abs(more["y"] - kebab["y"]) >= 4:
+                # a narrow phone (the table under 25em): the chevron over the ⋮ at the row's end,
+                # as the shared row list's, so the name keeps one control's width more (pass 4
+                # builder, FIX-LOG 33)
+                assert abs(kebab["y"] - (more["y"] + more["height"])) < 4, (width, more, kebab)
+                assert abs(kebab["x"] + kebab["width"] - more["x"] - more["width"]) < 2, (width, more, kebab)
+                assert more["y"] < title["y"] + title["height"], (width, more, title)
             else:
                 assert abs(more["y"] - kebab["y"]) < 4, (width, more, kebab)  # on one line
                 assert kebab["x"] >= more["x"] + more["width"] - 1, (width, more, kebab)  # beside, not under

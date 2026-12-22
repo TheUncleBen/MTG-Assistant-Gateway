@@ -75,7 +75,9 @@ async def _get(b, path: str) -> str:
 
 def _widgets(text: str) -> list[str]:
     block = text.split("<section class='ui-widgets'", 1)[1].split("</section>", 1)[0]
-    return re.findall(r"<span class='lab'>(?:<svg.*?</svg>)?<span class='t'>([^<]+)</span></span>", block)
+    # (a number keeps to its unit with a no-break space, Q4: read here as the words they are)
+    found = re.findall(r"<span class='lab'>(?:<svg.*?</svg>)?<span class='t'>([^<]+)</span></span>", block)
+    return [t.replace("\u00a0", " ") for t in found]
 
 
 # -- Overview --------------------------------------------------------------------------------------
@@ -107,7 +109,9 @@ async def test_the_overview_is_six_widgets_then_system_updates_and_activity_by_d
         assert "<div class='wdg alert'>" in text  # errors in the alert tone
         # no Mystic Forge, Forge or clean-up here: the System widget says what runs, not "0 services
         # set up" (re-audit D31); its number is a number, the gateway itself (C14 of the 0.7.48 round 2)
-        assert "<span class='big'>1<small>service: the gateway</small></span>" in text
+        assert (
+            "<span class='big'>1<small>service</small></span>" in text and "<span>The gateway</span>" in text
+        )
         assert "Gateway only" not in text and "services set up" not in text
         assert "Mystic Forge, Forge and member clean-up are not set up" in text
         assert "class='spark' role='img' aria-label='Tool calls per day, oldest first:" in text
@@ -143,7 +147,7 @@ async def test_users_list_reads_in_words_with_widgets_chips_and_filters(gw: Harn
         assert "<span class='big'>4<small>signed in</small></span>" in text
         assert "<div class='wdg alert'>" in text  # one account is disabled
         assert "1 member uses Claude, 1 uses an unnamed app" in text
-        assert "All members <span class='ui-sub'>4</span>" in text
+        assert "All members\u00a0<span class='ui-sub'>4</span>" in text
         chips = text.split("<nav class='ui-chips' aria-label='Show'>", 1)[1].split("</nav>", 1)[0]
         assert "href='/admin/users' aria-current='true'>All <span class='n'>4</span>" in chips
         for word, n in [("Active", 3), ("Disabled", 1), ("Linked", 1), ("Not linked", 3), ("Admins", 1)]:
@@ -167,8 +171,9 @@ async def test_users_list_reads_in_words_with_widgets_chips_and_filters(gw: Harn
         found = await _get(b, "/admin/users?q=bob")
         assert found.count("class='tr mem") == 1 and ">bob<" in found
         nobody = await _get(b, "/admin/users?q=zzz")
-        everyone = "<a class='ui-cap' href='/admin/users'>Show everyone</a>"
-        assert f"Nobody matches these filters. {everyone}" in nobody
+        # the card's one action is a button under the sentence (owner's pass-4 answer Q6)
+        everyone = "<a class='btn btn-plain' href='/admin/users'>Show everyone</a>"
+        assert f"Nobody matches these filters.</p><div class='ui-actions center'>{everyone}</div>" in nobody
     finally:
         await b.aclose()
 
@@ -288,7 +293,7 @@ async def test_metrics_read_in_words_with_the_raw_name_only_in_a_rows_details(gw
         assert _widgets(text) == ["Tool calls", "Errors", "API calls", "Admin actions"]
         assert "<span class='big'>86<small>in 30 days</small></span>" in text
         assert "Busiest: Search public decks, 84" in text
-        assert "Everything counted <span class='ui-sub'>4</span>" in text
+        assert "Everything counted\u00a0<span class='ui-sub'>4</span>" in text
         chips = text.split("<nav class='ui-chips' aria-label='Show'>", 1)[1].split("</nav>", 1)[0]
         assert "aria-current='true'>All <span class='n'>4</span>" in chips
         assert ">Tool calls <span class='n'>2</span>" in chips and ">Errors <span class='n'>1</span>" in chips
@@ -362,7 +367,10 @@ async def test_card_models_search_member_filter_and_widgets(gw: Harness) -> None
         assert bob.count("class='tr model'") == 1 and ">Opt<" in bob
         assert "<option value='user-2' selected>bob</option>" in bob
         none = await _get(b, "/admin/models?q=zzz")
-        assert "No card models match. <a class='ui-cap' href='/admin/models'>Show all</a>" in none
+        assert (
+            "No card models match.</p><div class='ui-actions center'>"
+            "<a class='btn btn-plain' href='/admin/models'>Show all</a></div>"
+        ) in none
         # a model that is gone can't be removed twice: the page says so instead of a box
         r = await b.http.get("/admin/models?remove=nope&by=user-9", headers=NAVIGATE)
         assert r.status_code == 200 and "id='remove'" not in r.text
@@ -378,12 +386,12 @@ async def test_settings_opens_with_the_heading_purpose_and_tab_bar_in_the_wide_c
     try:
         text = await _get(b, "/admin/settings")
         h1 = text.index("<h1>Admin: settings</h1>")
-        purpose = text.index("Settings for the whole gateway. One your stack sets is greyed out")
+        purpose = text.index("Settings for the whole gateway. One that your stack sets is greyed out")
         nav = text.index("<nav class='hubseg adm-nav'")
         groups = text.index("<nav class='ui-chips set-nav'")
         assert h1 < purpose < nav < groups
         assert "<main class='wrap ui-wide'" in text
-        assert ".set-page{max-width:44rem;margin-left:auto;margin-right:auto}" in text
+        assert ".set-page{max-width:none}" in text  # the wide column, as the title (loop pass 4, A42)
         assert ".adm-nav{max-width:52rem}" not in text
         assert (
             "Changed here by" not in text

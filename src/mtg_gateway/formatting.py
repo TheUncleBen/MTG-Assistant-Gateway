@@ -356,7 +356,7 @@ def doc_html(value: Any) -> str:
 
 DOC_CSS = """
 .qdoc{border:1px solid var(--border);border-radius:var(--radius-panel);padding:.5rem .75rem;margin:.4rem 0;
-  background:var(--surface);overflow-wrap:anywhere;max-height:28rem;overflow:auto}
+  background:var(--surface);overflow-wrap:break-word;max-height:28rem;overflow:auto}
 .qdoc p{margin:.2rem 0}
 .qdoc ul,.qdoc ol{margin:.2rem 0;padding-left:1.4rem}
 .qdoc blockquote{margin:.3rem 0;padding-left:.6rem;border-left:3px solid var(--border)}

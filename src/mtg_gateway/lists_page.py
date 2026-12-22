@@ -508,11 +508,13 @@ HUB_CSS = """
 .lp-count{margin:-.25rem 0 .5rem}.lp-count:empty{display:none}
 .lp-hub .ygrp .yrow .val:empty{display:none}
 .lp-hub .yrow.wlrow{padding-right:.25rem}
-.lp-hub .yrow.wlrow a.lbl{display:inline-flex;align-items:center;gap:.8rem;flex:1 1 auto;min-height:44px;
+.lp-hub .yrow.wlrow a.lbl{display:inline-flex;align-items:center;gap:.8rem;flex:1 1 auto;
+  min-height:var(--ctl);
   color:var(--text);text-decoration:none;font-weight:400}
 .lp-hub .yrow.wlrow a.lbl svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);color:var(--orange-text)}
 .lp-hub .yrow.wlrow a.lbl:hover span{text-decoration:underline}
-.lp-hub .yrow.wlrow .lp-dd > summary.kebab{display:inline-grid;place-items:center;width:44px;height:44px;
+.lp-hub .yrow.wlrow .lp-dd > summary.kebab{display:inline-grid;place-items:center;width:var(--ctl-icon);
+  height:var(--ctl);
   border-radius:var(--radius);color:var(--text)}
 .lp-hub .yrow.wlrow .lp-dd > summary.kebab:hover{background:var(--surface-2)}
 .lp-hub .yrow.wlrow .lp-dd .menu{min-width:12rem}
@@ -655,9 +657,9 @@ def templates_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], after: st
     )
     table = (
         ui.table_open(
-            "minmax(0,1.6fr) minmax(0,2.4fr) 44px",
-            "minmax(0,1fr) minmax(0,1.6fr) 44px",
-            "minmax(0,1fr) 44px",
+            "minmax(0,1.6fr) minmax(0,2.4fr) var(--ctl-icon)",
+            "minmax(0,1fr) minmax(0,1.6fr) var(--ctl-icon)",
+            "minmax(0,1fr) var(--ctl-icon)",
             cls="lp-tbl lp-tpl",
             label="Category templates",
         )
@@ -830,9 +832,9 @@ def defaults_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, af
         )
     table = (
         ui.table_open(
-            "minmax(0,1.4fr) minmax(0,2.6fr) 44px",
-            "minmax(0,1fr) minmax(0,1.6fr) 44px",
-            "minmax(0,1fr) 44px",
+            "minmax(0,1.4fr) minmax(0,2.6fr) var(--ctl-icon)",
+            "minmax(0,1fr) minmax(0,1.6fr) var(--ctl-icon)",
+            "minmax(0,1fr) var(--ctl-icon)",
             cls="lp-tbl lp-def",
             label="Default categories",
         )
@@ -1021,9 +1023,9 @@ def tags_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], slug: str = "t
     )
     table = (
         ui.table_open(
-            "minmax(0,2fr) 7rem 44px",
-            "minmax(0,1fr) 7rem 44px",
-            "minmax(0,1fr) 44px",
+            "minmax(0,2fr) 7rem var(--ctl-icon)",
+            "minmax(0,1fr) 7rem var(--ctl-icon)",
+            "minmax(0,1fr) var(--ctl-icon)",
             cls="lp-tbl lp-tag",
             label=w["title"],
         )
@@ -1205,9 +1207,9 @@ def pins_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], after: str = "
     )
     table = (
         ui.table_open(
-            "minmax(0,1.6fr) 9rem minmax(0,2fr) 44px",
-            "minmax(0,1fr) 9rem 44px",
-            "minmax(0,1fr) 44px",
+            "minmax(0,1.6fr) 9rem minmax(0,2fr) var(--ctl-icon)",
+            "minmax(0,1fr) 9rem var(--ctl-icon)",
+            "minmax(0,1fr) var(--ctl-icon)",
             cls="lp-tbl lp-pin",
             label="Pinned cards",
         )
@@ -1378,9 +1380,9 @@ def custom_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, afte
     )
     table = (
         ui.table_open(
-            "minmax(0,2fr) minmax(0,1.6fr) 7rem 44px",
-            "minmax(0,1fr) minmax(0,1fr) 44px",
-            "minmax(0,1fr) 44px",
+            "minmax(0,2fr) minmax(0,1.6fr) 7rem var(--ctl-icon)",
+            "minmax(0,1fr) minmax(0,1fr) var(--ctl-icon)",
+            "minmax(0,1fr) var(--ctl-icon)",
             cls="lp-tbl lp-cc",
             label="Custom cards",
         )
@@ -1650,7 +1652,7 @@ CSS = """
 .lp .ui-table .tr{min-height:52px}
 .lp .ui-table .tr.lp-empty{display:block}
 .lp .title{min-width:0}
-.lp .title .t{display:block;font-weight:700;overflow-wrap:anywhere}
+.lp .title .t{display:block;font-weight:700;overflow-wrap:break-word}
 .lp .title .s{display:block;font-weight:400;color:var(--text-muted);font-size:.86rem}
 .lp .flags{display:flex;flex-wrap:wrap;gap:.3rem}
 .lp .cardc{display:flex;align-items:center;gap:.6rem;min-width:0}
@@ -1676,8 +1678,9 @@ CSS = """
 .lp-tagc .t{display:inline}
 .lp .ui-table code{font-size:.9rem}
 .lp .act{justify-self:end;align-self:center}
-.lp .act .lp-dd > summary.kebab{display:inline-flex; align-items:center; justify-content:center; width:44px;
-  min-height:44px;
+.lp .act .lp-dd > summary.kebab{display:inline-flex; align-items:center; justify-content:center;
+  width:var(--ctl-icon);
+  min-height:var(--ctl);
   padding:0; border:0; border-radius:var(--radius); background:transparent; color:var(--text-muted);
     cursor:pointer}
 .lp .act .lp-dd > summary.kebab:hover,
@@ -1685,8 +1688,8 @@ CSS = """
 .lp .act .lp-dd > summary.kebab svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);fill:currentColor;
   stroke:currentColor}
 .lp .lp-dd .menu{min-width:220px;max-width:min(20rem,calc(100vw - 2rem))}
-.lp .lp-dd .menu a{min-height:44px}
-.lp .lp-dd .menu svg.i{width:max(18px,.85em); height:max(18px,.85em); color:var(--orange); fill:none;
+.lp .lp-dd .menu a{min-height:var(--ctl)}
+.lp .lp-dd .menu svg.i{width:max(18px,1.2857em); height:max(18px,1.2857em); color:var(--orange); fill:none;
   stroke:currentColor; stroke-width:1.8}
 .lp .ui-table .sm-only.flags{display:none}
 .lp-under{display:flex; justify-content:space-between; align-items:center; gap:.5rem; margin-top:.2rem;
@@ -1702,16 +1705,17 @@ CSS = """
 .lp-box .body p.muted{margin:.6rem 0 0}
 .lp-box .notice.boxnote{margin-top:.75rem}
 .lp-switches{display:grid;margin:.5rem 0 0}
-.lp-switches .lp-switch{margin:0;min-height:44px;border-top:1px solid var(--border-soft)}
+.lp-switches .lp-switch{margin:0;min-height:var(--ctl);border-top:1px solid var(--border-soft)}
 .lp-switches .lp-switch:first-child{border-top:0}
 .lp-defpick label,.lp-defpick label:has(> input[type=checkbox]){display:grid;
   grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.6rem;
-  min-height:44px;
+  min-height:var(--ctl);
   margin:0;padding:0 .3rem;border-top:1px solid var(--border-soft);font-weight:400}
 .lp-defpick label:first-child{border-top:0}
-.lp-defpick input[type=checkbox]{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--orange-ctl)}
+.lp-defpick input[type=checkbox]{width:max(20px,1.4286em);height:max(20px,1.4286em);min-height:0;margin:0;
+  accent-color:var(--orange-ctl)}
 .lp-defpick .main{display:inline-flex; align-items:center; gap:.3rem; font-size:.86rem;
-  color:var(--text-muted); min-height:44px; cursor:pointer}
+  color:var(--text-muted); min-height:var(--ctl); cursor:pointer}
 .lp-defpick .main input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--orange-ctl)}
 .lp-defpick .main svg.i{width:max(14px,1em);height:max(14px,1em);fill:none;stroke:currentColor}
 .lp-defpick p{margin:0;padding:.5rem 0}
@@ -1724,12 +1728,12 @@ CSS = """
 .lp-tagpv .lp-chip{flex:0 1 auto;max-width:100%;border:1px solid var(--border)}
 .lp-tagpv .lp-chip .nm{white-space:normal;overflow-wrap:break-word;min-width:0}
 .lp-step{display:inline-flex;align-items:center;gap:4px;margin:0}
-.lp-step button{width:44px;min-width:44px;min-height:44px;padding:0;margin:0}
+.lp-step button{width:var(--ctl);min-width:var(--ctl);min-height:var(--ctl);padding:0;margin:0}
 .lp-step button svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);fill:none;stroke:currentColor;
   stroke-width:2}
 .lp-step .n{min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
 .lp-note{margin:0;display:grid;gap:.1rem;width:100%}
-.lp-note textarea{min-height:44px;font-size:.92rem;padding:.4rem .6rem;resize:vertical;margin:0}
+.lp-note textarea{min-height:var(--ctl);font-size:.92rem;padding:.4rem .6rem;resize:vertical;margin:0}
 .lp-note .lp-under{margin:0;justify-content:flex-end}
 .lp-note .c{font-size:.78rem}
 .lp-copies,.lp-notes{min-width:0}
@@ -1750,9 +1754,13 @@ CSS = """
 .mtgbox.lp-box .body textarea{min-height:5rem;font-family:inherit;font-size:.95rem;line-height:1.4}
 .mtgbox .body .lp-two .field + .field,.mtgbox .body .lp-three .field + .field{margin-top:0}
 .lp-two .field,.lp-three .field{margin-bottom:.5rem}
-/* Add to deck…: the copies take a short column, the category the rest; one column on a narrow screen */
-.lp-two.lp-copies{grid-template-columns:7rem minmax(0,1fr)}
-@media (max-width:359.98px){.lp-two.lp-copies{grid-template-columns:minmax(0,1fr)}}
+/* Add to deck…: the copies take a short column, the category the rest; one column on a narrow screen.
+   The category goes under the copies when less than 10rem is left beside them (its chosen value
+   wraps whole since loop pass 4, Q3: "The deck's default" broke inside "deck's" at 412 px, 200%) */
+.lp-two.lp-copies{display:flex;flex-wrap:wrap}
+.lp-two.lp-copies > .field{flex:0 0 7rem;min-width:0}
+.lp-two.lp-copies > .field + .field{flex:1 1 10rem}
+@media (max-width:359.98px){.lp-two.lp-copies > .field{flex:1 1 100%}}
 .lp-img{display:grid; grid-template-columns:auto minmax(0,1fr); gap:12px; align-items:start;
   margin:.25rem 0 .5rem}
 .lp-img .lbl{font-weight:700;margin:0 0 .3rem}
@@ -1777,13 +1785,14 @@ CSS = """
 .lp-crop img.lp-cur{inset:0;width:100%;height:100%;max-width:100%;object-fit:cover;border-radius:inherit}
 .lp-cropper{display:grid;gap:.5rem;margin:.25rem 0 .5rem}
 .lp-cropper .lp-zoom{display:flex;align-items:center;gap:.5rem;margin:0}
-.lp-cropper .lp-zoom input{flex:1;margin:0;min-height:44px}
+.lp-cropper .lp-zoom input{flex:1;margin:0;min-height:var(--ctl)}
 .lp-cropper .acts{display:flex;gap:.5rem;flex-wrap:wrap}
 .lp-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 .lp-check{margin:.75rem 0 0}
-.lp-check input{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--orange-ctl);flex:none}
+.lp-check input{width:max(20px,1.4286em);height:max(20px,1.4286em);min-height:0;margin:0;
+  accent-color:var(--orange-ctl);flex:none}
 /* the box's switch (Has a back face) keeps its 44 px once the box has moved out of .lp into the scrim */
-.lp-switch{margin:.5rem 0 .25rem;min-height:44px;display:flex;align-items:center}
+.lp-switch{margin:.5rem 0 .25rem;min-height:var(--ctl);display:flex;align-items:center}
 .lp-ccbox .mtgbox .body,.lp-ccbox .body{overflow-x:hidden}
 @media (min-width:600px) and (max-width:899.98px){
   .lp-pin .tr:not(.th){grid-template-columns:var(--cols-md);
@@ -1802,7 +1811,7 @@ CSS = """
   .lp .ui-table .sm-only{display:block;color:var(--text-muted);font-size:.86rem;font-weight:400}
   .lp .ui-table .sm-only code{font-size:.84rem}
   .lp-tagc .sm-only{flex-basis:auto}
-  .lp-pin .tr:not(.th){grid-template-columns:minmax(0,1fr) 44px;
+  .lp-pin .tr:not(.th){grid-template-columns:minmax(0,1fr) var(--ctl-icon);
     grid-template-areas:"card menu" "copies copies" "notes notes"}
   .lp-pin .tr:not(.th) > .title{grid-area:card} .lp-pin .tr:not(.th) > .lp-copies{grid-area:copies;
     margin:.4rem 0 0 calc(34px + .6rem)}
@@ -1811,7 +1820,7 @@ CSS = """
   .lp .list-head .acts{flex:1 1 auto;justify-content:flex-end}
   .lp-img{grid-template-columns:minmax(0,1fr)}
 }
-.lp-defpick .main{min-height:44px} .lp-tagpv input[type=color]{height:44px}
+.lp-defpick .main{min-height:var(--ctl)} .lp-tagpv input[type=color]{height:var(--ctl)}
 /* the same folds by the table's own width in em (large text; theme.py folds the shared parts at
    the same widths): the column heads hide with their columns, the pinned rows take their areas */
 @media (min-width:600px){ @container (max-width:46em){
@@ -1832,7 +1841,7 @@ CSS = """
   .lp .ui-table .sm-only code{font-size:.84rem}
   .lp-tagc .sm-only{flex-basis:auto}
   .lp-cc .tr{grid-template-columns:var(--cols-sm)}
-  .lp-pin .tr:not(.th){grid-template-columns:minmax(0,1fr) 44px;
+  .lp-pin .tr:not(.th){grid-template-columns:minmax(0,1fr) var(--ctl-icon);
     grid-template-areas:"card menu" "copies copies" "notes notes"}
   .lp-pin .tr:not(.th) > .title{grid-area:card} .lp-pin .tr:not(.th) > .lp-copies{grid-area:copies;
     margin:.4rem 0 0 calc(34px + .6rem)}

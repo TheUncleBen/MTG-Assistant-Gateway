@@ -5,8 +5,8 @@ theme.CARD_MENU_CSS and the boxes are theme.BOX_CSS (static/box.js)."""
 
 MENUS_CSS = """
 /* ⋮: a round 44 px button (the touch target, with a mouse too) */
-.kebab,button.kebab{display:inline-flex;align-items:center;justify-content:center;width:44px;
-  height:44px;min-height:0;min-width:0;padding:0;margin:0;border:0;border-radius:50%;
+.kebab,button.kebab{display:inline-flex;align-items:center;justify-content:center;width:var(--ctl-icon);
+  height:var(--ctl);min-height:0;min-width:0;padding:0;margin:0;border:0;border-radius:50%;
   background:transparent;color:var(--text-muted);box-shadow:none;cursor:pointer}
 .kebab:hover,.kebab:focus-visible,button.kebab:hover{background:var(--surface-2);color:var(--text)}
 .kebab svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em);fill:none;stroke:currentColor;stroke-width:2;
@@ -32,14 +32,14 @@ ul.folderlist .folder > .kebab{position:absolute;right:.4rem;top:50%;transform:t
 /* Card search: the ⋮ at the end of the name line of a tile or a row; the deck editor's rows and
    the Collection's keep their own buttons, the menu comes from a right-click or a hold */
 .cardgrid .nm .kebab.inline,.cardlist .nmc .kebab.inline{width:34px;height:34px;margin-left:auto}
-.cardgrid .nm .kebab.inline,.cardlist .nmc .kebab.inline{width:44px;height:44px}
+.cardgrid .nm .kebab.inline,.cardlist .nmc .kebab.inline{width:var(--ctl-icon);height:var(--ctl)}
 /* a table row's ⋮ sits with its open action; in a proposal row, after the title's words */
 .ui-table .tr .act + .kebab,.ui-table .tr .kebab{flex:none;align-self:center}
 /* a title cell holding the row's ⋮ (the open action is the title's own link): the ⋮ floats at the
    cell's right on the title's first line, never on a line of its own under the status, and the
    lines below it keep the cell's full width */
 .ui-table .title > .kebab.inline{float:right;margin:-6px 0 0 .25rem;width:34px;height:34px}
-.ui-table .title .kebab.inline{width:44px;height:44px}
+.ui-table .title .kebab.inline{width:var(--ctl-icon);height:var(--ctl)}
 /* the My decks heading: + New folder and New deck at its end (New deck the one orange button) */
 .ui-head.phead{align-items:center;justify-content:space-between;margin:0 0 12px}
 .ui-head.phead .acts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
@@ -60,6 +60,8 @@ ul.folderlist .folder > .kebab{position:absolute;right:.4rem;top:50%;transform:t
 .ui-head.hubhead{gap:12px}
 @media (max-width:599.98px){
   .ui-head.hubhead,.ui-head.bnhead{display:grid;grid-template-columns:1fr}
+  /* one action rides on the title's row, as on every page head (theme.py; loop pass 4, A22) */
+  .ui-head.bnhead.phead:has(> .acts > :only-child){display:flex}
   /* three a row where each keeps whole words; fewer a row (one at 320 px with the browser's font
      doubled) rather than a word overflowing its button (final audit F02) */
   .ui-head:is(.hubhead,.bnhead) .acts{display:flex;flex-wrap:wrap;gap:8px}
@@ -73,7 +75,7 @@ ul.folderlist .folder > .kebab{position:absolute;right:.4rem;top:50%;transform:t
 /* the Collection menu's quantity row: one fewer, the count, one more; the menu stays open */
 .ctxmenu .mqty{display:flex;align-items:center;gap:.25rem;padding:.15rem .5rem .15rem 1rem;min-height:38px}
 /* the label starts where the items' text does, after their 18 px icon and its .6rem gap */
-.ctxmenu .mqty .lbl{flex:1;color:var(--text-muted);padding-left:calc(max(18px, .85em) + .6rem)}
+.ctxmenu .mqty .lbl{flex:1;color:var(--text-muted);padding-left:calc(max(18px, 1.2857em) + .6rem)}
 .ctxmenu .mqty .n{min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
 .ctxmenu .mqty button.step{width:var(--ctl);min-height:var(--ctl);padding:0;justify-content:center;
   border:1px solid var(--control-border);border-radius:var(--radius);font-weight:700}

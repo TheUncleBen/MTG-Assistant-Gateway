@@ -94,6 +94,10 @@ def test_the_deck_page_banner_list_and_tools_line_up(server: Server, width: int)
 
     sid, _pending = _seed(server)
     server.ark.votes[("someone-else", 300042)] = 1  # a Like count to line up (a zero is not shown)
+    # the seed prices its cards (pass 4, item 12): this deck's are taken away, so the banner shows
+    # its unpriced estimate (C7 below)
+    for row in server.ark.decks[42]["cards"]:
+        row["card"].pop("prices", None)
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _open(p, exe, server, sid, width, dark=width == 412)
@@ -267,11 +271,11 @@ def test_report_capsules_and_facts_admin_line_and_the_deck_count(server: Server)
         field = page.locator("#decks-bulk-move .body .field").evaluate(RECT)
         assert field[1] - sentence[3] >= 10, (sentence, field)
         # C5: the count says every deck as Home does, and how many sit in folders
-        assert page.locator("#decks-total").inner_text() == "5 decks · 2 in folders"
+        assert page.locator("#decks-total").inner_text().replace("\xa0", " ") == "5 decks · 2 in folders"
         open_page(page, f"{server.base}/")
         # Home's count sits beside its heading (0.7.48 loop round: "My decks 5", as a list's)
         page.wait_for_selector(".home-decks .list-head h2 .ui-sub")
-        assert page.locator(".home-decks .list-head h2").inner_text() == "My decks 5"
+        assert page.locator(".home-decks .list-head h2").inner_text().replace("\xa0", " ") == "My decks 5"
         # C3: Scan's empty list badge is grey
         open_page(page, f"{server.base}/scan")
         badge = page.locator("#list-badge")
@@ -292,11 +296,10 @@ def test_the_admin_overview_facts_line_at_desktop_width(server: Server) -> None:
         browser, page, errors = _open(p, exe, server, sid, 1280)
         open_page(page, f"{server.base}/admin")
         _no_dangling_dot(page, ".wdg .det .ui-dots")
-        # N13, then the tag rule (docs/UI-STANDARD.md; the 0.7.48 loop round): a long listing tag
-        # on the Decks list stays inside its row on one line, ends in "…" and carries its whole
-        # name in its title. The seed's longest tag (56 characters) fits its box with a narrower
-        # font (CI's), so one far too long for one line at any font is added: the test needs a tag
-        # that cannot fit.
+        # N13, then the tag rule (docs/UI-STANDARD.md; pass 4, the owner's Q3: a name is shown
+        # whole and wraps, never ends in "…"): a long listing tag on the Decks list stays inside its
+        # row and wraps onto more lines. One far too long for one line at any font is added: the
+        # test needs a tag that cannot fit.
         listing_row = server.ark._listing_row
 
         def row(d):
@@ -313,9 +316,8 @@ def test_the_admin_overview_facts_line_at_desktop_width(server: Server) -> None:
         for pill in pills.all():
             rect, row = pill.evaluate(RECT), pill.locator("xpath=ancestor::li[1]").evaluate(RECT)
             assert rect[0] >= row[0] and rect[2] <= row[2], (rect, row)
-            assert rect[4] <= 26, rect  # one line
-            if pill.evaluate("e => e.scrollWidth > e.clientWidth + 1"):
-                assert pill.get_attribute("title").strip() == pill.evaluate("e => e.textContent.trim()")
+            assert pill.evaluate("e => e.scrollWidth <= e.clientWidth + 1"), rect  # never cut
+            if rect[4] > 26:  # wrapped onto more lines
                 wrapped += 1
         assert wrapped >= 1
         assert errors == []

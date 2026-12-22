@@ -909,7 +909,10 @@ async def test_compare_page_shows_what_a_build_changed(stack: Stack) -> None:
         assert out_tile in r.text and in_tile in r.text
         # the lists under the tiles leave basic lands to their own list, so their counts match the tiles
         added_rows = [a for a in tool["added"] if a["name"] not in ("Island", "Forest")]
-        assert f"Put into “Sample Commander Deck” <span class='n'>{len(added_rows)}</span>" in r.text
+        # ... and count cards, as the tiles do (item 12, T6: a row of 2 Cultivate counted once)
+        n_added = sum(a["quantity"] for a in added_rows)
+        assert n_added == sm["added"]
+        assert f"Put into “Sample Commander Deck” <span class='n'>{n_added}</span>" in r.text
         assert len(added_rows) < len(tool["added"])  # the deck's Forests are only under Basic lands
         bad = await b.http.get("/decks/42/compare?with=https://evil.example/decks/1", headers=NAV)
         assert bad.status_code == 400 and "could not be read" in bad.text

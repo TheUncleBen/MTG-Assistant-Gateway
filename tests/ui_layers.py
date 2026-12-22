@@ -34,8 +34,12 @@ MEASURE = r"""
     if (vis(x)) sig.close = x.offsetWidth + 'x' + x.offsetHeight;  // offset sizes: a box still easing in is scaled
     const body = el.querySelector(':scope > .body');
     if (body) { const bs = getComputedStyle(body); sig.pad = px(bs.paddingTop) + '/' + px(bs.paddingLeft); }
-    // a wide box (Export, New deck) is a whole-screen sheet on a phone: its own role
-    if (el.matches('.wide')) sig.kind = 'wide';
+    // a wide box (Export, New deck) is a whole-screen sheet on a phone: its own role; one whose
+    // form ends well above the window's foot (New deck, New package) is a sheet its own height
+    // with the sheet's rounded top (pass 4 settled item 31): its own role too
+    // (offset sizes: a box still rising is moved, not resized)
+    const room = innerHeight - (parseFloat(getComputedStyle(el).getPropertyValue('--tab-room')) || 0);
+    if (el.matches('.wide')) sig.kind = innerWidth < 600 && el.offsetHeight < room - 1 ? 'wide-sheet' : 'wide';
   } else {
     const items = [...el.querySelectorAll('[role=menuitem], a, button')].filter(vis);
     if (items.length) { const is = getComputedStyle(items[0]); sig.item = px(is.fontSize) + '/' + is.fontWeight + ' h' + items[0].offsetHeight; }

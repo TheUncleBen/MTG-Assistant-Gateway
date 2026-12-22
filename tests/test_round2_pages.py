@@ -72,6 +72,11 @@ def test_no_page_hides_a_tables_stand_in_lines() -> None:
     for f in sorted(src.glob("*.py")):
         for m in hide.finditer(f.read_text()):
             sel = m.group(1).strip().split("\n")[-1].strip().split("}")[-1].strip()
+            # only a rule whose hidden element IS the line counts: one that hides a part inside
+            # the line (the label icon in `.tr .sub .ui-lbl > svg`) leaves the line showing
+            last = re.split(r"[\s>+~]+", sel)[-1]
+            if not re.search(r"\.(?:sm-only|sub)\b", last):
+                continue
             if (f.name, sel) not in allowed:
                 found.append((f.name, sel))
     assert found == []

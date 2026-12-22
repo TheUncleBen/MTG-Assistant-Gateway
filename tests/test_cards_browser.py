@@ -63,7 +63,7 @@ window.addEventListener("message", (ev) => {
   } else if (m.method === "ui/notifications/initialized") {
     send({jsonrpc: "2.0", method: "ui/notifications/tool-result", params: window.toolResult});
   } else if (m.method === "ui/notifications/size-changed") {
-    frame.style.height = Math.min(1400, m.params.height) + "px";
+    frame.style.height = Math.min(30000, m.params.height) + "px";
   } else if (m.method === "ui/open-link" || m.method === "ui/update-model-context" ||
              m.method === "ui/request-display-mode") {
     send({jsonrpc: "2.0", id: m.id, result: {}});
@@ -473,7 +473,7 @@ def test_deck_card_groups_by_category_and_shows_rules_text_on_tap() -> None:
             assert card.locator("#title").inner_text() == "Sample <b>Deck</b>"
             assert card.locator("#count").inner_text().lower() == "4 cards + 1 aside"
             assert card.locator(".row.group").count() == 3 and card.locator(".row.cardrow").count() == 4
-            assert "not in the deck" in card.locator(".row.group").nth(2).inner_text().lower()
+            assert "not in deck" in card.locator(".row.group").nth(2).inner_text().lower()
             assert (
                 "Cultivate <img src=x onerror=alert(1)>" in card.locator(".row.cardrow").nth(2).inner_text()
             )
@@ -491,8 +491,11 @@ def test_deck_card_groups_by_category_and_shows_rules_text_on_tap() -> None:
             card.locator("#filter").fill("")
             card.locator("#viewbtn").click()
             card.locator("#grid .tile").first.wait_for()
+            # one toggle, its word kept and its state pressed (settled item 52 of loop pass 4)
             assert (
-                card.locator("#grid .tile").count() >= 2 and card.locator("#viewbtn").inner_text() == "List"
+                card.locator("#grid .tile").count() >= 2
+                and card.locator("#viewbtn").inner_text() == "Pictures"
+                and card.locator("#viewbtn").get_attribute("aria-pressed") == "true"
             )
             _shot(page, "deck-pictures-dark-600")
             card.locator("#viewbtn").click()
@@ -970,9 +973,13 @@ def test_compare_card_shows_each_side_and_the_differences_at_320px() -> None:
         assert card.locator("#count").inner_text().lower() == "96 kept"
         rows = card.locator("#list .row")
         assert rows.count() == 1 and "Acidic Slime" in rows.first.inner_text()  # A only first
+        # each tab counts its cards, as the summary does: "3 only in B" over 1 + 2 copies (item 12, T6)
+        assert "3 only in B" in card.locator("#summary").inner_text()
+        assert card.locator("#tabs button", has_text="In B only").locator(".n").inner_text() == "(3)"
         card.locator("#tabs button", has_text="In B only").click()
         assert card.locator("#list .row").count() == 2
-        assert ("Arcane Signet " + HOSTILE) in card.locator("#list").inner_text()
+        # (a no-break space may join a line's last two words: owner's pass-4 answer Q5)
+        assert ("Arcane Signet " + HOSTILE) in card.locator("#list").inner_text().replace("\xa0", " ")
         card.locator("#tabs button", has_text="In both").click()
         assert card.locator("#list .row").count() == 1  # Forest once, not twice
         assert "15 → 14" in card.locator("#list .row").first.inner_text()
@@ -1021,7 +1028,8 @@ def test_stats_card_draws_curve_colours_price_and_verdict_at_320px() -> None:
             and "Bracket: Core (2), set on the deck." in verdict.inner_text()
         )
         assert "Archidekt's estimate from cards" not in verdict.inner_text()
-        assert ("Banned: " + HOSTILE) in verdict.inner_text()
+        # the card glues a last word to its neighbour with a no-break space (no lone last word)
+        assert ("Banned: " + HOSTILE) in verdict.inner_text().replace("\xa0", " ")
         assert card.locator("#state").inner_text().lower() == "2 problems"
         assert _keyboard_open(page, card, "Open in the app") == "https://mtg.test/decks/42"
 
@@ -1065,7 +1073,7 @@ def test_deck_list_card_lists_decks_with_covers_and_links_at_320px() -> None:
     def check(page, card) -> None:
         rows = card.locator("#list .row.deck")
         assert rows.count() == 2 and card.locator("#title").inner_text() == "Your decks"
-        assert ("Sample " + HOSTILE) in rows.first.inner_text()
+        assert ("Sample " + HOSTILE) in rows.first.inner_text().replace("\xa0", " ")
         assert "private" in rows.first.inner_text() and "commander" in rows.first.inner_text()
         cover = rows.first.locator("img.cover")
         assert cover.count() == 1 and "art_crop" in cover.get_attribute("src")

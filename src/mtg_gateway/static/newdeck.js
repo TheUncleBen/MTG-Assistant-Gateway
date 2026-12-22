@@ -59,7 +59,8 @@
     var nm = name ? name.value.trim() : "";
     if (count) count.textContent = (name ? name.value.length : 0) + "/120";
     if (tileName) { tileName.textContent = nm || "Unnamed deck"; tileName.classList.toggle("muted", !nm); }
-    if (tileIni) tileIni.textContent = (nm || "?").charAt(0).toUpperCase();
+    // the initial of the name the tile shows ("Unnamed deck" while none is typed), never a "?"
+    if (tileIni) tileIni.textContent = (nm || "Unnamed deck").charAt(0).toUpperCase();
     if (tileFmt && fmt) {
       var label = fmt.options[fmt.selectedIndex] ? fmt.options[fmt.selectedIndex].text : "";
       // Theorycrafted and the game type (nothing for Any) follow their controls too

@@ -124,7 +124,8 @@ CSS = """
 .acc .ui-row.full{grid-template-columns:minmax(0,1fr)}
 .acc .ui-row.full .ctl{grid-column:1;grid-row:auto}
 /* the track is 40 px wide: the label (its words are for a reader only) makes the 44 px target */
-.acc .ui-row.sw .switch{margin:0;min-height:44px;min-width:44px;justify-content:flex-end;font-weight:400}
+.acc .ui-row.sw .switch{margin:0;min-height:var(--ctl);min-width:var(--ctl);justify-content:flex-end;
+  font-weight:400}
 .acc .ui-row .ctl input[type=text]{width:100%}
 .acc .ui-row .ctl form{margin:0;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 /* the drop-down is the themed button (static/select.js); its native select stays off-screen */
@@ -137,15 +138,14 @@ CSS = """
 .acc .ui-row.two .lab,.acc .ui-row.two .help{align-self:start}
 .acc .pr-two{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 /* each picker shrinks with its column (a grid item's own minimum is its longest choice, which
-   at 200% text ran past a 360 px screen); the choice's words are cut with an ellipsis instead */
+   at 200% text ran past a 360 px screen); the choice's words wrap, whole (owner's Q3: no "…") */
 .acc .pr-two > form{min-width:0}
-.acc .pr-two .msel-btn{overflow:hidden;text-overflow:ellipsis}
 .acc .pr-hist svg.i,.pr-box .pr-hist svg.i{width:max(15px,1.0714em);height:max(15px,1.0714em);
   vertical-align:-2px}
 .acc .card .notice{margin:.5rem 0}
 .pr-box .pr-me{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:.75rem 0}
 .pr-box .pr-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
-.pr-box .pr-name{color:var(--text-muted);font-size:.9rem;margin:.3rem 0 0;overflow-wrap:anywhere}
+.pr-box .pr-name{color:var(--text-muted);font-size:.9rem;margin:.3rem 0 0;overflow-wrap:break-word}
 /* on a phone a switch keeps the label's line, at the row's end (the Deck settings layout); the
    other controls drop under their label */
 @media (max-width:599.98px){.acc .ui-row{grid-template-columns:minmax(0,1fr)}
@@ -169,11 +169,15 @@ COLLECTION_CSS = """
    the right (C4 of the 0.7.48 round 2) */
 .col-vis > :is(.btn,form){flex:1 0 auto;margin:0;max-width:100%;justify-content:center}
 .col-vis > form > button{width:100%}
-.col-vis .t .muted{white-space:nowrap}
-/* a row too narrow for the sentence and the button together (a 412 px phone): "Private" with its
-   icon says it, and the button keeps the row */
+/* the note wraps with the row, never dropped (loop pass 4, A2.3: "· only you can see it" was hidden
+   under 28em); the button takes the line under it where both do not fit */
+.col-vis .t .muted{white-space:normal}
 .col-vis{container-type:inline-size}
-@container (max-width:28em){ .col-vis .t .muted{display:none} }
+/* a phone's row: the words wrap onto two lines beside the button, so the row stays one control
+   tall and the first card stays on the first screen; narrower (large text) the button goes under */
+@container (min-width:19em) and (max-width:28em){
+  .col-vis .t{flex:1 1 7em}
+  .col-vis > :is(.btn,form){flex:0 0 auto} }
 .col-vis .t b{display:inline-flex;align-items:center;gap:.3rem;vertical-align:-3px}
 .col-vis .t b svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
 .col-vis form{margin:0}
@@ -497,7 +501,8 @@ def cards(
         + "<div class='ui-row full'><p class='lab'><label for='pr-bio'>Bio</label></p><div class='ctl'>"
         f"<textarea id='pr-bio' class='pr-bio' name='bio' rows='4' maxlength='{profile.BIO_MAX}'>{esc(bio)}"
         "</textarea></div></div>"
-        f"<div class='ui-actions'><button class='btn-plain'>{icon('check')} Save profile</button></div>"
+        f"<div class='ui-actions form-save'><button class='btn-plain'>{icon('check')} Save profile</button>"
+        "</div>"
         "</form>"
         + _hist()
         + picture_box(
@@ -583,17 +588,24 @@ def collection_visibility(
         "<input type='hidden' name='next' value='/collection'>"
     )
     if pub:
-        words = (
-            "<b>"
-            + icon("eye")
-            + " Public</b> <span class='muted'>· anyone can see it on your Archidekt profile</span>"
+        # the state and its note as facts (ui.facts): the dot goes with the note to the next line,
+        # never alone at a line's start or end (loop pass 4: "Private ·" in a 97 px column)
+        words = ui.facts(
+            [
+                "<b>" + icon("eye") + " Public</b>",
+                "<span class='muted'>anyone can see it on your Archidekt profile</span>",
+            ],
+            html=True,
         )
         act = (
             f"<form method='post' action='/account/profile'>{hidden}<input type='hidden' name='on' value='0'>"
             f"<button class='btn-plain'>{icon('eye-off')} Make it private</button></form>"
         )
     else:
-        words = "<b>" + icon("eye-off") + " Private</b> <span class='muted'>· only you can see it</span>"
+        words = ui.facts(
+            ["<b>" + icon("eye-off") + " Private</b>", "<span class='muted'>only you can see it</span>"],
+            html=True,
+        )
         act = ui.box_opener("Make it public…", "/collection?visibility=1", "col-vis", icon_name="eye")
     err = _LAST_ERROR.pop(sub, "")
     strip = ""

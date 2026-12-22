@@ -10,7 +10,7 @@
 .row.flag{background:var(--amber-bg)}
 .row.flag .name,.row.flag .qty{color:var(--amber)}
 .row.flag .sub{color:var(--amber)}
-.row.flag .pill{background:var(--bg);border-color:var(--amber);color:var(--amber)}
+.row.flag .pill{background:var(--amber-bg);color:var(--amber)}
 </style>
 </head>
 <body>
@@ -59,7 +59,7 @@
       var n = el("span");
       var name = el("span", "name", String((card && card.name) || it.name || "(no name)"));
       var label = FLAGS[it.status] || (flag ? "not recognized" : "");
-      if (label) name.appendChild(el("span", "pill" + (flag ? "" : " warn"), label));
+      if (label) { var pl = el("span", "pill warn", label); pl.insertBefore(B.icon("alert"), pl.firstChild); name.appendChild(pl); }
       n.appendChild(name);
       var sub = [];
       if (card && it.name && String(it.name) !== String(card.name)) sub.push("read as " + it.name);

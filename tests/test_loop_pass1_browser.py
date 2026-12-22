@@ -151,9 +151,12 @@ def test_the_proposal_panels_answer_box_covers_nothing_at_large_text(server: Ser
 # set code "CMR" on a line of its own under every card)
 TEXT_ROWS = """() => [...document.querySelectorAll('ul.rows > li')].filter(li => li.getBoundingClientRect().height > 0)
   .filter(li => { const n = li.querySelector('.name'); if (!n) return false;
-    // taller than its name (wrapped or not) by more than its padding: a piece dropped under it
-    const r = li.getBoundingClientRect(), nr = n.getBoundingClientRect();
-    return r.height > nr.height + parseFloat(getComputedStyle(n).fontSize) * 1.2; })
+    // taller than its name (wrapped or not) by more than its padding: a piece dropped under it.
+    // The mana cost's own line under the name is the narrow list's design (deckpage.py: the name
+    // keeps the row's width); the seed has real mana costs since pass-4 item 12, so it is allowed
+    const r = li.getBoundingClientRect(), nr = n.getBoundingClientRect(), mc = li.querySelector(':scope > .mc');
+    const mh = mc && mc.getBoundingClientRect().top >= nr.bottom - 1 ? mc.getBoundingClientRect().height : 0;
+    return r.height - mh > nr.height + parseFloat(getComputedStyle(n).fontSize) * 1.2; })
   .map(li => li.innerText.trim().replace(/\\s+/g, ' ').slice(0, 40))"""
 
 

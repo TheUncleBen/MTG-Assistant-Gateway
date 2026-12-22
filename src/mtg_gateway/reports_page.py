@@ -598,7 +598,7 @@ PHONE_WIDGETS_CSS = """
 .gb-dash .ui-table .ui-lbl{white-space:normal;height:auto;min-height:24px;line-height:1.2}
 /* a widget's line with a long unbroken name (a deck's) wraps inside the widget: a phone page that
    scrolled sideways widened the layout viewport, and the tab bar's More sheet ran past the edge */
-.gb-dash .wdg .det > *{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.gb-dash .wdg .det > *{min-width:0;max-width:100%;overflow-wrap:break-word}
 """
 
 REPORTS_PAGE_CSS = (
@@ -606,6 +606,26 @@ REPORTS_PAGE_CSS = (
     + """
 /* the Reports page */
 .reports-page .rp-paste{margin:1rem 0}
+/* the four tiles (loop pass 4, settled item 42): Forge now and Partial or failed hold a line or
+   two each, so they share one column, one over the other, beside the two long tiles (Latest
+   report, Decks tested): no tile is mostly empty. Three columns where each long tile keeps 13 em
+   of the page's own text; two (the short pair beside Latest report, Decks tested under them)
+   down to 26 em; under that the theme's one a row. From 600 px, where the tiles show whole */
+.reports-page{container:rpage / inline-size}
+@media (min-width:600px){
+  @container rpage (min-width:26em){
+    .reports-page .ui-widgets:has(> .wdg:nth-child(4):last-child){display:grid;
+      grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
+    .reports-page .ui-widgets:has(> .wdg:nth-child(4):last-child) > .wdg:nth-child(1){grid-area:1 / 1}
+    .reports-page .ui-widgets:has(> .wdg:nth-child(4):last-child) > .wdg:nth-child(3){grid-area:2 / 1}
+    .reports-page .ui-widgets:has(> .wdg:nth-child(4):last-child) > .wdg:nth-child(2){grid-area:1 / 2 / 3 / 3}
+    .reports-page .ui-widgets:has(> .wdg:nth-child(4):last-child) > .wdg:nth-child(4)
+      {grid-area:3 / 1 / 4 / 3}}
+  @container rpage (min-width:48em){
+    .reports-page .ui-widgets:has(> .wdg:nth-child(4):last-child){
+      grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1.35fr)}
+    .reports-page .ui-widgets:has(> .wdg:nth-child(4):last-child) > .wdg:nth-child(4)
+      {grid-area:1 / 3 / 3 / 4}}}
 /* the one action under the list sits in the middle, as Load more does: never alone at one side
    (C4 of the 0.7.48 round 2); its form opens under it at the full width */
 .reports-page .rp-paste > summary{display:flex;width:fit-content;max-width:100%;margin-inline:auto}
@@ -613,13 +633,13 @@ REPORTS_PAGE_CSS = (
   margin-top:.5rem}
 .reports-page .rp-paste-f textarea{width:100%;min-height:8rem;
   font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-.reports-page .rp-paste-f button{min-height:44px}
+.reports-page .rp-paste-f button{min-height:var(--ctl)}
 .reports-page .kd-trend{list-style:none;margin:0;padding:0;font-size:.88rem;width:100%}
 .reports-page .kd-trend li{display:grid;grid-template-columns:minmax(0,1fr) auto 2.4rem;gap:.5rem;
   align-items:baseline;padding:.15rem 0;border-top:1px solid var(--border-soft)}
 .reports-page .kd-trend li:first-child{border-top:0}
-.reports-page .kd-trend li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  color:var(--text-muted)}
+/* a deck's name wraps, never cut to "Aesi, Tyrant of Gyre Strait: L…" (loop pass 4, A2) */
+.reports-page .kd-trend li span:first-child{overflow-wrap:break-word;min-width:0;color:var(--text-muted)}
 .reports-page .kd-trend b{font-variant-numeric:tabular-nums;color:var(--text)}
 .reports-page .kd-trend .dl{color:var(--text-muted);text-align:right;font-weight:700;
   font-variant-numeric:tabular-nums}

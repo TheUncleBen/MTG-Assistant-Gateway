@@ -71,8 +71,12 @@ PANEL = """
   const pills = [...colors.querySelectorAll('.tog')].map(r);
   const mode = r(colors.querySelector('.msel-btn') || colors.querySelector('select'));
   const vw = document.documentElement.clientWidth;
+  // a chip scrolled out of its own scrolling row (the colour pills on a phone, loop pass 4 A18) is
+  // reached by scrolling that row, not the page
+  const inScroller = e => { for (let a = e.parentElement; a && a !== panel; a = a.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(a).overflowX)) return true; } return false; };
   const outside = [...panel.querySelectorAll('button, input:not([type=hidden]), .msel-btn, a.btn, summary')]
-    .filter(shown).map(r).filter(b => b.l < -1 || b.r > vw + 1).length;
+    .filter(shown).filter(e => !inScroller(e)).map(r).filter(b => b.l < -1 || b.r > vw + 1).length;
   return {sw: document.documentElement.scrollWidth, vw, panel: r(panel),
     rbar: rbar && shown(rbar) ? r(rbar) : null, groups, pills, mode, colorsW: r(colors).w, outside};
 }
@@ -98,7 +102,7 @@ def _check_panel(got: dict, width: int) -> None:
         assert got["rbar"] and got["rbar"]["b"] <= got["panel"]["b"] + 1, got  # the bar is the panel's foot
         assert got["rbar"]["t"] > got["panel"]["t"], got
     else:
-        assert len({p["l"] for p in pills}) == 3 and len({p["t"] for p in pills}) == 2, pills
+        assert len({p["t"] for p in pills}) == 1, pills  # one scrolling chip row (loop pass 4, A18)
         assert mode["t"] >= pills[5]["b"], (pills, mode)
 
 

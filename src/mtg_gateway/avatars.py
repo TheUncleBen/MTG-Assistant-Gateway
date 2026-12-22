@@ -51,7 +51,9 @@ _MAGIC = (
     (b"GIF89a", "image/gif"),
 )
 _VERSION = re.compile(r"[A-Za-z0-9_-]{1,64}")
-_COLOURS = ("#c2410c", "#b45309", "#15803d", "#0e7490", "#1d4ed8", "#6d28d9", "#be185d", "#4d7c0f")
+# an initials picture's fill: never a blue (no blue on anything that is not a link, IR-15; loop
+# pass 4, A41: the account picture was filled rgb(14, 116, 144)); white words on each pass 4.5:1
+_COLOURS = ("#c2410c", "#b45309", "#15803d", "#a16207", "#9f1239", "#86198f", "#be185d", "#4d7c0f")
 
 
 def sniff(data: bytes) -> str | None:

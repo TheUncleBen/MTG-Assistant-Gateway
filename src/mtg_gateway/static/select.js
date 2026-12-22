@@ -142,9 +142,11 @@
   }
   // The sheet rises from the bottom over the page: the field the list is for (its label and
   // button) is scrolled up above the sheet when the sheet would cover it, so the person sees
-  // what they are choosing for. The nearest box that scrolls moves, else the page.
+  // what they are choosing for. The nearest box that scrolls moves, else the page. The sheet's
+  // resting top is measured without its slide-in (12 px lower while it rises: the field ended
+  // 3.5 px under the sheet, loop pass 4).
   function keepAbove(btn, list) {
-    var field = btn.closest(".field") || btn.parentNode, top = list.getBoundingClientRect().top - 8;
+    var field = btn.closest(".field") || btn.parentNode, top = window.innerHeight - list.offsetHeight - 8;
     var r = field.getBoundingClientRect(), b = btn.getBoundingClientRect();
     if (b.bottom <= top) return;
     var need = Math.min(b.bottom - top, Math.max(0, r.top - 8));

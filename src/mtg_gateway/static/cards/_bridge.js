@@ -84,6 +84,67 @@ var Bridge = (function () {
   }
   if (window.ResizeObserver) new ResizeObserver(reportSize).observe(document.body);
 
+  // A row of chips is one row that scrolls sideways where it runs out of room, its edge faded
+  // (.more-start, .more-end) where more chips lie that way, as the pages' chip rows (loop pass 4,
+  // A18: the cards' chips wrapped to a second and third row at large text)
+  function edges() {
+    Array.prototype.forEach.call(document.querySelectorAll(".chips"), function (n) {
+      var over = n.scrollWidth > n.clientWidth;  // by a pixel too (loop pass 4, A39)
+      n.classList.toggle("more-start", over && n.scrollLeft > 0.5);
+      n.classList.toggle("more-end", over && n.scrollLeft + n.clientWidth < n.scrollWidth - 0.5);
+      if (!n.dataset.edges) { n.dataset.edges = "1"; n.addEventListener("scroll", edges, { passive: true }); }
+    });
+  }
+  if (window.ResizeObserver) new ResizeObserver(edges).observe(document.body);
+  if (window.MutationObserver) new MutationObserver(edges).observe(document.body, { childList: true, subtree: true });
+
+  // No word alone on the last line of a heading or a line of text (owner's pass-4 answer Q5, as
+  // the pages' static/topbar.js): where the last word wrapped alone, the space before it becomes a
+  // no-break space, so the word before goes down with it; where that makes the line wider than its
+  // box, the space comes back. Run again when the card redraws or changes size.
+  var LONE = "h1, h2, h3, p, li, .name, .sub";
+  function lastText(el) {
+    var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, last = null;
+    while ((n = w.nextNode())) if (/\S/.test(n.nodeValue)) last = n;
+    return last;
+  }
+  function noLone() {
+    Array.prototype.forEach.call(document.querySelectorAll(LONE), function (el) {
+      if (!el.getClientRects().length || el.querySelector(LONE)) return;
+      var t = lastText(el); if (!t) return;
+      var v = t.nodeValue, end = v.replace(/\s+$/, "").length;
+      if (t.__noLone === v) return;  // tried at this size and given back
+      // the last gap of the line: one already a no-break space is glued (glue once, never a chain)
+      var sp = Math.max(v.lastIndexOf(" ", end - 1), v.lastIndexOf("\u00a0", end - 1));
+      if (sp <= 0 || v.charAt(sp) === "\u00a0" || !/\S/.test(v.slice(0, sp))) return;
+      var r1 = document.createRange(), r2 = document.createRange();
+      r1.setStart(t, sp + 1); r1.setEnd(t, end);
+      var st = v.slice(0, sp).replace(/\s+$/, "").length;
+      r2.setStart(t, Math.max(0, st - 1)); r2.setEnd(t, st);
+      var a = r1.getClientRects(), b = r2.getClientRects();
+      if (a.length !== 1 || !b.length || a[0].top < b[b.length - 1].bottom - 2) return;
+      var w0 = el.scrollWidth, from = v.slice(0, sp).search(/\S+\s*$/);
+      t.nodeValue = v.slice(0, sp) + "\u00a0" + v.slice(sp + 1);
+      // the two words must then stand whole on one line (not broken inside a word to fit)
+      var pair = document.createRange(); pair.setStart(t, Math.max(0, from)); pair.setEnd(t, end);
+      if (el.scrollWidth > Math.max(el.clientWidth, w0) + 1 || pair.getClientRects().length > 1) { t.nodeValue = v; t.__noLone = v; }
+    });
+  }
+  var loneAt = 0;
+  function forgetLone() {
+    Array.prototype.forEach.call(document.querySelectorAll(LONE), function (el) { var t = lastText(el); if (t) t.__noLone = null; });
+  }
+  function later() { if (!loneAt) loneAt = requestAnimationFrame(function () { loneAt = 0; noLone(); }); }
+  // a new width or text size can give a given-back space room again (not the card's own height,
+  // which the glue itself changes)
+  var loneKey = "";
+  if (window.ResizeObserver) new ResizeObserver(function () {
+    var k = window.innerWidth + "|" + getComputedStyle(document.body).fontSize;
+    if (k !== loneKey) { loneKey = k; forgetLone(); }
+    later();
+  }).observe(document.body);
+  if (window.MutationObserver) new MutationObserver(later).observe(document.body, { childList: true, subtree: true, characterData: true });
+
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -112,7 +173,8 @@ var Bridge = (function () {
     trash: [["path", {d: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"}], ["path", {d: "M10 11v6M14 11v6"}]],
     link: [["path", {d: "M10 14a4 4 0 0 1 0-5.7l3-3a4 4 0 0 1 5.7 5.7l-1.5 1.5"}], ["path", {d: "M14 10a4 4 0 0 1 0 5.7l-3 3a4 4 0 0 1-5.7-5.7l1.5-1.5"}]],
     camera: [["path", {d: "M4 8h4l2-3h4l2 3h4v11H4z"}], ["circle", {cx: "12", cy: "13", r: "3"}]],
-    stats: [["path", {d: "M4 20V10M10 20V4M16 20v-7M22 20H2"}]]
+    stats: [["path", {d: "M4 20V10M10 20V4M16 20v-7M22 20H2"}]],
+    search: [["circle", {cx: "11", cy: "11", r: "7"}], ["path", {d: "M20 20l-4-4"}]]
   };
   function icon(name) {
     var ns = "http://www.w3.org/2000/svg";
@@ -153,7 +215,17 @@ var Bridge = (function () {
       img.sizes = o.sizes || "146px";
     }
     img.src = src;
-    img.onerror = function () { img.classList.add("none"); img.onerror = null; if (o.onError) o.onError(img); };
+    // a picture that cannot load shows a stand-in in its place; one wide enough for words says
+    // "Image unavailable", never the browser's broken-picture glyph (loop pass 4, A35)
+    img.onerror = function () {
+      img.classList.add("none"); img.onerror = null;
+      if (img.parentNode && img.getBoundingClientRect().width >= 72) {
+        var ph = el("span", img.className + " ph", "Image unavailable");
+        ph.setAttribute("role", "img"); ph.setAttribute("aria-label", "Image unavailable");
+        img.parentNode.insertBefore(ph, img); img.style.display = "none";
+      }
+      if (o.onError) o.onError(img);
+    };
     if (o.onLoad) img.onload = function () { o.onLoad(img); };
     return img;
   }
@@ -194,7 +266,20 @@ var Bridge = (function () {
     reportSize();
   }
 
+  // a search box shows the site's magnifier inside it at its left, as ui.search_field does
+  // (UI-STANDARD Fields; loop pass 4, A26: "Find a card" and "Filter by set" had none)
+  function magnify() {
+    Array.prototype.forEach.call(document.querySelectorAll("input[type=search]"), function (inp) {
+      if (inp.parentElement && inp.parentElement.classList.contains("srch")) return;
+      var w = document.createElement("span");
+      w.className = "srch";
+      inp.parentNode.insertBefore(w, inp);
+      w.appendChild(icon("search"));
+      w.appendChild(inp);
+    });
+  }
   function start(appName, onResult, opts) {
+    magnify();
     handlers.result = onResult;
     handlers.context = opts && opts.onContext;
     request("ui/initialize", {

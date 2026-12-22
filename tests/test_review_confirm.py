@@ -258,7 +258,7 @@ async def test_the_other_waiting_changes_link_is_a_capsule(stack: Stack) -> None
         )
     )
     page = await _review(h, d["proposal_id"])
-    assert "<a class='ui-cap' href='/proposals?deck_id=42'>Review all 2</a>" in page
+    assert "<a class='tlink' href='/proposals?deck_id=42'>Review all 2</a>." in page
     assert "<a href='/proposals?deck_id=42'>Review all" not in page
 
 

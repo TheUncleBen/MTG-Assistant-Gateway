@@ -147,6 +147,10 @@ TARGETS = (
   for (const el of document.querySelectorAll(sel)) {
     if (!visible(el)) continue;
     if (el.matches('a.skip, .sr-only, textarea.sr-only')) continue;
+    // a link inside a sentence is underlined text, not a control of its own (the owner's pass-4 answer
+    // Q6; WCAG 2.5.8's inline exception), as the matrix's target check counts it
+    if (el.matches('a') && el.closest('p, li') && !el.matches('.btn, [class*=row]') &&
+        el.closest('p, li').innerText.trim().length > el.innerText.trim().length + 12) continue;
     let hit = el;
     if (el.matches('input[type=checkbox], input[type=radio], input[type=file]')) {
       const lab = el.closest('label')
@@ -322,7 +326,8 @@ MOUSE_1280 = dict(viewport={"width": 1280, "height": 860})
 def test_every_control_is_a_44_px_target(server: Server, walk, kw: dict) -> None:  # noqa: F811
     """In the app (touch, 412 px) and on a computer (a mouse, 1280 px) every link, button, box and
     tab is at least 44 px each way: the stats pie and bars, type rows, Undo and Redo, the category
-    picker, the Binder's menu button, the watchlist's links and links inside text (0.7.46 audit),
+    picker, the Binder's menu button, the watchlist's links (0.7.46 audit; a link inside a sentence
+    is underlined text since the owner's pass-4 answer Q6),
     and every item of every menu (the top bar's, More, the sort menus, a row's ⋮ menu), which
     were 35 px. The owner (2026-11-02): the 44 px rule holds with a mouse too."""
     from playwright.sync_api import TimeoutError as PlaywrightTimeoutError

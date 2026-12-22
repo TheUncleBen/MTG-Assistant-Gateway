@@ -584,7 +584,9 @@ def events_html(
                 days.append((day, []))
             days[-1][1].append(e)
         for day, rows in days:
-            out.append(ui.day_row(f"{_day_label(day, today, yesterday)} · {len(rows)}"))
+            # the count stays on the day's line with its dot (no-break spaces; loop pass 4, A23:
+            # "1" alone on a line at 200% text, the "·" lost at the line's end)
+            out.append(ui.day_row(f"{_day_label(day, today, yesterday)}\u00a0·\u00a0{len(rows)}"))
             out += [_row_html(e, query, now=now) for e in rows]
     out.append("</div><i hidden data-local-days></i>")
     return "".join(out)
@@ -1005,7 +1007,7 @@ HISTORY_CSS = (
 .tmetric h3{margin-top:0}
 .tspark{display:block;width:100%;height:36px;color:var(--orange-text)}
 .tspark polyline{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
-.tmetric p{margin:.3rem 0 0;font-size:.88rem;overflow-wrap:anywhere}
+.tmetric p{margin:.3rem 0 0;font-size:.88rem;overflow-wrap:break-word}
 .tmetric .now b{font-size:1.2rem;font-variant-numeric:tabular-nums}
 .tmetric .now span,.tmetric .delta{color:var(--text-muted)}
 .tdata{margin-top:.75rem}

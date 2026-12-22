@@ -1830,8 +1830,14 @@
       badge = el("span", "finish");
       name.parentNode.insertBefore(badge, name.nextSibling);
     }
+    // named as deckpage._finish_badge names it (owner's pass-4 answer Q8)
     badge.title = finish;
-    badge.textContent = finish.charAt(0);
+    badge.setAttribute("role", "img");
+    badge.setAttribute("aria-label", finish);
+    badge.textContent = "";
+    var letter = el("span", null, finish.charAt(0));
+    letter.setAttribute("aria-hidden", "true");
+    badge.appendChild(letter);
   }
   // Archidekt's colour tag ("Have,#37d67a"): the dot before the name (text rows) or in the
   // picture's corner (image cards), named for screen readers
@@ -2135,7 +2141,13 @@
     var cost = b.closest(".banner .cost");
     if (cost) cost.hidden = st.priced_cards === 0;  // deckpage.banner_html leaves an unknown cost out
     b.textContent = "";
-    if (st.priced_cards === 0) {
+    if (st.priced_cards === 0 && !cost) {
+      // a tile: the big dash and its caption, as theme.UNPRICED_TILE_HTML (owner's pass-4 answer Q9)
+      var d = document.createElement("span"); d.className = "unpriced-big"; d.setAttribute("aria-hidden", "true");
+      d.textContent = "\u2014";
+      var c = document.createElement("span"); c.className = "unpriced-cap"; c.textContent = "Not priced yet";
+      b.appendChild(d); b.appendChild(c);
+    } else if (st.priced_cards === 0) {
       var u = document.createElement("span");
       u.className = "muted unpriced"; u.title = "No prices from Archidekt yet"; u.textContent = "Not priced yet";
       b.appendChild(u);

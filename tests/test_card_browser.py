@@ -69,6 +69,10 @@ window.addEventListener("message", (ev) => {
                     safeAreaInsets: {top: 0, right: 0, bottom: 0, left: 0}}}});
   } else if (m.method === "ui/notifications/initialized") {
     send({jsonrpc: "2.0", method: "ui/notifications/tool-result", params: window.toolResult});
+  } else if (m.method === "ui/notifications/size-changed") {
+    // the frame takes the height the card asks for, as a chat does (loop pass 4, IR-96: held at
+    // 10 px, every picture of this card the review read was blank)
+    frame.style.height = Math.min(30000, m.params.height) + "px";
   } else if (m.method === "tools/call" && m.params.name === "get_proposal") {
     // "hold": the host keeps the read unanswered until the test calls answerHeld(reply)
     if (window.getReply === "hold") { window.held.push(m); return; }
@@ -1014,3 +1018,37 @@ def test_undo_on_the_card_goes_through_and_tells_the_model() -> None:
         finally:
             browser.close()
     assert not errors, errors
+
+
+def test_the_host_gives_the_card_its_height_so_its_picture_is_not_one_colour() -> None:
+    """Loop pass 4 (IR-96): the host held the frame at 10 px, so every picture of this card the
+    review read was one flat colour. The host follows the card's size-changed now, as a chat does:
+    at phone 360 the frame grows to the card's height and its picture holds the card's words."""
+    import io
+
+    from playwright.sync_api import sync_playwright
+
+    from .ui_cards import _flat
+
+    exe = _chromium_or_skip()
+    with sync_playwright() as p:
+        browser = _launch(p, exe)
+        try:
+            page = browser.new_page(viewport={"width": 376, "height": 780})
+            page.set_content(HOST.replace("width:600px", "width:360px"))
+            page.evaluate(
+                "(r) => { window.toolResult = r; }",
+                {"structuredContent": PROPOSAL, "_meta": {APPROVAL_META_KEY: "c"}},
+            )
+            page.evaluate("(html) => { document.getElementById('f').srcdoc = html; }", card_html())
+            page.frame_locator("#f").locator("#title").wait_for()
+            page.wait_for_function(
+                "() => document.getElementById('f').getBoundingClientRect().height > 200", timeout=10_000
+            )
+            pic = page.locator("#f").screenshot()
+            assert _flat(pic) is None
+            from PIL import Image
+
+            assert Image.open(io.BytesIO(pic)).height > 200
+        finally:
+            browser.close()

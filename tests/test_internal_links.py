@@ -14,7 +14,7 @@ from .test_history_page import store_report
 
 stack_options = stack_with(COMPANION)
 
-# The pages a member reaches from the tab bar, the More sheet, the account menu and the footer.
+# The pages a member reaches from the tab bar, the More sheet, the account menu and the guide.
 START = (
     "/",
     "/decks",
@@ -107,11 +107,14 @@ async def test_no_dead_link_signed_out(stack: Stack) -> None:
         await b.aclose()
 
 
-async def test_footer_names_the_assistant_skill(stack: Stack) -> None:
-    """The website footer's link to the skill's install page says what it opens."""
+async def test_no_page_has_a_footer_and_the_guide_has_the_fan_content_notice(stack: Stack) -> None:
+    """Owner's pass-4 answer Q1: no footer on any page, website or app; the Wizards of the Coast Fan
+    Content notice is on the Guide's contents page."""
     b = Browser(stack.h)
     await b.login("/decks")
     r = await b.http.get("/decks", headers=NAV)
+    g = await b.http.get("/guide", headers=NAV)
     await b.aclose()
-    footer = r.text.split("<footer class='site'>")[1].split("</footer>")[0]
-    assert "<a href='/install?for=skill'>Assistant skill</a>" in footer
+    assert "<footer" not in r.text and "<footer" not in g.text
+    assert "is unofficial Fan Content permitted under the Fan Content Policy." in g.text
+    assert "&copy;Wizards of the Coast LLC." in g.text

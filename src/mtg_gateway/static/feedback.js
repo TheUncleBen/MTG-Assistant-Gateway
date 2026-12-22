@@ -329,7 +329,12 @@
     img.classList.add("img-broken");
     var ph = document.createElement("span");
     ph.className = (own ? own + " " : "") + "ph img-fallback";
-    var name = img.getAttribute("alt") || img.getAttribute("title") || "";
+    // a decorative picture names its card through data-name or the card it stands in (data-card),
+    // so its stand-in shows the name as every other stand-in does, never "Image unavailable"
+    // beside named ones (loop pass 4, settled item 50: "Delver")
+    var holder = img.closest("[data-card]");
+    var name = img.getAttribute("alt") || img.getAttribute("title") || img.getAttribute("data-name") ||
+      (holder ? holder.getAttribute("data-card") : "") || "";
     // a decorative picture (alt="": the card's name is already in its row) stays silent for
     // screen readers when it fails too; one with a real alt keeps that name
     var decorative = img.hasAttribute("alt") && !img.getAttribute("alt").trim();

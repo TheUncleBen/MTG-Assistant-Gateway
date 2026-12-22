@@ -323,8 +323,10 @@ def test_the_boxes_work_in_place_or_land_on_the_review_page(server: Server) -> N
         open_page(page, f"{server.base}/decks/42?view=text")
         pkg = _open_from_deck_menu(page, "Add a package…", "package")
         pkg.locator(".dx-mine .tree label").first.wait_for(state="visible")
-        pkg.locator(".acts button", has_text="Review the cards").click()
-        assert "Pick one of your packages" in pkg.locator(".boxnote").inner_text()
+        # no package chosen: Review the cards waits, with its reason beside it (loop pass 4,
+        # settled item 51: it was orange and enabled with nothing to review)
+        go = pkg.locator(".acts button", has_text="Review the cards")
+        assert go.is_disabled() and go.get_attribute("aria-describedby") == "dx-pkg-why"
         pkg.locator(".dx-mine .tree input[type=radio]").first.check()
         assert pkg.locator("input[name=package]").input_value() == "50"
         pkg.locator(".acts button", has_text="Review the cards").click()
@@ -653,7 +655,8 @@ def test_my_decks_draws_a_package_the_deck_list_left_out_and_says_when_it_cannot
         extra.wait_for(state="visible")
         assert extra.locator("a").get_attribute("href") == "/decks/777"
         assert "Ghost package" in extra.inner_text()
-        assert extra.locator(".fmt").inner_text().strip() == "Package · $"  # the formats: its title
+        # the formats: its title ("·" glued with no-break spaces, Q4)
+        assert extra.locator(".fmt").inner_text().replace("\xa0", " ").strip() == "Package · $"
         assert extra.locator(".fmt").get_attribute("title") == "Package · $ · Modern"
         assert page.locator("li.deck[data-deck-id='42']").is_hidden()
         assert page.locator("#decks-total").inner_text() == "1 package"

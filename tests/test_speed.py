@@ -211,7 +211,7 @@ async def test_cold_pages_render_a_placeholder_and_the_json_endpoint_fills_it(st
         j = await b.http.get("/api/decks/mine?shape=recent")
         data = j.json()
         assert data["ok"] and data["count"] == 1
-        assert "<h2>My decks <span class='ui-sub'>1</span></h2>" in data["html"]
+        assert "<h2>My decks&nbsp;<span class='ui-sub'>1</span></h2>" in data["html"]
         assert "Sample Commander Deck" in data["html"] and "class='recent'" in data["html"]
         assert _lists(stack) == 2
         # warm again: the page carries the list itself

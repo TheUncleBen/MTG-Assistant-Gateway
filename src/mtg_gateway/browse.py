@@ -105,7 +105,7 @@ BROWSE_CSS = """
    the social row keeps its own size (Follow ellipsises inside it) and drops under the name when the
    two no longer fit side by side, so neither squeezes the other (a 64-character name). */
 .profile{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin:0 0 1rem;min-width:0}
-.profile .who .uname{overflow-wrap:anywhere}
+.profile .who .uname{overflow-wrap:break-word}
 .profile .social-off{flex-basis:100%;margin:0}
 .profile .who{display:flex;flex-direction:column;flex:1 1 16rem;min-width:0}
 
@@ -130,6 +130,11 @@ BROWSE_CSS = """
 /* focus moves to Follow by script after a tap: always ring it, as the deck page's confirms do */
 .profile .social .confirm button:focus{outline:2px solid var(--focus);outline-offset:2px}
 .profile .social .note{flex-basis:100%;color:var(--text-muted);font-size:.9rem;margin:0}
+/* an empty note still counted a gap in the row's own width, so the buttons ended a gap short of
+   the row's right edge (loop pass 4, 175 % text): an empty note is taken out of the row's flow (it
+   stays in the page, a live region that must be there before it speaks) */
+.profile .social{position:relative}
+.profile .social .note:empty{position:absolute}
 /* a phone: the row's buttons share its width, none hanging at the left */
 @media (max-width:600px){ .profile .social{margin-left:0;flex-basis:100%}
   .profile .social > .btn,.profile .social > .soc{flex:1 1 auto;justify-content:center} }
@@ -643,6 +648,16 @@ def profile_bar_html(query: dict[str, Any], found: dict[str, Any] | None, *, vie
     )
 
 
+def _uname_breaks(name: str) -> str:
+    """A user name for a heading: a break may come after an underscore that ends a part of four
+    letters or more, so "Archivist_of_the_" stays together and no short part stands alone."""
+    parts = name.split("_")
+    out = ""
+    for part in parts[:-1]:
+        out += _esc(part) + "_" + ("<wbr>" if len(part) >= 4 else "")
+    return out + _esc(parts[-1])
+
+
 def add_browse_routes(server: MCPServer, state: AppState) -> None:
     s = state.settings
     decks = state.decks
@@ -1045,8 +1060,10 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
         )
         return (
             f"<section class='profile'>{avatar_html(shown, 'xl')}<div class='who'>"
-            # a long name breaks after its underscores, never inside a word (0.7.47)
-            f"<h1 class='uname'>{_esc(shown).replace('_', '_<wbr>')}</h1><p class='ui-sub'>{line}</p></div>"
+            # a long name breaks after its underscores, never inside a word (0.7.47), but a short
+            # part ("of_", "the_") keeps to the part after it, never alone on a line (owner Q4/Q5;
+            # one unbroken name was shrunk to half size to fit, loop pass 4 builder)
+            f"<h1 class='uname'>{_uname_breaks(shown)}</h1><p class='ui-sub'>{line}</p></div>"
             f"<div class='social'>{follow}"
             f"<a class='btn btn-plain ext' href='https://archidekt.com/u/{_esc(shown)}' "
             "target='_blank' rel='noreferrer noopener'>"

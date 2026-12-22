@@ -166,9 +166,19 @@ def test_every_count_in_the_binder_trails_its_label_at_large_text(server: Server
 
 
 # Q5: at 1280 x 800 and 125% text, the panel at its top: "What will change" and its first change
-# are drawn whole above the pinned buttons
+# are drawn whole above the pinned buttons once they open (the click guard's "Locked for a moment"
+# line goes at the first move of the mouse); while it shows, the heading is still above them.
+# (Since loop pass 4 the summary reads "1 added", "1 removed" (owner's answer Q16), a fourth pill
+# that takes a second line, and Undo's line opens the pinned box (A31): the locked line then covers
+# the first change's last 17 px for that moment. FIX-LOG deviation 56.)
 ABOVE = """() => { const d = document.querySelector('.ui-split.with-panel .ui-drawer'); if (!d) return 'no panel';
   d.scrollTop = 0;
+  const hint = d.querySelector('.apply .guard-hint');
+  const h0 = [...d.querySelectorAll('h2, h3, .ui-section')].find(e => /What will change/.test(e.textContent));
+  const p0 = d.querySelector('.apply .choice');
+  if (hint && !hint.hidden && h0 && p0 && h0.getBoundingClientRect().bottom > p0.getBoundingClientRect().top + 1)
+    return ['locked: ' + h0.textContent.trim().slice(0, 30)];
+  if (hint) hint.hidden = true;  // the buttons open (clickguard.js hides the line)
   // the pinned part: the buttons, or (before pass 2) the whole answer block around them
   const pin = [d.querySelector('.apply .choice'), d.querySelector('.apply')].find(e => e && getComputedStyle(e).position === 'sticky');
   if (!pin) return [];
@@ -231,8 +241,10 @@ def test_the_reports_buttons_are_even_lines_of_whole_words(server: Server) -> No
 
 # Q7: the Description box shows its last word at 360 px; deck settings' Private text takes at least
 # half the row at 834 px and 200%; the odds table's Odds header stays inside its box
+# (the box is preformatted text since loop pass 4, A21: all of it showing, no textarea to scroll)
 DESC = """() => { const t = document.getElementById('gpt-desc');
-  if (!t) return 'no box'; return t.scrollHeight <= t.clientHeight + 2 && t.value.trim().endsWith('gateway.') ? '' : 'cut'; }"""
+  if (!t) return 'no box'; const v = (t.value !== undefined ? t.value : t.textContent).trim();
+  return t.scrollHeight <= t.clientHeight + 2 && v.endsWith('gateway.') ? '' : 'cut'; }"""
 
 
 def test_the_chatgpt_description_box_shows_its_whole_value(server: Server) -> None:  # noqa: F811

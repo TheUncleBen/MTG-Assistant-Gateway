@@ -403,12 +403,12 @@ ul.decklist .deck.pkg-extra .info.plain{min-height:75px}
   font-size:1.05rem}
 .crumbs li{display:inline-flex;align-items:center;gap:.4rem;min-width:0;max-width:100%}
 .crumbs li + li::before{content:'›';color:var(--text-muted)}
-.crumbs a{overflow-wrap:anywhere}
+.crumbs a{overflow-wrap:break-word}
 /* the open folder: its section's heading under the filter panel (the way back is at the page's
    top since C5 of the 0.7.48 round 2), its count beside its name; the panel's own 14 px is the
    gap above it, with no capsule to make room for (min-height) */
 .fv-head{margin:0 0 10px;min-height:0}
-.fv-head h2{min-width:0;overflow-wrap:anywhere}
+.fv-head h2{min-width:0;overflow-wrap:break-word}
 .fv-area{margin:0 0 14px}
 /* the areas' headings are the standard h2; the folders' count beside its word, as a list's
    heading has it (ui.list_head) */
@@ -431,6 +431,9 @@ ul.folderlist .folder a{display:flex;align-items:center;gap:.75rem;min-height:64
 /* (C12 of the 0.7.48 round 2: folder rows were grey-filled under the bordered deck rows of the same
    list; one row look, the panel's) */
 ul.folderlist.list .folder a{min-height:52px}
+/* the tile fills its row's height: folders side by side are drawn one height (pass 4, item 26: a
+   one-line name's tile 10 px shorter than its two-line neighbour's) */
+ul.folderlist .folder a{height:100%;box-sizing:border-box}
 /* a tile too narrow for its name's words (a phone at large text) leaves its folder icon out, so a
    word is never broken across two lines (0.7.48 round 2: "Commander" broken at 200%) */
 ul.folderlist .folder{container-type:inline-size}
@@ -444,8 +447,6 @@ ul.folderlist .ic{flex:none;display:inline-flex;align-items:center;justify-conte
 ul.folderlist .text{display:flex;flex-direction:column;gap:.1rem;flex:1}
 /* a folder's name takes up to two lines before its "…", as a deck tile's does (C9 of the 0.7.48
    round 2: one line cut a name to about 9 letters in a tile with room for more) */
-ul.folderlist .name{font-weight:700;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;
-  -webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
-ul.folderlist .sub,ul.folderlist .where{font-size:.86rem;color:var(--text-muted);white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis}
+ul.folderlist .name{font-weight:700;overflow-wrap:break-word;line-height:1.25}  /* whole (Q3) */
+ul.folderlist .sub,ul.folderlist .where{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word}
 """

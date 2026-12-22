@@ -1698,7 +1698,7 @@ def head_to_head_html(a: dict[str, Any], b: dict[str, Any], *, csrf: str = "") -
 HEAD_TO_HEAD_CSS = """
 .h2h-page .h2h-sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;
   margin:0 0 1rem}
-.h2h-page .h2h-side h2{margin:0 0 .25rem;overflow-wrap:anywhere}
+.h2h-page .h2h-side h2{margin:0 0 .25rem;overflow-wrap:break-word}
 .h2h-page .h2h-st{margin:0 0 .5rem;min-height:24px}
 .h2h-page .h2h-big{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .6rem}
 .h2h-page .h2h-rate{font-size:2.4rem;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1}
@@ -1710,11 +1710,12 @@ HEAD_TO_HEAD_CSS = """
 .h2h-page .rv-verdict{font-weight:700;margin:.5rem 0 1rem}
 .h2h-page .rv-more{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 1rem}
 .h2h-page .rv-more form{margin:0}
-.h2h-page .rv-more button{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:44px}
+.h2h-page .rv-more button{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:var(--ctl)}
 .h2h-page .rv-list{list-style:none;margin:0;padding:0}
-.h2h-page .rv-list li{min-height:44px;display:flex;align-items:center;border-top:1px solid var(--border-soft)}
+.h2h-page .rv-list li{min-height:var(--ctl);display:flex;align-items:center;
+  border-top:1px solid var(--border-soft)}
 .h2h-page .rv-list li:first-child{border-top:0}
-.h2h-page .h2h-side .btn{display:inline-flex;align-items:center;min-height:44px}
+.h2h-page .h2h-side .btn{display:inline-flex;align-items:center;min-height:var(--ctl)}
 """
 
 
@@ -1919,7 +1920,7 @@ def report_page_html(
     if raw:
         raw = (
             "<details class='ui-card rv-det rv-raw raw' id='rv-raw'><summary class='fold-btn'>"
-            f"Raw output from the research service</summary>{raw}</details>"
+            f"Raw output</summary>{raw}</details>"
         )
     compare = comparison_section_html(r)
     paired = paired_section_html(r)
@@ -1973,11 +1974,11 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;
   gap:.5rem 1rem;margin:0 0 1rem}
 .rv-page .rv-title{min-width:0;flex:1 1 24rem}
-.rv-page .rv-title h1{margin:0;overflow-wrap:anywhere}
+.rv-page .rv-title h1{margin:0;overflow-wrap:break-word}
 /* the deck, under the title: its name whole in the text colour (it is what the report is about),
    wrapping between its words */
 .rv-page .rv-title .rv-deck{margin:.1rem 0 0;font-size:1rem;font-weight:600;color:var(--text);
-  overflow-wrap:anywhere}
+  overflow-wrap:break-word}
 .rv-page .rv-meta{display:flex;flex-wrap:wrap;gap:.35rem 1.1rem;align-items:center;margin:.3rem 0 0}
 .rv-page .rv-meta .k{color:var(--text-muted);margin-right:.2rem}
 .rv-page .rv-acts{display:flex;flex-wrap:wrap;gap:.5rem}
@@ -2012,7 +2013,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-strip dt{color:var(--text-muted);font-size:.82rem;font-weight:700;text-transform:uppercase;
   letter-spacing:.03em}
 .rv-page .rv-strip dd{margin:.15rem 0 0;font-size:1.35rem;font-weight:900;font-variant-numeric:tabular-nums;
-  overflow-wrap:anywhere}
+  overflow-wrap:break-word}
 .rv-page .rv-strip dd small{display:block;font-size:.84rem;font-weight:400;color:var(--text-muted)}
 @media (max-width:599.98px){.rv-page .rv-strip{grid-template-columns:1fr 1fr}
   .rv-page .rv-strip div{border-left:0;border-top:1px solid var(--border-soft)}
@@ -2047,7 +2048,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-ended li:first-child{border-top:0}
 .rv-page .rv-ended b{font-variant-numeric:tabular-nums;white-space:nowrap}
 .rv-page .rv-notes{margin:.25rem 0 .5rem;padding-left:min(1.1rem, 6vw)}
-.rv-page .rv-notes li{margin:.2rem 0;overflow-wrap:anywhere}
+.rv-page .rv-notes li{margin:.2rem 0;overflow-wrap:break-word}
 .rv-page .rv-notes ul{margin:.2rem 0 0;padding-left:1.1rem;list-style:circle}
 .rv-page .rv-det{border-top:1px solid var(--border-soft);margin:.5rem 0 0;padding:.25rem 0 0}
 /* what the quick solo test leaves out: inset grouped lists, as on the account settings pages */
@@ -2056,29 +2057,35 @@ REPORT_PAGE_CSS = (
   border:1px solid var(--border-soft);border-radius:var(--radius-lg);overflow:hidden}
 .rv-page .ig-list{list-style:none;margin:0;padding:0}
 .rv-page .ig.ig-list{margin:.5rem 0 0}
-.rv-page .ig-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;min-height:44px;
-  padding:0 16px;border-top:1px solid var(--border-soft)}
+.rv-page .ig-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;min-height:var(--ctl);
+  padding:.35rem 16px;border-top:1px solid var(--border-soft)}
 .rv-page .ig-list li:first-child{border-top:0}
-.rv-page .ig-list .nm{flex:1 1 9rem;min-width:0;overflow-wrap:anywhere}
+.rv-page .ig-list .nm{flex:1 1 9rem;min-width:0;overflow-wrap:break-word}
 .rv-page .ig-list .v{color:var(--text-muted);font-size:.9rem;font-variant-numeric:tabular-nums;
   white-space:nowrap}
 .rv-page .ig-list .v b{color:var(--text)}
 .rv-page .ig-list a{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;flex:1;
-  align-self:stretch;min-height:44px;color:inherit;text-decoration:none}
+  align-self:stretch;min-height:var(--ctl);color:inherit;text-decoration:none}
 .rv-page .ig-list a svg{transform:rotate(-90deg);color:var(--text-muted);width:max(16px, 1.1429em);
   height:max(16px, 1.1429em);flex:none}
 .rv-page .ig-list a:hover .nm{text-decoration:underline}
 .rv-page .ig-list .dot{width:12px;height:12px;border-radius:50%;flex:none}
-.rv-page .ig-cards .cardlink{display:block;width:100%;min-height:44px;text-align:left}
+/* a card's row is its button: the row's air is the button's own, so the whole row presses */
+.rv-page .ig-cards li{padding-block:0}
+.rv-page .ig-cards .cardlink{display:flex;align-items:center;justify-content:flex-start;width:100%;
+  min-height:var(--ctl);text-align:left;
+  padding-block:.35rem;box-sizing:border-box}
 .rv-page .ig .cardlink:focus-visible,.rv-page .ig-list a:focus-visible{outline:2px solid var(--focus);
   outline-offset:-2px}
 .rv-page .ig-sum .bar-split{margin:16px 16px 8px}
-.rv-page .ig-foot{margin:.4rem 16px 0;font-size:.85rem;line-height:1.4;color:var(--text-muted)}
-.rv-page .ig-lead{margin:0 16px .6rem;font-size:.92rem;line-height:1.45;color:var(--text-muted)}
-.rv-page .ig-foot a{display:inline-flex;align-items:center;min-height:44px}
+.rv-page .ig-foot{margin:.4rem 0 0;font-size:.85rem;line-height:1.4;color:var(--text-muted)}
+.rv-page .ig-lead{margin:0 0 .6rem;font-size:.92rem;line-height:1.45;color:var(--text-muted)}
+/* a link in the sentence is the sentence's own underlined words (Q6): no 44 px box of its own,
+   which doubled the line's gap (settled item 40, "Known: 66 of 98") */
+.rv-page .ig-foot a{display:inline}
 .rv-page .ig-sec{margin:1.75rem 0 0}
 .rv-page .ig-info > summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:baseline;
-  gap:.1rem .6rem;padding:.35rem 16px;min-height:44px;align-content:center;box-sizing:border-box}
+  gap:.1rem .6rem;padding:.35rem 0;min-height:var(--ctl);align-content:center;box-sizing:border-box}
 .rv-page .ig-info > summary::-webkit-details-marker{display:none}
 .rv-page .ig-info > summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
 .rv-page .ig-info h3{margin-top:0;flex-basis:100%}
@@ -2087,12 +2094,13 @@ REPORT_PAGE_CSS = (
   border-radius:var(--radius-panel);
   font-size:.92rem;line-height:1.45}
 .rv-page .ig-blurb p{margin:0}
-.rv-page .ig-sub{margin:1rem 16px .35rem;font-size:.78rem;font-weight:600;letter-spacing:.05em;
+.rv-page .ig-sub{margin:1rem 0 .35rem;font-size:.78rem;font-weight:600;letter-spacing:.05em;
   text-transform:uppercase;color:var(--text-muted)}
 .rv-page .ig-sub span{font-weight:400}
 .rv-page .ig-info + .ig-sub{margin-top:.35rem}
 .rv-page .ig-more > summary,.rv-page .ig-dis > summary{list-style:none;cursor:pointer;display:flex;
-  align-items:center;gap:.75rem;min-height:44px;padding:0 16px;border-top:1px solid var(--border-soft)}
+  align-items:center;gap:.75rem;min-height:var(--ctl);padding:.35rem 16px;
+    border-top:1px solid var(--border-soft)}
 .rv-page .ig-more > summary::-webkit-details-marker,
 .rv-page .ig-dis > summary::-webkit-details-marker{display:none}
 .rv-page .ig-more > summary{justify-content:center;min-height:52px}
@@ -2115,20 +2123,21 @@ REPORT_PAGE_CSS = (
   outline:2px solid var(--focus);outline-offset:-2px}
 /* the shortcuts: what each does, which way it can push the numbers, why, then its cards (shortcuts_html) */
 .rv-page .ig-sc > li.sc{display:block;padding:12px 16px}
-.rv-page .sc-top{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .6rem}
+/* the label under the shortcut's name on every row, never beside it on some (settled item 40) */
+.rv-page .sc-top{display:flex;flex-direction:column;align-items:flex-start;gap:.35rem}
 .rv-page .sc-t{font-weight:700;overflow-wrap:break-word;min-width:0;max-width:100%}
 .rv-page .sc-top .ui-lbl{white-space:normal;max-width:100%}
 .rv-page .sc-why{margin:.3rem 0 .55rem;color:var(--text-muted);font-size:.92rem;line-height:1.45}
 .rv-page .sc-cards{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.4rem}
 .rv-page .ig-list .sc-cards li{display:block;min-height:0;padding:0;border:0}
 /* a shortcut's cards are chips (the standard's pressable pill): each opens its card */
-.rv-page .sc-cards .cardlink{display:inline-flex;align-items:center;min-height:44px;padding:0 .8rem;
-  border:1px solid var(--control-border);border-radius:999px;background:transparent;color:var(--text);
-  font:inherit;font-size:.9rem;font-weight:700;cursor:pointer;text-align:left;overflow-wrap:anywhere;
+.rv-page .sc-cards .cardlink{display:inline-flex;align-items:center;min-height:var(--ctl);padding:0 .8rem;
+  border:1px solid var(--control-border);border-radius:999px;background:var(--surface-2);color:var(--text);
+  font:inherit;font-size:.9rem;font-weight:700;cursor:pointer;text-align:left;overflow-wrap:break-word;
   max-width:100%}
-.rv-page .sc-cards .cardlink:hover{background:var(--surface-2);color:var(--text);text-decoration:none}
-.rv-page .ig-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;margin:.75rem auto 0;
-  max-width:46rem}
+.rv-page .sc-cards .cardlink:hover{background:var(--surface-3);color:var(--text);text-decoration:none}
+/* the row fills the column the lists above it fill: its edges are theirs (settled item 40) */
+.rv-page .ig-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;margin:.75rem 0 0}
 /* two buttons: side by side at equal widths while both keep their words on one line, else each
    takes the row whole (UI-STD Buttons; loop pass 1: "Card models" on two lines at 200% text) */
 .rv-page .ig-actions.two{display:flex;flex-wrap:wrap}
@@ -2160,7 +2169,7 @@ REPORT_PAGE_CSS = (
   padding-top:.75rem;
   border-top:1px solid var(--border-soft)}
 .rv-page .rv-more form{margin:0}
-.rv-page .rv-more button{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:44px}
+.rv-page .rv-more button{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:var(--ctl)}
 .rv-page .rv-more .ui-hint{flex:1 1 18rem;margin:0}
 /* a test still going: its step, games played as a bar, the time so far, and Stop */
 .rv-page .rv-progress{margin:0 0 1rem}
@@ -2176,15 +2185,15 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-progress .rv-time{margin:.5rem 0 0}
 .rv-page .rv-stop-row{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:.75rem 0 0;
   padding-top:.75rem;border-top:1px solid var(--border-soft)}
-.rv-page .rv-stop-row .btn{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:44px}
+.rv-page .rv-stop-row .btn{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:var(--ctl)}
 .rv-page .rv-stop-row .ui-hint{flex:1 1 14rem;margin:0}
 .rv-page .rv-again{margin:.5rem 0 0}
-.rv-page .rv-again button{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:44px}
+.rv-page .rv-again button{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:var(--ctl)}
 .rv-page .rv-link{margin:.25rem 0}
 .rv-page .rv-link a{display:inline-flex;align-items:center;min-height:32px}
 /* the solo test's seven numbers: a compact grid, rules between rows only */
 /* a wrapping row whose last line shares the width: never one number stranded beside a hole */
-.rv-page .tiles.rv-stats{display:flex;flex-wrap:wrap;gap:0 1rem;
+.rv-page .tiles.rv-stats{display:flex;flex-wrap:wrap;gap:0 1rem;--cell-min:8.5rem;
   margin:.75rem 0;border-top:1px solid var(--border-soft)}
 .rv-page .tiles.rv-stats > .tile{flex:1 1 8.5rem;min-width:0}
 .rv-page .rv-stats .tile{background:transparent;border:0;border-radius:0;
@@ -2194,6 +2203,15 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-stats .tile span{font-size:.84rem}
 .rv-page .rv-stats .tile > span:nth-of-type(1){color:var(--text);font-weight:700;font-size:.88rem}
 .rv-page .rv-stats .tile .ci{background:var(--surface-2)}
+/* one number a row (the strip script, topbar.js, where two a row would leave one over): a list,
+   the label at the start and its number at the end of one line, the interval under them. A
+   wrapping row, not a grid: where the label's longest word does not fit beside the number (a
+   320 px phone at 200%: "Commander"), the number moves under the label instead of the word breaking */
+.rv-page .tiles.rv-stats[data-cols='1'] > .tile{display:flex;flex-direction:row;flex-wrap:wrap;
+  column-gap:1rem;align-items:baseline}
+.rv-page .tiles.rv-stats[data-cols='1'] > .tile > span:nth-of-type(1){order:0;flex:1 1 0}
+.rv-page .tiles.rv-stats[data-cols='1'] > .tile > b{order:1;flex:none;margin-left:auto}
+.rv-page .tiles.rv-stats[data-cols='1'] > .tile > :not(b):not(span:nth-of-type(1)){order:2;flex:1 1 100%}
 .rv-page .charts.rv-charts{grid-template-columns:1fr;gap:.5rem 1.5rem}
 @media (min-width:900px){.rv-page .charts.rv-charts{grid-template-columns:1fr 1fr}
   /* three a row; a last row of two shares the width (theme .ui-widgets: no hole at its end) */
@@ -2201,7 +2219,10 @@ REPORT_PAGE_CSS = (
   /* three a row gave a tile 10 em at 200% text on a 900-1024 px window ("$310./00", "100 /
      cards": final polish Z5); the row is a container (theme .ui-widgets) measured in its own em,
      and below 39 em (three tiles of 12.5 em and the gaps) each tile takes the row */
-  @container (max-width:39em){ .rv-page .rv-w > .wdg{flex-basis:100%} }}
+  @container (max-width:39em){ .rv-page .rv-w > .wdg{flex-basis:100%} }
+  /* a last row of two keeps the columns above it: its first tile spans two of them (theme) */
+  @container not (max-width:39em){ .rv-page .rv-w > .wdg:nth-child(3n+1):nth-last-child(2){
+    flex-basis:calc((100% - 1.5rem) * 2 / 3 + .75rem)} }}
 .rv-page .rv-chart{margin:0}
 .rv-page .rv-chart h3{margin-top:.5rem}
 .rv-page .rv-chart .ui-hint{margin:0 0 .35rem}
@@ -2209,9 +2230,10 @@ REPORT_PAGE_CSS = (
 @media (max-width:599.98px){.rv-page .rv-chart svg{font-size:1.286rem;padding-left:1.25rem}}
 .rv-page .ask{margin:.5rem 0 .75rem;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 .rv-page .ask button{display:inline-flex;align-items:center;gap:.4rem;margin:0}
-.rv-page .kept .names button{min-height:44px;margin:0}
+.rv-page .kept .names button{min-height:var(--ctl);margin:0}
 /* the deck statistics: the six numbers as a strip, the curve and colours side by side */
 .rv-page .rv-dstats .tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:0;
+  --cell-min:8rem;
   border-top:1px solid var(--border-soft);border-bottom:1px solid var(--border-soft);margin:.5rem 0 1rem}
 .rv-page .rv-dstats .tile{flex-direction:column-reverse;justify-content:flex-end;background:transparent;
   border:0;
@@ -2234,9 +2256,18 @@ REPORT_PAGE_CSS = (
   .rv-page .rv-dstats .tile{border-left:0;border-top:1px solid var(--border-soft);padding:.6rem .4rem}
   .rv-page .rv-dstats .tile:nth-child(even){border-left:0}
   .rv-page .rv-dstats .tile:first-child{border-top:0}}
+/* laid out by the strip script (topbar.js, number strips): a rule between the cells of a row and
+   between the rows, from each cell's place; one cell a row reads as a list, its label beside
+   its number */
+.rv-page .rv-dstats .tiles[data-cols] > .tile{border-left:1px solid var(--border-soft);
+  border-top:1px solid var(--border-soft)}
+.rv-page .rv-dstats .tiles[data-cols] > .tile[data-col='0']{border-left:0}
+.rv-page .rv-dstats .tiles[data-cols] > .tile[data-row='0']{border-top:0}
+.rv-page .rv-dstats .tiles[data-cols='1'] > .tile{flex-direction:row-reverse;justify-content:space-between;
+  align-items:baseline;flex-wrap:wrap;gap:.25rem 1rem;padding:.5rem .4rem}
 .rv-page .rv-raw{padding:.25rem 1rem .5rem;border-top-color:var(--card-border)}
-.rv-page .rv-raw pre,.rv-page .rv-ab{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}
-.rv-page .rv-np p{overflow-wrap:anywhere}
+.rv-page .rv-raw pre,.rv-page .rv-ab{white-space:pre-wrap;overflow-wrap:break-word;font-size:.85rem}
+.rv-page .rv-np p{overflow-wrap:break-word}
 .rv-page .rv-np h3 .n,.rv-page .rv-sec h3 .n{color:var(--text-muted);font-weight:400;font-size:.9rem;
   margin-left:.3rem}
 /* the solo test sections: a heading over a divider line, not a panel (their widgets and tables are
@@ -2270,13 +2301,13 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-changed{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 1rem;
   padding:.7rem .9rem;border-left:4px solid var(--orange);background:var(--orange-tint);
   border-radius:0 var(--radius) var(--radius) 0;color:var(--orange-text);font-weight:700}
-.rv-page .rv-changed p{margin:0;flex:1 1 20rem;overflow-wrap:anywhere}
+.rv-page .rv-changed p{margin:0;flex:1 1 20rem;overflow-wrap:break-word}
 .rv-page .rv-changed.same{border-left-color:var(--green);background:var(--green-tint);color:var(--green-text)}
 .rv-page .rv-changed.same p{display:flex;align-items:center;gap:.4rem}
 .rv-page .rv-changed.wait{border-left-color:var(--border);background:transparent;color:var(--text-muted);
   font-weight:400}
 .rv-page .rv-changed form{margin:0}
-.rv-page .rv-changed button{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:44px}
+.rv-page .rv-changed button{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:var(--ctl)}
 .rv-page .mv.in{color:var(--green-text);font-weight:700}
 .rv-page .mv.out{color:var(--red-text);font-weight:700}
 .rv-page .rv-since{margin:0 0 1rem;padding:.75rem 0 .25rem;border-top:2px solid var(--card-border)}
@@ -2297,21 +2328,21 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-since-l li.worse .mv{color:var(--red-text);font-weight:700}
 .rv-page .rv-since-l li.same .mv{color:var(--text-muted)}
 .rv-page .rv-ab-l li b{display:none}
-.rv-page .rv-since-cards{margin:.25rem 0 .5rem;overflow-wrap:anywhere}
+.rv-page .rv-since-cards{margin:.25rem 0 .5rem;overflow-wrap:break-word}
 .rv-page .rv-since-cards .k{color:var(--text-muted);font-weight:700;margin-right:.35rem}
 .rv-page .rv-verdict{font-weight:700;margin:.5rem 0}
 .rv-page .rv-few{font-size:1.05rem;font-weight:700;line-height:1.25}
 .rv-page .rv-pair{margin:-.5rem 0 1.25rem}
-.rv-page .rv-pair .btn{display:inline-flex;align-items:center;gap:.4rem;min-height:44px}
+.rv-page .rv-pair .btn{display:inline-flex;align-items:center;gap:.4rem;min-height:var(--ctl)}
 .rv-page .rv-list{list-style:none;margin:0 0 .5rem;padding:0;columns:16rem auto;column-gap:1.5rem}
 .rv-page .rv-list li{display:flex;gap:.5rem;align-items:baseline;break-inside:avoid;min-height:32px;
   padding:.15rem 0}
-.rv-page .rv-list li{min-height:44px;align-items:center}
+.rv-page .rv-list li{min-height:var(--ctl);align-items:center}
 .rv-page .rv-list .q{min-width:1.6rem;text-align:right;color:var(--text-muted);
   font-variant-numeric:tabular-nums}
-.rv-page .rv-list .cardlink{overflow-wrap:anywhere}
+.rv-page .rv-list .cardlink{overflow-wrap:break-word}
 .rv-page #rv-tested h3 .n{color:var(--text-muted);font-weight:400;font-size:.9rem;margin-left:.3rem}
 .rv-page .rv-acts2{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
-.rv-page .rv-acts2 button{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:44px}
+.rv-page .rv-acts2 button{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:var(--ctl)}
 """
 )

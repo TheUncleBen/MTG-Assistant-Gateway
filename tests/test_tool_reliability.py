@@ -529,9 +529,10 @@ async def test_the_apply_line_names_the_collection_on_a_collection_proposal(manu
     b = Browser(manual.h)
     await b.login(f"/proposals/{col['proposal_id']}")
     page = await b.http.get(f"/proposals/{col['proposal_id']}")
-    assert "writes these changes to your binder on Archidekt" in page.text, page.text[-3000:]
+    # (the apply box's one line names it: loop pass 4, A31)
+    assert "Undo can put your binder back." in page.text, page.text[-3000:]
     page = await b.http.get(f"/proposals/{deck['proposal_id']}")
-    assert "writes these changes to your deck on Archidekt" in page.text
+    assert "Undo can put your deck back." in page.text
 
 
 # -- search -------------------------------------------------------------------------------------

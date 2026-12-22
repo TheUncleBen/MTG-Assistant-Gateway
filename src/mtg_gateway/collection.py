@@ -72,7 +72,7 @@ from .pages import (
 from .profile_page import COLLECTION_CSS as VISIBILITY_CSS
 from .profile_page import collection_visibility, profile_or_none
 from .schemas import CollectionAdd, CollectionRemove, card_aliases, dumped
-from .theme import UNPRICED_HTML, icon, render, stylesheet_link
+from .theme import UNPRICED_TILE_HTML, icon, render, stylesheet_link
 from .theme import esc as _esc
 
 if TYPE_CHECKING:
@@ -1505,7 +1505,7 @@ def export_help_html() -> str:
         f"<tr><th scope='row'>{_esc(col)}</th><td>{_esc(kind)}</td></tr>" for col, kind in EXPORT_COLUMN_TYPES
     )
     return (
-        f"<details class='csvhelp'><summary class='fold-btn'>{icon('download')} "
+        f"<details class='csvhelp'><summary class='fold-btn'>"
         "<span class='t'>Importing the CSV on archidekt.com: column types</span></summary>"
         "<section class='panel'>"
         "<p>Archidekt does not read the column names. When you import the file on archidekt.com, pick "
@@ -1592,7 +1592,10 @@ CONDITION_WORDS = {
 CONDITION_LABELS = {"": "Not set", **CONDITION_WORDS}
 PURPOSE = "The cards you own (your Archidekt collection)."
 TABLE_COLS = "minmax(0,1fr) 9rem 5.5rem 10.5rem 6.5rem 7.5rem 8.5rem var(--ctl)"
-TABLE_MD = "minmax(0,1fr) 8.5rem var(--ctl)"
+# the quantity stepper's own width, not 8.5 rem: at 200% text that left ~95 px empty beside a name
+# squeezed to three lines (loop pass 4 A6)
+TABLE_MD = "minmax(0,1fr) max-content var(--ctl)"
+TABLE_COLS_NO_PRICE = "minmax(0,1fr) 9rem 5.5rem 10.5rem 6.5rem 8.5rem var(--ctl)"
 TABLE_SM = "minmax(0,1fr) var(--ctl)"
 ARCHIDEKT_COLLECTION = "https://archidekt.com/collection/v2/"
 
@@ -1833,7 +1836,7 @@ def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, s
     if view == "grid":
         badges = f"<span class='fin'>{finish}</span>" if finish else ""
         body = (
-            f"<img src='{_esc(img)}' alt='' loading='lazy' decoding='async'>"
+            f"<img src='{_esc(img)}' alt='' data-name='{name}' loading='lazy' decoding='async'>"
             if img
             else f"<span class='ph'>{name}</span>"
         )
@@ -1933,10 +1936,14 @@ def list_html(
     items = "".join(row_html(r, csrf, view=view, tag_colors=tag_colors) for r in rows)
     colors = _tag_colors_attr(tag_colors)
     if view == "list":
-        style = _esc(f"--cols:{TABLE_COLS};--cols-md:{TABLE_MD};--cols-sm:{TABLE_SM}")
+        # no row with a price (Scryfall has none for any shown finish): no Price column, never a
+        # header over empty cells (loop pass 4, settled item 50; UI-STANDARD Empty state)
+        priced = any(r.get("price") for r in rows)
+        cols = TABLE_COLS if priced else TABLE_COLS_NO_PRICE
+        style = _esc(f"--cols:{cols};--cols-md:{TABLE_MD};--cols-sm:{TABLE_SM}")
         return (
-            f"<ul class='ui-table colllist' id='cards' role='table' aria-label='Your binder' "
-            f"style='{style}'{colors}>{table_head_html()}{items}</ul>"
+            f"<ul class='ui-table colllist{'' if priced else ' noprice'}' id='cards' role='table' "
+            f"aria-label='Your binder' style='{style}'{colors}>{table_head_html()}{items}</ul>"
         )
     return f"<ul class='cardgrid collgrid' id='cards'{colors}>{items}</ul>"
 
@@ -1974,7 +1981,7 @@ def _tag_boxes(all_tags: list[str], on: list[str], colors: dict[str, str] | None
     if not all_tags:
         return (
             "<div class='field tags'><span>Tags</span><span class='muted small'>No binder tags yet. "
-            + ui.cap_link("Make one", "/lists/btags")
+            + ui.text_link("Make one", "/lists/btags")
             + "</span></div>"
         )
     ticks = "".join(
@@ -2101,7 +2108,7 @@ def add_box_html(
         "<p class='muted small'>Copies join an entry you already have only when its printing, finish, "
         "condition and language all match; anything else becomes a new entry.</p>"
         "<p class='muted small'>Scanning a pile is quicker: open "
-        + ui.cap_link("Scan", "/scan", icon_name="camera")
+        + ui.text_link("Scan", "/scan")
         + ", then choose "
         "<strong>Save to binder</strong>. Everything you add is added to your binder.</p>"
         "</form>"
@@ -2241,7 +2248,7 @@ def value_widget(
             "Value",
             "stats",
             "",
-            big_html=UNPRICED_HTML,
+            big_html=UNPRICED_TILE_HTML,
             detail=(
                 "Archidekt could not be asked for your whole binder just now. Try again later; the "
                 "daily price check tries again too."
@@ -2271,7 +2278,7 @@ def value_widget(
     if n and not priced and not value.get("day"):
         parts.append("Prices come with the daily price check.")
     return ui.widget(
-        "Value", "stats", big, big_html="" if priced else UNPRICED_HTML, detail_html=ui.facts(parts)
+        "Value", "stats", big, big_html="" if priced else UNPRICED_TILE_HTML, detail_html=ui.facts(parts)
     )
 
 
@@ -2570,12 +2577,15 @@ COLLECTION_CSS = """
 .collection .ui-head .acts{margin-left:auto;display:inline-flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .collection .ui-head .acts .btn{margin:0}
 /* the head's More menu: Export CSV, then Clear binder… in red; its summary is a 44 px button */
-.collection .ui-head .acts details.colmore{margin:0}
+/* More, the overflow menu, ends the row on every screen (Material: the overflow menu is the top
+   bar's last action), after Add cards: never before it on a Fold and after it on a phone (loop
+   pass 4, settled item 49) */
+.collection .ui-head .acts details.colmore{margin:0;order:2}
 .collection .ui-head .acts details.colmore > summary.btn{margin:0;display:inline-flex;align-items:center;
   gap:.35rem}
 .collection .ui-head .acts details.colmore .menu{min-width:min(12rem,calc(100vw - 16px))}
 .collection .ui-head .acts details.colmore .menu a,.collection .ui-head .acts details.colmore .menu button{
-  min-height:44px}
+  min-height:var(--ctl)}
 .collection .ui-head .acts details.colmore form.clearf{margin:0}
 .collection .ui-head .acts details.colmore form.clearf button{width:100%}
 .mtgbox .body fieldset.tags{border:0;padding:0;margin:0;grid-column:1/-1;min-width:0}
@@ -2586,7 +2596,7 @@ COLLECTION_CSS = """
   .collection .ui-head .acts > .btn{flex:1000 1 auto;justify-content:center;min-width:0}
   /* (large text: where More wraps under Add cards it fills its line, never alone at its start;
      loop pass 1, P1.2) */
-  .collection .ui-head .acts details.colmore{flex:1 0 auto;order:2}
+  .collection .ui-head .acts details.colmore{flex:1 0 auto}
   .collection .ui-head .acts details.colmore > summary.btn{width:100%;box-sizing:border-box;
     justify-content:center} }
 /* a tag as a chip: the tag's colour as a dot (--tagc) beside its name in the page's own text colour,
@@ -2605,24 +2615,27 @@ ul.colllist .cardc .tagrow{margin-top:.25rem}
   padding:.4rem;overscroll-behavior:contain;border:1px solid var(--border-soft);border-radius:var(--radius)}
 /* (label.tagck: deck.css makes a box field's labels block; the chip is a flex row) */
 .mtgbox .body label.tagck,.mtgbox .body .field label.tagck{display:inline-flex;align-items:center;gap:.4rem;
-  min-height:44px;margin:0;padding:0 .8rem 0 .5rem;border:1px solid var(--control-border);
+  min-height:var(--ctl);margin:0;padding:0 .8rem 0 .5rem;border:1px solid var(--control-border);
   border-radius:999px;background:var(--surface);cursor:pointer;max-width:100%;box-sizing:border-box;
   font-weight:600}
 .mtgbox .body label.tagck:hover{background:var(--surface-2)}
 .mtgbox .body label.tagck:has(input:checked){background:var(--orange-tint);border-color:var(--orange)}
 .mtgbox .body label.tagck:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
-.mtgbox .body label.tagck input,.mtgbox .body .fl .tags label.tagck input{width:20px;height:20px;
+.mtgbox .body label.tagck input,.mtgbox .body .fl .tags label.tagck input{width:max(20px,1.4286em);
+  height:max(20px,1.4286em);
   min-height:0;margin:0;flex:none;accent-color:var(--orange-ctl)}
 .mtgbox .body label.tagck .sw{width:.75rem;height:.75rem}
-.mtgbox .body label.tagck .t{min-width:0;overflow-wrap:anywhere}
+.mtgbox .body label.tagck .t{min-width:0;overflow-wrap:break-word}
 /* notices are strips at the top of the page with a × to close. The frame beside the words (the
    strip's side padding, the × and the gap after it) is sized in px, as the × is, so large text
    widens the words' column and not the frame: at 360 px and 200% text the frame in rem took
    101 px and "Bannerkeeper" broke in two in a 227 px column (final polish Z6); it takes 70 */
 #col-notes .notice{display:flex;align-items:flex-start;gap:7px;margin:0 0 .75rem;padding-left:12px;
-  padding-right:12px;overflow-wrap:anywhere}
+  padding-right:12px;overflow-wrap:break-word}
 #col-notes .notice .nx{all:unset;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
-  width:var(--ctl);height:var(--ctl);margin:-.5rem 0 -.5rem -5px;border-radius:50%;color:inherit;flex:none}
+  width:44px;height:var(--ctl);margin:-.5rem 0 -.5rem -5px;border-radius:50%;color:inherit;flex:none}
+/* (44 px wide whatever the text size: --ctl grows with it since loop pass 4, A15, and the frame
+   took 100 px again at 200%) */
 #col-notes .notice .nx:hover{background:rgba(0,0,0,.08)}
 #col-notes .notice .nx:focus-visible{outline:2px solid var(--focus)}
 #col-notes .notice .nx svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);fill:none;stroke:currentColor;
@@ -2637,7 +2650,7 @@ ul.colllist .cardc .tagrow{margin-top:.25rem}
    as the × does, and 44 px at the least (less than the × takes), so the strip is no taller than
    its words and their leading is even */
 #col-notes .notice a.nt{display:block;box-sizing:border-box;color:inherit;text-decoration:none;
-  min-height:44px;margin:-.7rem 0;padding:.7rem 0;border-radius:4px}
+  min-height:var(--ctl);margin:-.7rem 0;padding:.7rem 0;border-radius:4px}
 #col-notes .notice a.nt .u{text-decoration:underline}
 #col-notes .notice a.nt:hover .u{text-decoration-thickness:2px}
 #col-notes .notice a.nt:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -2665,8 +2678,10 @@ ul.colllist .cardc .tagrow{margin-top:.25rem}
 ul.collgrid{margin:0 0 1rem}
 ul.collgrid > li[hidden],ul.colllist > li[hidden]{display:none}
 ul.collgrid .nm{grid-template-rows:auto}
-ul.collgrid .nm .name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
-  min-height:2.5em;min-width:0}
+/* a card's whole name shows, wrapping as far as it needs: the tiles of a row share their height and
+   the stepper sits at each tile's foot, so a long name never cuts its row (loop pass 4, A2: "Delver
+   of Secrets // Insectile…", "Okiri, Belligerent Bannerkeeper of the…") */
+ul.collgrid .nm .name{min-height:2.5em;min-width:0;overflow-wrap:break-word}
 ul.collgrid .pic .fin{position:absolute;bottom:6px;right:6px;font-size:.72rem;font-weight:700;
   line-height:1.5;padding:0 .4rem;border-radius:4px;background:rgba(0,0,0,.72);color:#fff}
 ul.collgrid .act{display:flex;align-items:center;min-width:0}
@@ -2681,15 +2696,20 @@ ul.collgrid > li.cc > .act{margin-top:auto}
 @media (max-width:420px){
   html:not([data-card-size=l]) ul.collgrid{
     grid-template-columns:repeat(auto-fill,minmax(min(100%,max(128px,9rem)),1fr))}
-  ul.collgrid .cc .kebab{width:44px}
+  ul.collgrid .cc .kebab{width:var(--ctl-icon)}
 }
 /* Select (0.7.46 audit QG-17): a tick box on every tile and row, shown while the select mode is
    on (the script adds .selecting to the list's section; without the script they always show) */
 .collection .col-bulkform{display:none}
 .collection.selectable:not(.selecting) .chk{display:none}
-.collection .chk{display:grid;place-items:center;width:44px;height:44px;cursor:pointer;flex:0 0 auto}
-.collection .chk input{width:20px;height:20px;margin:0;accent-color:var(--orange-ctl)}
-ul.collgrid .nm{grid-template-columns:auto minmax(0,1fr) auto;align-items:center}
+.collection .chk{display:grid;place-items:center;width:var(--ctl);height:var(--ctl);cursor:pointer;
+  flex:0 0 auto}
+.collection .chk input{width:max(20px,1.4286em);height:max(20px,1.4286em);margin:0;
+  accent-color:var(--orange-ctl)}
+/* no gap between the name's tracks: the tick box and the ⋮ are 44 px boxes with room of their
+   own, and a gap beside the hidden tick box's empty track pushed the name 6-11 px right of the
+   lines under it (loop pass 4, A34) */
+ul.collgrid .nm{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:0}
 ul.collgrid .nm .chk{grid-column:1;grid-row:1;margin-left:-.4rem}
 ul.collgrid .nm .name{grid-column:2;grid-row:1}
 ul.collgrid .nm .kebab{grid-column:3;grid-row:1}
@@ -2714,16 +2734,23 @@ ul.collgrid > li.cc{container-type:inline-size}
   ul.collgrid .nm .name{grid-column:1 / -1;grid-row:1}
   ul.collgrid .nm .chk{grid-column:1;grid-row:2}
   ul.collgrid .nm .kebab{grid-column:3;grid-row:2} }
+/* ... and a name whose longest word is wider than the room beside the ⋮ (static/topbar.js) */
+ul.collgrid .nm.wide-word{grid-template-rows:auto auto}
+ul.collgrid .nm.wide-word .name{grid-column:1 / -1;grid-row:1}
+ul.collgrid .nm.wide-word .chk{grid-column:1;grid-row:2}
+ul.collgrid .nm.wide-word .kebab{grid-column:3;grid-row:2}
 #col-notes .notice form.inline{display:inline-flex;margin:0 0 0 .5rem;vertical-align:middle}
 #col-notes .notice form.inline .btn{margin:0}
 ul.collgrid .cc.sel .pic,ul.colllist li.sel{outline:3px solid var(--orange-ctl);outline-offset:-3px}
 ul.colllist .cardc .chk{margin-left:-.4rem}
 .collection .col-select[aria-pressed=true]{background:var(--orange-tint);color:var(--orange-text)}
-/* the 44 px stepper */
+/* the 44 px stepper: its − and + are icon buttons sized as the ⋮ is, as wide as --ctl-icon and as
+   tall as a control (--ctl, loop pass 4 A15): at the full control width the stepper and the ⋮ did
+   not fit one line of a 320 px phone's list with the browser's font doubled, and the ⋮ sat on it */
 .collection form.qty{display:inline-flex;align-items:center;gap:0;margin:0}
 .collection main form.qty > button{all:unset;cursor:pointer;box-sizing:border-box;margin:0;
-  width:44px;height:44px;
-  min-height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center;
+  width:var(--ctl-icon);height:var(--ctl);
+  min-height:var(--ctl);padding:0;display:inline-flex;align-items:center;justify-content:center;
   border:1px solid var(--control-border);border-radius:var(--radius);background:var(--surface);
   color:var(--text)}
 .collection main form.qty > button:hover{background:var(--surface-2)}
@@ -2732,7 +2759,7 @@ ul.colllist .cardc .chk{margin-left:-.4rem}
 .collection main form.qty > button svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);fill:none;
   stroke:currentColor;stroke-width:2;
   stroke-linecap:round}
-.collection form.qty output{min-width:2rem;text-align:center;font-weight:700;
+.collection form.qty output{min-width:1.75rem;text-align:center;font-weight:700;
   font-variant-numeric:tabular-nums}
 /* the table (List view): its columns are rem widths, so it folds to the narrower layouts by its own
    width in rem (container queries beside the theme's pixel ones): at 200% text a desktop window
@@ -2749,17 +2776,18 @@ ul.colllist .cardc{display:flex;align-items:center;gap:.6rem;min-width:0}
 /* the name cell's own column (> .tx): the facts line inside it is a .tx too, and as a flex column it
    stacked one fact a line, centred, each with its dot (polish AI1) */
 ul.colllist .cardc > .tx{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
-ul.colllist .cardc .name{font-weight:700;overflow-wrap:anywhere}
-ul.colllist .s{display:block;color:var(--text-muted);font-size:.84rem;overflow-wrap:anywhere}
+ul.colllist .cardc .name{font-weight:700;overflow-wrap:break-word}
+ul.colllist .s{display:block;color:var(--text-muted);font-size:.84rem;overflow-wrap:break-word}
 ul.colllist .smline{display:none}
 ul.colllist .thumbbtn{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:center;
-  flex:none;min-width:44px;min-height:48px}
+  flex:none;min-width:var(--ctl);min-height:48px}
 ul.colllist .thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 /* prices (with the watchlists on): a tile's under its set line; the list's own column from 900 px,
    on the card's lines below that */
 ul.collgrid .meta .pr{display:block;font-size:.86rem;font-weight:700;font-variant-numeric:tabular-nums;
-  color:var(--text);overflow-wrap:anywhere}
-ul.colllist .prc{font-variant-numeric:tabular-nums;font-weight:700;overflow-wrap:anywhere}
+  color:var(--text);overflow-wrap:break-word}
+ul.colllist .prc{font-variant-numeric:tabular-nums;font-weight:700;overflow-wrap:break-word}
+ul.colllist.noprice .prc{display:none}
 ul.colllist .pr{font-variant-numeric:tabular-nums}
 ul.colllist .sub .lgh{display:block;font-weight:700}
 ul.colllist .prc .s{font-weight:400}
@@ -2782,7 +2810,7 @@ ul.colllist .prc .s{font-weight:400}
 .notice.importing .iacts .btn{margin:0}
 ul.colllist .thumb{width:34px;height:48px;border-radius:3px;object-fit:cover;background:var(--surface-3);
   display:block}
-ul.colllist .setc{min-width:0;overflow-wrap:anywhere}
+ul.colllist .setc{min-width:0;overflow-wrap:break-word}
 ul.colllist .qc{justify-self:start}
 ul.colllist .th .qc{justify-self:start}
 @media (max-width:899.98px){ ul.colllist .cardc .lg{display:none} }
@@ -2799,7 +2827,7 @@ ul.colllist .th .qc{justify-self:start}
    lines go under the tick box and the picture, across the whole cell, so a name wraps between
    words and never inside one */
 @container (max-width:22em){
-  ul.colllist .tr.row{grid-template-columns:minmax(0,1fr) var(--ctl)}
+  ul.colllist .tr.row{grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
   ul.colllist .cardc{flex-wrap:wrap;grid-column:1 / -1}
   ul.colllist .cardc > .tx{flex-basis:100%}
   ul.colllist .act{grid-column:2;grid-row:2;align-self:center}
@@ -2820,7 +2848,8 @@ ul.colllist .th .qc{justify-self:start}
 .mtgbox .body .fl .field > span:first-child{font-weight:700;font-size:.9rem}
 .mtgbox .body .fl .field select,.mtgbox .body .fl .field input{margin:0;width:100%;box-sizing:border-box}
 .mtgbox .body .fl .span,.mtgbox .body .fl .tags{grid-column:1 / -1}
-.mtgbox .body .fl .check{display:flex;align-items:center;gap:.5rem;min-height:44px;margin:0;cursor:pointer}
+.mtgbox .body .fl .check{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);margin:0;
+  cursor:pointer}
 .mtgbox .body .fl .check input{width:22px;height:22px;margin:0;flex:none}
 .mtgbox .body .tagline{display:flex;flex-wrap:wrap;gap:.3rem}
 .mtgbox .body .dsub{margin:0 0 .6rem}
@@ -2834,11 +2863,9 @@ ul.colllist .th .qc{justify-self:start}
 @media (max-width:420px){ .mtgbox .body .fl{grid-template-columns:1fr} }
 /* how to import the Export CSV on archidekt.com: a fold under the list with a two-column table */
 .collection details.csvhelp{margin:0 0 1rem;container-type:inline-size}
-/* a capsule too narrow for its words beside the icon (a phone at large text) leaves the icon out,
-   so a word ("archidekt.com:") is never broken; the icon grows with the text since the 0.7.48
-   round 2 */
-@container (max-width:16em){ .collection details.csvhelp > summary > svg.i{display:none} }
-.collection details.csvhelp > summary .t{min-width:0;overflow-wrap:anywhere}
+/* the site's fold capsule with its chevron and no leading icon, one look at every width (loop pass
+   4, A36: a download icon from 600 px up, none under it; the fold downloads nothing) */
+.collection details.csvhelp > summary .t{min-width:0;overflow-wrap:break-word}
 .csvhelp .tbl{overflow-x:auto;max-width:min(100%,40rem)}
 .csvhelp table{border-collapse:collapse;width:100%;font-size:.95rem}
 /* break-word: a column is at least its longest word wide and the box scrolls sideways when the

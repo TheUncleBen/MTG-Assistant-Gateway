@@ -257,8 +257,9 @@ async def test_history_page_filters_groups_and_pages(stack: Stack, monkeypatch: 
         assert changes and ">Change</span>" in changes[0] and "+1 Sol Ring; -1 Card 8" in changes[0]
         # 15 + 20 snapshots, 15 applied changes (the restore among them), 2 tests
         assert "Load more</a>" in body and "25 of 52</p>" in body
-        assert "<div class='tr daygroup'><span class='ui-dots'><span>Today</span>" in body
-        assert "<div class='tr daygroup'><span class='ui-dots'><span>Yesterday</span>" in body
+        # (the day and its count share a line with their dot: loop pass 4, A23)
+        assert "<div class='tr daygroup'>Today\u00a0·\u00a0" in body
+        assert "<div class='tr daygroup'>Yesterday\u00a0·\u00a0" in body
         snaps = [r for r in rows if "open=s-" in r and "open=p-" not in r]
         assert snaps and all("Restore (review first)" in r and ">Details</span>" in r for r in snaps)
         # a row's one main action, Details (a test's: its report page), is a capsule beside its ⋮:
@@ -468,7 +469,7 @@ async def test_report_page_and_exports(stack: Stack) -> None:
             "class='wdg alert'",
             "Deck statistics",
             "class='bars'",
-            "Raw output from the research service",
+            "Raw output</summary>",
             "<a class='btn btn-plain' href='/history/reports/rep_real/export.md' download>",
             "<a class='btn btn-plain' href='/history/reports/rep_real/export.html' download>",
             "class='btn-plain copybtn' data-copy='rep-md'",

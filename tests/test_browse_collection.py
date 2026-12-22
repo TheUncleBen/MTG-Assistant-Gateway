@@ -65,7 +65,7 @@ async def test_home_shows_the_full_navigation_and_every_section(stack: Stack) ->
         assert "href='/lists'" not in nav  # My lists lives under Account (decision C8)
         assert "class='tabbar'" in r.text and re.search(r"<body class='[^']*\bhome\b", r.text)
         assert "Sample Commander Deck" in r.text  # the newest decks with their covers
-        assert "href='/guide'" in r.text
+        assert "<footer" not in r.text  # no footer (Q1): the Guide is a row on the Account page
         assert "Connect an AI assistant" in r.text and "https://mtg.test/mcp" in r.text
         # Deck covers come from Scryfall, so the home page carries the deck pages' CSP (the e2e
         # suite checks the deployed header against the same string).
@@ -190,9 +190,10 @@ async def test_collection_page_add_step_remove_and_export(stack: Stack) -> None:
         )
         assert r.status_code == 303 and len(stack.ark.collections["alice"]) == 1
         assert stack.ark.collections["alice"][int(rid)]["quantity"] == 4
-        # the deck page marks owned cards with Archidekt's count for the signed-in member
+        # the deck page marks cards the signed-in member owns: the dot named "You own a copy"
+        # (owner's pass-4 answer Q8)
         r = await b.http.get("/decks/42", headers=NAV)
-        assert "class='owned'" in r.text and "You own 4" in r.text
+        assert "<span class='owned' role='img' aria-label='You own a copy' title='You own a copy'>" in r.text
         csv = await b.http.get("/collection/export.csv")
         assert (
             csv.status_code == 200
@@ -482,11 +483,11 @@ async def test_android_app_gets_the_app_layout(stack: Stack) -> None:
     try:
         await b.login("/")
         web = await b.http.get("/decks", headers=NAV)
-        assert "<footer class='site'>" in web.text and "class='app" not in web.text
+        assert "<footer" not in web.text and "class='app" not in web.text  # no footer anywhere (Q1)
         assert "data-native" not in web.text
         app = await b.http.get("/decks", headers={**NAV, **APP_UA})
         assert app.status_code == 200
-        assert "<footer class='site'>" not in app.text
+        assert "<footer" not in app.text
         assert re.search(r"<body class='[^']*\bapp\b", app.text)
         # the app's own actions are the Account page's This app rows, not in every page's bar
         assert "data-native" not in app.text

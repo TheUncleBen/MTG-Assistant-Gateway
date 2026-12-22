@@ -293,5 +293,7 @@ def test_admin_settings_chips_share_the_forms_column(server: Server) -> None:  #
         (nav,) = page.evaluate(SHOWN, ".set-nav")
         group = page.evaluate(SHOWN, ".set-group")[0]
         assert (nav["left"], nav["right"]) == (group["left"], group["right"]), (nav, group)
-        assert nav["width"] == 616  # the standard's 44rem
+        # the admin pages' wide column, its left edge the title's (loop pass 4, A42: the 44rem
+        # column centred under the 1200 px title was the finding)
+        assert nav["width"] > 1000, nav
         browser.close()

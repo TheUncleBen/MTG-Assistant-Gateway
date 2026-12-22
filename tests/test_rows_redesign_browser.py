@@ -46,6 +46,18 @@ def _on_the_title_line(b: dict) -> bool:
     return k["y"] < t["y"] + t["h"] and k["y"] + k["h"] > t["y"]
 
 
+def _stacked_under_main(b: dict) -> bool:
+    """The ⋮ right under the row's main action, both at the row's end, the main action on the
+    title's line (the shared rows' stacked end at large text, loop pass 4 A5)."""
+    t, k, m = b["title"], b["kebab"], b["main"]
+    return (
+        abs(k["y"] - (m["y"] + m["h"])) < 4
+        and abs((k["x"] + k["w"]) - (m["x"] + m["w"])) < 2
+        and m["y"] < t["y"] + t["h"]
+        and m["y"] + m["h"] > t["y"]
+    )
+
+
 @pytest.mark.parametrize("width", [375, 840, 1280])
 def test_the_menu_button_shares_the_title_line_and_a_phone_gets_44px_targets(
     tmp_path: Path, width: int
@@ -258,7 +270,10 @@ def test_at_200_percent_text_the_rows_hold_their_line(tmp_path: Path) -> None:
                     redrawn(page)
                     assert page.evaluate(NO_SIDEWAYS), f"{path} @{width}px 200%"
                     for b in page.evaluate(BOXES, sel):
-                        assert _on_the_title_line(b), (path, width, b)
+                        # at 200% on a phone the main action and the ⋮ may stand one over the
+                        # other at the row's end (loop pass 4, A5: the main action stays); the
+                        # top one is on the title's line
+                        assert _on_the_title_line(b) or _stacked_under_main(b), (path, width, b)
                         assert b["kebab"]["x"] + b["kebab"]["w"] <= width + 1, (path, width, b)
                 assert errors == [], errors
                 browser.close()

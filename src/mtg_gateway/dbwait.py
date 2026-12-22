@@ -456,7 +456,9 @@ def _theme_cookie(cookie: str) -> str:
 # The site's own colours (theme.py), as the offline page has them: the page is sent by this
 # middleware, outside the app, so it carries its own small style and no stylesheet.
 _STYLE = (
-    ":root{--bg:#181818;--surface:#232323;--border:#5f5f5f;--text:#e3e3e3;--muted:#a8a8a8;--focus:#fa890d}"
+    # (--ctl as the theme's: this page has no stylesheet, and without it the button lost its 44 px)
+    ":root{--bg:#181818;--surface:#232323;--border:#5f5f5f;--text:#e3e3e3;--muted:#a8a8a8;--focus:#fa890d;"
+    "--ctl:max(44px,2.5rem)}"
     "@media (prefers-color-scheme: light){:root:not([data-theme=dark]){--bg:#f9fafb;--surface:#fafafa;"
     "--border:#bababa;--text:#383838;--muted:#5e5e5e;--focus:#944b00}}"
     ":root[data-theme=light]{--bg:#f9fafb;--surface:#fafafa;--border:#bababa;--text:#383838;"
@@ -465,11 +467,11 @@ _STYLE = (
     "font:16px/1.4 Lato,'Helvetica Neue',Arial,sans-serif;background:var(--bg);color:var(--text);"
     "padding:1rem;box-sizing:border-box}"
     "main{max-width:28rem;width:100%;text-align:center}"
-    "h1{font-size:1.4rem;margin:.75rem 0 .5rem;overflow-wrap:anywhere}"
-    "p{margin:.5rem 0;overflow-wrap:anywhere}"
+    "h1{font-size:1.4rem;margin:.75rem 0 .5rem;overflow-wrap:break-word}"
+    "p{margin:.5rem 0;overflow-wrap:break-word}"
     ".site{color:var(--muted);font-weight:700;font-size:.9rem;margin:0}"
     "img{width:64px;height:64px;border-radius:14px}form{margin:0}"
-    ".btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;"
+    ".btn{display:inline-flex;align-items:center;justify-content:center;min-height:var(--ctl);min-width:var(--ctl);"
     "margin-top:1rem;padding:0 1.2rem;border:0;border-radius:5px;background:#fa890d;color:#111;"
     "font:inherit;font-weight:700;text-decoration:none;cursor:pointer;max-width:100%;box-sizing:border-box}"
     ".btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}"

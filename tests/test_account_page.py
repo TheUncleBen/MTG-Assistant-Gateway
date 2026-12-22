@@ -391,7 +391,8 @@ async def test_the_owner_can_flip_the_sections_to_fold_open_on_the_list(gw: Harn
 
 async def test_assistants_way_back_names_where_the_member_came_from(gw: Harness) -> None:
     """Account's own Assistants row opens the page with "Account" as the way back; from Account
-    details the way back is "Account details" (final audit F06)."""
+    details too, since Assistants is listed on Account, not on Account details (loop pass 4,
+    settled item 45; it said "Account details" from there, final audit F06)."""
     b = Browser(gw)
     try:
         await b.login()
@@ -405,8 +406,7 @@ async def test_assistants_way_back_names_where_the_member_came_from(gw: Harness)
         assert "Account details</span></a>" not in page
         page = (await b.http.get("/account/assistants")).text
         assert (
-            "<a class='ui-cap ui-back' href='/account/details'>" in page
-            and "Account details</span></a>" in page
+            "<a class='ui-cap ui-back' href='/account'>" in page and "Account details</span></a>" not in page
         )
     finally:
         await b.aclose()

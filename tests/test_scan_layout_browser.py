@@ -580,12 +580,12 @@ def _intro_round(p, exe: str | None, server: Server, sid: str, scheme: str) -> N
     assert page.locator("#intro").evaluate("e => e.open") is False
     top = page.locator("#camera").bounding_box()["y"]
     assert top < 450, top
-    # How it works: a capsule button in the text colour that opens the intro.
+    # How it works: in the sentence, a plain underlined link in the link colour (owner's pass-4
+    # answer Q6: a link in a sentence is never a capsule; WCAG 2.5.8 exempts it from the 44 px)
     how = page.locator("#how-it-works")
     assert how.evaluate("e => e.tagName") == "BUTTON"
-    assert _style(how, "color") == _style(page.locator("main h1").first, "color")
-    box = how.bounding_box()
-    assert box["height"] >= 43.5 and box["width"] >= 43.5, box
+    assert _style(how, "textDecorationLine") == "underline"
+    assert _style(how, "backgroundColor") in ("rgba(0, 0, 0, 0)", "transparent")
     how.click()
     assert page.locator("#intro").evaluate("e => e.open") is True
     # Got it hides it on every later visit.

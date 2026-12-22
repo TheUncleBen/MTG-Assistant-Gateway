@@ -387,7 +387,8 @@ async def test_collection_visibility_public_asks_once_more(member: Browser, stac
     me = stack.ark.account.profile(WHO)
     page = (await member.http.get("/collection")).text
     vis = page.split("id='visibility'", 1)[1].split("</div>", 1)[0]
-    assert "Private</b> <span class='muted'>· only you can see it</span>" in vis
+    # the state and its note are facts (ui.facts): the dot between them is drawn (loop pass 4)
+    assert "Private</b></span><span><span class='muted'>only you can see it</span>" in vis
     assert "data-box-open='col-vis'" in vis and "Make it public…" in vis
     assert (
         "Make your binder public?" in page and "Keep it private" in page and "Make it public</button>" in page
@@ -412,7 +413,9 @@ async def test_collection_visibility_public_asks_once_more(member: Browser, stac
     assert me["profile"]["is_collection_public"] is True
     page = (await member.http.get(r.headers["location"])).text
     vis = page.split("id='visibility'", 1)[1]
-    assert "Public</b> <span class='muted'>· anyone can see it on your Archidekt profile</span>" in vis
+    assert (
+        "Public</b></span><span><span class='muted'>anyone can see it on your Archidekt profile</span>" in vis
+    )
     assert "Make it private</button>" in vis and "Your binder is public on Archidekt." in vis
     # private is one press
     r = await _post(member, action="collection_public", on="0", next="/collection")

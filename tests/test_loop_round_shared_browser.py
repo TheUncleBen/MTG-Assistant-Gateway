@@ -79,14 +79,15 @@ SELECTS = """() => { const bs = [...document.querySelectorAll('main .ui-tools .m
             top: Math.round(r.top), w: Math.round(r.width)}; }); }"""
 
 
-def test_a_selects_text_stays_on_one_line_and_the_filter_row_wraps_whole_controls(
+def test_a_selects_text_shows_in_full_and_the_filter_row_wraps_whole_controls(
     server: Server,  # noqa: F811
 ) -> None:
     got = _each(server, (360, PHONE, FOLD), ("/history", "/admin/users", "/proposals"), SELECTS)
     for key, sels in got.items():
         assert sels, key
         for s in sels:
-            assert s["lines"] == 1 and s["ws"] == "nowrap" and s["ell"] == "ellipsis", (key, s)
+            # whole, never cut behind "…" (the owner's pass-4 answer Q3); one line where it fits
+            assert s["ws"] == "normal" and s["ell"] != "ellipsis", (key, s)
             # the row wraps a whole control before a choice is cut: every choice is whole
             assert s["cutBy"] <= 1, (key, s)
     # History has three filters: on a phone they share one row, each as wide as its value needs
@@ -105,7 +106,9 @@ TAGS = """() => [...document.querySelectorAll('main .ui-tag, main .pill')].filte
           radius: parseFloat(cs.borderTopLeftRadius), words: t.textContent.trim().split(/\\s+/).length}; })"""
 
 
-def test_a_tag_wraps_on_a_phone_and_is_one_line_with_its_title_from_600px(server: Server) -> None:  # noqa: F811
+def test_a_tag_wraps_in_full_at_every_width(server: Server) -> None:  # noqa: F811
+    # the owner's pass-4 answer Q3: names and reading text show in full and wrap, never "…", so a
+    # tag wraps at its spaces on every screen (it was one line ending in "…" from 600 px)
     paths = (
         "/collection?view=grid",
         "/collection?view=list",
@@ -114,22 +117,15 @@ def test_a_tag_wraps_on_a_phone_and_is_one_line_with_its_title_from_600px(server
         "/binder?show=all",
     )
     got = _each(server, (320, PHONE, FOLD, LAPTOP), paths, TAGS)
-    seen = cut = wrapped = 0
+    seen = wrapped = 0
     for key, tags in got.items():
         for t in tags:
             seen += 1
             assert t["out"] <= 1 and 10 <= t["radius"] <= 14, (key, t)
-            if key[0] < 600:
-                # a phone has no pointer to read a title with: the tag wraps at its spaces and
-                # shows every word (one word wider than the row is the only thing ever cut)
-                assert t["ws"] == "normal", (key, t)
-                assert not t["cut"] or t["words"] == 1, (key, t)
-                wrapped += t["h"] > 26
-            else:
-                cut += t["cut"]
-                assert t["h"] <= 26 and t["ws"] == "nowrap" and t["ell"] == "ellipsis", (key, t)
-                assert not t["cut"] or t["title"], (key, t)
-    assert seen > 20 and cut and wrapped, (seen, cut, wrapped)
+            assert t["ws"] == "normal" and t["ell"] != "ellipsis", (key, t)
+            assert not t["cut"], (key, t)
+            wrapped += t["h"] > 26
+    assert seen > 20 and wrapped, (seen, wrapped)
 
 
 # --- #13 a tile's label --------------------------------------------------------------------------

@@ -192,7 +192,7 @@ def test_page_speaks_plainly_and_shows_every_panel() -> None:
         "Removal and other interaction",
         "Issues found</span>",
         "Deck statistics",
-        "Raw output from the research service",
+        "Raw output</summary>",
         "## Metrics",
         "report is shown instead of testing it again",
     ):

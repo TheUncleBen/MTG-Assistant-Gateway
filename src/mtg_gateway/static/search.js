@@ -18,7 +18,7 @@
   if (!form) return;
 
   // -- Open this deck -----------------------------------------------------------------------------
-  var nameBox = $("#s-name", form), under = $(".sp-name .under", form);
+  var nameBox = $("#s-name", form), under = $(".sp-name .under .uh", form) || $(".sp-name .under", form);  // the hint's own place, beside the cross-link
   var REF = /^\s*(?:(\d{1,12})|(?:https?:\/\/)?(?:www\.)?archidekt\.com\/decks\/(\d{1,12})(?:[/?#].*)?)\s*$/i;
   function deckRef(text) {
     var m = REF.exec(text || "");

@@ -69,6 +69,8 @@
     });
     d.addEventListener("change", function () { pickLabel(d); });
   });
+  var lastPointer = 0;  // when a finger or mouse last pressed: the sheet then opens without a focus ring
+  document.addEventListener("pointerdown", function () { lastPointer = Date.now(); }, true);
   document.addEventListener("pointerdown", function (e) {
     if (openPick && !openPick.classList.contains("sheet") && !openPick.contains(e.target)) closePick(false);
   });
@@ -214,7 +216,10 @@
   }
   function sheetStops() { return stopsIn(sheet); }
   function openSheet() {
-    if (!sheet) return;
+    // the groups are a sheet only on a phone (theme.py): wider, they sit in the page, so nothing
+    // opens over it and the page is never made inert under a sheet that is not drawn (loop pass
+    // 4, settled item 41: a pressed hidden Filters button left an empty backdrop in the column)
+    if (!sheet || (phoneQuery && !phoneQuery.matches)) return;
     sheet.classList.add("open");
     document.documentElement.classList.add("sp-sheet-open");
     // the sheet's room at its foot follows the foot's real height (theme --sp-foot): at 200% text
@@ -241,8 +246,14 @@
     pageInert(true);
     if (!sheetLayer && Layers) sheetLayer = Layers.open({ name: "sheet", close: function () { closeSheet(true); } });
     sheetHref = location.href;
+    // opened from the keyboard, the focus goes to Close with its ring; opened by a finger or a
+    // mouse, to the sheet itself (a dialog, tabindex -1), so no ring shows on a button nobody
+    // reached by keyboard (loop pass 4, settled item 38) and Tab still starts at Close
     var c = $(".sp-sheet-head .close", sheet);
-    if (c) c.focus();
+    if (Date.now() - lastPointer < 1500) {
+      sheet.setAttribute("tabindex", "-1");
+      sheet.focus({ preventScroll: true });
+    } else if (c) c.focus();
   }
   // ``fromBack``: a Back press took the sheet's layer already (nothing to give back; the
   // sheet's address goes on the entry Back landed on); ``then`` runs once the sheet's entry

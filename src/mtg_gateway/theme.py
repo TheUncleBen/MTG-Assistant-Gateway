@@ -69,7 +69,7 @@ _theme: ContextVar[str] = ContextVar("mtg_theme", default="system")
 _layout: ContextVar[str] = ContextVar("mtg_layout", default="auto")
 _path: ContextVar[str] = ContextVar("mtg_path", default="/")
 # True while rendering for the Android app's WebView (its user agent carries "MTGAssistant/"):
-# pages then use the phone layout at every width and drop the website footer.
+# pages then use the phone layout at every width. (No page has a footer.)
 _app: ContextVar[bool] = ContextVar("mtg_app", default=False)
 APP_UA_MARK = "MTGAssistant/"
 # True while rendering for an Android phone's or tablet's browser (its user agent says Android and
@@ -113,7 +113,7 @@ _LIGHT = """
     --red-tint:rgba(255,85,91,.16); --blue-tint:rgba(66,134,244,.14);
     --danger-text:#b3262e; --toolbar-active:#8a4600; /* dark values: #ff8086 and #fa890d */
     /* the focus ring and the edges of inputs and selects: at least 3:1 (WCAG 1.4.11) on the page;
-       the dark bars (top bar, footer, deck banner) switch the ring back to orange below */
+       the dark bars (top bar, deck banner) switch the ring back to orange below */
     --focus:#944b00; --control-border:#7a7a7a;
     --shadow:0 3px 6px rgba(0,0,0,.25); --scrim:rgba(0,0,0,.4);
     --shadow-box:0 18px 48px rgba(0,0,0,.22),0 2px 8px rgba(0,0,0,.1);
@@ -127,9 +127,12 @@ VIZ_CSS = """
   margin:0 0 .75rem}
 .tile{background:var(--surface-2);border:1px solid var(--border-soft);border-radius:3px;padding:.5rem .6rem;
   display:flex;flex-direction:column;gap:.1rem;min-width:0}
-.tile b{font-size:1.25rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.tile span{color:var(--text-muted);font-size:.8rem;overflow-wrap:anywhere}
-.tiles.wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.75rem}
+.tile b{font-size:1.25rem;font-variant-numeric:tabular-nums;overflow-wrap:break-word}
+.tile span{color:var(--text-muted);font-size:.8rem;overflow-wrap:break-word}
+/* inside a panel a tile is a grey field with no edge of its own: no panel inside a panel's border
+   (UI-STANDARD Panels; loop pass 4, A38: Deck stats' tiles) */
+.panel .tile{border-color:transparent}
+.tiles.wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.75rem;--cell-min:10rem}
 .tiles.wide .tile{padding:.7rem .8rem;gap:.2rem} .tiles.wide .tile b{font-size:1.5rem}
 /* a confidence interval under a tile's number: a track with the interval filled in */
 .tile .ci{position:relative;display:block;height:6px;margin:.3rem 0 .1rem;border-radius:3px;
@@ -154,11 +157,10 @@ VIZ_CSS = """
 /* the labels (the axes' "0%" and "T1", the values over the columns) grow with the text size as the
    words around the chart do (confirmation AD1: 11 px at every size): static/topbar.js gives them
    the chart's words' size on screen, in the chart's own units, making room for them (NC2, AF2), and
-   draws a column chart wider in a .chart-x that scrolls sideways where its values and turns have
-   no room side by side (AF1); without scripts they are .chart svg's font-size in the chart's
-   units, scaled with it */
+   thins a column chart's values and turns where they have no room side by side: the chart fits
+   its box, never scrolls sideways (loop pass 4 A3); without scripts they are .chart svg's
+   font-size in the chart's units, scaled with it */
 .chart svg{display:block;width:100%;height:auto;color:var(--text-muted);font-size:.786rem;overflow:visible}
-.chart-x{overflow-x:auto;scrollbar-width:thin}
 .chart text{fill:currentColor} .chart .grid{stroke:var(--border-soft);stroke-width:1}
 .chart .axis{stroke:var(--border)} .chart .col{fill:var(--orange)}
 .chart .s1{stroke:var(--orange)} .chart .s2{stroke:var(--blue)} .chart .s3{stroke:var(--green)}
@@ -209,7 +211,15 @@ CSS = (
   --shadow:0 3px 6px rgba(0,0,0,.5); --scrim:rgba(0,0,0,.4);
   /* boxes (dialogs): rounder than the panels, with a soft lifted shadow, so a pop-up feels native */
   --radius-box:14px; --shadow-box:0 18px 48px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.35);
-  --ctl:44px; /* phatButton / phatInput / phatDropdown height: 44 px with a finger and a mouse alike */
+  /* an icon-only button (a kebab, a row chevron, a Close X) is as tall as a control and as wide as
+     its icon needs: 44 px, and 50 px at 200% text where a 70 px square left a heading no room */
+  --ctl-icon:max(44px,calc(1.2857rem + 14px));
+  --ctl:max(44px,2.5rem);
+  /* a tick box's column: 32 px, and wider with the text so the box (1.4286em) and its tap area
+     never reach the title beside it (loop pass 4: 8 px over a group's title at 200% text) */
+  --chk-col:max(32px,calc(1.4286rem + 4px));
+    /* grows with the text (the root size) from 2.5 rem = 35 px, so 44 px until 125% text;
+    phatButton / phatInput / phatDropdown height: 44 px with a finger and a mouse alike */
 }
 /* Every control is 44 px each way, with a finger and with a mouse (the owner, 2026-11-02: the 44 px
    rule holds on every pointer); the rules below were for touch screens only until then. */
@@ -247,15 +257,27 @@ html.preload *,html.preload *::before,html.preload *::after{transition:none !imp
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);
   font:inherit;font-size:1rem;line-height:1.35;transition:background-color .25s ease-in}
 a{color:var(--link)} a:hover{color:var(--orange-text)}
+/* no word alone on a text's last line (owner's pass-4 answer Q5): the browser balances the last
+   lines where it can (tests/ui_matrix.py lone-word holds it) */
+body{text-wrap:pretty}
+/* a link inside a sentence (ui.text_link): plain underlined text, never a capsule (owner's pass-4
+   answer Q6) */
+a.tlink,button.tlink{color:var(--link);text-decoration:underline;text-underline-offset:.15em}
+button.tlink{display:inline;background:none;border:0;padding:0;margin:0;min-height:0;width:auto;font:inherit;
+  cursor:pointer;box-shadow:none}
+button.tlink:hover{color:var(--orange-text);background:none}
+/* a pair kept on one line (static/topbar.js, owner's pass-4 answer Q4): "60 cards", "Core (2)", a link
+   and its full stop */
+.glue{white-space:nowrap}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 /* the dark bars keep the orange ring in the light theme too (the light ring is made for pale panels) */
-.topbar,footer.site,.banner{--focus:#fa890d}
+.topbar,.banner{--focus:#fa890d}
 .sr-only{position:absolute;width:1px;height:1px;min-height:0;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);
   white-space:nowrap;border:0}
 /* skip link: the first thing Tab reaches; hidden until it has focus, then over the top bar */
 a.skip{position:absolute;left:.5rem;top:-100px;z-index:50;padding:.6rem 1rem;border-radius:var(--radius);
   background:var(--orange);color:var(--on-orange);font-weight:700;text-decoration:none;
-  display:inline-flex;align-items:center;min-height:44px}
+  display:inline-flex;align-items:center;min-height:var(--ctl)}
 a.skip:focus-visible{top:.5rem;outline-color:var(--on-orange)}
 main:focus{outline:none}
 /* an image that failed to load (feedback.js marks it): hide it, show the name in its place */
@@ -263,7 +285,7 @@ main:focus{outline:none}
 img.img-broken{display:none !important}
 .img-fallback{display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-height:2rem;
   padding:.5rem;text-align:center;font-size:.8rem;font-weight:700;color:var(--text);
-  background:linear-gradient(160deg,var(--surface-3),var(--surface-2));overflow-wrap:anywhere}
+  background:linear-gradient(160deg,var(--surface-3),var(--surface-2));overflow-wrap:break-word}
 /* (the page's text colour, not the muted one: muted was 3.6:1 on the gradient's surface-3 end) */
 /* too small for the name (a row's thumbnail): the plain tile a row without a picture shows */
 .img-fallback.img-fallback-mini{font-size:0;padding:0;min-height:0;overflow:hidden}
@@ -275,7 +297,8 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
    magnifier) */
 :is(button, .btn, [role=tab], [role=button], summary, label) > svg.i{min-width:.85em;min-height:.85em}
 /* a drop-down's item icons: one size, link or button (see .ctxmenu .i) */
-.menu :is(a, button, .item) > svg.i{width:max(18px,.85em);height:max(18px,.85em);min-width:0;min-height:0;
+.menu :is(a, button, .item) > svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);
+  min-width:0;min-height:0;
   flex:none}
 /* an on/off row's tick at the row's end while it is on (its own icon leads the row) */
 :is(.menu,.ctxmenu) :is(a,button,.item) > svg.on-mark{margin-left:auto;color:var(--orange-text)}
@@ -290,10 +313,11 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
   font-weight:900;font-size:1.15rem;letter-spacing:.01em;white-space:nowrap;margin-right:.75rem}
 .brand:hover{color:var(--orange)}
 /* the brand mark is the site icon's art (static/gateway-icon.svg): an orange card on a dark tile */
-.brand .mark{width:25px;height:25px;border-radius:5px;background:#1c1f26;display:inline-flex;
+.brand .mark{width:max(25px,1.7857rem);height:max(25px,1.7857rem);border-radius:5px;background:#1c1f26;
+  display:inline-flex;
   align-items:center;justify-content:center;color:var(--orange);flex:none;
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
-.brand .mark svg{width:25px;height:25px;stroke-width:2.4}
+.brand .mark svg{width:100%;height:100%;stroke-width:2.4}
 .topbar nav{display:flex;align-items:center;gap:.25rem}
 .topbar nav a,.topbar nav summary,.topbar nav button{display:inline-flex;align-items:center;gap:.4rem;
   height:40px;padding:0 .7rem;margin:0;color:var(--navbar-text);background:transparent;border:0;
@@ -303,13 +327,18 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
   color:var(--orange);background:transparent}
 .topbar nav a[aria-current=page]{color:var(--orange)}
 .topbar nav form{display:inline;margin:0}
-.topbar .icon-btn{width:40px;padding:0;justify-content:center;font-size:1.2rem}
-.topbar .icon-btn img.av{width:28px;height:28px;border-radius:50%;object-fit:cover;display:block}
+/* the top bar's picture, logo and counts grow with the text, as the bell does (UI-STANDARD Icons;
+   loop pass 4, A13: the avatar, the logo and the "15" stayed their 100% size at 200%) */
+.topbar .icon-btn{width:max(40px,min(2.8571rem,6.25vw));min-width:40px;padding:0;justify-content:center;
+  font-size:1.2rem}
+.topbar .icon-btn img.av{width:max(28px,2rem);height:max(28px,2rem);border-radius:50%;object-fit:cover;
+  display:block}
 /* the bell with Archidekt's unseen count (static/bell.js), between the search and the picture */
 .topbar .bell{position:relative;border-radius:50%}
 .topbar .bell svg.i{width:max(22px,1.5714em);height:max(22px,1.5714em)}
-.topbar .bell .n{position:absolute;top:1px;right:0;min-width:18px;height:18px;border-radius:9px;
-  background:var(--orange);color:var(--on-orange);font-size:.72rem;font-weight:900;line-height:18px;
+.topbar .bell .n{position:absolute;top:1px;right:0;min-width:max(18px,1.2857rem);height:max(18px,1.2857rem);
+  border-radius:999px;
+  background:var(--orange);color:var(--on-orange);font-size:.72rem;font-weight:900;line-height:max(18px,1.2857rem);
   text-align:center;padding:0 4px;font-style:normal;box-sizing:border-box}
 .topbar .bell .n[hidden]{display:none}
 
@@ -362,7 +391,7 @@ details.dd .menu.acct{max-height:calc(100vh - var(--bar-room,60px) - var(--tab-r
   text-align:left;white-space:nowrap;justify-content:flex-start;height:auto}
 /* An item carrying a member's text (a category name) wraps inside the panel instead of widening
    it past the window (a 51-character unbroken category name at 320 px, for one). */
-details.dd .menu a,details.dd .menu button{white-space:normal;overflow-wrap:anywhere;min-width:0}
+details.dd .menu a,details.dd .menu button{white-space:normal;overflow-wrap:break-word;min-width:0}
 .menu a:hover,.menu button:hover,.menu a:focus-visible,.menu button:focus-visible,
 details.dd .menu a:hover,details.dd .menu button:hover,details.dd .menu a:focus-visible,
 details.dd .menu button:focus-visible{background:var(--border);color:var(--text)}
@@ -374,16 +403,16 @@ details.dd .menu button:focus-visible{background:var(--border);color:var(--text)
 .menu button.danger:hover,.menu button.danger:focus-visible,details.dd .menu button.danger:hover,
 details.dd .menu button.danger:focus-visible{background:var(--border);color:var(--danger-text)}
 .menu .head{padding:.4rem 1rem .2rem;font-size:.8rem;font-weight:700;color:var(--menu-head);
-  text-transform:uppercase;letter-spacing:.04em;overflow-wrap:anywhere}
+  text-transform:uppercase;letter-spacing:.04em;overflow-wrap:break-word}
 .menu .head.who{text-transform:none;letter-spacing:0;font-weight:400;font-size:.86rem;
-  padding:.5rem 1rem .4rem;border-bottom:1px solid var(--border);margin-bottom:.25rem;white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis;max-width:18rem}
+  padding:.5rem 1rem .4rem;border-bottom:1px solid var(--border);margin-bottom:.25rem;
+  overflow-wrap:break-word;max-width:18rem}
 .menu .head.who b{color:var(--text)}
 /* F10: the signed-out Sign in is plain (the page's own button is the one orange), 44 px on touch */
 .topbar .signin{height:34px;min-height:34px;padding:0 .9rem;background:var(--surface);
   border-color:var(--border);color:var(--text);white-space:nowrap}
 .topbar .signin:hover{background:var(--surface-2);color:var(--text)}
-.topbar .signin{height:44px;min-height:44px}
+.topbar .signin{height:var(--ctl);min-height:var(--ctl)}
 .menu form{margin:0;display:contents}
 /* the chosen theme: --orange-text would be 4.0:1 on the light menu */
 .menu .on,details.dd .menu .on{color:var(--toolbar-active);font-weight:700}
@@ -406,12 +435,18 @@ details.dd[open] > summary.dd-trigger{border-color:var(--orange)}
 /* an element marked hidden is never drawn, whatever display its own rules give it (0.7.47 polish:
    the deck banner's hidden "Est unknown" showed, its span's inline-block beating [hidden]) */
 [hidden]{display:none!important}
+/* a heading's or a label's hyphenated word as one piece on its line (static/topbar.js, loop pass 4,
+   A1): it breaks at its hyphen only when it alone is wider than the line. A line may break on
+   either side of its box whatever the space there is, so where the word beside it would be left
+   alone on the last line the script takes that word into the box (pass-4 answer Q5) */
+.hyw{display:inline-block;max-width:100%}
 .wrap{width:100%;max-width:52rem;margin:0 auto;padding:0 var(--gutter)}
 main.wrap{flex:1;padding:var(--main-top,1rem) var(--gutter) 3rem;container-type:inline-size}
-/* a heading wraps between words, at a hyphen where the browser has a dictionary, and inside a
-   word only when the word alone is wider than the line: "anywhere", not "break-word", since
-   break-word keeps a word's whole width as the heading's least width, which at 200% text on a
-   320 px phone pushed the page sideways (re-audit N02) */
+/* a word breaks inside only when it alone is wider than its whole line: "break-word" everywhere,
+   never "anywhere" (loop pass 4, A1: anywhere lets a flex or grid box squeeze a word that fits its
+   row to a letter a line, "Sampl / e", "Cultiv / ating"). A box that may be narrower than its
+   longest word sets min-width:0 (or a minmax(0,..) track), so it still never pushes the page wider
+   than the screen (re-audit N02) */
 /* a heading follows the viewport at large text (10vw: 2rem at 14px up from 280px wide), so a
    word such as "Preconstructed" stays whole on a phone at 200% text instead of breaking inside.
    Never hyphens:auto: a browser's line breaker is greedy and hyphenates a word that would have
@@ -419,16 +454,16 @@ main.wrap{flex:1;padding:var(--main-top,1rem) var(--gutter) 3rem;container-type:
    the only break inside a word is the bare one of a word wider than its whole line */
 /* The type roles (docs/UI-STANDARD.md): one page title, one section heading, one sub-heading, on
    every page. A page never sizes these itself; tests/ui_cohesion.py counts the looks. */
-h1{font-size:min(2rem,10vw);font-weight:700;line-height:1.2;margin:0 0 .75rem;overflow-wrap:anywhere}
-h2{font-size:min(1.2rem,6vw);font-weight:700;line-height:1.3;margin:0 0 .5rem;overflow-wrap:anywhere}
+h1{font-size:min(2rem,10vw);font-weight:700;line-height:1.2;margin:0 0 .75rem;overflow-wrap:break-word}
+h2{font-size:min(1.2rem,6vw);font-weight:700;line-height:1.3;margin:0 0 .5rem;overflow-wrap:break-word}
 h2:not(:first-child){margin-top:1.5rem}
-h3{font-size:1.05rem;font-weight:700;margin:.5rem 0 .4rem;overflow-wrap:anywhere}
+h3{font-size:1.05rem;font-weight:700;margin:.5rem 0 .4rem;overflow-wrap:break-word}
 /* a group label over an inset grouped list (Account, Binder, Install): small capitals */
 h2.ui-group,.ui-group{margin:0 0 .4rem .9rem;font-size:.8rem;font-weight:700;line-height:1.3;
   text-transform:uppercase;letter-spacing:.04em;color:var(--menu-head)}
 h4{font-size:1rem;font-weight:700;margin:0}
 p{margin:.5rem 0}
-details.identity{margin:.6rem 0}details.identity dd{overflow-wrap:anywhere}
+details.identity{margin:.6rem 0}details.identity dd{overflow-wrap:break-word}
 .muted{color:var(--text-muted)} .small{font-size:.86rem} .b{font-weight:700} .orange{color:var(--orange-text)}
 ul.plain{list-style:none;margin:0;padding:0}
 
@@ -442,10 +477,11 @@ ul.plain{list-style:none;margin:0;padding:0}
 .qr-code svg{display:block;background:#fff;border-radius:var(--radius)}
 @media (hover:none) and (pointer:coarse){.qr-desk{display:none}}
 code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
-code{font-size:.92em;background:var(--surface-2);padding:.1rem .4rem;border-radius:3px;overflow-wrap:anywhere}
+code{font-size:.92em;background:var(--surface-2);padding:.1rem .4rem;border-radius:3px;
+  overflow-wrap:break-word}
 pre{font-size:.86rem;line-height:1.5;background:var(--bg);border:1px solid var(--border-soft);
   border-radius:var(--radius);padding:.75rem .9rem;margin:.5rem 0;overflow:auto;white-space:pre-wrap;
-  overflow-wrap:anywhere}
+  overflow-wrap:break-word}
 
 /* forms: phatInput / phatButton */
 label{display:block;margin:.9rem 0 .3rem;font-weight:700}
@@ -462,7 +498,8 @@ input[type=url],select{width:100%;height:auto;min-height:var(--ctl);padding:.3em
 label input,label textarea,label select,label .msel-btn{font-weight:400}
 select{appearance:none;-webkit-appearance:none;padding-right:2rem;cursor:pointer;
   background-image:url(/static/chevron.svg);
-  background-repeat:no-repeat;background-position:right .75rem center;background-size:10px 6px}
+  background-repeat:no-repeat;background-position:right .75rem center;
+    background-size:max(10px,.7143em) max(6px,.4286em)}
 input[type=number]{padding-right:.5rem}
 textarea{width:100%;min-height:8rem;padding:.5rem .75rem;font:inherit;font-size:.95rem;line-height:1.45;
   border-radius:var(--radius);border:1px solid var(--control-border);background:var(--surface);
@@ -479,16 +516,19 @@ select.msel-native{position:absolute!important;width:1px!important;height:1px!im
   flex:none!important}
 .msel-btn,.menu button.msel-btn,details.dd .menu button.msel-btn{display:flex;align-items:center;
   justify-content:flex-start;gap:0;width:100%;
-  height:auto;min-height:var(--ctl);margin:0;padding:.3em calc(.75rem + 18px) .3em 1rem;font:inherit;
+  height:auto;min-height:var(--ctl);margin:0;padding:.3em calc(.75rem + max(18px,1.2857em)) .3em 1rem;
+    font:inherit;
   font-size:1rem;font-weight:400;
   text-align:left;white-space:nowrap;border-radius:var(--radius);border:1px solid var(--control-border);
   color:var(--text);cursor:pointer;background-color:var(--surface);background-image:url(/static/chevron.svg);
-  background-repeat:no-repeat;background-position:right .75rem center;background-size:10px 6px;
+  background-repeat:no-repeat;background-position:right .75rem center;
+    background-size:max(10px,.7143em) max(6px,.4286em);
   transition:background-color .2s ease-in-out}
 .msel-btn:hover,.menu button.msel-btn:hover,details.dd .menu button.msel-btn:hover{
   background-color:var(--surface-2);background-image:url(/static/chevron.svg);color:var(--text);
   /* button:hover's shorthand would reset these: the chevron stays one, at the right */
-  background-repeat:no-repeat;background-position:right .75rem center;background-size:10px 6px}
+  background-repeat:no-repeat;background-position:right .75rem center;
+    background-size:max(10px,.7143em) max(6px,.4286em)}
 .msel-btn:focus-visible,.menu button.msel-btn:focus-visible,details.dd .menu button.msel-btn:focus-visible{
   outline:2px solid var(--focus);outline-offset:1px;
   border-color:var(--orange);background-color:var(--surface)}
@@ -501,19 +541,15 @@ details.dd .menu .actions button.primary{background:var(--orange);border:1px sol
 details.dd .menu .actions button.primary:hover,details.dd .menu .actions button.primary:focus-visible{
   background:var(--orange);color:var(--on-orange);filter:brightness(1.08)}
 .msel-btn:active:not(:disabled){transform:none;filter:none}
-/* the chosen value keeps to one line and ends in "…" where the box is narrower (loop round #11:
-   "Group by / day" on two lines in a filter row); a row of them wraps whole controls instead */
-.msel-btn .msel-txt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  overflow-wrap:normal;line-height:1.25}
-/* the browser's own text at about twice its size on a phone (the window under 20 of its ems): a
-   box on a row of its own still cannot hold some values, so there the value wraps, whole, rather
-   than hide behind "…" */
-@media (max-width:19.99em){ .msel-btn .msel-txt{white-space:normal} }
+/* the chosen value shows in full: where the box is narrower it wraps between words, never cut
+   behind "…" (the owner's pass-4 answer Q3: no ellipsis hiding content; a row of selects wraps
+   whole controls first, loop round #11) */
+.msel-btn .msel-txt{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:break-word;line-height:1.25}
 /* above every panel or dialog a list can open from (the card search Filters panel is 80, the add
    sheet 90): the sheet's dim background must cover the panel, or a tap above the sheet reaches it */
 .msel-list{position:fixed;z-index:200;max-width:calc(100vw - 1rem);overflow:auto;overscroll-behavior:contain;
   border:1px solid var(--border)}
-.msel-list [role=option]{min-height:40px;white-space:normal;overflow-wrap:anywhere;padding:.3rem 1rem}
+.msel-list [role=option]{min-height:40px;white-space:normal;overflow-wrap:break-word;padding:.3rem 1rem}
 /* the current option: its orange words (--toolbar-active) need the softer fill for 4.5:1 in both
    themes (on --border they were 3.7:1 light, 2.6:1 dark); the 3 px orange bar says "current" on
    its own, so a row the mouse hovers (the menu's --border) never reads as a second current row */
@@ -524,7 +560,7 @@ details.dd .menu .actions button.primary:hover,details.dd .menu .actions button.
 .msel-list.sheet{left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;max-height:min(70vh,70dvh);
   min-width:0;border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;border-bottom:0;
   padding:.5rem 0 calc(.5rem + env(safe-area-inset-bottom));animation:mselup .15s ease-out}
-.msel-list.sheet [role=option]{min-height:44px}
+.msel-list.sheet [role=option]{min-height:var(--ctl)}
 @keyframes mselup{from{transform:translateY(12px)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){ .msel-list.sheet{animation:none} }
 /* file pickers (static/filepick.js): a themed Choose a file button and the chosen name; the input is
@@ -537,7 +573,7 @@ details.dd .menu .actions button.primary:hover,details.dd .menu .actions button.
   overflow:hidden;clip:rect(0,0,0,0)}
 .filepick .filebtn input:focus-visible + .btn{outline:2px solid var(--focus);outline-offset:1px;
   border-color:var(--orange)}
-.filepick .fname{color:var(--text-muted);min-width:0;overflow-wrap:anywhere}
+.filepick .fname{color:var(--text-muted);min-width:0;overflow-wrap:break-word}
 input::placeholder,textarea::placeholder{color:var(--text-muted);opacity:1}
 .check{display:flex;align-items:center;gap:.6rem;margin:.5rem 0;font-weight:400;min-height:2rem;
   cursor:pointer}
@@ -566,7 +602,7 @@ input[type=radio]:focus-visible{outline:2px solid var(--focus);outline-offset:2p
    summary.fold-btn is the capsule as a fold's own summary; .disc is the same capsule inside a
    summary that holds more (a heading, a count); .disc.round is its icon-only form for a tight row. */
 .disc,details > summary.fold-btn{list-style:none;cursor:pointer;display:inline-flex;align-items:center;
-  gap:8px;box-sizing:border-box;max-width:100%;min-height:44px;margin:0;padding:6px 14px;
+  gap:8px;box-sizing:border-box;max-width:100%;min-height:var(--ctl);margin:0;padding:6px 14px;
   border:4px solid transparent;border-radius:22px;background:var(--surface-2) padding-box;
   color:var(--text);font-weight:600;font-size:.9rem;line-height:1.2;text-align:left;
   -webkit-user-select:none;user-select:none}
@@ -583,7 +619,7 @@ details > summary.fold-btn::-webkit-details-marker{display:none}
 [open] > summary .disc::after,details[open] > summary.fold-btn::after{
   transform:translateY(max(2px, .15em)) rotate(-135deg)}
 .disc{gap:6px;padding:6px 10px} /* beside a count: a little narrower, so it stays on the line */
-.disc.round{width:44px;padding:0;justify-content:center}
+.disc.round{width:var(--ctl);padding:0;justify-content:center}
 .disc.round::after{margin:0}
 summary:hover .disc,details > summary.fold-btn:hover{background:var(--surface-3) padding-box}
 summary:focus-visible .disc,details > summary.fold-btn:focus-visible{outline:2px solid var(--focus);
@@ -601,11 +637,11 @@ details > summary.fold-btn{padding-inline:min(14px, max(8px, calc(22px - .5em)))
 .mode-opt:first-child{border-top:0}
 .mode-opt:has(input:checked){background-color:var(--orange-tint)}
 .mode-pick{display:flex;align-items:flex-start;gap:10px;margin:0;padding:12px 48px 12px 14px;
-  min-height:44px;font-weight:700;line-height:1.35;cursor:pointer}
+  min-height:var(--ctl);font-weight:700;line-height:1.35;cursor:pointer}
 .mode-pick input[type=radio]{font-size:inherit;margin-top:calc((1.35em - 1.15rem) / 2)}
 .mode-opt.off .mode-pick{color:var(--text-muted);cursor:default}
 details.mode-info > summary{position:absolute;right:2px;top:max(0px,calc(12px + .675em - 22px));
-  width:44px;height:44px;display:grid;place-items:center;list-style:none;cursor:pointer;
+  width:var(--ctl);height:var(--ctl);display:grid;place-items:center;list-style:none;cursor:pointer;
   color:var(--text);border-radius:var(--radius)}
 details.mode-info > summary::-webkit-details-marker{display:none}
 details.mode-info > summary:focus-visible{outline:0}
@@ -623,21 +659,27 @@ details.mode-info > summary:focus-visible{outline:0}
 @media (max-width:599.98px){
   .mode-list{margin-inline:calc(-1 * var(--gutter));border-left:0;border-right:0;border-radius:0}
   .mode-pick{gap:8px;padding:13px 44px 13px 12px;font-size:.84rem}
-  details.mode-info > summary{right:0;width:44px;top:max(0px,calc(13px + .6em - 22px))}
+  details.mode-info > summary{right:0;width:var(--ctl);top:max(0px,calc(13px + .6em - 22px))}
   .mode-body{padding:0 12px 14px 30px;font-size:.9rem}
 }
 /* toggle switch 40x20, orange when on */
 .switch{position:relative;display:flex;align-items:center;gap:.6rem;cursor:pointer;font-weight:400;
   margin:.5rem 0;min-height:2rem}
 .switch input{position:absolute;opacity:0;width:0;height:0}
-.switch .track{width:40px;height:20px;border-radius:20px;background:var(--surface-3);position:relative;
+/* off, the track takes the control edge colour and on the checked-control orange, so the white
+   thumb stands out from the track at 3:1 or more in light and dark (owner's pass-4 answer Q13,
+   WCAG 2.2 1.4.11; --surface-3 measured 1.7:1 and the light orange 2.4:1) */
+.switch .track{width:40px;height:20px;border-radius:20px;background:var(--control-border);position:relative;
   flex:none;transition:background-color .2s ease-in-out}
 .switch .track::after{content:'';position:absolute;top:1px;left:1px;width:18px;height:18px;border-radius:50%;
   background:#fff;transition:transform .2s ease-in-out}
-.switch input:checked + .track{background:var(--orange)}
+.switch input:checked + .track{background:var(--orange-ctl)}
 .switch input:checked + .track::after{transform:translateX(20px)}
 .switch input:focus-visible + .track{outline:2px solid var(--focus);outline-offset:2px}
 ol,ul:not([class]){padding-left:1.4rem} ol li,ul:not([class]) li{margin:.25rem 0}
+/* a list numbered to 10 or more: its widest number ("10.") keeps inside the list's own room,
+   never on the panel's edge (loop pass 4, settled item 41: the ChatGPT setup's steps 10-12) */
+ol:has(> li:nth-child(10)){padding-left:2em}
 button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:var(--ctl);
   margin:0;padding:.35rem 1rem;font:inherit;font-size:1rem;font-weight:700;text-align:center;cursor:pointer;
   -webkit-tap-highlight-color:transparent;touch-action:manipulation;
@@ -694,7 +736,7 @@ button.danger:hover,.btn-danger:hover{background:var(--danger-fill);color:#fff;f
 button.secondary,.btn-ghost{background:transparent;border-color:transparent}
 /* A Show all or Show more button is the disclosure capsule (.disc) too (the owner, 10-25); its chevron
    turns once the list is open (aria-expanded). */
-button.disc{min-height:44px;border:4px solid transparent;background:var(--surface-2) padding-box;
+button.disc{min-height:var(--ctl);border:4px solid transparent;background:var(--surface-2) padding-box;
   color:var(--text);font-weight:600;font-size:.9rem;border-radius:22px}
 button.disc:hover{background:var(--surface-3) padding-box;color:var(--text)}
 button.disc[aria-expanded=true]::after{transform:translateY(2px) rotate(-135deg)}
@@ -709,7 +751,7 @@ form > button,form .btn{margin-top:1rem}
 button.thumbbtn{all:unset;display:block;cursor:pointer;line-height:0;border-radius:3px}
 .exportblock .head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;
   margin-top:1.25rem}
-.exportblock .head h2{margin:0;min-width:0;flex:1 1 12em;overflow-wrap:anywhere}
+.exportblock .head h2{margin:0;min-width:0;flex:1 1 12em;overflow-wrap:break-word}
 .exportblock textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
   font-size:.85rem}
 button.thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -762,7 +804,7 @@ button.thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
   padding:.3rem 0;list-style:none;max-height:min(19rem,55vh);overflow:auto;overscroll-behavior:contain;
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
   box-shadow:var(--shadow)}
-.suggest-list li{display:block;padding:.55rem 1rem;cursor:pointer;line-height:1.3;overflow-wrap:anywhere;
+.suggest-list li{display:block;padding:.55rem 1rem;cursor:pointer;line-height:1.3;overflow-wrap:break-word;
   font-weight:400}
 .suggest-list li[aria-selected=true],.suggest-list li:hover{background:var(--surface-2)}
 .suggest-list li[aria-selected=true]{box-shadow:inset 3px 0 0 var(--orange)}
@@ -772,21 +814,21 @@ button.thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
   background:var(--surface-2)}
 .suggest-list .rich .txt{display:flex;flex-direction:column;min-width:0;gap:.1rem}
 .suggest-list .rich .nm{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
-.suggest-list .rich .ty{font-size:.82rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;
-  text-overflow:ellipsis}
+.suggest-list .rich .ty{font-size:.82rem;color:var(--text-muted);overflow-wrap:break-word}
 .suggest-list mark{background:none;color:inherit;font-weight:700;text-decoration:underline;
   text-decoration-color:var(--orange);text-underline-offset:.15em}
 /* the picker over a short list (static/suggest.js, data-suggest="list") reads as one: the select
    chevron in the box, finger-sized rows (44 px; roomier on a touch screen) */
 .suggest > input[data-suggest=list]{padding-right:2.25rem;background-image:url(/static/chevron.svg);
-  background-repeat:no-repeat;background-position:right .9rem center;background-size:10px 6px}
-.suggest-list.picklist li:not(.head){min-height:44px;padding-top:max(.55rem,calc((44px - 1.3em) / 2));
+  background-repeat:no-repeat;background-position:right .9rem center;
+    background-size:max(10px,.7143em) max(6px,.4286em)}
+.suggest-list.picklist li:not(.head){min-height:var(--ctl);padding-top:max(.55rem,calc((44px - 1.3em) / 2));
   padding-bottom:max(.55rem,calc((44px - 1.3em) / 2))}
 .suggest-list.picklist li:not(.head){padding-top:.75rem;padding-bottom:.75rem}
 
 /* badges, pills and notices */
 .badge{display:inline-block;vertical-align:middle;padding:.125rem .5rem;border-radius:5px;font-size:.86rem;
-  font-weight:700;line-height:1.4;background:#6b6b6b;color:#fff;max-width:100%;overflow-wrap:anywhere}
+  font-weight:700;line-height:1.4;background:#6b6b6b;color:#fff;max-width:100%;overflow-wrap:break-word}
 .badge.ok{background:var(--green);color:var(--on-green)}
 .badge.warn{background:var(--orange);color:var(--on-orange)}
 .badge.danger{background:var(--danger-fill)}
@@ -795,34 +837,26 @@ button.thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
    (docs/UI-STANDARD.md). .pill is an older name for it. A component's own .chip (the card
    viewer's Legal in formats, the scan printing picker's finishes) is not a tag: it has its own
    look in its own sheet, and this rule does not reach it. */
-/* A tag is never cut where its title cannot be read: on a phone (touch, no pointer to hover
-   with) a tag longer than its row wraps at its spaces, whole words only, and stays a pill (the
-   12 px corner is the one-line pill's half height, so one line looks as before and two lines
-   are a rounded box, not a blob). From 600 px it is one line, always: a longer tag ends in "…"
-   with its whole text in its title (loop round #12: a wrapped tag made the tiles of a row
-   uneven). The line box is the pill's 24 px less its padding, so the words sit in its middle.
-   One word wider than the whole row is the only thing a phone cuts ("…"). */
+/* A tag is never cut to "…" on any screen (owner's pass-4 answer Q3: names in full, wrapped): a
+   tag longer than its row wraps at its spaces and stays a pill (the 12 px corner is the one-line
+   pill's half height, so one line looks as before and two lines are a rounded box, not a blob).
+   A word wider than the whole row breaks. */
 .ui-tag,.pill{display:inline-block;min-height:24px;
   max-width:100%;padding:.15rem .55rem;border-radius:12px;border:0;background:var(--surface-2);
   color:var(--text);font-size:.82rem;font-weight:600;line-height:max(1.25em,calc(24px - .3rem));
-  vertical-align:middle;white-space:normal;overflow-wrap:normal;overflow:hidden;text-overflow:ellipsis}
-@media (min-width:600px){
-  .ui-tag,.pill{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  /* the deck tiles' sheet (deckpage.py) lets a tile's tag wrap; the one-line rule holds there too */
-  ul.decklist .tags .pill.pill{white-space:nowrap;overflow-wrap:normal}
-}
+  vertical-align:middle;white-space:normal;overflow-wrap:break-word}
 .ui-tag > svg.i,.pill > svg.i{vertical-align:-.15em;margin-right:.25rem}
 /* a review's summary is a sentence in a tag ("3 changes to your Archidekt account"): it wraps */
-.summary-pills :is(.ui-tag,.pill){white-space:normal;overflow-wrap:anywhere;line-height:1.25}
-/* ... and on a phone a deck tile's tag wraps at its spaces as every tag does (deckpage.py's own
-   sheet would break inside a word) */
-ul.decklist .tags .pill.pill{overflow-wrap:normal}
+.summary-pills :is(.ui-tag,.pill){white-space:normal;overflow-wrap:break-word;line-height:1.25}
+/* ... and a deck tile's tag wraps at its spaces as every tag does (deckpage.py's own sheet would
+   break inside a word) */
+ul.decklist .tags .pill.pill{overflow-wrap:break-word}
  /* a notice (F8): a tinted strip with a coloured left edge and no border of its own; info (the
    neutral grey: no blue on anything that is not a link, issue rule IR-15), ok (green), warn
    (orange) and error (red), the words in the strip's colour where that reads */
 .notice{border:0;border-left:4px solid var(--text-muted);background:var(--surface-2);color:var(--text);
   border-radius:0 var(--radius) var(--radius) 0;padding:.7rem .9rem;margin:0 0 1rem;font-weight:700;
-  overflow-wrap:anywhere}
+  overflow-wrap:break-word}
 /* a notice laid out as a flex row with a button of its own (the held strips in the Binder's
    #col-notes) wraps, so the words keep the row and the button drops under them (audit B1). Only
    those: with wrap on every notice, the Binder's × strips (× first, then the words, as one flex
@@ -834,14 +868,14 @@ ul.decklist .tags .pill.pill{overflow-wrap:normal}
 .notice.info{border-left-color:var(--text-muted);background:var(--surface-2);color:var(--text)}
 /* a draft put back (static/draft.js): the words and Discard on one line where they fit */
 .notice.draft-note{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;grid-column:1/-1}
-.notice.draft-note .btn{margin:0;min-height:44px}
+.notice.draft-note .btn{margin:0;min-height:var(--ctl)}
 /* why a page can't be read yet (busy.busy_body), under its strip, with the area's own page */
 .busy-why{color:var(--text-muted);display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem}
 .busy-why .btn{margin:0}
 /* a link in a notice reads as one; a button in one (Try again on a held page, Show the changes on
    the deck check strip) keeps the button's own look (polish re-check P1) */
 .notice a:not(.btn){color:inherit;text-decoration:underline}
-/* a button in a notice never breaks a word (the notice's overflow-wrap:anywhere broke "Try again"
+/* a button in a notice never breaks a word (the notice's overflow-wrap:break-word broke "Try again"
    into "Try / agai / n" on a 412 px held Binder, polish re-check Q1) and goes under the words when
    they leave it no room on their line (the flex-wrap above), instead of the words being squeezed
    into a column beside a button that would not give (audit B1: 73 px at 360 px with 200% text).
@@ -865,8 +899,8 @@ ul.decklist .tags .pill.pill{overflow-wrap:normal}
 .disclosure h3{font-size:1rem;margin:.9rem 0 .3rem}
 .disclosure ul{margin:0 0 .4rem;padding-left:1.25rem}
 /* a long path such as /decks/{deck_id} breaks rather than widen the page (200% text on a phone) */
-.disclosure li{margin:.2rem 0;line-height:1.45;overflow-wrap:anywhere}
-.disclosure p{margin:0 0 .4rem;overflow-wrap:anywhere}
+.disclosure li{margin:.2rem 0;line-height:1.45;overflow-wrap:break-word}
+.disclosure p{margin:0 0 .4rem;overflow-wrap:break-word}
 details.disclosure{margin:.75rem 0 0;border-top:1px solid var(--border);padding-top:.6rem}
 /* the folded full detail inside the link-form disclosure (link_disclosure.form_html) */
 details.disclosure-detail{margin:.6rem 0 0;border-top:1px solid var(--border);padding-top:.4rem}
@@ -885,19 +919,19 @@ details.disclosure-detail{margin:.6rem 0 0;border-top:1px solid var(--border);pa
    buttons (Undo, History) wraps under the text instead of pushing the × onto a line of its own
    (0.7.43: it wrapped at 810 px); the toast keeps the corner clear for it, 44 px wide on touch
    (in px: a phone's rem is 14 px) */
-.toast:has(> .close){padding-right:calc(1rem + 44px)}
+.toast:has(> .close){padding-right:calc(1rem + var(--ctl-icon))}
 .toast > .close{position:absolute;top:.75rem;right:.75rem;margin:0}
 
 /* key/value meta rows */
 .meta{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1rem;margin:0 0 1rem;font-size:.93rem}
-.meta dt{color:var(--text-muted);font-weight:700;margin:0} .meta dd{margin:0;overflow-wrap:anywhere}
+.meta dt{color:var(--text-muted);font-weight:700;margin:0} .meta dd{margin:0;overflow-wrap:break-word}
 @media (max-width:420px){ .meta{grid-template-columns:1fr;gap:.1rem} .meta dd{margin-bottom:.4rem} }
 
 /* row lists (proposals, history, activity, connected apps) */
-.plist li{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;min-height:44px;padding:.6rem 0;
+.plist li{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;min-height:var(--ctl);padding:.6rem 0;
   border-top:1px solid var(--surface-2)}
 .plist li:first-child{border-top:0}
-.plist .name{font-weight:700;flex:1 1 12rem;overflow-wrap:anywhere}
+.plist .name{font-weight:700;flex:1 1 12rem;overflow-wrap:break-word}
 .plist .when{color:var(--text-muted);font-size:.86rem}
 .plist form{margin:0;display:inline}
 .plist form button{margin:0;height:35px;padding:0 .7rem;width:auto}
@@ -908,11 +942,11 @@ details.disclosure-detail{margin:.6rem 0 0;border-top:1px solid var(--border);pa
 .plist.models li{flex-wrap:wrap}
 .plist.models .model{display:flex;flex-direction:column;gap:.15rem;flex:1 1 12em;min-width:0}
 .plist.models .name{flex:none;overflow-wrap:break-word}
-.plist.models .model .small{overflow-wrap:anywhere}
+.plist.models .model .small{overflow-wrap:break-word}
 .plist.models form{flex:none;margin-left:auto}
-.plist.models form button{height:auto;min-height:44px}
+.plist.models form button{height:auto;min-height:var(--ctl)}
 /* Play more games under the Forge card: a 44px target, its words wrapping at 200% text */
-.more-games button{height:auto;min-height:44px;max-width:100%;white-space:normal}
+.more-games button{height:auto;min-height:var(--ctl);max-width:100%;white-space:normal}
 .more-games p{margin:.5rem 0 0}
 
 """
@@ -935,8 +969,8 @@ ul.changes{list-style:none;margin:0 0 .75rem;padding:0;border:1px solid var(--bo
 /* the label reads as written ("Add", "Remove", "Change"), at every width: the phone undid an
    uppercase transform here, so the case changed with the screen (polish batch 3 N5) */
 .changes .act{font-size:.78rem;font-weight:900;text-align:center;padding:.2rem .3rem;border-radius:3px;
-  border:1px solid;min-width:0;overflow-wrap:anywhere}
-.changes .name{font-weight:700;font-size:1.05rem;overflow-wrap:anywhere}
+  border:1px solid;min-width:0;overflow-wrap:break-word}
+.changes .name{font-weight:700;font-size:1.05rem;overflow-wrap:break-word}
 /* long text there (a new deck's or package's settings) wraps in its own column, never wider
    than about half the row: the name beside it keeps its width */
 .changes .qty{font-weight:700;text-align:right;font-variant-numeric:tabular-nums;max-width:45cqi;
@@ -948,12 +982,13 @@ ul.changes{list-style:none;margin:0 0 .75rem;padding:0;border:1px solid var(--bo
 .changes li.del .act,.changes li.del .qty{color:var(--red-text);border-color:var(--red)}
 .changes li.del .name{text-decoration:line-through;text-decoration-thickness:2px;
   text-decoration-color:var(--red)}
+.changes li.del.qtychg .name{text-decoration:none}
 .changes li.chg{border-left-color:var(--orange);background:var(--orange-tint)}
 .changes li.chg .act,.changes li.chg .qty{color:var(--orange-text);border-color:var(--orange)}
 .changes li.action .name{text-decoration:none;font-weight:700;display:flex;flex-direction:column;gap:.25rem}
 .changes li.action .qty{white-space:normal;max-width:9rem}
 .changes blockquote.said{margin:0;padding:.4rem .6rem;border-left:3px solid var(--border);
-  background:var(--surface);color:var(--text);font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere}
+  background:var(--surface);color:var(--text);font-weight:400;white-space:pre-wrap;overflow-wrap:break-word}
 @media (max-width:420px){
   ul.changes{grid-template-columns:minmax(6.8rem,max-content) minmax(0,1fr)}
   .changes li{gap:.35rem .6rem}
@@ -986,17 +1021,17 @@ details.raw{margin:.5rem 0 0}
     margin:0;padding:.6rem .5rem;background:var(--surface);
     border:1px solid var(--card-border);border-radius:var(--radius-lg);box-shadow:var(--shadow)}
   body:not(.has-tabbar) .apply form.guarded .choice{bottom:calc(.5rem + env(safe-area-inset-bottom))}
-  .apply form.guarded .choice .btn-plain{display:none}  /* Not now: the tab bar and Back lead out */
+  /* Not now stays in the bar, as at every other width (loop pass 4, A36: hidden at 360/412) */
   /* very large text: the bar would cover a third of the screen and the proposal with it, so it
      sits in the page instead (static/clickguard.js marks the form) */
   .apply form.guarded.tall .choice{position:static;margin:.9rem 0 0;padding:0;background:none;border:0;
     box-shadow:none}
   .apply form.guarded.tall .choice .btn-plain{display:inline-flex}
-  /* the page's last lines scroll above the bar */
+  /* the page's last lines scroll above the bar (its line over the buttons, A31, is the 1.75rem) */
   main.wrap:has(.apply form.guarded:not(.tall)){
-    padding-bottom:calc(5.5rem + 5rem + env(safe-area-inset-bottom))}
+    padding-bottom:calc(7.25rem + 5rem + env(safe-area-inset-bottom))}
   .has-tabbar main.wrap:has(.apply form.guarded:not(.tall)){
-    padding-bottom:calc(5.5rem + 9rem + env(safe-area-inset-bottom))} }
+    padding-bottom:calc(7.25rem + 9rem + env(safe-area-inset-bottom))} }
 /* Locked (until the click guard unlocks them), Apply and Reject keep their own look: the orange
    and the red, not faded, not outlined (a dashed outline read as disabled, re-audit N16); the lock
    is said beside them (.guard-hint, with the lock icon) until it opens. */
@@ -1014,6 +1049,9 @@ form.guarded.unlocking button[data-guard]{transform:scale(.97);filter:brightness
 /* the lock icon, then the whole sentence as one text (clickguard.py wraps it in a span: as two
    flex items the words split into columns on a phone, polish R1); the icon centres on the first
    line, where the sentence starts */
+/* what the buttons do opens their box, so a pinned box never covers it (loop pass 4, A31) */
+form.guarded .choice .choice-lead{flex-basis:100%;width:100%;margin:0 0 calc(2px - .5rem);line-height:1.25}
+form.guarded .choice .guard-hint{line-height:1.25}
 form.guarded .choice .guard-hint{display:flex;align-items:flex-start;gap:.35rem;flex-basis:100%;width:100%;
   margin:0 0 .2rem}
 form.guarded .choice .guard-hint[hidden]{display:none}
@@ -1031,8 +1069,8 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 .consent .who{display:flex;flex-direction:column;gap:.15rem;padding:.9rem 1rem;margin:0 0 1rem;
   border:1px solid var(--border);border-left:5px solid var(--orange);border-radius:var(--radius-panel);
   background:var(--surface-2)}
-.consent .who .app{font-size:1.5rem;font-weight:900;line-height:1.2;overflow-wrap:anywhere}
-.consent .who .host{color:var(--text-muted);font-size:.93rem;overflow-wrap:anywhere}
+.consent .who .app{font-size:1.5rem;font-weight:900;line-height:1.2;overflow-wrap:break-word}
+.consent .who .host{color:var(--text-muted);font-size:.93rem;overflow-wrap:break-word}
 .consent .meta{font-size:1rem} .consent .meta code{font-size:1em}
 
 /* companion layout: wide pages */
@@ -1059,46 +1097,51 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 @media (width >= 1024px){ @container topbar (58em <= width < 100em){
   body:not(.app) .topbar nav.site a{padding:0 .4rem;font-size:.93rem}
   body:not(.app) .topbar .brand{margin-right:.25rem} } }
-/* The deck banner's Comments link matches its Like and Bookmark buttons. */
-.banner .social a.soc,.banner .social button.soc{height:34px;min-height:34px}
+/* The deck banner's Comments link matches its Like and Bookmark buttons: the control height. */
+.banner .social a.soc,.banner .social button.soc{height:auto;min-height:var(--ctl)}
 /* A control that carries text a member typed (a username in Follow, a folder's name) shrinks and
    ellipsises inside its row, with the whole text in its title, instead of widening the page (a
    40-character username, for one). A chip (a deck's category in the editor's chips) shows its
    whole name on more lines instead (polish, check on c246456a). */
 .soc,.btn.soc,.addbox button.tchip,.chips button{max-width:100%;min-width:0}
-.soc > span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.soc > span{min-width:0;overflow-wrap:break-word}
 .addbox button.tchip{min-width:0;white-space:normal;overflow-wrap:break-word}
 .social .confirm{max-width:100%;flex-wrap:wrap;min-width:0}
-.social .confirm > span{min-width:0;overflow-wrap:anywhere}
+.social .confirm > span{min-width:0;overflow-wrap:break-word}
 /* Touch screens: every control at least 44 px tall (the release's rule), including the small
    ones a mouse never minds: the editor's add-to chips, the deck page's category
-   button and odds form, folded Details, footer links, the brand mark, list links, crumbs. */
-  .addbox button.tchip,.popular a{min-height:44px}
-  .switch{min-height:44px;min-width:44px}
-  .odds form.oddsform select,.odds form.oddsform input,.odds form.oddsform button{min-height:44px;height:auto}
+   button and odds form, folded Details, the brand mark, list links, crumbs. */
+  .addbox button.tchip,.popular a{min-height:var(--ctl)}
+  .switch{min-height:var(--ctl);min-width:var(--ctl)}
+  .odds form.oddsform select,.odds form.oddsform input,.odds form.oddsform button{min-height:var(--ctl);
+    height:auto}
   /* kept a list item (a flex summary loses its native fold-out marker in Chromium); the padding
      and the minimum make the 44 px */
-  details > summary{min-height:44px;padding:.6rem 0}
+  details > summary{min-height:var(--ctl);padding:.6rem 0}
   .tabbar details.more > summary{padding:0}  /* the More tab has its own 56 px; padding would grow the bar */
-  details.dd > summary.icon-only{min-height:44px;min-width:44px}
-  .topbar nav a,.topbar nav summary,.topbar nav button{height:44px}
-  .topbar .icon-btn{width:44px}
-  .msel-list [role=option]{min-height:44px}
-  .check,.addbox form.addcard .go .foil{min-height:44px}
-  .reports-page a.rp-deck,.coll-totals a.ext{display:inline-flex;align-items:center;min-height:44px}
-  .guide .anchor{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;
+  details.dd > summary.icon-only{min-height:var(--ctl);min-width:var(--ctl)}
+  .topbar nav a,.topbar nav summary,.topbar nav button{height:var(--ctl)}
+  /* the top bar's buttons grow with the text but share the window's width: never past a sixteenth
+     of it (loop pass 4, root text at 200%: at 320 px five 70 px buttons ran over each other; at
+     717 px in the app an 80 px Account button pushed the search field over the name) */
+  .topbar{--ctl-bar:max(44px,min(var(--ctl),6.25vw))}
+  .topbar .icon-btn{width:var(--ctl-bar)}
+  .msel-list [role=option]{min-height:var(--ctl)}
+  .check,.addbox form.addcard .go .foil{min-height:var(--ctl)}
+  .reports-page a.rp-deck,.coll-totals a.ext{display:inline-flex;align-items:center;min-height:var(--ctl)}
+  .guide .anchor{display:inline-flex;align-items:center;justify-content:center;min-width:var(--ctl);
+    min-height:var(--ctl);
     margin-top:-.6rem;margin-bottom:-.6rem}
-  footer.site .links a{display:inline-flex;align-items:center;min-height:44px;padding:0 .5rem}
-  .brand{min-height:44px;--brand-line:max(44px,1.35em)}
+  .brand{min-height:var(--ctl);--brand-line:max(44px,1.35em)}
   /* on a phone the brand is its 25 px mark alone: the link Home stays 44 px wide (review F12);
      .topbar raises it over the later .brand{min-width:0} */
-  .topbar .brand{min-width:44px;--brand-min:44px}
+  .topbar .brand{min-width:var(--ctl-bar);--brand-min:44px}
   .hrow a.kind,.hrow a.name,.proposals a.name,.report .crumbs a:not(.ui-cap),li > a.name{display:inline-block;
-    padding:.6rem 0;min-height:44px;box-sizing:border-box}
-  .banner .social a.soc,.banner .social button.soc{height:44px;min-height:44px;border-radius:22px}
+    padding:.6rem 0;min-height:var(--ctl);box-sizing:border-box}
+  .banner .social a.soc,.banner .social button.soc{height:auto;min-height:var(--ctl)}
   /* :not(._) only raises specificity: the pages' own rules (same selectors, loaded later) set
      2rem and 30px and would otherwise win */
-  .hrow details > summary:not(.fold-btn),.report details summary:not(.fold-btn){min-height:44px;
+  .hrow details > summary:not(.fold-btn),.report details summary:not(.fold-btn){min-height:var(--ctl);
     display:flex;align-items:center}
   ul.rows .row:not(._){--rowh:44px}
 /* A narrow window with a mouse (600 to 800 px, a half-width desktop window or an open Fold):
@@ -1115,9 +1158,9 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 .topbar nav.site .navmore > summary span{font-size:.8em}
 .topbar nav.site .navmore .menu{left:0;right:auto;min-width:14rem}
 /* the rail's pages as links of their own, from TOPBAR_FULL_FROM (the query below) */
-.topbar nav.site a.xtra{display:none;min-width:44px;justify-content:center}
+.topbar nav.site a.xtra{display:none;min-width:var(--ctl);justify-content:center}
 /* the count of proposals waiting (Assistant), in the bell's orange */
-.nb{display:inline-grid;place-items:center;min-width:18px;min-height:18px;height:auto;border-radius:9px;
+.nb{display:inline-grid;place-items:center;min-width:max(18px,1.2857rem);min-height:max(18px,1.2857rem);height:auto;border-radius:999px;
   padding:0 5px;
   background:var(--orange);color:var(--on-orange);font-size:.72rem;font-weight:900;line-height:1;
   font-style:normal;box-sizing:border-box}
@@ -1207,8 +1250,7 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
   border-bottom:.4rem solid transparent;
   background:linear-gradient(to top,rgba(0,0,0,.85),rgba(0,0,0,0)) border-box;
   font-size:.9rem;line-height:1.25;
-  overflow:hidden;overflow-wrap:break-word;display:-webkit-box;-webkit-box-orient:vertical;
-  -webkit-line-clamp:2;line-clamp:2}
+  overflow-wrap:break-word}  /* the whole name (Q3) */
 /* the keyboard shortcuts box (static/sitesearch.js) */
 /* one row a key (each dt and its dd in a div of their own: in one wrapping row for the whole
    list, a key followed the previous key's words where they left room, confirmation NA2) */
@@ -1225,7 +1267,7 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 /* the deck list couldn't be read: the /decks notice inside the panel, over any covers read */
 .home .decks-unreadable p{margin:0}
 .home .decks-unreadable .actions{margin-top:.75rem}
-.home .decks-unreadable .actions .btn{min-height:44px}
+.home .decks-unreadable .actions .btn{min-height:var(--ctl)}
 .home .decks-unreadable + .recent{margin-top:1rem}
 /* placeholders while a deck list is still being read (decks.js swaps the real list in) */
 .skeleton>*{display:block;background:var(--surface-2);border:1px solid var(--border);
@@ -1260,12 +1302,13 @@ body .tabbar:has(details.more[open]){z-index:25}
 .tabbar details.more summary{list-style:none;cursor:pointer}
 .tabbar details.more summary::-webkit-details-marker{display:none}
 /* the More sheet rises from its own tab, the bar's last, held at the window's right edge (0.7.47:
-   centred on the window, it floated beside the tab it came from) */
+   centred on the window, it floated beside the tab it came from), a fixed small gap above it (at
+   175% text .5rem was 12.25 px, past the menus' 12 px limit) */
 .tabbar details.more .menu.sheet{position:fixed;left:auto;right:calc(.5rem + env(safe-area-inset-right));
   transform:none;top:auto;
-  bottom:calc(56px + env(safe-area-inset-bottom) + .5rem);width:min(18rem,calc(100vw - 2rem));
+  bottom:calc(56px + env(safe-area-inset-bottom) + min(.5rem, 8px));width:min(18rem,calc(100vw - 2rem));
   z-index:30;border-radius:16px;padding:.5rem}
-.tabbar details.more .menu.sheet a{min-height:44px;padding:0 1rem}
+.tabbar details.more .menu.sheet a{min-height:var(--ctl);padding:0 1rem}
 .tabbar details.more .menu.sheet a svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em)}
 .tabbar details.more .menu.sheet .head{padding:.6rem 1rem .2rem}
 /* the counts on the tabs (proposals waiting, the bell's unseen) sit on the icon's top right */
@@ -1289,12 +1332,14 @@ body .tabbar:has(details.more[open]){z-index:25}
    Assistant icon and "99+" ran out of its tab): 18 px tall, on the icon's corner and inside its tab
    (a text-only zoom, which scales px text too, still makes it taller by its own line) */
 .tabbar > a .nb,.tabbar > a.bell .n{font-size:min(.72rem, 12px);display:inline-grid;place-items:center;
-  line-height:normal;height:auto;min-height:18px;top:max(3px, calc(14px - .72rem));
+  line-height:normal;height:auto;min-height:18px;min-width:18px;top:max(3px, calc(14px - .72rem));
   left:min(calc(50% + 5px), calc(100% - 1.7em - 3px));
   padding-left:max(2px, calc(14px - .72rem));padding-right:max(2px, calc(14px - .72rem))}
 /* 3 px at the least under the bar's top edge (polish AD2: it touched it at 200% text); under a
    text-only zoom, which scales the 12 px cap too, static/topbar.js scales the count back to it
    from its top left corner (confirmation NA5: 20 px, 25 px tall, over a third of the icon) */
+/* (the bar's count keeps its 12 px cap and 18 px box: the page counts' growth (loop pass 4, A13)
+   stops at the bar, whose icon corner has no more room) */
 /* "99+" (.w3) is wider: it moves left as far as it must to stay inside its tab */
 .tabbar > a .nb.w3{left:min(calc(50% + 5px), calc(100% - 2.1em - 5px))}
 __MOBILE__
@@ -1304,13 +1349,6 @@ __MOBILE__
 .search button{margin:0;width:auto;border-radius:0 var(--radius) var(--radius) 0;align-self:stretch}
 .openform button{margin-top:.6rem}
 
-footer.site{color:#fff;background:var(--navbar-bg);text-align:center;padding:20px 20px 24px;
-  display:flex;flex-direction:column;align-items:center;gap:.5rem;font-size:.86rem}
-footer.site .links{display:flex;flex-wrap:wrap;justify-content:center;gap:1rem}
-footer.site .links a{color:#fff;text-decoration:none;font-weight:700;text-transform:uppercase;
-  letter-spacing:.04em}
-footer.site .links a:hover{color:var(--orange)}
-footer.site .legal{color:#ababab;max-width:60rem}
 /* Windows High Contrast and other forced palettes: the fills that carry state become borders */
 @media (forced-colors: active){
   .switch .track{border:1px solid ButtonText} .switch input:checked + .track{border-color:Highlight}
@@ -1322,10 +1360,10 @@ footer.site .legal{color:#ababab;max-width:60rem}
   input[type=checkbox]:checked{border-color:Highlight;background-color:Highlight}
   .btn-primary,button.primary,.badge,.pill{forced-color-adjust:none}
 }
-/* print: the page's own content on white, without the bars, menus and the footer */
+/* print: the page's own content on white, without the bars and menus */
 @media print{
   html{scroll-padding:0} body{background:#fff;color:#000;display:block}
-  .topbar,.tabbar,footer.site,a.skip,.editbar,.toast,.msel-list,.msel-scrim,.suggest-list,
+  .topbar,.tabbar,a.skip,.editbar,.toast,.msel-list,.msel-scrim,.suggest-list,
   details.dd .menu,.cardview,.picker,button[type=submit],.form-actions,.actions{display:none !important}
   body.has-tabbar{padding-left:0} main.wrap{padding:0;max-width:none}
   .card,.panel{border:1px solid #999;break-inside:avoid;box-shadow:none}
@@ -1348,7 +1386,6 @@ _MOBILE_RULES = """
   body{b} .topbar .searchbtn{display:inline-flex}
   body{b} .tabbar > .railonly{display:none}
   body{b}.has-tabbar main.wrap{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
-  body{b}.has-tabbar footer{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
   body{b} .tabbar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);position:fixed;
     left:0;right:0;bottom:0;z-index:8;background:var(--toolbar-bg);color:var(--toolbar-text);
     border-top:1px solid var(--border);
@@ -1356,7 +1393,9 @@ _MOBILE_RULES = """
   body{b} .tabbar > a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.2rem;
     height:56px;color:var(--toolbar-text);text-decoration:none;font-weight:700;font-size:var(--tab-label);
     transition:color .2s ease;-webkit-tap-highlight-color:transparent}
-  body{b} .tabbar > a svg{width:22px;height:22px;transition:transform .15s ease}
+  /* the icons grow with the text (UI-STANDARD Icons; loop pass 4, A10: 22 px at 200%) */
+  body{b} .tabbar > a svg{width:max(22px,1.5714rem);height:max(22px,1.5714rem);flex:none;
+    transition:transform .15s ease}
   body{b} .tabbar > a:active svg{transform:scale(.92)}
   body{b} .tabbar > a:hover,body{b} .tabbar > a:focus-visible,
   body{b} .tabbar > a[aria-current=page]{color:var(--toolbar-active)}
@@ -1366,7 +1405,7 @@ _MOBILE_RULES = """
   body{b} .tabbar details.more summary{display:flex;flex-direction:column;align-items:center;
     justify-content:center;gap:.2rem;height:56px;color:var(--toolbar-text);font-weight:700;font-size:var(--tab-label);
     position:relative;-webkit-tap-highlight-color:transparent}
-  body{b} .tabbar details.more summary svg{width:22px;height:22px}
+  body{b} .tabbar details.more summary svg{width:max(22px,1.5714rem);height:max(22px,1.5714rem);flex:none}
   /* large text (a phone's font scale): a label wraps inside its tab and the bar grows */
   body{b} .tabbar > a,body{b} .tabbar details.more,body{b} .tabbar details.more summary{min-width:0;
     height:auto;min-height:56px;text-align:center;line-height:1.15}
@@ -1407,20 +1446,25 @@ _RAIL_RULES = """
     color:var(--toolbar-text);border-right:1px solid var(--border);overflow-y:auto;scrollbar-width:none;
     padding:calc(.75rem + env(safe-area-inset-top)) 0 calc(.5rem + env(safe-area-inset-bottom))
       env(safe-area-inset-left)}
+  /* the active pill holds its item's icon, the label wholly under it (loop pass 4, A9: at 200% the
+     icon sat above the pill's top and the label across its foot): the icon sits 4 px inside the
+     pill's top, the pill 8 px taller than the icon, the label under the pill's foot */
+  body{b}{--rail-ico:min(max(24px,1.7143rem),calc(var(--rail-w) - 32px));
+    --rail-pill:calc(var(--rail-ico) + 8px)}
   body{b} .tabbar > a{position:relative;display:flex;flex-direction:column;align-items:center;
-    justify-content:center;gap:.3rem;height:auto;min-height:64px;flex:0 1 auto;
+    justify-content:flex-start;padding-top:11px;gap:max(.3rem,6px);height:auto;min-height:64px;flex:0 1 auto;
     color:var(--toolbar-text);
     text-decoration:none;
     font-weight:700;font-size:var(--tab-label);-webkit-tap-highlight-color:transparent}
-  body{b} .tabbar > a svg{width:min(max(24px,1.7143rem),calc(var(--rail-w) - 32px));
-    height:min(max(24px,1.7143rem),calc(var(--rail-w) - 32px));position:relative;z-index:1}
+  body{b} .tabbar > a svg{width:var(--rail-ico);height:var(--rail-ico);flex:none;position:relative;z-index:1}
   body{b} .tabbar > a > .lbl{max-width:100%;white-space:normal;overflow-wrap:normal;line-height:1.1;
     text-align:center;padding:0 2px}  /* "Card models" takes two lines */
   body{b} .tabbar.icons > a > .lbl{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;
     clip:rect(0 0 0 0);white-space:nowrap}
-  body{b} .tabbar.icons > a{gap:0}
+  body{b} .tabbar.icons > a{gap:0;justify-content:center;padding-top:0}
+  body{b} .tabbar.icons > a::before{top:calc(50% - var(--rail-pill) / 2)}
   body{b} .tabbar > a::before{content:'';position:absolute;top:7px;left:50%;
-    width:min(max(56px,4rem),calc(var(--rail-w) - 16px));height:max(32px,2.2857rem);
+    width:min(max(56px,4rem),calc(var(--rail-w) - 16px));height:var(--rail-pill);
     margin-left:calc(min(max(56px,4rem),calc(var(--rail-w) - 16px)) / -2);border-radius:16px;
     background:transparent;transition:background .15s ease}
   body{b} .tabbar > a:hover::before,
@@ -1442,7 +1486,6 @@ CSS = CSS.replace(
     + "}\n@media (min-width:600px){"
     + _RAIL_RULES.replace("{b}", ".app")
     + "}\n"
-    + "body.app footer.site{display:none}\n"
     + "body.app .topbar{padding-top:env(safe-area-inset-top)}\n"
     # the app shows its name beside the mark from 600 px; on a phone only the mark, as the website
     + "@media (min-width:600px){ body.app .topbar .brand .word{display:inline} }\n"
@@ -1475,7 +1518,7 @@ CSS = CSS.replace("__NAVROW__", _NAV_ROW_RULES)
 # Fold while History's and the phone's were plain): one rule here, no page's own
 _ROW_CHEV_RULES = (
     ".ui-table .tr .act > a.btn:has(> .chev){padding:0;border:0;background:none;"
-    "min-width:44px;justify-content:center;box-shadow:none}"
+    "min-width:var(--ctl);justify-content:center;box-shadow:none}"
     ".ui-table .tr .act > a.btn:has(> .chev):hover{background:var(--surface-2)}"
 )
 # A computer's bar wide enough for every page (TOPBAR_FULL_FROM, screen 1 of the 0.7.46 redesign):
@@ -1520,7 +1563,7 @@ CSS += """
 /* .3em above and below, as a text box: at 200% text the letters grew to the box's edges (polish AL2) */
 :is(.ui-seg,.sizeseg,.spanel .segc,.budget) > :is(button,label){position:relative;display:inline-flex;
   align-items:center;justify-content:center;flex:none;max-width:100%;
-  gap:.35rem;margin:0;min-width:44px;min-height:44px;height:auto;padding:.3em .7rem;
+  gap:.35rem;margin:0;min-width:var(--ctl);min-height:var(--ctl);height:auto;padding:.3em .7rem;
   border:solid transparent;border-width:3px 1px;border-radius:10px / 12px;
   background:transparent padding-box;color:var(--text);
   font:inherit;font-weight:700;line-height:1.2;box-shadow:none;cursor:pointer;filter:none}
@@ -1541,6 +1584,14 @@ CSS += """
 :is(.ui-seg,.sizeseg,.spanel .segc,.budget) > :is(button,label) svg.i{width:max(16px,1.1429em);
   height:max(16px,1.1429em);flex:none}
 .field.cardsize .sizeseg{display:flex;width:max-content}
+/* on the Fold and a computer nothing stretches a compact switch: it keeps its own width (its parts'
+   words) and, where its row has no room, takes a line of its own at that width (UI-STANDARD
+   Switches; loop pass 4, A19: S/M/L and Grid/List were drawn 170-458 px wide by the toolbar and
+   results-bar rules that fill a phone's line). The page rules that fill a line stay for phones. */
+@media (min-width:600px){
+  :is(.ui-seg,.sizeseg,.spanel .segc,.budget){flex:none !important;width:max-content !important;
+    display:inline-flex !important}
+  :is(.ui-seg,.sizeseg,.spanel .segc,.budget) > :is(button,label){flex:none !important} }
 @media (min-width:1000.02px){
   .listbar .controls:has(.cardsize){
     grid-template-columns:1fr minmax(140px,auto) auto minmax(140px,auto) auto} }
@@ -1554,7 +1605,7 @@ html[data-card-size=s] .deckview.scroll .c{flex-basis:clamp(max(105px,7.2em),16.
    whole (a tile without a picture keeps its text clear of the corners at every size: deckpage.py) */
 html[data-card-size=s] .deckview.stacks .stackhead h2{flex-wrap:wrap;row-gap:0}
 html[data-card-size=s] .deckview.stacks .stackhead .title{
-  order:2;flex:1 0 100%;white-space:normal;overflow-wrap:anywhere}
+  order:2;flex:1 0 100%;white-space:normal;overflow-wrap:break-word}
 html[data-card-size=l] .deckview.scroll .c{flex-basis:clamp(max(190px,7.2em),30vw,270px)}
 /* My decks and the folders in it: as many deck tiles as fit (S 160, M 220, L 300 px at least) */
 html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr))}
@@ -1673,7 +1724,11 @@ main.wrap.ui-narrow{max-width:calc(44rem + 2 * var(--gutter))}
 /* a part's count (Binder: Cards 18, Watchlist 3; mockup screen 8): a quiet grey pill */
 .hubseg a .cn{display:inline-grid;place-items:center;min-width:20px;min-height:20px;height:auto;padding:0 6px;
   border-radius:10px;background:var(--surface-3);color:var(--text);font-size:.78rem;font-weight:700}
-.hubseg a,.hubseg > button{min-height:44px}
+/* ... a pill on every part: on a part not chosen, which sits on the grey track, the pill is the
+   chosen part's fill, so it never melts into the track there and shows as a pill only on the
+   chosen part (loop pass 4, settled item 49) */
+.hubseg a:not([aria-current=page]) .cn{background:var(--seg-on)}
+.hubseg a,.hubseg > button{min-height:var(--ctl)}
 /* static/topbar.js: one row always (C16, HIG segmented controls, M3 segmented buttons and tabs):
    the parts equal where they fit at the widest one's width (seg-eq), as wide as their words with
    the room shared out where only that fits (seg-row), and scrollable tabs where even that does
@@ -1710,7 +1765,19 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
    title in the markup, so on a phone it comes before the actions (loop round #2); from 600 px the
    actions sit beside the title and the line takes the row under both */
 .ui-head > .ui-sub{flex:0 0 100%;margin:0 0 .15rem}
-@media (min-width:600px){ .ui-head > .ui-sub{order:1;margin-top:.4rem} }
+@media (min-width:600px){ .ui-head > .ui-sub{order:1;margin-top:.4rem}
+  /* actions on a line of their own: the line stays right under the title (static/topbar.js) */
+  .ui-head.acts-under > .ui-sub{order:0;margin-top:0} }
+/* one action beside the title keeps the title's row at every width: the title wraps its words
+   first (loop pass 4, A22: Home's New deck and Lists' New custom card dropped under the title) */
+.ui-head.phead:has(> .acts > :only-child) > h1{flex:1 1 0;min-width:auto}
+.ui-head.phead:has(> .acts > :only-child) > .acts{flex:none;margin-left:auto}
+/* ... down to its longest word: past that the action takes the line under the title, whole, rather
+   than sit alone at its right end (static/topbar.js marks the head acts-under; UI-STANDARD Rows of
+   controls) */
+.ui-head.phead.acts-under:has(> .acts > :only-child) > .acts{flex:1 1 100%;margin-left:0;display:flex}
+.ui-head.phead.acts-under:has(> .acts > :only-child) > .acts > *{flex:1 1 auto;justify-content:center}
+.ui-head.phead.acts-under:has(> .acts > :only-child) > .ui-sub{order:0;margin-top:0}
 /* one action beside the title rides on the title's row on a phone too, as a top app bar's trailing
    action does (iOS, Material); the purpose line goes under both. On a row of its own under the line
    it stood alone at the right (C4 of the 0.7.48 round 2: Alerts' Settings) */
@@ -1724,11 +1791,15 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   border-radius:999px;font-size:.82rem;font-weight:700;line-height:1;white-space:nowrap;
   border:1px solid transparent;background:var(--surface-2);color:var(--text);vertical-align:middle}
 /* a source label (what a test ran on) names a deck: it wraps instead of running out of the page */
-.ui-lbl.src{white-space:normal;height:auto;min-height:24px;max-width:100%;overflow-wrap:anywhere;
+.ui-lbl.src{white-space:normal;height:auto;min-height:24px;max-width:100%;overflow-wrap:break-word;
   line-height:1.2;padding-top:.15rem;padding-bottom:.15rem}
-/* a review page's summary is a sentence ("1 Archidekt action; no cards change"): it wraps too */
+/* a review page's summary is a sentence ("1 Archidekt action; no cards change"): it wraps too; and so
+   does any label longer than its line (pass-4 answer Q3: never cut; "High when it adds more than 10
+   cards." ran 165 px out of the package box's paragraph at 200%) */
+.ui-lbl{max-width:100%}
+.ui-lbl:not(.src){white-space:normal;overflow-wrap:break-word;line-height:1.2}
 .summary-pills .ui-lbl{white-space:normal;height:auto;min-height:24px;max-width:100%;
-  overflow-wrap:anywhere;line-height:1.2;padding-top:.15rem;padding-bottom:.15rem}
+  overflow-wrap:break-word;line-height:1.2;padding-top:.15rem;padding-bottom:.15rem}
 .ui-lbl svg.i{width:max(15px,1.0714em);height:max(15px,1.0714em);stroke-width:2.2;vertical-align:0}
 .ui-lbl .ui-spin{width:14px;height:14px;vertical-align:0}
 .ui-lbl.orange{background:var(--orange-tint);color:var(--orange-text)}
@@ -1769,7 +1840,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 
 /* tabs with counts */
 .ui-tabs{display:flex;gap:.25rem;border-bottom:1px solid var(--card-border);margin:0 0 .75rem;overflow-x:auto}
-.ui-tabs a{display:inline-flex;align-items:center;gap:.45rem;min-height:44px;padding:0 1rem;
+.ui-tabs a{display:inline-flex;align-items:center;gap:.45rem;min-height:var(--ctl);padding:0 1rem;
   color:var(--text-muted);font-weight:700;text-decoration:none;border-bottom:3px solid transparent;
   margin-bottom:-1px;white-space:nowrap}
 .ui-tabs a[aria-current]{color:var(--text);border-bottom-color:var(--orange)}
@@ -1795,7 +1866,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   mask-image:linear-gradient(to right,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent)}
 .spanel .sp-clear[hidden]{display:none}
 .ui-chip{flex:none;white-space:nowrap}
-.ui-chip{display:inline-flex;align-items:center;gap:.35rem;min-height:44px;padding:0 .8rem;
+.ui-chip{display:inline-flex;align-items:center;gap:.35rem;min-height:var(--ctl);padding:0 .8rem;
   border-radius:999px;
   border:1px solid var(--control-border);color:var(--text);font-weight:700;font-size:.9rem;
   text-decoration:none;
@@ -1823,7 +1894,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .al-head > .al-acts:not(:has(button:not(:disabled))) > :is(.btn,button,form){
   flex:1 1 auto;justify-content:center}
 .list-head h2{margin:0;font-size:1.2rem}
-.list-head h2 .ui-sub{font-size:1rem;margin:0}
+.list-head h2 .ui-sub{font-size:1rem;margin:0;white-space:nowrap}
 /* the note at the row's end, with or without a capsule in it (Reports: "Newest first" and "Show
    oldest first"), is level with the heading, and every list's head is the capsule's drawn height,
    so a head with one is no taller than a head without (loop round #18) */
@@ -1856,7 +1927,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-search > svg.i{position:absolute;left:var(--glass);top:50%;transform:translateY(-50%);
   pointer-events:none}
 .ui-search > button.go{position:absolute;left:0;top:0;bottom:0;z-index:1;display:inline-flex;
-  align-items:center;justify-content:flex-start;width:var(--ctl);min-width:44px;height:auto;min-height:0;
+  align-items:center;justify-content:flex-start;width:var(--ctl);min-width:var(--ctl);height:auto;min-height:0;
   margin:0;padding:0 0 0 var(--glass);border:0;border-radius:var(--radius) 0 0 var(--radius);
   background:transparent;box-shadow:none;cursor:pointer}
 .ui-search > button.go:hover{background:transparent;filter:none}
@@ -1906,7 +1977,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 /* the empty state (ui.empty): a panel with a bold line, a muted line and at most one standard
    button; it stands in for the whole list or table (loop round #17) */
 .ui-empty{padding:1rem;margin:0 0 1rem}
-.ui-empty > p{margin:0;overflow-wrap:anywhere}
+.ui-empty > p{margin:0;overflow-wrap:break-word}
 .ui-empty > .t{font-weight:700;font-size:1rem;color:var(--text)}
 .ui-empty > .d{margin-top:.25rem;color:var(--text-muted)}
 .ui-empty > .go{margin-top:.75rem}
@@ -1917,27 +1988,29 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
    (--cols-sm) with the status label beside the title (.stin) */
 .ui-table{border:1px solid var(--card-border);border-radius:var(--radius-panel);background:var(--surface);
   margin:0 0 1rem}
-.ui-table .tr{display:grid;grid-template-columns:var(--cols);align-items:center;gap:0 10px;min-height:44px;
+.ui-table .tr{display:grid;grid-template-columns:var(--cols);align-items:center;gap:0 10px;
+  min-height:var(--ctl);
   padding:.45rem 10px;border-top:1px solid var(--border-soft)}
 .ui-table .tr:first-child{border-top:0}
 .ui-table .th{font-size:.8rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;
   letter-spacing:.03em;background:var(--surface-2);min-height:36px}
 .ui-table .th button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:.2rem}
 .ui-table .th button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.ui-table .group{background:var(--surface-2);font-weight:700;grid-template-columns:32px 1fr auto}
+.ui-table .group{background:var(--surface-2);font-weight:700;grid-template-columns:var(--chk-col) 1fr auto}
 .ui-table .group a{font-weight:700}
 .ui-table .group .meta{color:var(--text-muted);font-weight:400;font-size:.88rem;white-space:nowrap}
 .ui-table .tr.sel{background:var(--orange-tint)}
 .ui-table .tr.open{box-shadow:inset 3px 0 0 var(--orange)}
 .ui-table .title{min-width:0}
-.ui-table .title .t{display:block;overflow-wrap:anywhere}
+.ui-table .title .t{display:block;overflow-wrap:break-word}
 .ui-table .title .no{color:var(--text-muted);font-weight:700;margin-right:.35rem;
   font-variant-numeric:tabular-nums}
 .ui-table .title .deck{display:block;color:var(--text-muted);font-size:.86rem}
 .ui-table .sub{display:none;margin-top:.3rem;gap:.35rem .6rem;flex-wrap:wrap;align-items:center}
 .ui-table .stin{display:none}
-.ui-table .chk{display:grid;place-items:center;width:32px;height:44px;margin:-.45rem 0;cursor:pointer}
-.ui-table .chk input{width:20px;height:20px;margin:0;accent-color:var(--orange-ctl)}
+.ui-table .chk{display:grid;place-items:center;width:32px;height:var(--ctl);margin:-.45rem 0;cursor:pointer}
+.ui-table .chk input{width:max(20px,1.4286em);height:max(20px,1.4286em);margin:0;
+  accent-color:var(--orange-ctl)}
 .ui-table .act{justify-self:end}
 .ui-table .act .acts{display:inline-flex;gap:.4rem}
 .ui-table .act .btn,.ui-table .act button{white-space:nowrap;display:inline-flex;align-items:center;
@@ -1950,8 +2023,8 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   font-size:.85rem;
   grid-template-columns:1fr;min-height:32px}
   /* the tick box's cell is the 44 px target; it overhangs its 32 px column into the padding */
-  .ui-table .chk{width:44px;margin:-.45rem -6px}
-  .ui-table .th button,.ui-table .group a{display:inline-flex;align-items:center;min-height:44px}
+  .ui-table .chk{width:var(--ctl);margin:-.45rem calc((var(--chk-col) - var(--ctl)) / 2)}
+  .ui-table .th button,.ui-table .group a{display:inline-flex;align-items:center;min-height:var(--ctl)}
 @media (max-width:899.98px){
   .ui-table .tr{grid-template-columns:var(--cols-md)}
   .ui-table .md-hide{display:none}
@@ -1962,10 +2035,11 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-table .th{display:none}
   .ui-table .sm-hide,.ui-table .act .sm-hide{display:none}
   .ui-table .stin{display:inline-flex;margin-left:.35rem;vertical-align:middle}
-  .ui-table .group{grid-template-columns:32px 1fr}
+  .ui-table .group{grid-template-columns:var(--chk-col) 1fr}
   .ui-table .group .meta{grid-column:2;white-space:normal}
   .ui-table .sm-only{display:inline;color:var(--text-muted);font-size:.84rem;flex-basis:100%}
-  .ui-table .act .chev{display:inline-grid;place-items:center;width:44px;height:44px;font-size:1.7rem;
+  .ui-table .act .chev{display:inline-grid;place-items:center;width:var(--ctl-icon);height:var(--ctl);
+    font-size:1.7rem;
     line-height:1;color:var(--text);flex-basis:auto}
   .ui-table .act:is(.ui-cap,.btn){padding:0;border:0;background:none}
   __ROWCHEV__
@@ -1988,10 +2062,11 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-table .th{display:none}
   .ui-table .sm-hide,.ui-table .act .sm-hide{display:none}
   .ui-table .stin{display:inline-flex;margin-left:.35rem;vertical-align:middle}
-  .ui-table .group{grid-template-columns:32px 1fr}
+  .ui-table .group{grid-template-columns:var(--chk-col) 1fr}
   .ui-table .group .meta{grid-column:2;white-space:normal}
   .ui-table .sm-only{display:inline;color:var(--text-muted);font-size:.84rem;flex-basis:100%}
-  .ui-table .act .chev{display:inline-grid;place-items:center;width:44px;height:44px;font-size:1.7rem;
+  .ui-table .act .chev{display:inline-grid;place-items:center;width:var(--ctl-icon);height:var(--ctl);
+    font-size:1.7rem;
     line-height:1;color:var(--text);flex-basis:auto}
   .ui-table .act:is(.ui-cap,.btn){padding:0;border:0;background:none}
   __ROWCHEV__
@@ -2025,22 +2100,29 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 @media (min-width:600px){ .ui-table.ui-rows .tr:not(.group) .act{margin-top:0} }
 .ui-table.ui-rows .act :is(.ui-cap,.btn){margin:0;white-space:nowrap}
 .ui-table.ui-rows .act .kebab{flex:none}
-/* large text on a narrow phone (the list under about 20 em of its own text: 200% at 375 px): the
-   main action's chevron goes, as the title opens the same and the ⋮ has it, so the title keeps
-   room for whole words (independent review 2, M5 sweep) */
+/* large text on a narrow phone (the list under about 20 em of its own text: 200% at 375 px): a row
+   keeps its main action (UI-STANDARD Buttons: on a phone a row's main action is its 44 px chevron;
+   loop pass 4 A5: the chevron, and a group's Open deck, had gone at 200%). A group row's action
+   wraps under the deck's name instead, so the name keeps room for whole words */
 .ui-table.ui-rows{container-type:inline-size}
-@container (max-width:20em){ .ui-table.ui-rows .tr:not(.group) .act > :is(.ui-cap,.btn){display:none}
-  /* a group row's Open deck goes the same way: the deck's name beside it opens the deck, and keeps
-     the row's room for whole words. History's group row keeps its action (Only this deck, which
-     the name does not do): it wraps under the name instead */
-  .ui-table.ui-rows .tr.group:not(.hy-group) .act{display:none}
-  .ui-table.ui-rows .tr.hy-group{display:flex;flex-wrap:wrap;gap:.25rem 8px}
-  .ui-table.ui-rows .tr.hy-group > :first-child{flex:none}
-  .ui-table.ui-rows .tr.hy-group .m{flex:1 1 min(8em,calc(100% - 52px))}
-  .ui-table.ui-rows .tr.hy-group .act{margin-left:auto} }
+@container (max-width:20em){
+  .ui-table.ui-rows .tr.group{display:flex;flex-wrap:wrap;gap:.25rem 8px}
+  .ui-table.ui-rows .tr.group > :first-child{flex:none}
+  .ui-table.ui-rows .tr.group .m{flex:1 1 min(8em,calc(100% - 52px))}
+  /* ... the whole width under it, never alone at the line's far end (loop pass 4, A20) */
+  .ui-table.ui-rows .tr.group .act:is(.act){flex:1 1 100%;display:flex;margin:0}
+  .ui-table.ui-rows .tr.group .act > :is(.btn,.ui-cap){flex:1 1 auto;justify-content:center}
+  /* a label in a row's facts line leaves its icon out, so its word keeps inside the label beside
+     the row's action (loop pass 4: "Snapshot" ran past its grey label at 200% on a 320 px phone;
+     the hide-the-icon pattern of the folder lists) */
+  .ui-table.ui-rows .tr .sub .ui-lbl > svg{display:none}
+  /* ... and a row's main action and its ⋮ stand one over the other at its end, so the title and its
+     facts keep the width of one control more ("Snapshot" with the browser's font doubled) */
+  .ui-table.ui-rows .tr:not(.group) .act:has(> .kebab){flex-direction:column;align-items:flex-end;gap:0}
+  .ui-table.ui-rows .tr:not(.group) .act > .kebab{align-self:flex-end} }  /* (menus.py centres it) */
 .ui-table.ui-rows .act .acts[hidden]{display:none}
 /* a deck's group row: the name with its count under it, Open deck at the end */
-.ui-table.ui-rows .tr.group{grid-template-columns:32px minmax(0,1fr) auto;min-height:52px}
+.ui-table.ui-rows .tr.group{grid-template-columns:var(--chk-col) minmax(0,1fr) auto;min-height:52px}
 .ui-table.ui-rows .tr.group.nochk{grid-template-columns:minmax(0,1fr) auto}
 .ui-table.ui-rows .group .m{display:flex;flex-direction:column;min-width:0}
 .ui-table.ui-rows .group .m small{font-weight:400;color:var(--text-muted);font-size:.86rem}
@@ -2058,18 +2140,18 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   /* the main action is its chevron: the title keeps its line at any text size */
   .ui-table.ui-rows .act > :is(.ui-cap,.btn){padding:0;margin:0;border:0;background:none}
   .ui-table.ui-rows .act > :is(.ui-cap,.btn):hover{background:var(--surface-2)}
-  .ui-table.ui-rows .tr.group{grid-template-columns:32px minmax(0,1fr) auto}
+  .ui-table.ui-rows .tr.group{grid-template-columns:var(--chk-col) minmax(0,1fr) auto}
   .ui-table.ui-rows .tr.group.nochk{grid-template-columns:minmax(0,1fr) auto}
   /* the group's Open deck keeps its capsule inside the row (audit D10), its edge at --row-edge
      (the capsule has no transparent border here) */
   .ui-table.ui-rows .tr.group .act{margin-right:calc(var(--row-edge) - var(--row-pad))}
   .ui-table.ui-rows .tr.group .act > :is(.ui-cap,.btn){display:inline-flex;align-items:center;padding:0 .6rem;
-    min-height:44px;margin:0}
+    min-height:var(--ctl);margin:0}
   .ui-table.ui-rows .tr.group .act > .btn{border:1px solid var(--control-border);background:var(--surface)}
   /* a title's own link (a History deck name, a report's) is a finger-sized target: its tap area
      grows above and below the words without moving the lines around it (F14) */
   .ui-table.ui-rows .title .t a,.ui-table.ui-rows .title a.t{display:inline-block;padding:13px 0;
-    margin:-13px 0}
+    margin:-13px 0;max-width:100%}
 }
 /* a link inside a line of text (a row's title, a deck named in a panel, a widget or a report's
    facts line, the Install page's address): on a touch screen its tap area grows above and below
@@ -2077,7 +2159,11 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
    margins keep the line box as it is) */
   .ui-table .title .t a,.ui-table .title a.t,.ui-table .tr.group > span a:not(.ui-cap,.btn),.ui-meta dd a,
   .wdg .det a:not(.ui-cap,.btn),
-  .rv-meta a,.inst a.mdaddr,a.tap{display:inline-block;padding:14px 0;margin:-14px 0;min-width:44px}
+  .rv-meta a,.inst a.mdaddr,a.tap{display:inline-block;padding:14px 0;margin:-14px 0;min-width:var(--ctl);
+    /* a box drawn whole is as wide as its longest word (overflow-wrap:break-word does not narrow it):
+       at most its line, so a member's 22-letter name breaks inside the line (loop pass 4: 361 px
+       in a 344 px window at 200%) */
+    max-width:100%}
 
 /* buttons: one orange main button; Reject, Delete and Remove as a red outline; the rest plain */
 .btn-outline-danger,button.btn-outline-danger{background:transparent;color:var(--danger-text);
@@ -2086,7 +2172,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 /* plain is the same look as every other button: one secondary look (docs/UI-STANDARD.md) */
 .btn-plain,button.btn-plain{background:var(--surface);border:1px solid var(--control-border);
   color:var(--text);font-weight:700}
-.linkbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 .4rem;font-weight:700}
+.linkbtn{display:inline-flex;align-items:center;min-height:var(--ctl);padding:0 .4rem;font-weight:700}
 @media (pointer:fine){.linkbtn{min-height:32px}}
 /* No bare blue text for an action or a way to go (0.7.46). A small one inside a line or a row (Why,
    Group by deck, Open as a full page, Undo, a row's Open) is a grey capsule like .disc, without the
@@ -2096,7 +2182,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
      may take is its cell's plus that hang: 100% alone squeezed a capsule whose cell was sized to
      it (the Watchlist's Price alert defaults wrapped inside its pill, polish R3) */
   max-width:calc(100% + 2 * var(--hang));
-  min-height:44px;margin:0 calc(-1 * var(--hang));padding:4px 12px;border:var(--hang) solid transparent;
+  min-height:var(--ctl);margin:0 calc(-1 * var(--hang));padding:4px 12px;border:var(--hang) solid transparent;
   border-radius:22px;
   background:var(--surface-2) padding-box;color:var(--text);font:inherit;font-weight:600;
   font-size:.86rem;line-height:1.2;text-decoration:none;vertical-align:middle;cursor:pointer}
@@ -2125,7 +2211,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
    Only the left edge is clipped: a capsule's transparent hang (.ui-cap's --hang, part of its tap
    area) may reach past the other edges, where overflow:hidden cut it off */
 /* ui.breakable: a long value breaks at its marks (its <wbr>), inside a piece only when the piece
-   alone is wider than the line; under a box's overflow-wrap:anywhere its narrowest size was one
+   alone is wider than the line; under a box's overflow-wrap:break-word its narrowest size was one
    letter, so it broke anywhere (confirmation P-14: "alice@example.tes/t") */
 .brk{overflow-wrap:break-word;word-break:normal}
 /* a count against its limit ("12 / 5000", ui.counted) keeps its own width beside the help line */
@@ -2156,13 +2242,13 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 /* the slim bar (final audit F01): × Cancel at the left, the count, Select all, a ⋯ menu with the
    rest, then the one red action: one row on a phone. Its menu opens upward, above the bar. */
 .ui-bar.slim{gap:.3rem;padding:.35rem .5rem;container-type:inline-size}
-.ui-bar.slim .count{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.95rem}
+.ui-bar.slim .count{min-width:0;overflow-wrap:break-word;font-size:.95rem}
 .ui-bar.slim > .btn,.ui-bar.slim > button{flex:0 0 auto;display:inline-flex;align-items:center;gap:.35rem;
   padding:.35rem .6rem}
 .ui-bar.slim > .icon-only,.ui-bar.slim summary.icon-only{width:var(--ctl);min-width:var(--ctl);padding:0;
   justify-content:center;gap:0}
 .ui-bar.slim details.dd .menu{top:auto;bottom:calc(100% + .25rem);right:0;min-width:12rem}
-.ui-bar.slim details.dd .menu a,.ui-bar.slim details.dd .menu button{min-height:44px}
+.ui-bar.slim details.dd .menu a,.ui-bar.slim details.dd .menu button{min-height:var(--ctl)}
 .ui-bar.slim > .btn{min-width:var(--ctl)}
 /* a narrow bar (a phone, or large text) keeps the red action's icon and drops its word; the
    narrowest (a 360 px phone) keeps the count's number and leaves its word to screen readers
@@ -2223,7 +2309,8 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-split.with-panel .ui-drawer .apply form.guarded .choice{position:sticky;z-index:2;
     /* at the panel's very foot, over its bottom padding: 1.5rem more of the proposal in view */
     bottom:-1.5rem;
-    margin:.75rem 0 0;padding:.5rem;border:2px solid var(--orange);border-radius:var(--radius-panel);
+    margin:.75rem 0 0;padding:.3rem .5rem .5rem;border:2px solid var(--orange);
+    border-radius:var(--radius-panel);
     background:linear-gradient(var(--orange-tint),var(--orange-tint)),var(--surface)}
   /* taller than a third of the panel (very large text), the buttons sit in the panel's flow after
      the proposal, as the phone's bar does past a third of the screen (static/clickguard.js marks
@@ -2243,11 +2330,11 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-drawer{container-type:inline-size}
 @container (max-width:20em){ .ui-drawer .ui-meta{grid-template-columns:minmax(0,1fr)} }
 .ui-drawer .dh{display:flex;align-items:flex-start;gap:.5rem;margin:0 0 .5rem}
-.ui-drawer .dh h2{margin:0;flex:1;overflow-wrap:anywhere}
+.ui-drawer .dh h2{margin:0;flex:1;overflow-wrap:break-word}
 /* the item as its own page: its page title (side_panel's page_title) under the way back */
 .ui-drawer h1.page-only{margin:0}
 .ui-drawer h1 + .dh{margin-top:.5rem}
-.ui-drawer .close{min-width:44px;min-height:44px;display:inline-grid;place-items:center;
+.ui-drawer .close{min-width:var(--ctl-icon);min-height:var(--ctl);display:inline-grid;place-items:center;
   background:transparent;
   border:1px solid var(--control-border);padding:0;color:var(--text);text-decoration:none}
 .ui-drawer .pills{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 .75rem}
@@ -2257,7 +2344,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
    such as a time, still has room beside it */
 .ui-meta{display:grid;grid-template-columns:fit-content(40%) minmax(0,1fr);gap:.35rem 1rem;margin:0 0 1rem;
   font-size:.95rem}
-.ui-meta dt{color:var(--text-muted)} .ui-meta dd{margin:0;overflow-wrap:anywhere}
+.ui-meta dt{color:var(--text-muted)} .ui-meta dd{margin:0;overflow-wrap:break-word}
 /* the app's name goes under its icon when it has no room beside it (200% text on a phone) */
 .ui-meta dd .ui-app{white-space:normal;flex-wrap:wrap}
 .ui-why{color:var(--text-muted);font-size:.88rem}
@@ -2276,6 +2363,18 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
 .ui-chg .d{font-weight:900;font-variant-numeric:tabular-nums}
 .ui-chg .add .d{color:var(--green-text)} .ui-chg .rm .d{color:var(--red-text)}
 .ui-actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.75rem 0 .25rem}
+/* a full-page form's Save: at the right end of its row (owner's pass-4 answer Q14, as Material
+   places a form's confirming action); full width on a phone; in the Android app at the top right
+   of its form, where Android puts a full-screen form's Save */
+.ui-actions.form-save{justify-content:flex-end}
+/* a card's one action under its sentence (owner's pass-4 answer Q6): in the middle of its row, never
+   alone at one side (UI-STANDARD Rows of controls) */
+.ui-actions.center{justify-content:center}
+@media (max-width:599.98px){ .ui-actions.form-save > :is(button,.btn){flex:1 1 100%} }
+html body.app form:has(> :is(.form-save,.set-save,.bn-save,.ds-save)){display:flex;flex-direction:column}
+html body.app form > :is(.form-save,.set-save,.bn-save,.ds-save){order:-1;justify-content:flex-end;
+  border-top:0;margin:0 0 .75rem;padding-top:0}
+html body.app form > :is(.form-save,.set-save,.bn-save,.ds-save) > :is(button,.btn,.primary){flex:0 0 auto}
 .ui-actions button,.ui-actions .btn,.ui-actions form > button{margin:0}
 .ui-actions form{display:contents}
 .ui-hint{color:var(--text-muted);font-size:.84rem;margin:.25rem 0 0}
@@ -2315,8 +2414,8 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
   .ui-row:has(> .ctl > .switch){grid-template-columns:1fr}
   .ui-row:has(> .ctl > .switch) .ctl{grid-column:1;grid-row:auto;justify-self:end}}
 .ui-checks{display:flex;flex-direction:column;gap:.25rem}
-.ui-checks label{display:flex;align-items:center;gap:.6rem;min-height:44px;margin:0;font-weight:400}
-.ui-checks input{width:20px;height:20px;margin:0;accent-color:var(--orange-ctl)}
+.ui-checks label{display:flex;align-items:center;gap:.6rem;min-height:var(--ctl);margin:0;font-weight:400}
+.ui-checks input{width:max(20px,1.4286em);height:max(20px,1.4286em);margin:0;accent-color:var(--orange-ctl)}
 .ui-locked{display:inline-flex;align-items:center;gap:.3rem;color:var(--text-muted);font-size:.84rem}
 /* the admin pages' tabs and the lists' tabs: the site's one switch (.hubseg), full width */
 .adm-nav{display:flex;width:100%;margin:0 0 .75rem}
@@ -2324,14 +2423,20 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
 /* dashboard pages: a row of widgets (quick starts), then the full list */
 /* the fold on phones (ui.widgets): the tick box is read by screen readers and the keyboard, its
    label is the one line shown; from 600 px both are gone and the widgets show whole */
-.glance-tgl{position:absolute;width:44px;height:44px;margin:0;opacity:0;pointer-events:none}
+.glance-tgl{position:absolute;width:var(--ctl);height:var(--ctl);margin:0;opacity:0;pointer-events:none}
 .glance-lbl{display:none}
 @media (min-width:600px){.glance-tgl{display:none}}  /* no fold: nothing for the keyboard to reach */
 @media (max-width:599.98px){
-  .glance-lbl{display:flex;align-items:center;gap:.5rem;min-height:44px;margin:0 0 .75rem;padding:0 .75rem;
+  .glance-lbl{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);margin:0 0 .75rem;
+    padding:0 .75rem;
     border:1px solid var(--card-border);border-radius:var(--radius-panel);background:var(--surface);
     font-weight:700;cursor:pointer}
-  .glance-lbl > span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+  .glance-lbl > span{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
+  /* narrow in its own text (200% on a phone): the bar's words get the icon's room, so "10 entries ·
+     10 added this week" takes two lines, not three squeezed beside the icon (loop pass 4, settled
+     item 50, as the hide-icon rule of the other narrow rows) */
+  .glance-lbl{container-type:inline-size}
+  @container (max-width:16em){ .glance-lbl > svg.i:first-child{display:none} }
   .glance-lbl svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
   .glance-lbl svg.i:last-child{transition:transform .15s}
   .glance-tgl:focus-visible + .glance-lbl{outline:2px solid var(--focus);outline-offset:2px}
@@ -2375,6 +2480,11 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
    batch 3 N3); the banner gives it its own colour (deckpage.py) */
 .unpriced{font-weight:400}
 .wdg .big .unpriced{font-size:1.25rem}
+/* ... and as a tile's value (UNPRICED_TILE_HTML, Q9): the dash at the tile's value size, the
+   caption on its own line under it, muted */
+.unpriced-big{display:block;line-height:1.1}
+.unpriced-cap{display:block;font-size:.82rem;font-weight:400;color:var(--text-muted);line-height:1.3}
+.wdg .big:has(> .unpriced-big){flex-direction:column;align-items:flex-start}
 .wdg .det{color:var(--text-muted);font-size:.88rem;display:flex;flex-wrap:wrap;gap:.3rem .5rem;
   align-items:center}
 .wdg .det .tx{display:inline}
@@ -2406,7 +2516,12 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
    fit one row (5 x 13em and four gaps) */
 @media (min-width:900px){ @container (min-width:40.5em) and (max-width:68em){
   .ui-widgets:is(:has(> .wdg:nth-child(5):last-child),:has(> .wdg:nth-child(9):last-child)) > .wdg{
-    flex-basis:calc((100% - 1.5rem) / 3)} } }
+    flex-basis:calc((100% - 1.5rem) / 3)}
+  /* three a row whose last row has two: that row keeps the columns above it, its first tile
+     spanning two of them (loop pass 4, settled item 40: a report's second row of tiles off the
+     first row's columns). Pages with their own three a row (Admin, a report) do the same */
+  .ui-widgets:is(:has(> .wdg:nth-child(5):last-child)) > .wdg:nth-child(4){
+    flex-basis:calc((100% - 1.5rem) * 2 / 3 + .75rem)} } }
 @media (min-width:600px) and (max-width:899.98px){
   @container (max-width:25.75em){ .ui-widgets > .wdg{flex-basis:100%} } }
 @media (max-width:599.98px){
@@ -2452,13 +2567,23 @@ CARD_MENU_CSS = """
    1.8:1 on the light menu, under the 3:1 an icon needs */
 .ctxmenu{position:fixed;z-index:58;min-width:220px;max-width:min(20rem,calc(100vw - 1rem));overflow:auto;
   overscroll-behavior:contain;border:1px solid var(--border)}
+/* a menu that scrolls fades at an end with more beyond it (static/cardmenu.js) */
+.ctxmenu.more-end{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent);
+  mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent)}
+.ctxmenu.more-start.more-end{
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 1.5rem,#000 calc(100% - 2.5rem),
+    transparent);
+  mask-image:linear-gradient(to bottom,transparent,#000 1.5rem,#000 calc(100% - 2.5rem),transparent)}
+.ctxmenu.more-start:not(.more-end){-webkit-mask-image:linear-gradient(to bottom,transparent,#000 1.5rem);
+  mask-image:linear-gradient(to bottom,transparent,#000 1.5rem)}
 .ctxmenu .head{text-transform:none;letter-spacing:0;font-size:.9rem;color:var(--text);white-space:normal;
-  overflow-wrap:anywhere;padding-bottom:.35rem;border-bottom:1px solid var(--border);margin-bottom:.25rem}
+  overflow-wrap:break-word;padding-bottom:.35rem;border-bottom:1px solid var(--border);margin-bottom:.25rem}
 .ctxmenu .ghead{padding:.55rem 1rem .15rem;font-size:.75rem;font-weight:700;text-transform:uppercase;
   letter-spacing:.04em;color:var(--menu-head)}
 /* one size for every item's icon, link or button (a button's icon grew with large text and a link's
    did not: the items' text then started in two columns, 0.7.47) */
-.ctxmenu .ic,.ctxmenu .i{width:max(18px,.85em);height:max(18px,.85em);min-width:0;min-height:0;flex:none;
+.ctxmenu .ic,.ctxmenu .i{width:max(18px,1.2857em);height:max(18px,1.2857em);
+  min-width:0;min-height:0;flex:none;
   color:var(--orange-text);fill:none;
   stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .ctxmenu a,.ctxmenu button,.ctxmenu .item{white-space:normal;min-height:38px}
@@ -2493,25 +2618,25 @@ CARD_MENU_CSS = """
 .suggest-list li.watchable > .wbtn{position:absolute;right:.5rem;top:50%;transform:translateY(-50%);
   box-shadow:none}
 .suggest-list li.watchable > .wbtn.on{box-shadow:inset 0 0 0 99px var(--green-tint)}
-  .wbtn{height:44px;min-height:44px;min-width:44px}
-  .wbtn.icon{width:44px}
+  .wbtn{height:var(--ctl);min-height:var(--ctl);min-width:var(--ctl)}
+  .wbtn.icon{width:var(--ctl)}
   .suggest-list li.watchable{padding-right:4rem}
-  .ctxmenu a,.ctxmenu button,.ctxmenu .item{min-height:44px}
+  .ctxmenu a,.ctxmenu button,.ctxmenu .item{min-height:var(--ctl)}
   /* every menu's items (the top bar's, a row's ⋮, More, the sort menus): finger-sized */
   .menu a,.menu button,.menu .item,details.dd .menu a,details.dd .menu button,details.dd .menu .item{
-    min-height:44px}
+    min-height:var(--ctl)}
 /* a row without an icon keeps an empty slot the icon's width, so every row's text lines up */
-.ctxmenu .ic-slot{display:inline-block;width:max(18px,.85em);height:max(18px,.85em);flex:none}
+.ctxmenu .ic-slot{display:inline-block;width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
 /* the toast after a watch (and after an add on Card search) */
 .toast.cards-toast{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;z-index:95}
-.toast.cards-toast .msg{flex:1 1 12rem;min-width:0;overflow-wrap:anywhere}
+.toast.cards-toast .msg{flex:1 1 12rem;min-width:0;overflow-wrap:break-word}
 .toast.cards-toast .btn,.toast.cards-toast button{margin:0}
 .toast.cards-toast .close{width:2rem;min-height:2rem;height:2rem;padding:0;border-radius:50%;font-size:1.2rem}
 /* finger-sized on touch, in the corner the toast keeps clear for it (.toast > .close above) */
-.toast.cards-toast .close{width:44px;height:44px;min-height:44px}
+.toast.cards-toast .close{width:var(--ctl-icon);height:var(--ctl);min-height:var(--ctl)}
 /* its action (Open Wants, Open the watchlist) is a button, finger-sized on a phone or the Fold */
 .toast.cards-toast a.btn{text-decoration:none}
-.toast.cards-toast .btn{min-height:44px}
+.toast.cards-toast .btn{min-height:var(--ctl)}
 /* the check mark sits in the message's first line, the text's size (final polish AA2) */
 .toast.cards-toast .ok{width:1.15em;height:1.15em;vertical-align:-.2em;margin-right:.35em;fill:none;
   stroke:var(--green-text);stroke-width:2.4}
@@ -2548,14 +2673,15 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
    the box fitted the screen; in a taller box it shrank to its 44 px minimum and the content was
    drawn over the title's lower lines (confirmation NA1) */
 .mtgbox .bh{--th:1.25rem;--tp:max(.45rem, calc((44px - 1.3 * var(--th)) / 2));position:relative;
-  min-height:44px;margin:0 -.5rem .5rem 0;flex:none}
+  min-height:var(--ctl);margin:0 -.5rem .5rem 0;flex:none}
 .mtgbox .bh h2{margin:0;font-size:var(--th);line-height:1.3;overflow-wrap:break-word;
   padding:var(--tp) 0 .45rem}
-.mtgbox .bh h2::before{content:"";float:right;width:calc(44px + .5rem);height:1.3em}
+.mtgbox .bh h2::before{content:"";float:right;width:calc(var(--ctl-icon) + .5rem);height:1.3em}
 /* the × centred on the title's first line, however large the text */
 .mtgbox .bh > .bx{position:absolute;top:max(0px, calc(var(--tp) + .65 * var(--th) - 22px));right:0}
-.mtgbox .bx,.mtgbox a.bx{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;
-  height:44px;min-height:44px;min-width:44px;padding:0;margin:0;border:0;border-radius:50%;
+.mtgbox .bx,.mtgbox a.bx{display:inline-flex;align-items:center;justify-content:center;flex:none;
+  width:var(--ctl-icon);
+  height:var(--ctl);min-height:var(--ctl);min-width:var(--ctl);padding:0;margin:0;border:0;border-radius:50%;
   background:transparent;color:var(--text-muted);box-shadow:none;cursor:pointer;text-decoration:none}
 .mtgbox .bx:hover,.mtgbox .bx:focus-visible{background:var(--surface-2);color:var(--text)}
 .mtgbox .bx svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em);fill:none;stroke:currentColor;
@@ -2566,7 +2692,7 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox > h2{margin:0 0 .75rem;font-size:1.25rem}
 /* overflow-wrap: a long name with no spaces (a category's, a deck's) wraps inside the box instead of
    running off its right edge, as the title above it already does */
-.mtgbox .body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.mtgbox .body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:break-word}
 /* a body that scrolls shows it: a soft shadow at an edge with more beyond it, gone at the end (the
    scroll-shadow pattern; 0.7.48 round 2: at 200% Add a package's last fields sat cut at the
    footer with nothing saying the box scrolls) */
@@ -2576,6 +2702,28 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
   radial-gradient(farthest-side at 50% 0,rgba(0,0,0,.22),transparent) center top/100% 12px no-repeat scroll,
   radial-gradient(farthest-side at 50% 100%,rgba(0,0,0,.22),transparent) center bottom/100% 12px
     no-repeat scroll}
+/* the scrolling part fades at an end with more beyond it, on every width (static/box.js sets
+   more-start / more-end; loop pass 4 A4: the soft shadow alone read as a flat cut); the card
+   viewer's too (static/topbar.js: its Remove from deck and Price history were cut flat) */
+.mtgbox .body.more-end,.mtgbox.flow.more-end,.cardview :is(.box,.info).more-end{
+  -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent);
+  mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent)}
+.mtgbox .body.more-start:not(.more-end),
+.mtgbox.flow.more-start:not(.more-end),.cardview :is(.box,.info).more-start:not(.more-end){
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 1.5rem);
+  mask-image:linear-gradient(to bottom,transparent,#000 1.5rem)}
+.mtgbox .body.more-start.more-end,.mtgbox.flow.more-start.more-end,
+.cardview :is(.box,.info).more-start.more-end{
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 1.5rem,#000 calc(100% - 2.5rem),
+    transparent);
+  mask-image:linear-gradient(to bottom,transparent,#000 1.5rem,#000 calc(100% - 2.5rem),transparent)}
+/* the title and the footer together over a third of the window (large text on a phone): the box
+   scrolls as one and nothing is pinned (static/box.js "flow") */
+.mtgbox.flow{overflow-y:auto;overscroll-behavior:contain}
+.mtgbox.flow .body{flex:none;overflow:visible;background:none}
+/* a text area in a box leaves room for the box's other parts, so one part scrolls, not two (the
+   Export box at 200%: the box and its text area both scrolled and the text area lost its edge) */
+.mtgbox .body textarea{max-height:min(50vh,50dvh)}
 .mtgbox .body > .stack{display:flex;flex-direction:column;gap:.75rem}
 .mtgbox .body p{margin:0}
 .mtgbox .body p + p{margin-top:.5rem}
@@ -2586,7 +2734,8 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox .body label.reason textarea{width:100%;margin:0;font-weight:400;resize:vertical}
 .mtgbox .body .field + .field{margin-top:.75rem}
 .mtgbox .body p + .field{margin-top:.75rem}  /* a sentence, then "Move them to" (audit D02) */
-.mtgbox .body textarea{width:100%;min-height:16rem;resize:vertical;font-family:ui-monospace,SFMono-Regular,
+.mtgbox .body textarea{width:100%;min-height:min(16rem,40vh);resize:vertical;
+  font-family:ui-monospace,SFMono-Regular,
   Menlo,Consolas,monospace;font-size:.9rem;line-height:1.4}
 .mtgbox .body .files{display:flex;flex-wrap:wrap;gap:.5rem;margin:0}
 .mtgbox .body .files .btn{margin:0}
@@ -2594,15 +2743,17 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
    when the row is full (P-2: "Fi/les" in the deck list's Export box) */
 .mtgbox .body .segc{display:flex;flex-wrap:nowrap;margin:0 0 .5rem}
 .mtgbox .body .segc > [role=tab]{flex:1 1 auto;white-space:nowrap;overflow-wrap:normal}
-.mtgbox .body .check{display:flex;gap:.6rem;align-items:center;min-height:44px}
-.mtgbox .body .check input{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--orange-ctl);
+.mtgbox .body .check{display:flex;gap:.6rem;align-items:center;min-height:var(--ctl)}
+.mtgbox .body .check input{width:max(20px,1.4286em);height:max(20px,1.4286em);min-height:0;margin:0;
+  accent-color:var(--orange-ctl);
   flex:none}
 .mtgbox .tree{display:flex;flex-direction:column;gap:.1rem;max-height:50vh;overflow:auto}
 /* flex:none: a folder's name on two lines (200% text) keeps its row's full height; the column
    would otherwise squeeze every row to share the tree's height */
 .mtgbox .tree label{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);padding:0 .5rem;flex:none;
-  border-radius:var(--radius);cursor:pointer;overflow-wrap:anywhere}
+  border-radius:var(--radius);cursor:pointer;overflow-wrap:break-word}
 .mtgbox .tree label:hover{background:var(--surface-2)}
+.mtgbox .tree label > .nm{min-width:0;overflow-wrap:break-word}
 /* a list too narrow for a folder's words beside its icon (a 320 px phone at 200% text: the icon
    grows with the text since the 0.7.48 round 2) leaves the icons out, so no name's word breaks */
 .mtgbox .tree{container-type:inline-size}
@@ -2628,6 +2779,12 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .ui-box:not(.in-scrim){margin:0 0 1rem;border:1px solid var(--card-border);border-radius:var(--radius-panel);
   box-shadow:none;width:auto;max-height:none}
 .ui-box:not(.in-scrim) [data-cancel]{display:none}
+/* a box starts below the top bar, at every text size (loop pass 4 A12: at 200% a tall box's top sat
+   in the bar, over its places and the search field); --bar-room is the bar's height and 10 px */
+@media (min-width:600px){
+  .mtgbox-scrim{padding-top:var(--bar-room,60px)}
+  .mtgbox{max-height:calc(100vh - var(--bar-room,60px) - 1rem);
+    max-height:calc(100dvh - var(--bar-room,60px) - 1rem)} }
 @media (max-width:599.98px){
   .mtgbox-scrim{align-items:flex-end;padding:0}
   .mtgbox,.mtgbox.wide{width:100%;max-height:calc(100vh - var(--tab-room,0px));
@@ -2638,6 +2795,10 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
   .mtgbox-scrim.in > .mtgbox{transform:none}
   .mtgbox.wide{height:calc(100vh - var(--tab-room,0px));height:calc(100dvh - var(--tab-room,0px));
     border-radius:0}
+  /* a form that ends well above the window's foot (New deck and New package with no list yet) is
+     a sheet its own height, not a full screen with a band of empty room above its buttons (pass 4,
+     item 31: ~180 px on a 412 px phone); it grows when a list is pasted, up to the full height */
+  #newdeck.mtgbox.wide,#newpkg.mtgbox.wide{height:auto;border-radius:var(--radius-box) var(--radius-box) 0 0}
   .mtgbox .acts{justify-content:stretch}
   .mtgbox .acts button,.mtgbox .acts .btn{flex:1 1 auto}
   /* a full-width button's focus ring is drawn inside it: outside, the sheet's edge cut it off */
@@ -2667,16 +2828,17 @@ BELL_CSS = """
 .al-row.unread{background:color-mix(in srgb,var(--orange) 4%,transparent);
   box-shadow:inset 3px 0 0 var(--orange)}
 .al-main{flex:1 1 auto;min-width:0;display:flex;gap:.75rem;align-items:flex-start;
-  padding:.7rem .5rem .7rem .75rem;color:var(--text);text-decoration:none;min-height:44px}
+  padding:.7rem .5rem .7rem .75rem;color:var(--text);text-decoration:none;min-height:var(--ctl)}
 .al-main:hover .al-title{text-decoration:underline}
-.al-ic{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
+/* the tint circle grows with its icon (loop pass 4, A33: the icon outgrew it at 200%) */
+.al-ic{flex:none;width:max(36px,2.5714em);height:max(36px,2.5714em);border-radius:50%;display:grid;place-items:center;
   background:var(--surface-2);color:var(--text)}
 .al-ic svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
 .al-ic.k-waiting{background:var(--orange-tint);color:var(--orange-text)}
 .al-ic.k-price{background:var(--green-tint);color:var(--green-text)}
 .al-ic.k-report{background:var(--surface-2);color:var(--text)}
 .al-ic.k-account{background:var(--red-tint);color:var(--red-text)}
-.al-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:.1rem;overflow-wrap:anywhere}
+.al-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:.1rem;overflow-wrap:break-word}
 .al-meta{display:flex;flex-wrap:wrap;align-items:center;column-gap:.6rem;font-size:.86rem;color:var(--text-muted)}
 .al-type{font-weight:700;color:var(--text)}
 .al-title{font-weight:700;line-height:1.3}
@@ -2689,7 +2851,8 @@ BELL_CSS = """
 .al-row details.al-menu .menu{position:absolute;right:0;top:calc(100% + .25rem);width:max-content;
   max-width:min(20rem,calc(100vw - 16px))}
 .al-row details.al-menu .menu form{margin:0}
-.al-row details.al-menu .menu button{display:flex;align-items:center;gap:.6rem;width:100%;min-height:44px;
+.al-row details.al-menu .menu button{display:flex;align-items:center;gap:.6rem;width:100%;
+  min-height:var(--ctl);
   padding:0 1rem;border:0;border-radius:0;background:transparent;color:var(--text);box-shadow:none;
   text-align:left;font-weight:400}
 .al-row details.al-menu .menu button:hover{background:var(--surface-3)}
@@ -2712,7 +2875,7 @@ BELL_CSS = """
 .al-acts:has(button:not(:disabled)){--al-row:33em;width:min(100%,var(--al-row))}
 .al-acts:has(button:not(:disabled)) > *{flex:1 1 calc((var(--al-row) - 100%) * 999)}
 .al-acts form{margin:0;display:flex}
-.al-acts .btn,.al-acts button{margin:0;min-height:44px;display:inline-flex;align-items:center;gap:.4rem;
+.al-acts .btn,.al-acts button{margin:0;min-height:var(--ctl);display:inline-flex;align-items:center;gap:.4rem;
   width:100%;justify-content:center;text-align:center}
 .al-acts .al-short{display:none}
 @media (max-width:599.98px){
@@ -2724,11 +2887,11 @@ BELL_CSS = """
 }
 .al-linknote{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 .75rem}
 .al-linknote p{margin:0}
-.bell-badge{display:inline-grid;place-items:center;min-width:20px;min-height:20px;border-radius:10px;white-space:nowrap;
-  background:var(--orange);color:var(--on-orange);font-size:.75rem;font-weight:900;padding:0 5px;
-  vertical-align:middle;margin-left:.3rem;line-height:1}
-h1 .bell-badge{display:inline-block;font-size:.8rem;line-height:1.6;min-height:0;border-radius:999px;
-  padding:0 8px}
+/* "3 unread" beside the title is a count: the tag look (UI-STANDARD Chips and tags; loop pass 4,
+   A17: it was a solid orange blob with no icon, read as a status) */
+.bell-badge{display:inline-block;min-height:24px;border-radius:12px;white-space:nowrap;border:0;
+  background:var(--surface-2);color:var(--text);font-size:.82rem;font-weight:600;padding:.15rem .55rem;
+  vertical-align:middle;margin-left:.3rem;line-height:max(1.25em,calc(24px - .3rem))}
 .bell-foot{margin:.75rem 0 0}
 .al-foot{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:.75rem 0 0}
 .al-foot > .bell-foot{flex:1000 1 18em;margin:0;min-width:0}
@@ -2738,18 +2901,19 @@ h1 .bell-badge{display:inline-block;font-size:.8rem;line-height:1.6;min-height:0
    most (the page shows them whole). The box's own list indent (.mtgbox .body ul) and the old
    negative margin pushed the rows out of the box's left side, where they were cut. */
 .al-boxacts{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 .6rem}
-.al-boxacts button{flex:1 1 auto;margin:0;min-height:44px;display:inline-flex;align-items:center;
+.al-boxacts button{flex:1 1 auto;margin:0;min-height:var(--ctl);display:inline-flex;align-items:center;
   justify-content:center;gap:.4rem;text-align:center}
 .al-boxlist{border:1px solid var(--border-soft);border-radius:var(--radius-lg,12px);overflow:hidden}
 .al-boxlist > .notice{margin:.6rem}
 .mtgbox .body .al-list{margin:0;padding:0}
 .mtgbox .body .al-list > li{margin:0}
-.al-boxlist .al-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.al-boxlist .al-text{overflow-wrap:break-word}  /* the whole alert (Q3) */
 .mtgbox .body .bell-foot{margin-top:.75rem}
 /* the update strip's × (assistants.dismiss_form) */
-.notice.upd{position:relative;padding-right:calc(1rem + 44px)}
+.notice.upd{position:relative;padding-right:calc(1rem + var(--ctl-icon))}
 .notice.upd form.nx{position:absolute;top:50%;right:.25rem;transform:translateY(-50%);margin:0}
-.notice.upd form.nx .close,.notice.once .close{width:44px;height:44px;min-height:44px;padding:0;border:0;
+.notice.upd form.nx .close,.notice.once .close{width:var(--ctl-icon);height:var(--ctl);
+  min-height:var(--ctl);padding:0;border:0;
   border-radius:50%;background:transparent;color:inherit;font-size:1.4rem;line-height:1;box-shadow:none}
 /* a one-time notice (a saved form's result): its × takes it away (static/feedback.js) */
 .notice.once{position:relative;padding-right:calc(1rem + 44px)}
@@ -2767,14 +2931,17 @@ CSS += BELL_CSS
 # it, so the room for the magnifier is there before the script runs and without it (0.7.43: the
 # icon sat on "Search").
 _TOPSEARCH_CSS = """
-.topbar .topsearch{display:none;margin:0;flex:0 1 20rem;min-width:9rem}
+/* its least width a share of the window too: 9rem is 252 px at 200% root text, which ran the field
+   over the name at 717 px (loop pass 4) */
+.topbar .topsearch{display:none;margin:0;flex:0 1 20rem;min-width:min(9rem,30vw)}
 /* The box's own width, which the bar starts from before it grows or gives way: 20rem, not the
    input's width, which follows the browser's fonts (on CI's fonts it was 16rem, and a long
    gateway name then kept its whole word while the box stayed under 20rem). A grid column of
    minmax(9rem,20rem) gives the box 20rem as its widest own width and 9rem as its narrowest, so
    it still gives way down to 9rem on a narrow screen at large text; the auto column takes the
    rest when the box grows. */
-.topbar .topsearch .box{position:relative;display:grid;grid-template-columns:minmax(9rem,20rem) auto}
+.topbar .topsearch .box{position:relative;display:grid;
+  grid-template-columns:minmax(min(9rem,30vw),20rem) auto}
 .topbar .topsearch .box > input{grid-column:1 / -1}
 /* the wrapper static/suggest.js puts around the input spans the box too: in the first column only,
    the input (and under 600 px its suggestion list) stopped 20rem in, short of the box's end */
@@ -2789,7 +2956,7 @@ _TOPSEARCH_CSS = """
 .topbar .topsearch .box input{height:36px;
   padding:0 min(.9rem,13px) 0 calc(min(.75rem,11px) + max(16px, 1.1429em) + 6px);border-radius:18px;
   background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);color:var(--navbar-text)}
-.topbar .topsearch .box input{height:auto;min-height:44px;padding-top:.3em;padding-bottom:.3em;
+.topbar .topsearch .box input{height:auto;min-height:var(--ctl);padding-top:.3em;padding-bottom:.3em;
   border-radius:22px}
 .topbar .topsearch .box input::placeholder{color:var(--navbar-muted)}
 .topbar .topsearch .box input:focus{background:var(--surface);color:var(--text);
@@ -2872,14 +3039,14 @@ SEARCH_PANEL_CSS = """
 .spanel .sp-name .search{margin:0}
 /* 320 px at the browser's largest text: the box's side room gives way to its hint; 1rem otherwise */
 .spanel .sp-name .search > input{padding-right:min(1rem,4vw)}
-.spanel .sp-name .under:empty{display:none}
+.spanel .sp-name .under:empty, .spanel .sp-name .under .uh:empty{display:none}
 .spanel .openhint{display:flex;align-items:center;gap:.6rem;margin-top:.5rem;padding:.35rem .35rem
   .35rem .7rem;
   border-radius:var(--radius);background:var(--orange-tint)}
-.spanel .openhint span{flex:1;min-width:0;overflow-wrap:anywhere}
+.spanel .openhint span{flex:1;min-width:0;overflow-wrap:break-word}
 .spanel .openhint .btn{margin:0;flex:none}
-.spanel .xlink{margin:0;height:var(--ctl);white-space:nowrap;flex:none;display:inline-flex;align-items:center;
-  gap:.4rem}
+.spanel .xlink{margin:0;min-height:var(--ctl);display:inline-flex;align-items:center;gap:.4rem;
+  font-weight:600}
 .spanel .fbtn{display:none;margin:0;flex:none;height:var(--ctl);white-space:nowrap;gap:.4rem}
 .spanel .fbtn .n{display:inline-flex;align-items:center;justify-content:center;min-width:1.4rem;height:1.4rem;
   padding:0 .35rem;border-radius:.7rem;background:var(--orange);color:var(--on-orange);font-size:.8rem;
@@ -2912,33 +3079,28 @@ SEARCH_PANEL_CSS = """
    the match drop-down 10 px after them, taking a little of the group's spare width */
 .spanel .colors{container:colors/inline-size;--gw:var(--cw,50em)}
 .spanel .colors .in{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
-/* the six colour pills in even rows (C4 of the 0.7.48 round 2: wrapped as a flex row they left
-   Colorless alone on a second line): six across where they fit (the six measure 37.9em with their
-   gaps at 100%), else three and three */
-.spanel .pills{display:grid;grid-template-columns:repeat(3,max-content);gap:8px;flex:none;max-width:100%}
-@container colors (min-width:38em){ .spanel .pills{grid-template-columns:repeat(6,max-content)} }
+/* the six colour pills are one row of filter chips (.ui-chips), scrolling sideways with its end
+   faded where they do not fit (UI-STANDARD Chips and tags; loop pass 4, A18: three and three on a
+   phone, one a row at 200%); a filter chip's words are .9rem 700 (A17) */
+.spanel .pills{gap:8px;flex:0 1 auto;min-width:0;max-width:100%;margin:0}
+.spanel .pills > .tog{flex:none}
 .spanel .tog{margin:0;position:relative;display:inline-flex;align-items:center;gap:.4rem;
   min-height:var(--ctl);
   padding:.25rem .65rem .25rem .4rem;border:1px solid var(--control-border);
     border-radius:calc(var(--ctl) / 2);
-  background:var(--surface);cursor:pointer;font-weight:400;user-select:none;white-space:nowrap}
+  background:var(--surface);cursor:pointer;font-size:.9rem;font-weight:700;user-select:none;white-space:nowrap}
 .spanel .tog input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
 .spanel .tog > span{min-width:0}
 .spanel .tog .pip{width:1.5rem;height:1.5rem}
 .spanel .tog:has(input:checked){border-color:var(--orange-ctl);background:var(--orange-tint);font-weight:700}
 .spanel .tog:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
 .spanel .tog:hover{border-color:var(--text-muted)}
-.spanel .colors .slot{flex:1 1 10em;min-width:0;max-width:20em;position:relative;display:block}
+/* the match drop-down holds its longest choice ("Including these" and its chevron, 12em) beside
+   the pills, or goes under them: never cut to an ellipsis beside them (125% on an open Fold) */
+.spanel .colors .slot{flex:1 1 12em;min-width:min(100%,12em);max-width:20em;position:relative;display:block}
 @container colors (max-width:689.98px){
   .spanel .colors .in{flex-direction:column;flex-wrap:nowrap;align-items:stretch}
-  .spanel .pills{max-width:max-content}
   .spanel .colors .slot{flex:none;width:100%;max-width:none} }
-/* as many pills a row as hold their widest word (Colorless) beside its pip: 7.1em each, three
-   on a 344 px phone, two on a 320 px one, fewer still with larger text (and wherever three at their
-   own widths, about 19.5em, would not fit: a wide window at large text) */
-@container colors (max-width:519.98px) or (max-width:21em){ .spanel .pills{display:grid;max-width:none;
-  grid-template-columns:repeat(auto-fill,minmax(7.1em,1fr))}
-  .spanel .tog{gap:.3rem;padding:.25rem .45rem .25rem .3rem} }
 /* a pick-several list: a drop-down that opens a checkbox list and shows what is picked; the search
    panels' filters and a package's Intended formats (loop pass 1, P6.3) */
 .pickm{position:relative}
@@ -2961,13 +3123,13 @@ SEARCH_PANEL_CSS = """
 .pickm-pop label{display:flex;align-items:center;gap:.6rem;min-height:40px;padding:0 .9rem;margin:0;
   white-space:nowrap;cursor:pointer;font-weight:400}
 .pickm-pop label:hover{background:var(--border)}
-.pickm-pop label{min-height:44px}
+.pickm-pop label{min-height:var(--ctl)}
 .pickm-scrim{position:fixed;inset:0;z-index:199;background:var(--scrim)}
 .pickm.sheet .pickm-pop{position:fixed;left:0;right:0;top:auto;bottom:0;z-index:200;min-width:0;
   max-height:min(70vh,70dvh);overflow:auto;overscroll-behavior:contain;border-bottom:0;
   border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;padding:.5rem 0 calc(.5rem +
     env(safe-area-inset-bottom))}
-.pickm.sheet .pickm-pop label{min-height:44px}
+.pickm.sheet .pickm-pop label{min-height:var(--ctl)}
 /* in a box or a settings row the list opens in place under its button, inside the box's own scroll */
 :is(.mtgbox,.ds) .pickm-pop{position:static;margin-top:4px;max-height:16rem;overflow:auto;box-shadow:none}
 /* the results bar at the panel's foot: the count at the left, the control groups at the right, each
@@ -3051,6 +3213,11 @@ SEARCH_PANEL_CSS = """
   .spanel .sp-name{flex:1 1 10em}
   .spanel .xlink,.spanel .rbar .more,.spanel .rbar .size,
   .spanel .rbar .clr,.spanel .rbar .brk,.spanel .rbar .brka,.spanel .rbar.cards .brka{display:none}
+  /* the card size is the Filters sheet's on a phone at every text size: the large-text rule that
+     fills a row with it (.rbar > .g.cardsize) showed it in the bar at 200% only (pass 4, item 29) */
+  .spanel .rbar > .g.size.cardsize{display:none}
+  /* one order at every size: the view switch, then Sort (pass 4, item 30) */
+  .spanel .rbar > :is(.segc,.g.view){order:4} .spanel .rbar > .g.sort{order:5} .spanel .rbar > .clr{order:6}
   /* the count, Sort and the view share one row (the sort fills what the count and the view
      leave), so no group is ever alone on a row */
   .spanel .rbar .sortcw{display:block;flex:1 1 7em;min-width:0}
@@ -3067,8 +3234,8 @@ SEARCH_PANEL_CSS = """
   /* at large text the count, Sort and the view no longer share the row: Sort takes a row of its
      own, so the chosen order shows whole (audit D12); Clear filters stays last */
   @container sp (max-width:20em){
-    .spanel .rbar .g.sort{flex:1 1 100%;min-width:0;order:1}
-    .spanel .rbar .clr{order:2}
+    .spanel .rbar .g.sort{flex:1 1 100%;min-width:0;order:5}
+    .spanel .rbar .clr{order:6}
     /* ... and the view switch grows to fill what its line leaves (beside the count, or a line of
        its own under the count and Select), never alone at the line's end (loop pass 2: My decks
        at 125% text on a 412 px phone and at 200% on a 580 px window) */
@@ -3108,8 +3275,14 @@ SEARCH_PANEL_CSS = """
     top:0;z-index:2;background:var(--bg);padding:.75rem 0;border-bottom:1px solid var(--border);margin:0
       0 .75rem}
   .spanel .sp-sheet-head h2{margin:0}
-  .spanel .sp-sheet-head .close{margin:0;width:44px;min-height:44px;height:44px;padding:0;
+  /* the sheet's Close is the box's (theme BOX_CSS .bx): a round icon button whose glyph lines up
+     with the sheet's right edge (loop pass 4, settled item 38: a 14 px glyph sat ~15 px inside) */
+  .spanel .sp-sheet-head .close{margin:0 calc((var(--ctl) - max(20px,1.4286em)) / -2) 0 0;
+    width:var(--ctl-icon);min-height:var(--ctl);height:var(--ctl);min-width:var(--ctl);
+    padding:0;
     border-radius:50%;display:inline-flex;align-items:center;justify-content:center}
+  .spanel .sp-sheet-head .close svg{width:max(20px,1.4286em);height:max(20px,1.4286em)}
+  .spanel .sp-filters[tabindex='-1']:focus{outline:none}
   .spanel .sheet-size{display:block;margin:14px 0 0}
   .spanel .sheet-size .cardsize{display:flex;flex-direction:column;align-items:flex-start;gap:.35rem}
   .spanel .sheet-size .cardsize .lbl{font-weight:700}
@@ -3119,7 +3292,7 @@ SEARCH_PANEL_CSS = """
     background:var(--bg);
     border-top:1px solid var(--border);padding:.75rem 1rem calc(.75rem + env(safe-area-inset-bottom))}
   /* the foot's buttons are phone tap targets: 44 px, not 2.9rem (40.6 px) */
-  .spanel .sp-sheet-foot button,.spanel .sp-sheet-foot .btn{margin:0;flex:1 1 auto;min-height:44px;
+  .spanel .sp-sheet-foot button,.spanel .sp-sheet-foot .btn{margin:0;flex:1 1 auto;min-height:var(--ctl);
     display:inline-flex;align-items:center;justify-content:center}
   .spanel .sp-sheet-foot .btn-primary{flex:2 1 auto}
   /* Clear filters stays hidden while nothing is set, in the sheet too: the rule above gave every
@@ -3137,6 +3310,11 @@ SEARCH_PANEL_CSS = """
    The switches keep their own width and are never alone on a line that is mostly empty. Without
    the script the breaks above stay */
 @media (min-width:600px){
+  /* one order on every line and at every width: the count and Select, the switches, then Sort and
+     Clear filters (pass 4, item 30: Sort moved before or after the switches between neighbouring
+     Fold widths at 200%) */
+  .spanel .rbar.rb > :is(.segc,.g.view,.g.size,.g.cardsize){order:4}
+  .spanel .rbar.rb > .g.sort{order:5} .spanel .rbar.rb > .clr{order:6}
   .spanel .rbar.rb.rb-one :is(.brk,.brka),.spanel .rbar.rb.rb-two .brk:is(.brk){display:none}
   .spanel .rbar.rb.rb-two .brka:is(.brka){display:block}
   .spanel .rbar.rb.cards:is(.rb-one,.rb-two) .cnt{order:0;flex-basis:auto}
@@ -3147,24 +3325,32 @@ SEARCH_PANEL_CSS = """
   /* (rb-three: Sort and the switches do not fit one line; the switches end the count's line and
      Sort, with Clear filters, takes the next one whole. rb-four: not even beside the count and
      Select; Select goes down to Sort's line, the count and the switches keep the first) */
-  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) .brk:is(.brk){display:none}
-  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) .brka:is(.brka){display:block;order:4}
-  .spanel .rbar.rb.cards:is(.rb-three,.rb-four,.rb-five) .cnt{order:0;flex-basis:auto}
-  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) > :is(.g.sort,.clr){order:5}
+  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) .brk:is(.brk){display:none}
+  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) .brka:is(.brka){display:block;order:4}
+  .spanel .rbar.rb.cards:is(.rb-three,.rb-four,.rb-five,.rb-six) .cnt{order:0;flex-basis:auto}
+  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > :is(.g.sort,.clr){order:5}
   .spanel .rbar.rb.rb-four > .cnt + .btn{order:5}
   /* (rb-five: not even that; the count takes its line, Select and the switches the next, Select
      grown to fill it, and Sort the last, whole: Decks at 200% on a 673 px Fold) */
   .spanel .rbar.rb.rb-five > .cnt:is(.cnt){flex-basis:100%}
   .spanel .rbar.rb.rb-five > .cnt + .btn{flex:1 1 auto;justify-content:center}
-  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) > .g.sort,
-  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) > .g.sort > span{flex:1 1 auto}
-  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) > .g.sort :is(.msel-btn,select){width:100%}
-  /* (rb-fill: the switches have a line with nothing else on it: they fill it, as a phone's do;
-     static/topbar.js, loop pass 2, Q1) */
-  .spanel .rbar.rb.rb-fill > :is(.segc,.g.view,.g.size,.g.cardsize){flex:1 1 auto;display:flex}
-  .spanel .rbar.rb.rb-fill > .g > :is(.segc,.sizeseg,.ui-seg){flex:1 1 auto;display:flex}
-  .spanel .rbar.rb.rb-fill :is(.segc > label,.sizeseg > button,.ui-seg > *){flex:1 1 0;
-    justify-content:center} }
+  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort,
+  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort > span{flex:1 1 auto}
+  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort :is(.msel-btn,select){width:100%}
+  /* (rb-six: not even that; the count and Select keep the first line, Sort the next whole, the
+     two switches together the last: Decks at 200% on a 600-673 px Fold, loop pass 4) */
+  .spanel .rbar.rb.rb-six > .g.sort{flex:1 1 100%}
+  /* the switches come before Sort, as in rb-three to rb-five and on a phone: one order at every
+     width (pass 4, item 30: Sort moved above the switches from 673 px down at 200%) */
+  .spanel .rbar.rb.rb-six > :is(.segc,.g.view,.g.size,.g.cardsize){order:4}
+  /* (rb-fill: the switches have a line with nothing else on it: they keep their own widths (loop
+     pass 4, A19) and share the line, the first at its start and the last at its end; one switch
+     alone sits in its middle (UI-STANDARD Rows of controls). static/topbar.js, loop pass 2, Q1) */
+  .spanel .rbar.rb.rb-fill > :is(.segc,.g.view,.g.size,.g.cardsize){flex:none;margin-inline:auto}
+  .spanel .rbar.rb.rb-fill > :is(.segc,.g.view,.g.size,.g.cardsize):has(
+    ~ :is(.segc,.g.view,.g.size,.g.cardsize)){margin-left:0;margin-right:auto}
+  .spanel .rbar.rb.rb-fill > :is(.segc,.g.view,.g.size,.g.cardsize)
+    ~ :is(.segc,.g.view,.g.size,.g.cardsize){margin-left:auto;margin-right:0} }
 html.sp-sheet-open,html.sp-sheet-open body{overflow:hidden}
 /* Load more under a list: the button, and a line saying when there is no more to load */
 .loadmore{display:flex;flex-direction:column;align-items:center;gap:.5rem;margin:.5rem 0 1.5rem}
@@ -3375,6 +3561,12 @@ SPINNER = "<span class='ui-spin' aria-hidden='true'></span>"
 # dash read as a broken value (audit N7, polish batch 3 N3); "unknown" read as a program's value
 # (C14 of the 0.7.48 round 2): "Not priced yet", the words the deck page says.
 UNPRICED_HTML = "<span class='muted unpriced'>Not priced yet</span>"
+# A tile's value nobody knows (owner's pass-4 answer Q9): a big dash where its siblings show big
+# values, the caption "Not priced yet" under it (what a screen reader reads; the dash is not read)
+UNPRICED_TILE_HTML = (
+    "<span class='unpriced-big' aria-hidden='true'>&mdash;</span>"
+    "<span class='unpriced-cap'>Not priced yet</span>"
+)
 
 
 def icon(name: str, *, cls: str = "i") -> str:
@@ -3918,21 +4110,9 @@ def render(
         f"<div class='right'>{right}</div></div></header>"
         f"<main class='{html.escape(' '.join(('wrap', main_class)).strip())}' id='main' tabindex='-1'>"
         f"{h1}{body}</main>"
-        + (
-            # The website footer; the Android app has no footer (its pages end at the tab bar).
-            # (the top bar already has Decks, Binder, Search and Scan)
-            "<footer class='site'><div class='links'>"
-            "<a href='/guide'>Guide</a><a href='/install?for=skill'>Assistant skill</a>"
-            + ("<a href='/install?for=android'>Android app</a>" if offer_android() else "")
-            + ("<a href='/account'>Account</a>" if signed_in else "<a href='/login'>Sign in</a>")
-            + "</div>"
-            "<div class='legal'>Private deck gateway. Nothing on these pages is indexed or shared. "
-            "Magic: The Gathering is a trademark of Wizards of the Coast. Card data and images come from "
-            "Scryfall; decks live on Archidekt.</div></footer>"
-            if not app
-            else ""
-        )
-        + f"{tabbar}<script src='{FEEDBACK_SCRIPT}' defer></script>"
+        # no footer on any page, website or app (owner's pass-4 answer Q1): the Fan Content
+        # notice and the credits are on the Guide's contents page (guide.contents_body)
+         + f"{tabbar}<script src='{FEEDBACK_SCRIPT}' defer></script>"
         "<script src='/static/mana.js' defer></script><script src='/static/suggest.js' defer></script>"
         "<script src='/static/select.js' defer></script>"
         + ("<script src='/static/sitesearch.js' defer></script>" if signed_in else "")

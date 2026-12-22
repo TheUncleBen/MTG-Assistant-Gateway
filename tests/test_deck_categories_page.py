@@ -86,7 +86,7 @@ async def test_the_panel_is_editable_with_the_approved_controls(stack: Stack) ->
         assert f"<li data-cat='{ids['Commander']}' data-name='Commander' data-commander='1'>" in page
         assert f"<li data-cat='{ids['Ramp']}' data-name='Ramp'>" in page
         # plain Save categories (Save changes stays the one orange button) and Undo changes
-        assert page.count("btn-primary") == 1
+        assert page.count("class='btn btn-primary'") == 1
         assert (
             "<button class='btn' name='action' value='save'>" in page and "Save categories</button>" in page
         )

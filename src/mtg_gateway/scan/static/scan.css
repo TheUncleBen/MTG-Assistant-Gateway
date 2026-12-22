@@ -77,7 +77,7 @@
   min-height:var(--ctl);padding:.4rem .5rem .4rem .9rem;border-radius:var(--radius);font-weight:700;color:var(--text);
   background:var(--surface-2);border:1px solid var(--border);box-shadow:var(--shadow)}
 .scan .toast[hidden]{display:none}
-.scan .toast .txt{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.scan .toast .txt{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
 .scan .toast .undo{min-height:var(--ctl);min-width:5rem}
 .scan .toast .undo[hidden]{display:none}
 .scan .camera:has(.toast:not([hidden])) .glare-hint{bottom:4.2rem}
@@ -121,7 +121,7 @@
 .scan .sheet-head{display:flex;align-items:flex-start;gap:.75rem}
 .scan .sheet-head .ttl{flex:1 1 auto;min-width:0}
 .scan .sheet-head h3{margin:0;font-size:1.15rem}
-.scan .sheet-head .close{flex:0 0 auto;width:var(--ctl);padding:0}
+.scan .sheet-head .close{flex:0 0 auto;width:var(--ctl-icon);padding:0}
 .scan .sheet-tools{display:flex;gap:.6rem;align-items:center;margin:.6rem 0 .25rem}
 .scan .sheet-tools input{flex:1 1 auto;min-width:0}
 .scan .sheet-tools .switch{margin-left:0;flex:0 0 auto}
@@ -160,7 +160,7 @@ html[data-card-size=l] .scan .tiles{--tile:10rem}
   text-transform:uppercase;letter-spacing:.05em}
 .scan .tile .tag.now{background:var(--orange);color:var(--on-orange)}
 .scan .tile .setcode{font-size:.85rem}
-.scan .tile .setname{display:block;margin:.3rem 0;font-size:.8rem;line-height:1.25;color:var(--text-muted);overflow-wrap:anywhere}
+.scan .tile .setname{display:block;margin:.3rem 0;font-size:.8rem;line-height:1.25;color:var(--text-muted);overflow-wrap:break-word}
 .scan .tile .fin{display:flex;flex-wrap:wrap;gap:.25rem;align-items:center}
 .scan .tile .year{font-size:.75rem;color:var(--text-muted);margin-right:.1rem}
 .scan .tile .chip{display:inline-block;background:var(--surface-2);line-height:1.3;font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:.1rem .4rem;
@@ -299,8 +299,14 @@ body.picker-open{overflow:hidden}
 .scan .result{display:flex;gap:.9rem;align-items:flex-start}
 /* the picture takes a third of the card at most, so the name keeps its room at large text */
 .scan .result img{width:min(6.5rem,32%);border-radius:var(--radius);background:var(--bg);flex:0 0 auto}
+/* a picture that failed: its stand-in (feedback.js) takes the picture's place and size, a card's
+   shape, as the plain tile of a row's thumbnail (.img-fallback-mini): the card's name is the
+   heading beside it, and drawn in the tile it widened it past a third of the card (loop pass 4:
+   153 of 312 px, the name beside it 99 px) */
+.scan .result .img-fallback{width:min(6.5rem,32%);height:auto;min-height:0;aspect-ratio:63 / 88;
+  flex:0 0 auto;padding:0;font-size:0}
 .scan .result .meta{flex:1 1 auto;min-width:0;display:block;margin:0}
-.scan .result h3{margin:0 0 .3rem;font-size:1.25rem;line-height:1.25;overflow-wrap:anywhere}
+.scan .result h3{margin:0 0 .3rem;font-size:1.25rem;line-height:1.25;overflow-wrap:break-word}
 .scan .result .status{display:inline-block;margin:.15rem 0 .35rem;padding:.15rem .6rem;border-radius:22px;
   font-size:.8rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;border:1px solid}
 .scan .status-exact,.scan .status-printing{color:var(--green-text);border-color:var(--green);background:var(--green-tint)}
@@ -317,13 +323,15 @@ body.picker-open{overflow:hidden}
 .scan .actions .secondary{flex:1 1 9rem}
 
 /* quantity stepper: big buttons either side of the number */
+/* (its − and + are icon buttons, --ctl-icon wide as the Binder's stepper, and the number gives way
+   before the card does: at 200% on a 344 px phone the stepper ran 36 px past the window) */
 .scan .stepper{display:inline-flex;align-items:stretch;border:1px solid var(--border);border-radius:var(--radius);
-  overflow:hidden;background:var(--bg)}
-.scan .stepper button{min-width:var(--ctl);min-height:var(--ctl);border:0;border-radius:0;background:var(--surface);font-size:1.3rem;
+  overflow:hidden;background:var(--bg);max-width:100%}
+.scan .stepper button{min-width:var(--ctl-icon);min-height:var(--ctl);border:0;border-radius:0;background:var(--surface);font-size:1.3rem;
   font-weight:900;padding:0 .8rem;line-height:1}
 .scan .stepper button:hover{background:var(--surface-2)}
 .scan .stepper button.minus{color:var(--danger-text)} .scan .stepper button.plus{color:var(--green-text)}
-.scan .stepper input[type=number]{width:3.6rem;min-height:var(--ctl);border:0;border-left:1px solid var(--border);
+.scan .stepper input[type=number]{width:3.6rem;flex:0 1 3.6rem;min-width:2.5em;min-height:var(--ctl);border:0;border-left:1px solid var(--border);
   border-right:1px solid var(--border);border-radius:0;background:transparent;color:var(--text);text-align:center;
   font-size:1.1rem;font-weight:700;padding:0;-moz-appearance:textfield}
 .scan .stepper input::-webkit-outer-spin-button,.scan .stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
@@ -349,10 +357,10 @@ body.picker-open{overflow:hidden}
   -webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .scan ul.items li:last-child{border-bottom:0}
 .scan ul.items img,.scan ul.items .thumb{width:2.6rem;height:3.6rem;border-radius:var(--radius-panel);background:var(--bg);flex:0 0 auto}
-.scan ul.items .name{flex:1 1 auto;min-width:0;font-weight:700;overflow-wrap:anywhere}
+.scan ul.items .name{flex:1 1 auto;min-width:0;font-weight:700;overflow-wrap:break-word}
 .scan ul.items .name small{display:block;color:var(--text-muted);font-weight:400;font-size:.85rem}
 .scan ul.items .name small [class^=status-]{font-weight:700}
-.scan .kebab{flex:none;width:var(--ctl);min-width:var(--ctl);min-height:var(--ctl);padding:0;border:0;background:transparent;color:var(--text-muted)}
+.scan .kebab{flex:none;width:var(--ctl-icon);min-width:var(--ctl-icon);min-height:var(--ctl);padding:0;border:0;background:transparent;color:var(--text-muted)}
 .scan .kebab:hover{background:var(--surface-2);color:var(--text)}
 .scan .summary{margin:.5rem 0 .25rem}
 .scan .list-actions{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-top:1rem}
@@ -371,9 +379,9 @@ body.picker-open{overflow:hidden}
 .scan .sessions li .btn-outline-danger{width:var(--ctl);padding:0}
 
 /* the row menus (on body, the site's .menu look): the quantity row of a list item's menu */
-.ctxmenu.scan-menu .qty{display:flex;align-items:center;gap:.5rem;padding:0 1rem;min-height:44px}
+.ctxmenu.scan-menu .qty{display:flex;align-items:center;gap:.5rem;padding:0 1rem;min-height:var(--ctl)}
 .ctxmenu.scan-menu .qty span{flex:1 1 auto}
-.ctxmenu.scan-menu .qty button{width:44px;min-width:44px;min-height:44px;padding:0;border:1px solid var(--border);border-radius:var(--radius);
+.ctxmenu.scan-menu .qty button{width:var(--ctl);min-width:var(--ctl);min-height:var(--ctl);padding:0;border:1px solid var(--border);border-radius:var(--radius);
   background:var(--surface);color:var(--text);font-weight:900;flex:none}
 .ctxmenu.scan-menu .qty b{min-width:2ch;text-align:center}
 /* boxes (Rename…): a centred card on wide screens, a sheet from the bottom on phones */
@@ -418,13 +426,14 @@ body.picker-open{overflow:hidden}
 @media (max-width:480px){.scan .next .nextrow{flex-direction:column;align-items:stretch}}
 
 /* the running count of the scan, a tab in the viewfinder's top-left corner above the dashed name box:
-   tucked into the corner and its text capped, so even on a narrow phone at large text sizes it ends
-   above the name box (which starts about 46 px down in a 280 px wide viewfinder) */
+   tucked into the corner and its text size capped, so even on a narrow phone at large text sizes it
+   ends above the name box (which starts about 46 px down in a 280 px wide viewfinder); its words
+   wrap whole rather than end in "…" (the owner's pass-4 answer Q3) */
 .scan .tally{position:absolute;left:0;top:0;z-index:2;min-height:var(--ctl);min-width:var(--ctl);margin:0;padding:0 .8rem;
   font-size:min(.9rem,18px);line-height:1.2;
   border-radius:0 0 22px 0;border:1px solid var(--navbar-muted);border-width:0 1px 1px 0;
   background:var(--banner-a);color:var(--navbar-text);font-weight:700;
-  font-variant-numeric:tabular-nums;max-width:calc(100% - 5rem);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-variant-numeric:tabular-nums;max-width:calc(100% - 5rem);white-space:normal;overflow-wrap:break-word;
   backdrop-filter:blur(2px);cursor:pointer}
 .scan .tally[hidden]{display:none}
 .scan .tally:hover{background:var(--navbar-bg);color:var(--navbar-text)}
@@ -503,7 +512,7 @@ body.picker-open{overflow:hidden}
 .scan .zoom-chips button[aria-pressed=true]{background:var(--orange);color:var(--on-orange)}
 .scan .camera:has(.zoom-chips:not([hidden])) .glare-hint,.scan .camera:has(.area-btn:not([hidden])) .glare-hint{bottom:3.9rem}
 .scan .result.found{position:relative}
-.scan .result.found .close{position:absolute;right:.25rem;top:.25rem;min-width:var(--ctl);min-height:var(--ctl);padding:0;
+.scan .result.found .close{position:absolute;right:.25rem;top:.25rem;min-width:var(--ctl-icon);min-height:var(--ctl);padding:0;
   border:0;background:transparent;color:var(--text-muted)}
 .scan .result.found .close:hover{color:var(--text);background:var(--surface-2)}
 .scan .result.found h3{padding-right:calc(var(--ctl) - .25rem)}

@@ -340,7 +340,7 @@ def _counts(text: str) -> dict[str, int]:
         return int(next(g for g in m.groups() if g is not None).replace(",", ""))
 
     return {
-        "tab": one(r"<h1>Archidekt collection <span class='cn'>([\d,]+)</span></h1>"),
+        "tab": one(r"<h1>Archidekt collection&nbsp;<span class='cn'>([\d,]+)</span></h1>"),
         "glance": one(r"<span>([\d,]+) entries</span><span>\d+ added this week</span>"),
         "tile": one(r"Entries</span></span><span class='big'>([\d,]+)</span>"),
         "bar": one(r"id='col-count' aria-live='polite'>([\d,]+) entries</h2>"),

@@ -40,18 +40,18 @@ CHART_LABELS = """() => {
         if (cut(r, rs[j])) out.push(name + ' runs into "' + ts[j].textContent + '"');
       if (r.left < sr.left - 1 || r.right > sr.right + 1 || r.top < sr.top - 1 || r.bottom > sr.bottom + 1)
         out.push(name + ' runs out of its chart');
-      // a chart drawn wider than its place scrolls sideways (.chart-x): its labels are reached so
-      if (!s.closest('.chart-x') && (r.left < cr.left - 1 || r.right > cr.right + 1))
+      // a chart fits its place: it never scrolls sideways (loop pass 4 A3)
+      if (r.left < cr.left - 1 || r.right > cr.right + 1)
         out.push(name + ' is cut at the edge');
       const px = parseFloat(getComputedStyle(ts[i]).fontSize) * ts[i].getScreenCTM().a;
       if (px > body + 0.5) out.push(name + ' is ' + Math.round(px) + 'px beside ' + body + 'px words');
       if (px < body - 0.5) out.push(name + ' is ' + px.toFixed(1) + 'px beside ' + body + 'px words');
     }
+    // every column's value shows; the turns along the axis may thin out (loop pass 4 A3)
     if (s.querySelector('rect.col'))
-      for (const t of s.querySelectorAll('text.v, text.x'))
+      for (const t of s.querySelectorAll('text.v'))
         if (getComputedStyle(t).display === 'none')
-          out.push(title + ': the column ' + (t.classList.contains('v') ? 'value' : 'turn') + ' "' +
-            t.textContent + '" is left out');
+          out.push(title + ': the column value "' + t.textContent + '" is left out');
     const axis = s.querySelector('line.axis');
     if (axis) {
       const ar = axis.getBoundingClientRect();

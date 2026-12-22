@@ -1935,7 +1935,7 @@ ACCOUNT_CSS = (
     "@container (max-width:15em){.ydetails .yfold dl.meta{grid-template-columns:1fr}}"
     ".ydetails .yfold .ui-caps{margin:.4rem 0}"
     # a row's value and chevron: the shared list row (account_hub.HUB_CSS, C17), no copy here
-    ".ydetails .yme .sub{overflow-wrap:anywhere}"
+    ".ydetails .yme .sub{overflow-wrap:break-word}"
     # the one red row: Delete my data…
     ".ygrp .yrow.ydanger,.ygrp .yrow.ydanger > svg.i{color:var(--danger-text)}"
     # one centred column on every screen (as iOS Settings and the Account page): the groups in the
@@ -2339,7 +2339,7 @@ def _lists_fold(sub: str) -> str:
         "<p>Lists that shape every deck, kept on Archidekt:</p>"
         f"<p class='ui-caps'>{''.join(parts)}</p>"
         f"<p class='muted'>The cards you pin on Archidekt: "
-        f"{ui.cap_link('Pinned cards', WANTS, icon_name='bookmark')}</p>"
+        f"{ui.text_link('Pinned cards', WANTS)}.</p>"
         f"<div class='ui-actions'><a class='btn' href='{HUB}'>{icon('list')} Open Binder › Lists</a>"
         "</div>"
     )
@@ -2480,7 +2480,8 @@ def _mode_card(state: Any, sub: str, csrf_in: str, *, primary: bool = True) -> s
         f"<form method='post' action='/account'>{csrf_in}"
         "<input type='hidden' name='action' value='approval_mode'>"
         f"<div class='mode-list'>{''.join(choices)}</div>"
-        f"<button class='{'primary' if primary else 'btn-plain'}'>Save approval mode</button></form></div>"
+        f"<div class='ui-actions form-save'><button class='{'primary' if primary else 'btn-plain'}'>"
+        "Save approval mode</button></div></form></div>"
     )
 
 
@@ -2605,6 +2606,16 @@ def _change_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, dic
     net = 0
     if rows is None:
         for line in filter(None, (ln.strip() for ln in diff.splitlines())):
+            # "+1 Opt" / "-2 Opt": Add 1 Opt / Remove 2 Opt, as every count change reads (owner's
+            # pass-4 answer Q16: never "Change +1")
+            m = re.fullmatch(r"([+-])(\d+) (.+)", line)
+            if m:
+                grow = m.group(1) == "+"
+                counts["add" if grow else "del"] += 1
+                net += int(m.group(2)) if grow else -int(m.group(2))
+                text = html.escape(f"{m.group(2)} {m.group(3)}")
+                out.append(_li("add" if grow else "del", "Add" if grow else "Remove", text))
+                continue
             counts["chg"] += 1
             out.append(_li("chg", "Change", html.escape(line)))
         return "".join(out), counts, net
@@ -2626,13 +2637,17 @@ def _change_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, dic
             delta = after - before
             counts["chg"] += 1
             net += delta
+            # the owner's pass-4 answer Q16: a count change reads "Add 1 X" / "Remove 1 X" (the Add and
+            # Remove rows' look), never "Change +1/-1"; the copies before and after follow it
+            grow = delta >= 0
             out.append(
                 _li(
-                    "chg",
-                    "Change",
-                    name,
-                    f"<span class='was'>{before}</span> &rarr; {after} "
-                    f"<span class='sr-only'>copies, </span>({'+' if delta > 0 else ''}{delta})"
+                    "add qtychg" if grow else "del qtychg",
+                    "Add" if grow else "Remove",
+                    f"{abs(delta)} {name}",
+                    f"{'+' if grow else '-'}{abs(delta)} "
+                    f"<span class='small'>(<span class='sr-only'>copies </span>"
+                    f"<span class='was'>{before}</span> &rarr; {after})</span>"
                     + (
                         " " + html.escape(commander_stays_text(r["fold"]))
                         if isinstance(r.get("fold"), dict)
@@ -3274,7 +3289,7 @@ def _also_waiting(p: dict[str, Any], others: list[dict[str, Any]] | None) -> str
     href = f"/proposals?deck_id={quote(str(p['deck_id']), safe='')}"
     return (
         f"<p class='ui-hint pr-also'>{html.escape(text)} "
-        f"{ui.cap_link(f'Review all {len(others) + 1}', href)}</p>"
+        f"{ui.text_link(f'Review all {len(others) + 1}', href)}.</p>"
     )
 
 
@@ -3657,7 +3672,7 @@ def _proposal_body(
         # taking custom cards out of a deck each say what they do, and each asks once more in the
         # site's one confirm box (_confirm_box) before the solid red button sends it
         destroy = p.get("risk") == "destructive" and p.get("kind") == "action"
-        box = ""
+        box = lead = ""
         if p.get("risk") == "destructive" and p.get("kind") == "custom_cards":
             ask = (
                 "<div class='apply destroy'><h3 class='ui-section'>Take custom cards out of the deck?</h3>"
@@ -3724,18 +3739,22 @@ def _proposal_body(
             ask = (
                 "<div class='apply'><h3 class='ui-section'>Do this on Archidekt?</h3>"
                 "<p><strong>This acts on your Archidekt account, under your name.</strong></p>"
-                "<p class='small'>Only you can approve it, every time, in every approval mode. Nothing "
-                "happens until you tap Apply.</p>"
+            )
+            lead = (
+                "<p class='choice-lead small'>Only you can approve it, every time, in every approval mode. "
+                "Nothing happens until you tap Apply.</p>"
             )
             apply_button = ("apply", "Apply: do this on Archidekt", "primary btn-primary")
         else:
             where = "your binder" if p.get("kind") == "collection" else "your deck"
             # one line and a way to the longer story (0.7.46 audit QG-23): the Guide tells how
-            # the apply checks the deck, keeps a snapshot and reads the result back
-            ask = (
-                "<div class='apply'><h3 class='ui-section'>Apply to Archidekt?</h3>"
-                f"<p>Apply writes these changes to {where} on Archidekt, with a snapshot kept first so "
-                "Undo can put it back. <a class='tap' href='/guide#how-approve'>How it works</a></p>"
+            # the apply checks the deck, keeps a snapshot and reads the result back. The line
+            # opens the buttons' box (lead), so the pinned box never covers it (loop pass 4, A31)
+            ask = "<div class='apply'><h3 class='ui-section'>Apply to Archidekt?</h3>"
+            lead = (
+                f"<p class='choice-lead small'>Undo can put {where} back. "
+                + ui.text_link("How it works", "/guide#how-approve")
+                + ".</p>"
             )
             apply_button = ("apply", "Apply these changes to Archidekt", "primary btn-primary")
         if p.get("try_again"):  # Archidekt didn't answer the last apply; nothing changed
@@ -3763,6 +3782,7 @@ def _proposal_body(
                     ("reject", "Reject this proposal", "btn-outline-danger"),
                 ],
                 extra="<a class='btn btn-plain' href='/proposals'>Not now</a>",
+                lead=lead,
             )
             + "</div>"
             + box
@@ -3868,7 +3888,7 @@ APPLIED_LIVE_SCRIPT = "/static/applied-live.js"
 PROPOSALS_STYLE = f"<style>{PROPOSALS_CSS}</style>"
 # A document drawn with its formatting; the review page's toggles are 44 px tall
 DOC_STYLE = (
-    f"<style>{DOC_CSS}main details > summary{{min-height:44px;padding:.6rem 0;cursor:pointer}}</style>"
+    f"<style>{DOC_CSS}main details > summary{{min-height:var(--ctl);padding:.6rem 0;cursor:pointer}}</style>"
 )
 
 

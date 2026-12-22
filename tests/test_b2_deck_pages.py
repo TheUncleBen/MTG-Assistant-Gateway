@@ -254,11 +254,14 @@ async def test_deck_settings_use_the_shared_form_rows(stack: Stack) -> None:
             "<a class='ui-cap ui-back' href='/decks/42'>" in page
             and "<span>Deck</span></a>" in page  # the back link names the place (C5)
         )
-        assert page.count("btn-primary") == 1 and "Save changes</button>" in page
+        # (the page's own CSS names .btn-primary too: count the buttons)
+        assert page.count("class='btn btn-primary'") == 1 and "Save changes</button>" in page
         assert "Commander only. Changing the format clears it." in page
         assert "<label for='private'>Private</label>" in page and "The deck is only visible to you." in page
         assert "<label for='unlisted'>Unlisted</label>" in page
-        assert "Manage folders on <a class='ui-cap' href='/decks'>My decks</a>." in page
+        assert (
+            "Manage folders on <a class='tlink' href='/decks'>My decks</a>."
+        )  # Q6: a link in a sentence in page
         # categories editable (F7 a, tests/test_deck_categories_page.py): the name in its box, the
         # three switches, a plain Save categories
         assert "id='categories'" in page and "<label class='switch ds-flag'>" in page

@@ -103,14 +103,19 @@ def test_the_box_look_is_rounder_and_softer_than_the_panels_in_both_themes() -> 
     # the header: the title and a 44 px round × at its top right, on every box; the title's first
     # line leaves the ×'s room and a second line takes the whole width (a long name moves down
     # whole instead of breaking beside the ×)
-    assert re.search(r"\.mtgbox \.bh\{--th:1\.25rem;[^}]*position:relative;\s*min-height:44px", css)
+    assert re.search(r"\.mtgbox \.bh\{--th:1\.25rem;[^}]*position:relative;\s*min-height:var\(--ctl\)", css)
     centred = (
         ".mtgbox .bh > .bx{position:absolute;top:max(0px, calc(var(--tp) + .65 * var(--th) - 22px));right:0}"
     )
     assert centred in css
-    assert '.mtgbox .bh h2::before{content:"";float:right;width:calc(44px + .5rem);height:1.3em}' in css
+    assert (
+        '.mtgbox .bh h2::before{content:"";float:right;width:calc(var(--ctl-icon) + .5rem);height:1.3em}'
+        in css
+    )
     assert re.search(
-        r"\.mtgbox \.bx,\.mtgbox a\.bx\{[^}]*width:44px;\s*height:44px;min-height:44px;min-width:44px", css
+        r"\.mtgbox \.bx,\.mtgbox a\.bx\{[^}]*width:var\(--ctl-icon\);\s*height:var\(--ctl\);"
+        r"min-height:var\(--ctl\);min-width:var\(--ctl\)",
+        css,
     )
     assert ".mtgbox[data-locked=true] .bx{display:none}" in css
     # long content scrolls inside; the page behind does not scroll

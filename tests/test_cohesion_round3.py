@@ -24,9 +24,9 @@ def test_a_lists_menu_without_scripts_opens_the_box_for_that_list() -> None:
 
 
 def test_historys_group_row_keeps_only_this_deck_at_large_text() -> None:
-    """At 200% text on a phone a group row's Open deck goes (the name opens the deck), but
-    History's group row holds Only this deck, which the name does not do: it stays, under the name."""
+    """At 200% text on a phone every group row keeps its action (loop pass 4 A5: a row keeps its
+    main action; History's Only this deck and a deck's Open deck alike): it wraps under the name."""
     css = theme.CSS + theme.UI_CSS
-    assert ".ui-table.ui-rows .tr.group:not(.hy-group) .act{display:none}" in css
+    assert ".tr.group:not(.hy-group) .act{display:none}" not in css
     assert ".ui-table.ui-rows .tr.group .act{display:none}" not in css
-    assert ".ui-table.ui-rows .tr.hy-group{display:flex;flex-wrap:wrap" in css
+    assert ".ui-table.ui-rows .tr.group{display:flex;flex-wrap:wrap" in css

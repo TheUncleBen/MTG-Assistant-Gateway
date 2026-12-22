@@ -359,7 +359,8 @@ def test_the_apply_box_leaves_the_foot_of_a_phone_when_large_text_makes_it_tall(
         page = ctx.new_page()
         open_page(page, f"{server.base}/proposals/{pending}")
         normal = page.evaluate(box)
-        assert normal["position"] == "fixed" and normal["share"] < 1 / 3 and normal["notNow"] == "none", (
+        # Not now stays in the bar (loop pass 4, A36: it was hidden at 360/412 px)
+        assert normal["position"] == "fixed" and normal["share"] < 1 / 3 and normal["notNow"] != "none", (
             normal
         )
         page.evaluate(TEXT_200)

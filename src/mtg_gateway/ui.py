@@ -12,6 +12,7 @@ here.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import NamedTuple
@@ -429,7 +430,9 @@ def page_head(
     line = f"<p class='ui-sub'>{esc(sub)}</p>" if sub else ""
     names = ["ui-head"] + (["phead"] if actions_html else [])
     names += [c for c in cls.split() if c not in names]
-    h1 = f"<h1>{esc(title)}" + (f" <span class='cn'>{count_html}</span>" if count_html else "") + "</h1>"
+    # the count keeps to the title's last word (a no-break space, the owner's pass-4 answer Q4: a
+    # short count with its label), never alone on a line of its own (Q5)
+    h1 = f"<h1>{esc(title)}" + (f"&nbsp;<span class='cn'>{count_html}</span>" if count_html else "") + "</h1>"
     if not actions_html:
         return f"<div class='{' '.join(names)}'>{h1}</div>{line}"
     # with actions the purpose line is in the head, right under the title: a phone shows it before
@@ -484,7 +487,7 @@ def binder_head(
         name = title.removeprefix("Binder: ")
         name = {"Cards": "Archidekt collection", "Lists": "Archidekt lists"}.get(name, name)
         n = counts.get(current)
-        cn = f" <span class='cn'>{n:,}</span>" if n else ""
+        cn = f"&nbsp;<span class='cn'>{n:,}</span>" if n else ""  # with the name's last word (Q4)
         if not acts:
             return (
                 f"{back_link('Binder', '/binder')}"
@@ -503,7 +506,9 @@ def binder_head(
 def list_head(title: str, total: int | None = None, note: str = "", *, note_html: str = "") -> str:
     """The full list's heading with its total count, and an optional note beside it (``note`` as
     text, or ``note_html`` already escaped: the order with its switch, as a capsule)."""
-    count = f" <span class='ui-sub'>{total:,}</span>" if total is not None else ""
+    # the count never parts from the heading's last word (loop pass 4, A23: "Everything counted"
+    # over a lone "1" at 200% text)
+    count = f"&nbsp;<span class='ui-sub'>{total:,}</span>" if total is not None else ""
     note_html = note_html or esc(note)
     side = f"<span class='ui-sub'>{note_html}</span>" if note_html else ""
     return f"<div class='list-head'><h2>{esc(title)}{count}</h2>{side}</div>"
@@ -560,7 +565,8 @@ def widget(
     det = detail_html or esc(detail)
     go = f"<span class='go'>{''.join(actions)}</span>" if actions else ""
     return (
-        f"<div class='{cls}'><span class='lab'>{icon(icon_name)}<span class='t'>{esc(title)}</span></span>"
+        f"<div class='{cls}'><span class='lab'>{icon(icon_name)}"
+        f"<span class='t'>{esc(_glue_count(title))}</span></span>"
         f"<span class='big'>{number}</span>"
         + (f"<span class='det'>{det}</span>" if det else "")
         + f"{go}</div>"
@@ -594,6 +600,12 @@ def counted(n: int, limit: int | str) -> str:
     """A count against its limit ("7 / 150"), kept on one line so the "/" never ends or starts
     one (confirmation P-15); counters that scripts update write the same spaces."""
     return f"{n}\u00a0/\u00a0{limit}"
+
+
+def _glue_count(text: str) -> str:
+    """A number and the word it counts share a line ("30 days", "7 days"): never "PROPOSALS, 30 /
+    DAYS" (the owner's pass-4 answer Q4: a number glued to its unit; settled item 46)."""
+    return re.sub(r"(\d) (?=\w)", "\\1\u00a0", text)
 
 
 def widgets(items: Iterable[str], *, label: str = "At a glance", line: str = "") -> str:
@@ -800,11 +812,20 @@ def day_row(text: str) -> str:
 
 
 def cap_link(text: str, href: str, *, icon_name: str = "", attrs: str = "") -> str:
-    """A small action or way to go inside a line of text or a row (Why, Group by deck, Open as a
-    full page): the theme's grey capsule, 36 px inside a 44 px tap area, never bare blue text."""
+    """A small action or way to go in a row (Why, Group by deck, a crumb): the theme's grey capsule,
+    36 px inside a 44 px tap area. Never inside a sentence: there it is ``text_link`` (owner's
+    pass-4 answer Q6)."""
     ic = icon(icon_name) if icon_name else ""
     extra = f" {attrs}" if attrs else ""
     return f"<a class='ui-cap' href='{esc(href)}'{extra}>{ic}{esc(text)}</a>"
+
+
+def text_link(text: str, href: str, *, attrs: str = "") -> str:
+    """A link inside a sentence: plain underlined text in the link colour (owner's pass-4 answer
+    Q6; WCAG 2.5.8 exempts a link in a sentence from the target size, the underline meets 1.4.1).
+    Where it is a card's main action it is a button below the sentence instead (``button_link``)."""
+    extra = f" {attrs}" if attrs else ""
+    return f"<a class='tlink' href='{esc(href)}'{extra}>{esc(text)}</a>"
 
 
 def open_link(href: str, text: str) -> str:

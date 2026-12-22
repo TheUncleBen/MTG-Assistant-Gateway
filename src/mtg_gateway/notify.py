@@ -1224,11 +1224,11 @@ ACCOUNT_CSS = """<style>
   border-top:1px solid var(--border-soft)}
 .nf-card .nf-kind:first-of-type{border-top:0}
 .nf-card .nf-kind .w{flex:1 1 16rem;min-width:0}
-.nf-card .nf-kind .w label{display:block;font-weight:700;overflow-wrap:anywhere}
+.nf-card .nf-kind .w label{display:block;font-weight:700;overflow-wrap:break-word}
 .nf-card .nf-kind .w small{display:block;color:var(--text-muted);font-size:.86rem;line-height:1.4;
-  overflow-wrap:anywhere}
+  overflow-wrap:break-word}
 .nf-card .nf-kind select:not(.msel-native),.nf-card .nf-kind .msel-btn{flex:0 1 13rem;min-width:0;
-  min-height:44px}
+  min-height:var(--ctl)}
 /* Summary: How often and Save summary on one line, at the end of what they act on */
 .nf-card .sum-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.5rem}
 .nf-card .sum-row .fld{flex:0 1 16rem;min-width:0}
@@ -1236,7 +1236,7 @@ ACCOUNT_CSS = """<style>
 .nf-card .sum-row select:not(.msel-native),.nf-card .sum-row .msel-btn{width:100%}
 .nf-card .sum-text{margin:.25rem 0;padding:.6rem .8rem;background:var(--surface-2);
   border:1px solid var(--border-soft);border-radius:var(--radius);font-family:inherit;font-size:.92rem;
-  white-space:pre-wrap;overflow-wrap:anywhere}
+  white-space:pre-wrap;overflow-wrap:break-word}
 @media (max-width:599.98px){
   .nf-card .ui-actions > *{flex:1 1 100%}
   .nf-card .ui-actions form{display:flex}
@@ -1424,7 +1424,7 @@ def account_card_html(
     push = n is not None and n.enabled
     named = "aria-labelledby='n-h'" if heading else "aria-label='Push notifications'"
     save = (
-        "<div class='ui-actions'><button class='primary'>Save push notifications</button></div>"
+        "<div class='ui-actions form-save'><button class='primary'>Save push notifications</button></div>"
         "<p class='ui-hint'><a href='/notifications'>Open Alerts</a> to read, mark read or clear them.</p>"
     )
     if not push:

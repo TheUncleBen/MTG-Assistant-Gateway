@@ -85,7 +85,7 @@ def _lands(server: Server, n: int) -> None:
 
 
 def test_add_to_deck_buttons_share_a_row_bottom_edge_on_a_computer(server: Server) -> None:
-    """At 1280 px every tile is as tall as every other and each Add to deck sits on its row's
+    """At 1280 px every tile in a row is as tall as the others and each Add to deck sits on its row's
     bottom edge, including the cards Load more appends: an appended card, however long its name
     or type line, never moves the Add to deck buttons already on screen."""
     from playwright.sync_api import sync_playwright
@@ -107,8 +107,10 @@ def test_add_to_deck_buttons_share_a_row_bottom_edge_on_a_computer(server: Serve
             f"() => document.querySelectorAll('#cardgrid .cc .kebab').length === {len(after)}"
         )
         rows = page.evaluate(ROWS_JS)
-        assert len({c["h"] for row in rows for c in row}) == 1, rows
+        # a row's tiles are as tall as each other; a row holding a longer name is taller, as the
+        # whole name and type line show (the owner's pass-4 answer Q3: reading text is never cut short)
         for row in rows:
+            assert len({c["h"] for c in row}) == 1, row
             assert len({c["add"] for c in row}) == 1, row
             assert all(abs(c["add"] - c["bottom"]) <= 1 for c in row), row
         assert errors == []
@@ -174,7 +176,8 @@ FILTERS_JS = """
 def test_filter_controls_keep_their_rows(server: Server, width: int) -> None:
     """From 600 px the six colour pills (White to Colorless) share one row, as do the commander
     colours; the colour mode sits to the right of the pills where the group is wide enough and
-    under them where it is not. On phones the pills form two rows of three. The results bar sits
+    under them where it is not. On phones the pills stay one scrolling row (loop pass 4,
+    A18). The results bar sits
     inside the panel, with the S M L size control on the view's row from 600 px and in the Filters
     sheet on phones; nothing scrolls sideways."""
     from playwright.sync_api import sync_playwright
@@ -204,9 +207,9 @@ def test_filter_controls_keep_their_rows(server: Server, width: int) -> None:
             assert abs(got["seg"]["t"] - got["size"]["t"]) <= 1, got
             assert got["sizeShown"], got
         else:
-            assert len({p["l"] for p in pills}) == 3, pills
-            assert len({p["t"] for p in pills}) == 2, pills
-            assert mode["t"] >= pills[5]["b"] and mode["r"] - mode["l"] >= pills[5]["r"] - pills[0]["l"] - 1
+            # one row of filter chips that scrolls sideways where it does not fit (loop pass 4, A18)
+            assert len({p["t"] for p in pills}) == 1, pills
+            assert mode["t"] >= pills[5]["b"], (pills, mode)
             assert not got["sizeShown"] and got["sheetSize"], got
         assert errors == []
         browser.close()

@@ -285,9 +285,16 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
             elif action == "rewatch":  # the notice's Undo of Stop watching
                 done = "rewatched&" + said_of(svc.rewatch(sub, data.get("token", "")))
             elif action == "bulk":
-                # the bulk bar: the ticked rows (watch_id, many) and what to do with them
+                # the bulk bar: the ticked rows (watch_id: cards; deck_id: decks, owner's pass-4
+                # answer Q11) and what to do with them
                 ids = fields.get("watch_id") or []
+                decks = fields.get("deck_id") or []
                 do = data.get("do", "")
+                # nothing ticked: the same plain message as before decks had boxes
+                if not ids and not decks:
+                    raise DeckError("invalid", "Select at least one card first.")
+                if do in ("alerts", "move") and not ids:
+                    raise DeckError("invalid", "Price alerts and lists are for cards: tick a card.")
                 if do == "alerts":
                     svc.set_alerts_many(sub, ids, **alert_values(data))
                     done = "alerts_set"
@@ -295,8 +302,10 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                     svc.move_to_list(sub, ids, list_of(data) or "")
                     done = "moved"
                 elif do == "remove":
-                    token, rows = svc.stop_watching(sub, ids)
-                    done = "removed&" + said_of([w["name"] for w in rows])
+                    token, rows = svc.stop_watching(sub, ids) if ids else ("", [])
+                    for did in decks:
+                        svc.unwatch_deck(sub, did)
+                    done = "removed&" + said_of([w["name"] for w in rows]) if rows else "deck_removed"
                     if rows:
                         done += f"&undo={token}"
                 else:

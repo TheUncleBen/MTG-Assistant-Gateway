@@ -553,4 +553,509 @@ RULES: list[Rule] = [
         ),
         covers=("every timing budget in tests/test_responsiveness_browser.py",),
     ),
+    Rule(
+        "IR-52",
+        "A word, value or identifier is broken mid-word while its row has room for it whole (A1)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_every_card_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_pass4_checks_find_what_they_are_for",
+            "tests/test_loop_round_shared.py::test_a_tag_wraps_whole_words_at_every_width",
+        ),
+        covers=("mid-word, on pages and cards",),
+    ),
+    Rule(
+        "IR-53",
+        "Needed text is cut with “…” or dropped where it could show whole (A2)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_pass4_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("cut-short",),
+    ),
+    Rule(
+        "IR-54",
+        "A chart's last bar, axis label or row text is cut at the right edge (A3)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_pass4_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+            "tests/test_loop_pass4_browser.py::test_chart_labels_keep_eight_pixels_apart",
+        ),
+        covers=("chart-cut",),
+    ),
+    Rule(
+        "IR-55",
+        "A dialog or sheet body at 200% is too small for a field and its label, or a field is cut with no "
+        "fade (A4)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_pass4_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+            "tests/test_loop_pass4_browser.py::test_new_deck_and_package_sheets_hold_no_empty_band",
+            "tests/test_loop_pass4_browser.py::test_a_filter_sheet_scrolls_its_last_control_clear_of_its_foot",
+        ),
+        covers=("sheet-body",),
+    ),
+    Rule(
+        "IR-56",
+        "A list row or group head loses its main action (chevron, Open, Review) at 200% (A5)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_pass4_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("lost-action",),
+    ),
+    Rule(
+        "IR-57",
+        "A text column is squeezed to a word or two a line beside empty room (A6)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_pass4_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+            "tests/test_loop_pass4_browser.py::test_deck_settings_rows_fill_and_keep_one_order",
+        ),
+        covers=("squeezed-text",),
+    ),
+    Rule(
+        "IR-58",
+        "The printings card grid leaves pictures cut or columns uneven (A7)",
+        ("tests/test_ui_matrix_browser.py::test_every_card_meets_the_ui_standard",),
+        covers=("card printings",),
+    ),
+    Rule(
+        "IR-59",
+        "The deck-detail card hides details below a fixed overlay's fold with no cue (A8)",
+        ("tests/test_ui_matrix_browser.py::test_every_card_meets_the_ui_standard",),
+        covers=("card deck-detail",),
+    ),
+    Rule(
+        "IR-60",
+        "The side rail at 200% draws its links as pills or cuts them (A9)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_pass4_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("rail-pill",),
+    ),
+    Rule(
+        "IR-61",
+        "The bottom bar's icons and words stay at 100% at 200% (A10)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_pass4_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("no-grow",),
+    ),
+    Rule(
+        "IR-62",
+        "A desktop at 200% shows “More ▾” in the top bar instead of the rail (A11)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_pass4_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("topbar-more",),
+    ),
+    Rule(
+        "IR-63",
+        "A dialog or menu collides with the top bar or runs past the screen (A12)",
+        ("tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",),
+        covers=("overlap, overflow",),
+    ),
+    Rule(
+        "IR-64",
+        "Icons and small controls stay at their 100% size at 200% (A13)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_pass4_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("no-grow",),
+    ),
+    Rule(
+        "IR-65",
+        "A button, pill or tile's words wrap inside it or lose its padding (A14)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("two-line-btn, tall-chip",),
+    ),
+    Rule(
+        "IR-66",
+        "A button keeps a px height at 200% (A15)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_pass4_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("no-grow",),
+    ),
+    Rule(
+        "IR-67",
+        "A button is drawn in a second look (A16)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_loop_round_shared.py::test_a_tag_wraps_whole_words_at_every_width",
+        ),
+        covers=("one look",),
+    ),
+    Rule(
+        "IR-68",
+        "A chip or label is drawn off the standard look (A17)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_loop_pass4_browser.py::test_the_report_keeps_one_set_of_columns_and_one_left_edge",
+        ),
+        covers=("filled labels and tags",),
+    ),
+    Rule(
+        "IR-69",
+        "Filter chips wrap onto several rows (A18)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_pass4_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("chip-wrap",),
+    ),
+    Rule(
+        "IR-70",
+        "A compact switch is stretched, at a second size, or cut (A19)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_pass4_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+            "tests/test_loop_pass4_browser.py::test_a_chart_choice_is_the_compact_switch_under_its_label",
+        ),
+        covers=("seg-width",),
+    ),
+    Rule(
+        "IR-71",
+        "A control is left alone on its row, at neither edge nor centred (A20)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_pass4_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+            "tests/test_loop_pass4_browser.py::test_goldfish_buttons_share_a_line_and_cards_fill_their_cells",
+        ),
+        covers=("stranded, off-centre-group",),
+    ),
+    Rule(
+        "IR-72",
+        "A Copy button kept beside its box squeezes the box (A21)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("copy-cut, squeezed",),
+    ),
+    Rule(
+        "IR-73",
+        "A page head is off the Type standard (A22)",
+        ("tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",),
+        covers=("no-h1, h1-look",),
+    ),
+    Rule(
+        "IR-74",
+        "A list heading's count or capsule sits on a line of its own (A23)",
+        ("tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",),
+        covers=("stranded",),
+    ),
+    Rule(
+        "IR-75",
+        "A row's trailing control wraps alone onto a line (A24)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("row-trail",),
+    ),
+    Rule(
+        "IR-76",
+        "A field or row value is split over lines or cut (A25)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_longest_text_browser.py::test_the_longest_real_text_fits_at_100_and_200_percent",
+        ),
+        covers=("mid-word, clipped",),
+    ),
+    Rule(
+        "IR-77",
+        "The search field and the sort control differ in size or place (A26)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_loop_pass4_browser.py::test_the_results_bar_keeps_one_order_and_one_place_for_the_card_size",
+        ),
+        covers=("results bar",),
+    ),
+    Rule(
+        "IR-78",
+        "The Deck stats panel loses its padding at 200% (A27)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_loop_pass4_browser.py::test_deck_stats_columns_end_together",
+        ),
+        covers=("deck stats",),
+    ),
+    Rule(
+        "IR-79",
+        "Table view columns are lost at 200% with no stand-in (A28)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("column-lost",),
+    ),
+    Rule(
+        "IR-80",
+        "A touch target is under 44 px, on a touch screen or off it (A29)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_pass4_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("target on every screen",),
+    ),
+    Rule(
+        "IR-81",
+        "Scroll view card rows misalign (A30)",
+        ("tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",),
+        covers=("scroll view",),
+    ),
+    Rule(
+        "IR-82",
+        "The proposal decision box and side panel collide (A31)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_loop_pass4_browser.py::test_the_proposal_bar_keeps_not_now_on_a_phone",
+        ),
+        covers=("proposals",),
+    ),
+    Rule(
+        "IR-83",
+        "Compare leaves an empty band in “Other deck” (A32)",
+        ("tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",),
+        covers=("compare",),
+    ),
+    Rule(
+        "IR-84",
+        "Pieces touch or overlap (A33)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_every_card_meets_the_ui_standard",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+            "tests/test_loop_pass4_browser.py::test_the_alert_icon_stays_inside_its_circle",
+        ),
+        covers=("overlap, icon-touch",),
+    ),
+    Rule(
+        "IR-85",
+        "Card and list frames are misaligned (A34)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_loop_pass4_browser.py::test_a_collection_tile_lines_up_its_name_with_its_lines",
+            "tests/test_loop_pass4_browser.py::test_the_card_viewer_title_starts_at_its_left_edge",
+        ),
+        covers=("frames",),
+    ),
+    Rule(
+        "IR-86",
+        "A card picture is broken, blank or invisible (A35)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_every_card_meets_the_ui_standard",
+            "tests/test_loop_pass4_browser.py::test_lists_rows_and_boxes_line_up",
+        ),
+        covers=("stand-ins",),
+    ),
+    Rule(
+        "IR-87",
+        "One piece is drawn two ways (A36)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_loop_pass4_browser.py::test_the_folds_are_the_one_capsule",
+            "tests/test_loop_pass4_browser.py::test_the_binder_has_one_order_one_count_look_and_one_hint",
+        ),
+        covers=("one look",),
+    ),
+    Rule(
+        "IR-88",
+        "An empty list is not the shared empty state (A37)",
+        ("tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",),
+        covers=("empty",),
+    ),
+    Rule(
+        "IR-89",
+        "A panel sits inside a panel, or a box edge is off the standard (A38)",
+        ("tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",),
+        covers=("panels",),
+    ),
+    Rule(
+        "IR-90",
+        "The Deck stats chip rows are cut hard, with no fade, by a pixel too (A39)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("chip-wrap",),
+    ),
+    Rule(
+        "IR-91",
+        "A place switch's fade covers the chosen part (A40)",
+        ("tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",),
+        covers=("seg",),
+    ),
+    Rule(
+        "IR-92",
+        "The account avatar is filled blue (A41)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("link-blue",),
+    ),
+    Rule(
+        "IR-93",
+        "The page column is off the one centred column (A42)",
+        ("tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",),
+        covers=("column",),
+    ),
+    Rule(
+        "IR-94",
+        "Platform fit: a raw address or value in body text (A43)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("raw-value",),
+    ),
+    Rule(
+        "IR-95",
+        "The page shots stop before the page's end, so a review never sees page bottoms",
+        ("tests/test_ui_matrix_browser.py::test_the_page_shots_reach_the_page_end",),
+        covers=("the matrix's shots",),
+    ),
+    Rule(
+        "IR-96",
+        "The in-chat cards are captured in a host frame narrower than the chat, or not at all",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_card_meets_the_ui_standard",
+            "tests/test_pass4_answers.py::test_chat_cards_fill_the_chat_width",
+        ),
+        covers=("every card",),
+    ),
+    Rule(
+        "IR-97",
+        "A lone word on a paragraph's last line (owner's pass-4 answer Q5)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_answer_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("lone-word",),
+    ),
+    Rule(
+        "IR-98",
+        "A card's main action in a sentence as a capsule, or an in-sentence link drawn as a capsule (Q6)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_answer_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+            "tests/test_loop_pass4_browser.py::test_one_page_underlines_its_links_in_one_colour",
+        ),
+        covers=("cap-in-text",),
+    ),
+    Rule(
+        "IR-99",
+        "A form's Save on the wrong side (Q14: right; top right in the Android app)",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_answer_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+        ),
+        covers=("save-left",),
+    ),
+    Rule(
+        "IR-100",
+        "A control's boundary or state under 3:1 (WCAG 1.4.11, Q13), light and dark",
+        (
+            "tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",
+            "tests/test_ui_matrix_browser.py::test_the_answer_checks_find_what_they_are_for",
+            "tests/test_loop_pass4_browser.py::test_the_pass4_class_is_gone_where_it_was_found",
+            "tests/test_pass4_answers.py::test_tick_boxes_and_switches_stand_out_at_three_to_one",
+        ),
+        covers=("ctl-contrast",),
+    ),
+    Rule(
+        "IR-101",
+        "A strip of numbers leaves one alone on a row, or its rows off the first row's columns; a group "
+        "heading, footnote or button row off the box's edge (settled 40)",
+        ("tests/test_loop_pass4_browser.py::test_the_report_keeps_one_set_of_columns_and_one_left_edge",),
+        covers=("every .tiles strip (static/topbar.js), report groups",),
+    ),
+    Rule(
+        "IR-102",
+        "A list numbered to 10 or more puts its numbers on the panel edge; a row's label off centre; a "
+        "number box set in from its label; a stand-in name cut; one list mixing two row layouts (settled 41)",
+        ("tests/test_loop_pass4_browser.py::test_lists_rows_and_boxes_line_up",),
+        covers=("ol, .ygrp rows, .bn-num, .ph, wide-word lists",),
+    ),
+    Rule(
+        "IR-103",
+        "Tiles left mostly empty beside long ones (settled 42)",
+        ("tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",),
+        covers=("Reports tiles",),
+    ),
+    Rule(
+        "IR-104",
+        "An option (check every change) shows on some screens and not others (settled 43)",
+        ("tests/test_loop_pass4_browser.py::test_the_check_every_change_box_is_on_every_screen",),
+        covers=("Proposals",),
+    ),
+    Rule(
+        "IR-105",
+        "Links on one page underlined in two colours (settled 44)",
+        ("tests/test_loop_pass4_browser.py::test_one_page_underlines_its_links_in_one_colour",),
+        covers=("setup pages",),
+    ),
+    Rule(
+        "IR-106",
+        "Admin tiles: a count split from its unit, labels in uneven rows, a tile with no button, sparklines "
+        "on different baselines (settled 46)",
+        ("tests/test_loop_pass4_browser.py::test_admin_tiles_keep_their_counts_rows_and_baselines",),
+        covers=("Admin overview, metrics",),
+    ),
+    Rule(
+        "IR-107",
+        "A setting's control and words disagree; a locked switch's ring; a hint's number written unlike its "
+        "box's; badges beside or under the name by row; a name squeezed beside a wide box (settled 47)",
+        (
+            "tests/test_loop_pass4_browser.py::test_settings_rows_say_their_state_and_give_the_name_the_room",
+            "tests/test_settings_page.py::test_the_page_lists_every_setting_and_locks_the_deployments",
+        ),
+        covers=("Admin settings",),
+    ),
+    Rule(
+        "IR-108",
+        "Binder: the head's buttons in two orders, a count pill only on the chosen part, one hint in two "
+        "wordings (settled 49)",
+        ("tests/test_loop_pass4_browser.py::test_the_binder_has_one_order_one_count_look_and_one_hint",),
+        covers=("Binder, card search",),
+    ),
+    Rule(
+        "IR-109",
+        "A hyphenated card name breaks at its hyphen (Q4: U+2011 inside hyphenated card names); a pick "
+        "list's value, a profile picker or the scan's count cut with \"…\" (Q3)",
+        (
+            "tests/test_hyphenated_names_browser.py::test_a_hyphenated_card_name_never_breaks_at_its_hyphen",
+            "tests/test_loop_round_shared.py::test_a_pick_lists_value_shows_in_full",
+        ),
+        covers=("card names", "pick lists"),
+    ),
 ]

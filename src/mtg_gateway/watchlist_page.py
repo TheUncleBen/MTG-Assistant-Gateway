@@ -424,9 +424,9 @@ def _range_buttons(full_days: int) -> str:
 # -- rows ----------------------------------------------------------------------------------------
 # the first column is the row's tick box (the bulk bar); the last holds Details and the row's ⋮
 # (static/menus.js adds it) side by side
-TABLE_COLS = "32px 56px minmax(0,1fr) 7rem 10.5rem 120px minmax(0,12rem) 8.5rem"
-TABLE_MD = "32px 56px minmax(0,1fr) 8.5rem"
-TABLE_SM = "32px 48px minmax(0,1fr) auto"
+TABLE_COLS = "var(--chk-col) 56px minmax(0,1fr) 7rem 10.5rem 120px minmax(0,12rem) 8.5rem"
+TABLE_MD = "var(--chk-col) 56px minmax(0,1fr) 8.5rem"
+TABLE_SM = "var(--chk-col) 48px minmax(0,1fr) auto"
 BULK_FORM = "w-bulk"
 
 
@@ -642,7 +642,9 @@ def deck_row(v: dict[str, Any], csrf_in: str, today: str, *, query: Query) -> st
     )
     return _row(
         key=f"d{did}",
-        check="<span></span>",
+        # a deck row is ticked as a card row is (owner's pass-4 answer Q11): Stop watching takes
+        # it; Price alert and Move to list are for cards
+        check=ui.check_cell("deck_id", did, f"Select {name}", form=BULK_FORM),
         thumb=_thumb(name, None, deck=True),
         title=f"<a href='/decks/{esc(did)}'>{esc(name)}</a>",
         line=f"{v.get('cards') or 0} cards · Scryfall prices",
@@ -1121,9 +1123,9 @@ def boxes_html(
     )
     stop = _box(
         "w-stop",
-        "Stop watching the selected cards?",
-        "<p><span data-stop-count>The selected cards</span> go from your watchlist with their price "
-        "history. Your Binder is not touched.</p>",
+        "Stop watching the selected rows?",
+        "<p><span data-stop-count>The selected rows</span> go from your watchlist with their price "
+        "history. Your Binder and your decks are not touched.</p>",
         actions=[
             ui.box_button("Keep them", cancel=True),
             ui.box_button("Stop watching", kind="danger-solid", name="do", value="remove", form=BULK_FORM),
@@ -1278,6 +1280,7 @@ def watchlist_page_html(
         hidden=True,
         cancel_cls="w-clear",
         more=[
+            # (cards only: hidden while only decks are ticked, static/watchlist.js)
             ui.menu_opener("Price alert…", query.href(box="alerts"), "w-alerts", icon_name="tag"),
             ui.menu_opener("Move to list…", query.href(box="move"), "w-move", icon_name="folder"),
         ],
@@ -1405,7 +1408,7 @@ WATCH_PAGE_CSS = (
 .watch-page .w-addrow button,.watch-page .w-deckadd button{margin:0}
 @media (max-width:599.98px){.watch-page .w-addrow{grid-template-columns:1fr}}
 .watch-page .w-addrow label.check{flex-direction:row;align-items:center;gap:.5rem;font-weight:400;
-  min-height:44px;grid-column:1 / -1}
+  min-height:var(--ctl);grid-column:1 / -1}
 .watch-page .w-addrow label.check input{width:auto;min-width:22px;min-height:22px}
 .watch-page .w-addrow .ui-hint{margin:0}
 .watch-page .w-deckadd{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:end;margin:0}
@@ -1416,13 +1419,16 @@ WATCH_PAGE_CSS = (
 .watch-page .w-t .thumb{display:flex;align-items:center;justify-content:center;width:48px;height:67px;
   border-radius:4px;overflow:hidden;background:var(--surface-2);font-size:.62rem;line-height:1.1;
   text-align:center;
-  color:var(--text-muted);padding:2px;overflow-wrap:anywhere}
+  color:var(--text-muted);padding:2px;overflow-wrap:break-word}
 .watch-page .w-t .thumb img{width:100%;height:100%;object-fit:cover}
 /* a deck without a picture: the same grey placeholder as a card's, square (C12 of the 0.7.48 round 2) */
 .watch-page .w-t .thumb.deckart{height:48px}
 .watch-page .w-t .title .t a{font-weight:700}
+/* a name with no space in it breaks where it must rather than push the page sideways (loop pass 4:
+   break-word alone leaves its flex box as wide as the whole word, 90 px past a phone) */
+.watch-page .w-t .title .t a{overflow-wrap:anywhere}
 /* the grid's card name is a 44 px target on a touch screen (audit D07) */
-.watch-page a.wcard{display:inline-flex;align-items:center;min-height:44px}
+.watch-page a.wcard{display:inline-flex;align-items:center;min-height:var(--ctl)}
 .watch-page .w-t .title .deck{color:var(--text-muted);font-size:.86rem}
 .watch-page .w-t .px{font-variant-numeric:tabular-nums;font-weight:700}
 .watch-page .w-t .px small{display:block;font-weight:400;color:var(--text-muted);font-size:.8rem}
@@ -1461,15 +1467,15 @@ WATCH_PAGE_CSS = (
 .watch-page .w-t .act .more{min-height:var(--ctl);display:inline-flex;align-items:center;margin:0;
   padding:0 1rem;font-size:1rem}  /* the site's button on every screen, never a squeezed one */
 /* a list's head: its name, count and value, and its ⋮ at the row's end */
-.watch-page .w-t .tr.wgrp{grid-template-columns:32px minmax(0,1fr) auto;padding:.35rem .75rem;
-  min-height:44px}
+.watch-page .w-t .tr.wgrp{grid-template-columns:var(--chk-col) minmax(0,1fr) auto;padding:.35rem .75rem;
+  min-height:var(--ctl)}
 .watch-page .w-t .wgrp .gname{display:inline-flex;align-items:center;gap:.4rem;min-width:0}
 .watch-page .w-t .wgrp .gname svg.i{color:var(--orange-text);flex:none}
-.watch-page .w-t .wgrp .gname b{overflow-wrap:anywhere}
+.watch-page .w-t .wgrp .gname b{overflow-wrap:break-word}
 .watch-page .w-t .wgrp .meta{display:inline-flex;align-items:center;gap:.5rem;white-space:normal}
 @media (max-width:599.98px){
   /* one line on a phone too: name, then count and value, then the ⋮ */
-  .watch-page .w-t .tr.wgrp{grid-template-columns:32px minmax(0,1fr) auto;padding:.35rem .6rem}
+  .watch-page .w-t .tr.wgrp{grid-template-columns:var(--chk-col) minmax(0,1fr) auto;padding:.35rem .6rem}
   .watch-page .w-t .wgrp .meta{grid-column:auto;font-size:.84rem}
   /* Watch a card and Select side by side; one that no longer fits half the row (200% text)
      takes a row of its own instead of being cut */
@@ -1485,9 +1491,9 @@ WATCH_PAGE_CSS = (
 /* Large text on a narrow phone (independent review 2, M5): the table, its section and the tools
    row are containers, and under about 20 em of their own text (200% text at 375 px) each picker
    takes a whole line instead of showing "So…", and the rows change shape rather than squeeze the
-   name to one letter per line: no thumbnail (and no Card size switch, which would do nothing:
-   audit W1), the name wraps between its words over the whole width, the row's end (Details, ⋮)
-   takes a line of its own under the name, and a list head's count and value go under the list's
+   name to one letter per line: the thumbnail keeps its size beside the name (owner's pass-4 answer
+   Q10; it was hidden), no Card size switch (it would do nothing: audit W1), the row's end
+   (Details, ⋮) takes a line of its own under the name, and a list head's count and value go under the list's
    name. Under 25 em (100% text on a 320 to 375 px phone) only the row's end goes under the name:
    beside the thumbnail and the row's end the name had 55 px at 320 and broke its words
    ("Banner/keeper"), and the Binder's label was clipped; the pictures stay, and the switch
@@ -1499,23 +1505,32 @@ WATCH_PAGE_CSS = (
   .watch-page .w-top > .btn,.watch-page .w-top > button.w-select{flex:1 1 100%;min-width:0;
     white-space:normal;height:auto} }
 /* the row's end stays at the row's end, on the title's line, as the shared row list's does (theme
-   .ui-table.ui-rows): where the ⋮ is drawn (it has Details) the chevron goes, so the name keeps its
-   room; no line of actions under the row (loop pass 1, P1.3) */
+   .ui-table.ui-rows): the main action is its 44 px chevron beside the ⋮ (UI-STANDARD Buttons; loop
+   pass 4 A5: the chevron had gone where the ⋮ was drawn); no line of actions under the row (loop
+   pass 1, P1.3) */
 @container (max-width:25em){
-  .watch-page .w-t .tr:not(.group){grid-template-columns:32px 48px minmax(0,1fr) auto}
-  .watch-page .w-t .tr:not(.group) > .act{grid-column:4;grid-row:1;justify-self:end}
-  .watch-page .w-t .tr:not(.group) > .act:has(.kebab) > .btn{display:none}
+  .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) 48px minmax(0,1fr) auto}
+  .watch-page .w-t .tr:not(.group) > .act{grid-column:4;grid-row:1;justify-self:end;gap:0}
+  /* ... the chevron over the ⋮, as the shared row list's at large text (theme .ui-rows), so the
+     name and its labels keep one control's width more ("You own 3" went on two lines at 320 px) */
+  .watch-page .w-t .tr:not(.group) > .act:has(> .kebab, > .w-dd){flex-direction:column;
+    align-items:flex-end}
+  .watch-page .w-t .tr:not(.group) > .act > .btn{padding:0;border:0;background:none;min-width:var(--ctl);
+    justify-content:center}
 }
 @container (max-width:20em){
   .watch-page .w-top .f{flex:1 1 100%}
-  .watch-page .w-sec .w-size{display:none}
-  .watch-page .w-t .tr:not(.group){grid-template-columns:32px minmax(0,1fr) auto}
-  .watch-page .w-t .tr > .thumb{display:none}
-  .watch-page .w-t .tr:not(.group) > .act{grid-column:3;grid-row:1;justify-self:end}
-  .watch-page .w-t .tr.wgrp{grid-template-columns:32px minmax(0,1fr)}
+  /* the picture keeps its size beside the name (owner's pass-4 answer Q10: at 200% only the text
+     grows), so the Card size switch that sizes it stays too; the row's end goes under the name to
+     leave the name the room */
+  .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) 48px minmax(0,1fr)}
+  .watch-page .w-t .tr:not(.group) > .act{grid-column:3;grid-row:2;justify-self:end}
+  .watch-page .w-t .tr:not(.group) > .act:has(> .kebab, > .w-dd){flex-direction:row}  /* side by side */
+  .watch-page .w-t .tr.wgrp{grid-template-columns:var(--chk-col) minmax(0,1fr)}
   .watch-page .w-t .wgrp .meta{grid-column:2;width:100%;justify-content:space-between}
 }
-.watch-page .w-dd > summary.kebab{display:inline-grid;place-items:center;width:44px;height:44px;
+.watch-page .w-dd > summary.kebab{display:inline-grid;place-items:center;width:var(--ctl-icon);
+  height:var(--ctl);
   margin:-.45rem -.4rem -.45rem 0;border-radius:var(--radius);color:var(--text)}
 .watch-page .w-dd > summary.kebab:hover{background:var(--surface-3)}
 .watch-page .w-dd .menu{min-width:12rem}
@@ -1525,7 +1540,9 @@ WATCH_PAGE_CSS = (
 /* the card size grows with New list as Goldfish's does (the shared even rows' switch rule), so on
    a line of its own (a 320 px phone) it fills it instead of leaving a third of it empty (loop
    pass 2, found by the width sweep); beside the title it takes no more than its own width */
-.watch-page .w-secacts > .w-size{flex:1 1 auto}
+.watch-page .w-secacts > .w-size{flex:1 1 auto;justify-content:space-between}
+/* (as Goldfish's: where the switch keeps its own width, from 600 px, the label starts the line and
+   the switch ends it, never a field stranded at the line's end: loop pass 4, A19 and pass 2 Q1) */
 .watch-page .w-secacts > .w-size .sizeseg{display:flex;flex:1 1 auto}
 .watch-page .w-secacts > .w-size .sizeseg > button{flex:1 1 0;justify-content:center}
 .watch-page .w-size .lbl{color:var(--text-muted);font-size:.9rem}

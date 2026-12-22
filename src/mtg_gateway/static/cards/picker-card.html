@@ -19,7 +19,7 @@ button.picbtn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 /* the big picture of one row takes the list's place */
 .card.viewing .scroll,.card.viewing #note,.card.viewing #actions{display:none}
 .detail.flow{position:static;padding:0;overflow:visible;z-index:auto}
-#detail .cap{font-size:.8125rem;color:var(--muted);overflow-wrap:anywhere}
+#detail .cap{font-size:.8125rem;color:var(--muted);overflow-wrap:break-word}
 #detail .cap b{color:var(--text);font-weight:600;font-size:.9375rem}
 /* the pictures could not load: the rows keep their names, set and number, without empty boxes */
 .card.nopics .pic,.card.nopics .picbtn,.card.nopics .sugg img{display:none}
@@ -31,7 +31,8 @@ button.picbtn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
   <p class="sum" id="summary">Loading…</p>
   <div class="scroll"><div id="rows" role="list"></div></div>
   <div class="detail flow hidden" id="detail" role="region" aria-label="One card">
-    <div class="top"><span class="cap" id="dcap"></span><button type="button" class="small" id="back">Back to the list</button></div>
+    <div class="top back"><button type="button" class="backcap" id="back" aria-label="Back to Recognized cards">Recognized cards</button></div>
+    <p class="cap" id="dcap"></p>
     <div class="body"><div id="dpic"></div></div>
   </div>
   <p class="note hidden" id="note"></p>
@@ -110,11 +111,13 @@ button.picbtn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
       var cb = el("input", "check"); cb.type = "checkbox"; cb.checked = keep[i] !== false; cb.disabled = done || (!c && !picks[i]);
       cb.setAttribute("aria-label", "Keep " + ((c && c.name) || r.input_name || ""));
       cb.onchange = function () { keep[i] = cb.checked; li.classList.toggle("dim", !cb.checked); };
-      var ck = el("label", "ck"); ck.appendChild(cb);
+      var ck = el("label", "ck"); ck.appendChild(cb); var tk = B.icon("check"); tk.setAttribute("class", "tick"); ck.appendChild(tk);
       li.appendChild(ck);
       var n = el("span");
       var name = el("span", "name", (picks[i] || (c && c.name) || r.input_name || "?"));
-      var pill = el("span", "pill " + st[0], picks[i] ? "picked" : st[1]); name.appendChild(pill);
+      var pill = el("span", "pill " + st[0], picks[i] ? "picked" : st[1]);
+      if (st[0]) pill.insertBefore(B.icon(st[0] === "ok" || picks[i] ? "check" : st[0] === "bad" ? "x" : "alert"), pill.firstChild);
+      name.appendChild(pill);
       n.appendChild(name);
       var sub = [];
       if (c && label(c)) sub.push(label(c));
@@ -208,6 +211,7 @@ button.picbtn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
     $("summary").textContent = rows.length ? "Untick what you don't want, pick among the suggestions, then press Use these cards. Tap a picture to see it bigger." : "Nothing was recognized.";
     draw();
   }
+  $("back").prepend(B.icon("back"));
   $("back").onclick = closeView;
   B.start("MTG Assistant Gateway picker card", load, {});
 })();

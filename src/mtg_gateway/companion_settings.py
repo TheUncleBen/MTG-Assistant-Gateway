@@ -106,7 +106,7 @@ SETTINGS_CSS = """
 @container (min-width:calc(66rem + 48px)){.ds-wrap{grid-template-columns:11rem minmax(0,44rem) 11rem}
   .ds-nav{display:block;position:sticky;top:12px;align-self:start;margin-top:118px}}
 .ds-nav ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--border-soft)}
-.ds-nav a{display:flex;align-items:center;min-height:44px;padding:0 .75rem;color:var(--text-muted);
+.ds-nav a{display:flex;align-items:center;min-height:var(--ctl);padding:0 .75rem;color:var(--text-muted);
   text-decoration:none;font-weight:700;font-size:.92rem;margin-left:-2px;border-left:2px solid transparent}
 .ds-nav a:hover,.ds-nav a:focus-visible{color:var(--text);border-left-color:var(--border)}
 .ds-nav a.dz{color:var(--danger-text)}
@@ -138,19 +138,22 @@ SETTINGS_CSS = """
    the line, the whole line when it wraps or the Save buttons are gone (UI-STANDARD Rows of
    controls; loop pass 1: alone at the start of a line of its own from 600 px) */
 .ds .acts > .ds-save{flex:1000 1 auto;min-width:0}
+/* Cancel, then Save changes at the row's right end (owner's pass-4 answer Q14) */
+.ds .ds-save{justify-content:flex-end}
+.ds .ds-save > .btn-primary{order:2}
 .ds .acts > a.btn{flex:1 1 auto;justify-content:center;min-width:0}
 /* the Save buttons go once the scripts save each change as it is made (static/decksettings.js) */
 .ds .ds-save[hidden]{display:none}
 .ds .foot{margin:.5rem 0 0}
 .ds ul.ds-list{list-style:none;margin:.25rem 0 .25rem;padding:0}
-.ds ul.ds-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .6rem;min-height:44px;
+.ds ul.ds-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .6rem;min-height:var(--ctl);
   border-top:1px solid var(--border-soft);padding:.25rem 0}
 .ds ul.ds-list li:first-child{border-top:0}
 .ds ul.ds-list li .nm,.ds ul.ds-list li .who{font-weight:700;flex:1 1 auto;min-width:0}
 .ds .collablist .who{display:flex;flex-direction:column;gap:.1rem}
 .ds .collablist .when{color:var(--text-muted);font-size:.86rem;font-weight:400}
 .ds .collablist form{margin:0}
-.ds .collablist form button{margin:0;min-height:44px;width:auto}
+.ds .collablist form button{margin:0;min-height:var(--ctl);width:auto}
 .ds .ds-flags{display:flex;flex-wrap:wrap;gap:.35rem .75rem}
 .ds .ds-flag{display:inline-flex;align-items:center;min-height:28px;border-radius:999px;padding:0 .7rem;
   font-size:.85rem;border:1px solid var(--control-border);background:var(--surface-2);color:var(--text)}
@@ -160,20 +163,22 @@ SETTINGS_CSS = """
    first line, the switches under them, so every Delete lines up and no row leaves a near-empty line */
 /* the count and the Delete slot have fixed widths, so a row without Delete (Sideboard) keeps its
    name field in line with the others (polish B9) */
-.ds ul.ds-cats li{display:grid;grid-template-columns:minmax(0,1fr) 4.5em 44px;gap:.25rem .75rem;
+.ds ul.ds-cats li{display:grid;grid-template-columns:minmax(0,1fr) 4.5em var(--ctl);gap:.25rem .75rem;
   align-items:center;padding:.35rem 0;container-type:inline-size}
 .ds ul.ds-cats li .nm{grid-column:1;grid-row:1;min-width:0}
-.ds .ds-cats .nm input{width:100%;min-width:0;min-height:44px;font-weight:700}
+.ds .ds-cats .nm input{width:100%;min-width:0;min-height:var(--ctl);font-weight:700}
 .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{display:flex;flex-wrap:wrap;gap:0 1rem;flex:0 1 auto}
 .ds .ds-cats .ds-sw{grid-column:1/-1}
-.ds .ds-cats .switch.ds-flag,.ds form.catnew .switch.ds-flag{min-height:44px;margin:0;padding:0;border:0;
+.ds .ds-cats .switch.ds-flag,.ds form.catnew .switch.ds-flag{min-height:var(--ctl);margin:0;padding:0;
+  border:0;
   border-radius:0;background:none;font-size:.95rem}
-.ds ul.ds-cats li .del{grid-column:3;grid-row:1;margin:0;min-height:44px;min-width:44px;width:auto;
+.ds ul.ds-cats li .del{grid-column:3;grid-row:1;margin:0;min-height:var(--ctl);min-width:var(--ctl);
+  width:auto;
   padding:0 .6rem}
 .ds ul.ds-cats li .cnt{grid-column:2;grid-row:1;min-width:4.5em;justify-content:flex-end;
-  color:var(--text-muted);font-size:.9rem;min-height:44px;display:inline-flex;align-items:center}
+  color:var(--text-muted);font-size:.9rem;min-height:var(--ctl);display:inline-flex;align-items:center}
 @container (max-width:16em){
-  .ds ul.ds-cats li{grid-template-columns:minmax(0,1fr) 44px}
+  .ds ul.ds-cats li{grid-template-columns:minmax(0,1fr) var(--ctl)}
   .ds ul.ds-cats li .del{grid-column:2}
   .ds ul.ds-cats li .cnt{grid-column:1;grid-row:2;justify-content:flex-start;min-width:0;min-height:0}
   .ds .ds-cats .ds-sw{grid-row:3} }
@@ -183,8 +188,9 @@ SETTINGS_CSS = """
 .ds form.catnew h3{margin:0 0 .5rem}
 .ds form.catnew .row{display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center}
 .ds form.catnew{container-type:inline-size}
-.ds form.catnew .row input[type=text]{flex:1 1 14rem;min-height:44px;margin:0}
+.ds form.catnew .row input[type=text]{flex:1 1 14rem;min-height:var(--ctl);margin:0}
 .ds form.catnew .row .btn{flex:0 0 auto;width:auto;margin:0}
+.ds form.catnew .row .ds-sw{flex:1 1 100%}
 .ds .confirmform label.mv{display:block;font-weight:700;margin:.75rem 0 .25rem}
 .ds .ds-cats + .acts{border-top:0;padding-top:.5rem}
 /* on a phone the three switches wrap (390 px holds two): the 44 px finger boxes overlap by 12 px
@@ -214,6 +220,9 @@ SETTINGS_CSS = """
 .ds .ds-inline > .btn,.ds .ds-inline > button{flex:0 0 auto;width:auto;margin:0;max-width:100%;
   white-space:normal}
 .ds .ds-inline .msel-btn,.ds .ui-row .ctl .msel-btn{max-width:100%}
+/* the themed select's button is the box here, not a button: it takes the room like a field
+   ("No folder" and Move sat at the left of an empty row; pass 4, item 19) */
+.ds .ds-inline > button.msel-btn{flex:1 1 12rem;width:auto}
 /* the narrowest phone at the browser's largest text (320 px, 200%): the box's side room gives way
    to its hint ("Find a tag", "Username", "e.g. Removal" were cut); 1rem at every usual size */
 .ds .ds-inline input,.ds form.catnew .row input[type=text]{padding-inline:min(1rem,4vw)}
@@ -222,7 +231,7 @@ SETTINGS_CSS = """
 .ds .follownote p{margin:0;font-weight:400}
 .ds .follownote p.lead{font-weight:700}
 .ds .follownote .btn{color:var(--text)}
-.ds .taglist button.mini{width:44px;height:44px}
+.ds .taglist button.mini{width:var(--ctl);height:var(--ctl)}
 /* a card too narrow in its own text for the cover beside its picker (a tablet at 200% text): the
    picker goes under the picture, as on a phone, so its choice is not cut short (C17 of the 0.7.48
    round 2) */
@@ -242,7 +251,8 @@ SETTINGS_CSS = """
 .ds .ds-pkg h2 svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
 /* the Add template box: a checklist of the templates the deck doesn't have yet */
 .mtgbox.ds-tplbox .tree label{font-weight:400}
-.mtgbox.ds-tplbox .tree label input{width:20px;height:20px;accent-color:var(--orange-ctl)}
+.mtgbox.ds-tplbox .tree label input{width:max(20px,1.4286em);height:max(20px,1.4286em);
+  accent-color:var(--orange-ctl)}
 .mtgbox.ds-tplbox .body p + .tree{margin-top:.5rem}
 .mtgbox.ds-tplbox .body .tree + p{margin-top:.5rem}
 """
@@ -678,7 +688,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             f"<template class='tpl-icon'>{icon('tag')}</template>"
             f"<p class='muted small'>{icon('history')} A snapshot of the deck is kept first; one category is "
             "created per template, then the deck is read back. "
-            + ui.cap_link("Manage templates", "/lists/templates")
+            + ui.text_link("Manage templates", "/lists/templates")
             + "</p></form>"
             + (ui.notice(error, "error", role="alert", cls="boxnote") if error else "")
         )
@@ -821,9 +831,11 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             "<h3><label for='newcat'>New category</label></h3><div class='row'>"
             "<input id='newcat' type='text' name='category' maxlength='60' required "
             f"{ui.hint_attrs('e.g. Removal|Removal')}>"
+            # the name and its button on one line, the switches under them, as each category row
+            # (pass 4, item 19: the button sat beside the stacked switches at 720 px and 200%)
+            f"<button class='btn'>{icon('plus')} Create category</button>"
             "<span class='ds-sw' role='group' aria-label='Switches of the new category'>"
-            f"{new_switches}</span>"
-            f"<button class='btn'>{icon('plus')} Create category</button></div></form>"
+            f"{new_switches}</span></div></form>"
             + "<p class='muted small foot'>Move single cards between categories on the deck page: from a "
             "card's menu, or by dragging it.</p></section>"
         )
@@ -934,7 +946,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
             + row(
                 "<label for='folder_id'>This deck sits in</label>",
-                "Manage folders on " + ui.cap_link("My decks", "/decks") + ".",
+                "Manage folders on " + ui.text_link("My decks", "/decks") + ".",
                 f"<div class='ds-inline'><select id='folder_id' name='folder_id'>{opts}</select>"
                 f"<button class='btn'>{icon('folder')} Move</button></div>",
                 "wctl",
@@ -995,7 +1007,7 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
         if following is not None and not following:
             hint = (
                 "You don't follow anyone on Archidekt yet. To find people, "
-                + ui.cap_link("search decks", "/search")
+                + ui.text_link("search decks", "/search")
                 + ", open a deck, then its owner's name, and press Follow."
             )
         elif following and not people:

@@ -112,17 +112,17 @@ CSS = """
 .fm .ui-table .t .ui-lbl{margin-left:.35rem;vertical-align:middle}
 .fm .ui-table .sub,.fm .ui-table .sub .ui-when{color:var(--text-muted);font-size:.86rem}
 .fm .ui-table .fm-n{font-variant-numeric:tabular-nums}
-/* the Last activity column: who and when on one line, cut short with an ellipsis, so the row
-   stays as tall as the others */
-.fm .ui-table .fm-last{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the Last activity column: who and when, whole, wrapped where the column is narrow (owner's
+   pass-4 answer Q3) */
+.fm .ui-table .fm-last{min-width:0;overflow-wrap:break-word}
 .fm .ui-table .fm-last .fm-by{color:var(--text-muted)}
 .fm .fm-post{border:1px solid var(--card-border);border-radius:var(--radius-panel);background:var(--surface);
   padding:.75rem .9rem;margin:0 0 .75rem}
 .fm .fm-post .ph{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 .35rem;
   color:var(--text-muted);font-size:.9rem}
-.fm .fm-post .ph b{color:var(--text);overflow-wrap:anywhere}
+.fm .fm-post .ph b{color:var(--text);overflow-wrap:break-word}
 .fm .fm-post .ph .avatar{width:32px;height:32px;font-size:1rem}
-.fm .fm-post .text{margin:.2rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.fm .fm-post .text{margin:.2rem 0;white-space:pre-wrap;overflow-wrap:break-word}
 .fm .fm-post .pf{display:flex;flex-wrap:wrap;gap:.3rem .75rem;margin-top:.4rem;color:var(--text-muted);
   font-size:.9rem}
 .fm .notice{margin:0 0 .75rem}
@@ -131,13 +131,14 @@ CSS = """
 .fm form.fm-open{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end;margin:.75rem 0}
 .fm form.fm-open .field{flex:1 1 16rem;min-width:0;margin:0}
 .fm form.fm-open .field label{display:block;font-weight:700;margin:0 0 .25rem}
-.fm form.fm-open .field input{width:100%;min-height:44px}
-.fm form.fm-open .btn{margin:0;min-height:44px}
+.fm form.fm-open .field input{width:100%;min-height:var(--ctl)}
+.fm form.fm-open .btn{margin:0;min-height:var(--ctl)}
 .fm .fm-links{margin:.5rem 0 1rem}
 .fm .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
 /* the thread's first post: its ⋮ at the end of the header line (a reply's ⋮ is the deck page's
    comment panel's, deckpage.py) */
-.fm .fm-post .ph .kebab{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;
+.fm .fm-post .ph .kebab{display:inline-flex;align-items:center;justify-content:center;width:var(--ctl-icon);
+  height:var(--ctl);
   margin:-8px 0 -8px auto;padding:0;border:0;background:transparent;border-radius:50%;
   color:var(--text-muted);cursor:pointer}
 .fm .fm-post .ph .kebab:hover,.fm .fm-post .ph .kebab:focus-visible{background:var(--surface-2);
@@ -146,7 +147,8 @@ CSS = """
   stroke:currentColor}
 /* the reply box: the text style buttons above it, the public line and Post reply under it */
 .comments form.newcomment .rt{display:flex;gap:.25rem;margin:0}
-.comments form.newcomment .rt button{width:44px;min-height:44px;margin:0;padding:0;display:inline-flex;
+.comments form.newcomment .rt button{width:var(--ctl);min-height:var(--ctl);margin:0;padding:0;
+  display:inline-flex;
   align-items:center;justify-content:center;border:1px solid var(--control-border);
   border-radius:var(--radius);background:var(--surface);color:var(--text)}
 .comments form.newcomment .rt button:hover,.comments form.newcomment .rt button:focus-visible{
@@ -161,12 +163,12 @@ CSS = """
 .fm .dx-strip .t .muted a{color:inherit}
 .fm details.entries{margin:0 0 .75rem}
 .fm .entries-list{list-style:none;margin:0;padding:0}
-.fm .entries-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .75rem;min-height:44px;
+.fm .entries-list li{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .75rem;min-height:var(--ctl);
   border-top:1px solid var(--border-soft)}
 .fm .entries-list li:first-child{border-top:0}
 .fm .entries-list li .t{flex:1 1 10rem;min-width:0}
-.fm .entries-list li .t a{display:inline-flex;align-items:center;min-height:44px}
-.fm .post-preview{white-space:pre-wrap;overflow-wrap:anywhere;border-left:3px solid var(--border);
+.fm .entries-list li .t a{display:inline-flex;align-items:center;min-height:var(--ctl)}
+.fm .post-preview{white-space:pre-wrap;overflow-wrap:break-word;border-left:3px solid var(--border);
   padding-left:.6rem;margin:0 0 .5rem}
 .fm .post-preview a{word-break:break-all}
 .fm .loadmore .btn[aria-busy=true]{cursor:progress;opacity:.7}

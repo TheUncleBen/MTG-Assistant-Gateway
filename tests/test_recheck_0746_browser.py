@@ -17,7 +17,7 @@ import pytest
 from .test_card_search_filters_browser import CONTRAST
 from .test_cardsearch_browser import SIZES, _chromium, _page
 from .test_editor_browser import PNG
-from .test_overflow_sweep_browser import MEASURE, _seed, server  # noqa: F401
+from .test_overflow_sweep_browser import MEASURE, _seed, server, unpriced  # noqa: F401
 from .test_polish_geometry_browser import RECT, _muted
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import TEXT_200
@@ -317,6 +317,7 @@ def test_the_banners_unknown_price_reads_at_4_5_to_1_in_both_themes(
 
     exe = _chromium()
     sid, _pending = _seed(server)
+    unpriced(server)  # (the seed prices every deck)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
         open_page(page, f"{server.base}/decks/42")
@@ -512,9 +513,11 @@ def test_the_binders_unknown_prices_say_so_in_words(
             ".map(e => e.className + ' in ' + e.parentElement.className)"
         )
         assert dashes == [], dashes
-        value = page.locator(".wdg", has_text="Value").locator(".big .unpriced")
+        # (a big dash, not read, over the caption: owner's pass-4 answer Q9)
+        assert page.locator(".wdg", has_text="Value").locator(".big .unpriced-big").count() == 1
+        value = page.locator(".wdg", has_text="Value").locator(".big .unpriced-cap")
         assert value.inner_text() == "Not priced yet"
         assert page.locator(".ui-table .prc .unpriced").count() == 0
-        assert page.evaluate(CONTRAST, ".wdg .big .unpriced") == []
+        assert page.evaluate(CONTRAST, ".wdg .big .unpriced-cap") == []
         assert page.evaluate(MEASURE) == [] and errors == []
         browser.close()

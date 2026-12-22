@@ -164,6 +164,24 @@ odd input gets a plain answer instead of an error page, and a connected app read
 - A card's condition has one name everywhere in the collection: "Near Mint" on a phone's line, in
   the table's column, in the pickers and on a grid card's line (the phone said "NM", the table
   "Near Mint (NM)", and the grid put an "NM" badge on the picture).
+- Names and reading text show whole everywhere: card, deck and category names, type lines, the
+  Private note, a picker's chosen value, the scan's running count and the precon descriptions wrap
+  instead of ending in "…", and a word breaks only
+  where a word may break (never mid-word; a hyphenated card name and a number with its unit stay
+  together). The last line of a paragraph never holds one word alone.
+- Buttons, chips and switches have one look and size on every page and in every in-chat card: a
+  44 px target that grows with large text, filter chips on one scrolling row, switches and
+  checkboxes drawn with edges that stand out in light and dark.
+- Pop-up boxes keep their buttons at the bottom right, start below the top bar and scroll in one
+  place; a card menu taller than the window scrolls.
+- A wide desktop at large text hands its places to the side rail instead of folding them under
+  More; tiles and number strips fill their rows evenly instead of leaving one alone.
+- The green dot on a card means you own a copy and "F" means foil; the card details say it in
+  words. An unpriced card shows a dash with "Not priced yet". The Maybeboard is a category like the
+  others, with a "Not in deck" tag. Deck rows have the same checkboxes as card rows.
+- A proposal's change rows say "Add 1 Sol Ring" and "Remove 1 Sol Ring". In-chat cards use the
+  chat's full width.
+- The page footer is gone; the Wizards of the Coast Fan Content notice is on the Guide page.
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.

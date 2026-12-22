@@ -159,9 +159,10 @@ def test_on_a_phone_the_first_card_is_on_the_first_screen_and_select_works(serve
         select = page.locator("button.w-select")
         assert select.is_visible() and select.bounding_box()["height"] >= 44
         select.click()
-        assert bar.is_visible() and bar.locator(".count").inner_text() == "3 selected"
+        # every card row and the watched deck's row (owner's pass-4 answer Q11: decks tick as cards do)
+        assert bar.is_visible() and bar.locator(".count").inner_text() == "4 selected"
         assert select.get_attribute("aria-pressed") == "true"
-        assert page.locator(".w-t .tr.sel").count() == 3
+        assert page.locator(".w-t .tr.sel").count() == 4
         # one slim row (final audit F01): × Cancel, the count, ⋯ (Price alert…, Move to list…),
         # Stop watching (its word folds away on a narrow bar; the icon and the name stay)
         assert bar.bounding_box()["height"] <= 60
@@ -276,7 +277,7 @@ def test_every_surface_fits_at_100_and_200_percent_text(
         assert page.locator(".ui-head h1 .cn").inner_text() == "3"
         page.locator("button.w-select").click()
         bar = page.locator(".ui-bar[aria-label='Selected cards']")
-        assert bar.is_visible() and bar.locator(".count").inner_text() == "3 selected"
+        assert bar.is_visible() and bar.locator(".count").inner_text() == "4 selected"  # with the deck (Q11)
         assert sideways(page) == 0
         page.locator("#wr-w_one .title").click(button="right")
         _menu(page)

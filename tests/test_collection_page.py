@@ -47,7 +47,7 @@ async def test_the_page_is_a_dashboard_with_the_shared_panel_and_card_search_til
         # the head: the purpose line, Export CSV plain, + Add cards the one orange button (opens the box)
         # One Binder (0.7.47): "‹ Binder" back, then the page's name with its count of cards
         assert "<a class='ui-cap ui-back' href='/binder'>" in page
-        assert "<h1>Archidekt collection <span class='cn'>3</span></h1>" in page
+        assert "<h1>Archidekt collection&nbsp;<span class='cn'>3</span></h1>" in page
         assert "<p class='ui-sub'>The cards you own (your Archidekt collection).</p>" in page
         # two orange buttons: + Add cards in the head, and Show cards at the foot of the phone's
         # Filters sheet (the sheet is hidden on wider screens)
@@ -130,7 +130,8 @@ async def test_list_view_is_a_table_with_the_card_size_in_the_bar(stack: Stack) 
         await _fill(b, [("Sol Ring", 3), ("Cultivate", 1)])
         r = await b.http.get("/collection?view=list", headers=NAV)
         page = r.text
-        assert "<ul class='ui-table colllist' id='cards' role='table'" in page
+        # (no card priced: the price column goes, "noprice": loop pass 4)
+        assert re.search(r"<ul class='ui-table colllist(?: noprice)?' id='cards' role='table'", page)
         head = page.split("class='tr th'")[1].split("</li>")[0]
         for col in ("Card", "Set", "Finish", "Condition", "Language", "Copies"):
             assert f">{col}</span>" in head, col

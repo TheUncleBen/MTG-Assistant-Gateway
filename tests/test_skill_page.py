@@ -44,7 +44,7 @@ async def test_signed_in_user_gets_page_and_zip(harness: Harness) -> None:
         assert page.status_code == 200
         assert "/skill/mtg-gateway.zip" in page.text
         # every copy box is sized to its value (class fit, loop pass 2, Q7.1); 14 rows the least it shows
-        assert "<textarea id='gpt-text' class='fit' rows='14' readonly spellcheck='false'>" in page.text
+        assert "<pre id='gpt-text' class='copyval copytext' tabindex='0' role='textbox'" in page.text
         assert "data-copy='gpt-text'" in page.text
         expected = skill_page.chatgpt_text(REPO_SKILL)
         assert expected and expected.splitlines()[0][:40] in page.text
@@ -59,7 +59,8 @@ async def test_signed_in_user_gets_page_and_zip(harness: Harness) -> None:
         assert "mtg-gateway/reference/tools.md" in names
         assert all(n.startswith("mtg-gateway/") for n in names)
 
-        account = await b.http.get("/account/details")
+        # (the footer is gone, owner's pass-4 answer Q1: the Account page offers the skill)
+        account = await b.http.get("/account")
         assert "href='/install?for=skill'" in account.text
     finally:
         await b.aclose()

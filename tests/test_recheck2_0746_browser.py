@@ -13,7 +13,7 @@ import pytest
 
 from .test_card_search_filters_browser import CONTRAST
 from .test_cardsearch_browser import _chromium, _page
-from .test_overflow_sweep_browser import MEASURE, _seed, server  # noqa: F401
+from .test_overflow_sweep_browser import MEASURE, _seed, server, unpriced  # noqa: F401
 from .test_recheck_0746_browser import TOOL_ROWS, _balanced_facts
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
@@ -136,7 +136,8 @@ def test_a_price_nobody_knows_reads_the_same_way_everywhere(
             fold.click()
         big = page.locator(".wdg", has_text="Value").locator(".big")
         big_size = big.evaluate("e => parseFloat(getComputedStyle(e).fontSize)")
-        _one_treatment(page, ".wdg .big .unpriced", at_most=big_size - 1)  # quieter than a real price
+        # the caption under the big dash (owner's pass-4 answer Q9), quieter than a real price
+        _one_treatment(page, ".wdg .big .unpriced-cap", at_most=big_size - 1)
         assert page.locator(".ui-table .prc .unpriced, .ui-table .pr .unpriced").count() == 0
         assert page.evaluate(MEASURE) == []
         # the Watchlist: the 7-day and 30-day change cells on a card with too little history
@@ -149,6 +150,7 @@ def test_a_price_nobody_knows_reads_the_same_way_everywhere(
         assert page.locator(".w-t .unpriced").count() == 0  # only the periods with history
         assert page.evaluate(MEASURE) == []
         # the deck banner keeps its own colour on the banner, with the same word and weight
+        unpriced(server)  # (the seed prices every deck since pass-4 item 12)
         open_page(page, f"{server.base}/decks/42")
         # no card priced: the cost is left out (marked hidden, and drawn hidden)
         assert page.locator(".banner .cost").is_hidden()
@@ -552,7 +554,7 @@ def test_a_price_nobody_knows_reads_unknown_on_the_report_and_in_the_card_viewer
         line = box.locator("p", has_text="Nonfoil: Not priced yet")
         line.wait_for(timeout=5000)
         # one muted line, the word in the shared treatment, and no second line repeating it (A1)
-        assert line.inner_text() == (
+        assert line.inner_text().replace("\xa0", " ") == (  # (Q4 glue: no-break spaces)
             "CMM #1234 \u00b7 Nonfoil: Not priced yet \u00b7 comes with the next daily check"
         )
         assert "muted" in (line.get_attribute("class") or "").split()
@@ -811,7 +813,8 @@ def test_a_tiles_facts_never_leave_a_dot_at_the_end_of_a_line(
             dets = page.evaluate(TILE_FACTS)
             assert all(d["right"] > d["left"] for d in dets), (path, dets)  # shown, with a size
             assert all("·" not in d["own"] for d in dets), (path, [d for d in dets if "·" in d["own"]])
-            mine = [d for d in dets if d["tile"] == tile]
+            # (a tile's count keeps to its unit by a no-break space: pass-4 answer Q4)
+            mine = [d for d in dets if d["tile"].replace("\xa0", " ") == tile]
             assert len(mine) == 1 and mine[0]["facts"] and len(mine[0]["facts"]) >= 2, (path, tile, dets)
             got = mine[0]
             assert not got["facts"][0]["dot"] and all(f["dot"] for f in got["facts"][1:]), got
@@ -820,7 +823,7 @@ def test_a_tiles_facts_never_leave_a_dot_at_the_end_of_a_line(
                 if f["lines"] > 1:  # wrapped inside only because it is wider than the line
                     assert f["right"] - f["left"] >= got["right"] - got["left"] - 2, (path, f, got)
             if width == 1280:  # every fact fits: the dots sit between the facts, the lines balanced
-                i = [d["tile"] for d in dets].index(tile)
+                i = [d["tile"].replace("\xa0", " ") for d in dets].index(tile)
                 _balanced_facts(page, f".wdg .det >> nth={i} >> .tx.ui-dots.balanced")
         assert errors == []
         browser.close()

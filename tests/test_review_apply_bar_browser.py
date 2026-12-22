@@ -45,7 +45,8 @@ def test_apply_is_on_the_first_screen_of_a_phone(server: Server, width: int, hei
             page = ctx.new_page()
             open_page(page, f"{server.base}/proposals/{edit}")
             # one line, then the way to the longer story
-            apply_text = page.locator(".apply > p").first.inner_text()
+            # (the line opens the buttons' box since loop pass 4, A31, so the bar never covers it)
+            apply_text = page.locator(".apply .choice-lead").first.inner_text()
             assert apply_text.count(".") <= 2 and "How it works" in apply_text, apply_text
             link = page.locator(".apply a", has_text="How it works")
             assert link.get_attribute("href") == "/guide#how-approve"

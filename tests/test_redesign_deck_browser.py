@@ -273,7 +273,8 @@ def test_a_tap_opens_the_viewer_whose_printing_row_opens_the_printings_sheet(
         assert chips.first.get_attribute("aria-pressed") == "true"
 
         def codes() -> list[str]:
-            return [t.split(" · ")[0] for t in page.locator(".printpick .pptile .ppcode").all_inner_texts()]
+            texts = page.locator(".printpick .pptile .ppcode").all_inner_texts()
+            return [t.replace("\xa0", " ").split(" · ")[0] for t in texts]  # "·" glued (Q4)
 
         all_codes = codes()
         all_n = len(all_codes)

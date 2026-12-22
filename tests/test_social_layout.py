@@ -182,7 +182,6 @@ def test_navigation_has_three_tiers_in_the_stylesheet() -> None:
     assert "body.has-tabbar{padding-left:calc(var(--rail-w) + env(safe-area-inset-left))}" in rail
     app = CSS[CSS.index("@media (min-width:600px){") :]
     assert "body.app .tabbar{display:flex;flex-direction:column" in app
-    assert "body.app footer.site{display:none}" in CSS
     # nothing keys the layout off a phone user agent: a browser's "Desktop site" switch widens the
     # viewport to 1280px and gets the desktop bar from the same rules
     assert "min-width:1280px" not in CSS or "pointer:coarse" not in CSS[CSS.index("min-width:1280px") :]
@@ -198,7 +197,7 @@ async def test_app_and_browser_get_the_same_tab_bar_markup(stack: Stack) -> None
         )
         assert "<nav class='tabbar'" in r.text and "<footer class='site'" not in r.text
         r = await b.http.get("/decks", headers=NAV)
-        assert "<nav class='tabbar'" in r.text and "<footer class='site'" in r.text
+        assert "<nav class='tabbar'" in r.text and "<footer" not in r.text  # no footer anywhere (Q1)
     finally:
         await b.aclose()
 

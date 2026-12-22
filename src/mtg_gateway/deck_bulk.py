@@ -43,10 +43,11 @@ BULK_CSS = """
 .decks-bulkform{display:none}
 ul.decklist .deck{position:relative}
 body.decks-selectable:not(.decks-selecting) ul.decklist .deck .chk{display:none}
-ul.decklist .deck .chk{display:grid;place-items:center;width:44px;height:44px;cursor:pointer;
+ul.decklist .deck .chk{display:grid;place-items:center;width:var(--ctl);height:var(--ctl);cursor:pointer;
   position:absolute;top:0;left:0;z-index:2;border-radius:var(--radius) 0 var(--radius) 0;
   background:var(--surface)}
-ul.decklist .deck .chk input{width:20px;height:20px;margin:0;accent-color:var(--orange-ctl)}
+ul.decklist .deck .chk input{width:max(20px,1.4286em);height:max(20px,1.4286em);margin:0;
+  accent-color:var(--orange-ctl)}
 ul.decklist .deck.sel a{outline:3px solid var(--orange-ctl);outline-offset:-3px}
 ul.decklist.grid .deck .chk ~ a .thumb{padding-left:0}
 /* the card count sits in the cover's top left, where the tick box goes: beside it while selecting */
@@ -54,8 +55,9 @@ body.decks-selecting ul.decklist .deck .thumb .views{left:calc(44px + .4rem)}
 .decks-select[aria-pressed=true]{background:var(--orange-tint);color:var(--orange-text)}
 .decks-bulk-notice form.inline{display:inline-flex;margin:0 0 0 .5rem;vertical-align:middle}
 .mtgbox .body .radios{display:flex;flex-direction:column;gap:0}
-.mtgbox .body .radios label{display:inline-flex;align-items:center;gap:.5rem;min-height:44px}
-.mtgbox .body .radios input{width:20px;height:20px;margin:0;accent-color:var(--orange-ctl)}
+.mtgbox .body .radios label{display:inline-flex;align-items:center;gap:.5rem;min-height:var(--ctl)}
+.mtgbox .body .radios input{width:max(20px,1.4286em);height:max(20px,1.4286em);margin:0;
+  accent-color:var(--orange-ctl)}
 """
 
 

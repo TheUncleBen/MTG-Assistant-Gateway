@@ -8,9 +8,9 @@ Expand and "really small" pictures). Phone, fold and desktop widths, light and d
   host support needed) draws one whole card across; a tap shows the picture at the card's width
   with the rules text as text.
 * The picker's "which one?" row is not dimmed (4.5:1), and its tick boxes have a 44 px box.
-* The deck card's long category header ends in an ellipsis and keeps its count; the stats card's
-  values stay whole at 320 px; every button and link in every card is one shape (a capsule) and at
-  least 44 px tall.
+* The deck card's long category header wraps in full and keeps its count (owner's pass-4 answer
+  Q3); the stats card's values stay whole at 320 px; every button and link in every card is one
+  shape (the site's button corner) and at least 44 px tall.
 """
 
 from __future__ import annotations
@@ -72,11 +72,11 @@ def _route(page, printings: dict | None = None, deck: dict | None = None) -> Non
 
 
 def _frame_and_body(page) -> tuple[float, float]:
-    """The frame's height and the card's own; the fake host draws a frame at most 1400 px tall
+    """The frame's height and the card's own; the fake host draws a frame at most 30000 px tall
     (as a chat caps a card), so a taller card's frame stops there."""
     frame = page.evaluate("() => document.getElementById('f').getBoundingClientRect().height")
     body = page.frames[1].evaluate("() => document.body.getBoundingClientRect().height")
-    return frame, min(1400, body)
+    return frame, min(30000, body)
 
 
 def _frame_follows(page, timeout: float = 5.0) -> tuple[float, float]:
@@ -382,7 +382,7 @@ LONG = "Rampandlandfallsynergiesunbrokencategorynamenospace"
 DECK_RESULT = {"structuredContent": {"ok": True, "name": "Sample"}, "_meta": {"mtg/card": {"link": LINK}}}
 
 
-def test_deck_card_ellipsises_a_long_category_header_and_keeps_its_count() -> None:
+def test_deck_card_wraps_a_long_category_header_and_keeps_its_count() -> None:
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_or_skip()
@@ -404,15 +404,21 @@ def test_deck_card_ellipsises_a_long_category_header_and_keeps_its_count() -> No
             gb, nb, cb = g.bounding_box(), name.bounding_box(), count.bounding_box()
             # the name stays inside the row and ends before the count; the count is whole
             assert nb["x"] + nb["width"] <= cb["x"] + 1 and cb["x"] + cb["width"] <= gb["x"] + gb["width"] + 1
-            assert name.evaluate("e => getComputedStyle(e).textOverflow") == "ellipsis"
-            assert name.evaluate("e => e.scrollWidth > e.clientWidth")  # clipped with an ellipsis, not cut
+            # the whole name, wrapped: no ellipsis hides a category's words (owner's pass-4 answer Q3)
+            assert name.evaluate("e => getComputedStyle(e).textOverflow") != "ellipsis"
+            assert name.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+            assert name.evaluate(
+                "e => e.getClientRects().length > 0"
+                " && e.getBoundingClientRect().height > parseFloat(getComputedStyle(e).fontSize) * 2"
+            )
             assert gb["height"] >= 44 and _height(card, "#viewbtn") >= 44
             assert not _sideways(page) and _no_inner_scroll(page) == []
             _shot(page, "audit-deck-360-light")
             card.locator("#viewbtn").click()
             card.locator("#grid .tile").first.wait_for()
             gh = card.locator("#grid .gh").nth(1)
-            assert gh.evaluate("e => getComputedStyle(e).textOverflow") == "ellipsis"
+            assert gh.evaluate("e => getComputedStyle(e).textOverflow") != "ellipsis"  # whole (Q3)
+            assert gh.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
             assert not _sideways(page)
             assert not errors, errors
         finally:
@@ -507,7 +513,8 @@ def test_stats_card_values_stay_whole_at_320px() -> None:
 def _button_shapes(card) -> dict[str, set[str]]:
     """Every visible button or link-button in the card (a picture tile is a picture, not a button
     in this sense), by role, with its shape (border radius) and height."""
-    return card.locator("button:not(.tile):not(.picbtn), a.link, a.cap").evaluate_all(
+    # (the way back, .backcap, is the pages' back capsule, as ui.back_link draws it: not a button role)
+    return card.locator("button:not(.tile):not(.picbtn):not(.backcap), a.link, a.cap").evaluate_all(
         """l => { const out = {}; l.forEach(e => {
             const r = e.getBoundingClientRect(); if (!r.width) return;
             const s = getComputedStyle(e);
@@ -522,7 +529,8 @@ def _button_shapes(card) -> dict[str, set[str]]:
 def test_every_card_uses_one_button_shape_per_role_at_44px() -> None:
     """The audit saw a filled rectangle, a bordered rectangle and a grey capsule in one row of the
     waiting card, and a white rectangle, a dark rectangle and a capsule on the proposal card. Every
-    button and link-button is now the same capsule, in every card, 44 px tall, with the role shown
+    button and link-button now has one shape (the site's button corner), in every card, 44 px tall,
+    with the role shown
     by its fill: filled for the one primary action, bordered for the rest, red for Reject."""
     from playwright.sync_api import sync_playwright
 
@@ -560,11 +568,11 @@ def test_every_card_uses_one_button_shape_per_role_at_44px() -> None:
                         assert it["h"] >= 44, (name, role, it)
                         seen.setdefault(role, set()).add(it["radius"])
                 _shot(page, f"audit-buttons-{name}-320")
-            # one radius for every role in every card: a capsule (half of 44 px or rounder)
+            # one radius for every role in every card: the site's button corner (--radius, loop pass
+            # 4, A16: the cards' capsules were a second look beside the pages' buttons)
             assert seen.keys() >= {"primary", "secondary", "danger", "link"}, seen
             radii = set().union(*seen.values())
-            assert len(radii) == 1, (seen, radii)
-            assert float(next(iter(radii)).replace("px", "")) >= 22
+            assert radii == {"8px"}, (seen, radii)
             assert not errors, errors
         finally:
             browser.close()
@@ -594,8 +602,11 @@ def test_cards_fit_every_width_light_and_dark_on_both_hosts() -> None:
                         assert not _sideways(page), (host, theme, width)
                         assert _no_inner_scroll(page) == [], (host, theme, width)
                         _frame_follows(page)
-                        if width == 1280:
-                            assert len({round(t["x"]) for t in _tiles(card)}) <= 3
+                        if width == 1280 and host == "claude":
+                            # (a phone host shrinks a wide layout: two across there, data-narrow)
+                            # more columns as the card widens (owner's pass-4 answer Q15; A7: three
+                            # or more on a laptop)
+                            assert len({round(t["x"]) for t in _tiles(card)}) >= 3
                         card = _open(page, "picker-card", picker, width=width, theme=theme, host_extra=extra)
                         card.locator("#rows > .row").nth(2).wait_for()
                         settled(page.frames[1])

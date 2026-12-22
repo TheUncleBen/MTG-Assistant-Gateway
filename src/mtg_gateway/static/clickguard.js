@@ -170,20 +170,41 @@
       var box = guarded[i].querySelector(".choice");
       if (!box) continue;
       if (again) guarded[i].classList.remove("tall");
-      var pos = getComputedStyle(box).position, room = 0;
+      var pos = getComputedStyle(box).position, room = 0, covers = false;
+      var h = box.getBoundingClientRect().height;
       if (pos === "fixed") room = window.innerHeight;
       else if (pos === "sticky") {
         var drawer = box.closest(".ui-drawer");
         room = drawer ? drawer.clientHeight : window.innerHeight;
+        // ... and pinned at the panel's foot it would cover the start of what is approved (the first
+        // change) with the panel at its top: it sits after the proposal instead (loop pass 4, A31:
+        // its sentence opens the box now, and the pass-2 rule keeps "What will change" in view)
+        var first = drawer && drawer.querySelector("ul.changes > li");
+        if (first) {
+          var top = drawer.getBoundingClientRect().top;
+          var rowEnd = first.getBoundingClientRect().bottom - top + drawer.scrollTop;
+          var pinTop = drawer.clientHeight - h - (parseFloat(getComputedStyle(box).bottom) || 0);
+          covers = rowEnd > pinTop + 1;
+        }
       }
-      if (room && box.getBoundingClientRect().height > room / 3) guarded[i].classList.add("tall");
+      if (room && (h > room / 3 || covers)) guarded[i].classList.add("tall");
     }
   }
   fitChoice(false);
+  // again once the page and its fonts are in: the side panel's layout (where the buttons pin) can
+  // settle after this script runs, with no size change for the watcher below to see
+  window.addEventListener("load", function () { fitChoice(false); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitChoice(false); });
   if (window.ResizeObserver) {
     var watcher = new ResizeObserver(function () { fitChoice(false); });
     var boxes = document.querySelectorAll(".apply form.guarded .choice");
-    for (var b = 0; b < boxes.length; b++) watcher.observe(boxes[b]);
+    for (var b = 0; b < boxes.length; b++) {
+      watcher.observe(boxes[b]);
+      // ... and the change list it must not cover: text that grows after the first look (a text
+      // size or a font arriving) moves the first change down under the pinned buttons (A31)
+      var dr = boxes[b].closest(".ui-drawer"), list = dr && dr.querySelector("ul.changes");
+      if (list) watcher.observe(list);
+    }
   }
   window.addEventListener("resize", function () {
     if (window.innerWidth === fitWidth) return;  // a phone's address bar sliding away is not a new layout

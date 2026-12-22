@@ -335,7 +335,10 @@ def test_the_deck_pills_share_one_row_on_a_phone() -> None:
     # empty room (C4 of the 0.7.48 round 2)
     assert phone.startswith("display:flex;flex-wrap:wrap;gap:.4rem;")
     assert ".banner .social > *{flex:1 1 8.5rem;min-width:0}" in phone
-    assert ".banner .social .soc{justify-content:center;min-width:0;min-height:40px;" in phone
+    # (the full control height, no 40 px exception: loop pass 4, A15)
+    assert (
+        ".banner .social .soc{justify-content:center;min-width:0;" in phone and "min-height:40px" not in phone
+    )
     assert "position:absolute;width:1px" not in phone
     assert ".banner .social .confirm{flex:1 1 100%;grid-column:1 / -1} }" in css
     assert ".banner .controls .primary{display:flex;flex-wrap:wrap;width:100%;gap:.4rem}" in css
@@ -372,10 +375,11 @@ def test_a_menu_never_opens_over_the_sticky_top_bar() -> None:
     assert "var top = Math.max(pad, barEnd + pad);" in js
 
 
-def test_a_deck_tiles_name_takes_two_lines_before_its_ellipsis() -> None:
+def test_a_deck_tiles_name_shows_whole() -> None:
+    # names are never cut with an ellipsis: they wrap whole (owner's pass-4 answer Q3)
     from mtg_gateway.deckpage import DECK_CSS
 
-    assert "-webkit-line-clamp:2;line-clamp:2}" in DECK_CSS
+    assert "-webkit-line-clamp:2;line-clamp:2}" not in DECK_CSS
 
 
 def test_the_account_page_has_an_assistants_row_so_a_mode_change_is_three_taps(server: Server) -> None:

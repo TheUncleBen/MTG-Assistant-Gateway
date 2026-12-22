@@ -50,9 +50,12 @@ def test_a_chip_row_is_one_scrolling_row_on_every_screen() -> None:
 # --- #11 selects ---------------------------------------------------------------------------------
 
 
-def test_a_pick_lists_text_never_wraps() -> None:
+def test_a_pick_lists_value_shows_in_full() -> None:
+    # the owner's pass-4 answer Q3: no "…" hides content, so a chosen value wraps whole where its
+    # box is narrower (it was one line ending in "…", loop round #11)
     txt = _rule(".msel-btn .msel-txt")
-    assert "white-space:nowrap" in txt and "text-overflow:ellipsis" in txt and "overflow:hidden" in txt
+    assert "white-space:normal" in txt and "overflow-wrap:break-word" in txt
+    assert "text-overflow:ellipsis" not in txt and "overflow:hidden" not in txt
     # a filter is sized by its value, 9rem at least, so the row wraps whole controls
     f = _rule(".ui-tools .f")
     assert "flex:1 1 auto" in f and "min-width:min(100%,9rem)" in f
@@ -62,17 +65,17 @@ def test_a_pick_lists_text_never_wraps() -> None:
 # --- #12 tags ------------------------------------------------------------------------------------
 
 
-def test_a_tag_wraps_whole_words_on_a_phone_and_is_one_line_from_600px() -> None:
-    # never cut where its title cannot be read (touch): under 600 px a long tag wraps at its
-    # spaces and stays a pill; from 600 px it is one line ending in "…" with its text in its title
+def test_a_tag_wraps_whole_words_at_every_width() -> None:
+    # never cut: a long tag wraps at its spaces and stays a pill on every screen (the owner's
+    # pass-4 answer Q3 ended the "from 600 px one line ending in '…'" rule); its title stays
     tag = _rule(".ui-tag,.pill")
-    for decl in ("max-width:100%", "white-space:normal", "overflow-wrap:normal", "border-radius:12px"):
+    for decl in ("max-width:100%", "white-space:normal", "overflow-wrap:break-word", "border-radius:12px"):
         assert decl in tag, decl
     assert "nowrap" not in tag
-    wide = CSS.split(tag, 1)[1].split("@media (min-width:600px){", 1)[1].split("}", 1)[0]
-    assert ".ui-tag,.pill{" in wide
-    for decl in ("white-space:nowrap", "overflow:hidden", "text-overflow:ellipsis"):
-        assert decl in wide, decl
+    assert (
+        "text-overflow:ellipsis"
+        not in CSS.split(tag, 1)[1].split("@media (min-width:600px){", 1)[1].split("}", 1)[0]
+    )
     got = ui.tag("landfall & ramp", icon_name="tag")
     assert got.startswith("<span class='ui-tag' title='landfall &amp; ramp'>") and "<svg" in got
     assert got.endswith("landfall &amp; ramp</span>")

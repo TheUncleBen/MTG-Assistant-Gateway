@@ -810,7 +810,7 @@ def test_approve_on_the_waiting_card_shows_a_hold_set_after_it_was_drawn(
             )
             frame = page.frames[1]
             frame.evaluate("(t) => { document.documentElement.style.fontSize = t; }", text)
-            card.locator("#row-p1 button.primary:not([disabled])").click()
+            card.locator("#row-p1 button[aria-label^='Apply ']:not([disabled])").click()
             card.locator("#status.err").wait_for()
             assert _tool_calls(page, "confirm_proposal") == [
                 {"proposal_id": "p1", "approval": "code-1", "decision": "approve", "shown_status": ""}
@@ -828,7 +828,7 @@ def test_approve_on_the_waiting_card_shows_a_hold_set_after_it_was_drawn(
             _shot(page, f"waiting-card-now-held-{width}-{theme}-{text.rstrip('%')}")
             # the row shows the hold now: the member's next press says so, and it applies
             page.evaluate("(r) => { window.replies.confirm_proposal = r; }", {"ok": True, "state": "applied"})
-            card.locator("#row-p1 button.primary:not([disabled])").click()
+            card.locator("#row-p1 button[aria-label^='Apply ']:not([disabled])").click()
             card.locator("#row-p1 .done.ok").wait_for()
             assert _tool_calls(page, "confirm_proposal")[-1] == {
                 "proposal_id": "p1",
@@ -888,7 +888,9 @@ def test_apply_all_on_the_proposal_card_lists_what_it_did_not_send_and_why(width
             card.locator("#apply-all:not([disabled])", has_text="Apply 2 changes").click()
             card.locator("#status.ok").wait_for()
             assert card.locator("#status").inner_text() == "Applied 1. 1 not sent."
-            assert card.locator("#not-sent li").all_inner_texts() == ["#1 +1 Opt: " + why]
+            # (a last word keeps to the word before it by a no-break space: pass-4 answer Q5)
+            sent = [t.replace("\xa0", " ") for t in card.locator("#not-sent li").all_inner_texts()]
+            assert sent == ["#1 +1 Opt: " + why]
             assert card.locator("#not-sent").is_visible()
             box = frame.evaluate(
                 "() => ({page: document.documentElement.clientWidth,"
