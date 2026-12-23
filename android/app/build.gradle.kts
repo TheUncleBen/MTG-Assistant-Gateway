@@ -1,3 +1,4 @@
+import java.time.LocalDate
 import java.util.Properties
 
 plugins {
@@ -11,7 +12,7 @@ val dated = Regex("""^(\d{4})\.(\d{2})\.(\d{2})(?:\.([1-9]\d?))?$""").find(versi
     ?: error("VERSION must hold a date like 2026.12.24 or 2026.12.24.1, got '$versionNameFromFile'")
 val (year, month, day) = dated.groupValues.subList(1, 4).map(String::toInt)
 val sameDay = dated.groupValues[4].ifEmpty { "0" }.toInt()
-java.time.LocalDate.of(year, month, day)
+LocalDate.of(year, month, day)
 require(year in 2000..4099) { "VERSION's year must be 2000 to 4099 for versionCode" }
 val versionCodeFromFile = ((year * 10_000 + month * 100 + day) - 20_000_000) * 100 + sameDay
 
