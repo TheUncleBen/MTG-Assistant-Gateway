@@ -302,3 +302,23 @@ def test_set_then_release_on_the_day_it_moved_to(tmp_path: Path) -> None:
     assert rv.main(["release"], root, today=later) == 1
     assert rv.main(["set", "2026.12.27"], root) == 0
     assert rv.main(["release"], root, today=later) == 0
+
+
+def test_release_hands_the_version_and_its_notes_to_the_later_jobs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "r").mkdir()
+    root = _repo(tmp_path / "r", "2026.12.24")
+    output = tmp_path / "github_output"
+    notes = tmp_path / "notes.md"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    assert rv.main(["release", "--notes", str(notes)], root, today=DAY) == 0
+    assert output.read_text() == "version=2026.12.24\n"
+    assert notes.read_text() == "- Notes.\n"
+
+
+def test_the_version_job_sees_every_released_tag() -> None:
+    job = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8").split("\n  version:\n")[1]
+    job = job.split("\n  claim:\n")[0]
+    checkout = job.split("actions/checkout@", 1)[1].split("- id: v", 1)[0]
+    assert "fetch-depth: 0" in checkout
