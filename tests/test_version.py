@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import tomllib
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,8 @@ import mtg_gateway
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import release_version as rv  # noqa: E402
+
+DAY = date(2026, 12, 24)
 
 
 def test_everything_carries_the_version_file() -> None:
@@ -73,6 +76,10 @@ def test_check(version: str, tags: list[tuple[int, int, int, int]], ok: bool) ->
         "2026.12.32",
         "1999.12.31",
         "v2026.12.24",
+        "1.0.0",
+        "27.0.0",
+        "3000.1.1",
+        "2026.1.5",
     ],
 )
 def test_parse_rejects(text: str) -> None:
@@ -211,18 +218,18 @@ def _repo(tmp_path: Path, version: str) -> Path:
 
 def test_release_accepts_a_rerun_of_its_own_tag(tmp_path: Path) -> None:
     root = _repo(tmp_path, "2026.12.24")
-    assert rv.main(["release"], root) == 0
+    assert rv.main(["release"], root, today=DAY) == 0
     subprocess.run(["git", "tag", "v2026.12.24"], cwd=root, check=True)
     # The tag is on this very commit: a re-run of a release that stopped partway may finish it.
-    assert rv.main(["release"], root) == 0
+    assert rv.main(["release"], root, today=DAY) == 0
     # A pull request still may not reuse it.
-    assert rv.main(["check"], root) == 1
+    assert rv.main(["check"], root, today=DAY) == 1
 
 
 def test_release_refuses_a_version_tagged_on_another_commit(tmp_path: Path) -> None:
     root = _repo(tmp_path, "2026.12.24")
     subprocess.run(["git", "tag", "v2026.12.24", "HEAD~1"], cwd=root, check=True)
-    assert rv.main(["release"], root) == 1
+    assert rv.main(["release"], root, today=DAY) == 1
 
 
 def test_every_changelog_section_has_its_date() -> None:
@@ -236,3 +243,62 @@ def test_every_changelog_section_has_its_date() -> None:
     dated = r"\d{4}-\d{2}-\d{2}|not released on its own, included in \d+\.\d+\.\d+(?:\.\d+)?"
     undated = [v for v, when in heads if not re.fullmatch(dated, when.strip())]
     assert undated == []
+
+
+@pytest.mark.parametrize(
+    ("version", "ok"),
+    [
+        ("2026.12.23", False),
+        ("2026.12.24", True),
+        ("2026.12.24.1", True),
+        ("2026.12.31", True),
+        ("2027.01.01", False),
+        ("2099.01.01", False),
+    ],
+)
+def test_a_pull_request_carries_a_day_from_today_to_a_week_ahead(
+    tmp_path: Path, version: str, ok: bool
+) -> None:
+    root = _repo(tmp_path, version)
+    assert (rv.main(["check"], root, today=DAY) == 0) is ok
+
+
+@pytest.mark.parametrize(
+    ("version", "ok"), [("2026.12.23", False), ("2026.12.24", True), ("2026.12.25", False)]
+)
+def test_a_release_happens_only_on_its_own_day(tmp_path: Path, version: str, ok: bool) -> None:
+    root = _repo(tmp_path, version)
+    assert (rv.main(["release"], root, today=DAY) == 0) is ok
+    tags = subprocess.run(["git", "tag"], cwd=root, capture_output=True, text=True, check=True).stdout
+    assert tags == ""
+
+
+def test_a_rerun_of_a_claimed_release_finishes_on_a_later_day(tmp_path: Path) -> None:
+    root = _repo(tmp_path, "2026.12.24")
+    assert rv.main(["release"], root, today=DAY) == 0
+    subprocess.run(["git", "tag", "v2026.12.24"], cwd=root, check=True)
+    assert rv.main(["release"], root, today=date(2026, 12, 26)) == 0
+
+
+def test_set_then_release_on_the_day_it_moved_to(tmp_path: Path) -> None:
+    root = _tree(tmp_path, "2026.12.24")
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.test",
+            "commit",
+            "-qm",
+            "c",
+            "--allow-empty",
+        ],
+        cwd=root,
+        check=True,
+    )
+    later = date(2026, 12, 27)
+    assert rv.main(["release"], root, today=later) == 1
+    assert rv.main(["set", "2026.12.27"], root) == 0
+    assert rv.main(["release"], root, today=later) == 0

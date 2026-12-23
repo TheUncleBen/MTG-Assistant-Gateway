@@ -1,20 +1,5 @@
 name: CI
 
-# What runs where:
-#   pull request   lint + unit tests (and a Python 3.11 compile and import check, which also gates a release) always; the amd64 container smoke test unless the pull request is a
-#                  draft or touches only documentation and/or android/. A non-draft pull request that changes android/ also
-#                  gets the Android unit tests, lint and a release build with a throwaway key (no secrets). The version check makes sure
-#                  VERSION was raised above every released version (docs/VERSIONS.md). No image is pushed.
-#   push to main   a release. Every update to main is a new version: lint + unit tests, then the tag
-#                  v<version> is created on this commit (which claims the version, so no other commit can
-#                  publish it), the Android app is built and signed (only when the upload-key secrets are
-#                  set), the linux/arm64 + linux/amd64 image is published as <version> and, unless a
-#                  higher version is already tagged, latest is moved to it; finally
-#                  the read-only branch release/<version> and the GitHub release are created.
-#   recovery       a release that stopped partway is finished with "Re-run failed jobs" (or "Re-run all
-#                  jobs") on its own run: every step accepts what an earlier attempt of the same commit
-#                  already did. A manual run builds main's newest commit the same way (a deliberate
-#                  rebuild: it re-publishes that commit's version).
 # Every action is pinned to a full commit SHA; the comment names the tag it was taken from.
 on:
   push:
@@ -357,10 +342,6 @@ jobs:
         run: scripts/ci_smoke_gateway.sh mtg-gateway:ci
 
   image:
-    # A release (main): the same smoke test, then the linux/arm64 + linux/amd64 image is published as
-    # <version>. latest is moved to it afterwards, unless a higher version is already
-    # tagged, so a slower run for an older commit never moves them back. The android job
-    # fails a release only when it fails, not when its secrets are missing (then the image has no app).
     needs: [test, version, claim, android]
     if: >-
       !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -454,11 +435,6 @@ jobs:
           docker buildx imagetools create -t "$IMAGE_NAME:latest" "$IMAGE_NAME:$VERSION"
 
   release:
-    # The last step of a release, after the image is published: the read-only branch release/<version>
-    # on this exact commit (the tag v<version> was created by the claim job) and the GitHub release with
-    # the changelog section and, when the app was built, the signed APK. Nothing here runs code from the
-    # repository: the version comes from the version job, which only accepts a dated version, and is
-    # checked again below. Refs made with GITHUB_TOKEN start no other workflow runs.
     needs: [version, android, image]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

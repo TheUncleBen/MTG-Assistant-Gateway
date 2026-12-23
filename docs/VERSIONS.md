@@ -89,8 +89,10 @@ There is no separate release step. Every pull request:
    guides describe only the current version; steps for getting there from an
    older one go in UPGRADING.md.
 
-CI refuses a pull request whose `VERSION` isn't a dated version above every released version or
-has no CHANGELOG section with its day. When the pull request is merged, CI on `main` tests it,
+CI refuses a pull request whose `VERSION` isn't a dated version above every released version,
+dated from today to 7 days ahead (UTC), or has no CHANGELOG section with its day. A merge on
+any other day than the version's stops on `main` before anything is tagged or published: move
+the version to that day with `set` in a new pull request. When the pull request is merged, CI on `main` tests it,
 creates the tag `v2026.12.24` (which claims the number), publishes the image as
 `2026.12.24`, moves `latest` to it, then creates the branch
 `release/2026.12.24` and the GitHub release. Never push to `release/*` branches or

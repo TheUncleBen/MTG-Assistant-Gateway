@@ -34,7 +34,7 @@ object AppUpdate {
     const val MAX_API_BYTES = 16 * 1024
     const val MAX_APK_BYTES = 100L * 1024 * 1024
 
-    private val SEMVER = Regex("""^v?(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})$""")
+    private val SEMVER = Regex("""^v?0\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})$""")
     private val DATED = Regex("""^v?(\d{4})\.(\d{2})\.(\d{2})(?:\.([1-9]\d?))?$""")
 
     fun versionCode(tag: String?): Int? {
@@ -46,8 +46,8 @@ object AppUpdate {
             return ((year * 10_000 + month * 100 + day) - 20_000_000) * 100 + m.groupValues[4].ifEmpty { "0" }.toInt()
         }
         val m = SEMVER.find(text) ?: return null
-        val (major, minor, patch) = m.destructured.toList().map(String::toInt)
-        return major * 1_000_000 + minor * 1_000 + patch
+        val (minor, patch) = m.destructured.toList().map(String::toInt)
+        return minor * 1_000 + patch
     }
 
     /** Where the gateway at [origin] (`https://host[:port]`) answers the check, or null for no gateway. */
@@ -61,7 +61,7 @@ object AppUpdate {
 
     /**
      * The update the gateway at [origin] offers over [installedCode], or null: a version that is not
-     * a dated version (or an old MAJOR.MINOR.PATCH one), a version code that does not match it, an app no newer than this one, an odd
+     * MAJOR.MINOR.PATCH, a version code that does not match it, an app no newer than this one, an odd
      * size, or a missing file or certificate SHA-256. The APK is always fetched from [origin] itself.
      */
     fun offer(

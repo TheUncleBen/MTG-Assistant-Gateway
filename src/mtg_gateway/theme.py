@@ -80,7 +80,7 @@ APP_UA_MARK = "MTGAssistant/"
 TOPBAR_FULL_FROM: str | None = "70em"
 # The app's version follows the mark ("MTGAssistant/0.7.22"); the Account page shows it.
 _APP_VERSION_RE = re.compile(
-    r"MTGAssistant/(\d{4}\.\d{2}\.\d{2}(?:\.[1-9]\d?)?|\d{1,3}\.\d{1,3}\.\d{1,3})(?![\w.])", re.ASCII
+    r"MTGAssistant/(\d{4}\.\d{2}\.\d{2}(?:\.[1-9]\d?)?|0\.\d{1,3}\.\d{1,3})(?![\w.])", re.ASCII
 )
 _app_version: ContextVar[str] = ContextVar("mtg_app_version", default="")
 # The signed-in member's card sizes (prefs.py) by pref name, and the page drawn, set by

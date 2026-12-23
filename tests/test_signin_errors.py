@@ -199,8 +199,6 @@ async def test_absurd_id_token_is_still_refused(h: Harness, idp: FakeIdP, caplog
     with caplog.at_level(logging.WARNING):
         r = await _browser_signin(h)
     assert r.status_code == 500
-    # joserfc 1.7.6 checks the whole token against the three limits before it splits it
-    # ("Value size exceeds"); earlier releases named the payload. Either way it is the size.
     assert re.search(r"ExceededSizeError \((Value|Payload) size exceeds", caplog.text)
 
 
