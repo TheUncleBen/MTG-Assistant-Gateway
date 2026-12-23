@@ -34,13 +34,25 @@ run_job() {
 run_job "{\"format\":\"Constructed\",\"games\":2,\"decks\":[{\"main\":$red},{\"main\":$green}]}" 2
 # One four-player Commander game between the newest bundled precons: the realistic Pi load.
 precons=$(curl -fsS http://127.0.0.1:18100/precons | python3 -c 'import json,sys; p=json.load(sys.stdin)["precons"]; print(json.dumps([{"precon": d["name"]} for d in p[:4]]))')
-run_job "{\"format\":\"Commander\",\"games\":1,\"seed\":42,\"decks\":$precons}" 1
-# Forge 2.0.15 takes the seed (-s) and the game clock (-c): its header line names the seed.
-echo "$view" | python3 -c 'import json,sys; h=json.load(sys.stdin)["header"]; print("HEADER:", h); sys.exit(" seed 42" not in h)'
-first=$(echo "$view" | python3 -c 'import json,sys; v=json.load(sys.stdin); print(v["results"][0]["winner"], [l for l in v["log_tail"] if "Turn " in l and "Outcome" in l])')
-# Same seed again: report (not yet a gate) whether the game repeats exactly.
-run_job "{\"format\":\"Commander\",\"games\":1,\"seed\":42,\"decks\":$precons}" 1
-second=$(echo "$view" | python3 -c 'import json,sys; v=json.load(sys.stdin); print(v["results"][0]["winner"], [l for l in v["log_tail"] if "Turn " in l and "Outcome" in l])')
-echo "SEEDED REPEAT: first=[$first] second=[$second] identical=$([ "$first" = "$second" ] && echo yes || echo no)"
+seed=$(python3 -c 'import secrets; print(secrets.randbelow(2**53))')
+run_job "{\"format\":\"Commander\",\"games\":1,\"seed\":$seed,\"decks\":$precons}" 1
+echo "$view" | python3 -c 'import json,sys; h=json.load(sys.stdin)["header"]; print("HEADER:", h); sys.exit(f" seed {sys.argv[1]}" not in h)' "$seed"
+deck=$(echo "$precons" | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)[:1]))')
+openings=""
+for games in 3 1; do
+  seed=$(python3 -c 'import secrets; print(secrets.randbelow(2**53))')
+  run_job "{\"format\":\"Commander\",\"games\":$games,\"seed\":$seed,\"parallel\":2,\"decks\":$deck,\"solo\":{\"until_turn\":3,\"game_seconds\":15}}" "$games"
+  openings="$openings$(echo "$view" | python3 -c 'import json,sys; [print(json.dumps(r["solo"]["opening"])) for r in json.load(sys.stdin)["results"]]')
+"
+done
+echo "$openings" | python3 -c '
+import json, sys
+games = [json.loads(line) for line in sys.stdin if line.strip()]
+for n, opening in enumerate(games, 1):
+    print(f"GAME {n} OPENING:", opening)
+same = [(a + 1, b + 1) for a in range(len(games)) for b in range(a + 1, len(games)) if games[a] == games[b]]
+print("SAME OPENINGS:", same or "none")
+sys.exit(len(games) != 4 or not all(len(g) > 1 for g in games) or bool(same))
+'
 docker logs forge | tail -20
 docker rm -f forge

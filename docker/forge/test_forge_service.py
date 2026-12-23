@@ -337,6 +337,38 @@ class Solo(unittest.TestCase):
         self.assertEqual((view["first_out_turn"], view["won_turn"]), (2, None))  # 21 commander damage
         self.assertEqual(view["commander_damage"], 21)
 
+    def test_the_opening_lists_what_the_deck_kept_and_played_in_its_first_turns(self):
+        game = fs.SoloGame(["Anax, Hardened in the Forge"], 1, 40, 10)
+        for line in (
+            "Mulligan: Ai(1)-D1 has mulliganed down to 6 cards.",
+            "Mulligan: Ai(1)-D1 has kept a hand of 6 cards",
+            "Turn: Turn 1 (Ai(2)-D2)",
+            "Land: Ai(2)-D2 played Wastes (130)",
+            "Turn: Turn 2 (Ai(1)-D1)",
+            "Land: Ai(1)-D1 played Mountain (12)",
+            "Turn: Turn 3 (Ai(2)-D2)",
+            "Turn: Turn 4 (Ai(1)-D1)",
+            "Land: Ai(1)-D1 played Mountain (40)",
+            "Add To Stack: Ai(1)-D1 cast Shock targeting [Ai(2)-D2]",
+            "Turn: Turn 5 (Ai(2)-D2)",
+            "Turn: Turn 6 (Ai(1)-D1)",
+            "Land: Ai(1)-D1 played Mountain (7)",
+            "Turn: Turn 7 (Ai(2)-D2)",
+            "Turn: Turn 8 (Ai(1)-D1)",
+            "Land: Ai(1)-D1 played Mountain (3)",
+        ):
+            game.feed(line)
+        self.assertEqual(
+            game.view()["opening"],
+            [
+                "kept 6",
+                "1 Mountain (12)",
+                "2 Mountain (40)",
+                "2 cast Shock",
+                "3 Mountain (7)",
+            ],
+        )
+
     def test_partners_count_their_commander_damage_apart(self):
         game = fs.SoloGame(["Tymna the Weaver", "Kraum, Ludevic's Opus"], 1, 40, 10)
         for line in (

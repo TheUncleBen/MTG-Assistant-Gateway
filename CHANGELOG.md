@@ -25,8 +25,8 @@ odd input gets a plain answer instead of an error page, and a connected app read
   only that app's own entries. A member signed in with the browser sees what they saw before.
   [docs/API.md](docs/API.md) has both.
 - **Forge 2.0.16.** The stack file and the Compose file name the new Forge image `2.0.16-mag1`;
-  the update pulls it by itself. The same seed plays a different game than on 2.0.15, so compare
-  reports run on the same version.
+  the update pulls it by itself. Its computer players changed, so compare reports run on the same
+  Forge version.
 - **The deck editor page is gone.** Everything it did is on the deck page now. Its old address
   (`/decks/{id}/edit`) opens the deck page, so bookmarks and the Scan page's Add to deck still work.
 - **The research image is `1.3.2-mag9`.** The example stack and compose files name it; change it

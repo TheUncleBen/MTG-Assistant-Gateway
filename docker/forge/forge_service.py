@@ -217,6 +217,8 @@ SOLO_COMBAT = re.compile(
     r"^Damage: (?P<card>.+?) \(\d+\) deals (?P<n>\d+) combat damage to Ai\(\d+\)-D(?P<seat>[2-4])\b"
 )
 SOLO_KEPT = re.compile(r"^Mulligan: Ai\(\d+\)-D1 has kept a hand of (?P<n>\d+) cards")
+SOLO_PLAYED = re.compile(r"^Land: Ai\(\d+\)-D1 played (?P<card>.+?)\s*$")
+OPENING_TURNS = 3
 
 
 def solo_opponent(fmt: str) -> dict[str, Any]:
@@ -243,6 +245,7 @@ class SoloGame:
         self.casts: list[int] = []
         self.damage: list[int] = []
         self.kept: int | None = None
+        self.opening: list[str] = []
         self.commander_cast_turn: int | None = None
         self.first_out_turn: int | None = None
         self.all_out_turn: int | None = None
@@ -254,6 +257,10 @@ class SoloGame:
         while len(series) <= i:
             series.append(0)
         series[i] += n
+
+    def _open(self, play: str) -> None:
+        if 1 <= self.turn <= OPENING_TURNS:
+            self.opening.append(f"{self.turn} {play}"[:120])
 
     def _out(self, seat: int) -> None:
         if seat in self.out:
@@ -284,14 +291,17 @@ class SoloGame:
         m = SOLO_KEPT.match(line)
         if m:
             self.kept = int(m.group("n"))
+            self.opening.append(f"kept {self.kept}")
             return
         m = SOLO_LAND_LINE.match(line)
         if m:
             self._at(self.lands, 1)
+            self._open(SOLO_PLAYED.match(line).group("card"))
             return
         m = SOLO_CAST.match(line)
         if m:
             self._at(self.casts, 1)
+            self._open(f"cast {m.group('card')}")
             if self.commander_cast_turn is None and norm(m.group("card")) in self.commanders:
                 self.commander_cast_turn = max(self.turn, 1)
             return
@@ -325,6 +335,7 @@ class SoloGame:
             "casts_by_turn": self.casts[:turns],
             "damage_by_turn": self.damage[:turns],
             "commander_damage": max(self.cmdr.values(), default=0),
+            "opening": self.opening,
         }
 
 
