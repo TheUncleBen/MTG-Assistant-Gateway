@@ -108,7 +108,7 @@ Worth a look:
 | `PUID`, `PGID` | `1000` | Who owns the data folders and secret files. `id -u` and `id -g` show yours |
 | `MTG_HTTP_BIND`, `MTG_HTTP_PORT` | `127.0.0.1`, `8080` | Where the gateway listens on this machine, for a proxy on the same machine. A proxy container on the gateway's network doesn't need it (the proxy overrides remove it) |
 | `MTG_DATA_DIR`, `MTG_BACKUP_DIR` | `./data`, `./backups` | Local disk only, not NFS or SMB |
-| `MTG_TAG` | `latest` | `latest` follows every new version; one version, written `X.Y.Z`, stays on it (the versions are in [VERSIONS.md](VERSIONS.md)) |
+| `MTG_TAG` | `latest` | `latest` follows every new version; one version, written as its date, `YYYY.MM.DD`, stays on it (the versions are in [VERSIONS.md](VERSIONS.md)) |
 | `FORGE_REPLICAS` | `1` | Forge games; `0` turns them off |
 | `MTG_WRITES_ENABLED` | `true` | `false` keeps everything review-only: proposals work, nothing is ever applied to Archidekt |
 

@@ -34,13 +34,20 @@ object AppUpdate {
     const val MAX_API_BYTES = 16 * 1024
     const val MAX_APK_BYTES = 100L * 1024 * 1024
 
-    private val SEMVER = Regex("""^v?(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})$""")
+    private val SEMVER = Regex("""^v?0\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})$""")
+    private val DATED = Regex("""^v?(\d{4})\.(\d{2})\.(\d{2})(?:\.([1-9]\d?))?$""")
 
-    /** `0.7.12` or `v0.7.12` to the versionCode the build gives that version (build.gradle.kts). */
     fun versionCode(tag: String?): Int? {
-        val m = SEMVER.find(tag?.trim() ?: return null) ?: return null
-        val (major, minor, patch) = m.destructured.toList().map(String::toInt)
-        return major * 1_000_000 + minor * 1_000 + patch
+        val text = tag?.trim() ?: return null
+        DATED.find(text)?.let { m ->
+            val (year, month, day) = m.groupValues.subList(1, 4).map(String::toInt)
+            if (year !in 2000..4099 || month !in 1..12) return null
+            if (day !in 1..java.time.YearMonth.of(year, month).lengthOfMonth()) return null
+            return ((year * 10_000 + month * 100 + day) - 20_000_000) * 100 + m.groupValues[4].ifEmpty { "0" }.toInt()
+        }
+        val m = SEMVER.find(text) ?: return null
+        val (minor, patch) = m.destructured.toList().map(String::toInt)
+        return minor * 1_000 + patch
     }
 
     /** Where the gateway at [origin] (`https://host[:port]`) answers the check, or null for no gateway. */

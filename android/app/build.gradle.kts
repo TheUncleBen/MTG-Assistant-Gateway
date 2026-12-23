@@ -1,3 +1,4 @@
+import java.time.LocalDate
 import java.util.Properties
 
 plugins {
@@ -5,16 +6,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// The version comes from the repository's VERSION file (one line, MAJOR.MINOR.PATCH), the single
-// source for the gateway, the image and the app. versionCode is derived from it so every release
-// counts upwards: 0.5.0 -> 5000, 1.0.0 -> 1000000, 1.2.3 -> 1002003.
 val versionFile = rootProject.file("../VERSION")
 val versionNameFromFile = versionFile.readText().trim().lineSequence().first().trim()
-val semver = Regex("""^(\d+)\.(\d+)\.(\d+)$""").find(versionNameFromFile)
-    ?: error("VERSION must hold MAJOR.MINOR.PATCH, got '$versionNameFromFile'")
-val (major, minor, patch) = semver.destructured.toList().map(String::toInt)
-require(minor < 1000 && patch < 1000) { "MINOR and PATCH must stay below 1000 for versionCode" }
-val versionCodeFromFile = major * 1_000_000 + minor * 1_000 + patch
+val dated = Regex("""^(\d{4})\.(\d{2})\.(\d{2})(?:\.([1-9]\d?))?$""").find(versionNameFromFile)
+    ?: error("VERSION must hold a date like 2026.12.24 or 2026.12.24.1, got '$versionNameFromFile'")
+val (year, month, day) = dated.groupValues.subList(1, 4).map(String::toInt)
+val sameDay = dated.groupValues[4].ifEmpty { "0" }.toInt()
+LocalDate.of(year, month, day)
+require(year in 2000..4099) { "VERSION's year must be 2000 to 4099 for versionCode" }
+val versionCodeFromFile = ((year * 10_000 + month * 100 + day) - 20_000_000) * 100 + sameDay
 
 // Android App Links: pass -PappLinksHost=mtg.example.com to the applinks flavor to make the app
 // claim https links to that one gateway (docs/ANDROID.md, "App Links"). The plain flavor, the

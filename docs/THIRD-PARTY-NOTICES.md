@@ -71,10 +71,10 @@ licence file is in its installed distribution in the image.
 | --- | --- | --- |
 | `mcp` | 2.3.0 | MIT |
 | `httpx` | 0.28.1 | BSD-3-Clause |
-| `joserfc` | 1.7.5 | BSD-3-Clause |
+| `joserfc` | 1.7.6 | BSD-3-Clause |
 | `cryptography` | 50.0.2 | Apache-2.0 or BSD-3-Clause |
 | `uvicorn` | 0.54.0 | BSD-3-Clause |
-| `pillow` | 12.3.0 | MIT-CMU (more below) |
+| `pillow` | 13.0.0 | MIT-CMU (more below) |
 | `segno` | 1.6.6 | BSD-3-Clause |
 
 ## Image decoding (scan)

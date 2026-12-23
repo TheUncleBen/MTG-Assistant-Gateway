@@ -455,3 +455,27 @@ def test_every_variable_the_gateway_reads_is_documented() -> None:
         if not all(named(name, t) for t in stacks) and not all(named(name, t) for t in docs)
     ]
     assert missing == []
+
+
+PATCH_SETS = {
+    "mag8": "ae8ffb335b4b53c31ca7fa098056638075f8be6bc77f7135bacc734bc5b86793",
+    "mag9": "6b0f43d67fe0c3471a4496a0479a8b35129c4afddcad854d5cedc2fbe165dc2c",
+}
+
+
+def _patch_set_digest(folder: Path) -> str:
+    import hashlib
+
+    h = hashlib.sha256()
+    for p in sorted(folder.glob("*.patch")):
+        h.update(p.name.encode() + b"\0" + p.read_bytes() + b"\0")
+    return h.hexdigest()
+
+
+def test_a_changed_patch_set_gets_a_new_research_image_tag() -> None:
+    dockerfile = (ROOT / "docker/mystic-forge/Dockerfile").read_text(encoding="utf-8")
+    local = re.search(r"^ARG MF_LOCAL=(\S+)", dockerfile, re.M)
+    assert local
+    assert PATCH_SETS.get(local.group(1)) == _patch_set_digest(ROOT / "docker/mystic-forge/patches"), (
+        f"the patches changed: raise MF_LOCAL above {local.group(1)} and record the new set here"
+    )

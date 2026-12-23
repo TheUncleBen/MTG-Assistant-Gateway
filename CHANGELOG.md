@@ -1,11 +1,63 @@
 # Changelog
 
 Notable changes for people who run or use the gateway. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[Semantic Versioning](https://semver.org/) as described in
-[docs/VERSIONS.md](docs/VERSIONS.md): every update to `main` is a new version
-with its own image (`1.2.3`), git tag (`v1.2.3`) and read-only branch
-(`release/1.2.3`); `latest` is always the newest.
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). A version is the UTC day of its release
+(for example `2026.12.24`, and `2026.12.24.1` for a second release that day), as
+[docs/VERSIONS.md](docs/VERSIONS.md) describes; the versions before the first dated one are
+`0.x.y`. Every update to `main` is a new version with its own image (`2026.12.24`), git tag
+(`v2026.12.24`) and read-only branch (`release/2026.12.24`); `latest` is always the newest.
+
+## [2026.12.24] - 2026-12-24
+
+Security updates for four libraries, and version numbers that are dates. Nothing else changes.
+
+### Upgrade notes
+- **Nothing to do** unless you pinned the research image or follow the `0.7` image tag (both
+  below). No new settings and no database change.
+- **Versions are dates now.** A version is the UTC day it was released, for example
+  `2026.12.24`, and a second release on the same day adds `.1` (`2026.12.24.1`). Versions still
+  only go up, `latest` is still the newest, and `MTG_TAG=latest`, the default, needs no change.
+- **The `0.7` image tag no longer moves.** It stays on 0.7.47. If you set `MTG_TAG=0.7`, set it to
+  `latest` or to a dated version.
+- **Update to this version before the next one.** A gateway on 0.7.47 or older reads a version
+  only when its month and day have no leading zero and it has no fourth number, so it tells
+  admins about this release but not about a release dated January to September, on the 1st to
+  the 9th of a month, or a second release on one day (`2026.12.24.1`): Admin then shows "last
+  check failed" instead. From this version on, every dated release is read.
+- **Check your sign-in and push servers' certificates before you update.** certifi 2026.11.20,
+  the list of certificate authorities the gateway and the research image trust, no longer has
+  eight root certificates: emSign ECC Root CA - C3, emSign ECC Root CA - G3, emSign Root CA - C1,
+  Buypass Class 2 Root CA, Buypass Class 3 Root CA, Certigna Root CA, QuoVadis Root CA 1 G3 and
+  QuoVadis Root CA 3 G3. If the certificate of your identity provider (Authentik), your ntfy
+  server or another server the gateway connects to chains to one of them, the gateway can't
+  connect to it after the update: no sign-in, or no push notifications. To check a server, run
+  `openssl s_client -connect auth.example.com:443 -servername auth.example.com </dev/null
+  2>/dev/null | grep "i:"` with its name: the last `i:` line is its root. Let's Encrypt (ISRG),
+  Google Trust Services, Amazon, DigiCert and USERTrust (Sectigo) roots stay.
+- **Members with the Android app install this version once by hand.** The app from 0.7.47 or
+  older never offers a dated update: it can't read a dated version, so its Check for app updates
+  says there is none.
+  **Download the app (APK)** on the setup page's Android section (`/install?for=android`) installs
+  over the old app and keeps its data. From this version on, the app finds its updates by itself
+  again.
+- **The research image is `1.3.2-mag9`.** The example stack and compose files name it; change it
+  if you pinned the image yourself. Only two library versions changed in it (see Security), and
+  one of its own tests that had a fixed date.
+
+### Changed
+- Version numbers are the UTC day of the release, in the gateway, its images and tags, the
+  Android app and the plugins ([docs/VERSIONS.md](docs/VERSIONS.md)).
+- The newer-release notice for admins and the Android app's update check read dated versions,
+  with leading zeros (`2027.01.05`) and a second release on one day (`2026.12.24.1`).
+
+### Security
+- Four libraries move to the releases that fix published advisories: Pillow 13.0.0 (picture
+  uploads: memory-safety and slow-file fixes), joserfc 1.7.6 (oversized sign-in tokens),
+  certifi 2026.11.20 (the advisory: "Eight eMudhra intermediate CA certificates that chain to
+  this root have compromised private keys and the CA has revoked them", the root being emSign
+  ECC Root CA - G3) and opentelemetry-api 1.45.2 (slow trace headers). The research image (`1.3.2-mag9`)
+  gets the same certifi and opentelemetry-api releases. A test keeps each pin at or above its
+  fixed release.
 
 ## [0.7.47] - 2026-11-11
 

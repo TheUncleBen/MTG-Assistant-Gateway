@@ -19,6 +19,7 @@ import json
 import logging
 import re
 import time
+from datetime import date
 from typing import Any
 
 import httpx
@@ -36,19 +37,28 @@ INTERVAL = 12 * 3600.0
 RETRY = 3600.0  # after a failed lookup
 MAX_BYTES = 1_000_000
 
-_VERSION = re.compile(r"^v?(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$")
+_SEMVER = re.compile(r"0\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})", re.ASCII)
+_DATED = re.compile(r"(\d{4})\.(\d{2})\.(\d{2})(?:\.([1-9]\d?))?", re.ASCII)
 
 # The last lookup, read by every page render (theme.py) and the admin overview. Module state, like
 # backup.last_run, so render() needs no handle on the app.
 last: dict[str, Any] = {"enabled": False, "at": None, "ok": None, "latest": None, "url": None, "error": None}
 
 
-def parse_version(value: Any) -> tuple[int, int, int] | None:
-    """``0.7.12`` or ``v0.7.12`` as a comparable tuple; None for anything else (pre-releases too)."""
+def parse_version(value: Any) -> tuple[int, int, int, int] | None:
     if not isinstance(value, str):
         return None
-    m = _VERSION.match(value.strip())
-    return (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
+    text = value.strip().removeprefix("v")
+    if m := _DATED.fullmatch(text):
+        year, month, day = int(m[1]), int(m[2]), int(m[3])
+        try:
+            date(year, month, day)
+        except ValueError:
+            return None
+        return (year, month, day, int(m[4] or 0)) if year >= 2000 else None
+    if m := _SEMVER.fullmatch(text):
+        return (0, int(m[1]), int(m[2]), 0)
+    return None
 
 
 # The release an admin closed the update strip for (app.py: their account choice), or None.
@@ -78,18 +88,16 @@ def status() -> dict[str, Any]:
 
 
 def read_release(data: Any) -> tuple[str, str]:
-    """The version and page of GitHub's answer for ``releases/latest``; ValueError when it is not
-    a release of this project with a plain MAJOR.MINOR.PATCH tag."""
     if not isinstance(data, dict):
         raise ValueError("unexpected answer")
     tag = data.get("tag_name")
     version = parse_version(tag)
     if version is None or data.get("draft") or data.get("prerelease"):
-        raise ValueError("the newest release has no MAJOR.MINOR.PATCH tag")
+        raise ValueError("the newest release has no version tag this gateway can read")
     url = data.get("html_url")
     if not (isinstance(url, str) and url.startswith(RELEASES_PAGE + "/")):
         url = RELEASES_PAGE
-    return "{}.{}.{}".format(*version), url
+    return str(tag).strip().removeprefix("v"), url
 
 
 class UpdateChecker:
