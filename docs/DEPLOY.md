@@ -538,7 +538,7 @@ licence, from upstream). It's built from upstream commit
 rules, precon and solo test tools, and the gateway relays an allowlisted set
 of them to signed-in users.
 
-Upstream code is unchanged apart from twenty patches in
+Upstream code is unchanged apart from twenty-one patches in
 `docker/mystic-forge/patches/`, which is where the `-mag` in the image tag
 `1.3.2-mag9` comes from (`mag9` also moves two library pins in
 `docker/mystic-forge/constraints.txt` to their security-fixed releases):
@@ -636,6 +636,9 @@ Upstream code is unchanged apart from twenty patches in
   that names no set is priced at the newest paper printing that has a price,
   and `edhrec_combos` says its deck counts are EDHREC-wide, not the
   commander's.
+- `0022-market-chart-test-dates-from-today.patch`: an upstream test of the
+  card chart used fixed dates that fell out of its 90-day window; it now
+  counts from today. No service code changes.
 
 What to know about it:
 

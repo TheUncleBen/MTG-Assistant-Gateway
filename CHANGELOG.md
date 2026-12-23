@@ -29,7 +29,8 @@ Security updates for four libraries, and version numbers that are dates. Nothing
   over the old app and keeps its data. From this version on, the app finds its updates by itself
   again.
 - **The research image is `1.3.2-mag9`.** The example stack and compose files name it; change it
-  if you pinned the image yourself. Only two library versions changed in it (see Security).
+  if you pinned the image yourself. Only two library versions changed in it (see Security), and
+  one of its own tests that had a fixed date.
 
 ### Changed
 - Version numbers are the UTC day of the release, in the gateway, its images and tags, the
