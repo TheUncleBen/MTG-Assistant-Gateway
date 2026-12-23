@@ -2651,7 +2651,7 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .unpriced-big{display:block;line-height:1.1}
 .unpriced-cap{display:block;font-size:.82rem;font-weight:400;color:var(--text-muted);line-height:1.3}
 .wdg .big:has(> .unpriced-big){flex-direction:column;align-items:flex-start}
-.wdg .big .ver{font-size:.75em}
+.wdg .big .ver{font-size:min(.75em,10cqi)}
 .wdg .det{color:var(--text-muted);font-size:.88rem;display:flex;flex-wrap:wrap;gap:.3rem .5rem;
   align-items:center}
 .wdg .det .tx{display:inline}
