@@ -128,3 +128,30 @@ def test_the_ui_page_check_runs_in_a_job_of_its_own() -> None:
     assert "pytest -q -rs -n auto tests/test_ui_matrix_browser.py" in runs("page-check")
     assert jobs["page-check"]["timeout-minutes"] <= 90
     assert "page-check" in jobs["claim"]["needs"] and "test" in jobs["claim"]["needs"]
+
+
+def test_the_unit_tests_run_in_four_parts_that_together_run_each_test_once() -> None:
+    """The owner's choice (2026-12-23): CI's test job runs in four parts side by side. Every part
+    keeps the expected-skips check, the parts' numbers match MTG_TEST_PARTS, lint runs once, and a
+    release still waits for the job (every part of it); tests/conftest.py part_of gives each test
+    to exactly one part."""
+    import yaml
+
+    from tests.conftest import part_of
+
+    job = yaml.safe_load(CI)["jobs"]["test"]
+    parts = job["strategy"]["matrix"]["part"]
+    assert job["strategy"]["fail-fast"] is False
+    step = next(st for st in job["steps"] if "pytest" in st.get("run", ""))
+    assert step["env"]["MTG_ONLY_EXPECTED_SKIPS"] == "1"
+    assert step["env"]["MTG_TEST_PARTS"] == str(len(parts)) and parts == list(range(len(parts)))
+    assert step["env"]["MTG_TEST_PART"] == "${{ matrix.part }}"
+    lint = [st for st in job["steps"] if st.get("run", "").startswith("ruff")]
+    assert len(lint) == 2 and all(st["if"] == "matrix.part == 0" for st in lint)
+    assert "test" in yaml.safe_load(CI)["jobs"]["claim"]["needs"]
+    items = list(range(6943))
+    got = [part_of(items, p, len(parts)) for p in parts]
+    kept = sorted(i for k, _left in got for i in k)
+    assert kept == items  # none missing, none twice
+    assert all(sorted(k + left) == items for k, left in got)
+    assert max(len(k) for k, _ in got) - min(len(k) for k, _ in got) <= 1

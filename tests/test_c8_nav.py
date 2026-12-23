@@ -113,7 +113,7 @@ async def test_binder_pages_lead_back_to_the_binder(member: Browser) -> None:
     wants = (await member.http.get("/collection/wants")).text
     # a list's page is one level under the Lists page: its way back is there (0.7.48 loop round)
     assert "<a class='ui-cap ui-back' href='/collection/lists'>" in wants and back not in wants
-    assert "<h1>Pinned cards&nbsp;<span class='cn'>" in wants
+    assert "<h1>Pinned cards <span class='cn'>" in wants
     assert "Sol Ring" in wants and "for Meren" in wants  # the pin seeded on Archidekt
     assert "href='/collection/wants?remove=31'" in wants  # the row's menu stays on this page
     watch = (await member.http.get("/watchlist")).text
@@ -150,7 +150,7 @@ async def test_the_lists_live_in_binder_with_the_pins_among_them(member: Browser
     assert "Pinned cards" in tabs
     # the way back: one capsule to the Lists page, not Account, and no trail beside it
     assert "<a class='ui-cap ui-back' href='/collection/lists'>" in page and "class='crumbs" not in page
-    assert "<span>Lists</span></a></p>" in page and "<h1>Category templates&nbsp;<span class='cn'>" in page
+    assert "<span>Lists</span></a></p>" in page and "<h1>Category templates <span class='cn'>" in page
     assert "<a class='ui-cap' href='/account'>Account</a>" not in page
     hub = (await member.http.get("/account")).text
     assert "<a class='yrow' href='/collection/lists'>" in hub and "<span class='lbl'>Lists</span>" in hub

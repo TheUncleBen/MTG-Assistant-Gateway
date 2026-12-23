@@ -430,9 +430,11 @@ def page_head(
     line = f"<p class='ui-sub'>{esc(sub)}</p>" if sub else ""
     names = ["ui-head"] + (["phead"] if actions_html else [])
     names += [c for c in cls.split() if c not in names]
-    # the count keeps to the title's last word (a no-break space, the owner's pass-4 answer Q4: a
-    # short count with its label), never alone on a line of its own (Q5)
-    h1 = f"<h1>{esc(title)}" + (f"&nbsp;<span class='cn'>{count_html}</span>" if count_html else "") + "</h1>"
+    # the count keeps to the title's last word where the two fit one line, never alone on a line of
+    # its own (the owner's pass-4 answer Q5): joined in the page by static/topbar.js, which measures
+    # the line (a no-break space here broke the count inside, "1/0", where "collection 10" was wider
+    # than a 320 px phone's line at doubled text: loop pass 4, CI's site check)
+    h1 = f"<h1>{esc(title)}" + (f" <span class='cn'>{count_html}</span>" if count_html else "") + "</h1>"
     if not actions_html:
         return f"<div class='{' '.join(names)}'>{h1}</div>{line}"
     # with actions the purpose line is in the head, right under the title: a phone shows it before
@@ -487,7 +489,8 @@ def binder_head(
         name = title.removeprefix("Binder: ")
         name = {"Cards": "Archidekt collection", "Lists": "Archidekt lists"}.get(name, name)
         n = counts.get(current)
-        cn = f"&nbsp;<span class='cn'>{n:,}</span>" if n else ""  # with the name's last word (Q4)
+        # with the name's last word where both fit one line (as ui.page_head: measured in the page)
+        cn = f" <span class='cn'>{n:,}</span>" if n else ""
         if not acts:
             return (
                 f"{back_link('Binder', '/binder')}"

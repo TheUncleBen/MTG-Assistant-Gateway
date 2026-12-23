@@ -1,7 +1,7 @@
 name: CI
 
 # What runs where:
-#   pull request   lint + unit tests, the UI page check in a job of its own (and a Python 3.11 compile and import check, which also gates a release) always; the amd64 container smoke test unless the pull request is a
+#   pull request   lint + unit tests (in four parts side by side), the UI page check in a job of its own (and a Python 3.11 compile and import check, which also gates a release) always; the amd64 container smoke test unless the pull request is a
 #                  draft or touches only documentation and/or android/. A non-draft pull request that changes android/ also
 #                  gets the Android unit tests, lint and a release build with a throwaway key (no secrets). The version check makes sure
 #                  VERSION was raised above every released version (docs/VERSIONS.md). No image is pushed.
@@ -137,9 +137,17 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
-    # the suite's pytest step took about 57 minutes on a runner during 0.7.29 when it ran on one CPU;
-    # it now runs on every CPU the runner has (pytest-xdist), and 90 still leaves room for a slow
-    # runner, while a hung browser test still fails the job instead of holding it 6 hours
+    # The suite in four parts side by side, each on its own standard runner (the owner's choice
+    # 2026-12-23: as one job it took 76 of its 90 minutes, and every fix waited for it). Each part
+    # runs every fourth test of the same collected list (tests/conftest.py part_of), so together
+    # they run each test once; a job that needs "test" waits for every part and fails if any part
+    # failed. fail-fast is off so one failing part does not hide the others' results.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    # each part on every CPU its runner has (pytest-xdist); 90 still leaves room for a slow runner,
+    # while a hung browser test still fails the job instead of holding it 6 hours
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -154,7 +162,9 @@ jobs:
             constraints.txt
       - run: pip install -c constraints.txt -e ".[dev]"
       - run: ruff check src tests scripts docker/forge
+        if: matrix.part == 0
       - run: ruff format --check src tests scripts docker/forge
+        if: matrix.part == 0
       - run: python3 scripts/fetch_ocr_assets.py
       - run: playwright install --with-deps chromium
       # one pytest worker per CPU: most of the suite's time is browser tests waiting on Chromium,
@@ -166,6 +176,8 @@ jobs:
       - run: pytest -q -rs -n auto --ignore=tests/test_ui_matrix_browser.py
         env:
           MTG_ONLY_EXPECTED_SKIPS: "1"
+          MTG_TEST_PARTS: "4"
+          MTG_TEST_PART: ${{ matrix.part }}
 
   page-check:
     # tests/test_ui_matrix_browser.py: the UI matrix's CI share, split by screen so pytest-xdist runs

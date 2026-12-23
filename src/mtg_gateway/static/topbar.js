@@ -1722,8 +1722,9 @@
   function texts(li) {
     var out = [], tw = document.createTreeWalker(li, NodeFilter.SHOW_TEXT), t;
     while ((t = tw.nextNode())) {
-      // its own words only: not a copy box, a button or a note under the step
-      if (t.parentElement.closest("pre, code, button, .copyfield, .notice, .ui-actions") !== null) continue;
+      // its own words only: not a copy box, a button (a link drawn as one: "Download the skill
+      // (ZIP)" was joined as if it were the step's sentence) or a note under the step
+      if (t.parentElement.closest("pre, code, button, .btn, [role=button], .actions, .copyfield, .notice, .ui-actions") !== null) continue;
       out.push(t);
     }
     return out;

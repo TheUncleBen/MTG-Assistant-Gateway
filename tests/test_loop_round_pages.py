@@ -246,7 +246,7 @@ def test_a_list_page_has_one_way_back_one_title_and_its_own_purpose(
     )
     assert "<span>Lists</span></a></p>" in body and "lp-crumbs" not in body
     # the title once, with the list's count; no heading under it saying the same
-    assert re.search(rf"<h1>{title}&nbsp;<span class='cn'>[^<]+</span></h1>", body), body[:600]
+    assert re.search(rf"<h1>{title} <span class='cn'>[^<]+</span></h1>", body), body[:600]
     assert f"<h2>{title}" not in body
     # the purpose line is in the head, right after the title and before the actions (a phone
     # shows it before them: theme .ui-head > .ui-sub)

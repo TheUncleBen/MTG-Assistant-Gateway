@@ -633,8 +633,27 @@ def pytest_configure(config: pytest.Config) -> None:
 FIRST = {"test_site_checks_browser.py"}
 
 
+def part_of(items: list, part: int, parts: int) -> tuple[list, list]:
+    """CI's test job in parts (MTG_TEST_PART of MTG_TEST_PARTS, the owner's choice 2026-12-23: the
+    suite's one job took 76 of its 90 minutes): every ``parts``-th test from ``part`` on, in the
+    collected order, so each test runs in exactly one part and the long ones (the site crawl's
+    shards, collected first) are shared out. Returns (kept, left out)."""
+    kept = [it for i, it in enumerate(items) if i % parts == part]
+    left = [it for i, it in enumerate(items) if i % parts != part]
+    return kept, left
+
+
 def pytest_collection_modifyitems(session: pytest.Session, config: pytest.Config, items: list) -> None:
     items.sort(key=lambda it: it.path.name not in FIRST)  # a stable sort: the rest keep their order
+    parts = os.environ.get("MTG_TEST_PARTS")
+    if parts:
+        part = int(os.environ.get("MTG_TEST_PART", ""))
+        if not 0 <= part < int(parts):
+            raise pytest.UsageError(f"MTG_TEST_PART {part} is not a part of {parts}")
+        kept, left = part_of(items, part, int(parts))
+        if left:
+            config.hook.pytest_deselected(items=left)
+        items[:] = kept
 
 
 @pytest.fixture(autouse=True)
