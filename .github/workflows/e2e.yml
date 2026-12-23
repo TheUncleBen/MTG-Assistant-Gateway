@@ -1,16 +1,5 @@
 name: End-to-end
 
-# Deploys the real Portainer stack file on a single-node Swarm with a real
-# Authentik and drives the client flow with a scripted browser and the MCP SDK.
-# See tests/e2e/README.md.
-#
-# What runs where (Actions minutes are paid for): a pull request runs the suite once, against the
-# current Authentik release, and only when its diff touches what the suite exercises (the gateway
-# server, auth and OAuth code, the scan subpackage's Python (its tools, service and routes), the stack
-# and Docker files, the suite itself); the scan page's own scripts and styles (scan/static/, which the
-# suite never loads; the test job's browser tests cover them), the plugin (with its skills) and
-# documentation skip it, as do drafts. Pushes to main run nothing. A manual run
-# covers Authentik 2025.6.4 and 2026.8.3 by default, or the one version chosen, and is the way to re-check main.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -25,15 +14,12 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request stops the run it supersedes. A manual run has its own group and is
-# never cancelled.
 concurrency:
   group: e2e-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
-    # Whether this pull request touches anything the end-to-end suite exercises.
     runs-on: ubuntu-latest
     outputs:
       relevant: ${{ steps.diff.outputs.relevant }}
@@ -52,11 +38,6 @@ jobs:
           if [ "$EVENT" = "pull_request" ]; then
             files=$(git diff --name-only --no-renames "$BASE" "$HEAD")
             printf '%s\n' "$files"
-            # The suite deploys the stack and drives sign-in, OAuth, decks, scan tools and CIMD through
-            # the gateway, so these paths matter: the gateway package, the scan tools, service and
-            # routes included (test_06_scan), but not the scan page's scripts and styles, which the
-            # suite never loads; the stack and Docker files, the suite and its mocks, dependencies,
-            # and this workflow. An empty diff counts as relevant (fail safe).
             hits=$(printf '%s\n' "$files" | grep -E '^(src/mtg_gateway/|deploy/|docker/|Dockerfile|tests/e2e/|tests/fake_|pyproject\.toml|constraints\.txt|\.github/workflows/e2e\.yml)' | grep -vE '^src/mtg_gateway/scan/static/' || true)
             if [ -n "$files" ] && [ -z "$hits" ]; then relevant=false; fi
           fi
@@ -64,10 +45,6 @@ jobs:
           echo "relevant=$relevant"
 
   e2e:
-    # Once per Authentik release the operator may run: the version DEPLOY.md was written
-    # against and the current release. A manual run covers both (neither stops the other);
-    # a pull request runs only the current release, and only when its diff is relevant
-    # (see the changes job) and it is not a draft; a draft marked ready runs it.
     name: e2e (authentik ${{ matrix.authentik }})
     needs: changes
     if: github.event_name == 'workflow_dispatch' || (needs.changes.outputs.relevant == 'true' && !github.event.pull_request.draft)
@@ -83,7 +60,6 @@ jobs:
                 || format('["{0}"]', inputs.authentik)) }}
     env:
       E2E_AUTHENTIK_IMAGE: ghcr.io/goauthentik/server:${{ matrix.authentik }}
-      # The stack's other images from Google's mirror of Docker Hub (see Dockerfile)
       E2E_NGINX_IMAGE: mirror.gcr.io/library/nginx:1.27-alpine
       E2E_POSTGRES_IMAGE: mirror.gcr.io/library/postgres:16-alpine
       E2E_REDIS_IMAGE: mirror.gcr.io/library/redis:7-alpine
@@ -116,22 +92,16 @@ jobs:
           if-no-files-found: ignore
       - name: Service logs
         if: always()
-        # "docker service logs" can hang on a service whose tasks were replaced by
-        # "docker service update" (the suite does that), so read the live containers instead.
         run: |
           docker service ls
           docker ps -a --format '{{.Names}} {{.Status}}'
           for svc in mtg_mtg-assistant-gateway mtg_mtg-assistant-mysticforge e2eedge_archidektmock e2eedge_scryfallmock e2eedge_cimdmock; do
             for c in $(docker ps -aq -f "name=$svc"); do echo "== $svc $c"; timeout 30 docker logs --tail 150 "$c" 2>&1 || true; done
           done
-          # The gateway logs at DEBUG here, so its warnings and errors scroll out of the tail above:
-          # they are printed again from the whole log.
           for c in $(docker ps -aq -f "name=mtg_mtg-assistant-gateway"); do
             echo "== gateway warnings and errors $c"
             timeout 30 docker logs "$c" 2>&1 | grep -E ' (WARNING|ERROR|CRITICAL) ' | tail -200 || true
           done
-          # Authentik's own account of every sign-in (events, failed logins, policy results), kept long
-          # enough to explain a refused password; its static-asset lines are dropped.
           for svc in e2eedge_authentik-server e2eedge_authentik-worker; do
             for c in $(docker ps -aq -f "name=$svc"); do echo "== $svc $c"; timeout 30 docker logs --tail 3000 "$c" 2>&1 | grep -v '"/static/' | tail -600 || true; done
           done

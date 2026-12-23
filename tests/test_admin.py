@@ -1,5 +1,3 @@
-"""Admin pages and API: gated on MTG_ADMIN_GROUP, and the disable / revoke / unlink actions bite."""
-
 from __future__ import annotations
 
 import html
@@ -26,9 +24,6 @@ ADMIN_GROUPS = ["mtg-users", "mtg-admins"]
 
 
 class _RouteShim:
-    """Registers custom routes on an already built Starlette app, the way MCPServer.custom_route
-    would have before the app was built (app.py wires add_admin_routes itself in production)."""
-
     def __init__(self, app):
         self.app = app
 
@@ -42,7 +37,7 @@ class _RouteShim:
 
 def _with_admin(h: Harness) -> Harness:
     if not any(getattr(r, "path", None) == "/admin" for r in h.app.router.routes):
-        add_admin_routes(_RouteShim(h.app), h.app.state.gateway)  # type: ignore[arg-type]
+        add_admin_routes(_RouteShim(h.app), h.app.state.gateway)
     return h
 
 
@@ -68,7 +63,6 @@ async def admin_browser(h: Harness) -> Browser:
 
 
 async def member_token(h: Harness, sub: str = "user-2") -> tuple[dict, dict]:
-    """(client, tokens) for an ordinary member, via the full OAuth flow."""
     h.idp.user = {
         "sub": sub,
         "email": f"{sub}@example.test",
@@ -84,7 +78,6 @@ async def whoami(h: Harness, token: str):
     return await h.mcp(token, "tools/call", {"name": "whoami", "arguments": {}}, rid=3)
 
 
-# -- gate ---------------------------------------------------------------------------
 async def test_admin_routes_do_not_exist_without_admin_group(gw_no_admin: Harness) -> None:
     b = await admin_browser(gw_no_admin)
     try:
@@ -106,7 +99,7 @@ async def test_non_admin_member_gets_404_and_anonymous_is_sent_to_sign_in(gw: Ha
     r = await gw.http.get("/admin", headers=NAVIGATE)
     assert r.status_code == 302 and r.headers["location"] == "/login?next=/admin"
     assert (await gw.http.get("/api/v1/admin/users")).status_code == 401
-    b = Browser(gw)  # idp default user: in mtg-users only
+    b = Browser(gw)
     try:
         await b.login("/account")
         for path in ("/admin", "/admin/users", "/admin/activity", "/admin/metrics"):
@@ -130,7 +123,7 @@ async def test_admin_sees_the_pages_and_the_api(gw: Harness) -> None:
         assert "Archidekt request limits" in r.text and "answered from cache" in r.text
         users = await b.http.get("/admin/users", headers=NAVIGATE)
         assert users.status_code == 200 and "user-2" in users.text and "root" in users.text
-        opened = await b.http.get("/admin/users?open=user-2", headers=NAVIGATE)  # the member's panel
+        opened = await b.http.get("/admin/users?open=user-2", headers=NAVIGATE)
         assert "value='disable'" in opened.text and "name='csrf'" in opened.text
         act = await b.http.get("/admin/activity", headers=NAVIGATE)
         assert act.status_code == 200 and "tokens_issued" in act.text
@@ -147,7 +140,7 @@ async def test_admin_sees_the_pages_and_the_api(gw: Harness) -> None:
         assert len(o["series"]["tool"]) == 30
         u = (await b.http.get("/api/v1/admin/users")).json()
         by_sub = {x["sub"]: x for x in u["users"]}
-        assert by_sub["user-2"]["active_tokens"] == 2  # access + refresh
+        assert by_sub["user-2"]["active_tokens"] == 2
         assert by_sub["user-2"]["clients"][0]["client_id"] == client["client_id"]
         assert by_sub["user-2"]["clients"][0]["name"] == "t"
         assert by_sub["admin-1"]["browser_sessions"] == 1 and not by_sub["admin-1"]["disabled"]
@@ -164,7 +157,6 @@ async def test_the_overview_shows_whether_the_removed_member_clean_up_works(gw: 
     try:
         r = await b.http.get("/admin", headers=NAVIGATE)
         assert "Removed-member clean-up" in r.text
-        # Each state says what to do next, in plain words.
         assert (
             "Off. This optional hourly check deletes the saved Archidekt sign-in of people who no "
             "longer have access. To turn it on, follow “Optional: removed-member clean-up” "
@@ -173,7 +165,7 @@ async def test_the_overview_shows_whether_the_removed_member_clean_up_works(gw: 
         o = (await b.http.get("/api/v1/admin/overview")).json()
         assert o["system"]["member_cleanup"]["state"] == "off"
 
-        sweep._token, sweep.api = "tok-marker-xyz", "https://auth.example.com"  # as if configured
+        sweep._token, sweep.api = "tok-marker-xyz", "https://auth.example.com"
         r = await b.http.get("/admin", headers=NAVIGATE)
         assert "On. The first check runs 2 minutes after the gateway starts; reload this page then." in r.text
         sweep.last.update(ok=True, at=1_800_000_000, removed=1, allowed=4, error=None)
@@ -183,7 +175,7 @@ async def test_the_overview_shows_whether_the_removed_member_clean_up_works(gw: 
             "4 members with access; deleted the saved Archidekt sign-in of 1 person who lost access. "
             "Nothing for you to do." in r.text
         )
-        assert "&lt;time" not in r.text  # times are markup, never escaped into the text
+        assert "&lt;time" not in r.text
         err = "group “mtg-users” found 0 times (is the name right, and may the token view that group?)"
         sweep.last.update(ok=False, at=1_800_003_600, error=err)
         r = await b.http.get("/admin", headers=NAVIGATE)
@@ -198,7 +190,7 @@ async def test_the_overview_shows_whether_the_removed_member_clean_up_works(gw: 
         await b.aclose()
 
 
-_AT = ui.when(1_800_000_000)  # the shared list date ("3 h ago", then "Jan 15, 2027"), full date on hover
+_AT = ui.when(1_800_000_000)
 
 
 @pytest.mark.parametrize(
@@ -268,15 +260,12 @@ _AT = ui.when(1_800_000_000)  # the shared list date ("3 h ago", then "Jan 15, 2
     ],
 )
 def test_each_clean_up_state_reads_as_one_plain_line(status: dict, text: str) -> None:
-    """Every state of the admin page's clean-up row, word for word."""
     from mtg_gateway.admin import _cleanup_text
 
-    assert html.unescape(_cleanup_text(status)) == html.unescape(text)  # the HTML lines escape quotes
+    assert html.unescape(_cleanup_text(status)) == html.unescape(text)
 
 
-# -- actions --------------------------------------------------------------------------
 async def test_disabling_a_member_drops_their_archidekt_session(gw: Harness) -> None:
-    """A disabled account cannot sign in, so the server keeps no Archidekt sign-in for it."""
     await member_token(gw)
     gw.db.save_link("user-2", username="amy", user_id="2", secret_enc="gAAAAA-marker")
     b = await admin_browser(gw)
@@ -305,7 +294,6 @@ async def test_disable_cuts_off_tokens_refresh_and_sign_in_until_enabled(gw: Har
         assert (await whoami(gw, tokens["access_token"])).status_code == 401
         refreshed = await gw.token(client, grant_type="refresh_token", refresh_token=tokens["refresh_token"])
         assert refreshed.status_code == 400 and refreshed.json()["error"] == "invalid_grant"
-        # Signing in again is refused with the disabled message, and no session cookie is set.
         gw.idp.user = {
             "sub": "user-2",
             "email": "u2@example.test",
@@ -320,7 +308,6 @@ async def test_disable_cuts_off_tokens_refresh_and_sign_in_until_enabled(gw: Har
             refused = await b2.http.get(f"{cb.path}?{cb.query}")
             assert refused.status_code == 403 and "has been disabled" in refused.text
             assert "mtg_session=" not in refused.headers.get("set-cookie", "")
-            # Enable: sign-in works again.
             r = await b.http.post("/admin/users/user-2", data={"csrf": csrf, "action": "enable"})
             assert r.status_code == 303 and r.headers["location"] == "/admin/users?ok=enable"
             await b2.login("/account")
@@ -346,12 +333,11 @@ async def test_token_whose_user_row_is_gone_is_refused(gw: Harness) -> None:
 
 async def test_disabled_user_token_is_refused_at_load_and_audited_once(gw: Harness) -> None:
     _client, tokens = await member_token(gw)
-    gw.db.set_user_disabled("user-2", True)  # the flag alone, no revocation: the load check must bite
+    gw.db.set_user_disabled("user-2", True)
     for _ in range(3):
         assert (await whoami(gw, tokens["access_token"])).status_code == 401
     refusals = [r for r in gw.db.audit_recent(50) if r["event"] == "disabled_user_refused"]
     assert len(refusals) == 1 and refusals[0]["sub"] == "user-2"
-    # Browser sessions of a disabled user stop working too.
     gw.db.set_user_disabled("user-2", False)
     gw.idp.user = {
         "sub": "user-2",
@@ -381,7 +367,7 @@ async def test_revoke_drops_sessions_and_tokens(gw: Harness) -> None:
         "groups": ["mtg-users"],
     }
     member = Browser(gw)
-    await member.login("/account")  # before the IdP is switched to the admin account
+    await member.login("/account")
     admin = await admin_browser(gw)
     try:
         assert (await member.http.get("/account/details", headers=NAVIGATE)).status_code == 200
@@ -401,8 +387,7 @@ async def test_revoke_drops_sessions_and_tokens(gw: Harness) -> None:
         r = await member.http.get("/account/details", headers=NAVIGATE)
         assert r.status_code == 302 and r.headers["location"].startswith("/login")
         assert (await whoami(gw, tokens["access_token"])).status_code == 401
-        assert gw.db.get_user("user-2")["disabled_at"] is None  # revoke is not disable
-        # The way back in says why first (C2), and a fresh sign-in works: the account is intact.
+        assert gw.db.get_user("user-2")["disabled_at"] is None
         r = await member.http.get("/login", params={"next": "/account"})
         assert r.status_code == 303 and r.headers["location"].startswith("/signed-out")
         page = await member.http.get(r.headers["location"])
@@ -422,7 +407,6 @@ async def test_unlink_and_the_api_guards(gw: Harness) -> None:
     try:
         users = await b.http.get("/admin/users?open=user-2", headers=NAVIGATE)
         assert "arch" in users.text and "value='unlink'" in users.text
-        # The API needs the CSRF header on writes and a JSON body.
         r = await b.http.post("/api/v1/admin/users/user-2", json={"action": "unlink"})
         assert r.status_code == 403 and r.json()["error"] == "csrf"
         csrf = await b.csrf("/admin/users")
@@ -447,7 +431,6 @@ async def test_unlink_and_the_api_guards(gw: Harness) -> None:
         assert gw.db.get_link("user-2") is None
         events = [r["event"] for r in gw.db.audit_recent(20)]
         assert "admin_unlink" in events and "archidekt_unlinked" in events
-        # An admin cannot disable themself; a stale form token is refused.
         r = await b.http.post("/admin/users/admin-1", data={"csrf": csrf, "action": "disable"})
         assert r.status_code == 303 and r.headers["location"] == "/admin/users?err=self_disable"
         assert gw.db.get_user("admin-1")["disabled_at"] is None
@@ -457,9 +440,6 @@ async def test_unlink_and_the_api_guards(gw: Harness) -> None:
         await b.aclose()
 
 
-# -- database -------------------------------------------------------------------------
-# The CREATE statements v0.1.0 shipped: today's base schema without the columns later steps add with
-# ALTER TABLE (the snapshot backup columns already came that way), so those ALTERs really run here.
 V010_SCHEMA = (
     dbmod.SCHEMA.replace(",\n    binding_hash TEXT\n", "\n")
     .replace(",\n    used_family TEXT\n", "\n")
@@ -504,7 +484,6 @@ def test_v010_database_upgrades_in_place(tmp_path: Path) -> None:
         )
     finally:
         db.close()
-    # Opening again is a no-op (nothing to migrate, nothing lost).
     again = Database(path)
     try:
         assert again.schema_version == dbmod.SCHEMA_VERSION and again.get_user("u1")["disabled_at"]
@@ -540,7 +519,7 @@ def test_user_clients_and_revoke_all(tmp_path: Path) -> None:
             )
         db.save_token(
             "t9", kind="access", client_id="c2", sub="u1", scopes=[], resource=None, family="f2", expires_at=1
-        )  # expired: not a connected app
+        )
         db.save_token(
             "other",
             kind="access",
@@ -556,7 +535,7 @@ def test_user_clients_and_revoke_all(tmp_path: Path) -> None:
         assert [c["client_id"] for c in clients] == ["c1"] and clients[0]["name"] == "Claude"
         assert clients[0]["tokens"] == 2
         assert db.revoke_all_for_user("u1") == {"tokens": 3, "sessions": 1, "codes": 0}
-        assert db.get_token("other", "access") is not None  # another user's token is untouched
+        assert db.get_token("other", "access") is not None
         assert db.user_clients("u1") == [] and db.get_browser_session("sid") is None
         db.audit("x", sub="u1", detail={"a": 1})
         db.audit("y", sub="u2")
@@ -568,7 +547,6 @@ def test_user_clients_and_revoke_all(tmp_path: Path) -> None:
         db.close()
 
 
-# -- config -----------------------------------------------------------------------------
 def _env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from cryptography.fernet import Fernet
 
@@ -591,7 +569,6 @@ def test_admin_group_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     assert s.admin_group is None
     assert s.cimd_enabled is True and s.writes_enabled is True and s.archidekt_backups is True
     monkeypatch.setenv("MTG_ADMIN_GROUP", "mtg-admins")
-    # gone in 0.7.45 (the gateway vouches for its own app): a value left set is ignored
     monkeypatch.setenv("MTG_ANDROID_ASSETLINKS", "not json")
     monkeypatch.setenv("MTG_WRITES_ENABLED", "YES")
     monkeypatch.setenv("MTG_CIMD_ENABLED", "0")
@@ -620,9 +597,6 @@ async def test_admin_tab_titles_name_the_admin_area(gw: Harness) -> None:
 async def test_every_admin_page_has_the_same_even_tab_bar_with_the_current_tab_not_orange(
     gw: Harness,
 ) -> None:
-    """One admin tab bar on all six pages: links in .adm-nav (the site's one switch, .hubseg), the
-    current one marked aria-current and tinted, never the orange main button (one orange main
-    button per page)."""
     b = await admin_browser(gw)
     try:
         paths = (

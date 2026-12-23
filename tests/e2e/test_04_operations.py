@@ -1,5 +1,3 @@
-"""Operational checks on the deployed Swarm stack: isolation, secrets, backup, restart, Mystic Forge."""
-
 from __future__ import annotations
 
 import json
@@ -28,16 +26,11 @@ def container_of(service: str) -> str:
         out = sh("docker", "ps", "-q", "--filter", f"name={service}.", "--filter", "status=running").split()
         if out:
             return out[0]
-        time.sleep(2)  # fixed wait: poll interval of a loop with a deadline
+        time.sleep(2)
     raise AssertionError(f"no running container for {service}")
 
 
 def copy_backup(container: str, backup_output: str, dest: Path) -> Path:
-    """Copy the backup named in `mtg-gateway backup` output out of the container.
-
-    Backups are written 0600 for the service user, so the host test user can't read the
-    bind-mounted file directly; `docker cp` hands back a copy owned by the caller.
-    """
     path = backup_output.split("backup written: ", 1)[1].split()[0]
     sh("docker", "cp", f"{container}:{path}", str(dest))
     return dest
@@ -54,7 +47,6 @@ def test_only_the_edge_publishes_a_port():
 
 
 def test_least_privilege_and_private_mystic_forge_network():
-    """Capabilities dropped, no privilege regain after the PUID switch, Mystic Forge off the shared net."""
     for service in (GATEWAY, FORGE):
         spec = inspect(service)["Spec"]["TaskTemplate"]["ContainerSpec"]
         assert spec.get("CapabilityDrop") == ["ALL"], service
@@ -84,7 +76,6 @@ def test_secret_values_are_not_in_the_service_environment():
     assert "MTG_FERNET_KEY_FILE=/run/secrets/mtg_fernet_key" in env
     assert "MTG_OIDC_CLIENT_SECRET_FILE=/run/secrets/mtg_oidc_client_secret" in env
     assert "MTG_SESSION_SECRET_FILE=/run/secrets/mtg_session_secret" in env
-    # And the files are there, readable by the dropped-privilege process.
     c = container_of(GATEWAY)
     assert sh("docker", "exec", c, "sh", "-c", "wc -c < /run/secrets/mtg_fernet_key").strip() != "0"
 
@@ -99,7 +90,6 @@ def test_gateway_runs_as_puid_not_root():
 
 
 def test_mystic_forge_answers_internally_and_lists_its_tools():
-    """Reached from inside the gateway container, the only place that should talk to it."""
     c = container_of(GATEWAY)
     script = """
 import json, urllib.request
@@ -119,8 +109,6 @@ print(len(tools)); print(','.join(sorted(t['name'] for t in tools)))
     assert out[0] == "200"
     assert int(out[1]) >= 40, out
     names = out[2].split(",")
-    # Mystic Forge's own list, unfiltered: it still has goldfish_run and archidekt_deck. The
-    # gateway hides those from assistants (one tool per job); test_05 checks the gateway's list.
     for expected in (
         "scryfall_search",
         "goldfish_run",
@@ -139,13 +127,11 @@ def test_mystic_forge_is_not_reachable_through_the_edge(env: Env):
                 assert r.status_code >= 400
             except httpx.HTTPError:
                 pass
-        # And no such route on the gateway's hostname either.
         assert c.get("https://mtg.e2e.test/health").status_code == 404
 
 
 @pytest.fixture
 def alice_tokens(env: Env, http: httpx.Client):
-    """A real signed-in token pair for alice-test, obtained through the browser flow."""
     import asyncio
     from urllib.parse import urlencode
 
@@ -182,14 +168,11 @@ def test_backup_export_now_and_restore(http: httpx.Client, alice_tokens, tmp_pat
     assert "backup written: /backups/mtg-gateway-" in out
     backups = sorted((GEN / "backups").glob("mtg-gateway-*.sqlite"))
     assert backups, "backup file not visible on the host bind mount"
-    # Backups hold the encrypted Archidekt credentials and audit log: private to the service user.
     assert backups[-1].stat().st_mode & 0o777 == 0o600
-    # Restore check: copy the backup somewhere else (as a restore would) and open the copy on its own.
     restored = copy_backup(c, out, tmp_path / "restored.sqlite")
     db = sqlite3.connect(restored)
     users = {row[0] for row in db.execute("SELECT preferred_username FROM users")}
     assert {"alice-test", "bob-test"} <= users
-    # What Authentik asserted reaches the gateway (assistants are told only the name, test_02).
     email, groups = db.execute(
         "SELECT email, groups_json FROM users WHERE preferred_username = 'alice-test'"
     ).fetchone()
@@ -204,7 +187,6 @@ def test_backup_export_now_and_restore(http: httpx.Client, alice_tokens, tmp_pat
     events = {row[0] for row in db.execute("SELECT DISTINCT event FROM audit_log")}
     assert {"client_registered", "login_ok", "tokens_issued", "login_rejected_group"} <= events
     db.close()
-    # Tokens are stored hashed: the raw bearer token appears nowhere in the file.
     assert tokens["access_token"].encode() not in restored.read_bytes()
     assert tokens["refresh_token"].encode() not in restored.read_bytes()
 
@@ -215,7 +197,7 @@ def test_state_survives_a_service_restart(http: httpx.Client, alice_tokens):
     before = container_of(GATEWAY)
     sh("docker", "service", "update", "--force", "--detach", GATEWAY)
     for _ in range(90):
-        time.sleep(2)  # fixed wait: poll interval of a loop with a deadline
+        time.sleep(2)
         try:
             if container_of(GATEWAY) != before and http.get("/healthz").status_code == 200:
                 break

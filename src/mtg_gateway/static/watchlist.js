@@ -1,12 +1,4 @@
 "use strict";
-// The Watchlist page: "Details" opens one row in place (the others close; without a script the
-// link opens the row through the address), the range buttons swap the chart between the last 30
-// days and the full history, and a card's name opens the card viewer. A card's full history comes
-// from /watchlist/api/card and a deck's from /watchlist/api/deck (a year at most, nothing asked of
-// Scryfall), read once per row. The chart is drawn as watchlist_page.chart_html draws it on the server.
-// Load more asks the page for just the rows it lacks (the button's own link with part= and from=,
-// watchlist_page.watchlist_fragment_html) and adds them under the ones shown; without a script
-// the link is the longer page.
 (function () {
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -31,7 +23,6 @@
   }
 
   function chart(points, cur, label) {
-    // points: [[day, price], ...] oldest first, priced only
     if (points.length < 2) return el("p", "ui-hint", "The chart shows once there are two days of prices.");
     var values = points.map(function (p) { return Number(p[1]); });
     var lo = Math.min.apply(null, values), hi = Math.max.apply(null, values), span = (hi - lo) || 1;
@@ -138,7 +129,7 @@
       return;
     }
     fullPoints(box).then(function (points) {
-      if (btn.getAttribute("aria-pressed") !== "true") return;  // another range was chosen meanwhile
+      if (btn.getAttribute("aria-pressed") !== "true") return;
       draw.replaceChildren(chart(points, cur, what));
       tbl.replaceChildren(table(points, cur, what));
       if (head) head.textContent = box.__heading.replace("last 30 days", "full history");
@@ -147,7 +138,6 @@
     });
   }
 
-  // the button's word (ui.row_open: the word from 600 px, a chevron on a phone); the chevron stays
   function word(link, text) {
     var w = link.querySelector(".sm-hide");
     if (w) w.textContent = text; else link.textContent = text;
@@ -173,12 +163,6 @@
     return true;
   }
 
-  // -- the selection and the bulk bar ------------------------------------------------------------
-  // A tick on any row shows the bar (its count, Price alert…, Move to list…, Stop watching,
-  // Cancel); the rows' tick boxes and the boxes' fields belong to the one bulk form, so a press
-  // sends the selected cards with the box's values. Select ticks every card row on screen, or
-  // clears them all; a list head's tick box does the same for its own cards.
-  // a card's box and a deck's (owner's pass-4 answer Q11: deck rows are ticked as card rows are)
   function boxes() {
     return Array.prototype.slice.call(document.querySelectorAll(".watch-page .w-t .chk input:is([name=watch_id],[name=deck_id])"));
   }
@@ -204,7 +188,6 @@
       var c = bar.querySelector(".count"), num = c.querySelector(".n");
       if (num) num.textContent = n; else c.textContent = n + " selected";
     }
-    // Price alert… and Move to list… are for cards: hidden while only decks are ticked
     var cards = ticked().filter(function (b) { return b.name === "watch_id"; }).length;
     if (bar) bar.querySelectorAll("[data-box-open=w-alerts],[data-box-open=w-move]")
       .forEach(function (a) { a.hidden = n > 0 && cards === 0; });
@@ -229,7 +212,6 @@
     (which || boxes()).forEach(function (b) { b.checked = on; });
     redraw();
   }
-  // the page draws Select hidden: it needs this script
   var selectBtn = document.querySelector(".watch-page .w-select");
   if (selectBtn) selectBtn.hidden = false;
   document.addEventListener("change", function (e) {
@@ -242,9 +224,6 @@
     }
     if (t.name === "watch_id" || t.name === "deck_id") redraw();
   });
-  // a list's Rename and Delete boxes, filled from the head they were opened for: its ⋮ is a
-  // script menu (static/menus.js, which keeps the menu's history entry and the box's apart);
-  // without scripts the head's own drop-down of links opens the page with the box drawn open
   function openListBox(which, head) {
     var Box = window.MtgBox, name = head ? head.getAttribute("data-list") : "";
     var box = document.getElementById(which);
@@ -256,7 +235,6 @@
     Box.openElement(box, { returnFocus: head ? head.querySelector("summary") : null });
     return true;
   }
-  // one row's ⋮ › Move to list…: that row alone is selected, then the Move box opens
   window.MtgWatchlist = {
     selectOnly: function (tr) {
       setAll(false);
@@ -271,7 +249,6 @@
     openListBox: openListBox
   };
 
-  // -- Load more: the rows the list lacks, added in place ------------------------------------------
   var loading = false;
   function loadMore(link) {
     var wrap = link.closest(".loadmore");
@@ -295,7 +272,7 @@
         var first = rows.firstElementChild;
         while (rows.firstChild) table.appendChild(rows.firstChild);
         wrap.replaceWith(next);
-        document.dispatchEvent(new CustomEvent("rows:loaded", { bubbles: true }));  // the rows' ⋮
+        document.dispatchEvent(new CustomEvent("rows:loaded", { bubbles: true }));
         var focus = first && first.querySelector(".more");
         if (focus) focus.focus({ preventScroll: true });
         if (first) first.scrollIntoView({ block: "nearest" });
@@ -310,9 +287,6 @@
     return true;
   }
 
-  // Stop watching goes at once: the notice on the page that follows offers Undo for a while
-  // (0.7.46 audit QG-09); without scripts the link opens the box that asks first. Seen before
-  // the shared box opener (box.js), which would open that box.
   document.addEventListener("click", function (e) {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     var stop = e.target.closest ? e.target.closest(".watch-page .ui-bar a[data-box-open='w-stop']") : null;
@@ -349,7 +323,6 @@
       window.MtgCardView.open(window.MtgCardView.fromElement(name), []);
     }
   });
-  // the Details link is a button for a screen reader: Space presses it too
   document.addEventListener("keydown", function (e) {
     if (e.key !== " ") return;
     var more = e.target.closest && e.target.closest(".watch-page .w-t .more");

@@ -1,9 +1,3 @@
-"""The Android app sign-in's last page in headless Chromium (app_signin.return_body,
-static/app-signin.js): the whole page is drawn, small print included, before anything
-leaves it; the top bar has no Sign in under the page's "Signed in"; and the page opens the app by
-itself only when the gateway marked the code as made after a sign-in during the leg. Skipped
-without a Chromium build."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -30,7 +24,6 @@ def server(tmp_path: Path):
         s.stop()
 
 
-# the page's last part: the script tags after the content (no page has a footer: owner's answer Q1)
 PAGE_END = "script[src*='/static/select.js']"
 
 
@@ -40,16 +33,12 @@ def _open(p, exe, server: Server, *, fresh: bool, width: int = 390):
     page = browser.new_page(viewport={"width": width, "height": 800})
     tried: list[str] = []
     page.on("request", lambda r: tried.append(r.url) if r.url.startswith("intent:") else None)
-    # (headless Chromium has no app for the intent: link, so a page that follows it never ends
-    # loading: the parsed page is what is looked at)
     page.goto(f"{server.base}{RETURN_PATH}?code={code}", wait_until="commit")
     page.locator(PAGE_END).wait_for(state="attached", timeout=10_000)
     if fresh:
-        # its try of the app's link (the page then follows it, so its own load never reports)
         poll(page, lambda: len(tried) >= 1)
     else:
-        page.wait_for_load_state("domcontentloaded")  # the page's script has run
-        # fixed wait: a negative check: an unmarked page tries no link within 400 ms
+        page.wait_for_load_state("domcontentloaded")
         page.wait_for_timeout(400)
     return browser, page, tried
 
@@ -66,26 +55,21 @@ def test_the_return_page_is_drawn_whole_and_opens_the_app_only_when_marked(
         try:
             assert page.locator("h1").inner_text() == "Signed in"
             assert page.get_by_text("The link works once, for two minutes.").is_visible()
-            assert page.locator(PAGE_END).count() == 1  # the end of the page
-            # no Sign in in the top bar of a page that says the person is signed in
+            assert page.locator(PAGE_END).count() == 1
             assert page.locator("header .btn.signin").count() == 0
             assert page.locator("#app-return").is_visible()
             assert len(tried) == (1 if fresh else 0), tried
-            # the button's own link (the browser reports the try without its #Intent part)
             href = page.locator("#app-return").get_attribute("href") or ""
             assert href.endswith("package=local.mtgassistantgateway.app;end")
             assert all(href.startswith(u.split("#")[0]) for u in tried), (tried, href)
-            # a reload never tries again
             page.reload(wait_until="commit")
             page.locator(PAGE_END).wait_for(state="attached", timeout=10_000)
-            # fixed wait: a negative check: the reload tries no link within 300 ms
             page.wait_for_timeout(300)
             assert len(tried) == (1 if fresh else 0), tried
         finally:
             browser.close()
 
 
-# -- 0.7.46 security review A-04: the page before the identity provider on the app's leg ---------
 APP_UA = "Mozilla/5.0 (Linux; Android 16) Chrome/140 Mobile Safari/537.36 MTGAssistant/0.7.46"
 
 CONTRAST = """() => {
@@ -114,7 +98,6 @@ CONTRAST = """() => {
   return [worst, what];
 }"""
 
-# every element's font size doubled, as a phone's font scale or a text-only zoom does it
 TEXT_200 = """() => {
   const els = [document.documentElement, ...document.querySelectorAll('body, body *')];
   const sizes = els.map(el => parseFloat(getComputedStyle(el).fontSize));
@@ -141,14 +124,12 @@ def _leg_url(base: str) -> str:
 
 
 def _buttons_fit(page, touch: bool) -> None:
-    # 44 px for a finger; with a mouse on desktop the site's own button size (owner's call)
     least = 44 if touch else 30
     for name in ("Continue", "Cancel"):
         box = page.get_by_role("button", name=name).bounding_box()
         assert box is not None and box["height"] >= least and box["width"] >= least, (name, box)
     sideways = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
     assert sideways <= 0, sideways
-    # nothing in the panel sticks out of it
     out = page.evaluate(
         """() => { const p = document.querySelector('.sio-p').getBoundingClientRect();
         return [...document.querySelectorAll('.sio-p *')].filter(e => {
@@ -162,9 +143,6 @@ def _buttons_fit(page, touch: bool) -> None:
 @pytest.mark.parametrize("width", [360, 412, 717, 840, 1280])
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_the_page_before_the_provider_reads_and_fits_everywhere(idp_server, width: int, scheme: str) -> None:
-    """Phone, Fold and desktop widths, light and dark, normal and 200% text, in a plain browser and
-    with the app's user agent: the page names the gateway, its two buttons are 44 px or more, the
-    text reads at 4.5:1 or better, and nothing scrolls sideways or leaves the panel."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_or_skip()
@@ -198,9 +176,6 @@ def test_the_page_before_the_provider_reads_and_fits_everywhere(idp_server, widt
 
 
 def test_continue_goes_to_the_provider_and_cancel_ends_the_leg(idp_server) -> None:
-    """A real press: Continue's post is answered with the identity provider's address, which the
-    page's form-action allows (Chromium applies it to that redirect); Cancel stays on the gateway
-    with the canceled page. Opening the address alone never leaves the gateway."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_or_skip()
@@ -217,7 +192,7 @@ def test_continue_goes_to_the_provider_and_cancel_ends_the_leg(idp_server) -> No
             page.get_by_role("button", name="Continue").click()
             page.wait_for_url(f"{idp_server.outside}/application/o/authorize/**", timeout=10_000)
             q = parse_qs(urlparse(page.url).query)
-            assert q.get("prompt") == ["login"] and q.get("max_age") == ["0"]  # the scheme leg's rule
+            assert q.get("prompt") == ["login"] and q.get("max_age") == ["0"]
             assert not [m for m in console if "form-action" in m or "Refused" in m], console
 
             open_page(page, _leg_url(idp_server.base), idle=False)
@@ -229,9 +204,6 @@ def test_continue_goes_to_the_provider_and_cancel_ends_the_leg(idp_server) -> No
 
 
 def test_the_return_page_keeps_no_code_in_storage_and_tries_once_per_code(server: Server) -> None:
-    """Security review A-05: the page remembered its one try under a key made of its whole link, so
-    the one-time code sat in the browser's storage. Now one fixed key holds a hash of the code:
-    a reload of the same page never tries again, a new code in the same tab tries once."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_or_skip()
@@ -247,7 +219,7 @@ def test_the_return_page_keeps_no_code_in_storage_and_tries_once_per_code(server
                     "user-1", challenge_of("v" * 43), "/decks", fresh=True
                 )
                 codes.append(code)
-                for _ in range(2):  # the page, then a reload of it
+                for _ in range(2):
                     page.goto(f"{server.base}{RETURN_PATH}?code={code}", wait_until="commit")
                     page.locator(PAGE_END).wait_for(state="attached", timeout=10_000)
                     page.wait_for_function(
@@ -260,6 +232,6 @@ def test_the_return_page_keeps_no_code_in_storage_and_tries_once_per_code(server
                 )
                 assert len(stored) == 1 and stored[0].startswith("mtg-app-return="), stored
                 assert not [c for c in codes if any(c in s for s in stored)], stored
-                assert len(tried) == n, tried  # once for this code, reload or not
+                assert len(tried) == n, tried
         finally:
             browser.close()

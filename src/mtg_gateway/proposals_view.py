@@ -1,17 +1,3 @@
-"""The Proposals page: a row of widgets, then every kept proposal,
-waiting and past, with quick-filter chips and their counts, a search, filter drop-downs and paging.
-
-The Waiting chip (the default) shows the waiting changes grouped by deck, oldest deck first, with
-tick boxes and the bar that applies or rejects the checked ones (static/proposals.js). Every other
-chip lists newest first, 25 to a page, with no tick boxes. One proposal (``/proposals/{id}``) opens
-beside the list as a side panel from 1100 px and as its own page below that (pages.py draws the
-panel's content).
-
-Risk: a waiting proposal's risk is worked out on every read (it follows the live settings and its
-amends); a closed one keeps the risk stored when it closed (Database.settle_risks). Every text a
-row shows is escaped here.
-"""
-
 from __future__ import annotations
 
 import time
@@ -29,16 +15,10 @@ from .modes import NO_ROWS_REASON, UNJUDGED
 from .theme import esc
 from .waiting_strip import line_for
 
-# -- the redesign's defaults (mockup screen 6, 0.7.46), each one line to flip --------------------
-# The fifth widget, "Waiting by app", is gone: its counts are in the Waiting widget's line, and
-# Connected apps stays on Account details. Mockup decision 1, default yes.
 BY_APP_WIDGET = False
-# The third widget keeps the approved word list's name ("Only you can apply", decision C6); the
-# mockup's "Always need your press" and its "Need your OK" (decision 2) are not on the list.
 PRESS_TITLE = "Only you can apply"
 PRESS_DETAIL = "A delete, or a change that needs your press: the assistant never applies these."
 
-# The chips: the value in the query string, then the words.
 SHOWS = (
     ("waiting", "Waiting"),
     ("needs_look", "Needs a look"),
@@ -48,8 +28,6 @@ SHOWS = (
     ("failed", "Failed"),
     ("all", "All"),
 )
-# Risk filter: the risk words. ``press`` (Your press or Delete) is what the "Always need your
-# press" widget's Show them sets; the drop-down shows it only then.
 RISKS = (
     ("", "Any risk"),
     ("low", "Low"),
@@ -68,24 +46,18 @@ RISK_CODES = {
 WHENS = (("", "Any time"), ("today", "Today"), ("7d", "Last 7 days"), ("30d", "Last 30 days"))
 YOU, ADMIN = "you", "admin"
 FROM_YOU, FROM_ADMIN = "You", "The administrator"
-NO_APP_NAME = "An assistant"  # an app with no registered name: never its client id
-# the stand-in names as they read inside a sentence ("10 from an unnamed assistant, 5 from you,
-# 1 from another app"); "Other" stays the bucket's label where it stands alone (audit C6)
-OTHER_APP = "Other"  # proposals with no client at all: the bucket Activity calls "Other" too
+NO_APP_NAME = "An assistant"
+OTHER_APP = "Other"
 _MID = {
     NO_APP_NAME: "an unnamed assistant",
     FROM_YOU: "you",
     FROM_ADMIN: "the administrator",
     OTHER_APP: "another app",
 }
-# A failed apply's stored error when Archidekt answered and said no (ArchidektError kinds, and the
-# gateway's own refusals of what it was about to send); anything else (the gateway restarted, a
-# network error or a timeout, the backup copy) is "could not be applied", not a refusal.
 ARCHIDEKT_REFUSALS = frozenset(
     {"auth", "forbidden", "not_found", "rate_limited", "contract", "invalid", "edit"}
 )
 NOT_APPLIED = "Could not be applied"
-# a reason typed on the card's Reject, as much of it as the list's line shows
 REASON_SHOWN = 80
 
 PAGE_SUB = "Every change your assistants proposed. Past ones stay 30 days (at most 100), applied ones a year."
@@ -101,25 +73,20 @@ NOTHING_WAITING = (
 NOTHING_MATCHES = "Nothing matches these filters."
 UNTIED = "Not tied to one of your decks"
 UPDATED_SHORT = "Updated: still does what was reviewed"
-EXPIRE_SOON = 2 * 86400  # an "expires in" flag under two days left, as before
+EXPIRE_SOON = 2 * 86400
 
-# Changes that are not edits to one of the member's decks ("Not tied to one of your decks").
 _UNTIED_KINDS = ("create_deck", "clone", "collection", "lists")
 _DECK_ACTIONS = ("collaborator_add", "collaborator_remove", "delete_deck", "purge_removed")
 
-# Waiting list: tick box, the change with its facts, then Review and the ⋮ (one line at every
-# width, ui-rows); every other chip: the change with its facts, then Review and the ⋮.
 WAIT_COLS = ("var(--chk-col) minmax(0,1fr) auto",) * 3
 ALL_COLS = ("minmax(0,1fr) auto",) * 3
 
 
 def _pager_note() -> str:
-    """The pager's note as a sentence of its own, after the count of what is shown."""
     return f"{PAGER_NOTE[:1].upper()}{PAGER_NOTE[1:]}."
 
 
 def read_query(params: Any) -> dict[str, Any]:
-    """The page's filters from the query string, each limited to what the page offers."""
 
     def one(name: str, allowed: set[str], default: str = "") -> str:
         v = str(params.get(name) or "").strip().lower()
@@ -154,7 +121,6 @@ def query_string(query: dict[str, Any], **override: Any) -> str:
 
 
 def _span(seconds: float) -> str:
-    """A length of time in list-date words: "40 min", "20 h", "1 day", "6 days"."""
     s = max(0, int(seconds))
     if s < 3600:
         return f"{max(1, s // 60)} min"
@@ -171,9 +137,6 @@ def _summary(diff: str) -> str:
 
 
 class Names:
-    """Who made a proposal, in the page's words: the app's registered name (never its client id),
-    "You" (the member's own browser), "The administrator", or None (no app recorded)."""
-
     def __init__(self, db: Any):
         self.db = db
         self._cache: dict[str, str] = {}
@@ -191,7 +154,6 @@ class Names:
 
     @staticmethod
     def key(name: str | None) -> str:
-        """The From filter's value for a name: "you", "admin" or the app's name."""
         return {FROM_YOU: YOU, FROM_ADMIN: ADMIN}.get(name or "", name or "")
 
 
@@ -207,14 +169,11 @@ def _untied(db: Any, sub: str, row: dict[str, Any]) -> bool:
 
 
 def gather(state: Any, sub: str, *, now: float | None = None) -> dict[str, Any]:
-    """Every kept proposal of the member as list items (newest first), with the waiting ones'
-    board lines and risk worked out now."""
     now = time.time() if now is None else now
     db, decks = state.db, state.decks
     names = Names(db)
-    waiting_rows = db.pending_board(sub)  # holds what must be held first; oldest first
+    waiting_rows = db.pending_board(sub)
     index = db.proposal_index(sub)
-    # the links and app names the rows ask for one by one: read once for the whole page
     ids = [r["id"] for r in waiting_rows] + [r["id"] for r in index]
     clients = [r.get("created_by_client") for r in index] + [r.get("amended_by_client") for r in index]
     with db.read_ahead(sub, ids, clients):
@@ -231,14 +190,13 @@ def _gathered(
         risk, why = r.get("risk"), ""
         if r["state"] in ("pending", "applying"):
             full = db.get_proposal(r["id"], sub)
-            # nothing to judge it by (gone meanwhile, or no list of rows): a dash, never High
             risk, why = decks.proposal_risk(sub, full) if full else (UNJUDGED, "")
             if risk == "high" and why == NO_ROWS_REASON:
                 risk, why = UNJUDGED, ""
-        elif not risk:  # closed before its tier was stored: as the close would judge it
+        elif not risk:
             full = db.get_proposal(r["id"], sub)
             risk, why = decks.stored_risk(full) if full else (UNJUDGED, "")
-        elif isinstance(r.get("result"), dict):  # the reason stored with its tier when it closed
+        elif isinstance(r.get("result"), dict):
             why = str(r["result"].get(RISK_REASON_KEY) or "")
         app = names.of(r.get("created_by_client"))
         item = {
@@ -272,7 +230,6 @@ def _gathered(
 
 
 def _matches(it: dict[str, Any], query: dict[str, Any], since: int | None) -> bool:
-    """The search, the drop-downs (not the chip)."""
     if query["deck_id"] and it["deck_id"] != query["deck_id"]:
         return False
     if query["risk"] and it["risk"] not in RISK_CODES[query["risk"]]:
@@ -298,11 +255,7 @@ def _in_chip(it: dict[str, Any], show: str) -> bool:
     return st == show
 
 
-# -- widgets -------------------------------------------------------------------------------------
-
-
 def _undo_form(it: dict[str, Any], csrf: str | None, label: str, cls: str) -> str:
-    """Undo of an applied change: the same preview as its review page (POST /proposals/undo)."""
     return (
         "<form method='post' action='/proposals/undo' class='pr-undo'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf or '')}'>"
@@ -317,11 +270,6 @@ def _undo_form(it: dict[str, Any], csrf: str | None, label: str, cls: str) -> st
 def undo_box_form(
     csrf: str | None, row: dict[str, Any], label: str = "Undo", cls: str = "btn", *, back: str = ""
 ) -> str:
-    """Undo of the member's own applied change, drawn beside the notice that says it was done
-    (a category delete on the deck page or Deck settings, a template added from My lists): the
-    review page's Undo (POST /proposals/undo, in its box when undo-box.js runs), from the stored
-    ``row``. ``back``: the page it is drawn on, where the Undo returns once done (pages.undo_back
-    lists the addresses it accepts)."""
     return (
         "<form method='post' action='/proposals/undo' class='undo' data-undo-box>"
         f"<input type='hidden' name='csrf' value='{esc(csrf or '')}'>"
@@ -339,7 +287,6 @@ def _undoable(it: dict[str, Any], csrf: str | None) -> bool:
 
 
 def _low_checkable(it: dict[str, Any]) -> bool:
-    """A waiting change "Check all low-risk" ticks: low risk and not Needs a look."""
     return it["state"] == "pending" and it["risk"] == "low" and it["status"] != "needs_look"
 
 
@@ -352,23 +299,20 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
     tied = [it for it in waiting if not it["untied"]]
     decks_n = len({it["deck_id"] for it in tied})
     untied_n = len(waiting) - len(tied)
-    # 1. Waiting for you
     if waiting:
         bits = []
         if tied:
             bits.append(f"{len(tied)} on {decks_n} deck{'' if decks_n == 1 else 's'}")
         if untied_n:
             bits.append(f"{untied_n} not tied to a deck")
-        # one fact a span (ui.facts): a narrow tile's line never ends on a dot (re-check S5)
         facts = [", ".join(bits)]
         if not BY_APP_WIDGET:
             by_app: dict[str, int] = {}
             for it in waiting:
                 name = it["app"] or OTHER_APP
                 by_app[name] = by_app.get(name, 0) + 1
-            if len(by_app) > 1:  # which apps they came from, when it is more than one
+            if len(by_app) > 1:
                 order = sorted(by_app.items(), key=lambda kv: (-kv[1], kv[0]))
-                # mid-sentence, the stand-in names lose their capital (independent review 2, L6)
                 facts.append(", ".join(f"{n} from {_MID.get(name, name)}" for name, n in order))
         facts.append(f"oldest {_span(now - min(it['created_at'] for it in waiting))}")
         soon = [it["expires_at"] for it in waiting if it["expires_at"] > now]
@@ -397,7 +341,6 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
         actions=acts,
         tone="accent" if waiting else "",
     )
-    # 2. Needs a look
     look = [it for it in waiting if it["status"] == "needs_look"]
     if look:
         first = sorted(look, key=lambda it: it["created_at"])[0]
@@ -410,7 +353,6 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
     w2 = ui.widget(
         "Needs a look", "alert", len(look), detail=det2, actions=acts2, tone="alert" if look else ""
     )
-    # 3. Only you can apply
     press = sum(1 for it in waiting if it["risk"] == "consent")
     delete = sum(1 for it in waiting if it["risk"] == "destructive")
     det3 = (
@@ -428,7 +370,6 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
         else []
     )
     w3 = ui.widget(PRESS_TITLE, "hand", press + delete, detail_html=det3, actions=acts3)
-    # 4. Last 7 days
     week = now - 7 * 86400
 
     def closed_at(it: dict[str, Any]) -> int:
@@ -446,14 +387,12 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
     w4 = ui.widget(
         "Last 7 days", "check", len(applied), unit="applied", detail_html=ui.facts(facts4), actions=acts4
     )
-    # the phone's one line over the folded widgets
     line = f"{len(waiting)} waiting" + (
         f" · {len(look)} need{'s' if len(look) == 1 else ''} a look" if look else ""
     )
     line += f" · {len(applied)} applied in 7 days"
     if not BY_APP_WIDGET:
         return ui.widgets([w1, w2, w3, w4], line=line)
-    # 5. Waiting by app
     by_app = {}
     for it in waiting:
         name = it["app"] or OTHER_APP
@@ -481,9 +420,6 @@ def widgets_html(data: dict[str, Any], query: dict[str, Any], csrf: str | None, 
     return ui.widgets([w1, w2, w3, w4, w5], line=line)
 
 
-# -- rows ----------------------------------------------------------------------------------------
-
-
 def _status_label(it: dict[str, Any]) -> str:
     line = it.get("line") or {}
     tip = line.get("status_text") or ""
@@ -495,7 +431,6 @@ def _status_label(it: dict[str, Any]) -> str:
 
 
 def _chip(it: dict[str, Any]) -> str:
-    """The row's app chip, its mark by the client that made it (ui.client_brand)."""
     return ui.app_chip(it["app"], client_id=it.get("client"))
 
 
@@ -506,7 +441,6 @@ def _risk_label(it: dict[str, Any]) -> str:
 
 
 def _version_line(it: dict[str, Any], now: float) -> str:
-    """ "Changed by ChatGPT · Version 2 · expires in 20 h" (a waiting change)."""
     parts = []
     if it["version"] > 1 and it.get("changed_by"):
         parts.append(f"Changed by {it['changed_by']}")
@@ -545,8 +479,6 @@ TRY_AGAIN_FLAG = outage("stopped")
 
 
 def _try_again(it: dict[str, Any]) -> bool:
-    """A waiting change whose last apply Archidekt didn't answer, with nothing changed there
-    (decks.TRY_AGAIN_KINDS): its row offers Try again."""
     return (
         it["state"] == "pending"
         and bool((it.get("result") or {}).get("try_again"))
@@ -563,22 +495,17 @@ def _no(it: dict[str, Any]) -> str:
 
 
 def _deck_attr(it: dict[str, Any]) -> str:
-    """The row's deck, for its menu's "Open the deck" (static/menus.js); none for an untied change."""
     if it.get("untied") or not is_digits(str(it.get("deck_id") or "")):
         return ""
     return f" data-deck='{esc(it['deck_id'])}'"
 
 
 def _row_actions(it: dict[str, Any], href: str, word: str) -> str:
-    """The row's end: its main action (Review, or Try again) as a capsule, then its ⋮."""
     name = f"{_no(it)} {it['summary']}".strip()[:80]
     return ui.row_actions(ui.row_open(href, word), ui.row_menu(href, name))
 
 
 def waiting_row(it: dict[str, Any], *, group: str, now: float, checked: bool, open_id: str, qs: str) -> str:
-    """One waiting change on one line: a tick box (the whole row is its target), the change with
-    its flags and its facts line (risk, a status other than plain waiting, the app, when), then
-    Review (the panel or the page) and the ⋮."""
     pid = esc(it["id"])
     no = _no(it)
     box = f"pk-{it['id']}"
@@ -589,8 +516,7 @@ def waiting_row(it: dict[str, Any], *, group: str, now: float, checked: bool, op
         + (" data-low" if _low_checkable(it) else "")
         + f" aria-label='{esc(aria)}'{' checked' if checked else ''}></label>"
     )
-    num = f"<span class='no'>{esc(no)}</span><wbr>" if no else ""  # the number and the words may part
-    # the Waiting chip's own word is not repeated on every row; another status is
+    num = f"<span class='no'>{esc(no)}</span><wbr>" if no else ""
     status = _status_label(it) if it["status"] in ("needs_look", "held", "updated") else ""
     title = (
         f"<label class='title' for='{esc(box)}'><span class='t'>{num}{esc(it['summary'])}</span>"
@@ -610,7 +536,6 @@ def waiting_row(it: dict[str, Any], *, group: str, now: float, checked: bool, op
 def _closing_html(
     it: dict[str, Any], *, csrf: str | None, replaced_by: dict[str, Any] | None, now: float
 ) -> str:
-    """The short line under a row's status: what happened to it, or what a waiting one waits on."""
     st = it["state"]
     line = it.get("line") or {}
     if st == "pending":
@@ -618,7 +543,7 @@ def _closing_html(
             return esc(line["status_text"])
         note = str(line.get("link_note") or "")
         if note.startswith("Waits for "):
-            return esc(note.split(",", 1)[0])  # "Waits for #2"
+            return esc(note.split(",", 1)[0])
         if note:
             return esc(note)
         if it["status"] == "updated":
@@ -632,8 +557,6 @@ def _closing_html(
         by = (it["result"] or {}).get("rejected_by")
         if by == "assistant":
             return esc(f"Rejected by {it['app'] or 'your assistant'}")
-        # The member's own presses: their pages, the review page or the chat card's Reject, with
-        # the reason they typed on the card, shortened to a line (the review page has it whole)
         said = " ".join(str((it["result"] or {}).get("reject_reason") or "").split())
         if len(said) > REASON_SHOWN:
             said = said[: REASON_SHOWN - 1].rstrip() + "…"
@@ -654,7 +577,6 @@ def _closing_html(
         )
     if st == "failed":
         error = (it["result"] or {}).get("error")
-        # the check after the write found something other than asked: Archidekt took it
         said = (
             "Archidekt saved it differently"
             if error == "verify_mismatch"
@@ -675,16 +597,12 @@ def list_row(
     open_id: str,
     qs: str,
 ) -> str:
-    """One proposal on every chip but Waiting, on one line: the change (a link to it) and its
-    deck, the facts line (risk, status, the app, when) with the closing line under it, then
-    Review (a change still waiting) or Open, and the ⋮."""
     no = _no(it)
-    num = f"<span class='no'>{esc(no)}</span><wbr>" if no else ""  # the number and the words may part
+    num = f"<span class='no'>{esc(no)}</span><wbr>" if no else ""
     closing = _closing_html(it, csrf=csrf, replaced_by=replaced_by, now=now)
     flag = f"<span class='flag'>{closing}</span>" if closing else ""
     cls = "tr" + (" open" if it["id"] == open_id else "")
     href = f"/proposals/{it['id']}{qs}"
-    # the open change's row updates with its panel while it applies (static/applied-live.js)
     live = ""
     if it["id"] == open_id:
         live = " id='proposal-live-row'" + (" data-applied-live" if it["state"] == "applying" else "")
@@ -694,14 +612,9 @@ def list_row(
         f"<span class='deck'>{esc(_deck_line(it))}</span>"
         f"<span class='sub'>{_risk_label(it)}{_status_label(it)}{_chip(it)}"
         f"{ui.when(it['created_at'], now=now)}</span>{flag}</span>"
-        # a finished change is opened, not reviewed: "Open", the word every list uses for an item's
-        # own page (C5 of the 0.7.48 round 2); "Review" stays for a change still waiting on you
         + _row_actions(it, href, "Review" if it["state"] == "pending" else "Open")
         + "</div>"
     )
-
-
-# -- the page ------------------------------------------------------------------------------------
 
 
 def _toolbar(data: dict[str, Any], query: dict[str, Any]) -> str:
@@ -765,7 +678,7 @@ def _waiting_table(
     by_id = {it["id"]: it for it in rows}
     groups: dict[str, list[dict[str, Any]]] = {}
     untied: list[dict[str, Any]] = []
-    for pid in data["waiting_order"]:  # oldest first, so the deck with the oldest leads
+    for pid in data["waiting_order"]:
         it = by_id.get(pid)
         if it is None:
             continue
@@ -829,7 +742,6 @@ def _waiting_table(
 def _replacements(
     state: Any, sub: str, rows: list[dict[str, Any]], by_id: dict[str, dict[str, Any]]
 ) -> dict[str, dict[str, Any]]:
-    """For each replaced row shown: the proposal that replaced it (id and board number)."""
     ids = [it["id"] for it in rows if it["state"] == "replaced"]
     if not ids:
         return {}
@@ -901,8 +813,6 @@ def list_html(
     open_id: str = "",
     now: float | None = None,
 ) -> str:
-    """The whole list side of the page: title, widgets, the full list with chips, search, filters
-    and paging."""
     now = time.time() if now is None else now
     data = gather(state, sub, now=now)
     since = when_since(query["when"], now=int(now)) if query["when"] else None
@@ -927,7 +837,6 @@ def list_html(
             html=True,
         )
     else:
-        # the order and its switch (once the table's Made header), then Group by deck
         newer = "" if query["order"] == "old" else "old"
         other = "Oldest first" if newer else "Newest first"
         grouped = query_string(query, group="deck", offset=0)
@@ -958,7 +867,6 @@ def list_html(
         if rows:
             parts.append(f"<p class='ui-note'>{esc(WAITING_NOTE)}</p>")
             parts.append(_waiting_table(rows, data, csrf=csrf, query=query, now=now, open_id=open_id, qs=qs))
-            # the click guard first: the bar's Apply box carries it (static/proposals.js)
             parts.append(
                 f"<script src='{GUARD_SCRIPT}' defer></script>"
                 "<script src='/static/proposals.js' defer></script>"
@@ -994,7 +902,6 @@ def list_html(
                     qs=qs,
                 )
             )
-            # Load more (Standard 13): the next page's link, whose rows static/loadmore.js adds
             upto = offset + len(page)
             parts.append(
                 ui.load_more(
@@ -1027,28 +934,15 @@ __all__ = [
 ]
 
 
-# The Proposals page's own styles (pages.py puts them in the page's head; the shared pieces are
-# theme.UI_CSS). Theme tokens only.
 PROPOSALS_CSS = """
-/* a waiting row's cells are labels of its tick box: the whole row is the tap target */
 .pr-table label{margin:0;font-weight:inherit;cursor:pointer}
-/* a list narrow in its own text (under 14em: 200% text on a phone or in the app) puts Review and the ⋮
-   under the change, so its words keep the row's width ("Counterspell," broke beside them at 320 px,
-   and stood 5 words on 3 lines in 238 px at 412 px; loop pass 5) */
 .pr-table{container-type:inline-size}
-/* (as specific as the shared row list's columns, .ui-table.ui-rows .tr, which silently won before:
-   the rule never applied, loop pass 4) */
 @container (max-width:14em){
   .ui-table.ui-rows.pr-table .tr{grid-template-columns:var(--chk-col) minmax(0,1fr)}
   .ui-table.ui-rows.pr-table .tr > .act{grid-column:2;justify-self:end}
-  /* ... Review and the ⋮ side by side on that line (not one over the other, as beside a title) */
   .ui-table.ui-rows.pr-table .tr:not(.group) > .act:has(> .kebab){flex-direction:row;align-items:center} }
 .pr-table label.title{display:block}
 .pr-table .flag .ui-lbl{margin-right:.25rem}
-/* the waiting list's one header row: the check-every box and the word. It shows on every screen
-   and at every text size, where the shared table hides its header (a phone, a narrow table): the
-   box that checks every change is an option, never there on one screen and gone on another
-   (loop pass 4, settled item 43; SAME-OPTIONS) */
 .pr-table .tr.th{min-height:40px;display:grid}
 .ui-drawer .apply{background:none;border:0;padding:0;margin-top:1rem}
 .ui-drawer details>summary:not(.fold-btn){align-items:center;gap:.4rem}
@@ -1059,48 +953,34 @@ PROPOSALS_CSS = """
 .pr-undo{display:inline;margin:0}
 .ui-bar button[disabled]{opacity:.55}
 .ui-bar [hidden]{display:none}
-/* the bar shows once a change is ticked (static/proposals.js marks it data-none meanwhile): a
-   pinned bar with a faded Apply and nothing ticked took a tenth of the phone (final audit F04) */
 .ui-bar[data-none]{display:none}
 @media (max-width:599.98px){
-  /* two rows: the count beside Clear, then Reject and Apply side by side; at large text sizes
-     the words wrap inside the buttons rather than out of them */
   .ui-bar{padding:8px;gap:8px}
   .ui-bar .count{flex:1 1 40%;min-width:0}
-  /* the sides give way to the words at large text (14 px up to 100% text, 8 px from about 200%),
-     so Reject and Apply stay side by side on a 360 px phone at 200% */
   .ui-bar button{height:auto;white-space:normal;line-height:1.2;
     padding:6px min(14px, max(8px, calc(22px - .5em)))}
   .ui-bar button[name=action]{flex:1 1 40%;min-width:min-content}
 }
-/* one proposal: the panel (from 1100 px) or its own page */
 .ui-drawer .dh .no{color:var(--text-muted)}
 .ui-drawer .pr-why{margin:-.25rem 0 .5rem}
 .ui-drawer .summary-pills .ui-lbl{font-weight:700}
 .ui-drawer ul.changes li{background:transparent;border-left-color:transparent}
-/* a row's Add, Remove or Change is the standard status label (docs/UI-STANDARD.md): a pill, 24 px,
-   .82rem 700, the colour's tint */
 .ui-drawer ul.changes .act{display:inline-flex;align-items:center;justify-content:center;min-height:24px;
   padding:.1em .3rem;border:0;border-radius:999px;background:var(--surface-2);font-size:.82rem;
   font-weight:700;line-height:1.2}
 .ui-drawer ul.changes li.add .act{background:var(--green-tint)}
 .ui-drawer ul.changes li.del .act{background:var(--red-tint)}
 .ui-drawer ul.changes li.chg .act{background:var(--orange-tint)}
-/* the pill is a little wider than the old boxed label: the gap beside it gives that back, so the
-   change keeps half the row on a small phone (test_every_change_label_fits_its_box) */
 .ui-drawer ul.changes li{column-gap:.5rem}
 .ui-drawer .apply{margin-top:1rem}
 .ui-drawer .apply .choice{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.75rem 0 .25rem}
 .ui-drawer .apply .choice button,.ui-drawer .apply .choice .btn{margin:0}
-/* when the three answers wrap (a Fold, 200% text) each line fills the row: no Apply alone above a
-   shorter Reject and Not now (0.7.47 UI sweep; the owner: a proposal's buttons stranded on a Fold) */
 .ui-drawer .apply .choice > button,.ui-drawer .apply .choice > .btn,.ui-drawer .apply .choice > form,
 .ui-drawer .apply .choice > details{flex:1 1 auto}
 .ui-drawer .apply .choice > form > button{width:100%}
 .ui-drawer .pr-tech pre{max-height:22rem;overflow:auto;font-size:.82rem}
 .ui-drawer details > summary:not(.fold-btn){min-height:var(--ctl);display:flex;align-items:center;
   cursor:pointer}
-/* "Open as a full page": the panel alone, in the page's own column */
 .pr-full .ui-split.with-panel{display:block}
 .pr-full .ui-split.with-panel .ui-drawer{display:block;position:static;max-height:none;overflow:visible;
   box-shadow:none;border:0;padding:0;max-width:44rem;margin:0 auto}
@@ -1108,14 +988,11 @@ PROPOSALS_CSS = """
 .pr-full .panel-only{display:none}
 .pr-empty p{margin:0}
 .wdg .det .bar-split{flex:1 1 100%;margin-top:.25rem}
-/* a group row's meta wraps rather than push the page sideways at large text sizes */
 .ui-table .group > *{min-width:0}
 .ui-table .group .meta{white-space:normal}
 @media (min-width:900px){.ui-table .group .meta a{white-space:nowrap}}
 @media (min-width:600px){.ui-table .group .meta{text-align:right}}
-/* change titles break between words (a long card name still wraps) */
 .pr-table .title .t{overflow-wrap:break-word}
-/* a widget's number and its word wrap apart at large text sizes */
 .wdg .big{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.35rem}
 .wdg .big small{margin-left:0}
 """

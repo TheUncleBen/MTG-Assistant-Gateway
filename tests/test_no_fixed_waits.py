@@ -1,16 +1,3 @@
-"""No fixed sleeps in the tests, unless a comment says why a fixed time is the right tool.
-
-A fixed wait (Playwright's ``wait_for_timeout`` or ``time.sleep``) makes a test slow on a fast
-machine and flaky on a loaded one: it guesses how long the page needs instead of waiting for what
-the test needs. Tests wait on the real condition instead (``expect(...)``, ``wait_for_function``,
-``wait_for_url``, a polling loop with a deadline).
-
-A fixed wait stays only where the time itself is the point: a check that something does NOT
-happen within a window, a debounce or timer the code under test uses, or the pause between two
-tries of a polling loop that has a deadline. Such a wait carries the marker comment
-``# fixed wait: <reason>`` on the same line or in the comment lines just above it.
-"""
-
 from __future__ import annotations
 
 import re
@@ -22,7 +9,6 @@ WAIT = re.compile(r"\b(?:wait_for_timeout|time\.sleep)\(")
 
 
 def _comment_above(lines: list[str], i: int) -> str:
-    """The block of comment lines just above line ``i`` (a reason may take more than one line)."""
     block = []
     j = i - 1
     while j >= 0 and lines[j].lstrip().startswith("#"):
@@ -72,10 +58,6 @@ def test_the_scan_sees_a_wait_and_its_marker(tmp_path: Path) -> None:
     ]
 
 
-# A page's sideways scroll measured straight after a click or a zoom can catch a transition
-# halfway (goldfish's card size at 200% text: 2 px in a full parallel run, 0 alone). A test
-# measures it through waits.sideways, which waits for the page to settle first. A composite
-# measure (several numbers from one script) is left alone: it is one line of a larger script.
 BARE_SIDEWAYS = re.compile(
     r'^\s*(?:\w+ = |.*page\.evaluate\(\s*)"(?:\(\) => )?document\.documentElement\.scrollWidth - '
     r'document\.documentElement\.clientWidth"'

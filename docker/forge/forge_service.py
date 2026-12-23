@@ -1,33 +1,3 @@
-"""Job service around Forge's headless ``sim`` mode, for the gateway's deck simulations.
-
-Forge itself runs unchanged: this file only writes deck files, starts ``java -jar <forge> sim``
-and reads what it prints. Its Java processes exit when the job ends, so an idle container holds no
-Forge memory. Only the gateway reaches this service, over the stack's private network.
-
-A job's games are cut into fixed slices by their number alone (``slices``), each slice one Forge
-process with its own seed made from the job's seed, so the cut and the seeds are the same however
-many slices play at once (Forge does not always replay a game exactly from its seed, so the games
-themselves can still differ). A job asks for ``parallel`` slices at once. The number of places,
-one Forge process each, shared by all jobs, is FORGE_MAX_PARALLEL when set, else what the
-container's CPUs and memory fit (``max_parallel``), because each process needs its own CPU time and
-memory (FORGE_XMX) inside the container's limit. Jobs start in the order they
-came, each when a place is free, on the free places it asked for (fewer when fewer are free); so a
-job that leaves places unused (a comparison's first deck, say) lets the next one play beside it.
-
-Endpoints (JSON):
-  GET    /health          status, Forge version, busy flag, queue length, free places, solo test
-                          support and the longest a game may run (game_seconds)
-  GET    /precons         the bundled Commander precons a deck entry can name as {"precon": name}
-  POST   /check           {"names": [...]} -> each name's spelling in Forge's card list, or null
-  POST   /jobs            {"decks": [{"commander": [...], "main": [[count, name], ...]}], "games": n,
-                           "seed"?: s, "parallel"?: p}
-                          or a solo test: {"solo": {"opponents"?: 1-3, "until_turn"?: 1-30, "game_seconds"?:
-                          10-FORGE_GAME_SECONDS}, "decks": [one deck], ...}: the deck plays against
-                          opponents who do nothing (solo_opponent)
-  GET    /jobs/<id>       state, games done, per-game winners, cards Forge could not load
-  DELETE /jobs/<id>       stop a queued or running job
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -54,21 +24,11 @@ XMX = os.environ.get("FORGE_XMX", "1g")
 NICE = int(os.environ.get("FORGE_NICE", "10"))
 MAX_GAMES = int(os.environ.get("FORGE_MAX_GAMES", "50"))
 MAX_QUEUE = int(os.environ.get("FORGE_MAX_QUEUE", "4"))
-# Where Docker can't cap memory (Raspberry Pi OS turns the kernel's memory controller off by
-# default, and Docker then drops a stack's memory limit), these keep Forge in bounds from inside
-# the container, with nothing to change on the machine; they are not a hard limit as the kernel's
-# memory controller is. FORGE_MEMORY_BUDGET (the stack passes FORGE_MEMORY_LIMIT) sizes the places
-# when no cgroup limit can be read. Each Java gets a ceiling on its class data on top of FORGE_XMX,
-# and is the kernel's first pick when the machine runs out of memory, so a Forge game is stopped
-# before the gateway or other services (raising oom_score_adj needs no privilege; lowering it does).
 MEMORY_BUDGET = os.environ.get("FORGE_MEMORY_BUDGET", "")
 MAX_METASPACE = os.environ.get("FORGE_MAX_METASPACE", "256m")
 
 
 def oom_score(text: str) -> tuple[int, str]:
-    """The out-of-memory score each Java runs with (0: none), and why none when it is not set.
-    Forge runs unprivileged, so choom can only raise the score, to at most 1000; any other value
-    would stop every Java from starting, so it is left out and the start log says why."""
     try:
         value = int(text.strip())
     except ValueError:
@@ -81,14 +41,8 @@ def oom_score(text: str) -> tuple[int, str]:
 
 
 OOM_SCORE_ADJ, OOM_SCORE_OFF = oom_score(os.environ.get("FORGE_OOM_SCORE_ADJ", "1000"))
-# What one Forge process needs to play a four-player game at a usable speed: about 2 CPUs and
-# 1.2 GB. Measured on GitHub's build machines with 1536M and 2 CPUs, one game per process: one game
-# peaked near 600 MiB and two at once near 1,050 MiB, but two at once were slower than one on x86
-# and three at once pushed games past the time limit, so 2 CPUs a game holds; 1.2 GB is kept as
-# the safe figure until a Pi has been measured.
 GAME_CPUS = 2.0
 GAME_MEMORY = 1.2e9
-# The most Forge processes one container runs at once, whatever its size or FORGE_MAX_PARALLEL.
 MAX_PLACES = 16
 
 
@@ -100,9 +54,7 @@ def _read(path: str) -> str:
 
 
 def machine_cpus() -> float:
-    """The CPUs this container may use: its cgroup quota (a stack's ``cpus`` limit), else the
-    machine's count."""
-    quota = _read("/sys/fs/cgroup/cpu.max").split()  # cgroup v2: "200000 100000" or "max 100000"
+    quota = _read("/sys/fs/cgroup/cpu.max").split()
     if len(quota) == 2 and quota[0].isdigit() and quota[1].isdigit() and int(quota[1]) > 0:
         return int(quota[0]) / int(quota[1])
     v1, period = _read("/sys/fs/cgroup/cpu/cpu.cfs_quota_us"), _read("/sys/fs/cgroup/cpu/cpu.cfs_period_us")
@@ -112,7 +64,6 @@ def machine_cpus() -> float:
 
 
 def size_bytes(text: str) -> int | None:
-    """A size as Docker writes it ("1536M", "1.5g", "800000k" or plain bytes) in bytes; None if not one."""
     m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([kmg]?)b?\s*", text.lower())
     if not m:
         return None
@@ -120,13 +71,9 @@ def size_bytes(text: str) -> int | None:
 
 
 def machine_memory() -> int | None:
-    """The memory this container may use in bytes: its cgroup limit (a stack's ``memory`` limit),
-    else FORGE_MEMORY_BUDGET, else the machine's total; None when none can be read, or when a
-    budget is set but is not a size (then one place, and the start log says why: never the whole
-    machine's memory when the operator meant less)."""
     for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
         value = _read(path)
-        if value.isdigit() and int(value) < 2**60:  # cgroup v1 writes a huge number for "no limit"
+        if value.isdigit() and int(value) < 2**60:
             return int(value)
     if MEMORY_BUDGET.strip():
         return size_bytes(MEMORY_BUDGET) or None
@@ -137,42 +84,26 @@ def machine_memory() -> int | None:
 
 
 def places_for(cpus: float, memory: int | None) -> int:
-    """How many Forge processes fit: one per GAME_CPUS and GAME_MEMORY, from 1 to MAX_PLACES."""
     by_memory = int(memory // GAME_MEMORY) if memory else 1
     return max(1, min(MAX_PLACES, int(cpus // GAME_CPUS), by_memory))
 
 
 def max_parallel(setting: str | None) -> tuple[int, str]:
-    """Forge processes that may run at once, shared by all jobs in order, and where the number
-    came from: FORGE_MAX_PARALLEL when set (1 to MAX_PLACES), else what the container's CPUs and memory fit
-    (places_for). Each process takes up to FORGE_XMX of heap plus Java's own memory."""
     if setting and setting.strip():
         return max(1, min(MAX_PLACES, int(setting))), "FORGE_MAX_PARALLEL"
     return places_for(machine_cpus(), machine_memory()), "machine"
 
 
 MAX_PARALLEL, PLACES_FROM = max_parallel(os.environ.get("FORGE_MAX_PARALLEL"))
-# A job's games are cut into slices of at most this many, the same way at any parallel setting:
-# one game per group, so every game of a run can play at once when there are places for them.
 SLICE_GAMES = 1
 JOB_TIMEOUT = int(os.environ.get("FORGE_JOB_TIMEOUT", "7200"))
-# Forge's sim calls a game a draw after this many seconds (its -c flag; Forge's own default is 120,
-# too short for most four-player Commander games). Four minutes keeps the slowest game inside a
-# five-minute report.
 GAME_SECONDS = int(os.environ.get("FORGE_GAME_SECONDS", "240"))
-# Forge reads each card's script only when a game needs it (its own LOAD_CARD_SCRIPTS_LAZILY
-# preference) instead of all ~35,000 at start-up: measured 7 s -> 3 s per Forge start on 4 CPUs,
-# with the same seeded game. FORGE_LAZY_CARDS=0 loads them all again.
 LAZY_CARDS = os.environ.get("FORGE_LAZY_CARDS", "1") != "0"
 KEEP_SECONDS = int(os.environ.get("FORGE_KEEP_SECONDS", str(48 * 3600)))
 FORMATS = {"Commander", "Constructed"}
 MAX_DECKS = 4
 MAX_BODY = 256 * 1024
 
-# Forge prints one line per finished game (SimulateMatch.java in Forge 2.0.15):
-#   "Game Result: Game 1 ended in 2136 ms. Ai(1)-D1 has won!"
-#   "Game Result: Game 2 ended in a Draw! Took 600012 ms."
-# Unrecognised lines are kept in the log tail, never guessed at.
 RESULT = re.compile(
     r"Game (?P<game>\d+) ended in (?:(?P<ms>\d+) ms\. (?P<rest>.*)|a draw! took (?P<draw_ms>\d+) ms)",
     re.IGNORECASE,
@@ -181,10 +112,6 @@ WINNER = re.compile(r"(?P<who>\S.*?) has won", re.IGNORECASE)
 DRAW = re.compile(r"\bdraw\b", re.IGNORECASE)
 HEADER = re.compile(r"\bvs\b.* - .* of \w+")
 STOPPED_SLOW = re.compile(r"Stopping slow match as draw", re.IGNORECASE)
-# Forge prints each game's outcome entries just before its result line (SimulateMatch.java:233-243):
-#   "Game Outcome: Turn 18"
-#   "Game Outcome: Ai(1)-D1 has lost because life total reached 0"
-#   "Game Outcome: Ai(2)-D2 has lost due to accumulation of 21 damage from generals"
 OUTCOME_TURN = re.compile(r"Game Outcome: Turn (?P<turn>\d+)", re.IGNORECASE)
 OUTCOME_LOST = re.compile(
     r"Game Outcome: .*?\bD(?P<seat>[1-4]) has lost (?:because|due to) (?P<why>.+)", re.IGNORECASE
@@ -193,22 +120,11 @@ LOAD_PROBLEM = re.compile(
     r"(could not|cannot|can't|unable to) (find|load)|unsupported|not supported|unknown card", re.IGNORECASE
 )
 
-# The solo test: the deck (seat D1) plays against opponents who do nothing, so Forge's full rules
-# play every card it has. Each opponent's commander costs {W}{W}{U}{U}{B}{B}{R}{R}{G}{G} and the rest
-# of its deck is Wastes, which make only colourless mana, so it never casts anything.
 SOLO_COMMANDER = "Progenitus"
 SOLO_LAND = "Wastes"
 SOLO_MAX_OPPONENTS = 3
 SOLO_MAX_TURN = 30
-SOLO_MIN_SECONDS = 10  # the shortest time limit a solo game may ask for (FORGE_GAME_SECONDS is the longest)
-# Forge's game log lines a solo test reads (Forge 2.0.15, sim mode without -q), for seat D1 or
-# its opponents D2 to D4:
-#   "Turn: Turn 13 (Ai(1)-D1)"
-#   "Land: Ai(1)-D1 played Forest (45)"
-#   "Add To Stack: Ai(1)-D1 cast Shock targeting [Ai(4)-D4]"
-#   "Life: Life: Ai(4)-D4 22 > 20"
-#   "Damage: Bashful Beastie (70) deals 5 combat damage to Ai(2)-D2."
-#   "Mulligan: Ai(1)-D1 has kept a hand of 7 cards"
+SOLO_MIN_SECONDS = 10
 SOLO_TURN = re.compile(r"^Turn: Turn \d+ \((?P<who>.+)\)\s*$")
 SOLO_LAND_LINE = re.compile(r"^Land: Ai\(\d+\)-D1 played (?P<card>.+?)(?: \(\d+\))?\s*$")
 SOLO_CAST = re.compile(r"^Add To Stack: Ai\(\d+\)-D1 cast (?P<card>.+?)(?: targeting .*)?\s*$")
@@ -222,23 +138,17 @@ OPENING_TURNS = 3
 
 
 def solo_opponent(fmt: str) -> dict[str, Any]:
-    """An opponent who does nothing: Wastes and, in Commander, a commander it can never pay for."""
     if fmt == "Commander":
         return {"commander": [SOLO_COMMANDER], "main": [[99, SOLO_LAND]]}
     return {"commander": [], "main": [[60, SOLO_LAND]]}
 
 
 class SoloGame:
-    """What the deck did in one solo-test game, read from Forge's log line by line. Turns are the
-    deck's own turns (its first is 1), whichever seat Forge lets start; what happens on an
-    opponent's turn counts in the deck's turn before it (or its first)."""
-
     def __init__(self, commanders: list[str], opponents: int, life: int, until_turn: int) -> None:
         self.commanders = {norm(c) for c in commanders}
         self.until_turn = until_turn
         self.turn = 0
         self.life = {seat: life for seat in range(2, 2 + opponents)}
-        # commander damage per opponent and commander: 21 from one commander puts a player out
         self.cmdr: dict[tuple[int, str], int] = {}
         self.out: set[int] = set()
         self.lands: list[int] = []
@@ -250,7 +160,7 @@ class SoloGame:
         self.first_out_turn: int | None = None
         self.all_out_turn: int | None = None
         self.past_limit = False
-        self.began = False  # the first turn has started: what follows is the game, not loading
+        self.began = False
 
     def _at(self, series: list[int], n: int) -> None:
         i = max(self.turn, 1) - 1
@@ -273,8 +183,6 @@ class SoloGame:
             self.all_out_turn = turn
 
     def feed(self, line: str) -> None:
-        """Read one log line. Sets ``past_limit`` when the deck's turn after ``until_turn`` begins;
-        what happens from then on is past the solo test's last turn and is not counted."""
         m = SOLO_TURN.match(line)
         if m:
             self.began = True
@@ -340,7 +248,6 @@ class SoloGame:
 
 
 def norm(name: str) -> str:
-    """Case-, accent- and punctuation-insensitive form used to match card names."""
     for a, b in (("\u2019", "'"), ("\u2018", "'"), ("\u2014", "-"), ("\u2013", "-"), ("\ua789", ":")):
         name = name.replace(a, b)
     text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
@@ -370,8 +277,6 @@ PRECONS: list[dict[str, Any]] = json.loads(PRECONS_FILE.read_text("utf-8")) if P
 
 
 def forge_jar() -> Path:
-    # The release holds several launchers; only the desktop one has the headless `sim` mode (the
-    # mobile-dev one needs a display even to start).
     jars = sorted(FORGE_HOME.glob("forge-gui-desktop-*jar-with-dependencies.jar"))
     if not jars:
         raise RuntimeError(f"no Forge jar in {FORGE_HOME}")
@@ -379,7 +284,6 @@ def forge_jar() -> Path:
 
 
 def resolve(name: str) -> str | None:
-    """Forge's spelling of ``name``; a split or double-faced card may be given by its front face."""
     for candidate in (name, name.split(" // ")[0]):
         hit = NAMES.get(norm(candidate)) or ALIASES.get(norm(candidate))
         if hit:
@@ -388,17 +292,12 @@ def resolve(name: str) -> str | None:
 
 
 def slices(games: int) -> list[int]:
-    """How a job of ``games`` games is cut: the fewest slices of at most SLICE_GAMES, as even as
-    possible, larger first (with groups of up to 5: 12 -> [4, 4, 4], 7 -> [4, 3]). It depends on
-    the number of games only."""
     count = max(1, -(-games // SLICE_GAMES))
     base, extra = divmod(games, count)
     return [base + (1 if i < extra else 0) for i in range(count)]
 
 
 def slice_seed(seed: int | None, index: int) -> int | None:
-    """The seed of slice ``index``: the job's own seed for the first, so a job of one slice plays as
-    before slices existed; one made from it for the others (0 to 2**63 - 1, as Forge reads seeds)."""
     if seed is None or index == 0:
         return seed
     digest = hashlib.sha256(f"{seed}:{index}".encode()).digest()
@@ -415,7 +314,6 @@ class Job:
         parallel: int = 1,
         solo: dict[str, int] | None = None,
     ) -> None:
-        # A solo test ({"opponents", "until_turn"}): decks[0] plays against solo_opponent decks.
         self.solo = solo
         if solo:
             decks = [decks[0]] + [solo_opponent(fmt) for _ in range(solo["opponents"])]
@@ -433,13 +331,13 @@ class Job:
         self.results: list[dict[str, Any]] = []
         self.load_problems: list[str] = []
         self.tail: list[str] = []
-        self.header = ""  # Forge's "Ai(1)-D1 vs Ai(2)-D2 - 3 games of Commander seed 42" line
+        self.header = ""
         self.returncode: int | None = None
-        self.procs: dict[int, subprocess.Popen[str]] = {}  # slice index -> its running Forge
+        self.procs: dict[int, subprocess.Popen[str]] = {}
         self.slice_state: list[str] = ["queued"] * len(self.slices)
         self.lock = threading.Lock()
         self.cancelled = False
-        self.timed_out = False  # set by the job's timer, so no group starts after it fired
+        self.timed_out = False
 
     def view(self) -> dict[str, Any]:
         return {
@@ -471,15 +369,12 @@ class Job:
 JOBS: dict[str, Job] = {}
 JOBS_LOCK = threading.Lock()
 QUEUE: queue.Queue[Job] = queue.Queue()
-# The free places (0 to FORGE_MAX_PARALLEL - 1), shared by all jobs; a place is one Forge process
-# with its own home (place_home). Taken by the worker for a job, given back as each one finishes.
 PLACES = threading.Condition()
 FREE_PLACES: list[int] = list(range(MAX_PARALLEL))
-HELD: list[Job] = []  # the job the worker holds while it waits for a place (counted as queued)
+HELD: list[Job] = []
 
 
 def deck_file(index: int, deck: dict[str, Any], fmt: str) -> str:
-    """A Forge .dck file. Decks are named D1..D4 so the winner line maps back to the request."""
     lines = ["[metadata]", f"Name=D{index}"]
     if fmt == "Commander":
         lines.append("[Commander]")
@@ -515,14 +410,11 @@ def parse_result(line: str) -> dict[str, Any] | None:
 
 
 def place_home(slot: int) -> Path:
-    """Forge's home for parallel place ``slot``, where it reads its preferences and writes its log:
-    the container's HOME for the first place, a folder of its own below it for each other one."""
     base = Path(os.environ.get("HOME", "/data"))
     home = base / f"slot-{slot}" if slot else base
     prefs = home / ".forge" / "preferences" / "forge.preferences"
     prefs.parent.mkdir(parents=True, exist_ok=True)
     old = prefs.read_text("utf-8").splitlines() if prefs.exists() else []
-    # Only the one line is set; any other preference already in the file stays as it is.
     lines = [ln for ln in old if not ln.startswith("LOAD_CARD_SCRIPTS_LAZILY=")]
     lines.append(f"LOAD_CARD_SCRIPTS_LAZILY={'true' if LAZY_CARDS else 'false'}")
     if lines != old:
@@ -531,8 +423,6 @@ def place_home(slot: int) -> Path:
 
 
 def run_slice(job: Job, index: int, work: Path, names: list[str], slot: int) -> int | None:
-    """Play slice ``index`` in its own Forge process and add its games to the job, numbered after the
-    slices before it. ``slot`` is which parallel place it uses, each with its own home (place_home)."""
     offset = sum(job.slices[:index])
     seed = slice_seed(job.seed, index)
     cmd = [
@@ -543,16 +433,10 @@ def run_slice(job: Job, index: int, work: Path, names: list[str], slot: int) -> 
         "java",
         f"-Xmx{XMX}",
         f"-XX:MaxMetaspaceSize={MAX_METASPACE}",
-        # Speed, measured on 2 CPUs of an x86 PC with the same seeded games (2026-10-21): together
-        # about 6% faster a game. The serial collector leaves both CPUs to the game; the class
-        # archive (Java 19 and later) is written in the place's home by its first game and lets
-        # each later Java start faster (4.6 s to 4.2 s). A stale archive is rebuilt by itself.
         "-XX:+UseSerialGC",
         "-XX:+AutoCreateSharedArchive",
         f"-XX:SharedArchiveFile={place_home(slot) / f'forge-{VERSION}.jsa'}",
         "-Djava.awt.headless=true",
-        # Java takes its home from the user account, never from $HOME, so without this every
-        # place shared one preferences and log folder.
         f"-Duser.home={place_home(slot)}",
         "-jar",
         str(forge_jar()),
@@ -568,7 +452,6 @@ def run_slice(job: Job, index: int, work: Path, names: list[str], slot: int) -> 
         "-c",
         str((job.solo or {}).get("game_seconds", GAME_SECONDS)),
         *(["-s", str(seed)] if seed is not None else []),
-        # A solo test reads the game log (SoloGame); other jobs need only the results.
         *([] if job.solo else ["-q"]),
     ]
     with job.lock:
@@ -588,7 +471,7 @@ def run_slice(job: Job, index: int, work: Path, names: list[str], slot: int) -> 
         job.slice_state[index] = "running"
     tag = f"[slice {index + 1}] " if len(job.slices) > 1 else ""
     stopped_slow = False
-    outcome: dict[str, Any] = {}  # the turn and each loser's reason, for the next result line
+    outcome: dict[str, Any] = {}
     solo = new_solo(job) if job.solo else None
     assert proc.stdout is not None
     for raw in proc.stdout:
@@ -596,8 +479,6 @@ def run_slice(job: Job, index: int, work: Path, names: list[str], slot: int) -> 
         if not line.strip():
             continue
         if solo is not None:
-            # Forge prints a game's log only once the game has ended (or its time limit stopped it),
-            # so a solo game plays on past ``until_turn``; what comes after that turn isn't counted.
             solo.feed(line)
         turn, lost = OUTCOME_TURN.search(line), OUTCOME_LOST.search(line)
         if turn:
@@ -612,14 +493,12 @@ def run_slice(job: Job, index: int, work: Path, names: list[str], slot: int) -> 
             if solo is not None:
                 view = solo.view()
                 if result.get("winner") == 1 and view["won_turn"] is None and not solo.past_limit:
-                    view["won_turn"] = max(solo.turn, 1)  # won another way (poison, a card)
+                    view["won_turn"] = max(solo.turn, 1)
                 if solo.past_limit and view["won_turn"] is None:
-                    result["turn_limit"] = True  # not won by the solo test's last turn
+                    result["turn_limit"] = True
                 result["solo"] = view
                 solo = new_solo(job)
             if stopped_slow:
-                # Forge ends a game that runs past its time limit as a draw; count it as one
-                # even if a winner is printed, and mark why.
                 result.update(winner=None, draw=True, stopped_slow=True)
                 result.pop("winner_text", None)
                 stopped_slow = False
@@ -632,7 +511,7 @@ def run_slice(job: Job, index: int, work: Path, names: list[str], slot: int) -> 
             if result:
                 job.results.append(result)
             elif (
-                not (solo is not None and solo.began)  # a solo game's own log is not a load problem
+                not (solo is not None and solo.began)
                 and LOAD_PROBLEM.search(line)
                 and line.strip()[:300] not in job.load_problems
             ):
@@ -652,8 +531,6 @@ def new_solo(job: Job) -> SoloGame:
 
 
 def run_job(job: Job, slots: list[int] | None = None) -> None:
-    """Play the job's slices on ``slots`` (its places, one Forge process each; by default places
-    0 to parallel - 1). Each place given back with ``release_place`` once it has no slice left."""
     slots = list(range(job.parallel)) if slots is None else slots
     work = Path(tempfile.mkdtemp(prefix="forge-job-"))
     started_places: set[int] = set()
@@ -663,7 +540,7 @@ def run_job(job: Job, slots: list[int] | None = None) -> None:
             fname = f"D{i}.dck"
             (work / fname).write_text(deck_file(i, deck, job.format), "utf-8")
             names.append(fname)
-        forge_jar()  # no jar: the job fails here, before any slice starts
+        forge_jar()
         job.started = time.time()
         job.state = "running"
         deadline = job.started + JOB_TIMEOUT
@@ -672,14 +549,9 @@ def run_job(job: Job, slots: list[int] | None = None) -> None:
         codes: list[int | None] = [None] * len(job.slices)
         pending = list(range(len(job.slices)))
         pending_lock = threading.Lock()
-        holding = [len(slots)]  # places this job still plays on
+        holding = [len(slots)]
 
         def place(slot: int) -> None:
-            # Each parallel place takes the next slice in order until none is left, then lets go.
-            # While another job waits for a place, a job on more than one place gives one back
-            # after its group ends, so one run never holds every place until its last game. The
-            # give-back counts itself in the same locked step, so two places never both let go
-            # of what was the job's last but one.
             gave_back = False
             try:
                 while True:
@@ -693,7 +565,7 @@ def run_job(job: Job, slots: list[int] | None = None) -> None:
                         index = pending.pop(0)
                     try:
                         codes[index] = run_slice(job, index, work, names, slot)
-                    except Exception as exc:  # one slice failing ends the job as failed, never the service
+                    except Exception as exc:
                         with job.lock:
                             job.slice_state[index] = "failed"
                             job.tail.append(f"service error: {exc!r}"[:300])
@@ -722,7 +594,7 @@ def run_job(job: Job, slots: list[int] | None = None) -> None:
             job.state = "done"
         else:
             job.state = "failed"
-    except Exception as exc:  # a failed job is reported, never fatal to the service
+    except Exception as exc:
         job.state = "failed"
         job.tail.append(f"service error: {exc!r}"[:300])
     finally:
@@ -731,7 +603,7 @@ def run_job(job: Job, slots: list[int] | None = None) -> None:
             job.slice_state = [st if st != "queued" else job.state for st in job.slice_state]
         shutil.rmtree(work, ignore_errors=True)
         for slot in slots:
-            if slot not in started_places:  # the job failed before its places started
+            if slot not in started_places:
                 release_place(slot)
 
 
@@ -744,16 +616,13 @@ def release_place(slot: int) -> None:
 
 
 def waiting() -> bool:
-    """Whether a job is waiting for a place (the one the worker holds)."""
     return any(j.state == "queued" for j in list(HELD))
 
 
 def take_places(job: Job) -> list[int] | None:
-    """Wait for a free place, then take as many as the job asks for (at least one): the places it
-    plays on. None when the job was cancelled while it waited."""
     with PLACES:
         while not FREE_PLACES and job.state == "queued":
-            PLACES.wait(timeout=1.0)  # a cancel only sets the job's state; checked each second
+            PLACES.wait(timeout=1.0)
         if job.state != "queued":
             return None
         slots = FREE_PLACES[: job.parallel]
@@ -767,8 +636,6 @@ def run_and_prune(job: Job, slots: list[int]) -> None:
 
 
 def _time_out(job: Job) -> None:
-    """The job's time limit: no group starts after this (run_slice checks it under the same lock),
-    and the running ones are killed."""
     with job.lock:
         job.timed_out = True
     _kill(job)
@@ -786,8 +653,6 @@ def _kill(job: Job) -> None:
 
 
 def worker() -> None:
-    """Start jobs in the order they came, each once a place is free; the next job waits for a
-    place, never overtaking an earlier one."""
     while True:
         job = QUEUE.get()
         HELD[:] = [job]
@@ -809,7 +674,6 @@ def prune() -> None:
 
 
 def validate_solo(body: dict[str, Any], fmt: str) -> dict[str, int] | None:
-    """A solo test's settings, or None for a game against other decks."""
     solo = body.get("solo")
     if solo is None:
         return None
@@ -850,7 +714,6 @@ def validate(body: dict[str, Any]) -> tuple[list[dict[str, Any]], int, str, list
         if not isinstance(deck, dict):
             raise ValueError("each deck is an object with commander and main, or a precon name")
         if "precon" in deck:
-            # A bundled precon by name (GET /precons), used as an opponent.
             match = [p for p in PRECONS if p["name"] == deck["precon"]]
             if not match or fmt != "Commander":
                 raise ValueError(f"no bundled Commander precon named {deck['precon']!r}")
@@ -891,9 +754,9 @@ def validate(body: dict[str, Any]) -> tuple[list[dict[str, Any]], int, str, list
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "forge-service"
-    timeout = 30  # seconds a connection may sit idle before its thread lets go
+    timeout = 30
 
-    def log_message(self, fmt: str, *args: Any) -> None:  # one short line per request
+    def log_message(self, fmt: str, *args: Any) -> None:
         print(f"{self.command} {self.path.split('?')[0]} {args[1] if len(args) > 1 else ''}", flush=True)
 
     def send(self, status: int, payload: dict[str, Any]) -> None:
@@ -927,11 +790,8 @@ class Handler(BaseHTTPRequestHandler):
                     "busy": busy,
                     "queued": QUEUE.qsize() + len(HELD),
                     "max_parallel": MAX_PARALLEL,
-                    # "machine" when the number follows the container's CPUs and memory
                     "max_parallel_from": PLACES_FROM,
-                    # places no job holds now: the gateway starts a run on the copy with the most
                     "free_places": len(FREE_PLACES),
-                    # what a solo test may ask for: this image plays them, each game at most this long
                     "solo": True,
                     "game_seconds": GAME_SECONDS,
                 },
@@ -941,8 +801,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send(
                 200,
                 {
-                    # newest first, with each precon's estimated bracket (precons.py) when the
-                    # image has one, so the gateway can seat opponents of the deck's bracket
                     "precons": [
                         {
                             "name": p["name"],
@@ -992,7 +850,6 @@ class Handler(BaseHTTPRequestHandler):
                 if seed is not None and (
                     not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed < 2**63
                 ):
-                    # Forge reads an argument starting with "-" as a flag, so seeds are never negative.
                     raise ValueError("seed must be a whole number from 0 to 2**63 - 1")
                 parallel = body.get("parallel", 1)
                 if (
@@ -1001,7 +858,6 @@ class Handler(BaseHTTPRequestHandler):
                     or not 1 <= parallel <= MAX_PLACES
                 ):
                     raise ValueError(f"parallel must be a whole number from 1 to {MAX_PLACES}")
-                # More than FORGE_MAX_PARALLEL is not refused: the job plays as many at once as allowed.
                 job = Job(decks, games, fmt, seed, parallel, validate_solo(body, fmt))
                 with JOBS_LOCK:
                     JOBS[job.id] = job
@@ -1009,7 +865,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(202, job.view())
                 return
             self.send(404, {"error": "not found"})
-        except (ValueError, TypeError, AttributeError) as exc:  # JSONDecodeError is a ValueError
+        except (ValueError, TypeError, AttributeError) as exc:
             self.send(400, {"error": str(exc)})
 
     def do_DELETE(self) -> None:

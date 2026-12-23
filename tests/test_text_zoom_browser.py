@@ -1,10 +1,3 @@
-"""Large text. With the text at twice its size (the root font size at 200%, the browser's own
-default doubled, and every element's own font size doubled, as a phone's font scale or a
-browser's text-only zoom does it) the main pages at phone widths (320 and 360 px) and on a Fold's
-inner screen (673 px) must not scroll sideways, clip a control or let two controls overlap, and
-every dropdown menu still opens inside the window. The same checks as the overflow sweep
-(test_overflow_sweep_browser), on the same hostile data. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import os
@@ -26,7 +19,6 @@ pytest.importorskip("playwright")
 
 WIDTHS = [320, 360, 673, 717]
 
-# The pages a member uses most, plus the ones with forms and tables.
 PAGES = [
     "/",
     "/decks",
@@ -64,11 +56,8 @@ PAGES = [
     "/forum",
 ]
 
-# Root font size at 200% (the pages' own 14px doubled): everything sized in rem doubles.
 ROOT_200 = "() => { document.documentElement.style.setProperty('font-size', '28px', 'important'); }"
 
-# Text-only zoom: every element's computed font size doubled (read all first, then set), the way
-# Android's font scale (WebView textZoom) and a browser's text-only zoom enlarge text in px too.
 TEXT_200 = """
 () => {
   const els = [document.documentElement, ...document.querySelectorAll('body, body *')];
@@ -88,8 +77,6 @@ def test_main_pages_hold_together_at_200_percent_text(server: Server, zoom: str)
     if exe == "missing":
         pytest.skip("no Chromium available for Playwright")
     sid, pending = _seed(server)
-    # Admin's Speed card with slow pages under their longest address patterns: the card's labels
-    # must wrap at 200% text on a phone (a loaded run used to leave such rows behind by chance)
     now = time.time()
     for route in ("/history/reports/{rid}/head-to-head", "/decks/api/decks/{deck_id}/delete-info"):
         timing.speed_log.add(timing.PageTime(now, route, 12.5, 12.0, 11.0, 0, 200, 0.4))
@@ -108,7 +95,7 @@ def test_main_pages_hold_together_at_200_percent_text(server: Server, zoom: str)
         for path in [*PAGES, f"/proposals/{pending}"]:
             for w in WIDTHS:
                 ctx.clear_cookies(name=re.compile(r"^mtg_view_"))
-                server.db.delete_prefs("user-1", prefixes=("view.",))  # on the account from 0.7.29
+                server.db.delete_prefs("user-1", prefixes=("view.",))
                 page.set_viewport_size({"width": w, "height": 800})
                 r = open_page(page, f"{server.base}{path}")
                 assert r is not None and r.status == 200, (path, r and r.status)
@@ -124,11 +111,6 @@ def test_main_pages_hold_together_at_200_percent_text(server: Server, zoom: str)
     assert problems == [], "\n".join(problems[:80]) + more
 
 
-# The browser's own default (16px) doubled, as a browser's minimum font size or "very large" text
-# setting does it: a 32px root, bigger than the pages' own 14px doubled (ROOT_200). The final
-# audit (F02) found six pages scrolling sideways by 1-36 px at 320 px this way: the install
-# pages' Copy buttons, the Watchlist's Watch a card, the admin Settings' group label, Deck
-# settings' Add template…, Scan's Type and More and My decks' New package.
 BROWSER_200 = "() => { document.documentElement.style.setProperty('font-size', '200%', 'important'); }"
 NARROWEST = 320
 BROWSER_200_PAGES = [
@@ -181,9 +163,6 @@ def test_pages_hold_together_at_320_with_the_browser_font_doubled(server: Server
     assert problems == [], "\n".join(problems[:80]) + more
 
 
-# The Scan page's preview: the box keeps its 3:4 shape and the dashed card guide (with the card
-# name box at its top) stays inside it, with and without a result. The page is one column at
-# every width and text size.
 SCAN_PREVIEW = """
 () => {
   const panel = document.querySelector('.scan .cam-panel'), cam = panel.querySelector('.camera');
@@ -238,13 +217,6 @@ def test_the_scan_preview_keeps_its_shape_and_the_card_guide_inside_it(
     assert problems == [], "\n".join(problems)
 
 
-# Words that split inside themselves although they would have fitted on a line of their list or
-# panel: the headings, the deck and card names and the stat labels of the lists. A word that
-# cannot fit its list or panel at all (an unbroken 31-letter card name at 56 px, a panel's
-# heading at 42 px on a 320 px phone) is not counted: nothing but a hyphen could help it. The
-# headings and names ask the browser to hyphenate (hyphens:auto, where it has a dictionary); the
-# measure turns that off first, so a word broken at a hyphen is not mistaken for a split and a
-# word that only a hyphen saved from a split counts as one.
 WHOLE_WORDS = (
     "h1, h2, ul.rows .name, ul.decklist .name, ul.colllist .name, ul.collgrid .name, .rv-dstats .tile span, "
     ".wdg .lab, .gnav .part, .ui-head"
@@ -300,10 +272,6 @@ MID_WORD_IN_COLUMN = """
 
 
 def test_names_and_headings_keep_whole_words_at_200_percent_on_narrow_phones(server: Server) -> None:  # noqa: F811
-    """With the text at twice its size on a 320 and a 360 px phone, a heading, a deck or card
-    name in a list or row, or a stat label wraps between words, never inside one, wherever the
-    word would have fitted the page's column ("Mulldrifter" split in a 130 px name cell beside
-    an empty mana column, "Description" in a panel's heading)."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -339,9 +307,6 @@ def test_names_and_headings_keep_whole_words_at_200_percent_on_narrow_phones(ser
 
 
 def test_the_apply_box_leaves_the_foot_of_a_phone_when_large_text_makes_it_tall(server: Server) -> None:  # noqa: F811
-    """On a phone Apply and Reject are pinned to the foot of the screen. At 200% text the box grew
-    to almost half the screen and covered the proposal it is about (0.7.48 review): it now sits in
-    the page under the proposal. At the normal size it stays pinned."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -359,7 +324,6 @@ def test_the_apply_box_leaves_the_foot_of_a_phone_when_large_text_makes_it_tall(
         page = ctx.new_page()
         open_page(page, f"{server.base}/proposals/{pending}")
         normal = page.evaluate(box)
-        # Not now stays in the bar (loop pass 4, A36: it was hidden at 360/412 px)
         assert normal["position"] == "fixed" and normal["share"] < 1 / 3 and normal["notNow"] != "none", (
             normal
         )
@@ -374,9 +338,6 @@ def test_the_apply_box_leaves_the_foot_of_a_phone_when_large_text_makes_it_tall(
 
 
 def test_the_decks_heading_buttons_never_leave_one_alone_at_half_width(server: Server) -> None:  # noqa: F811
-    """New deck, New folder, New package on a phone, their full names on every screen (C5 of the
-    0.7.48 round 2): every line of buttons is filled edge to edge at the normal size and at 200%
-    text, so none sits at half width beside nothing (C4)."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -401,6 +362,6 @@ def test_the_decks_heading_buttons_never_leave_one_alone_at_half_width(server: S
             lines: dict[int, list[int]] = {}
             for top, share in got:
                 lines.setdefault(top, []).append(share)
-            for shares in lines.values():  # every line is filled: no button at half width beside nothing
+            for shares in lines.values():
                 assert sum(shares) >= 95, got
         browser.close()

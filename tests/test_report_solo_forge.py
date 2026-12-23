@@ -1,9 +1,3 @@
-"""The solo test played by Forge on the report page (the report's ``forge_solo`` block, 2026-10-21
-mockup 34): a heading over a divider, its label, six widgets, the turn-by-turn table with a damage
-bar, "Cards Forge left out" as a table with card menus, one muted line for unfinished games,
-queued, running and failed runs like the Forge section's, the jump chip, and the same polling path
-as the Forge games (forge_status, forge-live.js). A report without the block renders as before."""
-
 from __future__ import annotations
 
 import json
@@ -26,8 +20,6 @@ from .waits import open_page
 
 STATIC = Path(__file__).parents[1] / "src" / "mtg_gateway" / "static"
 
-# The Goldfish thread's shape (coordinator, 21 Oct): state, error, games_requested, not_played,
-# finished_at and the result's figures; ``unfinished`` games are left out of the other figures.
 FORGE_SOLO = {
     "state": "done",
     "error": None,
@@ -63,7 +55,6 @@ def _page(solo=FORGE_SOLO, **over) -> str:
 
 
 def _section(html: str) -> str:
-    """The solo-by-Forge section: from its opening tag to the next top-level section."""
     start = html.find("<section class='rv-sec rv-flat solo-forge' id='rv-solo-forge'")
     assert start >= 0, "no solo-by-Forge section"
     end = html.find("<section class='ui-card rv-sec", start)
@@ -92,14 +83,11 @@ def test_the_section_is_a_heading_over_a_divider_with_its_label_and_jump_chip() 
         "Against opponents that do nothing, up to turn 10: how fast the deck works on its own, not how it "
         "fares against interaction." in sec
     )
-    # the first section link, before Forge games; the section itself sits before them
     chips = html.split("aria-label='Sections of this report'>")[1].split("</nav>")[0]
     assert chips.index("#rv-solo-forge'") < chips.index("#rv-forge'") < chips.index("#rv-solo'")
     assert ">Forge solo test</a>" in chips
     assert html.index("id='rv-solo-forge'") < html.index("id='rv-forge'") < html.index("id='rv-solo'")
-    # the Mystic Forge solo test keeps its own section, now flat too
     assert "<section class='rv-sec rv-flat' id='rv-solo'" in html
-    # the page's flat-section style: a divider on top, no panel
     assert ".rv-page .rv-flat{border-top:2px solid var(--card-border)" in rp.REPORT_PAGE_CSS
 
 
@@ -131,15 +119,11 @@ def test_the_turn_by_turn_table_keeps_four_columns_and_draws_a_damage_bar() -> N
         "<div class='tr'><span class='t'>1</span><span class='n'>1.0</span><span class='n'>0.6</span>"
         in table
     )
-    # no damage yet: the smallest bar, so the column still reads as one curve
     assert "<span class='n'>0.0</span><span class='sf-bc'><span class='bar' style='width:2%'" in table
-    # the last turn's damage is the peak: a full bar; turn 5 about a quarter
     assert "<span class='n'>37.4</span><span class='sf-bc'><span class='bar' style='width:100%'" in table
     assert "<span class='n'>8.9</span><span class='sf-bc'><span class='bar' style='width:24%'" in table
-    # the four columns stay on a phone; only the bar column goes (CSS)
     assert "--cols-sm:3rem repeat(3,minmax(0,1fr))" in table
     assert "@media (max-width:599.98px){.rv-page .sf-turns .sf-bc{display:none}" in rp.REPORT_PAGE_CSS
-    # a dict keyed by turn works too, and a result with no series draws no table
     by_turn = {str(i): float(i) for i in range(1, 11)}
     solo = {**FORGE_SOLO, "result": {**FORGE_SOLO["result"], "lands_by_turn": by_turn}}
     assert "<span class='t'>10</span><span class='n'>10.0</span>" in _section(_page(solo))
@@ -158,17 +142,14 @@ def test_cards_forge_left_out_is_a_table_with_card_menus_and_known_types() -> No
     )
     table = sec.split("class='ui-table rv-cards'")[1]
     rows = re.findall(r"<div class='tr' tabindex='0' role='button' data-card='([^']+)'", table)
-    # a double-faced name shows its front face
     assert rows == ["Mirror of the Forebears", "Grist, the Hunger Tide", "Pernicious Deed"]
     assert "<span class='t'>Pernicious Deed</span><span class='s'>Enchantment</span>" in table
-    assert "<span class='t'>Mirror of the Forebears</span></span>" in table  # type unknown: name alone
+    assert "<span class='t'>Mirror of the Forebears</span></span>" in table
     assert table.count("class='kebab' aria-label='Menu for ") == 3
-    # the Forge games' left-out cards get the same table and words
     solo_off = report(forge={**json.loads(json.dumps(FORGE_DONE)), "not_played": ["Opt"]}, status="complete")
     forge = rp.report_page_html(solo_off)
     assert "could not play" not in forge and "so the numbers above do not include them" not in forge
     assert "<h3>Cards Forge left out <span class='n'>1</span></h3>" in forge and "data-card='Opt'" in forge
-    # the page's script binds the shared menu to those rows
     js = (STATIC / "report.js").read_text()
     assert ".rv-cards .tr[data-card]" in js and "Card.open(" in js and "MtgMenu" in js
 
@@ -183,7 +164,6 @@ def test_one_muted_line_for_unfinished_games_only_when_there_are_any() -> None:
     assert "sf-unfinished" not in _section(_page(none))
     one = {**FORGE_SOLO, "result": {**FORGE_SOLO["result"], "unfinished": 1}}
     assert "1 game the time limit stopped before turn 10 or before a win is left out" in _section(_page(one))
-    # the old shape's words are not used
     assert "stopped_slow" not in rp.REPORT_PAGE_CSS and "unread" not in sec
 
 
@@ -205,7 +185,6 @@ def test_queued_running_and_failed_runs_read_like_the_forge_section() -> None:
         and "<p class='notice warn'>Forge could not start the games.</p>" in failed
     )
     assert "data-forge-live" not in failed
-    # a run that stopped after some games keeps them, says so, and is not "Not run"
     stopped = {**FORGE_SOLO, "state": "timeout", "error": "The games ran out of time before finishing."}
     stopped["result"] = {**FORGE_SOLO["result"], "games": 120}
     sec = _section(_page(stopped))
@@ -215,7 +194,6 @@ def test_queued_running_and_failed_runs_read_like_the_forge_section() -> None:
         "The games ran out of time before finishing." in sec
     )
     assert "aria-label='Solo test by Forge'" in sec
-    # a state the page does not know still renders, with no words made up
     odd = _section(_page({"state": "lost", "error": "Forge lost this run.", "not_played": []}))
     assert "Forge lost this run." in odd
 
@@ -224,9 +202,7 @@ def test_the_poll_json_carries_the_section_and_stays_live_while_it_runs() -> Non
     r = report(forge=json.loads(json.dumps(FORGE_DONE)), status="complete")
     r["forge_solo"] = {"state": "running", "error": "Games are going now.", "games_requested": 300}
     status = rv.forge_status(r)
-    assert (
-        status["live"] is True and status["state"] == "done"
-    )  # the Forge games are done; the solo test runs
+    assert status["live"] is True and status["state"] == "done"
     assert status["forge_solo"] == r["forge_solo"]
     assert (
         "id='rv-solo-forge'" in status["forge_solo_html"] and "data-forge-live" in status["forge_solo_html"]
@@ -257,8 +233,6 @@ def server(tmp_path: Path):
 
 
 def _with_solo(server: Server, solo: dict) -> None:
-    """The report service hands out the report with the solo-by-Forge block (the Goldfish thread's
-    backend stores it; here it is added to what the service reads)."""
     svc = server.app.state.gateway.reports
     orig = svc.__class__.get
 
@@ -271,8 +245,6 @@ def _with_solo(server: Server, solo: dict) -> None:
 
 
 def test_the_section_refreshes_itself_until_the_solo_run_ends(server: Server) -> None:
-    """The same path as the Forge games: a running solo test polls the JSON status route and the
-    section is swapped in place once the run is done, without a reload."""
     from playwright.sync_api import sync_playwright
 
     from .test_scan_browser import _chromium_path
@@ -304,7 +276,7 @@ def test_the_section_refreshes_itself_until_the_solo_run_ends(server: Server) ->
         page.clock.install()
         open_page(page, f"{server.base}/history/reports/rep_solo")
         assert page.locator("#rv-solo-forge[data-forge-live]").count() == 1
-        assert page.locator(".forge[data-forge-live]").count() == 0  # the Forge games are done
+        assert page.locator(".forge[data-forge-live]").count() == 0
         assert "updates by itself" in page.locator("#rv-solo-forge").inner_text()
         page.evaluate("window.__same_page = true")
         _with_solo(server, FORGE_SOLO)
@@ -314,14 +286,12 @@ def test_the_section_refreshes_itself_until_the_solo_run_ends(server: Server) ->
         assert "300 of 300 played" in text and "Running" not in text and "Turn by turn" in text, text
         assert polls and all(u.endswith("/api/v1/reports/rep_solo/forge") for u in polls), polls
         assert page.evaluate("window.__same_page === true")
-        # the card rows got the shared menu: the ⋮ opens it
         page.locator("#rv-solo-forge .rv-cards .tr").first.scroll_into_view_if_needed()
         page.locator("#rv-solo-forge .rv-cards .kebab").first.click()
         page.locator(".ctxmenu").wait_for()
         items = page.locator(".ctxmenu").inner_text()
         assert "Open card" in items and "Open on Scryfall" in items and "Copy name" in items, items
         assert not errors, errors
-        # nothing wider than the phone
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         browser.close()
 
@@ -341,15 +311,11 @@ def test_a_missing_report_gets_the_small_page_look_on_every_report_route(server:
         assert "<a class='btn btn-primary' href='/history'>Back to History</a>" in r.text, path
         assert "No such report for your account." not in r.text
         assert r.text.count("btn-primary") == 1
-    # a real report's export still downloads
     store_report(server.db, "user-1", "rep_real", taken_at=int(time.time()) - 60)
     assert h.get("/history/reports/rep_real/export.md").status_code == 200
 
 
 async def test_the_section_renders_main_s_real_solo_block() -> None:
-    """The block as forge.start_solo_run and refresh really build it (not the agreed fixture):
-    a won game, a lost one, one the time limit stopped (``unfinished``), a card Forge lacks. The
-    page, the poll JSON, the Markdown and the Goldfish line all read it."""
     from types import SimpleNamespace
 
     from mtg_gateway import deckpage
@@ -386,7 +352,6 @@ async def test_the_section_renders_main_s_real_solo_block() -> None:
     md = rv.report_markdown(r)
     assert f"## {rv.FORGE_SOLO_HEADING}" in md and "Left out: 1 game" in md
 
-    # the Goldfish line reads ReportService.newest_forge_solo's shape of the same result
     res = done["result"]
     newest = {
         "report_id": "r1",

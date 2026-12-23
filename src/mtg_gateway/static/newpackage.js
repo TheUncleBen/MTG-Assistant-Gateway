@@ -1,8 +1,4 @@
 "use strict";
-// The New package box on My decks (parity release 2, deck_extras.new_package_box_html): a live
-// count under the name, the two required fields checked before the form goes (said in the box, not
-// by the browser's own bubble), and Create package reads "Creating…" while it does. Without
-// scripts the form posts as it always did and the gateway says the same things.
 (function () {
   var form = document.getElementById("npf");
   if (!form) return;
@@ -15,7 +11,7 @@
     var n = box.querySelector(".boxnote");
     if (n) { n.hidden = !text; n.textContent = text; }
   }
-  function recount() { if (count && name) count.textContent = name.value.length + "/120"; }  // as New deck's
+  function recount() { if (count && name) count.textContent = name.value.length + "/120"; }
   if (name) name.addEventListener("input", recount);
   recount();
   form.addEventListener("submit", function (e) {

@@ -1,12 +1,3 @@
-"""The JSON routes behind My decks' menus and boxes: a folder's new folder, rename, move and
-delete, and a deck's rename, move, delete and export. Each is the member's own press on a gateway
-page (a session cookie and the page's X-CSRF-Token), with the same checks as the pages that did
-these before; none of them is an assistant's tool.
-
-Deleting a folder runs as a job, since it saves every deck inside first (a gateway snapshot; no
-backup copy on Archidekt) at the gateway's Archidekt pace: the box starts it and reads its
-progress until it ends."""
-
 from __future__ import annotations
 
 import asyncio
@@ -36,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 MAX_BODY = 8192
-KEEP_JOBS = 50  # finished folder deletes kept for their box (per gateway)
+KEEP_JOBS = 50
 STATUS = {
     "unauthenticated": 401,
     "csrf": 403,
@@ -69,7 +60,6 @@ def _from(exc: DeckError) -> JSONResponse:
 
 
 def _id_or_none(value: Any) -> int | None:
-    """A folder id from a box (None, "" and "root" mean the top level); ValueError otherwise."""
     if value is None or value == "" or value == "root":
         return None
     text = str(value)
@@ -83,9 +73,6 @@ def _folder_out(f: dict[str, Any]) -> dict[str, Any]:
 
 
 class FolderJobs:
-    """The folder deletes running and the last finished ones, in memory: what a delete did is in
-    the audit log and each deck's snapshot anyway. One at a time per member."""
-
     def __init__(self) -> None:
         self._jobs: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self._tasks: dict[str, asyncio.Task[Any]] = {}
@@ -152,7 +139,6 @@ def _job_out(job: dict[str, Any]) -> dict[str, Any]:
 
 
 def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
-    """Register the routes; the folder delete jobs they share are returned (app shutdown closes them)."""
     s = state.settings
     decks = state.decks
     jobs = FolderJobs()
@@ -163,7 +149,6 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
             return None, _fail("unauthenticated", "Sign in again to use this.")
         if write and not csrf_header_ok(s, sid, request):
             return None, _fail("csrf", "Reload the page and try again.")
-        # a read asks Archidekt on the member's own allowance: never for a link on another site
         if not write and not prefs.from_this_site(request):
             return None, _fail("cross_site", "Open this from the gateway's own pages.")
         current_client.set(BROWSER_CLIENT_ID)
@@ -184,12 +169,8 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         raw = request.path_params.get("fid", "")
         return int(raw) if FOLDER_ID.fullmatch(raw) else None
 
-    # -- folders -------------------------------------------------------------------------------
     @server.custom_route("/decks/api/folders", methods=["GET"], include_in_schema=False)
     async def folder_list(request: Request) -> Response:
-        """The member's folders for the Move and Inside lists: the backup folder never shows. The
-        tree My decks keeps (folder_view), which every write the member sends forgets; the move or
-        folder write itself checks the tree on Archidekt."""
         sub, refused = await member(request, write=False)
         if refused:
             return refused
@@ -201,8 +182,6 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
 
     @server.custom_route("/decks/api/folders/check", methods=["POST"], include_in_schema=False)
     async def folder_check(request: Request) -> Response:
-        """The new folder box's first step: the name and the place, refused as creating it would
-        be; nothing is created."""
         sub, refused = await member(request, write=True)
         if refused:
             return refused
@@ -268,8 +247,6 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
 
     @server.custom_route("/decks/api/folders/backup/{fid}/top", methods=["POST"], include_in_schema=False)
     async def backup_folder_top(request: Request) -> Response:
-        """The move or delete box's own answer to "the backup folder is inside": the member's press
-        moves the backup folder to the top level (backup_place.move_to_top), then the box asks again."""
         sub, refused = await member(request, write=True)
         if refused:
             return refused
@@ -284,7 +261,6 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
 
     @server.custom_route("/decks/api/folders/{fid}/contents", methods=["GET"], include_in_schema=False)
     async def folder_contents(request: Request) -> Response:
-        """What the delete box counts: decks, card packages and folders inside, read now."""
         sub, refused = await member(request, write=False)
         if refused:
             return refused
@@ -311,7 +287,7 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
         if fid is None or body is None:
             return _fail("invalid", "Pick a folder.")
         try:
-            decks._writes_switch()  # refused at once rather than in the job
+            decks._writes_switch()
         except DeckError as exc:
             return _from(exc)
         if jobs.running(sub):
@@ -347,11 +323,8 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
             )
         return ok(job=_job_out(job))
 
-    # -- decks ---------------------------------------------------------------------------------
     @server.custom_route("/decks/api/decks/{deck_id}/rename", methods=["POST"], include_in_schema=False)
     async def deck_rename(request: Request) -> Response:
-        """The deck menu's Rename…: the same change as the name on the deck's Settings page,
-        applied at once as the member's own press."""
         sub, refused = await member(request, write=True)
         if refused:
             return refused
@@ -360,13 +333,12 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
             return _fail("invalid", "Send JSON.")
         deck_id = request.path_params["deck_id"]
         try:
-            decks._writes_switch()  # refused before a proposal is made
+            decks._writes_switch()
             p = await decks.propose_deck_details(sub, deck_id, {"name": str(body.get("name") or "").strip()})
             pid = p["proposal_id"]
             try:
                 await decks.apply(sub, pid, via="browser")
             except DeckError:
-                # the box shows why; no waiting change is left behind that the member never asked for
                 with contextlib.suppress(DeckError):
                     decks.reject(sub, pid, via="browser")
                 raise
@@ -425,7 +397,6 @@ def add_folder_routes(server: MCPServer, state: AppState) -> FolderJobs:
 
     @server.custom_route("/decks/api/decks/{deck_id}/export", methods=["GET"], include_in_schema=False)
     async def deck_export(request: Request) -> Response:
-        """The Export box: the texts and files of the deck's Export page."""
         from .decks import deck_to_archidekt_text, deck_to_text
         from .export_formats import to_plain
 

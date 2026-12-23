@@ -1,8 +1,3 @@
-"""Write every card name in Forge's card scripts, one per line (build time only).
-
-Every face counts: front, back, meld result, adventure and split halves each carry a Name: line.
-"""
-
 import json
 import re
 import sys
@@ -34,11 +29,9 @@ out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text("\n".join(sorted(names)) + "\n", "utf-8")
 print(f"{len(names)} card names -> {out}")
 
-# Scryfall names Forge knows only under another printed name (Universes Within, face names):
-# {Scryfall name: Forge name}. Without the Scryfall list, no aliases (the service still runs).
 aliases: dict[str, str] = {}
 if scryfall and scryfall.exists():
-    import forge_service  # same normalisation the service matches with
+    import forge_service
 
     known = {forge_service.norm(n): n for n in names}
     for name, others in json.loads(scryfall.read_text("utf-8")).items():

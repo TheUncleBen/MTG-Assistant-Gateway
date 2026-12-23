@@ -1,10 +1,3 @@
-"""The 0.7.46 re-audit's UI findings, each measured in headless Chromium on the overflow sweep's
-hostile data (test_overflow_sweep_browser): the Binder list on phones gives the card's name the
-row (the name column was 32 px at 360 px and the row about 310 px tall), the deck page's tool row
-keeps its ⋮ on the one row at 360 px, the sort drop-downs show their choice on one line, the
-Activity filters share one row, and the deck page comes back to where it was after Back, every
-time. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import re
@@ -35,7 +28,7 @@ def _ctx(
     *,
     touch: bool = True,
     app: bool = False,
-    height=860,  # noqa: F811
+    height=860,
 ):
     kw = {"has_touch": True, "is_mobile": True} if touch else {}
     if app:
@@ -49,9 +42,6 @@ def _ctx(
     return ctx
 
 
-# The Binder list's first rows: the row's width, the name's width and the row's height.
-# A tag chip shows its whole name on more lines where it has no room on one (polish, after
-# c246456a): the row's height leaves out what a chip's extra lines add, per line of chips.
 LIST_ROWS = """
 () => {
   const all = [...document.querySelectorAll('ul.colllist .tagrow .pill')]
@@ -74,11 +64,6 @@ LIST_ROWS = """
 
 @pytest.mark.parametrize("app", [False, True], ids=["web", "app"])
 def test_the_binder_list_gives_the_name_the_row_on_phones_and_folds(server: Server, app: bool) -> None:  # noqa: F811
-    """At every phone and Fold width the name column of the Binder's list view is at least two
-    fifths of the row (it was 32 px at 360 px, one word every few letters) and no row is taller
-    than 240 px (it was about 310 px), with the long tagged names of the sweep's data, among them
-    one unbroken 31-letter name that takes three lines whatever the layout. A tag chip's own extra
-    lines, which show its whole name, are left out of the row's height."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -105,8 +90,6 @@ def test_the_binder_list_gives_the_name_the_row_on_phones_and_folds(server: Serv
     assert problems == [], "\n".join(problems)
 
 
-# A finger's touch on an element, as test_deck_menu_browser sends it: the touch never ends until
-# the caller says so, as a hold.
 TOUCH_START = """(c) => {
   const r = c.getBoundingClientRect();
   const t = new Touch({identifier: 7, target: c, clientX: r.left + r.width / 2, clientY: r.top + 20});
@@ -122,9 +105,6 @@ TOUCH_END = """(c) => {
 
 
 def test_a_hold_on_a_deck_page_row_opens_its_menu_during_the_hold(server: Server) -> None:  # noqa: F811
-    """On a deck page in the app a press and hold on a card row opens the card's menu while the
-    finger is still down, as every other list does (re-audit D09: it opened only when the finger
-    lifted), and the lift leaves it open."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -142,10 +122,9 @@ def test_a_hold_on_a_deck_page_row_opens_its_menu_during_the_hold(server: Server
         row.scroll_into_view_if_needed()
         row.evaluate(TOUCH_START)
         menu = page.locator(".ctxmenu[role=menu]")
-        menu.wait_for(state="visible", timeout=1500)  # during the hold: no touchend was sent
+        menu.wait_for(state="visible", timeout=1500)
         assert menu.locator(".head").inner_text() == "Cultivate"
         row.evaluate(TOUCH_END)
-        # fixed wait: a negative check: the lift after the hold does not close the menu within 100 ms
         page.wait_for_timeout(100)
         assert menu.is_visible()
         browser.close()
@@ -153,8 +132,6 @@ def test_a_hold_on_a_deck_page_row_opens_its_menu_during_the_hold(server: Server
 
 
 def test_the_deck_page_comes_back_to_where_it_was_after_back_every_time(server: Server) -> None:  # noqa: F811
-    """On a phone, a deck page scrolled to a row, then Settings, then Back lands on the same row
-    ten times out of ten (re-audit N05: five of eight runs landed 680 px further down)."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -178,7 +155,6 @@ def test_the_deck_page_comes_back_to_where_it_was_after_back_every_time(server: 
             page.go_back()
             page.wait_for_url(re.compile(r"/decks/42$"))
             page_ready(page, idle=True)
-            # once the page has settled (no scroll change over a frame)
             page.wait_for_function(
                 "() => new Promise(r => { const y = scrollY; requestAnimationFrame(() =>"
                 " requestAnimationFrame(() => r(scrollY === y))); })"
@@ -189,7 +165,6 @@ def test_the_deck_page_comes_back_to_where_it_was_after_back_every_time(server: 
     assert all(abs(y - 2200) <= 2 for y in landed), landed
 
 
-# Where things sit: the boxes of the elements a selector finds, by index.
 BOXES = """(sel) => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length).map(e => {
   const r = e.getBoundingClientRect();
   return {top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left),
@@ -198,10 +173,6 @@ BOXES = """(sel) => [...document.querySelectorAll(sel)].filter(e => e.getClientR
 
 
 def test_home_puts_what_needs_you_beside_the_decks_on_a_desktop(server: Server) -> None:  # noqa: F811
-    """At 1280 and 1440 px with a mouse the Home page's deck covers take the page's width with
-    Needs you and the connection details in a column beside them, and a cover is at least 240 px
-    wide (re-audit D28: 144 px covers in one row and the lower half of the screen empty). Below
-    1280 px the sections follow each other as before."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -236,8 +207,6 @@ def test_home_puts_what_needs_you_beside_the_decks_on_a_desktop(server: Server) 
 
 @pytest.mark.parametrize("width", [360, 412])
 def test_the_deck_page_tool_row_keeps_its_menu_on_the_one_row(server: Server, width: int) -> None:  # noqa: F811
-    """On a phone the deck page's tool row (the quick-add field, View and ⋮) is one row at 360
-    and 412 px (re-audit D04: at 360 px the ⋮ wrapped alone under the row)."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -250,7 +219,6 @@ def test_the_deck_page_tool_row_keeps_its_menu_on_the_one_row(server: Server, wi
         page = ctx.new_page()
         open_page(page, f"{server.base}/decks/42")
         page.locator(".toolbar.compact .toolmore").wait_for(state="visible")
-        # (View and ⋮ are one group, deck.js .vgrp, so they wrap together: their boxes count one by one)
         boxes = page.evaluate(
             BOXES, ".toolbar.compact .controls > :not(.vgrp), .toolbar.compact .controls > .vgrp > *"
         )
@@ -260,8 +228,6 @@ def test_the_deck_page_tool_row_keeps_its_menu_on_the_one_row(server: Server, wi
 
 
 def test_the_sort_drop_downs_show_their_choice_on_one_line_in_the_app(server: Server) -> None:  # noqa: F811
-    """At 412 px in the app the closed Sort by drop-downs on Precons and the Binder are one line
-    tall (re-audit D12: "Set release / ↓" on two lines, 51 px; "Price, highest first" on two)."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -285,8 +251,6 @@ def test_the_sort_drop_downs_show_their_choice_on_one_line_in_the_app(server: Se
 
 @pytest.mark.parametrize("width", [360, 412])
 def test_the_activity_filters_share_one_row_on_phones(server: Server, width: int) -> None:  # noqa: F811
-    """On My activity the three filters (App, Event, When) share one row at phone widths
-    (re-audit D31: two on the first row and the third full width under them)."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -306,9 +270,6 @@ def test_the_activity_filters_share_one_row_on_phones(server: Server, width: int
 
 
 def test_the_apply_buttons_are_buttons_while_the_click_guard_is_locked(server: Server) -> None:  # noqa: F811
-    """On a proposal's page in the app, Apply and Reject are drawn as real buttons from the
-    start, with the lock's note in their bar (re-audit: they were dashed outlines until the
-    guard unlocked, which read as disabled for good); the guard still holds them."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -322,7 +283,7 @@ def test_the_apply_buttons_are_buttons_while_the_click_guard_is_locked(server: S
         page.goto(f"{server.base}/proposals/{pending}", wait_until="domcontentloaded")
         apply = page.locator("form.guarded button[data-guard][value=apply]").first
         apply.wait_for(state="visible")
-        assert apply.is_disabled()  # the guard holds it at first
+        assert apply.is_disabled()
         style = apply.evaluate(
             "b => { const c = getComputedStyle(b); return {border: c.borderStyle, opacity: c.opacity,"
             " bg: c.backgroundColor, color: c.color}; }"
@@ -340,9 +301,6 @@ def test_the_apply_buttons_are_buttons_while_the_click_guard_is_locked(server: S
 
 
 def test_the_glance_tiles_fold_behind_one_line_on_phones(server: Server) -> None:  # noqa: F811
-    """On a phone the Proposals and Binder pages lead with their list: the stat tiles sit behind
-    one 44 px line that says the gist and opens them on a tap (re-audit: four tiles before the
-    list on a phone). At 1280 px the tiles show whole and the line is not there."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -361,7 +319,7 @@ def test_the_glance_tiles_fold_behind_one_line_on_phones(server: Server) -> None
             assert lbox["height"] >= 44, (path, lbox)
             assert not page.locator("section.ui-widgets").first.is_visible(), path
             (lst,) = page.evaluate(BOXES, list_sel)[:1]
-            assert lst["top"] < 915, (path, lst)  # the list starts on the first screen
+            assert lst["top"] < 915, (path, lst)
             label.click()
             page.locator("section.ui-widgets").first.wait_for(state="visible")
         ctx.close()
@@ -373,8 +331,6 @@ def test_the_glance_tiles_fold_behind_one_line_on_phones(server: Server) -> None
         browser.close()
 
 
-# a Binder list row's facts (set, finish, condition, language, price): one wrapping line, each
-# line starting at the name's left edge, and the price under them, never beside them
 FACTS_LINE = """
 () => {
   const out = [];
@@ -410,9 +366,6 @@ FACTS_LINE = """
 
 @pytest.mark.parametrize("width", [344, 412, 673, 717, 840])
 def test_the_binder_lists_facts_read_as_one_wrapping_line(server: Server, width: int) -> None:  # noqa: F811
-    """Polish AI1: on a phone and a Fold the Binder list's set, finish, condition, language and
-    price stood one a line, centred, each with a dot before it, and at 673 px the price sat beside
-    them: the name cell's flex-column rule (.cardc .tx) also caught the facts line, a .tx too."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()

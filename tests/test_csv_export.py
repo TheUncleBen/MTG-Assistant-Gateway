@@ -24,7 +24,6 @@ def test_real_export_parses_to_100_cards() -> None:
     assert by["Acidic Slime"].price == 0.35
     assert by["Acidic Slime"].set_code == "cmr" and by["Acidic Slime"].collector_number == "421"
     assert by["Murkfiend Liege"].colors == ["Green", "Blue"]
-    # every nonland has a cost; nothing was mis-split
     assert not [c.name for c in cards if (c.mana_value or 0) > 0 and not c.mana_cost]
 
 
@@ -82,7 +81,7 @@ def test_csv_fixture_matches_live_shape() -> None:
     cards = parse_export(FIXTURE.read_text(encoding="utf-8"))
     built = parse_deck(to_deck_json(cards, deck_id=90000001))
 
-    def key(d):  # noqa: ANN001
+    def key(d):
         return sorted(
             (c.name, c.quantity, c.set_code, c.collector_number, c.modifier, tuple(c.categories))
             for c in d.cards
@@ -123,8 +122,8 @@ def _deck_with_maybeboard() -> dict:
             entry(3, "Sol Ring", 1, ["Ramp"]),
             entry(4, "Sol Ring", 1, ["Maybeboard"]),
             entry(5, "Negate", 2, ["Sideboard"]),
-            entry(6, "Cultivate", 1, ["Ramp", "Maybeboard"]),  # first category Ramp: in the deck
-            entry(7, "Harmonize", 1, ["Maybeboard", "Ramp"]),  # first category Maybeboard: out
+            entry(6, "Cultivate", 1, ["Ramp", "Maybeboard"]),
+            entry(7, "Harmonize", 1, ["Maybeboard", "Ramp"]),
         ],
     }
 
@@ -133,7 +132,6 @@ def test_maybeboard_and_sideboard_are_not_counted() -> None:
     from mtg_gateway.decks import Change, build_payload, deck_to_text, plan
 
     deck = parse_deck(_deck_with_maybeboard())
-    # A row's first category decides (Archidekt's primary category): Cultivate is in, Harmonize out.
     assert sum(c.quantity for c in deck.main_cards) == 13
     assert sum(c.quantity for c in deck.side_cards) == 4
     assert deck.counts_by_name() == {
@@ -142,7 +140,6 @@ def test_maybeboard_and_sideboard_are_not_counted() -> None:
         "Sol Ring": 1,
         "Cultivate": 1,
     }
-    # a remove hits the mainboard copy, never the maybeboard one
     _before, after, lines = plan(deck, [Change("remove", "Sol Ring")])
     assert lines == ["Remove 1 Sol Ring"]
     payload = build_payload(deck, after, {})
@@ -171,8 +168,7 @@ def test_wide_or_malformed_csv_is_refused_quickly():
     with pytest.raises(CsvError):
         parse_export(wide)
     assert time.monotonic() - start < 5
-    # Under the row cap, so the column cap is what refuses it.
     with pytest.raises(CsvError, match="columns"):
         parse_export("Quantity,Name" + "," * 200_000 + "\n" + "1,a\n" * 4_000)
     with pytest.raises(CsvError):
-        parse_export('Quantity,Name\n1,"' + "x" * 200_000 + '"\n')  # over csv's field limit
+        parse_export('Quantity,Name\n1,"' + "x" * 200_000 + '"\n')

@@ -1,9 +1,3 @@
-"""Every page's Filters sheet at a phone's 320 px with 200% text (polish AL1, AL2 on 043ea694):
-each control stays inside the sheet (Add a format was 309 px wide in a 256 px column, its right
-edge cut off), and a one-line control grows with its text as a text box does (the Rarity box
-stayed 44 px while the boxes beside it grew). Two kinds of 200%: the browser's (the root font
-size) and Android's text scaling (every text twice its size, as the site crawl's "text" zoom)."""
-
 from __future__ import annotations
 
 import pytest
@@ -16,8 +10,6 @@ from .waits import open_page
 pytest.importorskip("playwright")
 
 PAGES = ["/cards?q=s", "/search?name=a", "/precons", "/decks", "/collection"]
-# the seeded session of the module's server: the server is kept with it, so its id can't be
-# reused by a later module's server (a stale session showed the sign-in page: CI's /precons skip)
 _SID: dict[int, tuple[Server, str]] = {}
 
 ZOOM = """(zoom) => {
@@ -28,9 +20,6 @@ ZOOM = """(zoom) => {
   els.forEach((el, i) => { if (fs[i]) el.style.setProperty('font-size', fs[i] * 2 + 'px', 'important'); });
 }"""
 
-# every shown control of the open sheet: one that runs out of the sheet's box, and a one-line
-# control (a button, a drop-down, a pick-several list's button, a text box) lower than its text
-# with .3em above and below, as a text box is
 MEASURE = """() => {
   const sheet = document.querySelector('#sp-filters');
   const sr = sheet.getBoundingClientRect(), out = [];
@@ -46,7 +35,7 @@ MEASURE = """() => {
     if (r.left < sr.left - 1 || r.right > sr.right + 1)
       out.push(name + ' runs from ' + Math.round(r.left) + ' to ' + Math.round(r.right) +
         ' in a sheet from ' + Math.round(sr.left) + ' to ' + Math.round(sr.right));
-    if (el.matches('.close, .x, .rm, [aria-label^="Close"]')) continue;  // square icon buttons
+    if (el.matches('.close, .x, .rm, [aria-label^="Close"]')) continue;
     if (r.height < fs * 1.8 - 1)
       out.push(name + ' is ' + Math.round(r.height) + 'px tall for its ' + Math.round(fs) + 'px text');
   }
@@ -79,8 +68,6 @@ def test_the_filters_sheet_holds_its_controls_at_200_percent_text(
         page.on("pageerror", lambda e: errors.append(str(e)))
         open_page(page, server.base + path)
         opener = page.locator(".spanel .sp-open")
-        # every page here has a Filters button at 320 px: wait for it, never skip (CI ran
-        # /precons before its button showed and counted the skip as a failure)
         try:
             opener.first.wait_for(state="visible", timeout=10_000)
         except PlaywrightTimeout:
@@ -89,7 +76,6 @@ def test_the_filters_sheet_holds_its_controls_at_200_percent_text(
         opener.first.click()
         page.locator("#sp-filters.open").wait_for(timeout=3000)
         page.evaluate(ZOOM, zoom)
-        # the new sizes laid out: two frames after the change
         page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
         found = page.evaluate(MEASURE)
         assert not found, "\n".join(found)

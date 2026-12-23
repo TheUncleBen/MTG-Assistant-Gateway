@@ -1,7 +1,3 @@
-"""MCP tools for Archidekt card packages (packages.py): list packages (the member's own, followed or
-everyone's) and add one to a deck. Making a package is propose_new_deck with package; its settings are
-propose_deck_details with package."""
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -16,7 +12,6 @@ from .decks import DeckError
 
 
 def add_package_tools(state: AppState, h: SimpleNamespace) -> None:
-    """Register list_card_packages and propose_add_package."""
     _proposal = h._proposal
     _sub = h._sub
     server = h.server

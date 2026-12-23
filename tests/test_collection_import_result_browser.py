@@ -1,11 +1,3 @@
-"""The Collection page's import result in headless Chromium: a CSV imported through the page's own
-form names the row kept as English (Phyrexian), the row kept as Near Mint ("EX"), the row added
-to a copy already held in English and the row Archidekt could not find; a CSV with a bad quantity
-is refused with its line number.
-At 360, 720 and 1280 px, light and dark, nothing scrolls sideways, nothing is clipped or covered
-and the notice keeps a 4.5:1 contrast. Set MTG_IMPORT_SHOTS=<dir> to also save screenshots.
-Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import os
@@ -24,7 +16,6 @@ pytest.importorskip("playwright")
 
 SHOTS = os.environ.get("MTG_IMPORT_SHOTS")
 
-# The notice inside the window, and every line of it inside the notice.
 FITS = """
 () => {
   const vw = document.documentElement.clientWidth, out = [];
@@ -104,7 +95,6 @@ def test_import_result_reads_at_every_width(server: Server, width: int, theme: s
             "Nothing was imported: line 3: quantity “x” is not a number."
         )
         _check(page, "import-refused", width, theme)
-        # the refusals the review fixes added: a quantity out of range, an unclosed quote
         _import(page, server, "Quantity,Name\n1,Opt\n0,Opt\n")
         assert page.locator("#col-notes .notice").inner_text() == (
             "Nothing was imported: line 3: quantity “0” is not from 1 to 9,999."

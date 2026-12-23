@@ -1,10 +1,3 @@
-"""No plain blue text links for actions or navigation on the assistant pages (0.7.46): a standalone
-link that does something or goes somewhere (Why, Group by deck, Waiting, Open as a full page, Undo,
-Open, the change, Only this deck) is the theme's capsule, and a row's or a group's title, a deck
-named in a panel or a widget, reads in the text colour, bold, underlined on hover. The report
-page's crumb trail is capsules too, as History's "← Back to the deck" (independent review of
-0.7.46: crumbs use the back-link style)."""
-
 from __future__ import annotations
 
 import time
@@ -38,8 +31,6 @@ def server(tmp_path: Path):
         s.stop()
 
 
-# every visible link or link-like button in the page's main column drawn blue (0.7.47: the theme's
-# link colour is the text colour, so the test is the hue, not a match with a probe link)
 BLUE = """() => {
   return Array.from(document.querySelectorAll('main a, main button')).filter(a => {
     if (!a.offsetParent) return false;
@@ -89,7 +80,6 @@ def test_the_assistant_pages_have_no_blue_text_links(server: Server, scheme: str
                 if blue:
                     found[path] = sorted(set(blue))
             assert not found, found
-            # the capsules are 44 px tall tap targets
             open_page(page, f"{server.base}/proposals?show=all")
             heights = page.evaluate(
                 "() => Array.from(document.querySelectorAll('main .ui-cap'))"
@@ -100,9 +90,6 @@ def test_the_assistant_pages_have_no_blue_text_links(server: Server, scheme: str
             browser.close()
 
 
-# The rest of the site's pages (0.7.46): the forum's crumbs, Account details' lists, the guide's
-# sentences, a deck's comments, Deck settings and Compare's way back, and the install page. A link
-# inside the guide's or the install page's sentences reads in the text colour, bold, underlined.
 SHELL_PAGES = [
     "/forum",
     "/forum/thread/700002",
@@ -115,7 +102,7 @@ SHELL_PAGES = [
     "/decks/42",
     "/decks/42/settings",
     "/decks/42/compare",
-    "/collection?add=1",  # the Add box's "open Scan"
+    "/collection?add=1",
 ]
 CRUMBS = """() => {
   return Array.from(document.querySelectorAll('.fm nav.crumbs a')).filter(a => {
@@ -146,7 +133,6 @@ def test_the_shell_pages_have_no_blue_text_links(server: Server, scheme: str) ->
                 if blue:
                     found[path] = sorted(set(blue))
             assert not found, found
-            # the forum's crumbs are capsules, 44 px tall
             open_page(page, f"{server.base}/forum/thread/700002")
             heights = page.evaluate(
                 "() => Array.from(document.querySelectorAll('.fm nav.crumbs a'))"
@@ -157,8 +143,6 @@ def test_the_shell_pages_have_no_blue_text_links(server: Server, scheme: str) ->
             browser.close()
 
 
-# The in-chat cards (static/cards/_base.css a.link): Open in the app, Archidekt, Review, Undo and the
-# rest were blue underlined text; they are the cards' grey capsule, 44 px tall.
 CARD_LINKS = """() => {
   const blue = getComputedStyle(document.documentElement).getPropertyValue('--blue').trim();
   const probe = document.createElement('span'); probe.style.color = blue; document.body.appendChild(probe);

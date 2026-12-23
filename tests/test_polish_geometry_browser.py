@@ -1,12 +1,3 @@
-"""The 0.7.46 final polish, measured in a browser on the overflow sweep's hostile data (findings
-batch 1, B and C): the deck banner's Like count centred, the list's names in one column, no lone
-grip icon, Undo and Redo drawn as buttons, Bar and Pie joined with Lands only apart, long binder
-tags one line with their name as hover text, binder tiles in step across a row, the watchlist's
-alert pills one line, the report's way-back capsules 8 px apart, the editor's category chips
-left-aligned blocks, facts lines whose dots never dangle at a line end, grey zero badges, Clear
-filters hidden until a filter is set, one deck count meaning, a muted "unknown" price, and the
-Move to a folder box's gap before its field. Phone 412 (touch) and desktop 1280 (mouse)."""
-
 from __future__ import annotations
 
 import re
@@ -21,15 +12,12 @@ from .waits import open_page
 
 pytest.importorskip("playwright")
 
-# [left, top, right, bottom, height] of an element, rounded
 RECT = (
     "e => { const r = e.getBoundingClientRect();"
     " return [r.left, r.top, r.right, r.bottom, r.height].map(Math.round); }"
 )
-# each child of a facts line: its rect, whether a dot is drawn before it, and the line's left edge
 DOTS = """e => [...e.children].map(c => { const r = c.getBoundingClientRect(), p = e.getBoundingClientRect();
   const b = getComputedStyle(c, '::before'), dl = r.left + (parseFloat(b.left) || 0);
-  // a .balanced line starts a gap early and clips that strip: its edge is past the clip
   const clip = (getComputedStyle(e).clipPath.match(/inset\\(.*?([\\d.]+)(px|rem)?\\)/) || [])[1];
   const CHIP = '.ui-cap, .ui-chip, .ui-lbl, .btn, .btn-plain';
   return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top),
@@ -45,7 +33,7 @@ def _exe() -> str | None:
     return exe
 
 
-def _open(p, exe, srv: Server, sid: str, width: int, *, dark: bool = False):  # noqa: ANN001
+def _open(p, exe, srv: Server, sid: str, width: int, *, dark: bool = False):
     browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
     kw = {"has_touch": True, "is_mobile": True} if width < 900 else {}
     ctx = browser.new_context(
@@ -62,18 +50,14 @@ def _open(p, exe, srv: Server, sid: str, width: int, *, dark: bool = False):  # 
     return browser, page, errors
 
 
-def _muted(page) -> str:  # noqa: ANN001
+def _muted(page) -> str:
     return page.evaluate(
         "() => { const s = document.createElement('span'); s.className = 'muted'; document.body.append(s);"
         " const c = getComputedStyle(s).color; s.remove(); return c; }"
     )
 
 
-def _no_dangling_dot(page, sel: str) -> None:  # noqa: ANN001
-    """A facts line (.ui-dots): every item but the first carries its dot, and an item that starts
-    a new line sits at the line's left edge (its dot is drawn outside, where the line clips it).
-    A chip takes no dot: drawn at the top of the taller item, it floated above the words (polish
-    batch 3 N2; the old expectation, a dot before every item, was the bug)."""
+def _no_dangling_dot(page, sel: str) -> None:
     lines = page.locator(sel)
     assert lines.count() >= 1, sel
     for i in range(lines.count()):
@@ -84,7 +68,6 @@ def _no_dangling_dot(page, sel: str) -> None:  # noqa: ANN001
             if k["top"] > prev["top"]:
                 assert abs(k["left"] - k["line"]) <= 1, (sel, kids)
             else:
-                # the dot sits in the gap, clear of both words
                 assert prev["right"] <= k["dotLeft"] and k["dotRight"] <= k["left"], (sel, kids)
 
 
@@ -93,21 +76,16 @@ def test_the_deck_page_banner_list_and_tools_line_up(server: Server, width: int)
     from playwright.sync_api import sync_playwright
 
     sid, _pending = _seed(server)
-    server.ark.votes[("someone-else", 300042)] = 1  # a Like count to line up (a zero is not shown)
-    # the seed prices its cards (pass 4, item 12): this deck's are taken away, so the banner shows
-    # its unpriced estimate (C7 below)
+    server.ark.votes[("someone-else", 300042)] = 1
     for row in server.ark.decks[42]["cards"]:
         row["card"].pop("prices", None)
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _open(p, exe, server, sid, width, dark=width == 412)
-        # "load", then the parts measured: a view load after the page's kept read has aged starts
-        # the /decks/{id}/check long-poll, which "networkidle" would wait out (audit, section 6)
         open_page(page, f"{server.base}/decks/42?view=list", idle=False)
         page.locator("ul.rows .row .name").first.wait_for(timeout=10_000)
         page.locator(".statctl[aria-label=Colors] button").first.wait_for(state="attached", timeout=10_000)
         assert page.evaluate(MEASURE) == []
-        # B1: the Like count's centre is the heart's centre, inside the chip's
         soc = page.locator(".banner .social .soc[data-social=vote]")
         n, heart, chip = (
             soc.locator("b.n").evaluate(RECT),
@@ -116,14 +94,10 @@ def test_the_deck_page_banner_list_and_tools_line_up(server: Server, width: int)
         )
         mid = lambda r: (r[1] + r[3]) / 2  # noqa: E731
         assert abs(mid(n) - mid(heart)) <= 1 and abs(mid(n) - mid(chip)) <= 1.5, (n, heart, chip)
-        # C7: no price yet reads "Not priced yet" in muted text, never an orange dash. The banner's own
-        # muted colour, not the page's: that grey was 1.5:1 on the shade (polish R2,
-        # test_recheck_0746_browser measures the contrast)
         est = page.locator(".banner .unpriced")
         assert est.inner_text() == "Not priced yet"
         assert est.evaluate("e => getComputedStyle(e).color") == "rgba(255, 255, 255, 0.72)" != _muted(page)
         assert "–" not in est.locator("xpath=..").inner_text()
-        # B2: every name in the list starts at the same x, owned dot and two-digit quantity or not
         xs = page.evaluate(
             "() => [...document.querySelectorAll('ul.rows .row .name')].map(n =>"
             " Math.round(n.getBoundingClientRect().left - n.closest('.row').getBoundingClientRect().left))"
@@ -132,20 +106,14 @@ def test_the_deck_page_banner_list_and_tools_line_up(server: Server, width: int)
         qs = page.locator("ul.rows .row.brew .n .q")
         if qs.count():
             assert qs.first.evaluate("e => getComputedStyle(e).textAlign") == "right"
-        # B3: no lone grip icon in the toolbar
         assert page.locator(".toolbar .hint").count() == 0
-        # B5: Bar and Pie sit together (the site's choice chips, 0.7.48); Lands only sits further
-        # apart as a toggle of its own
         bar, pie, lands = (
             page.locator(".statctl[aria-label=Colors] button").nth(i).evaluate(RECT) for i in range(3)
         )
         assert 0 <= pie[0] - bar[2] <= 6 and bar[1] == pie[1] and bar[4] == pie[4], (bar, pie)
         assert lands[0] - pie[2] >= (pie[0] - bar[2]) + 6, (pie, lands)
         if width >= 1280:
-            # B4: Undo and Redo are drawn as their neighbour Select cards is: a bordered 44 px button
             undo = page.locator(".histtools button").first
-            # Undo shows once there is a change to put back (C6 of the 0.7.48 round 2): shown here
-            # to measure its look
             undo.evaluate("e => { e.hidden = false; }")
             select = page.locator("button.pickstart").first
             style = (
@@ -167,7 +135,6 @@ def test_the_goldfish_facts_never_dangle_a_dot(server: Server) -> None:  # noqa:
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _open(p, exe, server, sid, 412)
-        # C1: the goldfish intro's dots never dangle at a line end
         open_page(page, f"{server.base}/decks/42/goldfish")
         _no_dangling_dot(page, ".gf-intro.ui-dots")
         assert errors == []
@@ -184,8 +151,6 @@ def test_binder_tags_tiles_and_clear_filters(server: Server, view: str) -> None:
         browser, page, errors = _open(p, exe, server, sid, 412)
         open_page(page, f"{server.base}/collection?view={view}")
         assert page.evaluate(MEASURE) == []
-        # B6, then the no-cut-text rule (after c246456a): a long tag shows its whole name in its
-        # pill, on more lines where one has no room, and the pill stays inside its card
         pills = page.locator(".pill.tag")
         assert pills.count() >= 2
         long_one = [i for i in range(pills.count()) if len(pills.nth(i).inner_text()) > 30]
@@ -199,11 +164,9 @@ def test_binder_tags_tiles_and_clear_filters(server: Server, view: str) -> None:
                 "e => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight + 1"
             )
             assert text.evaluate("e => getComputedStyle(e).textOverflow") != "ellipsis"
-        # C4: Clear filters stays hidden while nothing is filtered
         for clear in page.locator(".sp-clear").all():
             assert clear.evaluate("e => e.hidden && !e.offsetParent")
         if view == "grid":
-            # B7: the steppers of one row share a top, and the ⋮ sits beside the name
             acts = page.evaluate(
                 "() => [...document.querySelectorAll('ul.collgrid > li .act')].slice(0, 4)"
                 ".map(a => Math.round(a.getBoundingClientRect().top))"
@@ -225,7 +188,6 @@ def test_watchlist_pills_and_facts_line(server: Server) -> None:  # noqa: F811
         browser, page, errors = _open(p, exe, server, sid, 412)
         open_page(page, f"{server.base}/watchlist")
         assert page.evaluate(MEASURE) == []
-        # B8: each alert pill is one line inside its cell, the words in its hover text
         pills = page.locator(".w-t .sub .ui-lbl")
         assert pills.count() >= 1
         for pill in pills.all():
@@ -233,9 +195,7 @@ def test_watchlist_pills_and_facts_line(server: Server) -> None:  # noqa: F811
             assert rect[4] <= 26 and pill.evaluate("e => e.scrollWidth <= e.clientWidth"), rect
             if "±" in pill.inner_text():
                 assert pill.get_attribute("title", timeout=1000).startswith("Moves more than")
-        # C1: the status line's dots never dangle
         _no_dangling_dot(page, ".w-status.ui-dots")
-        # C6: both list heads say their total the same way
         totals = re.findall(r"Together [^<]*", page.content())
         assert totals and all(re.fullmatch(r"Together \$[\d,.]+ today", t) for t in totals), totals
         assert errors == []
@@ -251,32 +211,25 @@ def test_report_capsules_and_facts_admin_line_and_the_deck_count(server: Server)
         browser, page, errors = _open(p, exe, server, sid, 412)
         open_page(page, f"{server.base}/history/reports/r1")
         assert page.evaluate(MEASURE) == []
-        # B11, then the 0.7.48 loop round: one way back; the deck and its history are buttons in
-        # the action row, 8 px apart like any button row
         assert page.locator("main a.ui-back").count() == 1
         caps = [a.evaluate(RECT) for a in page.locator(".rv-acts > a.btn").all()]
-        assert len(caps) >= 4, caps  # Open the deck, Deck history, then the exports
+        assert len(caps) >= 4, caps
         for a, b in zip(caps, caps[1:], strict=False):
             if a[1] == b[1]:
-                assert b[0] - a[2] in (7, 8), (a, b)  # the row's .5rem gap
-        # C1: the coverage widget's two facts carry their dot in the gap, each at a line's start
+                assert b[0] - a[2] in (7, 8), (a, b)
         _no_dangling_dot(page, ".wdg .det .tx.ui-dots")
         assert (
             page.locator(".wdg .det .tx.ui-dots").first.evaluate("e => getComputedStyle(e).display") == "flex"
         )
-        # D02: the Move to a folder box leaves a gap between its sentence and the Folder field
         open_page(page, f"{server.base}/decks")
         page.evaluate("() => { document.getElementById('decks-bulk-move').hidden = false; }")
         sentence = page.locator("#decks-bulk-move .body p").evaluate(RECT)
         field = page.locator("#decks-bulk-move .body .field").evaluate(RECT)
         assert field[1] - sentence[3] >= 10, (sentence, field)
-        # C5: the count says every deck as Home does, and how many sit in folders
         assert page.locator("#decks-total").inner_text().replace("\xa0", " ") == "5 decks · 2 in folders"
         open_page(page, f"{server.base}/")
-        # Home's count sits beside its heading (0.7.48 loop round: "My decks 5", as a list's)
         page.wait_for_selector(".home-decks .list-head h2 .ui-sub")
         assert page.locator(".home-decks .list-head h2").inner_text().replace("\xa0", " ") == "My decks 5"
-        # C3: Scan's empty list badge is grey
         open_page(page, f"{server.base}/scan")
         badge = page.locator("#list-badge")
         assert badge.inner_text() == "0" and "zero" in (badge.get_attribute("class") or "")
@@ -296,10 +249,6 @@ def test_the_admin_overview_facts_line_at_desktop_width(server: Server) -> None:
         browser, page, errors = _open(p, exe, server, sid, 1280)
         open_page(page, f"{server.base}/admin")
         _no_dangling_dot(page, ".wdg .det .ui-dots")
-        # N13, then the tag rule (docs/UI-STANDARD.md; pass 4, the owner's Q3: a name is shown
-        # whole and wraps, never ends in "…"): a long listing tag on the Decks list stays inside its
-        # row and wraps onto more lines. One far too long for one line at any font is added: the
-        # test needs a tag that cannot fit.
         listing_row = server.ark._listing_row
 
         def row(d):
@@ -316,8 +265,8 @@ def test_the_admin_overview_facts_line_at_desktop_width(server: Server) -> None:
         for pill in pills.all():
             rect, row = pill.evaluate(RECT), pill.locator("xpath=ancestor::li[1]").evaluate(RECT)
             assert rect[0] >= row[0] and rect[2] <= row[2], (rect, row)
-            assert pill.evaluate("e => e.scrollWidth <= e.clientWidth + 1"), rect  # never cut
-            if rect[4] > 26:  # wrapped onto more lines
+            assert pill.evaluate("e => e.scrollWidth <= e.clientWidth + 1"), rect
+            if rect[4] > 26:
                 wrapped += 1
         assert wrapped >= 1
         assert errors == []
@@ -325,8 +274,6 @@ def test_the_admin_overview_facts_line_at_desktop_width(server: Server) -> None:
 
 
 def test_a_chip_row_that_runs_out_of_room_fades_its_edge(server: Server) -> None:  # noqa: F811
-    """A quick-filter chip row wider than the screen scrolls, and the edge with more chips fades
-    out instead of cutting a chip (final audit N12), as the Binder's switch does."""
     from playwright.sync_api import sync_playwright
 
     sid, _pending = _seed(server)

@@ -1,11 +1,3 @@
-"""No stylesheet puts min-content, max-content or fit-content inside min(), max(), clamp() or calc().
-
-CSS Values 4 allows only lengths and percentages there: the browser drops the whole declaration, so
-the rule reads as if it held but does nothing ("min-width:min(100%,max-content)" left a report's two
-buttons squeezed side by side, "Card models" on two lines, where the font is a little wider: loop
-pass 4, CI's page check on a Fold at 200% text). A grid's minmax() takes them, and is not checked.
-"""
-
 from __future__ import annotations
 
 import pathlib

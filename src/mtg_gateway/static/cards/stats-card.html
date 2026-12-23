@@ -8,8 +8,7 @@
 <style>
 /*@BASE@*/
 h2{font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:12px 0 6px}
-/* the box grows with its counts and labels at large text, never under them (loop pass 4, A33: at
-   200% the labels ran out of the box onto the "Colors" heading) */
+
 .bars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;align-items:end;min-height:116px;
   padding:6px 4px 2px;background:var(--bg2);border-radius:var(--radius);box-sizing:border-box}
 .bars .col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0}
@@ -17,8 +16,7 @@ h2{font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.0
 .bars .bar{width:100%;max-width:34px;background:var(--blue);border-radius:3px 3px 0 0;min-height:2px}
 .bars .mv{font-size:.6875rem;color:var(--muted);line-height:1.6}
 .colours{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-/* the name, its bar and its counts on one line where they fit; on a narrow card or at large text the
-   counts wrap under the bar, so the bar never collapses (loop pass 4, A3.2: 1-2 px bars, "16 sourc") */
+
 .colours li{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:.8125rem}
 .colours li > :first-child{flex:0 0 4.6em}
 .colours .track{flex:1 1 6em;min-width:6em}
@@ -32,7 +30,7 @@ ul.facts{list-style:none;margin:0;padding:0;border:1px solid var(--border);borde
 ul.facts li{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;border-top:1px solid var(--border);font-size:.8125rem}
 ul.facts li:first-child{border-top:0}
 ul.facts li > span:first-child{color:var(--muted);min-width:0}
-/* a value stays whole ("2 · 0 · 0"); on a narrow card the label wraps instead */
+
 ul.facts li b{font-weight:600;text-align:right;white-space:nowrap;flex:none}
 ul.facts li b.unpriced{font-weight:400;color:var(--muted)}
 .verdict{margin:10px 0 0;padding:9px 11px;border-radius:var(--radius);font-size:.8125rem;overflow-wrap:break-word}
@@ -63,7 +61,6 @@ ul.facts li b.unpriced{font-weight:400;color:var(--muted)}
   var KEYS = ["0", "1", "2", "3", "4", "5", "6", "7+"];
   var NAMES = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", C: "Colorless" };
   var MAX_PROBLEMS = 8;
-  // Archidekt's bracket names (bracket_view.BRACKET_NAMES)
   var BRACKETS = { 1: "Exhibition (1)", 2: "Core (2)", 3: "Upgraded (3)", 4: "Optimized (4)", 5: "cEDH (5)" };
   function bracketName(b) { return BRACKETS[b] || String(b); }
 
@@ -118,8 +115,6 @@ ul.facts li b.unpriced{font-weight:400;color:var(--muted)}
     if (legal === true) { head = "Legal" + (fmt ? " in " + fmt : "") + "."; v.className = problems.length ? "verdict info" : "verdict ok"; }
     else if (problems.length) { head = "Not legal" + (fmt ? " in " + fmt : "") + " yet."; v.className = "verdict bad"; }
     else { head = fmt ? "Checked for " + fmt + "." : "No format set, so legality was not checked."; v.className = "verdict info"; }
-    // The bracket set on the deck is the deck's bracket; Archidekt's estimate from the cards shows
-    // only when none is set, with Archidekt's own notes (as bracket_view.py does on the pages).
     var br = st.bracket_estimate || {};
     if (st.archidekt_bracket != null) lines.push("Bracket: " + bracketName(st.archidekt_bracket) + ", set on the deck.");
     else if (br.bracket != null) {
@@ -161,15 +156,9 @@ ul.facts li b.unpriced{font-weight:400;color:var(--muted)}
       $("note").className = "note";
     } else {
       if (st.mana_curve) drawCurve(st.mana_curve);
-      // older chats carry the 0.7.45 names (colour_*)
       drawColours(st.color_pips || st.colour_pips || {}, st.mana_sources || {}, st.color_identity || st.colour_identity);
       fact(facts, "Lands / nonlands", num(st.land_count) + " / " + num(st.nonland_count));
       if (st.average_mana_value != null) fact(facts, "Average mana value", String(st.average_mana_value));
-      // no card priced, no total, or a total that is not a number: "unknown", muted and plain, as the
-      // site says it (never "$0.00"; audit P4, A4). A total of 0 with no priced count (an older
-      // payload) is no price either; a partly priced deck keeps its sum and "(n of m priced)"
-      // a total is a finite JS number or a string that is wholly a number ("0" is 0): true, [5] or
-      // "12abc" are no total
       var raw = st.price_total, total = NaN;
       if (typeof raw === "number") total = raw;
       else if (typeof raw === "string" && /^\s*-?(\d+\.?\d*|\.\d+)\s*$/.test(raw)) total = Number(raw);

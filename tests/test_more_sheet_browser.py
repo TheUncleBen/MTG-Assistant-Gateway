@@ -1,8 +1,3 @@
-"""The phone's More sheet at 344 px (a folded Fold's cover screen) with 200% text, opened on the
-Reports list, a report, the Watchlist, Card search and Home: the sheet and each of its links sit
-inside the window and the page does not scroll sideways (a page that did widened the phone's layout
-viewport, and the sheet ran past the window's right edge with it)."""
-
 from __future__ import annotations
 
 from pathlib import Path

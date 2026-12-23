@@ -1,11 +1,3 @@
-"""Card search layout, in headless Chromium: on a computer every card of the grid is as tall as
-every other and their "Add to deck" buttons share one bottom edge, also for the cards "Load more"
-appends (which never move the buttons already on screen, and get their ⋮ menu too); the first
-answer fills the screen and a few rows, then only Load more asks for more; the filter controls do
-not wrap by accident at 344, 390, 673 and 1280 px (the six colour pills on one row with the
-colour mode beside them where there is room, a fixed grid of pills on phones, the S M L size
-control on the View row). Skipped without Chromium."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -68,8 +60,6 @@ ADDS_JS = """
 
 
 def _lands(server: Server, n: int) -> None:
-    """``n`` lands of one search, some with a long name, two with a long type line and mana cost:
-    tiles that would be taller than the rest if their text set their height."""
     import copy
 
     tower = next(c for c in server.sf.cards if c["name"] == "Command Tower")
@@ -85,9 +75,6 @@ def _lands(server: Server, n: int) -> None:
 
 
 def test_add_to_deck_buttons_share_a_row_bottom_edge_on_a_computer(server: Server) -> None:
-    """At 1280 px every tile in a row is as tall as the others and each Add to deck sits on its row's
-    bottom edge, including the cards Load more appends: an appended card, however long its name
-    or type line, never moves the Add to deck buttons already on screen."""
     from playwright.sync_api import sync_playwright
 
     _lands(server, 80)
@@ -96,9 +83,9 @@ def test_add_to_deck_buttons_share_a_row_bottom_edge_on_a_computer(server: Serve
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, 1280, exe)
         open_page(page, f"{server.base}/cards?q=test+land")
-        page.wait_for_function(MORE_SETTLED, timeout=5000)  # the screen's fill has ended
+        page.wait_for_function(MORE_SETTLED, timeout=5000)
         before = page.evaluate(ADDS_JS)
-        assert len(before) % 7  # the last row is part-filled, so Load more adds cards to it
+        assert len(before) % 7
         page.locator("#cs-more [data-more]").click()
         page.wait_for_function(f"() => document.querySelectorAll('#cardgrid .cc').length > {len(before)}")
         after = page.evaluate(ADDS_JS)
@@ -107,8 +94,6 @@ def test_add_to_deck_buttons_share_a_row_bottom_edge_on_a_computer(server: Serve
             f"() => document.querySelectorAll('#cardgrid .cc .kebab').length === {len(after)}"
         )
         rows = page.evaluate(ROWS_JS)
-        # a row's tiles are as tall as each other; a row holding a longer name is taller, as the
-        # whole name and type line show (the owner's pass-4 answer Q3: reading text is never cut short)
         for row in rows:
             assert len({c["h"] for c in row}) == 1, row
             assert len({c["add"] for c in row}) == 1, row
@@ -119,8 +104,6 @@ def test_add_to_deck_buttons_share_a_row_bottom_edge_on_a_computer(server: Serve
 
 @pytest.mark.parametrize("width", [390, 1280])
 def test_card_search_fills_the_screen_then_waits_for_load_more(server: Server, width: int) -> None:
-    """The first answer fills the screen and a few rows more, then stops: scrolling to the end
-    loads nothing, and only the Load more button asks for the next page."""
     from playwright.sync_api import sync_playwright
 
     _lands(server, 120)
@@ -129,24 +112,21 @@ def test_card_search_fills_the_screen_then_waits_for_load_more(server: Server, w
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, width, exe)
         open_page(page, f"{server.base}/cards?q=test+land")
-        page.wait_for_function(MORE_SETTLED, timeout=5000)  # the screen's fill has ended
+        page.wait_for_function(MORE_SETTLED, timeout=5000)
         shown = page.locator("#cardgrid .cc").count()
-        assert shown > 6  # more than the first page: the screen was filled
+        assert shown > 6
         more = page.locator("#cs-more [data-more]")
         assert more.is_visible()
-        # its top is below the screen's foot: a few rows past it are already there
         assert page.evaluate("document.querySelector('#cs-more').getBoundingClientRect().top") > 860
         for _ in range(6):
             page.mouse.wheel(0, 5000)
-            # fixed wait: a negative check: each scroll loads nothing within 250 ms
             page.wait_for_timeout(250)
         page_ready(page, idle=True)
-        assert page.locator("#cardgrid .cc").count() == shown  # scrolling never loads
+        assert page.locator("#cardgrid .cc").count() == shown
         more.click()
         page.wait_for_function(f"() => document.querySelectorAll('#cardgrid .cc').length === {shown + 6}")
-        # fixed wait: a negative check: one page, nothing more by itself within 600 ms
         page.wait_for_timeout(600)
-        assert page.locator("#cardgrid .cc").count() == shown + 6  # one page, nothing more by itself
+        assert page.locator("#cardgrid .cc").count() == shown + 6
         assert errors == []
         browser.close()
 
@@ -174,19 +154,13 @@ FILTERS_JS = """
 
 @pytest.mark.parametrize("width", [344, 390, 673, 810, 1024, 1280])
 def test_filter_controls_keep_their_rows(server: Server, width: int) -> None:
-    """From 600 px the six colour pills (White to Colorless) share one row, as do the commander
-    colours; the colour mode sits to the right of the pills where the group is wide enough and
-    under them where it is not. On phones the pills stay one scrolling row (loop pass 4,
-    A18). The results bar sits
-    inside the panel, with the S M L size control on the view's row from 600 px and in the Filters
-    sheet on phones; nothing scrolls sideways."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, width, exe)
         open_page(page, f"{server.base}/cards?q=s")
-        page.locator(".sp-open").click()  # a sheet on a phone, folded in place from 600 px
+        page.locator(".sp-open").click()
         if width < 600:
             page.locator("#sp-filters.open").wait_for(timeout=3000)
         else:
@@ -202,12 +176,10 @@ def test_filter_controls_keep_their_rows(server: Server, width: int) -> None:
                 assert mode["t"] < pills[5]["b"] and mode["l"] > pills[5]["r"], (pills, mode)
             else:
                 assert mode["t"] >= pills[5]["b"], (pills, mode)
-            # the results bar is the panel's foot, the size control on the view's row
             assert got["panel"]["t"] < got["rbar"]["t"] and got["rbar"]["b"] <= got["panel"]["b"], got
             assert abs(got["seg"]["t"] - got["size"]["t"]) <= 1, got
             assert got["sizeShown"], got
         else:
-            # one row of filter chips that scrolls sideways where it does not fit (loop pass 4, A18)
             assert len({p["t"] for p in pills}) == 1, pills
             assert mode["t"] >= pills[5]["b"], (pills, mode)
             assert not got["sizeShown"] and got["sheetSize"], got
@@ -217,10 +189,6 @@ def test_filter_controls_keep_their_rows(server: Server, width: int) -> None:
 
 @pytest.mark.parametrize("width", [344, 375, 390, 412])
 def test_a_phone_shows_two_cards_a_row_at_the_default_size(server: Server, width: int) -> None:
-    """0.7.46 full review (D, F9): at the default size (M) a phone showed one card a row, each
-    tile taller than the screen. Now S and M give two a row on a narrow phone, as the Binder's
-    grid does (L stays one); the Watch pill is icon-only on those narrow tiles, as at S; nothing
-    scrolls sideways, at 200% text too."""
     from playwright.sync_api import sync_playwright
 
     from .test_text_zoom_browser import TEXT_200
@@ -234,13 +202,13 @@ def test_a_phone_shows_two_cards_a_row_at_the_default_size(server: Server, width
         tops = page.evaluate(
             "() => [...document.querySelectorAll('#cardgrid .cc')].map(e => e.getBoundingClientRect().top)"
         )
-        assert len(tops) >= 2 and abs(tops[0] - tops[1]) < 1, tops  # side by side
+        assert len(tops) >= 2 and abs(tops[0] - tops[1]) < 1, tops
         tile = page.locator("#cardgrid .cc").first.bounding_box()
-        assert tile and tile["height"] < 600, tile  # two tiles fit a phone screen
+        assert tile and tile["height"] < 600, tile
         pill = page.locator("#cardgrid .wbtn").first
         box = pill.bounding_box()
-        assert box and box["width"] <= 48 and box["height"] >= 44, box  # icon only, 44 px on touch
-        assert pill.get_attribute("aria-label")  # its words stay for a screen reader
+        assert box and box["width"] <= 48 and box["height"] >= 44, box
+        assert pill.get_attribute("aria-label")
         for zoom in (None, TEXT_200):
             if zoom:
                 page.evaluate(zoom)
@@ -249,14 +217,11 @@ def test_a_phone_shows_two_cards_a_row_at_the_default_size(server: Server, width
                 "() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]"
             )
             assert got[0] <= got[1], (zoom, got)
-            # the pill stays inside its tile
             tile = page.locator("#cardgrid .cc").first.bounding_box()
             box = pill.bounding_box()
             assert box["x"] >= tile["x"] - 1 and box["x"] + box["width"] <= tile["x"] + tile["width"] + 1
-        # L is one a row
         page.locator(".sp-open").click()
         page.locator("#sp-filters.open").wait_for(timeout=3000)
-        # (the sheet's sticky foot covers the size row at this height: press it as a script would)
         page.locator("#sp-filters [data-card-size-set=l]").first.dispatch_event("click")
         page.wait_for_function("() => document.documentElement.getAttribute('data-card-size') === 'l'")
         page.locator("#sp-filters .sp-sheet-head .close").click()

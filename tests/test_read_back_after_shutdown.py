@@ -1,9 +1,3 @@
-"""An apply cut off by a normal shutdown keeps its apply time, as one cut off by a crash does.
-
-The read-back after a restart looks for interrupted applies of the last two days. The tidy
-shutdown path used to clear the apply time, so the read-back fell back to the day the proposal
-was made and skipped one made more than two days before it was applied."""
-
 from __future__ import annotations
 
 import time
@@ -30,7 +24,7 @@ def test_a_cancelled_apply_of_an_older_proposal_is_read_back(tmp_path: Path) -> 
                 "archidekt_user_id": None,
             }
         )
-        with db.tx() as c:  # made three days ago
+        with db.tx() as c:
             c.execute("UPDATE proposals SET created_at = ? WHERE id = ?", (now - 3 * 86400, pid))
         assert db.claim_proposal(pid, "u1")
         db.finish_proposal(pid, state="applying", snapshot_id="snap-" + pid)

@@ -1,9 +1,3 @@
-"""The confirmation round on f58a98cc (0.7.46): the report charts' labels at large text (AD1, NC2),
-a switch that fits on one row kept on one row (NC1), the tab bar's count kept off the bar's edge
-and capped under a text-only zoom (AD2, NA5), the locks on guarded buttons growing with their
-words (AD2) and a wrapped icon button's content centred (P-13). On the overflow sweep's hostile
-data (test_overflow_sweep_browser). Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import pytest
@@ -15,11 +9,7 @@ from .waits import redrawn
 
 pytest.importorskip("playwright")
 
-# -- AD1, NC2: the report charts' labels at large text -------------------------------------------
 
-# Every chart's shown labels: none over another, none outside the chart's own box or cut at its
-# edge, the turn labels under the axis line, each at the size of the words around the chart (NC3,
-# AF2), and a column chart's every value and turn shown (AF1)
 CHART_LABELS = """() => {
   const out = [];
   const cut = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
@@ -40,14 +30,12 @@ CHART_LABELS = """() => {
         if (cut(r, rs[j])) out.push(name + ' runs into "' + ts[j].textContent + '"');
       if (r.left < sr.left - 1 || r.right > sr.right + 1 || r.top < sr.top - 1 || r.bottom > sr.bottom + 1)
         out.push(name + ' runs out of its chart');
-      // a chart fits its place: it never scrolls sideways (loop pass 4 A3)
       if (r.left < cr.left - 1 || r.right > cr.right + 1)
         out.push(name + ' is cut at the edge');
       const px = parseFloat(getComputedStyle(ts[i]).fontSize) * ts[i].getScreenCTM().a;
       if (px > body + 0.5) out.push(name + ' is ' + Math.round(px) + 'px beside ' + body + 'px words');
       if (px < body - 0.5) out.push(name + ' is ' + px.toFixed(1) + 'px beside ' + body + 'px words');
     }
-    // every column's value shows; the turns along the axis may thin out (loop pass 4 A3)
     if (s.querySelector('rect.col'))
       for (const t of s.querySelectorAll('text.v'))
         if (getComputedStyle(t).display === 'none')
@@ -88,18 +76,6 @@ def test_the_report_charts_labels_hold_together_at_every_text_size(
     site,  # noqa: F811
     place: tuple,
 ) -> None:
-    """NC2 (from AD1): at 200% text the report charts' axis labels ran into each other ("0%" over
-    "25%", "0%" over "T1"), were cut at the chart's left edge ("00%"), sat on the axis line, and
-    were larger than the words around them (36 px at 1024 px). The chart makes room for its
-    labels, leaves out what has no room, and caps their size at its words' size.
-
-    NC3: on a desktop or the Fold at 100% text the labels then shrank to 7-9 px, because the size
-    was worked out from the chart's width while its height is capped. The labels keep their size
-    at every width.
-
-    AF2: at 900-1024 px they were still 11.8-13.6 px beside 14 px words; they are the words' size.
-    AF1: at 412 px and 200% the thinning left the 20, 17 and 5 columns of "When the commander comes
-    down" with neither a value nor a turn; a column chart scrolls sideways instead."""
     from playwright.sync_api import sync_playwright
 
     exe, sid, _ = site
@@ -117,10 +93,6 @@ def test_the_report_charts_labels_hold_together_at_every_text_size(
     assert problems == [], f"@{tag}\n" + "\n".join(problems)
 
 
-# -- NC1: a switch that fits on one row stays on one row -----------------------------------------
-
-# Each switch shown on more than one row although its parts, each at its own one-line width, fit
-# its line side by side
 SEG_FITS = """() => {
   const natural = SEG_NATURAL_JS;
   const out = [];
@@ -141,10 +113,6 @@ SEG_FITS = """() => {
 
 
 def test_a_switch_whose_parts_fit_one_row_keeps_to_it(server: Server, site) -> None:  # noqa: F811
-    """NC1 (from NA4): at 320 px the Binder's switch (Cards, Lists, Watchlist) stacked into three
-    full-width rows, and the Scan page's tabs into two by two, because every part took the widest
-    one's width. Parts that fit the line at their own widths stay on one row, and keep to it
-    (New deck's tabs went one a row and back by turns)."""
     from playwright.sync_api import sync_playwright
 
     exe, sid, _ = site
@@ -158,8 +126,6 @@ def test_a_switch_whose_parts_fit_one_row_keeps_to_it(server: Server, site) -> N
                 _goto(page, server, path)
                 problems += [f"{path} @{tag}: {f}" for f in page.evaluate(SEG_FITS)]
             ctx.close()
-        # (the crawl: New deck's Empty, Paste a list and From a file went one a row and back by
-        # turns at 900 px and 200% text, the wrapped "Paste a list" padded to centre it)
         ctx = _ctx(browser, server, sid, 900)
         page = ctx.new_page()
         _goto(page, server, "/decks/new", "browser")
@@ -169,9 +135,6 @@ def test_a_switch_whose_parts_fit_one_row_keeps_to_it(server: Server, site) -> N
     assert problems == [], "\n".join(problems)
 
 
-# -- AD2, NA5: the tab bar's count off the bar's edge, capped under a text-only zoom -------------
-
-# The count's room under the bar's top edge, its size and how much of the icon it covers
 BADGE_ROOM = """() => {
   const nb = document.querySelector('.tabbar > a .nb');
   const bar = nb.closest('.tabbar'), svg = nb.closest('a').querySelector('svg');
@@ -189,10 +152,6 @@ def test_the_tab_bar_count_keeps_room_under_the_bar_and_its_size_under_any_zoom(
     waiting: int,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """AD2: at 412 px and 200% text the Assistant tab's "15" touched the bar's top edge. NA5: under
-    a text-only zoom (Android's font scale) the count stayed 20 px, 25 px tall, and covered up to
-    36% of the icon. The count keeps a few px under the bar's edge and the same capped size (18 px
-    tall) whatever scales the text, on the icon's corner."""
     from playwright.sync_api import sync_playwright
 
     from mtg_gateway import theme
@@ -233,8 +192,6 @@ LOCKS = """() => [...document.querySelectorAll('form.guarded button[data-guard] 
 
 
 def test_a_guarded_buttons_lock_grows_with_its_words(server: Server, site) -> None:  # noqa: F811
-    """AD2 (polish): the lock on a proposal's locked Apply and Reject stayed 14 px beside their
-    32 px words at 200% text. The lock is as tall as its words' letters, 14 px at the least."""
     from playwright.sync_api import sync_playwright
 
     exe, sid, pending = site
@@ -255,8 +212,6 @@ def test_a_guarded_buttons_lock_grows_with_its_words(server: Server, site) -> No
         assert s["icon"] >= 0.8 * s["text"], sizes
 
 
-# Each shown control with words (a button, a tab, a fold's summary, a label that works one) whose
-# icon is under .85 of its words' size (AE2)
 SMALL_ICONS = """() => [...document.querySelectorAll(
     'button, .btn, [role=tab], [role=button], summary, label')]
   .filter(b => b.getClientRects().length && b.textContent.trim())
@@ -269,12 +224,6 @@ SMALL_ICONS = """() => [...document.querySelectorAll(
 
 @pytest.mark.parametrize("zoom", [None, "text"], ids=["root", "text"])
 def test_a_buttons_icon_grows_with_its_words(server: Server, site, zoom) -> None:  # noqa: F811
-    """AE2 (polish): at 320 px and 200% text the "+" of the New deck box's "Create deck" stayed
-    18 px beside 28 px words, as did the icons of other buttons a page gave a fixed size (Sign
-    out, Import a list, Fit the screen). A button's icon grows with its words. So does a control's
-    that is not a button: the Binder's "10 entries · 10 added this week", a label for its fold's
-    tick box, kept an 18 px chart icon at 200% (AE2-rest), as did folds' summaries and search
-    boxes' magnifiers."""
     from playwright.sync_api import sync_playwright
 
     exe, sid, _ = site
@@ -291,13 +240,7 @@ def test_a_buttons_icon_grows_with_its_words(server: Server, site, zoom) -> None
     assert problems == [], "\n".join(problems)
 
 
-# -- P-13: a wrapped icon button's content centred -----------------------------------------------
-
-
 def test_the_profile_pictures_upload_button_is_centred(server: Server, site) -> None:  # noqa: F811
-    """P-13: "Upload a picture…" on the profile page sat 58 px from its left and 90 px from its
-    right at 412 px with every font doubled (35/44 at 320 px with a 28 px root); the label also
-    wrapped in a button wide enough for it on one line. Its icon and label are centred together."""
     from playwright.sync_api import sync_playwright
 
     exe, sid, _ = site
@@ -320,9 +263,6 @@ def test_the_profile_pictures_upload_button_is_centred(server: Server, site) -> 
 
 
 def test_an_icon_button_shown_after_the_page_loaded_is_centred(server: Server, site) -> None:  # noqa: F811
-    """P-13 (the crawl's check): a button hidden when the page was fitted stayed off centre once
-    shown: "Delete this deck" in its box (28 px left, 77 px right at 320 px with a 28 px root),
-    "Search all decks" in the filter sheet, and "HTML page" in a folded report section."""
     from playwright.sync_api import sync_playwright
 
     exe, sid, _ = site
@@ -350,10 +290,6 @@ def test_an_icon_button_shown_after_the_page_loaded_is_centred(server: Server, s
     assert problems == [], "\n".join(problems)
 
 
-# -- AG1, AG2: a fold's chevron and a search box's button at large text ---------------------------
-
-# Each shown fold (a summary or a Details capsule) whose drawn chevron is under .3 of its words'
-# size, and each text box whose joined button is not its height
 SMALL_CHEVRONS = """() => {
   const out = [];
   for (const el of document.querySelectorAll('summary, .disc')) {
@@ -378,9 +314,6 @@ SMALL_CHEVRONS = """() => {
 
 @pytest.mark.parametrize("zoom", [None, "text"], ids=["root", "text"])
 def test_a_folds_chevron_and_a_search_button_grow_with_the_words(server: Server, site, zoom) -> None:  # noqa: F811
-    """AG1 (polish): the chevrons of folds and of "Details" stayed 6 px, about half the words'
-    height, at 200% text. AG2: the Binder's name filter's search button stayed 44 px beside its
-    64 px box. The chevron grows with the words, and the button is as tall as its box."""
     from playwright.sync_api import sync_playwright
 
     exe, sid, _ = site

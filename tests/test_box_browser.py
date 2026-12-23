@@ -1,12 +1,3 @@
-"""The shared box (dialog) in headless Chromium (static/box.js, theme.BOX_CSS, ui.box): a box the
-page holds opens from a button that is a real link to the old address, with a calm transition
-(none under reduced motion); the header has the title and a 44 px ×; Escape, the scrim, the × and
-Cancel close it and focus goes back to the opener; Tab stays inside; long content scrolls inside;
-on a phone it is a sheet from the bottom; the old address draws the page with the box open and
-closing it puts the page's address back; without scripts the link goes to the old address, where
-the box is a plain panel. The menus' own boxes (Rename) wear the same header. Light and dark, at
-200% text, with no sideways scroll. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -28,7 +19,6 @@ pytest.importorskip("playwright")
 SCROLLS = (
     "() => { const b = document.querySelector('.mtgbox .body'); return b.scrollHeight > b.clientHeight; }"
 )
-# the sheet sits on the bottom edge of the window, as wide as it
 SHEET = (
     "() => { const r = document.querySelector('.mtgbox-scrim .mtgbox').getBoundingClientRect();"
     " const bar = document.querySelector('.tabbar');"
@@ -130,7 +120,6 @@ SETTLED = (
 
 
 def _box(page):
-    """The open box, once its opening transition has run to its end state."""
     box = page.locator(".mtgbox-scrim .mtgbox[role=dialog]")
     box.wait_for(timeout=3000)
     page.wait_for_function(SETTLED, timeout=3000)
@@ -153,12 +142,12 @@ def test_the_box_opens_from_its_button_and_closes_with_escape_focus_back_on_the_
         browser, page, errors = _ctx(p, kit, sid, 1280, theme_name=theme_name, exe=exe)
         open_page(page, f"{kit.base}/box-kit")
         opener = page.locator("[data-box-open=export]")
-        assert opener.get_attribute("href") == "/box-kit/open"  # the old address, for no scripts
+        assert opener.get_attribute("href") == "/box-kit/open"
         assert page.locator("#export").is_hidden()
         opener.click()
         box = _box(page)
-        assert page.locator(".mtgbox-scrim.in").count() == 1  # the transition ran to its end state
-        assert page.url.endswith("/box-kit")  # a box, not a page
+        assert page.locator(".mtgbox-scrim.in").count() == 1
+        assert page.url.endswith("/box-kit")
         assert box.locator(".bh h2").inner_text() == "Export “Meren”"
         assert (
             box.get_attribute("aria-modal") == "true"
@@ -167,32 +156,25 @@ def test_the_box_opens_from_its_button_and_closes_with_escape_focus_back_on_the_
         x = box.locator(".bh .bx")
         bb = x.bounding_box()
         assert bb["width"] >= 44 and bb["height"] >= 44
-        # the look: rounder and softer than the panels, in both themes
         radius = page.evaluate(STYLE, [".mtgbox-scrim .mtgbox", "borderRadius"])
         assert radius == "14px"
         shadow = page.evaluate(STYLE, [".mtgbox-scrim .mtgbox", "boxShadow"])
         assert "48px" in shadow
         assert page.evaluate(CONTRAST, ".mtgbox .bh h2, .mtgbox .body p, .mtgbox .acts button") == []
-        # focus went into the box: the first field
         assert page.evaluate("() => document.activeElement.id") == "nm"
-        # Tab stays inside the box: from the last button back to the first thing
         for _ in range(12):
             page.keyboard.press("Tab")
             assert page.evaluate("() => !!document.activeElement.closest('.mtgbox')")
         page.keyboard.press("Shift+Tab")
         assert page.evaluate("() => !!document.activeElement.closest('.mtgbox')")
-        # long content scrolls inside the box, not the page
         assert page.evaluate(SCROLLS)
         assert page.evaluate("() => getComputedStyle(document.documentElement).overflow") == "hidden"
         assert page.evaluate(MEASURE) == []
         page.keyboard.press("Escape")
         _gone(page)
-        assert (
-            page.locator("#export").is_hidden() and page.locator("#export").count() == 1
-        )  # back in the page
+        assert page.locator("#export").is_hidden() and page.locator("#export").count() == 1
         assert page.evaluate("() => document.activeElement.getAttribute('data-box-open')") == "export"
         assert page.evaluate("() => getComputedStyle(document.documentElement).overflow") != "hidden"
-        # the scrim and Cancel close it too; the × as well
         opener.click()
         _box(page)
         page.mouse.click(5, 400)
@@ -204,7 +186,6 @@ def test_the_box_opens_from_its_button_and_closes_with_escape_focus_back_on_the_
         _box(page).locator(".bx").click()
         _gone(page)
         assert page.url.endswith("/box-kit")
-        # the form inside the box submits as it would have on the old page
         opener.click()
         _box(page).locator("#nm").fill("Meren 2")
         with page.expect_navigation(wait_until="load"):
@@ -230,7 +211,7 @@ def test_the_old_address_opens_the_page_with_the_box_open_and_closing_puts_the_a
         assert box.locator(".bx").get_attribute("href") == "/box-kit"
         box.locator(".bx").click()
         _gone(page)
-        assert page.url == f"{kit.base}/box-kit"  # the page without the box
+        assert page.url == f"{kit.base}/box-kit"
         assert page.locator("#export").is_hidden()
         browser.close()
     assert errors == [], errors
@@ -253,10 +234,8 @@ def test_without_scripts_the_button_is_a_link_and_the_old_address_shows_the_box_
         assert panel.is_visible() and page.locator(".mtgbox-scrim").count() == 0
         assert panel.locator(".bh h2").is_visible() and panel.locator("[data-cancel]").is_hidden()
         assert panel.locator(".acts button", has_text="Save").is_visible()
-        # a plain panel, with the panels' corners, not a floating card
         assert page.evaluate("() => getComputedStyle(document.querySelector('#export')).position") == "static"
         assert page.evaluate(MEASURE) == []
-        # the × is the link back to the page without the box
         panel.locator(".bx").click()
         page.wait_for_url(f"{kit.base}/box-kit")
         browser.close()
@@ -278,11 +257,9 @@ def test_on_a_phone_the_box_is_a_sheet_from_the_bottom_and_back_closes_it(kit: B
         assert radius == "14px"
         assert page.evaluate(STYLE, [".mtgbox-scrim .mtgbox", "borderBottomLeftRadius"]) == "0px"
         assert page.evaluate(MEASURE) == []
-        # the phone's Back closes the sheet instead of leaving the page
         page.go_back()
         _gone(page)
         assert page.url.endswith("/box-kit")
-        # 200% text: the sheet still fits, nothing scrolls sideways, the × is still 44 px
         page.evaluate("() => { document.documentElement.style.fontSize = '28px'; }")
         page.locator("[data-box-open=export]").click()
         box = _box(page)
@@ -303,7 +280,6 @@ def test_under_reduced_motion_the_box_comes_and_goes_at_once(kit: BoxServer) -> 
         browser, page, errors = _ctx(p, kit, sid, 1280, exe=exe, reduced_motion="reduce")
         open_page(page, f"{kit.base}/box-kit")
         page.locator("[data-box-open=export]").click()
-        # no frame of waiting: the open state is there as soon as the click is handled
         assert page.locator(".mtgbox-scrim.in").count() == 1
         assert (
             page.evaluate(
@@ -312,7 +288,7 @@ def test_under_reduced_motion_the_box_comes_and_goes_at_once(kit: BoxServer) -> 
             == "0s"
         )
         page.keyboard.press("Escape")
-        assert page.locator(".mtgbox-scrim").count() == 0  # gone at once, no fade
+        assert page.locator(".mtgbox-scrim").count() == 0
         browser.close()
     assert errors == [], errors
 
@@ -366,8 +342,6 @@ def test_the_menus_rename_box_wears_the_same_header(tmp_path: Path) -> None:
 
 
 def test_a_box_opened_from_a_menu_on_a_touch_screen_stays_until_back_is_pressed(tmp_path: Path) -> None:
-    """The menu closes over its own history entry when an item is picked; the popstate that
-    follows is not a Back press on the box the item opened. Back then closes the box, not the page."""
     from playwright.sync_api import sync_playwright
 
     from .test_menus_browser import _link, _menu, _pick, _server
@@ -383,7 +357,7 @@ def test_a_box_opened_from_a_menu_on_a_touch_screen_stays_until_back_is_pressed(
             _menu(page)
             _pick(page, "Rename…")
             box = _box(page)
-            quiet(page)  # the menu's Back has landed
+            quiet(page)
             assert page.locator(".mtgbox-scrim .mtgbox[role=dialog]").count() == 1
             assert box.locator("input#mb-fname").input_value() == "Archive"
             page.go_back()

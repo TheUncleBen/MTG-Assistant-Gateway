@@ -1,8 +1,3 @@
-"""Deck settings' Theorycrafted and Game Type (Archidekt parity release 1, approved by the owner
-22 Oct 2026, "All as recommended"): the same PATCH /decks/{id}/update/ as the other settings
-(``theorycrafted``: true or false; ``game``: null for Any, 1 Paper, 2 MTGO, 3 Arena, as the
-site's deck settings code sends them), proposed, applied, read back and restored like them."""
-
 from __future__ import annotations
 
 import pytest
@@ -50,7 +45,6 @@ async def test_propose_apply_read_back_and_restore(stack: Stack) -> None:
         {"deck_id": 42, "theorycrafted": True, "game": 3}
     ]
     assert ark.decks[42]["theorycrafted"] is True and ark.decks[42]["game"] == 3
-    # Restore under History puts both back
     r = structured(await call(h, token, "propose_restore_snapshot", {"snapshot_id": a["snapshot_id"]}))
     assert r["ok"], r
     assert {"Theorycrafted: yes → no", "Game type: Arena → Any"} <= set(r["diff"].splitlines()), r["diff"]
@@ -60,7 +54,6 @@ async def test_propose_apply_read_back_and_restore(stack: Stack) -> None:
 
 
 async def test_the_theorycrafted_help_explains_archidekts_view(stack: Stack) -> None:
-    """UI review 0.7.42 (L3): the help line names the view in curly quotes and says what happens."""
     from .test_companion import NAV, linked_browser
 
     b = await linked_browser(stack)
@@ -94,7 +87,6 @@ async def test_the_settings_page_shows_and_saves_both(stack: Stack) -> None:
         )
         assert r.status_code == 303, r.text
         assert ark.decks[42]["theorycrafted"] is True and ark.decks[42]["game"] == 1
-        # a form from before this release (no switch, no marker) never switches Theorycrafted off
         sent = len(ark.updates)
         r = await b.http.post("/decks/42/settings", data={**base, "private": "1"}, headers=NAV)
         assert all("theorycrafted" not in u and "game" not in u for u in ark.updates[sent:]), ark.updates
@@ -164,8 +156,6 @@ async def test_the_new_deck_box_has_both(stack: Stack) -> None:
 
 
 async def test_the_settings_page_has_one_element_per_id(stack: Stack) -> None:
-    """The Main settings form was id='main' like the page's own <main> (the Skip to content
-    target), so the skip link and the section menu could land on either."""
     import re
     from collections import Counter
 
@@ -182,9 +172,6 @@ async def test_the_settings_page_has_one_element_per_id(stack: Stack) -> None:
 
 
 async def test_a_stale_settings_page_sends_only_what_the_member_changed(stack: Stack) -> None:
-    """Security review 0.7.42 S-04: the Main settings form had no baseline, so a page opened
-    before a change made elsewhere (an assistant's, or on archidekt.com) put the old Theorycrafted,
-    Game type, Private and Unlisted back when the member saved anything else from it."""
     import re
 
     from .test_companion import NAV, linked_browser
@@ -196,17 +183,16 @@ async def test_a_stale_settings_page_sends_only_what_the_member_changed(stack: S
         csrf = re.search(r"name='csrf' value='([0-9a-f]+)'", page).group(1)
         was = dict(re.findall(r"<input type='hidden' name='(was_[a-z_]+)' value='([^']*)'>", page))
         assert {"was_private", "was_unlisted", "was_theorycrafted", "was_game", "was_name"} <= set(was), was
-        # meanwhile, elsewhere: Theorycrafted on, Arena, unlisted, and a new description
         ark.decks[42].update(theorycrafted=True, game=3, unlisted=True, description="Changed elsewhere")
         name = ark.decks[42]["name"]
         form = {
             **was,
             "csrf": csrf,
-            "name": name + " v2",  # the one thing the member changed
+            "name": name + " v2",
             "description": "",
             "theorycrafted_shown": "1",
             "game": "any",
-            "deck_format": was["was_deck_format"],  # as the page drew it
+            "deck_format": was["was_deck_format"],
         }
         r = await b.http.post("/decks/42/settings", data=form, headers=NAV)
         assert r.status_code == 303, r.text
@@ -214,13 +200,11 @@ async def test_a_stale_settings_page_sends_only_what_the_member_changed(stack: S
         d = ark.decks[42]
         assert d["theorycrafted"] is True and d["game"] == 3 and d["unlisted"] is True
         assert d["description"] == "Changed elsewhere"
-        # a field the member did change from the stale page is still sent
         r = await b.http.post(
             "/decks/42/settings", data={**form, "name": name + " v2", "game": "paper"}, headers=NAV
         )
         assert r.status_code == 303, r.text
         assert d["game"] == 1 and d["theorycrafted"] is True
-        # nothing changed at all: nothing is sent, and the page says so
         sent = len(ark.updates)
         r = await b.http.post("/decks/42/settings", data={**form, "name": name}, headers=NAV)
         assert len(ark.updates) == sent and "nothing to save" in r.text.lower(), r.text[-600:]
@@ -239,8 +223,6 @@ async def test_a_stale_settings_page_sends_only_what_the_member_changed(stack: S
 async def test_a_new_decks_flagged_categories_are_held_to_the_category_limits(
     stack: Stack, text: str, says: str
 ) -> None:
-    """Security review 0.7.42 S-07: each flagged category is a Create Category call, so a pasted
-    list is held to the same limits as propose_deck_categories (30, 60 characters, case-blind)."""
     h = stack.h
     token = await linked_user(stack)
     p = structured(

@@ -1,8 +1,3 @@
-"""Binder prices in a browser (0.7.46, decision C5): "Work it out now" reads the Binder and
-prices it; the Value widget, the row prices and the price sort fit at 390, 840 and 1280 px, light
-and dark; the Add box's Language field and "Use … next time" box are 44 px tall; the card viewer's
-Price history draws the owned printing's chart; "Pin card" in a card menu pins it on Archidekt."""
-
 from __future__ import annotations
 
 import os
@@ -32,7 +27,6 @@ def server(tmp_path: Path):
 
 
 def _seed(server: Server) -> None:
-    """Three entries Scryfall prices (Sol Ring x2, Aesi, Command Tower) and one it does not."""
     ark = server.ark
     picks = [("Sol Ring", "frc", "21", 2), ("Aesi, Tyrant of Gyre Strait", "dsc", "210", 1)]
     for rid, (name, set_code, number, qty) in enumerate(picks, 1):
@@ -68,7 +62,7 @@ def test_binder_value_prices_and_add_box_fit(server: Server, width: int, theme: 
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme=theme, touch=width < 900)
         open_page(page, f"{server.base}/collection")
-        if width < 600:  # a phone: the widgets sit behind their one line until it is tapped
+        if width < 600:
             page.locator("label.glance-lbl").click()
         now_btn = page.locator(".wdg button", has_text="Work it out now")
         b = now_btn.bounding_box()
@@ -79,7 +73,7 @@ def test_binder_value_prices_and_add_box_fit(server: Server, width: int, theme: 
         for _ in range(100):
             if "$14.79" in page.content():
                 break
-            page.wait_for_timeout(100)  # fixed wait: poll interval of a loop with a deadline
+            page.wait_for_timeout(100)
             reload_page(page)
         widgets = page.locator(".ui-widgets").inner_text()
         assert "$14.79" in widgets and "1 entry has no price" in widgets, widgets
@@ -91,14 +85,12 @@ def test_binder_value_prices_and_add_box_fit(server: Server, width: int, theme: 
             assert names[:2] == ["Aesi, Tyrant of Gyre Strait", "Sol Ring"], names
             assert "2 × $1.28" in page.locator("#cards").inner_text()
             _shot(page, f"binder-price-{view}", width, theme)
-        # the Add box: Language and "Use … next time"
         open_page(page, f"{server.base}/collection?add=1")
         assert page.locator("#addlang").is_visible()
         check = page.locator("#col-addform label.check").bounding_box()
         assert check and check["height"] >= 44
         assert page.evaluate(MEASURE) == []
         _shot(page, "binder-addbox", width, theme)
-        # the card viewer: the owned printing's price history
         open_page(page, f"{server.base}/collection?view=list&sort=price")
         page.locator("#cards .thumbbtn").nth(1).click()
         page.locator(".cardview button", has_text="Price history").click()
@@ -107,7 +99,7 @@ def test_binder_value_prices_and_add_box_fit(server: Server, width: int, theme: 
         assert "This printing, in your binder" in owned.inner_text()
         ob = owned.bounding_box()
         assert ob is not None and ob["width"] > 200 and ob["height"] < 400, ob
-        assert "The chart shows once there are two days of prices." in owned.inner_text()  # one day so far
+        assert "The chart shows once there are two days of prices." in owned.inner_text()
         assert "$1.28" in owned.inner_text()
         assert page.evaluate(MEASURE) == []
         _shot(page, "binder-viewer", width, theme)
@@ -150,8 +142,6 @@ def test_pin_card_from_the_card_menu(server: Server, width: int) -> None:
 def test_the_value_being_worked_out_follows_the_read_by_itself(
     server: Server, width: int, theme: str
 ) -> None:
-    """While the whole Binder is read, the Value widget shows a spinning progress line with no time
-    in it, and the finished value replaces it with nothing pressed and no reload."""
     import threading
 
     from playwright.sync_api import sync_playwright
@@ -162,14 +152,14 @@ def test_the_value_being_worked_out_follows_the_read_by_itself(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme=theme, touch=width < 900)
         open_page(page, f"{server.base}/collection")
-        if width < 600:  # a phone: the widgets sit behind their one line until it is tapped
+        if width < 600:
             page.locator("label.glance-lbl").click()
         gate = threading.Event()
         server.ark.hold_whole_binder_reads = gate
         try:
             with page.expect_navigation(wait_until="domcontentloaded"):
                 page.locator(".wdg button", has_text="Work it out now").click()
-            if width < 600:  # the page came back with its widgets folded again
+            if width < 600:
                 page.locator("label.glance-lbl").click()
             line = page.locator("[data-value-reading]")
             line.wait_for(timeout=5000)
@@ -182,7 +172,7 @@ def test_the_value_being_worked_out_follows_the_read_by_itself(
             for _ in range(100):
                 if "$14.79" in page.locator(".ui-widgets").inner_text():
                     break
-                page.wait_for_timeout(100)  # fixed wait: poll interval of a loop with a deadline
+                page.wait_for_timeout(100)
             assert "$14.79" in page.locator(".ui-widgets").inner_text()
             assert page.locator("[data-value-reading]").count() == 0
             assert page.evaluate("performance.getEntriesByType('navigation').length") == loads

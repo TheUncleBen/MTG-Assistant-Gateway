@@ -71,7 +71,6 @@ def released(root: Path = ROOT) -> list[tuple[int, int, int, int]]:
 
 
 def tag_commit(version: str, root: Path = ROOT) -> str | None:
-    """The commit the tag v<version> points at, or None when there is no such tag."""
     out = subprocess.run(
         ["git", "rev-parse", "-q", "--verify", f"refs/tags/v{version}^{{commit}}"],
         cwd=root,

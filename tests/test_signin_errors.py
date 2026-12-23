@@ -1,7 +1,3 @@
-"""When the code exchange with the identity provider fails, the member reads one plain sentence
-(no setting names, no "verify", a Try again button) and the log names the provider's error code
-and the setting to check, without showing either one's secrets."""
-
 from __future__ import annotations
 
 import html
@@ -22,7 +18,6 @@ PLAIN = html.escape(smallpage.SIGNIN_FAILED, quote=False).replace("'", "&#x27;")
 
 
 def _plain_failed_page(r: httpx.Response) -> None:
-    """The one Sign-in failed page: the plain sentence, Try again and Home, nothing for the admin."""
     assert "<h1>Sign-in failed</h1>" in r.text and PLAIN in r.text
     assert "<a class='btn btn-primary' href='/login'>Try again</a>" in r.text
     assert "<a class='btn btn-plain' href='/'>Home</a>" in r.text
@@ -31,7 +26,6 @@ def _plain_failed_page(r: httpx.Response) -> None:
 
 
 async def _browser_signin(h: Harness, *, code: str | None = None) -> httpx.Response:
-    """Start the browser sign-in at a page that needs it and come back from the fake IdP."""
     r = await h.http.get("/login", params={"next": "/account"})
     assert r.status_code in (302, 303), r.text
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=h.idp.app)) as c:
@@ -168,9 +162,6 @@ async def test_free_text_error_codes_are_not_logged():
 
 
 async def test_large_authentik_id_token_signs_in(h: Harness, idp: FakeIdP, caplog: pytest.LogCaptureFixture):
-    """A real provider's ID token can be far over joserfc's default limits: claims from a
-    property mapping (here an avatar data URI and 150 groups) and a certificate chain in the
-    header. 0.6.1 refused such a token with ExceededSizeError."""
     groups = [f"team-{i:03d}-{'x' * 40}" for i in range(150)] + ["mtg-users"]
     idp.user["groups"] = groups
     idp.id_token_claims = {"picture": "data:image/png;base64," + "A" * 200_000, "groups": groups}
@@ -180,8 +171,6 @@ async def test_large_authentik_id_token_signs_in(h: Harness, idp: FakeIdP, caplo
     assert r.status_code == 302, r.text
     assert r.headers["location"] == "/account"
     assert h.db.get_user("user-1") is not None
-    # The log names the biggest claims and their sizes so the admin can trim the mapping,
-    # never their values.
     assert "unusually large tokens" in caplog.text
     assert "largest ID token claims: picture=200024 bytes, groups=" in caplog.text
     assert "AAAA" not in caplog.text and "team-000" not in caplog.text

@@ -1,8 +1,5 @@
 name: Forge update check
 
-# Weekly: when Card-Forge publishes a release newer than the one docker/forge/Dockerfile pins, open
-# one issue naming it and its checksum, so a maintainer (or their assistant) bumps the pin. Forge's
-# new card scripts then arrive with a normal image build; nobody maintains card data by hand.
 on:
   schedule:
     - cron: "17 6 * * 1"

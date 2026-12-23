@@ -1,7 +1,3 @@
-"""The reported-problem rules (tests/issue_rules.py) keep their checks: every check a rule names
-exists, so a rule cannot lose its check when a test is renamed or deleted, and every rule is either
-held by a check or says what only a person can judge."""
-
 from __future__ import annotations
 
 import ast

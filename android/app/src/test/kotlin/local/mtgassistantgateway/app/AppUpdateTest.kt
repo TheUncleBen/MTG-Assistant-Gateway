@@ -64,9 +64,7 @@ class AppUpdateTest {
         assertEquals(sum, o.sha256)
         assertEquals(cert, o.cert)
         assertEquals("https://mtg.example.com/app", o.page)
-        // the version code may be left out; the name alone gives it
         assertEquals(7024, offer(code = null)!!.versionCode)
-        // fingerprints in apksigner's colon form are read too
         assertEquals(cert, offer(certSum = cert.uppercase().chunked(2).joinToString(":"))!!.cert)
     }
 
@@ -78,7 +76,7 @@ class AppUpdateTest {
     @Test fun oddAnswersAreSkipped() {
         assertNull(offer(name = "nightly"))
         assertNull(offer(name = null))
-        assertNull(offer(code = 7025)) // the code does not match the name
+        assertNull(offer(code = 7025))
         assertNull(offer(sha256 = null))
         assertNull(offer(sha256 = "abc"))
         assertNull(offer(certSum = null))
@@ -92,7 +90,7 @@ class AppUpdateTest {
     @Test fun onlyTheSameSignerCounts() {
         assertTrue(AppUpdate.sameSigner(listOf(cert), cert))
         assertTrue(AppUpdate.sameSigner(listOf(cert), cert.uppercase().chunked(2).joinToString(":")))
-        assertTrue(AppUpdate.sameSigner(listOf("cd".repeat(32), cert), cert)) // a rotated key's history
+        assertTrue(AppUpdate.sameSigner(listOf("cd".repeat(32), cert), cert))
         assertFalse(AppUpdate.sameSigner(listOf("cd".repeat(32)), cert))
         assertFalse(AppUpdate.sameSigner(listOf(cert), null))
         assertFalse(AppUpdate.sameSigner(listOf(cert), "abc"))
@@ -104,11 +102,10 @@ class AppUpdateTest {
         assertTrue(AppUpdate.due(0, now))
         assertFalse(AppUpdate.due(now - 1000, now))
         assertTrue(AppUpdate.due(now - AppUpdate.INTERVAL_MS, now))
-        assertTrue(AppUpdate.due(now + 60_000, now)) // the clock went back
+        assertTrue(AppUpdate.due(now + 60_000, now))
     }
 
     @Test fun setPointChecksAreHourlyAtMost() {
-        // Cold launch and sign-in: due after an hour, not after twelve; a check minutes ago blocks it.
         val now = 1_800_000_000_000L
         assertTrue(AppUpdate.due(0, now, AppUpdate.MIN_GAP_MS))
         assertFalse(AppUpdate.due(now - 10 * 60_000, now, AppUpdate.MIN_GAP_MS))
@@ -118,19 +115,17 @@ class AppUpdateTest {
     }
 
     @Test fun laterKeepsThatVersionQuietForThreeDays() {
-        // "Later" on the update bar puts that version off for three days; a newer one is offered at once.
         val now = 1_800_000_000_000L
         val code = 7_046
         assertTrue(AppUpdate.snoozed(code, code, now - 60_000, now))
         assertTrue(AppUpdate.snoozed(code, code, now - AppUpdate.SNOOZE_MS + 1, now))
         assertFalse(AppUpdate.snoozed(code, code, now - AppUpdate.SNOOZE_MS, now))
         assertFalse(AppUpdate.snoozed(code + 1, code, now - 60_000, now))
-        assertFalse(AppUpdate.snoozed(code, 0, 0, now)) // never put off
-        assertFalse(AppUpdate.snoozed(code, code, now + 60_000, now)) // the clock went back
+        assertFalse(AppUpdate.snoozed(code, 0, 0, now))
+        assertFalse(AppUpdate.snoozed(code, code, now + 60_000, now))
         assertTrue(AppUpdate.SNOOZE_MS == 3L * 24 * 3600 * 1000)
     }
 
-    /** 0.7.47: the update is saved to Downloads under a name with its version (no in-app installer). */
     @Test fun theSavedUpdateIsNamedByItsVersion() {
         assertEquals("MTG-Gateway-0.7.47.apk", AppUpdate.downloadName("0.7.47"))
         assertEquals("MTG-Gateway-0.7.47.apk", AppUpdate.downloadName("v0.7.47"))

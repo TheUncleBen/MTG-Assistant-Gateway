@@ -1,6 +1,3 @@
-"""CI runs what it says it runs: a test that skips for a reason CI doesn't expect fails the test
-job, and a pull request that changes the scanner's Python gets the end-to-end suite."""
-
 from __future__ import annotations
 
 import os
@@ -21,7 +18,6 @@ def test_the_test_job_lists_skips_and_fails_on_an_unexpected_one() -> None:
     job = CI.split("\n  test:\n")[1].split("\n  py311:\n")[0]
     assert "pytest -q -rs -n auto" in job
     assert 'MTG_ONLY_EXPECTED_SKIPS: "1"' in job
-    # what the browser and scan tests need is fetched in the same job, so they never skip there
     assert "python3 scripts/fetch_ocr_assets.py" in job and "playwright install --with-deps chromium" in job
 
 
@@ -74,7 +70,7 @@ def test_needs_a_browser():
 
 
 def test_an_unexpected_skip_fails_the_run_with_its_reason(tmp_path: Path) -> None:
-    for args in ((), ("-n", "2")):  # alone and through pytest-xdist's workers, as CI runs it
+    for args in ((), ("-n", "2")):
         out = _run(tmp_path, BODY, *args)
         assert out.returncode == 1, (args, out.stdout[-2000:], out.stderr[-2000:])
         assert "skipped for a reason CI does not allow" in out.stdout
@@ -96,9 +92,6 @@ def test_expected_skips_alone_pass(tmp_path: Path) -> None:
 
 
 def test_the_end_to_end_suite_runs_for_a_scanner_change() -> None:
-    """test_06_scan drives the scan tools, service and routes through the deployed gateway, so a
-    pull request that changes them gets the suite; only the scan page's scripts and styles, which
-    the suite never loads, are left to the test job's browser tests."""
     assert "grep -vE '^src/mtg_gateway/scan/static/'" in E2E
     assert "grep -vE '^src/mtg_gateway/scan/' " not in E2E
     script = E2E.split("hits=$(")[1].split("\n")[0]
@@ -119,9 +112,6 @@ def test_the_end_to_end_suite_runs_for_a_scanner_change() -> None:
 
 
 def test_the_ui_page_check_runs_in_a_job_of_its_own() -> None:
-    """The UI page check (tests/test_ui_matrix_browser.py, eight screens at both text sizes) took
-    the unit tests' job to its 90-minute limit (0.7.48 round 2): it runs in the page-check job
-    beside it, every other test still runs in test, and a release waits for both."""
     import yaml
 
     jobs = yaml.safe_load(CI)["jobs"]
@@ -133,10 +123,6 @@ def test_the_ui_page_check_runs_in_a_job_of_its_own() -> None:
 
 
 def test_the_unit_tests_run_in_four_parts_that_together_run_each_test_once() -> None:
-    """The owner's choice (2026-12-23): CI's test job runs in four parts side by side. Every part
-    keeps the expected-skips check, the parts' numbers match MTG_TEST_PARTS, lint runs once, and a
-    release still waits for the job (every part of it); tests/conftest.py part_of gives each test
-    to exactly one part."""
     import yaml
 
     from tests.conftest import part_of
@@ -154,9 +140,11 @@ def test_the_unit_tests_run_in_four_parts_that_together_run_each_test_once() -> 
     items = list(range(6943))
     got = [part_of(items, p, len(parts)) for p in parts]
     kept = sorted(i for k, _left in got for i in k)
-    assert kept == items  # none missing, none twice
+    assert kept == items
     assert all(sorted(k + left) == items for k, left in got)
     assert max(len(k) for k, _ in got) - min(len(k) for k, _ in got) <= 1
+
+
 def _job(name: str) -> str:
     return (
         CI.split(f"\n  {name}:\n")[1].split("\n  release:\n")[0]

@@ -1,8 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Themed (monochrome) launcher icon, Android 13+. The launcher keeps only this layer's alpha
-     and tints it, so the card is an outline here: with the colour foreground's opaque card body the
-     diamond and the text bar vanished into one solid rounded rectangle. Same geometry and scale
-     as ic_launcher_foreground.xml. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">

@@ -1,10 +1,3 @@
-"""The 0.7.46 redesign's shell screens. Screen 1: the open Fold's rail without More (the four
-places, a thin line, Scan, Precons and Forum, Alerts at the foot; it never scrolls at
-840×700), the phone's tab bar and More sheet as they were, and a computer's top bar that lists
-the same pages instead of More ▾ when it is wide enough. Screen 9: pull to refresh in the Android
-app, whose page-side hook says at each touch whether that touch may start a pull, and whose
-app side (android/, compiled by CI, not here) offers it on the list pages only."""
-
 from __future__ import annotations
 
 import re
@@ -83,15 +76,10 @@ def _tabbar(page_html: str) -> str:
     return page_html.split("<nav class='tabbar' aria-label='Sections'>")[1].split("</nav>")[0]
 
 
-# -- screen 1: the rail's places, from the navigation itself ---------------------------------------
-
-
 def test_the_rail_lists_every_more_page_but_search_in_order_of_use() -> None:
-    # Card models are on the Account page (the owner, 2026-11-23), not on the rail or in More
     assert [h for h, _l, _i in theme.rail_extra()] == ["/scan", "/precons", "/forum"]
     more = {h for _g, links in theme.more_groups() for h, _l, _i in links}
-    assert more - {h for h, _l, _i in theme.rail_extra()} == {"/search"}  # the top bar's box
-    # the open decisions are one constant each
+    assert more - {h for h, _l, _i in theme.rail_extra()} == {"/search"}
     assert theme.RAIL_ALERTS_AT_FOOT is True and theme.RAIL_GROUP_LINE is True
     assert theme.TOPBAR_FULL_FROM == "70em"
 
@@ -115,8 +103,7 @@ def test_the_rail_markup_is_four_places_a_line_the_rest_and_alerts_at_the_foot(s
         ("a", "/forum", "", "railonly"),
         ("a", "/notifications", "", "railonly bell foot"),
     ]
-    assert "<a href='/precons' class='railonly' aria-current=page>" in bar  # the rail marks its page
-    # the phone's More sheet is still there, with its three groups
+    assert "<a href='/precons' class='railonly' aria-current=page>" in bar
     sheet = bar.split("<div class='menu sheet'>")[1]
     assert re.findall(r"<div class='head'>([^<]+)</div>", sheet) == ["Find", "Your cards", "Community"]
     assert re.findall(r"<a href='([^']+)'", sheet) == [
@@ -125,7 +112,7 @@ def test_the_rail_markup_is_four_places_a_line_the_rest_and_alerts_at_the_foot(s
         "/scan",
         "/forum",
     ]
-    assert "Collection" not in sheet and "Binder" not in sheet  # the sheet never renames Binder
+    assert "Collection" not in sheet and "Binder" not in sheet
 
 
 def test_each_open_decision_flips_with_its_constant(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -153,8 +140,7 @@ def test_the_computer_bar_carries_the_rails_pages_as_links_beside_more(server: S
         "/forum",
     ]
     assert "<a class='xtra' href='/scan' aria-current='page'>Scan</a>" in site
-    assert "<summary class='on'>More" in site  # the same page, marked where More ▾ shows instead
-    # the swap is the stylesheet's, in the bar's own em: 200% text or a narrower window keeps More ▾
+    assert "<summary class='on'>More" in site
     assert (
         "@container topbar (width >= 70em){ body:not(.app) .topbar nav.site a.xtra{display:inline-flex}"
         " body:not(.app) .topbar nav.site .navmore{display:none} }" in theme.CSS
@@ -166,18 +152,14 @@ def test_the_guide_describes_the_rail_without_more() -> None:
 
     text = guide.nav_description(html_out=False)
     assert "then Scan, Precons, Forum and Alerts, with no More." in text
-    assert "the look, your assistants and their Card models, the Guide" in text  # the Account page
+    assert "the look, your assistants and their Card models, the Guide" in text
     assert "shows them all in the top bar when it is wide enough" in text
-
-
-# -- screen 1 in Chromium: the rail on an open Fold, the bar on a computer, the phone unchanged ----
 
 
 RAIL = """() => {
   const shown = e => e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
   const bar = document.querySelector('.tabbar');
   const r = e => e.getBoundingClientRect();
-  // the tabs, not the text-size sentinel (topbar.js)
   const items = [...bar.children].filter(e => shown(e) && !e.classList.contains('lbl-em'));
   const moreTab = document.querySelector('.tabbar details.more summary');
   const labels = items.filter(e => e.tagName === 'A').map(a => {
@@ -215,9 +197,6 @@ RAIL = """() => {
 def test_the_open_fold_rail_holds_every_page_without_scrolling(
     chromium, server: Server, app: bool, zoom: str, theme_: str
 ) -> None:
-    """840×700 (the mockup's short check) on the website with touch and in the app: nine tabs,
-    the line after the fourth, Alerts at the foot, no More, nothing cut, no scrolling at 100% (at
-    200% the labels stay and the rail scrolls, faded at its foot: loop pass 5, P1/P10)."""
     if zoom != "none" and theme_ == "light":
         pytest.skip("the text size is the same in both themes")
     with _page(chromium, server, 840, 700, touch=True, app=app, theme_=theme_) as page:
@@ -235,32 +214,20 @@ def test_the_open_fold_rail_holds_every_page_without_scrolling(
         "/forum",
         "/notifications",
     ], got
-    assert not got["more"], got  # More's tab, and its sheet with it, are the phone's only
+    assert not got["more"], got
     if zoom == "none":
         assert not got["scrolls"] and got["bottoms"][-1] <= got["height"], got
     else:
-        # at 200% every label stays (loop pass 5, P1: the rail no longer shows its icons alone), so
-        # its nine tabs are taller than the 700 px: the rail scrolls, its foot faded into its own
-        # colour where there is more (P10)
         assert got["scrolls"] and got["fadeEnd"] and not got["icons"], got
     assert got["doc"] == got["win"], got
-    # Search stays in the top bar: its box, or at 200% text, where the box's whole hint no longer
-    # fits beside the bar's other parts, its magnifier (loop pass 5, P30: the hint was cut)
     assert got["search"] or (zoom != "none" and got["searchFold"]), got
-    # the line sits between Assistant and Scan, inset from the rail's edges
     sep = got["sep"]
     assert sep and got["bottoms"][3] < sep["top"] < got["tops"][5] and sep["height"] == 1, got
-    # (inset from both edges: the rail is wider at 200%, as wide as its longest label, P1)
     assert 20 <= sep["width"] <= max(60, got["railRight"] - 40), got
-    # Alerts at the foot: its bottom at the rail's padded foot, and the spare room above it (at
-    # 200% text the nine tabs fill the 700 px, so only the usual gap is left)
     if zoom == "none":
         assert got["railBottom"] - got["bottoms"][-1] <= 24, got
         assert got["tops"][-1] - got["bottoms"][-2] > 24, got
     assert all(h >= 44 for h in got["targets"]), got
-    # every label whole; at 200% text, where the labels grow with the text (final polish AC1), the
-    # rail widens to its longest word (--rail-fit, static/topbar.js; loop pass 5, P1): no label is
-    # cut, hidden or ends in an ellipsis
     cut = [lb["text"] for lb in got["labels"] if lb["cut"]]
     assert cut == [], got["labels"]
     assert all(0 <= lb["left"] and lb["right"] <= got["railRight"] for lb in got["labels"]), got["labels"]
@@ -317,14 +284,10 @@ BAR = """() => {
 }"""
 FULL = ["Home", "Decks", "Binder", "Assistant", "Scan", "Precons", "Forum"]
 WITH_MORE = ["Home", "Decks", "Binder", "Assistant", "More▾"]
-TO_RAIL: list[str] = []  # the bar's links would wrap under the brand: the rail takes over (C18)
+TO_RAIL: list[str] = []
 
 
 def test_the_computer_bar_drops_more_where_the_links_fit(chromium, server: Server) -> None:
-    """At 1280 (the mockup's desktop) and wider the bar lists every page on one 50 px row with
-    the search box beside them; a narrower window folds them back into More ▾; 200% text, where
-    even that would wrap under the brand, switches to the rail, as a tablet's (C18 of the 0.7.48
-    round 2)."""
     with _page(chromium, server, 1280, 800, touch=False) as page:
         for width, zoom, want in [
             (1280, "none", FULL),
@@ -366,15 +329,10 @@ def test_the_computer_bar_drops_more_where_the_links_fit(chromium, server: Serve
                 page.keyboard.press("Escape")
 
 
-# -- screen 9: pull to refresh, the page's side ----------------------------------------------------
-
 STUB = """window.MtgNative = { version: () => "0.7.46", pullAllowed: v => { window.__pull = v; } };"""
 
 
 def test_the_page_tells_the_app_when_a_touch_may_pull(chromium, server: Server) -> None:
-    """The hook answers at every touch: yes at the top of a plain page; no once scrolled, with a
-    box open (the page's scrolling is locked), with a menu open, from inside a part that scrolls
-    on its own (a tall pane, a strip of chips), or from a text field."""
     ctx = chromium.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, user_agent=APP_UA
     )
@@ -398,33 +356,29 @@ def test_the_page_tells_the_app_when_a_touch_may_pull(chromium, server: Server) 
         )
         may = "sel => window.mtgMayPull(document.querySelector(sel))"
         assert page.evaluate(may, "h1") is True
-        assert page.evaluate(may, "#inpane") is False  # inside a pane that scrolls
-        assert page.evaluate(may, "#chip") is False  # on a strip of chips
-        assert page.evaluate(may, "#site-q") is False  # a text field
-        # a real touch reaches the app through the bridge
+        assert page.evaluate(may, "#inpane") is False
+        assert page.evaluate(may, "#chip") is False
+        assert page.evaluate(may, "#site-q") is False
         page.touchscreen.tap(200, 300)
         assert page.evaluate("() => window.__pull") is True
-        page.evaluate("() => document.documentElement.classList.add('mtgbox-open')")  # a box is open
+        page.evaluate("() => document.documentElement.classList.add('mtgbox-open')")
         assert page.evaluate(may, "h1") is False
         page.evaluate("() => document.documentElement.classList.remove('mtgbox-open')")
         page.evaluate(
             "() => { const m = document.createElement('div'); m.className = 'menu ctxmenu';"
             " document.body.append(m); }"
         )
-        assert page.evaluate(may, "h1") is False  # a card menu is open
+        assert page.evaluate(may, "h1") is False
         page.evaluate("() => document.querySelector('.ctxmenu').remove()")
         assert page.evaluate(may, "h1") is True
         page.evaluate("() => window.scrollTo(0, 400)")
         page.touchscreen.tap(200, 300)
-        assert page.evaluate("() => window.__pull") is False  # scrolled down: the page scrolls, not the pull
+        assert page.evaluate("() => window.__pull") is False
     finally:
         ctx.close()
 
 
 def test_no_pull_while_a_box_holds_typed_words(chromium, server: Server) -> None:
-    """A pull loads the page again: while a box holds words the member typed and has not sent, no
-    touch may start one. A page script filling a box doesn't count; sending the form, or typing the
-    box back to what the page came with, frees the pull again."""
     ctx = chromium.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, user_agent=APP_UA
     )
@@ -443,27 +397,23 @@ def test_no_pull_while_a_box_holds_typed_words(chromium, server: Server) -> None
         may = "() => window.mtgMayPull(document.querySelector('h1'))"
         assert page.evaluate(may) is True
         page.evaluate("() => { document.querySelector('#other').value = 'filled by a script'; }")
-        assert page.evaluate(may) is True  # nothing typed
+        assert page.evaluate(may) is True
         page.locator("#note").type("a reply half written")
         assert page.evaluate(may) is False
         page.locator("#note").fill("")
-        assert page.evaluate(may) is True  # typed back to what the page came with
+        assert page.evaluate(may) is True
         page.locator("#note").type("again")
         assert page.evaluate(may) is False
         page.evaluate("() => document.querySelector('#f').requestSubmit()")
-        assert page.evaluate(may) is True  # sent
+        assert page.evaluate(may) is True
         page.locator("#note").type("more")
         page.evaluate("() => document.querySelector('#f').remove()")
-        assert page.evaluate(may) is True  # the box is gone from the page
+        assert page.evaluate(may) is True
     finally:
         ctx.close()
 
 
 def test_no_pull_on_a_drag_a_changed_choice_or_a_page_that_says_so(chromium, server: Server) -> None:
-    """0.7.47: every page offers the pull (owner, 2026-11-08), so the page guards more of itself: a
-    touch on something that can be dragged (the deck editor's cards) never pulls, a drop-down the
-    member changed and has not sent holds it like typed words, and a page holding state of its own
-    (data-no-pull on the root) refuses it."""
     ctx = chromium.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, user_agent=APP_UA
     )
@@ -485,11 +435,11 @@ def test_no_pull_on_a_drag_a_changed_choice_or_a_page_that_says_so(chromium, ser
         )
         may = "sel => window.mtgMayPull(document.querySelector(sel))"
         assert page.evaluate(may, "h1") is True
-        assert page.evaluate(may, "#inside") is False  # inside something that can be dragged
+        assert page.evaluate(may, "#inside") is False
         page.select_option("#pick", "b")
-        assert page.evaluate(may, "h1") is False  # a changed choice, not sent
+        assert page.evaluate(may, "h1") is False
         page.select_option("#pick", "a")
-        assert page.evaluate(may, "h1") is True  # back to what the page came with
+        assert page.evaluate(may, "h1") is True
         page.evaluate("() => document.documentElement.setAttribute('data-no-pull', '')")
         assert page.evaluate(may, "h1") is False
     finally:
@@ -497,18 +447,12 @@ def test_no_pull_on_a_drag_a_changed_choice_or_a_page_that_says_so(chromium, ser
 
 
 def test_the_hook_waits_for_an_app_that_has_it(chromium, server: Server) -> None:
-    """A browser, or an older app without the bridge method, gets no hook at all."""
     with _page(chromium, server, 390, 844, touch=True, app=True) as page:
         open_page(page, f"{server.base}/decks", idle=False)
         assert page.evaluate("() => typeof window.mtgMayPull") == "undefined"
 
 
-# -- screen 9: the app's side (Kotlin, compiled and unit-tested by CI's android-check job) --------
-
-
 def test_the_app_offers_pull_to_refresh_on_every_page_but_a_few() -> None:
-    """Owner, 2026-11-08: every page (0.7.46: list pages only). The scanner, the sign-in pages and a
-    goldfish game never offer it; the page itself refuses a pull while something is unsent."""
     rule = (ANDROID / "PullRefresh.kt").read_text(encoding="utf-8")
     body = rule.split("object PullRefresh")[1]
     assert 'private val NEVER = setOf("/login", "/logout", "/signed-out", "/data-deleted")' in body
@@ -526,7 +470,6 @@ def test_the_app_wires_the_pull_layer_to_the_page_and_the_bridge() -> None:
     main = (ANDROID / "MainActivity.kt").read_text(encoding="utf-8")
     rule = (ANDROID / "PullRefresh.kt").read_text(encoding="utf-8")
     assert "refresh.setOnChildScrollUpCallback { _, _ -> !pagePull || web.canScrollVertically(-1) }" in main
-    # a pull loads the page with its own header (decks.PULL_HEADER), a GET of the page's address
     assert "refresh.setOnRefreshListener { pull() }" in main
     assert "web.loadUrl(PullRefresh.target(url), PullRefresh.HEADERS)" in main
     assert 'const val HEADER = "X-MTG-Pull"' in rule and 'mapOf(HEADER to "1")' in rule
@@ -535,8 +478,7 @@ def test_the_app_wires_the_pull_layer_to_the_page_and_the_bridge() -> None:
     assert PULL_HEADER == "X-MTG-Pull".lower()
     assert "refresh.isEnabled = allowed && PullRefresh.offered(origin, url)" in main
     assert "fun pullAllowed(allowed: Boolean)" in main and main.count("pullDone()") >= 4
-    assert "refresh.setProgressBackgroundColorSchemeResource(R.color.accent)" in main  # the orange disc
-    # the renderer-gone rebuild puts the new page back inside the pull layer, not beside it
+    assert "refresh.setProgressBackgroundColorSchemeResource(R.color.accent)" in main
     assert "val holder = view.parent as ViewGroup" in main
     layout = (ROOT / "android/app/src/main/res/layout/activity_main.xml").read_text(encoding="utf-8")
     assert layout.index("<androidx.swiperefreshlayout.widget.SwipeRefreshLayout") < layout.index("<WebView")

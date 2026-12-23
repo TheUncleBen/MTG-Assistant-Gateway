@@ -1,11 +1,3 @@
-"""The report's two downloads (0.7.46). The HTML file is drawn in the current theme: the site's own
-light and dark colours (following the reader's system setting), its labels, capsules, panels and
-table headings, all inside the one file: no scripts, nothing fetched, no links into the gateway,
-and a still spinner, since a saved file never updates. The Markdown file is clean Markdown: one
-title, the research service's own output inside fences so its headings never mix with the
-report's, each group of cards as its own paragraph, no HTML, and a pasted list or a comparison
-named for what it is instead of a deck link that leads nowhere."""
-
 from __future__ import annotations
 
 import json
@@ -30,16 +22,12 @@ def _doc(**over) -> str:
 def test_the_html_file_carries_the_sites_colours_for_both_schemes() -> None:
     doc = _doc()
     css = doc.split("<style>", 1)[1].split("</style>", 1)[0]
-    # the light set (the system's light setting) and the dark set, word for word from the theme
     assert "@media (prefers-color-scheme: light)" in css and theme._LIGHT.strip() in css
     for token in ("--link:#e3e3e3", "--blue-text:#7fb0ff", "--card-border:#525252", "--radius-panel:3px"):
         assert token in css, token
-    # the old export palette is gone
     assert "#2a66c9" not in css and "#a65400" not in css and "#146b3f" not in css
-    # the labels are the site's own rules
     for rule in re.findall(r"(?m)^\.ui-lbl[^{]*\{[^}]*\}", theme.UI_CSS):
         assert rule in css, rule
-    # a fold is the site's grey capsule, not a bare blue line
     assert re.search(r"details > summary\{[^}]*border-radius:22px", css), css
     assert "<meta name='color-scheme' content='light dark'>" in doc
 
@@ -48,7 +36,6 @@ def test_the_html_file_stays_one_file() -> None:
     doc = _doc()
     assert "<script" not in doc and "href='/" not in doc and " src=" not in doc and "@import" not in doc
     assert not re.search(r"url\((?!data:)", doc)
-    # a run that was still going when it was saved keeps a still spinner: the file never updates
     running = _doc(forge={**json.loads(json.dumps(FORGE_DONE)), "state": "running"}, status="running")
     assert "class='ui-spin'" in running and "@keyframes" not in running
     css = running.split("<style>", 1)[1].split("</style>", 1)[0]
@@ -57,7 +44,6 @@ def test_the_html_file_stays_one_file() -> None:
 
 
 def _fences(md: str) -> list[str]:
-    """The lines outside fenced blocks."""
     out, fence = [], ""
     for line in md.splitlines():
         m = re.match(r"^(`{3,})", line)
@@ -73,22 +59,16 @@ def test_the_markdown_is_clean() -> None:
     r = report(validation=VALIDATION_PASSED, forge=json.loads(json.dumps(FORGE_DONE)), status="complete")
     md = rv.report_markdown(r)
     outside = _fences(md)
-    # one title; the research service's own output (# Goldfish run, ## Metrics) is not copied in:
-    # the file says where it is kept (test_report_export_outline)
     assert [ln for ln in outside if ln.startswith("# ")] == ["# Deck report: Liesa Test Deck"]
     assert "## Metrics" not in md and "# Goldfish run" not in md and f"## {rv.RAW_HEADING}" in outside
-    # no HTML outside the fences
     assert not [ln for ln in outside if re.search(r"<[a-z/][^>]*>", ln)], outside
-    # each group of cards is its own paragraph, its count in bold
     group = "\n**Played without their effect: 32 of 98 cards (33% of the deck).**\n\n"
     assert group + rv.UNMODELED_TEXT in md
     assert f"\n**{rv.APPROX_HEADING}: 6.**\n\n{rv.APPROX_TEXT}\n\n- " in md
-    # every heading has a blank line around it
     lines = md.splitlines()
     for i, ln in enumerate(lines):
         if ln.startswith("#") and ln in outside and i:
             assert lines[i - 1] == "" and lines[i + 1] == "", (i, ln)
-    # one win is a win
     assert "Precon 2: 1 win, 10%" in md and "1 wins" not in md
     assert "| Status | Complete |" in md
 
@@ -149,8 +129,6 @@ def test_the_html_file_reads_in_both_schemes_at_every_width(scheme: str, width: 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_an_unknown_price_in_the_html_file_reads_as_on_the_site(scheme: str) -> None:
-    """A deck with no prices says "Not priced yet" in the exported file as the site does: muted, normal
-    weight, quieter than a value and larger than the tile's label (0.7.46 polish N3, audit N7)."""
     from playwright.sync_api import sync_playwright
 
     from .test_report_export_outline import _html, _report

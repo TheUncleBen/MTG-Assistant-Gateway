@@ -1,8 +1,3 @@
-"""The top bar on a computer (navigation round 2, the owner 2026-10-25): the four places (Home, Decks,
-Binder, Assistant) at every width and text size, then "More ▾" with its three groups (Find: Search
-and Precons; Your cards: Scan; Community: Forum). History and Reports mark
-Assistant; a page under More marks More. Phones and the touch rail have no More ▾ in the bar."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -61,9 +56,6 @@ def test_the_four_places_and_more_at_every_width_and_large_text(server: Server) 
         pytest.skip("no Chromium available for Playwright")
     sid = server.sign_in()
     bar = ["Home", "Decks", "Binder", "Assistant", "More▾"]
-    # a bar wide enough lists the rail's pages instead of More ▾ (0.7.46 redesign, screen 1);
-    # 200% text brings More ▾ back where the bar's links still share one row, and where they would
-    # wrap (1280 px at 200%) the rail takes the top bar's place (C18 of the 0.7.48 round 2)
     full = ["Home", "Decks", "Binder", "Assistant", "Scan", "Precons", "Forum"]
     rail: list[str] = []
     with sync_playwright() as p:

@@ -1,8 +1,3 @@
-"""In headless Chromium: the Collection page's "Importing the CSV on archidekt.com" fold
-opens, shows the column table, and at 360, 720 and 1280 px, light and dark, nothing scrolls
-sideways, no control is clipped or covered, the table fits the panel and its text keeps a 4.5:1
-contrast. Set MTG_CSVHELP_SHOTS=<dir> to also save screenshots. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import os
@@ -21,7 +16,6 @@ pytest.importorskip("playwright")
 
 SHOTS = os.environ.get("MTG_CSVHELP_SHOTS")
 
-# The table and its panel inside the window, and the table no wider than its panel.
 FITS = """
 () => {
   const vw = document.documentElement.clientWidth, out = [];
@@ -66,19 +60,17 @@ def test_export_help_fits_and_reads_at_every_width(server: Server, width: int, t
         assert page.evaluate(FITS) == []
         texts = "details.csvhelp summary, details.csvhelp p, details.csvhelp th, details.csvhelp td"
         assert page.evaluate(CONTRAST, texts) == []
-        # the summary's text stays inside the fold
         assert fold.evaluate(
             "d => { const b = d.getBoundingClientRect();"
             " return [...d.querySelectorAll('summary > span')].filter(s => s.offsetParent)"
             ".every(s => s.getBoundingClientRect().right <= b.right - 1); }"
         )
-        # the shared disclosure capsule (the owner, 10-25): its words say what the fold holds at every width
         assert "column types" in fold.locator("summary").inner_text()
         assert "fold-btn" in (fold.locator("summary").get_attribute("class") or "")
         if SHOTS:
             fold.scroll_into_view_if_needed()
             box = fold.bounding_box()
-            page.screenshot(  # with the page's margins, so the edges show
+            page.screenshot(
                 path=str(Path(SHOTS) / f"csvhelp-{width}-{theme}.png"),
                 clip={"x": 0, "y": max(0, box["y"] - 16), "width": width, "height": box["height"] + 32},
             )

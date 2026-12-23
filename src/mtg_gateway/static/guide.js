@@ -1,11 +1,5 @@
-/* The Guide (guide.py): the live search list under the box (guide.py's /guide/search.json), the
-   old one-page addresses (/guide#topic) sent to the topic's page, and the "Back to top" button on
-   a long topic. Loaded with defer under script-src 'self'; without it the search is a plain form
-   and every link works, so everything here only adds. */
 (function () {
   "use strict";
-  // /guide#how-approve from before the split: the topic's own page (a heading inside a topic
-  // keeps its anchor there)
   var anchors = document.getElementById("guide-anchors");
   if (anchors && location.hash.length > 1) {
     var map = {};
@@ -20,7 +14,6 @@
   if (input && status && results && window.fetch) {
     var src = input.getAttribute("data-search") || "/guide/search.json";
     var timer = null, seq = 0;
-    // the results page's own list (server drawn) gives way to the live one while you type
     var fixed = document.querySelector(".gstatic");
     function clear() {
       results.hidden = true;
@@ -63,7 +56,7 @@
       fetch(src + "?q=" + encodeURIComponent(q), { credentials: "same-origin", headers: { Accept: "application/json" } })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) { if (mine === seq && d && d.ok) show(d); })
-        .catch(function () { /* the form's own Search still works */ });
+        .catch(function () {  });
     }
     input.addEventListener("input", function () {
       if (timer) clearTimeout(timer);
@@ -86,8 +79,6 @@
     });
   }
 
-  // The contents beside a topic: open on a wide screen, folded under their button on a phone
-  // (guide.py renders them open, since a style sheet cannot open a closed details element)
   var drawer = document.querySelector("details.gnav");
   if (drawer && window.matchMedia) {
     var wide = window.matchMedia("(min-width: 900px)");
@@ -96,7 +87,6 @@
     if (wide.addEventListener) wide.addEventListener("change", fit);
   }
 
-  // Back to top once the reader is a screen down a topic
   var totop = document.querySelector(".gtop");
   if (totop) {
     var seen = false;

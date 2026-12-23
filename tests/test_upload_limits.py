@@ -1,7 +1,4 @@
-"""A picture upload sent without a Content-Length (chunked) stops being read at the size limit
-instead of being buffered whole (security review 0.7.43, S-02)."""
-
-# ruff: noqa: F811 - the fixtures are imported and then named as parameters
+# ruff: noqa: F811
 from __future__ import annotations
 
 import pytest
@@ -43,4 +40,4 @@ async def test_a_chunked_upload_stops_at_the_limit(member, path: str, field: str
     )
     assert r.status_code in (200, 303, 400, 413), r.status_code
     assert "larger than" in r.text or r.status_code in (303, 413)
-    assert sent[0] < 4 * 1024 * 1024, sent[0]  # read up to the limit, not the whole 30 MB
+    assert sent[0] < 4 * 1024 * 1024, sent[0]

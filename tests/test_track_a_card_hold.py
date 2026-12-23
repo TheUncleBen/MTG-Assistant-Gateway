@@ -1,8 +1,3 @@
-"""Release 0.7.30, approvals: a press on the chat card sends the status the card showed. A change
-held after the card was drawn is refused with nothing sent, and the reply carries the hold, so the
-member sees it even when the chat app refused the card's own read first. A press made after the
-card showed the hold applies the change, and a card that sends no status works as before."""
-
 from __future__ import annotations
 
 from .conftest import Stack
@@ -37,8 +32,6 @@ async def _press(h, token: str, pid: str, code: str, **more: object) -> dict:
 
 
 async def _held_replacement(stack: Stack) -> tuple:
-    """Claude's change replaces ChatGPT's; the card code is taken, then the member applies
-    ChatGPT's change, so Claude's is held (it would change the deck twice)."""
     h = stack.h
     await linked_user(stack)
     await _set_mode(h, "manual")
@@ -66,7 +59,6 @@ async def test_a_hold_set_after_the_card_was_drawn_is_refused_and_shown(stack: S
         "This change is now held, so nothing was sent to Archidekt. It would replace #1, which was "
         "applied. The user can read why on the card and still apply it there."
     )
-    # the card's note is drawn again from these: as they are now, not as when it was drawn
     now = structured(await call(h, a, "get_proposal", {"proposal_id": pid}))
     print("replace_note now:", repr(now.get("replace_note")), "press_reason:", repr(now.get("press_reason")))
     assert got["press_reason"] == (now.get("press_reason") or "")
@@ -74,7 +66,6 @@ async def test_a_hold_set_after_the_card_was_drawn_is_refused_and_shown(stack: S
     assert got["assistant_may_apply"] is False
     assert _qty(stack.ark, "Delver of Secrets") == before
     assert h.db.get_proposal(pid, SUB)["state"] == "pending"
-    # the card now shows the hold: the member's press with that status applies it
     done = await _press(h, a, pid, code, shown_status="held")
     assert done["ok"] and done["state"] == "applied", done
     assert _qty(stack.ark, "Delver of Secrets") == before + 1
@@ -114,10 +105,6 @@ async def test_an_unchanged_status_applies(stack: Stack) -> None:
 async def test_a_held_change_held_for_a_new_cause_records_it_shows_it_and_refuses_an_old_card(
     stack: Stack,
 ) -> None:
-    """Claude's #3 depends on its #1 and replaces ChatGPT's #2. The member rejects #1 (held), then
-    applies #2: #3 is now also held because applying it would change the deck twice. That cause is
-    recorded beside the first, shown on the card and the review page, and a card that showed only
-    the first cause is refused."""
     from .test_decks_and_proxy import Browser
 
     h, ark = stack.h, stack.ark
@@ -151,7 +138,6 @@ async def test_a_held_change_held_for_a_new_cause_records_it_shows_it_and_refuse
     got = await _press(h, a, pid, code, shown_status="held", shown_status_at=shown["status_at"] - 1)
     assert got["error"] == "now_held" and got["status_reason"] == now["status_reason"], got
     assert _qty(ark, "Delver of Secrets") == before
-    # the review page says both causes
     br = Browser(h)
     try:
         await br.login()
@@ -159,18 +145,14 @@ async def test_a_held_change_held_for_a_new_cause_records_it_shows_it_and_refuse
     finally:
         await br.aclose()
     assert (
-        # under the Held label (the redesigned proposal panel)
         "<p class='ui-why pr-held'>It depends on #1, which you rejected. "
         "It would replace #2, which was applied.</p>"
     ) in page
-    # a card showing both causes applies it (the member's own press)
     done = await _press(h, a, pid, code, shown_status="held", shown_status_at=now["status_at"])
     assert done["ok"] and done["state"] == "applied", done
 
 
 async def test_a_held_change_records_each_cause_once(stack: Stack) -> None:
-    """Each cause is recorded once, newest last; a new state of the same first step takes the
-    place of its earlier one."""
     from mtg_gateway.board import CAUSES_SEP, add_hold
 
     h = stack.h
@@ -180,14 +162,12 @@ async def test_a_held_change_records_each_cause_once(stack: Stack) -> None:
     p = await _propose(h, a, _add("Opt"))
     add_hold(h.db, SUB, p["proposal_id"], "depends:x:failed")
     add_hold(h.db, SUB, p["proposal_id"], "replaces:y:applied")
-    add_hold(h.db, SUB, p["proposal_id"], "depends:x:rejected")  # the same first step, a new state
+    add_hold(h.db, SUB, p["proposal_id"], "depends:x:rejected")
     row = h.db.get_proposal(p["proposal_id"], SUB)
     assert row["status_reason"].split(CAUSES_SEP) == ["replaces:y:applied", "depends:x:rejected"]
 
 
 async def test_a_new_cause_in_the_same_second_still_moves_the_hold_time(stack: Stack, monkeypatch) -> None:
-    """Hold times are whole seconds: a cause added in the same second as the one a card showed
-    still moves the time forward, so that card's press is refused (both ways a cause is added)."""
     import time as _time
 
     h = stack.h
@@ -207,7 +187,6 @@ async def test_a_new_cause_in_the_same_second_still_moves_the_hold_time(stack: S
     structured(await call(h, a, "reject_proposal", {"proposal_id": first["proposal_id"]}))
     shown = h.db.get_proposal(pid, SUB)
     assert shown["status"] == "held"
-    # the replaced change applied without its own links being settled: the lazy hold adds it
     with h.db.tx() as c:
         c.execute("UPDATE proposals SET state = 'applied' WHERE id = ?", (theirs["proposal_id"],))
     h.db.hold_blocked(SUB)

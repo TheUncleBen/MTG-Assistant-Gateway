@@ -1,11 +1,3 @@
-/* Goldfish by hand (/decks/<id>/goldfish): the deck shuffled in this browser, an opening hand of
-   seven with London mulligans (shuffle the hand back, draw seven, then put one card on the bottom
-   per mulligan; in a Commander game the first mulligan is free), then draw, play a card to the
-   battlefield, graveyard or exile, tap and untap, and next turn (untap and draw; the game is on the
-   play, so turn 1 has no draw). A Commander deck starts with its commander in the command zone.
-   The deck comes from the page (#goldfish-data); nothing is fetched or sent and nothing is kept.
-   Selecting a card opens the shared card viewer (static/cardview.js) with what can be done with it,
-   so mouse, touch and keyboard all work the same way. */
 (function () {
   "use strict";
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
@@ -39,7 +31,6 @@
     return list;
   }
 
-  // Every physical copy gets its own id ("c1", "c2", ...); zones hold ids, top of library first.
   var cards = {}, all = [], commanders = [], next = 1;
   function add(card, isCommander) {
     var id = "c" + next++;
@@ -52,12 +43,11 @@
   });
   var isCommanderGame = commanders.length > 0;
 
-  var g;  // the game: zones, turn, phase ("mulligan", "bottom" or "play"), mulligans, tapped ids
+  var g;
   function newGame() {
     g = {
       library: shuffle(all.slice()), hand: [], battlefield: [], graveyard: [], exile: [],
       command: commanders.slice(), tapped: {}, turn: 0, phase: "mulligan", mulligans: 0, picked: {},
-      // for the guide: a land played this turn, and a tap or a spell this game
       landTurn: 0, acted: false
     };
     draw(7);
@@ -71,7 +61,6 @@
     }
     return got;
   }
-  // London mulligan: cards to put on the bottom when keeping (a Commander game's first is free)
   function toBottom() { return Math.max(0, g.mulligans - (isCommanderGame && g.mulligans > 0 ? 1 : 0)); }
   function zoneOf(id) {
     var names = ["hand", "battlefield", "graveyard", "exile", "command", "library"];
@@ -90,10 +79,8 @@
   }
   function nameOf(id) { return cards[id].card.name; }
 
-  // -- drawing the page ----------------------------------------------------------------------------
   var live = $("#gf-live");
   function say(text) {
-    // set after a tick so a repeated sentence is announced again
     live.textContent = "";
     setTimeout(function () { live.textContent = text; }, 30);
   }
@@ -135,8 +122,6 @@
     rows.forEach(function (row, i) {
       if (!row.length && i > 0) return;
       var r = el("div", "gf-row");
-      // an empty zone is the standard empty state (ui.empty's look, without a second panel inside
-      // the zone's: loop pass 5, P38; pass 4 A37), not a bare muted line
       if (!row.length) {
         var e = el("div", "ui-empty gf-empty");
         e.appendChild(el("p", "t", empty[0]));
@@ -161,19 +146,13 @@
     fill("hand", [g.hand], ["No cards in hand", "Draw to add one."]);
     fill("graveyard", [g.graveyard], ["No cards in the graveyard", "Cards that die or are discarded go here."]);
     fill("exile", [g.exile], ["No cards in exile", "Exiled cards go here."]);
-    // one span per fact: the line's style (.ui-dots.balanced) draws the dots between them and wraps
-    // the facts as balanced lines, so no dot ends a line and no fact is left alone (polish C1)
     var status = $("#gf-status");
     status.textContent = "";
-    // the turn and the library only: each zone's heading carries its own count (0.7.47 polish: the
-    // hand, graveyard and exile were said twice, here and over their zones)
     [g.turn ? "Turn " + g.turn : "Opening hand", "Library " + g.library.length].forEach(function (fact) {
       var span = document.createElement("span");
       span.textContent = fact;
       status.appendChild(span);
     });
-    // One line only when a choice is open (the bottom cards after a mulligan): the buttons say
-    // the rest, and the intro line above the table says the rules (the mockup, 33-goldfish.js).
     var hint = "";
     var picked = Object.keys(g.picked).length, need = toBottom();
     if (g.phase === "bottom") {
@@ -201,7 +180,6 @@
     }
   }
 
-  // -- the guide: the step the game is at, and hiding it for the account ---------------------------
   function guideStep() {
     var steps = $$("#gf-guide .gf-steps li");
     if (!steps.length) return;
@@ -218,7 +196,6 @@
       if (key === now) { li.setAttribute("aria-current", "step"); reached = true; li.classList.remove("done"); }
       else {
         li.removeAttribute("aria-current");
-        // a step before the current one is done (the bottom step only when a mulligan needed it)
         li.classList.toggle("done", !reached && !(key === "bottom" && !g.mulligans));
       }
     });
@@ -231,15 +208,13 @@
     showBtn.hidden = !hidden;
     (hidden ? showBtn : $("[data-guide='hide']", panel)).focus();
     say(hidden ? "Guide hidden. How to play shows it again." : "Guide shown.");
-    // remembered for the account (account_prefs); without a session token it lasts for this page only
     if (!csrfInput) return;
     fetch("/goldfish/guide", {
       method: "POST", credentials: "same-origin",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfInput.value, Accept: "application/json" },
       body: JSON.stringify({ hidden: hidden })
-    }).catch(function () { /* offline: shown or hidden for this page only */ });
+    }).catch(function () {  });
   }
-  // phones: the step the game is at, or all six
   var allBtn = $("#gf-guide .gf-allsteps"), stepList = $("#gf-steps");
   if (allBtn && stepList) {
     allBtn.addEventListener("click", function () {
@@ -253,11 +228,10 @@
     b.addEventListener("click", function () { setGuide(b.getAttribute("data-guide") === "hide"); });
   });
 
-  // -- the game's buttons ----------------------------------------------------------------------------
   function startTurn() {
     g.turn += 1;
     g.tapped = {};
-    if (g.turn === 1) return [];  // on the play: no draw on turn 1
+    if (g.turn === 1) return [];
     return draw(1);
   }
   var actions = {
@@ -298,7 +272,6 @@
     b.addEventListener("click", function () {
       actions[b.getAttribute("data-act")]();
       render(null);
-      // keep the keyboard in the controls when the pressed button is now hidden or disabled
       if (b.hidden || b.disabled) {
         var first = $(".gf-controls button:not([hidden]):not([disabled])");
         if (first) first.focus();
@@ -306,11 +279,8 @@
     });
   });
 
-  // -- a card: the viewer with what can be done with it -------------------------------------------
   var ZONE_WORDS = { battlefield: "the battlefield", graveyard: "the graveyard", exile: "exile", hand: "your hand", command: "the command zone" };
   function afterViewer(fn) {
-    // The viewer closes through history.back() (so the phone's Back button closes it too); run the
-    // move once it has closed, so the focus it gives back lands on the moved card.
     var done = false;
     function run() { if (done) return; done = true; window.removeEventListener("popstate", onPop); fn(); }
     function onPop() { setTimeout(run, 0); }
@@ -337,7 +307,6 @@
       if (zone === "library") { var h = $("#gf-hand-h"); if (h) { h.tabIndex = -1; h.focus(); } }
     };
   }
-  // what a card can do now: the viewer's buttons and the card menu's items share this list
   function actionList(id) {
     var zone = zoneOf(id), c = cards[id], acts = [];
     if (g.phase !== "play") return acts;
@@ -369,19 +338,16 @@
     CardView.open({
       name: card.name, img: card.img || "", set: card.set || "", type: card.type || "",
       mana: card.mana || "", text: card.text || "", pt: card.pt || "", loyalty: card.loyalty || "",
-      // links: none, so the viewer does not look the card up (only a two-faced card's back is read)
       faces: card.faces || [], links: []
     }, cardActions(id));
   }
-  // The shared card menu on every card (F6, M9): right-click, press and hold, Shift+F10 or the
-  // Menu key; the game's own moves sit above Copy name. Nothing here is saved or sent anywhere.
   var Menu = window.MtgMenu, CardMenu = window.MtgCardMenu;
   if (Menu && CardMenu) Menu.bind(document, {
     itemOf: function (n) {
       if (!n || !n.closest) return null;
       var card = n.closest(".gf-card[data-id]");
       if (card) return card;
-      var cell = n.closest(".kebab") ? n.closest(".gf-c") : null;  // the cell's ⋮
+      var cell = n.closest(".kebab") ? n.closest(".gf-c") : null;
       return cell ? $(".gf-card[data-id]", cell) : null;
     },
     button: ".gf-c .kebab",

@@ -1,29 +1,3 @@
-"""Artwork matching: a second opinion on which printing a scanned card is.
-
-The phone hashes the art box of the flattened card (``static/scan-art.js``) and sends
-128 bytes with the title. Here that hash is compared, by Hamming distance, with hashes of
-every printing of the card the title resolved to. Art alone cannot tell printings apart
-when they share an illustration (40% of a typical deck's artworks are reprinted
-unchanged), so the collector line stays the printing decider: a set+number read is only
-ever confirmed or annotated, never replaced. Art chooses among printings whose art
-differs when only the name was read, and narrows the picker to the printings that share
-the matched artwork.
-
-Hash (the ``algo_version 1`` spec of neotoxicfr/mtg-scanner-art-index, MIT; see
-``docs/THIRD-PARTY-NOTICES.md``): interior art box y 16% to 50%, x 14% to 86% of the
-portrait card, four 256-bit dHash planes (grey, B, G, R) from a 17x16 box-resampled
-thumbnail. The published index file of that project is not used: one hash per
-illustration mis-hashes retro-frame reprints of the same art. The gateway builds its own
-gallery with one row per printing from Scryfall's ``small`` images (about 15 KB each),
-fetched once per card, paced, and kept in SQLite (768 bytes per printing: six framing
-offsets so the phone's crop may be a little off).
-
-Measured on 1,338 synthetic photos (research/scan-art-matching, 2026-10-05): with the
-card flattened, the artwork is right 99.0% of the time; accepting only when distance
-<= 380 and the margin to the nearest other artwork >= 40 leaves 0 wrong picks on a
-normal photo and about 0.5% on a bad one.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -48,8 +22,6 @@ logger = logging.getLogger(__name__)
 HASH_BYTES = 128
 SIDE = 16
 ART_TOP, ART_BOTTOM, ART_LEFT, ART_RIGHT = 0.16, 0.50, 0.14, 0.86
-# Gallery-side framing offsets (dx, dy): the mirror of the spec's query offsets, so the phone
-# sends one hash and a crop that sits up to 4% high or 2% low still matches.
 OFFSETS: tuple[tuple[float, float], ...] = (
     (0.0, 0.0),
     (0.0, 0.02),
@@ -60,18 +32,15 @@ OFFSETS: tuple[tuple[float, float], ...] = (
 )
 ROW_BYTES = HASH_BYTES * len(OFFSETS)
 IMAGE_HOST = "https://cards.scryfall.io/"
-MAX_IMAGE_BYTES = 400_000  # a ``small`` JPEG is about 15 KB; anything near this is not one
-GALLERY_TTL = 30 * 24 * 3600  # rebuild a card's gallery after a month (new printings)
-RETRY_AFTER_FAILURE = 600  # seconds before a failed or interrupted build is tried again
-MAX_PICKER = 12  # printings listed for the picker when the art is matched
-MAX_PENDING_BUILDS = 8  # galleries queued at once; later scans of the other cards queue them again
-# The member whose scan is being resolved (set by ScanService.resolve). Gallery builds and the
-# images they fetch are counted against that member's own share, so one member cannot spend the
-# gateway-wide image budget (pausing every build) or learn enough cards to evict everyone else's.
+MAX_IMAGE_BYTES = 400_000
+GALLERY_TTL = 30 * 24 * 3600
+RETRY_AFTER_FAILURE = 600
+MAX_PICKER = 12
+MAX_PENDING_BUILDS = 8
 art_owner: ContextVar[str | None] = ContextVar("art_owner", default=None)
-OWNER_IMAGE_SHARE = 4  # one member may use at most 1/4 of images_per_hour in any rolling hour
-OWNER_GALLERY_SHARE = 20  # ...and start at most max_galleries/20 new galleries in any rolling hour
-TOUCH_INTERVAL = 600  # seconds between last_used writes for the same gallery (one per scan is noise)
+OWNER_IMAGE_SHARE = 4
+OWNER_GALLERY_SHARE = 20
+TOUCH_INTERVAL = 600
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS scan_art_hashes (
@@ -93,11 +62,8 @@ CREATE TABLE IF NOT EXISTS scan_art_galleries (
     last_used INTEGER NOT NULL DEFAULT 0
 );
 """
-# Columns added after the first release, applied to databases created before them.
 _MIGRATIONS = (("scan_art_galleries", "last_used", "INTEGER NOT NULL DEFAULT 0"),)
 
-# The raw Scryfall keys ``scryfall.summarize`` reads, so a stored printing can be handed back
-# through the resolver's art hook like a fresh Scryfall card.
 _KEEP = (
     "id",
     "oracle_id",
@@ -125,23 +91,17 @@ _KEEP = (
 
 @dataclass
 class ArtSettings:
-    """Filled from MTG_SCAN_ART_* settings; see docs/SCANNING.md."""
-
     enabled: bool = True
-    max_distance: int = 380  # bits of 1024; a correct match under glare can reach 430
-    min_margin: int = 40  # bits to the nearest other artwork; the real confidence signal
-    max_printings: int = 250  # newest printings hashed per card (basic lands have hundreds)
-    image_interval: float = 0.1  # seconds between image fetches, gateway-wide
-    images_per_hour: int = 1500  # gateway-wide budget of image fetches in any rolling hour
-    max_galleries: int = 500  # cards kept learned; past it the least recently scanned are dropped
-    gallery_idle_days: int = 180  # a card not scanned for this long is forgotten (relearned on demand)
-
-
-# -- hashing -------------------------------------------------------------------
+    max_distance: int = 380
+    min_margin: int = 40
+    max_printings: int = 250
+    image_interval: float = 0.1
+    images_per_hour: int = 1500
+    max_galleries: int = 500
+    gallery_idle_days: int = 180
 
 
 def _plane_bits(small: Any) -> bytes:
-    """256-bit dHash of a 17x16 greyscale thumbnail: bit = pixel[x+1] > pixel[x], row-major."""
     px = small.load()
     out = bytearray(SIDE * SIDE // 8)
     bit = 0
@@ -154,7 +114,6 @@ def _plane_bits(small: Any) -> bytes:
 
 
 def art_hash(image: Any, dx: float = 0.0, dy: float = 0.0) -> bytes:
-    """128-byte art hash of a portrait card image (a Pillow image), art box shifted by dx, dy."""
     from PIL import Image
 
     rgb = image.convert("RGB")
@@ -173,7 +132,6 @@ def art_hash(image: Any, dx: float = 0.0, dy: float = 0.0) -> bytes:
 
 
 def gallery_row(image: Any) -> bytes:
-    """All framing offsets of one reference image, concatenated (ROW_BYTES)."""
     return b"".join(art_hash(image, dx, dy) for dx, dy in OFFSETS)
 
 
@@ -182,12 +140,10 @@ def hamming(a: bytes, b: bytes) -> int:
 
 
 def row_distance(probe: bytes, row: bytes) -> int:
-    """Smallest distance between the probe and any framing offset of a gallery row."""
     return min(hamming(probe, row[i : i + HASH_BYTES]) for i in range(0, len(row), HASH_BYTES))
 
 
 def decode_hash(text: str) -> bytes | None:
-    """The page's base64 (standard or URL-safe) hash; None when it is not 128 bytes."""
     s = text.strip().replace("-", "+").replace("_", "/")
     s += "=" * (-len(s) % 4)
     try:
@@ -195,9 +151,6 @@ def decode_hash(text: str) -> bytes | None:
     except (binascii.Error, ValueError):
         return None
     return raw if len(raw) == HASH_BYTES else None
-
-
-# -- gallery and matcher -----------------------------------------------------------
 
 
 @dataclass
@@ -210,13 +163,6 @@ class _Printing:
 
 
 class ArtIndex:
-    """Per-card galleries of printing hashes, built in the background, and the match itself.
-
-    ``match`` is the resolver's art hook: it never waits for Scryfall. A card whose gallery
-    is not built yet gets a "learning" note and a background build (one at a time, paced);
-    the next scan of that card uses whatever is hashed by then.
-    """
-
     def __init__(
         self,
         db: Database,
@@ -236,10 +182,10 @@ class ArtIndex:
         self._last_image = 0.0
         self._build_lock = asyncio.Lock()
         self._tasks: dict[str, asyncio.Task[None]] = {}
-        self.paused_until = 0.0  # builds hold while this is in the future: a 429, or the budget spent
-        self._fetch_times: list[float] = []  # monotonic times of the last hour's image fetches
-        self._owner_fetches: dict[str, list[float]] = {}  # the same, per member
-        self._owner_builds: dict[str, list[float]] = {}  # galleries each member started, last hour
+        self.paused_until = 0.0
+        self._fetch_times: list[float] = []
+        self._owner_fetches: dict[str, list[float]] = {}
+        self._owner_builds: dict[str, list[float]] = {}
         with db.tx() as c:
             for stmt in SCHEMA.split(";"):
                 if stmt.strip():
@@ -248,11 +194,11 @@ class ArtIndex:
                 have = {r["name"] for r in c.execute(f"PRAGMA table_info({table})").fetchall()}
                 if column not in have:
                     c.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
-                    if column == "last_used":  # galleries learned before this column count as used then
+                    if column == "last_used":
                         c.execute(f"UPDATE {table} SET last_used = updated_at")
         try:
             self.prune()
-        except Exception:  # a cache: never keep the gateway from starting
+        except Exception:
             logger.exception("art gallery prune failed at startup")
 
     async def aclose(self) -> None:
@@ -267,20 +213,13 @@ class ArtIndex:
             await self.http.aclose()
 
     async def wait_idle(self) -> None:
-        """Tests: wait for every background build to finish."""
         while self._tasks:
             await asyncio.gather(*list(self._tasks.values()), return_exceptions=True)
 
     def pause(self, seconds: float) -> None:
-        """Hold gallery fetches for a while (a scan call ran out of budget or Scryfall said 429)."""
         self.paused_until = max(self.paused_until, time.monotonic() + seconds)
 
-    # -- the hook ---------------------------------------------------------------
     async def match(self, inp: Any, card: dict[str, Any]) -> dict[str, Any] | None:
-        """Resolver art hook. ``card`` is the summarized card the title (and maybe the info
-        line) resolved to. Returns None, or a dict carrying ``art`` (status, distance,
-        margin, note, printings) and, when art should pick the printing, the chosen
-        printing's fields under the usual Scryfall keys (``name`` present)."""
         if not self.s.enabled:
             return None
         probe = decode_hash(getattr(inp, "art_hash", "") or "")
@@ -327,7 +266,6 @@ class ArtIndex:
             return {"art": art}
         inp_set = (getattr(inp, "set_code", "") or "").lower()
         if inp_set and getattr(inp, "collector_number", ""):
-            # A set and number were read: the collector line decides. Say what the art saw.
             art["status"] = "mismatch"
             art["note"] = (
                 f"artwork looks like {_text_label(same_art[0].card)} rather than "
@@ -335,7 +273,6 @@ class ArtIndex:
             )
             return {"art": art}
         if inp_set:
-            # A set lock (or a set read without a number): never pick outside that set.
             in_set = [p for p in same_art if (p.card.get("set") or "").lower() == inp_set]
             if not in_set:
                 art["status"] = "mismatch"
@@ -348,16 +285,12 @@ class ArtIndex:
         return {**same_art[0].card, "art": art}
 
     async def gallery(self, oracle_id: str) -> list[_Printing]:
-        """Every learned printing of one card (id, illustration, hashes, card), learning them first
-        when that is due. Unlike ``match``, which only starts the learning, this waits for it: the
-        measurement script (scripts/measure_scanner.py) compares a photo with whole galleries."""
         if self._ensure_gallery(oracle_id, self._state(oracle_id)):
             task = self._tasks.get(oracle_id)
             if task is not None:
                 await task
         return self._rows(oracle_id)
 
-    # -- storage ----------------------------------------------------------------
     def _rows(self, oracle_id: str) -> list[_Printing]:
         with self.db.tx() as c:
             rs = c.execute(
@@ -393,7 +326,6 @@ class ArtIndex:
             )
 
     def _touch(self, oracle_id: str, state: dict[str, Any]) -> None:
-        """Record that this card's gallery served a scan, at most once per TOUCH_INTERVAL."""
         now = int(time.time())
         if now - int(state.get("last_used") or 0) < TOUCH_INTERVAL:
             return
@@ -401,9 +333,6 @@ class ArtIndex:
             c.execute("UPDATE scan_art_galleries SET last_used = ? WHERE oracle_id = ?", (now, oracle_id))
 
     def prune(self) -> int:
-        """Forget galleries nobody scans: those unused for ``gallery_idle_days`` and, past
-        ``max_galleries``, the least recently used. A forgotten card is simply learned again on
-        its next scan. Galleries being built right now are kept. Returns the number dropped."""
         now = int(time.time())
         cutoff = now - self.s.gallery_idle_days * 86400
         busy = set(self._tasks)
@@ -456,9 +385,6 @@ class ArtIndex:
         return len(recent) >= self._owner_build_cap()
 
     def _ensure_gallery(self, oracle_id: str, state: dict[str, Any] | None, owner: str | None = None) -> bool:
-        """Start a background build when the gallery is missing, stale or was interrupted.
-        Returns True when a build is running or pending for this card. A member who started
-        their share of builds this hour starts no more until the hour rolls on."""
         if oracle_id in self._tasks:
             return True
         if len(self._tasks) >= MAX_PENDING_BUILDS:
@@ -479,10 +405,9 @@ class ArtIndex:
         self._tasks[oracle_id] = asyncio.create_task(self._build(oracle_id, owner))
         return True
 
-    # -- building --------------------------------------------------------------
     async def _build(self, oracle_id: str, owner: str | None = None) -> None:
         try:
-            async with self._build_lock:  # one gallery at a time: the Pi decodes one image at once
+            async with self._build_lock:
                 await self._build_locked(oracle_id, owner)
         except asyncio.CancelledError:
             raise
@@ -526,7 +451,7 @@ class ArtIndex:
                 row = await self._hash_image(url, owner)
             except ScryfallError as exc:
                 if exc.kind == "rate_limited":
-                    self.pause(60)  # the gateway's budget or the image host: every build waits
+                    self.pause(60)
                 logger.warning("art gallery: %s: %s", url, exc)
                 self._set_state(oracle_id, "partial", total, done)
                 return
@@ -552,9 +477,6 @@ class ArtIndex:
         self._set_state(oracle_id, status, total, done)
 
     def _take_budget(self, owner: str | None = None) -> bool:
-        """Count one image fetch against the rolling hourly budget; pause builds when it is spent.
-        With ``owner``, the fetch also counts against that member's share of the budget; past it
-        that member's build stops (``owner_budget``) without pausing anyone else's."""
         now = time.monotonic()
         mine: list[float] = []
         if owner is not None:
@@ -576,7 +498,6 @@ class ArtIndex:
             await asyncio.sleep(min(wait, 5.0))
 
     async def _printings(self, oracle_id: str) -> list[dict[str, Any]]:
-        """Every paper, English, non-digital printing of the card, newest first."""
         path: str | None = "/cards/search"
         params: dict[str, str] | None = {
             "q": f"oracleid:{oracle_id}",
@@ -611,7 +532,6 @@ class ArtIndex:
         return out
 
     async def _hash_image(self, url: str, owner: str | None = None) -> bytes | None:
-        """Fetch one ``small`` card image, paced gateway-wide, and hash it at every offset."""
         if not url.startswith(self.image_host):
             logger.warning("art gallery: refusing image off %s: %s", self.image_host, url)
             return None
@@ -640,9 +560,9 @@ def _hash_bytes(data: bytes) -> bytes | None:
 
     try:
         with Image.open(BytesIO(data), formats=("JPEG",)) as im:
-            if im.width > 2000 or im.height > 2000:  # the header is read; nothing is decoded yet
+            if im.width > 2000 or im.height > 2000:
                 return None
-            im.draft("RGB", (SIDE * 8, SIDE * 8))  # JPEG decodes at a reduced scale, still above 17x16
+            im.draft("RGB", (SIDE * 8, SIDE * 8))
             im.load()
             return gallery_row(im)
     except (UnidentifiedImageError, OSError, ValueError):

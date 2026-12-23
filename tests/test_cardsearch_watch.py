@@ -1,9 +1,3 @@
-"""Watch this card from Card search: a Watch button on each result's picture ("On your watchlist"
-with a check when the card is already watched; an icon in the list view), the page hint, the
-card menu (right-click, press and hold, the Menu key or Shift+F10) with Open card, Watch this card,
-Printings…, Add to deck… and Open on Scryfall, the toast with Undo, and nothing of it when
-watchlists are off. A Watch button on a card already watched keeps its alerts."""
-
 from __future__ import annotations
 
 import json
@@ -75,7 +69,7 @@ async def test_watching_a_card_again_keeps_its_alerts(stack: Stack, monkeypatch)
         r = await b.http.post("/watchlist/api/watch", content=json.dumps({"name": "Sol Ring"}), headers=hdr)
         assert r.status_code == 200 and r.json()["watch"]["created"] is False
         row = stack.gw.prices.find(sub, w["watch_id"])[0]
-        assert row["alert_below"] == 1.0  # the Watch button did not clear the alert
+        assert row["alert_below"] == 1.0
     finally:
         await b.aclose()
 
@@ -101,8 +95,6 @@ def test_the_page_has_the_hint_and_the_picker_and_marks_watched_cards(server: Se
         "<span class='h-mouse'>right-click it</span> for more." in page
     )
     assert "/static/printpick.js" in page and "class='wbtn'" in page
-    # watched as the Watch button does it, on the server's own event loop (the price service's
-    # clients belong to it: driving it from another loop here could hang)
     csrf = re.search(r"name='csrf' value='([0-9a-f]+)'", h.get("/watchlist").text)
     assert csrf
     r = h.post(
@@ -152,7 +144,6 @@ def test_watch_toast_undo_and_the_card_menu(server: Server, width: int) -> None:
         btn.click()
         toast = page.locator(".toast.cards-toast")
         toast.wait_for(timeout=5000)
-        # with the price alert it came with, the member's default (independent review 2, L5)
         assert re.fullmatch(
             r"Sol Ring added to your watchlist, with a price alert: "
             r"under \$\d+\.\d\d · over \$\d+\.\d\d\.",
@@ -169,7 +160,6 @@ def test_watch_toast_undo_and_the_card_menu(server: Server, width: int) -> None:
             "() => !document.querySelector(\".wbtn[data-watch='Sol Ring']\").classList.contains('on')"
         )
         assert server.app.state.gateway.prices.watched_cards("user-1") == []
-        # the card menu: right-click (Shift+F10 from the keyboard does the same)
         pic = page.locator(".cc .pic").nth(1)
         if width < 900:
             pic.dispatch_event("contextmenu")
@@ -192,7 +182,7 @@ def test_watch_toast_undo_and_the_card_menu(server: Server, width: int) -> None:
         vw = page.evaluate("document.documentElement.clientWidth")
         assert mb and mb["x"] >= 0 and mb["x"] + mb["width"] <= vw + 1
         if width < 600:
-            assert abs(mb["y"] + mb["height"] - 860) < 2  # a bottom sheet on a phone
+            assert abs(mb["y"] + mb["height"] - 860) < 2
         page.keyboard.press("Escape")
         assert menu.count() == 0
         pic.focus()
@@ -201,13 +191,11 @@ def test_watch_toast_undo_and_the_card_menu(server: Server, width: int) -> None:
         menu.locator("button", has_text="Printings…").click()
         page.locator(".printpick.open").wait_for(timeout=3000)
         assert page.evaluate("document.documentElement.scrollWidth") <= vw
-        # browse mode: a printing has "Watch this printing" (no "Use this printing" off a deck)
         page.locator(".printpick .pptile").first.click()
         watch = page.locator(".printpick .ppwatch:visible")
         watch.wait_for(timeout=3000)
         assert page.locator(".printpick .ppuse").count() == 0
         watch.click()
-        # watched: it says so, offers no second watch, and opens its watchlist entry
         page.wait_for_function(
             "() => document.querySelector('.printpick .ppwatch').textContent === 'On your watchlist'"
         )
@@ -218,8 +206,7 @@ def test_watch_toast_undo_and_the_card_menu(server: Server, width: int) -> None:
         assert entry.get_attribute("href") == "/watchlist?q=" + name.replace(" ", "%20")
         rows = server.app.state.gateway.prices.watched_cards("user-1")
         assert len(rows) == 1 and rows[0]["set_code"] and rows[0]["collector_number"]
-        # opened again, the printing is on the watchlist from the start
-        for _ in range(2):  # on a phone the first Escape closes the preview sheet
+        for _ in range(2):
             if page.locator(".printpick.open").count():
                 page.keyboard.press("Escape")
                 quiet(page)
@@ -262,7 +249,6 @@ def test_the_deck_page_card_menu_watches_a_card_and_opens_art_variants(tmp_path:
             menu = page.locator(".ctxmenu[role=menu]")
             menu.wait_for(timeout=3000)
             labels = [t.strip() for t in menu.locator("[role=menuitem]").all_inner_texts()]
-            # Printings… right under Open card; Watch this card in the Elsewhere group (0.7.46)
             assert labels[:2] == ["Open card", "Printings…"] and "Watch this card" in labels, labels
             menu.locator("button", has_text="Watch this card").click()
             toast = page.locator(".deck-toast", has_text="watchlist")
@@ -276,7 +262,6 @@ def test_the_deck_page_card_menu_watches_a_card_and_opens_art_variants(tmp_path:
             toast.locator("button", has_text="Undo").click()
             page.locator(".deck-toast", has_text="no longer").wait_for(timeout=5000)
             assert s.app.state.gateway.prices.watched_cards("user-1") == []
-            # watched (and on the next visit too): the menu opens its watchlist entry instead
             card.click(button="right")
             menu.wait_for(timeout=3000)
             menu.locator("button", has_text="Watch this card").click()
@@ -303,9 +288,6 @@ def test_the_deck_page_card_menu_watches_a_card_and_opens_art_variants(tmp_path:
 
 
 async def test_a_new_watch_says_the_price_alert_it_came_with(stack: Stack, monkeypatch) -> None:
-    """Independent review 2, L5: the Watch toast said only "added to your watchlist", though the
-    new watch came with the member's default price alert (a 10% drop), and so with a push later.
-    The answer carries the toast's words, and the card menus show them."""
     from pathlib import Path
 
     Clock(monkeypatch)

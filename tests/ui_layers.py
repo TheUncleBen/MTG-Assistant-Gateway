@@ -1,17 +1,4 @@
-"""The layers census: every box (dialog) and menu each page can open, opened and measured.
-
-tests/ui_cohesion.py measures what a page draws; it leaves out what opens over it (a box, a menu),
-because those are closed when the page loads. This opens them: each box the page holds
-(``.ui-box[id]``, through ``MtgBox.openElement``) and the menu of the page's first ⋮ (or, without
-one, a held first row), and records each one's look as a signature, as the census does for the
-page's own parts. A box or a menu that looks different from the others is a page that drew its own.
-
-``python -m tests.ui_layers OUT_DIR [--pages /a,/b] [--displays app,laptop]`` writes
-``OUT_DIR/layers.json`` and ``OUT_DIR/layers.md``. tests/test_ui_layers_browser.py holds the
-looks to one each in CI.
-"""
-
-# ruff: noqa: E501 - the measuring scripts run in the browser
+# ruff: noqa: E501
 from __future__ import annotations
 
 import json
@@ -31,13 +18,9 @@ MEASURE = r"""
     const h = el.querySelector('.bh h2, h2');
     if (vis(h)) { const hs = getComputedStyle(h); sig.head = px(hs.fontSize) + '/' + hs.fontWeight; }
     const x = el.querySelector('.bx');
-    if (vis(x)) sig.close = x.offsetWidth + 'x' + x.offsetHeight;  // offset sizes: a box still easing in is scaled
+    if (vis(x)) sig.close = x.offsetWidth + 'x' + x.offsetHeight;
     const body = el.querySelector(':scope > .body');
     if (body) { const bs = getComputedStyle(body); sig.pad = px(bs.paddingTop) + '/' + px(bs.paddingLeft); }
-    // a wide box (Export, New deck) is a whole-screen sheet on a phone: its own role; one whose
-    // form ends well above the window's foot (New deck, New package) is a sheet its own height
-    // with the sheet's rounded top (pass 4 settled item 31): its own role too
-    // (offset sizes: a box still rising is moved, not resized)
     const room = innerHeight - (parseFloat(getComputedStyle(el).getPropertyValue('--tab-room')) || 0);
     if (el.matches('.wide')) sig.kind = innerWidth < 600 && el.offsetHeight < room - 1 ? 'wide-sheet' : 'wide';
   } else {
@@ -51,8 +34,7 @@ MEASURE = r"""
 """
 
 
-def layers(server, sid: str, paths: list[str], displays) -> list[dict]:  # noqa: ANN001, C901
-    """One row per opened layer: page, display, role (box or menu), its id or opener, signature."""
+def layers(server, sid: str, paths: list[str], displays) -> list[dict]:
     import re
     import threading
 
@@ -82,7 +64,7 @@ def layers(server, sid: str, paths: list[str], displays) -> list[dict]:  # noqa:
                     for path in paths:
                         try:
                             r = open_page(page, f"{server.base}{path}", timeout=30_000)
-                        except Exception:  # noqa: BLE001
+                        except Exception:
                             continue
                         if r is None or r.status != 200:
                             continue
@@ -107,7 +89,6 @@ def layers(server, sid: str, paths: list[str], displays) -> list[dict]:  # noqa:
                                 arg=bid,
                                 timeout=3000,
                             )
-                        # the page's first menu: its first ⋮, or a hold on its first row
                         kebab = page.locator("main .kebab:visible").first
                         try:
                             if kebab.count():
@@ -120,7 +101,7 @@ def layers(server, sid: str, paths: list[str], displays) -> list[dict]:  # noqa:
                                     continue
                                 row.click(button="right", timeout=3000)
                             page.wait_for_selector(".ctxmenu:visible, [role=menu]:visible", timeout=2500)
-                        except Exception:  # noqa: BLE001 - no menu opened: nothing to measure
+                        except Exception:
                             page.keyboard.press("Escape")
                             continue
                         menu = page.locator(".ctxmenu:visible, [role=menu]:visible").first
@@ -131,10 +112,10 @@ def layers(server, sid: str, paths: list[str], displays) -> list[dict]:  # noqa:
                         page.keyboard.press("Escape")
                     ctx.close()
                 browser.close()
-        except BaseException as e:  # noqa: BLE001
+        except BaseException as e:
             errors.append(e)
 
-    t = threading.Thread(target=run)  # the gateway's loop owns the calling thread
+    t = threading.Thread(target=run)
     t.start()
     t.join()
     if errors:
@@ -143,7 +124,6 @@ def layers(server, sid: str, paths: list[str], displays) -> list[dict]:  # noqa:
 
 
 def summarize(rows: list[dict]) -> dict:
-    """role -> display -> signature -> {pages, els, count}"""
     out: dict = defaultdict(lambda: defaultdict(dict))
     for r in rows:
         key = json.dumps(r["sig"], sort_keys=True)

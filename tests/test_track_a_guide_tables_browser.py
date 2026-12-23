@@ -1,8 +1,3 @@
-"""The Guide's reference tables stay readable on a phone and at large text: where four columns would
-squeeze to a word or two a line, each row becomes a block with every cell under its column's name,
-and the page never scrolls sideways. Phone, Fold and desktop, light and dark, 100% and 200% text.
-Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,15 +9,13 @@ from .waits import open_page
 
 pytest.importorskip("playwright")
 
-# per table: its height, how wide its narrowest wrapped cell is in that cell's own em, whether the
-# rows are stacked, and whether the table and every cell keep their roles and column names
 TABLES = """() => [...document.querySelectorAll('.guide .tbl table')].map(t => {
   const cells = [...t.querySelectorAll('td')];
   let narrow = 99;
   for (const c of cells) {
     const s = getComputedStyle(c), em = parseFloat(s.fontSize), line = parseFloat(s.lineHeight) || em * 1.5;
     const pad = parseFloat(s.paddingTop) + parseFloat(s.paddingBottom);
-    const label = s.display === 'block' ? line * 0.85 * 1.2 : 0;  // the column name above it
+    const label = s.display === 'block' ? line * 0.85 * 1.2 : 0;
     const wraps = c.getBoundingClientRect().height - pad - label > line * 1.6;
     if (wraps) narrow = Math.min(narrow, c.clientWidth / em);
   }
@@ -39,7 +32,6 @@ TABLES = """() => [...document.querySelectorAll('.guide .tbl table')].map(t => {
   };
 })"""
 
-# the Reference topics that hold a table (the tool names' fold is ref-tools)
 TABLE_TOPICS = ("ref-assistant", "ref-pages", "ref-approval", "ref-keys", "ref-formats", "ref-tools")
 
 SIZES = [(344, 882, True), (390, 844, True), (673, 841, True), (1280, 800, False)]
@@ -71,7 +63,6 @@ def test_the_guide_tables_stay_readable_at_every_width_and_text_size(server: Ser
                         color_scheme=scheme,
                         is_mobile=phone,
                         has_touch=phone,
-                        # the site's service worker answers the second page itself, past ctx.route
                         service_workers="block",
                     )
                     ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
@@ -89,7 +80,6 @@ def test_the_guide_tables_stay_readable_at_every_width_and_text_size(server: Ser
                     page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
                     where = (vw, text, scheme)
                     tables = []
-                    # a page a topic (decision C8): each reference table on its topic's page
                     for topic in TABLE_TOPICS:
                         open_page(page, f"{server.base}/guide/{topic}")
                         found = page.evaluate(TABLES)
@@ -98,20 +88,11 @@ def test_the_guide_tables_stay_readable_at_every_width_and_text_size(server: Ser
                         width = page.evaluate("() => document.documentElement.scrollWidth")
                         assert width <= vw, (where, topic, width)
                     print(where, tables)
-                    assert len(tables) == 6, where  # the five reference tables and the tool-names fold
+                    assert len(tables) == 6, where
                     for t in tables:
-                        # a wrapped cell holds at least about ten letters a line (squeezed, about
-                        # two at 200% text and three or four at 100%)
                         assert t["narrow"] >= 5, (where, t)
                         assert t["roles"], (where, t)
-                        # the height a stacked table needs grows with its text: about 8 em a
-                        # row for the column names and padding, and about 0.2 em a letter
-                        # (five letters a line of 1.5 em is 0.3 em). The Mode table's three
-                        # paragraphs are 4,634 px at 344 px and 200% text; squeezed to a letter
-                        # or two a line the old Capability table was 56,216 px for 44 rows
                         assert t["height"] <= (8 * t["rows"] + 0.2 * t["chars"]) * t["em"], (where, t)
-                    # at 100% on a desktop the table stays a table (on the Fold its cells were
-                    # squeezed to about three letters, so it stacks there too)
                     if text == "100%" and vw >= 1280:
                         assert not any(t["stacked"] for t in tables), (where, tables)
                     if vw <= 390 or text == "200%":

@@ -1,17 +1,3 @@
-"""Tells the gateway's admins when a newer release is out.
-
-Twice a day the gateway asks GitHub for the project's newest release (the public releases API,
-no token) and compares its version with its own. When the release is newer, every page shows
-admins a short banner, and the admin overview shows the update steps for a Portainer or Swarm
-stack and for docker compose. It is a notice only: the gateway never pulls an image, never talks
-to Docker and never restarts itself; whoever runs it updates when they choose.
-
-``MTG_UPDATE_CHECK=false`` turns the lookup off, and nothing is sent to GitHub then. The request
-carries no member data: it is one anonymous GET with the gateway's version in the User-Agent (GitHub
-sees the server's IP address, as any website does). It always asks this project's repository, the
-one the published images are built from; a fork that publishes its own images changes ``REPO``.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -32,16 +18,14 @@ logger = logging.getLogger(__name__)
 REPO = "TheUncleBen/MTG-Assistant-Gateway"
 LATEST_API = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases"
-FIRST_DELAY = 60.0  # let the gateway finish starting first
+FIRST_DELAY = 60.0
 INTERVAL = 12 * 3600.0
-RETRY = 3600.0  # after a failed lookup
+RETRY = 3600.0
 MAX_BYTES = 1_000_000
 
 _SEMVER = re.compile(r"0\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})", re.ASCII)
 _DATED = re.compile(r"(\d{4})\.(\d{2})\.(\d{2})(?:\.([1-9]\d?))?", re.ASCII)
 
-# The last lookup, read by every page render (theme.py) and the admin overview. Module state, like
-# backup.last_run, so render() needs no handle on the app.
 last: dict[str, Any] = {"enabled": False, "at": None, "ok": None, "latest": None, "url": None, "error": None}
 
 
@@ -61,12 +45,10 @@ def parse_version(value: Any) -> tuple[int, int, int, int] | None:
     return None
 
 
-# The release an admin closed the update strip for (app.py: their account choice), or None.
 dismissed_for: Any = None
 
 
 def newer() -> dict[str, str] | None:
-    """The newer release found by the last good lookup (``version``, ``url``), or None."""
     found = parse_version(last.get("latest"))
     running = parse_version(__version__)
     if not last.get("enabled") or found is None or running is None or found <= running:
@@ -75,7 +57,6 @@ def newer() -> dict[str, str] | None:
 
 
 def status() -> dict[str, Any]:
-    """For the admin overview and /api/v1/admin/overview."""
     out: dict[str, Any] = {"running": __version__, "check": "on" if last["enabled"] else "off"}
     if last["enabled"]:
         out.update(
@@ -104,7 +85,6 @@ class UpdateChecker:
     def __init__(self, enabled: bool, http: httpx.AsyncClient | None = None):
         self.enabled = enabled
         self._http = http
-        # a newer release found: the admins' alert (app.py), awaited with {version, url}
         self.on_newer: Any = None
         last.update(enabled=enabled)
 
@@ -131,7 +111,7 @@ class UpdateChecker:
         last.update(at=int(time.time()), ok=True, latest=version, url=url, error=None)
         now = newer()
         if now and self.on_newer is not None:
-            await self.on_newer(now)  # kept once per version (its alert's key)
+            await self.on_newer(now)
         if now and now != was:
             logger.warning(
                 "gateway %s is available (this one runs %s): %s. Admins see the update steps on /admin",
@@ -147,7 +127,7 @@ class UpdateChecker:
             try:
                 await self.check_once()
                 delay = INTERVAL
-            except Exception as exc:  # a notice only: never let it disturb the gateway
+            except Exception as exc:
                 last.update(at=int(time.time()), ok=False, error=_short(exc))
                 logger.info("update check failed, trying again in an hour: %s", _short(exc))
                 delay = RETRY

@@ -1,20 +1,4 @@
-"""The in-chat cards in the UI matrix: every card (and the states a tap opens: a deck row's
-details, a chosen printing) drawn in a host that gives the card the height it asks for
-(``ui/notifications/size-changed``), on every screen of tests/ui_matrix.py, in the light and the
-dark theme, at 100% and 200% text, and measured with the page checks (ui_matrix.CHECKS) inside the
-card's own frame.
-
-Loop pass 4 found the cards were outside every check: ordinary words broke mid-word in card titles
-("Sampl / e", A1), and every proposal-card picture the review read was blank because its host held
-the frame at 10 px (IR-96). So each card's picture is also checked for being one flat colour
-(``flat-picture``), and a picture slot drawn in its card's own background colour (nothing to see:
-``blank-picture``, A35).
-
-``python -m tests.ui_cards OUT_DIR [--cards deck,stats] [--displays app] [--themes light]
-[--text 1,2] [--kinds mid-word]`` saves every picture to ``OUT_DIR/shots`` and the findings to
-``OUT_DIR/findings.json``. ``tests/test_ui_matrix_browser.py`` runs it in CI."""
-
-# ruff: noqa: E501 - the checks are scripts the browser runs
+# ruff: noqa: E501
 from __future__ import annotations
 
 import io
@@ -24,7 +8,6 @@ from pathlib import Path
 
 from . import ui_matrix as M
 
-# A card picture's slots: a picture, or the stand-in a card draws where it has none
 PIC_SLOTS = """() => [...document.querySelectorAll('img, .pic, .thumb, .cover, .art, [class*=picture]')]
   .filter(e => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
     return r.width >= 24 && r.height >= 24 && cs.visibility !== 'hidden' && cs.display !== 'none'
@@ -40,8 +23,6 @@ PIC_SLOTS = """() => [...document.querySelectorAll('img, .pic, .thumb, .cover, .
 
 
 def _flat(png: bytes) -> tuple[int, int, int] | None:
-    """The one colour a picture is drawn in, or None when it has two or more (allowing for
-    anti-aliasing noise of 2 per channel)."""
     from PIL import Image
 
     im = Image.open(io.BytesIO(png)).convert("RGB")
@@ -60,7 +41,6 @@ def _rgb(css: str | None) -> tuple[int, int, int] | None:
     return (round(n[0]), round(n[1]), round(n[2])) if len(n) >= 3 else None
 
 
-# what only a page of the site has: a card in a chat has no page title, top bar or purpose line
 PAGE_ONLY = {"no-h1", "h1-look", "topbar-rows", "topbar-more", "android-in-app", "purpose-long", "off-centre"}
 
 
@@ -88,8 +68,6 @@ class CardSweep:
 
 
 def cases() -> list[tuple]:
-    """(key, card, result, ready selector, routes, then): every card the gateway draws in a chat,
-    with the data its own tests draw it with. ``then`` opens a state of the card (a tap)."""
     from mtg_gateway.approve import APPROVAL_META_KEY
 
     from . import test_card_browser as pb
@@ -98,11 +76,11 @@ def cases() -> list[tuple]:
     from .test_cards_pickers_browser import RESULT as PRINT_RESULT
     from .test_track_a_cards_browser import WAITING, WAITING_META
 
-    def open_row(card):  # noqa: ANN001
+    def open_row(card):
         card.locator(".row.cardrow").first.click()
         card.locator("#dtext", has_text="Add").wait_for()
 
-    def pick(card):  # noqa: ANN001
+    def pick(card):
         card.locator(".tile").first.click()
         card.locator("#detail:not(.hidden)").wait_for(timeout=5_000)
 
@@ -149,7 +127,7 @@ def cases() -> list[tuple]:
         ),
         (
             "proposal",
-            None,  # the proposal card: its own host (tests/test_card_browser.py)
+            None,
             {"structuredContent": pb.PROPOSAL, "_meta": {APPROVAL_META_KEY: "code-123"}},
             "#title",
             {},
@@ -175,7 +153,7 @@ CARDS = [
 ]
 
 
-def _open(page, key: str, name: str | None, result: dict, routes: dict, width: int, theme: str):  # noqa: ANN001
+def _open(page, key: str, name: str | None, result: dict, routes: dict, width: int, theme: str):
     from . import test_card_browser as pb
     from . import test_cards_browser as cb
 
@@ -184,7 +162,6 @@ def _open(page, key: str, name: str | None, result: dict, routes: dict, width: i
         host = (
             pb.HOST.replace("width:600px", f"width:{width}px")
             .replace('theme: "dark"', f'theme: "{theme}"')
-            # the unit tests' probe of a host's own colour (rgb(1, 2, 3)) is no real chat's
             .replace('styles: {variables: {"--color-text-primary": "rgb(1, 2, 3)"}},', "")
             .replace(
                 "<body>",
@@ -202,20 +179,19 @@ def _open(page, key: str, name: str | None, result: dict, routes: dict, width: i
     return cb._open(page, name, result, width=width, theme=theme)
 
 
-def _follow(page) -> None:  # noqa: ANN001
-    """Waits until the host's frame is as tall as the card inside it."""
+def _follow(page) -> None:
     from .waits import poll
 
     def same() -> bool:
         return page.evaluate(
             "() => { const f = document.getElementById('f'); const d = f.contentDocument;"
-            " if (!d) return true;"  # a sandboxed frame without same-origin: its report is trusted
+            " if (!d) return true;"
             " return Math.abs(f.getBoundingClientRect().height - d.documentElement.scrollHeight) <= 4; }"
         )
 
     try:
         poll(page, same, timeout=5_000)
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 
@@ -264,9 +240,6 @@ def sweep(
                                 frame(cf)
                                 settled(cf)
                                 _follow(page)
-                                # a lazy picture loads once the window has passed over it: the window
-                                # scrolls the frame through, then waits for the pictures (A35: the
-                                # printings card's laptop pictures were blank below the first screen)
                                 page.evaluate(
                                     "async () => { const h = document.documentElement.scrollHeight;"
                                     " for (let y = 0; y < h; y += innerHeight / 2) { scrollTo(0, y);"
@@ -336,7 +309,7 @@ def sweep(
                                     shot = f"card_{key}__{d.key}__{theme}__{M.pct(text)}.png"
                                     fr.screenshot(path=str(shots_dir / shot))
                                     res.shots[(key, d.key, theme, text)] = shot
-                            except Exception as exc:  # noqa: BLE001
+                            except Exception as exc:
                                 res.errors.append(f"{where}: {type(exc).__name__}: {str(exc)[:200]}")
                             finally:
                                 page.close()
@@ -358,7 +331,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--kinds", default="")
     ap.add_argument("--no-shots", action="store_true")
     a = ap.parse_args(argv)
-    from . import conftest  # noqa: F401  (the offline guards)
+    from . import conftest  # noqa: F401
 
     shots = None if a.no_shots else a.out / "shots"
     if shots:

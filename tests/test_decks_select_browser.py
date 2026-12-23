@@ -1,9 +1,3 @@
-"""Select on My decks in a browser (0.7.46 audit QG-17, QOL-17; re-audit N03): Select opens the
-select mode with nothing ticked (the tick boxes show only then), the bar shows the count and
-Select all and fits at phone and desktop widths
-(nothing overlaps a tile's link), Move to folder… moves every ticked deck and the notice says
-how many went. Set MTG_FOLDER_SHOTS to a folder to keep screenshots."""
-
 from __future__ import annotations
 
 import os
@@ -13,7 +7,7 @@ import pytest
 
 from .test_cardsearch_browser import _chromium, _page
 from .test_editor_browser import _link
-from .test_folder_view_browser import server  # noqa: F401  (the fixture: alice's folders and decks)
+from .test_folder_view_browser import server  # noqa: F401
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .waits import open_page, page_ready
@@ -23,13 +17,12 @@ pytest.importorskip("playwright")
 SHOTS = os.environ.get("MTG_FOLDER_SHOTS")
 
 
-def _shot(page, name: str) -> None:  # noqa: ANN001
+def _shot(page, name: str) -> None:
     if SHOTS:
         page.screenshot(path=str(Path(SHOTS) / f"{name}.png"), full_page=True)
 
 
-def _more(bar, box_id: str):  # noqa: ANN001
-    """The bar's ⋯ menu opened, and its item that opens the box ``box_id``."""
+def _more(bar, box_id: str):
     details = bar.locator("details.bar-more")
     if not details.evaluate("d => d.open"):
         details.locator("summary").click()
@@ -50,11 +43,11 @@ def test_select_ticks_the_decks_and_the_bar_moves_them(
     ark = server.ark
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        open_page(page, f"{server.base}/decks?view={view}&q=a")  # every folder
+        open_page(page, f"{server.base}/decks?view={view}&q=a")
         page.wait_for_selector("section.fv-area", timeout=10_000)
         ticks = page.locator("#decks-list .deck .chk input[name=deck_id]")
-        assert ticks.count() == 4  # the sample deck and the three seeded
-        assert not ticks.first.is_visible()  # the tick boxes come with the select mode
+        assert ticks.count() == 4
+        assert not ticks.first.is_visible()
         bar = page.locator(".ui-bar[aria-label='Selected decks']")
         assert not bar.is_visible()
         assert page.evaluate(MEASURE) == [], (view, width)
@@ -79,7 +72,6 @@ def test_select_ticks_the_decks_and_the_bar_moves_them(
         left_out = int(ticks.first.get_attribute("value"))
         ticks.first.click()
         assert bar.locator(".count").inner_text() == "3 selected"
-        # Move to folder…: the box names the count; Move sends the ticked decks, one write each
         _more(bar, "decks-bulk-move").click()
         page.wait_for_function("() => !document.getElementById('decks-bulk-move').hidden")
         box = page.locator("#decks-bulk-move")
@@ -97,7 +89,6 @@ def test_select_ticks_the_decks_and_the_bar_moves_them(
         _shot(page, f"decks-select-{view}-{width}-{theme}-moved")
         assert page.locator(".ui-bar[aria-label='Selected decks']").is_hidden()
         assert not page.locator("#decks-list .deck .chk input[name=deck_id]").first.is_visible()
-        # Cancel leaves the mode: the ticks and the boxes go
         page.locator(".decks-select").click()
         page.locator(".ui-bar[aria-label='Selected decks']").wait_for(state="visible", timeout=3000)
         page.locator("#decks-list .deck .chk input[name=deck_id]").first.click()
@@ -111,8 +102,6 @@ def test_select_ticks_the_decks_and_the_bar_moves_them(
 
 
 def test_the_bar_is_one_slim_row_on_a_phone(server: Server) -> None:  # noqa: F811
-    """Final audit F01: the bar was two rows. Now one: × Cancel, the count, Select all and a ⋯
-    menu with Move to folder… and Visibility…, every control 44 px."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -143,7 +132,7 @@ def test_the_bar_is_one_slim_row_on_a_phone(server: Server) -> None:  # noqa: F8
         menu.wait_for(state="visible", timeout=3000)
         assert menu.locator("a").all_inner_texts() == ["Move to folder…", "Visibility…"]
         mbox = menu.bounding_box()
-        assert mbox["y"] + mbox["height"] <= more["y"] + 1, (mbox, more)  # above the bar
+        assert mbox["y"] + mbox["height"] <= more["y"] + 1, (mbox, more)
         assert page.evaluate(MEASURE) == []
         menu.locator("a[data-box-open='decks-bulk-vis']").click()
         page.wait_for_function("() => !document.getElementById('decks-bulk-vis').hidden")
@@ -158,9 +147,6 @@ def test_the_bar_is_one_slim_row_on_a_phone(server: Server) -> None:  # noqa: F8
 
 @pytest.mark.parametrize("width", [412, 1280])
 def test_the_tick_box_leaves_the_card_count_readable(server: Server, width: int) -> None:  # noqa: F811
-    """Checklist v39 screenshots: the card count moved to the cover's top left (6faae26a, clear
-    of a Home tile's ⋮), under the tick box Select puts in the same corner, so “34 cards” read
-    “_cards”. In select mode the count sits beside the box, whole and unoverlapped."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -191,6 +177,6 @@ def test_the_tick_box_leaves_the_card_count_readable(server: Server, width: int)
             "() => { const v = document.querySelector('#decks-list .deck .thumb .views');"
             " return v.getBoundingClientRect().left - v.closest('.thumb').getBoundingClientRect().left }"
         )
-        assert back < 12, back  # out of select mode the count goes back to its corner
+        assert back < 12, back
         assert errors == [], errors
         browser.close()

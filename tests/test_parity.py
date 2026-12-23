@@ -1,6 +1,3 @@
-"""Archidekt-parity pages and change kinds: theme cookie, deck list controls, deck page views,
-new deck / settings / clone forms, CSV export, and the set_finish / set_printing changes."""
-
 from __future__ import annotations
 
 import csv
@@ -39,7 +36,6 @@ async def test_theme_cookie_and_shell(stack: Stack) -> None:
         page = await b.http.get("/decks", headers=NAV)
         assert "<html lang='en' data-card-size=m " in page.text
         assert "class='tabbar'" in page.text and "class='icon-btn acct' href='/account'" in page.text
-        # Theme lives on the Account page (Look), as a form posting to /theme
         hub = await b.http.get("/account", headers=NAV)
         assert "<form method='post' action='/theme'>" in hub.text
         r = await b.http.post("/theme", data={"csrf": csrf, "theme": "light", "next": "/decks"})
@@ -47,16 +43,11 @@ async def test_theme_cookie_and_shell(stack: Stack) -> None:
         assert "mtg_theme=light" in r.headers["set-cookie"]
         page = await b.http.get("/decks", headers=NAV)
         assert "<html lang='en' data-theme=light data-card-size=m " in page.text
-        # an unknown theme falls back to system (cookie cleared), an off-site next is ignored
         r = await b.http.post("/theme", data={"csrf": csrf, "theme": "neon", "next": "https://evil.test/"})
         assert r.status_code == 303 and r.headers["location"] == "/account"
         assert 'mtg_theme=""' in r.headers["set-cookie"] or "mtg_theme=;" in r.headers["set-cookie"]
-        # no token: nothing is set
         r = await b.http.post("/theme", data={"theme": "dark"})
         assert r.status_code == 303 and "set-cookie" not in r.headers
-        # "Desktop layout" is a cookie too; it asks the device for a wide viewport (as a
-        # browser's Desktop site switch would) so the width queries pick the top bar, and the app's
-        # forced rail is dropped. "Fit the screen" clears it.
         hub = await b.http.get("/account", headers=NAV)
         assert "Layout" in hub.text and "action='/layout'" in hub.text
         r = await b.http.post("/layout", data={"csrf": csrf, "layout": "desktop", "next": "/decks"})
@@ -81,7 +72,6 @@ async def test_theme_cookie_and_shell(stack: Stack) -> None:
 
 
 async def test_deck_list_controls_and_views(stack: Stack) -> None:
-    # the fixture deck has no Scryfall ids; give the commander one so the page has art
     for row in stack.ark.decks[42]["cards"]:
         if row.get("categories") == ["Commander"]:
             row["card"]["uid"] = "be68e315-ffef-40a8-8a46-1c042b148c03"
@@ -95,12 +85,9 @@ async def test_deck_list_controls_and_views(stack: Stack) -> None:
         assert rows.status_code == 200 and "decklist list'" in rows.text
         none = await b.http.get("/decks?q=zzz", headers=NAV)
         assert none.status_code == 200 and "No decks matching “zzz” in any folder." in none.text
-        # the deck page: text, stacks and grid views; grouping and sorting; the local filter
         deck = await b.http.get("/decks/42", headers=NAV)
         assert deck.status_code == 200
         assert "class='banner'" in deck.text and "id='quick'" in deck.text and "Clone deck" in deck.text
-        # Archidekt's own playtester in its own tab; the simulation (the same run as
-        # run_deck_report) is one click; the compare view is under More
         assert "href='https://archidekt.com/playtester-v2/42' target='_blank'" in deck.text
         assert "Run test" in deck.text
         assert "href='/decks/42/compare'" in deck.text and "Run deck report" not in deck.text
@@ -111,16 +98,13 @@ async def test_deck_list_controls_and_views(stack: Stack) -> None:
             assert r.status_code == 200 and f"deckview {view}" in r.text, view
             assert "Creature" in r.text and "Land" in r.text
         filtered = await b.http.get("/decks/42?q=sol+ring", headers=NAV)
-        # the card rows are filtered; the stats panel's draw-odds data still names every card
         assert (
             filtered.status_code == 200
             and "data-card='Sol Ring'" in filtered.text
             and "data-card='Acidic Slime'" not in filtered.text
         )
         bad = await b.http.get("/decks/42?view=nope&group=nope&sort=nope", headers=NAV)
-        assert bad.status_code == 200  # unknown choices fall back to the defaults
-        # the deck list caches the cover art once a deck has been opened, and its CSP lets the
-        # browser load it (the covers are Scryfall images, like the deck page's)
+        assert bad.status_code == 200
         covers = stack.h.app.state.gateway.db.deck_covers(["42"])
         assert covers.get("42", {}).get("scryfall_uid")
         lst = await b.http.get("/decks", headers=NAV)
@@ -136,7 +120,6 @@ async def test_new_deck_settings_and_clone_forms(stack: Stack) -> None:
     try:
         csrf = await b.csrf()
         form = await b.http.get("/decks/new", headers=NAV)
-        # the New deck box over My decks, open (the old address keeps working)
         assert form.status_code == 200 and "id='ndf'" in form.text and "id='newdeck'" in form.text
         r = await b.http.post(
             "/decks/new",
@@ -148,14 +131,12 @@ async def test_new_deck_settings_and_clone_forms(stack: Stack) -> None:
                 "source": "1 Sol Ring",
             },
         )
-        # the member's own form is their approval: created at once, the new deck opens
         loc = r.headers["location"]
         assert r.status_code == 303 and loc.startswith("/decks/") and loc.endswith("?ok=created"), r.text
         page = await b.http.get(loc, headers=NAV)
         assert page.status_code == 200 and "Fresh brew" in page.text and "Created on Archidekt" in page.text
         new_deck = int(loc.split("/")[2].split("?")[0])
         assert ark.decks[new_deck]["name"] == "Fresh brew"
-        # settings: a details proposal, applied at once
         settings = await b.http.get("/decks/42/settings", headers=NAV)
         assert settings.status_code == 200 and "Unlisted" in settings.text and "Categories" in settings.text
         r = await b.http.post(
@@ -173,10 +154,8 @@ async def test_new_deck_settings_and_clone_forms(stack: Stack) -> None:
         assert r.status_code == 303 and r.headers["location"] == "/decks/42/settings?ok=saved#ds-main", r.text
         page = await b.http.get(r.headers["location"], headers=NAV)
         assert "Now with a primer." in page.text and "Saved to Archidekt" in page.text
-        # recorded as an applied proposal, with its snapshot, so History can undo it
         listed = (await b.http.get("/api/v1/proposals")).json()["proposals"]
         assert any(x["kind"] == "details" and x["state"] == "applied" for x in listed), listed
-        # nothing changed: the form comes back with the reason
         same = await b.http.post(
             "/decks/42/settings",
             data={
@@ -190,18 +169,15 @@ async def test_new_deck_settings_and_clone_forms(stack: Stack) -> None:
             },
         )
         assert same.status_code == 400 and "nothing" in same.text.lower()
-        # clone: copies the deck into the root folder at once and opens the copy
         r = await b.http.post("/decks/42/clone", data={"csrf": csrf})
         loc = r.headers["location"]
         assert r.status_code == 303 and loc.startswith("/decks/") and loc.endswith("?ok=created"), r.text
         new_id = int(loc.split("/")[2].split("?")[0])
         assert ark.decks[new_id]["name"] == "Copy of - Sample Commander Deck"
         assert len(ark.decks[new_id]["cards"]) == len(ark.decks[42]["cards"])
-        # someone else's deck cannot be cloned or configured through the forms
         other = await b.http.post("/decks/43/clone", data={"csrf": csrf})
         assert other.status_code == 303 and other.headers["location"].startswith("/decks/43?err=")
         assert (await b.http.get("/decks/43/settings", headers=NAV)).status_code in (403, 404)
-        # a form without its token is refused
         assert (await b.http.post("/decks/42/clone", data={})).status_code == 403
     finally:
         await b.aclose()
@@ -227,9 +203,6 @@ async def test_csv_export_round_trips(stack: Stack) -> None:
 
 
 async def test_the_deck_page_carries_printing_data_and_the_old_editor_link_adds(stack: Stack) -> None:
-    """The deck page's rows carry each card's printing and finish (the card menu's Printings… and
-    Finish start from them); the old editor's address with a card (``?add=``) opens the deck page,
-    whose Add a card then shows that card's preview (static/deck.js)."""
     h = stack.h
     h.app.state.gateway.scan.scryfall = ScryfallClient(
         "https://scryfall.test", min_interval=0.0, http=FakeScryfall().client()
@@ -245,9 +218,7 @@ async def test_the_deck_page_carries_printing_data_and_the_old_editor_link_adds(
         assert row, page[:2000]
         tag = row.group(0)
         assert "CMR 472" in tag and "Normal" in tag, tag
-        # the add form the page's script opens the preview from
         assert "<input id='quick'" in page and "data-suggest-rich" in page
-        # uncategorised cards sit under their auto category, never a bare "Other"
         assert "data-group='Commander'" in page and "data-group='Other'" not in page
     finally:
         await b.aclose()
@@ -256,7 +227,6 @@ async def test_the_deck_page_carries_printing_data_and_the_old_editor_link_adds(
 async def test_set_finish_and_set_printing_changes(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
-    # a finish change: diff rows name it, the apply sends one modify with the new modifier
     p = structured(
         await call(
             h,
@@ -275,7 +245,6 @@ async def test_set_finish_and_set_printing_changes(stack: Stack) -> None:
     assert a["state"] == "applied" and a["result"]["verified"] is True
     row = next(c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == "Sol Ring")
     assert row["modifier"] == "Foil"
-    # no-op finish is refused as "nothing to change"
     same = structured(
         await call(
             h,
@@ -288,8 +257,6 @@ async def test_set_finish_and_set_printing_changes(stack: Stack) -> None:
         )
     )
     assert not same["ok"]
-    # a printing change: the row is removed and added back as the other printing, same quantity.
-    # SLD 1074 only comes Etched, so carrying the Foil row over is refused and nothing is sent...
     swap = {"action": "set_printing", "card_name": "Sol Ring", "set_code": "sld", "collector_number": "1074"}
     p2 = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": [swap]}))
     assert p2["ok"], p2
@@ -298,7 +265,6 @@ async def test_set_finish_and_set_printing_changes(stack: Stack) -> None:
     refused = structured(await call(h, token, "apply_proposal", {"proposal_id": p2["proposal_id"]}))
     assert not refused["ok"] and "does not come in Foil" in refused["message"], refused
     assert len(ark.patches) == before
-    # ...while naming the finish the printing offers goes through
     p2 = structured(
         await call(
             h,
@@ -314,7 +280,6 @@ async def test_set_finish_and_set_printing_changes(stack: Stack) -> None:
     rows = [c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == "Sol Ring"]
     assert len(rows) == 1 and rows[0]["card"]["edition"]["editioncode"] == "sld" and rows[0]["quantity"] == 1
     assert rows[0]["modifier"] == "Etched"
-    # the clash rules: a count change and a printing change of one card do not mix
     bad = structured(
         await call(
             h,
@@ -349,9 +314,6 @@ def rows_now(ark) -> list[dict]:
 
 
 async def test_printing_swap_keeps_finish_categories_and_companion(stack: Stack) -> None:
-    """A set_printing without a finish carries each row's finish over; a card filed in two
-    categories keeps both rows, and the adds go out before the removes. A printing that does not
-    come in a row's finish is refused before anything is sent."""
     from . import fake_archidekt
 
     h, ark = stack.h, stack.ark
@@ -376,7 +338,6 @@ async def test_printing_swap_keeps_finish_categories_and_companion(stack: Stack)
     a = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert not a["ok"] and "does not come in" in a["message"] and "Etched" in a["message"], a
     assert len(ark.patches) == before
-    # an explicit finish the printing does not offer is refused the same way
     p = structured(
         await call(
             h,
@@ -392,8 +353,6 @@ async def test_printing_swap_keeps_finish_categories_and_companion(stack: Stack)
     a = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert not a["ok"] and "does not come in Etched" in a["message"], a
     assert len(ark.patches) == before
-    # a printing that offers both finishes keeps each row's finish, categories and companion flag
-    # (the deck's rows are the CMR printing already, so file them as another printing first)
     for c in rows_now(ark):
         c["card"] = {**c["card"], "id": 9003, "edition": {"editioncode": "msc"}, "collectorNumber": "211"}
     cmr = next(x for x in fake_archidekt.PRINTINGS if x["id"] == 91043)
@@ -427,8 +386,6 @@ async def test_printing_swap_keeps_finish_categories_and_companion(stack: Stack)
 
 
 async def test_csv_export_neutralises_formula_cells(stack: Stack) -> None:
-    """Cells that would be read as formulas by a spreadsheet are prefixed with an apostrophe,
-    and the importer strips it again."""
     from mtg_gateway.archidekt_csv import parse_export
     from mtg_gateway.deckpage import image_url
 
@@ -455,7 +412,6 @@ async def test_settings_and_new_deck_form_edge_cases(stack: Stack) -> None:
     b = await _linked_browser(stack)
     try:
         csrf = await b.csrf()
-        # a huge bracket value is just "no bracket", not a 500
         r = await b.http.post(
             "/decks/42/settings",
             data={
@@ -466,7 +422,6 @@ async def test_settings_and_new_deck_form_edge_cases(stack: Stack) -> None:
             },
         )
         assert r.status_code == 400 and "nothing" in r.text.lower()
-        # an unchecked box stays unchecked when the form comes back with an error
         r = await b.http.post(
             "/decks/42/settings",
             data={"csrf": csrf, "name": "", "description": "", "edh_bracket": "", "unlisted": "1"},
@@ -479,7 +434,6 @@ async def test_settings_and_new_deck_form_edge_cases(stack: Stack) -> None:
             "/decks/new", data={"csrf": csrf, "name": "", "format": "commander", "source": ""}
         )
         assert r.status_code == 400 and "name='private' value='1'>" in r.text
-        # a clone name that is not a string is refused
         bad = await b.http.post(
             "/api/v1/proposals",
             json={"kind": "clone", "deck_id": "42", "name": ["x"]},
@@ -491,8 +445,6 @@ async def test_settings_and_new_deck_form_edge_cases(stack: Stack) -> None:
 
 
 async def test_settings_for_a_deck_without_a_format_keep_it_unset(stack: Stack) -> None:
-    # The format list used to fall back to its first entry, so saving any other setting quietly
-    # gave a deck with no format "1v1 Commander".
     ark = stack.ark
     ark.decks[42]["deckFormat"] = None
     b = await _linked_browser(stack)
@@ -521,8 +473,6 @@ async def test_settings_for_a_deck_without_a_format_keep_it_unset(stack: Stack) 
 
 
 async def test_set_label_puts_and_takes_off_a_colour_tag(stack: Stack) -> None:
-    """set_label (0.7.19): Archidekt's colour tag on every row of a card, sent in
-    modifications.label as "Name,#rrggbb" (its own editor's shape), verified on the re-read."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
 
@@ -540,20 +490,16 @@ async def test_set_label_puts_and_takes_off_a_colour_tag(stack: Stack) -> None:
     assert any(e.get("modifications", {}).get("label") == "Have,#37d67a" for e in sent), sent
     row = next(c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == "Sol Ring")
     assert row["label"] == "Have,#37d67a" and row["quantity"] == 1
-    # the same tag again is nothing to change
     assert not (await propose({"action": "set_label", "name": "Sol Ring", "label": "Have,#37d67a"}))["ok"]
-    # a bad colour or a comma in the name is refused before anything is stored
     bad = await propose({"action": "set_label", "name": "Sol Ring", "label": "Have", "color": "red"})
     assert not bad["ok"]
     bad = await propose({"action": "set_label", "name": "Sol Ring", "label": "a,b", "color": "#000000"})
     assert not bad["ok"]
-    # an empty label takes the tag off
     off = await propose({"action": "set_label", "name": "Sol Ring", "label": ""})
     assert off["ok"] and "Have (#37d67a) -> no tag" in off["diff"], off
     before = len(ark.patches)
     a = structured(await call(h, token, "apply_proposal", {"proposal_id": off["proposal_id"]}))
     assert a["ok"] and a["result"]["verified"] is True, a
-    # sent as archidekt.com's own empty tag, no name and the default grey
     sent = [e for patch in ark.patches[before:] for e in patch.get("cards", [patch])]
     assert [e["modifications"]["label"] for e in sent] == [",#656565"], sent
     row = next(c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == "Sol Ring")
@@ -561,9 +507,6 @@ async def test_set_label_puts_and_takes_off_a_colour_tag(stack: Stack) -> None:
 
 
 async def test_a_color_tag_given_by_name_gets_the_members_own_color(stack: Stack) -> None:
-    """Review F13: a tag given by its name alone ("Cut") went on grey, though the member's own
-    "Cut" on My lists is red. The name is looked up in the member's color tags first (any case);
-    a name they don't have stays grey, and a color given with it is kept as given."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     ark.account.tags["alice"] = [{"id": 1, "name": "Cut", "color": "#ff4d4f"}]
@@ -581,8 +524,6 @@ async def test_a_color_tag_given_by_name_gets_the_members_own_color(stack: Stack
 
 
 async def test_every_modify_sends_the_colour_tag_as_the_site_does(stack: Stack) -> None:
-    """Archidekt.com sends a row's colour tag with every modify, ",#656565" for a row with no
-    tag; the gateway does the same, so a quantity change on an untagged row carries it too."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     row = next(c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == "Sol Ring")
@@ -619,7 +560,7 @@ def test_set_label_reads_archidekts_own_form_and_short_colours() -> None:
     (ch,) = parse_changes([{"action": "set_label", "card_name": "Sol Ring", "label": "Have,#37D67A"}])
     assert ch.label == "Have,#37d67a"
     assert split_label("Proxy,#fff") == ("Proxy", "#ffffff")
-    assert split_label("X,url(evil)") == ("X", "")  # never reaches a style attribute
+    assert split_label("X,url(evil)") == ("X", "")
     (side,) = parse_changes([{"action": "set_label", "card_name": "Sol Ring", "label": "", "zone": "side"}])
     assert side.zone == "side" and side.label == ""
     assert modes.risk_of("edit", [{"kind": "label", "name": "Sol Ring"}])[0] == "low"
@@ -675,9 +616,6 @@ async def test_set_label_that_archidekt_ignores_is_not_reported_verified(stack: 
 
 
 async def test_set_mana_value_sets_and_clears_the_custom_mana_value(stack: Stack) -> None:
-    """set_mana_value (0.7.20): Archidekt's custom mana value on every row of a card, sent in
-    modifications.customCmc as its own editor does, verified on the re-read; null clears it.
-    A later edit of the row (its quantity) keeps the value and the colour tag."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
 
@@ -695,9 +633,7 @@ async def test_set_mana_value_sets_and_clears_the_custom_mana_value(stack: Stack
     assert any(e.get("modifications", {}).get("customCmc") == 3 for e in sent), sent
     row = next(c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == "Sol Ring")
     assert row["customCmc"] == 3
-    # the same value again is nothing to change
     assert not (await propose({"action": "set_mana_value", "name": "Sol Ring", "mana_value": 3}))["ok"]
-    # another edit of the row carries the value and a tag along, as Archidekt's own editor does
     row["label"] = "Have,#37d67a"
     q = await propose({"action": "set_quantity", "name": "Sol Ring", "quantity": 2})
     a = structured(await call(h, token, "apply_proposal", {"proposal_id": q["proposal_id"]}))
@@ -743,9 +679,6 @@ def test_set_mana_value_is_low_risk_and_works_on_the_maybeboard() -> None:
 
 
 async def test_card_notes_and_custom_mana_value_are_shown_read_only(stack: Stack) -> None:
-    """Archidekt's per-card notes and custom mana value (both keys on every live deck card, see
-    tests/fixtures/live/archidekt_deck_blink_sample.json) reach get_deck and the card viewer's
-    data. Notes are read-only: no tool or page writes them."""
     h, ark = stack.h, stack.ark
     row = next(c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == "Sol Ring")
     row["notes"] = "Swap for <Mana Vault> later"
@@ -765,8 +698,6 @@ async def test_card_notes_and_custom_mana_value_are_shown_read_only(stack: Stack
 
 
 async def test_only_a_commander_deck_has_a_bracket(stack: Stack) -> None:
-    """As on archidekt.com, moving a deck off Commander clears its bracket, a bracket for a
-    deck of another format is refused, and the settings form sends none for another format."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     ark.decks[42]["edhBracket"] = 3
@@ -782,10 +713,9 @@ async def test_only_a_commander_deck_has_a_bracket(stack: Stack) -> None:
     a = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert a["ok"] and a["result"]["verified"] is True, a
     assert ark.decks[42]["deckFormat"] == 2 and ark.decks[42]["edhBracket"] is None
-    bad = await propose({"edh_bracket": 4})  # the deck is Modern now
+    bad = await propose({"edh_bracket": 4})
     assert not bad["ok"] and "Only a Commander deck has a bracket" in bad["message"], bad
 
-    # the settings form: a bracket left picked is dropped for another format, kept for Commander
     b = await _linked_browser(stack)
     try:
         csrf = await b.csrf()
@@ -811,15 +741,10 @@ async def test_only_a_commander_deck_has_a_bracket(stack: Stack) -> None:
 
 
 async def test_a_snapshot_of_a_non_commander_deck_with_a_bracket_restores(stack: Stack) -> None:
-    """An older release could leave a bracket on a deck of another format. Restoring a
-    snapshot of such a deck is not refused by the check that only a Commander deck has a bracket:
-    the snapshot's bracket is left out, the other details go back, and the restore's format, as
-    any details change naming a format that isn't Commander, clears the bracket, shown on the
-    review first."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
-    ark.decks[42]["deckFormat"] = 2  # Modern
-    ark.decks[42]["edhBracket"] = 2  # left from before that check
+    ark.decks[42]["deckFormat"] = 2
+    ark.decks[42]["edhBracket"] = 2
     rename = {"deck_id": "42", "details": {"name": "New"}}
     p = structured(await call(h, token, "propose_deck_details", rename))
     assert p["ok"], p

@@ -1,26 +1,3 @@
-"""The change check: one command a builder runs before every push. No AI, no network.
-
-``python -m tests.change_check OUT_DIR --map MAP.md [--base REF] [--quick]``
-
-It runs, in order, and stops at nothing (every result is in ``OUT_DIR/CHECK.md``):
-
-1. lint and format (ruff), as CI does;
-2. the impact map against the diff (tests/impact_map.py check): every place the map lists was
-   changed, nothing the map does not list was (scope creep), every surface considered;
-3. what the change could impact, from the code's dependencies (tests/impact_map.py deps): the pages,
-   modules, scripts and tests that use what changed;
-4. those tests, plus the checks that hold every reported problem (tests/issue_rules.py) that need
-   no browser, and the real-task tests on a phone, an open Fold and a laptop;
-5. the click sweep (tests/ui_clicks.py; a finding fails only when the base, pressed the same way,
-   does not have it too), the look census (tests/ui_cohesion.py) and the layers
-   census (tests/ui_layers.py) on the pages that could be impacted;
-6. before and after screenshots of EVERY page (tests/shot_diff.py): a page that changed and is not
-   in the map's "Pages expected to look different" fails.
-
-``--quick`` skips 5 and 6 (for a change with no page in it: a tool, a doc). The full suite still
-runs in CI on the push; this is what a builder sees before it.
-"""
-
 from __future__ import annotations
 
 import json
@@ -32,7 +9,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# the checks every change runs, whatever it touches: cheap, and they hold the reported problems
 ALWAYS = [
     "tests/test_shared_parts.py",
     "tests/test_issue_rules.py",
@@ -55,8 +31,6 @@ def _run(
 
 
 def _click_key(r: dict) -> tuple:
-    """A finding, the same on the base and the change: the page, the screen, what was pressed and
-    what went wrong (numbers in the detail, such as ids, left out)."""
     import re
 
     detail = re.sub(r"\d+", "#", str(r.get("detail") or ""))
@@ -65,7 +39,6 @@ def _click_key(r: dict) -> tuple:
 
 
 def _base_clicks(base: str, pages: list[str], out: Path, env: dict) -> list[dict]:
-    """The click sweep on the base commit (a temporary worktree), on the given pages only."""
     import shutil
     import tempfile
 
@@ -75,13 +48,13 @@ def _base_clicks(base: str, pages: list[str], out: Path, env: dict) -> list[dict
     subprocess.run(["git", "worktree", "add", "--detach", str(wt), base], cwd=ROOT, capture_output=True)
     try:
         if not (wt / "tests" / "ui_clicks.py").exists():
-            return []  # the base has no sweep: every finding counts as new
+            return []
         benv = dict(env, PYTHONPATH=f"{wt / 'src'}{os.pathsep}{wt}")
         if out.exists():
             shutil.rmtree(out)
         cmd = [sys.executable, "-m", "tests.ui_clicks", str(out), "--pages", ",".join(pages)]
         with (out.parent / "clicks-base.log").open("w") as f:
-            try:  # its results are written before the server stops: a stop that hangs loses nothing
+            try:
                 subprocess.run(
                     [*cmd, "--displays", "app,laptop"], cwd=wt, env=benv, stdout=f, stderr=f, timeout=3600
                 )
@@ -163,8 +136,6 @@ def main(argv: list[str] | None = None) -> int:
     tests = sorted(set(d.tests))
     note = "the ones that use what changed, the rule checks and the task tests"
     if len(tests) > a.max_tests:
-        # a change that reaches the shared shell or sheet reaches most of the suite: here, the tests
-        # of the files the diff changed itself; CI runs the whole suite on the push, nothing merges red
         direct = set()
         for f in d.files:
             m = IM.file_module(f)
@@ -188,10 +159,6 @@ def main(argv: list[str] | None = None) -> int:
         "tests.log",
     )
     pages = sorted(p for p in d.pages if "{pending}" not in p)
-    # the click sweep presses every control from a fresh page (seconds a press): on a change that
-    # reaches every page (the shell, the shared sheet) it would take hours. Then it presses the pages
-    # the map expects to change and the pages whose own code changed; the screenshots still cover
-    # every page, and the release run sweeps every page.
     expected = IM.parse_map(a.map.read_text()).expected_pages
     swept_note = ""
     if len(pages) > a.max_sweep:
@@ -211,12 +178,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         rows = json.loads((clicks / "clicks.json").read_text()) if (clicks / "clicks.json").exists() else []
         bad = [r for r in rows if r.get("verdict") not in ("ok", "external", "seed-gap")]
-        # a problem the base already had is not this change's: press the same pages on the base and
-        # fail only on what is new (the old ones are listed, for the release run to fix)
         t = time.time()
         old = _base_clicks(base, sorted({r["page"] for r in bad}), out / "clicks-base", env) if bad else []
         known = {_click_key(r) for r in old}
-        # a request the base fails too is not new, whichever page's copy of the control asked it
         failing = {_click_key(r)[-1] for r in old if r.get("verdict") == "failed-request"}
         new = [
             r
@@ -224,8 +188,6 @@ def main(argv: list[str] | None = None) -> int:
             if _click_key(r) not in known
             and not (r.get("verdict") == "failed-request" and _click_key(r)[-1] in failing)
         ]
-        # a press can go wrong once on a busy machine: what is new is pressed again on the change, and
-        # only what goes wrong both times fails (the rest is listed as seen once)
         once: list[dict] = []
         if new:
             again = out / "clicks-again"

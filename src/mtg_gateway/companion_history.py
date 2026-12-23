@@ -1,5 +1,3 @@
-"""Companion pages: History (snapshots, restores, stored reports) and Activity."""
-
 from __future__ import annotations
 
 import asyncio
@@ -80,16 +78,13 @@ RESTORE_NO_LIST = (
     "so there is no list to put back."
 )
 
-# The website's tests (owner decision C7: it starts every kind an assistant can).
 TEST_NOT_STARTED = "Test not started"
 NO_LIST_PASTED = "Paste a decklist to test: one card per line, like “1 Sol Ring”."
 SNAPSHOT_GONE = "That snapshot isn't in your history. It may have been deleted."
 AB_UNAVAILABLE = "The paired solo test needs the research service, which is not set up on this gateway."
 AB_PICK_ONE = "Pick a deck or a snapshot to test against."
-# the A/B with Forge games when the member's Forge queue is full (after the queue's own words)
 AB_FORGE_FULL = "Untick Forge games to run the solo test A/B on its own."
 
-# A missing report, or someone else's (NEW-WORDING 34): the shared small-page look.
 REPORT_NOT_FOUND_TITLE = "Report not found"
 REPORT_NOT_FOUND_TEXT = "This report isn't in your history. It may have been deleted."
 
@@ -97,30 +92,21 @@ REPORT_NOT_FOUND_TEXT = "This report isn't in your history. It may have been del
 def add_history_routes(
     server: MCPServer, state: AppState, reports: ReportService, h: SimpleNamespace
 ) -> None:
-    """History, restore, stored reports and Activity."""
     check_csrf = h.check_csrf
     decks = h.decks
     form = h.form
     page = h.page
     s = h.s
 
-    # Archidekt's own change log of a deck, and its removed card rows (archidekt_log.py)
     archidekt_log.add_routes(server, state, h)
 
-    # -- history --------------------------------------------------------------
     @server.custom_route("/history", methods=["GET"], include_in_schema=False)
     async def history(request: Request) -> Response:
-        """Snapshots, applied restores and reports as one list, newest first,
-        grouped by day (or by deck), narrowed by deck, a "When" preset of UTC days and a deck-name
-        search, 25 at a time, under a row of widgets; each row's Details beside the list or on its
-        own page; then the backup copies on Archidekt. Each kind is narrowed and paged in SQL, so
-        a deck's own history keeps its older entries however busy the member's other decks are.
-        Proposals are on the Proposals page."""
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, "/history")
         query = read_query(request.query_params)
-        if query["open"].startswith("r-"):  # a test's one home is its report page (owner decision C7)
+        if query["open"].startswith("r-"):
             box = "?box=delete" if request.query_params.get("box") == "delete" else ""
             return RedirectResponse(f"/history/reports/{quote(query['open'][2:])}{box}", status_code=303)
         deck_id = query["deck_id"] or None
@@ -128,8 +114,6 @@ def add_history_routes(
         since = when_since(query["when"])
         search = query["q"] or None
         now = time.time()
-        # Each kind fetched up to the end of this page plus one: the lists merge by time, so the
-        # page is sliced after the merge.
         fetch = query["offset"] + PAGE + 1
         restores: list[dict[str, Any]] = []
         snapshots: list[dict[str, Any]] = []
@@ -144,10 +128,10 @@ def add_history_routes(
                 search=search,
                 since=since,
                 limit=fetch,
-                fold_sessions=True,  # one entry per sitting on the deck page
+                fold_sessions=True,
             )
-            for r in restores:  # when the snapshot it put back was taken (its first review row)
-                if r.get("kind") == "lists":  # the list as it was just before (review F7)
+            for r in restores:
+                if r.get("kind") == "lists":
                     r["before_html"] = _lists_before(state.db.get_proposal(r["id"], sub) or {})
                     continue
                 if r.get("kind") != "restore":
@@ -166,16 +150,13 @@ def add_history_routes(
                 r["headline"] = heads.get(r["report_id"]) or {}
         client_ids = {r.get("created_by_client") for r in reps if r.get("created_by_client")}
         names = {cid: state.db.client_name(cid) for cid in client_ids if not cid.startswith("__")}
-        # The member's Archidekt deck list, the one the backup copies table reads too (cached; no
-        # request per snapshot or deck): a deck or a backup copy deleted on Archidekt is marked, a
-        # deleted deck's snapshots offer no Restore, and the deck filter shows live names.
         try:
             listed = await asyncio.wait_for(
                 decks.on_archidekt(sub, wait=decks.deck_list_wait), DECKS_JSON_TIMEOUT
             )
             live = await asyncio.wait_for(decks.list_decks_quick(sub, wait=0), DECKS_JSON_TIMEOUT)
         except (DeckError, TimeoutError):
-            listed, live = None, None  # not linked, or Archidekt unavailable: shown as recorded
+            listed, live = None, None
         if snapshots:
             mark_gone(snapshots, listed)
         csrf_in = f"<input type='hidden' name='csrf' value='{_esc(_csrf(s, sid))}'>"
@@ -198,16 +179,13 @@ def add_history_routes(
         counts = state.db.history_counts(sub, deck_id=deck_id, search=search, since=since)
         counts["all"] = counts["snapshots"] + counts["changes"] + counts["tests"]
         total = counts[want]
-        # The backup copies the gateway made on Archidekt: kept out of Home and My decks, listed
-        # under the list (and on a deck's own history), counted in their widget.
         try:
             copies = await asyncio.wait_for(
                 decks.backup_copies(sub, deck_id=deck_id, wait=decks.deck_list_wait, prefer_fresh=True),
                 DECKS_JSON_TIMEOUT,
             )
         except (DeckError, TimeoutError):
-            copies = []  # not linked, or Archidekt unavailable: the table is simply absent
-        # The table sits under the first, unfiltered page (and a deck's own); the widget counts always.
+            copies = []
         unfiltered = want == "all" and not search and not query["when"] and not query["offset"]
         copies_panel = (
             backup_copies_html(
@@ -216,12 +194,10 @@ def add_history_routes(
             if unfiltered
             else ""
         )
-        # the deck's report trends (none with fewer than two reports)
         trend = trend_html(reports.trend(sub, deck_id)) if deck_id else ""
         back = ui.back_link("Deck", f"/decks/{deck_id}") if deck_id else ""
         if shown:
             listing = events_html(shown, group=query["group"], query=query, now=int(now))
-            # Load more (Standard 13): the next page's link, whose rows static/loadmore.js adds
             upto = query["offset"] + len(shown)
             whole = max(total, upto)
             listing += (
@@ -288,7 +264,6 @@ def add_history_routes(
         opened = next((e for e in shown if e["key"] == query["open"]), None) if query["open"] else None
         extra = opener_html = ""
         if opened and opened["kind"] == "snapshot":
-            # Delete…: the shared confirm box, open when the address asks (a row menu's Delete…)
             oid = opened["key"][2:]
             held = state.db.snapshot_held(oid, sub) or "" if opened["kind"] == "snapshot" else ""
             back = "/history" + query_string(query, open="")
@@ -303,7 +278,7 @@ def add_history_routes(
             )
             extra, opener_html = box, opener
         deleted = DELETED_NOTICES.get(request.query_params.get("deleted") or "", "")
-        if deleted:  # the address names what went; the words are the page's own
+        if deleted:
             list_html = f"<p class='notice ok' role='status'>{_esc(deleted)}</p>" + list_html
         acts = [opener_html] if opener_html else []
         panel = details_panel(opened, query, extra_html=extra, extra_actions=acts) if opened else ""
@@ -325,10 +300,8 @@ def add_history_routes(
     def _history_widgets(
         sub: str, deck_id: str | None, copies: list[dict[str, Any]] | None, *, now: float
     ) -> str:
-        """Snapshots kept, the last restore, reports this month and the backup copies."""
         st = state.db.snapshot_stats(sub, deck_id)
         newest = f"newest {ui.when_text(st['newest'], now=now)}" if st["newest"] else ""
-        # a copy of the Binder kept before a clear is not a deck: it is named apart
         decks_unit = f"on {st['decks']} deck{'' if st['decks'] == 1 else 's'}"
         if st["binder"] and st["decks"]:
             unit = f"{decks_unit} and your binder"
@@ -390,7 +363,6 @@ def add_history_routes(
             n_copies,
             unit="on Archidekt",
             detail=f"In the folder “{decks.backup_folder}”",
-            # to the table, which is on the unfiltered page
             actions=[
                 ui.button_link("See them", "/history" + query_string({"deck_id": deck_id or ""}) + "#backups")
             ]
@@ -418,7 +390,6 @@ def add_history_routes(
         try:
             p = await decks.propose_restore(sub, snapshot_id)
         except DeckError as exc:
-            # a way on from the refusal: the snapshot's own Details, or History
             details = "/history" + query_string({"open": f"s-{snapshot_id}"}) if snapshot_id else ""
             buttons = (
                 f"<a class='btn btn-primary' href='{_esc(details)}'>Back to the snapshot</a>"
@@ -437,8 +408,6 @@ def add_history_routes(
 
     @server.custom_route("/history/snapshots/{snap_id}/new-deck", methods=["POST"], include_in_schema=False)
     async def snapshot_new_deck(request: Request) -> Response:
-        """A deleted deck's snapshot made into a new-deck proposal (Make a new deck from this): the
-        member reviews and applies it on its review page like any new deck."""
         snap_id = request.path_params["snap_id"]
         details = "/history" + query_string({"open": f"s-{snap_id}"})
         sub, sid = browser_session(state, request)
@@ -470,8 +439,6 @@ def add_history_routes(
         return RedirectResponse(f"/proposals/{p['proposal_id']}", status_code=303)
 
     def _after_delete(back: Any) -> str:
-        """Where a deleted report's member goes: back to the Reports or History page they came from
-        (the form's ``back``, a path of this site only), saying it was deleted; else History."""
         parts = urlsplit(str(back or ""))
         if parts.scheme or parts.netloc or parts.path not in ("/reports", "/history"):
             return "/history?deleted=report"
@@ -489,8 +456,6 @@ def add_history_routes(
 
     @server.custom_route("/history/reports/{rid}/delete", methods=["POST"], include_in_schema=False)
     async def report_delete(request: Request) -> Response:
-        """Delete one of the member's reports: the confirm box's solid red button on History or on
-        the report's page. The member's own only (any of theirs, whichever app ran it)."""
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, "/history")
@@ -506,8 +471,6 @@ def add_history_routes(
 
     @server.custom_route("/history/snapshots/{snap}/delete", methods=["POST"], include_in_schema=False)
     async def snapshot_delete(request: Request) -> Response:
-        """Delete one of the member's snapshots, unless a waiting restore puts the deck back to it
-        or it holds the record of a backup copy the gateway may still delete (Database.snapshot_held)."""
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, "/history")
@@ -548,7 +511,6 @@ def add_history_routes(
             return None
 
     def _not_found(sub: str, sid: str | None) -> Response:
-        """A missing report, or someone else's: the shared small-page look, with the way back."""
         return page(
             REPORT_NOT_FOUND_TITLE,
             "<div class='card'>"
@@ -560,8 +522,6 @@ def add_history_routes(
         )
 
     def _card_types(names: list[Any]) -> dict[str, str]:
-        """The type lines the gateway already holds for these cards (the scanner's Scryfall cache,
-        read in memory): nothing is fetched for a report page. Unknown cards show their name alone."""
         scan = getattr(state, "scan", None)
         client = getattr(scan, "scryfall", None)
         cache = getattr(client, "cards", None)
@@ -581,9 +541,6 @@ def add_history_routes(
 
     @server.custom_route("/history/reports/{rid}", methods=["GET"], include_in_schema=False)
     async def report_page(request: Request) -> Response:
-        """One stored report as a page a person reads: the deck, the headline numbers of the goldfish
-        simulation with their confidence intervals, charts, what the quick solo test leaves out,
-        the validation verdict and the deck statistics; the service's raw text folded away."""
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, "/history")
@@ -593,7 +550,6 @@ def add_history_routes(
             return _not_found(sub, sid)
         safe = _esc(rid)
         md = report_markdown(r, report_url=_report_url(r))
-        # the export buttons as plain buttons at the header's end
         actions = (
             f"<a class='btn btn-plain' href='/history/reports/{safe}/export.md' download>{icon('download')} "
             f"Markdown</a><a class='btn btn-plain' href='/history/reports/{safe}/export.html' download>"
@@ -603,8 +559,6 @@ def add_history_routes(
             "</textarea>"
         )
         csrf_in = f"<input type='hidden' name='csrf' value='{_esc(_csrf(s, sid) or '')}'>"
-        # after a delete, back to the list the member came from (Reports or History), else the deck's
-        # history (or all of History for a report of no deck)
         came = urlsplit(request.headers.get("referer") or "")
         back = came.path + (f"?{came.query}" if came.query else "")
         if came.path not in ("/reports", "/history"):
@@ -622,8 +576,6 @@ def add_history_routes(
             close_href=f"/history/reports/{safe}",
         )
         actions += opener
-        # the saved descriptions this run played that are still the member's own;
-        # imported here so the module's shared import block stays as it is (ownership table)
         from .report_view import MODEL_NOTICES, front_face, kept_models
 
         used = [u["name"] for u in kept_models(r)]
@@ -631,14 +583,12 @@ def add_history_routes(
             front_face(str(k.get("name") or "")).casefold()
             for k in reports.models.for_cards(sub, used).values()
         )
-        # only while descriptions are saved: the notice comes from the address, which anyone can edit
         notice = (
             MODEL_NOTICES.get(request.query_params.get("models") or "", "")
             if reports.models.available
             else ""
         )
         kind = "notice error" if request.query_params.get("models") == "error" else "notice"
-        # Play more games that started nothing says why (the address holds a code, never the text)
         refused = _more_notices().get(request.query_params.get("more") or "", "")
         if refused:
             notice, kind = _esc(refused), "notice warn"
@@ -646,14 +596,12 @@ def add_history_routes(
 
         if request.query_params.get("stopped") == "1" and not notice:
             notice, kind = "You stopped this test.", "notice"
-        # Stop the test's box (the progress panel's button opens it), while something can be stopped
         stop_box = (
             stop_box_html(r, _csrf(s, sid) or "", open=request.query_params.get("box") == "stop")
             if isinstance(r.get("progress"), dict)
             else ""
         )
 
-        # the Card models page's button where saved models are mentioned (card_models_view)
         my_models = "1" if reports.models.available else ""
         left_out: list[Any] = []
         for block in (r.get("forge"), r.get("forge_solo")):
@@ -662,13 +610,10 @@ def add_history_routes(
         from .report_page import since_last_html
         from .reports_page import asked_by
 
-        # owner decision C7: who ran it, the list it tested, whether the deck changed since, the
-        # deck's test before it, and a Forge pair's head-to-head view
         client = r.get("created_by_client")
         who = asked_by(r, state.db.client_names({client}) if client else {})
         by_html = ui.app_chip(who, client_id=str(client)) if who else ""
         tested = reports.tested(sub, rid)
-        # never waits on Archidekt: the deck as its page just read it, else the placeholder report.js fills
         changes = await _changes_html(sub, r, tested, wait=0.0, csrf=_csrf(s, sid) or "")
         prev = reports.previous(sub, rid)
         pair = reports.pair_of(sub, rid)
@@ -699,21 +644,15 @@ def add_history_routes(
             sid=sid,
             heading=False,
             current="/reports",
-            viewer_only=True,  # the card viewer for "Open card" on the left-out cards (report.js)
+            viewer_only=True,
             extra_scripts=("export.js", "forge-live.js", "report.js"),
             extra_css=REPORT_CSS + REPORT_PAGE_CSS + card_models_view.CSS,
             main_class="ui-wide",
         )
 
-    # -- what a test kept: has the deck changed since, put the list back (owner decision C7) --------
     async def _changes_html(
         sub: str, r: dict[str, Any], tested: list[dict[str, Any]] | None, *, wait: float, csrf: str
     ) -> str:
-        """Whether the deck changed since report r was made, for a report of an Archidekt deck: the
-        deck as a page of it read it within the last PAGE_DECK_SECONDS (decks.kept_page_deck, so
-        never from before a change the gateway sent), else read now (and kept for the deck's
-        pages), waited for ``wait`` seconds at most; past that, a placeholder that report.js fills
-        from /changes. '' for a report of no deck, or when the deck can't be read."""
         from .report_page import changes_placeholder_html, deck_changes_html
         from .reports import list_diff, tested_rows
 
@@ -736,18 +675,13 @@ def add_history_routes(
             except DeckError:
                 return ""
         diff = list_diff(tested, tested_rows(deck)) if tested is not None else None
-        # the list can be put back only onto one of the member's own decks
         link = state.db.get_link(sub)
         own = bool(link) and owns_deck(deck, link) is True
         return deck_changes_html(r, tested, deck, csrf=csrf if own else "", diff=diff)
 
-    # the deck reads a report page started, so a second look (report.js) waits for the same read
     _deck_reads: dict[tuple[str, str], asyncio.Future[Any]] = {}
 
     def _deck_read_ended(key: tuple[str, str], task: asyncio.Future[Any]) -> None:
-        """A report page's deck read is over: forget it, and take its error, which nobody may
-        await (the page drew its placeholder and went; report.js asks /changes, which reads
-        again). A deck that can't be read only means no "changed since" line."""
         _deck_reads.pop(key, None)
         if task.cancelled():
             return
@@ -757,8 +691,6 @@ def add_history_routes(
 
     @server.custom_route("/history/reports/{rid}/changes", methods=["GET"], include_in_schema=False)
     async def report_changes(request: Request) -> Response:
-        """The report page's "changed since this test" line, once the deck's read is in (report.js
-        asks for it when the page drew its placeholder)."""
         sub, sid = browser_session(state, request)
         if not sub:
             return Response(status_code=401)
@@ -777,9 +709,6 @@ def add_history_routes(
 
     @server.custom_route("/history/reports/{rid}/restore", methods=["POST"], include_in_schema=False)
     async def report_restore(request: Request) -> Response:
-        """Put back the list a test played: an ordinary proposal of the count changes from the deck
-        as it is now (reports.restore_changes), reviewed and confirmed on its page like any other.
-        Nothing is written here."""
         sub, sid = browser_session(state, request)
         rid = request.path_params["rid"]
         if not sub:
@@ -824,8 +753,6 @@ def add_history_routes(
 
     @server.custom_route("/history/reports/{rid}/head-to-head", methods=["GET"], include_in_schema=False)
     async def report_pair(request: Request) -> Response:
-        """A Forge pair side by side: both decks' games against the same table (owner decision C7).
-        The pair's two reports stay out of either deck's trend."""
         sub, sid = browser_session(state, request)
         rid = request.path_params["rid"]
         if not sub:
@@ -838,7 +765,7 @@ def add_history_routes(
 
         return page(
             "Head to head",
-            head_to_head_html(sides[0], sides[1], csrf=_csrf(s, sid) or ""),  # type: ignore[arg-type]
+            head_to_head_html(sides[0], sides[1], csrf=_csrf(s, sid) or ""),
             sub=sub,
             sid=sid,
             heading=False,
@@ -848,13 +775,9 @@ def add_history_routes(
             main_class="ui-wide",
         )
 
-    # -- every kind of test from the website (owner decision C7) ----------------------------------
     async def _start_test(
         request: Request, job: Any, *, title: str, back: tuple[str, str]
     ) -> Response | tuple[str, str]:
-        """Start a test the way Run full test does (reports.start): its report page opens as soon
-        as its row is stored. A refusal is a small page with a way back; a busy Archidekt its busy
-        page. ``job`` takes the stored-callback and returns the run."""
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, back[0])
@@ -883,8 +806,6 @@ def add_history_routes(
 
     @server.custom_route("/proposals/{pid}/test", methods=["POST"], include_in_schema=False)
     async def proposal_test(request: Request) -> Response:
-        """Test a waiting proposal: the deck after the change, paired against the deck as it is now
-        (reports.run_proposal). Nothing is written to Archidekt."""
         pid = request.path_params["pid"]
 
         def job(sub: str, _data: dict[str, str], mark: Any) -> Any:
@@ -892,11 +813,10 @@ def add_history_routes(
 
         back = (f"/proposals/{pid}", "Back to it")
         out = await _start_test(request, job, title=TEST_NOT_STARTED, back=back)
-        return out  # type: ignore[return-value]
+        return out
 
     @server.custom_route("/reports/test", methods=["POST"], include_in_schema=False)
     async def list_test(request: Request) -> Response:
-        """Test a pasted list (reports.run_text): filed under no deck, so no deck's trend counts it."""
 
         def job(sub: str, data: dict[str, str], mark: Any) -> Any:
             text = str(data.get("decklist") or "").strip()
@@ -905,11 +825,10 @@ def add_history_routes(
             return reports.run_text(sub, text, on_stored=mark)
 
         out = await _start_test(request, job, title=TEST_NOT_STARTED, back=("/reports", "Back to Reports"))
-        return out  # type: ignore[return-value]
+        return out
 
     @server.custom_route("/history/snapshots/{snap_id}/test", methods=["POST"], include_in_schema=False)
     async def snapshot_test(request: Request) -> Response:
-        """Test one of the member's snapshots as the deck stood then, filed under its deck."""
         snap_id = request.path_params["snap_id"]
         back = "/history" + query_string({"open": f"s-{snap_id}"})
 
@@ -919,17 +838,15 @@ def add_history_routes(
             snap = state.db.get_snapshot(snap_id, sub)
             if not snap:
                 raise DeckError("not_found", SNAPSHOT_GONE)
-            decks.snapshot(sub, snap_id)  # a copy of the binder is not a deck to test: refused
+            decks.snapshot(sub, snap_id)
             deck = parse_deck(snap["deck"])
             return reports.run(sub, snap_id, deck=deck, snapshot_id=snap_id, on_stored=mark)
 
         out = await _start_test(request, job, title=TEST_NOT_STARTED, back=(back, "Back to the snapshot"))
-        return out  # type: ignore[return-value]
+        return out
 
     @server.custom_route("/decks/{deck_id}/compare/ab", methods=["POST"], include_in_schema=False)
     async def compare_ab(request: Request) -> Response:
-        """A paired solo test of this deck (A) against another of the member's decks or a snapshot
-        (B), kept as a comparison report: the website's compare_decks with an A/B."""
         deck_id = request.path_params["deck_id"]
 
         async def run(sub: str, other: str, mark: Any, with_forge: bool) -> dict[str, Any]:
@@ -965,9 +882,6 @@ def add_history_routes(
             }
             modes = (sim_mode(stats), sim_mode(deck_stats.compute(deck_b)))
             if with_forge and reports.forge is not None and modes == ("commander", "commander"):
-                # both decks' Forge games against the same precons too, as compare_decks plays
-                # them with its A/B; started first, so a full Forge queue says so before anything
-                # is kept, and linked from the A/B report as its head to head
                 snap_b = ("snapshot", other[5:]) if other.startswith("snap_") else ("deck", other)
                 ids, full = await reports.start_forge_pair(sub, (deck_a, ("deck", deck_id)), (deck_b, snap_b))
                 if ids is None:
@@ -990,13 +904,10 @@ def add_history_routes(
         out = await _start_test(
             request, job, title=TEST_NOT_STARTED, back=(f"/decks/{deck_id}/compare", "Back to Compare")
         )
-        return out  # type: ignore[return-value]
+        return out
 
-    # -- My card models: the member's own saved descriptions (card_models_view) -------------------
     @server.custom_route(card_models_view.PAGE, methods=["GET"], include_in_schema=False)
     async def my_models_page(request: Request) -> Response:
-        """The box as a page of its own (the opener's address without scripts): the list open,
-        ``?remove=`` a card's confirm open, ``?models=`` the notice after a Remove."""
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, card_models_view.PAGE)
@@ -1006,8 +917,7 @@ def add_history_routes(
         mine = reports.models.mine(sub)
         remove = str(qp.get("remove") or "")[:286]
         if remove and remove.casefold() not in {m["name"].casefold() for m in mine}:
-            remove = ""  # only a card of the member's own list gets a confirm
-        # what is saved for each: the model and the simulator version it was checked with
+            remove = ""
         full = reports.models.for_cards(sub, [m["name"] for m in mine])
         models = [
             {
@@ -1041,8 +951,6 @@ def add_history_routes(
 
     @server.custom_route(card_models_view.REMOVE_ACTION, methods=["POST"], include_in_schema=False)
     async def my_model_remove(request: Request) -> Response:
-        """Remove from My card models: the same removal and words as the report page's, then back to
-        the page the box was opened from (one of the member's own pages) with the notice."""
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, card_models_view.PAGE)
@@ -1063,7 +971,6 @@ def add_history_routes(
         return RedirectResponse(f"{back}{sep}models={outcome}", status_code=303)
 
     def _remove_model(sub: str, card: str) -> str:
-        """Remove the member's own saved description of ``card``: removed, gone or error."""
         from .card_models import StoreError
 
         try:
@@ -1073,13 +980,10 @@ def add_history_routes(
 
     @server.custom_route("/history/reports/{rid}/models/remove", methods=["POST"], include_in_schema=False)
     async def report_model_remove(request: Request) -> Response:
-        """The adder removes a saved card description from a report it played in.
-        Only the member's own goes; the report itself keeps its record of what it played."""
         sub, sid = browser_session(state, request)
         rid = request.path_params["rid"]
         if not sub:
             return login_redirect_here(request, "/history")
-        # nothing to remove while kept models are switched off (card_models.SWITCHED_ON)
         if not reports.models.available:
             return Response(status_code=404)
         data = await form(request)
@@ -1103,8 +1007,6 @@ def add_history_routes(
 
     @server.custom_route("/history/reports/{rid}/forge/more", methods=["POST"], include_in_schema=False)
     async def report_more_games(request: Request) -> Response:
-        """Play more games: another round of Forge games against the same opponents, added to the
-        report's earlier ones. A press that starts nothing comes back to the report saying why."""
         sub, sid = browser_session(state, request)
         rid = request.path_params["rid"]
         if not sub:
@@ -1132,10 +1034,6 @@ def add_history_routes(
 
     @server.custom_route("/history/running", methods=["GET"], include_in_schema=False)
     async def running_marks(request: Request) -> Response:
-        """The running mark of Home (``shape`` home) or a deck's page (``shape`` deck, with
-        ``deck_id``) as it is now, for running-live.js: ``html`` replaces the mark, and ``live``
-        says whether to ask again. Once the reports it showed (``ids``) have all ended, the mark
-        says so with the way to the report. Reads the gateway's own database only."""
         from starlette.responses import JSONResponse
 
         from .home import ended_row, running_row
@@ -1156,7 +1054,7 @@ def add_history_routes(
                 try:
                     r = reports.get(sub, rid)
                 except DeckError:
-                    continue  # deleted meanwhile, or not the member's
+                    continue
                 ended.append({k: r.get(k) for k in ("report_id", "deck_name", "status")})
             html_out = ended_row(ended) if home else deck_done_html(ended)
         resp = JSONResponse({"ok": True, "live": bool(running), "count": len(running), "html": html_out})
@@ -1165,8 +1063,6 @@ def add_history_routes(
 
     @server.custom_route("/history/reports/{rid}/forge/stop", methods=["POST"], include_in_schema=False)
     async def report_stop(request: Request) -> Response:
-        """Stop the test: its Forge games still waiting or playing end now, and the games already
-        played stay in the report (reports.stop)."""
         sub, sid = browser_session(state, request)
         rid = request.path_params["rid"]
         if not sub:
@@ -1197,7 +1093,6 @@ def add_history_routes(
         )
 
     def _report_url(r: dict[str, Any]) -> str:
-        """The report's page on this gateway, for the downloads' links."""
         return f"{state.settings.public_url}/history/reports/{quote(str(r.get('report_id') or ''), safe='')}"
 
     @server.custom_route("/history/reports/{rid}/export.md", methods=["GET"], include_in_schema=False)
@@ -1213,7 +1108,6 @@ def add_history_routes(
 
     @server.custom_route("/history/reports/{rid}/export.html", methods=["GET"], include_in_schema=False)
     async def report_export_html_file(request: Request) -> Response:
-        """The report as one HTML file: inline styles and SVG, no scripts, nothing fetched."""
         sub, _sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, "/history")
@@ -1229,7 +1123,6 @@ def add_history_routes(
         )
         return resp
 
-    # -- activity ---------------------------------------------------------------
     @server.custom_route("/activity", methods=["GET"], include_in_schema=False)
     async def activity(request: Request) -> Response:
         sub, sid = browser_session(state, request)

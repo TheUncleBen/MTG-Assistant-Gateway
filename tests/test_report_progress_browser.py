@@ -1,8 +1,3 @@
-"""The report page while its solo test runs, in headless Chromium: the section says it is running,
-fits at phone, open Fold and desktop widths in light and dark, and the page fills in by itself once
-the research service's answer is stored. A failed solo test offers Run again as a full-size button.
-Screenshots land in .scratch/ when it exists (never committed). Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import json
@@ -31,7 +26,7 @@ def server(tmp_path: Path):
         s.stop()
 
 
-def _shot(page, name: str) -> None:  # noqa: ANN001
+def _shot(page, name: str) -> None:
     if SCRATCH.is_dir():
         page.screenshot(path=str(SCRATCH / f"{name}.png"), full_page=False)
 
@@ -91,7 +86,6 @@ def test_the_running_report_fits_and_fills_in_by_itself(server: Server) -> None:
                     )
                     assert listed[0] <= listed[1] and "The solo test is running" in listed[2], (width, scheme)
                     ctx.close()
-            # the answer comes in: the page reads itself again and shows the solo test
             ctx = browser.new_context(viewport={"width": 390, "height": 900})
             ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
             page = ctx.new_page()

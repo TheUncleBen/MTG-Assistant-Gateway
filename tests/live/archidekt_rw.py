@@ -1,35 +1,3 @@
-"""Live Archidekt read-write check through the gateway's own code paths.
-
-Runs the real gateway app in-process (MCP tools over its OAuth tokens, the
-browser account and review pages with their CSRF forms) against live
-archidekt.com. Only the identity provider is the test stand-in from
-tests/conftest.py. Nothing is mocked on the Archidekt side unless --offline.
-
-    # Logic check with no network (in-memory Archidekt stand-in):
-    python -m tests.live.archidekt_rw --offline --write
-
-    # Live, read-only: link, list, read, propose and reject (no deck changes):
-    ARCHIDEKT_TEST_USERNAME=... ARCHIDEKT_TEST_PASSWORD=... python -m tests.live.archidekt_rw
-
-    # Live writes: creates a private "MAG-TEST ..." deck and edits only that deck:
-    ARCHIDEKT_TEST_USERNAME=... ARCHIDEKT_TEST_PASSWORD=... python -m tests.live.archidekt_rw --write
-
-Safety rules enforced in code:
-* Live mode refuses to start unless ARCHIDEKT_TEST_USERNAME and
-  ARCHIDEKT_TEST_PASSWORD are set. The password is never printed or saved.
-* Edits are proposed and applied only for decks this run created, or a deck
-  passed with --deck-id whose name starts with "MAG-TEST". Any other deck
-  aborts the run before a proposal is made, and so does any deck listed in
-  ARCHIDEKT_TEST_NEVER_TOUCH (comma-separated ids), whatever its name.
-* Applies go through the browser review page, the gateway's default path.
-* The script never deletes decks; it prints the ids of the decks it created
-  so a person can delete them on Archidekt.
-
-Output: one line per step and a JSON summary (--out). Token values never
-appear in it; for the login response only field names and the access token's
-lifetime are recorded.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -54,13 +22,10 @@ from mtg_gateway.decks import DeckError, _clean_deck_id
 from tests.conftest import GATEWAY, FakeIdP, Harness, make_settings, proposal_stamp, running, sse_json
 
 PREFIX = "MAG-TEST"
-# Real decks no live check may ever write to, on top of the name-prefix rule below:
-# comma-separated ids in ARCHIDEKT_TEST_NEVER_TOUCH.
 NEVER_TOUCH = {d.strip() for d in os.environ.get("ARCHIDEKT_TEST_NEVER_TOUCH", "").split(",") if d.strip()}
 LIVE_BASE = "https://archidekt.com/api"
 USER_AGENT = f"{_UA} live-check"
 
-# Every card here is also in tests/fake_archidekt.py's CARD_DB, so --offline runs the same plan.
 NEW_DECK_CARDS = [
     {"card_name": "Aesi, Tyrant of Gyre Strait", "quantity": 1, "category": "Commander"},
     {"card_name": "Sol Ring", "quantity": 1, "category": "Ramp"},
@@ -68,7 +33,6 @@ NEW_DECK_CARDS = [
     {"card_name": "Island", "quantity": 10},
     {"card_name": "Forest", "quantity": 10},
 ]
-# Cards the card lookup is known to miss; added one at a time as probes.
 PROBE_CARDS = ["Swamp", "Opt", "Delver of Secrets"]
 EDITS = [
     {"action": "add", "card_name": "Rampant Growth", "quantity": 1, "category": "Ramp"},
@@ -102,9 +66,7 @@ class Run:
         self.browser = httpx.AsyncClient(transport=httpx.ASGITransport(app=h.app), base_url=GATEWAY)
         self.token = ""
 
-    # -- recording ------------------------------------------------------------
     def step(self, name: str, ok: bool, evidence: Any, *, expected: str = "", probe: bool = False) -> bool:
-        """Record a step. A probe documents known behaviour and does not fail the run."""
         text = evidence if isinstance(evidence, str) else json.dumps(evidence, default=str)
         self.steps.append(
             {"step": name, "ok": ok, "probe": probe, "expected": expected, "evidence": text[:1500]}
@@ -113,7 +75,6 @@ class Run:
         print(f"{label}  {name}: {text[:220]}", flush=True)
         return ok
 
-    # -- gateway access ---------------------------------------------------------
     async def tool(self, name: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
         r = await self.h.mcp(self.token, "tools/call", {"name": name, "arguments": args or {}}, rid=9)
         msg = sse_json(r)
@@ -142,15 +103,12 @@ class Run:
 
     async def review_page(self, pid: str, action: str) -> httpx.Response:
         csrf = await self.csrf(f"/proposals/{pid}")
-        # The click guard needs the page's render stamp, aged past its minimum as after a read.
         shown = proposal_stamp(self.h, self.browser, pid)
         return await self.browser.post(
             f"/proposals/{pid}", data={"csrf": csrf, "action": action, "shown": shown}
         )
 
     async def apply(self, pid: str) -> dict[str, Any]:
-        """Apply the way this run is configured: the review page, or apply_proposal over MCP.
-        Returns the proposal afterwards, plus what the apply call itself said."""
         said: dict[str, Any]
         if self.mcp_apply:
             said = await self.tool("apply_proposal", {"proposal_id": pid})
@@ -161,10 +119,9 @@ class Run:
         done["apply_said"] = said
         return done
 
-    # -- guard ------------------------------------------------------------------
     async def touchable(self, deck_id: str) -> dict[str, Any]:
         try:
-            deck_id = _clean_deck_id(deck_id)  # a URL or an id: compare the bare numeric id
+            deck_id = _clean_deck_id(deck_id)
         except DeckError as exc:
             raise Abort(f"not a deck id: {deck_id!r}") from exc
         if deck_id in NEVER_TOUCH:
@@ -179,13 +136,11 @@ class Run:
             )
         return deck
 
-    # -- plan -------------------------------------------------------------------
     async def go(self, login: str, password: str) -> None:
         client = await self.h.register()
         self.token = (await self.h.tokens_for(client))["access_token"]
         await self.browser_login()
 
-        # 1. Link the account through the account page, as a person would.
         csrf = await self.csrf("/account/details")
         r = await self.browser.post(
             "/account",
@@ -211,7 +166,6 @@ class Run:
         status = await self.tool("account_status")
         self.step("account_status after link", status.get("linked") is True, status)
 
-        # 2. Reads.
         decks = await self.tool("list_my_decks")
         owners_ok = decks.get("ok") is True
         self.step(
@@ -224,7 +178,6 @@ class Run:
                 "error": decks.get("message"),
             },
         )
-        # The listed decks must belong to the linked account: read up to three and check the owner.
         me = str(status.get("archidekt_username") or "").lower()
         owners = []
         for d in decks.get("decks", [])[:3]:
@@ -244,14 +197,12 @@ class Run:
                 {"name": deck.get("name"), "card_count": deck.get("card_count")},
             )
             if self.extra_only and self.write:
-                # Only the details, category, phone-edit and refresh checks, on this MAG-TEST deck.
                 await self.details_and_categories(target, str(deck.get("name")))
                 await self.phone_edit(target)
                 await self.finish_printing_clone(target)
                 await self.forced_refresh()
                 return
 
-        # 3. Propose a new deck and reject it on the review page (no Archidekt write).
         stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
         name = f"{PREFIX} e2e {stamp}"
         prop = await self.tool(
@@ -275,7 +226,6 @@ class Run:
             )
             return
 
-        # 4. Create a private MAG-TEST deck through propose + review-page apply.
         prop = await self.tool(
             "propose_new_deck",
             {"name": name, "deck_format": "commander", "cards": NEW_DECK_CARDS, "private": True},
@@ -303,7 +253,6 @@ class Run:
         if not new_id:
             raise Abort("deck was not created")
 
-        # 5. Private reads of the new deck: with the session, and get_deck's fallback.
         deck = await self.touchable(new_id)
         counts = {c["name"]: c["quantity"] for c in deck.get("cards", [])}
         cats = {c["name"]: c["categories"] for c in deck.get("cards", [])}
@@ -324,7 +273,6 @@ class Run:
             {"count": len(listed.get("decks", [])), "first": listed.get("decks", [])[:3]},
         )
 
-        # 6. Edit: add (with category), remove, change quantity.
         await self.touchable(new_id)
         prop = await self.tool("propose_deck_changes", {"deck_id": new_id, "changes": EDITS})
         self.step("propose_deck_changes", prop.get("ok") is True, prop.get("diff", prop))
@@ -349,7 +297,6 @@ class Run:
                 cats,
             )
 
-        # 7. Stale protection: a proposal made before another change must not apply.
         old = await self.tool(
             "propose_deck_changes",
             {
@@ -373,14 +320,11 @@ class Run:
                 {"state": o.get("state"), "result": o.get("result")},
             )
 
-        # 7b. Deck details, categories, a phone edit and a forced session refresh.
         await self.details_and_categories(new_id, name)
         await self.phone_edit(new_id)
         await self.finish_printing_clone(new_id)
         await self.forced_refresh()
 
-        # 8. Probes of known card-lookup limits: one proposal per card, so one failure
-        # does not hide another. Recorded as probes; they do not fail the run.
         for card in PROBE_CARDS:
             await self.touchable(new_id)
             p = await self.tool(
@@ -399,7 +343,6 @@ class Run:
             )
 
     async def details_and_categories(self, new_id: str, name: str) -> None:
-        """propose_deck_details and set_category / set_commander, applied and read back."""
         how = "apply_proposal over MCP" if self.mcp_apply else "review page"
         await self.touchable(new_id)
         details = {
@@ -469,7 +412,6 @@ class Run:
                 counts.get("Sol Ring") == 1 and counts.get("Rampant Growth") == 1,
                 counts,
             )
-            # put the commander back
             back = [{"action": "set_commander", "card_name": "Aesi, Tyrant of Gyre Strait"}]
             prop = await self.tool("propose_deck_changes", {"deck_id": new_id, "changes": back})
             if prop.get("ok"):
@@ -485,8 +427,6 @@ class Run:
                 )
 
     async def phone_edit(self, new_id: str) -> None:
-        """The companion editor's path: the edit page, then the JSON API with the session cookie
-        and CSRF header, then Apply on the review page."""
         await self.touchable(new_id)
         page = await self.browser.get(f"/decks/{new_id}/edit", headers={"Sec-Fetch-Mode": "navigate"})
         self.step(
@@ -538,8 +478,6 @@ class Run:
             )
 
     async def finish_printing_clone(self, new_id: str) -> None:
-        """set_finish, set_printing and a clone, each proposed over MCP and applied on the review
-        page; the deck (and the copy) is re-read afterwards."""
         await self.touchable(new_id)
 
         def sol_ring(deck: dict[str, Any]) -> list[dict[str, Any]]:
@@ -621,8 +559,6 @@ class Run:
             )
 
     async def forced_refresh(self) -> None:
-        """Make the stored access token unusable and check the gateway refreshes it against the
-        live refresh route before the next call (the same path an expired token takes)."""
         from cryptography.fernet import Fernet
 
         db = self.h.db
@@ -635,7 +571,7 @@ class Run:
         if not blob.get("refresh"):
             self.step("forced refresh: refresh token stored", False, {"keys": sorted(blob)})
             return
-        blob["access"] = "x.y.z"  # unreadable: the gateway must refresh before using it
+        blob["access"] = "x.y.z"
         db.update_link_secret("user-1", f.encrypt(json.dumps(blob).encode()).decode())
         before = len(
             [e for e in db.audit_for_user("user-1", 500) if e.get("event") == "archidekt_session_refreshed"]
@@ -665,7 +601,7 @@ class Run:
                 await self.browser.post("/account", data={"csrf": csrf, "action": "unlink"})
                 st = await self.tool("account_status")
                 self.step("cleanup: unlink (stored session deleted)", st.get("linked") is False, st)
-        except Exception as exc:  # cleanup must not hide the run's own result
+        except Exception as exc:
             self.step("cleanup: unlink", False, f"{type(exc).__name__}: {exc}")
         await self.browser.aclose()
 
@@ -679,7 +615,6 @@ def _claims(token: str) -> dict[str, Any]:
 
 
 def _record_login(info: dict[str, Any]):
-    """httpx response hook: keep the login response's field names and token lifetime, never values."""
 
     async def hook(response: httpx.Response) -> None:
         if not response.request.url.path.endswith("/rest-auth/login/"):

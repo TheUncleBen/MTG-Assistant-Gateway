@@ -1,12 +1,3 @@
-"""The deck page's add flow after the 0.7.48 loop round's review, in headless Chromium: the
-preview's Printing opens its picker on top of the box, a card added to a Sideboard goes outside the
-deck, a list over 40 cards stops where a save fails and keeps what was not added, an add that makes
-a row of its own offers no Undo that could remove the old row, the note names a category only when
-the card went into it, More ways to add loads nothing it does not open, an empty page's text goes
-with the first card, Cancel on Put them in's New category keeps each card's own category, Ctrl+Z
-does nothing behind an open box, and the phone's add field and banner buttons say what they are.
-Skipped without Chromium."""
-
 from __future__ import annotations
 
 import re
@@ -17,7 +8,7 @@ from .test_suggest_browser import Server
 from .waits import open_page
 
 
-def _preview(page, name: str):  # noqa: ANN001, ANN202
+def _preview(page, name: str):
     box = page.locator("#quick")
     box.fill(name)
     box.press("Enter")
@@ -26,7 +17,7 @@ def _preview(page, name: str):  # noqa: ANN001, ANN202
     return preview
 
 
-def _paste(page, text: str):  # noqa: ANN001, ANN202
+def _paste(page, text: str):
     page.locator(".toolbar .addways").click()
     page.locator("[role=menu]:visible [role=menuitem]", has_text="Paste a list").click()
     box = page.locator(".mtgbox.batchbox")
@@ -50,7 +41,6 @@ def test_the_preview_printing_opens_its_picker_on_top(server: Server) -> None:  
             preview = _preview(page, "Sol Ring")
             preview.locator("#ap-print").click()
             page.locator(".printpick.open .pptile").first.wait_for(timeout=5000)
-            # the picker is what a press lands on, not the box under it
             top = page.evaluate(
                 """() => {
                 const r = document.querySelector('.printpick.open .pptile').getBoundingClientRect();
@@ -58,7 +48,6 @@ def test_the_preview_printing_opens_its_picker_on_top(server: Server) -> None:  
                 return !!(e && e.closest('.printpick')); }"""
             )
             assert top, width
-            # Escape closes the picker only; the preview stays, ready to add
             page.keyboard.press("Escape")
             page.wait_for_function("() => !document.querySelector('.printpick.open')", timeout=3000)
             assert preview.is_visible() and edits == []
@@ -92,19 +81,18 @@ def test_a_list_over_40_stops_where_a_save_fails_and_keeps_the_rest(server: Serv
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
         open_page(page, f"{server.base}/decks/42")
-        # 41 lines of 99: one name the gateway sends as 41 changes (99 at most each), so two saves
         box = _paste(page, "99 Swamp\n" * 41)
         failed = []
 
-        def refuse(route) -> None:  # noqa: ANN001
+        def refuse(route) -> None:
             failed.append(1)
             route.fulfill(status=502, content_type="text/plain", body="bad gateway")
 
         page.route(re.compile(r".*/api/v1/decks/42/edit$"), refuse)
         box.locator("button", has_text="Add 4059 cards").click()
         page.locator(".toast", has_text="Add not saved").first.wait_for(timeout=8000)
-        page.wait_for_timeout(1500)  # fixed wait: proves the second part is never sent
-        assert len(failed) == 1, failed  # the second part was never sent
+        page.wait_for_timeout(1500)
+        assert len(failed) == 1, failed
         toast = page.locator(".toast", has_text="Add not saved").first.inner_text()
         assert "4059 cards of the list weren't added; Paste a list holds them." in toast, toast
         assert page.locator(".toast", has_text=re.compile(r"Added \d")).count() == 0
@@ -173,7 +161,7 @@ def test_more_ways_to_add_loads_no_package_list_for_its_menu(server: Server) -> 
         asked.clear()
         page.locator(".toolbar .addways").click()
         page.locator("[role=menu]:visible").wait_for(timeout=3000)
-        page.wait_for_timeout(800)  # fixed wait: proves no package request follows
+        page.wait_for_timeout(800)
         assert asked == [], asked
         assert errors == []
         browser.close()
@@ -192,7 +180,6 @@ def test_the_first_card_on_an_empty_page_replaces_its_text(server: Server) -> No
         page.locator(".toast", has_text="Added Swamp").first.wait_for(timeout=8000)
         page.locator("#cards .stack [data-card='Swamp']").first.wait_for(timeout=5000)
         assert page.locator("#cards .deck-empty").count() == 0
-        # the new stack comes before "+ Add category", which stays last
         assert page.evaluate(
             "() => document.querySelector('#cards').lastElementChild.classList.contains('addcat')"
         )
@@ -233,10 +220,9 @@ def test_ctrl_z_does_nothing_behind_an_open_box(server: Server) -> None:  # noqa
         page.locator(".toast", has_text="Added Swamp").first.wait_for(timeout=8000)
         n = len(edits)
         _preview(page, "Sol Ring")
-        # the focus rests on the box's Add to deck (a button, where the page's keys otherwise work)
         page.wait_for_function("() => document.activeElement && document.activeElement.closest('.mtgbox')")
         page.keyboard.press("Control+z")
-        page.wait_for_timeout(800)  # fixed wait: proves no Undo is sent
+        page.wait_for_timeout(800)
         assert len(edits) == n, edits[n:]
         assert errors == []
         browser.close()
@@ -250,7 +236,6 @@ def test_the_phone_add_field_and_banner_buttons_say_what_they_are(server: Server
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 390)
         open_page(page, f"{server.base}/decks/42")
-        # the label is for a screen reader on a phone; a + at the field's start says it adds
         assert "/static/plus.svg" in page.eval_on_selector(
             "#quick", "e => getComputedStyle(e).backgroundImage"
         )
@@ -273,7 +258,7 @@ def test_the_grid_toolbar_keeps_the_add_row_first_on_a_laptop(server: Server) ->
         open_page(page, f"{server.base}/decks/42?view=grid")
         add = page.locator("form.quick").bounding_box()
         views = page.locator("#viewform").bounding_box()
-        assert add["y"] < views["y"], (add, views)  # the add row is above, not beside a blank
+        assert add["y"] < views["y"], (add, views)
         assert page.locator("#viewform .filter").bounding_box()["y"] < views["y"] + 100
         assert errors == []
         browser.close()

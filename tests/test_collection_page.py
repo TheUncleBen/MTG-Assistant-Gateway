@@ -1,11 +1,3 @@
-"""My collection as a dashboard (UI overhaul 2026-10-21, mockup 20-collection): the purpose line
-with Export CSV and the orange + Add cards in the page head, the widgets built from what Archidekt
-sends, the shared search panel with its results bar (count, Sort with a direction only for Set
-release, Grid or List, card size in both views, Clear filters), card search's tile with a 44 px
-stepper and the shared menu's ⋮, a real table in List view, Load more instead of a pager, the Add
-cards box with its two tabs, the Details box, notices as strips with a close button, "Normal" as the
-plain finish and conditions and languages in words."""
-
 from __future__ import annotations
 
 import re
@@ -26,10 +18,8 @@ async def _fill(b, names: list[tuple[str, int]], finishes: tuple[str, ...] = ("n
 
 
 def _seed(stack: Stack, n: int) -> None:
-    """``n`` collection rows for alice, straight into the fake: five printings in turn, each in a
-    finish and condition of its own, so every row is a record of its own."""
     ark = stack.ark
-    pks = (9003, 5011, 5007, 9005, 9008)  # Sol Ring, Cultivate, Command Tower, Island, Swamp
+    pks = (9003, 5011, 5007, 9005, 9008)
     for i in range(n):
         ark.next_coll_id += 1
         body = {"quantity": 1, "modifier": ("Normal", "Foil", "Etched")[i // 5 % 3], "condition": 1 + i // 15}
@@ -44,31 +34,23 @@ async def test_the_page_is_a_dashboard_with_the_shared_panel_and_card_search_til
         r = await b.http.get("/collection", headers=NAV)
         assert r.status_code == 200
         page = r.text
-        # the head: the purpose line, Export CSV plain, + Add cards the one orange button (opens the box)
-        # One Binder (0.7.47): "‹ Binder" back, then the page's name with its count of cards
         assert "<a class='ui-cap ui-back' href='/binder'>" in page
         assert "<h1>Archidekt collection <span class='cn'>3</span></h1>" in page
         assert "<p class='ui-sub'>The cards you own (your Archidekt collection).</p>" in page
-        # two orange buttons: + Add cards in the head, and Show cards at the foot of the phone's
-        # Filters sheet (the sheet is hidden on wider screens)
         assert page.count("btn-primary") == 2
         assert page.count("<button type='submit' class='btn-primary sp-show'>Show cards</button>") == 1
         assert re.search(
             r"<a class='btn btn-primary' href='/collection\?add=1' data-box-open='col-add'>", page
         )
         assert "href='/collection/export.csv'" in page and "Export CSV" in page
-        # the widgets, from what Archidekt already sends
         widgets = page.split("aria-label='At a glance'>")[1].split("</section>")[0]
-        # 0.7.46: Value (the binder's worth, from the daily price check) took the place of Copies;
-        # the copies are under Entries
         for label in ("Entries", "Value", "Added this week", "Foils"):
             assert f"{label}</span>" in widgets, label
-        assert "<span class='big'>3</span>" in widgets  # entries
-        assert "6 copies" in widgets  # counted: the whole collection fits a page
-        assert "Work it out now" in widgets  # no whole read yet
+        assert "<span class='big'>3</span>" in widgets
+        assert "6 copies" in widgets
+        assert "Work it out now" in widgets
         assert "Open on Archidekt" in widgets and "Scan cards" in widgets and "Import a list" in widgets
         assert "Price paid" not in widgets
-        # the shared search panel with the results bar at its foot
         assert "class='panel spanel'" in page
         assert "<label for='col-q'>Filter by name</label>" in page
         assert "placeholder='Name'" in page
@@ -76,24 +58,20 @@ async def test_the_page_is_a_dashboard_with_the_shared_panel_and_card_search_til
         assert "id='col-count' aria-live='polite'>3 entries</h2>" in page
         assert "<option value='added' selected>Recently added</option>" in page
         assert "<option value='edition'>Set release</option>" in page
-        assert "name='dir'" not in page  # Recently added has no direction
+        assert "name='dir'" not in page
         assert "class='segc view' role='radiogroup' aria-label='View'" in page
         assert "class='g size cardsize'" in page
         assert ">Clear filters</a>" in page
-        # the tiles: card search's tile with the stepper, the ⋮ and no × remove
         assert "<ul class='cardgrid collgrid' id='cards'" in page
         tile = page.split("<li class='cc c col'")[1].split("</li>")[0]
         assert "class='pic thumbbtn'" in tile and "class='kebab'" in tile
         assert "aria-label='One fewer" in tile and "aria-label='One more" in tile
-        assert "class='qty'>" not in tile  # the count shows once, in the stepper
+        assert "class='qty'>" not in tile
         assert "title='Remove'" not in tile
-        # the old controls and folds are gone
         assert "collbar" not in page and "coll-totals" not in page and "Page 1 of" not in page
         assert "Add cards or import a list" not in page
         assert "Non-foil" not in page
-        # the CSV help is below the list
         assert page.index("class='cardgrid collgrid'") < page.index("Importing the CSV on archidekt.com")
-        # every entry shown: no Load more
         assert "data-load-more" not in page and "All 3 entries shown." in page
     finally:
         await b.aclose()
@@ -116,7 +94,6 @@ async def test_set_release_has_a_direction_and_the_direction_reaches_archidekt(s
         assert "aria-label='Direction: oldest set first'" in r.text
         assert "<input type='hidden' name='dir' value='asc'>" in r.text
         assert [c for c in seen if "collectionOrderBy" in c][-1]["orderDirection"] == "ascending"
-        # Recently added is Archidekt's default order, with no sort key and no direction
         seen.clear()
         await b.http.get("/collection?sort=added&dir=asc", headers=NAV)
         assert seen and all("collectionOrderBy" not in c and "orderDirection" not in c for c in seen)
@@ -130,18 +107,16 @@ async def test_list_view_is_a_table_with_the_card_size_in_the_bar(stack: Stack) 
         await _fill(b, [("Sol Ring", 3), ("Cultivate", 1)])
         r = await b.http.get("/collection?view=list", headers=NAV)
         page = r.text
-        # (no card priced: the price column goes, "noprice": loop pass 4)
         assert re.search(r"<ul class='ui-table colllist(?: noprice)?' id='cards' role='table'", page)
         head = page.split("class='tr th'")[1].split("</li>")[0]
         for col in ("Card", "Set", "Finish", "Condition", "Language", "Copies"):
             assert f">{col}</span>" in head, col
-        assert "class='g size cardsize'" in page  # R-175: the switch stays in List view
+        assert "class='g size cardsize'" in page
         row = page.split("<li class='tr row' role='row'")[1].split("</li>")[0]
         assert "class='thumb'" in row and "class='kebab'" in row
         assert "Normal" in row and "Near Mint" in row and "English" in row
-        # one name for the condition, on the phone's line and in the column (pass 3, R3)
         assert "(NM)" not in row and ">NM<" not in row
-        assert "class='mc'" not in page  # no mana cost column
+        assert "class='mc'" not in page
     finally:
         await b.aclose()
 
@@ -159,13 +134,11 @@ async def test_load_more_shows_a_screenful_then_the_rest(stack: Stack) -> None:
         )
         assert more and more.group(1) == "/collection?offset=24", more
         assert "<p class='muted'>24 of 30</p>" in page
-        # the next rows, as the page's script fetches them
         r = await api(b, "GET", "/collection/api/rows?offset=24")
         d = r.json()
         assert d["ok"] and d["html"].count("<li class='cc c col'") == 6
         assert d["shown"] == 30 and d["total"] == 30 and d["has_more"] is False
         assert d["done"] == "All 30 entries shown."
-        # without scripts the link is a page of its own
         r = await b.http.get("/collection?offset=24", headers=NAV)
         assert r.text.count("<li class='cc c col'") == 6 and "All 30 entries shown." in r.text
         assert "data-load-more" not in r.text
@@ -191,7 +164,6 @@ async def test_the_add_cards_box_has_two_tabs_and_opens_from_the_old_address(sta
             "language all match." in box
         )
         assert "id='col-add' role='dialog' aria-modal='true' aria-labelledby='col-add-title' hidden>" in page
-        # the old address: the box comes open; a result opens the matching tab
         r = await b.http.get("/collection?add=1", headers=NAV)
         assert (
             "id='col-add' role='dialog' aria-modal='true' aria-labelledby='col-add-title' data-open>"
@@ -236,7 +208,6 @@ async def test_the_empty_page_and_the_details_box(stack: Stack) -> None:
         await _fill(b, [("Sol Ring", 2)])
         r = await b.http.get("/collection", headers=NAV)
         rid = re.search(r"data-id='([0-9]+)'", r.text).group(1)
-        # the tile carries what the Details box needs, and the old address opens the box filled in
         tile = r.text.split(f"data-id='{rid}'")[1].split("</li>")[0]
         assert "data-fin='nonfoil'" in tile and "data-cond='NM'" in tile and "data-lang='EN'" in tile
         r = await b.http.get(f"/collection?details={rid}", headers=NAV)

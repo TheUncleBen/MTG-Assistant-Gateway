@@ -1,9 +1,3 @@
-"""No page grows its own version of a shared part (tests/shared_parts.py): a stylesheet rule that
-restyles the title, a heading, the button, the chip, the panel, the box or the menu outside the
-shared sheets; their markup written by hand outside the shared builders; a script setting their look.
-Each file's count is held to tests/shared_parts_baseline.json and may only go down: moving a page
-onto the shared part lowers it (``python -m tests.shared_parts --lower``), and nothing raises it."""
-
 from __future__ import annotations
 
 import json
@@ -26,7 +20,7 @@ def test_the_census_sees_a_page_restyling_a_button_and_a_box() -> None:
         ".mine .btn{border-radius:3px;font-size:13px;margin:0}"
         "@media (max-width:600px){.x h1{font-size:20px}}"
         ".mine .ui-box{box-shadow:none}.mine .ctxmenu a:hover{background:red}"
-        ".mine .btn{margin-top:4px}"  # where it sits is not its look
+        ".mine .btn{margin-top:4px}"
     )
     got = sorted({(p, prop) for p, _s, prop in SP.restyles(css)})
     assert got == [

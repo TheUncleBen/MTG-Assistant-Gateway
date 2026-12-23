@@ -1,7 +1,3 @@
-"""0.7.23 in headless Chromium: the shared stylesheets load as files under every page's policy
-(the page looks as before, no policy complaint), and a tap on a link to another page shows the
-navigation bar at once. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -41,13 +37,11 @@ def test_stylesheets_apply_and_a_tap_shows_the_navigation_bar(server: Server) ->
     _chromium()
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
-        # no service worker, so the page's own requests reach page.route (held below)
         browser, page, errors = _page(p, server, sid, 390, service_workers="block")
         refused: list[str] = []
         page.on("console", lambda m: refused.append(m.text) if "Content Security Policy" in m.text else None)
         for path in PAGES:
             open_page(page, server.base + path, idle=False)
-            # site.css: the dark top bar; deck.css on the deck pages: the card grid
             bar = page.evaluate(
                 "() => getComputedStyle(document.querySelector('header.topbar')).backgroundColor"
             )
@@ -59,8 +53,6 @@ def test_stylesheets_apply_and_a_tap_shows_the_navigation_bar(server: Server) ->
 
         open_page(page, server.base + "/proposals", idle=False)
         assert not page.evaluate("() => document.documentElement.classList.contains('navigating')")
-        # a tap on a link to another page: the bar shows before that page has answered. The answer
-        # is held until the check has run, so a quick /decks never replaces the page mid-check.
         held: list = []
 
         def hold(route) -> None:
@@ -75,13 +67,12 @@ def test_stylesheets_apply_and_a_tap_shows_the_navigation_bar(server: Server) ->
                })"""
         )
         assert shown
-        poll(page, lambda: held, timeout=10_000)  # the held request has reached the route
+        poll(page, lambda: held, timeout=10_000)
         assert len(held) == 1
         held[0].continue_()
         page.unroute(server.base + "/decks", hold)
         page.wait_for_url(server.base + "/decks")
         assert not page.evaluate("() => document.documentElement.classList.contains('navigating')")
-        # a link a script takes over, or an anchor on the same page, shows nothing
         stays = page.evaluate(
             """() => new Promise(done => {
                  const a = document.createElement('a'); a.href = '/history'; a.textContent = 'x';

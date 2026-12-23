@@ -1,7 +1,3 @@
-"""One Binder (0.7.47, the owner's approved mockup round 1): the alert rules (10% under / 20% over
-the price when added, the $0.50 floor, cards that follow the member's defaults), no watch limit by
-default, lists that hold owned and wanted cards, and the one list of rows the Binder page draws."""
-
 from __future__ import annotations
 
 import json
@@ -20,15 +16,12 @@ from .test_watchlist import Clock, _browser, _post, stack_options  # noqa: F401
 SUB = "user-1"
 
 
-# -- the alert rules -------------------------------------------------------------------------------
-
-
 def test_the_band_is_the_percentage_or_the_floor_whichever_is_further() -> None:
-    assert alert_band(10.0, 10, 20, 0.5) == (9.0, 12.0)  # the percentages are further than $0.50
-    assert alert_band(2.0, 10, 20, 0.5) == (1.5, 2.5)  # a cheap card: the floor is further
+    assert alert_band(10.0, 10, 20, 0.5) == (9.0, 12.0)
+    assert alert_band(2.0, 10, 20, 0.5) == (1.5, 2.5)
     assert alert_band(2.0, 10, None, 0) == (1.8, None)
-    assert alert_band(None, 10, 20, 0.5) == (None, None)  # no price when added: no band
-    assert alert_band(0.3, 10, 20, 0.5) == (None, 0.8)  # never an alert at $0 or below
+    assert alert_band(None, 10, 20, 0.5) == (None, None)
+    assert alert_band(0.3, 10, 20, 0.5) == (None, 0.8)
 
 
 def test_the_shipped_defaults_are_the_owners_choice() -> None:
@@ -59,8 +52,6 @@ def _watch_row(
 
 
 def test_step_23_marks_the_watches_that_follow_the_defaults(tmp_path: Path) -> None:
-    """A watch with 0.7.46's shipped alert (10% under) follows the defaults and gains the new 20%
-    over; one that equals the member's saved defaults follows them; one of its own keeps its own."""
     path = tmp_path / "g.db"
     d = db_module.Database(path)
     try:
@@ -70,15 +61,14 @@ def test_step_23_marks_the_watches_that_follow_the_defaults(tmp_path: Path) -> N
         d.set_pref("b", prefs.WATCH_ALERTS, {"drop": 15.0})
     finally:
         d.close()
-    # back to 0.7.46's schema, with its rows
     con = sqlite3.connect(path)
     con.execute("PRAGMA user_version = 22")
     con.execute("DROP TABLE list_cards")
     con.execute("ALTER TABLE watch_cards DROP COLUMN uses_defaults")
-    _watch_row(con, "w1", "s1", drop=10.0, sub="a")  # the old shipped default
-    _watch_row(con, "w2", "s2", drop=25.0, sub="a")  # its own
-    _watch_row(con, "w3", "s3", drop=15.0, sub="b")  # b's saved defaults
-    _watch_row(con, "w4", "s4", drop=10.0, sub="b")  # not b's defaults
+    _watch_row(con, "w1", "s1", drop=10.0, sub="a")
+    _watch_row(con, "w2", "s2", drop=25.0, sub="a")
+    _watch_row(con, "w3", "s3", drop=15.0, sub="b")
+    _watch_row(con, "w4", "s4", drop=10.0, sub="b")
     con.commit()
     con.close()
     d = db_module.Database(path)
@@ -116,8 +106,7 @@ async def test_saved_defaults_change_the_cards_that_follow_them(stack: Stack, mo
         assert prefs.alert_defaults(stack.gw.db, SUB) == {"drop": 5.0, "rise": 50.0, "floor": 1.0}
         by = {w["id"]: w for w in stack.gw.prices.watched_cards(SUB)}
         assert (by["w1"]["alert_drop_pct"], by["w1"]["alert_rise_pct"]) == (5.0, 50.0)
-        assert (by["w2"]["alert_drop_pct"], by["w2"]["alert_rise_pct"]) == (30.0, None)  # its own: kept
-        # a card's own alert stops it following; "use my defaults" brings it back
+        assert (by["w2"]["alert_drop_pct"], by["w2"]["alert_rise_pct"]) == (30.0, None)
         svc = stack.gw.prices
         svc.set_alerts_many(SUB, ["w1"], drop=12)
         assert svc.defaults_split(SUB) == (0, 2)
@@ -125,7 +114,6 @@ async def test_saved_defaults_change_the_cards_that_follow_them(stack: Stack, mo
         assert svc.defaults_split(SUB) == (2, 0)
         by = {w["id"]: w for w in svc.watched_cards(SUB)}
         assert (by["w2"]["alert_drop_pct"], by["w2"]["alert_rise_pct"]) == (5.0, 50.0)
-        # a floor of 0 is no floor
         r = await _post(b, "/watchlist", {"action": "defaults", "alert_drop": "5", "alert_floor": "0"})
         assert r.status_code == 303 and prefs.alert_defaults(stack.gw.db, SUB) == {"drop": 5.0}
     finally:
@@ -133,8 +121,6 @@ async def test_saved_defaults_change_the_cards_that_follow_them(stack: Stack, mo
 
 
 async def test_the_floor_keeps_a_cheap_cards_small_moves_quiet(stack: Stack, monkeypatch) -> None:
-    """A one-day move needs its percentage and the floor; a crossing of a price the member typed
-    (above or below) is not held back by it."""
     clock = Clock(monkeypatch)
     svc = stack.gw.prices
     with stack.gw.db.tx() as c:
@@ -151,16 +137,13 @@ async def test_the_floor_keeps_a_cheap_cards_small_moves_quiet(stack: Stack, mon
             (prices.days_before(today, 1),),
         )
         c.execute("INSERT INTO price_points (scryfall_id, day, usd) VALUES ('s1', ?, 1.30)", (today,))
-    assert svc._alerts_due(today) == []  # +30% but $0.30
+    assert svc._alerts_due(today) == []
     clock.next_day()
     day2 = prices.day_of(prices.now())
     with stack.gw.db.tx() as c:
         c.execute("INSERT INTO price_points (scryfall_id, day, usd) VALUES ('s1', ?, 1.90)", (day2,))
     [(sub, title, message, _path)] = svc._alerts_due(day2)
     assert sub == SUB and title == "Price rise · Cheap" and message == "$1.30 to $1.90: rose 46.2%."
-
-
-# -- no limit --------------------------------------------------------------------------------------
 
 
 async def test_zero_is_no_limit_and_an_owner_can_still_set_one(stack: Stack, monkeypatch) -> None:
@@ -179,9 +162,6 @@ async def test_zero_is_no_limit_and_an_owner_can_still_set_one(stack: Stack, mon
             await svc.watch_card(SUB, "Sol Talisman")
     finally:
         await b.aclose()
-
-
-# -- lists hold owned and wanted cards; the rows ---------------------------------------------------
 
 
 def _binder(stack: Stack, rows: list[dict]) -> None:
@@ -233,10 +213,9 @@ async def test_one_row_per_printing_owned_or_wanted(stack: Stack, monkeypatch) -
         both = rows["Both"]
         assert both["own"] == 3 and both["watch_id"] == "w1" and both["list"] == "Upgrades"
         assert sorted(both["rids"]) == ["11 Both", "12 Both"]
-        assert both["price"] == 8.5 and both["past"] is True  # under $9.00, its alert
+        assert both["price"] == 8.5 and both["past"] is True
         assert rows["Owned"]["change_7d_pct"] == -50.0 and rows["Owned"]["tags"] == ["trade"]
         assert binder_library.counts(list(rows.values())) == {"all": 3, "owned": 2, "want": 2, "alerts": 2}
-        # an owned card goes into a list; a watched one moves its watch
         assert (
             svc.put_owned_in_list(
                 SUB, [{"scryfall_id": "s3", "finish": "nonfoil", "name": "Owned"}], "Upgrades"
@@ -258,7 +237,6 @@ async def test_one_row_per_printing_owned_or_wanted(stack: Stack, monkeypatch) -
         }
         shown, _ = binder_library.view(list(rows.values()), tag="trade")
         assert [r["name"] for r in shown] == ["Owned"]
-        # watching it keeps its list; stopping keeps it there too (it is owned)
         [wid] = svc.watch_printings(
             SUB,
             [
@@ -279,7 +257,6 @@ async def test_one_row_per_printing_owned_or_wanted(stack: Stack, monkeypatch) -
         assert svc.owned_lists(SUB) == {("s3", "nonfoil"): "Upgrades"}
         svc.rewatch(SUB, token)
         assert svc.owned_lists(SUB) == {}
-        # rename and delete follow the owned cards too
         svc.stop_watching(SUB, [wid])
         svc.rename_list(SUB, "Upgrades", "Commander upgrades")
         assert svc.owned_lists(SUB) == {("s3", "nonfoil"): "Commander upgrades"}
@@ -303,12 +280,9 @@ async def test_undo_puts_alerts_and_lists_back(stack: Stack, monkeypatch) -> Non
         assert svc.restore_watch_state(SUB, before) == 1
         w = svc.watched_cards(SUB)[0]
         assert (w["alert_drop_pct"], w["uses_defaults"], w["list_name"]) == (10.0, 1, "A")
-        assert json.dumps(before)  # plain values, kept in memory for the Undo
+        assert json.dumps(before)
     finally:
         await b.aclose()
-
-
-# -- the Binder page ---------------------------------------------------------------------------------
 
 
 def _seed(stack: Stack) -> None:
@@ -330,7 +304,6 @@ async def test_the_binder_page_lists_every_card_and_its_library(stack: Stack, mo
         r = await b.http.get("/binder")
         assert r.status_code == 200, r.text
         html = r.text
-        # the library: Cards, My lists (with New list…), More
         for words in (
             "All cards",
             "Owned",
@@ -342,17 +315,13 @@ async def test_the_binder_page_lists_every_card_and_its_library(stack: Stack, mo
         ):
             assert words in html, words
         assert "Archidekt lists" in html and "Decks I watch" in html
-        # one row per card, with what Select needs
         assert html.count("class='bn-row'") == 3
         assert "data-key='w:w1'" in html and "data-rids='[&quot;11 Both&quot;]'" in html
         assert "Own 2" in html and "Alert under $9.00 · over $12.00" in html
         assert "/static/binder.js" in html
-        # the nav's Binder is this page
         assert "href='/binder' aria-current='page'" in html or 'href="/binder" aria-current' in html
-        # the boxes' buttons submit their forms from outside them
         for box in ("alerts", "list", "tag", "remove", "newlist"):
             assert f"id='bn-{box}-f'" in html and f"form='bn-{box}-f'" in html, box
-        # a list, a search and a tag narrow the rows
         assert (await b.http.get("/binder?list=Upgrades")).text.count("class='bn-row'") == 1
         assert (await b.http.get("/binder?q=want")).text.count("class='bn-row'") == 1
         assert (await b.http.get("/binder?show=owned")).text.count("class='bn-row'") == 2
@@ -374,7 +343,6 @@ async def test_bulk_changes_on_the_binder_page_and_their_undo(stack: Stack, monk
         async def post(**data: str):
             return await _post(b, "/binder", {"back": back, **data})
 
-        # own alerts on two watches, then Undo
         r = await post(action="alerts", keys="w:w1 w:w2", mode="own", alert_drop="40")
         assert r.status_code == 303 and "ok=alerts" in r.headers["location"]
         assert {w["alert_drop_pct"] for w in svc.watched_cards(SUB)} == {40.0}
@@ -382,12 +350,10 @@ async def test_bulk_changes_on_the_binder_page_and_their_undo(stack: Stack, monk
         r = await post(action="undo", token=undo)
         assert "ok=undone" in r.headers["location"]
         assert {w["alert_drop_pct"] for w in svc.watched_cards(SUB)} == {10.0}
-        # an owned card and a watched one into a new list
         r = await post(action="list", keys="o:s3:nonfoil w:w2", new_list="Trade bait")
         assert "ok=list" in r.headers["location"]
         assert svc.owned_lists(SUB) == {("s3", "nonfoil"): "Trade bait"}
         assert {w["id"]: w["list_name"] for w in svc.watched_cards(SUB)}["w2"] == "Trade bait"
-        # watch the owned card (its price when added from the stored prices), then stop
         r = await post(action="watch", keys="o:s3:nonfoil")
         assert "ok=watch" in r.headers["location"]
         new = [w for w in svc.watched_cards(SUB) if w["scryfall_id"] == "s3"]
@@ -395,12 +361,10 @@ async def test_bulk_changes_on_the_binder_page_and_their_undo(stack: Stack, monk
         r = await post(action="unwatch", keys="w:" + new[0]["id"])
         assert "ok=unwatch" in r.headers["location"]
         assert not [w for w in svc.watched_cards(SUB) if w["scryfall_id"] == "s3"]
-        # nothing picked, and a form from elsewhere
         r = await post(action="watch", keys="")
         assert "err=1" in r.headers["location"]
         r = await b.http.post("/binder", data={"csrf": "nope", "action": "watch", "keys": "o:s3:nonfoil"})
         assert "err=1" in r.headers["location"]
-        # lists: make, rename, delete
         r = await post(action="newlist", name="Cube")
         assert r.headers["location"].startswith("/binder?list=Cube")
         r = await post(action="rename", name="Cube", new_name="Cube 2")
@@ -422,7 +386,6 @@ async def test_watch_settings_save_the_defaults_and_cards_follow(stack: Stack, m
             c.execute("UPDATE watch_cards SET uses_defaults = 1 WHERE id = 'w1'")
         page = await b.http.get("/binder/settings")
         assert page.status_code == 200 and "Price alert defaults" in page.text
-        # (each price keeps to its word with a no-break space: Q4)
         assert (
             "A card added at <b>$2.00</b>: alert under&nbsp;<b>$1.50</b> "
             "or over&nbsp;<b>$2.50</b>." in page.text
@@ -447,15 +410,12 @@ async def test_the_lists_hub_holds_the_archidekt_lists_only(stack: Stack, monkey
         r = await b.http.get("/collection/lists")
         assert r.status_code == 200
         assert "Watchlist lists" not in r.text and "‹" not in r.text
-        assert "href='/binder'" in r.text  # back to the Binder
+        assert "href='/binder'" in r.text
     finally:
         await b.aclose()
 
 
 async def test_a_binder_notice_never_shows_words_from_the_address(stack: Stack, monkeypatch) -> None:
-    """Audit AT2 (0.7.47): a link made elsewhere can't put its own words in a notice on the
-    Binder's pages. The address carries a code, a count in digits and a token for words kept on
-    the server for the member who made the change; the page words the notice itself."""
     Clock(monkeypatch)
     b = await _browser(stack)
     try:
@@ -471,10 +431,8 @@ async def test_a_binder_notice_never_shows_words_from_the_address(stack: Stack, 
         ):
             page = await b.http.get(url.replace(" ", "+"))
             assert page.status_code == 200 and "locked" not in page.text, url
-        # the page's own words for a failure it has no kept words for
         page = await b.http.get("/binder?err=1&e=x")
         assert "That did not work. Try again." in page.text
-        # a real change: the list's name and the count come back from the server's side
         r = await _post(b, "/binder", {"back": "/binder", "action": "newlist", "name": "Trade bait"})
         loc = r.headers["location"]
         assert "Trade" not in loc.split("?", 1)[1].replace("list=Trade+bait", ""), loc
@@ -484,12 +442,10 @@ async def test_a_binder_notice_never_shows_words_from_the_address(stack: Stack, 
         assert "n=1" in r.headers["location"]
         page = await b.http.get(r.headers["location"])
         assert "1 card added to your watchlist." in page.text
-        # a failure's words are the server's, under a token
         r = await _post(b, "/binder", {"back": "/binder", "action": "watch", "keys": ""})
         assert "Select" not in r.headers["location"]
         page = await b.http.get(r.headers["location"])
         assert "Select at least one card first." in page.text
-        # another member can't read them back
         other = r.headers["location"].split("m=")[1].split("&")[0]
         from mtg_gateway import binder_hub
 

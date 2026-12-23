@@ -1,18 +1,3 @@
-"""Every kind of problem the owner has reported, as a permanent rule with the checks that hold it.
-
-A reported problem is fixed as a CLASS, not as the one place it was seen: the fix goes everywhere the
-same kind of problem can appear, and a check is added that fails if it ever comes back anywhere
-(written first, failing on the code before the fix). This list is the memory of that: one rule per
-kind of problem, in plain words, with the checks that hold it. tests/test_issue_rules.py fails if a
-check named here no longer exists, so a rule cannot quietly lose its check.
-
-A rule a script cannot judge (a word that reads wrong, a feature in a place that does not make
-sense) says so in ``human``: those are what a person still looks at, and nothing else is.
-
-To add a rule: a new ``Rule`` with the next id, the problem in the owner's words, and the checks
-(``tests/file.py::test_name``, or ``tool:`` for a step of the review loop that is not a pytest).
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -23,8 +8,8 @@ class Rule:
     id: str
     problem: str
     checks: tuple[str, ...] = ()
-    human: str = ""  # what of it only a person can judge
-    covers: tuple[str, ...] = field(default=())  # where it applies: every page, every screen, ...
+    human: str = ""
+    covers: tuple[str, ...] = field(default=())
 
 
 RULES: list[Rule] = [
@@ -140,8 +125,6 @@ RULES: list[Rule] = [
         ("tests/test_ui_matrix_browser.py::test_every_page_meets_the_ui_standard",),
         covers=("every page on every touch screen",),
     ),
-    # -- the 0.7.48 round-2 review's classes (C1-C18), each fixed once in the shared part and rolled
-    # out to every page; the matrix kinds are proved by the fixture test, the pages by the screen test
     Rule(
         "IR-14",
         "The Android app's download is offered inside the Android app, or to an iPhone, iPad or computer",
@@ -171,7 +154,6 @@ RULES: list[Rule] = [
         (
             "tests/test_one_name.py::test_retired_names_are_gone_from_every_page",
             "tests/test_one_name.py::test_the_deck_actions_say_the_same_words_on_every_screen",
-            # pass 3, R3: a card's condition, "NM" on the phone, "Near Mint (NM)" in the table
             "tests/test_loop_pass3.py::test_a_condition_has_one_name_on_every_line",
         ),
         human="a new name for an existing thing: the every-page eye review",
@@ -427,7 +409,6 @@ RULES: list[Rule] = [
     ),
     Rule(
         "IR-41",
-        # loop pass 2, Q5: one third of what it is pinned in (was 60%), at every text size
         "A pinned part taller than one third of the panel or window it is pinned in",
         (
             "tests/test_loop_pass1_browser.py::test_the_proposal_panels_answer_box_covers_nothing_at_large_text",

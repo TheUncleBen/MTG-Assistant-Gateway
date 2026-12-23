@@ -7,10 +7,9 @@
 <title>Deck comparison</title>
 <style>
 /*@BASE@*/
-/* each deck's box its own height: a short Deck A is not stretched to a long Deck B (settled item 52) */
+
 .sides{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:0 0 10px}
-/* two decks side by side only where each keeps 15em of its own text: at 200% on a Fold the two
-   ~270 px columns squeezed "by alice · / commander · / 100 cards" (loop pass 5, P25) */
+
 .card:has(> .sides){container-type:inline-size}
 @container (min-width:30em){.sides{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .side{background:var(--bg2);border-radius:var(--radius);padding:8px 10px;min-width:0}
@@ -67,8 +66,6 @@ h2.dh + .delta{margin-top:0}
     d.appendChild(el("span", "s", bits.join(" · ")));
     return d;
   }
-  // basic lands are listed once, under "In both, count changed" (the summary's basic_land_changes),
-  // as the page lists them, so a tab's count agrees with the summary's "basic lands aside"
   var BASIC = /^(snow-covered )?(plains|island|swamp|mountain|forest)$|^wastes$/i;
   function notBasic(r) { return !BASIC.test(String(r.name || "").split(" // ")[0].trim()); }
   function rowsFor(which) {
@@ -85,8 +82,6 @@ h2.dh + .delta{margin-top:0}
       var b = el("button", tab === p[0] ? "on" : ""); b.type = "button";
       b.setAttribute("aria-pressed", tab === p[0] ? "true" : "false");
       b.appendChild(document.createTextNode(p[1]));
-      // the cards in the tab, as the summary counts them ("3 only in B" over 1 + 2 copies: item 12, T6);
-      // the changed-counts tab counts its rows
       var rs = rowsFor(p[0]);
       var n = p[0] === "both" ? rs.length : rs.reduce(function (t, r) { return t + r.n; }, 0);
       b.appendChild(el("span", "n", "(" + n + ")"));

@@ -1,5 +1,3 @@
-"""The public install page and the self-served plugin marketplace and archive."""
-
 from __future__ import annotations
 
 import hashlib
@@ -41,7 +39,6 @@ def test_repository_plugin_files_are_well_formed() -> None:
             head = skill.read_text().split("---", 2)[1]
             assert f"name: {skill.parent.name}" in head
             assert "description:" in head
-    # The repository copy has no address: it is filled in from MTG_GATEWAY_URL or by the gateway.
     repo_mcp = json.loads((REPO_PLUGIN / "mtg-gateway" / ".mcp.json").read_text())
     assert repo_mcp["mcpServers"]["mtg-gateway"] == {"type": "http", "url": "${MTG_GATEWAY_URL:-}"}
     marketplace = json.loads((REPO / ".claude-plugin" / "marketplace.json").read_text())
@@ -81,14 +78,12 @@ async def test_marketplace_and_archive_are_public_and_consistent(harness: Harnes
     ):
         assert required in names, required
     assert not any("/.git/" in n for n in names)
-    # The served copy carries this gateway's own address, for both plugin formats.
     for connector in ("mtg-gateway/.mcp.json", "mtg-gateway/mcp.json"):
         servers = json.loads(zf.read(connector))["mcpServers"]
         assert servers["mtg-gateway"]["url"] == f"{GATEWAY}/mcp", connector
     portable = json.loads(zf.read("mtg-gateway/mcp.json"))["mcpServers"]["mtg-gateway"]
     assert portable["type"] == "streamable-http"
 
-    # Same bytes every time, so the pinned digest stays valid.
     again = await harness.http.get("/plugin/mtg-gateway.zip")
     assert again.content == z.content
 
@@ -99,15 +94,12 @@ def test_plugin_short_name_follows_the_owners_name() -> None:
     assert plugin_page.plugin_slug("  Kim's   Cards!! ") == "kim-s-cards"
     assert plugin_page.plugin_slug("!!!") == "mtg-gateway"
     assert len(plugin_page.plugin_slug("x" * 100)) == plugin_page.SLUG_MAX
-    # Nothing that could break the skills' YAML front matter or a JSON string.
     assert plugin_page.plugin_label('Deck: "Helper" <b>') == "Deck Helper b"
 
 
 async def test_owner_named_gateway_serves_no_project_name_or_link(
     tmp_path: Path, idp: FakeIdP, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """With MTG_SERVER_NAME set, nothing a stranger can fetch names this project or links to
-    its repository: the plugin, its connector and skills take the owner's name."""
     monkeypatch.setattr("mtg_gateway.plugin_page.PLUGIN_DIRS", (REPO_PLUGIN,))
     async with running(Harness(make_settings(tmp_path, server_name="Deck Helper"), idp)) as h:
         mp = (await h.http.get("/plugin/marketplace.json")).json()
@@ -141,7 +133,6 @@ async def test_owner_named_gateway_serves_no_project_name_or_link(
         texts["/plugin/marketplace.json"] = json.dumps(mp)
         texts["/healthz"] = (await h.http.get("/healthz")).text
         for where, text in texts.items():
-            # The setup skill's command keeps its one name everywhere (the owner asked for it by name).
             text = text.replace("setup-mtg-gateway", "")
             for needle in ("MTG Assistant Gateway", "mtg-gateway", "TheUncleBen", "MTG-Assistant-Gateway"):
                 assert needle not in text, (where, needle)
@@ -165,9 +156,7 @@ async def _check_install_pages(harness: Harness, b: Browser) -> None:
     assert picker.status_code == 200
     for key in setup_hub.CLIENTS:
         assert f"href='/install?for={key}'" in picker.text
-    assert "claude plugin install" not in picker.text  # steps only after a client is picked
-    # A signed-in page: the member's navigation is on it (tab bar on phones and in the app, rail,
-    # the picture that opens the Account page), like every other page of the site.
+    assert "claude plugin install" not in picker.text
     assert "<nav class='tabbar'" in picker.text and "class='icon-btn acct' href='/account'" in picker.text
     in_app = await b.http.get("/install", headers={"User-Agent": "Mozilla/5.0 MTGAssistant/1.0"})
     assert in_app.status_code == 200 and "<nav class='tabbar'" in in_app.text
@@ -190,7 +179,7 @@ async def _check_install_pages(harness: Harness, b: Browser) -> None:
     assert "claude plugin install mtg-gateway@mtg-gateway" in md.text
     assert f"{GATEWAY}/mcp" in md.text
     assert "never paste a password" in md.text
-    assert "install.md?for=chatgpt" in md.text  # no ?for=: every client, plus how to narrow it
+    assert "install.md?for=chatgpt" in md.text
     assert "codex mcp add" in md.text and "Developer mode" in md.text
 
     landing = await b.http.get("/")
@@ -201,7 +190,6 @@ async def test_install_steps_narrow_to_one_client(harness: Harness) -> None:
     md = (await harness.http.get("/install.md?for=ChatGPT")).text
     assert "## ChatGPT" in md and "Developer mode" in md
     assert "claude plugin install" not in md and "codex mcp add" not in md
-    # The agent rules and the blocked-tool fallback are always included.
     assert "Do not retry it" in md
     assert f"{GATEWAY}/proposals" in md and f"{GATEWAY}/scan" in md
     assert "install.md?for=" not in md
@@ -213,7 +201,6 @@ async def test_install_steps_narrow_to_one_client(harness: Harness) -> None:
         assert "Does not work on" in page and "href='/install?for=claude'" in page
         assert "modal=add-custom-connector" not in page
 
-        # An unknown value falls back to the picker / the full Markdown, never an error.
         assert (await b.http.get("/install?for=<script>")).status_code == 200
     finally:
         await b.aclose()
@@ -222,7 +209,6 @@ async def test_install_steps_narrow_to_one_client(harness: Harness) -> None:
 
 
 def test_connector_icon_fits_chatgpts_upload_limit() -> None:
-    """ChatGPT's custom connector form takes a PNG of at most 10 KB."""
     from PIL import Image
 
     path = REPO / "src" / "mtg_gateway" / "static" / plugin_page.CONNECTOR_ICON_PATH.rsplit("/", 1)[1]
@@ -238,11 +224,9 @@ def test_connector_icon_fits_chatgpts_upload_limit() -> None:
 async def test_chatgpt_steps_offer_the_name_description_url_and_icon_to_copy(
     tmp_path: Path, idp: FakeIdP, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The ChatGPT steps hand over what its form asks for, the name taken from
-    MTG_SERVER_NAME, and the icon downloads without signing in (on a phone too)."""
     monkeypatch.setattr("mtg_gateway.plugin_page.PLUGIN_DIRS", (REPO_PLUGIN,))
     async with running(Harness(make_settings(tmp_path, server_name="Deck Helper"), idp)) as h:
-        icon = await h.http.get(plugin_page.CONNECTOR_ICON_PATH)  # no session cookie
+        icon = await h.http.get(plugin_page.CONNECTOR_ICON_PATH)
         assert icon.status_code == 200 and icon.headers["content-type"] == "image/png"
         assert len(icon.content) <= plugin_page.CONNECTOR_ICON_MAX_BYTES
 
@@ -259,19 +243,15 @@ async def test_chatgpt_steps_offer_the_name_description_url_and_icon_to_copy(
         finally:
             await b.aclose()
         text = page.text
-        # (each value is drawn whole and copied whole from its data-value: loop pass 1, P3.1; loop
-        # pass 4, A1.2: a technical value breaks only at its parts)
         assert "<code id='gpt-name' class='copyval'" in text and "data-value='Deck Helper'>" in text
         desc = html.escape(plugin_page.SERVER_DESCRIPTION)
         assert "<pre id='gpt-desc' class='copyval copytext'" in text and f"data-value='{desc}'>" in text
         assert "<code id='gpt-url' class='copyval'" in text and f"data-value='{GATEWAY}/mcp'>" in text
         for key in ("gpt-name", "gpt-desc", "gpt-url"):
             assert f"data-copy='{key}'" in text
-        # what runs the Copy buttons
         assert re.search(r"<script src='/static/export.js\?v=[0-9a-f]{12}' defer></script>", text)
         icon = plugin_page.CONNECTOR_ICON_PATH
         assert re.search(rf"href='{icon}\?v=[0-9a-f]{{12}}' download='deck-helper-icon.png'", text)
-        # Numbered steps, the same in the page and the plain-text version.
         assert text.count("<li>") >= 12 and "12. Sign in with the account the owner gave you." in md
 
 

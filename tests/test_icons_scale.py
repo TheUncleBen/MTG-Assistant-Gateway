@@ -1,11 +1,3 @@
-"""Issue rule IR-25 (C13 of the 0.7.48 round-2 review): icons grow with the text. At 200% text the
-list chevrons, the Binder's magnifier and the bell stayed at their 100% size beside doubled words
-(Apple's Dynamic Type scales symbols with the text; Material keeps icons in proportion). Every icon
-size in a page's stylesheet is ``max(Npx, N/14 em)``: the pixel size at 100%, growing with the words
-past it. Kept fixed, on purpose: the brand mark, the phone tab bar's icons (a navigation bar keeps
-its icon size on both platforms), the in-chat cards (the host sizes their text) and the scanner's
-shutter (a fixed round control)."""
-
 from __future__ import annotations
 
 import re
@@ -18,9 +10,6 @@ KEPT = (
     "static/cards/",
     ".shutter svg",
 )
-# the phone tab bar's icons only: the rail of a tablet, an open Fold and a computer at large text is
-# a side navigation, whose icons grow with its labels (loop pass 1, P4.1: the exemption covered the
-# rail's rule too)
 TABBAR = (".tabbar > a svg", ".tabbar details.more summary svg")
 
 

@@ -1,21 +1,3 @@
-"""Categories edited on the deck page (0.7.46 full review F8, the owner's T-191 note, mockup screen 4)
-in headless Chromium, on the phone in the Android app (375 px, a touch screen, the app's user
-agent), the open Fold (840 px, touch) and the desktop (1280 px, a mouse), light and dark:
-
-- each stack's ⋮ opens the category's menu (Add a card here | Rename…, Add category…, Add from
-  template… | Premier, In deck, In price as tick rows | Delete… in red), as does a right-click,
-  a press and hold or Shift+F10 on its head; the no-script drop-down is gone; every row is
-  finger-sized on touch and reads at 4.5:1;
-- a rename saves at once and redraws the stacks, with Undo in its toast;
-- Premier asks first in the shared box with the gateway's own words; Keep it sends nothing;
-- Delete… is the red box: the biggest category the cards can go to comes picked, "Keep it" and the
-  solid red "Delete category"; the cards move first, the stack goes, and the toast's Undo opens the
-  restore of the delete's own snapshot;
-- "+ Add category" after the last stack adds one (its empty stack is drawn), Undo takes it off;
-- nothing scrolls sideways at 200% text.
-
-Set MTG_CATS_SHOTS=<dir> to save screenshots. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import os
@@ -140,7 +122,6 @@ def test_the_category_menu_opens_every_way_and_reads_everywhere(
     _chromium()
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, width, theme, touch, app)
-        # the no-script drop-down made way for the ⋮ (one per stack), nothing of it left
         assert page.locator("details.catdd").count() == 0
         assert page.locator(".stackhead .kebab").count() == len(_stacks(page))
         k = _kebab(page, "Ramp")
@@ -156,7 +137,7 @@ def test_the_category_menu_opens_every_way_and_reads_everywhere(
         last = menu.locator("[role=menuitem]").last
         assert "danger" in (last.get_attribute("class") or "") and last.inner_text().strip() == "Delete…"
         if width < 600:
-            assert "cs-menu" in menu.get_attribute("class")  # the phone's bottom sheet
+            assert "cs-menu" in menu.get_attribute("class")
         if touch:
             short = page.evaluate(
                 "() => [...document.querySelectorAll("
@@ -172,7 +153,6 @@ def test_the_category_menu_opens_every_way_and_reads_everywhere(
         expect(page.locator(".ctxmenu")).to_have_count(0)
         quiet(page)
         assert page.locator(".ctxmenu").count() == 0
-        # a right-click (mouse) or a press and hold (touch) on the head opens the same menu
         head = page.locator(".stack[data-group='Ramp'] .stackhead .title")
         head.scroll_into_view_if_needed()
         box = head.bounding_box()
@@ -180,16 +160,14 @@ def test_the_category_menu_opens_every_way_and_reads_everywhere(
             cdp = page.context.new_cdp_session(page)
             x, y = box["x"] + 20, box["y"] + box["height"] / 2
             cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
-            menu.wait_for(timeout=3000)  # the hold opened the menu, the finger still down
+            menu.wait_for(timeout=3000)
             cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         else:
             head.click(button="right")
         menu.wait_for(timeout=3000)
         settled(page)
         assert _items(page) == ITEMS
-        # the lift of the finger that held picked nothing in the sheet that rose under it
         assert page.locator(BOX).count() == 0 and menu.count() == 1
-        # the Maybeboard (not in the deck) shows it in its ticks; the Commander category is Premier
         page.keyboard.press("Escape")
         expect(page.locator(".ctxmenu")).to_have_count(0)
         quiet(page)
@@ -205,7 +183,6 @@ def test_the_category_menu_opens_every_way_and_reads_everywhere(
         page.keyboard.press("Escape")
         expect(page.locator(".ctxmenu")).to_have_count(0)
         quiet(page)
-        # 200% text: the page and an open menu never scroll sideways
         page.evaluate(TEXT_200)
         settled(page)
         _kebab(page, "Ramp").click()
@@ -229,7 +206,6 @@ def test_rename_premier_delete_and_add_from_the_deck_page(
         browser, page, errors = _open(p, server, sid, width, theme, touch, app)
         menu = page.locator(".ctxmenu[role=menu]")
         box = page.locator(BOX)
-        # -- Rename…: saved at once, the stacks drawn again, Undo in the toast
         _kebab(page, "Ramp").click()
         menu.wait_for(timeout=3000)
         menu.locator("[role=menuitem]", has_text="Rename…").click()
@@ -249,10 +225,8 @@ def test_rename_premier_delete_and_add_from_the_deck_page(
         page.wait_for_function(STACK, arg="Ramp", timeout=6000)
         assert _toast(page) == "Renamed “Mana” back to “Ramp”. Snapshot kept under History."
         assert [p_["name"] for p_ in server.ark.category_patches] == ["Mana", "Ramp"]
-        # the card menu's Move to list knows the names as they are now
         cats = page.evaluate("() => JSON.parse(document.getElementById('cards').getAttribute('data-cats'))")
         assert cats.count("Ramp") == 1
-        # -- Premier: asks first with the gateway's words; Cancel sends nothing; OK saves
         _kebab(page, "Removal").click()
         menu.wait_for(timeout=3000)
         menu.locator("[role=menuitemcheckbox]", has_text="Premier").click()
@@ -264,7 +238,7 @@ def test_rename_premier_delete_and_add_from_the_deck_page(
         box.locator(".acts button[data-cancel]").click()
         expect(page.locator(BOX)).to_have_count(0)
         assert page.locator(BOX).count() == 0
-        assert [p_["name"] for p_ in server.ark.category_patches] == ["Mana", "Ramp"]  # nothing sent
+        assert [p_["name"] for p_ in server.ark.category_patches] == ["Mana", "Ramp"]
         _kebab(page, "Removal").click()
         menu.wait_for(timeout=3000)
         menu.locator("[role=menuitemcheckbox]", has_text="Premier").click()
@@ -283,8 +257,6 @@ def test_rename_premier_delete_and_add_from_the_deck_page(
         page.keyboard.press("Escape")
         expect(page.locator(".ctxmenu")).to_have_count(0)
         quiet(page)
-        # -- Delete…: the red box names where the cards go and what each choice does (review 2,
-        # M6), Keep it, then the solid red Delete category; Undo is the restore
         _kebab(page, "Ramp").click()
         menu.wait_for(timeout=3000)
         menu.locator("[role=menuitem]", has_text="Delete…").click()
@@ -295,8 +267,6 @@ def test_rename_premier_delete_and_add_from_the_deck_page(
         assert "Ramp" not in options and "No category" in options
         assert "Commander (makes them commanders)" in options and "Removal (makes them commanders)" in options
         assert "Maybeboard (leaves the deck)" in options
-        # Removal (4 cards) is Premier now and the other categories are out of the deck, so no
-        # plain category is left to pick: "No category" comes picked, never Commander
         assert box.locator("select#catmove").input_value() == ""
         assert (
             "Its 2 cards stay in the deck with no category, listed by type."
@@ -317,14 +287,12 @@ def test_rename_premier_delete_and_add_from_the_deck_page(
         box.wait_for(timeout=3000)
         box.locator("select#catmove").select_option("Removal")
         box.locator(".acts button.danger").click()
-        # moving the cards into a Premier category asks once more, with the commander sentence
         page.wait_for_function(BOX_TITLE, arg="Delete the category “Ramp”?", timeout=6000)
         assert "Moving these 2 cards there makes them commanders" in box.locator(".body").inner_text()
         assert box.locator(".acts button[data-cancel]").inner_text().strip() == "Keep it"
         box.locator(".acts button.danger").click()
         page.wait_for_function(NO_STACK, arg="Ramp", timeout=6000)
         assert _toast(page) == "Deleted “Ramp”. Its 2 cards are in “Removal”. Snapshot kept under History."
-        # the question's box took over the delete box's Back entry: the page stays (box.js)
         assert page.url.endswith("/decks/42?view=text")
         assert server.ark.category_deletes_with_cards == [] and len(server.ark.category_deletes) == 1
         assert page.locator(".stack[data-group='Removal'] .row").count() == 5
@@ -336,7 +304,6 @@ def test_rename_premier_delete_and_add_from_the_deck_page(
         page.keyboard.press("Escape")
         expect(page.locator(BOX)).to_have_count(0)
         quiet(page)
-        # -- + Add category: a name and the switches; its empty stack is drawn; Undo takes it off
         add = page.locator(".deckview .addcat")
         add.scroll_into_view_if_needed()
         assert add.inner_text().strip() == "Add category"
@@ -347,7 +314,6 @@ def test_rename_premier_delete_and_add_from_the_deck_page(
         assert [t.strip() for t in switches.all_inner_texts()] == ["Premier", "In deck", "In price"]
         assert [c.is_checked() for c in box.locator(".ds-sw input").all()] == [False, True, True]
         _shot(page, f"add-{width}-{theme}")
-        # a name the deck has (in any case) is refused in the box, nothing sent
         box.locator("input#catname").fill("removal")
         box.locator(".acts button.primary").click()
         expect(box.locator(".boxnote")).to_contain_text("already has a category named “removal”")
@@ -368,10 +334,6 @@ def test_rename_premier_delete_and_add_from_the_deck_page(
 
 
 def test_the_delete_box_never_picks_commander_and_offers_no_category(server: Server) -> None:
-    """Review 2, M6: the delete box's pick is the biggest plain category (never Commander, a
-    Premier category or a board out of the deck), each choice is named for what it does, the
-    sentence follows the pick, and "No category" leaves the cards in the deck with none (an
-    Archidekt category delete after the cards are cleared); a Premier pick still asks once more."""
     from playwright.sync_api import sync_playwright
 
     sid = server.sign_in_and_link()
@@ -381,7 +343,6 @@ def test_the_delete_box_never_picks_commander_and_offers_no_category(server: Ser
         menu = page.locator(".ctxmenu[role=menu]")
         box = page.locator(BOX)
         rows_before = page.locator(".deckview li.row").count()
-        # Removal (3 cards): Ramp (2, plain) comes picked, not Commander (Premier) or Maybeboard
         _kebab(page, "Removal").click()
         menu.wait_for(timeout=3000)
         menu.locator("[role=menuitem]", has_text="Delete…").click()
@@ -407,10 +368,9 @@ def test_the_delete_box_never_picks_commander_and_offers_no_category(server: Ser
             _toast(page)
             == "Deleted “Removal”. Its 3 cards have no category now. Snapshot kept under History."
         )
-        assert page.locator(".deckview li.row").count() == rows_before  # every card still in the deck
+        assert page.locator(".deckview li.row").count() == rows_before
         assert server.ark.category_deletes_with_cards == [] and len(server.ark.category_deletes) == 1
         assert all("Removal" not in (r.get("categories") or []) for r in server.ark.decks[42]["cards"])
-        # with no plain category left, Ramp's box picks "No category"; Commander asks once more
         _kebab(page, "Ramp").click()
         menu.wait_for(timeout=3000)
         menu.locator("[role=menuitem]", has_text="Delete…").click()
@@ -424,18 +384,12 @@ def test_the_delete_box_never_picks_commander_and_offers_no_category(server: Ser
         assert "makes them commanders" in box.locator(".body").inner_text()
         box.locator(".acts button[data-cancel]").click()
         quiet(page)
-        assert len(server.ark.category_deletes) == 1  # kept
+        assert len(server.ark.category_deletes) == 1
         assert errors == [], errors
         browser.close()
 
 
 def test_the_delete_box_says_what_happens_to_cards_out_of_the_deck_and_to_commanders(server: Server) -> None:
-    """Confirmation pass, N1: deleting the Maybeboard said its card "stays in the deck with no
-    category" and offered "Sideboard (leaves the deck)" for a card that was never in the deck.
-    Each choice now says what happens from where the cards are: out of the deck they join it
-    (No category, a plain category, Commander) or move to another board and stay out, which
-    comes picked; from Commander they stop being commanders unless they go to another Premier
-    category. The sentence the server shows in its box says they join the deck too."""
     from playwright.sync_api import sync_playwright
 
     server.ark.add_side_row(42, "Sol Ring")
@@ -457,10 +411,10 @@ def test_the_delete_box_says_what_happens_to_cards_out_of_the_deck_and_to_comman
         body = box.locator(".body")
         m = re.match(r"Its (\d+) cards? ", body.inner_text())
         assert m, body.inner_text()
-        n = int(m.group(1))  # the fixture deck may hold a maybeboard row of its own
+        n = int(m.group(1))
         one = n == 1
         its = f"Its {n} card{'' if one else 's'} "
-        assert select.input_value() == "Sideboard"  # the other board: the cards stay as they are
+        assert select.input_value() == "Sideboard"
         assert its + f"move{'s' if one else ''} to “Sideboard”, still out of the deck." in body.inner_text()
         labels = select.locator("option").all_inner_texts()
         assert "Sideboard (still out of the deck)" in labels and "leaves the deck" not in " ".join(labels)
@@ -475,7 +429,6 @@ def test_the_delete_box_says_what_happens_to_cards_out_of_the_deck_and_to_comman
         becomes = f"become{'s' if one else ''} {'a commander' if one else 'commanders'}"
         assert joins + f" in “Commander” and {becomes}." in body.inner_text()
         assert "stay" not in body.inner_text()
-        # the server's own box (the move changes what counts) says the cards join the deck
         select.select_option("")
         box.locator(".acts button.danger").click()
         page.wait_for_function(BOX_TITLE, arg="Delete the category “Maybeboard”?", timeout=6000)
@@ -485,7 +438,6 @@ def test_the_delete_box_says_what_happens_to_cards_out_of_the_deck_and_to_comman
         box.locator(".acts button[data-cancel]").click()
         quiet(page)
         assert server.ark.category_deletes == []
-        # Commander (Premier, holding the commander): its cards stop being commanders
         _kebab(page, "Commander").click()
         menu.wait_for(timeout=3000)
         menu.locator("[role=menuitem]", has_text="Delete…").click()
@@ -507,7 +459,6 @@ def test_the_delete_box_says_what_happens_to_cards_out_of_the_deck_and_to_comman
 
 
 def test_the_owners_name_in_the_banner_is_a_44px_target_on_a_phone(server: Server) -> None:
-    """The phone banner's owner link (review 2, L8): a 44 px tap target without a taller line."""
     from playwright.sync_api import sync_playwright
 
     sid = server.sign_in_and_link()
@@ -519,6 +470,6 @@ def test_the_owners_name_in_the_banner_is_a_44px_target_on_a_phone(server: Serve
         b = owner.bounding_box()
         assert b and b["height"] >= 44, b
         line = owner.evaluate("el => el.parentElement.getBoundingClientRect().height")
-        assert line < 44 + 24, line  # the line itself stays short: the padding makes the target
+        assert line < 44 + 24, line
         assert errors == [], errors
         browser.close()

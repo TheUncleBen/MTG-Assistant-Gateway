@@ -1,18 +1,3 @@
-"""Where pages draw their own version of a shared part instead of using the shared one.
-
-The standard (docs/UI-STANDARD.md) gives each part one look: the page title (ui.page_head), the
-section heading, the button and its kinds, the chip, the panel, the box (ui.box, static/box.js) and
-the menu (static/cardmenu.js, static/menus.js). Their looks live in the shared sheets (theme.py,
-menus.py). A page that restyles one of them in its own stylesheet, writes one's markup by hand, or
-sets one's look from its script, grows a variant: the next change to the shared part does not
-reach it. That is how a fix "in one place" leaves the rest behind.
-
-This module counts those, per file. tests/test_shared_parts.py holds the counts to
-tests/shared_parts_baseline.json: a file may only go down. ``python -m tests.shared_parts`` prints
-the table; ``--lower`` writes the new, lower counts into the baseline after a migration.
-"""
-
-# ruff: noqa: E501 - its patterns read best on one line
 from __future__ import annotations
 
 import importlib
@@ -24,10 +9,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src" / "mtg_gateway"
 BASELINE = Path(__file__).resolve().parent / "shared_parts_baseline.json"
 
-# the shared sheets and the shared builders: the one place each part is drawn
 SHARED = {"theme.py", "menus.py", "ui.py", "box.js", "cardmenu.js", "menus.js", "layers.js", "topbar.js"}
 
-# the parts and what selects them (the last compound of a selector)
 PARTS = {
     "title": r"(^|[\s>+~,])h1\b",
     "heading": r"(^|[\s>+~,])h[23]\b",
@@ -37,7 +20,6 @@ PARTS = {
     "box": r"\.ui-box\b|\.mtgbox\b|\[role=dialog\]|(^|[\s>+~,])dialog\b",
     "menu": r"\.ctxmenu\b|\.mtgmenu\b|\.menu\b|\[role=menu\]",
 }
-# the properties that make a look (where a part sits on a page is the page's own business)
 LOOK = {
     "font-size",
     "font-weight",
@@ -66,12 +48,10 @@ RULE_RE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 
 
 def _strip_at(css: str) -> str:
-    # @media (...) { a{...} } -> a{...}; the wrapper braces are dropped, the rules kept
     return re.sub(r"@[^{]+\{", "", re.sub(r"/\*.*?\*/", "", css, flags=re.S))
 
 
 def restyles(css: str) -> list[tuple[str, str, str]]:
-    """(part, selector, property) for each look a stylesheet gives a shared part."""
     out = []
     for m in RULE_RE.finditer(_strip_at(css)):
         decls = [d.split(":", 1)[0].strip().lower() for d in m.group(2).split(";") if ":" in d]
@@ -83,9 +63,8 @@ def restyles(css: str) -> list[tuple[str, str, str]]:
             if not sel or sel.startswith(("@", "from", "to", "0%", "100%")):
                 continue
             last = re.split(r"\s*[\s>+~]\s*", sel)[-1]
-            last = re.sub(r"::?[a-z-]+(\([^)]*\))?", "", last)  # :hover, ::before
+            last = re.sub(r"::?[a-z-]+(\([^)]*\))?", "", last)
             for part, pat in PARTS.items():
-                # a box's or a menu's insides are the layer's look too; other parts, the part itself
                 where = sel if part in ("box", "menu") else last
                 if re.search(pat, " " + where):
                     out += [(part, sel, p) for p in looks]
@@ -103,20 +82,17 @@ def module_css(name: str) -> str:
     return "\n".join(parts)
 
 
-# markup a page writes by hand that a shared builder makes
 MARKUP = {
     "title": re.compile(r"<h1[\s>]"),
     "box": re.compile(r"role=['\"]dialog|aria-modal=|<dialog[\s>]"),
     "menu": re.compile(r"role=['\"]menu['\"]|className\s*=\s*['\"][^'\"]*\bctxmenu\b"),
 }
-# a script that sets a shared part's look itself
 SCRIPT_LOOK = re.compile(
     r"\.style\.(fontSize|fontWeight|borderRadius|border|background|backgroundColor|padding|boxShadow)\s*="
 )
 
 
 def census() -> dict[str, dict[str, int]]:
-    """file -> {kind: count}, for every file outside the shared ones that has any."""
     out: dict[str, dict[str, int]] = {}
     for f in sorted(SRC.glob("*.py")):
         if f.name in SHARED or f.name.startswith("_"):
@@ -124,7 +100,7 @@ def census() -> dict[str, dict[str, int]]:
         counts: dict[str, int] = {}
         try:
             css = module_css(f.stem)
-        except Exception:  # noqa: BLE001 - a module that cannot import on its own has no sheet here
+        except Exception:
             css = ""
         for part, _sel, _prop in restyles(css):
             counts[f"css:{part}"] = counts.get(f"css:{part}", 0) + 1
@@ -147,7 +123,6 @@ def census() -> dict[str, dict[str, int]]:
         n = len(SCRIPT_LOOK.findall(text))
         if n:
             counts["script:look"] = n
-        # a stylesheet a script injects
         for block in re.findall(r"`([^`]*\{[^`]*\})`", text):
             for part, _sel, _prop in restyles(block):
                 counts[f"css:{part}"] = counts.get(f"css:{part}", 0) + 1
@@ -161,7 +136,6 @@ def census() -> dict[str, dict[str, int]]:
 
 
 def compare(now: dict[str, dict[str, int]], base: dict[str, dict[str, int]]) -> tuple[list[str], list[str]]:
-    """(went up, went down): a file whose count of a kind is above the baseline, and below it."""
     up, down = [], []
     for f in sorted(set(now) | set(base)):
         for k in sorted(set(now.get(f, {})) | set(base.get(f, {}))):

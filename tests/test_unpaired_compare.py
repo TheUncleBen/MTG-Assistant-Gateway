@@ -1,8 +1,3 @@
-"""compare_decks with simulate for two decks of different sizes (assistant tool review AT-20,
-2026-10-28): the paired A/B needs the same size, and the real use, a work-in-progress deck
-against the finished one, rarely has it. Each deck now plays its own games under one seed, and
-the result says plainly that the numbers are not game for game."""
-
 from __future__ import annotations
 
 from .conftest import COLLECTION, Stack, stack_with
@@ -31,8 +26,6 @@ async def test_decks_of_different_sizes_play_unpaired_under_one_seed(stack: Stac
     assert runs[0]["n"] == runs[1]["n"] == 20
     assert "not game for game" in ab["note"] and "100" in ab["note"] and "103" in ab["note"], ab
     assert ab["a"]["text"].startswith("# Goldfish run") and ab["b"]["text"].startswith("# Goldfish run"), ab
-    # every run is a report (owner, 10-27; whole-application audit row 10): not one paired A/B
-    # report (that page reads a paired A/B's deltas) but each deck's own solo test, naming the other
     assert out["stored"] is True and out["report_id"] == out["report_ids"]["a"], out
     assert "kept as a report of its own" in ab["note"], ab
     for side in ("a", "b"):
@@ -41,7 +34,7 @@ async def test_decks_of_different_sizes_play_unpaired_under_one_seed(stack: Stac
         )
         assert got["ok"] and got["source"]["kind"] == "compare_unpaired", got
         assert got["source"]["label"] == "Comparison, not game for game" and got["source"]["side"] == side
-        assert got["goldfish"]["text"] == ab[side]["text"], got  # the solo test as the deck played it
+        assert got["goldfish"]["text"] == ab[side]["text"], got
         assert "against" in got["deck_name"], got["deck_name"]
     listed = structured(await call(stack.h, token, "list_deck_reports", {}))["reports"]
     assert {r["report_id"] for r in listed} >= set(out["report_ids"].values()), listed

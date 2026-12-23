@@ -1,9 +1,3 @@
-"""Decision C8 (0.7.46), the navigation parts: Forum in More's Community group and on the rail;
-Binder as one place with a Cards | Lists | Watchlist switch (mockup screen 8): Lists holds the
-Archidekt lists that shape decks (category templates, default categories, color tags, custom
-cards), the cards pinned on Archidekt among them, and the watchlist's own lists; the Account
-page keeps a row to it."""
-
 from __future__ import annotations
 
 import re
@@ -70,8 +64,6 @@ def test_the_rail_has_forum_before_alerts_and_the_phone_bar_keeps_it_in_more(ser
     page = _client(server).get("/decks").text
     bar = page.split("<nav class='tabbar' aria-label='Sections'>")[1].split("<details")[0]
     tabs = re.findall(r"<a href='([^']+)'(?: class='([^']*)')?", bar)
-    # the rail without More (0.7.46 redesign, screen 1): More's pages after the four, Forum last
-    # of them, then Alerts at the foot
     assert tabs == [
         ("/", ""),
         ("/decks", ""),
@@ -101,8 +93,6 @@ def test_watchlist_and_every_list_light_binder_and_account_lights_the_picture(se
 
 
 async def test_binder_pages_lead_back_to_the_binder(member: Browser) -> None:
-    """One Binder (0.7.47): with watchlists on, the Binder page is the place, and the pages it opens
-    have "‹ Binder" back and their own name instead of the old switch."""
     back = "<a class='ui-cap ui-back' href='/binder'>"
     cards = (await member.http.get("/collection")).text
     assert back in cards and "<h1>Archidekt collection" in cards
@@ -111,11 +101,10 @@ async def test_binder_pages_lead_back_to_the_binder(member: Browser) -> None:
     assert back in hub and "<h1>Archidekt lists</h1>" in hub
     assert "<h2 class='ui-group'>Your Archidekt lists</h2>" in hub and "Watchlist lists</h2>" not in hub
     wants = (await member.http.get("/collection/wants")).text
-    # a list's page is one level under the Lists page: its way back is there (0.7.48 loop round)
     assert "<a class='ui-cap ui-back' href='/collection/lists'>" in wants and back not in wants
     assert "<h1>Pinned cards <span class='cn'>" in wants
-    assert "Sol Ring" in wants and "for Meren" in wants  # the pin seeded on Archidekt
-    assert "href='/collection/wants?remove=31'" in wants  # the row's menu stays on this page
+    assert "Sol Ring" in wants and "for Meren" in wants
+    assert "href='/collection/wants?remove=31'" in wants
     watch = (await member.http.get("/watchlist")).text
     assert back in watch and "<h1>Watchlist" in watch
 
@@ -129,7 +118,6 @@ async def test_old_pins_addresses_land_on_wants_and_a_save_comes_back_there(
     r = await member.http.post(
         "/lists/pins", data={"csrf": csrf, "action": "edit", "pin_id": "31", "quantity": "2"}
     )
-    # the notice's Undo token rides after the code (0.7.46 audit QG-09)
     assert r.status_code == 303 and r.headers["location"].startswith("/collection/wants?ok=pin_saved&undo=")
     assert stack.ark.account.pins[WHO][0]["quantity"] == 2
     page = (await member.http.get(r.headers["location"])).text
@@ -148,7 +136,6 @@ async def test_the_lists_live_in_binder_with_the_pins_among_them(member: Browser
         "/lists/btags",
     ]
     assert "Pinned cards" in tabs
-    # the way back: one capsule to the Lists page, not Account, and no trail beside it
     assert "<a class='ui-cap ui-back' href='/collection/lists'>" in page and "class='crumbs" not in page
     assert "<span>Lists</span></a></p>" in page and "<h1>Category templates <span class='cn'>" in page
     assert "<a class='ui-cap' href='/account'>Account</a>" not in page

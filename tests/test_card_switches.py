@@ -1,10 +1,3 @@
-"""set_companion and set_back_face (Archidekt parity release 1, approved by the owner 22 Oct 2026, "All
-as recommended"): Archidekt's card menu switches a row's Companion and "show back face by
-default" (its modifyCards ``companion`` and ``flippedDefault``, read from its site code). The
-gateway sends them like the other row changes (set_label, set_mana_value): every row of the card
-in that zone, the row's other values kept, read back after, put back by a restore. A companion
-change waits for the member's press in every mode (it changes what the deck is legal with)."""
-
 from __future__ import annotations
 
 import pytest
@@ -19,11 +12,11 @@ from .track_a_helpers import apply_any
 DELVER = "Delver of Secrets // Insectile Aberration"
 
 
-def _row(ark, name: str) -> dict:  # noqa: ANN001
+def _row(ark, name: str) -> dict:
     return next(c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == name)
 
 
-async def _propose(h, token: str, change: dict) -> dict:  # noqa: ANN001
+async def _propose(h, token: str, change: dict) -> dict:
     return structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": [change]}))
 
 
@@ -71,16 +64,14 @@ async def test_companion_waits_for_the_press_then_applies_reads_back_and_restore
     p = await _propose(h, token, {"action": "set_companion", "name": "Sol Ring", "companion": True})
     assert p["ok"] and "Sol Ring: companion off -> on" in p["diff"], p
     assert p["assistant_may_apply"] is False and p["risk_reason"] == modes.COMPANION_REASON, p
-    a = await apply_any(h, token, p["proposal_id"])  # the member's press
+    a = await apply_any(h, token, p["proposal_id"])
     assert a["ok"] and a["result"]["verified"] is True, a
     assert row["companion"] is True and row["label"] == "Have,#37d67a"
     sent = [e for patch in ark.patches for e in patch.get("cards", [patch])]
     assert sent[-1]["modifications"]["companion"] is True
-    # the same again changes nothing
     assert not (await _propose(h, token, {"action": "set_companion", "name": "Sol Ring", "companion": True}))[
         "ok"
     ]
-    # Restore under History switches it back off
     r = structured(await call(h, token, "propose_restore_snapshot", {"snapshot_id": a["snapshot_id"]}))
     assert r["ok"] and "Sol Ring: companion on -> off" in r["diff"], r
     a2 = await apply_any(h, token, r["proposal_id"])
@@ -116,10 +107,6 @@ async def test_back_face_on_a_two_faced_card_only(stack: Stack) -> None:
 async def test_a_switch_keeps_the_risk_reason_it_was_judged_by_once_applied(
     stack: Stack, mode: str, change: dict
 ) -> None:
-    """Review F12: a companion change was proposed as "changes the deck's companion", and once
-    applied read "contains a change that is not a card add, remove, quantity, …": the reason
-    stored when it closed was worked out another way than the one shown while it waited. Each
-    switch has a plain reason, and a closed proposal keeps the reason it waited with."""
     from .test_approval_modes import _set_mode
 
     h, ark = stack.h, stack.ark
@@ -150,7 +137,7 @@ async def test_a_switch_archidekt_ignores_is_not_reported_verified(stack: Stack)
     token = await linked_user(stack)
     real = ark.apply_patch
 
-    def drop_companion(deck, cards):  # noqa: ANN001, ANN202
+    def drop_companion(deck, cards):
         for e in cards:
             e.get("modifications", {}).pop("companion", None)
         return real(deck, cards)
@@ -166,8 +153,6 @@ async def test_a_switch_archidekt_ignores_is_not_reported_verified(stack: Stack)
 async def test_removing_or_cutting_the_companion_waits_in_every_mode(
     stack: Stack, mode: str, cut: str
 ) -> None:
-    """Security review 0.7.42 S-03: the companion rule covered set_companion only, so a plain
-    remove of the companion card applied in Full auto and the deck lost its companion."""
     from .test_approval_modes import _set_mode
 
     h, ark = stack.h, stack.ark

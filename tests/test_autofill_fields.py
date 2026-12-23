@@ -1,12 +1,3 @@
-"""No form field reads as a payment card's to the browser (the owner, 2026-10-28: Android offered the
-saved bank cards on the card name boxes). Browsers guess a field's purpose from its id, its name,
-its label, its placeholder and its aria-label; words such as "card", "number", "cc", "cvc" and
-"expiry" there make Chrome on Android treat a box as a payment card's. So none of a page's text
-fields and selects carries them. Hidden fields (never filled by a person), checkboxes and radio
-buttons, and text areas (autofill fills none of them) are left out, and so is "cards", a list's
-word (the site search's "Search cards and decks"). The server still takes the old field names,
-from a page opened before an update."""
-
 from __future__ import annotations
 
 import re
@@ -19,21 +10,17 @@ from .test_companion import NAV, linked_browser
 from .test_deck_categories import _give_categories
 from .test_deck_categories_page import POST, _csrf, _ids
 
-# "cc" only as a word of its own ("cc-add", not "accept" or "account"); "card" but not "cards"
 PAYMENT = re.compile(r"card(?!s\b)|number|cvc|cvv|csc|expir|credit|(?<![a-z])cc(?![a-z])", re.IGNORECASE)
 SKIP_TYPES = {"hidden", "checkbox", "radio", "submit", "button", "reset", "image", "file", "range", "color"}
 
 
 class _Fields(HTMLParser):
-    """Each field with its id, name, placeholder, aria-label and label text (a label it sits in,
-    or one that names it with ``for``; the label's own words, not a select's options)."""
-
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.fields: list[dict[str, str]] = []
-        self.labels: list[dict] = []  # open labels: {for, text, fields}
+        self.labels: list[dict] = []
         self.by_for: dict[str, list[str]] = {}
-        self.inside = 0  # depth inside a select or textarea (their text is not the label's)
+        self.inside = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         a = {k: v or "" for k, v in attrs}
@@ -67,7 +54,6 @@ class _Fields(HTMLParser):
 
 
 def payment_words(page: str) -> list[str]:
-    """Each field whose id, name, label, placeholder or aria-label has a payment card's word."""
     p = _Fields()
     p.feed(page)
     out = []
@@ -112,14 +98,12 @@ async def test_no_page_field_reads_as_a_payment_cards(stack: Stack) -> None:
             r = await b.http.get(path, headers=NAV)
             assert r.status_code == 200, (path, r.status_code)
             bad += [f"{path}: {x}" for x in payment_words(r.text)]
-        # deleting a category that still has cards asks where they go
         page, csrf = await _csrf(b)
         r = await b.http.post(
             POST, data={"csrf": csrf, "action": "delete", "delete": str(_ids(page)["Ramp"])}, headers=NAV
         )
         assert r.status_code == 200 and "Delete the category" in r.text, r.text
         bad += [f"category delete: {x}" for x in payment_words(r.text)]
-        # a custom card's Add to deck box
         box = custom_add_box(
             "0" * 32, {"values": {"name": "Homebrew", "id": 1}, "decks": [{"id": 42, "name": "D"}]}
         )
@@ -130,7 +114,6 @@ async def test_no_page_field_reads_as_a_payment_cards(stack: Stack) -> None:
 
 
 async def test_the_forms_new_field_names_are_taken(stack: Stack) -> None:
-    """The renamed fields (cn, cover, dci_id, move_to) reach what they set."""
     _give_categories(stack.ark)
     uid = "be68e315-ffef-40a8-8a46-1c042b148c03"
     stack.ark.decks[42]["cards"][0]["card"]["uid"] = uid

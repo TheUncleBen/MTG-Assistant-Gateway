@@ -1,8 +1,3 @@
-"""Assistant pages in a real browser on a phone (0.7.46 review, findings F6, F8, F12 and F14): a
-test still going shows on its deck's page and on Home with the animated spinner and the way to its
-report; the Goldfish page's way back is the grey capsule, not blue text; every card name on a
-report reads the same on a touch screen; the deck names on History and Reports are finger-sized."""
-
 from __future__ import annotations
 
 import json
@@ -59,7 +54,6 @@ def test_a_running_test_shows_on_its_deck_page_and_on_home_until_it_is_done(serv
     if exe == "missing":
         pytest.skip("no Chromium available for Playwright")
     sid = server.sign_in_and_link()
-    # Forge playing its games: 2 of 5 done
     store_report(server.db, "user-1", "rep_run", goldfish=None)
     forge = {"state": "running", "games_requested": 5, "result": {"games": 2}}
     _set(server, "rep_run", forge_state="running", forge_json=json.dumps(forge))
@@ -84,14 +78,12 @@ def test_a_running_test_shows_on_its_deck_page_and_on_home_until_it_is_done(serv
             assert _animated(page, f"section.needs li {SPIN}")
             assert row.locator("a[href='/history/reports/rep_run']").count() == 1
             assert "Forge test" not in page.locator("section.needs").inner_text()
-            # the research service's part still out: its own words
             _set(server, "rep_run", research_state="running")
             open_page(page, f"{server.base}/decks/42")
             assert (
                 "the solo test is running on the research service"
                 in page.locator("p.notice.testing").inner_text()
             )
-            # every part done: the mark is gone from both pages
             _set(server, "rep_run", research_state=None, forge_state="done")
             open_page(page, f"{server.base}/decks/42")
             assert page.locator("p.notice.testing").count() == 0
@@ -119,7 +111,7 @@ def test_the_goldfish_way_back_is_the_grey_capsule(server: Server) -> None:
                 assert page.locator(".gf-back").count() == 0
                 back = page.locator(".gf-crumbs a.ui-cap")
                 assert back.count() == 1 and back.get_attribute("href") == "/decks/42"
-                assert back.inner_text().strip() == "Deck"  # the place it goes back to (C5)
+                assert back.inner_text().strip() == "Deck"
                 box = back.bounding_box()
                 assert box and box["height"] >= 44, box
                 colours = page.evaluate(
@@ -128,7 +120,6 @@ def test_the_goldfish_way_back_is_the_grey_capsule(server: Server) -> None:
                     " getComputedStyle(document.documentElement).getPropertyValue('--link').trim()]"
                 )
                 assert colours[0] == colours[1], (scheme, colours)
-                # the deck is still named, first on the facts line under the page's title
                 assert "Sample Commander Deck" in page.locator(".gf-intro .gf-deck").inner_text()
                 ctx.close()
         finally:
@@ -138,7 +129,6 @@ def test_the_goldfish_way_back_is_the_grey_capsule(server: Server) -> None:
 def test_every_card_name_on_a_report_reads_the_same_on_a_touch_screen(server: Server) -> None:
     from playwright.sync_api import sync_playwright
 
-    # the orange underline is for a pointer that can hover, never left on the last tapped name
     assert re.search(r"@media \(hover:hover\)\{\.rv-page \.cardlink:hover", report_page.REPORT_PAGE_CSS)
     exe = _chromium_path()
     if exe == "missing":
@@ -151,7 +141,7 @@ def test_every_card_name_on_a_report_reads_the_same_on_a_touch_screen(server: Se
             ctx = _phone(browser, server, sid)
             page = ctx.new_page()
             open_page(page, f"{server.base}/history/reports/rep_done")
-            assert not page.evaluate("() => matchMedia('(hover: hover)').matches")  # a phone
+            assert not page.evaluate("() => matchMedia('(hover: hover)').matches")
             names = page.locator("button.cardlink[data-card]")
             assert names.count() >= 2
             names.first.hover()

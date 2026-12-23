@@ -1,11 +1,3 @@
-"""The Android app's notifications (notify.py): the stream route the app keeps open on the
-gateway's own address, relaying the member's topic from the stack's ntfy server, its refusals, the
-filtering of ntfy's events, kicks when a member switches off or disconnects their phones, the
-gateway's stop, grouped messages per deck and the Account card inside the app.
-
-The gateway is driven as a raw ASGI app so each streamed line can be read as it is sent (httpx's
-ASGI transport waits for the whole body), and ntfy is a fake whose stream the test feeds."""
-
 from __future__ import annotations
 
 import asyncio
@@ -29,9 +21,6 @@ APP_UA = "Mozilla/5.0 (Linux; Android 16; wv) Chrome/140 Mobile Safari/537.36 MT
 
 
 class FakeNtfy:
-    """ntfy as the gateway sees it: publishes and deletes are recorded, and each subscription
-    (``GET /{topic}/json``) streams the lines the test puts in its queue (None ends it)."""
-
     def __init__(self) -> None:
         self.published: list[dict] = []
         self.deleted: list[str] = []
@@ -61,7 +50,6 @@ class FakeNtfy:
         return httpx.Response(200, content=lines())
 
     def say(self, **event: Any) -> None:
-        """One line on the newest subscription."""
         self.feeds[-1].put_nowait(json.dumps(event))
 
 
@@ -78,9 +66,6 @@ stack_options = stack_with(OPTIONS)
 
 
 class Stream:
-    """One app connection to the stream route, driven as raw ASGI: ``status``, ``headers`` and
-    each line as the gateway sends it."""
-
     def __init__(self, st: Stack, key: str | None, since: str = "") -> None:
         self.sent: asyncio.Queue[dict] = asyncio.Queue()
         self.gone = asyncio.Event()
@@ -122,7 +107,6 @@ class Stream:
         return self
 
     async def body(self) -> bytes:
-        """The whole body of a refusal."""
         out = b""
         while True:
             msg = await asyncio.wait_for(self.sent.get(), 5)
@@ -131,7 +115,6 @@ class Stream:
                 return out
 
     async def line(self, timeout: float = 5) -> dict | None:
-        """The next line, or None once the gateway ended the stream."""
         while b"\n" not in self._buf:
             msg = await asyncio.wait_for(self.sent.get(), timeout)
             self._buf += msg.get("body", b"")
@@ -141,7 +124,6 @@ class Stream:
         return json.loads(raw)
 
     async def ended(self) -> bool:
-        """True once the gateway closed the stream (lines still on the way are skipped)."""
         while await self.line() is not None:
             pass
         await asyncio.wait_for(self.task, 5)
@@ -153,9 +135,8 @@ class Stream:
 
 
 async def _member(st: Stack, *, app: bool = False) -> tuple[Browser, str]:
-    """A signed-in member with notifications on, and their app's key (their topic)."""
     b = Browser(st.h)
-    await b.login("/account")  # in a browser: the app signs in through one too
+    await b.login("/account")
     if app:
         b.http.headers["user-agent"] = APP_UA
     data = {"action": "notify_save", "ntfy_on": "1", "on_proposals": "1", "on_reports": "1"}
@@ -173,9 +154,6 @@ async def _refusal(st: Stack, key: str | None) -> tuple[int, dict]:
     return s.status, json.loads(await s.body())
 
 
-# -- refusals -------------------------------------------------------------------------------------
-
-
 async def test_the_stream_refuses_keys_that_are_nobodys_and_members_who_are_off(stack: Stack) -> None:
     b, key = await _member(stack)
     try:
@@ -183,11 +161,10 @@ async def test_the_stream_refuses_keys_that_are_nobodys_and_members_who_are_off(
         for bad in (None, "", "mtg-short-topic-1234", "mtg-" + "x" * 22, key + "x"):
             status, body = await _refusal(stack, bad)
             assert (status, body["error"]) == (401, "unknown_key")
-        # a member who switched notifications off
         await _post(b, {"action": "notify_save"})
         status, body = await _refusal(stack, key)
         assert (status, body["error"]) == (403, "off")
-        assert stack.ntfy.subscribed == []  # ntfy was never asked
+        assert stack.ntfy.subscribed == []
     finally:
         await b.aclose()
 
@@ -205,14 +182,11 @@ async def test_the_stream_refuses_removed_members_too_many_connections_and_a_sil
         monkeypatch.setattr(stack.gw.membership, "check", check)
         assert (await _refusal(stack, key))[0] == 401
         assert (await _refusal(stack, key))[1]["error"] == "unavailable"
-        # none of the member's sign-ins honoured: refused, but not a stop code (Push.kt), so the
-        # phone keeps its key and tries again until they sign in again (C2)
         status, body = await _refusal(stack, key)
         assert (status, body["error"]) == (403, "sign_in_again")
         stack.gw.notifier._streams[key] = notify.STREAM_MAX_PER_KEY
         status, body = await _refusal(stack, key)
         assert (status, body["error"]) == (429, "too_many")
-        # the whole gateway's cap: every other member's phones together
         stack.gw.notifier._streams = {f"mtg-other{i:04d}": 1 for i in range(notify.STREAM_MAX_TOTAL)}
         status, body = await _refusal(stack, key)
         assert (status, body["error"]) == (503, "busy")
@@ -220,7 +194,7 @@ async def test_the_stream_refuses_removed_members_too_many_connections_and_a_sil
         stack.ntfy.status = 500
         status, body = await _refusal(stack, key)
         assert (status, body["error"]) == (503, "unavailable")
-        assert stack.gw.notifier.streams(key) == 0  # a refused connection is not counted
+        assert stack.gw.notifier.streams(key) == 0
     finally:
         await b.aclose()
 
@@ -231,9 +205,6 @@ async def test_no_stream_without_a_notification_server(tmp_path, idp) -> None:
     async with open_stack(tmp_path, idp, StackOptions(settings={"writes_enabled": True})) as st:
         status, body = await _refusal(st, "mtg-" + "a" * 22)
         assert (status, body["error"]) == (404, "not_set_up")
-
-
-# -- the relay ------------------------------------------------------------------------------------
 
 
 async def test_the_app_gets_its_messages_filtered_once_each_with_keepalives(
@@ -265,13 +236,12 @@ async def test_the_app_gets_its_messages_filtered_once_each_with_keepalives(
             "attachment": {"url": "https://elsewhere.test/x"},
         }
         stack.ntfy.say(**msg)
-        stack.ntfy.say(**msg)  # ntfy can send one twice after since=
-        stack.ntfy.say(id="p1", time=3, event="poll_request", topic=key)  # not for the app
+        stack.ntfy.say(**msg)
+        stack.ntfy.say(id="p1", time=3, event="poll_request", topic=key)
         stack.ntfy.say(id="d1", time=4, event="message_delete", topic=key, sequence_id="deck-42")
         got = await s.line()
         assert got == {k: msg[k] for k in notify.STREAM_FIELDS}
         assert (await s.line())["event"] == "message_delete"
-        # quiet ntfy: the gateway's own keepalive keeps proxies from closing the connection
         assert (await s.line())["event"] == "keepalive"
         assert stack.gw.notifier.streams(key) == 1
     finally:
@@ -295,13 +265,13 @@ async def test_switching_off_or_disconnecting_phones_ends_the_stream(stack: Stac
     b, key = await _member(stack)
     try:
         s = await Stream(stack, key).start()
-        await _post(b, {"action": "notify_save"})  # off
+        await _post(b, {"action": "notify_save"})
         assert await s.ended()
         assert (await _refusal(stack, key))[0] == 403
         await _post(b, {"action": "notify_save", "ntfy_on": "1"})
-        assert notify.prefs(stack.h.db, "user-1")["ntfy_topic"] == key  # on again: same phones
+        assert notify.prefs(stack.h.db, "user-1")["ntfy_topic"] == key
         s = await Stream(stack, key).start()
-        await _post(b, {"action": "notify_new_topic"})  # Disconnect my phones
+        await _post(b, {"action": "notify_new_topic"})
         assert await s.ended()
         assert (await _refusal(stack, key))[0] == 401
         assert stack.gw.notifier.streams(key) == 0
@@ -315,7 +285,7 @@ async def test_a_change_made_elsewhere_ends_the_stream_at_the_next_check(stack: 
     b, key = await _member(stack)
     try:
         s = await Stream(stack, key).start()
-        notify.save_prefs(stack.h.db, "user-1", ntfy_on=False)  # another gateway process, a restore
+        notify.save_prefs(stack.h.db, "user-1", ntfy_on=False)
         assert await s.ended()
     finally:
         await b.aclose()
@@ -336,12 +306,12 @@ async def test_a_member_removed_at_the_identity_provider_is_cut_off_at_the_next_
         monkeypatch.setattr(stack.gw.membership, "check", check)
         s = await Stream(stack, key).start()
         assert s.status == 200
-        await asyncio.sleep(0.3)  # several checks while still allowed: still open
-        assert stack.gw.notifier.streams(key) == 1
-        outcome = Membership.UNAVAILABLE  # the identity provider not answering cuts nobody off
         await asyncio.sleep(0.3)
         assert stack.gw.notifier.streams(key) == 1
-        outcome = Membership.SIGN_IN  # no sign-in of theirs honoured any more: it ends too (C2)
+        outcome = Membership.UNAVAILABLE
+        await asyncio.sleep(0.3)
+        assert stack.gw.notifier.streams(key) == 1
+        outcome = Membership.SIGN_IN
         assert await s.ended()
         assert stack.gw.notifier.streams(key) == 0
         outcome = Membership.ALLOWED
@@ -371,7 +341,7 @@ async def test_connections_made_at_once_still_stop_at_the_cap(stack: Stack) -> N
 async def test_a_client_gone_before_the_stream_starts_frees_its_connection(stack: Stack) -> None:
     b, key = await _member(stack)
     try:
-        refused = Stream(stack, None)  # only for its request; refused at once without a key
+        refused = Stream(stack, None)
         await refused.close()
         scope = {
             **refused.scope,
@@ -385,17 +355,17 @@ async def test_a_client_gone_before_the_stream_starts_frees_its_connection(stack
             if not asked:
                 asked = True
                 return {"type": "http.request", "body": b"", "more_body": False}
-            await stuck.wait()  # the reply's start is being written...
-            return {"type": "http.disconnect"}  # ...when the phone goes away
+            await stuck.wait()
+            return {"type": "http.disconnect"}
 
         async def send(msg: dict) -> None:
             if msg["type"] == "http.response.start":
                 stuck.set()
-                await asyncio.sleep(3600)  # a socket that never takes the reply
+                await asyncio.sleep(3600)
 
         task = asyncio.ensure_future(stack.h.app(scope, receive, send))
         await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 5)
-        assert stack.gw.notifier.streams(key) == 0  # counted, then given back
+        assert stack.gw.notifier.streams(key) == 0
     finally:
         await b.aclose()
 
@@ -406,9 +376,9 @@ async def test_a_silent_or_closed_ntfy_ends_the_stream(stack: Stack, monkeypatch
     b, key = await _member(stack)
     try:
         s = await Stream(stack, key).start()
-        assert await s.ended()  # nothing from ntfy for STREAM_STALE seconds
+        assert await s.ended()
         s = await Stream(stack, key).start()
-        stack.ntfy.feeds[-1].put_nowait(None)  # ntfy closed it
+        stack.ntfy.feeds[-1].put_nowait(None)
         assert await s.ended()
     finally:
         await b.aclose()
@@ -427,9 +397,6 @@ async def test_the_gateway_stopping_ends_every_stream(stack: Stack) -> None:
         await b.aclose()
 
 
-# -- grouped messages -----------------------------------------------------------------------------
-
-
 async def test_a_group_replaces_its_message_and_withdraw_removes_it(stack: Stack) -> None:
     b, key = await _member(stack)
     try:
@@ -439,30 +406,24 @@ async def test_a_group_replaces_its_message_and_withdraw_removes_it(stack: Stack
         )
         assert stack.ntfy.published[-1]["sequence_id"] == "deck-42"
         assert await n.send("user-1", "reports", "Deck report finished", "Done.", "/r", group="../x")
-        assert "sequence_id" not in stack.ntfy.published[-1]  # not a group the gateway makes
+        assert "sequence_id" not in stack.ntfy.published[-1]
         assert await n.withdraw("user-1", "deck-42")
         assert stack.ntfy.deleted == [f"/{key}/deck-42"]
         assert not await n.withdraw("user-1", "deck-x")
-        # withdraw ignores the member's event choices: a message never outlives its cause
-        await _post(b, {"action": "notify_save", "ntfy_on": "1"})  # proposals unticked
+        await _post(b, {"action": "notify_save", "ntfy_on": "1"})
         assert not await n.send("user-1", "proposals", "t", "m", group="deck-42")
         assert await n.withdraw("user-1", "deck-42")
     finally:
         await b.aclose()
 
 
-# -- the Account card in the app ------------------------------------------------------------------
-
-
 async def test_the_card_in_the_app_names_samsungs_never_sleeping_apps(stack: Stack) -> None:
-    """Samsung's own battery saving can stop the app's connection whatever Android allows, so the
-    card names the list that keeps it awake (0.7.46 review)."""
     b, _key = await _member(stack, app=True)
     try:
         await _post(b, {"action": "notify_save", "ntfy_on": "1", "on_proposals": "1"})
-        page = (await b.http.get(N)).text  # the card has its own page (Account details list)
+        page = (await b.http.get(N)).text
         step = "On a Samsung phone, also add the app to Never sleeping apps (Settings, Battery, Background"
-        assert page.count(step) == 2  # connected, and not yet connected
+        assert page.count(step) == 2
         assert f"Always connected. {step}" in page
     finally:
         await b.aclose()
@@ -478,13 +439,11 @@ async def test_the_card_in_the_app_connects_this_phone(stack: Stack) -> None:
         assert f"data-native-state='notificationsState' data-native-arg='{key}'" in page
         assert "Get push notifications on this phone" in page and "Update the app" in page
         assert "/install?for=android" not in page
-        # a topic a member chose before 0.7.30 is replaced: only gateway-made topics are keys
         notify.save_prefs(stack.h.db, "user-1", ntfy_topic="mtg-my-own-topic-1234")
         page = (await b.http.get(N)).text
         new = notify.prefs(stack.h.db, "user-1")["ntfy_topic"]
         assert notify.STRONG_TOPIC_RE.fullmatch(new) and f"data-native-arg='{new}'" in page
         assert "mtg-my-own-topic-1234" not in page
-        # off: no phone part and no Send test
         r = await _post(b, {"action": "notify_save"})
         assert r.headers["location"] == f"{N}?ok=notify_off#notifications"
         page = (await b.http.get(N)).text
@@ -494,10 +453,6 @@ async def test_the_card_in_the_app_connects_this_phone(stack: Stack) -> None:
 
 
 async def test_the_card_outside_the_app_says_to_tick_and_save_in_the_app(stack: Stack) -> None:
-    """Outside the app the card's hint names the steps in order: in the app, tick Send me
-    notifications and press Save push notifications (saving there connects the phone). It used to say
-    only "press Get push notifications on this phone", a button that shows once notifications are on.
-    The summary's choice is labelled How often, not as if it were a button that sends it."""
     b, _key = await _member(stack, app=False)
     try:
         page = (await b.http.get(N)).text
@@ -511,14 +466,11 @@ async def test_the_card_outside_the_app_says_to_tick_and_save_in_the_app(stack: 
 
 
 def test_every_topic_the_gateway_didnt_make_is_replaced(tmp_path) -> None:
-    """A topic a member typed in 0.7.26 can have the same form as one the gateway makes (mtg- and
-    22 characters), so the form can't tell them apart: only the gateway's mark can. Each one stored
-    before the upgrade is replaced, and a key made after it is kept."""
     db = Database(tmp_path / "gw.sqlite")
     try:
         for sub in ("typed", "short"):
             db.upsert_user(sub, email=None, name=None, preferred_username=None, groups=[])
-        typed = "mtg-" + "MyOwnTopicIsTwentyTwoC"  # typed by the member, in the new keys' form
+        typed = "mtg-" + "MyOwnTopicIsTwentyTwoC"
         assert notify.STRONG_TOPIC_RE.fullmatch(typed) and not notify.strong_topic(db, "typed", typed)
         notify.save_prefs(db, "typed", ntfy_on=True, ntfy_topic=typed)
         notify.save_prefs(db, "short", ntfy_topic="mtg-my-own-topic")
@@ -526,9 +478,8 @@ def test_every_topic_the_gateway_didnt_make_is_replaced(tmp_path) -> None:
         after = {sub: notify.prefs(db, sub)["ntfy_topic"] for sub in ("typed", "short")}
         assert typed not in after.values() and "mtg-my-own-topic" not in after.values()
         assert all(notify.strong_topic(db, sub, t) for sub, t in after.items())
-        assert not notify.strong_topic(db, "short", after["typed"])  # the mark is each member's own
-        assert notify.prefs(db, "typed")["ntfy_on"] is True  # only the topic changes
-        # the next start: a key made after the upgrade stays
+        assert not notify.strong_topic(db, "short", after["typed"])
+        assert notify.prefs(db, "typed")["ntfy_on"] is True
         assert notify.replace_old_topics(db) == 0
         assert {sub: notify.prefs(db, sub)["ntfy_topic"] for sub in ("typed", "short")} == after
     finally:
@@ -536,8 +487,6 @@ def test_every_topic_the_gateway_didnt_make_is_replaced(tmp_path) -> None:
 
 
 def test_the_marks_key_is_read_once_and_kept_in_memory(tmp_path) -> None:
-    """A phone connecting checks its topic's mark; after the first read that takes no write
-    transaction on the database."""
     db = Database(tmp_path / "gw.sqlite")
     try:
         db.upsert_user("u", email=None, name=None, preferred_username=None, groups=[])
@@ -549,7 +498,7 @@ def test_the_marks_key_is_read_once_and_kept_in_memory(tmp_path) -> None:
             opened.append(1)
             return real_tx(*a, **k)
 
-        db.tx = counting_tx  # type: ignore[method-assign]
+        db.tx = counting_tx
         for _ in range(3):
             assert notify.strong_topic(db, "u", topic)
         assert opened == []
@@ -558,14 +507,11 @@ def test_the_marks_key_is_read_once_and_kept_in_memory(tmp_path) -> None:
 
 
 async def test_a_topic_typed_while_an_older_version_ran_is_never_a_key(stack: Stack) -> None:
-    """Rolled back to 0.7.29 after the update, a member can type a topic of the keys' form again.
-    The stream refuses it at once, the Account page in the app doesn't hand it to the phone, and
-    the next start replaces it."""
     b, key = await _member(stack, app=True)
     try:
         db = stack.h.db
         typed = "mtg-" + "a" * 22
-        notify.save_prefs(db, "user-1", ntfy_on=True, ntfy_topic=typed)  # what 0.7.29's notify_save does
+        notify.save_prefs(db, "user-1", ntfy_on=True, ntfy_topic=typed)
         status, body = await _refusal(stack, typed)
         assert (status, body["error"]) == (401, "unknown_key")
         assert notify.replace_old_topics(db) == 1
@@ -580,7 +526,7 @@ async def test_a_topic_typed_while_an_older_version_ran_is_never_a_key(stack: St
 async def test_a_key_made_after_the_upgrade_still_connects_after_a_restart(stack: Stack) -> None:
     b, key = await _member(stack, app=True)
     try:
-        assert notify.replace_old_topics(stack.h.db) == 0  # what the next start runs
+        assert notify.replace_old_topics(stack.h.db) == 0
         assert notify.prefs(stack.h.db, "user-1")["ntfy_topic"] == key
         s = await Stream(stack, key).start()
         assert s.status == 200
@@ -606,11 +552,10 @@ async def test_one_message_per_deck_follows_its_waiting_count(stack: Stack) -> N
         n.deck_waiting("user-1", "42", "Atraxa, Grand  Unifier", 1, "/decks/42")
         await n.drain()
         msg = stack.ntfy.published[-1]
-        # 0.7.47: the type and the deck first, the count and what to do in its line
         assert msg["title"] == "Review · Atraxa, Grand Unifier" and msg["tags"] == ["waiting"]
         assert msg["sequence_id"] == "deck-42" and msg["click"] == "https://mtg.test/decks/42"
         assert msg["message"] == "1 change to apply or reject."
-        n.deck_waiting("user-1", "42", "Atraxa, Grand Unifier", 1, "/decks/42")  # no change: nothing sent
+        n.deck_waiting("user-1", "42", "Atraxa, Grand Unifier", 1, "/decks/42")
         n.deck_waiting("user-1", "42", "Atraxa, Grand Unifier", 2, "/decks/42")
         await n.drain()
         assert (
@@ -620,7 +565,7 @@ async def test_one_message_per_deck_follows_its_waiting_count(stack: Stack) -> N
         n.deck_waiting("user-1", "42", "Atraxa, Grand Unifier", 0, "/decks/42")
         await n.drain()
         assert stack.ntfy.deleted == [f"/{key}/deck-42"]
-        n.deck_waiting("user-1", "x", "Odd", 3, "/decks/x")  # not a deck id: nothing
+        n.deck_waiting("user-1", "x", "Odd", 3, "/decks/x")
         await n.drain()
         assert len(stack.ntfy.published) == 2
         assert notify.waiting_title(3, "") == "Review · Unnamed deck"
@@ -630,8 +575,6 @@ async def test_one_message_per_deck_follows_its_waiting_count(stack: Stack) -> N
 
 
 async def test_each_decks_message_follows_its_proposals(stack: Stack) -> None:
-    """Saved, rejected, a mode that lets the assistant apply, and a restart: the deck's one
-    message follows what really waits for the member's press."""
     b, key = await _member(stack)
     n = stack.gw.notifier
     n.recount_delay = 0.01
@@ -649,7 +592,7 @@ async def test_each_decks_message_follows_its_proposals(stack: Stack) -> None:
                     {"deck_id": "42", "changes": [{"action": "add", "card_name": card}], "separate": True},
                 )
             )
-            assert p["state"] == "pending" and p["assistant_may_apply"] is False  # manual mode
+            assert p["state"] == "pending" and p["assistant_may_apply"] is False
             await n.drain()
             return p
 
@@ -672,7 +615,6 @@ async def test_each_decks_message_follows_its_proposals(stack: Stack) -> None:
         await n.drain()
         assert len(stack.ntfy.published) == sent + 1
         assert stack.ntfy.published[-1]["title"] == notify.waiting_title(1, p1["deck_name"])
-        # a mode that lets the assistant apply it: nothing waits for the member any more
         assert stack.h.db.set_approval_mode("user-1", "auto")
         await n.drain()
         assert stack.ntfy.deleted == [f"/{key}/deck-42"]
@@ -682,11 +624,9 @@ async def test_each_decks_message_follows_its_proposals(stack: Stack) -> None:
         await call(stack.h, token, "reject_proposal", {"proposal_id": p1["proposal_id"]})
         await n.drain()
         assert stack.ntfy.deleted == [f"/{key}/deck-42"] * 2
-        # after a restart the gateway no longer knows what it sent: a deck whose proposals change
-        # is withdrawn at 0 all the same
         n.proposals_changed("user-1", "42")
         await n.drain()
-        assert stack.ntfy.deleted == [f"/{key}/deck-42"] * 2  # withdrawn already: not again
+        assert stack.ntfy.deleted == [f"/{key}/deck-42"] * 2
         n._waiting.clear()
         n._cleared.clear()
         n.proposals_changed("user-1", "42")
@@ -699,8 +639,6 @@ async def test_each_decks_message_follows_its_proposals(stack: Stack) -> None:
 
 
 async def test_an_admins_approval_setting_brings_each_decks_message_in_step(stack: Stack) -> None:
-    """The admin's approval settings decide what waits for a member's press, and changing one
-    writes no proposal: the deck's message follows it both ways, after a restart too."""
     b, key = await _member(stack)
     n = stack.gw.notifier
     n.recount_delay = 0.01
@@ -717,27 +655,23 @@ async def test_an_admins_approval_setting_brings_each_decks_message_in_step(stac
                 {"deck_id": "42", "changes": [{"action": "add", "card_name": "Arcane Signet"}]},
             )
         )
-        assert p["state"] == "pending" and p["assistant_may_apply"] is False  # the default: manual
+        assert p["state"] == "pending" and p["assistant_may_apply"] is False
         await n.drain()
         assert stack.ntfy.published[-1]["title"] == notify.waiting_title(1, p["deck_name"])
-        # the default becomes auto: the assistant may apply it, so nothing waits for the member
         live.set("approval_mode_default", "auto", by="admin-1")
         await n.drain()
         assert stack.ntfy.deleted == [f"/{key}/deck-42"]
         assert stack.gw.decks.waiting_by_deck("user-1") == {}
-        # the cap comes down to manual: it waits for the member's press again
         sent = len(stack.ntfy.published)
         live.set("approval_mode_max", "manual", by="admin-1")
         await n.drain()
         assert len(stack.ntfy.published) == sent + 1
         assert stack.ntfy.published[-1]["title"] == notify.waiting_title(1, p["deck_name"])
-        # after a restart the gateway no longer knows what it sent: withdrawn all the same
         n._waiting.clear()
         n._cleared.clear()
         live.set("approval_mode_max", "auto", by="admin-1")
         await n.drain()
         assert stack.ntfy.deleted == [f"/{key}/deck-42"] * 2
-        # a setting that decides nothing about waiting changes no message
         sent = len(stack.ntfy.published)
         live.set("snapshots_per_deck", 30, by="admin-1")
         await n.drain()
@@ -747,21 +681,19 @@ async def test_an_admins_approval_setting_brings_each_decks_message_in_step(stac
 
 
 async def test_drain_returns_when_a_send_finished_in_the_same_turn() -> None:
-    """A finished task leaves the set only in its done callback, a loop turn later: drain called
-    right then must still return (it spun for ever, at shutdown too)."""
-    n = notify.Notifier(None, None, None, "https://mtg.test")  # type: ignore[arg-type]
+    n = notify.Notifier(None, None, None, "https://mtg.test")
 
     async def done_now() -> None:
         return None
 
     n._background(done_now())
-    await asyncio.sleep(0)  # the task runs and finishes; its done callback is only scheduled
+    await asyncio.sleep(0)
     assert n._tasks and all(t.done() for t in n._tasks)
     await asyncio.wait_for(n.drain(), 2)
     assert not n._tasks
 
 
-async def _until(check, seconds: float = 5.0) -> None:  # noqa: ANN001
+async def _until(check, seconds: float = 5.0) -> None:
     end = asyncio.get_running_loop().time() + seconds
     while not check():
         assert asyncio.get_running_loop().time() < end, "never happened"
@@ -771,24 +703,19 @@ async def _until(check, seconds: float = 5.0) -> None:  # noqa: ANN001
 async def test_a_push_ntfy_could_not_take_is_sent_again_a_bounded_number_of_times(
     stack: Stack, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """ntfy was down (restarting: 503, or no connection): a background message used to be lost.
-    It is now sent again after each of PUSH_RETRY_DELAYS, so it arrives once ntfy is back; a server
-    that stays down is given up after the last try, and a refusal (403) is not sent again."""
     monkeypatch.setattr(notify, "PUSH_RETRY_DELAYS", (0.05, 0.05, 0.05))
     b, _key = await _member(stack)
     try:
         n, ntfy = stack.gw.notifier, stack.ntfy
-        # down for the first two tries, then back: the message arrives once
         ntfy.status = 503
         n.soon("user-1", "reports", "Deck report finished", "A deck report is ready to read.", "/history")
-        await asyncio.sleep(0.08)  # the first try and the first retry found it down
+        await asyncio.sleep(0.08)
         assert ntfy.published == []
         ntfy.status = 200
         await _until(lambda: len(ntfy.published) == 1)
         assert ntfy.published[0]["title"] == "Deck report finished"
         await asyncio.sleep(0.3)
-        assert len(ntfy.published) == 1  # once, not again after it was taken
-        # down for good: four tries in all, then given up and logged
+        assert len(ntfy.published) == 1
         tries = {"n": 0}
         real = ntfy.handler
 
@@ -801,7 +728,6 @@ async def test_a_push_ntfy_could_not_take_is_sent_again_a_bounded_number_of_time
         await _until(lambda: "given up after 4 tries" in caplog.text)
         await asyncio.sleep(0.2)
         assert tries["n"] == 1 + len(notify.PUSH_RETRY_DELAYS)
-        # a refusal is not sent again
         n._http = httpx.AsyncClient(transport=httpx.MockTransport(real))
         ntfy.status = 403
         n.soon("user-1", "reports", "Deck report finished", "Refused.", "/history")
@@ -816,8 +742,6 @@ async def test_a_push_ntfy_could_not_take_is_sent_again_a_bounded_number_of_time
 async def test_a_deck_message_sent_again_is_only_the_one_still_to_show(
     stack: Stack, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A deck's message waiting to be sent again is dropped when a newer count replaced it or
-    nothing waits there any more, so the phone never shows an old count after ntfy is back."""
     monkeypatch.setattr(notify, "PUSH_RETRY_DELAYS", (0.2, 0.2, 0.2))
     b, key = await _member(stack)
     try:
@@ -826,11 +750,10 @@ async def test_a_deck_message_sent_again_is_only_the_one_still_to_show(
         n.deck_waiting("user-1", "42", "Atraxa", 1, "/decks/42")
         await asyncio.sleep(0.05)
         ntfy.status = 200
-        n.deck_waiting("user-1", "42", "Atraxa", 2, "/decks/42")  # taken at once
+        n.deck_waiting("user-1", "42", "Atraxa", 2, "/decks/42")
         await _until(lambda: len(ntfy.published) == 1)
-        await asyncio.sleep(0.5)  # the first message's retry time has come and gone
+        await asyncio.sleep(0.5)
         assert [m["message"] for m in ntfy.published] == ["2 changes to apply or reject."]
-        # a withdraw ntfy could not take is sent again too
         ntfy.status = 503
         n.deck_waiting("user-1", "42", "Atraxa", 0, "/decks/42")
         await asyncio.sleep(0.05)

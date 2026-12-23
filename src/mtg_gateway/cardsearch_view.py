@@ -1,11 +1,3 @@
-"""What the card search page (/cards) draws: the filters (every field of Scryfall's advanced search,
-cardquery.py), the results as picture tiles or as a list, and the page's own styles.
-
-One renderer serves the first page load and the live updates (static/cardsearch.js asks
-/cards/api/search for the next results and puts the HTML it gets in place), so the two can't drift.
-The page works without scripts too: the filters are a plain GET form and each picker a text box.
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -20,28 +12,19 @@ from .theme import icon
 VIEWS = ("grid", "list")
 
 CARDS_CSS = """
-/* the list's heading with its count is the site's section heading (docs/UI-STANDARD.md) */
 .ui-head + .cs-panel{margin-top:.5rem}
-/* Mana value: each box holds its hint (From, To) whole inside the field's padding at any text
-   size; the pair goes on two lines where one has no room for both */
 .cs-panel .fg.mv .range input{min-width:calc(2.6em + 4rem + 4px)}
-/* the panel is the shared search panel (theme.SEARCH_PANEL_CSS); the form inside it lays out as
-   the panel's own rows */
 .cs-panel > form.cs{display:contents}
 .cs-panel > .readonly{margin:0}
 .cs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15.5rem),1fr));gap:1rem 1.25rem;
   align-items:start}
 .cs-grid > .field,.cs-grid > fieldset{margin:0;min-width:0}
-/* the rows of three controls need two columns' room where there are two */
-/* the whole row, not two columns: at a large text size the grid has one column, and a span of two
-   would add an empty second one beside it */
 @media (min-width:600px){.cs-grid > .rowset{grid-column:1 / -1}}
 .cs .row3 .msel-btn,.cs .row2 .msel-btn{min-width:0;width:100%}
 .cs fieldset{border:0;padding:0;margin:0;min-width:0}
 .cs legend,.cs .lbl{display:block;font-weight:700;margin:0 0 .35rem;padding:0}
 .cs .hint{display:block;color:var(--text-muted);font-size:.86rem;margin:.3rem 0 0}
 .cs .wide{grid-column:1/-1}
-/* the Games toggles under More filters: a checkbox under each word, the whole pill pressable */
 .cs .toggles{display:flex;flex-wrap:wrap;gap:.4rem}
 .cs .tog.txt{padding:.25rem .8rem}
 .cs .inline{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
@@ -53,18 +36,14 @@ CARDS_CSS = """
 .cs .rm{margin:0;width:var(--ctl);min-height:var(--ctl);height:var(--ctl);padding:0;display:inline-flex;
   align-items:center;justify-content:center}
 .cs .add-row{margin:.5rem 0 0;align-self:flex-start}
-/* the Format group: legality, the format and Add a format in one row (more rows under it) */
 .spanel .fmtrow{--gw:30em}
 .spanel .fmtrow .body{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
 .spanel .fmtrow .rows{flex:1 1 280px;min-width:0}
-/* Add a format: as wide as its words up to the column, then they wrap; it grows with them from
-   44 px (polish AL1: 309 px wide in a 256 px column at 200% text, its end cut off) */
 .spanel .fmtrow .add-row{flex:0 1 auto;max-width:100%;margin:0;display:inline-flex;align-items:center;
   gap:.3rem;height:auto;min-height:var(--ctl);padding:.3em 1rem;text-align:left}
 .spanel .fmtrow .row2{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) auto}
 .spanel .fgrid > .cs-pick{--gw:15.714em}
 .spanel .fgrid > .fg.mv{--gw:12em}
-/* pickers: chosen values as chips (with IS / NOT where Scryfall has it) above a search box */
 .cs .cs-pick{position:relative;min-width:0}
 .cs .chips{display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 .4rem;padding:0;list-style:none}
 .cs .chips:empty{display:none}
@@ -93,10 +72,8 @@ CARDS_CSS = """
 .cs .opts li[aria-selected=true],.cs .opts li.opt:hover{background:var(--surface-2)}
 .cs .opts li.none{cursor:default;color:var(--text-muted)}
 .cs .checks{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem}
-/* each tick a 44 px row of its own words (a finger's target, P-11) */
 .cs .checks label{display:inline-flex;align-items:center;gap:.4rem;min-height:var(--ctl);margin:0;
   font-weight:400}
-/* More filters: the panel's own disclosure, on every screen (C5 of the 0.7.48 round 2) */
 details.cs-more{margin:0;border-top:1px solid var(--border-soft);padding-top:.25rem}
 details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cs h3.sub{grid-column:1/-1;margin:.75rem 0 0;font-size:1rem;color:var(--menu-head);border-bottom:1px solid
@@ -109,7 +86,6 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cs-more-wrap[hidden]{display:none}
 .cs-more-wrap .muted{font-size:.9rem}
 .cs-more-wrap button{margin:0;min-width:12rem}
-/* the tile grid: as many tiles of the chosen size as fit (M 168 px at least; S and L in the theme) */
 .cardgrid{--tile-max:185px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,168px),1fr));
   gap:1rem .9rem;
   list-style:none;margin:0 0 1rem;padding:0}
@@ -120,56 +96,30 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cardgrid .pic:focus-visible,.cardlist .pic:focus-visible,.cardlist .nmb:focus-visible{outline:3px solid
   var(--orange);outline-offset:2px}
 .cardgrid .pic img,.cardlist .pic img{width:100%;height:100%;display:block;object-fit:cover}
-/* the page's text colour: the stand-in for a picture that failed (theme.CSS .img-fallback) sits on
-   a gradient whose surface-3 end gave the muted colour 3.6:1, and this rule outweighs that one */
-/* one column the stand-in's width: a name longer than the picture is wide ("Asmoranomardicadais-
-   tinaculdacar") breaks inside the picture, never runs past its sides cut (loop pass 4, settled
-   item 41): as a flex item the text kept its whole longest word as its narrowest width */
 .cardgrid .pic .ph,.cardlist .pic .ph{position:absolute;inset:0;display:grid;
   grid-template-columns:minmax(0,1fr);align-content:center;padding:.5rem;text-align:center;font-weight:700;
   color:var(--text);overflow-wrap:break-word;font-size:.85rem}
-/* the picture keeps its width at any text size (loop pass 5, P3); a stand-in whose words need more
-   room than the picture's height at large text makes the tile taller, never cuts the name: its
-   box is the picture's at the least (aspect-ratio with its content's height as the floor) */
 .cardgrid .pic:has(> .ph){overflow:visible;min-height:auto}
 .cardgrid .pic > .ph{position:relative;inset:auto;min-height:100%;border-radius:inherit}
 .cardgrid .meta{display:flex;flex-direction:column;gap:.15rem;min-width:0}
-/* the name and its ⋮ share the first row, the mana cost the second (a row every tile keeps, so
-   a land's type line sits level with its neighbours'); a long name stops at two lines, and a
-   short one keeps two lines' room. The mana cost keeps one line and the type line two, so every
-   tile is as tall as every other: the cards Load more adds to a row never move its Add to deck
-   buttons */
 .cardgrid .nm{display:grid;grid-template-columns:minmax(0,1fr) auto;
   grid-template-rows:auto 1.4em;align-items:start;gap:.2rem .4rem;font-weight:700;
   line-height:1.25;overflow-wrap:break-word;min-width:0}
-.cardgrid .nm > span:first-child{grid-column:1;grid-row:1;min-width:0;min-height:2.5em}  /* whole (Q3) */
+.cardgrid .nm > span:first-child{grid-column:1;grid-row:1;min-width:0;min-height:2.5em}
 .cardgrid .nm .mana{grid-column:1 / -1;grid-row:2;min-width:0;flex-wrap:nowrap;overflow:hidden;
   max-width:100%;height:1.4em}
 .cardgrid .nm .kebab{grid-column:2;grid-row:1}
-/* a name whose longest word does not fit beside the ⋮ (a tile at 200% text: "Talisman") takes the
-   row, and the ⋮ ends the mana cost's line under it (static/topbar.js wide-word: every tile of the
-   grid alike, so the tiles stay level) */
 .cardgrid:not(.collgrid) .nm.wide-word{grid-template-rows:auto auto}
 .cardgrid:not(.collgrid) .nm.wide-word > span:first-child{grid-column:1 / -1}
 .cardgrid:not(.collgrid) .nm.wide-word .mana{grid-column:1}
-/* ... its pips wrapping onto a second line beside the ⋮ where they are longer than the room left
-   ({G}{G}{U}{G}{G}{U} cut at 720 px and 200%; loop pass 5) */
 .cardgrid:not(.collgrid) .nm.wide-word .mana{flex-wrap:wrap;height:auto;overflow:visible;row-gap:.15rem}
 .cardgrid:not(.collgrid) .nm.wide-word .kebab{grid-row:2;align-self:center}
-/* (a card with no mana cost, a land, puts its ⋮ at the end of its type line's first line, as a deck
-   tile does (static/topbar.js .ww-trail): on a line of its own under the name it stood alone,
-   loop pass 5) */
 .cardgrid .ty,.cardgrid .pr{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word}
-.cardgrid .ty{line-height:1.3;min-height:2.6em}  /* the whole type line (Q3) */
+.cardgrid .ty{line-height:1.3;min-height:2.6em}
 .cardgrid .add,.cardlist .add{margin:0;min-width:0}
-/* every card of a row is as tall as the tallest, its Add to deck on the row's bottom edge */
 .cardgrid .add{width:100%;margin-top:auto}
-/* (its sides give way, not its words: a tile keeps its picture's width at 200% (Q10 B) and "Add to
-   deck" spilled out of a 57 px label between 32 px sides at 1440 px with the browser's text doubled;
-   loop pass 5) */
 .cardgrid .add{padding-inline:max(8px,.4em)}
 .cardgrid .add > span,.cardlist .add > span{min-width:0}
-/* the list view: one row a card, columns that fold under the name on narrow screens */
 .cardlist{list-style:none;margin:0 0 1rem;padding:0;border:1px solid var(--border);
   border-radius:var(--radius);
   background:var(--surface);overflow:hidden}
@@ -178,7 +128,7 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cardlist li:first-child{border-top:0}
 .cardlist li.hd{font-size:.8rem;font-weight:700;color:var(--menu-head);text-transform:uppercase;
   letter-spacing:.04em;background:var(--surface-2);padding-top:.4rem;padding-bottom:.4rem}
-.cardlist .pic{width:42px;border-width:1px;border-radius:6%}  /* its size at any text size (Q10) */
+.cardlist .pic{width:42px;border-width:1px;border-radius:6%}
 .cardlist .nmc{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .5rem;min-width:0}
 .cardlist .nmb{all:unset;cursor:pointer;font-weight:700;overflow-wrap:break-word;color:var(--link)}
 .cardlist .nmb:hover{text-decoration:underline}
@@ -199,14 +149,10 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
   .cardlist .ty,.cardlist .set,.cardlist .rar,.cardlist .price{display:contents}
 }
 @media (min-width:900px){ .cardlist .info{display:contents} }
-/* phones: the stat rows keep three boxes a row; the Games toggles form a grid */
 @media (max-width:599.98px){
   .cs .row3{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,5rem) auto}
   .cs .toggles{display:grid;grid-template-columns:repeat(auto-fill,minmax(8em,1fr))}
 }
-/* rows too narrow for their controls side by side (a phone, or large text): the first control
-   with Remove, the others under it, each as wide as the row (the comparison "less than or equal
-   to" and the format names need the room) */
 .cs .rows{container-type:inline-size}
 @container (max-width:30em){
   .cs .rows .row3{grid-template-columns:minmax(0,1fr) auto}
@@ -217,7 +163,6 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
   .cs .rows .row2{grid-template-columns:minmax(0,1fr) auto}
   .cs .rows .row2 > .rm{grid-column:2;grid-row:1}
   .cs .rows .row2 > select + select{grid-column:1 / -1} }
-/* Add to deck: a small dialog over the page (a bottom sheet on phones), themed like the card viewer */
 .addsheet{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;
   background:var(--scrim-strong,rgba(0,0,0,.72));padding:1rem}
 .addsheet.open{display:flex}
@@ -234,7 +179,6 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .addsheet .field{margin:0}
 .addsheet .field > label{margin:0}
 .addsheet .two{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:.9rem}
-/* a box too narrow for the count beside the category (a phone at 200% text): one under the other */
 .addsheet .box{container-type:inline-size}
 @container (max-width:20em){ .addsheet .two{grid-template-columns:1fr} }
 .addsheet .msg{margin:0;font-size:.93rem;color:var(--text-muted);min-height:1.2em}
@@ -248,8 +192,6 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
     border-radius:var(--radius-panel) var(--radius-panel) 0 0;
     padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))}
   .addsheet .acts button{flex:1 1 auto} }
-/* Watch on each result: a pill on the picture's top right corner, a check and "On your watchlist"
-   when the card is watched; icon only at card size S and in the list view; 44 px on touch */
 .cs-hint{margin:0 0 .9rem}
 .cs-hint .h-mouse{display:none}
 @media (hover:hover) and (pointer:fine){.cs-hint .h-mouse{display:inline}.cs-hint .h-touch{display:none}}
@@ -265,13 +207,8 @@ html[data-card-size=s] .cardgrid .wbtn{padding:0;justify-content:center;width:32
 .cardlist .wbtn.on{box-shadow:inset 0 0 0 99px var(--green-tint)}
 html[data-card-size=s] .cardgrid .wbtn{width:var(--ctl)}
 @media (max-width:899.98px){.cardlist .acts{grid-area:add}}
-/* two cards a row on a narrow phone at S and M (one at L), as the Binder's grid: at M a 168 px
-   tile fit once across a 375 px phone, each taller than the screen (0.7.46 full review, D, F9).
-   The Watch pill is icon only on those narrow tiles, as at S (its words stay for a screen reader) */
 @media (max-width:420px){
   html:not([data-card-size=l]) .cardgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  /* a page too narrow for two tiles with their words (200% text): one tile a row, its words across
-     the row, its picture as wide as it is two a row (loop pass 5, P3; owner's answer Q10 B) */
   @container (max-width:20em){
     html:not([data-card-size=l]) .cardgrid{grid-template-columns:minmax(0,1fr);--pic-w:calc(50% - .45rem);
       --tile-max:none} }
@@ -281,7 +218,6 @@ html[data-card-size=s] .cardgrid .wbtn{width:var(--ctl)}
     overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   html:not([data-card-size=l]) .cardgrid .wbtn{padding:0;justify-content:center;width:32px}}
 @media (max-width:420px){html:not([data-card-size=l]) .cardgrid .wbtn{width:var(--ctl)}}
-/* the card menu on results: theme.CARD_MENU_CSS (static/cardmenu.js) */
 .cardgrid .pic img{-webkit-touch-callout:none}
 """
 
@@ -296,7 +232,6 @@ def _opts(choices: Any, chosen: str) -> str:
 
 
 def _toggle(name: str, value: str, label: str, checked: bool) -> str:
-    """A word toggle (the Games under More filters); the colours use the shared colour buttons."""
     return (
         f"<label class='tog txt'><input type='checkbox' name='{name}' value='{_esc(value)}'"
         f"{' checked' if checked else ''}><span>{_esc(label)}</span></label>"
@@ -306,9 +241,6 @@ def _toggle(name: str, value: str, label: str, checked: bool) -> str:
 def _picker(
     key: str, label: str, values: list[str], *, source: str, signed: bool, placeholder: str, hint: str = ""
 ) -> str:
-    """A picker: chosen values as chips (each carrying its own hidden input, so the form sends
-    them), then a search box over ``source`` (static/cardsearch.js fills the list). Without
-    scripts the box itself is named ``key`` and takes values separated by commas."""
     chips = ""
     for v in values:
         neg = signed and v.startswith("-")
@@ -383,8 +315,6 @@ def _format_row(status: str, fmt: str) -> str:
 
 
 def _rows(kind: str, label: str, rows_html: list[str], add_label: str, *, group: bool = False) -> str:
-    """Rows that can be added to (stats, prices, formats). ``group``: as one filter group of the
-    shared panel, the Add button beside the rows (the Format row)."""
     cls = "fg fmtrow rowset" if group else "rowset"
     legend = "l" if group else ""
     return (
@@ -397,18 +327,10 @@ def _rows(kind: str, label: str, rows_html: list[str], add_label: str, *, group:
     )
 
 
-# Mockup screen 5 (owner 11-01): on a Fold and on desktop the filter groups wait behind the
-# Filters button phones have, in place, their last state kept on the account (prefs.CARDS_FILTERS).
-# False shows them open at those widths, as before.
 FOLD_FILTERS_WIDE = True
 
 
 def filters_html(f: cq.Filters, *, view: str, total: int | None = None, folded: bool = True) -> str:
-    """The search form, from the shared panel (searchpanel.py): the name row, the main filter
-    groups, "More filters" with the rest of Scryfall's fields, and the results bar at the foot.
-    Phones open the filters as a sheet; a Fold or desktop folds them in place behind the same
-    button (FOLD_FILTERS_WIDE), ``folded`` saying how they start (the account's last state).
-    ``total``: the count the bar shows (None: no search yet)."""
     fold: bool | None = (not folded) if FOLD_FILTERS_WIDE else None
     games = "".join(_toggle("g", g, label, g in f.games) for g, label in cq.GAMES)
     stat_rows = [_stat_row(*row) for row in f.stats] or [_stat_row("pow", "ge", "")]
@@ -554,7 +476,6 @@ def filters_html(f: cq.Filters, *, view: str, total: int | None = None, folded: 
 
 
 def _more_used(f: cq.Filters) -> bool:
-    """Whether a field under More filters is in use, so the section opens with the page."""
     return bool(
         f.oracle
         or f.mana
@@ -577,17 +498,12 @@ def _more_used(f: cq.Filters) -> bool:
 
 
 def count_text(total: int | None, *, shown: bool) -> str:
-    """The count in the results bar: "N cards", or "Cards" before a search."""
     if shown and total is not None:
         return f"{total:,} card{'' if total == 1 else 's'}"
     return "Cards"
 
 
 def results_bar_html(f: cq.Filters, *, view: str, total: int | None) -> str:
-    """The results controls at the panel's foot: the count, Sort by with its direction, Grid or
-    List, the card size (Grid only) and Clear filters. More filters is reached through Filters
-    only, as on a phone: a second "More filters" capsule in this bar was the same thing under
-    another name and look (C5 of the 0.7.48 round 2)."""
     return sp.results_bar(
         count_html=sp.count_html(count_text(total, shown=f.chosen()), count_id="cs-count"),
         sort_html=sp.sort_group(
@@ -622,7 +538,6 @@ def _stats(card: dict[str, Any]) -> str:
 
 
 def _pic_attrs(card: dict[str, Any]) -> str:
-    """The data attributes the card viewer (static/cardview.js) reads from a picture button."""
     name = str(card.get("name") or "")
     img = card.get("image_normal") or card.get("image_small") or ""
     set_code = str(card.get("set") or "").upper()
@@ -652,26 +567,19 @@ def _add_button(card: dict[str, Any], *, can_add: bool, reason: str, printing: b
     )
 
 
-# one hint, in the words of the screen it is read on (loop pass 4, settled item 49: a phone's
-# browser said "right-click it (press and hold on a phone)" where the app said "press and hold
-# it"): a touch screen says press and hold, a mouse says right-click (CSS .cs-hint, by hover)
 HINT_HTML = (
     "<p class='ui-hint cs-hint' id='cs-hint'>Watch a card with its <b>Watch</b> button, or "
     "<span class='h-touch'>press and hold it</span><span class='h-mouse'>right-click it</span> for more.</p>"
 )
-# the Android app is a touch screen: the same words (audit D15)
 HINT_APP_HTML = HINT_HTML
 
 
 def watch_button(card: dict[str, Any], *, watched: frozenset[str], printing: bool = False) -> str:
-    """The Watch button on a result: "Watch", or a check and "On your watchlist" when the member
-    already watches the card. A printing search watches the shown printing."""
     name = str(card.get("name") or "")
     pin = ""
     on = _norm(name) in watched
     if printing and card.get("set") and card.get("collector_number"):
         pin = f" data-set-code='{_esc(card['set'])}' data-number='{_esc(card['collector_number'])}'"
-        # a printing's own button: that printing watched, not another one of the card
         on = _print_key(card["set"], card["collector_number"]) in watched
     if on:
         return (
@@ -690,7 +598,7 @@ def _norm(name: str) -> str:
     return " ".join(name.lower().split())
 
 
-_PRINT = "#print "  # a watched printing's key in watched_names (no card name starts with "#")
+_PRINT = "#print "
 
 
 def _print_key(set_code: object, number: object) -> str:
@@ -698,8 +606,6 @@ def _print_key(set_code: object, number: object) -> str:
 
 
 def watched_names(rows: list[dict[str, Any]]) -> frozenset[str]:
-    """The names a member watches (any printing), as the Watch buttons compare them, and each
-    watched printing's key (a printing search's buttons)."""
     out = {_norm(str(r.get("name") or "")) for r in rows}
     out |= {
         _print_key(r["set_code"], r["collector_number"])
@@ -710,7 +616,6 @@ def watched_names(rows: list[dict[str, Any]]) -> frozenset[str]:
 
 
 def watched_name_list(watched: frozenset[str]) -> list[str]:
-    """The names alone, sorted (the deck editor's list)."""
     return sorted(n for n in watched if not n.startswith(_PRINT))
 
 
@@ -722,9 +627,6 @@ def card_tile_html(
     printing: bool = False,
     watched: frozenset[str] | None = None,
 ) -> str:
-    """One result as a tile: the picture (a button that opens the card viewer) with the Watch
-    button on its corner when watchlists are on, name with mana pips, type line, the printing and
-    its price when the search is about printings, Add to deck."""
     name = str(card.get("name") or "")
     img = card.get("image_normal") or card.get("image_small") or ""
     body = (
@@ -761,9 +663,6 @@ def card_row_html(
     printing: bool = False,
     watched: frozenset[str] | None = None,
 ) -> str:
-    """One result as a list row: a small picture, name and cost, type, set, rarity, price and
-    power/toughness, the Watch button as an icon (watchlists on) and Add to deck. Under 900px the
-    columns fold under the name."""
     name = str(card.get("name") or "")
     img = card.get("image_small") or card.get("image_normal") or ""
     body = (
@@ -815,8 +714,6 @@ def results_items_html(
     printing: bool,
     watched: frozenset[str] | None = None,
 ) -> str:
-    """The results' rows (tiles or list rows) without their list, so a next page appends.
-    ``watched``: the member's watched names, or None when watchlists are off (no Watch button)."""
     one = card_row_html if view == "list" else card_tile_html
     return "".join(one(c, can_add=can_add, reason=reason, printing=printing, watched=watched) for c in cards)
 

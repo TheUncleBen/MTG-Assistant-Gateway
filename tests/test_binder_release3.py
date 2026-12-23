@@ -1,10 +1,3 @@
-"""Archidekt parity release 3 (0.7.46): the Binder's own tags (made, renamed and deleted on Binder ›
-Lists, set on entries from the Details box or an assistant's proposal, and a Tag filter), clearing
-the whole Binder (a proposal only the member's press on its review page applies, in every
-approval mode, with a copy kept under History first that can be put back or downloaded), and
-imports of more than a hundred rows (a paced background job that waits out Archidekt's "slow
-down", stops with Resume on a failure or a restart, and says what went in)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -25,11 +18,10 @@ from .test_decks_and_proxy import Browser, call, mcp_token, structured
 
 stack_options = stack_with(COLLECTION)
 SUB = "user-1"
-PKS = (9003, 5011, 5007, 9005, 9008)  # Sol Ring, Cultivate, Command Tower, Island, Swamp
+PKS = (9003, 5011, 5007, 9005, 9008)
 
 
 def _tags(stack: Stack, *names: str) -> dict[str, int]:
-    """Binder tags for alice, straight into the fake: name -> id."""
     mine = stack.ark.collection_tag_lists.setdefault("alice", {})
     out = {}
     for n in names:
@@ -41,7 +33,6 @@ def _tags(stack: Stack, *names: str) -> dict[str, int]:
 
 
 def _seed(stack: Stack, n: int, *, tags: list[int] | None = None, price: float | None = None) -> list[int]:
-    """``n`` records for alice, straight into the fake (five printings in turn); their ids."""
     ark = stack.ark
     ids = []
     for i in range(n):
@@ -65,7 +56,6 @@ async def _token(stack: Stack, b: Browser) -> str:
     return await mcp_token(stack.h)
 
 
-# -- binder tags: the list ---------------------------------------------------------------------
 async def test_binder_tags_are_made_renamed_and_deleted_as_a_list(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     b = await linked(stack)
@@ -80,13 +70,12 @@ async def test_binder_tags_are_made_renamed_and_deleted_as_a_list(stack: Stack) 
 
     p = structured(await propose([{"op": "create", "name": "Trade"}]))
     assert p["ok"] and p["kind"] == "lists" and p["risk"] == "low", p
-    assert ark.collection_tag_lists.get("alice", {}) == {}  # a proposal changes nothing by itself
+    assert ark.collection_tag_lists.get("alice", {}) == {}
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert out["state"] == "applied" and out["result"]["verified"] is True, out
     (tag,) = ark.collection_tag_lists["alice"].values()
     assert tag["name"] == "Trade"
     assert ark.collection_tag_writes[0][:2] == ("POST", "/api/collection/tags/")
-    # a duplicate (any case) is refused before anything is stored
     assert structured(await propose([{"op": "create", "name": "TRADE"}]))["ok"] is False
 
     p = structured(
@@ -97,7 +86,6 @@ async def test_binder_tags_are_made_renamed_and_deleted_as_a_list(stack: Stack) 
     sent = ark.collection_tag_writes[-1]
     assert sent[0] == "PATCH" and sent[1] == f"/api/collection/modifyTag/{tag['id']}/", sent
 
-    # a delete says how many entries carry the tag, and waits for the member's own press
     _seed(stack, 3, tags=[tag["id"]])
     res = await propose([{"op": "delete", "name": "For trade"}])
     p = structured(res)
@@ -105,7 +93,7 @@ async def test_binder_tags_are_made_renamed_and_deleted_as_a_list(stack: Stack) 
     assert "3 entries in your binder carry this tag and lose it" in p["rows"][0]["note"], p["rows"][0]
     refused = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert refused["error"] == "browser_required" and ark.collection_tag_lists["alice"]
-    assert (res.get("_meta") or {}).get(APPROVAL_META_KEY)  # a list delete: the chat card may approve it
+    assert (res.get("_meta") or {}).get(APPROVAL_META_KEY)
     done = await _browser_apply(h, p["proposal_id"])
     assert done["state"] == "applied", done
     assert ark.collection_tag_lists["alice"] == {} and all(not r["tags"] for r in _rows(stack).values())
@@ -121,14 +109,12 @@ async def test_the_lists_page_has_a_binder_tags_tab(stack: Stack) -> None:
         await b.aclose()
 
 
-# -- binder tags on entries: the Details box, the filter, the assistant --------------------------
 async def test_the_details_box_sets_an_entrys_tags_and_the_filter_shows_them(stack: Stack) -> None:
     ids = _tags(stack, "Trade", "Keep")
     rid, other, *_ = _seed(stack, 4)
     b = await linked(stack)
     try:
         page = (await b.http.get("/collection", headers=NAV)).text
-        # the Tag drop-down in the results bar, and a box to tick per tag in the Details box
         assert "<select id='col-tag' name='tag'><option value='' selected>All cards</option>" in page or (
             "<select id='col-tag' name='tag'><option value=''>All cards</option>" in page
         )
@@ -150,20 +136,17 @@ async def test_the_details_box_sets_an_entrys_tags_and_the_filter_shows_them(sta
         r = await b.http.post("/collection", data=form)
         assert r.headers["location"].endswith("ok=updated"), r.headers["location"]
         assert _rows(stack)[rid]["tags"] == [ids["Trade"]]
-        # the page's script sends them as a list (the JSON route); an unknown name is refused
         r = await api(b, "POST", f"/collection/api/rows/{other}", {"tags": ["keep"]}, csrf=csrf)
         assert r.status_code == 200 and r.json()["row"]["tags"] == ["Keep"], r.text
         assert _rows(stack)[other]["tags"] == [ids["Keep"]]
         r = await api(b, "POST", f"/collection/api/rows/{other}", {"tags": ["Nope"]}, csrf=csrf)
         assert r.status_code == 404 and "no binder tag called “Nope”" in r.json()["message"], r.text
-        # the filter: only the entry tagged Trade, on the page and from the rows route
         page = (await b.http.get("/collection?tag=Trade", headers=NAV)).text
         assert "<option value='Trade' selected>Trade</option>" in page
         assert f"data-id='{rid}'" in page and f"data-id='{other}'" not in page
         assert "id='col-count' aria-live='polite'>1 entry</h2>" in page
         got = (await b.http.get("/collection/api/rows?tag=trade")).json()
         assert got["total"] == 1 and f"data-id='{rid}'" in got["html"]
-        # ticking nothing takes every tag off
         form.pop("tag:Trade")
         await b.http.post("/collection", data=form)
         assert _rows(stack)[rid]["tags"] == []
@@ -189,7 +172,7 @@ async def test_an_assistant_tags_entries_by_proposal_and_lists_by_tag(stack: Sta
     assert p["ok"], p
     want = "binder tags none -> “Trade”, “Binder 2” (new tag “Binder 2”)"
     assert p["rows"][0]["text"].endswith(want), p["rows"]
-    assert _rows(stack)[rid]["tags"] == []  # nothing until it is applied
+    assert _rows(stack)[rid]["tags"] == []
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert out["state"] == "applied" and out["result"]["verified"] is True, out
     made = {t["name"]: t["id"] for t in ark.collection_tag_lists["alice"].values()}
@@ -200,7 +183,6 @@ async def test_an_assistant_tags_entries_by_proposal_and_lists_by_tag(stack: Sta
     assert bad["ok"] is False and "Trade" in bad["message"], bad
 
 
-# -- clearing the whole binder -------------------------------------------------------------------
 @pytest.mark.parametrize("mode", ["manual", "semi", "auto"])
 async def test_a_clear_waits_for_the_members_press_in_every_mode(stack: Stack, mode: str) -> None:
     h, ark = stack.h, stack.ark
@@ -212,15 +194,13 @@ async def test_a_clear_waits_for_the_members_press_in_every_mode(stack: Stack, m
     res = await call(h, token, "propose_collection_changes", {"clear": True})
     p = structured(res)
     assert p["ok"] and p["risk"] == "destructive" and p["assistant_may_apply"] is False, p
-    assert not (res.get("_meta") or {}).get(APPROVAL_META_KEY)  # no chat card code: review page only
+    assert not (res.get("_meta") or {}).get(APPROVAL_META_KEY)
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert out["ok"] is False and out["error"] == "browser_required", out
-    # Apply all leaves it waiting too
     plan = h.app.state.gateway.decks.plan_selection(SUB, [p["proposal_id"]])
     assert [s["why"] for s in plan["skipped"]] == [batch.CLEAR_ALONE]
     assert ark.collection_clears == 0 and len(_rows(stack)) == 4
     assert modes.risk_of("action", [{"action": "clear_collection"}])[0] in modes.MEMBER_ONLY
-    # alone with anything else, it is refused
     mixed = structured(
         await call(h, token, "propose_collection_changes", {"clear": True, "add": [{"name": "Sol Ring"}]})
     )
@@ -235,7 +215,6 @@ async def test_a_clear_keeps_a_copy_that_history_restores_and_downloads(stack: S
     before = {(r["card"]["id"], r["modifier"], r["condition"], r["quantity"]) for r in _rows(stack).values()}
     b = await linked(stack)
     try:
-        # the Binder's head has Clear binder…, which makes the proposal and opens its review page
         page = (await b.http.get("/collection", headers=NAV)).text
         assert "value='clear'>" in page and "Clear binder…" in page
         r = await b.http.post("/collection", data={"csrf": await b.csrf("/collection"), "action": "clear"})
@@ -249,9 +228,8 @@ async def test_a_clear_keeps_a_copy_that_history_restores_and_downloads(stack: S
         assert done["state"] == "applied" and done["result"]["verified"] is True, done
         assert ark.collection_clears == 1 and _rows(stack) == {}
         snap_id = done["result"]["snapshot_id"]
-        # History: the copy, with Restore to my binder and its CSV, and no Test
         hist = (await b.http.get("/history?type=snapshots", headers=NAV)).text
-        assert "9 cards as your binder stood just before it was cleared" in hist  # 1+2+3+1+2 copies
+        assert "9 cards as your binder stood just before it was cleared" in hist
         assert "action='/collection/restore'" in hist and "data-deck-href='/collection'" in hist
         details = (await b.http.get(f"/history?type=snapshots&open=s-{snap_id}", headers=NAV)).text
         assert f"/collection/snapshots/{snap_id}.csv" in details and "Restore to my binder" in details
@@ -262,11 +240,9 @@ async def test_a_clear_keeps_a_copy_that_history_restores_and_downloads(stack: S
         assert (
             len(lines) == 5 and {x["Tags"] for x in lines} == {"Trade"} and lines[0]["Price Paid"] == "1.50"
         )
-        # a deck restore or a deck test of it is refused
         token = await mcp_token(h)
         bad = structured(await call(h, token, "propose_restore_snapshot", {"snapshot_id": snap_id}))
         assert bad["ok"] is False and "Restore to my binder" in bad["message"], bad
-        # Restore to my binder: a background job, followed on the Binder page
         r = await b.http.post(
             "/collection/restore", data={"csrf": await b.csrf("/history"), "snapshot_id": snap_id}
         )
@@ -281,12 +257,10 @@ async def test_a_clear_keeps_a_copy_that_history_restores_and_downloads(stack: S
         }
         assert after == before
         assert all(r["tags"] == [ids["Trade"]] and r["purchasePrice"] == 1.5 for r in _rows(stack).values())
-        assert not set(seeded) & set(_rows(stack))  # new records, as Archidekt makes them
-        # a second restore onto a binder that is not empty asks first
+        assert not set(seeded) & set(_rows(stack))
         r = await b.http.post(
             "/collection/restore", data={"csrf": await b.csrf("/history"), "snapshot_id": snap_id}
         )
-        # ... in a box on the Binder page (test_polish3_0746 has the box)
         assert r.status_code == 303 and r.headers["location"] == f"/collection?restore={snap_id}", r.text
         asked = (await b.http.get(r.headers["location"], headers=NAV)).text
         assert "Your binder is not empty" in asked and "id='col-restore'" in asked
@@ -305,7 +279,7 @@ async def test_a_restore_puts_back_tags_deleted_since(stack: Stack, monkeypatch)
         r = await b.http.post("/collection", data={"csrf": await b.csrf("/collection"), "action": "clear"})
         pid = r.headers["location"].rsplit("/", 1)[1]
         snap_id = (await _browser_apply(h, pid))["result"]["snapshot_id"]
-        ark.collection_tag_lists["alice"] = {}  # the tag deleted on Archidekt since
+        ark.collection_tag_lists["alice"] = {}
         r = await b.http.post(
             "/collection/restore", data={"csrf": await b.csrf("/history"), "snapshot_id": snap_id}
         )
@@ -327,19 +301,16 @@ async def test_a_clear_that_fails_or_finds_the_binder_changed_clears_nothing(sta
         csrf = await b.csrf("/collection")
         r = await b.http.post("/collection", data={"csrf": csrf, "action": "clear"})
         pid = r.headers["location"].rsplit("/", 1)[1]
-        # the binder changed since the proposal: it waits for a look, nothing is sent
         _seed(stack, 1)
         out = await _browser_apply(h, pid)
         assert out.get("state") != "applied", out
         assert h.db.get_proposal(pid, SUB)["status"] == "needs_look"
         assert ark.collection_clears == 0 and len(_rows(stack)) == 4
-        # Archidekt down at the clear: nothing cleared, and the proposal says so
         r = await b.http.post("/collection", data={"csrf": csrf, "action": "clear"})
         pid = r.headers["location"].rsplit("/", 1)[1]
         ark.fail_collection_clear = True
         out = await _browser_apply(h, pid)
         assert out.get("state") != "applied" and len(_rows(stack)) == 4, out
-        # an empty binder has nothing to clear
         ark.collections["alice"] = {}
         r = await b.http.post("/collection", data={"csrf": csrf, "action": "clear"})
         assert r.headers["location"] == "/collection?err=empty", r.headers
@@ -347,7 +318,6 @@ async def test_a_clear_that_fails_or_finds_the_binder_changed_clears_nothing(sta
         await b.aclose()
 
 
-# -- imports of more than a hundred rows ---------------------------------------------------------
 async def _poll(b: Browser, url: str, until: tuple[str, ...], *, tries: int = 1500) -> dict:
     d: dict = {}
     for _ in range(tries):
@@ -374,14 +344,13 @@ async def test_an_import_of_150_rows_runs_paced_and_waits_out_slow_down(stack: S
     from mtg_gateway.decks import RateBudget
 
     monkeypatch.setattr(collection, "IMPORT_PAUSE_POLL", 0.02)
-    stack.gw.decks.archidekt_budget = RateBudget(10_000)  # the pausing on the allowance is tested below
+    stack.gw.decks.archidekt_budget = RateBudget(10_000)
     assert collection.MAX_IMPORT_ROWS >= 5_000
     b = await linked(stack)
     orig = stack.ark.transport.handler
     slowed = {"n": 0}
 
     def slow_down(req):
-        # Archidekt answers "slow down" to three writes in the middle of the import
         if req.method in ("POST", "PATCH") and "/api/collection/v2/" in req.url.path and _copies(stack) >= 40:
             if slowed["n"] < 3:
                 slowed["n"] += 1
@@ -399,7 +368,6 @@ async def test_an_import_of_150_rows_runs_paced_and_waits_out_slow_down(stack: S
         assert slowed["n"] == 3 and _copies(stack) == 150
         landed = (await b.http.get(end["next"], headers=NAV, follow_redirects=True)).text
         assert "Imported 150 cards into your binder." in landed
-        # one import at a time: shown once, then gone
         again = (await b.http.get("/collection", headers=NAV)).text
         assert "Imported 150 cards" not in again
     finally:
@@ -440,10 +408,8 @@ async def test_an_import_that_stops_resumes_where_it_stopped(stack: Stack, monke
         assert "<progress class='iprog' max='130' value='" in page
         assert "Imported 120 cards, then the import stopped at line" in page
         assert "HTTP" not in page.split("data-import", 1)[1][:2000]
-        # a second import waits for this one
         r = await b.http.post("/collection", data={"csrf": csrf, "action": "import", "text": _big_csv(3)})
         assert "err=busyimport" in r.headers["location"]
-        # Archidekt is back: Resume goes on from the line it stopped at, nothing twice
         down["on"] = False
         stack.ark.transport.handler = orig
         r = await b.http.post("/collection", data={"csrf": csrf, "action": "import_resume", "job": jid})
@@ -464,18 +430,18 @@ async def test_a_restart_stops_a_running_import_with_resume(stack: Stack, monkey
     gw = stack.gw
     try:
         csrf = await b.csrf("/collection")
-        gw.decks.archidekt_budget = RateBudget(40)  # little room: the import pauses part way
+        gw.decks.archidekt_budget = RateBudget(40)
         r = await b.http.post("/collection", data={"csrf": csrf, "action": "import", "text": _big_csv(120)})
         jid = r.headers["location"].split("=", 1)[1]
         await _poll(b, f"/collection/api/import/{jid}", ("paused",))
-        page = (await b.http.get("/collection", headers=NAV)).text  # the strip follows it
+        page = (await b.http.get("/collection", headers=NAV)).text
         assert f"data-import='{jid}'" in page and "<progress class='iprog' max='120'" in page
         assert "Paused at" in page
         jobs = gw.collection_jobs
         task = jobs.tasks[SUB]
-        task.cancel()  # the gateway stops (a restart) ...
+        task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-        collection_bulk.BulkJobs(jobs.service)  # ... and starts again: the job is stopped, kept
+        collection_bulk.BulkJobs(jobs.service)
         job = jobs.job(SUB)
         assert job["state"] == "stopped" and "restarted" in job["result"]["stopped"], job
         page = (await b.http.get("/collection", headers=NAV)).text

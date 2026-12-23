@@ -1,14 +1,8 @@
-"""Made-up Scryfall printings of Sol Ring for the printing picker's tests (static/printpick.js):
-the three printings FakeArchidekt knows (CMR 472 non-foil only, SLD 1074 etched only, SLD 1075 in
-every finish), old frames and borders, a digital-only printing, a preview not out yet, a
-Japanese printing and, on request, filler printings so a card has more than one page. Card
-objects in Scryfall's shape, enough for ``browse_row``; the ids and prices are invented."""
-
 from __future__ import annotations
 
 from typing import Any
 
-SOL_RING_ORACLE = "6ad8011d-3471-4369-9d68-b264cc027487"  # Sol Ring's real oracle id
+SOL_RING_ORACLE = "6ad8011d-3471-4369-9d68-b264cc027487"
 
 
 def _card(
@@ -31,7 +25,6 @@ def _card(
     return {
         "object": "card",
         "id": cid,
-        # which picture it carries (the picker's Different art chip): its own unless told
         "illustration_id": art or f"art-{n:03d}",
         "oracle_id": SOL_RING_ORACLE,
         "name": "Sol Ring",
@@ -61,13 +54,11 @@ def _card(
     }
 
 
-GOBLIN_TOKEN_ORACLE = "0e3a9b5c-6c8a-4a5e-9f2d-1b7c2d4e5f60"  # invented
-GOBLIN_GUIDE_ORACLE = "1f4b0c6d-7d9b-4b6f-8a3e-2c8d3e5f6a71"  # invented
+GOBLIN_TOKEN_ORACLE = "0e3a9b5c-6c8a-4a5e-9f2d-1b7c2d4e5f60"
+GOBLIN_GUIDE_ORACLE = "1f4b0c6d-7d9b-4b6f-8a3e-2c8d3e5f6a71"
 
 
 def goblin_cards() -> list[dict[str, Any]]:
-    """Two printings of a Goblin token (layout token, which Scryfall's search leaves out unless
-    asked to include extras) and a Goblin creature card with a name that starts the same."""
     out = []
     for n, (code, name, number, released) in enumerate(
         (

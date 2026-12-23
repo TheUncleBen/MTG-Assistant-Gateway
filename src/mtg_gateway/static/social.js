@@ -1,19 +1,3 @@
-/* Archidekt social actions on the gateway's pages: like, bookmark and follow in a deck's banner,
-   Follow on an Archidekt user page, and a deck's comments (and a forum thread's replies, which are
-   the same panel: forum_page.py). Moved out of deck.js unchanged in 0.7.29; the pages work without
-   it (every control is a form).
-
-   Parity release 2 (mockup screens/60-forum.js): each comment has a ⋮ (also a right-click, a press
-   and hold, or the Menu key) with Reply and Copy link, Edit… and Delete… on your own, Vote up,
-   Vote down and Report comment… on others' (the page's Report comment box, #reportcomment, which sends the report
-   to its review page). Under the comment sit its points as a vote button (▲ 3: a press votes it
-   up, a second takes the vote back) and Reply, as the mockup's post footer; everything else is
-   in the ⋮. The date is the site's one list date (feedback.js MtgText.rel, with the full date
-   and time as its tooltip). The forum's reply box has Bold, Italic and Link buttons that put the reply's
-   marks around the selected words (**bold**, _italic_, [words](https://…); formatting.marks_doc
-   writes them as Archidekt's own formatting), and Post reply first shows the reply as it will
-   appear and asks once more (Keep editing / Post reply). window.MtgComments lets the thread page's
-   own script (static/forum.js) start a reply and open the report box for the first post. */
 (function () {
   "use strict";
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
@@ -27,13 +11,6 @@
     return e;
   }
 
-  // -- Archidekt social actions: like, bookmark, follow, comments ------------------------------------
-  // Each is the person's own click: a confirmation chip appears first, then the gateway sends the
-  // action to Archidekt under their linked session (/social/api). Nothing here is reachable by an
-  // assistant.
-  // through the shared MtgFetch (static/fetchjson.js): never rejects; a session that ended or a
-  // lost connection comes back as {ok: false} in the site's one wording (socialProblem adds the
-  // Sign in button that comes back to this page); an error page instead of JSON says to reload
   function socialRequest(method, url, body) {
     return window.MtgFetch.answer(url, { method: method, body: body === undefined ? undefined : JSON.stringify(body), csrf: CSRF });
   }
@@ -53,18 +30,17 @@
   }
   function confirmChip(btn, question, yesLabel, onYes) {
     var old = btn.parentNode.querySelector(".confirm");
-    if (old) old.dismiss(); // one question at a time; the other button comes back
+    if (old) old.dismiss();
     var chip = el("span", "confirm");
     chip.setAttribute("role", "group");
     chip.setAttribute("aria-label", question);
-    chip.appendChild(el("span", "", question)); // in a span, so a long name in it can wrap (.confirm > span)
+    chip.appendChild(el("span", "", question));
     var yes = el("button", "btn-primary", yesLabel);
     yes.type = "button";
     var no = el("button", "", "No");
     no.type = "button";
     chip.appendChild(yes);
     chip.appendChild(no);
-    // hidden by style too: a button styled display:block (a form's Save) ignores the hidden attribute
     var show = function (on) { btn.hidden = !on; btn.style.display = on ? "" : "none"; };
     show(false);
     btn.parentNode.insertBefore(chip, btn.nextSibling);
@@ -91,7 +67,7 @@
     if (likeBtn) {
       likeBtn.addEventListener("click", function () {
         var liked = likeBtn.getAttribute("data-state") === "1";
-        var down = likeBtn.getAttribute("data-state") === "2"; // a down vote is taken back
+        var down = likeBtn.getAttribute("data-state") === "2";
         var ask = down ? "Remove your down vote?" : liked ? "Remove your like?" : "Like this deck on Archidekt?";
         confirmChip(likeBtn, ask, down ? "Remove vote" : liked ? "Remove" : "Like", function () {
           busy(likeBtn, true);
@@ -102,7 +78,7 @@
             likeBtn.classList.toggle("on", d.vote === 1);
             likeBtn.setAttribute("aria-pressed", d.vote === 1 ? "true" : "false");
             $(".n", likeBtn).textContent = d.points;
-            $(".n", likeBtn).hidden = !d.points;  // deckpage.social_html: no "0" beside the heart
+            $(".n", likeBtn).hidden = !d.points;
             setLabel(likeBtn, d.vote === 1 ? "Liked" : d.vote === 2 ? "Voted down" : "Like");
             if (noteEl) noteEl.remove();
           }).catch(function () { busy(likeBtn, false); note(down ? "No connection; your vote was not changed." : "No connection; the like was not changed."); });
@@ -128,14 +104,11 @@
       });
     }
   }
-  // Follow buttons live in the deck banner and on user pages alike.
   $$("[data-social=follow]").forEach(function (btn) {
     var user = btn.getAttribute("data-user");
     var name = btn.getAttribute("data-name") || "this user";
     var short = btn.hasAttribute("data-short");
     var holder = btn.closest(".social") || btn.parentNode;
-    // one live note, there and empty from the start, so a screen reader announces what is set in
-    // it (a status note added already filled is often not read)
     var live = holder.querySelector(".note[role=status]");
     if (!live) {
       live = el("p", "note");
@@ -154,11 +127,10 @@
       btn.classList.toggle("on", following);
       btn.setAttribute("aria-pressed", following ? "true" : "false");
       var sp = btn.querySelector("span"), word = following ? "Following" : "Follow";
-      // a user's own page names them in its title: the button is one word, its name says whom
       if (sp) sp.textContent = short ? word : word + " " + name;
       if (short) btn.setAttribute("aria-label", word + " " + name);
     };
-    var extra = null; // an Unfollow beside Follow while the state is not known
+    var extra = null;
     var send = function (b, on) {
       b.disabled = true;
       socialRequest("POST", "/social/api/users/" + encodeURIComponent(user) + "/follow", { on: on }).then(function (d) {
@@ -167,7 +139,7 @@
         if (extra) { extra.remove(); extra = null; }
         paint(d.following);
         hush();
-        btn.focus(); // the confirm and an Unfollow it came from are gone: focus stays on the page's button
+        btn.focus();
       }).catch(function () { b.disabled = false; say("No connection; the follow was not changed."); });
     };
     socialRequest("GET", "/social/api/users/" + encodeURIComponent(user) + "/follow").then(function (d) {
@@ -175,15 +147,12 @@
       if (!d.ok) return;
       paint(d.following);
       if (d.unknown && !extra) {
-        // the following list was read only in part, and they are not in that part: say so and
-        // offer both, rather than a Follow that may be wrong
         extra = el("button", btn.className.replace(/\bon\b/, "").trim(), "");
         extra.type = "button";
         extra.setAttribute("data-social", "unfollow");
         extra.appendChild(el("span", "", short ? "Unfollow" : "Unfollow " + name));
         if (short) extra.setAttribute("aria-label", "Unfollow " + name);
         if (btn.disabled) {
-          // writes switched off: off like Follow, with the same reason (the server refuses it too)
           extra.disabled = true;
           ["title", "aria-describedby"].forEach(function (k) {
             if (btn.hasAttribute(k)) extra.setAttribute(k, btn.getAttribute(k));
@@ -203,23 +172,18 @@
       });
     });
   });
-  // The comment thread loads when its panel comes into view; posting asks first.
   var commentsPanel = $("#comments");
   if (commentsPanel) {
     var thread = $(".thread", commentsPanel);
     var countEl = $("[data-count]", commentsPanel);
-    // writes switched off on this gateway: the thread is read-only (no form, Reply, votes or edits)
     var canWrite = commentsPanel.getAttribute("data-writes") !== "off";
     var noneYet = commentsPanel.hasAttribute("data-forum") ? "No replies yet. Be the first." : "No comments yet. Be the first.";
     var form = $("form.newcomment", commentsPanel);
     var textarea = form ? $("textarea", form) : null;
     var replyTo = form ? $(".replyto", form) : null;
-    var parentId = null, parentPage = 1;  // the comment replied to, and the thread page it is on
-    var me = null;  // the member's Archidekt user id, from the thread load; own comments get Edit and Delete
+    var parentId = null, parentPage = 1;
+    var me = null;
     var deckUrl = "/social/api/decks/" + encodeURIComponent(commentsPanel.getAttribute("data-deck")) + "/comments";
-    // the comment's date: the site's one list date (ui.when on the server, MtgText.rel here:
-    // "2 h ago", then "Oct 12"), with the full date and time as its tooltip; feedback.js keeps
-    // the text current while the page stays open
     var when = function (iso) {
       var t = el("time", "ui-when");
       t.setAttribute("datetime", iso || "");
@@ -229,8 +193,6 @@
       else t.textContent = isNaN(d) ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
       return t;
     };
-    // pg: the page of the thread the comment came on, sent with every write so the gateway finds it there
-    // the reply box set to answer one comment (or the thread itself, with no id)
     var replyingTo = function (id, name, pg) {
       if (!form) return;
       parentId = id; parentPage = pg || 1;
@@ -258,14 +220,10 @@
       who.appendChild(document.createTextNode(" · "));
       who.appendChild(when(c.created_at));
       if (c.edited_at) who.appendChild(document.createTextNode(" · edited"));
-      // the points, under the comment: a vote button on someone else's comment, plain on your own
       var pts = el("span", "pts");
       var pointsText = function () { var n = c.points || 0; return n + (n === 1 || n === -1 ? " point" : " points"); };
       var showPoints = function () { pts.textContent = pointsText(); };
       showPoints();
-      // the ⋮: the same menu a right-click, a press and hold or the Menu key opens (menuFor);
-      // with writes off the comments are read only and carry no buttons (the menu's Copy link
-      // stays on a right-click)
       if (window.MtgMenu && canWrite) {
         var kb = window.MtgMenu.kebab("Menu for " + (c.owner.username || "this") + "'s comment");
         who.appendChild(kb);
@@ -276,9 +234,6 @@
       var acts = el("div", "acts");
       var does = { reply: null, up: null, down: null, edit: null, del: null, own: !!(me !== null && c.owner && c.owner.id === me) };
       box.__cmt = { c: c, pg: pg, does: does };
-      // the vote on someone else's comment (Archidekt's vote up), asked first like the deck's
-      // Like: the footer's ▲ button carries the points and takes the vote back on a second press;
-      // Vote down lives in the ⋮ only (does.down), asked with the same chip on the ▲ button
       if (canWrite && me !== null && c.id && !(c.owner && c.owner.id === me)) {
         var btn = el("button", "btn-ghost vote");
         btn.type = "button";
@@ -293,7 +248,6 @@
           btn.title = mine() ? "You voted this up" : "Vote up";
         };
         label();
-        // asks on the ▲ button, then sends the vote ("up", "down" or "none" to take it back)
         var cast = function (want, question, yesLabel) {
           confirmChip(btn, question, yesLabel, function () {
             btn.disabled = true;
@@ -327,8 +281,6 @@
       reply.setAttribute("aria-label", "Reply to " + (c.owner.username || "this comment"));
       reply.addEventListener("click", function () { replyingTo(c.id, c.owner.username, pg); });
       if (canWrite) { acts.appendChild(reply); does.reply = reply; }
-      // Edit and Delete on your own comment live in the ⋮ (Edit…, Delete…), as the mockup has
-      // them: the buttons the menu presses are kept off the page
       if (canWrite && me !== null && c.owner && c.owner.id === me) {
         var edit = el("button", "btn-ghost", "Edit");
         edit.type = "button";
@@ -341,16 +293,14 @@
           var save = el("button", "btn-primary", "Save");
           var cancel = el("button", "", "Cancel"); cancel.type = "button";
           var note = el("span", "muted small", "");
-          note.setAttribute("role", "status"); // read out when it says the comment is empty
+          note.setAttribute("role", "status");
           f.appendChild(ta); f.appendChild(save); f.appendChild(cancel); f.appendChild(note);
           cancel.addEventListener("click", function () { f.remove(); p.hidden = false; });
           f.addEventListener("submit", function (ev) {
             ev.preventDefault();
             var text = ta.value.trim();
-            // one wording with the assistant's (refusals.EMPTY_COMMENT)
             if (!text) { note.textContent = "The comment is empty: write it first."; ta.focus(); return; }
             note.textContent = "";
-            // asked first, like every other write
             confirmChip(save, "Change your public comment on Archidekt?", "Change", function () {
               save.disabled = true; note.textContent = "Saving…";
               socialRequest("PATCH", deckUrl + "/" + encodeURIComponent(c.id), { text: text, page: pg }).then(function (d) {
@@ -403,7 +353,6 @@
     };
     var loaded = false;
     var failed = function (message) {
-      // say what happened and offer another try (a silent empty thread looked like "no comments")
       loaded = false;
       thread.textContent = "";
       var p = el("p", "notice error");
@@ -428,7 +377,7 @@
     var show = function (d) {
       if (!d.ok) {
         if (d.error === "not_linked" || d.error === "auth") { thread.textContent = ""; var p = el("p", "muted"); p.appendChild(socialProblem(d)); thread.appendChild(p); return; }
-        failed(d.message || "The comments could not be loaded.");  // Archidekt busy: offer another try
+        failed(d.message || "The comments could not be loaded.");
         return;
       }
       thread.textContent = "";
@@ -438,8 +387,6 @@
       d.comments.forEach(function (c) { thread.appendChild(render(c, 1)); });
       if (d.has_more) showMore(2);
     };
-    // The next page of the thread, added under the comments already shown (every page can be
-    // voted on and replied to, not only the first).
     var showMore = function (pg) {
       var wrap = el("p", "more-comments");
       var btn = el("button", "disc", "Show more comments");
@@ -460,7 +407,6 @@
           var seen = {};
           $$(".cmt", thread).forEach(function (x) { seen[x.getAttribute("data-id")] = true; });
           wrap.remove();
-          // a vote since the first page loaded can move a comment from one page to the next: shown once
           d.comments.forEach(function (c) { if (!seen[String(c.id)]) thread.appendChild(render(c, pg)); });
           if (d.has_more) showMore(pg + 1);
         }).catch(function () {
@@ -470,8 +416,6 @@
         });
       });
     };
-    // A page that read the thread already (the forum's thread page) hands it over as JSON in the
-    // panel, in the comment route's shape: drawn from that, with no second read.
     var pre = $("script[type='application/json']", commentsPanel);
     if (pre) {
       var given = null;
@@ -487,13 +431,9 @@
     } else { load(); }
     $$("[data-social=comments]").forEach(function (a) { a.addEventListener("click", load); });
 
-    // -- the comment's ⋮ menu (static/cardmenu.js's layer): Reply, Copy link; Edit…, Delete… on
-    //    your own; Vote up, Vote down, Report comment… on others' -----------------------------------
     var Menu = window.MtgMenu, Box = window.MtgBox;
     var isForum = commentsPanel.hasAttribute("data-forum");
     var reportBox = document.getElementById("reportcomment");
-    // the page's Report comment box, filled for this comment, then opened (its form posts to the
-    // report route, which sends the member to the report's review page)
     var openReport = function (id, who, pg, back) {
       if (!reportBox || !Box) return;
       var set = function (name, value) { var i = reportBox.querySelector("[name='" + name + "']"); if (i) i.value = value; };
@@ -502,8 +442,6 @@
       if (t && h) h.textContent = t.replace("{name}", who || "this");
       var n = reportBox.querySelector(".boxnote"); if (n) { n.hidden = true; n.textContent = ""; }
       var ta = reportBox.querySelector("textarea"); if (ta) ta.value = "";
-      // the one box serves every comment: what was typed is kept per comment (static/draft.js),
-      // so a reload brings back the report being written, and never another comment's
       var form = reportBox.querySelector("form[data-draft]"), Draft = window.MtgDraft;
       if (form && Draft) Draft.keep(form, form.getAttribute("data-draft").split("#")[0] + "#" + id);
       Box.openElement(reportBox, { returnFocus: back || null });
@@ -536,7 +474,6 @@
       open: menuFor
     });
 
-    // -- the reply box's text style buttons: the marks go around the selected words -------------
     var mark = function (before, after, placeholder) {
       if (!textarea) return;
       var v = textarea.value, s = textarea.selectionStart, e = textarea.selectionEnd;
@@ -573,7 +510,6 @@
         else askLink();
       });
     });
-    // the marks drawn as they will appear (bold, italic, a link to its address): a DOM, never HTML
     var MARK_RE = /\*\*([^*\n]+?)\*\*|_([^_\n]+?)_|\[([^\]\n]+?)\]\(([^)\s]+?)\)/g;
     var hasMarks = function (text) {
       MARK_RE.lastIndex = 0;
@@ -586,7 +522,7 @@
       var pos = 0, m;
       MARK_RE.lastIndex = 0;
       while ((m = MARK_RE.exec(text))) {
-        if (m[4] && !/^https?:\/\/\S+$/i.test(m[4])) continue;  // not a web address: as typed
+        if (m[4] && !/^https?:\/\/\S+$/i.test(m[4])) continue;
         out.appendChild(document.createTextNode(text.slice(pos, m.index)));
         if (m[1]) out.appendChild(el("strong", null, m[1]));
         else if (m[2]) out.appendChild(el("em", null, m[2]));
@@ -607,7 +543,6 @@
       e.preventDefault();
       var text = textarea.value.trim();
       if (!text) {
-        // one wording with the assistant's (refusals.EMPTY_COMMENT)
         var was = $(".notice", form); if (was) was.remove();
         var empty = el("p", "notice error", "The comment is empty: write it first.");
         empty.setAttribute("role", "alert");
@@ -615,12 +550,12 @@
         textarea.focus();
         return;
       }
-      var stale = $(".notice", form); // the comment has words now: the empty notice goes
+      var stale = $(".notice", form);
       if (stale) stale.remove();
       var old = $(".confirmbar", form);
       if (old) old.remove();
       var landed = function (d) {
-        var old = $(".notice", form); if (old) old.remove();  // one notice at a time
+        var old = $(".notice", form); if (old) old.remove();
         if (!d.ok) { var p = el("p", "notice error"); p.setAttribute("role", "alert"); p.appendChild(socialProblem(d)); form.insertBefore(p, form.firstChild); return; }
         var node = render(d.comment, parentId ? parentPage : 1);
         var parentBox = parentId ? $("[data-id='" + parentId + "']", thread) : null;
@@ -632,8 +567,7 @@
           thread.insertBefore(node, thread.firstChild);
         }
         textarea.value = ""; parentId = null; replyTo.hidden = true;
-        if (form.__draft) form.__draft.clear();  // posted: the draft has done its job (static/draft.js)
-        // the count is of comments on the deck, not replies (Archidekt's thread count)
+        if (form.__draft) form.__draft.clear();
         if (countEl && !parentBox) { var n = (parseInt(countEl.textContent, 10) || 0) + 1; countEl.textContent = n === 1 ? "1 comment" : n + " comments"; }
       };
       var lost = function () {
@@ -643,7 +577,6 @@
         form.insertBefore(p, form.firstChild);
       };
       if (isForum && Box) {
-        // the forum's reply: shown as it will appear, asked once more (the mockup's Post this reply?)
         var name = form.getAttribute("data-me-name") || commentsPanel.getAttribute("data-me-name") || "";
         var wrap = el("div");
         wrap.appendChild(preview(text));
@@ -667,7 +600,7 @@
       no.type = "button";
       bar.appendChild(yes); bar.appendChild(no);
       form.insertBefore(bar, form.querySelector("button[type=submit]"));
-      yes.focus(); // as every other confirm here: the answer is one key away
+      yes.focus();
       no.addEventListener("click", function () { bar.remove(); textarea.focus(); });
       yes.addEventListener("click", function () {
         yes.disabled = true;

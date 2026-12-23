@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""Call every Mystic Forge research tool through the gateway against the live services.
-
-Used by .github/workflows/live-research-smoke.yml. Read-only: every tool here
-only reads from Scryfall, EDHREC, Commander Spellbook, MTGJSON, Wizards and
-Archidekt's public API; nothing is written anywhere. LIVE_SMOKE_DECK_ID names the
-public Archidekt deck the deck tools read (any public deck works; a Commander deck
-exercises the most checks).
-
-    python3 scripts/live_research_smoke.py --url http://localhost:8080/mcp \
-        --token-file token.txt --out results.json
-
-Exit code is 0 when every allowlisted tool passed, 1 otherwise.
-"""
 
 from __future__ import annotations
 
@@ -39,7 +26,6 @@ DECK_URL = f"https://archidekt.com/decks/{DECK_ID}"
 COMMANDER = "Aesi, Tyrant of Gyre Strait"
 SHORT_LIST = "1 Aesi, Tyrant of Gyre Strait\n1 Sol Ring\n1 Command Tower\n1 Rampant Growth\n1 Kodama's Reach"
 
-# Text Mystic Forge returns instead of an MCP error when an upstream call fails.
 FAILURE = re.compile(
     r"^(error|unexpected error|no results found|not found|invalid|request to .* timed out|"
     r"rate limited|.*api error \(|comprehensive rules are unavailable|the research service is unavailable)",
@@ -48,7 +34,6 @@ FAILURE = re.compile(
 
 
 def calls(deck_owner: str | None) -> list[tuple[str, dict[str, Any], str]]:
-    """(tool, params, case-insensitive regex the answer must contain); {name} is filled in later."""
     return [
         ("scryfall_search", {"query": "t:kraken cmc>=8", "page": 1}, r"kraken"),
         ("scryfall_named", {"name": COMMANDER}, r"Aesi"),
@@ -98,12 +83,11 @@ def calls(deck_owner: str | None) -> list[tuple[str, dict[str, Any], str]]:
 
 
 def deck_owner() -> str | None:
-    """Public deck owner from Archidekt's read-only API, for archidekt_user_decks."""
     try:
         r = httpx.get(f"https://archidekt.com/api/decks/{DECK_ID}/", timeout=30, follow_redirects=True)
         r.raise_for_status()
         return (r.json().get("owner") or {}).get("username")
-    except Exception as exc:  # reported in the results, not fatal
+    except Exception as exc:
         print(f"could not read the deck owner: {exc}", file=sys.stderr)
         return None
 
@@ -165,7 +149,7 @@ async def run(url: str, token: str) -> list[dict[str, Any]]:
                         m = re.search(r"\b([A-Za-z0-9]+_[A-Z0-9]{3,5})\b", body)
                         if m:
                             placeholders["precon_file"] = m.group(1)
-                    await asyncio.sleep(1)  # be polite to the public APIs
+                    await asyncio.sleep(1)
     missing = sorted(ALLOWED_TOOLS - {r["tool"] for r in results})
     for tool in missing:
         results.append({"tool": tool, "status": "fail", "problems": ["no call defined in the smoke script"]})

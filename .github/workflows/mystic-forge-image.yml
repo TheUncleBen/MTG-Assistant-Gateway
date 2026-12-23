@@ -1,16 +1,5 @@
 name: Mystic Forge image
 
-# Builds the pinned Mystic Forge image (docker/mystic-forge/), with the local
-# patches in docker/mystic-forge/patches/ applied on top of the upstream commit.
-
-# What runs where: a pull request that touches the Mystic Forge build runs the upstream tests and the
-# amd64 smoke test with a read-only token, pushes nothing and skips the emulated arm64 build. A push to
-# main publishes the image tag the Dockerfile names (<MF_VERSION>-<MF_LOCAL>, the one the stack pulls)
-# only the first time main carries it: the claim job creates the git tag mystic-forge-<that tag>, and
-# creating a tag that exists fails, so a published image tag is never rebuilt or overwritten by a push.
-# If that first build fails, re-running its run finishes it. A manual run from main builds
-# and publishes (overwriting the tag, for a deliberate rebuild); from any other branch it builds and
-# tests but pushes nothing.
 on:
   push:
     branches: ["main"]
@@ -21,14 +10,10 @@ on:
       - ".github/workflows/mystic-forge-image.yml"
   workflow_dispatch:
 
-# A new push to a pull request stops the run it supersedes. Other runs have their own group and are
-# never cancelled.
 concurrency:
   group: mystic-forge-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Read-only by default; only the claim job (contents: write) and the publishing image job
-# (packages: write) get more, and neither runs for a pull request.
 permissions:
   contents: read
 
@@ -60,8 +45,6 @@ jobs:
           done
 
   claim:
-    # Pushes to main only: is this the first main commit that carries this image tag? Runs no repository
-    # code; the tag comes from the pin job and is checked again here.
     needs: pin
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -132,7 +115,6 @@ jobs:
         run: python -m pytest -q -m "not slow"
 
   smoke:
-    # Pull requests and manual runs from other branches: build amd64 and smoke-test it, push nothing.
     needs: [pin, upstream-tests]
     if: >-
       !cancelled() && needs.upstream-tests.result == 'success'
@@ -146,7 +128,6 @@ jobs:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
-          # BuildKit from Google's mirror of Docker Hub (see Dockerfile)
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
       - name: Build amd64 image for a smoke test
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -160,7 +141,6 @@ jobs:
         run: scripts/ci_smoke_mysticforge.sh mystic-forge:ci-amd64
 
   image:
-    # Main only (a first push of this image tag, or a manual run): both architectures, then publish.
     needs: [pin, upstream-tests]
     if: >-
       !cancelled() && needs.upstream-tests.result == 'success'
@@ -178,7 +158,6 @@ jobs:
           image: mirror.gcr.io/tonistiigi/binfmt:latest@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
-          # BuildKit from Google's mirror of Docker Hub (see Dockerfile)
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
 
       - name: Build amd64 image for a smoke test
@@ -195,7 +174,6 @@ jobs:
         run: scripts/ci_smoke_mysticforge.sh mystic-forge:ci-amd64
 
       - name: Build arm64 image (QEMU) and measure memory
-        # The emulated build is the slow part of this job; pull requests get the amd64 smoke test only.
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .

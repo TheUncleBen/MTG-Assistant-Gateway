@@ -1,8 +1,3 @@
-"""History's "Make a new deck from this" on a deleted deck's snapshot, in a real browser: at 390,
-840 and 1280 px, light and dark, at 200 % text and in the Android app, the button shows (in the
-row, or under Details on a phone) without pushing the page sideways, and pressing it opens the
-new deck's review page with nothing made yet. Skipped without Chromium."""
-
 from __future__ import annotations
 
 import copy
@@ -32,12 +27,11 @@ def server(tmp_path: Path):
 
 
 def _seed(server: Server) -> None:
-    """A snapshot of a deck (id 999) that is not on the member's Archidekt account any more."""
     sub = server.db._one("SELECT sub FROM users", ())["sub"]
     deck = copy.deepcopy(server.ark.decks[42])
     deck["id"] = 999
     deck["name"] = "Gone But Kept"
-    deck["owner"] = {**deck.get("owner", {}), "id": 77}  # the linked account's own deck, as read
+    deck["owner"] = {**deck.get("owner", {}), "id": 77}
     assert server.db.save_snapshot(
         SNAP, owner_sub=sub, deck_id="999", proposal_id=None, fingerprint="f", deck=deck
     )

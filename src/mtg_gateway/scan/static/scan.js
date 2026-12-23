@@ -1,91 +1,66 @@
-/* Card scanner page. Plain browser JavaScript, no build step, no third-party
-   network calls: the OCR engine (Tesseract.js) is self-hosted under
-   /scan/static/vendor and runs on the phone; card lookups go to this gateway,
-   which asks Scryfall. */
 (function () {
   'use strict';
 
   const cfg = JSON.parse(document.getElementById('scan-config').textContent);
   const root = document.getElementById('scan-app');
-  // Keyed by an opaque per-user value from the server, so one account's draft never shows for another.
   const DRAFT_KEY = 'mtg-scan-draft-v1:' + (cfg.draft || 'anon');
   const OCR_WHITELIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ,'-/.";
-  // The bottom-left info line of modern cards: "0472 R" over "CMR • EN" (★ instead of • on foils).
   const INFO_WHITELIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/•★ ";
   const LANGS = ['EN', 'DE', 'FR', 'IT', 'ES', 'PT', 'JA', 'KO', 'RU', 'ZHS', 'ZHT', 'PH'];
   const T = Object.assign({ auto_add_confidence: 80, foil_star_ink_ratio: 0.09, glare_ratio: 0.08, min_ocr_confidence: 50 },
     cfg.thresholds || {});
-  const G = window.ScanGeometry || null; // card edge detection and flattening (geometry.js)
-  const PHOTO_MAX = 2400; // long side of the working copy of an uploaded photo, in pixels
-  // The card guide's width as a share of the viewfinder's (scan.css .guide), which shows a phone's
-  // whole portrait frame: a card filling it fills 40% of the picture's width, as in the Android
-  // app (TorchMath.CARD_SHARE). That holds a phone's main camera about 15 cm from the card: the
-  // main lens of some phones (Samsung's Ultra models among them) cannot focus much closer, and a
-  // card held closer comes out blurred. The outline search finds a card smaller or larger than the
-  // guide too.
+  const G = window.ScanGeometry || null;
+  const PHOTO_MAX = 2400;
   const GUIDE_WIDTH = 0.4;
-  // Below this edge steepness (see sharpnessOf) a title strip that read nothing useful is called
-  // blurred, and the status line says how to get a sharp picture instead of "No match".
-  // Drawn cards on the page's tests measure 70 to 115 in focus and 10 to 35 out of focus.
   const SHARP_MIN = 40;
 
-  // Finding cards by their picture (0.7.47, picture.py): the page watches the live camera, and when a
-  // card's outline holds still it sends the straightened card to the gateway, which compares its
-  // artwork with every printing's. Text recognition stays for the set and number line among
-  // printings that share one artwork, and for a gateway whose picture index isn't ready yet.
   const PICTURES = !!cfg.pictures;
-  const SAT_KEY = 'mtg-scan-saturation'; // picture scanning: the saturation chosen, kept on this device
-  const AREA_KEY = 'mtg-scan-area';   // the scan area {x, y, w} as shares of the viewfinder
-  const WATCH_GAP_MS = 250;           // between looks at the live camera
-  const STEADY_SHIFT = 0.03;          // a card whose corners move less than this (share of the frame) is held still
-  const SAT_MIN = 0.5, SAT_MAX = 2;   // the saturation slider's range (1 = as the camera gives it)
-  const UNSURE_LOOKS = 4;             // pictures of one card that may disagree before the best guess is shown
-  const SEND_W = 488, SEND_H = 680;   // the straightened card sent to the gateway (a JPEG of about 50 KB)
+  const SAT_KEY = 'mtg-scan-saturation';
+  const AREA_KEY = 'mtg-scan-area';
+  const WATCH_GAP_MS = 250;
+  const STEADY_SHIFT = 0.03;
+  const SAT_MIN = 0.5, SAT_MAX = 2;
+  const UNSURE_LOOKS = 4;
+  const SEND_W = 488, SEND_H = 680;
   const AREA_DEFAULT = { x: 0.5, y: 0.5, w: GUIDE_WIDTH };
 
-  const ASK_DELETE = new URL(location.href).searchParams.get('delete'); // an assistant's delete link
+  const ASK_DELETE = new URL(location.href).searchParams.get('delete');
   const state = {
-    items: [],            // {quantity, name, status, note, card, foil}
-    setLock: '',          // lowercase set code the user says every card comes from ('' = off)
-    foilDefault: false,   // treat cards as foil unless the info line says otherwise
+    items: [],
+    setLock: '',
+    foilDefault: false,
     sessionId: null,
     sessionName: '',
     dirty: false,
     tab: ASK_DELETE ? 'sessions' : 'camera',
     stream: null,
-    torch: false,         // camera torch (flash LED) on, where the track supports it
-    continuous: false,    // keep scanning frames; certain matches are added without a tap
-    scanning: false,      // a frame is being read right now
-    autoAdded: [],        // undo stack for continuous mode: {key, name, quantity, at}
-    unidentified: [],     // reads nobody could place: {text, info, strip, at}
-    lastPicture: null,    // size of the last frame or photo copy that was read, in pixels
-    lastAutoKey: null,    // the printing added from the last certain frame; the same card is not
-                          // re-added until a different card is read with certainty or the card
-                          // has left the frame (no outline for a few frames)
-    rejectedKey: null,    // an auto-add the user undid: not re-added until the card has left
-    noCardFrames: 0,      // consecutive continuous frames with no card outline
-    lastGuideKey: null,   // the card last offered from a read of the dashed box without an outline;
-                          // not offered again until the box reads something else or nothing
-    lastRead: null,       // {key, res}: the previous frame's read, reused when a frame reads the same
+    torch: false,
+    continuous: false,
+    scanning: false,
+    autoAdded: [],
+    unidentified: [],
+    lastPicture: null,
+    lastAutoKey: null,
+    rejectedKey: null,
+    noCardFrames: 0,
+    lastGuideKey: null,
+    lastRead: null,
     stats: { frames: 0, lookups: 0, reused: 0, skipped: 0 },
-    ocr: null,            // Tesseract worker
+    ocr: null,
     ocrState: cfg.ocr ? 'idle' : 'missing',
-    pending: null,        // last resolution shown in the camera result box
-    saturation: 1,        // picture scanning: colour strength, 1 = as the camera gives it (SAT_MIN..SAT_MAX)
-    lastAdded: null,      // picture scanning: {res, key, quantity} of the card the added bar shows
-    watching: false,      // the live camera is being watched for cards (picture scanning)
-    identifying: false,   // a picture is with the gateway right now
-    steady: { corners: null, n: 0 }, // the card outline in the last look, and looks in a row it held still
-    holdUntilGone: false, // the card in view was handled: nothing is sent until it leaves the frame
-    guesses: [],          // the cards the last unsure pictures pointed at
-    miss: null,           // {blob, note}: the picture no card matched, offered to keep for the admin
+    pending: null,
+    saturation: 1,
+    lastAdded: null,
+    watching: false,
+    identifying: false,
+    steady: { corners: null, n: 0 },
+    holdUntilGone: false,
+    guesses: [],
+    miss: null,
     area: Object.assign({}, AREA_DEFAULT),
     installPrompt: null,
   };
 
-  // ---------------------------------------------------------------- helpers
-  // Plain words for a failed request, as a sentence with its full stop (so a note can go on after
-  // it: audit P3): fetch() rejects with a TypeError when there is no connection.
   const why = (err) => {
     const said = (err instanceof TypeError || !navigator.onLine)
       ? 'no connection to the gateway. Check your connection and try again'
@@ -96,7 +71,6 @@
     plural: (n, w) => n + ' ' + (Number(n) === 1 ? w : w + 's'),
     when: (v) => new Date(v).toLocaleString()
   };
-  // The gateway's own icons (theme.py's set), their paths handed over in the page's config.
   const icon = (name) => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'i');
@@ -123,12 +97,8 @@
   };
   const $ = (sel) => root.querySelector(sel);
   const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
-  const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* ignore */ } };
+  const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {  } };
 
-  // The gateway runs one card lookup per account at a time (HTTP 429 "busy" otherwise). The
-  // page never races itself: resolve calls are queued so only one is in flight, and a busy
-  // answer caused by someone else's call for this account (an assistant, another tab) is
-  // retried quietly with a short back-off before the error reaches the user.
   const RESOLVE_PATH = '/scan/api/resolve';
   const BUSY_RETRY_MS = [400, 900, 1600];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -167,7 +137,7 @@
   function clearDrafts() {
     try {
       Object.keys(localStorage).filter((k) => k.startsWith('mtg-scan-draft-')).forEach((k) => localStorage.removeItem(k));
-    } catch (e) { /* ignore */ }
+    } catch (e) {  }
   }
   function saveDraft() {
     try {
@@ -175,11 +145,10 @@
         items: state.items, sessionId: state.sessionId, sessionName: state.sessionName, dirty: state.dirty,
         setLock: state.setLock, foilDefault: state.foilDefault,
       }));
-    } catch (e) { /* storage may be unavailable */ }
+    } catch (e) {  }
   }
   function loadDraft() {
     try {
-      // Drafts left by other accounts on this device are dropped, never shown.
       Object.keys(localStorage).filter((k) => k.startsWith('mtg-scan-draft-') && k !== DRAFT_KEY).forEach((k) => localStorage.removeItem(k));
       const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
       if (d && Array.isArray(d.items)) {
@@ -188,7 +157,7 @@
       }
       if (d && typeof d.setLock === 'string') state.setLock = d.setLock;
       if (d && typeof d.foilDefault === 'boolean') state.foilDefault = d.foilDefault;
-    } catch (e) { /* ignore */ }
+    } catch (e) {  }
   }
 
   function loadDeviceChoices() {
@@ -197,23 +166,21 @@
       if (isFinite(sat)) state.saturation = Math.max(SAT_MIN, Math.min(SAT_MAX, sat));
       const a = JSON.parse(localStorage.getItem(AREA_KEY) || 'null');
       if (a && [a.x, a.y, a.w].every((v) => typeof v === 'number' && isFinite(v))) state.area = clampArea(a);
-    } catch (e) { /* storage may be unavailable: the defaults stand */ }
+    } catch (e) {  }
   }
   function saveDeviceChoices() {
     try { localStorage.setItem(SAT_KEY, String(state.saturation)); localStorage.setItem(AREA_KEY, JSON.stringify(state.area)); }
-    catch (e) { /* storage may be unavailable */ }
+    catch (e) {  }
   }
-  /* The scan area stays inside the viewfinder (3:4) and between a quarter and nine tenths of its width. */
   function clampArea(a) {
     const w = Math.max(0.25, Math.min(0.9, a.w));
-    const hw = w / 2, hh = (w * 88 / 63) * (3 / 4) / 2; // half the card's height as a share of the 3:4 box's height
+    const hw = w / 2, hh = (w * 88 / 63) * (3 / 4) / 2;
     return { w, x: Math.max(hw, Math.min(1 - hw, a.x)), y: Math.max(Math.min(hh, 0.5), Math.min(1 - Math.min(hh, 0.5), a.y)) };
   }
 
   function addItem(res, quantity) {
     const qty = Math.max(1, quantity || res.quantity || 1);
     const card = res.card || null;
-    // One line per printing and finish: a foil and a non-foil copy of the same card stay apart.
     const foil = typeof res.foil === 'boolean' ? res.foil : undefined;
     const key = card ? card.scryfall_id : null;
     const existing = key && state.items.find((it) => it.card && it.card.scryfall_id === key && isFoil(it) === isFoil(res));
@@ -226,20 +193,12 @@
   }
 
   const totalCards = () => state.items.reduce((n, it) => n + it.quantity, 0);
-  // Foil as a plain yes/no: unknown counts as non-foil, in one place, so lines and keys agree.
   const isFoil = (x) => !!(x && x.foil === true);
   const lineKey = (x) => (x && x.card ? x.card.scryfall_id + '|' + String(isFoil(x)) : null);
 
-  // ----------------------------------------------------------------- layout
-  // An explanation of the three steps: a capsule on a line of its own ("How scanning works") that
-  // opens them in place, never a panel. The first visit also shows the steps in short as a notice
-  // with its × (firstNote), so the camera stays on a phone's first screen; after that visit
-  // ("seen") only the capsule shows; "Got it" hides it on every device (true; both kept on the
-  // account, prefs.js), and the "How scanning works" capsule under the tabs brings it back open (one name for it, C5).
   const INTRO_KEY = 'scan.intro';
   const introPref = () => (window.MtgPrefs ? window.MtgPrefs.get(INTRO_KEY) : undefined);
   const introSeen = () => introPref() === true;
-  // Read once: the visit that first shows the intro keeps it open however often the page redraws.
   const introFirstVisit = introPref() === undefined;
   function introCard(open) {
     const step = (n, title, text) => h('li', null, h('span', { class: 'num', text: String(n) }), h('div', null, h('strong', { text: title }), ' ', text));
@@ -254,8 +213,6 @@
       h('div', { class: 'list-actions' }, h('button', { onclick: () => { if (window.MtgPrefs) window.MtgPrefs.set(INTRO_KEY, true); box.remove(); } }, 'Got it')));
     return box;
   }
-  // The first visit's notice: the three steps in a line each would push the camera off a phone's
-  // first screen, so they are said in one sentence; the capsule under it has them in full.
   function firstNote() {
     const note = h('div', { class: 'notice once', id: 'scan-first', role: 'status' },
       h('span', null, h('strong', { text: 'New here? ' }), 'Scan a card, check the list, then choose what to do with the cards.'));
@@ -296,12 +253,10 @@
   }
   function renderBadge() {
     const b = $('#list-badge');
-    if (b) { b.textContent = String(totalCards()); b.classList.toggle('zero', !totalCards()); }  // grey at 0 (C3)
+    if (b) { b.textContent = String(totalCards()); b.classList.toggle('zero', !totalCards()); }
     drawTally();
   }
 
-  /* The running count over the viewfinder while scanning: "12 cards", and the scan's value after it
-     once the gateway prices scanned cards. A tap opens the list. Hidden while the list is empty. */
   function renderTally() {
     const b = h('button', { type: 'button', class: 'tally', id: 'scan-tally', hidden: true, onclick: () => showTab('list') });
     queueMicrotask(drawTally);
@@ -315,8 +270,6 @@
     b.textContent = plural(n, 'card') + (money ? ' · ' + money : '');
     b.setAttribute('aria-label', plural(n, 'card') + (money ? ', worth ' + money + ',' : '') + ' in this scan. Open the list');
   }
-  /* The scan's value in words for the running count and the list's summary: "$34.50", with
-     "(3 without a price)" when some lines have none; '' while nothing has a price. */
   function valueText() {
     const hook = (window.__scan && window.__scan.listValue) || listValue;
     let value = null;
@@ -327,11 +280,6 @@
     catch (e) { return ''; }
     return money + (value.unpriced ? ' (' + value.unpriced + ' without a price)' : '');
   }
-  /* The scan's value: quantity times price over the lines whose printing has a price in its
-     finish, as Scryfall listed it when the card was looked up (card.prices on the resolve answer:
-     Scryfall's daily prices, read at most a day ago). A line with no card, or whose printing has no
-     price in that finish (a foil with only a non-foil price), is counted in `unpriced` and said so;
-     nothing is guessed for it. Null while no line has a price, so only the count shows. */
   function linePrice(it) {
     const prices = it && it.card && it.card.prices;
     if (!prices) return null;
@@ -347,8 +295,6 @@
     return priced ? { amount: Math.round(amount * 100) / 100, currency: 'USD', priced, unpriced } : null;
   }
 
-  /* `focus` (a tap on a tab or on "Type the card name instead"): the Type tab puts the cursor in
-     the name field, so the phone keyboard opens at once. A reload landing on the tab does not. */
   function showTab(id, opts) {
     if (state.tab === 'camera' && id !== 'camera') { state.continuous = false; state.watching = false; stopCamera(); }
     state.tab = id;
@@ -356,13 +302,9 @@
     const panel = $('#panel');
     panel.textContent = '';
     ({ camera: renderCamera, type: renderType, list: renderList, sessions: renderSessions })[id](panel);
-    if (opts && opts.focus && id === 'type') { const inp = $('#type-input'); if (inp) { try { inp.focus(); } catch (e) { /* ignore */ } } }
+    if (opts && opts.focus && id === 'type') { const inp = $('#type-input'); if (inp) { try { inp.focus(); } catch (e) {  } } }
   }
 
-  // ----------------------------------------------------------------- camera
-  /* Scan options: the set lock and foil default live on scan state and are set
-     through the service's setSetLock / setFoilDefault below, which also save
-     the draft. The field shows the code upper-case; the service stores it lower-case. */
   const scanOpts = {
     setLock: () => (getSetLock() || '').toUpperCase(),
     foil: () => !!getFoilDefault(),
@@ -371,9 +313,6 @@
   };
   const SET_CODE = /^[A-Z0-9]{2,6}$/;
 
-  /* The Set box (its × inside; "Set code, blank for any" is its tooltip, and the help line is read
-     out, not shown) and the Foil toggle; with text reading only (a gateway whose picture index is
-     not ready), the Auto toggle too. */
   const SET_HELP = 'Set code, blank for any';
   function renderScanOptions() {
     const bar = h('div', { class: 'scan-opts', role: 'group', 'aria-label': 'Scan options' });
@@ -421,14 +360,6 @@
     return bar;
   }
 
-  /* With picture scanning the page's own live camera is the scanner everywhere (it finds cards
-     while you hold them up), so the Android app shows this page as it is (MainActivity.startScan
-     asks window.__scan.ownCamera). Until the gateway's picture index is ready the page reads titles,
-     and inside the app (it provides window.MtgNative; a browser has none) the orange shutter, the
-     viewfinder and Auto open the phone's own camera, which has the torch strength, zoom and
-     exposure a page cannot reach; its camera panel hands each photo to this page (ScanGlue.kt).
-     openCameraAuto (apps from 0.7.46) opens it with Auto on; an older app opens it and Auto is
-     switched on there. */
   const phoneCamera = () => !PICTURES && !!(window.MtgNative && typeof window.MtgNative.openCamera === 'function');
   function openPhoneCamera(auto) {
     const n = window.MtgNative;
@@ -436,8 +367,6 @@
     if (auto && typeof n.openCameraAuto === 'function') n.openCameraAuto(); else n.openCamera();
   }
 
-  /* Listeners the camera tab's controls put on document are tied to one render: re-rendering the tab
-     (every visit) aborts the previous set, so handlers for detached elements do not pile up. */
   let camListeners = null;
   const camSignal = () => ({ signal: camListeners ? camListeners.signal : undefined });
 
@@ -445,18 +374,14 @@
     if (camListeners) camListeners.abort();
     camListeners = new AbortController();
     const app = phoneCamera();
-    // In the app, while titles are read, the viewfinder is one big button that opens the phone camera.
     const video = app
       ? h('button', { type: 'button', class: 'phone-cam', id: 'open-phone-camera', onclick: () => openPhoneCamera(false) },
         h('span', { class: 'cap' }, cameraIcon(), 'Open the phone camera'))
       : h('video', { playsinline: true, autoplay: true, muted: true });
-    // "Flash" (the owner, 2026-11-10): the phone's flash light, kept on while the camera is open.
     const torch = h('button', { type: 'button', class: 'torch', id: 'torch', hidden: true, 'aria-pressed': 'false',
       'aria-label': 'Flash', title: 'Flash',
       onclick: () => setTorch(!getTorch()).then(() => torch.setAttribute('aria-pressed', getTorch() ? 'true' : 'false')) },
       icon('sun'), h('span', { class: 'lbl', text: 'Flash' }));
-    // The glare pill sits over the bottom of the viewfinder, where the eye already is, and shows
-    // whenever the status text carries the glare warning.
     const glare = h('span', { class: 'glare-hint', id: 'glare-hint', role: 'status', hidden: true },
       icon('alert'), 'Glare: tilt the card away from the light');
     const guide = h('div', { class: 'guide', id: 'scan-guide' }, PICTURES ? null : h('div', { class: 'title' }),
@@ -474,25 +399,18 @@
       renderPictureCamera(panel, cam, video);
       return;
     }
-    // Under the viewfinder, not over it: at large text sizes it would cover the scan area.
     const hint = h('p', { class: 'cam-hint', id: 'cam-hint', text: app ? 'Tap the shutter to scan with the phone camera, with its torch and zoom.'
       : 'Hold the camera about 15 cm (6 in) from the card, the card in the frame and its name in the dashed box.' });
     const status = h('p', { class: 'muted', id: 'cam-status', role: 'status', text: '' });
-    // No capture attribute: Photo means "choose a picture" everywhere (Chrome on Android would
-    // open the camera with one, the app's file chooser never does); the camera is the camera.
     const file = h('input', { type: 'file', accept: 'image/*', id: 'photo-file', class: 'sr',
       onchange: (e) => e.target.files[0] && scanFile(e.target.files[0]) });
-    // (With picture scanning there is no shutter at all: renderPictureCamera.)
     const shutterLabel = app ? 'Scan with the phone camera' : 'Scan card';
     const shutter = h('button', { class: 'shutter', id: 'shutter', title: shutterLabel, 'aria-label': shutterLabel,
       onclick: () => (app ? openPhoneCamera(false) : captureFrame(video)) }, cameraIcon(), h('span', { class: 'sr', text: shutterLabel }));
-    // Photo, the capture button in the middle, Type: one row.
     const controls = h('div', { class: 'controls' },
       h('label', { class: 'btn ctl', for: 'photo-file', title: 'Scan a photo from your pictures' }, icon('image'), h('span', { text: 'Photo' })), shutter,
       h('button', { class: 'ctl', title: 'Type the card name instead', onclick: () => showTab('type', { focus: true }) }, icon('edit'), h('span', { text: 'Type' })));
     const options = renderScanOptions();
-    // Status and the match result sit between the preview and the control bar,
-    // so on a phone the thing to confirm is right above the thumb.
     panel.append(h('div', { class: 'cam-panel' }, options, cam, hint, status, h('div', { id: 'result' }), controls, file));
     if (state.ocrState === 'missing') {
       status.textContent = 'On-device text recognition is not installed on this gateway; use Photo or Type, or ask the owner to run the asset fetch step.';
@@ -501,18 +419,12 @@
     cam.after(camCtl);
     cam.append(renderToast());
     status.after(renderUnidentified());
-    // Text recognition starts loading with the camera (in the app, at once: the phone camera's
-    // first photo needs it, and the glue starts it again when that camera opens).
     if (app) { if (cfg.ocr) ensureOcr(); }
     else startCamera(video).then(() => { if (cfg.ocr) ensureOcr(); });
     if (state.pending) showResult(state.pending);
     else if (state.miss) showMiss(state.miss);
   }
 
-  /* Picture scanning (the owner, 2026-11-10): the camera takes the screen and works on its own. Over its
-     corners only the count, Flash, Camera settings, Scan area and zoom; under it one thin bar with
-     the last card added (Change, Undo), or what to do. The rest (brightness, saturation, Set, Foil,
-     Photo, Type) is in Camera settings, so nothing sits over the card. */
   function renderPictureCamera(panel, cam, video) {
     const file = h('input', { type: 'file', accept: 'image/*', id: 'photo-file', class: 'sr',
       onchange: (e) => { closeSettings(); if (e.target.files[0]) scanFile(e.target.files[0]); } });
@@ -529,9 +441,6 @@
     startCamera(video).then(() => { if (state.stream) startWatching(video); });
     if (state.miss) showMiss(state.miss);
   }
-  /* The camera fills the screen under the site's bar and the tabs, above the added bar (and the
-     phone's tab bar), never less than a usable 260 px. On opening, the page scrolls so the tabs sit
-     at the top and the whole camera is in view: the heading and the intro stay one scroll up. */
   function fitCamera(scroll) {
     const cam = $('#camera'); if (!cam || !cam.classList.contains('pictures')) return;
     const bar = $('#added-bar');
@@ -542,34 +451,24 @@
     const tb = tabbar ? tabbar.getBoundingClientRect() : null;
     const below = tb && tb.height && tb.top > window.innerHeight / 2 ? window.innerHeight - tb.top : 0;
     const free = window.innerHeight - topH - (tabs ? tabs.offsetHeight + 8 : 0) - (bar ? bar.offsetHeight : 0) - below - 24;
-    // where the camera's top must be to show: under the site's bar, and under the tabs where they
-    // are sticky. A text size that grew after the page opened makes the page taller above it and
-    // the tabs taller over it, which left the camera's top out of view: the page scrolls again then
     const sticky = !!tabs && getComputedStyle(tabs).position === 'sticky';
     const lead = topH + (sticky ? tabs.offsetHeight + 16 : 0);
     if (!scroll && cam.getBoundingClientRect().top < lead - 1) scroll = true;
-    // never past the bottom of the screen from where it sits now
     const room = window.innerHeight - cam.getBoundingClientRect().top - (bar ? bar.offsetHeight + 8 : 0) - below - 12;
-    // nor left under it: what stands over the camera grew (the first visit's notice at a large
-    // text size) and its least height no longer fits where it sits, so the page scrolls to it
     if (!scroll && room < 260) scroll = true;
     cam.style.height = Math.max(260, Math.round(scroll ? free : Math.min(free, room))) + 'px';
     if (scroll && tabs) {
       const r = cam.getBoundingClientRect();
       const end = r.bottom + (bar ? bar.offsetHeight + 8 : 0);
-      // the tabs stay in view above it on a phone, where they are sticky
       const target = sticky
         ? r.top + window.scrollY - topH - tabs.offsetHeight - 16
         : tabs.getBoundingClientRect().top + window.scrollY - topH - 8;
       if (end > window.innerHeight - below || r.top < lead - 1) window.scrollTo(0, Math.max(0, target));
-      // where the page could scroll to decides: the camera ends just above the added bar
       const now = cam.getBoundingClientRect().top;
       const fit = window.innerHeight - now - (bar ? bar.offsetHeight + 8 : 0) - below - 12;
       cam.style.height = Math.max(260, Math.round(Math.min(fit, free + 200))) + 'px';
     }
   }
-  /* Colour strength: applied by the page to the preview and to every picture sent, the same on
-     every phone (a camera's own saturation control is rare and differs per phone). */
   function applySaturation() {
     const v = $('#camera video'); if (v) v.style.filter = state.saturation === 1 ? '' : 'saturate(' + state.saturation + ')';
   }
@@ -609,7 +508,6 @@
     const b = $('#settings-btn'); if (b) b.focus();
   }
 
-  /* Continuous mode: a toast over the viewfinder for each automatic add, with Undo. */
   function renderToast() {
     const text = h('span', { class: 'txt' });
     const undo = h('button', { type: 'button', class: 'undo', onclick: () => { if (!undoLastAdd()) hide(); } }, 'Undo');
@@ -633,8 +531,6 @@
     return toast;
   }
 
-  /* Reads nobody could place: a counter under the status that opens a tray of the strips read,
-     each with the suggestions to tap or a Type button that carries the text to the Type tab. */
   function renderUnidentified() {
     const count = h('span', { class: 'count', text: '0' });
     const list = h('ul', { class: 'plain unid-list', id: 'unid-list' });
@@ -669,8 +565,6 @@
     return h('div', { class: 'unid', id: 'unid' }, toggle, tray);
   }
 
-  /* The brightness slider, only when the camera reports the range; zoom is the chips over the
-     viewfinder and two fingers on it (renderZoomChips, bindPinch). */
   function renderCameraControls(box) {
     const ranges = cameraRanges();
     box.textContent = '';
@@ -718,8 +612,6 @@
     state.torch = false;
   }
 
-  /* Torch (flash LED) through the camera track. Chrome on Android exposes it as a track
-     capability; iOS Safari does not, so torchSupported() is false there and controls stay hidden. */
   function videoTrack() { return state.stream ? state.stream.getVideoTracks()[0] || null : null; }
   function torchSupported() {
     const t = videoTrack();
@@ -731,9 +623,6 @@
     try { await t.applyConstraints({ advanced: [{ torch: !!on }] }); state.torch = !!on; return true; } catch (e) { return false; }
   }
   const getTorch = () => state.torch;
-  /* Other camera controls the track may report: zoom and exposure compensation (brightness).
-     Chrome on Android exposes both when the camera does; Safari exposes zoom from 17.0. Each
-     is a {min, max, step} range or null, and setCamera applies one or more at once. */
   function cameraRanges() {
     const t = videoTrack(); const out = { zoom: null, exposureCompensation: null };
     if (!t || !t.getCapabilities) return out;
@@ -757,13 +646,11 @@
     });
     try { await t.applyConstraints({ advanced: [clamped] }); return true; } catch (e) { return false; }
   }
-  /* The torch button and the sliders follow the track: called whenever the camera (re)starts. */
   function syncCameraUi() {
     const tb = $('#torch');
     if (tb) { tb.hidden = !torchSupported(); tb.setAttribute('aria-pressed', getTorch() ? 'true' : 'false'); }
     const box = $('#cam-ctl'); if (box) renderCameraControls(box);
   }
-  // A themed yes/no bar next to the button that asked (never the browser's confirm box).
   function askConfirm(anchor, text, onYes) {
     const old = anchor.parentNode && anchor.parentNode.querySelector(':scope > .confirmbar');
     if (old) old.remove();
@@ -777,7 +664,6 @@
     anchor.insertAdjacentElement('afterend', bar);
     yes.focus();
   }
-  // Plain words for the camera API's error names.
   const CAMERA_ERRORS = {
     NotFoundError: 'no camera was found on this device',
     DevicesNotFoundError: 'no camera was found on this device',
@@ -792,7 +678,6 @@
   function cameraProblem(err) {
     return (err && CAMERA_ERRORS[err.name]) || 'the camera could not be started';
   }
-  /* A scan is reading a picture (scanRegion marks the viewfinder busy), or Auto is on. */
   function scanning() {
     const cam = $('#camera');
     return !!state.continuous || !!(cam && cam.classList.contains('busy'));
@@ -808,21 +693,15 @@
   async function ensureOcr() {
     if (state.ocr || state.ocrState === 'missing' || state.ocrState === 'failed') return state.ocr;
     if (window.__scanOcrOverride) { state.ocrState = 'ready'; return null; }
-    // A scan started while the engine is still loading waits for it instead of failing.
     if (state.ocrState === 'loading' && ocrLoading) { await ocrLoading; return state.ocr; }
     ocrLoading = loadOcr();
     await ocrLoading;
     return state.ocr;
   }
-  /* The first load fetches about 8 MB (the service worker keeps it for later visits). Its progress
-     is one number over the whole load: the engine script, then the steps the engine reports, each
-     an equal share. It shows in the status line and goes out as a scan:ocr event ({state,
-     progress}), which the Android app's camera panel shows while it has the camera; there each
-     event also tells the app the page is still working on the photo it was given. */
   const OCR_STEPS = ['script', 'loading tesseract core', 'initializing tesseract', 'loading language traineddata', 'initializing api'];
   function ocrProgress(step, progress) {
     const i = OCR_STEPS.indexOf(step);
-    if (i < 0 || state.ocrState !== 'loading') return; // recognising a card reports through here too
+    if (i < 0 || state.ocrState !== 'loading') return;
     const p = Math.max(state.ocrProgress || 0, (i + Math.max(0, Math.min(1, progress || 0))) / OCR_STEPS.length);
     state.ocrProgress = p;
     setStatus('Getting text recognition ready (first use downloads about 8 MB): ' + Math.round(p * 100) + '%');
@@ -844,9 +723,6 @@
       });
       await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: OCR_WHITELIST, preserve_interword_spaces: '1' });
       state.ocr = worker; state.ocrState = 'ready'; state.ocrProgress = 1;
-      // In the app the hint under the viewfinder already says to tap the shutter. A scan that
-      // waited for the engine (scanRegion, or Auto) goes on with its own words: Ready would
-      // write over them.
       if (!scanning() && !PICTURES) setStatus(phoneCamera() ? '' : 'Ready. Hold the card flat and tap Scan.');
       emit('ocr', { state: 'ready', progress: 1 });
     } catch (err) {
@@ -864,15 +740,11 @@
     });
   }
 
-  /* Map the scan area (the guide, a 63:88 box the person can move and resize, see placeGuide) and
-     the dashed title box inside it back to pixels of the video frame, which is shown with
-     object-fit: cover. */
   function guideGeometry(video, el) {
     const vw = video.videoWidth, vh = video.videoHeight;
     const ew = el.clientWidth, eh = el.clientHeight;
     const scale = Math.max(ew / vw, eh / vh);
     const offX = (ew - vw * scale) / 2, offY = (eh - vh * scale) / 2;
-    // The scan area as drawn (it can be moved and resized); a centred box of GUIDE_WIDTH without one.
     const guide = el.querySelector && el.querySelector('.guide');
     if (guide && guide.offsetWidth) {
       const r = guide.getBoundingClientRect(), c = el.getBoundingClientRect();
@@ -881,8 +753,6 @@
     const gw = ew * GUIDE_WIDTH, gh = gw * 88 / 63;
     return { scale, offX, offY, gw, gh, gx: (ew - gw) / 2, gy: (eh - gh) / 2 };
   }
-  /* The dashed name box and the info block inside a card-shaped box (the guide, in pixels of the
-     picture): the name box skips the mana cost on the right. */
   function guideTitleRegion(g) { return { x: g.x + g.w * 0.04, y: g.y + g.h * 0.04, w: g.w * 0.92 * 0.80, h: g.h * 0.085 }; }
   function titleRegion(video, el) { return guideTitleRegion(guideRegion(video, el)); }
 
@@ -901,13 +771,11 @@
       const g = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
       gray[i] = g; if (g < lo) lo = g; if (g > hi) hi = g;
     }
-    // Stretch contrast between the 2nd and 98th percentile.
     const hist = new Uint32Array(256); for (let i = 0; i < n; i++) hist[gray[i] | 0]++;
     let acc = 0, p2 = 0, p98 = 255;
     for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= n * 0.02) { p2 = v; break; } }
     acc = 0; for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= n * 0.02) { p98 = v; break; } }
     const span = Math.max(1, p98 - p2);
-    // Card titles are dark text on a light bar for most frames; invert when the bar is dark.
     let sum = 0; for (let i = 0; i < n; i++) sum += gray[i];
     const invert = sum / n < 110;
     for (let i = 0; i < n; i++) {
@@ -922,17 +790,11 @@
   function cleanOcr(text) {
     let t = (text || '').replace(/[^A-Za-z0-9 ,'\-\/.]/g, ' ').replace(/\s+/g, ' ').trim();
     t = t.replace(/^[^A-Za-z]+/, '').replace(/[\s,\-\/.']+$/, '');
-    // The title bar's left edge reads as a letter in front of the name: a lone lower-case one
-    // ("l Sol Ring") or one glued to the capital the name starts with ("fSolRing"). Printed names
-    // start with a capital, so neither can be part of the name.
     t = t.replace(/^[a-z]\s+(?=[A-Z0-9])/, '').replace(/^[a-z](?=[A-Z])/, '');
-    // Mana symbols that slipped through read as lone digits or single letters at the end.
     t = t.replace(/(\s+[0-9A-Za-z]){1,3}$/, (m) => (/^(\s+[A-Z])+$/.test(m) || /\d/.test(m) ? '' : m));
     return t.trim();
   }
 
-  /* kind: 'title' (one line of mixed case) or 'info' (two short upper-case lines). The info read
-     also returns word boxes so the glyph between set code and language can be measured. */
   async function recognize(canvas, kind) {
     if (window.__scanOcrOverride) return window.__scanOcrOverride(canvas, kind || 'title');
     const worker = await ensureOcr();
@@ -950,14 +812,11 @@
     return { text: data.text, confidence: data.confidence, words };
   }
 
-  /* Bottom-left info block of a modern-frame card, as a fraction of the card guide. */
   function infoRegionOf(gx, gy, gw, gh) {
     return { x: gx + gw * 0.03, y: gy + gh * 0.925, w: gw * 0.44, h: gh * 0.06 };
   }
   function infoRegion(video, el) { const g = guideRegion(video, el); return infoRegionOf(g.x, g.y, g.w, g.h); }
 
-  /* "0472 R\nCMR • EN" -> {number: '472', rarity: 'R', set: 'cmr', lang: 'en', foil: true|false|null}.
-     Collector numbers lose their leading zeros, which is how Scryfall keys them. */
   function parseInfoLine(text, words, canvas) {
     const out = { number: '', rarity: '', set: '', lang: '', foil: null, raw: (text || '').trim() };
     const lines = (text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -979,8 +838,6 @@
     return out;
   }
 
-  /* Tesseract rarely reads • or ★ as such. Measure the ink of whatever sits between the set code
-     and the language on the preprocessed (black on white) strip: a star is far heavier than a dot. */
   function foilFromGlyph(words, setCode, lang, canvas) {
     const setW = words.find((w) => (w.text || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === setCode.toUpperCase());
     const langW = words.find((w) => (w.text || '').toUpperCase().replace(/[^A-Z]/g, '') === lang.toUpperCase());
@@ -1001,30 +858,16 @@
   const setFoilDefault = (on) => { state.foilDefault = !!on; saveDraft(); };
   const getFoilDefault = () => state.foilDefault;
 
-  /* The card guide box in video pixels (where the card should be). */
   function guideRegion(video, el) {
     const g = guideGeometry(video, el);
     return { x: (g.gx - g.offX) / g.scale, y: (g.gy - g.offY) / g.scale, w: g.gw / g.scale, h: g.gh / g.scale };
   }
-  /* Title and info crops on a flattened (edge-detected, perspective-corrected) card. With the
-     geometry known, the title crop runs wider than the guide's dashed box: long names reach the
-     mana cost, and cleanOcr drops the symbols that slip in. It starts 7% in, past the black border
-     and the title bar's own edge (about 4.5% to 7% of the card's width), which text recognition
-     reads as an l or an f in front of the name; the name itself starts near 9.5%. */
   function flatTitleRegion(w, h) { return { x: w * 0.07, y: h * 0.035, w: w * 0.835, h: h * 0.085 }; }
 
-  /* Find the card's edges and flatten it; null when no convincing outline is found, in which
-     case the caller reads the guide-box regions of the raw frame as before. With a guide box the
-     card is looked for around the box first, then anywhere in the picture: a card held further
-     back than the box (a phone whose lens cannot focus that close) is smaller than the box. */
   function flattenCard(source, rect) {
     if (!G || window.__scanNoFlatten) return null;
     try { return G.flattenCard(source, rect) || (rect ? G.flattenCard(source, null) : null); } catch (e) { return null; }
   }
-  /* On a flattened card the info crop reaches 1% further down, to 0.5% above the card's bottom
-     edge: the second line ("FRC • EN") ends close to that edge, and an outline found a pixel or two
-     large on the 480 px working copy (about 0.5% of a card) would otherwise cut through it. Below
-     the line there is only the card's own border, never the table. */
   function flatInfoRegion(w, h) { const r = infoRegionOf(0, 0, w, h); r.h += h * 0.01; return r; }
   function flatRegions(flat) {
     return { title: flatTitleRegion(flat.width, flat.height), info: flatInfoRegion(flat.width, flat.height) };
@@ -1040,7 +883,7 @@
     state.lastPicture = { w: frame.width, h: frame.height };
     const flat = flattenCard(frame, guideRegion(video, cam));
     if (flat) {
-      state.noCardFrames = 0; // an outline was found, whatever the title read says
+      state.noCardFrames = 0;
       const plain = state.continuous ? null : { source: frame, region: titleRegion(video, cam), info: infoRegion(video, cam) };
       const r = flatRegions(flat); await scanRegion(flat.canvas, r.title, r.info, flat, plain); return;
     }
@@ -1048,13 +891,6 @@
     await scanRegion(frame, titleRegion(video, cam), infoRegion(video, cam), null);
   }
 
-  /* A photo as a working copy with its long side at most PHOTO_MAX px, which holds every detail
-     the OCR can use. Phone photos run to 200 MP (16,320 x 12,240), about 800 MB decoded whole. An
-     <img> reads only the file's header (and its EXIF orientation) when it loads, and drawing it
-     smaller decodes it straight to a reduced size: in Chromium a 200 MP JPEG drawn this way raised
-     the browser's memory by about 75 MB. createImageBitmap with resize options looks like the tool
-     for this but decodes the whole picture first (over 1 GB more for the same photo, and four
-     times slower), so it is not used. Null when the picture cannot be opened. */
   async function photoCanvas(file, url) {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; })
       .catch(() => null);
@@ -1073,8 +909,6 @@
       if (!c) { setStatus(unreadablePhoto(file)); return; }
       state.lastPicture = { w: c.width, h: c.height };
       if (PICTURES) {
-        // Found by its picture: the card straightened from its edges, or failing that the middle of
-        // the photo in a card's shape.
         const flatP = flattenCard(c, null);
         let region = null;
         if (!flatP) {
@@ -1085,8 +919,6 @@
         await identifyPicture(sendable(flatP ? flatP.canvas : c, region), flatP, { force: true, guide: !flatP });
         return;
       }
-      // A photo of one card: find its edges anywhere in the picture and flatten it. Failing
-      // that, assume the card fills the picture: title in the top band, info line bottom left.
       const flat = flattenCard(c, null);
       const plain = { source: c, region: { x: c.width * 0.06, y: c.height * 0.035, w: c.width * 0.72, h: c.height * 0.085 },
         info: infoRegionOf(0, 0, c.width, c.height) };
@@ -1097,8 +929,6 @@
     } finally { URL.revokeObjectURL(url); }
   }
 
-  /* Why a picture would not open. Browsers on Android and most desktops cannot show HEIC/HEIF,
-     the "high efficiency" format some phone cameras save in. */
   function unreadablePhoto(file) {
     const heic = /hei[cf]/i.test((file && file.type) || '') || /\.hei[cf]$/i.test((file && file.name) || '');
     return heic
@@ -1106,8 +936,6 @@
       : 'Could not open that picture. Choose a JPEG or PNG photo, or use the camera.';
   }
 
-  /* Read the info line (set code, collector number, language, foil star) if the crop is given.
-     Any failure here just means "unknown"; the title read decides whether a scan succeeded. */
   async function readInfoLine(source, region) {
     if (!region) return null;
     try {
@@ -1119,9 +947,6 @@
     } catch (e) { return null; }
   }
 
-  /* What the resolver is asked for: the title as read, plus set and number when the info line
-     read cleanly (or the set lock supplies the set), and foil from the star or the default.
-     Without a number the set alone still goes along, so a set lock narrows a name lookup. */
   function cardRequest(text, info) {
     const req = { name: text };
     const set = (info && info.set) || state.setLock;
@@ -1133,7 +958,6 @@
     return req;
   }
 
-  /* Share of blown-out pixels in the title crop, before contrast stretching hides it. */
   function glareOf(source, region) {
     if (!G) return 0;
     try {
@@ -1144,27 +968,16 @@
     } catch (e) { return 0; }
   }
 
-  /* The flattened card turned upside down. */
   function turned(source) {
     const c = document.createElement('canvas'); c.width = source.width; c.height = source.height;
     const ctx = c.getContext('2d'); ctx.translate(c.width, c.height); ctx.rotate(Math.PI); ctx.drawImage(source, 0, 0);
     return c;
   }
-  /* The title read. A card that lay sideways (flattened upright one way or the other, see
-     geometry.js) is read both ways up. An upright outline is read once, and only when that reads no
-     name, or a shaky one, upside down too (a card laid down the other way round). Either way the
-     way up that reads a name with more confidence is kept, so a card the right way up that reads
-     cleanly costs one read, as before. When no way up reads a name at all, the strip is read once
-     more without its top and bottom tenth: the title bar's own outline along its edges can make
-     text recognition read nothing in a strip that is otherwise clean. The source returned is the
-     card the right way up, for the info line and the art. */
   async function readTitle(source, region, flat) {
     const once = async (src, r) => {
       const strip = preprocess(src, r || region);
       const ocr = await recognize(strip, 'title');
       const text = cleanOcr(ocr.text);
-      // A run of more than 20 letters is no word of a card name (the longest are about 17, such as
-      // Indestructibility): it is the texture of the art or the text box read as letters.
       const name = text.length >= 3 && !/[A-Za-z]{21}/.test(text);
       const weak = !name || (ocr.confidence != null && ocr.confidence < T.min_ocr_confidence);
       return { source: src, strip, ocr, weak, score: (name ? 1000 : 0) + (ocr.confidence || 0) };
@@ -1178,9 +991,6 @@
     return inner.score > best.score ? inner : best;
   }
 
-  /* How steep the edges in a title strip are (preprocess's black on white, 0-255): the 99th
-     percentile of the step between neighbouring pixels. Printed letters in focus step from paper to
-     ink within a pixel or two; out of focus the same step is spread over many pixels. */
   function sharpnessOf(strip) {
     try {
       const w = strip.width, h = strip.height;
@@ -1200,11 +1010,6 @@
   }
   const BLUR_HINT = ' The picture is blurred: hold the camera still, a little further from the card, and let it focus before the shot.';
 
-  /* source: the flattened card or the raw frame; region/info: title and info crops in its pixels;
-     flat: the flattening result (corners, score, sideways) or null when the guide box was used as is.
-     plain: { source, region, info } as read without an outline, for a sideways outline that reads
-     no name either way up: it may have been a box inside an upright card (its art), not a card.
-     opts.guide: Auto reading the dashed box because no outline was found (noOutlineFrame). */
   async function scanRegion(source, region, info, flat, plain, opts) {
     const guide = !!(opts && opts.guide);
     const cam = $('#camera'); const shutter = $('#shutter');
@@ -1215,18 +1020,15 @@
       source = read.source;
       const { strip, ocr } = read;
       const sharpness = sharpnessOf(strip);
-      // Blur is named only when the read went wrong: a sharp enough read is never held up by it.
       const blurHint = flat && read.weak && sharpness < SHARP_MIN ? BLUR_HINT : '';
       const glare = glareOf(source, region);
       const glareHint = glare >= T.glare_ratio ? ' Glare on the card: tilt it away from the light.' : '';
       const text = cleanOcr(ocr.text);
       if (text.length < 3 && flat && flat.sideways && plain) return await scanRegion(plain.source, plain.region, plain.info, null);
       if (guide && (text.length < 3 || (ocr.confidence != null && ocr.confidence < T.min_ocr_confidence))) {
-        guideNothing(); return; // an empty box, or the table read as letters: nothing to look up
+        guideNothing(); return;
       }
       if (text.length < 3) {
-        // Say which step failed: no card outline at all is a background or framing problem, an
-        // outline with no readable name is focus, light or glare.
         setStatus(flat
           ? 'Found the card but could not read its name.' + (glareHint || blurHint || ' Hold it steady in good light, a little further away if the picture is blurred.')
           : 'Could not find the card’s edges or read a name.' + (glareHint || ' Lay the card on a plain background that contrasts with its border (a light one for a black-bordered card), name at the top, and keep it inside the frame.'));
@@ -1235,7 +1037,6 @@
       if (state.continuous) {
         state.stats.frames++;
         if (ocr.confidence != null && ocr.confidence < T.min_ocr_confidence) {
-          // Too shaky to be worth a lookup: keep the read for later without asking the server.
           state.stats.skipped++;
           keepUnidentified({ status: 'not_found', card: null, suggestions: [],
             ocr: { text, confidence: ocr.confidence, strip: strip.toDataURL('image/png'), info: null } }, glareHint || blurHint);
@@ -1245,12 +1046,10 @@
       setStatus('Reading the set and number…');
       const infoRead = await readInfoLine(source, info);
       const req = cardRequest(text, infoRead);
-      // Reuse is keyed on the title and info line as read; the art hash differs frame to frame.
       const readKey = JSON.stringify(req);
       if (flat && window.ScanArt) { const ah = window.ScanArt.hashCard(source); if (ah) req.art_hash = ah; }
       let res;
       if (state.continuous && state.lastRead && state.lastRead.key === readKey) {
-        // The same title and info line as the previous frame: the answer has not changed.
         state.stats.reused++;
         res = Object.assign({}, state.lastRead.res);
       } else {
@@ -1275,25 +1074,17 @@
     }
   }
 
-  // ------------------------------------------------------- printing picker
-  /* Every printing of a card, for the picker (art thumbnails come from card.image_art). */
   async function loadPrints(oracleId) {
     const out = await api('/scan/api/prints?oracle_id=' + encodeURIComponent(oracleId || ''), 'GET');
     return out.cards || [];
   }
-  /* Finishes a printing comes in; a one-finish printing decides foil on its own. No finish list
-     (items saved before finishes were recorded) means unknown, so both choices stay open. */
   function foilChoices(card) {
     const f = (card && card.finishes) || [];
     if (!f.length) return { foil: true, nonfoil: true };
     return { foil: f.includes('foil') || f.includes('etched'), nonfoil: f.includes('nonfoil') };
   }
-  /* Swap the printing on a result or a list item for another printing of the same card. Returns
-     false (and changes nothing) for a different card. */
   function choosePrinting(target, print) {
     if (!target || !target.card || !print || !print.scryfall_id) return false;
-    // Same card only: by oracle id when the target has one (the print must then carry it too),
-    // else by name for items saved before oracle ids were recorded.
     if (target.card.oracle_id) { if (target.card.oracle_id !== print.oracle_id) return false; }
     else if (print.name !== target.card.name) return false;
     target.card = print;
@@ -1305,9 +1096,6 @@
     emit('printing', { name: print.name, set: print.set, collector_number: print.collector_number, foil: target.foil, merged });
     return true;
   }
-  /* After a list line's printing or finish changed: save, and fold it into another line that now
-     names the same printing and finish (quantities summed, the moved line removed). Returns true
-     when lines were merged. A pending result is not a line and nothing happens. */
   function lineChanged(target) {
     const i = state.items.indexOf(target);
     if (i < 0) return false;
@@ -1317,7 +1105,6 @@
     state.dirty = true; saveDraft(); renderBadge();
     return !!twin;
   }
-  /* Foil on or off for a result or a list item; refused when the printing has no such finish. */
   function setFoil(target, on) {
     if (!target) return false;
     const can = foilChoices(target.card);
@@ -1328,11 +1115,6 @@
     return true;
   }
 
-  // ------------------------------------------------------- picture scanning
-  /* The scan area: where the guide sits in the viewfinder ({x, y} its centre, w its width, all as
-     shares of the viewfinder), moved and resized by the person (phones put their cameras in
-     different places) and kept on this device. Cards are still found anywhere in view: the area
-     says where to hold them, and where the edge search looks first. */
   function placeGuide(guide) {
     const a = state.area;
     guide.style.left = (a.x * 100) + '%';
@@ -1374,7 +1156,7 @@
       const r = cam.getBoundingClientRect();
       drag = { id: e.pointerId, resize: !!(e.target.closest && e.target.closest('.grip')), x0: e.clientX, y0: e.clientY,
         a: Object.assign({}, state.area), W: r.width, H: r.height };
-      try { guide.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      try { guide.setPointerCapture(e.pointerId); } catch (err) {  }
       e.preventDefault();
     };
     const move = (e) => {
@@ -1403,8 +1185,6 @@
     };
   }
 
-  /* Zoom: a chip for each step the camera reports (0.6×, 1×, 2×, 3×...), and two fingers on the
-     viewfinder for anything between. Only where the camera reports a zoom range. */
   function renderZoomChips(box, r) {
     box.textContent = '';
     if (!r) { box.hidden = true; return; }
@@ -1440,21 +1220,17 @@
     cam.addEventListener('pointerup', end); cam.addEventListener('pointercancel', end);
   }
 
-  /* The live camera frame with its long side at most `max` px, and the scan area in its pixels. */
   function grabFrame(video, max) {
     const k = Math.min(1, max / Math.max(video.videoWidth, video.videoHeight));
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(video.videoWidth * k)); c.height = Math.max(1, Math.round(video.videoHeight * k));
-    // the page's tests draw the camera's picture here: headless Chromium's video of a canvas stream is black
     const ctx = c.getContext('2d');
-    // the saturation chosen in Camera settings, as on the preview (applySaturation)
     if (PICTURES && state.saturation !== 1) ctx.filter = 'saturate(' + state.saturation + ')';
     ctx.drawImage(window.__scanFrameOverride ? window.__scanFrameOverride() : video, 0, 0, c.width, c.height);
     const cam = $('#camera');
     const g = cam ? guideRegion(video, cam) : { x: 0, y: 0, w: video.videoWidth, h: video.videoHeight };
     return { canvas: c, guide: { x: g.x * k, y: g.y * k, w: g.w * k, h: g.h * k } };
   }
-  /* What is sent: the card (or the region) drawn at SEND_W × SEND_H. */
   function sendable(source, region) {
     const r = region || { x: 0, y: 0, w: source.width, h: source.height };
     const c = document.createElement('canvas'); c.width = SEND_W; c.height = SEND_H;
@@ -1465,7 +1241,6 @@
   const toJpeg = (canvas) => new Promise((resolve, reject) => {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('the picture could not be prepared'))), 'image/jpeg', 0.85);
   });
-  /* A picture as the request's whole body (identify, keep a miss). Errors carry the gateway's kind. */
   async function postPicture(path, blob, headers) {
     const resp = await fetch(path, { method: 'POST', credentials: 'same-origin', body: blob,
       headers: Object.assign({ 'X-CSRF-Token': cfg.csrf, 'Content-Type': blob.type || 'image/jpeg' }, headers || {}) });
@@ -1483,7 +1258,6 @@
     return data;
   }
 
-  /* The card held still: its corners moved less than STEADY_SHIFT of the frame since the last look. */
   function steadyNow(corners, size) {
     const last = state.steady.corners; state.steady.corners = corners;
     if (!last || !corners) { state.steady.n = 0; return false; }
@@ -1501,7 +1275,7 @@
       while (state.watching && state.tab === 'camera' && video.isConnected) {
         if (!state.pending && !state.miss && !state.changing && !state.identifying && state.stream && video.videoWidth && !document.hidden
           && !($('#camera') || {}).classList.contains('editing')) {
-          try { await watchFrame(video, false); } catch (e) { /* the next look tries again */ }
+          try { await watchFrame(video, false); } catch (e) {  }
         }
         await sleep(WATCH_GAP_MS);
       }
@@ -1525,8 +1299,6 @@
     return identifyPicture(sendable(flat.canvas), flat, { force });
   }
 
-  /* Ask the gateway which card the picture shows, then settle the printing and finish, then add
-     it (Add right away, sure cards only) or show it to check. */
   async function identifyPicture(canvas, flat, opts) {
     opts = opts || {};
     state.identifying = true;
@@ -1555,17 +1327,10 @@
     if (!out.card) return pictureMiss(blob, flat);
     const res = await pictureResult(out, flat, sure, opts);
     if (state.tab !== 'camera') return 'gone';
-    // Every card found is added at once (the owner, 2026-11-10: like TCGplayer, no tap per card); one the
-    // gateway wasn't sure of, or whose printing the card couldn't settle, is marked Check, and the
-    // added bar's Change fixes the printing, art, finish or count.
     const check = !sure || res.printingDoubt || !!res.note;
     return addPicture(res, check) ? (check ? 'unsure' : 'added') : 'undone';
   }
 
-  /* The gateway's answer as a result the sheet and the list understand. Printings that share the
-     artwork are told apart by the set lock, else by the set and number line read from the card
-     (among those printings only, so a half-read line still picks the right one); failing both,
-     the sheet asks. */
   async function pictureResult(out, flat, sure, opts) {
     const res = { card: out.card, status: sure ? 'picture' : 'picture_unsure', quantity: 1, input: {},
       picture: { similarity: out.similarity, margin: out.margin, guide: !!(opts && opts.guide) },
@@ -1602,15 +1367,11 @@
       || one(num ? cands.filter((c) => cn(c) === num) : [])
       || one(set ? cands.filter((c) => c.set === set) : []);
   }
-  /* What the list keeps: the exact printing when the picture or the set and number line settled it
-     (or the person chose it), else the card by name. */
   function pictureItem(res) {
     return Object.assign({}, res, { status: res.printingDoubt ? 'exact' : 'printing',
       note: res.printingDoubt ? 'found by its picture; printing not settled'
         : res.check ? 'found by its picture; check it' : 'found by its picture' });
   }
-  /* Add a card found by its picture and show it in the added bar. A card the person removed with
-     Undo is not added again until it has left the frame. */
   function addPicture(res, check) {
     const key = lineKey(res);
     if (key === state.rejectedKey) { setStatus('Removed ' + res.card.name + '. Move it away to add it again.'); return false; }
@@ -1626,8 +1387,6 @@
     emit('auto-added', { name: res.card.name, card: res.card, foil: isFoil(res), total: totalCards(), worth: valueText() });
     return true;
   }
-  /* The added bar under the camera: the last card added, its printing and finish, Check when it
-     wants a look, Change and Undo; before the first card, what to do. */
   function drawAdded() {
     const bar = $('#added-bar'); if (!bar) return;
     const txt = bar.querySelector('.what'); const change = $('#change-card'); const undo = $('#undo-card');
@@ -1645,15 +1404,12 @@
     tag.hidden = !last.res.check;
     change.hidden = false; undo.hidden = false; bar.classList.add('has-card');
   }
-  /* Undo from the added bar: takes the last card back off the list. */
   function undoAdded() {
     const rec = undoLastAdd();
     state.lastAdded = null;
     drawAdded();
     if (rec) setStatus('Removed ' + rec.name + '. Move it away to add it again.');
   }
-  /* Change from the added bar: the card's sheet (printing, art, finish, count, or another card) over
-     the page. Saving swaps the added line for the corrected one. */
   function changeAdded(edited) {
     const last = state.lastAdded; if (!last) return;
     const res = edited || Object.assign({}, last.res, { quantity: last.quantity });
@@ -1699,8 +1455,6 @@
     const first = sheet.querySelector('button'); if (first) first.focus();
   }
 
-  /* No card matched the picture. A gateway that also reads titles tries the name; failing that,
-     the picture can be kept for the admin. */
   async function pictureMiss(blob, flat) {
     if (flat && cfg.ocr && state.ocrState !== 'failed') {
       const r = flatRegions(flat);
@@ -1743,17 +1497,6 @@
     if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
   }
 
-  // ------------------------------------------------------- continuous scan
-  /* Confidence tiers. 'certain': two signals agree on the card (the title and the collector
-     line, status 'printing'), or the title alone names a card that begins no other card's name
-     (a title cut short by the strip could not have been that card), and the title was read cleanly
-     (OCR confidence known and at or above auto_add_confidence, no glare). It is added without a
-     tap. 'unsure': a card was found but something was shaky, so it waits for a tap. 'failed': no
-     card; the read goes to the unidentified list for later. Never certain: a read of the dashed box
-     without a card outline (it may not be a card), and a card from another set than the one asked
-     for. The set comes from the collector line or the set lock; a card outside it means the line
-     was misread (an info strip read "FERC" for FRC, say, which no set is called) or the lock does
-     not fit, and with the line its foil star is in doubt too, so the person checks. */
   async function tierOf(res) {
     if (!res || !res.card) return 'failed';
     const ocr = res.ocr || {};
@@ -1766,11 +1509,6 @@
     if (res.status === 'exact' && await nameIsComplete(res.card.name)) return 'certain';
     return 'unsure';
   }
-  /* True when no other card's name begins with this one ("Sol Ring" yes; "Mountain" no, because
-     of Mountain Goat), so a clean read of it cannot be a longer name cut short. One cached
-     autocomplete lookup per distinct name. Fails closed: an exact-matched name always completes
-     to itself, so a list without it (empty on an error, or a query the server declined) means the
-     check did not happen, and that answer is not cached. */
   const completeNames = new Map();
   async function nameIsComplete(name) {
     const key = name.toLowerCase();
@@ -1786,27 +1524,15 @@
   }
   const emit = (name, detail) => document.dispatchEvent(new CustomEvent('scan:' + name, { detail }));
 
-  /* A continuous frame with no card outline: after a few in a row the card has left the frame,
-     so the same card may be added again and an undone card may come back. */
   const NO_CARD_FRAMES = 3;
   function noCardFrame() {
     state.noCardFrames++;
     if (state.noCardFrames >= NO_CARD_FRAMES) { state.lastAutoKey = null; state.rejectedKey = null; }
   }
 
-  /* Auto with no card outline in the frame. The outline is what makes a read safe to add on its
-     own, so the first frames without one read nothing (the card may still be on its way in). After
-     GUIDE_READ_FRAMES of them in a row, and every GUIDE_READ_FRAMES after that, the dashed box is
-     read as it is, as the shutter does: a dark mat, a black-bordered card or a busy table can hide
-     the edges of a card that is there. A card found that way is only ever offered for a tap, never
-     added on its own (tierOf), and not offered again until the box has read something else or
-     nothing; a read that places no card is let go, never kept in the unidentified list (the frame
-     may hold no card at all). guide: the dashed card frame in the source's pixels. Returns 'read'
-     when the box placed a card (offered, or the one already offered), else 'no-card'. The Android
-     app's glue (ScanGlue.kt) calls it for each photo without an outline. */
   const GUIDE_READ_FRAMES = 4;
   const NO_EDGES_HINT = 'Can’t find the card’s edges or a name in the dashed box. Lay the card on a plain background that contrasts with its border (a light one for a black-bordered card), or tap the shutter.';
-  let guideOutcome = null; // what the last read of the dashed box came to: 'offered', 'still' or null
+  let guideOutcome = null;
   function guideNothing() { state.lastGuideKey = null; guideOutcome = null; setStatus(NO_EDGES_HINT); }
   async function noOutlineFrame(source, guide) {
     noCardFrame();
@@ -1821,7 +1547,6 @@
   function keepUnidentified(res, glareHint) {
     const ocr = res.ocr || {};
     const last = state.unidentified[state.unidentified.length - 1];
-    // One shaky card held for a few seconds reads the same rubbish frame after frame: keep it once.
     if (!(last && last.text === (ocr.text || ''))) {
       state.unidentified.push({ text: ocr.text || '', info: ocr.info || null, strip: ocr.strip || null, at: Date.now(),
         suggestions: res.suggestions || [] });
@@ -1833,7 +1558,7 @@
 
   async function handleContinuous(res, glareHint) {
     if (res.ocr && res.ocr.guide) { offerGuideRead(res, glareHint); return; }
-    state.noCardFrames = 0; // a frame with a title read had a card in it
+    state.noCardFrames = 0;
     state.lastGuideKey = null;
     const tier = await tierOf(res);
     if (tier === 'certain') {
@@ -1850,8 +1575,6 @@
       emit('auto-added', { name: res.card.name, card: res.card, foil: isFoil(res), total: totalCards(), worth: valueText() });
       return;
     }
-    // An unsure or failed frame leaves the dedupe keys alone: a blurry frame of the card that was
-    // just added must not let the next sharp frame add it again.
     if (tier === 'unsure') {
       state.pending = res; showResult(res);
       setStatus('Not sure: check this one. Tap Add, or pick another card.' + (glareHint || ''));
@@ -1862,7 +1585,6 @@
     keepUnidentified(res, glareHint);
   }
 
-  /* A card read from the dashed box without an outline: offered for a tap once (see noOutlineFrame). */
   function offerGuideRead(res, glareHint) {
     if (!res.card) { guideNothing(); return; }
     const key = lineKey(res);
@@ -1878,8 +1600,6 @@
     emit('unsure', { name: res.card.name, status: res.status, guide: true });
   }
 
-  /* Undo the last automatic add: one copy comes off that line (the line goes when it reaches 0),
-     and that card is not added again until it has left the frame or the user taps Add. */
   function undoLastAdd() {
     const rec = state.autoAdded.pop();
     if (!rec) return null;
@@ -1896,12 +1616,12 @@
     return rec;
   }
 
-  const FRAME_GAP_MS = 500; // pause between frames so the phone keeps up and the preview stays smooth
+  const FRAME_GAP_MS = 500;
   async function continuousLoop(video) {
     while (state.continuous && state.tab === 'camera') {
       if (!state.pending && !state.scanning && state.stream && video.videoWidth) {
         state.scanning = true;
-        try { await captureFrame(video); } catch (e) { /* captureFrame reports its own errors */ }
+        try { await captureFrame(video); } catch (e) {  }
         state.scanning = false;
       }
       await sleep(FRAME_GAP_MS);
@@ -1928,7 +1648,6 @@
   function showResult(res) {
     const box = $('#result'); if (!box) return;
     box.textContent = '';
-    // While a match waits for a decision the preview shrinks (CSS) so the result sits above the controls.
     const panel = box.closest('.cam-panel');
     const clear = () => { box.textContent = ''; if (panel) panel.classList.remove('has-result'); };
     if (panel) panel.classList.add('has-result');
@@ -1945,9 +1664,6 @@
     if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
   }
 
-  // a card's type and set as the site's facts line (ui.facts): the dot between them goes with the
-  // set to the next line, never alone at a line's end or start, and a narrow card (200% text on a
-  // 344 px phone) wraps it instead of scrolling sideways (loop pass 4)
   function factsLine(parts) {
     const kept = parts.filter(Boolean);
     return h('div', { class: 'muted' }, h('span', { class: 'ui-dots-w' },
@@ -1968,7 +1684,6 @@
       meta.append(h('h3', { text: 'No match' }));
     }
     meta.append(h('div', { class: 'status status-' + res.status, text: statusLabel(res) }));
-    // A note the status label does not already carry, such as "unknown set code, matched by name".
     if (res.note && res.status !== 'fuzzy' && res.status !== 'not_found') meta.append(h('div', { class: 'note', text: res.note }));
     if (res.ocr && res.ocr.guide) meta.append(h('div', { class: 'note', text: 'Read from the dashed box: the card’s edges were not found. Check the name, printing and foil before adding.' }));
     if (res.ocr) meta.append(h('div', { class: 'ocr', text: 'read: ' + res.ocr.text + (res.ocr.confidence != null ? ' (' + Math.round(res.ocr.confidence) + '%)' : '') }));
@@ -1979,7 +1694,6 @@
       meta.append(h('div', { class: 'suggest-label', text: 'Did you mean:' }), chips);
     }
     const actions = h('div', { class: 'actions' });
-    // Add is plain: the page's one orange button is the capture button (the list's Save scan on its tab).
     if (card) actions.append(stepper, h('button', { class: 'add', onclick: () => handlers.onAdd(parseInt(qty.value, 10) || 1) }, 'Add'));
     actions.append(h('button', { class: 'secondary', onclick: handlers.onOther }, card ? 'Not this card' : 'Type the name'));
     meta.append(actions);
@@ -1988,9 +1702,6 @@
     wrap.append(meta);
     return wrap;
   }
-  /* The check sheet for a card found by its picture: the card, its printing (with the printings
-     that share its artwork one tap away, and every other printing behind "Other printings"), the
-     finish, the quantity, Add, and Not this card (the next closest cards, or type the name). */
   function pictureCard(res, handlers) {
     const card = res.card;
     const redraw = handlers.redraw || (() => showResult(res));
@@ -2003,7 +1714,6 @@
       factsLine([card.type_line, card.set_name]),
       h('div', { class: 'status status-' + res.status, text: statusLabel(res) }));
     if (res.note) meta.append(h('div', { class: 'note', text: res.note }));
-    // Printing: the set and number Add records; "Other printings" opens every printing.
     const printRow = h('div', { class: 'sheet-row printing' }, h('span', { class: 'lbl', text: 'Printing' }),
       h('span', { class: 'setcode', text: (card.set || '').toUpperCase() + ' ' + (card.collector_number || '') }),
       h('button', { type: 'button', class: 'printings', onclick: printings }, 'Other printings'));
@@ -2019,7 +1729,6 @@
         (c.set || '').toUpperCase() + ' ' + (c.collector_number || ''))));
       meta.append(chips);
     }
-    // Finish: one switch of two; a printing made in one finish only shows that one.
     const can = foilChoices(card);
     const fin = h('div', { class: 'hubseg finish', role: 'radiogroup', 'aria-label': 'Finish' });
     [['nonfoil', 'Non-foil', false], ['foil', 'Foil', true]].forEach(([k, label, on]) => {
@@ -2057,7 +1766,6 @@
     return wrap;
   }
 
-  /* "CMR 472" and a foil mark: the exact printing that Add will record. */
   function printingLine(card, foil, onChange) {
     const line = h('div', { class: 'printing' });
     if (card && card.set) line.append(h('span', { class: 'setcode', text: card.set.toUpperCase() + ' ' + (card.collector_number || '') }));
@@ -2066,26 +1774,17 @@
     return line;
   }
 
-  // ------------------------------------------------------- printing picker
-  /* The picker is DOM only. The data and the edits come from the scan hooks on window.__scan (PR D):
-     loadPrints(oracleId) lists every printing newest first; choosePrinting(target, print) re-points the
-     pending result or a list item; setFoil(target, on) and foilChoices(card) handle the finish. */
   const hooks = () => window.__scan || {};
   const FINISH_LABEL = { nonfoil: 'Normal', foil: 'Foil', etched: 'Etched' };
-  let pickerKeys = null;   // the open sheet's Escape handler, removed however the sheet closes
-  let pickerOpener = null; // the element that opened the sheet, given focus back when it closes
+  let pickerKeys = null;
+  let pickerOpener = null;
   function closePicker() {
     const el = $('#picker'); if (el) el.remove();
     document.body.classList.remove('picker-open');
     if (pickerKeys) { document.removeEventListener('keydown', pickerKeys); pickerKeys = null; }
-    if (pickerOpener && pickerOpener.isConnected) { try { pickerOpener.focus(); } catch (e) { /* ignore */ } }
+    if (pickerOpener && pickerOpener.isConnected) { try { pickerOpener.focus(); } catch (e) {  } }
     pickerOpener = null;
   }
-  /* A sheet listing every printing as a tile with its picture, set, number, year and finishes. The current
-     printing is marked; tapping a tile records it with the foil switch's setting and closes the sheet.
-     target is the pending result (state.pending) or the list item (state.items[i]). */
-  // The card size S / M / L (R-175): the same switch as every list of card pictures; static/prefs.js
-  // presses it, applies it on <html data-card-size> and keeps the choice on the account.
   function sizeSwitch() {
     const now = document.documentElement.getAttribute('data-card-size') || 'm';
     const seg = h('span', { class: 'sizeseg', role: 'group', 'aria-label': 'Card size' });
@@ -2120,8 +1819,6 @@
     const choose = (p) => {
       const hk = hooks();
       if (!hk.choosePrinting) { status.textContent = 'Could not switch to that printing.'; return; }
-      // The finish is settled before the printing is swapped, so choosePrinting merges lines (once) with the
-      // finish the user chose: the switch where the printing offers both, otherwise its only finish.
       const can = (hk.foilChoices && hk.foilChoices(p)) || { foil: (p.finishes || []).some((f) => f !== 'nonfoil'), nonfoil: (p.finishes || ['nonfoil']).includes('nonfoil') };
       const was = target.foil;
       target.foil = can.foil && can.nonfoil ? foil : !!can.foil && !can.nonfoil;
@@ -2140,7 +1837,6 @@
       shown.forEach((p) => {
         const current = p.scryfall_id === card.scryfall_id;
         const year = p.released_at ? String(p.released_at).slice(0, 4) : '';
-        // A div, not a button: Chromium does not grow a flex-column button around its picture.
         const tile = h('div', { class: 'tile' + (current ? ' current' : ''), role: 'option', tabindex: '0',
           'aria-selected': current ? 'true' : 'false', onclick: () => choose(p),
           onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(p); } } },
@@ -2169,7 +1865,6 @@
       conflict: 'The set and number are a different card' + (res.note ? ': ' + res.note : '') }[res.status] || res.status;
   }
 
-  /* A number field with a big minus and plus button either side (44px targets). */
   function stepperFor(input, onChange) {
     const clamp = (v) => Math.max(1, Math.min(999, v));
     const set = (v) => { input.value = String(clamp(v)); if (onChange) onChange(clamp(v)); };
@@ -2186,7 +1881,6 @@
     else showTypeResult(res);
   }
 
-  // ------------------------------------------------------------------- type
   function renderType(panel) {
     const input = h('input', { type: 'search', id: 'type-input', placeholder: 'Card name…', autocomplete: 'off', autocapitalize: 'words' });
     const list = h('ul', { class: 'hidden', role: 'listbox' });
@@ -2208,7 +1902,7 @@
       if (q.length < 2) { names = []; renderList(); return; }
       timer = setTimeout(async () => {
         try { const out = await api('/scan/api/search?q=' + encodeURIComponent(q)); if (input.value.trim() === q) { names = out.names.slice(0, 8); renderList(); } }
-        catch (e) { /* ignore */ }
+        catch (e) {  }
       }, 180);
     });
     input.addEventListener('keydown', (e) => {
@@ -2219,7 +1913,6 @@
     });
     input.addEventListener('blur', () => setTimeout(() => { names = []; renderList(); }, 150));
     const ta = h('textarea', { id: 'paste-input', placeholder: 'Or paste a list, one card per line:\n2 Sol Ring (CMR) 472\n1 Aesi, Tyrant of Gyre Strait' });
-    // The Type tab's one orange button: a result's Add is plain.
     const pasteBtn = h('button', { class: 'primary', onclick: async () => {
       const text = ta.value.trim(); if (!text) return;
       const lines = text.split(/\r?\n/).filter((l) => l.trim());
@@ -2248,12 +1941,6 @@
       onOther: () => { const i = $('#type-input'); if (i) i.focus(); } }));
   }
 
-  // -------------------------------------------------------------- row menus
-  /* The list's cards and the saved scans each have a menu, in the site's look (the shared .menu
-     panel, a bottom sheet on phones): it opens on a right-click, a press and hold, the ⋮ button
-     or Shift+F10 / the ContextMenu key on a focused row; Escape, a press outside, scrolling and
-     the phone's Back button close it, and focus goes back to where it came from. The ways in are
-     static/cardmenu.js's (the site's), the menu itself is this page's. */
   let menu = null, menuScrim = null, menuBack = null, menuPushed = false, ignorePop = false, menuOpenedAt = 0;
   const phone = () => window.matchMedia('(max-width:599.98px)').matches;
   function closeMenu(focusBack, fromHistory) {
@@ -2263,16 +1950,13 @@
     m.remove();
     if (menuScrim) { menuScrim.remove(); menuScrim = null; }
     if (menuPushed && !fromHistory) {
-      // going back over the menu's entry fires popstate later; that one is ours, not a Back press
       menuPushed = false; ignorePop = true;
       try { history.back(); } catch (e) { ignorePop = false; }
     }
     menuPushed = false;
-    // focusBack: the element, or a function finding it now (the row may have been redrawn meanwhile)
     const el = typeof back === 'function' ? back() : back;
-    if (focusBack && el && el.isConnected) { try { el.focus(); } catch (e) { /* ignore */ } }
+    if (focusBack && el && el.isConnected) { try { el.focus(); } catch (e) {  } }
   }
-  /* spec: {name, items: [{text, icon, onClick, danger, href, ext} | {qty: {get, set}} | 'sep'], focusBack} */
   function openMenu(spec, x, y) {
     closeMenu(false);
     const m = h('div', { class: 'menu ctxmenu cs-menu scan-menu', role: 'menu', 'aria-label': spec.label || spec.name });
@@ -2320,7 +2004,6 @@
     if (phone()) { try { history.pushState({ menu: 1, scan: 1 }, ''); menuPushed = true; } catch (e) { menuPushed = false; } }
   }
   document.addEventListener('pointerdown', (e) => { if (menu && !menu.contains(e.target) && e.target !== menuScrim) closeMenu(false); }, true);
-  // A scroll closes it, except the one that focusing the row or the menu itself may cause as it opens.
   window.addEventListener('scroll', (e) => {
     if (!menu || Date.now() - menuOpenedAt < 400 || menu.contains(e.target)) return;
     closeMenu(false);
@@ -2330,8 +2013,6 @@
     if (ignorePop) { ignorePop = false; return; }
     if (menu) closeMenu(true, true);
   });
-  /* The ways in on a list: the site's (cardmenu.js: right-click, press and hold, the keys); without
-     it, the right-click and the keys alone. itemOf(target) gives the row; open(row, x, y). */
   function bindRows(root, itemOf, open) {
     const CM = window.MtgCardMenu;
     if (CM && CM.bind) { CM.bind(root, { itemOf, skip: 'button,input,a', open }); return; }
@@ -2349,8 +2030,6 @@
       onclick: (e) => { e.stopPropagation(); const r = b.getBoundingClientRect(); onOpen(r.left, r.bottom, b); } }, icon('more'));
     return b;
   }
-  /* What was done, in the site's toast when its script is on the page; else as a notice in `box`.
-     `actions`: buttons shown after the words (Undo), for 15 s in the toast. */
   function told(box, text, actions) {
     const CM = window.MtgCardMenu;
     if (CM && CM.toast) { CM.toast(text, { ok: true, actions: actions || [], ms: actions && actions.length ? 15000 : undefined }); return; }
@@ -2358,15 +2037,12 @@
   }
   const scryfallLink = (it) => (it.card && it.card.scryfall_uri) || ('https://scryfall.com/search?q=' + encodeURIComponent('!"' + (it.name || '') + '"'));
 
-  /* A box (dialog) on the page: a centred card, a sheet from the bottom on phones. Escape and
-     Cancel close it; focus goes into it and back to the opener. body: elements; ok: {label,
-     onOk(box) -> promise or value; a thrown error shows in the box} */
   function openBox(title, body, ok, opener) {
     const back = opener || document.activeElement;
     const msg = h('div');
     const box = h('div', { class: 'scan-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('h2', { text: title }), ...body, msg);
     const scrim = h('div', { class: 'scan-box-scrim' }, box);
-    const close = () => { scrim.remove(); document.removeEventListener('keydown', onKey); if (back && back.isConnected) { try { back.focus(); } catch (e) { /* ignore */ } } };
+    const close = () => { scrim.remove(); document.removeEventListener('keydown', onKey); if (back && back.isConnected) { try { back.focus(); } catch (e) {  } } };
     const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
     const cancel = h('button', { type: 'button', onclick: close }, 'Cancel');
     const go = h('button', { type: 'button', class: 'primary', onclick: async () => {
@@ -2383,7 +2059,6 @@
     return box;
   }
 
-  // ------------------------------------------------------------------- list
   function renderList(panel) {
     const name = h('input', { type: 'text', id: 'session-name', placeholder: 'Name this scan (e.g. Trade binder, Aesi upgrades)', value: state.sessionName,
       oninput: (e) => { state.sessionName = e.target.value; state.dirty = true; saveDraft(); } });
@@ -2391,7 +2066,6 @@
     const summary = h('p', { class: 'muted summary', id: 'summary' });
     const msg = h('div', { id: 'list-msg' });
     const changed = () => { state.dirty = true; saveDraft(); draw(); renderBadge(); };
-    // Remove goes at once, with Undo (QOL-01): the row comes back where it was, with its copies
     const remove = (it) => {
       const i = state.items.indexOf(it); if (i < 0) return;
       state.items.splice(i, 1); changed();
@@ -2403,9 +2077,6 @@
       } }, 'Undo');
       told(msg, 'Removed ' + (it.name || '?') + '.', [undo]);
     };
-    // The card's menu: Open card, Add to deck…, Add to collection, Watch this card (watchlists
-    // on), Change printing…, the quantity, Copy name, Open on Scryfall, Remove. Add to deck,
-    // Add to collection and Watch are the card menu's own items (cardmenu.js), as on every page.
     const rowMenu = (li, x, y, back) => {
       const it = state.items[Number(li.dataset.index)]; if (!it) return;
       const name = it.name || '?';
@@ -2425,7 +2096,6 @@
         { text: 'Open on Scryfall', icon: 'external', href: scryfallLink(it), ext: true },
         'sep',
         { text: 'Remove', icon: 'x', danger: true, onClick: () => remove(it) });
-      // the row is redrawn after a quantity step, so its ⋮ is looked up when the menu closes
       const backTo = () => { const i = state.items.indexOf(it); return i < 0 ? null : ul.querySelector('li[data-index="' + i + '"] .kebab'); };
       openMenu({ name, label: 'Card: ' + name, items, focusBack: back || backTo }, x, y);
     };
@@ -2451,7 +2121,6 @@
         ul.append(li);
       });
       const unresolved = state.items.filter((it) => !it.card).length;
-      // The saved scan is named, never numbered, here.
       const saved = state.sessionId ? ' · saved' + (state.sessionName ? ' as ' + state.sessionName : '') + (state.dirty ? ' (unsaved changes)' : '') : ' · not saved yet';
       const worth = valueText();
       summary.textContent = state.items.length ? totalCards() + ' cards, ' + state.items.length + ' distinct' + (unresolved ? ', ' + unresolved + ' unresolved' : '') + (worth ? ' · ' + worth : '') + saved : 'Nothing scanned yet.';
@@ -2478,7 +2147,6 @@
       try { await navigator.clipboard.writeText(text); msg.textContent = ''; msg.append(h('div', { class: 'notice ok', text: 'Decklist copied.' })); }
       catch (e) { msg.textContent = ''; msg.append(h('pre', { text: text })); }
     } }, 'Copy decklist');
-    // A red outline: it only clears the local list (the confirm bar's Yes is the final, solid red step).
     const clear = h('button', { class: 'btn-outline-danger', onclick: () => {
       if (!state.items.length && !state.sessionId) return;
       askConfirm(actions, 'Start a new, empty scan? The saved session (if any) stays on the gateway.', () => {
@@ -2491,8 +2159,6 @@
     if (state.items.length) panel.append(whatNext(msg));
   }
 
-  // "What next": the three places scanned cards can go. Each needs the scan saved first (the deck
-  // pages read it by id), so an unsaved list is saved on the way.
   async function ensureSaved() {
     if (state.sessionId && !state.dirty) return state.sessionId;
     const payload = { name: state.sessionName, items: state.items };
@@ -2513,14 +2179,9 @@
         const added = out.added || [];
         const n = added.reduce((a, r) => a + (r.added_quantity != null ? r.added_quantity : (r.quantity || 0)), 0);
         msg.textContent = '';
-        // Undo takes the copies out again: a new entry is removed, an existing one loses what
-        // this save added (final audit, Scan: undo where something changes)
-        // Each row leaves `rows` as its undo lands, so when one fails the next press redoes only
-        // the rows still in the binder (audit N6: a retry took a reduced row's copies twice and
-        // asked for a removed row again), and Undo stays on the page for that press.
         const rows = added.filter((r) => r && r.id != null);
         const copiesOf = (r) => r.added_quantity != null ? r.added_quantity : (r.quantity || 0);
-        let taken = 0;  // the copies taken out so far, over every press of Undo
+        let taken = 0;
         const undo = rows.length ? h('button', { type: 'button', class: 'btn small', onclick: async () => {
           undo.disabled = true;
           try {
@@ -2534,7 +2195,6 @@
             }
             note('ok', 'Taken out of your binder again.');
           } catch (err) {
-            // a partial undo says what came out and that Undo takes out the rest (audit N13)
             undo.disabled = false;
             msg.textContent = '';
             const said = taken ? 'Took ' + taken + ' of ' + n + ' copies out of your binder; the rest could not be taken out: ' + why(err) + ' Press Undo again for the rest. '
@@ -2574,18 +2234,16 @@
       h('div', { class: 'nextrow' }, h('div', { class: 'what' }, h('strong', { text: 'Start a new deck' }), h('small', { class: 'muted', text: 'Opens the new-deck form with this list as the decklist.' })), newDeck));
   }
 
-  // --------------------------------------------------------------- sessions
   async function renderSessions(panel) {
     panel.append(h('p', { class: 'muted', text: 'Loading…' }));
     try {
       const out = await api('/scan/api/sessions');
-      if (state.tab !== 'sessions') return; // another tab took the panel while the list loaded
+      if (state.tab !== 'sessions') return;
       panel.textContent = '';
       if (!out.sessions.length) { panel.append(h('div', { class: 'card', text: 'No saved scans yet.' })); return; }
       const ul = h('ul', { class: 'sessions items' });
       const byId = {};
       const open = async (s) => { const full = await api('/scan/api/sessions/' + encodeURIComponent(s.id)); state.items = full.items; state.sessionId = full.id; state.sessionName = full.name; state.dirty = false; saveDraft(); renderBadge(); showTab('list'); };
-      // Delete keeps its yes/no bar, next to the row's own delete button.
       const del = (s, anchor) => askConfirm(anchor, 'Delete “' + s.name + '” from the gateway?', async () => {
         await api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {});
         if (state.sessionId === s.id) { state.sessionId = null; state.dirty = true; saveDraft(); }
@@ -2600,7 +2258,6 @@
           showTab('sessions');
         } }, opener);
       };
-      // The row's menu: Open, Rename…, Delete….
       const rowMenu = (li, x, y, back) => {
         const s = byId[li.dataset.id]; if (!s) return;
         const delBtn = li.querySelector('.btn-outline-danger');
@@ -2630,7 +2287,6 @@
     }
   }
 
-  // ---------------------------------------------------------------- install
   function install() {
     if (state.installPrompt) { state.installPrompt.prompt(); state.installPrompt = null; const b = $('#install-btn'); if (b) b.classList.remove('show'); }
   }
@@ -2639,15 +2295,12 @@
   window.addEventListener('pagehide', stopCamera);
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else if (state.tab === 'camera') { const v = root.querySelector('video'); if (v && !state.stream) startCamera(v); } });
 
-  // Test and debugging hooks (read-only view of state plus the pure helpers).
   window.__scan = { state, cleanOcr, preprocess, addItem, scanRegion, showTab, api,
     parseInfoLine, cardRequest, infoRegionOf, setSetLock, getSetLock, setFoilDefault, getFoilDefault,
     flattenCard, flatTitleRegion, flatInfoRegion, glareOf, torchSupported, setTorch, getTorch, cameraRanges, setCamera,
     tierOf, handleContinuous, undoLastAdd, startContinuous, stopContinuous, noCardFrame, noOutlineFrame, nameIsComplete, ensureOcr,
     scanFile, guideTitleRegion, listValue, sharpnessOf, photoCanvas,
     loadPrints, choosePrinting, setFoil, foilChoices, openPicker, closePicker,
-    // picture scanning (0.7.47); ownCamera tells the Android app this page is the scanner itself,
-    // which it is once the picture index is ready (until then the app's own camera panel scans)
     ownCamera: PICTURES, identifyPicture, pictureResult, pickPrinting, watchFrame, clampArea, editArea, showMiss, addPicture, changeAdded, undoAdded, openSettings, closeSettings };
 
   loadDraft();

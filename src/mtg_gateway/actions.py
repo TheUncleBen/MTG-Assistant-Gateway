@@ -1,13 +1,3 @@
-"""Archidekt account actions an assistant can propose (0.7.17): like or vote down a deck, bookmark
-it, follow its owner, post, edit, delete or vote on a comment, delete a deck and create a
-folder; 0.7.20 adds and removes a deck's collaborators. Each is a proposal of kind ``action``
-with one review row, so it goes through the same approval flow as every other write, but
-only the member's own press applies one: on the in-chat card (0.7.29) or on the signed-in
-review page (a deck deletion: the review page only), never the assistant, whatever the approval
-mode (modes.py). The work itself is the code the gateway's own pages already use (the deck page's social
-buttons in social.py, the delete and folder pages in decks.py), so a proposal does exactly what
-the matching button does, with the same checks again at apply time."""
-
 from __future__ import annotations
 
 import secrets
@@ -24,15 +14,12 @@ from .social import FOLLOWING_LOOKUP_PAGES
 if TYPE_CHECKING:
     from .decks import DeckService
 
-ACCOUNT_TARGET = "account"  # deck_id of a proposal that is about the account, not one deck
+ACCOUNT_TARGET = "account"
 ACCOUNT_NAME = "Your Archidekt account"
-# A comment edit that keeps formatting whose comment changed since its review: its
-# "needs a look" reason, in words (recheck.reason_text shows any other text as it is)
 COMMENT_CHANGED = (
     "The comment changed on Archidekt since this was reviewed, so it would not look as reviewed."
 )
 
-# What each action is called on the review page and the in-chat card.
 LABELS = {
     "deck_vote": "Like",
     "deck_bookmark": "Bookmark",
@@ -45,45 +32,34 @@ LABELS = {
     "create_folder": "New folder",
     "collaborator_add": "Add collaborator",
     "collaborator_remove": "Remove collaborator",
-    # 0.7.43 (Archidekt parity release 2)
     "deck_help": "Deck help request",
     "report": "Report",
     "profile": "Profile and settings",
     "contest_enter": "Contest entry",
     "contest_withdraw": "Withdraw contest entry",
-    # 0.7.46 (Archidekt parity release 3)
     "clear_collection": "Clear binder",
-    # 0.7.46: a removed card's row Archidekt keeps, deleted for good (archidekt_log.py)
     "purge_removed": "Remove a removed card for good",
 }
 ACTIONS = frozenset(LABELS)
-# never applied by an assistant on its own; applied on their review page only (not the card)
 DESTRUCTIVE = frozenset({"delete_deck", "clear_collection", "purge_removed"})
 CANNOT_UNDO = frozenset({"delete_deck", "comment_delete", "clear_collection", "purge_removed"})
 PURGE_NOTE = (
     "Archidekt keeps a row for each card taken out of a deck. This deletes that row on Archidekt. "
     "Archidekt has no undo, and the gateway's snapshots don't hold these rows."
 )
-# the comment actions, on a deck's thread or a forum thread (thread_id)
 COMMENT_ACTIONS = frozenset({"comment_post", "comment_edit", "comment_delete", "comment_vote"})
 VOTES = {"up": VOTE_UP, "down": VOTE_DOWN, "none": VOTE_NONE}
 COLLABORATOR_ACTIONS = frozenset({"collaborator_add", "collaborator_remove"})
-# Archidekt's own settings page says this of collaborators (2026-10-10 bundle).
 COLLABORATOR_NOTE = (
     "A collaborator can make any change to the deck that you can, except its main settings. "
     "Archidekt's own settings page offers only people you follow, and so does the gateway."
 )
 
 
-# A deck help request, as archidekt.com's own form checks it (read from its scripts, 2026-10-22):
-# goals and issues of 10 to 200 words each, a deck with at least one tag, and a deck size of 80
-# to 120 cards in a Commander-style format, else 50 to 85. It is listed for 7 days.
 HELP_WORDS = (10, 200)
-HELP_CHARS = 4000  # a cap on each box as well (security review 0.7.43): 200 words fit easily
+HELP_CHARS = 4000
 HELP_SIZE_COMMANDER = (80, 120)
 HELP_SIZE_OTHER = (50, 85)
-# The Commander-style formats, by the gateway's format names (archidekt.FORMAT_IDS): the site's
-# own list was not readable in its scripts, so this is the gateway's reading of "commander-type"
 HELP_COMMANDER_FORMATS = frozenset(
     {
         "commander",
@@ -99,15 +75,13 @@ HELP_COMMANDER_FORMATS = frozenset(
     }
 )
 HELP_ACTIONS = ("post", "edit", "delist")
-# What a report is about, and the type Archidekt's report box sends for it
 REPORT_KINDS = {"deck": "Deck", "card": "Card", "custom_card": "Custom card", "comment": "Comment"}
 REPORT_MESSAGE_MAX = 1000
-CONTEST_SUMMARY_MAX = 5000  # the gateway's own limit: Archidekt's is unknown
+CONTEST_SUMMARY_MAX = 5000
 CONTEST_ACTIONS = ("contest_enter", "contest_withdraw")
 
 
 def contest_thread(value: Any) -> int:
-    """A contest's thread id: the number, or a contest page's address ending in it."""
     import re
 
     m = re.search(r"(\d{1,12})/?$", str(value or "").strip())
@@ -123,8 +97,6 @@ CONTEST_MISSING = (
 
 
 async def _contest_exists(decks: DeckService, sub: str, thread_id: int) -> None:
-    """Refuse an entry into a contest thread Archidekt does not have, when it is proposed rather
-    than when it is applied."""
     try:
         await decks._call_unslotted(sub, lambda token, *_: decks.client.comment_thread(token, thread_id))
     except Exception as exc:
@@ -134,7 +106,6 @@ async def _contest_exists(decks: DeckService, sub: str, thread_id: int) -> None:
 
 
 async def contest_entry(decks: DeckService, sub: str, thread_id: int, deck_id: str) -> dict[str, Any] | None:
-    """The member's entry of this deck in the contest, as Archidekt lists the entries now."""
     from . import profile
 
     uid = profile.user_id(decks, sub)
@@ -155,7 +126,7 @@ def _words(text: str) -> int:
 
 def _help_text(value: Any, what: str) -> str:
     raw = str(value or "")
-    if len(raw) > HELP_CHARS:  # before any cleaning: a 200-"word" box of megabytes is refused at once
+    if len(raw) > HELP_CHARS:
         raise DeckError("invalid", f"Messages can be up to {HELP_CHARS:,} characters.")
     text = clean_text(raw)
     low, high = HELP_WORDS
@@ -165,7 +136,6 @@ def _help_text(value: Any, what: str) -> str:
 
 
 def _help_checks(deck: Any) -> None:
-    """archidekt.com's own checks before a help request is posted."""
     if not deck.tags:
         raise DeckError("invalid", "Archidekt asks for at least one deck tag before a help request.")
     low, high = HELP_SIZE_COMMANDER if (deck.format or "") in HELP_COMMANDER_FORMATS else HELP_SIZE_OTHER
@@ -178,7 +148,6 @@ def _help_checks(deck: Any) -> None:
 
 
 def deck_help_of(deck: Any) -> dict[str, Any] | None:
-    """The deck's current help request as the deck JSON carries it (``deckHelp``), or None."""
     found = (deck.raw or {}).get("deckHelp") if isinstance(getattr(deck, "raw", None), dict) else None
     if not isinstance(found, dict) or not isinstance(found.get("id"), int):
         return None
@@ -194,16 +163,12 @@ def deck_help_of(deck: Any) -> dict[str, Any] | None:
 
 
 def report_url(kind: str, deck_id: str | None, comment_id: int | None) -> str:
-    """The page a report names, as archidekt.com's report box sends it (the page it was opened
-    on): the deck's page for a deck, card or custom card in it, the comment's thread for a
-    comment."""
     if kind == "comment":
         return f"https://archidekt.com/forum/thread/{int(comment_id or 0)}"
     return f"https://archidekt.com/decks/{deck_id}"
 
 
 def risk_of(rows: list[dict[str, Any]] | None) -> tuple[str, str]:
-    """The approval tier of an action proposal (modes.risk_of hands ``action`` proposals here)."""
     action = str((rows or [{}])[0].get("action") or "")
     if action == "clear_collection":
         return "destructive", "clears your whole binder; an assistant never applies this by itself"
@@ -259,7 +224,6 @@ async def _thread_comment(
 
 
 def _page(value: Any) -> int:
-    """The page of the comment thread a comment was read from (get_deck_comments' page)."""
     if value is None:
         return 1
     if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= 1000:
@@ -268,17 +232,12 @@ def _page(value: Any) -> int:
 
 
 def profile_url(username: str) -> str:
-    """The person's profile on archidekt.com (/u/<username>, as the site links it), where the
-    Follow button is."""
     return "https://archidekt.com/u/" + quote(username, safe="")
 
 
 async def collaborator_target(
     decks: DeckService, sub: str, deck: Any, action: str, username: Any
 ) -> tuple[int, str]:
-    """(user id, username) of the person a collaborator add or remove on the member's own ``deck``
-    is about, checked against Archidekt as it is now: someone the member follows who is not a
-    collaborator yet (add), or one of the deck's collaborators (remove)."""
     social = _social(decks)
     want = clean_text(str(username or "")).lstrip("@")
     if not want:
@@ -288,7 +247,6 @@ async def collaborator_target(
         found = await social.find_followed(sub, want)
         if found is None:
             if social.following_cut(sub):
-                # the list goes on past the pages read: they may be followed further down
                 missing = (
                     f"{want} isn't in the first {FOLLOWING_LOOKUP_PAGES} pages of the people you follow "
                     "on Archidekt, which is as far as the gateway reads, so they can't be added here. "
@@ -320,10 +278,6 @@ async def collaborator_target(
 
 
 async def follow_target(decks: DeckService, sub: str, username: Any) -> tuple[int, str]:
-    """(user id, username) of the person to follow by name: through their public decks, or for
-    someone with none through their profile page on archidekt.com (ArchidektClient.user_profile).
-    When that page can't be read, someone the member already follows is still found in the
-    following list (so they can be unfollowed)."""
     want = clean_text(str(username or "")).lstrip("@")
     if not want:
         raise DeckError("invalid", "Give the person's Archidekt username.")
@@ -343,7 +297,6 @@ async def follow_target(decks: DeckService, sub: str, username: Any) -> tuple[in
         ) from exc
     name = clean_text(str((found or {}).get("username") or ""))
     if not found or not is_digits(str(found.get("id") or "")) or name.casefold() != want.casefold():
-        # one text for follow and unfollow
         raise DeckError(
             "not_found",
             f"No Archidekt user called {want} was found. Check the spelling.",
@@ -355,13 +308,8 @@ async def follow_target(decks: DeckService, sub: str, username: Any) -> tuple[in
 async def collaborator_by_hand(
     decks: DeckService, sub: str, deck_id: str, action: str, username: Any
 ) -> dict[str, Any]:
-    """The member's own confirmed press on the deck settings page's Collaborators form (0.7.24):
-    applied at once, like the page's delete and new-folder forms, through the same code an
-    approved proposal runs. Never an assistant's path: the route takes only the signed-in browser
-    session with the page's CSRF token, and the deck must be the member's own."""
     if action not in COLLABORATOR_ACTIONS:
         raise DeckError("invalid", "Pick add or remove.")
-    # Before 0.7.24 this form made a proposal, which the writes switch held back; keep it so.
     if not decks.settings.writes_enabled:
         raise DeckError("writes_disabled", refusals.WRITES_OFF)
     social = _social(decks)
@@ -376,8 +324,6 @@ async def collaborator_by_hand(
 
 
 async def propose(decks: DeckService, sub: str, action: str, params: dict[str, Any]) -> dict[str, Any]:
-    """Check the action against Archidekt as it is now, store it as a pending proposal with one
-    review row saying exactly what will happen, and return the proposal."""
     if action not in ACTIONS:
         raise DeckError("invalid", f"Unknown action “{action}”.")
     social = (
@@ -396,16 +342,14 @@ async def propose(decks: DeckService, sub: str, action: str, params: dict[str, A
         else None
     )
     if social is not None:
-        social._me(sub)  # a linked account first: every social action is sent under it
+        social._me(sub)
     decks._room_for_proposal(sub)
     changes: dict[str, Any] = {"action": action}
     row: dict[str, Any] = {"action": action, "label": LABELS[action]}
     deck = None
-    # Follow or unfollow someone by username, not through one of their decks
     by_name = action == "follow" and params.get("username") is not None and not params.get("deck_id")
     forum_thread = None
     if (action in COMMENT_ACTIONS or action == "report") and params.get("thread_id") not in (None, ""):
-        # a forum thread: its comments are a thread like a deck's, with the thread as the root
         from . import forum
 
         forum_thread = await forum.thread(decks, sub, params["thread_id"])
@@ -422,8 +366,6 @@ async def propose(decks: DeckService, sub: str, action: str, params: dict[str, A
         changes["deck_id"] = deck.id
         if social is not None:
             social.note_root(sub, deck)
-        # the deck's name is on the card's title and the page's Deck line; it is left out of this
-        # sentence so a name written to read like more of it cannot change what the sentence says
         where = f"by {_owner(deck)}"
     if action == "deck_vote":
         vote = _vote(params.get("vote"))
@@ -515,13 +457,10 @@ async def propose(decks: DeckService, sub: str, action: str, params: dict[str, A
                 text = _comment_text(params.get("text"))
                 changes["text"] = text
                 row["after_text"] = text
-                # Its bold text, links and pictures stay where their words did not change;
-                # the review page draws the result, and the edit is approved there
                 kept = formatting.keep_formatting(found.get("_doc"), text)
                 if kept is not None:
                     row["after_doc"], row["dropped_embeds"] = kept
                 elif text and formatting.is_formatted(found.get("_doc")):
-                    # as for descriptions: a comment rewrite that keeps none of its formatting says what goes
                     row["formatting_lost"] = True
                     row["dropped_embeds"] = formatting.embeds(found.get("_doc"))
                 row["text"] = f"Change your comment {on}"
@@ -530,7 +469,7 @@ async def propose(decks: DeckService, sub: str, action: str, params: dict[str, A
     elif action == "delete_deck":
         cards = sum(c.quantity for c in deck.cards)
         changes["name"] = deck.name
-        changes["cards"] = cards  # the review page's confirm names the deck and its size
+        changes["cards"] = cards
         row["text"] = f"Delete your deck “{deck.name}” ({cards} cards) from your Archidekt account"
         row["note"] = (
             "Archidekt itself has no undo for a deleted deck. The gateway keeps a snapshot of it first "
@@ -563,7 +502,7 @@ async def propose(decks: DeckService, sub: str, action: str, params: dict[str, A
             f"“{deck.name}”, for good"
         )
         row["note"] = PURGE_NOTE
-        row["label"] = "Remove"  # the review row's label column is narrow; the title says the rest
+        row["label"] = "Remove"
     elif action == "create_folder":
         name = decks._folder_name(params.get("name"))
         info = await decks.folders(sub)
@@ -580,7 +519,6 @@ async def propose(decks: DeckService, sub: str, action: str, params: dict[str, A
             parent = hits[0]
         else:
             parent = info["folders"][0]
-        # refused now, not only at apply, so the assistant can pick another name
         decks._not_the_backup_name(name, parent["depth"] + 1)
         siblings = [f["name"].casefold() for f in info["folders"] if f["parent"] == parent["id"]]
         if name.casefold() in siblings:
@@ -602,7 +540,7 @@ async def propose(decks: DeckService, sub: str, action: str, params: dict[str, A
                 _help_text(params.get("issues"), "issues"),
             )
             changes.update(help_action=what, goals=goals, issues=issues)
-            if current is not None:  # a delisted or expired one is opened again
+            if current is not None:
                 changes["help_id"] = current["id"]
             row["text"] = f"Ask for help with your deck “{deck.name}” publicly on Archidekt's deck help board"
             row["after_text"] = f"Goals: {goals}\n\nIssues: {issues}"
@@ -641,22 +579,17 @@ async def propose(decks: DeckService, sub: str, action: str, params: dict[str, A
             card = clean_text(str(params.get("card") or ""))
             hit = next((c for c in deck.cards if c.name.casefold() == card.casefold()), None)
             if hit is None:
-                # one of the member's own custom cards in the deck (Deck.custom_cards, kept apart
-                # from the cards): reported as a custom card whatever kind was asked for
                 hit = next((c for c in deck.custom_cards if c.name.casefold() == card.casefold()), None)
                 if hit is not None:
                     kind = "custom_card"
             if hit is None:
                 raise DeckError("not_found", f"“{card}” is not in this deck.")
             about = f"the {'custom ' if kind == 'custom_card' else ''}card “{hit.name}” in the deck {where}"
-            # Archidekt's own box sends the page's address only: the card is named in the message
             message = f"{hit.name}: {message}"
         elif kind == "comment":
             target_id = changes["deck_id"]
             cid = params.get("comment_id")
             if forum_thread is not None and cid == forum_thread["id"]:
-                # the thread's own first post: the thread is its root comment, which the comment
-                # list does not carry, so it is taken from the thread read
                 found = {
                     "id": forum_thread["id"],
                     "owner": {"username": forum_thread["owner"]},
@@ -682,7 +615,6 @@ async def propose(decks: DeckService, sub: str, action: str, params: dict[str, A
         from .archidekt import rich_text
 
         thread = contest_thread(params.get("contest"))
-        # the words are checked before Archidekt is asked anything
         summary = summary_text(params.get("summary")) if action == "contest_enter" else ""
         async with decks.archidekt_slot(sub):
             if action == "contest_enter":
@@ -699,8 +631,6 @@ async def propose(decks: DeckService, sub: str, action: str, params: dict[str, A
             row["before_text"] = rich_text(deck.description) or "(empty)"
             row["after_text"] = summary
             if formatting.is_formatted(deck.description):
-                # plain words replace links, bold and pictures: approved on the review page only, as
-                # a description edit that loses its formatting is (security review 0.7.43)
                 row["formatting_lost"] = True
                 row["dropped_embeds"] = formatting.embeds(deck.description)
             row["note"] = (
@@ -761,8 +691,6 @@ async def propose(decks: DeckService, sub: str, action: str, params: dict[str, A
     )
     decks._audit("proposal_created", sub=sub, detail={"proposal_id": pid, "kind": "action", "action": action})
     out = decks.describe(sub, pid)
-    # A comment given as a Quill document is posted as its words alone; the assistant (the
-    # only caller) is told when links, formatting or embeds were lost, so it does not claim them
     if action in ("comment_post", "comment_edit") and drops_formatting(params.get("text")):
         out["note"] = words_only_note("comment")
     return out
@@ -771,8 +699,6 @@ async def propose(decks: DeckService, sub: str, action: str, params: dict[str, A
 async def apply(
     decks: DeckService, sub: str, row: dict[str, Any], progress: dict[str, Any]
 ) -> dict[str, Any]:
-    """Do one stored action, through the same code the gateway's own pages use, which checks it
-    again against Archidekt as it is now."""
     c = row.get("changes") or {}
     action = c.get("action")
     deck_id = str(c.get("deck_id") or "")
@@ -789,7 +715,6 @@ async def apply(
         )
         result = {"comment_id": out["comment"]["id"], "parent": out["parent"]}
     elif action == "comment_edit":
-        # The comment's formatting is kept as the review showed it (after_doc), or not sent
         reviewed = next((r for r in row.get("rows") or [] if r.get("kind") == "action"), {})
         try:
             out = await _social(decks).edit_comment(
@@ -815,10 +740,8 @@ async def apply(
     elif action == "delete_deck":
         deck = await decks.get_own_deck(sub, deck_id)
         if deck.fingerprint() != row["baseline_fingerprint"]:
-            raise needs_look_error(None)  # a deck deletion stays strict: any change stops it
+            raise needs_look_error(None)
         try:
-            # progress: the snapshot and the backup copy are recorded as every apply's are,
-            # so a stop that changed nothing deletes the copy or queues its delete
             result = {
                 **(
                     await decks.delete_deck(sub, deck_id, deck.name, progress=progress, proposal_id=row["id"])
@@ -826,7 +749,7 @@ async def apply(
                 "verified": True,
             }
         except DeckError as exc:
-            if exc.kind == "backup_failed":  # nothing was deleted: the member can try again or reject
+            if exc.kind == "backup_failed":
                 decks.db.finish_proposal(
                     row["id"], state="pending", result={"error": "backup_failed", "detail": str(exc)}
                 )
@@ -841,7 +764,7 @@ async def apply(
                 token, str(c["url"]), REPORT_KINDS[str(c["report_kind"])], str(c["message"])
             ),
         )
-        result = {"reported": True, "verified": True}  # Archidekt keeps no list of reports to read back
+        result = {"reported": True, "verified": True}
     elif action == "profile":
         from . import profile
 
@@ -878,7 +801,6 @@ async def apply(
 
 
 async def _apply_help(decks: DeckService, sub: str, deck_id: str, c: dict[str, Any]) -> dict[str, Any]:
-    """Post, edit or delist a deck help request, then read the deck back for it."""
     decks._writes_switch()
     deck = await decks.get_own_deck(sub, deck_id)
     current = deck_help_of(deck)
@@ -912,7 +834,6 @@ async def _apply_help(decks: DeckService, sub: str, deck_id: str, c: dict[str, A
 
 
 def summary_text(value: Any) -> str:
-    """A contest summary as plain lines (a Quill document reduced to its words), required."""
     from .archidekt import plain_text
 
     lines = plain_text(str(value or "")).strip().splitlines()
@@ -927,9 +848,6 @@ def summary_text(value: Any) -> str:
 async def _apply_contest_enter(
     decks: DeckService, sub: str, deck_id: str, c: dict[str, Any], proposal_id: str
 ) -> dict[str, Any]:
-    """As the site enters a contest: the deck's description becomes the summary, then the entry is
-    sent. A snapshot of the deck is kept first. (update_deck writes the summary as the plain
-    Quill document the gateway's description edits send.)"""
     from . import profile
     from .archidekt import rich_text
 
@@ -956,9 +874,6 @@ async def _apply_contest_enter(
 
 
 def _purge_rows(deck: Any, params: dict[str, Any]) -> list[dict[str, Any]]:
-    """The removed card rows a ``purge_removed`` proposal is about: the one row ``relation_id``
-    names (the History page's button), or every removed row of the card called ``card`` (an
-    assistant names the card). Refused when the deck has no such removed row."""
     from .archidekt import removed_rows
 
     removed = removed_rows(deck)
@@ -987,9 +902,6 @@ def _purge_rows(deck: Any, params: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 async def _apply_purge(decks: DeckService, sub: str, deck_id: str, ids: list[int]) -> dict[str, Any]:
-    """Delete each reviewed removed row that is still a removed row, after reading the deck again: a
-    row that is a card in the deck again stops the whole proposal (a delete would take the card
-    out); one already gone is left. Read back after."""
     from .archidekt import removed_rows
 
     decks._writes_switch()

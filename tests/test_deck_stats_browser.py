@@ -1,9 +1,3 @@
-"""The deck page's statistics controls in headless Chromium: Mana curve by None / Type / Category,
-colours as Bar or Pie, Lands only, the out-of-identity line, quantities by subtype and keyword, and
-a click on a chart part showing just those cards in the list. At a 320px phone, an open Fold
-(884px) and a desktop width, with no sideways scroll. Screenshots go to MTG_SHOTS when it is set.
-Skipped without Chromium."""
-
 from __future__ import annotations
 
 import os
@@ -18,7 +12,6 @@ pytest.importorskip("playwright")
 
 SHOTS = os.environ.get("MTG_SHOTS")
 
-# Archidekt's own shapes for the fields the fake deck's CSV source leaves out.
 ORACLE = {
     "Aesi, Tyrant of Gyre Strait": {"manaCost": "{4}{G}{U}", "colorIdentity": ["Green", "Blue"]},
     "Coiling Oracle": {"manaCost": "{G}{U}", "subTypes": ["Snake", "Elf", "Druid"]},
@@ -31,7 +24,6 @@ ORACLE = {
         "keywords": ["Flying"],
     },
     "Mulldrifter": {"manaCost": "{4}{U}", "subTypes": ["Elemental"], "keywords": ["Flying", "Evoke"]},
-    # a red pip in a Simic deck: the out-of-identity line names it
     "Beast Within": {"manaCost": "{2}{R}"},
     "Forest": {"manaProduction": {"G": 1}, "subTypes": ["Forest"]},
     "Island": {"manaProduction": {"U": 1}, "subTypes": ["Island"]},
@@ -47,7 +39,7 @@ def server(tmp_path: Path):
         oracle = row["card"]["oracleCard"]
         oracle.update(ORACLE.get(oracle["name"], {}))
         if oracle["name"] == "Beast Within":
-            row["categories"] = ["Removal"]  # a category of its own for the curve by category
+            row["categories"] = ["Removal"]
     s.start()
     try:
         yield s
@@ -75,15 +67,12 @@ def test_stats_toggles_and_focus(server: Server, width: int, scheme: str) -> Non
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
-        # each choice is saved to the account one after another (prefs.js); the reload below must
-        # wait for them, or on a slow runner the last save is still queued and the reload drops it
         saves: list = []
         page.on("request", lambda r: saves.append(r) if r.url.endswith("/api/v1/prefs") else None)
         open_page(page, f"{server.base}/decks/42?view=text")
         stats = page.locator("#stats")
         stats.scroll_into_view_if_needed()
         assert _overflow(page) == 0
-        # the controls show once the script runs; the plain curve is the default
         curve_by = stats.locator(".statctl[aria-label='Mana curve by']")
         assert curve_by.is_visible()
         assert curve_by.locator("[data-value=none]").get_attribute("aria-pressed") == "true"
@@ -91,7 +80,6 @@ def test_stats_toggles_and_focus(server: Server, width: int, scheme: str) -> Non
         assert stats.locator("[data-curve=type]").is_hidden()
         _shot(page, f"stats-default-{width}-{scheme}")
 
-        # Mana curve by Type, from the keyboard: stacked bars and a legend with counts
         btn = curve_by.locator("[data-value=type]")
         btn.focus()
         page.keyboard.press("Enter")
@@ -109,7 +97,6 @@ def test_stats_toggles_and_focus(server: Server, width: int, scheme: str) -> Non
         assert cat.is_visible()
         assert cat.locator(".slegend button", has_text="Removal").count() == 1
 
-        # Colours: Pie, then Lands only (production from lands alone)
         colours = stats.locator(".statctl[aria-label=Colors]")
         colours.locator("[data-value=pie]").click()
         assert colours.locator("[data-value=pie]").get_attribute("aria-pressed") == "true"
@@ -125,15 +112,12 @@ def test_stats_toggles_and_focus(server: Server, width: int, scheme: str) -> Non
         assert _overflow(page) == 0
         _shot(page, f"stats-pie-lands-{width}-{scheme}")
 
-        # out of identity: Beast Within's red pip in a green-blue deck
         ooi = stats.locator(".ooi.bad")
         assert "1 pip outside the commander's color identity" in ooi.inner_text()
 
-        # quantities by subtype and keyword
         assert stats.locator("h3", has_text="Quantity by subtype").count() == 1
         assert stats.locator("table.qty button", has_text="Flying").count() == 1
 
-        # a click on a chart part shows just those cards; Show all cards brings the rest back
         ooi.locator("button").click()
         note = page.locator(".statfocus")
         assert note.is_visible() and "Showing 1 card" in note.inner_text()
@@ -146,7 +130,6 @@ def test_stats_toggles_and_focus(server: Server, width: int, scheme: str) -> Non
         assert page.locator(".statfocus").count() == 0
         assert _visible(page, "#cards [data-name]") > 40
 
-        # the choices are kept for the next visit, once their saves have answered
         assert saves, "no choice was saved"
         page.wait_for_function(
             "n => performance.getEntriesByType('resource')"
@@ -163,7 +146,6 @@ def test_stats_toggles_and_focus(server: Server, width: int, scheme: str) -> Non
 
 
 def test_stats_page_without_storage_still_works(server: Server) -> None:
-    """localStorage that throws (a locked-down browser) leaves the toggles working."""
     from playwright.sync_api import sync_playwright
 
     _chromium()

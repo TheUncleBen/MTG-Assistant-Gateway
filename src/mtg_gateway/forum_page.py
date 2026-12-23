@@ -1,20 +1,3 @@
-"""The Forum area (parity release 2, mockup screens/60-forum.js; PLAN.md rows 8.4 to 8.6):
-Archidekt's forum read and replied to from the gateway.
-
-/forum lists the groups and their sections; /forum/{group}/{section} is one section's thread
-table with its search box, order choice and a Load more button (never endless scrolling);
-/forum/thread/{id} is a thread: its first post, then its replies in the deck page's own comment
-panel (static/social.js over the comment routes, whose target is "forum:<thread id>"), so a reply,
-an edit, a delete and a vote work as they do on a deck. A reply is public under the member's
-Archidekt name and goes through their own press, as a deck comment does. A locked or archived
-thread shows no reply box. Starting a thread stays on Archidekt (it asks for a reCAPTCHA): one
-button opens its New thread page in a new tab.
-
-The sections and thread lists come from Archidekt's own page data (forum.py), not an API; when
-that changes, the pages say so plainly (forum.FORUM_CHANGED), offer to open a thread by its link
-or number, and link to Archidekt's forum. Each page reads Archidekt once: the thread page hands
-the thread it read to the script as JSON, so the panel does not read it again."""
-
 from __future__ import annotations
 
 import re
@@ -50,18 +33,15 @@ OPEN_BUTTON = "Open thread"
 OPEN_BAD = "That is not a thread: give the thread's number or its link."
 LOCKED = "This thread is locked on Archidekt, so it takes no new replies."
 ARCHIVED = "This thread is archived on Archidekt, so it takes no new replies."
-# under the reply box (the mockup's words): the member's Archidekt name fills {name}
 REPLY_PUBLIC = "Public under “{name}”. An assistant's reply always waits for your press."
 REPLY_PUBLIC_UNNAMED = "Public under your Archidekt name. An assistant's reply always waits for your press."
 WRITES_OFF = "Archidekt writes are switched off on this gateway, so replies can be read here but not posted."
-# a member without a linked Archidekt account reads the forum (decision C8) and is offered the link
 LINK_TO_REPLY = "Link Archidekt to reply"
 LINK_WHY = "You are reading Archidekt's forum without a linked account. Link yours to reply here."
 LINK_FAILED = (
     "Archidekt shows this part of the forum to signed-in readers only. Link your Archidekt account "
     "to read and reply here, or read it on Archidekt."
 )
-# the contest strip (the mockup's r2-contest screen)
 CONTEST_INTRO = (
     "Enter one of your decks with a short summary. Archidekt replaces that deck's description with "
     "the summary."
@@ -74,9 +54,7 @@ CONTEST_REPLACES = "Archidekt replaces the deck's description with this summary.
 CONTEST_REVIEWED = "Reviewed"
 CONTEST_NOT_REVIEWED = "Not yet reviewed"
 CONTEST_BOXES = ("enter", "withdraw", "reportcomment")
-# the reply box's text style buttons: the marks they put in (formatting.marks_doc)
 TOOLBAR = (("bold", "Bold", "**"), ("italic", "Italic", "_"), ("link", "Link", "[]()"))
-# the thread marks Archidekt's list carries (forum.THREAD_TYPES), as section-4 labels
 MARKS = {
     "sticky": ("Sticky", "orange", "bookmark"),
     "global": ("Global", "plain", "bell"),
@@ -87,20 +65,15 @@ MARKS = {
 ORDERS = (("recent", "Most recent"), ("points", "Points"))
 
 CSS = """
-/* the hub's name box narrows the sections (QG-25): a hidden row or group is gone, the count line
-   only shows with words */
 .fm .fm-group[hidden],.fm .tr[hidden]{display:none}
 .fm .fm-count{margin:-.25rem 0 .5rem}.fm .fm-count:empty{display:none}
 .fm .crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin:0 0 .5rem;
   color:var(--text-muted);font-size:.9rem}
-/* the Link Archidekt strip (a member without a link): the words, then the one orange button */
 .fm .fm-link{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 1rem;
   padding:.75rem 1rem;border-radius:var(--radius);background:var(--orange-tint)}
 .fm .fm-link p{flex:1 1 16rem;margin:0}
 .fm .fm-link .btn{margin:0;flex:none}
 .fm .fm-why{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .75rem;margin:0 0 .75rem}
-/* the button and its line share a row; where the line wraps under it the button fills its own
-   line, never alone at its start (loop pass 1, P1.2) */
 .fm .fm-why .btn{margin:0;flex:1 1 auto;justify-content:center}
 .fm .fm-why span{flex:1000 1 14rem;color:var(--text-muted);font-size:.9rem}
 .fm .ui-head.phead .acts .btn{margin:0}
@@ -112,8 +85,6 @@ CSS = """
 .fm .ui-table .t .ui-lbl{margin-left:.35rem;vertical-align:middle}
 .fm .ui-table .sub,.fm .ui-table .sub .ui-when{color:var(--text-muted);font-size:.86rem}
 .fm .ui-table .fm-n{font-variant-numeric:tabular-nums}
-/* the Last activity column: who and when, whole, wrapped where the column is narrow (owner's
-   pass-4 answer Q3) */
 .fm .ui-table .fm-last{min-width:0;overflow-wrap:break-word}
 .fm .ui-table .fm-last .fm-by{color:var(--text-muted)}
 .fm .fm-post{border:1px solid var(--card-border);border-radius:var(--radius-panel);background:var(--surface);
@@ -135,8 +106,6 @@ CSS = """
 .fm form.fm-open .btn{margin:0;min-height:var(--ctl)}
 .fm .fm-links{margin:.5rem 0 1rem}
 .fm .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
-/* the thread's first post: its ⋮ at the end of the header line (a reply's ⋮ is the deck page's
-   comment panel's, deckpage.py) */
 .fm .fm-post .ph .kebab{display:inline-flex;align-items:center;justify-content:center;width:var(--ctl-icon);
   height:var(--ctl);
   margin:-8px 0 -8px auto;padding:0;border:0;background:transparent;border-radius:50%;
@@ -145,7 +114,6 @@ CSS = """
   color:var(--text)}
 .fm .fm-post .ph .kebab svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);fill:currentColor;
   stroke:currentColor}
-/* the reply box: the text style buttons above it, the public line and Post reply under it */
 .comments form.newcomment .rt{display:flex;gap:.25rem;margin:0}
 .comments form.newcomment .rt button{width:var(--ctl);min-height:var(--ctl);margin:0;padding:0;
   display:inline-flex;
@@ -159,7 +127,6 @@ CSS = """
   display:inline-flex;gap:.35rem;align-items:center}
 .comments form.newcomment .racts .pub svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
 .comments form.newcomment .racts button{margin:0;align-self:auto}
-/* the contest strip (deck_extras' strip) and the entries fold */
 .fm .dx-strip .t .muted a{color:inherit}
 .fm details.entries{margin:0 0 .75rem}
 .fm .entries-list{list-style:none;margin:0;padding:0}
@@ -173,7 +140,6 @@ CSS = """
 .fm .post-preview a{word-break:break-all}
 .fm .loadmore .btn[aria-busy=true]{cursor:progress;opacity:.7}
 @media (max-width:599.98px){
-  /* on the one second line (.sm-only alone would take a line of its own) */
   .fm .ui-table .sub .fm-when{flex:0 1 auto}
   .fm .fm-why .btn{flex:1 1 100%}
   .fm .ui-head.phead .acts{flex:1 1 100%}
@@ -181,9 +147,6 @@ CSS = """
   .comments form.newcomment .racts button{flex:1 1 auto}
 }
 """
-
-
-# -- the pieces --------------------------------------------------------------------------------------
 
 
 def section_href(group: str, section: str) -> str:
@@ -206,7 +169,6 @@ def _list_href(group: str, section: str, *, page: int = 1, order: str = "recent"
 
 
 def _ts(iso: str) -> float | None:
-    """Archidekt's ISO time as a timestamp for ui.when, or None when it is not one."""
     raw = (iso or "").strip()
     if not raw:
         return None
@@ -224,14 +186,11 @@ def _when(iso: str) -> str:
 def _plural(n: int, word: str) -> str:
     if n == 1:
         return f"{n:,} {word}"
-    many = word[:-1] + "ies" if word.endswith("y") else word + "s"  # reply -> replies
+    many = word[:-1] + "ies" if word.endswith("y") else word + "s"
     return f"{n:,} {many}"
 
 
 def link_strip_html(*, failed: bool = False) -> str:
-    """For a member without a linked Archidekt account: the one line why there is no reply box,
-    with the Link Archidekt button (the page's one orange button). ``failed``: the forum could
-    not be read either, so the strip is the page's body."""
     words = LINK_FAILED if failed else LINK_WHY
     return (
         f"<div class='fm-link'><p>{esc(words)}</p>"
@@ -241,7 +200,6 @@ def link_strip_html(*, failed: bool = False) -> str:
 
 
 def new_thread_html(section: str = "") -> str:
-    """The plain button that opens Archidekt's New thread page in a new tab, with the one line why."""
     url = NEW_THREAD_URL + (f"?section={quote(section, safe='')}" if section else "")
     return (
         f"<div class='fm-why'><a class='btn btn-plain' href='{esc(url)}' target='_blank' "
@@ -251,15 +209,11 @@ def new_thread_html(section: str = "") -> str:
 
 
 def group_anchor(group: str) -> str:
-    """The id of a group's list on the forum's front page, for the crumbs' link to it: letters,
-    digits and "-" kept, any other character as "_<hex>_", so two group names never share an id."""
     slug = re.sub(r"[^A-Za-z0-9-]", lambda m: f"_{ord(m.group()):x}_", group)
     return f"group-{slug}"
 
 
 def crumbs_html(*parts: tuple[str, str]) -> str:
-    """Forum › group › section: every crumb a way back, the theme's grey capsule (a group's goes to
-    its list on the front page)."""
     out = [ui.cap_link("Forum", PAGE)]
     for text, href in parts:
         out.append("<span aria-hidden='true'>›</span>")
@@ -268,7 +222,6 @@ def crumbs_html(*parts: tuple[str, str]) -> str:
 
 
 def open_form_html(value: str = "", error: str = "") -> str:
-    """Open a thread by its link or number: a GET form to /forum/thread, which redirects."""
     err = ui.notice(error, "error", role="alert") if error else ""
     return (
         f"{err}<form class='fm-open' method='get' action='{PAGE}/thread'>"
@@ -280,8 +233,6 @@ def open_form_html(value: str = "", error: str = "") -> str:
 
 
 def changed_html(message: str, *, value: str = "", error: str = "") -> str:
-    """The forum's page data can't be read (forum.FORUM_CHANGED): said plainly, with the way to a
-    thread by its link or number and the link to Archidekt's own forum."""
     return (
         ui.notice(message, "warn", role="alert")
         + open_form_html(value, error)
@@ -291,10 +242,6 @@ def changed_html(message: str, *, value: str = "", error: str = "") -> str:
 
 
 def sections_html(got: dict[str, Any], q: str = "") -> str:
-    """The groups and their sections: a table a group (no chips above it: they named every
-    section a second time, and the tables are short enough to read down), under a name box that
-    narrows the rows as you type (static/forum.js; ``q`` is the box submitted without scripts:
-    0.7.46 audit QG-25)."""
     groups = got.get("groups") or []
     needle = q.strip().casefold()
     out = []
@@ -334,16 +281,10 @@ def sections_html(got: dict[str, Any], q: str = "") -> str:
 
 
 def section_label(section: str) -> str:
-    """The thread's section as a label (the mockup's lbl("section", …))."""
     return ui.label(section, "grey", "comment", cls="fm-section")
 
 
 def thread_rows_html(threads: list[dict[str, Any]]) -> str:
-    """One row a thread (the mockup's table: title, who, replies, last activity): a link to its
-    page; on a phone the author, the replies and the last post's date fold under the title as one
-    second line (two-line rows, as the app's other long lists below 600 px).
-    A section's page lists that section's threads, which the heading names, so no row repeats
-    it (Archidekt's thread rows carry no section of their own)."""
     rows = []
     for t in threads:
         mark = MARKS.get(t["type"])
@@ -352,13 +293,8 @@ def thread_rows_html(threads: list[dict[str, Any]]) -> str:
             label += ui.label("Archived", "grey", "lock")
         last = t["last_post"]
         when = _when(last["at"])
-        # who and when on one line (the column is cut short with an ellipsis, so the row stays
-        # as tall as the others)
         by = f"<span class='fm-by'>{esc(last['by'])}</span>" if last["by"] else ""
         last_html = by + (" · " if by and when else "") + when
-        # on a phone the last post's date joins the owner and the replies on the second line
-        # (one flex item, so the row's gap doesn't open a space before the date's dot)
-        # as facts (ui.facts): no dot left at a line's end; the date a fact of its own, shown on a phone
         sub = (
             "<span class='ui-dots-w'><span class='tx ui-dots balanced'>"
             f"<span>{esc(t['owner'])}</span><span>{_plural(t['responses'], 'reply')}</span>"
@@ -381,7 +317,6 @@ def _shown(got: dict[str, Any]) -> int:
 
 
 def load_more_words(got: dict[str, Any]) -> dict[str, Any]:
-    """What the Load more button says, for the page and for the script that appends rows."""
     shown, total = _shown(got), got["count"]
     return {
         "shown": shown,
@@ -392,9 +327,6 @@ def load_more_words(got: dict[str, Any]) -> dict[str, Any]:
 
 
 def threads_html(got: dict[str, Any], *, strip: str = "") -> str:
-    """One section's page: crumbs, the head, the New thread button, the toolbar, the table and
-    Load more (a button; without scripts, the next page's address). ``strip``: the Link
-    Archidekt strip for a member without a link."""
     group, section = got["group"], got["section"]
     order, q, page = got["order"], got["search"], got["page"]
     head = ui.page_head(section, f"{group} · {_plural(got['count'], 'thread')}")
@@ -445,7 +377,6 @@ def threads_html(got: dict[str, Any], *, strip: str = "") -> str:
 
 
 def _comment_html(c: dict[str, Any]) -> str:
-    """A reply as the page shows it without scripts (social.js redraws it with its actions)."""
     pts = f" · {_plural(c['points'], 'point')}" if c.get("points") else ""
     edited = " · edited" if c.get("edited_at") else ""
     kids = "".join(_comment_html(k) for k in c.get("replies") or [])
@@ -463,9 +394,6 @@ def _pub(what: str) -> str:
 
 
 def toolbar_html() -> str:
-    """The reply box's text style buttons (the mockup's r2-rt): Bold, Italic and Link, which put
-    the reply box's marks around the selected words (static/social.js; formatting.marks_doc
-    writes them as Archidekt's own bold, italic and linked text)."""
     buttons = "".join(
         f"<button type='button' data-mark='{name}' aria-label='{label}' title='{label}'>{icon(name)}</button>"
         for name, label, _mark in TOOLBAR
@@ -475,7 +403,6 @@ def toolbar_html() -> str:
 
 def reply_form_html(csrf: str, me_name: str, thread_id: str = "") -> str:
     public = REPLY_PUBLIC.format(name=me_name) if me_name else REPLY_PUBLIC_UNNAMED
-    # the reply typed is kept and put back (static/draft.js), per thread
     return (
         f"<form class='newcomment' data-forum='1' data-me-name='{esc(me_name)}' "
         f"data-draft='reply:{esc(thread_id)}'>"
@@ -490,8 +417,6 @@ def reply_form_html(csrf: str, me_name: str, thread_id: str = "") -> str:
 
 
 def _entry_bits(e: dict[str, Any]) -> dict[str, Any]:
-    """One contest entry as Archidekt lists it (contestSubmission/decks/{thread}): the deck, its
-    owner and, when the row carries it, whether staff reviewed it."""
     deck = e.get("deck") if isinstance(e.get("deck"), dict) else {}
     owner = e.get("owner") if isinstance(e.get("owner"), dict) else {}
     deck_id = deck.get("id") if isinstance(deck, dict) else e.get("deck")
@@ -510,9 +435,6 @@ def _entry_bits(e: dict[str, Any]) -> dict[str, Any]:
 def contest_html(
     t: dict[str, Any], entries: list[dict[str, Any]] | None, *, me: int | None, csrf: str, can_write: bool
 ) -> str:
-    """The contest strip above the posts (the mockup's r2-contest): how many decks are entered,
-    Enter a deck… or, once entered, the member's entry with Withdraw…, and the entries fold with
-    each deck, its owner and its review mark (when Archidekt's row carries one)."""
     tid = t["id"]
     rows = [_entry_bits(e) for e in entries] if entries is not None else None
     mine = next((r for r in rows or [] if me is not None and r["owner_id"] == str(me)), None)
@@ -578,10 +500,6 @@ def contest_html(
 def enter_box_html(
     t: dict[str, Any], csrf: str, *, open: bool = False, error: str = "", values: dict[str, str] | None = None
 ) -> str:
-    """Enter a deck… (the mockup's BOXES.r2Enter): one of the member's decks (read as the box
-    opens, static/forum.js) and the summary, then Review the entry: the contest entry is proposed
-    as the deck page proposes it (actions.propose, contest_enter) and the member applies it on
-    its review page, which shows the description change."""
     tid = t["id"]
     v = values or {}
     summary = v.get("summary", "")
@@ -634,8 +552,6 @@ def withdraw_box_html(
     open: bool = False,
     error: str = "",
 ) -> str:
-    """Withdraw… (the mockup's BOXES.r2Withdraw): asks once more; the entry leaves the contest
-    through the member's press on the review page."""
     tid = t["id"]
     deck_id = mine["deck_id"] if mine else ""
     name = mine["deck_name"] if mine else "your deck"
@@ -676,20 +592,11 @@ def thread_html(
     box_error: str = "",
     box_values: dict[str, str] | None = None,
 ) -> str:
-    """A thread: the first post with its ⋮, the locked or archived note, on a contest thread the
-    contest strip, the replies in the deck page's comment panel and the reply box with its text
-    style buttons. The thread's replies go to the script as JSON, in the shape the comment route
-    answers, so the panel draws them without reading the thread again. ``entries``: a contest
-    thread's entries (None when they could not be read). ``linked``: False for a member without
-    a linked Archidekt account, who reads the thread and is offered the link where the reply box
-    would be."""
     tid = t["id"]
     target = forum.target(tid)
     closed = t["locked"] or t["archived"]
     can_write = writes_enabled and not closed and linked
     contest = t.get("type") == "contest"
-    # the title, its line (who started it, the replies), then Open on Archidekt on a line of its
-    # own: the order the section page keeps (its heading, its line, New thread on Archidekt)
     opens = (
         f"<p class='fm-links'><a class='btn btn-plain' href='{esc(t['url'])}' target='_blank' "
         f"rel='noreferrer noopener'>{icon('external')}Open on Archidekt</a></p>"
@@ -721,7 +628,7 @@ def thread_html(
         "has_more": t["has_more"],
         "me": me,
     }
-    data = _json_for_html(pre)  # every < escaped: no reply can open a tag inside the block
+    data = _json_for_html(pre)
     if can_write:
         form = reply_form_html(csrf, me_name, str(tid))
     elif closed:
@@ -766,8 +673,6 @@ def thread_html(
             boxes += withdraw_box_html(
                 t, csrf, mine, open=open_box == "withdraw", error=box_error if open_box == "withdraw" else ""
             )
-    # Forum › group › section when the thread's section is known (forum.thread: Archidekt's
-    # thread data does not name it; a section listing read earlier does)
     where = t.get("in")
     crumbs = (
         crumbs_html((where[0], f"{PAGE}#{group_anchor(where[0])}"), (where[1], section_href(*where)))
@@ -775,9 +680,6 @@ def thread_html(
         else crumbs_html()
     )
     return crumbs + ui.page_head(t["title"], sub) + opens + boxes + note + strip + post + panel
-
-
-# -- the routes --------------------------------------------------------------------------------------
 
 
 def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
@@ -803,7 +705,7 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             current=PAGE,
             csp=DECK_CSP,
             heading=False,
-            deck_css=thread,  # the comment panel's styles live with the deck page's
+            deck_css=thread,
             extra_css=CSS + (deck_extras.CSS if thread else ""),
             extra_scripts=("social.js", "forum.js") if thread else ("forum.js",),
             main_class="ui-wide",
@@ -819,9 +721,6 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             body = ui.page_head(TITLE, SUB) + changed_html(str(exc))
             return respond(body, sub, sid)
         if exc.kind == "not_linked" or (exc.kind == "auth" and not forum.linked(decks, sub)):
-            # a member without a link, where Archidekt wants a signed-in reader: never the
-            # assistant's sentence with a raw address, but plain words, the Link button and the
-            # way to Archidekt's own forum
             body = (
                 ui.page_head(TITLE, SUB)
                 + link_strip_html(failed=True)
@@ -831,8 +730,6 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             return respond(body, sub, sid)
         plan = busy_plan(exc)
         if plan is not None:
-            # Archidekt (or the member's own pace) is busy: the shared busy panel with 429 or 503
-            # and Retry-After, never a 400 "bad request" (independent review 2, L15)
             body = ui.page_head(TITLE, SUB) + busy_body(plan, same_url(request) if request else PAGE)
             resp = respond(body, sub, sid, status=plan.status)
             resp.headers.update(busy_headers(plan))
@@ -840,9 +737,9 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         words = str(exc)
         if exc.kind == "not_found":
             status = 404
-            words = forum.THREAD_NOT_FOUND  # forum.thread's own words, the tool's too
+            words = forum.THREAD_NOT_FOUND
         elif exc.kind == "invalid" and words.startswith("thread_id must be"):
-            words = OPEN_BAD  # the open form's own words, not the tool's field name
+            words = OPEN_BAD
         body = (
             ui.page_head(TITLE, SUB)
             + ui.notice(words, "error", role="alert")
@@ -857,7 +754,6 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         if not sub:
             return login_redirect_here(request, PAGE)
         try:
-            # kept briefly per member, forgotten by any write they send (decks.short_reads)
             got = await decks.short_reads.get(sub, ("forum",), lambda: forum.sections(decks, sub))
         except DeckError as exc:
             return problem(exc, sub, sid, request=request)
@@ -868,7 +764,6 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
     @server.custom_route(PAGE + "/thread", methods=["GET"], include_in_schema=False)
     async def open_thread(request: Request) -> Response:
-        """The little form: a thread's link or number goes to its page."""
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, PAGE)
@@ -880,7 +775,7 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             return respond(body, sub, sid, status=400)
         return RedirectResponse(thread_href(tid), status_code=303)
 
-    BOX_NAMES = ("enter", "withdraw")  # the thread page's boxes with an old address of their own
+    BOX_NAMES = ("enter", "withdraw")
 
     @server.custom_route(PAGE + "/thread/{thread_id:path}", methods=["GET"], include_in_schema=False)
     async def thread_page(request: Request) -> Response:
@@ -888,8 +783,6 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, PAGE)
-        # the old addresses of the thread's boxes (/forum/thread/<n>/enter and so on): the thread
-        # page with that box drawn open, so the strip's buttons work without scripts
         head, _slash, tail = raw.rpartition("/")
         if tail in BOX_NAMES and is_digits(head):
             raw = head
@@ -900,7 +793,7 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             tid = forum._thread_id(raw)
         except DeckError as exc:
             return problem(exc, sub, sid, request=request)
-        if raw != str(tid):  # a link pasted into the address: its own page
+        if raw != str(tid):
             return RedirectResponse(thread_href(tid), status_code=303)
         if open_box:
             return await thread_response(request, sub, sid, tid, open_box=open_box)
@@ -922,14 +815,10 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         box_values: dict[str, str] | None = None,
         status: int = 200,
     ) -> Response:
-        """The thread page; ``open_box`` names one of its boxes (CONTEST_BOXES) drawn open, as
-        the old addresses draw it and as a refused press comes back with its words."""
         try:
-            # kept briefly per member; their reply, vote or report forgets it (decks.short_reads)
             t = await decks.short_reads.get(
                 sub, ("forum-thread", str(tid), page_no), lambda: forum.thread(decks, sub, tid, page=page_no)
             )
-            # the trail as the section listings read so far name it (not as when the thread was kept)
             t["in"] = forum.in_section(int(t["id"]))
         except DeckError as exc:
             return problem(exc, sub, sid, request=request)
@@ -940,7 +829,6 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         me_name = str(link.get("archidekt_username") or "")
         entries = None
         if t.get("type") == "contest" and link:
-            # the contest's entries, as the contest page reads them (one read, on contest threads only)
             try:
                 entries = await decks.short_reads.get(
                     sub,
@@ -966,7 +854,6 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         return respond(body, sub, sid, title=t["title"] or TITLE, thread=True, status=status)
 
     async def pressed(request: Request) -> tuple[str, str | None, int, dict[str, str]] | Response:
-        """A press on one of the thread page's forms: the member, the thread and the form."""
         raw = str(request.path_params["thread_id"])[:200]
         sub, sid = browser_session(state, request)
         if not sub:
@@ -986,7 +873,6 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         return sub, sid, tid, data
 
     def to_review(request: Request, p: dict[str, Any]) -> Response:
-        """The member's press is on the proposal's review page."""
         url = f"/proposals/{p['proposal_id']}"
         if wants_json(request):
             return JSONResponse({"ok": True, "proposal_id": p["proposal_id"], "review_url": url})
@@ -1009,9 +895,6 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
     @server.custom_route(PAGE + "/thread/{thread_id}/contest", methods=["POST"], include_in_schema=False)
     async def contest_post(request: Request) -> Response:
-        """Enter a deck… and Withdraw… on a contest thread: proposed as the deck page proposes
-        them (actions.propose, contest_enter / contest_withdraw) and applied by the member on the
-        review page, which shows the description change."""
         got = await pressed(request)
         if isinstance(got, Response):
             return got
@@ -1038,8 +921,6 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
     @server.custom_route(PAGE + "/thread/{thread_id}/report", methods=["POST"], include_in_schema=False)
     async def report_post(request: Request) -> Response:
-        """Report comment… on a post: the report action (actions.propose, report_kind comment)
-        with the thread as its comment target, sent to its review page for the member's press."""
         got = await pressed(request)
         if isinstance(got, Response):
             return got
@@ -1088,7 +969,6 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             )
         except DeckError as exc:
             if wants_json(request):
-                # Load more: busy or unreachable is 429 or 503 with Retry-After, as the page is
                 busy = busy_json_response(exc)
                 if busy is not None:
                     return busy
@@ -1097,7 +977,6 @@ def add_forum_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 )
             return problem(exc, sub, sid, request=request)
         if wants_json(request):
-            # Load more with scripts: the next page's rows, appended in place (static/forum.js)
             has_more = got["page"] < got["pages"]
             return JSONResponse(
                 {

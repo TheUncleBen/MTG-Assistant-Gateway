@@ -1,13 +1,3 @@
-"""The deck's own categories: rename and the flags Premier, Not in deck and Not in price (kind
-"categories", UI overhaul package C, approved by the owner 21 Oct 2026 23:49Z).
-
-Archidekt's request is taken from its deck editor's public code (CATEGORIES-RESEARCH.md): PATCH
-/decks/category/{id}/ with the whole category. The fake behaves as that research expects (a rename
-in place, cards follow, flags kept); the assumptions only a live test can confirm are pinned here
-by the gateway's own checks either way (a rename onto a taken name is refused before sending, and
-the deck is read back after every write)."""
-
-# ruff: noqa: F811 - the stack fixture is imported and then named as a parameter
 from __future__ import annotations
 
 import pytest
@@ -28,7 +18,7 @@ from .fake_archidekt import FakeArchidekt
 from .test_approval_modes import _set_mode
 from .test_decks_and_proxy import call, linked_user, structured
 
-SUB = "user-1"  # the signed-in member of linked_user
+SUB = "user-1"
 RAMP = ("Coiling Oracle", "Cultivate")
 
 
@@ -45,9 +35,8 @@ def _filed(ark: FakeArchidekt, name: str, deck_id: int = 42) -> list[str]:
 
 
 def _give_categories(ark: FakeArchidekt) -> None:
-    """Deck 42 with a Ramp category holding two cards and a Maybeboard (not in deck or price)."""
     deck = ark.decks[42]
-    have = {c["name"] for c in deck["categories"]}  # a deck with a maybeboard row has one already
+    have = {c["name"] for c in deck["categories"]}
     deck["categories"] += [
         c
         for c in (
@@ -65,15 +54,14 @@ async def _ready(stack: Stack, *, own: bool = True) -> str:
     token = await linked_user(stack)
     _give_categories(stack.ark)
     if own:
-        current_client.set(BROWSER_CLIENT)  # the member's own deck settings page
+        current_client.set(BROWSER_CLIENT)
     return token
 
 
-def _svc(stack: Stack):  # noqa: ANN202
+def _svc(stack: Stack):
     return stack.h.app.state.gateway.decks
 
 
-# -- the client call and the fake ---------------------------------------------------------------
 async def test_update_category_sends_the_editors_whole_body_by_record_id() -> None:
     ark = FakeArchidekt()
     _give_categories(ark)
@@ -122,7 +110,6 @@ async def test_update_category_refuses_a_bad_body_before_sending(bad: dict) -> N
     assert [c for c in ark.calls if "category" in c[1]] == []
 
 
-# -- proposing: rows, wording, refusals ------------------------------------------------------------
 async def test_the_review_line_names_the_change_in_the_settings_pages_words(stack: Stack) -> None:
     await _ready(stack)
     p = await _svc(stack).propose_categories(
@@ -132,12 +119,11 @@ async def test_the_review_line_names_the_change_in_the_settings_pages_words(stac
     line = "Category “Ramp”: rename to “Mana” (its 2 cards go with it), Not in price on. " + OPEN_TABS_NOTE
     assert p["diff"] == line == category_line(p["rows"][0]) + " " + OPEN_TABS_NOTE
     flags = _svc(stack).describe(SUB, p["proposal_id"])
-    assert flags["diff"] == line  # the same line on the review page, the card, Changes and History
-    assert stack.ark.category_patches == []  # proposing sends nothing
+    assert flags["diff"] == line
+    assert stack.ark.category_patches == []
 
 
 async def test_flag_only_lines_carry_the_open_tabs_note_too(stack: Stack) -> None:
-    # any category change, not only a rename, is unseen by an Archidekt tab already open on the deck
     await _ready(stack)
     p = await _svc(stack).propose_categories(SUB, "42", [{"category": "Maybeboard", "not_in_price": False}])
     assert p["diff"] == "Category “Maybeboard”: Not in price off. " + OPEN_TABS_NOTE
@@ -145,7 +131,6 @@ async def test_flag_only_lines_carry_the_open_tabs_note_too(stack: Stack) -> Non
 
 
 async def test_the_open_tabs_note_is_said_once_however_many_categories_change(stack: Stack) -> None:
-    """AT-36: the note was on every category line (four times in one result)."""
     await _ready(stack)
     p = await _svc(stack).propose_categories(
         SUB,
@@ -199,9 +184,6 @@ async def test_another_members_deck_is_refused(stack: Stack) -> None:
 
 
 async def test_a_category_without_a_record_is_given_one_and_renamed(stack: Stack) -> None:
-    """Archidekt's default Sideboard and Maybeboard may have no record until someone creates one
-    (0.7.41 refused them). Since 0.7.42 the change creates the record under the name its cards
-    are filed under, then renames it by the id Archidekt gave it."""
     await _ready(stack)
     ark, svc = stack.ark, _svc(stack)
     ark.category_no_record.add("Ramp")
@@ -213,7 +195,6 @@ async def test_a_category_without_a_record_is_given_one_and_renamed(stack: Stack
     assert _filed(ark, "Mana") == sorted(RAMP) and "Ramp" not in _cats(ark)
 
 
-# -- applying: backup, snapshot, one call at a time, read back ---------------------------------------
 async def test_the_members_save_applies_with_backup_snapshot_and_read_back(stack: Stack) -> None:
     await _ready(stack)
     ark, svc = stack.ark, _svc(stack)
@@ -231,14 +212,11 @@ async def test_the_members_save_applies_with_backup_snapshot_and_read_back(stack
     assert out["state"] == "applied", out
     result = out["result"]
     assert result["verified"] is True and result["categories_saved"] == ["Mana", "Maybeboard"]
-    # renamed in place: the same record, its cards with it, flags kept
     assert _cats(ark)["Mana"]["id"] == ramp_id and "Ramp" not in _cats(ark)
     assert _filed(ark, "Mana") == sorted(RAMP)
     assert _cats(ark)["Maybeboard"]["includedInPrice"] is True
-    # one write per category, each the whole body, and no card write
     assert [b["name"] for b in ark.category_patches] == ["Mana", "Maybeboard"]
     assert ark.patches == []
-    # a backup copy first (backups are on), and a snapshot with every category's record
     assert result.get("backup_deck_id") and int(result["backup_deck_id"]) in set(ark.decks) - before
     snap = svc.db.get_snapshot(result["snapshot_id"], SUB)
     kept = {c["name"]: c for c in snap["deck"]["categories"]}
@@ -251,7 +229,6 @@ async def test_the_members_save_applies_with_backup_snapshot_and_read_back(stack
 
 
 async def test_a_deck_changed_since_is_refused_with_nothing_sent(stack: Stack) -> None:
-    """The stale-deck guard: a card changed on Archidekt since (the fingerprint) stops it."""
     await _ready(stack)
     ark, svc = stack.ark, _svc(stack)
     p = await svc.propose_categories(SUB, "42", [{"category": "Ramp", "rename_to": "Mana"}])
@@ -264,12 +241,10 @@ async def test_a_deck_changed_since_is_refused_with_nothing_sent(stack: Stack) -
 
 
 async def test_a_flag_changed_on_archidekt_since_is_refused_too(stack: Stack) -> None:
-    """Flags are not in the card fingerprint, so the categories recorded with the change are
-    compared just before the apply writes anything."""
     await _ready(stack)
     ark, svc = stack.ark, _svc(stack)
     p = await svc.propose_categories(SUB, "42", [{"category": "Ramp", "rename_to": "Mana"}])
-    _cats(ark)["Maybeboard"]["includedInPrice"] = True  # changed on Archidekt, updatedAt kept
+    _cats(ark)["Maybeboard"]["includedInPrice"] = True
     with pytest.raises(DeckError) as exc:
         await svc.apply(SUB, p["proposal_id"], via="browser")
     assert exc.value.kind == "stale" and ark.category_patches == []
@@ -281,9 +256,9 @@ async def test_a_change_during_the_backup_is_caught_before_writing(stack: Stack)
     p = await svc.propose_categories(SUB, "42", [{"category": "Ramp", "rename_to": "Mana"}])
     real = svc._backup_shared
 
-    async def meanwhile(*args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+    async def meanwhile(*args, **kwargs):
         made = await real(*args, **kwargs)
-        _cats(ark)["Ramp"]["name"] = "Rocks"  # renamed on Archidekt while the copy was made
+        _cats(ark)["Ramp"]["name"] = "Rocks"
         for row in ark.decks[42]["cards"]:
             if row.get("categories") == ["Ramp"]:
                 row["categories"] = ["Rocks"]
@@ -296,8 +271,6 @@ async def test_a_change_during_the_backup_is_caught_before_writing(stack: Stack)
 
 
 async def test_cards_that_do_not_follow_a_rename_are_reported(stack: Stack) -> None:
-    """Only a live test can show that the cards follow the new name. If they do not, the read back
-    says so and the snapshot is kept; nothing claims it worked."""
     await _ready(stack)
     ark, svc = stack.ark, _svc(stack)
     ark.category_rename_leaves_cards = True
@@ -331,7 +304,7 @@ async def test_it_stops_at_the_first_failure_and_says_what_was_saved(stack: Stac
     real = ark.handle
     seen: list[str] = []
 
-    def second_fails(request):  # noqa: ANN001, ANN202
+    def second_fails(request):
         if "/decks/category/" in request.url.path:
             seen.append(request.url.path)
             if len(seen) == 2:
@@ -344,15 +317,13 @@ async def test_it_stops_at_the_first_failure_and_says_what_was_saved(stack: Stac
     with pytest.raises(DeckError) as exc:
         await svc.apply(SUB, p["proposal_id"], via="browser")
     assert "Saved before it stopped: “Mana”; the other categories were not changed." in str(exc.value)
-    assert len(seen) == 2  # never a third
+    assert len(seen) == 2
     row = svc.db.get_proposal(p["proposal_id"], SUB)
     assert row["state"] == "failed" and row["result"]["categories_saved"] == ["Mana"]
     assert _cats(ark)["Maybeboard"]["includedInPrice"] is False
 
 
 async def test_writes_wait_their_turn_one_at_a_time(stack: Stack) -> None:
-    """Each category write goes through the client's pacer and the next starts only once the last
-    has answered."""
     await _ready(stack)
     ark, svc = stack.ark, _svc(stack)
     p = await svc.propose_categories(
@@ -365,14 +336,14 @@ async def test_writes_wait_their_turn_one_at_a_time(stack: Stack) -> None:
     order: list[str] = []
     inflight = {"n": 0, "max": 0}
 
-    async def counted(method, path, *args, **kwargs):  # noqa: ANN001, ANN002, ANN003, ANN202
+    async def counted(method, path, *args, **kwargs):
         if "/decks/category/" in path:
-            order.append("pace")  # the request is handed to the pacer
+            order.append("pace")
         return await real(method, path, *args, **kwargs)
 
     real_handle = ark.handle
 
-    def handle(request):  # noqa: ANN001, ANN202
+    def handle(request):
         if "/decks/category/" in request.url.path:
             inflight["n"] += 1
             inflight["max"] = max(inflight["max"], inflight["n"])
@@ -391,7 +362,6 @@ async def test_writes_wait_their_turn_one_at_a_time(stack: Stack) -> None:
     assert len(writes) == 2 and all(order[i - 1] == "pace" for i in writes)
 
 
-# -- History's Restore puts names and flags back -------------------------------------------------------
 async def test_restore_puts_category_names_and_flags_back_by_id(stack: Stack) -> None:
     await _ready(stack)
     ark, svc = stack.ark, _svc(stack)
@@ -413,20 +383,18 @@ async def test_restore_puts_category_names_and_flags_back_by_id(stack: Stack) ->
     assert "Category “Mana”: rename to “Ramp” (its 2 cards go with it), Not in price off." in said
     assert "Category “Maybeboard”: Not in deck on." in said
     assert r["diff"].count(OPEN_TABS_NOTE) == 1
-    assert not [ln for ln in lines if ln.startswith(("+", "-"))]  # no card is removed and added again
+    assert not [ln for ln in lines if ln.startswith(("+", "-"))]
     back = await svc.apply(SUB, r["proposal_id"], via="browser")
     assert back["state"] == "applied" and back["result"]["verified"] is True, back
     assert _cats(ark)["Ramp"]["id"] == ids["Ramp"] and "Mana" not in _cats(ark)
     assert (
         _cats(ark)["Ramp"]["includedInPrice"] is True and _cats(ark)["Maybeboard"]["includedInDeck"] is False
     )
-    assert _filed(ark, "Ramp") == sorted(RAMP) and ark.patches == []  # by the category write only
+    assert _filed(ark, "Ramp") == sorted(RAMP) and ark.patches == []
     assert [b["id"] for b in ark.category_patches] == sorted(b["id"] for b in ark.category_patches)
 
 
 async def test_restore_moves_cards_back_if_a_rename_left_them_behind(stack: Stack) -> None:
-    """Had a live rename not taken its cards along, the restore works out the cards again on the
-    deck read back after its category writes, so they are moved back by card writes."""
     await _ready(stack)
     ark, svc = stack.ark, _svc(stack)
     p = await svc.propose_categories(SUB, "42", [{"category": "Ramp", "rename_to": "Mana"}])
@@ -435,7 +403,7 @@ async def test_restore_moves_cards_back_if_a_rename_left_them_behind(stack: Stac
     ark.category_rename_leaves_cards = True
     back = await svc.apply(SUB, r["proposal_id"], via="browser")
     assert back["state"] == "applied" and back["result"]["verified"] is True, back
-    assert _filed(ark, "Ramp") == sorted(RAMP) and ark.patches  # the cards went back by card writes
+    assert _filed(ark, "Ramp") == sorted(RAMP) and ark.patches
 
 
 async def test_restore_refuses_a_name_another_category_has_now(stack: Stack) -> None:
@@ -443,15 +411,12 @@ async def test_restore_refuses_a_name_another_category_has_now(stack: Stack) -> 
     ark, svc = stack.ark, _svc(stack)
     p = await svc.propose_categories(SUB, "42", [{"category": "Ramp", "rename_to": "Mana"}])
     done = await svc.apply(SUB, p["proposal_id"], via="browser")
-    _cats(ark)["Maybeboard"]["name"] = "Ramp"  # renamed on Archidekt since
+    _cats(ark)["Maybeboard"]["name"] = "Ramp"
     with pytest.raises(DeckError, match="can't get its name “Ramp” back"):
         await svc.propose_restore(SUB, done["result"]["snapshot_id"])
 
 
 async def test_a_waiting_card_edit_naming_a_renamed_category_needs_a_look(stack: Stack) -> None:
-    """N-1 (review 2026-10-22): a waiting card edit that files a card under a category renamed
-    since would, applied as it stands, make the old name again with default switches. After the
-    categories apply it waits as Needs a look, never "updated", so it is reviewed again first."""
     await _ready(stack)
     svc = _svc(stack)
     edit = await svc.propose(
@@ -466,7 +431,6 @@ async def test_a_waiting_card_edit_naming_a_renamed_category_needs_a_look(stack:
         "The category “Ramp” was renamed to “Mana” since this was made. Applied as it stands, "
         "it would make a new category “Ramp”."
     )
-    # a later check (a deck page view) keeps the mark, and applying it is refused, nothing sent
     deck = await svc.get_own_deck(SUB, "42")
     svc.recheck_waiting(SUB, deck)
     assert svc.db.get_proposal(edit["proposal_id"], SUB)["status"] == "needs_look"
@@ -477,9 +441,6 @@ async def test_a_waiting_card_edit_naming_a_renamed_category_needs_a_look(stack:
 
 
 async def test_a_restore_that_cannot_be_checked_after_writing_reports_a_mismatch(stack: Stack) -> None:
-    """N-2 (review 2026-10-22): once the restore's category writes are sent, a deck that can no
-    longer be worked out against the snapshot (another category took the name meanwhile) is a
-    mismatch with the snapshot kept, never the before-anything-is-sent refusal."""
     await _ready(stack)
     ark, svc = stack.ark, _svc(stack)
     p = await svc.propose_categories(SUB, "42", [{"category": "Ramp", "rename_to": "Mana"}])
@@ -487,11 +448,11 @@ async def test_a_restore_that_cannot_be_checked_after_writing_reports_a_mismatch
     r = await svc.propose_restore(SUB, done["result"]["snapshot_id"])
     send = svc._send_categories
 
-    async def then_renamed_elsewhere(*a, **k):  # noqa: ANN002, ANN003, ANN202
+    async def then_renamed_elsewhere(*a, **k):
         await send(*a, **k)
         ramp = _cats(ark)["Ramp"]
         _cats(ark)["Maybeboard"]["name"] = "Taken"
-        ramp["name"] = "Mana"  # undone on Archidekt at once, and its old name taken
+        ramp["name"] = "Mana"
         _cats(ark)["Taken"]["name"] = "Ramp"
         for row in ark.decks[42]["cards"]:
             if "Ramp" in (row.get("categories") or []):
@@ -516,7 +477,6 @@ async def test_undo_preview_lists_the_category_lines(stack: Stack) -> None:
     assert [r["kind"] for r in prev["rows"]] == ["deck_category"]
 
 
-# -- risk: what waits for the member's press -----------------------------------------------------------
 @pytest.mark.parametrize(
     ("rows", "wait"),
     [
@@ -566,12 +526,11 @@ async def test_undo_preview_lists_the_category_lines(stack: Stack) -> None:
         (None, "has no list of rows to check"),
     ],
 )
-def test_categories_risk_and_auto_waits(rows, wait) -> None:  # noqa: ANN001
+def test_categories_risk_and_auto_waits(rows, wait) -> None:
     risk, why = modes.risk_of("categories", rows)
     assert risk == "high"
     assert why == (wait or "changes the deck's categories")
     assert modes.auto_waits("categories", rows) == wait
-    # Full auto applies it only when nothing waits; semi never (high), manual never
     assert modes.assistant_may_apply("auto", risk, auto_wait=wait) is (wait is None)
     assert modes.assistant_may_apply("semi", risk, auto_wait=wait) is False
     assert modes.assistant_may_apply("manual", risk, auto_wait=wait) is False
@@ -592,8 +551,7 @@ def test_the_settings_page_asks_first_for_a_commander_category() -> None:
         [{"kind": "deck_category", "name": "Sideboard", "rename_to": "Extras", "counts": True}],
     ],
 )
-def test_the_settings_page_asks_first_for_whatever_an_assistant_would_wait_on(rows) -> None:  # noqa: ANN001
-    # the same rule by hand and from an assistant: every reason a category change waits asks first
+def test_the_settings_page_asks_first_for_whatever_an_assistant_would_wait_on(rows) -> None:
     assert modes.category_wait(rows) == modes.CATEGORY_COUNTS_REASON
     why = modes.hand_edit_confirm("categories", rows)
     assert why == modes.CATEGORY_COUNTS_CONFIRM
@@ -604,7 +562,6 @@ def test_the_settings_page_asks_first_for_whatever_an_assistant_would_wait_on(ro
 async def test_rows_mark_the_category_holding_the_commander(stack: Stack) -> None:
     await _ready(stack)
     ark, svc = stack.ark, _svc(stack)
-    # the commander row is filed under Commander and Legends too
     for row in ark.decks[42]["cards"]:
         if row.get("categories") == ["Commander"]:
             row["categories"] = ["Commander", "Legends"]
@@ -618,7 +575,6 @@ async def test_rows_mark_the_category_holding_the_commander(stack: Stack) -> Non
     assert cats["Legends"]["commander"] and cats["Commander"]["commander"] and not cats["Ramp"]["commander"]
 
 
-# -- the assistant's path: propose, review, apply ----------------------------------------------------------
 async def test_the_assistant_proposes_and_full_auto_applies_a_plain_rename(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     token = await _ready(stack, own=False)
@@ -694,7 +650,6 @@ async def test_a_held_category_change_waits_in_full_auto(stack: Stack) -> None:
 
 
 async def test_another_apps_change_is_not_applied_by_this_app(stack: Stack) -> None:
-    """A category change the member's own page made is never applied over MCP by an assistant."""
     h = stack.h
     token = await _ready(stack)
     await _set_mode(h, "auto")

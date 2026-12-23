@@ -1,8 +1,3 @@
-"""The admin Settings page in headless Chromium at 360, 720 (Fold) and 1280 px, light and dark:
-every row fits, text reads at 4.5:1 or better, nothing scrolls sideways, the controls are big
-enough to tap, a save and a refused value both show their message, and a locked setting can't be
-changed. Set MTG_SETTINGS_SHOTS=<dir> to also save screenshots. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import os
@@ -29,7 +24,6 @@ TEXT = (
     ".notice li, .set-badge, .set-confirm .lead, .set-confirm .tick, code"
 )
 
-# Every visible control at least as tall as the site's standard control (--ctl, 39 px).
 TAPS = """
 () => [...document.querySelectorAll(
     '.set-group:not(#g-scan) input[type=number], .set-group:not(#g-scan) .msel-btn,'
@@ -85,12 +79,10 @@ def test_the_settings_page_reads_and_works_everywhere(server: Server, width: int
         assert page.evaluate(TAPS) == []
         _shot(page, f"settings-{width}-{theme}.png")
 
-        # the deployment's value: shown, not editable
         sync = page.locator("#f-deck_sync_minutes")
         assert sync.is_disabled() and sync.input_value() == "60"
         assert "MTG_DECK_SYNC_MINUTES" in page.locator("#s-deck_sync_minutes").inner_text()
 
-        # a refused value: nothing saved, the message by the field, the typed value kept
         page.fill("#f-archidekt_backup_copies", "99")
         page.locator("#g-backups button.primary").click()
         page_ready(page, idle=True)
@@ -104,7 +96,6 @@ def test_the_settings_page_reads_and_works_everywhere(server: Server, width: int
         assert page.evaluate(MEASURE) == []
         _shot(page, f"settings-error-{width}-{theme}.png", page.locator("#g-backups"))
 
-        # a save: the notice lists the change, and the row says who changed it
         page.fill("#f-archidekt_backup_copies", "12")
         page.locator("#s-row-backup_hour_utc input").fill("5")
         page.locator("#g-backups button.primary").click()
@@ -120,13 +111,11 @@ def test_the_settings_page_reads_and_works_everywhere(server: Server, width: int
         assert page.evaluate(MEASURE) == []
         _shot(page, f"settings-saved-{width}-{theme}.png", page.locator("main"))
 
-        # the On/Off switch works from the keyboard
         assert page.is_checked("#f-update_check")
         page.focus("#f-update_check")
         page.keyboard.press("Space")
         assert not page.is_checked("#f-update_check")
 
-        # the scan thresholds open, and fit
         page.locator("#g-scan summary").click()
         assert page.locator("#f-scan_art_max_distance").is_visible()
         assert page.evaluate(MEASURE) == []
@@ -134,7 +123,6 @@ def test_the_settings_page_reads_and_works_everywhere(server: Server, width: int
     assert errors == []
 
 
-# Each named choice shows its whole name: no label clipped or cut with "…".
 CHOICES_WHOLE = """
 () => [...document.querySelectorAll('.set-choices label')]
   .filter(l => l.scrollWidth > l.clientWidth + 1 || l.scrollHeight > l.clientHeight + 1)
@@ -147,9 +135,6 @@ CHOICES_WHOLE = """
     [(344, ""), (360, ""), (1280, ""), (360, "root"), (673, "root"), (360, "text"), (673, "text")],
 )
 def test_review_round_1_settings_details(server: Server, width: int, zoom: str) -> None:
-    """A locked setting's variable name never breaks mid-word, the approval
-    modes show their whole names at any width and text size, a refused value doesn't paint the
-    tick box red, and Back to default keeps the section's other unsaved values."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -157,11 +142,10 @@ def test_review_round_1_settings_details(server: Server, width: int, zoom: str) 
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "light", exe)
         open_page(page, f"{server.base}/admin/settings")
-        if zoom:  # 200% text, as test_text_zoom_browser makes it
+        if zoom:
             page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
         code = page.locator("#s-deck_sync_minutes code")
         assert code.inner_text() == "MTG_DECK_SYNC_MINUTES"
-        # it breaks only after an underscore, never mid-word (round 2 made this the rule at any size)
         assert page.evaluate(MIDWORD_BREAKS) == []
         modes = page.locator("#s-row-approval_mode_max .set-choices label")
         assert modes.all_inner_texts() == [MODE_LABELS["manual"], MODE_LABELS["semi"], MODE_LABELS["auto"]]
@@ -174,7 +158,6 @@ def test_review_round_1_settings_details(server: Server, width: int, zoom: str) 
             assert errors == []
             return
 
-        # a refused value next to a lowered one: only the field gets the red border
         page.fill("#f-archidekt_backup_copies", "99")
         page.fill("#f-snapshots_per_deck", "10")
         page.locator("#g-backups button.primary").click()
@@ -187,7 +170,6 @@ def test_review_round_1_settings_details(server: Server, width: int, zoom: str) 
             == red
         )
 
-        # Back to default with another unsaved value in the section: kept, and said
         open_page(page, f"{server.base}/admin/settings")
         page.locator("#s-row-backup_hour_utc input").fill("5")
         page.locator("#g-backups button.primary").click()
@@ -207,8 +189,6 @@ def test_review_round_1_settings_details(server: Server, width: int, zoom: str) 
     assert errors == []
 
 
-# A setting the stack sets is shown where it would be changed, greyed out, with
-# its value, and nothing on the page can change it.
 LOCKED = {
     "apply_in_chat": False,
     "deck_sync_minutes": 60,
@@ -217,8 +197,6 @@ LOCKED = {
     "update_check": False,
 }
 
-# Per locked row: its controls' state, shown value, text contrast over the greyed background
-# (opacity and alpha blended in), and the background against an editable control's.
 LOCKED_ROWS = """
 (keys) => {
   function rgb(s) { const m = s.match(/[\\d.]+/g); return m ? m.map(Number) : [0, 0, 0, 1]; }
@@ -248,7 +226,6 @@ LOCKED_ROWS = """
   return keys.map(key => {
     const row = document.getElementById('s-row-' + key);
     const ctls = [...row.querySelectorAll('input, select, button')];
-    // an On/Off switch shows on or off (its hidden "off" is what an unticked one sends)
     const shown = ctls.filter(c => c.type !== 'hidden' && (c.type !== 'radio' || c.checked))
       .map(c => c.type === 'checkbox' ? (c.checked ? 'on' : 'off') :
         c.type === 'radio' ? c.value : (c.classList.contains('msel-btn') ? c.innerText : c.value))
@@ -305,8 +282,6 @@ def test_a_setting_the_stack_sets_shows_greyed_out_and_cannot_be_changed(
         for key in ("apply_in_chat", "archidekt_backups", "watchlists_enabled", "update_check"):
             assert rows[key]["shown"] == ["off"], key
         assert rows["deck_sync_minutes"]["shown"] == ["60"]
-        # no stack box: each locked row says so beside its name, and the chip shows
-        # only those rows, then everything again
         assert page.locator(".set-stack").count() == 0
         for key in LOCKED:
             assert "Set in your stack" in page.locator(f"#s-row-{key} .sl .set-badge").all_inner_texts(), key
@@ -323,13 +298,11 @@ def test_a_setting_the_stack_sets_shows_greyed_out_and_cannot_be_changed(
         chip.click()
         assert chip.get_attribute("aria-pressed") == "false"
         assert page.locator(".set-row:visible").count() > len(LOCKED)
-        # the keyboard never lands on a locked control
         landed = set()
         for _ in range(150):
             page.keyboard.press("Tab")
             landed.add(page.evaluate("() => (document.activeElement.closest('.set-row') || {}).id || ''"))
         assert not {f"s-row-{k}" for k in LOCKED} & landed
-        # a screen reader hears the row's name, that it is unavailable, and the stack line
         num = page.locator("#f-deck_sync_minutes")
         assert num.get_attribute("disabled") is not None
         assert "s-deck_sync_minutes" in num.get_attribute("aria-describedby")
@@ -341,7 +314,6 @@ def test_a_setting_the_stack_sets_shows_greyed_out_and_cannot_be_changed(
     assert errors == []
 
 
-# Where a locked row's variable name breaks onto a new line: each break must follow an underscore.
 MIDWORD_BREAKS = """
 () => [...document.querySelectorAll('.set-lock code')].flatMap(c => {
   const text = c.textContent, out = [];
@@ -360,8 +332,6 @@ MIDWORD_BREAKS = """
 })
 """
 
-# A locked On/Off row: its switch's words (its state), whether it is on, and the box's own look (it
-# stays invisible inside its switch: no grey dashed face).
 LOCKED_CHOICES = """
 (keys) => keys.map(key => {
   const row = document.getElementById('s-row-' + key);
@@ -391,8 +361,6 @@ LOCKED_CHOICES = """
 def test_a_locked_setting_shows_its_value_in_words_and_its_variable_whole(
     locked_server: Server, width: int, theme: str, zoom: str
 ) -> None:
-    """A locked On/Off row says its state ("Off") beside its greyed switch, with no dashed box; and
-    at 200% text the variable name breaks only after an underscore."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -424,9 +392,6 @@ CONFIRMS = """
 def test_a_confirmation_tick_shows_only_after_lowering_or_turning_off(
     server: Server, width: int, theme: str
 ) -> None:
-    """The three ticks are hidden until their setting is lowered or
-    switched off, then shown with what changed; back up, gone again. The group says how many
-    changes are not saved yet, and saving a lowered value still needs the tick."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -443,16 +408,15 @@ def test_a_confirmation_tick_shows_only_after_lowering_or_turning_off(
             "lowering this."
         ]
         assert hint.inner_text() == "1 change not saved yet"
-        page.locator("#s-row-archidekt_backups .set-sw").click()  # off
+        page.locator("#s-row-archidekt_backups .set-sw").click()
         assert len(page.evaluate(CONFIRMS)) == 2 and hint.inner_text() == "2 changes not saved yet"
         assert "You turned this off." in page.evaluate(CONFIRMS)[0]
         assert page.evaluate(MEASURE) == []
         assert page.evaluate(CONTRAST, TEXT) == []
         _shot(page, f"settings-confirm-{width}-{theme}.png", page.locator("#g-backups"))
-        page.locator("#s-row-archidekt_backups .set-sw").click()  # on again
+        page.locator("#s-row-archidekt_backups .set-sw").click()
         page.fill("#f-archidekt_backup_copies", "20")
         assert page.evaluate(CONFIRMS) == [] and hint.inner_text() == "1 change not saved yet"
-        # lowered and saved without the tick: refused, the box still there with its sentence
         page.fill("#f-snapshots_per_deck", "10")
         page.locator("#g-backups button.primary").click()
         page_ready(page, idle=True)

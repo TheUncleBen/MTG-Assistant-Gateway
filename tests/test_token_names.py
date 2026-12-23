@@ -1,12 +1,3 @@
-"""0.7.47: a token named "Goblin" is that token (owner, 2026-11-08: "as I was looking at goblin
-token in different artwork variations ... I saw two goblin creatures").
-
-Scryfall's own exact-name lookups ignore punctuation, so ``/cards/named?exact=Goblin`` and a
-``/cards/collection`` entry ``{"name": "Goblin"}`` answer with "_____ Goblin" (an Unfinity card with
-two printings), and neither finds tokens at all. The gateway now takes a card for an exact name only
-when it has that very name (scryfall.same_name), and otherwise looks for the name among tokens and
-emblems too (``!"name"`` with ``include_extras``)."""
-
 from __future__ import annotations
 
 import json
@@ -39,8 +30,6 @@ GOBLIN_TOKEN = {
 
 
 def scryfall_like(seen: list[str]) -> httpx.MockTransport:
-    """Scryfall as it answers today: named and collection ignore the underscores and know no
-    tokens; a search with include_extras finds the token."""
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request.url.path + ("?" + request.url.query.decode() if request.url.query else ""))
@@ -83,9 +72,8 @@ async def test_an_exact_name_finds_the_token_not_the_unfinity_card() -> None:
     sf = client(seen)
     card = await sf.named("Goblin")
     assert card["name"] == "Goblin" and card["oracle_id"] == GOBLIN_TOKEN["oracle_id"]
-    raw = await sf.named_raw("Goblin")  # the card viewer's text
+    raw = await sf.named_raw("Goblin")
     assert raw["name"] == "Goblin" and raw["layout"] == "token"
-    # the Unfinity card is still found by its own name
     assert (await sf.named("_____ Goblin"))["oracle_id"] == UNF_GOBLIN["oracle_id"]
     await sf.aclose()
 
@@ -96,11 +84,10 @@ async def test_the_printing_pickers_peek_finds_the_token(tmp_path) -> None:
     seen: list[str] = []
     service = ScanService.__new__(ScanService)
     service.scryfall = client(seen)
-    service._lookup_slot = lambda owner: _Null()  # type: ignore[method-assign]
+    service._lookup_slot = lambda owner: _Null()
     cards = await service.peek(["Goblin"])
     assert [c["name"] for c in cards] == ["Goblin"]
     assert cards[0]["oracle_id"] == GOBLIN_TOKEN["oracle_id"]
-    # asked again: the cache answers, and still with the token
     n = len(seen)
     assert [c["name"] for c in await service.peek(["Goblin"])] == ["Goblin"]
     assert len(seen) == n
@@ -115,7 +102,6 @@ class _Null:
         return None
 
 
-# -- audit 0.7.47 AO1 / AO4: back faces, second halves, Art Series cards and a set asked for ------
 DELVER = {
     "object": "card",
     "id": "0e2b2c3e-0000-4000-8000-000000000003",
@@ -162,7 +148,6 @@ async def test_back_faces_find_their_card_never_the_art_series_card() -> None:
             return httpx.Response(200, json=card)
         if request.url.path == "/cards/search":
             searched.append(request.url.params.get("q", ""))
-            # the Art Series card comes first, as Scryfall's newest-first order can give it
             return httpx.Response(200, json={"object": "list", "data": [DELVER_ART, DELVER, GOBLIN_TOKEN]})
         return httpx.Response(404, json={"object": "error", "details": "?"})
 
@@ -173,10 +158,8 @@ async def test_back_faces_find_their_card_never_the_art_series_card() -> None:
     )
     assert (await sf.named("Insectile Aberration"))["oracle_id"] == DELVER["oracle_id"]
     assert (await sf.named("Ice"))["oracle_id"] == FIRE_ICE["oracle_id"]
-    assert searched == []  # Scryfall's own answer was the card: no search
-    # a search for a back face that does find the Art Series card first still takes the real one
+    assert searched == []
     assert (await sf.exact_card("Insectile Aberration"))["oracle_id"] == DELVER["oracle_id"]
-    # a set asked for stays in the fallback search (AO4)
     searched.clear()
     await sf.named("Goblin", set_code="TDMU")
     assert searched == ['!"Goblin" set:tdmu']
@@ -184,9 +167,6 @@ async def test_back_faces_find_their_card_never_the_art_series_card() -> None:
 
 
 async def test_peek_says_scryfall_could_not_be_read_rather_than_no_such_card() -> None:
-    """0.7.48: the deck page's Add a card tells "No card is named …" from an empty peek. An answer
-    that is no card list (an HTML error page on the way) is Scryfall unreadable, so peek says so
-    (ScanError "unavailable"), and the page opens the preview on the typed name instead."""
     import pytest
 
     from mtg_gateway.scan.service import ScanError, ScanService
@@ -200,7 +180,7 @@ async def test_peek_says_scryfall_could_not_be_read_rather_than_no_such_card() -
         min_interval=0.0,
         http=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
-    service._lookup_slot = lambda owner: _Null()  # type: ignore[method-assign]
+    service._lookup_slot = lambda owner: _Null()
     with pytest.raises(ScanError) as err:
         await service.peek(["Arcane Signet"])
     assert err.value.kind == "unavailable"

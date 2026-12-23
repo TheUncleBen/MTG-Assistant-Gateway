@@ -1,7 +1,3 @@
-"""A kept card model in plain words (card_models.describe): what the member's own solo tests do with
-the card, one line per part of the model, from the same vocabulary the gateway checks (Mystic Forge
-dd82cd1). Every word of the vocabulary has its own words, so no program name ever reaches a page."""
-
 from __future__ import annotations
 
 import re
@@ -79,8 +75,7 @@ def test_a_card_the_solo_test_skips_says_so() -> None:
 
 
 def test_every_word_of_the_vocabulary_has_plain_words() -> None:
-    """No vocabulary word (snake_case, as the simulator spells it) is ever shown."""
-    words = {"etb", "anthem", "pump", "inert"}  # the vocabulary's words that are not English
+    words = {"etb", "anthem", "pump", "inert"}
     snake = re.compile(r"\b[a-z]+_[a-z_]+\b")
     for event in card_models.EVENTS:
         for verb in card_models.VERBS:
@@ -111,9 +106,6 @@ def test_every_word_of_the_vocabulary_has_plain_words() -> None:
 
 
 def test_what_a_card_model_is_stays_open_with_models_kept() -> None:
-    """Audit AY2 (the owner 2026-11-11 still did not follow what a card model is): the first answer, with
-    its example, is open on the page whether or not the member keeps models, and the words a
-    newcomer can't know (the quick solo test, Forge) are said plainly the first time they appear."""
     from mtg_gateway import card_models_view as cmv
 
     model = clean_model({"name": "Opt", "inert": True}, card="Opt")
@@ -123,6 +115,6 @@ def test_what_a_card_model_is_stays_open_with_models_kept() -> None:
         assert first and first.group(1) == " open", models
         assert html.count("<details class='mm-q' open>") == 1
     first_answer = cmv.EXPLAIN[0][1]
-    assert "plays your deck by itself" in first_answer  # what the quick solo test is
+    assert "plays your deck by itself" in first_answer
     forge = next(a for _, a in cmv.EXPLAIN if "Forge" in a)
-    assert "full games" in forge.split("Forge")[0]  # what Forge is, before its name
+    assert "full games" in forge.split("Forge")[0]

@@ -1,6 +1,3 @@
-"""The owner's approved short words (12-23): the only labels that may show a short text, each only
-on its own page, and the checks allow exactly these pairs."""
-
 import re
 from pathlib import Path
 

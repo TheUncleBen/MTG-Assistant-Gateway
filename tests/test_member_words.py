@@ -1,8 +1,3 @@
-"""House style over every string the gateway says (0.7.46 sweep at eccfa3d9, B-2, B-3, B-15): the
-words a member or an assistant reads, in the tools' answers and descriptions, the site and the
-cards. Checked over the source itself, so a new string is held to it too: docstrings, comments,
-log lines, SQL and HTML attributes are not words anyone reads."""
-
 from __future__ import annotations
 
 import ast
@@ -24,7 +19,6 @@ def _sources() -> Iterator[tuple[str, ast.AST, str]]:
 
 
 def _logged(tree: ast.AST) -> set[int]:
-    """ids of every node inside a logger call's arguments: an operator's log, not member words."""
     out: set[int] = set()
     for node in ast.walk(tree):
         if (
@@ -40,7 +34,6 @@ def _logged(tree: ast.AST) -> set[int]:
 
 
 def _words() -> Iterator[tuple[str, int, str]]:
-    """(file, line, text) of every string constant that isn't a docstring, a log line or SQL."""
     for name, tree, _text in _sources():
         docs = {
             id(n.value)
@@ -61,10 +54,7 @@ def _words() -> Iterator[tuple[str, int, str]]:
                 yield name, node.lineno, node.value
 
 
-# -- B-15: "ID", not "id" ---------------------------------------------------------------------------
-
 LOWER_ID = re.compile(r"[A-Za-z,] ids?\b(?!=)")
-# "id" as the name of a field or a column, not the word
 ID_AS_FIELD = {
     "collection.py": ("Each remove entry needs id or name", "Each tag entry needs id or name", "scryfall id"),
     "archidekt_csv.py": ("scryfall id",),
@@ -73,7 +63,6 @@ ID_AS_FIELD = {
 
 
 def test_prose_says_id_in_capitals() -> None:
-    """B-15: a deck ID, a snapshot ID, a comment's ID: "ID" in capitals wherever it is a word."""
     found = []
     for name, line, text in _words():
         for m in LOWER_ID.finditer(text):
@@ -89,13 +78,10 @@ def test_prose_says_id_in_capitals() -> None:
     assert not found, "\n".join(found)
 
 
-# -- B-1: one sentence per outage state -------------------------------------------------------------
-
 SERVICE = (
     r"(Archidekt|Scryfall|Forge|Mystic Forge|[Tt]he research service|Authentik|GitHub|"
     r"[Tt]he sign-in service|[Tt]he identity provider|[Tt]he notification server)"
 )
-# Any other way of saying a service is down, slow or pausing: busy.OUTAGE says each state once
 OTHER_OUTAGE = re.compile(
     SERVICE + r"('s \w+)? ("
     r"is not answering|isn't answering|is not reachable|did not answer|could not be reached"
@@ -106,12 +92,10 @@ OTHER_OUTAGE = re.compile(
     r"|asked the gateway to slow down(?!, so its requests are paused for now\.| for longer than)"
     r"|\btry later\b|\bpausing its\b"
 )
-# "can't be reached" as a condition, not as the news itself
 OUTAGE_AS_CONDITION = {"settings_page.py": ("Used only when Scryfall can't be reached.",)}
 
 
 def _static_texts() -> Iterator[tuple[str, int, str]]:
-    """(file, line, text) of each line of the static scripts and cards, comments left out."""
     for path in sorted((PKG / "static").rglob("*")):
         if path.suffix not in (".js", ".html"):
             continue
@@ -122,11 +106,6 @@ def _static_texts() -> Iterator[tuple[str, int, str]]:
 
 
 def test_every_outage_is_said_in_the_words_of_one_table() -> None:
-    """B-1: a 429 read "slow down; try again later" in one tool and "paused for now" in the next,
-    the home panel said "did not answer in time" for a 429, a 503 and a refused connection alike,
-    and the site said "can't be reached", "is not answering" and "is busy" for one state. Every
-    surface now takes its sentence from busy.OUTAGE; any other phrasing of a service being down
-    or slow is refused here, in the Python strings and in the static scripts and cards alike."""
     found = []
     for name, line, text in [*_words(), *_static_texts()]:
         for ok in OUTAGE_AS_CONDITION.get(name, ()):
@@ -148,14 +127,8 @@ def test_the_outage_table_has_one_sentence_a_state() -> None:
         assert words.startswith("{s} ") and words.endswith("."), state
 
 
-# -- B-2: names in curly quotes ---------------------------------------------------------------------
-
-# Not member words: the operator's configuration, the OAuth protocol's answers to apps, SQL
 OPERATOR_FILES = {"config.py", "cimd.py", "oidc.py", "db.py", "prices.py"}
-# A card's text for the assistant's next turn quotes a value as data, in straight quotes, so the
-# assistant can pass it on as it is (B.quote): the model reads it, the member never does
 FOR_THE_MODEL = {"_bridge.js": ("return '\"' + s + '\"';",), "proposal-card.html": ("(data, quoted)",)}
-# a programmer's mistake, never shown to a member
 PROGRAMMER_ERRORS = {"ValueError", "TypeError", "KeyError", "RuntimeError", "AssertionError"}
 STRAIGHT_NAME = re.compile(r"\{[^{}]*?!r\}|(?<![=(\[,\w])'\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}'")
 
@@ -180,10 +153,6 @@ def _for_a_programmer(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
 
 
 def test_names_in_member_text_sit_in_curly_quotes() -> None:
-    """B-2: about 35 Python strings quoted a name in straight quotes ("no card found for 'X'",
-    "{code!r}") while the house style, and the JS boxes, use “X”; the old guard looked at four JS
-    files only. Every f-string a member or an assistant reads, and every static script and card,
-    is checked here."""
     found = []
     for name, tree, text in _sources():
         if name in OPERATOR_FILES:
@@ -201,12 +170,9 @@ def test_names_in_member_text_sit_in_curly_quotes() -> None:
         r"\"'\" \+|\+ \"'\"|'\"' \+|\+ '\"'|\"\\\"\" \+|\+ \"\\\"\"|\\\"\$\{|'\$\{[^}]+\}'|\"\$\{[^}]+\}\""
     )
     for path in sorted([*PKG.rglob("*.js"), *PKG.rglob("*.html")]):
-        # the OCR engine's third-party files (fetched by scripts/fetch_ocr_assets.py, not in git)
-        # carry no member text of ours
         if "vendor" in path.relative_to(PKG).parts:
             continue
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            # a CSS selector or a Scryfall search (!"name") is code, not words
             if re.search(r"querySelector|\[[\w-]+=|scryfall\.com|CSS\.escape", line):
                 continue
             if any(ok in line for ok in FOR_THE_MODEL.get(path.name, ())):
@@ -215,8 +181,6 @@ def test_names_in_member_text_sit_in_curly_quotes() -> None:
                 found.append(f"{path.relative_to(PKG)}:{n}: {m.group(0)} in {line.strip()[:100]}")
     assert not found, "\n".join(found)
 
-
-# -- B-3: refusals as sentences, one card-not-found, no pydantic words ------------------------------
 
 ERRORS = {
     "DeckError",
@@ -228,7 +192,6 @@ ERRORS = {
     "SweepRefused",
     "LoginError",
 }
-# a refusal may open with the argument it is about, as the tool lists it: "deck_format must be ..."
 AS_ARGUMENT = re.compile(
     r"^([a-z][\w.\[\]-]*)( must| is | are | takes| needs| has | have | cannot| can't| holds| was "
     r"| were | should| may | gives|:| \(| and | or |,)"
@@ -237,8 +200,7 @@ SENTENCE_END = re.compile(r"([.?!…]|[.?!…][\"”')\]]|[.?!][”\"]\))$")
 
 
 def _argument_names() -> set[str]:
-    """Every argument a tool takes, and every field of the models in schemas.py."""
-    out = {"bulk-data"}  # Scryfall's endpoint, named as it is
+    out = {"bulk-data"}
     for name, tree, _text in _sources():
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and any(
@@ -256,8 +218,6 @@ def _argument_names() -> set[str]:
 
 
 def _messages() -> Iterator[tuple[str, int, ast.expr]]:
-    """(file, line, message) of every refusal the gateway raises: the message of each of
-    ERRORS, and of a file's own helper that wraps one (account_lists._err)."""
     for name, tree, _text in _sources():
         if name in OPERATOR_FILES:
             continue
@@ -297,9 +257,6 @@ def _ends(node: ast.expr, right: bool) -> ast.expr:
 
 
 def test_every_refusal_is_a_sentence() -> None:
-    """B-3: 356 refusals started lowercase or had no full stop ("no cards found in the text",
-    "give exactly one of cards, ..."). Each refusal a tool or a page gives now starts with a
-    capital (or with the argument it is about, as the tool names it) and ends with a full stop."""
     arguments = _argument_names()
     found = []
     for name, line, msg in _messages():
@@ -333,10 +290,6 @@ NOT_A_CARD = re.compile(
 
 
 def test_a_name_that_is_no_card_is_said_one_way() -> None:
-    """B-3: "No card is called “X”." (decks.no_card_called), "Scryfall knows no card named “X”.",
-    "no card found for 'X'" and "no card named 'X' in your binder" said one thing four ways. Every
-    surface says "No card is called “X”." (a binder without it: "Your binder has no card called
-    “X”.")."""
     found = [
         f"{name}:{line}: {text[:100]!r}"
         for name, line, text in [*_words(), *_static_texts()]
@@ -346,9 +299,6 @@ def test_a_name_that_is_no_card_is_said_one_way() -> None:
 
 
 def test_no_answer_carries_pydantics_own_words() -> None:
-    """B-3: a refused argument answered "the arguments do not fit the tool: changes.0.action: Input
-    should be 'add', 'remove' ..." (pydantic's text, straight quotes). The gateway maps each kind of
-    refusal to plain words (app._plain_reason); its own strings never say pydantic's."""
     from mtg_gateway.app import _schema_problems
 
     framework = (
@@ -367,8 +317,6 @@ def test_no_answer_carries_pydantics_own_words() -> None:
         "changes[0].action must be add, remove or set_quantity; games must be at least 10; "
         "deck_id is required"
     )
-    # a union argument (a list of changes or one object): pydantic tags each branch and refuses
-    # the whole field on the branch that did not fit; the answer names only the real problem
     union = (
         "Error executing tool amend_proposal: 2 validation errors for amend_proposalArguments\n"
         "changes.list[DeckChange].0.action\n"
@@ -379,5 +327,4 @@ def test_no_answer_carries_pydantics_own_words() -> None:
     assert _schema_problems(union) == "changes[0].action must be add or remove"
     pydantic = re.compile(r"Input should be|Field required|Extra inputs are not permitted|validation error")
     found = [f"{name}:{line}: {text[:80]!r}" for name, line, text in _words() if pydantic.search(text)]
-    # app.py reads the framework's text (its head pattern and the fallback), never says it
     assert all(f.startswith("app.py:") for f in found), "\n".join(found)

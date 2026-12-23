@@ -1,8 +1,3 @@
-"""The Watchlist's rows (0.7.46): a long list grows with Load more instead of Newer and Older pages
-on a list sorted by name or price; a price alert opens that card's row, wherever it sits in the
-list; and one watched row Scryfall cannot be asked about (no name, no printing) is skipped, so the
-day's price check still runs for everyone."""
-
 from __future__ import annotations
 
 import json
@@ -20,7 +15,6 @@ PAGE = 25
 
 
 def _many(stack: Stack, n: int) -> list[str]:
-    """``n`` watched cards for user-1 straight into the table, ids w0..w{n-1}, named in order."""
     ids = []
     with stack.gw.db.tx() as c:
         for i in range(n):
@@ -48,7 +42,6 @@ async def test_a_long_watchlist_grows_with_load_more(stack: Stack) -> None:
         assert page.count("id='wr-w") == 2 * PAGE and "50 of 60" in page
         page = (await b.http.get("/watchlist?upto=75")).text
         assert page.count("id='wr-w") == 60 and "All 60 cards shown." in page
-        # the decks' list has no dead pager under it
         assert "1–1 of 1" not in page and "of 0" not in page
     finally:
         await b.aclose()
@@ -72,7 +65,6 @@ async def test_an_alert_opens_its_cards_row_even_past_the_first_screen(stack: St
     clock.next_day()
     stack.sf.prices[sol["id"]] = {"usd": "1.60"}
     assert (await stack.gw.prices.run_daily())["alerts"] == 1
-    # the push opens through the Alerts page (marked read there), then the card's own row
     click = stack.ntfy.messages[-1]["click"]
     assert click.startswith("https://mtg.test/notifications/open/")
     aid = int(click.rsplit("/", 1)[1])
@@ -92,18 +84,16 @@ async def test_a_watched_row_with_no_name_does_not_stop_the_daily_check(
         c.execute(
             "INSERT INTO watch_decks (sub, deck_id, deck_name, cards_json, refreshed_at, created_at) "
             "VALUES ('user-2', '999', 'Broken', ?, ?, 0)",
-            (json.dumps([{"qty": 1}, {"qty": 2, "set": "cmr"}]), int(prices.now())),  # read today
+            (json.dumps([{"qty": 1}, {"qty": 2, "set": "cmr"}]), int(prices.now())),
         )
-    clock.next_day()  # Sol Ring was priced when it was watched: the next day's check prices it
+    clock.next_day()
     with caplog.at_level(logging.WARNING):
         out = await stack.gw.prices.run_daily()
     assert out["watched"] and out["priced"] >= 1, out
     assert any("skipped" in r.getMessage() for r in caplog.records)
 
 
-# -- 0.7.46 full review: speed at the cap, Load more as a fragment, natural names (F7, F8) --------
 def _priced_many(stack: Stack, n: int, days: int = 31) -> None:
-    """``n`` watched printings for user-1 with ``days`` of prices each, named "Card N"."""
     with stack.gw.db.tx() as c:
         for i in range(n):
             sfid = f"s-{i:05d}"
@@ -119,8 +109,6 @@ def _priced_many(stack: Stack, n: int, days: int = 31) -> None:
 
 
 async def test_names_sort_naturally(stack: Stack) -> None:
-    """ "Card 2" before "Card 10" before "Card 11" before "Card 109": numbers in a name sort as
-    numbers, on the cards, on the decks and in the names API."""
     b = await _browser(stack)
     try:
         with stack.gw.db.tx() as c:
@@ -137,7 +125,7 @@ async def test_names_sort_naturally(stack: Stack) -> None:
                 )
         page = (await b.http.get("/watchlist")).text
         cards = re.findall(r"id='wr-(w\d)'", page)
-        assert cards == ["w2", "w3", "w1", "w0"], cards  # 2, 10, 11, 109
+        assert cards == ["w2", "w3", "w1", "w0"], cards
         decks = re.findall(r"id='wr-d(\d+)'", page)
         assert decks == ["2", "10", "11", "109"], decks
         names = (await b.http.get("/watchlist/api/names")).json()["names"]
@@ -147,8 +135,6 @@ async def test_names_sort_naturally(stack: Stack) -> None:
 
 
 async def test_load_more_brings_only_the_new_rows(stack: Stack) -> None:
-    """Load more (static/watchlist.js) asks for the rows it lacks as a fragment: ``part=cards``
-    with ``from`` the rows on screen gives those rows and the next Load more, nothing else."""
     b = await _browser(stack)
     try:
         _many(stack, 60)
@@ -159,7 +145,7 @@ async def test_load_more_brings_only_the_new_rows(stack: Stack) -> None:
         assert rows == [f"w{i:03d}" for i in range(25, 50)], rows
         assert "<html" not in frag and "ui-widgets" not in frag and "Watch a card" not in frag
         assert "Load more cards" in frag and "50 of 60" in frag and "upto=75" in frag
-        assert frag.count("class='wx'") == 25  # each row with its Details, as the page's own
+        assert frag.count("class='wx'") == 25
         frag = (await b.http.get("/watchlist?upto=75&from=50&part=cards")).text
         assert re.findall(r"id='wr-(w\d{3})'", frag) == [f"w{i:03d}" for i in range(50, 60)]
         assert "All 60 cards shown." in frag
@@ -180,8 +166,6 @@ async def test_load_more_brings_only_the_new_rows(stack: Stack) -> None:
 
 
 async def test_an_alert_link_past_the_first_screen_finds_the_card_by_its_name(stack: Stack) -> None:
-    """An alert's link (``open=``) to a row past the first screenful searches the list for that
-    card's name instead of drawing every row before it (at 5,000 cards that was the whole list)."""
     b = await _browser(stack)
     try:
         _many(stack, 60)
@@ -189,14 +173,12 @@ async def test_an_alert_link_past_the_first_screen_finds_the_card_by_its_name(st
         assert "<div class='tr open' id='wr-w058'>" in page
         assert page.count("id='wr-w") == 1 and "value='Card 058'" in page
         assert "Load more cards" not in page
-        assert "<span class='n'>60</span>" in page  # the chips still count the whole list
+        assert "<span class='n'>60</span>" in page
     finally:
         await b.aclose()
 
 
 async def test_the_watchlist_is_quick_at_five_thousand_cards(stack: Stack) -> None:
-    """At the cap (5,000 cards, 31 days of prices each) the rows are worked out once and kept
-    until something changes, so the page and its fragments come back well under 300 ms."""
     from mtg_gateway import watchlist
     from mtg_gateway.watchlist_page import Query
 
@@ -206,7 +188,7 @@ async def test_the_watchlist_is_quick_at_five_thousand_cards(stack: Stack) -> No
     rows = svc.card_summaries("user-1")
     assert len(rows) == 5000 and rows[0]["price"] is not None and rows[0]["change_7d_pct"] is not None
 
-    def quickest(fn):  # the best of three, so a busy test machine does not count against the page
+    def quickest(fn):
         best, out = 1e9, None
         for _ in range(3):
             t = time.perf_counter()
@@ -222,8 +204,6 @@ async def test_the_watchlist_is_quick_at_five_thousand_cards(stack: Stack) -> No
         lambda: watchlist.watchlist_body(gw, "user-1", "tok", Query(upto=50), part="cards", start=25)
     )
     assert frag.count("class='wx'") == 25 and took < 0.3, took
-    # the rows follow every change: an alert set, a card removed, and a change made behind the
-    # service's back
     svc.set_alerts("user-1", "w00001", 5.0, None, None)
     one = next(v for v in svc.card_summaries("user-1") if v["watch_id"] == "w00001")
     assert one["alerts"] == {"pct": 5.0}
@@ -235,8 +215,6 @@ async def test_the_watchlist_is_quick_at_five_thousand_cards(stack: Stack) -> No
 
 
 async def test_the_names_api_answers_not_modified_to_a_matching_etag(stack: Stack) -> None:
-    """The names the card menus ask for once a minute come with an ETag: an unchanged list is a
-    304 with no body."""
     b = await _browser(stack)
     try:
         _many(stack, 3)

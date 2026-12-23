@@ -1,7 +1,3 @@
-"""The Reports page as a dashboard: widgets, chips with counts, the search over
-deck and commander, the deck, asked-by and when filters, the order, paging, and each row's
-numbers (Forge's win rate, the solo test's lethal turn, the app that asked)."""
-
 from __future__ import annotations
 
 import json
@@ -61,7 +57,7 @@ def _seed(s: Server) -> httpx.Client:
         goldfish=None,
     )
     failed = {"state": "failed", "job_id": "2" * 16, "not_played": [], "error": "Forge could not start."}
-    done = forge_enough_games()  # enough games to headline (owner decision C7)
+    done = forge_enough_games()
     with db.tx() as c:
         c.execute(
             "UPDATE reports SET forge_json = ?, forge_state = 'done' WHERE id = 'r_new'", (json.dumps(done),)
@@ -81,30 +77,25 @@ def _rows(text: str) -> int:
 def test_reports_dashboard_widgets_chips_filters_and_rows(server: Server) -> None:
     h = _seed(server)
     page = h.get("/reports").text
-    # the head and the four widgets
     assert "Every deck report you or your assistants ran. The newest 200 are kept" in page
     for title in ("Forge now", "Latest report", "Partial or failed", "Decks tested"):
         assert title in page
     assert "Nothing plays or waits now." in page
-    assert "won against precons" in page  # the latest report's Forge win rate
+    assert "won against precons" in page
     assert "Krenko Goblin Swarm, 3 days ago: the Forge games could not run" in page
     assert "class='wdg alert'" in page and "/reports?show=problem" in page
     assert "Trends in History" in page and "2<small>decks · 3 reports</small>" in page
-    # the chips count under the filters; the table; the line under it says every report is shown
     assert "aria-current='true'>All <span class='n'>3</span>" in page
     assert "Partial or failed <span class='n'>1</span>" in page
     assert "With Forge games <span class='n'>1</span>" in page
     assert _rows(page) == 3 and "All 3 reports shown." in page and "data-load-more" not in page
-    # each row: the status label, the win rate with its interval, the lethal turn, who asked
     assert "class='ui-lbl orange stin'" in page and ">Partial</span>" in page
     assert "95% interval" in page and "damage <b>T10</b>" in page
-    # no column header assumes 40 damage: each row's facts line carries its own figure
     table = page.split("class='ui-table rp-t ui-rows'")[1]
     assert ">Lethal by<" not in table and table.count("damage <b>") == 3
     assert "<span class='nm'>Claude</span>" in page and "<span class='nm'>You</span>" in page
     assert "no solo test" in page and "did not run" in page
     assert "Deck trend and history" not in page
-    # chips, search (commander too), filters, order
     assert _rows(h.get("/reports?show=problem").text) == 1
     assert _rows(h.get("/reports?show=forge").text) == 1
     assert _rows(h.get("/reports?q=mob+boss").text) == 1
@@ -123,8 +114,6 @@ def test_reports_dashboard_widgets_chips_filters_and_rows(server: Server) -> Non
 
 
 def test_a_report_with_no_stored_name_is_an_unnamed_deck(server: Server) -> None:
-    """A report stores its own deck name; when none was stored the row and the Deck filter say
-    "Unnamed deck", never the deck's id."""
     h = _seed(server)
     store_report(server.db, "user-1", "r_none", deck_id="99", deck_name="", taken_at=int(time.time()) - 30)
     page = h.get("/reports").text
@@ -156,7 +145,6 @@ def test_reports_dashboard_pages_by_25(server: Server) -> None:
         store_report(server.db, "user-1", f"r{i:02d}", taken_at=now - 1000 - i)
     h = httpx.Client(base_url=server.base, cookies={"mtg_session": sid})
     first = h.get("/reports").text
-    # Load more (the standard's button, never a Newer / Older pager): its link is the next page
     assert _rows(first) == 25 and "<p class='muted'>25 of 30</p>" in first
     more = "href='/reports?offset=25' rel='next' data-load-more>Load more reports</a>"
     assert more in first
@@ -167,8 +155,6 @@ def test_reports_dashboard_pages_by_25(server: Server) -> None:
 
 @pytest.mark.parametrize("width", [390, 1280])
 def test_a_filter_applies_on_pick_with_no_show_button(server: Server, width: int) -> None:
-    """The owner's request (2026-10-19, 22:16Z): a drop-down filter applies as soon as an option is
-    picked; the toolbar has no Show (or Search) button for a member with scripts."""
     from playwright.sync_api import sync_playwright
 
     from .test_scan_browser import _chromium_path

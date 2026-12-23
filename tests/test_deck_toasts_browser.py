@@ -1,13 +1,3 @@
-"""The deck page's notes after an instant save (independent review of 0.7.46), in headless
-Chromium at 390, 840 and 1280 px, light and dark, and at 200 % text:
-
-- a Quick add that breaks the format's rules (a second copy in a Commander deck) says so in its
-  note, with Undo, as the same change made as a proposal is marked high risk;
-- the deck's cost stays a muted "unknown" after a save while no card has a price (never "$0.00");
-- a name that is no card is refused without a Try again that can only fail the same way, and
-  offers a card search instead;
-- the Pin card note says "Open Wants" as a button, and two notes never cover each other."""
-
 from __future__ import annotations
 
 import os
@@ -42,7 +32,6 @@ def server(tmp_path: Path):
 
 
 def _commander(server: Server) -> None:
-    """Deck 42 as a legal 100-card Commander deck (as test_deck_edit_api._legal_commander_deck)."""
     deck = server.ark.decks[42]
     deck["deckFormat"] = 3
     for row in deck["cards"]:
@@ -63,10 +52,7 @@ OVERLAP = """() => {
   return 0;
 }"""
 
-# a colour in the blue hue of a link the site did not style
 IS_BLUE = """(el) => {
-  // blue: the hue a browser's or a site's link colour has (0.7.47: the site's links are the text
-  // colour, so a link drawn blue is one the site did not style)
   const [r, g, b] = getComputedStyle(el).color.match(/[\\d.]+/g).map(Number);
   return b > r + 40 && b > g + 15;
 }"""
@@ -85,24 +71,18 @@ def test_deck_page_notes_after_instant_saves(
         browser, page, errors = _menu_page(p, server, width, height, scheme)
         if big:
             page.add_style_tag(content="html{font-size:200% !important}")
-        # the cost's part of the facts: "Est cost: " on a wide screen and "Est " on a phone, then
-        # the value (the redesigned banner, mockup screen 5)
         cost = page.locator(".banner .row > span", has=page.locator("span.lg", has_text="Est cost:"))
-        # no price yet: a muted "Not priced yet", not an orange dash (polish C7)
         assert (
             "Not priced yet" in cost.inner_text()
             and "–" not in cost.inner_text()
             and "$0.00" not in cost.inner_text()
         )
         unpriced = cost.locator(".unpriced")
-        # the banner's own muted shade (white at 72 %), not the page's --text-muted, which read
-        # at 1.5:1 on the dark-grey banner (polish R2 / audit N1: the old expectation was the bug)
         assert unpriced.evaluate("e => getComputedStyle(e).color") == "rgba(255, 255, 255, 0.72)"
         assert unpriced.evaluate("e => getComputedStyle(e).color") != unpriced.evaluate(
             "e => { const p = document.createElement('span'); p.className = 'muted'; document.body.append(p);"
             " const c = getComputedStyle(p).color; p.remove(); return c; }"
         )
-        # a second copy in a singleton format: saved, and the note says which rule it breaks
         add_card(page, "Cultivate")
         note = page.locator(".deck-toast .msg", has_text="Added Cultivate")
         note.wait_for(timeout=8000)
@@ -110,11 +90,9 @@ def test_deck_page_notes_after_instant_saves(
         assert "breaks its format's rules" in text and "more than one copy" in text, text
         assert "warn" in (page.locator(".deck-toast").get_attribute("class") or "")
         assert page.locator(".deck-toast button", has_text="Undo").count() == 1
-        # no card has a price: the cost stays "Not priced yet" after the save, in the banner and the tile
         assert "$0.00" not in cost.inner_text() and "Not priced yet" in cost.inner_text()
         assert "–" not in cost.inner_text() and cost.locator(".unpriced").count() == 1
         assert "$0.00" not in page.locator(".stats .tiles").inner_text()
-        # no such card: refused, no Try again (it would fail the same way), a search instead
         box = page.locator("#quick")
         box.fill("Zzyzx")
         box.press("Enter")
@@ -123,7 +101,6 @@ def test_deck_page_notes_after_instant_saves(
         search = page.locator(".deck-toast.error a.btn", has_text="Search cards")
         assert search.get_attribute("href") == "/cards?q=Zzyzx"
         assert not search.evaluate(IS_BLUE)
-        # Pin card while the red note is up: the two notes never cover each other
         menu = _open_menu(page, page.locator(".deckview .row[data-card='Cultivate']").first)
         menu.locator("[role=menuitem]", has_text="Pin card").click()
         pinned = page.locator(".cards-toast")

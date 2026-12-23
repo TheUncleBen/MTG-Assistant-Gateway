@@ -1,9 +1,3 @@
-"""A run shows from the press (0.7.46): the report is stored as soon as its deck is read, before the
-research service's validation and solo test come back, so Reports, History and the deck list it
-while it runs, and the website's Run test opens the report page at once. The page's solo test
-section says it is running and fills in by itself. An assistant's run still waits for its result,
-and a refused one keeps nothing; a gateway restart in the middle leaves a report that says so."""
-
 from __future__ import annotations
 
 import asyncio
@@ -25,15 +19,13 @@ stack_options = stack_with(COMPANION)
 
 
 class Gate:
-    """Holds the research service's goldfish_run until opened, as a slow service would."""
-
     def __init__(self, reports: ReportService) -> None:
         self.reports = reports
         self.reached = asyncio.Event()
         self.open = asyncio.Event()
         self.real = reports.mf.call
 
-    async def call(self, name, arguments, **kw):  # noqa: ANN001, ANN003, ANN201
+    async def call(self, name, arguments, **kw):
         if name == "goldfish_run":
             self.reached.set()
             await self.open.wait()
@@ -48,7 +40,7 @@ class Gate:
         self.reports.mf.call = self.real
 
 
-def _sub(gw) -> str:  # noqa: ANN001
+def _sub(gw) -> str:
     return gw.db._one("SELECT sub FROM users", ())["sub"]
 
 
@@ -58,7 +50,6 @@ async def test_the_website_press_opens_the_report_while_the_solo_test_runs(stack
     try:
         with Gate(gw.reports) as gate:
             csrf = await b.csrf("/account/details")
-            # the press is answered while the research service has not answered yet
             ran = await asyncio.wait_for(b.http.post("/decks/42/report", data={"csrf": csrf}), 3)
             assert ran.status_code == 303, ran.text
             where = ran.headers["location"]
@@ -66,7 +57,6 @@ async def test_the_website_press_opens_the_report_while_the_solo_test_runs(stack
             rid = where.rsplit("/", 1)[1]
             await asyncio.wait_for(gate.reached.wait(), 3)
             sub = _sub(gw)
-            # listed as running everywhere the gateway lists reports
             (row,) = gw.reports.list(sub, "42")
             assert row["report_id"] == rid and row["status"] == "running" and row["research"] == "running", (
                 row
@@ -83,7 +73,6 @@ async def test_the_website_press_opens_the_report_while_the_solo_test_runs(stack
                 await b.http.get(f"/api/v1/reports/{rid}/forge", headers={"Accept": "application/json"})
             ).json()
             assert live["live"] is True and live["research"] == "running", live
-            # nothing is recorded in Activity until the run has a result
             assert not [e for e in gw.db.audit_for_user(sub, 50) if e["event"] == "report_created"]
             gate.open.set()
             await asyncio.wait_for(gw.reports.settle(), 5)
@@ -141,7 +130,7 @@ async def test_a_refused_research_call_keeps_nothing_for_an_assistant_and_says_w
     sub = _sub(gw)
     real = gw.reports._mf
 
-    async def busy(sub_, tool, arguments, **kw):  # noqa: ANN001, ANN003, ANN202
+    async def busy(sub_, tool, arguments, **kw):
         if tool == "goldfish_run":
             raise DeckError("rate_limited", "Research calls for your account are still running.")
         return await real(sub_, tool, arguments, **kw)
@@ -154,7 +143,7 @@ async def test_a_refused_research_call_keeps_nothing_for_an_assistant_and_says_w
             assert exc.kind == "rate_limited"
         else:
             raise AssertionError("an assistant's refused run answers with the refusal")
-        assert gw.reports.list(sub, "42") == []  # nothing kept, as before
+        assert gw.reports.list(sub, "42") == []
         out = await gw.reports.start(sub, "42", forge=False)
         await gw.reports.settle()
         r = gw.reports.get(sub, out["report_id"])
@@ -164,7 +153,7 @@ async def test_a_refused_research_call_keeps_nothing_for_an_assistant_and_says_w
         gw.reports._mf = real
 
 
-def test_a_report_cut_off_by_a_restart_says_so(tmp_path) -> None:  # noqa: ANN001
+def test_a_report_cut_off_by_a_restart_says_so(tmp_path) -> None:
     db = Database(tmp_path / "g.db")
     db.upsert_user("u1", email=None, name=None, preferred_username=None, groups=[])
     ReportService(db, _Decks(), None)
@@ -175,7 +164,7 @@ def test_a_report_cut_off_by_a_restart_says_so(tmp_path) -> None:  # noqa: ANN00
             "research_state) VALUES ('rep_cut', 'u1', '42', 'Deck', 'f', ?, ?, 'running')",
             (int(time.time()), stats),
         )
-    again = ReportService(db, _Decks(), None)  # the gateway starts again
+    again = ReportService(db, _Decks(), None)
     r = again.get("u1", "rep_cut")
     assert r["research"] == "failed" and r["status"] == "failed", r
     assert r["goldfish"]["note"] == RESEARCH_STOPPED
@@ -188,7 +177,7 @@ async def test_a_research_failure_reads_in_words_with_run_again(stack: Stack) ->
         sub = _sub(gw)
         real = gw.reports.mf.call
 
-        async def broken(name, arguments, **kw):  # noqa: ANN001, ANN003, ANN202
+        async def broken(name, arguments, **kw):
             if name == "goldfish_run":
                 from mcp import types
 
@@ -205,7 +194,6 @@ async def test_a_research_failure_reads_in_words_with_run_again(stack: Stack) ->
             out = await gw.reports.run(sub, "42", forge=False)
         finally:
             gw.reports.mf.call = real
-        # the assistant still reads the service's own words
         assert "Error executing tool" in out["goldfish"]["text"], out["goldfish"]
         page = (await b.http.get(f"/history/reports/{out['report_id']}", headers=NAV)).text
         main = page.split("<main", 1)[1]
@@ -220,10 +208,6 @@ async def test_a_research_failure_reads_in_words_with_run_again(stack: Stack) ->
 
 
 async def test_a_website_press_joining_an_assistants_refused_run_keeps_its_report(stack: Stack) -> None:
-    """The member presses Run full test while an assistant's run of the same deck goes on: the press
-    joins that run and opens its report. The research service then refuses the assistant's run.
-    The assistant still gets the refusal, but the report the member's page opened is kept and
-    says why, rather than taken back from under the open page."""
     gw = stack.h.app.state.gateway
     b = await linked_browser(stack)
     token = await linked_user(stack)
@@ -231,7 +215,7 @@ async def test_a_website_press_joining_an_assistants_refused_run_keeps_its_repor
     real = gw.reports.mf.call
     reached, release = asyncio.Event(), asyncio.Event()
 
-    async def refuse(name, arguments, **kw):  # noqa: ANN001, ANN003, ANN202
+    async def refuse(name, arguments, **kw):
         if name == "goldfish_run":
             reached.set()
             await release.wait()
@@ -250,10 +234,8 @@ async def test_a_website_press_joining_an_assistants_refused_run_keeps_its_repor
         release.set()
         out = await asyncio.wait_for(task, 10)
         await gw.reports.settle()
-        # the assistant's own answer is the refusal, as before
         assert out.get("isError") or structured(out).get("ok") is False, out
         assert "still running" in json.dumps(out), out
-        # the member's report is still there, and says why
         rid = where.split("/history/reports/", 1)[1].split("?", 1)[0]
         r = gw.reports.get(sub, rid)
         assert r["research"] == "failed" and r["status"] == "failed", r
@@ -268,10 +250,6 @@ async def test_a_website_press_joining_an_assistants_refused_run_keeps_its_repor
 
 
 def test_two_failed_solo_tests_keep_their_own_reasons() -> None:
-    """A parsed solo-test block is kept by its content (report_view._PARSED); the reason a failed one
-    shows (its note) is part of that content. Two failed reports, one cut off by a restart and one
-    refused, each say their own reason, whichever page was opened first (0.7.47: a full test run
-    showed the restart's words on the refused report's page)."""
     from mtg_gateway.report_view import parse_goldfish
 
     stopped = {"tool": "goldfish_run", "ok": False, "error": True, "note": "The gateway restarted."}

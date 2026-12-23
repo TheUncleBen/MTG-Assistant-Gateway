@@ -1,6 +1,3 @@
-"""The admin Users and Activity pages read every member's apps in a fixed number of queries
-(0.7.29), with the same result as the per-member lookups they replace."""
-
 from __future__ import annotations
 
 import re
@@ -79,8 +76,6 @@ def test_users_page_queries_do_not_grow_with_members(tmp_path: Path):
 
 
 def test_activity_names_each_app_with_a_fixed_number_of_queries(tmp_path: Path):
-    """The redesigned Activity page reads its apps, members and rows in queries that do not
-    grow with the number of members or apps on the page."""
 
     def count(name: str, members: int, apps: int) -> tuple[int, str]:
         db = Database(tmp_path / name)
@@ -94,6 +89,5 @@ def test_activity_names_each_app_with_a_fixed_number_of_queries(tmp_path: Path):
     big, page = count("b.sqlite", members=25, apps=3)
     apps = re.findall(r"<span class='c-app'>(.*?)</span><span class='c-when'>", page)
     assert any("App " in a for a in apps) and "/admin/activity?sub=m24'" in page
-    # an app with no stored name is named "An assistant"; its id shows only in the row's details
     assert any("An assistant" in a for a in apps) and not any("unknown-app" in a for a in apps)
     assert big == small

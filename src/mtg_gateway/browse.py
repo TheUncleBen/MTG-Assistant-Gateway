@@ -1,19 +1,3 @@
-"""Browsing Archidekt the way its site does: deck search and public profiles.
-
-``/search`` is the gateway's counterpart of archidekt.com/search/decks: filter public decks by
-name, commander, owner, format, colour identity and sort order (the search panel the card search
-and My decks share, searchpanel.py), load more of them a page at a time and open any of them on
-the gateway's own deck page. The name box also takes an Archidekt deck link or deck ID, which
-opens that deck. ``/search/api/decks`` is one page of results as JSON for the page's "Load more
-decks" (static/search.js). ``/users/{username}`` is a public profile: that person's
-public decks. Both read Archidekt anonymously (only public decks come back) through the member's
-Archidekt budget, and both need the gateway sign-in like every other page. The same search is
-offered as the ``search_decks`` MCP tool (``owner`` for one user's public decks) and under ``/api/v1``.
-
-Deck art on the result cards is shown from Scryfall by the card's id, which Archidekt's listing
-names in its ``featured`` URL; no Archidekt image is loaded.
-"""
-
 from __future__ import annotations
 
 import json
@@ -44,7 +28,7 @@ from .pages import NO_STORE, _csrf, browser_session, login_redirect_here
 from .theme import esc as _esc
 from .theme import icon, render, stylesheet_link
 
-SearchOrder = Literal["-viewCount", "-updatedAt", "-createdAt", "-size", "edhBracket"]  # SEARCH_ORDERS
+SearchOrder = Literal["-viewCount", "-updatedAt", "-createdAt", "-size", "edhBracket"]
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -55,9 +39,6 @@ logger = logging.getLogger(__name__)
 
 
 async def commander_names(state: Any, text: str) -> list[str]:
-    """Cards that can be a commander whose name contains ``text`` (Scryfall), for a commander
-    search Archidekt answered with nothing: it matches only a commander's full name. Empty when
-    Scryfall is not loaded or the lookup fails (the plain empty answer then stands)."""
     scryfall = getattr(getattr(state, "scan", None), "scryfall", None)
     if scryfall is None:
         return []
@@ -74,36 +55,25 @@ SEARCH_CSP = (
     "img-src 'self' https://cards.scryfall.io; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 )
 COLOURS = (("W", "White"), ("U", "Blue"), ("B", "Black"), ("R", "Red"), ("G", "Green"), ("C", "Colorless"))
-# how the colours match (searchpanel.DECK_COLOUR_MODES, the three My decks offers): "At most
-# these" is Archidekt's colorIdentity search (decks within the colours); "Exactly these" asks
-# Archidekt the same and the gateway keeps only the decks whose colour identity is exactly those
-# colours; "Including these" (the default) searches without Archidekt's colour filter and keeps
-# the decks whose colours include every picked colour, from each page's colour pips (Archidekt has
-# no search for either).
 COLOUR_MODES = (
     ("incl", "Including these"),
     ("exact", "Exactly these"),
     ("atmost", "At most these"),
 )
-# the sort direction: Automatic is Archidekt's own way for the order (newest first, the biggest
-# first, the lowest bracket first); the other way sends the order without its leading "-" (the
-# ordering parameter's standard form, so far not tried live with this gateway)
 DIRECTIONS = sp.DIRECTIONS
-MAX_PAGES = 17  # Archidekt caps a search at 1000 rows, 60 a page
+MAX_PAGES = 17
 LIMIT_NOTE = "Archidekt lists at most 1,000 decks for one search. Narrow the search to see other decks."
 VIEWS = ("grid", "list")
 FORMAT_OPTIONS = sorted(
     ((str(i), format_label(FORMAT_NAMES[i])) for i in sorted(FORMAT_NAMES)), key=lambda kv: kv[1].lower()
 )
 BROWSE_CSS = """
-/* the deck search: the shared panel (theme.SEARCH_PANEL_CSS); its Commander and Owner boxes */
+
 .spanel .fgrid > .fg.cmd{--gw:15.714em}
 .spanel .fgrid > .fg.who{--gw:11.429em}
-/* the results while the panel's pick is asked for (static/search.js): dimmed, as My decks' list */
+
 #s-results[aria-busy=true]{opacity:.6;transition:opacity .15s}
-/* Avatar, name and the social row: the name block takes the room and wraps a long unbroken name;
-   the social row keeps its own size (Follow ellipsises inside it) and drops under the name when the
-   two no longer fit side by side, so neither squeezes the other (a 64-character name). */
+
 .profile{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin:0 0 1rem;min-width:0}
 .profile .who .uname{overflow-wrap:break-word}
 .profile .social-off{flex-basis:100%;margin:0}
@@ -111,40 +81,34 @@ BROWSE_CSS = """
 
 .profile .social{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;flex:0 0 auto;
   max-width:100%}
-/* the name takes the line's room, so the buttons end the line beside it; where the head is too
-   narrow for both (large text on a tablet) they take a line of their own, its whole width, as on a
-   phone, never alone at the right (C4 of the 0.7.48 round 2) */
+
 .profile{container-type:inline-size}
 @container (max-width:42em){ .profile .social{flex-basis:100%}
   .profile .social > .btn,.profile .social > .soc{flex:1 1 auto;justify-content:center} }
-/* ... and where the name, beside them, breaks though the head's line would hold more of it
-   (static/topbar.js wide-word; loop pass 5, P25: a 40-letter name on three lines beside Follow) */
+
 .profile.wide-word .social{flex-basis:100%}
 .profile.wide-word .social > .btn,.profile.wide-word .social > .soc{flex:1 1 auto;justify-content:center}
 .profile .social .btn,.profile .social .soc{margin:0;display:inline-flex;align-items:center;gap:.4rem}
 .profile .social .soc[hidden]{display:none}
 .profile .social .soc.on{background:var(--orange);border-color:var(--orange);color:var(--on-orange)}
 .profile .social .soc.on:hover{color:var(--on-orange)}
-/* The follow question grows with its text: a long name wraps onto more lines and the Follow and
-   No buttons stay inside the chip instead of dropping under the link. */
+
 .profile .social .confirm{display:inline-flex;align-items:center;flex-wrap:wrap;gap:.4rem;
   background:var(--surface-2);border-radius:17px;padding:.25rem .35rem .25rem .85rem;min-height:34px;
   max-width:100%;box-sizing:border-box;font-size:.9rem;font-weight:700}
 .profile .social .confirm button{margin:0;height:26px;padding:0 .7rem;border-radius:13px;font-size:.85rem}
-/* focus moves to Follow by script after a tap: always ring it, as the deck page's confirms do */
+
 .profile .social .confirm button:focus{outline:2px solid var(--focus);outline-offset:2px}
 .profile .social .note{flex-basis:100%;color:var(--text-muted);font-size:.9rem;margin:0}
-/* an empty note still counted a gap in the row's own width, so the buttons ended a gap short of
-   the row's right edge (loop pass 4, 175 % text): an empty note is taken out of the row's flow (it
-   stays in the page, a live region that must be there before it speaks) */
+
 .profile .social{position:relative}
 .profile .social .note:empty{position:absolute}
-/* a phone: the row's buttons share its width, none hanging at the left */
+
 @media (max-width:600px){ .profile .social{margin-left:0;flex-basis:100%}
   .profile .social > .btn,.profile .social > .soc{flex:1 1 auto;justify-content:center} }
-/* the ready-made searches: the shared inset grouped list (account_hub.HUB_CSS, in site.css) */
+
 .popular{margin:0}
-/* the preconstructed decks: a heading per set, the first row of tiles until Show all */
+
 .precons .pre-grp{margin:0 0 1.25rem}
 .precons .pre-gh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;
   margin:0 0 .6rem}
@@ -166,20 +130,19 @@ BROWSE_CSS = """
   margin:.5rem 0 1.25rem}
 .precons .loadmore .btn,.profile-page .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
 .precons .loadmore p,.profile-page .loadmore p{margin:0}
-/* a profile: the results bar alone in the panel; the follow question's buttons are 44 px */
+
 .profile .who h1{margin:0}
 .profile .who .ui-sub{margin:.1rem 0 0}
 .profile .social .confirm button{height:auto;min-height:var(--ctl);padding:0 .9rem;
   border-radius:var(--radius)}
 .profile .social .confirm{border-radius:var(--radius);padding:.3rem .4rem .3rem .85rem}
 @media (max-width:599.98px){ .profile .social .confirm > span:first-child{flex-basis:100%} }
-/* nothing over the bar to be parted from: no rule, no room above it */
+
 .profile-page .spanel .rbar.prof{margin-top:0;border-top:0;padding-top:0}
 """
 
 
 def deck_ref(text: str) -> str | None:
-    """The deck ID when ``text`` is an Archidekt deck link or a deck ID, else None."""
     if not text or not (is_digits(text) or "archidekt.com" in text.lower()):
         return None
     try:
@@ -189,14 +152,10 @@ def deck_ref(text: str) -> str | None:
 
 
 def matching_colours(rows: list[dict[str, Any]], colors: str, mode: str) -> list[dict[str, Any]]:
-    """The rows whose colour identity matches ``colors`` the way ``mode`` says (searchpanel.
-    colour_match: exactly those, or including every one of them; C alone: colourless decks)."""
     return [r for r in rows if sp.colour_match(r.get("colors"), colors, mode)]
 
 
 def archidekt_order(order_by: str, direction: str) -> str:
-    """Archidekt's ``orderBy`` for the order and the direction: its own way unchanged
-    (``auto``), else the order with ("desc") or without ("asc") its leading ``-``."""
     base = order_by.lstrip("-")
     if direction == "desc":
         return "-" + base
@@ -206,7 +165,6 @@ def archidekt_order(order_by: str, direction: str) -> str:
 
 
 def read_query(qp: Any) -> dict[str, Any]:
-    """The search form's fields, cleaned: unknown values fall back to the defaults."""
     fmt = (qp.get("format") or "").strip()
     picked = [v.upper() for v in (qp.getlist("c") if hasattr(qp, "getlist") else [])]
     colors = "".join(
@@ -221,7 +179,7 @@ def read_query(qp: Any) -> dict[str, Any]:
     return {
         "name": (qp.get("name") or qp.get("q") or "").strip()[:120],
         "commander": (qp.get("commander") or "").strip()[:120],
-        "owner": (qp.get("owner") or "").strip()[:120],  # a profile's username comes through here too
+        "owner": (qp.get("owner") or "").strip()[:120],
         "deck_format": int(fmt) if is_digits(fmt) and int(fmt) in FORMAT_NAMES else None,
         "colors": colors,
         "colour_mode": qp.get("cm") if qp.get("cm") in dict(COLOUR_MODES) and colors else "incl",
@@ -232,9 +190,6 @@ def read_query(qp: Any) -> dict[str, Any]:
 
 
 def archidekt_query(query: dict[str, Any]) -> dict[str, Any]:
-    """The part of a cleaned query ArchidektClient.search_decks takes: "Including these" colours
-    are not Archidekt's filter (the gateway keeps the matching decks itself), and the direction
-    goes into the order."""
     out = {k: query[k] for k in ("name", "commander", "owner", "deck_format", "colors", "page")}
     if query.get("colour_mode") == "incl":
         out["colors"] = ""
@@ -267,9 +222,6 @@ def search_link(query: dict[str, Any], **over: Any) -> str:
 
 
 def count_text(found: dict[str, Any] | None, query: dict[str, Any], *, shown: int = 0) -> str:
-    """The results bar's count: "About 1,000 decks" at Archidekt's cap, "N decks" otherwise; with
-    the colour modes the gateway filters itself ("Exactly these", "Including these") the decks
-    kept so far, since Archidekt counts the wider search."""
     if found is None:
         return "Decks"
     if query.get("colors") and query.get("colour_mode") != "atmost":
@@ -283,11 +235,6 @@ def count_text(found: dict[str, Any] | None, query: dict[str, Any], *, shown: in
 def search_form_html(
     query: dict[str, Any], *, view: str = "grid", found: dict[str, Any] | None = None, shown: int = 0
 ) -> str:
-    """The search panel (searchpanel.py): the name box (a deck name, or an Archidekt deck link or
-    ID, which shows "Open this deck" under it), Colors with its match drop-down, Format, Commander
-    and Owner, and the results bar: the count, Sort by with its direction, Grid or List, the card
-    size and Clear filters."""
-    # the card search for the same text: a commander's name is a card name, a deck name may be
     cards_q = query["commander"] or query["name"]
     cards_link = "/cards" + (f"?{urlencode({'q': cards_q})}" if cards_q else "")
     ref = deck_ref(query["name"])
@@ -368,7 +315,6 @@ def search_form_html(
 
 
 def deck_items_html(rows: list[dict[str, Any]]) -> str:
-    """The tiles of one page of results, without the list around them (Load more appends them)."""
     covers = covers_for(rows)
     return "".join(
         deck_card_html(d, cover=covers.get(str(d["id"])), selected=False, show_owner=True) for d in rows
@@ -378,16 +324,12 @@ def deck_items_html(rows: list[dict[str, Any]]) -> str:
 def search_results_html(
     found: dict[str, Any], query: dict[str, Any], *, view: str, empty_text: str = ""
 ) -> str:
-    """The first page of a search, then "Load more decks" (static/search.js appends the next
-    page), which says so when Archidekt's cap is reached. ``empty_text``: the words when nothing
-    was found (a profile has no filters to try fewer of)."""
     rows = found["decks"]
     if not rows:
         words = empty_text or "No public decks match. Try fewer filters."
         return f"<section class='panel'><p class='muted'>{_esc(words)}</p></section>"
     more = bool(found.get("has_more"))
     at_cap = more and query["page"] >= MAX_PAGES
-    # the search these results are of, for Load more (the form may change without being sent)
     shown_qs = search_link(query, page=1).partition("?")[2]
     return (
         deck_list_html(rows, covers=covers_for(rows), view=view, show_owner=True)
@@ -400,19 +342,16 @@ def search_results_html(
     )
 
 
-# -- preconstructed decks (UI overhaul 2026-10-21, mockup 21-precons) ----------------------------
 PRECON_PURPOSE = "Archidekt's preconstructed decks, newest set first."
 SEARCH_PURPOSE = "Archidekt's public decks. Open one for its stats, or to clone it."
-PRECON_SETS = 4  # set groups a page shows before Load more sets (a screenful plus a few rows)
-PRECON_DECKS = 24  # decks a page shows when sorted by name
+PRECON_SETS = 4
+PRECON_DECKS = 24
 PRECON_SORTS = (("set", "Set release"), ("name", "Deck name"))
 PRECON_DIRS = (("desc", "Descending"), ("asc", "Ascending"))
 _SET_KEY = re.compile(r"^(?P<name>.*?)\s*\((?P<code>[A-Za-z0-9]{2,8})\)\s*$")
 
 
 def precon_query(qp: Any) -> dict[str, Any]:
-    """The precons page's address: name filter, set, sort and direction, how many sets (or
-    decks, sorted by name) are shown."""
     sort = qp.get("sort") if qp.get("sort") in dict(PRECON_SORTS) else "set"
     direction = qp.get("dir") if qp.get("dir") in dict(PRECON_DIRS) else "desc"
 
@@ -460,7 +399,6 @@ def _set_parts(key: str) -> tuple[str, str]:
 
 
 def precon_groups(listing: dict[str, list[dict[str, Any]]], pq: dict[str, Any]) -> list[dict[str, Any]]:
-    """The sets that match the filter, each with its matching decks, in the asked direction."""
     ql = pq["q"].lower()
     out = []
     for key, raw_rows in listing.items():
@@ -476,8 +414,6 @@ def precon_groups(listing: dict[str, list[dict[str, Any]]], pq: dict[str, Any]) 
 
 
 def precon_group_html(group: dict[str, Any], *, view: str, open: bool) -> str:
-    """One set: its heading (name, code, count), the Show all button (hidden until the page's
-    script finds a row hidden) and the deck tiles."""
     rows = group["rows"]
     n = len(rows)
     code = f" <span class='code'>({_esc(group['code'])})</span>" if group["code"] else ""
@@ -514,8 +450,6 @@ def precon_body(
     view: str,
     view_in_link: str | None,
 ) -> tuple[str, str]:
-    """The groups (or one grid sorted by name) the address shows and the Load more under them.
-    Returns (html, next_href)."""
     filtering = bool(pq["q"] or pq["set"])
     if not groups:
         return "<p class='muted pre-none'>No preconstructed deck matches that filter.</p>", ""
@@ -545,8 +479,6 @@ def precon_body(
 
 
 def precon_panel_html(listing: dict[str, Any], pq: dict[str, Any], *, view: str, count: str) -> str:
-    """Deck search's panel for the precons: the name box with Search all decks, a Set drop-down
-    (in the Filters sheet on phones), and the results bar."""
     all_link = "/search" + (f"?{urlencode({'name': pq['q']})}" if pq["q"] else "")
     sets = [("", "All sets")] + [(key, key) for key in listing]
     groups = sp.filter_grid(
@@ -597,11 +529,7 @@ def precon_panel_html(listing: dict[str, Any], pq: dict[str, Any], *, view: str,
     )
 
 
-# -- a member's profile (UI overhaul 2026-10-21, mockup 22-user-profile) -------------------------
 def profile_empty_html(shown: str, known: bool | None) -> str:
-    """A profile with no public decks: what that means, in place of an empty list. ``known``:
-    the person is on Archidekt (True), Archidekt has no such user (False), or their Archidekt
-    profile could not be read just now (None: Follow is not offered, the page says why)."""
     name = _esc(shown)
     if known is False:
         head, words = (
@@ -626,8 +554,6 @@ def profile_empty_html(shown: str, known: bool | None) -> str:
 
 
 def profile_bar_html(query: dict[str, Any], found: dict[str, Any] | None, *, view: str) -> str:
-    """Deck search's results bar alone: the count, Sort by with its direction, Grid or List and
-    the card size. The form sends itself when a drop-down changes (static/searchpanel.js)."""
     bar = sp.results_bar(
         count_html=sp.count_html(
             count_text(found, query, shown=len(found["decks"]) if found else 0), count_id="s-count"
@@ -653,10 +579,6 @@ def profile_bar_html(query: dict[str, Any], found: dict[str, Any] | None, *, vie
 
 
 def _uname_breaks(name: str) -> str:
-    """A user name for a heading: a break may come after an underscore that ends a part of four
-    letters or more, so "Archivist_of_the_" stays together and no short part stands alone."""
-    # whole where it fits its line, broken after an underscore only where it is longer (loop pass
-    # 5, P4; UI-STANDARD Text)
     return ui.whole_tokens(name, "_")
 
 
@@ -689,17 +611,14 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
             admin=admin,
             sub=sub,
             wide=True,
-            # the search, the precons and a profile draw their own title (ui.page_head)
             heading=not body_class if heading is None else heading,
             body_class=body_class,
             current=current,
             head_extra=f"{stylesheet_link('deck.css')}<style>{BROWSE_CSS}</style>"
             "<script src='/static/deck.js' defer></script>"
-            # the search panel's drop-downs and phone sheet, then Load more and Open this deck
             "<script src='/static/searchpanel.js' defer></script>"
             "<script src='/static/search.js' defer></script>"
             "<script src='/static/loadmore.js' defer></script>"
-            # the user page's Follow button (static/social.js, the social actions' own file)
             + ("<script src='/static/social.js' defer></script>" if social else "")
             + "".join(f"<script src='/static/{name}' defer></script>" for name in scripts),
         )
@@ -714,8 +633,6 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
         return f"<p class='notice error'>{_esc(text)}</p>"
 
     async def run_search(sub: str, query: dict[str, Any]) -> dict[str, Any]:
-        """One page from Archidekt; with "Exactly these" or "Including these" colours only the
-        decks whose colours match (Archidekt's own filter is "At most these")."""
         found = await decks.search_decks(sub, **archidekt_query(query))
         if query["colors"] and query["colour_mode"] != "atmost":
             found = {
@@ -766,7 +683,6 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
         if not sub:
             return login_redirect_here(request)
         query = read_query(request.query_params)
-        # the search opens sorted as it was left (prefs.sort_choice, audit F-10)
         query["order_by"], query["direction"] = search_sort(request, sub)
         view, remember = view_of(request, sub)
         asked = bool(
@@ -776,15 +692,12 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
             or query["deck_format"] is not None
             or query["colors"]
         )
-        # a deck link in the name box opens that deck ("Open this deck" under the box): no search
         if deck_ref(query["name"]) and not is_digits(query["name"]):
             asked = False
         body = ui.page_head("Search decks", SEARCH_PURPOSE)
         if asked:
             note = ""
             try:
-                # kept briefly per member; while Archidekt can't be asked, the member's last read
-                # of the same search, dated (decks.short_reads)
                 found, held = await decks.short_reads.get_held(
                     sub,
                     ("search", json.dumps(query, sort_keys=True, default=str)),
@@ -813,15 +726,12 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
                     return busy
                 body += search_form_html(query, view=view) + f"<div id='s-results'>{problem(exc)}</div>"
             else:
-                # the panel's filters redraw #s-results in place (static/search.js)
                 body += (
                     search_form_html(query, view=view, found=found, shown=len(found["decks"]))
                     + f"<div id='s-results'>{note}{search_results_html(found, query, view=view)}</div>"
                 )
         else:
             body += search_form_html(query, view=view)
-            # starting points as rows of the inset grouped list, not wrapping pills (C11 of the
-            # 0.7.48 round 2: long labels made uneven pills on a phone)
             popular = "".join(
                 f"<a class='yrow' href='{_esc(search_link(read_query({}), **q))}'>{icon('search')}"
                 f"<span class='lbl'>{_esc(label)}</span><span class='ch'>{icon('chev')}</span></a>"
@@ -846,12 +756,10 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
 
     @server.custom_route("/search/api/decks", methods=["GET"], include_in_schema=False)
     async def search_api(request: Request) -> Response:
-        """One page of the search in the address, for "Load more decks": ``{ok, html, count,
-        page, has_more, at_cap}``; ``html`` is the tiles only, which the page appends."""
         sub, _sid = browser_session(state, request)
         if not sub:
             return JSONResponse({"ok": False, "error": "sign in first"}, status_code=401, headers=NO_STORE)
-        if not prefs.from_this_site(request):  # it asks Archidekt on the member's own allowance
+        if not prefs.from_this_site(request):
             return JSONResponse({"ok": False, "error": "cross_site"}, status_code=403, headers=NO_STORE)
         query = read_query(request.query_params)
         try:
@@ -878,15 +786,11 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
 
     @server.custom_route("/precons", methods=["GET"], include_in_schema=False)
     async def precons_page(request: Request) -> Response:
-        """Archidekt's preconstructed decks, grouped by set as the site lists them (newest set
-        first). The name box and the Set drop-down narrow the list; a set shows its first row until
-        Show all; Load more sets brings the next sets. Every deck opens on the gateway like any
-        public deck and can be cloned from there."""
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, "/precons")
         pq = precon_query(request.query_params)
-        pq["sort"], pq["dir"] = precon_sort(request, sub)  # as last left (audit F-10)
+        pq["sort"], pq["dir"] = precon_sort(request, sub)
         view, remember = view_of(request, sub)
         view_in_link = view if request.query_params.get("view") in VIEWS else None
         head = ui.page_head("Preconstructed decks", PRECON_PURPOSE)
@@ -919,12 +823,10 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
 
     @server.custom_route("/precons/api/sets", methods=["GET"], include_in_schema=False)
     async def precons_api(request: Request) -> Response:
-        """The precons as the address lists them, for the page's script (the filter as you type,
-        Load more): ``{ok, html, count, next}``; ``html`` is the groups (or the grid) in full."""
         sub, _sid = browser_session(state, request)
         if not sub:
             return JSONResponse({"ok": False, "error": "sign in first"}, status_code=401, headers=NO_STORE)
-        if not prefs.from_this_site(request):  # it asks Archidekt on the member's own allowance
+        if not prefs.from_this_site(request):
             return JSONResponse({"ok": False, "error": "cross_site"}, status_code=403, headers=NO_STORE)
         pq = precon_query(request.query_params)
         pq["sort"], pq["dir"] = precon_sort(request, sub)
@@ -947,7 +849,6 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
         if not sub:
             return login_redirect_here(request, f"/users/{username}")
         query = read_query({**request.query_params, "owner": username})
-        # the profile opens sorted as it was left (prefs.sort_choice)
         query["order_by"], query["direction"] = prefs.sort_choice(
             state.db,
             sub,
@@ -962,8 +863,6 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
         view, remember = view_of(request, sub)
         asked = archidekt_query(query)
         try:
-            # kept briefly per member, forgotten by any write they send (a follow is one); while
-            # Archidekt can't be asked, the member's last read of the profile, dated
             found, held = await decks.short_reads.get_held(
                 sub,
                 ("profile", json.dumps(asked, sort_keys=True, default=str)),
@@ -990,8 +889,6 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
             asked.get("deck_format") is not None or int(asked.get("page") or 1) > 1
         )
         if not rows and not filtered:
-            # no public decks: the person is looked up on their Archidekt profile page, so they
-            # can still be followed (and a name nobody has says so)
             known, shown, owner_id = await _person(sub, username)
         held_strip = (
             held_html(held["refused"], held["held_at"], "this profile", same_url(request)) if held else ""
@@ -1014,10 +911,6 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
         return remembered(resp, sub, view, remember)
 
     async def _person(sub: str, username: str) -> tuple[bool | None, str, Any]:
-        """(known, name as Archidekt spells it, user id) of someone with no public decks, from
-        their Archidekt profile page (DeckService.user_profile): known False when Archidekt has
-        no such user, None when the page could not be read (the head then says nothing either
-        way). Kept briefly per member, as the deck listing is."""
         try:
             found = await decks.short_reads.get(
                 sub, ("person", username.casefold()), lambda: decks.user_profile(sub, username)
@@ -1031,17 +924,14 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
     def profile_head_html(
         shown: str, owner_id: Any, sub: str, *, known: bool | None = True, has_decks: bool = True
     ) -> str:
-        """One header: the avatar, the name as the page title with the line under it, then Follow
-        (44 px; disabled with the reason when writes are off) and the Archidekt profile link."""
         link = state.db.get_link(sub) or {}
         writes = bool(state.settings.writes_enabled)
         follow = (
             f"<button type='button' class='btn soc' data-social='follow' data-user='{_esc(owner_id)}' "
-            # the name is the page's title: the button says Follow, its name says whom
             f"data-name='{_esc(shown)}' data-state='unknown' data-short aria-label='Follow {_esc(shown)}' "
             + (
                 f"title='Follow {_esc(shown)} on Archidekt'>"
-                if writes  # writes switched off: shown, disabled, and the reason is on the page
+                if writes
                 else f"disabled title='{WRITES_OFF_TITLE}' aria-describedby='social-off'>"
             )
             + f"{icon('follow')}<span>Follow</span></button>"
@@ -1062,9 +952,6 @@ def add_browse_routes(server: MCPServer, state: AppState) -> None:
         )
         return (
             f"<section class='profile'>{avatar_html(shown, 'xl')}<div class='who'>"
-            # a long name breaks after its underscores, never inside a word (0.7.47), but a short
-            # part ("of_", "the_") keeps to the part after it, never alone on a line (owner Q4/Q5;
-            # one unbroken name was shrunk to half size to fit, loop pass 4 builder)
             f"<h1 class='uname'>{_uname_breaks(shown)}</h1><p class='ui-sub'>{line}</p></div>"
             f"<div class='social'>{follow}"
             f"<a class='btn btn-plain ext' href='https://archidekt.com/u/{_esc(shown)}' "
@@ -1104,7 +991,7 @@ def add_browse_tools(server: MCPServer, state: AppState) -> None:
         name: Annotated[str | None, Field(description="Part of the deck name.")] = None,
         commander: Annotated[str | None, Field(description="A commander's card name.")] = None,
         owner: Annotated[str | None, Field(description="An Archidekt username.")] = None,
-        format: Annotated[str | None, Field(description="commander, modern, standard, ...")] = None,  # noqa: A002
+        format: Annotated[str | None, Field(description="commander, modern, standard, ...")] = None,
         colors: Annotated[str | None, Field(description="WUBRG letters: color identity within them.")] = None,
         order_by: Annotated[
             SearchOrder, Field(description="Sort order (default most viewed).")
@@ -1139,9 +1026,6 @@ def add_browse_tools(server: MCPServer, state: AppState) -> None:
         try:
             found = await run(commander)
             if commander and not found["decks"]:
-                # Archidekt matches a commander only by its full name, so "Krenko" finds nothing.
-                # Look the name up among cards that can be commanders: one match is searched
-                # again; several come back for the assistant to pick from.
                 names = await _commander_names(commander)
                 exact = [n for n in names if n.casefold() == commander.casefold()]
                 if len(names) == 1 and not exact:

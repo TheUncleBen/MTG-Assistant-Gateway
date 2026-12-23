@@ -1,5 +1,3 @@
-"""Card scanning: resolver, MCP tools, browser API, static assets and isolation."""
-
 from __future__ import annotations
 
 import asyncio
@@ -22,7 +20,6 @@ from .test_decks_and_proxy import Browser, call, mcp_token
 VENDOR = Path(__file__).resolve().parents[1] / "src" / "mtg_gateway" / "scan" / "static" / "vendor"
 
 
-# The shipped settings, no Archidekt, and a fake Scryfall the test can inspect (``stack.sf``).
 stack_options = stack_with(StackOptions(settings={}, archidekt=None, scryfall=True))
 
 
@@ -44,7 +41,6 @@ async def scan_csrf(b: Browser) -> str:
     return json.loads(blob)["csrf"]
 
 
-# -- parsing ------------------------------------------------------------------
 def test_parse_text_handles_common_decklist_shapes() -> None:
     cards = parse_text(
         "// Commander\n2 Sol Ring (CMR) 472 *F*\n1x Aesi, Tyrant of Gyre Strait\nFire // Ice [APC]\n\n"
@@ -58,7 +54,6 @@ def test_parse_text_handles_common_decklist_shapes() -> None:
     ]
 
 
-# -- resolver through the MCP tool --------------------------------------------
 async def test_resolve_cards_statuses(stack: Stack) -> None:
     h = stack.h
     token = await mcp_token(h)
@@ -70,9 +65,9 @@ async def test_resolve_cards_statuses(stack: Stack) -> None:
             "cards": [
                 {"name": "Sol Ring", "quantity": 2},
                 {"set": "cmr", "collector_number": "365"},
-                {"name": "Aesi, Tyrant of Gyre Stralt"},  # OCR typo, fuzzy fixes it
-                {"name": "aesi"},  # Scryfall: ambiguous
-                {"name": "Sol Rng"},  # Scryfall's fuzzy says Oathsworn Giant; we refuse it
+                {"name": "Aesi, Tyrant of Gyre Stralt"},
+                {"name": "aesi"},
+                {"name": "Sol Rng"},
                 {"name": "Nonexistent Card XYZ"},
                 "1 Fire Ice",
             ]
@@ -94,7 +89,6 @@ async def test_resolve_cards_statuses(stack: Stack) -> None:
     assert body["card_count"] == 2 + 1 + 1 + 1 and body["distinct"] == 4
     assert body["decklist_text"].splitlines()[0].startswith("2 Sol Ring (")
     assert {"action": "add", "name": "Sol Ring", "quantity": 2} in body["changes"]
-    # One batched collection call for the exact pass, then per-card fallbacks only for the misses.
     posts = [u for m, u in stack.sf.requests if m == "POST"]
     assert len(posts) == 1
 
@@ -113,7 +107,7 @@ async def test_resolve_requires_input_and_handles_scryfall_outage(stack: Stack) 
     stack.sf.fail_with = 503
     out = (await call(h, token, "resolve_cards", {"text": "Sol Ring"}))["structuredContent"]
     assert out["ok"] is False and out["error"] == "unavailable"
-    assert out["error_code"] == "UNAVAILABLE" and out["retryable"] is True  # not INVALID_ARGUMENT
+    assert out["error_code"] == "UNAVAILABLE" and out["retryable"] is True
 
 
 async def test_scryfall_client_caches_and_paces() -> None:
@@ -128,7 +122,6 @@ async def test_scryfall_client_caches_and_paces() -> None:
     await client.aclose()
 
 
-# -- sessions via MCP and browser ----------------------------------------------
 async def test_save_list_get_scan_session_tools(stack: Stack) -> None:
     h = stack.h
     token = await mcp_token(h)
@@ -219,7 +212,6 @@ async def test_browser_api_resolve_and_sessions_with_csrf(stack: Stack) -> None:
     assert [x["id"] for x in r.json()["sessions"]] == [sid]
     bad = await api(b, "POST", "/scan/api/sessions", {"items": [{"quantity": 0}]})
     assert bad.status_code == 400
-    # Hostile item content is dropped or rejected, never stored.
     r = await api(
         b,
         "POST",
@@ -250,7 +242,7 @@ async def test_scan_sessions_are_isolated_between_users(stack: Stack) -> None:
     assert (await bob.http.get(f"/scan/api/sessions/{sid}")).status_code == 404
     assert (await api(bob, "PUT", f"/scan/api/sessions/{sid}", {"name": "mine now"})).status_code == 404
     assert (await api(bob, "DELETE", f"/scan/api/sessions/{sid}", {})).status_code == 404
-    token = await mcp_token(h)  # bob is now the IdP user
+    token = await mcp_token(h)
     got = (await call(h, token, "get_scan_session", {"session": sid}))["structuredContent"]
     assert got["ok"] is False
     assert (await alice.http.get(f"/scan/api/sessions/{sid}")).status_code == 200
@@ -260,11 +252,10 @@ async def test_scan_sessions_are_isolated_between_users(stack: Stack) -> None:
 async def test_vendored_ocr_assets_are_served_with_gzip_and_csp(stack: Stack) -> None:
     anon = Browser(stack.h)
     r = await anon.http.get("/scan/static/vendor/worker.min.js", headers={"Accept-Encoding": "gzip"})
-    # Bare vendor paths can't carry ?v=, so they get a day's cache and never "immutable".
     assert r.status_code == 200 and r.headers["cache-control"] == "max-age=86400"
     assert "script-src 'self' 'wasm-unsafe-eval'" in r.headers["content-security-policy"]
     assert r.headers.get("content-encoding") == "gzip"
-    assert b"importScripts" in r.content or b"postMessage" in r.content  # httpx decoded it
+    assert b"importScripts" in r.content or b"postMessage" in r.content
     r = await anon.http.get(
         "/scan/static/vendor/lang/eng.traineddata", headers={"Accept-Encoding": "identity"}
     )
@@ -280,7 +271,6 @@ async def test_healthz_unaffected(stack: Stack) -> None:
     assert r.status_code == 200
 
 
-# -- security review fixes ----------------------------------------------------
 def test_parse_text_rejects_long_lines_fast() -> None:
     import time
 
@@ -290,7 +280,6 @@ def test_parse_text_rejects_long_lines_fast() -> None:
     t0 = time.perf_counter()
     assert parse_text(evil + "\n1 Sol Ring\n" + "1 x" + " " * 400 + "y") == parse_text("1 Sol Ring")
     assert time.perf_counter() - t0 < 0.5
-    # A line at the limit with inner whitespace still parses quickly.
     t0 = time.perf_counter()
     assert parse_text("1 a" + " " * (MAX_LINE - 10) + "b")[0].name.startswith("a")
     assert time.perf_counter() - t0 < 0.5
@@ -301,7 +290,6 @@ def test_parse_text_rejects_long_lines_fast() -> None:
 
 
 async def test_collection_result_must_match_its_identifier(stack: Stack) -> None:
-    """A misaligned batch reply must not label inputs with the wrong card."""
     sf = stack.sf
     real = sf.handle
 
@@ -309,7 +297,7 @@ async def test_collection_result_must_match_its_identifier(stack: Stack) -> None
         resp = real(request)
         if request.url.path == "/cards/collection":
             data = resp.json()
-            data["not_found"] = []  # pretend nothing was missing, so positions shift
+            data["not_found"] = []
             return httpx.Response(200, json=data)
         return resp
 
@@ -358,7 +346,7 @@ async def test_scryfall_client_honours_retry_after() -> None:
     with pytest.raises(ScryfallError) as e2:
         await client.autocomplete("sol")
     assert e1.value.kind == e2.value.kind == "rate_limited"
-    assert calls == ["/cards/named"]  # the second call never went out during the back-off
+    assert calls == ["/cards/named"]
     await client.aclose()
 
 
@@ -380,9 +368,7 @@ async def test_scan_config_carries_per_user_draft_key(stack: Stack) -> None:
     assert cfg2["draft"] != cfg["draft"]
 
 
-# -- recovery of names Scryfall cannot place ------------------------------------
 async def test_ocr_confusions_are_corrected_without_wrong_matches(stack: Stack) -> None:
-    """Fuzzy 404 and empty autocomplete used to end in not_found; now common scan errors are retried."""
     token = await mcp_token(stack.h)
     out = (
         await call(
@@ -391,11 +377,11 @@ async def test_ocr_confusions_are_corrected_without_wrong_matches(stack: Stack) 
             "resolve_cards",
             {
                 "cards": [
-                    {"name": "S0l Ring"},  # digit zero for o
-                    {"name": "Sol Rlng"},  # l for i
-                    {"name": "Cultlvate"},  # l for i
-                    {"name": "Cultivatte"},  # no single swap helps; prefix "Cultiva" does
-                    {"name": "Xqzv Plorth"},  # garbage stays unresolved
+                    {"name": "S0l Ring"},
+                    {"name": "Sol Rlng"},
+                    {"name": "Cultlvate"},
+                    {"name": "Cultivatte"},
+                    {"name": "Xqzv Plorth"},
                 ]
             },
         )
@@ -407,14 +393,11 @@ async def test_ocr_confusions_are_corrected_without_wrong_matches(stack: Stack) 
     assert "first letters" in cards[3]["note"]
     assert cards[4]["card"] is None and cards[4]["suggestions"] == []
     assert out["needs_review"] == [0, 1, 2, 3, 4]
-    # The recovery budget is bounded: one fuzzy, one autocomplete, then at most 4 + 5 extra lookups.
     garbage = [u for _, u in stack.sf.requests if "Xqzv" in u or "Plorth" in u]
     assert len(garbage) <= 11
 
 
 async def test_prefix_recovery_reports_ties_as_ambiguous(stack: Stack) -> None:
-    # "Cultivatz" has no autocomplete hits and no single-swap fix; the prefix "Cultivat" then
-    # offers two equally close names, so nothing is picked.
     stack.sf.autocomplete["cultivat"] = {
         "object": "catalog",
         "total_values": 2,
@@ -428,7 +411,6 @@ async def test_prefix_recovery_reports_ties_as_ambiguous(stack: Stack) -> None:
 
 
 async def test_recovery_lookups_are_capped_per_call(stack: Stack) -> None:
-    """A call full of garbage names must not fan out into hundreds of Scryfall requests."""
     from mtg_gateway.scan.service import MAX_RECOVERY_LOOKUPS_PER_CALL
 
     names = [{"name": f"Zxqv Blorth {i}"} for i in range(30)]
@@ -436,9 +418,8 @@ async def test_recovery_lookups_are_capped_per_call(stack: Stack) -> None:
     out = (await call(stack.h, token, "resolve_cards", {"cards": names}))["structuredContent"]
     assert all(c["status"] == "not_found" for c in out["cards"])
     gets = [u for m, u in stack.sf.requests if m == "GET"]
-    # Per name: one fuzzy lookup and one autocomplete, as before. Recovery adds at most the cap.
     assert len(gets) <= 2 * len(names) + MAX_RECOVERY_LOOKUPS_PER_CALL
-    assert len(gets) > 2 * len(names)  # recovery did run for the first names
+    assert len(gets) > 2 * len(names)
 
 
 async def test_resolve_caps_names_per_call(stack: Stack) -> None:
@@ -454,14 +435,10 @@ async def test_resolve_caps_names_per_call(stack: Stack) -> None:
         "error_code": "INVALID_ARGUMENT",
         "retryable": False,
     }
-    assert not any(m == "POST" for m, _ in stack.sf.requests)  # rejected before any Scryfall traffic
+    assert not any(m == "POST" for m, _ in stack.sf.requests)
 
 
 async def test_one_resolve_in_flight_per_user(stack: Stack) -> None:
-    """One resolve call per account runs at a time; other users are unaffected. A second one from
-    the same account waits its turn for a short, bounded time (AT-38: assistants send calls in
-    parallel), says it waited, and is refused busy only past that wait, with a suggested wait (no
-    end time is known for the call that holds the place)."""
     from mtg_gateway.scan.service import CardInput, ScanError
 
     sf = stack.sf
@@ -489,17 +466,14 @@ async def test_one_resolve_in_flight_per_user(stack: Stack) -> None:
     queued = asyncio.create_task(service.resolve([CardInput("Sol Ring")], owner="alice", waited=waited))
     other = asyncio.create_task(service.resolve([CardInput("Sol Ring")], owner="bob"))
     await asyncio.sleep(1.1)
-    assert not queued.done()  # still waiting its turn
+    assert not queued.done()
     gate.set()
     assert (await first)[0].status == "exact"
     assert (await other)[0].status == "exact"
     assert (await queued)[0].status == "exact" and len(waited) == 1 and waited[0] >= 1.0
-    # Once the calls finish, the account may resolve again, at once.
     again: list[float] = []
     assert (await service.resolve([CardInput("Sol Ring")], owner="alice", waited=again))[0].status == "exact"
     assert again == [] or again[0] < 0.1
-    # Security review 2, R2-06: with MAX_RESOLVE_WAITERS_PER_USER of the account's calls already
-    # waiting, one more is busy at once instead of joining them.
     service._in_flight.add("alice")
     service._resolve_waiting["alice"] = scan_service.MAX_RESOLVE_WAITERS_PER_USER
     try:
@@ -514,7 +488,6 @@ async def test_one_resolve_in_flight_per_user(stack: Stack) -> None:
 
 
 async def test_resolve_cards_says_when_it_waited_its_turn(stack: Stack, monkeypatch) -> None:
-    """The tool's answer says it waited (waited_seconds), and a busy refusal carries suggested_wait."""
     from mtg_gateway.scan.service import ScanError
 
     token = await mcp_token(stack.h)
@@ -570,9 +543,6 @@ def test_ocr_variants_are_bounded_and_plausible() -> None:
 
 
 def test_trimmed_starts_drop_only_what_the_title_bar_edge_adds() -> None:
-    """The title bar's left edge reads as a stray letter in front of the name ("fSolRing",
-    "l Sol Ring"). Only a lone first letter, a lower-case first letter, or an I, l or 1 glued to a
-    capital is taken off; a name that starts like a real one is left alone."""
     from mtg_gateway.scan.service import trimmed_starts
 
     assert trimmed_starts("fSolRing") == ["SolRing"]
@@ -586,9 +556,6 @@ def test_trimmed_starts_drop_only_what_the_title_bar_edge_adds() -> None:
 
 
 async def test_a_stray_letter_before_the_title_still_finds_the_card(stack: Stack) -> None:
-    """F3: reads with the title bar's edge in front ("fSolRing", "l Sol Ring") resolve to the card
-    they name, with the collector line still deciding the printing. The trimmed name passes the
-    same similarity guard, so it never lands on a longer or a different card."""
     token = await mcp_token(stack.h)
     out = (
         await call(
@@ -601,9 +568,9 @@ async def test_a_stray_letter_before_the_title_still_finds_the_card(stack: Stack
                     {"name": "l Sol Ring"},
                     {"name": "fsolRing ti"},
                     {"name": "fSolRing", "set": "frc", "collector_number": "21"},
-                    {"name": "l Mountain"},  # Mountain, never Mountain Goat
-                    {"name": "l Sol Talisman"},  # Sol Talisman, never Sol Ring
-                    {"name": "fXqzv Plorth"},  # garbage stays unresolved
+                    {"name": "l Mountain"},
+                    {"name": "l Sol Talisman"},
+                    {"name": "fXqzv Plorth"},
                 ]
             },
         )
@@ -619,7 +586,6 @@ async def test_a_stray_letter_before_the_title_still_finds_the_card(stack: Stack
 
 @pytest.mark.skipif(not os.environ.get("SCAN_LIVE"), reason="set SCAN_LIVE=1 to query api.scryfall.com")
 async def test_live_scryfall_recovers_known_ocr_misreads() -> None:
-    """Inputs the live-checks thread found unresolvable on 2026-10-04. Opt-in: hits Scryfall."""
     from mtg_gateway.db import Database
     from mtg_gateway.scan.service import CardInput, ScanService
 
@@ -636,16 +602,14 @@ async def test_live_scryfall_recovers_known_ocr_misreads() -> None:
     assert [r.status for r in results] == ["fuzzy", "fuzzy", "fuzzy", "not_found"]
 
 
-# -- Scryfall rate limits ------------------------------------------------------
 async def test_rate_limit_midway_keeps_resolved_cards_and_defers_the_rest(stack: Stack) -> None:
-    """A 429 part-way through a call must not throw away the lookups that already succeeded."""
     sf = stack.sf
     real = sf.handle
     seen = {"n": 0}
 
     def limited(request: httpx.Request) -> httpx.Response:
         seen["n"] += 1
-        if seen["n"] >= 3:  # 1: collection, 2: fuzzy for "Sol Rng", 3: its autocomplete -> 429
+        if seen["n"] >= 3:
             return httpx.Response(
                 429, headers={"Retry-After": "30"}, json={"object": "error", "details": "slow down"}
             )
@@ -675,30 +639,23 @@ async def test_rate_limit_midway_keeps_resolved_cards_and_defers_the_rest(stack:
         "now. Its lookups wait 30 seconds; try again after that."
     )
     assert out["needs_review"] == [2, 3] and "2 of 4 names were not looked up" in out["message"]
-    assert seen["n"] == 3  # nothing else was attempted after the 429
+    assert seen["n"] == 3
 
-    # While the back-off window is open, a new call is answered at once with everything deferred.
     out2 = (await call(stack.h, token, "resolve_cards", {"cards": [{"name": "Cultivate"}]}))[
         "structuredContent"
     ]
     assert out2["ok"] is True and out2["complete"] is False
     assert [c["status"] for c in out2["cards"]] == ["deferred"]
-    assert seen["n"] == 3  # no request was sent to Scryfall
+    assert seen["n"] == 3
 
-    # The saved session keeps the partial state so the user can finish it later.
     saved = (await call(stack.h, token, "save_scan_session", {"name": "Partial", "cards": cards}))[
         "structuredContent"
     ]
-    assert saved["ok"] is True and saved["unresolved"] == 4  # all deferred during the back-off
+    assert saved["ok"] is True and saved["unresolved"] == 4
     assert {it["status"] for it in saved["items"]} == {"deferred"}
 
 
 async def test_call_time_budget_defers_the_rest(stack: Stack, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A long list of unreadable names is answered within the call budget, the rest deferred.
-
-    The budget clock is faked: every Scryfall request costs 3 s of a 10 s budget and nothing
-    else does, so the outcome does not depend on how fast the machine running the test is
-    (the real timeouts derived from the budget stay seconds long)."""
     sf = stack.sf
     real = sf.handle
     clock = {"now": 1000.0}
@@ -731,7 +688,6 @@ async def test_call_time_budget_defers_the_rest(stack: Stack, monkeypatch: pytes
     assert out["complete"] is False and out["retry_in"] == 0
     assert "lookup time is used up" in out["cards"][-1]["note"]
     assert "resolve the deferred names again now" in out["message"]
-    # Everything attempted was finished or deferred; nothing was dropped.
     assert len(out["cards"]) == len(names) and out["deferred"] == statuses.count("deferred")
 
 
@@ -757,7 +713,6 @@ async def test_browser_resolve_shows_deferred_state(stack: Stack) -> None:
     body = r.json()
     assert body["complete"] is False and body["deferred"] == 1 and body["retry_in"] == 7
     assert [c["status"] for c in body["cards"]] == ["exact", "deferred"]
-    # While the back-off is open, autocomplete says how long to wait.
     r = await b.http.get("/scan/api/search", params={"q": "Sol"})
     assert r.status_code == 503 and r.headers.get("retry-after") == "7", (r.status_code, r.headers)
 
@@ -776,14 +731,13 @@ async def test_scryfall_client_paces_single_lookups_more_slowly_than_batches() -
     await client.collection([{"name": "Sol Ring"}])
     await client.collection([{"name": "Cultivate"}])
     fast = time.monotonic() - t0
-    assert slow >= 0.3, slow  # two gaps of at least 0.15 s between three single lookups
-    assert fast < 0.1, fast  # the batch endpoint keeps the fast pacer
+    assert slow >= 0.3, slow
+    assert fast < 0.1, fast
     assert client.retry_in() == 0
     assert client.lookup_interval == 0.15
     assert ScryfallClient("https://scryfall.test", min_interval=0.2, http=sf.client()).lookup_interval == 0.2
 
 
-# -- exact printings from the info line ------------------------------------------
 async def test_info_line_resolves_the_printing_and_distrusts_a_conflicting_read(stack: Stack) -> None:
     token = await mcp_token(stack.h)
     out = (
@@ -793,16 +747,13 @@ async def test_info_line_resolves_the_printing_and_distrusts_a_conflicting_read(
             "resolve_cards",
             {
                 "cards": [
-                    # Leading zeros as printed on the card; Scryfall keys the number without them.
                     {
                         "name": "Aesi, Tyrant of Gyre Strait",
                         "set": "CMR",
                         "collector_number": "0365",
                         "foil": True,
-                    },  # noqa: E501
-                    # The info line was misread (points at Aesi) but the title clearly says Sol Ring.
+                    },
                     {"name": "Sol Ring", "set": "cmr", "collector_number": "365", "lang": "en"},
-                    # Foil marker from a pasted list, on a printing that only exists non-foil.
                     "1 Sol Ring (FRC) 21 *F*",
                 ]
             },
@@ -811,19 +762,16 @@ async def test_info_line_resolves_the_printing_and_distrusts_a_conflicting_read(
     cards = out["cards"]
     assert cards[0]["status"] == "printing" and cards[0]["card"]["collector_number"] == "365"
     assert cards[0]["foil"] is True and cards[0]["input"]["collector_number"] == "365"
-    # A printing that is another card is a conflict: kept for review, never ready to use.
     assert cards[1]["status"] == "conflict" and cards[1]["card"]["name"] == "Sol Ring"
     assert "does not match “Sol Ring”; matched by name instead" in cards[1]["note"]
     assert cards[1]["input"]["lang"] == "en"
-    # The single finish wins over the pasted marker, and the note says so.
     assert cards[2]["status"] == "printing" and cards[2]["card"]["set"] == "frc" and cards[2]["foil"] is False
     assert "only exists non-foil; the foil read was ignored" in cards[2]["note"]
-    assert out["decklist_text"].splitlines()[0].endswith("*F*")  # CMR 365 Aesi, foil as read and by finish
+    assert out["decklist_text"].splitlines()[0].endswith("*F*")
     assert not out["decklist_text"].splitlines()[-1].endswith("*F*")
 
 
 async def test_printing_needs_the_title_to_agree(stack: Stack) -> None:
-    """A misread number that lands on a similarly named card must not come back as that card."""
     token = await mcp_token(stack.h)
     out = (
         await call(
@@ -832,19 +780,13 @@ async def test_printing_needs_the_title_to_agree(stack: Stack) -> None:
             "resolve_cards",
             {
                 "cards": [
-                    # Sol Talisman's number under a Sol Ring title (similarity 0.6).
                     {"name": "Sol Ring", "set": "mh2", "collector_number": "236"},
-                    # Command Beacon's number under a Command Tower title (similarity 0.67).
                     {"name": "Command Tower", "set": "tdc", "collector_number": "352"},
-                    # A long name cut short by the title strip completes to exactly one card: agreed.
                     {"name": "Aesi, Tyrant", "set": "cmr", "collector_number": "365"},
-                    # A badly read title that still resolves to the printed card: the printing stands.
                     {"name": "Aesi Tyrant of Gyre Stralt", "set": "dsc", "collector_number": "210"},
-                    # Garbage title over a real printing: nobody can tell, so both are offered.
                     {"name": "Xq Zzyx", "set": "cmr", "collector_number": "365"},
-                    # Complete names that begin a longer card's name: the title is the card.
-                    {"name": "Mountain", "set": "6ed", "collector_number": "195"},  # Mountain Goat
-                    {"name": "Apocalypse", "set": "bbd", "collector_number": "217"},  # Apocalypse Hydra
+                    {"name": "Mountain", "set": "6ed", "collector_number": "195"},
+                    {"name": "Apocalypse", "set": "bbd", "collector_number": "217"},
                 ]
             },
         )
@@ -891,7 +833,7 @@ async def test_art_matcher_hook_can_pick_the_printing(stack: Stack) -> None:
     async def matcher(inp: CardInput, card: dict) -> dict | None:
         seen.append((inp.art_hash, card["name"]))
         if card["name"] == "Aesi, Tyrant of Gyre Strait":
-            return stack.sf.by_print("dsc", "210")  # the reprint with the same art
+            return stack.sf.by_print("dsc", "210")
         return None
 
     service.art_matcher = matcher
@@ -909,11 +851,10 @@ async def test_art_matcher_hook_can_pick_the_printing(stack: Stack) -> None:
         service.art_matcher = None
     assert out["cards"][0]["card"]["set"] == "dsc" and "printing chosen by artwork" in out["cards"][0]["note"]
     assert out["cards"][1]["card"]["name"] == "Sol Ring"
-    assert seen == [("abc123", "Aesi, Tyrant of Gyre Strait")]  # not called without an art hash
+    assert seen == [("abc123", "Aesi, Tyrant of Gyre Strait")]
 
 
 async def test_art_matcher_shares_the_call_budget(stack: Stack, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The hook is capped by the call's lookup budget and cut off at its deadline."""
     import time
 
     from mtg_gateway.scan import service as service_module
@@ -950,8 +891,8 @@ async def test_art_matcher_shares_the_call_budget(stack: Stack, monkeypatch: pyt
     finally:
         service.art_matcher = None
         service.call_seconds = 40.0
-    assert took < 3, took  # the 5 s matcher was cut off at the 1 s deadline
-    assert calls == ["one"]  # the second card was never offered: one lookup in the budget
+    assert took < 3, took
+    assert calls == ["one"]
     assert out["cards"][0]["card"]["set"] == "cmr" and "artwork" not in out["cards"][0]["note"]
     assert out["cards"][1]["card"]["name"] == "Sol Ring"
 
@@ -970,7 +911,6 @@ async def test_scan_config_carries_thresholds(stack: Stack) -> None:
 
 
 async def test_truncated_title_check_sees_all_completions(stack: Stack) -> None:
-    """Scryfall sends up to 20 completions; the printed card may sit past the 8 shown as suggestions."""
     aesi = "Aesi, Tyrant of Gyre Strait"
     filler = [f"Aesi, Tyrant of Gyre Strait{i}" for i in range(9)]
     stack.sf.autocomplete["aesi, tyrant"] = {
@@ -987,11 +927,8 @@ async def test_truncated_title_check_sees_all_completions(stack: Stack) -> None:
             {"cards": [{"name": "Aesi, Tyrant", "set": "cmr", "collector_number": "365"}]},
         )
     )["structuredContent"]
-    # Nine other completions start with the fragment too, so it is not unique: ambiguous, not printing,
-    # and the suggestions shown are capped while the check saw them all.
     assert out["cards"][0]["status"] == "ambiguous"
     assert out["cards"][0]["suggestions"][0] == aesi and len(out["cards"][0]["suggestions"]) <= 8
-    # (A different fragment: the client caches completions per query.)
     stack.sf.autocomplete["aesi, tyran"] = {
         "object": "catalog",
         "total_values": 11,
@@ -1005,15 +942,10 @@ async def test_truncated_title_check_sees_all_completions(stack: Stack) -> None:
             {"cards": [{"name": "Aesi, Tyran", "set": "cmr", "collector_number": "365", "foil": True}]},
         )
     )["structuredContent"]
-    # Past the first eight entries, and listed twice with its back face: still the one completion.
     assert out["cards"][0]["status"] == "printing" and out["cards"][0]["foil"] is True
 
 
-# -- printings -------------------------------------------------------------------
 async def test_printings_by_name_while_scryfall_says_wait_is_try_again_not_no_card(stack: Stack) -> None:
-    """A Scryfall 429 left the name unread, so card_printings must not answer "no card found"
-    (whole-application audit, row 4): it says to try again, with retry_in in seconds. And when
-    Scryfall is down, the words are plain: no exception name, no HTTP code."""
 
     def limited(request: httpx.Request) -> httpx.Response:
         return httpx.Response(429, headers={"Retry-After": "12"}, json={"object": "error"})
@@ -1044,15 +976,12 @@ async def test_printings_by_name_while_scryfall_says_wait_is_try_again_not_no_ca
             assert "retry_in" in out["message"] and out.get("retry_in") == 12, out
         else:
             assert out["error"] == "unavailable" and "Try again later" in out["message"], out
-        # resolve_cards says the same plain words when Scryfall is down
         if handler is down:
             resolved = await call(stack.h, token, "resolve_cards", {"cards": [{"name": "Sol Ring"}]})
             assert "ConnectError" not in json.dumps(resolved), resolved
 
 
 async def test_printings_by_oracle_id_and_by_name(stack: Stack) -> None:
-    """The assistant's copy of a card's printings: the sets and the newest printings, newest first,
-    with finishes but no pictures (those are the printings card's, through its signed link)."""
     aesi_oracle = "6511f317-bd38-46d0-b800-7125a3f420da"
     token = await mcp_token(stack.h)
     result = await call(stack.h, token, "card_printings", {"oracle_id": aesi_oracle})
@@ -1060,17 +989,14 @@ async def test_printings_by_oracle_id_and_by_name(stack: Stack) -> None:
     assert out["ok"] is True and [c["set"] for c in out["cards"]] == ["sld", "dsc", "plst", "cmr"]
     assert out["has_more"] is False and out["total_cards"] == 4
     assert out["cards"][-1]["finishes"] == ["foil"]
-    # The assistant gets no image links (the page and the card show the pictures; links only cost tokens).
     assert not any(k.startswith("image") for c in out["cards"] for k in c)
     assert [r["set"] for r in out["sets"]] == ["sld", "dsc", "plst", "cmr"]
     assert out["sets"][0]["printings"] == 1
     assert "card" in out["note"]
-    # The card's link rides in _meta, never in the text or structured content.
     assert (
         result["_meta"]["mtg/card"]["link"].startswith("https://")
         and "mtg/card" not in result["content"][0]["text"]
     )
-    # Printings are cached as summaries in a cache of their own, not as raw Scryfall records.
     cached = stack.h.app.state.gateway.scan.scryfall.prints_cache.get(aesi_oracle)
     assert cached is not None and set(out["cards"][0]) < set(cached["cards"][0])
     assert cached["cards"][-1]["image_art"].startswith("https://")
@@ -1087,22 +1013,19 @@ async def test_printings_by_oracle_id_and_by_name(stack: Stack) -> None:
     assert bad["ok"] is False and bad["error"] == "invalid"
     none = (await call(stack.h, token, "card_printings", {}))["structuredContent"]
     assert none["ok"] is False and none["error"] == "invalid"
-    # The page's endpoint, behind the browser session, cached per user.
     b = Browser(stack.h)
     await b.login()
     r = await b.http.get(f"/scan/api/prints?oracle_id={aesi_oracle}")
     assert r.status_code == 200 and len(r.json()["cards"]) == 4
-    assert r.json()["cards"][-1]["image_art"].startswith("https://")  # the picker keeps its art
+    assert r.json()["cards"][-1]["image_art"].startswith("https://")
     assert "private" in r.headers["cache-control"]
     r = await b.http.get("/scan/api/prints?oracle_id=00000000-0000-0000-0000-000000000000")
     assert r.status_code == 404
-    # The later lookups for the same card are served from the client's cache.
     searches = [u for m, u in stack.sf.requests if "/cards/search" in u and aesi_oracle in u]
     assert len(searches) == 1, searches
 
 
 async def test_foil_follows_a_single_finish_and_changes_carry_the_printing(stack: Stack) -> None:
-    """CMR 365 Aesi exists in foil only, so a scan of it is foil without a star being read."""
     token = await mcp_token(stack.h)
     out = (
         await call(
@@ -1123,14 +1046,11 @@ async def test_foil_follows_a_single_finish_and_changes_carry_the_printing(stack
     )["structuredContent"]
     cards = out["cards"]
     assert cards[0]["foil"] is True and cards[0]["card"]["finishes"] == ["foil"]
-    assert cards[2]["foil"] is False  # FRC 21 exists in nonfoil only
-    assert cards[4]["foil"] is None  # MSC 172 comes both ways and nothing was read
-    # A star read on a nonfoil-only printing names a finish that does not exist: the printing wins.
+    assert cards[2]["foil"] is False
+    assert cards[4]["foil"] is None
     assert cards[5]["foil"] is False and "only exists non-foil; the foil read was ignored" in cards[5]["note"]
     assert out["decklist_text"].splitlines()[0].endswith("*F*")
     changes = {c["name"]: c for c in out["changes"]}
-    # One agreed printing in one finish: the addition names it. Sol Ring, with one copy matched by
-    # name only (the fixtures have no CMR 472): by name only.
     assert changes["Aesi, Tyrant of Gyre Strait"] == {
         "action": "add",
         "name": "Aesi, Tyrant of Gyre Strait",
@@ -1140,7 +1060,6 @@ async def test_foil_follows_a_single_finish_and_changes_carry_the_printing(stack
         "finish": "foil",
     }
     assert changes["Sol Ring"] == {"action": "add", "name": "Sol Ring", "quantity": 3}
-    # An unknown finish is not a claim of "not foil": the printing goes along, foil stays out.
     assert changes["Cultivate"] == {
         "action": "add",
         "name": "Cultivate",
@@ -1155,12 +1074,12 @@ def test_unique_completion_needs_one_matching_suggestion() -> None:
 
     aesi = "Aesi, Tyrant of Gyre Strait"
     assert _unique_completion("Aesi, Tyrant", [aesi], aesi)
-    assert _unique_completion("Aesi, Tyrant", ["Sol Ring", aesi], aesi)  # unrelated suggestions do not count
-    assert _unique_completion("Aesi, Tyrant", [aesi, f"{aesi} // {aesi}"], aesi)  # Scryfall's // duplicate
+    assert _unique_completion("Aesi, Tyrant", ["Sol Ring", aesi], aesi)
+    assert _unique_completion("Aesi, Tyrant", [aesi, f"{aesi} // {aesi}"], aesi)
     assert not _unique_completion("Aesi, Tyrant", [aesi, "Aesi, Tyrant of Nowhere"], aesi)
     assert not _unique_completion("Mountain", ["Mountain", "Mountain Goat"], "Mountain Goat")
-    assert not _unique_completion("Aesi, Tyrant", [], aesi)  # nothing to complete to
-    assert not _unique_completion("Sol Ring", ["Sol Talisman"], "Sol Talisman")  # not a prefix
+    assert not _unique_completion("Aesi, Tyrant", [], aesi)
+    assert not _unique_completion("Sol Ring", ["Sol Talisman"], "Sol Talisman")
     assert not _unique_completion("", [aesi], aesi)
 
 
@@ -1176,7 +1095,6 @@ def test_clean_number_strips_leading_zeros_only() -> None:
 
 
 async def test_confident_fuzzy_match_skips_the_second_lookup(stack: Stack) -> None:
-    """Finding E: a clear misread ("Aesi, Tyrant of Gyre Stralt") used to cost fuzzy + autocomplete."""
     token = await mcp_token(stack.h)
     out = (await call(stack.h, token, "resolve_cards", {"cards": [{"name": "Aesi, Tyrant of Gyre Stralt"}]}))[
         "structuredContent"
@@ -1188,7 +1106,6 @@ async def test_confident_fuzzy_match_skips_the_second_lookup(stack: Stack) -> No
 
 
 async def test_call_budget_counts_the_batched_pass(stack: Stack) -> None:
-    """Finding F: the clock starts when the call starts, and the batched pass runs under it too."""
     sf = stack.sf
     real = sf.handle
 
@@ -1209,16 +1126,12 @@ async def test_call_budget_counts_the_batched_pass(stack: Stack) -> None:
         out = (await call(stack.h, token, "resolve_cards", {"cards": names}))["structuredContent"]
     finally:
         service.call_seconds = 40.0
-    # The batched pass outlived the budget: everything is deferred, and no single lookup follows.
     assert [c["status"] for c in out["cards"]] == ["deferred", "deferred"]
     assert out["retry_in"] == 0 and "lookup time is used up" in out["cards"][0]["note"]
     assert all(m == "POST" for m, _ in sf.requests)
 
 
-# -- default printing, conflicts and finishes ------------------------------------
 async def test_default_printing_is_the_newest_released_paper_one(stack: Stack) -> None:
-    """Scryfall's default is its newest printing, which can be a preview or Arena-only; without a
-    set, the newest printing that is out on paper is used, in foil when foil is asked for."""
     token = await mcp_token(stack.h)
     out = (
         await call(
@@ -1257,7 +1170,6 @@ async def test_default_printing_is_the_newest_released_paper_one(stack: Stack) -
     ) and "newer_printings" not in sol
     assert (sol_foil["card"]["set"], sol_foil["card"]["collector_number"]) == ("c21", "263")
     assert sol_foil["foil"] is True and "finish_unavailable" not in sol_foil
-    # No printing comes in foil: the finish is not claimed, and the row needs a look.
     assert goat["card"]["set"] == "6ed" and goat["foil"] is False and goat["finish_unavailable"] is True
     assert "no printing of Mountain Goat comes in foil (finishes: nonfoil)" in goat["note"]
     assert out["needs_review"] == [4]
@@ -1270,10 +1182,9 @@ async def test_default_printing_is_the_newest_released_paper_one(stack: Stack) -
 async def test_default_printing_follows_the_date(stack: Stack, monkeypatch: pytest.MonkeyPatch) -> None:
     from mtg_gateway.scan import scryfall
 
-    monkeypatch.setattr(scryfall, "today", lambda: "2027-04-09")  # the preview is out that day
+    monkeypatch.setattr(scryfall, "today", lambda: "2027-04-09")
     token = await mcp_token(stack.h)
     out = (await call(stack.h, token, "resolve_cards", {"cards": ["Swamp"]}))["structuredContent"]
-    # Out, but not on paper in this fixture (no games yet): the next paper printing is used.
     assert out["cards"][0]["card"]["set"] == "fdn"
     preview = stack.sf.by_print("mdd", "296")
     assert preview is not None
@@ -1291,12 +1202,11 @@ async def test_a_printing_that_is_another_card_is_a_conflict_not_a_change(stack:
     row = out["cards"][0]
     assert row["status"] == "conflict" and row["conflict"] is True
     assert row["requested"] == {"set": "ltc", "collector_number": "284", "name": "Sol Ring"}
-    assert row["card"]["name"] == "Island" and row["card"]["set"] == "fdn"  # released, not the TRK preview
+    assert row["card"]["name"] == "Island" and row["card"]["set"] == "fdn"
     assert out["complete"] is False and out["needs_review"] == [0] and out["conflicts"] == 1
     assert out["status_counts"] == {"conflict": 1, "exact": 1}
     assert [c["name"] for c in out["changes"]] == ["Sol Ring"]
     assert "Island" not in out["decklist_text"] and out["card_count"] == 1
-    # Saved by the assistant, the conflict has no card: unresolved, and out of the changes.
     saved = (await call(stack.h, token, "save_scan_session", {"name": "Conflict", **ask}))[
         "structuredContent"
     ]
@@ -1317,8 +1227,6 @@ async def test_foil_on_a_nonfoil_only_printing_is_named_and_not_claimed(stack: S
 
 
 async def test_a_saved_session_keeps_the_foil_it_was_given(stack: Stack) -> None:
-    """Live test 11-10: save_scan_session dropped each card's foil, so '*F*' came back as a
-    nonfoil line in decklist_text and an addition without a finish in changes."""
     token = await mcp_token(stack.h)
     saved = (
         await call(stack.h, token, "save_scan_session", {"name": "Foil", "text": "1 Sol Ring *F*\n1 Island"})
@@ -1340,9 +1248,7 @@ async def test_card_printings_lists_released_paper_first_and_clear_counts(stack:
     ]
     assert out["matching_total"] == 3 and "matching" not in out and out["returned_count"] == 2
     assert out["truncated"] is True and out["total_cards"] == 3
-    # more printings than the rows returned: has_more says so whatever cut them (the limit here)
     assert out["has_more"] is True and out["scryfall_more_pages"] is False
-    # the limit caps the set list too; the count says how many there are
     assert len(out["sets"]) == 2 and out["sets_total"] == 3 and out["sets_truncated"] is True
     assert "not narrowed" in out["sets_scope"]
     one = (await call(stack.h, token, "card_printings", {"name": "Swamp", "set_code": "ea1"}))[
@@ -1350,12 +1256,10 @@ async def test_card_printings_lists_released_paper_first_and_clear_counts(stack:
     ]
     assert one["matching_total"] == 1 and one["returned_count"] == 1 and one["truncated"] is False
     assert {s["set"] for s in one["sets"]} == {"fdn", "mdd", "ea1"} and one["sets_truncated"] is False
-    assert len(one["sets"]) == 3  # every set of the card, whatever the filter
+    assert len(one["sets"]) == 3
 
 
-# -- live connector test 2026-11-10 (0.7.46) ------------------------------------
 def test_parse_text_reads_the_etched_marker() -> None:
-    """ "1 Opt (xln) 65 *E*" came back not found: the whole line was taken as the name."""
     cards = parse_text("1 Opt (xln) 65 *E*\n2 Sol Ring *E*\n1 Fire // Ice (dmr) 215 *F*")
     assert [(c.name, c.set_code, c.collector_number, c.etched, c.foil) for c in cards] == [
         ("Opt", "xln", "65", True, None),
@@ -1391,7 +1295,6 @@ async def test_etched_lines_keep_the_finish_or_say_it_is_missing(stack: Stack) -
 
 
 async def test_a_set_and_number_that_is_no_printing_is_flagged_not_exact(stack: Stack) -> None:
-    """ "1 Sol Ring (CMR) 9999" came back status exact on CMR 472 with no word that 9999 is no card."""
     token = await mcp_token(stack.h)
     out = (await call(stack.h, token, "resolve_cards", {"text": "1 Command Tower (frc) 9999"}))[
         "structuredContent"

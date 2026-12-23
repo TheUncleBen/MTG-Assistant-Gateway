@@ -1,25 +1,3 @@
-"""Binder (0.7.47 One Binder, the owner's approved mockup round 1): one page for every card the
-member owns or wants, in place of the three-part switch (Cards, Lists, Watchlist).
-
-``/binder`` is a grouped library (All cards, Owned, Want, Price alerts, the member's lists, and
-More: Archidekt collection, Decks I watch, Price alert defaults, Archidekt lists) beside one list of
-rows. On a phone the library is the page until a row of it is picked (``show`` or ``list`` in
-the address); then the list is the page, with "‹ Binder" back. When the page is about 64 em wide
-in its own text size (896 px at normal text size), both show side by side (split view).
-Every card is one row (binder_library.py): picture, name, printing, price and its move over a
-week, and chips for the copies owned, wanted, the alert's prices and the list it is in. A tap opens
-the shared card viewer with this page's actions. Select ticks rows for the bar: Price alerts,
-Add to list, Watch, Stop watching, Tag on Archidekt and Remove from binder; each change says what
-it did and offers Undo (the Archidekt ones through the Binder's own bulk change and its Undo).
-
-``/binder/settings`` (Price alert defaults; the Account row and the Watchlist use the same name)
-holds the member's price alert defaults, shown in dollars
-for a sample card. Cards that follow the defaults change with them (prices.apply_defaults).
-
-Watching never writes to Archidekt; Tag on Archidekt and Remove from binder post to the Binder's
-own form (/collection, action=bulk), which writes to Archidekt as the Cards page does.
-"""
-
 from __future__ import annotations
 
 import json
@@ -46,8 +24,8 @@ if TYPE_CHECKING:
 PATH = "/binder"
 SETTINGS = "/binder/settings"
 TITLE = "Binder"
-UNDO_TTL = 15 * 60  # seconds an Undo of a bulk change stays offered
-MAX_FORM = 600_000  # a bulk form names up to prices.MAX_BULK cards
+UNDO_TTL = 15 * 60
+MAX_FORM = 600_000
 NO_STORE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 SHOW_WORDS = {"all": "All cards", "owned": "Owned", "want": "Want", "alerts": "Price alerts"}
 SORT_WORDS = {"price": "Price", "name": "Name", "added": "Recently added", "move": "Biggest move"}
@@ -87,10 +65,6 @@ def _take_undo(sub: str, token: str) -> tuple[str, Any] | None:
     return hit[2], hit[3]
 
 
-# What a notice says after a change is kept here, not in the address: the address carries a
-# token (``m``) that only the member who made the change can read back (audit AT2, 0.7.47), so a
-# link made elsewhere can never put its own words in a notice on the gateway's page. A count
-# (``n``) goes in the address as digits only, and the page words it.
 _notes: dict[str, tuple[str, float, str]] = {}
 
 
@@ -106,7 +80,6 @@ def _keep_note(sub: str, text: str) -> str:
 
 
 def _read_note(sub: str, token: str) -> str | None:
-    """The words kept under ``token`` for this member (a reload shows them again), or None."""
     hit = _notes.get(token or "")
     if hit is None or hit[0] != sub or time.time() - hit[1] > UNDO_TTL:
         return None
@@ -114,14 +87,11 @@ def _read_note(sub: str, token: str) -> str | None:
 
 
 def _count(raw: str | None, word: str = "card") -> str:
-    """``n`` from the address, worded here: digits only, anything else says nothing."""
     raw = (raw or "").strip()
     return plural(min(int(raw), 10_000_000), word) if is_digits(raw) else ""
 
 
 class View:
-    """A Binder address: what the list shows (``show``, ``list``), its filters and order."""
-
     def __init__(self, qp: Any) -> None:
         self.show = qp.get("show") if qp.get("show") in binder_library.SHOWS else "all"
         raw_list = qp.get("list")
@@ -130,10 +100,7 @@ class View:
         self.tag = (qp.get("tag") or "").strip()[:80]
         self.sort = qp.get("sort") if qp.get("sort") in binder_library.SORTS else "price"
         self.desc = qp.get("dir") != "asc"
-        # the phone shows the list once the member picked something from the library
         self.picked = any(qp.get(k) for k in ("show", "list", "q", "tag"))
-        # a box drawn open (a list row's menu without scripts, or an old link): New list, and Rename
-        # or Delete for the list shown
         box = qp.get("box") or ""
         self.box = box if box == "newlist" or (box in ("rename", "delete") and self.list) else ""
 
@@ -162,9 +129,6 @@ class View:
         return SHOW_WORDS[self.show]
 
 
-# -- drawing ------------------------------------------------------------------------------------------
-
-
 def _row_label(
     href: str, icon_name: str, label: str, value: str = "", sub: str = "", on: bool = False
 ) -> str:
@@ -179,9 +143,6 @@ def _row_label(
 
 
 def _list_row(name: str, href: str, count: int, sub: str, on: bool) -> str:
-    """A list in the library: the row opens it; its ⋮, a right-click or a press and hold
-    (static/menus.js, the same menu as Binder › Lists had, R-228) offer Rename list… and Delete
-    list…, which open the list with that box (real links without scripts)."""
     items = "".join(
         f"<a href='{esc(PATH + '?' + urlencode({'list': name, 'box': box}))}' data-icon='{ic}'{extra}>"
         f"{icon(ic)}{text}</a>"
@@ -376,13 +337,11 @@ def _with(href: str, **q: Any) -> str:
 
 
 def list_menu_html(view: View) -> str:
-    """A list's own menu (Rename, Delete), at the end of its page's title."""
     if not view.list:
         return ""
     return (
         "<details class='dd bn-listmenu'><summary class='btn' aria-haspopup='menu'>"
         f"{icon('more')}<span>List</span></summary><div class='menu'>"
-        # without scripts the link opens the box for this list, so it carries the list
         f"<a href='{esc(view.href(box='rename'))}' {ui.box_open_attr('bn-rename')}>"
         f"{icon('edit')} Rename list…</a>"
         f"<a href='{esc(view.href(box='delete'))}' class='danger' {ui.box_open_attr('bn-delete')}>"
@@ -441,14 +400,10 @@ def main_html(
     )
     return (
         "<section class='bn-main' aria-labelledby='bn-title'>"
-        # a picked view's name is the page's title (binder_get); the Binder page itself shows
-        # this list beside the library on a wide screen, under its section heading
         + ("" if view.picked else f"<div class='bn-head'><h2 id='bn-title'>{esc(view.title())}</h2></div>")
         + notice
         + f"<nav class='hubseg bn-seg' aria-label='Show'>{segs}</nav>"
         f"<form class='bn-tools' method='get' action='{PATH}'>{hidden}"
-        # the site's one sort piece (.ui-sort: the sort icon, then the box), named "Sort by" as on
-        # every list (UI-STD Fields; loop pass 1, P2.2)
         f"<span class='f ui-sort'><label class='sr-only' for='bn-sort'>Sort by</label>"
         f"<select id='bn-sort' name='sort' data-autosubmit>{sorts}</select></span>"
         + (
@@ -669,8 +624,6 @@ def settings_html(d: dict[str, float], split: tuple[int, int], csrf: str, notice
     ex = []
     for added in (10.0, 2.0):
         under, over = prices.alert_band(added, d.get("drop"), d.get("rise"), d.get("floor"))
-        # "under"/"over" keep to their price (a no-break space, Q4's glue of a number with its
-        # word), so a price never stands alone on the last line (Q5: "$2.50." at 200% on a phone)
         bits = [
             f"under&nbsp;<b>{money(under)}</b>" if under is not None else "",
             f"over&nbsp;<b>{money(over)}</b>" if over is not None else "",
@@ -723,14 +676,11 @@ CSS = """
 .bn{display:grid;gap:1.25rem;align-items:start}
 .bn .bn-lib{max-width:none;margin:0}
 .bn-top{margin-bottom:-.5rem;min-width:0}
-/* the search box is the one search field (ui.search_field) */
 .bn-find{display:block;margin:0 0 1rem}
 .bn .ygrp .yrow small,.bn-set .ygrp .yrow small{display:block;
   color:var(--text-muted);font-size:.82rem;margin-top:.1rem}
 .bn .ygrp .yrow .lbl{padding:.5rem 0}
 .bn .ygrp .yrow.on{background:var(--orange-tint)}
-/* a list's row: the link takes the row, its ⋮ at the end (the menu also opens from a right-click
-   or a press and hold, static/menus.js) */
 .bn-lib .yrow.wlrow{padding-right:.25rem;gap:.5rem}
 .bn-lib .yrow.wlrow a.lbl{display:flex;align-items:center;gap:.8rem;flex:1 1 auto;min-width:0;
   min-height:var(--ctl);
@@ -750,18 +700,13 @@ CSS = """
 .bn-head{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
 .bn-head h2{margin:0;margin-right:auto;overflow-wrap:break-word;min-width:0}
 .bn-main{display:flex;flex-direction:column;gap:.75rem;min-width:0}
-/* the switch is centred over its list, the list's whole width on a phone (docs/UI-STANDARD.md) */
 .bn-seg{display:flex;width:100%;max-width:28rem;align-self:center}
 .bn-seg a{flex:1 1 0;justify-content:center}
 .bn-tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:0}
 .bn-tools select,.bn-tools .msel-btn{flex:1 1 9rem;width:auto;min-width:0;max-width:16rem}
 .bn-tools > .ui-sort{flex:1 1 calc(9rem + 1.65em);min-width:0;max-width:calc(16rem + 1.65em)}
 .bn-tools > .ui-sort :is(select,.msel-btn){flex:1 1 auto;width:100%;max-width:none}
-/* Select ends the row beside the order on every screen (a form's button is full width on a
-   phone by default, which left it alone on a line of its own) */
 main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;width:auto;flex:none}
-/* a row too narrow for the order and Select together (a phone at large text) stacks them, each the
-   row's whole width, so Select is never alone at the right of a line (C4 of the 0.7.48 round 2) */
 .bn-tools{container-type:inline-size}
 @container (max-width:24em){ .bn-tools :is(select,.msel-btn),.bn-tools > .ui-sort{flex:1 1 100%;
   max-width:none}
@@ -778,19 +723,15 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 .5rem;padding:.6rem .9rem;
   align-items:center}
 .bn-row + .bn-row{border-top:1px solid var(--border-soft)}
-/* a narrow list (a phone at large text): the price goes under the name, so a name keeps its words */
 .bn-rows{container-type:inline-size}
 @container (max-width:22em){
   .bn-open{grid-template-columns:auto minmax(0,1fr)}
   .bn-open .pr{grid-column:2;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:0 .5rem}
   .bn-rows .bn-row .meta{padding-left:0}
-  /* large text on a phone: the row gives its side padding to the name, so a long word stays whole */
   .bn-rows .bn-row{padding-inline:.4rem}
   .bn-rows .bn-open{column-gap:.4rem}
 }
 .bn-row.sel{background:var(--orange-tint)}
-/* a name whose longest word does not fit beside the price: the price goes under it, as in a narrow
-   list (static/topbar.js marks the row; loop pass 4, A1) */
 .bn-open.wide-word{grid-template-columns:auto minmax(0,1fr)}
 .bn-open.wide-word .pr{grid-column:2;order:3;flex-direction:row;flex-wrap:wrap;align-items:baseline;
   gap:0 .5rem}
@@ -804,7 +745,6 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
   width:100%;
   min-height:var(--ctl);margin:0;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
 .bn-open:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
-/* a card's picture keeps its size at any text size; only the words grow (owner's pass-4 answer Q10) */
 .bn-open .pic{width:36px;aspect-ratio:63/88;height:auto;border-radius:4px;object-fit:cover;
   background:var(--surface-2)}
 .bn-open .nm{font-weight:700;min-width:0;overflow-wrap:break-word}
@@ -813,11 +753,8 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
   white-space:nowrap}
 .bn-open .pr small{font-size:.8rem;font-weight:700}
 .bn-open .pr.none{color:var(--text-muted);font-size:.85rem;white-space:normal;text-align:right}
-
   .bn-open .dn{color:var(--green-text)} .bn-open .up{color:var(--red-text)}
   .bn-open .flat{color:var(--text-muted);font-weight:400}
-/* the labels line up with the name: the picture's fixed 36 px and the row's gap (Q10: the
-   picture keeps its size at 200%, where 3.35rem put them 37 px right of the name) */
 .bn-row .meta{display:flex;flex-wrap:wrap;gap:.3rem .4rem;align-items:center;
   padding:.5rem 0 0 calc(36px + .75rem);
   font-size:.85rem;color:var(--text-muted)}
@@ -830,15 +767,10 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn .ui-bar.slim{margin:0}
 .bn-num{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0}
 .bn-num > span:first-child{flex:1 1 11rem;min-width:0}
-/* one box size and place for every number: a $ before it and a % after it take the same slots
-   (C14: the $ box sat offset from the % boxes above it) */
 .bn-num .in{display:inline-grid;grid-template-columns:1ch 7rem 1ch;align-items:center;gap:.3rem;
   font-weight:700}
 .bn-num .in .pre{grid-column:1}.bn-num .in input{grid-column:2;
   width:100%}.bn-num .in > span:last-child{grid-column:3}
-/* a box with no $ before it starts at its own edge: under its label (large text, a phone) it
-   lines up with the label, not one empty slot in (loop pass 4, settled item 41); beside its label
-   every box still ends at one line, the % after it in the slot the $ box keeps empty */
 .bn-num .in:not(:has(> .pre:not(:empty))){grid-template-columns:7rem 1ch}
 .bn-num .in > .pre:empty{display:none}
 .bn-num .in:not(:has(> .pre:not(:empty))) input{grid-column:1}
@@ -852,37 +784,23 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-example{background:var(--surface-2);border-radius:10px;padding:.65rem .85rem;margin:.5rem 0 0;
   font-variant-numeric:tabular-nums}
 .bn-example:empty{display:none}
-/* settings: the standard's narrow column (render(main_class='ui-narrow')), all of it */
 .yhub.bn-set{max-width:none}
 .bn-set .ui-head{margin-bottom:1rem}
-.bn-set .ygrp.bn-keep{display:block}  /* a group of fields, no rows: the empty-group rule would hide it */
+.bn-set .ygrp.bn-keep{display:block}
 .bn-set .bn-fields{display:flex;flex-direction:column;gap:.75rem;padding:.9rem 1rem}
 .bn-set .bn-fields .ui-hint{margin:0}
-/* a form's Save at its row's right end, as Admin settings and Deck settings have it (owner's pass-4
-   answer Q14; it started the row since C5 of the 0.7.48 round 2) */
 .bn-save{display:flex;justify-content:flex-end}
-/* a phone: the page's main action takes the row, as every form's does */
 @media (max-width:599.98px){ .bn-save .primary{flex:1 1 100%} }
-/* the split view needs room for the words, not only pixels: the queries are on the page's width
-   in its own text size (.bn-wrap), so 200% text on an open Fold gets the phone's one column */
 .bn-wrap{container:bn / inline-size}
-/* a phone: the library, or the list once one is picked */
 @container bn (max-width:63.99em){
   .bn.picked .bn-lib{display:none}
   .bn:not(.picked) .bn-main{display:none}
-  /* one column: the standard's narrow centred column, as the Account page (an open Fold too) */
   .bn-wrap > .bn{max-width:44rem;margin-inline:auto}
 }
-/* a wide screen: the library beside the list (split view), the list centred in the space left.
-   From 64em (896 px): an open Fold (876 px of page) keeps the one narrow column (UI-STANDARD Page
-   column; loop pass 4, A42: it was split at 56em) */
 @container bn (min-width:64em){
   .bn{grid-template-columns:minmax(0,min(22rem,40%)) minmax(0,1fr);gap:clamp(1rem,3vw,2rem)}
   .bn-top .bn-up{display:none}
-  /* "Binder" over both; a picked view's title over its list, the library beside them */
   .bn > .bn-top{grid-column:1 / -1}
-  /* the title's row is as tall as the title: the library beside it spans both rows, and its
-     height was shared into the first one (0.7.48: a 110 px hole under the title) */
   .bn.picked{grid-template-rows:auto 1fr}
   .bn.picked > .bn-top{grid-column:2;grid-row:1;max-width:60rem}
   .bn.picked > .bn-lib{grid-column:1;grid-row:1 / span 2}
@@ -927,7 +845,6 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             current=current,
             heading=False,
             main_class=main_class,
-            # deck.css carries the card viewer's own styles (the dialog, its bottom sheet on phones)
             head_extra=f"{stylesheet_link('deck.css')}<style>{account_hub.HUB_CSS}{CSS}</style>"
             "<script src='/static/cardview.js' defer></script>"
             "<script src='/static/binder.js' defer></script>",
@@ -936,7 +853,6 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
 
     def notice_of(sub: str, qp: Any, csrf: str, back: str) -> str:
         ok, err = qp.get("ok") or "", qp.get("err") or ""
-        # a bulk change the Binder's own form made (Tag on Archidekt, Remove from binder)
         coll = getattr(state, "collection_notice", None)
         if ok == "bulk" or err == "bulk":
             return coll("bulk", sub=sub, token=qp.get("t"), csrf=csrf, back=back) if coll else ""
@@ -948,7 +864,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         n = _count(qp.get("n"))
         name = _read_note(sub, qp.get("m") or "")
         if ("{l}" in OK_WORDS[ok] and name is None) or ("{n}" in OK_WORDS[ok] and not n):
-            return ""  # words that are no longer kept (or never were): no notice rather than a half one
+            return ""
         text = OK_WORDS[ok].format(n=n, l=f"“{name or ''}”")
         undo = qp.get("undo") or ""
         btn = (
@@ -969,7 +885,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         if not sub:
             return login_redirect_here(request, PATH)
         svc = getattr(state, "prices", None)
-        if svc is None:  # watchlists off: the Binder is the Archidekt collection page
+        if svc is None:
             return RedirectResponse("/collection", status_code=307)
         qp = request.query_params
         view = View(qp)
@@ -988,7 +904,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             start = max(0, min(int(qp.get("from") or 0), 1_000_000))
         except ValueError:
             start = 0
-        if qp.get("part") == "rows":  # Load more: the next rows only
+        if qp.get("part") == "rows":
             body = "".join(row_html(r) for r in shown[start : start + binder_library.PAGE])
             left = max(0, len(shown) - start - binder_library.PAGE)
             return HTMLResponse(body, headers={**NO_STORE, "X-More": str(left)})
@@ -1006,9 +922,6 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             notice=notice_of(sub, qp, csrf, back),
             csrf=csrf,
         )
-        # the page's title, the standard head: "Binder" over the library, or the picked view's
-        # name over its list with the way back to the library (a wide screen shows the library
-        # beside the list, so the way back is not drawn there)
         head = (
             ui.back_link("Binder", PATH, cls="bn-up")
             + ui.page_head(view.title(), actions_html=list_menu_html(view)).replace(
@@ -1051,7 +964,6 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
     def failed(back: str, message: str, sub: str = "") -> RedirectResponse:
         if not back.startswith(PATH):
             back = PATH
-        # signed out or a stale form: the page's own words for a failure, nothing kept
         q = urlencode({"err": "1", **({"m": _keep_note(sub, message)} if sub else {})})
         return RedirectResponse(back + ("&" if "?" in back else "?") + q, status_code=303)
 
@@ -1196,7 +1108,7 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         raw = await read_limited(request, 8192)
         data = {k: v[0] for k, v in parse_qs((raw or b"").decode("utf-8", "replace")).items()}
         if raw is None or not csrf_form_ok(s, sid, data):
-            return RedirectResponse(SETTINGS + "?err=1", 303)  # the page's own words: not saved
+            return RedirectResponse(SETTINGS + "?err=1", 303)
         try:
             values = prices._alerts(
                 data.get("alert_pct"), None, None, data.get("alert_drop"), data.get("alert_rise")
@@ -1212,7 +1124,6 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
                     raise DeckError("invalid", "The smallest move must be from 0 to 1,000.")
                 if f > 0:
                     kept["floor"] = f
-            # the above and below prices are a card's own (they make no sense as one for every card)
             had = svc.defaults_of(sub)
             kept.update({k: had[k] for k in ("above", "below") if had.get(k) is not None})
             if not prefs.save(state.db, sub, prefs.WATCH_ALERTS, kept):

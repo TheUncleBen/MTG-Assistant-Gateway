@@ -1,7 +1,3 @@
-"""Release 0.6.4: the home dashboard with the full navigation, public deck search and user pages,
-the owned-cards collection (pages, JSON API, tools, isolation), the deck page's toolbar forms,
-the guide and the Android app layout."""
-
 from __future__ import annotations
 
 import json
@@ -38,8 +34,6 @@ async def api(b: Browser, method: str, path: str, body: dict | None = None, *, c
 
 
 async def import_list(b: Browser, data: dict):
-    """POST an import from the page and wait for it: an import runs in the background (0.7.46),
-    so the answer is the page's redirect to its result once it ends (or the refusal at once)."""
     import asyncio
 
     r = await b.http.post("/collection", data=data)
@@ -53,7 +47,6 @@ async def import_list(b: Browser, data: dict):
     raise AssertionError("the import never ended")
 
 
-# -- home -------------------------------------------------------------------------------------
 async def test_home_shows_the_full_navigation_and_every_section(stack: Stack) -> None:
     b = await linked(stack)
     try:
@@ -62,13 +55,11 @@ async def test_home_shows_the_full_navigation_and_every_section(stack: Stack) ->
         nav = r.text[r.text.index("<nav class='site'") : r.text.index("</nav>")]
         for href in ("/decks", "/search", "/binder", "/scan", "/proposals", "/precons", "/forum"):
             assert f"href='{href}'" in nav, href
-        assert "href='/lists'" not in nav  # My lists lives under Account (decision C8)
+        assert "href='/lists'" not in nav
         assert "class='tabbar'" in r.text and re.search(r"<body class='[^']*\bhome\b", r.text)
-        assert "Sample Commander Deck" in r.text  # the newest decks with their covers
-        assert "<footer" not in r.text  # no footer (Q1): the Guide is a row on the Account page
+        assert "Sample Commander Deck" in r.text
+        assert "<footer" not in r.text
         assert "Connect an AI assistant" in r.text and "https://mtg.test/mcp" in r.text
-        # Deck covers come from Scryfall, so the home page carries the deck pages' CSP (the e2e
-        # suite checks the deployed header against the same string).
         assert r.headers["content-security-policy"] == (
             "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; manifest-src 'self'; "
             "connect-src 'self'; img-src 'self' https://cards.scryfall.io; form-action 'self'; "
@@ -89,10 +80,7 @@ async def test_home_without_a_link_points_at_the_account_page(stack: Stack) -> N
         await b.aclose()
 
 
-# -- deck page toolbar ------------------------------------------------------------------------
 async def test_deck_toolbar_selects_sit_inside_their_own_form(stack: Stack) -> None:
-    """Regression: the Quick add form used to be nested inside the view form, so the browser
-    closed the outer form early and View as / Group by / Sort by submitted nothing."""
     b = await linked(stack)
     try:
         r = await b.http.get("/decks/42", headers=NAV)
@@ -101,19 +89,16 @@ async def test_deck_toolbar_selects_sit_inside_their_own_form(stack: Stack) -> N
         start = r.text.rindex("<form", 0, start)
         end = r.text.index("</form>", start)
         viewform = r.text[start:end]
-        assert "<form" not in viewform[5:]  # no nested form
+        assert "<form" not in viewform[5:]
         assert "name='view'" in viewform and "name='group'" in viewform and "name='sort'" in viewform
         quick = r.text[r.text.index("class='field add quick'") : start]
-        assert "</form>" in quick  # the Quick add form closes before the view form opens
-        # the banner art is painted by a ::before layer, so the banner itself no longer clips the
-        # More menu (the old rule was .banner{overflow:hidden})
+        assert "</form>" in quick
         banner_rule = (
             ".banner{position:relative;margin:0 calc(-1 * var(--gutter)) 1rem;color:#fff;isolation:isolate;"
             "z-index:2}"
         )
         css = (await b.http.get(re.search(r"href='(/static/deck\.css\?v=[0-9a-f]{12})'", r.text)[1])).text
         assert ".banner::before{" in css and banner_rule in css
-        # stacks view groups the cards by category with drag-and-drop hooks on the owner's deck
         r = await b.http.get("/decks/42?view=stacks", headers=NAV)
         assert "class='deckview stacks'" in r.text and "data-own='1'" in r.text
         assert "data-group='Artifact'" in r.text and "data-card='Sol Ring'" in r.text
@@ -122,10 +107,9 @@ async def test_deck_toolbar_selects_sit_inside_their_own_form(stack: Stack) -> N
         await b.aclose()
 
 
-# -- search and user pages --------------------------------------------------------------------
 async def test_search_and_user_pages_are_gated_and_list_public_decks(stack: Stack) -> None:
     anon = stack.h.http
-    for path in ("/search", "/users/alice", "/collection"):  # the guide reads signed out (C2)
+    for path in ("/search", "/users/alice", "/collection"):
         r = await anon.get(path, headers=NAV)
         assert r.status_code == 302 and r.headers["location"].startswith("/login?next="), path
     b = Browser(stack.h)
@@ -135,14 +119,13 @@ async def test_search_and_user_pages_are_gated_and_list_public_decks(stack: Stac
         assert r.status_code == 200 and "name='name'" in r.text and "name='commander'" in r.text
         r = await b.http.get("/search?q=Sample&order=-viewCount", headers=NAV)
         assert r.status_code == 200, r.text
-        assert "Sample Commander Deck" in r.text and "Amy" not in r.text  # Amy's deck is private
-        assert "by alice" in r.text  # the owner is shown on every result
+        assert "Sample Commander Deck" in r.text and "Amy" not in r.text
+        assert "by alice" in r.text
         assert stack.ark.search_params[-1]["name"] == "Sample"
         assert stack.ark.search_params[-1]["orderBy"] == "-viewCount"
         r = await b.http.get("/search?commander=Aesi", headers=NAV)
         assert stack.ark.search_params[-2]["commanderName"] == "Aesi"
         assert stack.ark.search_params[-2]["deckFormat"] == "3"
-        # Archidekt matches a commander only by its full name: the part is looked up and searched again
         assert stack.ark.search_params[-1]["commanderName"] == "Aesi, Tyrant of Gyre Strait"
         r = await b.http.get("/users/alice", headers=NAV)
         assert r.status_code == 200 and "Sample Commander Deck" in r.text
@@ -163,10 +146,7 @@ async def test_search_tool_lists_public_decks_only(stack: Stack) -> None:
     assert all("private" not in d or not d["private"] for d in out["decks"])
 
 
-# -- collection ------------------------------------------------------------------------------
 async def test_collection_page_add_step_remove_and_export(stack: Stack) -> None:
-    """The collection is the linked account's Archidekt Collection: every change lands there (the
-    fake's per-user records) and the deck page's green dot is Archidekt's own ``owned`` count."""
     b = await linked(stack)
     try:
         r = await b.http.get("/collection", headers=NAV)
@@ -184,14 +164,11 @@ async def test_collection_page_add_step_remove_and_export(stack: Stack) -> None:
         r = await b.http.post("/collection", data={"csrf": csrf, "action": "inc", "id": rid})
         assert r.status_code == 303
         assert stack.ark.collections["alice"][int(rid)]["quantity"] == 3
-        # adding the same printing again tops up the existing record instead of duplicating it
         r = await b.http.post(
             "/collection", data={"csrf": csrf, "action": "add", "name": "Sol Ring", "quantity": "1"}
         )
         assert r.status_code == 303 and len(stack.ark.collections["alice"]) == 1
         assert stack.ark.collections["alice"][int(rid)]["quantity"] == 4
-        # the deck page marks cards the signed-in member owns: the dot named "You own a copy"
-        # (owner's pass-4 answer Q8)
         r = await b.http.get("/decks/42", headers=NAV)
         assert "<span class='owned' role='img' aria-label='You own a copy' title='You own a copy'>" in r.text
         csv = await b.http.get("/collection/export.csv")
@@ -204,11 +181,9 @@ async def test_collection_page_add_step_remove_and_export(stack: Stack) -> None:
         assert r.status_code == 303 and stack.ark.collections["alice"] == {}
         r = await b.http.get("/collection", headers=NAV)
         assert "Sol Ring" not in r.text
-        # a stale or missing CSRF token adds nothing and sends the member back with a notice
         r = await b.http.post("/collection", data={"csrf": "nope", "action": "add", "name": "Sol Ring"})
         assert r.status_code == 303 and r.headers["location"] == "/collection?err=expired"
         assert stack.ark.collections["alice"] == {}
-        # nothing about the cards is kept on the gateway
         tables = [
             row[0]
             for row in stack.h.app.state.gateway.db._conn.execute(
@@ -221,9 +196,6 @@ async def test_collection_page_add_step_remove_and_export(stack: Stack) -> None:
 
 
 async def test_collection_import_from_csv_and_plain_list(stack: Stack) -> None:
-    """Import a list on the Collection page: the page's own Export CSV round-trips (same printings,
-    finishes and counts), a CSV with Archidekt's column names and a plain card list work too,
-    and an oversized or unreadable paste adds nothing and says why."""
     from mtg_gateway.collection import CollectionError, parse_collection_import
 
     b = await linked(stack)
@@ -242,7 +214,6 @@ async def test_collection_import_from_csv_and_plain_list(stack: Stack) -> None:
         assert rows == {("Sol Ring", "Normal"): 2, ("Opt", "Foil"): 1}, rows
         exported = (await b.http.get("/collection/export.csv")).text
         assert exported.splitlines()[0].startswith("Quantity,Name,Finish,Condition")
-        # the export imports back: the same printings in the same finishes get their copies topped up
         r = await import_list(b, {"csrf": csrf, "action": "import", "text": exported})
         assert r.status_code == 303 and "ok=imported" in r.headers["location"]
         rows = {
@@ -250,7 +221,6 @@ async def test_collection_import_from_csv_and_plain_list(stack: Stack) -> None:
             for c in stack.ark.collections["alice"].values()
         }
         assert rows == {("Sol Ring", "Normal"): 4, ("Opt", "Foil"): 2}, rows
-        # Archidekt's own column names, extra columns ignored, header order free
         arch = "Name,Set Code,Collector Number,Quantity,Foil,Condition,Price\nSol Ring,cmr,436,3,,NM,1.20\n"
         r = await import_list(b, {"csrf": csrf, "action": "import", "text": arch})
         assert "ok=imported" in r.headers["location"]
@@ -259,7 +229,6 @@ async def test_collection_import_from_csv_and_plain_list(stack: Stack) -> None:
             for c in stack.ark.collections["alice"].values()
             if c["card"]["oracleCard"]["name"] == "Sol Ring"
         ] == [7]
-        # refusals: too many rows, nothing readable
         many = "Quantity,Name\n" + "\n".join(f"1,Card {i}" for i in range(5_001))
         r = await import_list(b, {"csrf": csrf, "action": "import", "text": many})
         assert r.headers["location"].startswith("/collection?err=toomany&r=")
@@ -279,7 +248,7 @@ async def test_collection_import_from_csv_and_plain_list(stack: Stack) -> None:
             "Quantity,Name\n٣,Sol Ring\n",
             "Quantity,Name\n1.5,Sol Ring\n",
         ):
-            with pytest.raises(CollectionError):  # a count that is not a plain number is refused, not a crash
+            with pytest.raises(CollectionError):
                 parse_collection_import(bad)
     finally:
         await b.aclose()
@@ -297,22 +266,18 @@ async def test_collection_json_api_and_cross_member_isolation(stack: Stack) -> N
         )
         assert r.status_code == 200, r.text
         out = r.json()
-        # the finish asked for is kept (Archidekt's record "modifier" is Foil); a printing that
-        # Archidekt lists in one finish only would be stored in that finish instead
         assert out["ok"] and len(out["added"]) == 1 and out["added"][0]["finish"] == "foil"
         assert stack.ark.collections["alice"][out["added"][0]["id"]]["modifier"] == "Foil"
         rid = out["added"][0]["id"]
         r = await api(alice, "POST", f"/collection/api/rows/{rid}", {"quantity": 4})
         assert r.status_code == 200 and r.json()["row"]["quantity"] == 4
         assert stack.ark.collections["alice"][rid]["quantity"] == 4
-        # no CSRF header: refused
         r = await alice.http.post(
             f"/collection/api/rows/{rid}",
             content=json.dumps({"quantity": 9}),
             headers={"Content-Type": "application/json"},
         )
         assert r.status_code == 403
-        # another member without a linked account is told to link one, and sees nothing
         stack.h.idp.user = {
             **stack.h.idp.user,
             "sub": "bob-sub",
@@ -324,7 +289,6 @@ async def test_collection_json_api_and_cross_member_isolation(stack: Stack) -> N
         assert r.status_code == 200 and "Sol Ring" not in r.text and "Link Archidekt" in r.text
         r = await api(bob, "POST", f"/collection/api/rows/{rid}", {"quantity": 1})
         assert r.status_code == 409 and r.json()["error"] == "not_linked", r.text
-        # linked to a different Archidekt account, bob still cannot reach alice's record
         r = await bob.link("amy", "pw-amy")
         assert r.status_code == 303, r.text
         r = await api(bob, "POST", f"/collection/api/rows/{rid}", {"quantity": 1})
@@ -336,7 +300,6 @@ async def test_collection_json_api_and_cross_member_isolation(stack: Stack) -> N
         assert r.json()["rows"] == 0
         r = await alice.http.get("/collection/api/summary")
         assert r.json()["rows"] == 1 and r.json()["cards"] == 4
-        # anonymous: 401 with a login hint, never data
         r = await stack.h.http.get("/collection/api/summary")
         assert r.status_code == 401 and r.json()["error"] == "unauthenticated"
     finally:
@@ -345,8 +308,6 @@ async def test_collection_json_api_and_cross_member_isolation(stack: Stack) -> N
 
 
 async def test_collection_tools(stack: Stack) -> None:
-    """The assistant reads the collection freely; changing it is a proposal (kind ``collection``)
-    that waits for the member like a deck edit, and applies through the same gate."""
     b = await linked(stack)
     try:
         token = await mcp_token(stack.h)
@@ -359,10 +320,9 @@ async def test_collection_tools(stack: Stack) -> None:
             )
         )
         assert p["ok"] is True and p["kind"] == "collection" and p["state"] == "pending", p
-        assert p["risk"] == "low" and p["assistant_may_apply"] is False  # manual mode: the member applies
+        assert p["risk"] == "low" and p["assistant_may_apply"] is False
         assert "Add 2 Sol Ring" in p["diff"] and "Add 1 Arcane Signet" in p["diff"]
-        assert stack.ark.collections.get("alice", {}) == {}  # nothing sent yet
-        # the review page names the target, and the member's Apply writes to Archidekt
+        assert stack.ark.collections.get("alice", {}) == {}
         csrf = await b.csrf("/collection")
         review = await b.http.get(f"/proposals/{p['proposal_id']}", headers=NAV)
         assert review.status_code == 200 and "Your binder" in review.text
@@ -379,7 +339,6 @@ async def test_collection_tools(stack: Stack) -> None:
         assert changed == [(0, 2), (0, 1)], a
         out = structured(await call(stack.h, token, "list_collection", {}))
         assert out["ok"] is True and out["count"] == 2
-        # removing is a proposal too, resolved against the collection so the diff names the card
         rid = next(r["id"] for r in out["cards"] if r["name"] == "Sol Ring")
         p2 = structured(
             await call(stack.h, token, "propose_collection_changes", {"remove": [{"id": rid, "quantity": 1}]})
@@ -391,11 +350,9 @@ async def test_collection_tools(stack: Stack) -> None:
             json={"version": p2["version"]},
         )
         assert a2.status_code == 200, a2.text
-        # the result says what the removal took and what is left, not only the record's old count
         gone = a2.json()["result"]["removed"][0]
         assert (gone["previous_quantity"], gone["removed_quantity"], gone["quantity"]) == (2, 1, 1), gone
         assert sorted(r["quantity"] for r in stack.ark.collections["alice"].values()) == [1, 1]
-        # the assistant cannot apply it itself in manual mode
         p3 = structured(await call(stack.h, token, "propose_collection_changes", {"add": ["Sol Ring"]}))
         refused = structured(await call(stack.h, token, "apply_proposal", {"proposal_id": p3["proposal_id"]}))
         assert refused["ok"] is False and refused["error"] == "browser_required"
@@ -404,10 +361,8 @@ async def test_collection_tools(stack: Stack) -> None:
             headers={"X-CSRF-Token": csrf},
             json={"version": p3["version"]},
         )
-        grown = a3.json()["result"]["added"][0]  # one more copy on the record that holds one
+        grown = a3.json()["result"]["added"][0]
         assert (grown["previous_quantity"], grown["added_quantity"], grown["quantity"]) == (1, 1, 2), grown
-        # social actions only exist as proposals the member approves each time,
-        # and no tool writes the collection directly
         listing = sse_json(await stack.h.mcp(token, "tools/list"))
         names = {t["name"] for t in listing["result"]["tools"]}
         assert {"list_collection", "propose_collection_changes"} <= names
@@ -429,19 +384,17 @@ async def test_read_only_token_cannot_propose_collection_changes(stack: Stack) -
         assert out["ok"] is False and out["error"] == "insufficient_scope", out
         assert stack.ark.collections.get("alice", {}) == {}
         listed = structured(await call(stack.h, token, "list_collection", {}))
-        assert listed["ok"] is True  # reading stays open to a read-only app
+        assert listed["ok"] is True
     finally:
         await b.aclose()
 
 
-# -- guide and app layout ---------------------------------------------------------------------
 async def test_guide_is_end_user_documentation(stack: Stack) -> None:
     b = Browser(stack.h)
     try:
         await b.login("/guide")
         r = await b.http.get("/guide", headers=NAV)
         assert r.status_code == 200
-        # the four Diátaxis parts, in order, each with its own sections nested under it
         parts = [r.text.index(f"id='{pid}'") for pid in ("tutorials", "howto", "reference", "explanation")]
         assert parts == sorted(parts)
         for word in (
@@ -463,7 +416,6 @@ async def test_guide_is_end_user_documentation(stack: Stack) -> None:
             "Use the Android app",
         ):
             assert word in r.text, word
-        # the contents page (one page a topic since decision C8), and a topic with the contents rail
         assert "<div class='gcontents'>" in r.text and "src='/static/guide.js?v=" in r.text
         topic = (await b.http.get("/guide/tut-link", headers=NAV)).text
         assert "<nav aria-label='Guide contents'>" in topic and "<h1 id='tut-link-h'>" in topic
@@ -471,7 +423,6 @@ async def test_guide_is_end_user_documentation(stack: Stack) -> None:
         assert js.status_code == 200 and "guide-q" in js.text
         for banned in ("docker", "Docker", "MTG_", "Portainer", "compose"):
             assert banned not in r.text, banned
-        # the Guide is a row on the Account page the picture opens
         hub = (await b.http.get("/account", headers=NAV)).text
         assert "<a class='yrow' href='/guide'>" in hub
     finally:
@@ -483,27 +434,23 @@ async def test_android_app_gets_the_app_layout(stack: Stack) -> None:
     try:
         await b.login("/")
         web = await b.http.get("/decks", headers=NAV)
-        assert "<footer" not in web.text and "class='app" not in web.text  # no footer anywhere (Q1)
+        assert "<footer" not in web.text and "class='app" not in web.text
         assert "data-native" not in web.text
         app = await b.http.get("/decks", headers={**NAV, **APP_UA})
         assert app.status_code == 200
         assert "<footer" not in app.text
         assert re.search(r"<body class='[^']*\bapp\b", app.text)
-        # the app's own actions are the Account page's This app rows, not in every page's bar
         assert "data-native" not in app.text
         hub = await b.http.get("/account", headers={**NAV, **APP_UA})
         for action in ("openCamera", "reload", "openCopiedLink", "changeGateway", "checkForUpdates"):
             assert f"data-native='{action}'" in hub.text, action
-        assert "openInBrowser" not in hub.text  # gone from the app (the owner, 2026-10-25)
+        assert "openInBrowser" not in hub.text
         assert "data-native" not in (await b.http.get("/account", headers=NAV)).text
     finally:
         await b.aclose()
 
 
 async def test_account_page_in_the_app_has_a_this_app_group(stack: Stack) -> None:
-    """Inside the app the Account page has This app (with the installed version on Check for app
-    updates), not the Android app row; in an Android browser the other way round (the app is
-    offered to an Android browser only, IR-14)."""
     b = Browser(stack.h)
     try:
         await b.login("/account")
@@ -518,12 +465,9 @@ async def test_account_page_in_the_app_has_a_this_app_group(stack: Stack) -> Non
         assert "href='/install?for=android'" not in main and "<h2 class='ui-group'>This app</h2>" in main
         row = main[main.index("data-native='checkForUpdates'") :]
         assert "<span class='val' title='0.6.4'>0.6.4</span>" in row[: row.index("</button>")]
-        # the details page no longer has an App card of its own
         details = await b.http.get("/account/details", headers={**NAV, **APP_UA})
         assert "<div class='card' id='app'>" not in details.text
 
-        # a user agent with the mark but no readable version: no version, and nothing from the
-        # user agent reaches the page
         odd = {"User-Agent": "Mozilla/5.0 MTGAssistant/<b>x</b>"}
         r = await b.http.get("/account", headers={**NAV, **odd})
         assert "<b>x</b>" not in r.text and "data-native='checkForUpdates'" in r.text

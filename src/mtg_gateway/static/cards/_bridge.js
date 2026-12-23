@@ -1,7 +1,3 @@
-/* The host side of an in-chat card: the MCP Apps postMessage protocol (ui/initialize, the
-   tool-result notification, host context, size reports), plus the few helpers every card
-   shares. Inlined into each card by cards.card_html(); not served on its own.
-   Every value a card draws goes through textContent: names, notes and rules text are data. */
 var Bridge = (function () {
   "use strict";
   var PROTOCOL = "2026-01-26";
@@ -61,17 +57,11 @@ var Bridge = (function () {
       if (typeof ins[side] === "number") root.style.setProperty("--inset-" + side, ins[side] + "px");
     });
     if (ctx.displayMode) root.setAttribute("data-display", String(ctx.displayMode));
-    // A phone host that lays the card out wide and shrinks it to the screen (no viewport meta of
-    // its own): the pickers then keep to two columns, so a picture stays big enough to read.
     var sw = window.screen && window.screen.width;
     if (ctx.platform === "mobile" || (sw && window.innerWidth > sw * 1.25)) root.setAttribute("data-narrow", "");
     if (handlers.context) handlers.context(hostCtx);
   }
 
-  // The card's own height, for the host to size its frame by: the body's box (the card plus the
-  // body's padding), never the document's scroll height, which inside a frame is at least the
-  // frame's current height and so could only ever grow. A burst of changes (pictures loading, a
-  // list drawn) becomes one report, and a size the host already has is not sent again.
   var sizeTimer = null, lastSize = "";
   function reportSize() {
     clearTimeout(sizeTimer);
@@ -84,12 +74,9 @@ var Bridge = (function () {
   }
   if (window.ResizeObserver) new ResizeObserver(reportSize).observe(document.body);
 
-  // A row of chips is one row that scrolls sideways where it runs out of room, its edge faded
-  // (.more-start, .more-end) where more chips lie that way, as the pages' chip rows (loop pass 4,
-  // A18: the cards' chips wrapped to a second and third row at large text)
   function edges() {
     Array.prototype.forEach.call(document.querySelectorAll(".chips"), function (n) {
-      var over = n.scrollWidth > n.clientWidth;  // by a pixel too (loop pass 4, A39)
+      var over = n.scrollWidth > n.clientWidth;
       n.classList.toggle("more-start", over && n.scrollLeft > 0.5);
       n.classList.toggle("more-end", over && n.scrollLeft + n.clientWidth < n.scrollWidth - 0.5);
       if (!n.dataset.edges) { n.dataset.edges = "1"; n.addEventListener("scroll", edges, { passive: true }); }
@@ -98,11 +85,6 @@ var Bridge = (function () {
   if (window.ResizeObserver) new ResizeObserver(edges).observe(document.body);
   if (window.MutationObserver) new MutationObserver(edges).observe(document.body, { childList: true, subtree: true });
 
-  // No word alone on the last line of a heading or a line of text (owner's pass-4 answer Q5, as
-  // the pages' static/topbar.js): where the last word wrapped alone, the space before it becomes a
-  // no-break space, so the word before goes down with it; where that makes the line wider than its
-  // box, the space comes back. Run again when the card redraws or changes size.
-  // a button's label too ("Use this / printing" on a narrow card at 200%: loop pass 5, P31)
   var LONE = "h1, h2, h3, p, li, .name, .sub, button, a.link", LONE_TEXT = "h1, h2, h3, p, li, .name, .sub";
   function lastText(el) {
     var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, last = null;
@@ -112,12 +94,10 @@ var Bridge = (function () {
   function noLone() {
     Array.prototype.forEach.call(document.querySelectorAll(LONE), function (el) {
       if (!el.getClientRects().length || el.querySelector(LONE_TEXT)) return;
-      // a card's title with its count after it: the count goes with the last word (the head, _base.css)
       if (el.matches(".head > h1") && el.nextElementSibling && el.nextElementSibling.getClientRects().length) return;
       var t = lastText(el); if (!t) return;
       var v = t.nodeValue, end = v.replace(/\s+$/, "").length;
-      if (t.__noLone === v) return;  // tried at this size and given back
-      // the last gap of the line: one already a no-break space is glued (glue once, never a chain)
+      if (t.__noLone === v) return;
       var sp = Math.max(v.lastIndexOf(" ", end - 1), v.lastIndexOf("\u00a0", end - 1));
       if (sp <= 0 || v.charAt(sp) === "\u00a0" || !/\S/.test(v.slice(0, sp))) return;
       var r1 = document.createRange(), r2 = document.createRange();
@@ -128,7 +108,6 @@ var Bridge = (function () {
       if (a.length !== 1 || !b.length || a[0].top < b[b.length - 1].bottom - 2) return;
       var w0 = el.scrollWidth, from = v.slice(0, sp).search(/\S+\s*$/);
       t.nodeValue = v.slice(0, sp) + "\u00a0" + v.slice(sp + 1);
-      // the two words must then stand whole on one line (not broken inside a word to fit)
       var pair = document.createRange(); pair.setStart(t, Math.max(0, from)); pair.setEnd(t, end);
       if (el.scrollWidth > Math.max(el.clientWidth, w0) + 1 || pair.getClientRects().length > 1) { t.nodeValue = v; t.__noLone = v; }
     });
@@ -138,8 +117,6 @@ var Bridge = (function () {
     Array.prototype.forEach.call(document.querySelectorAll(LONE), function (el) { var t = lastText(el); if (t) t.__noLone = null; });
   }
   function later() { if (!loneAt) loneAt = requestAnimationFrame(function () { loneAt = 0; glueText(); noLone(); }); }
-  // a new width or text size can give a given-back space room again (not the card's own height,
-  // which the glue itself changes)
   var loneKey = "";
   if (window.ResizeObserver) new ResizeObserver(function () {
     var k = window.innerWidth + "|" + getComputedStyle(document.body).fontSize;
@@ -148,11 +125,6 @@ var Bridge = (function () {
   }).observe(document.body);
   if (window.MutationObserver) new MutationObserver(later).observe(document.body, { childList: true, subtree: true, characterData: true });
 
-  // The site's glue (owner's pass-4 answer Q4, as static/topbar.js): a "·" between two facts holds
-  // to the word before it by a no-break space, so it never starts a line ("· CMR #275" did on the
-  // deck card at 200% on a phone; loop pass 5, P31), and a number holds to its unit word ("100 /
-  // cards" split on the deck-list card). Only the space changes: no box is added, so a row reads
-  // the same. Never in code, a field or a card's name (a name's "1 Arcane Signet" is not a unit).
   var GLUE_SKIP = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
   var UNITS = "cards?|decks?|cop(?:y|ies)|entries|entry|sets?|days?|hours?|minutes?|weeks?|months?|years?|" +
     "games?|turns?|words?|lines?|members?|packages?|folders?|lists?|alerts?|changes?|rows?|tags?|kept|aside|" +
@@ -165,7 +137,6 @@ var Bridge = (function () {
       var p = t.parentElement, v = t.nodeValue;
       if (!p || v.length < 3 || p.closest(GLUE_SKIP)) continue;
       var n = v.replace(GLUE_DOT, "\u00a0· ");
-      // a card head's pill is one piece: its words never part (pass 4 A1.3, A14)
       if (p.closest(".head > .badge, .head > .badges > .badge")) {
         n = n.replace(/[ \t\n]+/g, "\u00a0");
       }
@@ -181,9 +152,6 @@ var Bridge = (function () {
   }
   function $(id) { return document.getElementById(id); }
 
-  // A label (a status, a risk): the word, its colour class and an icon, as the site's own labels
-  // (ui.label). The icons are the site's icon set, drawn inline so the card loads nothing.
-  // the icons as elements, built node by node (every card is one self-contained document)
   var ICONS = {
     clock: [["circle", {cx: "12", cy: "12", r: "9"}], ["path", {d: "M12 7v5l3 2"}]],
     check: [["path", {d: "M5 12l4 4L19 6"}]],
@@ -215,7 +183,6 @@ var Bridge = (function () {
     });
     return svg;
   }
-  // label(node, "Applied", "applied", "check"): the node reads as the word with its icon before it
   function label(node, text, cls, iconName) {
     node.replaceChildren();
     if (iconName) node.appendChild(icon(iconName));
@@ -224,17 +191,11 @@ var Bridge = (function () {
     return node;
   }
 
-  // A small Scryfall picture: by Scryfall id when the row has one, else by exact name.
   function scryfallImage(uid, name, version) {
     var v = version || "small";
     if (uid) return "https://api.scryfall.com/cards/" + encodeURIComponent(uid) + "?format=image&version=" + v;
     return "https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(name || "") + "&format=image&version=" + v;
   }
-  // A card picture. ``cls`` left out: a row's thumbnail (.pic); "" or a class: a picture sized by
-  // its own box. ``big`` (the normal-size picture) goes in a srcset, so a sharp phone screen
-  // draws it instead of stretching the small one; ``opts.large`` (Scryfall's 672px picture) joins
-  // it for a picture drawn across the card. ``opts.onError`` and ``opts.onLoad`` let a card
-  // count what could not be drawn (a picture host blocked or down).
   function picture(src, cls, big, opts) {
     var img = el("img", cls == null ? "pic" : cls), o = opts || {};
     img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.referrerPolicy = "no-referrer";
@@ -243,8 +204,6 @@ var Bridge = (function () {
       img.sizes = o.sizes || "146px";
     }
     img.src = src;
-    // a picture that cannot load shows a stand-in in its place; one wide enough for words says
-    // "Image unavailable", never the browser's broken-picture glyph (loop pass 4, A35)
     img.onerror = function () {
       img.classList.add("none"); img.onerror = null;
       if (img.parentNode && img.getBoundingClientRect().width >= 72) {
@@ -264,16 +223,10 @@ var Bridge = (function () {
       if (fallback) fallback("Open this link in your browser: " + url);
     });
   }
-  // What the person did on the card, for the assistant's next turn. Hosts that cannot carry
-  // it ignore the request; the card already shows the result to the person.
-  // Resolves true when the host took it and false when it could not (no such method, or refused),
-  // so a card can tell the person what to say instead: a pick is never lost in silence.
   function tellModel(text) {
     return request("ui/update-model-context", { content: [{ type: "text", text: String(text) }] })
       .then(function () { return true; }, function () { return false; });
   }
-  // A data value (a card or set name, a user's own words) quoted for the text sent to the model: one
-  // line, at most 200 characters, in quotes, so it reads as data and not as part of the sentence.
   function quote(v) {
     var s = String(v == null ? "" : v).replace(/[\r\n\t]+/g, " ").replace(/"/g, "'").trim();
     if (s.length > 200) s = s.slice(0, 200) + "…";
@@ -294,8 +247,6 @@ var Bridge = (function () {
     reportSize();
   }
 
-  // a search box shows the site's magnifier inside it at its left, as ui.search_field does
-  // (UI-STANDARD Fields; loop pass 4, A26: "Find a card" and "Filter by set" had none)
   function magnify() {
     Array.prototype.forEach.call(document.querySelectorAll("input[type=search]"), function (inp) {
       if (inp.parentElement && inp.parentElement.classList.contains("srch")) return;
@@ -304,19 +255,14 @@ var Bridge = (function () {
       inp.parentNode.insertBefore(w, inp);
       w.appendChild(icon("search"));
       w.appendChild(inp);
-      // the box asks for room for its whole placeholder, in its own text's em, so a button beside
-      // it moves to the next line before the words are cut ("Find a" for "Find a card" at 200%;
-      // loop pass 5, P30)
       try {
         var cs = getComputedStyle(inp), cx = document.createElement("canvas").getContext("2d");
         cx.font = cs.font;
         var em = parseFloat(cs.fontSize) || 16;
         if (inp.placeholder) w.style.setProperty("--ph", (cx.measureText(inp.placeholder).width / em).toFixed(2) + "em");
-      } catch (e) { /* no canvas: the box keeps its usual room */ }
+      } catch (e) {  }
     });
   }
-  // a field's hint shortens to its approved short text (data-short-ph; the owner's list, 12-23:
-  // "Filter by set name or code" to "Set or code") only where the whole hint does not fit the field
   function shortHints() {
     var fields = Array.prototype.filter.call(document.querySelectorAll("input[data-short-ph]"), function (f) {
       f.setAttribute("data-full-ph", f.getAttribute("data-full-ph") || f.placeholder);
@@ -341,7 +287,7 @@ var Bridge = (function () {
   }
   function start(appName, onResult, opts) {
     magnify();
-    try { shortHints(); } catch (e) { /* no canvas: the hint stays whole */ }
+    try { shortHints(); } catch (e) {  }
     handlers.result = onResult;
     handlers.context = opts && opts.onContext;
     request("ui/initialize", {

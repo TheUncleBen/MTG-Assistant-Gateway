@@ -1,10 +1,3 @@
-"""The toasts at the foot of the screen (static/cardmenu.js's shared one and the deck page's own,
-static/deck.js) in headless Chromium at 320, 360, 412 and 1280 px, at 100% and 200% text (a 28 px
-root, and every font doubled). Final polish AA2 on 71911eba: in the card-added toast at 200% text
-the check mark and the × sat alone on the first row and the message started under them; at 100%
-the check mark sat beside the middle line of a long message. The icon, the message's first line
-and the × share one row in every toast, and the icon is the text's size."""
-
 from __future__ import annotations
 
 import pytest
@@ -21,9 +14,6 @@ pytest.importorskip("playwright")
 
 LONG = "Okiri, Belligerent Bannerkeeper of the Greatest Grand Army"
 
-# the shared toast's variants, as the pages make them (static/cardmenu.js collect and watch): a
-# card added to the binder, a card put on the watchlist (its list and Undo), a card already
-# there, a lost connection, a plain note; True where the toast carries the check mark
 SHARED = {"added": True, "watched": True, "there": True, "lost": False, "plain": False}
 MAKE = """([kind, name]) => {
   const M = window.MtgMenu;
@@ -41,8 +31,6 @@ MAKE = """([kind, name]) => {
   })[kind]();
 }"""
 
-# one toast: whether its icon and its × share the row of the message's first line, the icon's
-# size against the text's, and the toast's fit on the screen
 ROW = """(sel) => {
   const t = document.querySelector(sel);
   if (!t) return null;
@@ -66,9 +54,7 @@ ROW = """(sel) => {
 }"""
 
 
-def _zoom(page, zoom: str) -> None:  # noqa: ANN001
-    """The page at 200% text. A toast made afterwards inherits the body's doubled size (the
-    text-only zoom sets it on the body, as Android's font scale does)."""
+def _zoom(page, zoom: str) -> None:
     if zoom != "none":
         page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
         redrawn(page)
@@ -100,7 +86,6 @@ def test_every_toast_keeps_its_icon_its_first_line_and_its_x_on_one_row(
         browser, page, errors = _page(p, server, sid, width, "light", exe)
         open_page(page, f"{server.base}/collection?view=list")
         _zoom(page, zoom)
-        # the Binder's own: a row removed, with Undo
         row = page.locator("li[data-id]").first
         assert row.locator("form.qty output").inner_text().strip() == "1"
         row.locator("form.qty button[value=dec]").click()
@@ -112,7 +97,6 @@ def test_every_toast_keeps_its_icon_its_first_line_and_its_x_on_one_row(
             page.evaluate(MAKE, [kind, LONG])
             page.locator(".toast.cards-toast").wait_for()
             _check(f"{kind} @{width} {zoom}", page.evaluate(ROW, ".toast.cards-toast"), icon=with_icon)
-        # the deck page's own, after a quick add
         open_page(page, f"{server.base}/decks/42?view=text")
         _zoom(page, zoom)
         add_card(page, "Cultivate")

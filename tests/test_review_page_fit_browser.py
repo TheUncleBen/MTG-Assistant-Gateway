@@ -1,8 +1,3 @@
-"""The review page after the independent review of 0.7.46, in headless Chromium at 390, 840 and
-1280 px, light and dark, and at 200 % text: a deck delete's summary ("1 Archidekt action; no cards
-change") wraps instead of widening the page; a Needs a look delete shows Reject and no Delete; a
-waiting edit's "Once applied" price line fits and reads at 4.5:1."""
-
 from __future__ import annotations
 
 import os

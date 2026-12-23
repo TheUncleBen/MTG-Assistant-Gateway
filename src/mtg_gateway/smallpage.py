@@ -1,30 +1,13 @@
-"""The small pages: sign-in and its errors, consent, "Signed out", "Your data was deleted", the
-expired-form and too-large answers, 404, 500 and 503.
-
-One look for all of them (the approved Sign-in and error pages mockup): a centred panel with the
-title, one or two short sentences, and the way forward as buttons, one of them orange. The words
-are plain: no setting names, no raw error codes and nothing a member cannot act on; what the
-person who runs the gateway needs goes to the log.
-
-``panel`` builds the page body (render it with ``heading=False`` and ``HEAD`` in ``head_extra``);
-``button`` builds the way-forward buttons. ``static/pages.js`` makes a Back button go back one
-page when there is one; without scripts its link goes to the page it names.
-"""
-
 from __future__ import annotations
 
 import html
 
 from .busy import outage
 
-# What a member reads when a sign-in cannot be finished for a reason only the gateway's log can
-# explain (a refused client secret, a bad ID token, a missing parameter).
 SIGNIN_FAILED = (
     "The sign-in couldn't be finished. Try again; if it keeps failing, tell the person who runs this gateway."
 )
 CANCELED = "You canceled the sign-in."
-# A sign-in link that is no longer good: the website's version, and the one for an assistant
-# connecting (Claude, ChatGPT, Codex), which goes back to the app instead of signing in again.
 EXPIRED_WEB = (
     "This sign-in link has expired, was already used, or was started in a different browser. "
     "You were not signed in."
@@ -53,7 +36,6 @@ APP_EXPIRED = (
 
 SCRIPT = "/static/pages.js"
 
-# The panel: 34rem wide, centred; on phones the buttons share the row.
 CSS = (
     ".sio{max-width:34rem;margin:1.5rem auto 0}"
     ".sio-p .ui-head{margin:0 0 .5rem}"
@@ -72,9 +54,6 @@ HEAD = f"<style>{CSS}</style><script src='{SCRIPT}' defer></script>"
 
 
 def button(text: str, href: str, *, primary: bool = False, back: bool = False) -> str:
-    """A way-forward button: a link drawn as a button, the one orange one with ``primary``.
-    ``back`` makes it go back one page where the browser has one (static/pages.js); ``href`` is
-    where it goes otherwise."""
     cls = "btn btn-primary" if primary else "btn btn-plain"
     extra = " data-history-back" if back else ""
     return f"<a class='{cls}' href='{html.escape(href)}'{extra}>{html.escape(text)}</a>"
@@ -85,8 +64,6 @@ def home() -> str:
 
 
 def panel(title: str, body_html: str, actions_html: str = "", extra_html: str = "") -> str:
-    """The small page's body: the panel with its title, the text (trusted markup), the buttons
-    and anything after them (small print). Render with ``heading=False``."""
     acts = f"<div class='ui-actions'>{actions_html}</div>" if actions_html else ""
     return (
         "<div class='sio'><section class='card sio-p'>"
@@ -116,8 +93,6 @@ def signin_canceled(login_href: str = "/login") -> str:
 
 
 def signin_unavailable(login_href: str = "/login") -> str:
-    """Not Home: every member page needs a sign-in, so Home led straight back here. The guide
-    reads signed out."""
     return panel(
         "Sign-in unavailable",
         p(UNAVAILABLE),
@@ -134,15 +109,10 @@ def link_expired_app() -> str:
 
 
 def refused(message: str, status: int = 403) -> str:
-    """A sign-in the gateway itself refused for a reason the member can act on (not in the group,
-    account disabled, another sign-in provider): the message as it is, with Home."""
     return panel("Sign-in failed", p(message), home())
 
 
 def login_error(kind: str, message: str, *, assistant: bool, login_href: str = "/login") -> str:
-    """The page for an auth_provider.LoginError: by its ``kind``, the expired-link page (the
-    assistant's version when an app was connecting, else the website's), the unavailable page, the
-    gateway's own refusal with its message, or the plain "couldn't be finished" page."""
     if kind == "expired":
         return link_expired_app() if assistant else link_expired_web(login_href)
     if kind == "unavailable":
@@ -157,8 +127,6 @@ def login_error_title(kind: str) -> str:
 
 
 def form_expired(reload_text: str, reload_href: str, back_href: str, *, nothing: str) -> str:
-    """An expired form: the sentence, what was not done ("Nothing was applied."), Reload and
-    Back."""
     return panel(
         "Form expired",
         p(FORM_EXPIRED) + f"<p class='muted small' style='margin:0'>{html.escape(nothing)}</p>",

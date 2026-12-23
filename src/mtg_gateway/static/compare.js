@@ -1,5 +1,3 @@
-// Compare page: My decks is read from /api/decks/mine when the page was drawn before the deck
-// list was (a cold start), and a card name that either deck holds opens the shared card viewer.
 (function () {
   "use strict";
   var box = document.querySelector(".cmp-mine [data-pick-src]");
@@ -11,8 +9,8 @@
       .then(function (data) {
         if (!data || !data.ok || typeof data.html !== "string") throw new Error("bad answer");
         done();
-        if (data.html) { box.outerHTML = data.html; return; } // the chips, as the page draws them
-        if (head) head.remove();  // no other deck to pick: nothing, as the page would show
+        if (data.html) { box.outerHTML = data.html; return; }
+        if (head) head.remove();
         box.remove();
       })
       .catch(function () {
@@ -36,7 +34,6 @@
     var node = e.target.closest ? e.target.closest(".cardlink[data-card]") : null;
     if (!node) return;
     e.preventDefault();
-    // Scryfall is the viewer's own pill, with EDHREC and TCGplayer
     CardView.open(CardView.fromElement(node), []);
   });
 })();

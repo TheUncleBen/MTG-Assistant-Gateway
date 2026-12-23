@@ -7,8 +7,8 @@
 <title>Deck change proposal</title>
 <style>
 /*@BASE@*/
-/* The proposal card's own look on top of the shared base. */
-/* the state and risk labels, by colour */
+
+
 .badge.pending,.badge.risk.high{background:var(--amber-bg);color:var(--amber)}
 .badge.applying{background:var(--amber-bg);color:var(--amber)}
 .badge.updated,.badge.risk.consent{background:var(--bg2);color:var(--muted)}
@@ -22,19 +22,18 @@ ul.changes li:first-child{border-top:0}
 ul.changes li.add{border-left-color:var(--green)} ul.changes li.remove{border-left-color:var(--red)}
 ul.changes li.change,ul.changes li.category,ul.changes li.finish,ul.changes li.printing,ul.changes li.commander,
 ul.changes li.detail,ul.changes li.description{border-left-color:var(--muted)}
-/* A row with no picture (a setting, or a picture that did not load) leaves no empty column. */
+
 ul.changes li.nopic{grid-template-columns:minmax(0,1fr) auto}
 .act{font-size:.6875rem;font-weight:700;color:var(--muted);display:block}
 li.add .act{color:var(--green)} li.remove .act{color:var(--red)}
 .name{display:block;overflow-wrap:break-word}
 .name .sub{display:block;font-size:.75rem;color:var(--muted);margin-top:1px}
 .qty{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;font-size:.8125rem;color:var(--muted)}
-/* A change's text (Main → Maybeboard) may wrap, so on a narrow card it never squeezes the card name to a letter a line. */
+
 ul.changes li .qty{white-space:normal;text-align:right;overflow-wrap:break-word;max-width:min(20em,32vw)}
-/* On a narrow card the count or change sits on the action's line, so a row takes two lines, not three. */
+
 @media (max-width:420px){
-  /* the action label keeps its own width and a long change (Main → Maybeboard …) wraps beside
-     it, so the two never overlap */
+
   ul.changes li:not(.group):not(.more-row){grid-template-columns:auto max-content minmax(0,1fr);
     grid-template-areas:"pic act qty" "pic name name";row-gap:2px;column-gap:10px}
   ul.changes li.nopic{grid-template-columns:max-content minmax(0,1fr);grid-template-areas:"act qty" "name name"}
@@ -42,10 +41,7 @@ ul.changes li .qty{white-space:normal;text-align:right;overflow-wrap:break-word;
   ul.changes li .pic{grid-area:pic} ul.changes li .act{grid-area:act;align-self:end}
   ul.changes li .name{grid-area:name} ul.changes li .qty{grid-area:qty;align-self:end;max-width:none;justify-self:end}
 }
-/* a change that names a place (Main → Maybeboard) takes a line of its own under the card's name,
-   the row's whole width, so its words never break inside, at every width: one move row on every
-   card (loop pass 4, A6.3, A36: squeezed beside the action label, "Maybe / board" at 200% text, and
-   three layouts of the row between 884 px and a desktop) */
+
 ul.changes li:not(.group):not(.more-row):not(.add):not(.remove){grid-template-columns:auto minmax(0,1fr);
   grid-template-areas:"pic act" "pic name" "pic qty";row-gap:2px;column-gap:10px}
 ul.changes li.nopic:not(.group):not(.more-row):not(.add):not(.remove){grid-template-columns:minmax(0,1fr);
@@ -58,37 +54,32 @@ li.add .qty{color:var(--green)} li.remove .qty{color:var(--red)}
 ul.changes li.group{display:block;padding:5px 10px;font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
   color:var(--muted);background:var(--bg2);border-left-color:var(--border)}
 ul.changes li.more-row{display:block;padding:4px 10px;border-left-color:var(--border)}
-/* The state and risk badges stay whole and follow the title's last word (the cards' head, _base.css);
-   on a narrow card the risk badge moves under the state one, and the risk badge may wrap */
+
 .badge.risk{white-space:normal;text-align:center;flex:0 1 auto}
-/* beside the High label when Full auto applies the change anyway: a plain note, not a label */
+
 .nopress{display:inline-flex;align-items:center;gap:4px;font-size:.75rem;color:var(--muted);white-space:nowrap}
 .nopress svg.i{width:12px;height:12px;fill:none;stroke:var(--green);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-/* Locked (the 700 ms after drawing, and while a press is out), a button keeps its own look, not
-   faded and not outlined, as the review page's Apply and Reject (final audit D25) */
+
 button:disabled{opacity:1;cursor:wait}
 .why{margin-top:10px;padding:10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2)}
 .why label{display:block;font-size:.8125rem;margin-bottom:6px}
-/* the rest of its look is the base's textarea */
+
 .why textarea{min-height:64px}
 .why .actions{margin-top:8px}
-/* The other changes waiting on this deck: one line, Apply all and Review all. */
+
 .also{margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2)}
 .also p{margin:0;font-size:.8125rem;overflow-wrap:break-word}
 .also .actions{margin-top:8px}
 .also ol{margin:6px 0 0;padding-left:22px;font-size:.8125rem}
 .also ol .why{display:block;font-size:.75rem;color:var(--muted)}
-/* What an Apply all did not send, each with why. */
+
 .notsent{margin:8px 0 0;padding-left:22px;font-size:.8125rem}
 .also ol li,.notsent li{margin:3px 0;overflow-wrap:break-word}
-/* A card that no longer asks for anything (a newer card below, or a proposal decided, withdrawn,
-   replaced or expired): its heading and one line, no list and no pictures. */
+
 .card.stub .sum,.card.stub ul.changes,.card.stub .note,.card.stub .foot,.card.stub .also,.card.stub .why,
 .card.stub .notsent{display:none}
 .card.stub .status{margin-top:6px}
-/* Open in the app or browser: the cards' link button (_base.css a.link) in a row of its own under the
-   status line, at its right from 600 px as every card's buttons (one look for one function: loop
-   pass 5, P27/P32; it was a grey capsule alone at the row's left) */
+
 .open-row{margin-top:10px}
 .card.stub .head h1{font-size:1rem}
 </style>
@@ -119,56 +110,32 @@ button:disabled{opacity:1;cursor:wait}
 /*@BRIDGE@*/
 (function () {
   "use strict";
-  // "Held: it depends on #3, …", as the Proposals page writes it (batch.held_text)
   function lowerFirst(t) { return t ? t.charAt(0).toLowerCase() + t.slice(1) : t; }
-  // the shared host protocol (_bridge.js), inlined by cards.card_html
   var B = Bridge;
   var APPROVAL_KEY = "mtg/approval";
-  // "Apply all": this app's waiting changes on the deck
   var SET_KEY = "mtg/approval_set";
-  // the card's number: in _meta since 0.7.46 (out of what the model reads), before in the result
   function seqOf(r) {
     r = r || {};
     return Number((r._meta || {})["mtg/card_seq"] || (r.structuredContent || {}).card_seq) || 0;
   }
-  // MAX_IMAGES: Scryfall thumbnails at most (the first rows only, the rest is text); COLLAPSE_AT: a
-  // longer list shows a summary and this many rows until "Show all"; ROWS_READ: rows a timed read
-  // asks for (Show all reads the whole list once)
   var MAX_IMAGES = 6;
   var COLLAPSE_AT = 6;
   var ROWS_READ = 8;
-  // buttons stay disabled this long after the card is drawn
   var ARM_DELAY_MS = 700;
-  // While a waiting proposal's card is on screen it reads the proposal again this often, so it
-  // follows an amend, a withdraw or a press elsewhere; at most REFRESH_MAX timed reads each time it
-  // comes on screen (Approve reads it once more anyway).
   var REFRESH_EVERY_MS = 30000, REFRESH_MAX = 6;
-  // how often a running apply's progress is read
   var APPLYING_POLL_MS = 5000;
-  // A read that fails is tried again after 2 s, 4 s, 8 s ... (at most a minute apart), up to
-  // RETRY_MAX times, so a card never keeps showing buttons it could not check
   var RETRY_FIRST_MS = 2000, RETRY_LAST_MS = 60000, RETRY_MAX = 6;
-  // This card's own number among the cards drawn for its proposal in this chat (the result that
-  // drew it says so); a read that names a higher one means a newer card is below
   var mySeq = 0, stepped = false;
-  // A card drawn waiting draws one line (no list, pictures or buttons) until its first read says
-  // it is still the newest card of a change that still waits: a chat where the assistant drew ten
-  // cards loads the pictures of one. A read that fails, or none within CHECK_WAIT_MS, draws it
-  // whole from its own result, as before (Approve reads it once more anyway).
   var checking = false, drawn = null, checkTimer = null;
   var CHECK_WAIT_MS = 4000;
-  // this card's own Approve or Apply all decided it: it keeps the outcome
   var pressedHere = false;
   var proposal = null, approval = null, armed = false, busy = false, heldCode = null;
   var applySet = null, confirming = false;
-  // Undo on the card (QOL-01): the code this card applied its change with, kept for its Undo
-  // button (undo_proposal takes the same code); the kinds the gateway can undo (decks.UNDO_KINDS)
   var undoCode = null, undoFor = null;
   var UNDO_KINDS = /^(edit|details|restore|categories)$/;
   var request = B.request, reportSize = B.reportSize, el = B.el, $ = B.$, setStatus = B.setStatus, tellModel = B.tellModel;
   function openLink(url) { B.openLink(url, function (text) { setStatus(text, ""); }); }
 
-  // -- rendering (every value goes through textContent; names are data, never markup) ---------
   function label(r) {
     var l = r.name == null ? "" : String(r.name);
     if (r.printing) l += " " + r.printing;
@@ -179,14 +146,11 @@ button:disabled{opacity:1;cursor:wait}
     return l;
   }
   function arrow(a, b) { return String(a) + " → " + String(b); }
-  // The new description as the user will approve it: its first 300 characters on one line.
   function excerpt(text, len) {
     var t = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
     if (!t) return "changed, " + len + " chars";
     return "“" + (t.length > 300 ? t.slice(0, 299) + "…" : t) + "”";
   }
-  // An account action in words; a comment edit, delete or vote also quotes the comment it is about,
-  // as the review page does, so the right one is approved.
   function actionLine(r) {
     var t = String(r.text || "");
     var was = r.before_text ? excerpt(r.before_text, String(r.before_text).length) : "";
@@ -194,7 +158,6 @@ button:disabled{opacity:1;cursor:wait}
     if (r.after_text) return t + ": " + excerpt(r.after_text, String(r.after_text).length);
     return was ? t + ": " + was : t;
   }
-  // Under a tags row, which tags are added and which taken off (as the review page says it).
   function tagNote(r) {
     if (r.field !== "tags") return "";
     var bits = [];
@@ -203,7 +166,6 @@ button:disabled{opacity:1;cursor:wait}
     var s = bits.join("; ");
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
   }
-  // Which app made the proposal, by its name; never its internal client id.
   function creator(label) {
     var s = String(label || ""), m = /^app: (.+) \((.+)\)$/.exec(s);
     if (m) return m[1];
@@ -214,7 +176,7 @@ button:disabled{opacity:1;cursor:wait}
     switch (r.kind) {
       case "add": return ["Add", label(r), "+" + r.qty];
       case "remove": return ["Remove", label(r), "−" + r.qty];
-      case "change": var dq = Number(r.after) - Number(r.before);  // "Add 1 X" / "Remove 1 X" (Q16)
+      case "change": var dq = Number(r.after) - Number(r.before);
         return [dq >= 0 ? "Add" : "Remove", Math.abs(dq) + " " + label(r), (dq >= 0 ? "+" : "−") + Math.abs(dq) + " (" + arrow(r.before, r.after) + ")"];
       case "category": return ["Category", r.name, arrow(r.before, r.after) + (r.leaves ? " (leaves the deck, −" + r.leaves + ")" : "")];
       case "finish": return ["Finish", r.name, arrow(r.before, r.after)];
@@ -238,7 +200,6 @@ button:disabled{opacity:1;cursor:wait}
     var img = el("img", "pic");
     img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.referrerPolicy = "no-referrer";
     img.src = B.scryfallImage(null, name);
-    // A picture that does not load leaves no empty slot: the row closes up like a setting's.
     img.onerror = function () { var li = img.parentNode; img.onerror = null; if (li) { li.removeChild(img); li.classList.add("nopic"); } };
     return img;
   }
@@ -252,7 +213,6 @@ button:disabled{opacity:1;cursor:wait}
     if (p.kind === "action") return p.deck_id === "account" ? "Your Archidekt account" : "Archidekt: " + name;
     return "Change to " + name;
   }
-  // Rows are shown grouped by what they do, in this order, so a big edit reads as a summary.
   var GROUPS = [
     ["add", "Added"], ["remove", "Removed"], ["change", "Quantity changed"], ["category", "Moved"],
     ["finish", "Finish"], ["printing", "Printing"], ["label", "Color tag"], ["mana_value", "Mana value"],
@@ -269,7 +229,6 @@ button:disabled{opacity:1;cursor:wait}
     var warn = Array.isArray(p.warnings) ? p.warnings.length : 0;
     var warnText = warn ? " · " + warn + " warning" + (warn === 1 ? "" : "s") : "";
     if (nd) {
-      // a new deck: its format and card count, as one line (the list itself starts below)
       var what = nd.package ? "Card package" : String(nd.format || "") + " deck";
       return what.charAt(0).toUpperCase() + what.slice(1) + ", " + Number(nd.cards || 0) + " cards" +
         (nd.side_cards ? " (+" + Number(nd.side_cards) + " sideboard)" : "") + ", " + (nd.private ? "private" : "public") + warnText;
@@ -286,7 +245,6 @@ button:disabled{opacity:1;cursor:wait}
     var bits = [];
     if (adds) bits.push("+" + adds + " card" + (adds === 1 ? "" : "s"));
     if (removes) bits.push("−" + removes + " card" + (removes === 1 ? "" : "s"));
-    // other changes of one kind are named as their group heading names them (A20)
     var kinds = Object.keys((sum && sum.groups) || rows.reduce(function (o, r) { o[r.kind] = 1; return o; }, {}))
       .filter(function (k) { return k !== "add" && k !== "remove"; });
     var noun = kinds.length === 1 ? (OTHER_NOUN[kinds[0]] || "other change") : "other change";
@@ -295,7 +253,6 @@ button:disabled{opacity:1;cursor:wait}
     if (total > 1) head = total + " rows: " + head;
     return head + warnText;
   }
-  // 0.7.29: a waiting change checked again against the deck as it is now, or held.
   function statusNote(p) {
     if (p.state !== "pending" || !p.status) return "";
     var head = { updated: "Updated.", needs_look: "Needs a look.", held: "Held." }[p.status] || "";
@@ -304,7 +261,6 @@ button:disabled{opacity:1;cursor:wait}
   function changeNote(p) {
     if (Number(p.version) <= 1 || !p.changed_by) return "";
     var what = String(p.what_changed || "").trim();
-    // its own app updated it: "Updated: now also adds Mind Stone." (A20); another: "Changed by ChatGPT"
     var own = (p.changed_by_apps || [p.changed_by]).every(function (a) { return creator(a) === creator(p.created_by); });
     if (own && what) return "Updated: " + what + (/[.!?]$/.test(what) ? "" : ".");
     return "Changed by " + appNames(p) + (what ? ". Last change: " + what : "") + (/[.!?]$/.test(what) ? "" : ".");
@@ -318,29 +274,23 @@ button:disabled{opacity:1;cursor:wait}
         : maker + " made this change, so this card can't apply it. Apply it on " + maker + "'s card or in your browser.";
     }
     if (p.press_reason && p.status === "held" && /^(would replace .*, which was applied|is held because)/.test(String(p.press_reason))) {
-      // the Held line above already says why: say only what it means, once
       return "It needs your press" + (p.approval_mode === "auto" ? " even in Full auto" : "") + ".";
     }
     if (p.press_reason) {
-      // it waits for the member's own press in every mode: say why
       var first = /^waits for (#\d+)/.exec(String(p.press_reason));
       return "This one " + p.press_reason + ", so it needs your press" +
         (p.approval_mode === "auto" ? " even in Full auto" : "") + "." +
         (first ? " Apply " + first[1] + " first unless you want this one on its own." : "");
     }
-    // a change that keeps formatting is approved on the review page, which shows it
     var keeps = (p.rows || []).some(function (r) { return r && r.after_doc; });
     var loses = (p.rows || []).some(function (r) { return r && r.formatting_lost; });
-    // approved on its review page, which says what goes
     if (loses && !p.assistant_may_apply) return "This removes all the formatting already there, such as bold text, links and pictures. Open it to see what goes, and approve it there.";
     if (keeps && !p.assistant_may_apply) return "This keeps the formatting already there, such as bold text, links or pictures. Open it to see how it will look, and approve it there.";
     if (p.assistant_may_apply) {
-      // its card has Apply now too (0.7.46): a change the assistant leaves waiting is not stuck
       var here = approval && p.state === "pending";
       if (p.approval_mode === "auto") return "Your approval mode lets your assistant apply this itself, without asking." + (here ? " You can also apply it here with Apply now." : "");
       return "Low risk (" + (p.risk_reason || "") + "): your assistant may apply this without asking" + (here ? ", or press Apply now." : ".");
     }
-    // one member-only tier, three kinds: each says what it does (a deck deletion: review page only)
     if (p.risk === "destructive" && p.kind === "custom_cards") return "This takes custom cards out of the deck, and restoring a snapshot doesn't put them back." + ONLY_YOU;
     if (p.risk === "destructive" && p.kind === "lists") return "This deletes from your Archidekt lists." + ONLY_YOU;
     if (p.risk === "destructive") return "This deletes the deck from your Archidekt account. Only you can approve it, on the review page, in every approval mode.";
@@ -351,18 +301,14 @@ button:disabled{opacity:1;cursor:wait}
   }
 
   function render(result) {
-    // a new drawing is checked afresh
     uncheckedOk = false;
     var sc = result.structuredContent || {};
     if (sc.state && sc.state !== "pending") clearNotSent();
     var meta = result._meta || {};
     approval = typeof meta[APPROVAL_KEY] === "string" ? meta[APPROVAL_KEY] : null;
     var st0 = meta[SET_KEY];
-    // what Apply all applies, one line each (card-only: in _meta, never in the assistant's result)
     applySet = st0 && Array.isArray(st0.ids) && typeof st0.code === "string" ? { ids: st0.ids.map(String), code: st0.code, lines: Array.isArray(st0.lines) ? st0.lines : [] } : null;
     confirming = false;
-    // The assistant's apply_proposal of a change the user must approve answers with the
-    // proposal itself (error browser_required), so its card shows the change and the buttons.
     var needsPress = sc.ok === false && sc.error === "browser_required" && sc.proposal_id && sc.state === "pending";
     if ((sc.ok === false || result.isError) && !needsPress) {
       proposal = null;
@@ -377,12 +323,10 @@ button:disabled{opacity:1;cursor:wait}
     proposal = sc;
     var rows = Array.isArray(sc.rows) ? sc.rows : [];
     $("title").textContent = (sc.state === "pending" && sc.board_no ? "#" + sc.board_no + " " : "") + titleFor(sc);
-    // the Proposals page's words: a waiting one by its status (Updated, Needs a look, Held)
     var STATE_TEXT = { applying: "Applying", applied: "Applied", rejected: "Rejected", expired: "Expired",
       replaced: "Replaced", superseded: "Replaced", withdrawn: "Withdrawn", failed: "Failed" };
     var stKey = sc.state === "pending" ? ({ updated: "updated", needs_look: "needs_look", held: "held" }[sc.status] || "pending") : (sc.state || "");
     var st = $("state");
-    // the site's labels: a word, a colour and an icon (ui.LABELS)
     var STATE_ICON = { pending: "clock", updated: "refresh", needs_look: "alert", held: "pause", applying: "spinner",
       applied: "check", rejected: "x", expired: "hourglass", replaced: "arrows", superseded: "arrows", withdrawn: "back", failed: "alert" };
     if (sc.undone) B.label(st, "Undone", "applied", "undo");
@@ -403,7 +347,6 @@ button:disabled{opacity:1;cursor:wait}
     var RISK_ICON = { low: "shield", high: "triangle", consent: "hand", destructive: "trash" };
     if (sc.risk) B.label(risk, RISK_TEXT[sc.risk] || sc.risk, "risk " + sc.risk, RISK_ICON[sc.risk] || "");
     else risk.className = "badge risk hidden";
-    // a high-risk change Full auto applies anyway: the High label stays, with a plain note beside it (F14)
     if (sc.risk === "high" && sc.state === "pending" && sc.assistant_may_apply && sc.approval_mode === "auto") {
       nopress.replaceChildren(B.icon("check"), document.createTextNode("No press needed")); nopress.className = "nopress";
     } else nopress.className = "nopress hidden";
@@ -412,9 +355,6 @@ button:disabled{opacity:1;cursor:wait}
     var note = [again, changeNote(sc), statusNote(sc), sc.state === "pending" ? sc.replace_note : "", warns, modeNote(sc)].filter(Boolean).join(" ");
     $("note").textContent = note; $("note").className = "note" + (note ? "" : " hidden");
     var total = Math.max(rows.length, Number(sc.rows_total) || 0);
-    // a card drawn waiting whose change was decided elsewhere (or rejected here) draws no list,
-    // and so loads no pictures: it is one line. A card drawn with an outcome, or whose own
-    // Approve applied it, keeps what was done.
     var drawnWaiting = !sc0.state || sc0.state === "pending";
     var compact = sc.state && sc.state !== "pending" && sc.state !== "applying" && drawnWaiting && !pressedHere;
     var hold = checking && !compact;
@@ -436,13 +376,10 @@ button:disabled{opacity:1;cursor:wait}
     renderAlso();
     if (sc.state === "applying") { setStatus(progressText(sc), ""); pollApplying(sc.proposal_id); }
     else setStatus(closedText(sc), "");
-    if (!live(sc) && sc.state !== "applying") stopWatching(); // nothing more can happen to it here
+    if (!live(sc) && sc.state !== "applying") stopWatching();
     keepFresh();
   }
 
-  // A newer card for this proposal is in the chat (the gateway counts the cards each app's chat
-  // draws): this one becomes a line saying so, with no buttons, list or pictures, and stops
-  // reading. Only the newest card asks for a press; a press on an older version would be refused.
   function stepAside(sc) {
     stepped = true;
     stopWatching();
@@ -453,47 +390,32 @@ button:disabled{opacity:1;cursor:wait}
     $("rows").replaceChildren(); $("actions").replaceChildren();
     $("also").className = "also hidden"; clearNotSent(); release();
     var st = $("state");
-    // "Older card", never "Replaced": a replaced proposal is its own state (one change replaced by
-    // another), and this card's change was only updated or drawn again below
     B.label(st, newer(sc0, sc) ? "Older card" : "Shown below", "replaced", "arrows");
     $("risk").className = "badge risk hidden"; $("nopress").className = "nopress hidden";
     setStatus(newer(sc0, sc) ? STEPPED_NEWER_TEXT : STEPPED_AGAIN_TEXT, "");
     reportSize();
   }
-  // the proposal as this card was first drawn (for its version)
   var sc0 = {};
-  // The card's own read names the card's number, so an older card is handed no approval code.
-  // A card drawn before card numbers names none, and the gateway counts it as 0: older than any
-  // card that has a number.
   function readArgs(pid, rows) {
     var args = { proposal_id: pid };
     if (rows) args.rows_limit = rows;
     if (mySeq) args.card_seq = mySeq;
     return args;
   }
-  // the proposal as the gateway has it now
   function readProposal(pid, rows) {
     return request("tools/call", { name: "get_proposal", arguments: readArgs(pid, rows) });
   }
-  // a tool answer's structured content, and the words of a refusal
   function scOf(res) { return (res && res.structuredContent) || {}; }
   function refusal(res, sc) {
     return String(sc.message || (res && res.content && res.content[0] && res.content[0].text) || "The gateway refused.");
   }
-  // a proposal drawn with its _meta (the codes), and what the user pressed, told to the assistant
   function show(sc, meta) { render({ structuredContent: sc, _meta: meta || {} }); }
   function told(what, rest) { tellModel("The user pressed " + what + " on the proposal card" + rest); }
-  // words more than one place says
   var ONLY_YOU = " Only you can approve it, every time, in every approval mode.";
   var ASK_NEW = " Ask the assistant for a new proposal if you still want this change.";
   var MATCHES = "The deck on Archidekt matches this proposal.";
   var ROWS_UNREAD = "The rest of the list couldn't be loaded here. The review page shows every change.";
-  // Apply and Reject (either may be missing) on or off together
   function lockPair(ok, no, off) { if (ok) ok.disabled = off; if (no) no.disabled = off; }
-  // A one-line card holds nothing it no longer shows (ten old cards in a chat cost next to
-  // nothing): no list, pictures, summary, note or footer, no codes, only the few fields of
-  // the proposal its line and links use, and nothing left running (a replaced change, which
-  // can come back, is still read now and then: stillReading).
   function release(stillReading) {
     if (!stillReading) stopWatching();
     if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
@@ -512,7 +434,6 @@ button:disabled{opacity:1;cursor:wait}
   }
   var STEPPED_NEWER_TEXT = "This change was updated; the newest card is below. Use that one.";
   var STEPPED_AGAIN_TEXT = "This change is shown again in a newer card below. Use that one.";
-  // No more timed reads, retries or on-screen checks: the card has nothing left to follow.
   function stopWatching() {
     watching = false;
     if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null; }
@@ -521,7 +442,6 @@ button:disabled{opacity:1;cursor:wait}
     document.removeEventListener("visibilitychange", onShown);
   }
 
-  // What happened to a proposal that is no longer pending, and who closed it, in one plain line.
   function when(t) {
     if (!t) return "";
     var d = new Date(Number(t) * 1000);
@@ -554,9 +474,6 @@ button:disabled{opacity:1;cursor:wait}
     return "";
   }
 
-  // This press's apply failed (the gateway's answer says the proposal is failed now):
-  // its reason once, then where to see what happened, and to ask again unless the reason says so
-  // (it names a new proposal, or says the change may have reached Archidekt: never invite it twice).
   function failedText(msg) {
     var text = msg.trim();
     if (text && !/[.!?]$/.test(text)) text += ".";
@@ -565,19 +482,12 @@ button:disabled{opacity:1;cursor:wait}
     return text;
   }
 
-  // The card may be drawn (or shown again by the host) long after the proposal was made, and the
-  // proposal may have been rejected, applied, amended or expired since. While it waits, or was
-  // replaced (it comes back if its replacement is rejected or withdrawn) and has not expired, the
-  // card reads it once more with get_proposal (read-only) and redraws it if it changed.
-  // If that read fails, the buttons stay: the gateway refuses a press on a closed proposal.
   var refreshing = false, watching = true, failures = 0, retryTimer = null;
   function live(p) {
-    if (p && p.state === "pending") return true; // an amend restarts its expiry, so read it anyway
+    if (p && p.state === "pending") return true;
     if (!p || p.state !== "replaced") return false;
     return !p.expires_at || Number(p.expires_at) * 1000 > Date.now();
   }
-  // The first read is in, failed or is late: the card is checked. draw: draw it whole from the
-  // result that drew it (a read that changes nothing, or none); otherwise the read draws it.
   function settle(draw) {
     if (!checking) return;
     checking = false; clearTimeout(checkTimer);
@@ -601,23 +511,16 @@ button:disabled{opacity:1;cursor:wait}
           return;
         }
         if (sc.state === "pending" && (p.state !== "pending" || newer(p, sc))) {
-          // amended since the card was drawn, or a replaced change back after its replacement
-          // was rejected or withdrawn (a withdrawn one never reads again): draw it as it is now,
-          // with the code the read carries for that version (an older version's code is refused,
-          // "changed"), and say so
           askWhy(false);
           show(sc, res._meta);
           setStatus(p.state !== "pending" ? BACK_TEXT : REDRAWN_TEXT, "");
           return;
         }
         if (sc.state === "pending") {
-          // still waiting, but held, waiting for another change or linked to a replace since the
-          // card was drawn (a restart, another app): draw that, keeping this card's codes
           if (!moved(p, sc)) { if (was) render(drawn); return; }
           show(Object.assign({}, p, sc), codesMeta());
           return;
         }
-        // still withdrawn or replaced
         if (sc.state === p.state) { if (was) render(drawn); return; }
         askWhy(false);
         approval = null;
@@ -625,9 +528,6 @@ button:disabled{opacity:1;cursor:wait}
       })
       .catch(function () { refreshing = false; settle(1); retryLater(); });
   }
-  // The read did not get through (the host refused it, or the gateway could not be reached):
-  // try again a little later, each wait twice the last. After a few misses the card says it can't
-  // check; Approve still reads the change first, and the gateway refuses an older version.
   function retryLater() {
     if (!watching || stepped || retryTimer || failures >= RETRY_MAX) return;
     failures += 1;
@@ -636,7 +536,6 @@ button:disabled{opacity:1;cursor:wait}
     retryTimer = setTimeout(function () { retryTimer = null; refresh(); }, wait);
   }
   var UNCHECKED_TEXT = "This card can't check for a newer version right now, so it keeps trying. Apply checks once more before anything is applied.";
-  // only where Apply all is offered, by number
   function leftOutText(nos, n) {
     var list = (nos || []).map(function (x) { return "#" + x; });
     if (!list.length) return n === 1 ? "Apply all leaves out 1 change, because another app changed it: approve it on its own."
@@ -652,7 +551,6 @@ button:disabled{opacity:1;cursor:wait}
     return Number(sc.version || 1) > Number(p.version || 1);
   }
   function moved(p, sc) {
-    // assistant_may_apply, approval_mode: the member's approval mode changed since (Apply now or Approve)
     return ["status", "status_reason", "press_reason", "replace_note", "assistant_may_apply", "approval_mode"].some(function (k) {
       return String(p[k] || "") !== String(sc[k] || "");
     });
@@ -667,8 +565,6 @@ button:disabled{opacity:1;cursor:wait}
     if (watching && document.visibilityState === "visible") { refreshes = 0; refresh(); keepFresh(); }
   }
   document.addEventListener("visibilitychange", onShown);
-  // Read again now and then while the card is on screen (a host that keeps old cards in the chat
-  // shows them current); not while it is scrolled away or the chat is in the background.
   var refreshes = 0, refreshTimer = null, onScreen = true;
   function keepFresh() {
     if (!watching || refreshTimer || !onScreen || document.visibilityState === "hidden" || refreshes >= REFRESH_MAX) return;
@@ -691,8 +587,6 @@ button:disabled{opacity:1;cursor:wait}
     observer.observe(document.documentElement);
   }
 
-  // A large apply keeps running on the gateway after the Approve press answers; the card reads
-  // its progress with get_proposal (read-only) until it ends.
   function progressText(p) {
     var g = p.progress || {}, bits = [];
     if (g.of_cards) bits.push("looked up " + (g.resolved_cards || 0) + " of " + g.of_cards + " cards");
@@ -712,18 +606,13 @@ button:disabled{opacity:1;cursor:wait}
             setStatus("Still applying, but the card can't read its progress (" + String(sc.message || "the gateway refused") + "). Open the review page to follow it.", "err");
             return;
           }
-          // An apply Archidekt's waits stopped before it changed anything leaves the proposal
-          // pending, and this card's code approves it again (the code stays valid while pending).
           var meta = {};
           if (sc.state === "pending" && heldCode) meta[APPROVAL_KEY] = heldCode;
           if (sc.state === "applied" && heldCode) { undoCode = heldCode; undoFor = pid; }
-          // waiting again after an apply stopped: its timed reads start over, so an amend is followed
           if (sc.state === "pending") refreshes = 0;
           show(sc, meta);
           var r = sc.result || {};
           if (sc.state === "pending") {
-            // the stop's own message, shown here and told to the assistant as it is (the
-            // approved stop message, no other line)
             var stop = String((r.error === "rate_limited" && r.detail) || sc.next_step || "");
             setStatus(stop, "err");
             if (stop) tellModel(stop);
@@ -731,8 +620,6 @@ button:disabled{opacity:1;cursor:wait}
             setStatus("Applied. " + (sc.applied_text || MATCHES), "ok");
             tellModel("Proposal " + pid + " finished applying to Archidekt.");
           } else if (sc.state !== "applying") {
-            // failed: the same text as an Approve that failed at once, from the
-            // reason the proposal stored, never the assistant's next_step
             setStatus(sc.state === "failed" ? failedText(String(r.detail || ""))
               : String(sc.next_step || ("Now " + sc.state)), "err");
             tellModel("Proposal " + pid + " stopped applying: it is now " + sc.state + ".");
@@ -744,10 +631,7 @@ button:disabled{opacity:1;cursor:wait}
 
   function renderRows(list, rows, limit, total, summary) {
     total = Math.max(rows.length, Number(total) || 0);
-    // a card that holds only the first rows counts each group from the whole proposal's summary
     var kinds = rows.length < total && summary && summary.groups || null;
-    // Grouped by kind (GROUPS order, stable within a group); only the first ``limit`` rows are
-    // drawn, then one "Show all" button draws the rest. Thumbnails only for drawn rows.
     var sorted = rows.map(function (r, i) { return [groupOf(r.kind), i, r]; }).sort(function (a, b) {
       return a[0] - b[0] || a[1] - b[1];
     });
@@ -780,8 +664,6 @@ button:disabled{opacity:1;cursor:wait}
       more.appendChild(btn); list.appendChild(more);
     }
   }
-  // The result that drew the card carries only the first rows: Show all reads the whole list once
-  // (the same read-only get_proposal the card uses to follow its proposal) and draws it as text.
   function showAll(list, btn) {
     var p = proposal;
     if (!p || !p.proposal_id) return;
@@ -809,18 +691,14 @@ button:disabled{opacity:1;cursor:wait}
     var a = $("actions"); a.replaceChildren();
     if (!proposal) return;
     var p = proposal;
-    // Only a proposal the member may approve in the chat has a code. Since 0.7.29 an account
-    // action (a like, a comment, a folder...) has one too; a deck deletion never does, so it
-    // takes the "review page" branch below.
     if (p.state === "pending" && p.writes_enabled && approval) {
-      // a change the assistant may apply itself: the member may apply it first
       var ok = el("button", "primary", p.try_again ? "Try again" : p.assistant_may_apply ? "Apply now" : "Apply");
       ok.type = "button"; ok.id = "approve";
       var no = el("button", "danger", "Reject"); no.type = "button"; no.id = "reject";
       ok.disabled = no.disabled = true; armed = false;
       ok.onclick = function () { decide("approve"); };
       no.onclick = function () { askWhy(true); };
-      a.appendChild(no); a.appendChild(ok);  // the main button last, at the right (owner's Q14)
+      a.appendChild(no); a.appendChild(ok);
       setTimeout(function () { armed = true; if (!busy) { ok.disabled = false; no.disabled = false; } }, ARM_DELAY_MS);
     } else if (p.state === "pending" && p.writes_enabled && !p.assistant_may_apply) {
       var open = el("button", "primary", "Apply on the review page"); open.type = "button";
@@ -839,9 +717,6 @@ button:disabled{opacity:1;cursor:wait}
       deck.onclick = function (e) { e.preventDefault(); openLink(p.result.deck_url); };
       a.appendChild(deck);
     }
-    // Undo exists for a deck edit, a details change, a category change and a restore: on this
-    // card when it applied the change itself (undo_proposal, with the code it applied with),
-    // else the review page's Undo. An undone change has nothing left to undo from here.
     if (p.state === "applied" && !p.undone && UNDO_KINDS.test(String(p.kind || "edit")) && p.snapshot_id !== null) {
       if (undoCode && undoFor === p.proposal_id) {
         var undoBtn = el("button", "", "Undo"); undoBtn.type = "button"; undoBtn.id = "undo";
@@ -863,9 +738,6 @@ button:disabled{opacity:1;cursor:wait}
     reportSize();
   }
 
-  // Undo of the change this card applied (undo_proposal, a tool only this card calls): the
-  // deck goes back as it was before it, at once. Refused when more than that change would go
-  // back: the gateway's words, and the review page's Undo (which shows what goes back) as the way on.
   function undoApplied(btn) {
     if (!proposal || !undoCode || busy) return;
     busy = true; btn.disabled = true;
@@ -877,7 +749,7 @@ button:disabled{opacity:1;cursor:wait}
         var sc = scOf(res);
         if (sc.ok === false || (res && res.isError) || !sc.undone) {
           var msg = refusal(res, sc);
-          undoCode = null; undoFor = null;  // the review page's Undo is the way on
+          undoCode = null; undoFor = null;
           renderActions();
           setStatus(msg, "err");
           told("Undo", " for " + pid + ", but the gateway answered: " + msg);
@@ -895,8 +767,6 @@ button:disabled{opacity:1;cursor:wait}
       });
   }
 
-  // "Propose the rest" of a change that stopped partway: the gateway works out what is still
-  // missing and proposes it (propose_rest, a tool only this card calls); the assistant is told.
   function proposeRest(btn) {
     var pid = proposal.proposal_id;
     btn.disabled = true; setStatus("Working out what is still missing…", "");
@@ -911,8 +781,6 @@ button:disabled{opacity:1;cursor:wait}
       .catch(function () { btn.disabled = false; setStatus("Could not reach the gateway. The review page has Propose the rest too.", "err"); });
   }
 
-  // The other changes waiting on this deck, in one line ("1 from ChatGPT also waits"),
-  // with Apply all for this app's own (a confirm lists them first) and Review all for the rest.
   function renderAlso() {
     var box = $("also"), acts = $("also-actions");
     acts.replaceChildren();
@@ -925,7 +793,6 @@ button:disabled{opacity:1;cursor:wait}
       var who = o.app === "you" ? "your browser" : String(o.app);
       bits.push(Number(o.count) + " from " + who + " also " + (Number(o.count) === 1 ? "waits" : "wait") + ".");
     });
-    // a change another app rewrote is approved on its own
     var out = Number(w.left_out || 0);
     if (w.this_left_out) bits.push("Another app changed this one, so Apply all leaves it out: approve it here on its own.");
     if (out) bits.push(leftOutText(w.left_out_nos, out));
@@ -933,7 +800,6 @@ button:disabled{opacity:1;cursor:wait}
     $("also-text").textContent = confirming
       ? "Apply these " + n + " changes to this deck, oldest first? Each is checked against the deck just before it is sent; one that no longer fits stays waiting."
       : bits.join(" ");
-    // the confirm lists what the press applies, a held one and a changed one saying so
     var ol = $("also-list"); ol.replaceChildren();
     if (confirming && applySet) {
       var byId = {};
@@ -951,13 +817,9 @@ button:disabled{opacity:1;cursor:wait}
     if (applySet && n >= 2 && p.writes_enabled && !busy) {
       var all = el("button", confirming ? "primary" : "", confirming ? "Apply " + n + " changes" : "Apply all " + n);
       all.type = "button"; all.id = "apply-all";
-      // locked for a moment after it is drawn, as Approve is, so a tap meant for something else
-      // never presses it
       all.disabled = true;
       setTimeout(function () { if (!busy) all.disabled = false; }, ARM_DELAY_MS);
-      // the press redraws the buttons, so focus moves to what replaced them (keyboard users)
       all.onclick = function () { if (!confirming) { confirming = true; renderAlso(); $("also").focus(); } else applyAll(); };
-      // Cancel or Review all first, the main button last, at the right (owner's Q14; loop pass 5, P29)
       if (confirming) {
         var cancel = el("button", "", "Cancel"); cancel.type = "button";
         cancel.onclick = function () { confirming = false; renderAlso(); var a = $("apply-all"); (a || $("also")).focus(); };
@@ -984,7 +846,6 @@ button:disabled{opacity:1;cursor:wait}
     lockPair(ok, no, true);
     setStatus("Applying to Archidekt…", "");
     $("status").focus();
-    // the status each change showed on the confirm: a change held since is not sent
     var shown = {}, lines = set.lines || [];
     lines.forEach(function (x) {
       var id = String(x.proposal_id);
@@ -1016,7 +877,6 @@ button:disabled{opacity:1;cursor:wait}
           })
           .catch(done);
         function done() {
-          // each change not sent, with why, as the Proposals page's result lists them
           var ns = $("not-sent"); ns.replaceChildren();
           (sc.not_sent || []).forEach(function (c) {
             ns.appendChild(el("li", "", (c.board_no ? "#" + c.board_no + " " : "") + String(c.summary || c.proposal_id) + (c.why ? ": " + c.why : "")));
@@ -1051,9 +911,6 @@ button:disabled{opacity:1;cursor:wait}
   $("reject-go").onclick = function () { var why = String($("reason").value || "").trim(); askWhy(false); decide("reject", why); };
   $("reject-cancel").onclick = function () { askWhy(false); };
 
-  // Approve's re-read did not answer (a host may refuse a card's read): nothing is approved on
-  // this press, the card says so, and the next press approves the change as the card shows it,
-  // so a host that never lets the card read can't lock Approve
   var uncheckedOk = false;
   var UPDATED_TEXT = "Updated since this card was drawn. Check it above, then press again.";
   var REDRAWN_TEXT = "Updated: this card now shows the newest version.";
@@ -1064,8 +921,6 @@ button:disabled{opacity:1;cursor:wait}
     uncheckedOk = true;
     setStatus("This card could not check the change again, so nothing was applied yet. Press Apply again to apply it as shown here, or use the review page.", "err");
   }
-  // this change is no longer waiting (decided, failed, expired, or read again so): an earlier
-  // Apply all's "not sent" list no longer fits it
   function clearNotSent() {
     var ns = $("not-sent"); ns.replaceChildren(); ns.className = "notsent hidden";
   }
@@ -1077,8 +932,6 @@ button:disabled{opacity:1;cursor:wait}
     var pid = proposal.proposal_id;
     if (decision === "approve" && !checked && uncheckedOk) { uncheckedOk = false; checked = true; }
     if (decision === "approve" && !checked) {
-      // Approve reads the change once more first: one held or waiting for another change since
-      // the card was drawn is shown, and applies only on a second press
       var shown = proposal;
       setStatus("Checking this change…", "");
       readProposal(pid)
@@ -1103,13 +956,9 @@ button:disabled{opacity:1;cursor:wait}
     }
     setStatus(decision === "approve" ? "Applying to Archidekt…" : "Rejecting…", "");
     var args = { proposal_id: pid, approval: approval, decision: decision };
-    // the reason typed under Reject is kept with the rejection, so the Proposals page shows it
     if (decision === "reject" && why) args.reason = String(why).slice(0, 500);
-    // the status this card shows goes with Approve: a change held since is refused, and the
-    // answer carries the hold, so it is seen even when the read above could not get through
     if (decision === "approve") {
       args.shown_status = String(proposal.status || "");
-      // when that status was set: a change held for a new cause since is refused too
       if (typeof proposal.status_at === "number") args.shown_status_at = proposal.status_at;
     }
     request("tools/call", { name: "confirm_proposal", arguments: args })
@@ -1119,20 +968,17 @@ button:disabled{opacity:1;cursor:wait}
           var msg = refusal(res, sc);
           busy = false;
           if (sc.error === "not_newest_card") {
-            // the gateway counts a newer card for this change below: this one steps aside
             stepAside({ version: sc.version || sc0.version });
             setStatus(String(msg), "err");
             return;
           }
           if (sc.error === "changed") {
-            // the code is of an older version: read the change as it is now and draw that
             var drawn = proposal;
             readProposal(pid)
               .then(function (r2) {
                 var p2 = scOf(r2);
                 if (proposal !== drawn) return;
                 if (p2.state) show(p2, r2._meta);
-                // unread: the review page
                 else show(drawn);
                 setStatus(p2.state === "pending" ? UPDATED_TEXT : String(msg), "err");
               })
@@ -1145,7 +991,6 @@ button:disabled{opacity:1;cursor:wait}
             return;
           }
           if (sc.error === "now_held" && sc.status === "held") {
-            // the note is drawn again from the gateway's lines, so none the hold made untrue stays
             render({ structuredContent: Object.assign({}, proposal, {
               status: sc.status, status_reason: sc.status_reason, status_at: sc.status_at,
               press_reason: sc.press_reason || "", replace_note: sc.replace_note || "",
@@ -1155,7 +1000,6 @@ button:disabled{opacity:1;cursor:wait}
             told("Apply", " for " + pid + ", but the gateway answered: " + msg);
             return;
           }
-          // No longer pending (rejected or applied elsewhere, expired): show that and drop the buttons.
           var closed = sc.state && sc.state !== "pending" ? Object.assign({}, proposal, {
             state: sc.state, result: sc.result || proposal.result,
             closed_at: sc.closed_at, closed_by: sc.closed_by, closed_by_app: sc.closed_by_app, may_have_changed: sc.may_have_changed
@@ -1191,11 +1035,9 @@ button:disabled{opacity:1;cursor:wait}
       });
   }
 
-  // no project name in the app's name: the file is public
   B.start("Proposal card", function (params) {
     var sc = (params && params.structuredContent) || {};
     mySeq = seqOf(params); sc0 = sc;
-    // a newer card is below: the host showing this one again changes nothing
     if (stepped) return;
     drawn = params; clearTimeout(checkTimer);
     checking = sc.state === "pending" && !!sc.proposal_id;

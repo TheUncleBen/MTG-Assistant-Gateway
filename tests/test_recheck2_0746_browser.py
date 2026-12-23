@@ -1,10 +1,3 @@
-"""The last re-check of the 0.7.46 polish (findings batch 3 on a6d09a1), measured in headless
-Chromium on the overflow sweep's hostile data: the Report's Deck tile facts never break inside a
-fact, no dot floats before a chip in a facts line, a price nobody knows reads "unknown" the same
-way everywhere (muted, normal weight, never louder than a real price), the editor's empty Add says
-"Type a card name." as the deck page does, and a change's label is sentence case at every width.
-Phone 360 and 412, the Fold 720 and desktop 1280, light and dark."""
-
 from __future__ import annotations
 
 import asyncio
@@ -21,8 +14,6 @@ from .waits import expect, open_page, redrawn
 
 pytest.importorskip("playwright")
 
-# a span's words, and whether it holds "unknown" in muted text at normal weight, no larger than the
-# text around it (a price nobody knows: the one treatment, polish batch 3 N3)
 UNPRICED = """sel => [...document.querySelectorAll(sel)].map(e => {
   const cs = getComputedStyle(e), ps = getComputedStyle(e.parentElement);
   return {where: e.parentElement.className, text: e.textContent.trim(), weight: cs.fontWeight,
@@ -30,7 +21,7 @@ UNPRICED = """sel => [...document.querySelectorAll(sel)].map(e => {
 })"""
 
 
-def _one_treatment(page, sel: str, *, at_most: float | None = None) -> list[dict]:  # noqa: ANN001
+def _one_treatment(page, sel: str, *, at_most: float | None = None) -> list[dict]:
     got = page.evaluate(UNPRICED, sel)
     assert got, sel
     for g in got:
@@ -47,8 +38,6 @@ def test_the_reports_deck_tile_facts_never_break_inside_a_fact(
     width: int,
     theme: str,
 ) -> None:
-    """N1: "34 lands · Avg MV 3.2 · 0 game changers" was running text, so the phone's half-width
-    tile broke it between "0" and "game changers". One nowrap fact a span, balanced (ui-dots)."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -56,7 +45,7 @@ def test_the_reports_deck_tile_facts_never_break_inside_a_fact(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
         open_page(page, f"{server.base}/history/reports/r1")
-        fold = page.locator("label.glance-lbl").first  # the tiles fold on a phone
+        fold = page.locator("label.glance-lbl").first
         if fold.count() and fold.is_visible():
             fold.click()
         tile = page.locator(".ui-widgets .wdg", has=page.locator(".lab", has_text="Deck"))
@@ -90,9 +79,6 @@ def test_no_dot_floats_before_a_chip_in_a_facts_line(
     width: int,
     theme: str,
 ) -> None:
-    """N2: the dot before the Watchlist's "Price alert defaults" chip sat at the chip's top edge,
-    12 px above the words' baseline, because the dot is drawn at the top of the item it precedes
-    and a chip is taller than a line. No separator before a chip, in the ui-dots rule itself."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -104,7 +90,6 @@ def test_no_dot_floats_before_a_chip_in_a_facts_line(
         chips = [g for g in got if g["chip"]]
         assert any("Price alert defaults" in g["text"] for g in chips), got
         for g in got:
-            # a chip takes no dot; a fact that is plain words keeps its own
             assert g["dot"] == (not g["chip"]), (g, got)
             assert not (g["dot"] and g["taller"]), (g, got)
         assert page.evaluate(MEASURE) == [] and errors == []
@@ -117,42 +102,32 @@ def test_a_price_nobody_knows_reads_the_same_way_everywhere(
     width: int,
     theme: str,
 ) -> None:
-    """N3 (and the audit's N7): the Binder said "unknown" in bold, the loudest text on its row,
-    the Watchlist's change cells a bare "–", and the banner's word took its <b>'s weight. One
-    treatment: the word, muted, normal weight, never larger than the text around it, 4.5:1.
-    0.7.47 polish: said once, in a summary (the Binder's Value tile); a row, a change period or the
-    deck banner leaves a price nobody knows out instead of repeating "unknown"."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
     sid, _pending = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        # the Binder: the Value tile and the list's Price column
         open_page(page, f"{server.base}/collection?view=list")
-        expect(page.locator("[data-value-reading]")).to_have_count(0)  # the Value tile followed the read
+        expect(page.locator("[data-value-reading]")).to_have_count(0)
         fold = page.locator("label.glance-lbl").first
         if fold.count() and fold.is_visible():
             fold.click()
         big = page.locator(".wdg", has_text="Value").locator(".big")
         big_size = big.evaluate("e => parseFloat(getComputedStyle(e).fontSize)")
-        # the caption under the big dash (owner's pass-4 answer Q9), quieter than a real price
         _one_treatment(page, ".wdg .big .unpriced-cap", at_most=big_size - 1)
         assert page.locator(".ui-table .prc .unpriced, .ui-table .pr .unpriced").count() == 0
         assert page.evaluate(MEASURE) == []
-        # the Watchlist: the 7-day and 30-day change cells on a card with too little history
         open_page(page, f"{server.base}/watchlist")
         dashes = page.evaluate(
             "() => [...document.querySelectorAll('.w-t .chgs *, .w-t .px, .w-t .sub .px')]"
             ".filter(e => !e.children.length && e.textContent.trim() === '–').length"
         )
         assert dashes == 0
-        assert page.locator(".w-t .unpriced").count() == 0  # only the periods with history
+        assert page.locator(".w-t .unpriced").count() == 0
         assert page.evaluate(MEASURE) == []
-        # the deck banner keeps its own colour on the banner, with the same word and weight
-        unpriced(server)  # (the seed prices every deck since pass-4 item 12)
+        unpriced(server)
         open_page(page, f"{server.base}/decks/42")
-        # no card priced: the cost is left out (marked hidden, and drawn hidden)
         assert page.locator(".banner .cost").is_hidden()
         assert page.evaluate(MEASURE) == [] and errors == []
         browser.close()
@@ -182,9 +157,6 @@ def test_a_changes_label_is_sentence_case_at_every_width(
     width: int,
     theme: str,
 ) -> None:
-    """N5: the review page's row labels read "Change / Add / Remove" on a phone but "CHANGE /
-    ADD / REMOVE" from 600 px (an uppercase transform the phone's rule undid). Sentence case,
-    everywhere, on the review page."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -200,7 +172,6 @@ def test_a_changes_label_is_sentence_case_at_every_width(
                 "els => els.map(e => ({text: e.innerText.trim(), tr: getComputedStyle(e).textTransform,"
                 " spacing: getComputedStyle(e).letterSpacing}))"
             )
-            # innerText carries the transform: "Add", never "ADD"
             assert all(g["text"][:1].isupper() and g["text"][1:] == g["text"][1:].lower() for g in got), (
                 path,
                 got,
@@ -212,7 +183,6 @@ def test_a_changes_label_is_sentence_case_at_every_width(
         browser.close()
 
 
-# -- the audit's rows on a6d09a1 (AUDIT-a6d09a1, section 3) ---------------------------------------
 SHEET_PAGES = ["/collection", "/search", "/precons"]
 
 
@@ -222,9 +192,6 @@ def test_the_filters_sheets_clear_filters_hides_until_a_filter_is_set(
     width: int,
     theme: str,
 ) -> None:
-    """C4's phone half (audit N11): the Filters sheet's foot showed Clear filters with nothing set
-    on the Binder, Search and Precons, because the foot's button rule (display:inline-flex) beat
-    .sp-clear[hidden]. Hidden on a fresh page; shown once a name is typed."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -254,9 +221,6 @@ def test_the_binders_grid_and_phone_lines_and_the_picker_say_unknown_too(
     width: int,
     theme: str,
 ) -> None:
-    """Audit N7/N12 with polish N3: the printing picker said "No price". 0.7.47 polish: the Binder's
-    grid and list rows leave a price nobody knows out (the Value tile says it once), never "No
-    price", "–" or "unknown" on every row."""
     from playwright.sync_api import sync_playwright
 
     from .test_printing_picker_browser import _open_picker
@@ -299,9 +263,6 @@ def test_the_activity_toolbars_wrap_as_every_list_does(
     width: int,
     zoom: str,
 ) -> None:
-    """Audit N9: the activity pages' own toolbar grid (10rem filter columns) left the search 0 px
-    wide and the page 1395 px wide at 1280 px with 200% text. They take the shared ui-tools rules:
-    nothing scrolls sideways, the search keeps its room, and the filters share rows evenly."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -319,7 +280,6 @@ def test_the_activity_toolbars_wrap_as_every_list_does(
             assert search and search["width"] >= 200, (path, search)
             assert _rows_balanced(tools["rows"]), (path, BALANCED, tools)
             if width == 360 and path == "/activity":
-                # a phone keeps My activity's three filters on one row (re-audit D31)
                 assert tools["rows"][-1] == ["filter"] * 3, tools
         assert errors == []
         browser.close()
@@ -331,8 +291,6 @@ def test_historys_three_filters_never_leave_one_stretched_alone(
     width: int,
     zoom: str,
 ) -> None:
-    """Audit N10: /history at 717 px with 200% text wrapped its three filters two and one, the last
-    stretched alone across the row. Three that do not fit one row take a row each."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -346,12 +304,11 @@ def test_historys_three_filters_never_leave_one_stretched_alone(
         tools = page.evaluate(TOOL_ROWS)
         assert _rows_balanced(tools["rows"]), (BALANCED, tools)
         if zoom == "none":
-            assert tools["rows"][-1] == ["filter"] * 3, tools  # all three share a row at 100%
+            assert tools["rows"][-1] == ["filter"] * 3, tools
         assert page.evaluate(MEASURE) == [] and errors == []
         browser.close()
 
 
-# every cell of the activity tables' rows: its right edge against the page's and its row's
 ACT_CELLS = """() => {
   const page = document.documentElement.clientWidth;
   return [...document.querySelectorAll('.act-table .tr.ev')].flatMap(row => {
@@ -370,10 +327,6 @@ def test_the_activity_tables_fold_their_columns_at_200_percent_text(
     server: Server,  # noqa: F811
     width: int,
 ) -> None:
-    """Audit N9/P2: at 200% text (a 28 px root) /admin/activity was 1200 px wide at 900 and
-    1024 px viewports and /activity 972 px at 900: the When and Actions columns spilled past
-    the page. The rows now follow the table's own width in its text: nothing scrolls sideways
-    and every cell stays inside its row and the page."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -401,17 +354,13 @@ def test_try_again_in_the_held_strip_is_a_button_not_an_underlined_link(
     width: int,
     theme: str,
 ) -> None:
-    """Reviewer's P1 on 5625c3b: the held strip's Try again (busy.held_html, an a.btn in a
-    .notice) was underlined in the notice's orange, because .notice a{color:inherit;
-    text-decoration:underline} beat the button's own look. A button in a notice keeps its colour
-    and no underline, at 44 px, at a phone and a desktop in both themes."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
     sid, _pending = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        open_page(page, f"{server.base}/collection")  # read and kept
+        open_page(page, f"{server.base}/collection")
         server.ark.fail_collection_reads = True
         try:
             open_page(page, f"{server.base}/collection")
@@ -429,7 +378,6 @@ def test_try_again_in_the_held_strip_is_a_button_not_an_underlined_link(
             assert got["height"] >= 44, got
             assert page.evaluate(CONTRAST, ".notice.held, .notice.held a.btn") == []
             assert page.evaluate(MEASURE) == []
-            # a plain link in a notice keeps its underline and the notice's colour
             plain = page.evaluate(
                 "() => { const n = document.querySelector('.notice.held');"
                 " const a = document.createElement('a'); a.href = '/'; a.textContent = 'x'; n.appendChild(a);"
@@ -444,7 +392,6 @@ def test_try_again_in_the_held_strip_is_a_button_not_an_underlined_link(
 
 
 def _icon_path(name: str) -> str:
-    """The first path of a theme icon, as Chromium reads its ``d`` back."""
     import re
 
     from mtg_gateway.theme import ICONS
@@ -458,9 +405,6 @@ def test_the_binders_phone_sheet_is_titled_by_what_it_holds(
     width: int,
     theme: str,
 ) -> None:
-    """Audit: the Binder's phone sheet was titled "Filters" when it held only the card size.
-    With no filter groups (no tags) the button and the sheet say "View"; with a tag list to
-    filter by they say "Filters", as the Search and Precons sheets do."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -474,21 +418,18 @@ def test_the_binders_phone_sheet_is_titled_by_what_it_holds(
             open_page(page, f"{server.base}/collection")
             opener = page.locator(".spanel .sp-open")
             assert opener.inner_text().strip() == word, (tags, opener.inner_text())
-            # the View button is no filter: it carries the eye, not the funnel (re-check S4)
             drawn = opener.locator("svg path").first.get_attribute("d")
             assert drawn == _icon_path("eye" if word == "View" else "filter"), (word, drawn)
             opener.click()
             page.locator("#sp-filters.open").wait_for()
             assert page.locator("#sp-filters .sp-sheet-head h2").inner_text() == word
             close = page.locator("#sp-filters .sp-sheet-head .close").bounding_box()
-            assert close["width"] >= 44 and close["height"] >= 44, close  # a 44 px tap target (B5)
+            assert close["width"] >= 44 and close["height"] >= 44, close
             assert page.locator("#sp-filters .sp-sheet-head .close").get_attribute("aria-label") == (
                 f"Close {word.lower()}"
             )
             assert (page.locator("#sp-filters select[name=tag]").count() == 1) == tags
-            assert page.locator("#sp-filters .sheet-size").count() == 1  # the card size is in it either way
-            # with only the card size in it, a bottom sheet the height of its content, its foot
-            # inside it; with groups the full screen (polish re-check Q5)
+            assert page.locator("#sp-filters .sheet-size").count() == 1
             sheet, tall = page.locator("#sp-filters").bounding_box(), page.evaluate("innerHeight")
             foot = page.locator("#sp-filters .sp-sheet-foot").bounding_box()
             show = page.locator("#sp-filters .sp-sheet-foot .sp-show")
@@ -514,10 +455,6 @@ def test_a_price_nobody_knows_reads_unknown_on_the_report_and_in_the_card_viewer
     width: int,
     theme: str,
 ) -> None:
-    """Audit N7/N12 (the reviewer's P2 on 5625c3b): a deck with no priced cards still read "No
-    price" on the report's Deck tile and on the companion's deck card (the report's statistics
-    tiles, companion.stats_strip), and the card viewer's price line said "no price". All three say
-    the shared muted "unknown": normal weight, no larger than the text around it, 4.5:1."""
     from playwright.sync_api import sync_playwright
 
     from .test_history_page import store_report
@@ -527,7 +464,7 @@ def test_a_price_nobody_knows_reads_unknown_on_the_report_and_in_the_card_viewer
     store_report(
         server.db, "user-1", "r2", deck_name="Nothing priced", stats={"price_total": 0.0, "priced_cards": 0}
     )
-    with server.db.tx() as c:  # a watch of Sol Ring with no price recorded yet
+    with server.db.tx() as c:
         c.execute(
             "INSERT INTO watch_cards (id, sub, name, set_code, collector_number, finish, scryfall_id, "
             "alert_pct, created_at) VALUES ('w9', 'user-1', 'Sol Ring', 'cmm', '1234', 'nonfoil', 'id-9', "
@@ -540,12 +477,10 @@ def test_a_price_nobody_knows_reads_unknown_on_the_report_and_in_the_card_viewer
         assert "Not priced yet" in deck.inner_text() and "$0" not in deck.inner_text(), deck.inner_text()
         _one_treatment(page, ".rv-page .wdg .ui-dots .unpriced")
         tile = page.locator(".rv-dstats .tile", has_text="Price")
-        # the label keeps its capitals (CSS); the word never takes them
         assert tile.inner_text().split() == ["Not", "priced", "yet", "PRICE"], tile.inner_text()
         _one_treatment(page, ".rv-dstats .tile .unpriced")
         assert "No price" not in page.content() and "$0.00" not in page.content()
         assert page.evaluate(MEASURE) == []
-        # the card viewer's Price history: a watch with no price yet
         open_page(page, f"{server.base}/cards?q=Sol Ring")
         page.locator(".cardgrid .pic[data-card='Sol Ring']").first.click()
         page.wait_for_selector(".cardview.open", timeout=3000)
@@ -553,8 +488,7 @@ def test_a_price_nobody_knows_reads_unknown_on_the_report_and_in_the_card_viewer
         box = page.locator("#cardview-prices")
         line = box.locator("p", has_text="Nonfoil: Not priced yet")
         line.wait_for(timeout=5000)
-        # one muted line, the word in the shared treatment, and no second line repeating it (A1)
-        assert line.inner_text().replace("\xa0", " ") == (  # (Q4 glue: no-break spaces)
+        assert line.inner_text().replace("\xa0", " ") == (
             "CMM #1234 \u00b7 Nonfoil: Not priced yet \u00b7 comes with the next daily check"
         )
         assert "muted" in (line.get_attribute("class") or "").split()
@@ -569,8 +503,6 @@ def test_a_price_nobody_knows_reads_unknown_on_the_report_and_in_the_card_viewer
         browser.close()
 
 
-# a button in a notice: its words on one line, the box inside the notice, never over the notice's
-# own words (it goes under them when they leave it no room)
 NOTICE_BUTTONS = """sel => [...document.querySelectorAll(sel)].map(b => {
   const r = document.createRange(); r.selectNodeContents(b);
   const n = b.closest('.notice'), nb = n.getBoundingClientRect(), bb = b.getBoundingClientRect();
@@ -589,10 +521,6 @@ def test_a_button_in_a_notice_stays_whole_and_goes_under_the_words(
     width: int,
     zoom: str,
 ) -> None:
-    """Polish re-check Q1: on the held Binder at 412 px "Try again" broke mid-word into
-    "Try / agai / n" (the notice's overflow-wrap:anywhere reached into the button). A button in a
-    notice keeps its words on one line, inside the notice and never over its words, at 360 and
-    412 px and with 200% text, on the held Binder and the held deck page."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -600,11 +528,10 @@ def test_a_button_in_a_notice_stays_whole_and_goes_under_the_words(
     decks = server.app.state.gateway.decks
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, "light", exe)
-        open_page(page, f"{server.base}/collection")  # read and kept
+        open_page(page, f"{server.base}/collection")
         open_page(page, f"{server.base}/decks/42")
         server.ark.fail_collection_reads = True
         server.ark.fail_deck_reads = True
-        # the deck's kept copy, too old to show: the read fails and the last read is held
         decks._page_decks = {k: (v[0] - 7 * 3600, v[1]) for k, v in decks._page_decks.items()}
         try:
             for path in ("/collection", "/decks/42"):
@@ -625,12 +552,9 @@ def test_a_button_in_a_notice_stays_whole_and_goes_under_the_words(
         browser.close()
 
 
-# a notice with a button: its content width, its words' line boxes and the button's box
 NOTICE_ROOM = """sel => [...document.querySelectorAll(sel)].map(n => {
   const cs = getComputedStyle(n), nb = n.getBoundingClientRect();
   const content = n.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  // every word outside the button, a word held whole in a span (.glue: a hyphenated word, a number
-  // and its unit; loop pass 5, P4) too, a line's pieces joined into one box
   const tw = document.createTreeWalker(n, NodeFilter.SHOW_TEXT), lines = [];
   for (let t = tw.nextNode(); t; t = tw.nextNode()) {
     if (!t.textContent.trim() || t.parentElement.closest('.btn')) continue;
@@ -654,9 +578,6 @@ NOTICE_ROOM = """sel => [...document.querySelectorAll(sel)].map(n => {
 
 
 def _room_kept(got: list[dict]) -> None:
-    """The notice's words keep at least 60% of its width as a block, never a column (at most one
-    line but the last narrower than 40%), the button's words stay on one line, and the button
-    sits after the words on their last line or under them, never over them."""
     for n in got:
         assert n["words"] and n["btn"]["lines"] == 1, n
         block = max(w[1] for w in n["words"]) - min(w[0] for w in n["words"])
@@ -665,7 +586,7 @@ def _room_kept(got: list[dict]) -> None:
         assert len(narrow) <= 1, n
         beside = [w for w in n["words"] if min(w[3], n["btn"]["bottom"]) - max(w[2], n["btn"]["top"]) > 0]
         for w in beside:
-            assert w[1] <= n["btn"]["left"] + 1, n  # on its line, after the words
+            assert w[1] <= n["btn"]["left"] + 1, n
         if not beside:
             assert n["btn"]["top"] >= max(w[3] for w in n["words"]) - 1, n
 
@@ -678,11 +599,6 @@ def test_a_notices_words_keep_their_room_beside_or_above_its_button(
     width: int,
     zoom: str,
 ) -> None:
-    """Audit B1: at 200% text (a 28 px root) the held Binder's strip, a flex row, squeezed its
-    words into a 73 px column at 360 px (34 px at 320) beside a button that would not give. The
-    words keep their row (at least 60% of the notice, the whole of it when the button drops
-    under them) and the button stays whole: the busy strip of a page never read, the held Binder
-    and the held deck page, at 320, 360 and 412 px, at 100% and 200% text."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -703,9 +619,9 @@ def test_a_notices_words_keep_their_room_beside_or_above_its_button(
 
         try:
             server.ark.fail_collection_reads = True
-            busy = strips("/collection")  # never read: the busy strip (busy.busy_body)
+            busy = strips("/collection")
             server.ark.fail_collection_reads = False
-            open_page(page, f"{server.base}/collection")  # read and kept
+            open_page(page, f"{server.base}/collection")
             open_page(page, f"{server.base}/decks/42")
             server.ark.fail_collection_reads = True
             server.ark.fail_deck_reads = True
@@ -721,13 +637,10 @@ def test_a_notices_words_keep_their_room_beside_or_above_its_button(
 
 @pytest.mark.parametrize("width,theme", [(360, "light"), (360, "dark")])
 def test_a_tap_on_the_sheets_backdrop_closes_it_and_reaches_nothing_under_it(
-    server: Server,  # noqa: F711, F811
+    server: Server,  # noqa: F811
     width: int,
     theme: str,
 ) -> None:
-    """Audit B2: the View sheet's dim backdrop was a box-shadow, so a tap on it went through to the
-    page (it opened Add cards) and left the sheet open. A real backdrop takes the tap, closes the
-    sheet and gives the focus back to the View button; Escape still closes it."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -748,18 +661,15 @@ def test_a_tap_on_the_sheets_backdrop_closes_it_and_reaches_nothing_under_it(
             page.evaluate(CONTRAST, "#sp-filters .sp-sheet-head h2, #sp-filters .sp-sheet-foot .sp-show")
             == []
         )
-        # a tap over Add cards lands on the backdrop
         page.mouse.click(target["x"] + target["width"] / 2, target["y"] + target["height"] / 2)
         page.wait_for_function("() => !document.querySelector('#sp-filters.open')")
-        # fixed wait: a negative check: within 300 ms the tap neither follows Add cards nor opens its box
         page.wait_for_timeout(300)
-        assert page.url == url, page.url  # Add cards (a link to ?add=1) was not followed...
-        assert page.locator(".mtgbox[role=dialog]:not([hidden])").count() == 0  # ...nor its box opened
+        assert page.url == url, page.url
+        assert page.locator(".mtgbox[role=dialog]:not([hidden])").count() == 0
         assert page.locator(".sp-scrim").count() == 0
         assert page.evaluate(
             "() => document.activeElement && document.activeElement.className"
         ) and opener.evaluate("e => e === document.activeElement")
-        # Escape closes it too, with the focus back on the button
         opener.click()
         page.locator("#sp-filters.open").wait_for()
         page.keyboard.press("Escape")
@@ -769,8 +679,6 @@ def test_a_tap_on_the_sheets_backdrop_closes_it_and_reaches_nothing_under_it(
         browser.close()
 
 
-# every tile detail line on the page: its text nodes' own words (a dot drawn as text would be
-# here) and, when it is a facts line, each fact's rectangle against the line's box
 TILE_FACTS = """() => [...document.querySelectorAll('.wdg .det')].map((d) => {
   const own = [...d.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('');
   const line = d.querySelector('.tx.ui-dots.balanced');
@@ -784,7 +692,6 @@ TILE_FACTS = """() => [...document.querySelectorAll('.wdg .det')].map((d) => {
     left: Math.round(box.left), right: Math.round(box.right)};
 })"""
 
-# pages with a tile whose detail is facts set apart by dots, and a tile each that has them
 DOTTED_TILES = [
     ("/admin/activity", "Last 24 hours"),
     ("/activity", "Last 7 days"),
@@ -801,11 +708,6 @@ def test_a_tiles_facts_never_leave_a_dot_at_the_end_of_a_line(
     width: int,
     zoom: str,
 ) -> None:
-    """Re-check S5: /admin/activity's "Last 24 hours" tile at 1280 broke "From 1 member · Website
-    1 · / Other 2" with the dot left at the line's end. A tile's facts are one span each (ui.facts)
-    and the dots are drawn by the style before a fact, so a dot goes with its fact to the next
-    line; no tile's detail holds a dot as text. At 200% text on a phone a fact can be wider than
-    the tile: it wraps inside its span rather than being cut off."""
     from playwright.sync_api import sync_playwright
 
     from .test_recheck_0746_browser import _balanced_facts
@@ -816,25 +718,24 @@ def test_a_tiles_facts_never_leave_a_dot_at_the_end_of_a_line(
         browser, page, errors = _page(p, server, sid, width, "light", exe)
         for path, tile in DOTTED_TILES:
             open_page(page, f"{server.base}{path}")
-            fold = page.locator("label.glance-lbl").first  # the tiles fold on a phone
+            fold = page.locator("label.glance-lbl").first
             if fold.count() and fold.is_visible():
                 fold.click()
             if zoom == "root":
                 page.evaluate(ROOT_200)
                 redrawn(page)
             dets = page.evaluate(TILE_FACTS)
-            assert all(d["right"] > d["left"] for d in dets), (path, dets)  # shown, with a size
+            assert all(d["right"] > d["left"] for d in dets), (path, dets)
             assert all("·" not in d["own"] for d in dets), (path, [d for d in dets if "·" in d["own"]])
-            # (a tile's count keeps to its unit by a no-break space: pass-4 answer Q4)
             mine = [d for d in dets if d["tile"].replace("\xa0", " ") == tile]
             assert len(mine) == 1 and mine[0]["facts"] and len(mine[0]["facts"]) >= 2, (path, tile, dets)
             got = mine[0]
             assert not got["facts"][0]["dot"] and all(f["dot"] for f in got["facts"][1:]), got
-            for f in got["facts"]:  # whole where it fits, never cut off at the tile's edge
+            for f in got["facts"]:
                 assert f["left"] >= got["left"] - 1 and f["right"] <= got["right"] + 1, (path, f, got)
-                if f["lines"] > 1:  # wrapped inside only because it is wider than the line
+                if f["lines"] > 1:
                     assert f["right"] - f["left"] >= got["right"] - got["left"] - 2, (path, f, got)
-            if width == 1280:  # every fact fits: the dots sit between the facts, the lines balanced
+            if width == 1280:
                 i = [d["tile"].replace("\xa0", " ") for d in dets].index(tile)
                 _balanced_facts(page, f".wdg .det >> nth={i} >> .tx.ui-dots.balanced")
         assert errors == []

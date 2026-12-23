@@ -1,26 +1,4 @@
-"""Before and after screenshots: every page, on a phone, an open Fold and a laptop, drawn from the
-base commit and from the change, compared pixel by pixel. No AI looks at a page that did not change.
-
-``python -m tests.shot_diff run OUT_DIR [--base REF] [--map MAP.md] [--displays app,fold-673,laptop]
-[--pages /a,/b] [--themes light,dark]``
-
-1. The base commit is checked out in a temporary worktree and every page is drawn from it, on the
-   same seeded data (tests/test_overflow_sweep_browser.py's), with animations off, the clock frozen
-   and times masked. Each page's drawn classes and loaded scripts are recorded (``index.json``), so
-   tests/impact_map.py can tell which pages draw a changed class.
-2. The same pages are drawn from the working tree.
-3. Each pair is compared. A page whose pixels differ is drawn again from the base, to tell a real
-   change from a page that never draws the same way twice (that one is reported as noisy, not as a
-   change).
-4. Each changed page is sorted: expected (the map lists it under "Pages expected to look
-   different") or unexpected. An unexpected change fails the run: the change reached a page it
-   should not have. ``OUT_DIR/report.md`` lists both, with before | after | difference pictures
-   for each, so a reviewer looks only at what changed.
-
-``capture`` and ``diff`` are the two halves, for running by hand.
-"""
-
-# ruff: noqa: C901, E501 - the run is one pass over pages and screens; its page scripts are one statement a line
+# ruff: noqa: E501
 from __future__ import annotations
 
 import importlib.util
@@ -38,15 +16,11 @@ ROOT = HERE.parent.parent
 
 DEFAULT_DISPLAYS = "app,fold-673,laptop"
 
-# Animations off, the caret hidden, the clock text masked: what differs run to run and is not
-# the change. A frozen clock keeps "3 minutes ago" from ticking during the run.
 STEADY_CSS = """
 *,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}
 time,.ui-when,[data-fmt=rel]{visibility:hidden!important}
 """
 
-# Math.random and crypto.getRandomValues from a fixed seed: a page that shuffles (the solo test's sample hands) draws the same
-# shuffle on both sides
 SEEDED_RANDOM = """
 (() => { let a = 20261123; const next = () => { a |= 0; a = a + 0x6D2B79F5 | 0;
   let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
@@ -58,9 +32,6 @@ SEEDED_RANDOM = """
 })();
 """
 
-# What differs between two runs and is not the change: the test server's port, and clock times
-# the server writes as text ("Since 23 Nov 20:45", "in 58 min"). Rewritten to fixed words in the
-# text the page shows, so the pictures compare the page, not the clock.
 STEADY_TEXT = r"""
 () => {
   const subs = [
@@ -96,19 +67,15 @@ def slug(page: str) -> str:
 
 
 def capture(out: Path, displays: list[str], only: list[str], themes: list[str]) -> int:
-    """Draw every page (or ``only``) on each display and theme into ``out``, with ``index.json``.
-    Runs against whichever source tree is first on sys.path (the run puts the base worktree there)."""
     from playwright.sync_api import sync_playwright
 
-    import tests.conftest  # noqa: F401 - the fixtures' settings
+    import tests.conftest  # noqa: F401
     from tests import test_overflow_sweep_browser as OS
     from tests.test_editor_browser import PNG
     from tests.test_scan_browser import _chromium_path
     from tests.ui_matrix import DISPLAYS, pages
     from tests.waits import redrawn
 
-    # the page waits of this checkout's tests/waits.py, loaded by path: the base tree's capture runs
-    # this script too, and both sides must open pages the same way (open_page: the finished page)
     spec = importlib.util.spec_from_file_location("shot_diff_waits", HERE.parent / "waits.py")
     waits = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(waits)
@@ -131,7 +98,7 @@ def capture(out: Path, displays: list[str], only: list[str], themes: list[str]) 
         errors: list[BaseException] = []
         exe = _chromium_path()
 
-        def draw() -> None:  # in a thread of its own: the gateway's loop owns this one
+        def draw() -> None:
             try:
                 with sync_playwright() as p:
                     browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
@@ -157,7 +124,7 @@ def capture(out: Path, displays: list[str], only: list[str], themes: list[str]) 
                                 server.db.delete_prefs("user-1", prefixes=("view.",))
                                 try:
                                     r = open_page(page, f"{server.base}{path}", timeout=30_000)
-                                except Exception as e:  # noqa: BLE001
+                                except Exception as e:
                                     index.setdefault(name, {})["error"] = str(e)[:200]
                                     continue
                                 page.add_style_tag(content=STEADY_CSS)
@@ -178,7 +145,7 @@ def capture(out: Path, displays: list[str], only: list[str], themes: list[str]) 
                                 slot["status"][f"{d.key}-{theme}"] = status
                             ctx.close()
                     browser.close()
-            except BaseException as e:  # noqa: BLE001
+            except BaseException as e:
                 errors.append(e)
 
         import threading
@@ -204,10 +171,6 @@ def capture(out: Path, displays: list[str], only: list[str], themes: list[str]) 
 def compare(
     a: Path, b: Path, out: Path | None = None, tolerance: int = 24, ignore: Path | None = None
 ) -> dict:
-    """How two pictures differ: the share of pixels off by more than ``tolerance`` in any channel,
-    the box around them, and (with ``out``) a before | after | difference picture. ``ignore`` is a
-    third picture of ``a``'s page drawn again: what differs between ``a`` and it (widened by 16 px)
-    is the page's own noise, and is not counted."""
     import numpy as np
     from PIL import Image
 
@@ -224,7 +187,6 @@ def compare(
         ic.paste(Image.open(ignore).convert("RGB"), (0, 0))
         noise = (np.abs(na - np.asarray(ic, dtype=np.int16)) > tolerance).any(axis=2)
         if noise.any():
-            # widen the noise by 16 px each way (a moving number moves its neighbours' antialiasing)
             k = 16
             ys, xs = np.nonzero(noise)
             wide = np.zeros_like(noise)
@@ -244,7 +206,7 @@ def compare(
             sheet.paste(pa, (0, 0))
             sheet.paste(pb, (w + gap, 0))
             sheet.paste(Image.fromarray(diff.astype(np.uint8)), (2 * (w + gap), 0))
-            if sheet.height > 6000:  # a long page: keep the part around the difference
+            if sheet.height > 6000:
                 top = max(0, res["box"][1] - 400)
                 sheet = sheet.crop((0, top, sheet.width, min(sheet.height, top + 6000)))
             out.parent.mkdir(parents=True, exist_ok=True)
@@ -252,12 +214,10 @@ def compare(
     return res
 
 
-# a page counts as changed when this many pixels differ: below it is antialiasing, not a change
 MIN_PIXELS = 40
 
 
 def diff(base: Path, head: Path, out: Path) -> dict[str, dict]:
-    """screen/page -> how it differs, for every picture in either folder."""
     res: dict[str, dict] = {}
     names = {p.relative_to(base) for p in base.rglob("*.png")} | {
         p.relative_to(head) for p in head.rglob("*.png")
@@ -276,7 +236,7 @@ def diff(base: Path, head: Path, out: Path) -> dict[str, dict]:
 
 
 def _page_of(index: dict, key: str) -> str:
-    if key.startswith("cards/"):  # an in-chat card: "card:deck", "card:printings", ...
+    if key.startswith("cards/"):
         return "card:" + key.split("/", 1)[1].split("-")[0]
     s = key.split("/", 1)[1]
     for name in index:
@@ -295,8 +255,6 @@ def _capture_in(tree: Path, out: Path, displays: str, only: list[str], themes: s
 
 
 def _cards_in(tree: Path, out: Path) -> None:
-    """The in-chat cards (Claude and ChatGPT) drawn by tests/test_cards_browser.py's screenshot
-    test, at phone, Fold and desktop widths, light and dark, into ``out``."""
     env = dict(os.environ)
     env["PYTHONPATH"] = f"{tree / 'src'}{os.pathsep}{tree}"
     env["MTG_CARD_SHOTS"] = str(out)
@@ -338,7 +296,6 @@ def run(out: Path, base: str, map_path: Path | None, displays: str, only: list[s
             _cards_in(ROOT, out / "after" / "cards")
         res = diff(out / "before", out / "after", out)
         changed = {k: v for k, v in res.items() if v["pixels"] < 0 or v["pixels"] >= MIN_PIXELS}
-        # a page that changed: draw it from the base again; when the base differs from itself it is noise
         index = json.loads((out / "before" / "index.json").read_text())
         recheck = sorted({_page_of(index, k) for k in changed if not k.startswith("cards/")})
         noisy: set[str] = set()
@@ -350,7 +307,6 @@ def run(out: Path, base: str, map_path: Path | None, displays: str, only: list[s
         if recheck or cards_changed:
             again = diff(out / "before", out / "before-again", out / "noise")
             noisy = {k for k, v in again.items() if v["pixels"] >= MIN_PIXELS}
-            # a noisy page: compare again with its noise left out; what is left is the change
             for k in noisy & set(changed):
                 rel = Path(k + ".png")
                 r = compare(
@@ -373,7 +329,7 @@ def run(out: Path, base: str, map_path: Path | None, displays: str, only: list[s
     for k, v in sorted(changed.items()):
         page = _page_of(index, k)
         if v.get("noisy"):
-            noise.append((k, page, v))  # still counted below: it changed outside its noise
+            noise.append((k, page, v))
         if page in expected or page.split("?")[0] in expected:
             wanted.append((k, page, v))
         else:
@@ -461,7 +417,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    # run as a file: its own folder must not shadow anything; the tree to draw is on PYTHONPATH
     if sys.path and Path(sys.path[0]).resolve() == HERE.parent:
         sys.path.pop(0)
     if str(Path.cwd()) not in sys.path:

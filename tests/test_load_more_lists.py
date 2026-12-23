@@ -1,8 +1,3 @@
-"""History, Proposals and My activity end in a Load more button, never a Newer/Older pager
-(Standard 13; independent review of 0.7.46: History at 390 ended in "1–25 of 32 ← Newer ·
-Older →"). The button's link is the next page, so it works without scripts; the shared
-static/loadmore.js adds that page's rows in place."""
-
 from __future__ import annotations
 
 import re
@@ -30,7 +25,7 @@ async def test_history_proposals_and_activity_load_more(stack: Stack) -> None:
     try:
         sub = stack.gw.db._one("SELECT sub FROM users", ())["sub"]
         seed_history(stack.gw.db, sub, now=int(time.time()))
-        for _ in range(30):  # enough of the member's own activity for a second page
+        for _ in range(30):
             stack.gw.db.audit("signed_in", sub=sub, client_id="__browser__")
         for path, into in (
             ("/history", ".hy-table"),

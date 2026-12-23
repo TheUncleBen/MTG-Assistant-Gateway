@@ -1,5 +1,3 @@
-"""Command line: ``mtg-gateway serve`` (default), ``backup``, ``check-config``."""
-
 from __future__ import annotations
 
 import argparse
@@ -10,9 +8,6 @@ import sys
 from .config import ConfigError, load_settings
 from .notify import TopicRedactor
 
-# Requests already running get this long on a stop; a background apply then gets up to 90 s more
-# (decks.SHUTDOWN_GRACE_SECONDS). Together they fit inside stop_grace_period (200 s) in
-# deploy/portainer-stack.yml and deploy/compose.
 GRACEFUL_SHUTDOWN_SECONDS = 100
 
 
@@ -33,11 +28,8 @@ def main(argv: list[str] | None = None) -> int:
 
     logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     if settings.log_level != "DEBUG":
-        # httpx logs every outbound request URL at INFO; keep that for DEBUG only.
         logging.getLogger("httpx").setLevel(logging.WARNING)
-    # httpcore's DEBUG lines carry response headers (Set-Cookie among them): never log them.
     logging.getLogger("httpcore").setLevel(logging.WARNING)
-    # httpx's request lines to ntfy carry members' topics, which are keys: hide them.
     httpx_log = logging.getLogger("httpx")
     if not any(isinstance(f, TopicRedactor) for f in httpx_log.filters):
         httpx_log.addFilter(TopicRedactor())
@@ -93,7 +85,6 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 3
-    # The log level may come from the admin Settings page (create_app applied the stored values).
     running = app.state.gateway.settings
     if running.log_level != settings.log_level:
         logging.getLogger().setLevel(running.log_level)
@@ -108,20 +99,15 @@ def main(argv: list[str] | None = None) -> int:
         forwarded_allow_ips=settings.trusted_proxies,
         log_level=running.log_level.lower(),
         access_log=False,
-        # On SIGTERM (a redeploy), let running requests such as a deck apply finish before exiting.
-        # The stack files give the container a longer stop_grace_period than this.
         timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_SECONDS,
     )
     notifier = app.state.gateway.notifier
 
     class _Server(uvicorn.Server):
-        """Ends the Android app's notification connections at the stop signal: they never end on
-        their own, so they would hold the stop for the whole grace period. The apps reconnect."""
-
         def handle_exit(self, sig: int, frame: object) -> None:
             if notifier is not None:
                 notifier.close_streams()
-            super().handle_exit(sig, frame)  # type: ignore[arg-type]
+            super().handle_exit(sig, frame)
 
     _Server(config).run()
     return 0

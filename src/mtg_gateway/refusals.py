@@ -1,23 +1,15 @@
-"""One wording for each refusal that the website and the assistant share: the same
-situation reads the same on the deck page, the review page, the cards and in the assistant's
-answers."""
-
 from __future__ import annotations
 
 WRITES_OFF = "Archidekt writes are switched off on this gateway, so nothing was sent to Archidekt."
-# the same, where the change stays waiting (the review page, an apply), and several (a selection)
 WRITES_OFF_KEPT = WRITES_OFF + " The change stays waiting and can be applied once writes are switched on."
 WRITES_OFF_KEPT_MANY = (
     WRITES_OFF + " The changes stay waiting and can be applied once writes are switched on."
 )
-# the start of every line that says so without a refusal (the deck page, the cards)
 WRITES_OFF_STATE = "Archidekt writes are switched off on this gateway"
 FOLLOW_SELF = "You can't follow yourself on Archidekt."
 
 
 def sentence(text: object) -> str:
-    """A refusal's words (or an exception's) as a whole sentence: a capital first letter and one
-    full stop at the end, never two (0.7.46 sweep B-3)."""
     words = str(text).strip()
     if not words:
         return words
@@ -27,9 +19,6 @@ def sentence(text: object) -> str:
     return words if words[-1] in ".!?…" else words + "."
 
 
-# The Archidekt link, one wording for each case (whole-application audit, row 12): no link at all,
-# a link Archidekt no longer accepts (only relinking helps, never waiting), and a link stored
-# without its Archidekt user ID. ``public_url`` names the Account page where the reader can't click.
 def _account(public_url: str) -> str:
     return f"at {public_url.rstrip('/')}/account" if public_url else "on the Account page"
 

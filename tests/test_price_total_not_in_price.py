@@ -1,8 +1,3 @@
-"""The deck's price leaves out cards filed under a category marked "Not in price".
-
-The gateway offers that switch on the deck page and to assistants, and Archidekt's own total
-follows it, so a deck with a "Proxies" category must not show a higher price here than there."""
-
 from __future__ import annotations
 
 import copy
@@ -19,7 +14,7 @@ def _deck(in_price: bool):
     d = copy.deepcopy(json.loads(FIXTURE.read_text()))
     for row in d["cards"]:
         row["card"]["prices"] = {}
-    first, second = d["cards"][:2]  # both in the deck
+    first, second = d["cards"][:2]
     first["card"]["prices"] = second["card"]["prices"] = {"ck": 10.0}
     second["categories"] = ["Proxies"]
     d["categories"] = [c for c in d["categories"] if c.get("name") != "Proxies"] + [

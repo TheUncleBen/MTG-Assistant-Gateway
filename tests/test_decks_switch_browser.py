@@ -1,9 +1,3 @@
-"""The My decks / Packages switch at the top of the deck list draws the other side in place
-(static/decks.js): no page load, the address and the browser's Back follow it, the heading, the
-filter box's words and the page's orange button change with it (0.7.46 audit: the switch was a
-whole page load of 384-528 ms). Without scripts its links are the same two pages. Skipped
-without a Chromium build."""
-
 from __future__ import annotations
 
 import pytest
@@ -49,7 +43,7 @@ def test_the_switch_draws_the_other_side_in_place_and_back_returns(server: Serve
         page = ctx.new_page()
         open_page(page, f"{server.base}/decks")
         page.wait_for_function("() => document.querySelector(\"li.deck[data-deck-id='50']\")")
-        page.wait_for_function("() => window.MtgPackages")  # the packages read landed
+        page.wait_for_function("() => window.MtgPackages")
         page.evaluate("() => { window.__stayed = 1; }")
         before = page.evaluate(STATE)
         assert before["h1"] == "Decks" and before["current"] == ["My decks"], before
@@ -66,7 +60,6 @@ def test_the_switch_draws_the_other_side_in_place_and_back_returns(server: Serve
         assert after["orange"] == ["New package"], after
         assert after["placeholder"] == "Package name" and after["label"] == "Filter package name", after
         assert after["show"] == "packages" and after["heading"] == "Packages", after
-        # a filter typed now keeps the side in the address (the panel's own refresh)
         page.fill("#q", "Gol")
         page.wait_for_function(
             "() => location.search.includes('q=Gol') && location.search.includes('show=packages')"
@@ -80,7 +73,6 @@ def test_the_switch_draws_the_other_side_in_place_and_back_returns(server: Serve
         assert back["h1"] == "Decks" and back["current"] == ["My decks"], back
         assert back["deck42"] and not back["pkg50"] and back["orange"] == ["New deck"], back
         assert back["placeholder"] == "Deck name" and back["show"] == "", back
-        # the link itself is still the whole page: a reload shows the side the address names
         open_page(page, f"{server.base}/decks?show=packages")
         page.wait_for_function("() => window.MtgPackages")
         fresh = page.evaluate(STATE)

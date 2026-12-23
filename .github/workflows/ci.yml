@@ -1,6 +1,5 @@
 name: CI
 
-# Every action is pinned to a full commit SHA; the comment names the tag it was taken from.
 on:
   push:
     branches: ["main"]
@@ -8,14 +7,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
-# A new push to a pull request stops the run it supersedes. Runs on main are never cancelled or queued
-# behind each other (each commit is its own version), so every version on main gets its release.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Read-only by default; only the claim and release jobs (contents: write) and the publish job
-# (packages: write) get more, and none of those three runs for a pull request.
 permissions:
   contents: read
 
@@ -24,7 +19,6 @@ env:
 
 jobs:
   changes:
-    # Which kind of change this is, so docs-only pull requests skip the heavy jobs.
     runs-on: ubuntu-latest
     outputs:
       docs_only: ${{ steps.diff.outputs.docs_only }}
@@ -45,9 +39,6 @@ jobs:
           if [ "$EVENT" = "pull_request" ]; then
             files=$(git diff --name-only --no-renames "$BASE" "$HEAD")
             printf '%s\n' "$files"
-            # Only docs/ and root-level Markdown count as documentation; plugin/ Markdown (with its skills) ships in the image.
-            # The Android app (android/) is not part of the image either, so it skips the image job too,
-            # but gets its own cheap check (android-check) below.
             if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '^docs/|^[^/]+\.md$|^android/'; then docs_only=true; fi
             if printf '%s\n' "$files" | grep -qE '^android/'; then android=true; fi
           fi
@@ -58,9 +49,6 @@ jobs:
           echo "docs_only=$docs_only android=$android"
 
   version:
-    # VERSION is the one place the version lives (docs/VERSIONS.md). On a pull request it must be above
-    # every released version and have a CHANGELOG section; on main it must not be released by another
-    # commit, and the job hands the version and its changelog section to the release jobs.
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
@@ -90,10 +78,6 @@ jobs:
           if-no-files-found: error
 
   claim:
-    # Creates the tag v<version> on this commit before anything is published. Creating a ref that exists
-    # fails, so of two commits that carry the same version only the first gets this far; a re-run of the
-    # same commit finds its own tag and goes on. Runs no repository code. The Python 3.11 check
-    # must pass too, so nothing is published that fails on the oldest Python pyproject allows.
     needs: [test, page-check, version, py311]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -109,7 +93,6 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[1-9][0-9]?)?$ ]] || { echo "bad version: $VERSION"; exit 1; }
           if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA" >/dev/null 2>"$RUNNER_TEMP/err"; then
             have=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --jq '.object.type + " " + .object.sha' 2>/dev/null || true)
-            # An annotated tag (made by hand) points at a tag object; follow it to its commit.
             if [ "${have%% *}" = "tag" ]; then have=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/${have#* }" --jq .object.sha 2>/dev/null || true); else have=${have#* }; fi
             if [ "$have" != "$GITHUB_SHA" ]; then
               cat "$RUNNER_TEMP/err"
@@ -121,17 +104,10 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
-    # The suite in four parts side by side, each on its own standard runner (the owner's choice
-    # 2026-12-23: as one job it took 76 of its 90 minutes, and every fix waited for it). Each part
-    # runs every fourth test of the same collected list (tests/conftest.py part_of), so together
-    # they run each test once; a job that needs "test" waits for every part and fails if any part
-    # failed. fail-fast is off so one failing part does not hide the others' results.
     strategy:
       fail-fast: false
       matrix:
         part: [0, 1, 2, 3]
-    # each part on every CPU its runner has (pytest-xdist); 90 still leaves room for a slow runner,
-    # while a hung browser test still fails the job instead of holding it 6 hours
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -151,12 +127,6 @@ jobs:
         if: matrix.part == 0
       - run: python3 scripts/fetch_ocr_assets.py
       - run: playwright install --with-deps chromium
-      # one pytest worker per CPU: most of the suite's time is browser tests waiting on Chromium,
-      # so the same tests run side by side instead of one after another. -rs lists every skip, and
-      # MTG_ONLY_EXPECTED_SKIPS fails the run on a skip whose reason tests/conftest.py does not
-      # list (a missing Chromium, OCR asset, font or tool), so nothing passes by not running.
-      # the UI page check (every page on eight screens, light and dark, 100% and 200% text) runs in
-      # the page-check job beside this one, so neither comes near its time limit
       - run: pytest -q -rs -n auto --ignore=tests/test_ui_matrix_browser.py
         env:
           MTG_ONLY_EXPECTED_SKIPS: "1"
@@ -164,8 +134,6 @@ jobs:
           MTG_TEST_PART: ${{ matrix.part }}
 
   page-check:
-    # tests/test_ui_matrix_browser.py: the UI matrix's CI share, split by screen so pytest-xdist runs
-    # the parts side by side; its own job so the unit tests' job keeps room under its limit
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -187,8 +155,6 @@ jobs:
           MTG_ONLY_EXPECTED_SKIPS: "1"
 
   py311:
-    # pyproject allows Python 3.11 (requires-python), while the suite runs on 3.12 only: a cheap check
-    # that the code still compiles and the package imports on the oldest version it claims.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -207,9 +173,6 @@ jobs:
       - run: python -c "import mtg_gateway.app"
 
   android-check:
-    # Pull requests that change android/ only: the Android unit tests, lint and a throwaway-key release build with Gradle and the
-    # runner's Android SDK, so build-script and Kotlin changes run before merge rather than first in the
-    # signing job. No secrets, read-only token, skipped for drafts and for pull requests that do not touch android/.
     needs: [changes]
     if: >-
       github.event_name == 'pull_request' && needs.changes.outputs.android == 'true'
@@ -221,31 +184,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The committed gradle-wrapper.jar must be one Gradle published: a swapped jar would run before
-      # any checksum in gradle-wrapper.properties is checked.
       - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
-      # Unit tests, then lint, whose errors fail the job (build.gradle.kts: abortOnError). Both
-      # compile the debug code; the release build below packages and signs the app, so no separate
-      # debug APK is built.
       - name: Unit tests and lint
         run: |
           set -eu
           android/scripts/test.sh
           (cd android && ./gradlew -q :app:lintPlainDebug) || { cat android/app/build/reports/lint-results-plainDebug.txt 2>/dev/null || true; exit 1; }
-      # The release path (signing, apksigner check, certificate digest) with a throwaway key, so a break
-      # there shows on the pull request instead of in the release build on main.
       - name: Release build with a throwaway key
         run: |
           set -eu
           android/scripts/build.sh release --throwaway
           python3 -c 'import json,re,sys; d=json.load(open(sys.argv[1])); assert re.fullmatch(r"[0-9a-f]{64}", d["cert_sha256"]) and d["package_name"] == open("android/app/application-id.txt").read().strip(), d' android/out/mtg-assistant-gateway.json
           rm -f android/out/throwaway.keystore android/out/throwaway.keystore.password
-      # When the Gradle daemon's JVM dies, its crash log (hs_err_pid*.log, written in android/) and the
-      # daemon log are the only record of why; keep them for a week. This job holds no secrets.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -257,14 +211,6 @@ jobs:
           retention-days: 7
 
   android:
-    # The Android app (android/), built with Gradle and the runner's Android SDK by android/scripts/build.sh
-    # and signed with the operator's upload key from the android-release environment's secrets
-    # (docs/ANDROID.md, section 9). The ANDROID_APP_LINKS_HOST repository variable, when set, builds the
-    # applinks flavor (docs/ANDROID.md, section 12).
-    # Runs only for a release (a push to main, or a manual run from main), never on other branches or pull
-    # requests; without the secrets it does nothing and the image ships without the app.
-    # The keystore is decoded, used and deleted inside one step, and every action in this job is pinned to a
-    # commit SHA, because any code running in this job could reach the signing secrets.
     needs: [test, version, claim]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -278,8 +224,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The committed gradle-wrapper.jar must be one Gradle published: a swapped jar would run before
-      # any checksum in gradle-wrapper.properties is checked.
       - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -293,7 +237,6 @@ jobs:
           RELEASE_STORE_PASS: ${{ secrets.ANDROID_STORE_PASS }}
           RELEASE_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
           APP_LINKS_HOST: ${{ vars.ANDROID_APP_LINKS_HOST }}
-          # The app updates itself from this repository's releases, the ones this workflow publishes.
           UPDATE_REPO: ${{ github.repository }}
         run: |
           set -eu
@@ -303,7 +246,6 @@ jobs:
             exit 0
           fi
           KS="$RUNNER_TEMP/upload.jks"
-          # The decoded keystore never outlives this step, whether it succeeds or fails.
           trap 'rm -f "$KS"' EXIT
           umask 077
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
@@ -341,8 +283,6 @@ jobs:
           if-no-files-found: error
 
   smoke:
-    # Pull requests: the amd64 image is built and smoke-tested, nothing is pushed, and the token is
-    # read-only. Skipped for docs-only and draft pull requests; a draft marked ready runs it.
     needs: [test, changes, version]
     if: >-
       github.event_name == 'pull_request' && needs.changes.outputs.docs_only != 'true'
@@ -358,11 +298,8 @@ jobs:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
-          # BuildKit from Google's mirror of Docker Hub (see Dockerfile)
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
       - name: Log in to Docker Hub (only when the owner set DOCKERHUB_USERNAME and DOCKERHUB_TOKEN)
-        # The base image comes from Google's mirror of Docker Hub, so this is a fallback for anything
-        # buildx still fetches from Docker Hub: signed-in pulls have a much higher rate limit.
         if: env.DOCKERHUB_USERNAME != ''
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -405,11 +342,8 @@ jobs:
           image: mirror.gcr.io/tonistiigi/binfmt:latest@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
-          # BuildKit from Google's mirror of Docker Hub (see Dockerfile)
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
       - name: Log in to Docker Hub (only when the owner set DOCKERHUB_USERNAME and DOCKERHUB_TOKEN)
-        # The base image comes from Google's mirror of Docker Hub, so this is a fallback for anything
-        # buildx still fetches from Docker Hub: signed-in pulls have a much higher rate limit.
         if: env.DOCKERHUB_USERNAME != ''
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -461,8 +395,6 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -eu
-          # Versions only go up along main, so the highest v* tag is the newest claimed version. If a newer
-          # commit has claimed a higher one, latest belongs to that commit's run.
           highest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref' \
             | sed -n 's#^refs/tags/v##p' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$' | sort -V | tail -n1)
           if [ "$(printf '%s\n%s\n' "$VERSION" "$highest" | sort -V | tail -n1)" != "$VERSION" ]; then
@@ -497,7 +429,6 @@ jobs:
           set -eu
           [[ "$VERSION" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[1-9][0-9]?)?$ ]] || { echo "bad version: $VERSION"; exit 1; }
           image=$(printf '%s' "$IMAGE_NAME" | tr 'A-Z' 'a-z')
-          # Create the branch on this commit; if it already exists (a re-run), it must point at this commit.
           ref="heads/release/$VERSION"
           if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/$ref" -f sha="$GITHUB_SHA" >/dev/null 2>"$RUNNER_TEMP/err"; then
             have=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/$ref" --jq .object.sha 2>/dev/null || true)
@@ -510,14 +441,11 @@ jobs:
             printf -- '- Image: `%s:%s` (also `latest` until the next version)\n' "$image" "$VERSION"
             printf -- '- Source: tag `v%s`, branch `release/%s`\n' "$VERSION" "$VERSION"
             if [ -n "$CERT" ]; then printf -- '- Android app signing certificate SHA-256: `%s`\n' "$CERT"; fi
-            # The app files' own checksums, so a download from the release (or from a gateway's /app
-            # page) can be checked against the notes.
             if [ -d "$RUNNER_TEMP/app" ]; then
               for f in "$RUNNER_TEMP"/app/*.apk "$RUNNER_TEMP"/app/*.aab; do
                 [ -f "$f" ] || continue
                 printf -- '- `%s` SHA-256: `%s`\n' "$(basename "$f")" "$(sha256sum "$f" | cut -d' ' -f1)"
               done
-              # What a phone needs to install the app or its updates (docs/ANDROID.md, Getting the app).
               printf -- '- Installing or updating the Android app: on a Samsung Galaxy phone, turn Auto Blocker off first (Settings > Security and privacy > Auto Blocker). If Play Protect offers to scan the app, scanning it or not are both fine.\n'
             fi
           } > "$notes"

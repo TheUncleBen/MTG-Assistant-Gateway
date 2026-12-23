@@ -1,19 +1,3 @@
-"""Serve tests/fake_scryfall.py as https://api.scryfall.com inside the test network.
-
-The gateway's Scryfall client has no base-URL setting (on purpose: phones never call
-Scryfall, the gateway does, and only the real host). So the e2e stack gives this
-service the network alias ``api.scryfall.com`` and a certificate for that name
-signed by the test CA, which the test-only ``-trusted`` gateway image trusts. The
-gateway therefore talks to the real URL and nothing leaves the sandbox.
-
-Shapes come from the fixtures recorded live in tests/fixtures/scan. One deliberate
-twist: ``POST /cards/collection`` answers with the found cards in **reverse** order,
-so the suite proves the gateway matches results to its own identifiers rather than
-by position (the live check saw no shift on real data; this makes the test strict).
-
-/__e2e/requests lists every request seen, for assertions on batching.
-"""
-
 from __future__ import annotations
 
 import os
@@ -25,7 +9,7 @@ import httpx
 import uvicorn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tests.fake_scryfall import FakeScryfall  # noqa: E402
+from tests.fake_scryfall import FakeScryfall
 
 fake = FakeScryfall()
 

@@ -1,11 +1,3 @@
-"""The deck page's social buttons in headless Chromium: on someone else's deck, Like asks for a
-confirmation first and then records the vote on Archidekt under the member's own linked session.
-
-The buttons live in the deck banner, outside the card list, so they must work whatever the deck
-view is and whether or not the deck is the member's own (deck.js once returned early on other
-people's decks, which is exactly where Like and Follow matter). Skipped without a Chromium build.
-"""
-
 from __future__ import annotations
 
 import re
@@ -38,12 +30,12 @@ class Server:
             public_url=self.base,
             allowed_hosts=["127.0.0.1", f"127.0.0.1:{self.port}"],
             archidekt_base="https://ark.test/api",
-            writes_enabled=True,  # the likes and follows here are writes (the writes switch, 0.7.27)
+            writes_enabled=True,
         )
         self.db = Database(settings.db_path)
         oidc = OIDCClient(IDP, CLIENT_ID, CLIENT_SECRET, settings.callback_url, settings.oidc_scopes)
         self.ark = FakeArchidekt()
-        self.ark.private.discard(43)  # amy's deck is public: someone else's deck to like
+        self.ark.private.discard(43)
         client = ArchidektClient(settings.archidekt_base, "test", Pacer(0.0), http=self.ark.client())
         self.app = create_app(settings, db=self.db, oidc=oidc, archidekt=client)
         self.app.state.gateway.membership = None
@@ -59,7 +51,7 @@ class Server:
                 if httpx.get(f"{self.base}/healthz", timeout=1).status_code == 200:
                     return
             except httpx.HTTPError:
-                time.sleep(0.1)  # fixed wait: poll interval of the start-up loop (100 tries)
+                time.sleep(0.1)
         raise RuntimeError("gateway did not start")
 
     def stop(self) -> None:
@@ -119,9 +111,8 @@ def test_like_on_someone_elses_deck_confirms_then_votes(server: Server) -> None:
         chip = page.locator(".banner .social .confirm")
         chip.wait_for(timeout=5000)
         assert "Like this deck on Archidekt?" in chip.inner_text()
-        assert server.ark.votes == {}  # nothing sent before the confirmation
-        chip.locator("button").last.click()  # "No" puts the button back, nothing sent
-        # fixed wait: a negative check: "No" sends no vote within 100 ms
+        assert server.ark.votes == {}
+        chip.locator("button").last.click()
         page.wait_for_timeout(100)
         assert page.locator(".banner .social .confirm").count() == 0 and server.ark.votes == {}
         like.click()
@@ -129,7 +120,6 @@ def test_like_on_someone_elses_deck_confirms_then_votes(server: Server) -> None:
         page.wait_for_function("() => document.querySelector('[data-social=vote]').dataset.state === '1'")
         assert server.ark.votes == {("alice", 300043): 1}
         assert like.inner_text().strip().endswith("Liked") and "1" in like.inner_text()
-        # Follow the owner: the button learns the current state from Archidekt, then asks too.
         follow = page.locator("[data-social=follow]")
         page.wait_for_function(
             "() => document.querySelector('[data-social=follow]').dataset.state !== 'unknown'"
@@ -143,10 +133,6 @@ def test_like_on_someone_elses_deck_confirms_then_votes(server: Server) -> None:
 
 
 def test_back_closes_the_card_viewer_instead_of_leaving_the_deck(server: Server) -> None:
-    """Opening a card pushes a history entry, so the Android Back button (which the app turns
-    into history.back() while the page can go back) and the browser's Back close the viewer and
-    stay on the deck page. Closing from the page goes back over that entry, so a later Back leaves
-    the deck page as it would have before the card was opened."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -169,8 +155,7 @@ def test_back_closes_the_card_viewer_instead_of_leaving_the_deck(server: Server)
         assert page.evaluate("() => history.length") == depth + 1
         page.go_back()
         page.wait_for_function("() => !document.querySelector('.cardview.open')")
-        assert page.url == f"{server.base}/decks/42"  # still on the deck
-        # Close from the page: the entry is used up, so Back now leaves the deck page.
+        assert page.url == f"{server.base}/decks/42"
         page.locator("[data-card]").first.click()
         viewer.wait_for(timeout=5000)
         page.locator(".cardview .close").click()

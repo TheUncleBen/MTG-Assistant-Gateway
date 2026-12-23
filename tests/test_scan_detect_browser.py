@@ -1,13 +1,3 @@
-"""Finding the card in a phone picture, in headless Chromium through the page's real code.
-
-A phone photo seldom has the card filling the frame: a 12 MP picture (4000 x 3000) of one card on
-a table usually shows the card at a third to a half of the picture's width, off centre, slightly
-turned. These tests draw such pictures, put them through the Photo button and the scan hooks the
-Android app uses, and check that the card's outline is found where it really is and that the strip
-handed to text recognition is the card's title, not the table. A picture the browser cannot open
-(HEIC, the iPhone and Samsung "high efficiency" format) says so instead of a bare failure. Text
-recognition is stood in for, so no OCR assets are needed. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import base64
@@ -24,7 +14,6 @@ WOOD = (176, 146, 108)
 
 
 def card_corners(cx: float, cy: float, cw: float, turn: float = 0.0) -> list[tuple[float, float]]:
-    """A 63:88 card centred at (cx, cy), cw wide, its corners shifted by ``turn`` of its width."""
     ch = cw * 88 / 63
     x0, y0, d = cx - cw / 2, cy - ch / 2, turn * cw
     return [(x0 + d, y0), (x0 + cw + d, y0 + d), (x0 + cw - d, y0 + ch), (x0 - d, y0 + ch - d)]
@@ -33,21 +22,17 @@ def card_corners(cx: float, cy: float, cw: float, turn: float = 0.0) -> list[tup
 def sideways_corners(
     cx: float, cy: float, cw: float, left: bool, tilt: float = 0.03
 ) -> list[tuple[float, float]]:
-    """A 63:88 card lying sideways, centred at (cx, cy), its short side cw tall, turned a quarter to
-    the left (its top edge on the picture's left) or to the right, and ``tilt`` radians more. The
-    card's own corners in its order (top left, top right, bottom right, bottom left)."""
     import math
 
     ch = cw * 88 / 63
     x0, y0 = cx - ch / 2, cy - cw / 2
-    tl, tr, br, bl = (x0, y0), (x0 + ch, y0), (x0 + ch, y0 + cw), (x0, y0 + cw)  # the picture's
+    tl, tr, br, bl = (x0, y0), (x0 + ch, y0), (x0 + ch, y0 + cw), (x0, y0 + cw)
     own = [bl, tl, tr, br] if left else [tr, br, bl, tl]
     c, s = math.cos(tilt), math.sin(tilt)
     return [(cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c) for x, y in own]
 
 
 def scene(card: Path, out: Path, size: tuple[int, int], corners: list[tuple[float, float]]) -> None:
-    """The card (without its dark surround) laid on a plain table at ``corners``, saved as a JPEG."""
     from PIL import Image
 
     w, h = size
@@ -70,8 +55,6 @@ def scene(card: Path, out: Path, size: tuple[int, int], corners: list[tuple[floa
     table.convert("RGB").save(out, "JPEG", quality=88)
 
 
-# Loads a picture as the page does (a copy with the long side at most 2400 px) and runs the
-# page's flattenCard on it, with the box (fractions of the picture) or on the whole picture.
 FLATTEN = """async ([b64, guide]) => {
   const bin = atob(b64), a = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
@@ -88,7 +71,6 @@ FLATTEN = """async ([b64, guide]) => {
   return {k, corners: flat ? flat.corners : null};
 }"""
 
-# The share of dark pixels in the title strip text recognition was given (black text on white).
 INK = """(url) => new Promise((res) => { const i = new Image(); i.onload = () => {
   const c = document.createElement('canvas'); c.width = i.width; c.height = i.height;
   const x = c.getContext('2d'); x.drawImage(i, 0, 0);
@@ -106,7 +88,6 @@ def _open(p, exe, srv, sid):
     page.on("pageerror", lambda e: errors.append(str(e)))
     open_page(page, f"{srv.base}/scan", idle=False)
     page.wait_for_function("() => window.__scan && window.__scan.flattenCard && window.ScanGeometry")
-    # Stand-in text recognition: keeps every strip it is given and reads the title as "Sol Ring".
     page.evaluate(
         """() => { window.__strips = [];
              window.__scanOcrOverride = async (c, kind) => {
@@ -118,8 +99,6 @@ def _open(p, exe, srv, sid):
 
 
 def settle(page) -> None:
-    """Waits until the camera tab has said its piece: the camera attempt is over and text
-    recognition has loaded (or is not installed), so no late status replaces the one tested."""
     page.wait_for_function(
         "() => ['ready', 'missing', 'failed'].includes(window.__scan.state.ocrState)", timeout=60_000
     )
@@ -132,7 +111,6 @@ def _exe() -> str | None:
     return exe
 
 
-# (picture size, card centre as fractions, card width as a fraction of the picture's width, turn)
 PHOTOS = {
     "portrait-12mp-third": ((3000, 4000), (0.5, 0.5), 0.33, 0.02),
     "portrait-12mp-off-centre": ((3000, 4000), (0.42, 0.56), 0.45, -0.03),
@@ -158,14 +136,11 @@ def test_a_photo_with_the_card_in_part_of_the_picture_is_read_from_the_card(
     sid = server.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _open(p, exe, server, sid)
-        # The outline is found where the card is: each corner within 2% of the card's width.
         got = page.evaluate(FLATTEN, [base64.b64encode(photo.read_bytes()).decode(), None])
         assert got["corners"], "no card outline found in " + name
         tol = 0.02 * w * fw * got["k"]
         for (ex, ey), c in zip(corners, got["corners"], strict=True):
             assert abs(ex * got["k"] - c["x"]) < tol and abs(ey * got["k"] - c["y"]) < tol, (corners, got)
-        # Through the Photo button: the card is flattened, and the title strip read is the card's
-        # title bar (dark letters on a light bar), not a blank stretch of table.
         page.set_input_files("#photo-file", str(photo))
         page.wait_for_function("() => window.__scan.state.pending", timeout=60_000)
         ocr = page.evaluate("() => window.__scan.state.pending.ocr")
@@ -178,8 +153,6 @@ def test_a_photo_with_the_card_in_part_of_the_picture_is_read_from_the_card(
         browser.close()
 
 
-# (picture size, card centre as fractions, the card's short side as a fraction of the picture's
-# height, turned to the left)
 SIDEWAYS = {
     "portrait-turned-left": ((3000, 4000), (0.5, 0.5), 0.42, True),
     "portrait-turned-right": ((3000, 4000), (0.48, 0.55), 0.38, False),
@@ -189,8 +162,6 @@ SIDEWAYS = {
 
 @pytest.mark.parametrize("name", list(SIDEWAYS))
 def test_a_card_lying_sideways_gets_an_outline(server, tmp_path: Path, name: str) -> None:  # noqa: F811
-    """A card turned a quarter (lying on its side on the table, or a picture taken that way) has
-    its outline found and is flattened upright; before, only an upright card's shape counted."""
     from playwright.sync_api import sync_playwright
 
     exe = _exe()
@@ -213,12 +184,10 @@ def test_a_card_lying_sideways_gets_an_outline(server, tmp_path: Path, name: str
         )
         assert got["corners"], "no card outline found in " + name
         assert got["sideways"] is True and got["size"] == [1008, 1408], got
-        # Each of the card's corners has a found corner within 2% of the card's short side.
         tol = 0.02 * h * fh * got["k"]
         for ex, ey in corners:
             near = min(abs(ex * got["k"] - c["x"]) + abs(ey * got["k"] - c["y"]) for c in got["corners"])
             assert near < 2 * tol, (corners, got)
-        # Through the Photo button: flattened, and read (the stand-in reads both ways up).
         page.set_input_files("#photo-file", str(photo))
         page.wait_for_function("() => window.__scan.state.pending", timeout=60_000)
         assert page.evaluate("() => window.__scan.state.pending.ocr.flattened") is True
@@ -227,7 +196,6 @@ def test_a_card_lying_sideways_gets_an_outline(server, tmp_path: Path, name: str
 
 
 def test_no_outline_where_there_is_no_card(server, tmp_path: Path) -> None:  # noqa: F811
-    """A bare table, plain or grainy, gives no outline: the search does not make a card up."""
     from PIL import Image, ImageFilter
     from playwright.sync_api import sync_playwright
 
@@ -248,9 +216,6 @@ def test_no_outline_where_there_is_no_card(server, tmp_path: Path) -> None:  # n
 
 
 def test_a_shot_with_the_card_smaller_than_the_dashed_box_still_finds_it(server, tmp_path: Path) -> None:  # noqa: F811
-    """The app's camera hands over where its dashed box lay (here as on a tall phone: about half the
-    photo's width). A card held further back, at about half the box's size, is still found; before,
-    only the box's own surroundings were searched and its empty title area was read."""
     from playwright.sync_api import sync_playwright
 
     exe = _exe()
@@ -275,7 +240,6 @@ def test_a_shot_with_the_card_smaller_than_the_dashed_box_still_finds_it(server,
 
 
 def test_a_picture_the_browser_cannot_open_says_why(server) -> None:  # noqa: F811
-    """A HEIC photo (no browser engine on Android decodes it) gets a plain reason and a way out."""
     from playwright.sync_api import sync_playwright
 
     exe = _exe()
@@ -299,8 +263,6 @@ def test_a_picture_the_browser_cannot_open_says_why(server) -> None:  # noqa: F8
 
 
 def test_a_failed_read_says_which_step_failed(server, tmp_path: Path) -> None:  # noqa: F811
-    """No outline at all and an outline whose name will not read are different problems, and the
-    status line says which one it was, instead of one "could not read a name" for both."""
     from PIL import Image
     from playwright.sync_api import sync_playwright
 
@@ -315,7 +277,6 @@ def test_a_failed_read_says_which_step_failed(server, tmp_path: Path) -> None:  
     with sync_playwright() as p:
         browser, page, errors = _open(p, exe, server, sid)
         settle(page)
-        # Text recognition reads nothing at all.
         page.evaluate(
             "() => { window.__scanOcrOverride = async () => ({text: '', confidence: 0, words: []}); }"
         )
@@ -329,7 +290,6 @@ def test_a_failed_read_says_which_step_failed(server, tmp_path: Path) -> None:  
             said.append(page.locator("#cam-status").text_content() or "")
         assert said[0].startswith("Could not find the card’s edges"), said
         assert "plain background" in said[0], said
-        # A black-bordered card on a dark table has no edge to find: the hint names the way out.
         assert "a light one for a black-bordered card" in said[0], said
         assert said[1].startswith("Found the card but could not read its name"), said
         assert errors == []
@@ -337,10 +297,6 @@ def test_a_failed_read_says_which_step_failed(server, tmp_path: Path) -> None:  
 
 
 def test_the_info_strip_holds_both_lines_whole(server, tmp_path: Path) -> None:  # noqa: F811
-    """The bottom-left info block ("0021 U" over "FRC • EN") sits close to the card's bottom edge.
-    The strip read for it must hold the second line whole even when the found outline is a pixel
-    or two off: a strip cut through the letters read "FRC" as "FERC" and took the cut dot for a
-    foil star."""
     from playwright.sync_api import sync_playwright
 
     from .test_scan_browser import skewed_photo
@@ -357,7 +313,6 @@ def test_the_info_strip_holds_both_lines_whole(server, tmp_path: Path) -> None: 
         page.wait_for_function("() => window.__scan.state.pending", timeout=60_000)
         assert page.evaluate("() => window.__scan.state.pending.ocr.flattened") is True
         info = page.evaluate("() => window.__strips.filter(([k]) => k === 'info').map(([, u]) => u)[0]")
-        # Ink (dark after preprocessing) in the strip's bottom 6% of rows means a line was cut.
         cut = page.evaluate(
             """(url) => new Promise((res) => { const i = new Image(); i.onload = () => {
               const c = document.createElement('canvas'); c.width = i.width; c.height = i.height;

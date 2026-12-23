@@ -1,5 +1,3 @@
-"""The Android app download page: login required, APK served with its metadata, absent app."""
-
 from __future__ import annotations
 
 import hashlib
@@ -40,7 +38,6 @@ async def test_app_pages_need_a_browser_login(harness: Harness) -> None:
     r = await harness.http.get("/app/mtg-assistant-gateway.apk")
     assert r.status_code == 302
     assert r.headers["location"] == "/login?next=/app"
-    # the app's page is the setup hub's Android section, which reads signed out (C2)
     r = await harness.http.get("/app")
     assert r.status_code == 302 and r.headers["location"] == "/install?for=android"
 
@@ -49,7 +46,6 @@ async def test_signed_in_user_gets_page_and_apk(harness: Harness) -> None:
     b = Browser(harness)
     try:
         await b.login("/app")
-        # /app leads to the setup hub's Android section
         r = await b.http.get("/app")
         assert r.status_code == 302 and r.headers["location"] == "/install?for=android"
         page = await b.http.get("/install?for=android")
@@ -59,8 +55,6 @@ async def test_signed_in_user_gets_page_and_apk(harness: Harness) -> None:
         assert hashlib.sha256(FAKE_APK).hexdigest() in page.text
         assert "not" not in page.text.split("SHA-256")[1][:200]
         assert "default-src 'none'" in page.headers["content-security-policy"]
-        # The signing certificate is shown, with a pointer to the independently published value,
-        # and the page never tells people to click through Play Protect.
         assert "Signing certificate SHA-256" in page.text
         assert FAKE_CERT in page.text
         assert "https://github.com/TheUncleBen/MTG-Assistant-Gateway/releases" in page.text
@@ -75,7 +69,6 @@ async def test_signed_in_user_gets_page_and_apk(harness: Harness) -> None:
         assert r.headers["cache-control"] == "no-store"
         assert r.content == FAKE_APK
 
-        # (the footer is gone, owner's pass-4 answer Q1: the Account page offers the app)
         account = await b.http.get("/account", headers={"User-Agent": ANDROID_BROWSER_UA})
         assert "href='/install?for=android'" in account.text
     finally:
@@ -89,7 +82,7 @@ async def test_gateway_without_the_app(tmp_path: Path, idp: FakeIdP, monkeypatch
         try:
             await b.login("/app")
             page = await b.http.get("/install?for=android")
-            assert page.status_code == 200  # a friendly page, not an error
+            assert page.status_code == 200
             assert "No app file on this gateway" in page.text and "phone's browser" in page.text
             r = await b.http.get("/app/mtg-assistant-gateway.apk")
             assert r.status_code == 404
@@ -103,7 +96,6 @@ async def test_page_without_a_recorded_certificate(
     app_dir = tmp_path / "app-dist"
     app_dir.mkdir()
     (app_dir / "mtg-assistant-gateway.apk").write_bytes(FAKE_APK)
-    # A malformed fingerprint is not shown as if it were one.
     (app_dir / "mtg-assistant-gateway.json").write_text(
         json.dumps({"version_name": "0.1.0", "cert_sha256": "<b>nope</b>"})
     )
@@ -123,7 +115,6 @@ async def test_page_without_a_recorded_certificate(
 
 
 async def test_latest_json_for_the_apps_update_check(harness: Harness) -> None:
-    """The app asks its own gateway for the newest app, behind the APK's sign-in."""
     r = await harness.http.get("/app/latest.json")
     assert r.status_code == 401 and r.json() == {"ok": False, "error": "unauthenticated"}
     b = Browser(harness)
@@ -140,7 +131,6 @@ async def test_latest_json_for_the_apps_update_check(harness: Harness) -> None:
             "cert_sha256": FAKE_CERT,
             "apk_url": "https://mtg.test/app/mtg-assistant-gateway.apk",
         }
-        # the file it names downloads with the same session
         assert (await b.http.get("/app/mtg-assistant-gateway.apk")).content == FAKE_APK
     finally:
         await b.aclose()

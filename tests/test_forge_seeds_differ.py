@@ -13,7 +13,7 @@ from .test_forge_more import _until
 def _service(tmp_path: Path, fake: FakeForge) -> ReportService:
     db = Database(tmp_path / "t.sqlite")
     db.upsert_user("alice", email=None, name=None, preferred_username=None, groups=[])
-    reports = ReportService(db, _PairDecks(), None, forge=fake.client(), forge_games=4)  # type: ignore[arg-type]
+    reports = ReportService(db, _PairDecks(), None, forge=fake.client(), forge_games=4)
     reports.forge_interval = 0.05
     reports.min_interval = 0
     return reports

@@ -1,19 +1,3 @@
-"""Archidekt's forum, read as its own pages read it (parity release 2, the owner's choice (a), 23 Oct).
-
-Archidekt has no API for the forum's sections or a section's thread list: its pages are drawn on
-its server, and the gateway reads the same page data (``ArchidektClient.site_page_data``). That
-is not an API, so a site update can change it; when it does, the gateway says so in plain words
-(FORUM_CHANGED) and a thread still opens from its link or number. A thread itself is a comment
-tree, read through the comment API the deck comments use, and a reply is a comment
-(``propose_account_action`` comment_post with ``thread_id``).
-
-Shapes, from Archidekt's forum scripts (read 2026-10-22, not yet seen live):
-- /forum: ``forums.results`` = [{title (the group), children: [{title, description, posts}]}].
-- /forum/{group}/{section}?page=&orderBy=&q=: ``threads`` {count, results: [{id, title, type,
-  archived, owner {username}, childrenCount, points, recentPost {createdAt, owner {username}}}]},
-  20 threads a page; orderBy ``-updatedAt`` (most recent, the default) or ``-points``.
-"""
-
 from __future__ import annotations
 
 import math
@@ -29,9 +13,8 @@ from .digits import is_digits
 if TYPE_CHECKING:
     from .decks import DeckService
 
-THREADS_PER_PAGE = 20  # the forum list's page size in Archidekt's scripts
+THREADS_PER_PAGE = 20
 MAX_PAGE = 500
-# Archidekt's thread types (its scripts): only the ones a list marks
 THREAD_TYPES = {1: "global", 2: "sticky", 3: "news", 6: "features", 7: "contest"}
 ORDERS = {"recent": "-updatedAt", "points": "-points"}
 FORUM_CHANGED = (
@@ -42,13 +25,11 @@ FORUM_TARGET_PREFIX = "forum:"
 
 
 def target(thread_id: Any) -> str:
-    """The comment target of a forum thread, as the comment actions and pages name it."""
     tid = _thread_id(thread_id)
     return f"{FORUM_TARGET_PREFIX}{tid}"
 
 
 def thread_of(target_id: str) -> int | None:
-    """The thread number of a forum comment target, or None for a deck."""
     raw = str(target_id or "")
     if raw.startswith(FORUM_TARGET_PREFIX) and is_digits(raw[len(FORUM_TARGET_PREFIX) :]):
         return int(raw[len(FORUM_TARGET_PREFIX) :])
@@ -65,28 +46,19 @@ def _thread_id(value: Any) -> int:
 
 
 def linked(decks: DeckService, sub: str) -> bool:
-    """Whether the member has an Archidekt account linked. The forum is public on Archidekt: its
-    pages and its threads' comments answer an anonymous reader, so a member without a link reads
-    it too (decision C8) and only replying needs the link."""
     return decks.db.get_link(sub) is not None
 
 
-# A thread that Archidekt answers 404 for: its client's generic words are about a deck (QG-19)
 THREAD_NOT_FOUND = "That thread could not be found. It may have been deleted on Archidekt."
 
 
 def signed_in_only(public_url: str = "") -> str:
-    """A part of the forum Archidekt shows to signed-in readers only, read by a member with no
-    link: what to do and where, never Archidekt's raw "asked for a sign-in" sentence."""
     return "Archidekt shows this part of the forum to signed-in readers only. " + refusals.not_linked(
         public_url
     )
 
 
 async def _anonymous(decks: DeckService, sub: str, fn: Any) -> Any:
-    """``fn()`` as an anonymous reader, inside the member's Archidekt slot (counted against their
-    budget like any other read). Archidekt wanting a signed-in reader is the member's missing
-    link (``not_linked``), said with where to link one."""
     async with decks.archidekt_slot(sub):
         try:
             return await fn()
@@ -118,7 +90,6 @@ def _int(value: Any) -> int:
 
 
 async def sections(decks: DeckService, sub: str) -> dict[str, Any]:
-    """The forum's groups and their sections, as the forum's front page lists them."""
     props = await _page(decks, sub, "/forum")
     forums = props.get("forums")
     groups = forums.get("results") if isinstance(forums, dict) else None
@@ -148,16 +119,8 @@ async def sections(decks: DeckService, sub: str) -> dict[str, Any]:
     return {"groups": groups_out}
 
 
-# Which group and section a thread was listed in, from the section pages read so far: Archidekt's
-# thread data names no section, so a thread page's trail (Forum › group › section) is known once
-# its section's list has been read in this process. Bounded: the newest IN_SECTION_MAX threads.
 IN_SECTION_MAX = 5000
 _IN_SECTION: dict[int, tuple[str, str]] = {}
-# The (group, section) pairs of the forum's own section listing as last read (sections()), by
-# their casefolded names, in Archidekt's spelling. A trail is stored only under a pair found here,
-# never under the names a caller put in the URL or an assistant's get_forum (security review
-# 0.7.44 S-02: one member's made-up group name must not become every member's trail). Replaced
-# whole on each read; bounded like the trail.
 _LISTED: dict[tuple[str, str], tuple[str, str]] = {}
 
 
@@ -172,12 +135,10 @@ def _remember_listing(groups: list[dict[str, Any]]) -> None:
 
 
 def listed_as(group: str, section: str) -> tuple[str, str] | None:
-    """(group, section) in Archidekt's own spelling when its section listing names them, else None."""
     return _LISTED.get((group.casefold(), section.casefold()))
 
 
 def in_section(thread_id: int) -> tuple[str, str] | None:
-    """(group, section) the thread was last listed in, or None when no list of it has been read."""
     return _IN_SECTION.get(thread_id)
 
 
@@ -198,10 +159,8 @@ async def threads(
     order: str = "recent",
     search: str = "",
 ) -> dict[str, Any]:
-    """One section's threads, 20 a page, as the section's own page lists them."""
     group, section = _text(group, 100), _text(section, 100)
     if not group or not section or not group.strip(".") or not section.strip("."):
-        # a name of dots would lead the page read out of /forum/ (security review F-03)
         raise DeckError("invalid", "Name the forum group and section (get_forum lists them).")
     if order not in ORDERS:
         raise DeckError("invalid", f"order must be one of: {', '.join(ORDERS)}.")
@@ -215,7 +174,7 @@ async def threads(
     if not isinstance(rows, list):
         raise DeckError("unavailable", FORUM_CHANGED)
     count = _int(body.get("count"))
-    known = listed_as(group, section)  # the trail's names, only as Archidekt's listing gives them
+    known = listed_as(group, section)
     out = []
     for t in rows:
         if not isinstance(t, dict) or not _int(t.get("id")):
@@ -250,7 +209,6 @@ async def threads(
 
 
 async def thread(decks: DeckService, sub: str, thread_id: Any, *, page: int = 1) -> dict[str, Any]:
-    """One thread: its first post and a page of replies, through the comment API."""
     from .social import comment_out, rich_text
 
     tid = _thread_id(thread_id)
@@ -279,10 +237,9 @@ async def thread(decks: DeckService, sub: str, thread_id: Any, *, page: int = 1)
         "points": _int(body.get("points")),
         "locked": body.get("locked") is True,
         "archived": body.get("archived") is True,
-        # the thread's mark (THREAD_TYPES): a "contest" thread carries the contest strip
         "type": THREAD_TYPES.get(_int(body.get("type")), ""),
         "reply_count": _int(body.get("childrenCount")),
-        "in": in_section(tid),  # (group, section) when a section listing has named it, else None
+        "in": in_section(tid),
         "page": page,
         "has_more": bool(isinstance(links, dict) and links.get("next")),
         "replies": [comment_out(c) for c in results if isinstance(c, dict)],

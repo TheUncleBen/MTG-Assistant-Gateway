@@ -1,5 +1,3 @@
-"""MCP tools: deck statistics, comparing decks and stored deck reports."""
-
 from __future__ import annotations
 
 import dataclasses
@@ -33,8 +31,6 @@ from .views import deck_brief
 
 logger = logging.getLogger(__name__)
 
-# Assistants read this only while kept models are switched on (card_models.SWITCHED_ON), as
-# remove_card_model exists only then. Each member keeps their own.
 KEPT_MODELS_TEXT = (
     "Annotations that pass the gateway's check are kept as the user's card models "
     "(goldfish.models_kept) for later solo tests (remove_card_model asks the user to remove one). "
@@ -42,14 +38,11 @@ KEPT_MODELS_TEXT = (
     "from the card's exact Oracle text. "
 )
 
-# remove_card_model's answer: the confirm is the member's own press on Card models.
 REMOVE_MODEL_NOTE = (
     "Nothing is removed until the user presses Remove in the box on that page; give them the link. "
     "Later solo tests then play the card without its effect again. Nothing changes on Archidekt."
 )
-# A comparison whose decks played their own games (different sizes): each deck's report.
 SOURCE_UNPAIRED = "Comparison, not game for game"
-# Why a comparison's Forge games did not start (compare_decks' forge.note).
 FORGE_NOT_HERE = "Forge is not set up on this gateway, so the comparison has no Forge games."
 FORGE_READ_ONLY = (
     "This app was connected read-only (scope mtg.read), so no Forge games were started; the solo "
@@ -63,7 +56,6 @@ FORGE_PAIR_NOTE = (
     "get_deck_report with view 'forge' on each until a final state."
 )
 
-# A reference that is neither names both kinds it may be.
 NOT_DECK_OR_SNAPSHOT = (
     "That is not an Archidekt deck or one of your snapshots: give the deck's number, its archidekt.com "
     "link, or a snapshot ID from list_snapshots."
@@ -75,10 +67,6 @@ METRICS_LEFT_OUT = "## Metrics\n(The metrics JSON is in get_deck_report.)"
 
 
 def run_answer(report: dict[str, Any]) -> dict[str, Any]:
-    """run_deck_report's answer: the report without what only repeats itself (AT-33). The
-    statistics as stats_brief (deck_stats and get_deck_report have them whole), the simulation's
-    text without its Metrics JSON and without the copies map the report page uses, and no forge
-    section when Forge did not start (forge_status says so, with the reason)."""
     out = dict(report)
     if "stats" in out:
         out["stats_brief"] = deck_stats.brief(out.pop("stats"))
@@ -100,7 +88,6 @@ def run_answer(report: dict[str, Any]) -> dict[str, Any]:
 
 
 def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
-    """Register the statistics, compare and deck report tools."""
     _sub = h._sub
     server = h.server
 
@@ -152,7 +139,6 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
     _KEPT = "The deck statistics in this result are still valid."
 
     def _simulation_failure(goldfish: Any) -> str | None:
-        """Why a goldfish run or A/B that was asked for did not give results, or None when it did."""
         if isinstance(goldfish, dict) and goldfish.get("ok"):
             return None
         if not isinstance(goldfish, dict):
@@ -163,32 +149,23 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
         return clean_text(reason)[:300].rstrip(". ")
 
     def _input_code(goldfish: Any) -> dict[str, str]:
-        """INVALID_ARGUMENT for a simulation refused for what the deck is (no commander, too few
-        cards, decks of different sizes: reports marks it ``refused``), so a client tells it from
-        a research service that failed (UPSTREAM_ERROR, the code of simulation_failed)."""
         refused = isinstance(goldfish, dict) and goldfish.get("refused")
         return {"error_code": "INVALID_ARGUMENT"} if refused else {}
 
     def _looks_like_list(ref: str) -> bool:
-        """A pasted decklist rather than a deck id, URL or snapshot id: more than one line, or a
-        count in front of a name."""
         ref = str(ref or "").strip()
         if not ref or is_digits(ref) or ref.startswith("snap_") or "archidekt.com" in ref.lower():
             return False
         return "\n" in ref or bool(re.match(r"\d+x?\s", ref))
 
     def _own_snapshot(sub: str, ref: str) -> Any | None:
-        """The member's own snapshot named by ``ref`` (as list_snapshots returns it, with or without
-        a ``snap_`` prefix), or None when ``ref`` is not one."""
         sid = ref[5:] if ref.startswith("snap_") else ref
-        if not sid or is_digits(sid):  # deck ids are numbers; snapshot ids never are
+        if not sid or is_digits(sid):
             return None
         snap = state.db.get_snapshot(sid, sub)
         return parse_deck(snap["deck"]) if snap else None
 
     def _deck_id(ref: str) -> str:
-        """An Archidekt deck reference where a snapshot id was also allowed: one that is neither
-        (an unknown or another member's snapshot id) is refused naming both."""
         try:
             return _clean_deck_id(ref)
         except DeckError as exc:
@@ -243,19 +220,16 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
         unread: dict[str, list[str]] = {}
 
         def as_list(side: str, text: str) -> tuple[Any, str, str]:
-            """The pasted list's counts, the mainboard text the simulators read (commander first,
-            no headers, sideboard left out) and how the simulator plays it (reports.sim_mode)."""
             missed: list[str] = []
             cards = parse_decklist(text, missed)
             if missed:
                 unread[side] = missed
             counts: dict[str, int] = {}
             for c in cards:
-                if c.zone == "main":  # one name over several printings counts once, summed
+                if c.zone == "main":
                     counts[c.name] = counts.get(c.name, 0) + c.quantity
             return counts, to_text(cards), sim_mode(deck_stats.compute_from_text(cards))
 
-        # where each side came from, for its Forge games: ("deck", id), ("snapshot", id) or a list
         origin: dict[str, tuple[str, str]] = {}
 
         async def load(side: str, ref: str | None, text: str | None) -> tuple[Any, str, str]:
@@ -273,18 +247,13 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
             try:
                 deck_id = _clean_deck_id(ref)
             except DeckError as exc:
-                # Earlier descriptions let a pasted list go in a or b: a multi-line text, or a line
-                # that starts with a quantity, is still read as one. Anything else is refused.
                 if _looks_like_list(ref):
                     return as_list(side, ref)
-                # the same words as deck_ref and compare_with: only a reference that
-                # is neither a deck nor a snapshot names both; another site's link says only that
                 why = NOT_DECK_OR_SNAPSHOT if str(exc) == NOT_A_DECK_ID else _sentence(str(exc))
                 raise DeckError("invalid", f"Deck {side}: {why} A pasted list goes in {side}_list.") from exc
             try:
                 deck = await state.decks.get_any_deck(_sub(), deck_id)
             except DeckError as exc:
-                # say which side: "Archidekt could not find that deck" alone leaves a or b to guess
                 raise DeckError(
                     exc.kind,
                     f"Deck {side}: {refusals.sentence(exc)}",
@@ -327,15 +296,9 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
                 "message": "the research service is not configured on this gateway",
             }
             failed = _simulation_failure(out["goldfish_ab"])
-            # Every run is kept as a report (owner, 10-27: every simulation run is visible as a
-            # report), for every app, a read-only one (mtg.read) too (owner decision C7): a result
-            # kept in the gateway's own table changes nothing on Archidekt, and the report names
-            # the app that ran it. run_deck_report stays a write tool. Only an A/B that was never
-            # run is not kept: no research service, or two decks it can't play (a refusal).
             if isinstance(ab, dict) and not ab.get("refused"):
                 try:
                     if ab.get("unpaired"):
-                        # each deck played its own games: each is a solo test report of its deck
                         kept_a, kept_b = await _store_unpaired(deck_a, text_a, deck_b, text_b, ab)
                         out.update(
                             report_id=kept_a["report_id"],
@@ -348,13 +311,11 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
                 except DeckError as exc:
                     return _tool_error(exc)
             if failed:
-                # the A/B was asked for and did not run: the result says so at the top
                 message = f"The A/B did not run: {failed}. {_KEPT}"
                 logger.warning("compare_decks: the A/B did not run: %s", failed)
                 code = _input_code(out["goldfish_ab"])
                 out.update(ok=False, error="simulation_failed", message=message, **code)
-        if simulate if forge is None else forge:  # Forge as for one deck: on with the solo test
-            # a pasted list sits at the table as a deck does (run_deck_report plays one too)
+        if simulate if forge is None else forge:
             seat_a, _ = _report_deck(deck_a, text_a)
             seat_b, _ = _report_deck(deck_b, text_b)
             out["forge"] = await _forge_pair(seat_a, seat_b, (cmd_a, cmd_b), origin, forge is True)
@@ -364,7 +325,6 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
         return SOURCE_LIST if isinstance(deck, dict) else str(deck.name or f"Deck {deck.id}")
 
     def _report_deck(deck: Any, text: str) -> tuple[Any, dict[str, Any]]:
-        """A side as a report's deck and statistics: a pasted list as a list deck."""
         if isinstance(deck, dict):
             cards = parse_decklist(text)
             return list_deck(cards, SOURCE_LIST), deck_stats.compute_from_text(cards)
@@ -373,9 +333,6 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
     async def _store_unpaired(
         deck_a: Any, text_a: str, deck_b: Any, text_b: str, ab: dict[str, Any]
     ) -> tuple[dict[str, Any], dict[str, Any]]:
-        """An unpaired comparison (decks of different sizes, each played its own games under one
-        seed) as two reports, one solo test per deck, each filed under its deck and naming the
-        other: they are not game for game, so no paired A/B report is made of them."""
         names = {"a": _side_name(deck_a), "b": _side_name(deck_b)}
         kept: dict[str, dict[str, Any]] = {}
         for side, other, deck, text in (("a", "b", deck_a, text_a), ("b", "a", deck_b, text_b)):
@@ -404,11 +361,6 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
     async def _forge_pair(
         deck_a: Any, deck_b: Any, modes: tuple[str, str], origin: dict[str, tuple[str, str]], asked: bool
     ) -> dict[str, Any]:
-        """Forge games for a comparison, as the website's Compare page plays them: both decks
-        against the same precons (picked for the higher of their brackets), kept as two Head to
-        head reports, within the member's Forge queue (both start or wait, or neither). A side
-        with no ``origin`` is a pasted list (a list deck), kept as a report filed under no deck.
-        Says why not when there are none: no Forge here, a read-only app, no commander."""
         reports = state.reports
         if reports.forge is None:
             return {"started": False, "note": FORGE_NOT_HERE} if asked else {"started": False}
@@ -432,8 +384,6 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
         }
 
     async def _store_comparison(deck_a: Any, text_a: str, deck_b: Any, ab: dict[str, Any]) -> dict[str, Any]:
-        """A simulated comparison as one of the member's reports (source "Comparison"): deck a's
-        statistics with the A/B as its simulation, filed under deck a when it is a deck."""
         if isinstance(deck_a, dict):
             cards = parse_decklist(text_a)
             deck, stats = list_deck(cards, SOURCE_LIST), deck_stats.compute_from_text(cards)
@@ -459,8 +409,6 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
     @server.tool(
         name="run_deck_report",
         title="Run and store a deck report",
-        # The result fields and the Forge queue in full are in the skill's tool reference
-        # (reference/tools.md): every app reads this description in every chat (review F15).
         description=(
             "Test a deck and store the report: deck_stats plus, with the research service, a solo test "
             "(games against opponents who do nothing, default 300; a commander deck at 40 life from "
@@ -553,8 +501,6 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
                     _sub(), deck_ref, simulate=simulate, games=games, options=options, forge=forge
                 )
             else:
-                # A snapshot id is one of the member's own snapshots (as compare_decks reads it),
-                # reported as the deck stood then; anything else is an Archidekt deck.
                 ref = str(deck_ref or "").strip()
                 snap = _own_snapshot(_sub(), ref)
                 if snap is None:
@@ -581,12 +527,9 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
                     pair_with=pair,
                 )
             if report.get("report_id"):
-                # the page that shows where the test stands while it plays (the step, the games
-                # played, the time so far) and the whole report once it is done
                 report = {**report, "report_url": _report_url(report["report_id"])}
             failed = _simulation_failure(report.get("goldfish")) if simulate else None
             if failed:
-                # the simulation was asked for and did not run: the result says so at the top
                 logger.warning("run_deck_report: the simulation did not run: %s", failed)
                 return {
                     **run_answer(report),
@@ -618,12 +561,9 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
     async def list_deck_reports(deck_id: str | None = None) -> dict[str, object]:
         out: dict[str, object] = {"ok": True, "reports": state.reports.list(_sub(), deck_id)}
         if deck_id:
-            # the same numbers the deck's History page draws (history_view.trend_html)
             out["trend"] = state.reports.trend(_sub(), deck_id)
         return out
 
-    # The tool exists only while kept models are switched on (card_models.SWITCHED_ON); guide.py
-    # lists it.
     if card_models.SWITCHED_ON:
 
         @server.tool(

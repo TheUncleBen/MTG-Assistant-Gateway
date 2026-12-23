@@ -1,28 +1,3 @@
-"""Notifications to a member's Android app, through the ntfy server bundled in the stack.
-
-The stack runs ntfy next to the gateway on a private network (``MTG_NTFY_URL``, with the access
-token in the Docker secret file ``MTG_NTFY_TOKEN_FILE``); nothing else can reach it. Each member
-who turns notifications on gets a topic of their own: ``mtg-``, 96 random bits and a short mark
-that only this gateway can make (:func:`new_topic`), never shown.
-The gateway publishes to it, and the member's Android app reads it through the gateway's own
-address (:data:`STREAM_PATH`), holding the topic as its key: the gateway checks the key, then
-relays that one topic from ntfy. So phones need no ntfy app, no account on ntfy and no proxy
-host of their own, and ntfy's cache gives a phone that was offline what it missed.
-
-What is sent: changes an assistant left waiting for the member's press, grouped per deck (one
-message per deck, replaced as the count changes and removed when nothing waits), a deck report
-that finished (Forge runs that waited in the queue included), a price alert they set, a new alert
-on Archidekt (alerts_push.py) and their scheduled summary. Each message carries the least that
-is useful: a short title and line, and a link to the gateway page. Deck contents are never sent.
-The token is sent only in the Authorization header and never logged;
-a failed publish is logged with the HTTP status alone.
-
-The Account page's Push notifications card is here too (``account_card_html``, ``account_action``):
-the opt-in (one switch for the whole account), the events, Send test, the app's connect button,
-and the member's scheduled summary (summary.py), which is offered only when a notification
-server is set up, since the notifications are how it is sent.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -58,19 +33,12 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-EVENTS = ("proposals", "reports", "prices", "alerts")  # the kinds a member can switch off one by one
-# "New alerts on Archidekt" (alerts_push.py) is kept on the account (account_prefs), not in
-# notify_prefs, so it needed no database upgrade; on unless the member unticked it.
+EVENTS = ("proposals", "reports", "prices", "alerts")
 ALERTS_PREF = "notify.alerts"
 SUMMARY_CHOICES = ("off", "daily", "weekly")
 
 
 class Kind:
-    """One type of alert (0.7.47): what the Alerts page and the settings call it (``name``), the
-    word a push title starts with (``word``: "Price drop · Sol Ring"), its icon, the Android
-    channel the app shows it on (``channel``: the app maps the message's tag, the kind's key, to
-    its channel), and where it goes by default (``default``: off, list or push)."""
-
     __slots__ = ("key", "name", "word", "icon", "default", "hint", "admin")
 
     def __init__(
@@ -80,8 +48,6 @@ class Kind:
         self.default, self.hint, self.admin = default, hint, admin
 
 
-# Every type of alert, in the order the settings list them. "waiting" is read live (what waits
-# for the member's press now); every other kind is kept (Database.add_gateway_alert).
 KINDS: dict[str, Kind] = {
     k.key: k
     for k in (
@@ -133,18 +99,14 @@ KINDS: dict[str, Kind] = {
 }
 DELIVERY = ("off", "list", "push")
 DELIVERY_WORDS = {"off": "Off", "list": "Alerts only", "push": "Alerts and push"}
-DELIVER_PREF = "notify.deliver"  # account_prefs: {kind: off | list | push}, kinds the member chose
-# The old push switches (notify_prefs on_*) and the kind each one was (before 0.7.47).
+DELIVER_PREF = "notify.deliver"
 OLD_SWITCHES = {
     "waiting": "on_proposals",
     "report": "on_reports",
     "price": "on_prices",
     "archidekt": "on_alerts",
 }
-# What an old switch left unticked meant: no push, and no place in the bell for a price alert or a
-# report; the waiting changes and Archidekt's alerts still showed there.
 UNTICKED = {"waiting": "list", "report": "off", "price": "off", "archidekt": "list"}
-# Old event names callers pass to Notifier.send, and the kind each one is.
 EVENT_KINDS = {
     "proposals": "waiting",
     "reports": "report",
@@ -159,8 +121,6 @@ def kind_of(event: str) -> str:
 
 
 def push_title(kind: str, subject: str = "", word: str = "") -> str:
-    """A push title the member tells apart at a glance: the type first, then what it is about
-    ("Price drop · Darksteel Angel", "Report ready · Atraxa"); the type alone with no subject."""
     k = KINDS.get(kind)
     head = word or (k.word if k else "MTG Gateway")
     subject = " ".join(str(subject or "").split())
@@ -168,9 +128,6 @@ def push_title(kind: str, subject: str = "", word: str = "") -> str:
 
 
 def deliveries(db: Database, sub: str, row: dict[str, Any] | None = None) -> dict[str, str]:
-    """Where each kind of alert goes for the member: off, list (the Alerts page only) or push
-    (the Alerts page and their phone, when push notifications are on). A kind they never chose
-    follows its old switch (off when they had unticked it), else the kind's default."""
     saved = db.get_pref(sub, DELIVER_PREF)
     saved = saved if isinstance(saved, dict) else {}
     out = {}
@@ -191,8 +148,6 @@ def deliveries(db: Database, sub: str, row: dict[str, Any] | None = None) -> dic
 
 
 def save_deliveries(db: Database, sub: str, chosen: dict[str, str]) -> None:
-    """Store the member's choices (unknown kinds and values are left out), and keep the old
-    switches in step: on while the kind is pushed."""
     now = deliveries(db, sub, _row(db, sub))
     for key, v in chosen.items():
         if key in KINDS and v in DELIVERY:
@@ -201,7 +156,6 @@ def save_deliveries(db: Database, sub: str, chosen: dict[str, str]) -> None:
     save_prefs(db, sub, **{old: now[k] == "push" for k, old in OLD_SWITCHES.items()})
 
 
-# The Account page's notices for the Notifications card and its summary (pages.py shows them).
 ACCOUNT_OK = {
     "notify_saved": "Push notifications saved.",
     "notify_off": "Push notifications are off.",
@@ -224,20 +178,12 @@ ACCOUNT_ERR = {
     "summary_send_failed": "The summary could not be sent. Check that push notifications are on; if "
     "they are, the notification server did not accept it (the operator can see why in the gateway's log).",
 }
-# Members' topics all start with mtg-, so an operator's ntfy grant can be limited to 'mtg-*' and
-# a member can never make the gateway publish to the operator's other topics.
 TOPIC_RE = re.compile(r"^mtg-[A-Za-z0-9_-]{12,60}$")
-# A topic the gateway made (new_topic): the only kind an app may use as its key, since a topic is
-# all the app shows to read the member's notifications.
 STRONG_TOPIC_RE = re.compile(r"^mtg-[A-Za-z0-9_-]{22}$")
-# A topic in a request address (one path segment, never the host): what TopicRedactor hides.
 _TOPIC_IN_URL_RE = re.compile(r"(?<=[^/]/)mtg-[A-Za-z0-9_-]{12,60}")
 
 
 class TopicRedactor(logging.Filter):
-    """Hides members' topics in httpx's request lines, which are logged at DEBUG: a topic is the
-    key to a member's notifications, so it never reaches the log."""
-
     def filter(self, record: logging.LogRecord) -> bool:
         line = record.getMessage()
         if "mtg-" in line:
@@ -246,76 +192,52 @@ class TopicRedactor(logging.Filter):
 
 
 TIMEOUT = 10.0
-# A background message (nobody waits for it: a deck's waiting changes, a finished report, a price
-# or Archidekt alert) that ntfy could not take for a passing reason (no connection, a time-out, 429
-# or 5xx: the server restarting) is sent again after each of these pauses, then given up and logged.
-# A refusal (401, 403, 400) is not sent again. The bell keeps its alerts either way.
 PUSH_RETRY_DELAYS = (10.0, 60.0, 300.0)
-TEST_COOLDOWN = 60.0  # seconds between one member's Send test presses
+TEST_COOLDOWN = 60.0
 
-# The Android app's connection (notify.add_stream_route): the app sends the member's topic as its
-# key, and the gateway relays that topic from ntfy as one JSON object per line.
 STREAM_PATH = "/app/notifications/stream"
-# The app's Mark read on a message: the alert is read for the member everywhere (0.7.47)
 READ_PATH = "/app/notifications/read"
-# What the app is given of each ntfy event: the kinds it acts on and the fields it shows.
 STREAM_EVENTS = frozenset({"open", "keepalive", "message", "message_delete", "message_clear"})
 STREAM_FIELDS = ("id", "time", "event", "sequence_id", "title", "message", "click", "tags")
-STREAM_KEEPALIVE = 25.0  # seconds: under nginx's (and so NPM's) default 60 s read timeout
-STREAM_RECHECK = 60.0  # seconds between checks that the key still belongs to a member who is on
-STREAM_STALE = 150.0  # seconds without a line from ntfy (it sends one every 45 s) before giving up
-STREAM_MAX_PER_KEY = 4  # connections at once with one key (a phone reconnecting overlaps its old one)
-# App connections at once for the whole gateway. Each one is a subscription of the gateway's single
-# ntfy visitor, so the stack files set ntfy's NTFY_VISITOR_SUBSCRIPTION_LIMIT above this (250).
+STREAM_KEEPALIVE = 25.0
+STREAM_RECHECK = 60.0
+STREAM_STALE = 150.0
+STREAM_MAX_PER_KEY = 4
 STREAM_MAX_TOTAL = 200
-# ``since``: an ntfy message id, or a Unix time; anything else starts from now.
 SINCE_RE = re.compile(r"^(?:[A-Za-z0-9]{8,24}|\d{9,11})$")
-# A deck's grouped message (Notifier.deck_waiting): a later one with the same id replaces it.
-# One kept alert's message is "a-<its id>": reading or dismissing the alert anywhere withdraws it.
 GROUP_RE = re.compile(r"^(?:deck|a)-\d{1,12}$")
-NEW_DECKS = "0"  # the group of new decks an assistant proposed: no deck of their own yet
+NEW_DECKS = "0"
 
-RECOUNT_DELAY = 1.0  # seconds: changes close together (an apply all, a sweep) are counted once
-# The Alerts page keeps the newest alerts per member that they have not dismissed (0.7.47: every
-# kind but "waiting", which is read live, and a test, which is for the phone alone).
+RECOUNT_DELAY = 1.0
 KEPT_ALERTS = 200
-WITHDRAW_MAX = 100  # Mark all read or Clear all withdraws the newest this many messages from the phone
+WITHDRAW_MAX = 100
 NOT_KEPT = ("waiting", "test")
-# the Alerts page's Type filter: value, words
 ALERT_TYPES = (("", "Every type"),) + tuple((k.key, k.name) for k in KINDS.values())
 
 
 def waiting_text(count: int, assistant: str = "") -> str:
-    """The line under a deck's waiting title: how many, from which assistant, and what to do."""
     what = "1 change" if count == 1 else f"{count} changes"
     by = f" from {assistant}" if assistant else ""
     return f"{what}{by} to apply or reject."
 
 
 def waiting_title(count: int, deck_name: str) -> str:
-    """The title of a deck's message: "Review · Atraxa" (the count is in its line)."""
     name = " ".join(str(deck_name or "").split())[:80] or "Unnamed deck"
     return push_title("waiting", name)
 
 
 def new_decks_title(count: int) -> str:
-    """The title of the message for new decks an assistant proposed."""
     return push_title("waiting", "1 new deck" if count == 1 else f"{count} new decks")
 
 
-# The job_runs row holding this database's key for marking the topics the gateway makes (new_topic)
 TOPIC_KEY_JOB = "notify_topic_key"
-TOPIC_MARK_LEN = 6  # characters of the mark at the end of a topic
+TOPIC_MARK_LEN = 6
 
 
 _TOPIC_KEYS: weakref.WeakKeyDictionary[Database, bytes] = weakref.WeakKeyDictionary()
 
 
 def _topic_key(db: Database) -> bytes:
-    """This database's key for the topics' marks, made on first use. It lives in the database
-    rather than in a Docker secret so that rotating a secret never disconnects the members' phones,
-    and a member never sees it, so a topic they typed (before 0.7.30) can't carry a valid mark.
-    Kept in memory once read, so a phone connecting takes no write lock."""
     known = _TOPIC_KEYS.get(db)
     if known is not None:
         return known
@@ -352,8 +274,6 @@ def _marked(key: bytes, sub: str, topic: str | None) -> bool:
 
 
 def new_topic(db: Database, sub: str) -> str:
-    """A topic nobody can guess for this member: 'mtg-', 96 random bits and the mark that says
-    the gateway made it (:func:`strong_topic`)."""
     return _new_topic(_topic_key(db), sub)
 
 
@@ -364,9 +284,6 @@ def _row(db: Database, sub: str) -> dict[str, Any] | None:
 
 
 def prefs(db: Database, sub: str) -> dict[str, Any]:
-    """The member's notification and summary choices (defaults when they never chose).
-    ``deliver``: where each kind of alert goes (:func:`deliveries`); each old switch ``on_*`` is
-    True while its kind is pushed."""
     row = _row(db, sub)
     if row is None:
         out: dict[str, Any] = {
@@ -385,7 +302,6 @@ def prefs(db: Database, sub: str) -> dict[str, Any]:
 
 
 def push_members(db: Database) -> list[tuple[str, str]]:
-    """(member, topic) of every member whose notifications are on."""
     with db._lock:
         rows = db._conn.execute(
             "SELECT sub, ntfy_topic FROM notify_prefs WHERE ntfy_on = 1 AND ntfy_topic IS NOT NULL "
@@ -395,8 +311,6 @@ def push_members(db: Database) -> list[tuple[str, str]]:
 
 
 def save_prefs(db: Database, sub: str, **values: Any) -> None:
-    """Store some of the member's choices; the others keep their value. A topic another member
-    already has is refused (ValueError)."""
     allowed = {"ntfy_on", "ntfy_topic", "on_proposals", "on_reports", "on_prices", "summary_every"}
     if "on_alerts" in values:
         db.set_pref(sub, ALERTS_PREF, bool(values["on_alerts"]))
@@ -419,7 +333,6 @@ def save_prefs(db: Database, sub: str, **values: Any) -> None:
             (sub, int(time.time()), sub),
         )
         if "summary_every" in values:
-            # a new choice starts afresh: a weekly one waits for a Monday, not for an old day sent
             c.execute(
                 "UPDATE notify_prefs SET summary_sent_day = NULL WHERE sub = ? AND summary_every != ?",
                 (sub, values["summary_every"]),
@@ -432,10 +345,6 @@ def save_prefs(db: Database, sub: str, **values: Any) -> None:
 
 
 def replace_old_topics(db: Database) -> int:
-    """Give every member whose topic the gateway didn't make (:func:`strong_topic`) a new one from
-    :func:`new_topic`, and return how many were replaced. Runs at every start: the first start
-    after the update replaces every topic from before 0.7.30, and a later one replaces a topic a
-    member typed while an older version ran on this database."""
     now = int(time.time())
     key = _topic_key(db)
     with db.tx() as c:
@@ -452,7 +361,6 @@ def replace_old_topics(db: Database) -> int:
 
 
 def topic_owner(db: Database, topic: str) -> tuple[str, bool] | None:
-    """Whose topic this is and whether their notifications are on, or None for nobody's."""
     with db._lock:
         row = db._conn.execute(
             "SELECT sub, ntfy_on FROM notify_prefs WHERE ntfy_topic = ?", (topic,)
@@ -460,13 +368,10 @@ def topic_owner(db: Database, topic: str) -> tuple[str, bool] | None:
     return None if row is None else (row["sub"], bool(row["ntfy_on"]))
 
 
-# A message's tag is its kind (KINDS): the app shows each kind on its own channel, in its own
-# group. A test has its own.
 TAGS = {**{k: k for k in KINDS}, "test": "test"}
 
 
 def _for_app(line: str) -> bytes | None:
-    """One line of ntfy's JSON stream as the app gets it: known events only, known fields only."""
     try:
         ev = json.loads(line)
     except ValueError:
@@ -478,7 +383,6 @@ def _for_app(line: str) -> bytes | None:
 
 
 def _message_id(out: bytes | None) -> str | None:
-    """The id of a message line :func:`_for_app` made (other events have none that matters)."""
     if out is None or b'"event":"message"' not in out:
         return None
     mid = json.loads(out).get("id")
@@ -486,8 +390,6 @@ def _message_id(out: bytes | None) -> str | None:
 
 
 def _press_allowed(last: dict[str, float], sub: str) -> bool:
-    """True (and the member's next press held back for TEST_COOLDOWN) unless they pressed less
-    than TEST_COOLDOWN seconds ago; ``last`` keeps each member's last press."""
     now = time.monotonic()
     if now - last.get(sub, -TEST_COOLDOWN) < TEST_COOLDOWN:
         return False
@@ -499,46 +401,37 @@ def _press_allowed(last: dict[str, float], sub: str) -> bool:
 
 
 class Notifier:
-    """Publishes to the stack's ntfy server for members who opted in, and relays each member's
-    topic to their Android app (:meth:`relay`)."""
-
     def __init__(self, ntfy_url: str | None, token: str | None, db: Database, public_url: str, *, http=None):
         self.url = (ntfy_url or "").rstrip("/")
         self._token = token
         self.db = db
         self.public_url = public_url.rstrip("/")
         self._http: httpx.AsyncClient | None = http
-        self._tasks: set[asyncio.Task[Any]] = set()  # held so a pending send is not collected
+        self._tasks: set[asyncio.Task[Any]] = set()
         self.sent = 0
         self._last_test: dict[str, float] = {}
         self._last_summary: dict[str, float] = {}
-        self._waiting: dict[tuple[str, str], int] = {}  # the count each deck's message last said
-        self._cleared: set[tuple[str, str]] = set()  # decks whose message this process withdrew
-        self._streams: dict[str, int] = {}  # open app connections per key
-        self._phone_seen: dict[str, float] = {}  # when each key's last connection opened or ended
-        self._kicks: dict[str, asyncio.Event] = {}  # set to end a key's connections now
-        self._closing: asyncio.Event | None = None  # set when the gateway stops
+        self._waiting: dict[tuple[str, str], int] = {}
+        self._cleared: set[tuple[str, str]] = set()
+        self._streams: dict[str, int] = {}
+        self._phone_seen: dict[str, float] = {}
+        self._kicks: dict[str, asyncio.Event] = {}
+        self._closing: asyncio.Event | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
-        # what waits for each member's press, per deck: {deck_id: (deck name, count, a waiting
-        # proposal's id)}; set by watch_waiting
         self._count: Callable[[str], dict[str, tuple[str, int, str]]] | None = None
-        self._dirty: dict[str, set[str]] = {}  # members to count again, with the decks touched
+        self._dirty: dict[str, set[str]] = {}
         self._dirty_lock = threading.Lock()
         self.recount_delay = RECOUNT_DELAY
-        self._no_retry = asyncio.Event()  # set by drain: messages waiting to be sent again are given up
+        self._no_retry = asyncio.Event()
         self.admin_check: Callable[[str], bool] | None = None
 
     def test_allowed(self, sub: str) -> bool:
-        """True (and the member's next test held back for TEST_COOLDOWN) unless they pressed
-        Send test less than TEST_COOLDOWN seconds ago."""
         return _press_allowed(self._last_test, sub)
 
     def summary_allowed(self, sub: str) -> bool:
-        """The same for the Account page's Send it now, with its own wait: a test does not hold
-        back the summary, nor the summary a test."""
         return _press_allowed(self._last_summary, sub)
 
-    def __repr__(self) -> str:  # the token stays out of any printed or logged object
+    def __repr__(self) -> str:
         return f"Notifier(url={self.url!r})"
 
     @property
@@ -549,13 +442,9 @@ class Notifier:
         return {"Authorization": f"Bearer {self._token}"} if self._token else {}
 
     async def _request(self, method: str, url: str, **kw: Any) -> bool:
-        """One request to ntfy; True when it took it. Never raises; logs the status alone."""
         return await self._attempt(method, url, **kw) == "ok"
 
     async def _attempt(self, method: str, url: str, **kw: Any) -> str:
-        """One request to ntfy: "ok" when it took it, "again" when it could not for a passing
-        reason (no connection, a time-out, 429 or 5xx), "refused" otherwise. Never raises; logs
-        the status alone."""
         http = self._http or httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False)
         try:
             r = await http.request(method, url, **kw)
@@ -565,7 +454,7 @@ class Notifier:
         finally:
             if self._http is None:
                 await http.aclose()
-            await dbwait.settle()  # a background job's database work waits off the loop
+            await dbwait.settle()
         if r.status_code >= 300:
             logger.warning("ntfy publish refused: HTTP %d", r.status_code)
             return "again" if r.status_code == 429 or r.status_code >= 500 else "refused"
@@ -574,9 +463,6 @@ class Notifier:
     async def _sent(
         self, method: str, url: str, *, retry: bool, still: Callable[[], bool] | None, **kw: Any
     ) -> bool:
-        """``_attempt``; with ``retry``, one that failed for a passing reason is sent again in the
-        background after each of PUSH_RETRY_DELAYS while ``still()`` (the message is still the one
-        to show) holds. Returns whether the first attempt was taken."""
         outcome = await self._attempt(method, url, **kw)
         if outcome == "again" and retry:
             self._background(self._again(method, url, still, kw))
@@ -586,13 +472,13 @@ class Notifier:
         self, method: str, url: str, still: Callable[[], bool] | None, kw: dict[str, Any]
     ) -> None:
         for delay in PUSH_RETRY_DELAYS:
-            try:  # the gateway stopping (drain) ends the wait: the message is given up
+            try:
                 await asyncio.wait_for(self._no_retry.wait(), delay)
                 return
             except TimeoutError:
                 pass
             if still is not None and not still():
-                return  # replaced or withdrawn meanwhile: the old message is not sent
+                return
             outcome = await self._attempt(method, url, **kw)
             if outcome == "ok":
                 if method == "POST":
@@ -614,10 +500,6 @@ class Notifier:
         retry: bool = False,
         still: Callable[[], bool] | None = None,
     ) -> bool:
-        """One message to ``topic``; True when the server took it. Never raises. A ``group``
-        (:data:`GROUP_RE`) replaces the topic's earlier message of that group on the phone.
-        ``retry``: nobody waits for this message, so one ntfy could not take for a passing reason
-        is sent again later (PUSH_RETRY_DELAYS) while ``still()`` holds."""
         if not self.enabled or not topic:
             return False
         body: dict[str, Any] = {
@@ -656,15 +538,7 @@ class Notifier:
         subject: str = "",
         ukey: str | None = None,
     ) -> bool:
-        """One alert for the member: kept for their Alerts page and pushed to their phone, as
-        their choice for its kind says (``event``: a kind of :data:`KINDS`, an old event name
-        (:data:`EVENT_KINDS`), or test). ``subject``: the deck or card it is about. ``ukey``: a
-        key naming this alert, so the same one is kept and pushed once. A kept alert's push
-        opens it through /notifications/open/<id> (marked read there) and is withdrawn from the
-        phone once it is read or dismissed anywhere. True when the notification server took the
-        push. ``retry``, ``still``: as for :meth:`publish` (a background message; never a press
-        that is answered with the outcome, such as Send test)."""
-        await dbwait.before_side_effect()  # a notification sent can't be taken back
+        await dbwait.before_side_effect()
         kind = kind_of(event)
         k = KINDS.get(kind)
         if k is not None and k.admin and not self.is_admin(sub):
@@ -674,8 +548,6 @@ class Notifier:
         if where == "off":
             return False
         if kind not in NOT_KEPT:
-            # a write: off the loop, so another process holding the database's lock never stalls
-            # the gateway's pages while it waits (test_db_lock_jobs)
             alert_id = await asyncio.to_thread(
                 functools.partial(
                     self.db.add_gateway_alert,
@@ -690,7 +562,7 @@ class Notifier:
                     ukey=ukey,
                 )
             )
-            if alert_id is None:  # no such member, or this alert was kept (and pushed) before
+            if alert_id is None:
                 return False
             path = f"/notifications/open/{alert_id}"
             group = group or f"a-{alert_id}"
@@ -710,18 +582,13 @@ class Notifier:
         )
 
     def is_admin(self, sub: str) -> bool:
-        """Whether the member is one of the gateway's admins (set by the app: ``admin_check``)."""
         return bool(self.admin_check and self.admin_check(sub))
 
     def withdraw_alerts(self, sub: str, ids: list[int]) -> None:
-        """Take the messages of these kept alerts off the member's phones (read or dismissed
-        elsewhere), the newest WITHDRAW_MAX of them."""
         for i in sorted(ids, reverse=True)[:WITHDRAW_MAX]:
             self.withdraw_soon(sub, f"a-{int(i)}")
 
     async def withdraw(self, sub: str, group: str, *, still: Callable[[], bool] | None = None) -> bool:
-        """Remove the member's message of ``group`` from their phone (nothing waits there any
-        more). Sent whatever the member's event choices, so a message never outlives its cause."""
         if not self.enabled or not GROUP_RE.fullmatch(group):
             return False
         p = prefs(self.db, sub)
@@ -736,8 +603,6 @@ class Notifier:
         )
 
     def _background(self, work: Any) -> None:
-        """Run ``work`` on the gateway's loop: from a worker thread (an alert read on the Alerts
-        page, a sign-in) it is handed to the loop :meth:`start` remembered."""
         try:
             task = asyncio.get_running_loop().create_task(work)
         except RuntimeError:
@@ -746,9 +611,9 @@ class Notifier:
                 try:
                     loop.call_soon_threadsafe(self._background, work)
                     return
-                except RuntimeError:  # the loop closed in between
+                except RuntimeError:
                     pass
-            work.close()  # no loop to run it on (a script): nothing is sent
+            work.close()
             return
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -765,27 +630,18 @@ class Notifier:
         still: Callable[[], bool] | None = None,
         subject: str = "",
     ) -> None:
-        """Send in the background: the caller (a proposal, a report) never waits for ntfy, and a
-        message ntfy could not take for a passing reason is sent again later. An alert the bell
-        keeps is recorded even with no push server."""
         if self.enabled or kind_of(event) not in NOT_KEPT:
             self._background(
                 self.send(sub, event, title, message, path, group, retry=True, still=still, subject=subject)
             )
 
     def withdraw_soon(self, sub: str, group: str, *, still: Callable[[], bool] | None = None) -> None:
-        """:meth:`withdraw` in the background."""
         if self.enabled:
             self._background(self.withdraw(sub, group, still=still))
 
     def deck_waiting(
         self, sub: str, deck_id: str, deck_name: str, count: int, path: str, *, touched: bool = False
     ) -> None:
-        """The member's one message for a deck: how many assistant changes wait for their press
-        there (``count``), replaced on the phone each time the count changes and removed when it
-        reaches 0. A count the phone already shows sends nothing. A deck whose proposals just
-        changed (``touched``) is withdrawn at 0 even when this process never sent its message (one
-        sent before a restart), once until it sends one again."""
         if not self.enabled or not is_digits(str(deck_id)):
             return
         group = f"deck-{int(deck_id)}"
@@ -798,7 +654,6 @@ class Notifier:
             self._waiting[key] = count
             self._cleared.discard(key)
             title = new_decks_title(count) if deck_id == NEW_DECKS else waiting_title(count, deck_name)
-            # sent again later only while the phone should still show this count
             self.soon(
                 sub,
                 "proposals",
@@ -812,27 +667,21 @@ class Notifier:
             self._waiting.pop(key, None)
             self._cleared.add(key)
             self.withdraw_soon(sub, group, still=lambda: key not in self._waiting)
-        if len(self._waiting) > 5000:  # a long-running gateway: forget the oldest decks
+        if len(self._waiting) > 5000:
             for k in list(self._waiting)[:1000]:
                 self._waiting.pop(k, None)
         if len(self._cleared) > 5000:
             self._cleared.clear()
 
     def watch_waiting(self, count: Callable[[str], dict[str, tuple[str, int, str]]]) -> None:
-        """Keep each deck's message in step with ``count(sub)`` (DeckService.waiting_by_deck),
-        counted again shortly after :meth:`proposals_changed`."""
         self._count = count
 
     def start(self) -> None:
-        """Remember the gateway's event loop: a change made on a worker thread is counted on it,
-        and the gateway's stop ends the app connections from it."""
         self._loop = asyncio.get_running_loop()
         if self._closing is None:
             self._closing = asyncio.Event()
 
     def proposals_changed(self, sub: str, deck_id: str | None) -> None:
-        """A member's proposals changed (Database.watch_proposals; any thread, inside the write):
-        count them again in the background, once for changes close together."""
         if not self.enabled or self._count is None:
             return
         with self._dirty_lock:
@@ -852,7 +701,7 @@ class Notifier:
             self._loop.call_soon_threadsafe(
                 self._loop.call_later, self.recount_delay, self._recount_soon, sub
             )
-        else:  # no loop to count on (a script, a test without one): nothing is sent
+        else:
             with self._dirty_lock:
                 self._dirty.pop(sub, None)
 
@@ -860,8 +709,6 @@ class Notifier:
         self._background(self.recount(sub))
 
     async def recount(self, sub: str) -> None:
-        """Count what waits for the member's press on each deck and bring each deck's message
-        in step: sent or replaced when its count changed, withdrawn when nothing waits there."""
         with self._dirty_lock:
             touched = self._dirty.pop(sub, set())
         if self._count is None:
@@ -872,7 +719,7 @@ class Notifier:
             logger.exception("counting waiting proposals failed")
             return
 
-        def key(deck_id: str) -> str:  # new decks share one message, deck-0
+        def key(deck_id: str) -> str:
             return NEW_DECKS if deck_id == "new" else deck_id
 
         now = {key(k): v for k, v in counted.items()}
@@ -887,8 +734,6 @@ class Notifier:
             self.deck_waiting(sub, deck_id, name, count, path, touched=deck_id in touched)
 
     async def drain(self) -> None:
-        """Wait for background sends, and for counts still to run (tests, shutdown). A message
-        waiting to be sent again (PUSH_RETRY_DELAYS) is given up rather than waited for."""
         deadline = time.monotonic() + self.recount_delay + 5
         self._no_retry.set()
         try:
@@ -898,8 +743,6 @@ class Notifier:
 
     async def _drain(self, deadline: float) -> None:
         while True:
-            # A finished task leaves the set only in its done callback, which runs on a later turn
-            # of the loop: drop finished ones here, or gathering them again would never yield.
             self._tasks.difference_update([t for t in self._tasks if t.done()])
             if not (self._tasks or (self._dirty and time.monotonic() < deadline)):
                 return
@@ -907,24 +750,16 @@ class Notifier:
                 await asyncio.gather(*list(self._tasks), return_exceptions=True)
             await asyncio.sleep(0.02 if not self._tasks else 0)
 
-    # -- the Android app's connection ------------------------------------------------------
-
     def kick(self, topic: str | None) -> None:
-        """End the app connections that use ``topic`` now (it was replaced or switched off); the
-        app reconnects, is refused and stops."""
         if topic and (ev := self._kicks.get(topic)) is not None:
             ev.set()
 
     def close_streams(self) -> None:
-        """End every app connection: the gateway is stopping, and a connection that never ends
-        would hold the stop for its whole grace period. Safe to call from a signal handler."""
         loop, closing = self._loop, self._closing
         if loop is not None and closing is not None:
             loop.call_soon_threadsafe(closing.set)
 
     async def open_upstream(self, topic: str, since: str) -> httpx.Response | None:
-        """ntfy's JSON stream of ``topic`` (from ``since``, else from now), or None when ntfy
-        doesn't answer it. The caller closes the response."""
         params = {"since": since} if since else {}
         http = self._http or httpx.AsyncClient(
             timeout=httpx.Timeout(TIMEOUT, read=None), follow_redirects=False
@@ -946,7 +781,7 @@ class Notifier:
                 await http.aclose()
             return None
         if self._http is None:
-            r.extensions["mtg_client"] = http  # closed with the response (relay)
+            r.extensions["mtg_client"] = http
         return r
 
     async def relay(
@@ -956,12 +791,6 @@ class Notifier:
         still_valid: Callable[[], Awaitable[bool]],
         finish: Callable[[], Awaitable[None]],
     ) -> AsyncIterator[bytes]:
-        """The app's side of one connection: ntfy's lines for ``topic``, filtered (:func:`_for_app`),
-        with a keepalive whenever ntfy is quiet for :data:`STREAM_KEEPALIVE` seconds. Ends when
-        ntfy ends or goes quiet for :data:`STREAM_STALE` seconds, when :func:`still_valid` turns
-        false (checked every :data:`STREAM_RECHECK` seconds), on :meth:`kick` and on
-        :meth:`close_streams`. The connection was counted by :meth:`claim`; ``finish`` closes
-        ntfy's side and releases it, once, whether or not this ever started."""
         if self._closing is None:
             self.start()
         assert self._closing is not None
@@ -988,8 +817,6 @@ class Notifier:
                     pending = None
                     last_line = now
                     out = _for_app(line)
-                    # ntfy can send a message twice when a connection starts with since= (seen
-                    # with 2.31.1): pass each message id on once per connection.
                     mid = _message_id(out)
                     if out is not None and (mid is None or mid not in seen):
                         if mid is not None:
@@ -1012,9 +839,6 @@ class Notifier:
             await finish()
 
     def claim(self, topic: str) -> bool:
-        """Count one more app connection with ``topic``, or False past
-        :data:`STREAM_MAX_PER_KEY`. Counted before anything is awaited, so connections made at the
-        same moment can't all pass the check; :meth:`release` gives it back."""
         if self._streams.get(topic, 0) >= STREAM_MAX_PER_KEY:
             return False
         self._streams[topic] = self._streams.get(topic, 0) + 1
@@ -1022,12 +846,11 @@ class Notifier:
         return True
 
     def full(self) -> bool:
-        """Whether the gateway already has :data:`STREAM_MAX_TOTAL` app connections open."""
         return sum(self._streams.values()) >= STREAM_MAX_TOTAL
 
     def release(self, topic: str) -> None:
         self._phone_seen[topic] = time.monotonic()
-        if len(self._phone_seen) > 5000:  # keys gone for good: forget the oldest
+        if len(self._phone_seen) > 5000:
             for k in sorted(self._phone_seen, key=self._phone_seen.__getitem__)[:1000]:
                 self._phone_seen.pop(k, None)
         left = self._streams.get(topic, 1) - 1
@@ -1045,12 +868,9 @@ class Notifier:
             await client.aclose()
 
     def streams(self, topic: str) -> int:
-        """App connections open with ``topic`` now."""
         return self._streams.get(topic, 0)
 
     def phone_recent(self, topic: str, within: float) -> bool:
-        """Whether a phone is connected with ``topic`` now, or was in the last ``within`` seconds
-        (since this process started: phones reconnect at once after a restart)."""
         if self._streams.get(topic, 0) > 0:
             return True
         seen = self._phone_seen.get(topic)
@@ -1069,16 +889,6 @@ def _refuse(status: int, error: str, message: str) -> Response:
 
 
 def add_stream_route(state: AppState, server: Any) -> None:
-    """``GET`` :data:`STREAM_PATH`: the member's notifications for their Android app, as one JSON
-    object per line, for as long as the app keeps the connection open.
-
-    The app sends its key (the member's topic) as ``Authorization: Bearer``, and ``since`` (the
-    id of the last message it got) to get what it missed. Answers 401 for a key that is nobody's
-    (replaced, or the member is gone), 403 while the member's notifications are off, 404 when the
-    gateway has no notification server, 429 past :data:`STREAM_MAX_PER_KEY` connections, 503 past
-    :data:`STREAM_MAX_TOTAL` for the whole gateway and 503
-    when ntfy or the identity provider can't be reached (the app tries again later). The reply
-    carries ``X-Accel-Buffering: no`` so nginx (and so NPM) passes each line on at once."""
     from .membership import Membership
 
     @server.custom_route(STREAM_PATH, methods=["GET"], include_in_schema=False)
@@ -1100,12 +910,10 @@ def add_stream_route(state: AppState, server: Any) -> None:
             if outcome is Membership.UNAVAILABLE:
                 return _refuse(503, "unavailable", outage("unavailable", "The sign-in service", again=True))
             if outcome is Membership.SIGN_IN:
-                # none of the member's sign-ins is honoured: the key is kept, and the phone tries
-                # again later (any refusal but its three stop codes) until they sign in again
                 return _refuse(
                     403, "sign_in_again", "Sign in to the gateway again to keep getting push notifications."
                 )
-        if n.full():  # the app tries again later, like any refusal but these three
+        if n.full():
             return _refuse(503, "busy", "The gateway has too many phones connected. Try again later.")
         if not n.claim(key):
             return _refuse(429, "too_many", "This key already has too many connections open.")
@@ -1129,8 +937,6 @@ def add_stream_route(state: AppState, server: Any) -> None:
             await n.close_upstream(upstream)
 
         async def still_valid() -> bool:
-            """The key is still the member's and on, and the member is still allowed in (a member
-            removed at the identity provider is cut off at the next re-check)."""
             if topic_owner(state.db, key) != (sub, True):
                 return False
             if state.membership is not None:
@@ -1147,10 +953,6 @@ def add_stream_route(state: AppState, server: Any) -> None:
 
 
 def add_read_route(state: AppState, server: Any) -> None:
-    """``POST`` :data:`READ_PATH`: the app's Mark read on one message. The app sends its key as
-    for the stream and ``{"tag": "a-<alert id>"}`` (the message's group); the member's alert is
-    marked read, so the Alerts page and the bell show it read and the member's other phones take
-    the message off. 401 for a key that is nobody's, 404 for an alert that is not theirs."""
     from .membership import Membership
 
     @server.custom_route(READ_PATH, methods=["POST"], include_in_schema=False)
@@ -1177,9 +979,6 @@ def add_read_route(state: AppState, server: Any) -> None:
 
 
 class _Stream(StreamingResponse):
-    """A StreamingResponse that also runs ``finish`` when the client left before the body started
-    (the body's own ``finally`` never runs then), shielded from the request's cancellation."""
-
     def __init__(self, content: AsyncIterator[bytes], finish: Callable[[], Awaitable[None]], **kw: Any):
         super().__init__(content, **kw)
         self._finish = finish
@@ -1192,31 +991,28 @@ class _Stream(StreamingResponse):
                 await self._finish()
 
 
-# -- Account page: the Notifications card, with the summary ----------------------------------------
-
 ACCOUNT_CSS = """<style>
-/* the Account page's Push notifications and Summary cards */
+
 .nf-card .gh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .35rem}
 .nf-card .gh h2{margin:0}
 .nf-card .intro{margin:0 0 .75rem;line-height:1.45}
 .nf-card h3{margin:0 0 .35rem;font-size:1.05rem}
 .nf-card form{margin:0}
-/* every tick box on its own 44 px row, with room between the rows */
+
 .nf-card .ui-checks label{line-height:1.35;padding:.2rem 0}
 .nf-card .master label{font-weight:700}
-/* the When group: a heading and an indent, not a panel inside the card */
+
 .nf-card .nf-when{margin:.35rem 0 0;padding:0 0 0 1.85rem;border:0;min-width:0}
 .nf-card .nf-when legend{padding:0;margin:0 0 .15rem;font-weight:700;color:var(--text-muted);font-size:.86rem;
   text-transform:uppercase;letter-spacing:.03em}
-/* a choice's hint, under its words (past the 20 px box and the label's gap) */
+
 .nf-card .nf-sub{margin:-.2rem 0 .25rem;padding-left:calc(20px + .6rem);font-size:.86rem;line-height:1.45}
 .nf-card .part{margin:1rem 0 0;padding:1rem 0 0;border-top:1px solid var(--border-soft)}
 .nf-card .part .ui-hint{font-size:.86rem;line-height:1.45;margin:.25rem 0 .5rem}
 .nf-card .part p{line-height:1.45}
 .nf-card .ui-actions{margin:.6rem 0 .25rem}
 .nf-card .notice{margin:0 0 .75rem}
-/* each type of alert: its name and what it is on the left, where it goes on the right; on a
-   phone the drop-down goes under the words, the row's full width */
+
 .nf-card .nf-kinds{margin:0;padding:0;border:0;min-width:0}
 .nf-card .nf-kinds legend{padding:0;margin:0 0 .25rem;font-weight:700;color:var(--text-muted);
   font-size:.86rem;text-transform:uppercase;letter-spacing:.03em}
@@ -1229,7 +1025,7 @@ ACCOUNT_CSS = """<style>
   overflow-wrap:break-word}
 .nf-card .nf-kind select:not(.msel-native),.nf-card .nf-kind .msel-btn{flex:0 1 13rem;min-width:0;
   min-height:var(--ctl)}
-/* Summary: How often and Save summary on one line, at the end of what they act on */
+
 .nf-card .sum-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.5rem}
 .nf-card .sum-row .fld{flex:0 1 16rem;min-width:0}
 .nf-card .sum-row label{display:block;margin:0 0 .3rem;font-weight:700}
@@ -1247,7 +1043,6 @@ ACCOUNT_CSS = """<style>
 }
 </style>"""
 
-# Which notices belong to which card: each shows inside its own card, where the redirect lands.
 NOTIFY_NOTICES = frozenset(
     {
         "notify_saved",
@@ -1282,9 +1077,6 @@ def _card_notice(ok: str | None, err: str | None, codes: frozenset[str]) -> str:
 def _summary_html(
     state: AppState, sub: str, p: dict[str, Any], csrf_in: str, *, on: bool, notice: str = ""
 ) -> str:
-    """The Summary card (only with a notification server: ntfy is how it is sent). The latest
-    summary is built only for a member who chose one, not on every page view; Send it now sends
-    that same summary at once, so it shows only then."""
     every = p["summary_every"]
     period = "day" if every == "daily" else "week"
     opts = "".join(
@@ -1334,11 +1126,9 @@ def _summary_html(
 
 
 def strong_topic(db: Database, sub: str, topic: str | None) -> bool:
-    """A topic the gateway made for this member (:func:`new_topic`): only those work as an app's key."""
     return _marked(_topic_key(db), sub, topic)
 
 
-# Samsung's own battery saving can stop the app's connection whatever Android allows (0.7.46 review).
 SAMSUNG_STEP = (
     "On a Samsung phone, also add the app to Never sleeping apps (Settings, Battery, Background usage "
     "limits), or the phone can put it to sleep and stop your push notifications."
@@ -1346,12 +1136,8 @@ SAMSUNG_STEP = (
 
 
 def _phone_html(state: AppState, sub: str, p: dict[str, Any]) -> str:
-    """The card's part about this phone, inside the Android app: whether it is connected, and the
-        button that connects it (which asks Android for the notification permission and for the
-        app to keep running in the background). The app says which part applies (feedback.js).
-    The button is plain: Save push notifications stays the card's one orange button."""
     topic = p["ntfy_topic"]
-    if not strong_topic(state.db, sub, topic):  # none yet, or not one new_topic made: give one now
+    if not strong_topic(state.db, sub, topic):
         topic = new_topic(state.db, sub)
         save_prefs(state.db, sub, ntfy_topic=topic)
     key = _esc(topic)
@@ -1378,8 +1164,6 @@ def _phone_html(state: AppState, sub: str, p: dict[str, Any]) -> str:
 
 
 def kinds_html(state: AppState, sub: str, p: dict[str, Any], *, push: bool) -> str:
-    """One row a type of alert, with where it goes: Off, Alerts only, or Alerts and push (only
-    while this gateway can push). Admins see the gateway's own alerts too."""
     admin = state.notifier is not None and state.notifier.is_admin(sub)
     choices = DELIVERY if push else ("off", "list")
     rows = []
@@ -1413,11 +1197,6 @@ def account_card_html(
     err: str | None = None,
     heading: bool = True,
 ) -> str:
-    """The Notifications page (Account › Account details › Notifications, and the Alerts page's
-    Settings): where each type of alert goes (:func:`kinds_html`), the push switch for the whole
-    account, "Your phones" (this phone's part inside the app), Send test, Disconnect my phones,
-    and the summary's own card. A notice from one of their forms (``ok`` / ``err``) shows inside
-    the card it came from. ``heading`` False leaves out the card's own heading (its page names it)."""
     n = state.notifier
     h2 = "<h2 id='n-h'>Push notifications</h2>" if heading else ""
     p = prefs(state.db, sub)
@@ -1465,7 +1244,6 @@ def account_card_html(
         if on
         else ""
     )
-    # inside the app the part is about this phone and has its own heading (_phone_html)
     head = "" if in_app() else "<h3>Your phones</h3>"
     phones = f"<div class='part'>{head}{phone}{test}</div>" if phone or test else ""
     return (
@@ -1494,22 +1272,16 @@ def _master_box(p: dict[str, Any]) -> str:
 
 
 def chosen_deliveries(data: dict[str, str]) -> dict[str, str]:
-    """Where each kind goes, from the form: its drop-down (deliver_<kind>), or, from a form
-    before 0.7.47, its tick box (ticked: pushed, else off)."""
     if any(k.startswith("deliver_") for k in data):
         return {k: data[f"deliver_{k}"] for k in KINDS if data.get(f"deliver_{k}") in DELIVERY}
     return {kind: "push" if data.get(old) == "1" else UNTICKED[kind] for kind, old in OLD_SWITCHES.items()}
 
 
 async def account_action(state: AppState, sub: str, action: str, data: dict[str, str]) -> str | None:
-    """Handle the Notifications card's forms on the Account page. Returns the redirect's query
-    (``ok=...`` or ``err=...``), or None for an action that is not one of these. Saved with
-    notifications on inside the app, the query also carries ``connect=1``: the page then presses
-    Get notifications on this phone for the member (feedback.js)."""
     if action == "notify_save":
         chosen = chosen_deliveries(data)
         n = state.notifier
-        if n is None or not n.enabled:  # no push server: where alerts go, nothing else
+        if n is None or not n.enabled:
             save_deliveries(state.db, sub, {k: ("list" if v == "push" else v) for k, v in chosen.items()})
             return "ok=notify_saved"
         on = data.get("ntfy_on") == "1"
@@ -1517,7 +1289,6 @@ async def account_action(state: AppState, sub: str, action: str, data: dict[str,
         before = prefs(state.db, sub)
         current = before["ntfy_topic"]
         if on and alerts and not (before["ntfy_on"] and before["on_alerts"]):
-            # turned (back) on: Archidekt alerts are pushed from now, not what came meanwhile
             from .alerts_push import forget
 
             forget(state.db, sub)
@@ -1534,7 +1305,6 @@ async def account_action(state: AppState, sub: str, action: str, data: dict[str,
     if action == "notify_new_topic":
         old = prefs(state.db, sub)["ntfy_topic"]
         save_prefs(state.db, sub, ntfy_topic=new_topic(state.db, sub))
-        # nor may the old key come back from a copy saved before a database upgrade
         state.db.scrub_upgrade_copies(sub, "phone")
         if state.notifier is not None:
             state.notifier.kick(old)
@@ -1555,7 +1325,6 @@ async def account_action(state: AppState, sub: str, action: str, data: dict[str,
         )
         return "ok=notify_test_sent" if ok else "err=notify_test_failed"
     if action == "summary_send":
-        # Send it now: the summary the card shows, sent at once as the schedule would send it.
         n = state.notifier
         p = prefs(state.db, sub)
         if n is None or not n.enabled or state.summaries is None:
@@ -1567,7 +1336,6 @@ async def account_action(state: AppState, sub: str, action: str, data: dict[str,
         ok = await state.summaries.send(sub, "day" if p["summary_every"] == "daily" else "week")
         return "ok=summary_sent" if ok else "err=summary_send_failed"
     if action == "summary_save":
-        # Summaries go out only as notifications: without a server there is no schedule to choose.
         if state.notifier is None or not state.notifier.enabled:
             return "err=summary_off"
         try:

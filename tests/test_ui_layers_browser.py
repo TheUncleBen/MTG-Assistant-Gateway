@@ -1,10 +1,3 @@
-"""The layers census (tests/ui_layers.py) in CI: every box (dialog) and the first menu of every
-page are opened and measured, and each kind has one look per screen. A box or a menu that a page
-drew its own way fails here, as a page's own button fails the cohesion census.
-
-Sizes are read without transforms (a box eases in from 98%), so a box measured while it opens
-reads as it will settle. ``KNOWN`` names boxes that still differ, by id: the list may only shrink."""
-
 from __future__ import annotations
 
 import json
@@ -19,7 +12,6 @@ from .test_suggest_browser import Server
 
 pytest.importorskip("playwright")
 
-# boxes that still draw their own look, by id: each one is a finding to fix (none known today)
 KNOWN: dict[str, set[str]] = {}
 
 

@@ -1,7 +1,3 @@
-"""The admin list of the simulator's card models: admins only, who added each
-model, and Remove for any model, with the form token and an audit entry. Each member keeps their
-own models, so Remove names the card and the member."""
-
 from __future__ import annotations
 
 import html
@@ -30,18 +26,15 @@ async def test_admins_see_who_added_each_model_and_can_remove_any(gw: Harness) -
     try:
         r = await b.http.get("/admin/models", headers=NAVIGATE)
         assert r.status_code == 200 and "No card models are kept yet." in r.text
-        # the admin tab bar marks the current page (UI standard: tinted, not an orange button)
         assert "href='/admin/models' aria-current='page'>Card models</a>" in r.text
         gw.db.put_card_model("sol ring", "Sol Ring", MODEL, "user-9", 100)
         gw.db.put_card_model("<b>x", "<b>Bad name", MODEL, "user-9", 200)
-        gw.db.put_card_model("sol ring", "Sol Ring", MODEL, "admin-1", 50)  # the admin's own
+        gw.db.put_card_model("sol ring", "Sol Ring", MODEL, "admin-1", 50)
         r = await b.http.get("/admin/models", headers=NAVIGATE)
         text = html.unescape(r.text)
         assert "All card models\u00a0<span class='ui-sub'>3</span>" in text and "added by bram" in text
         assert "Each model is used only in its owner's solo tests. Only admins see who added it." in text
         assert "<b>Bad name" not in r.text and "&lt;b&gt;Bad name" in r.text
-        # Remove sits only in the row's menu: the ⋮ is a link to the page with the "are you sure"
-        # box open, whose last button is the solid red Remove model with the same screen reader name
         assert "aria-label='Remove the model of Sol Ring added by bram'" not in text
         href = "/admin/models?remove=sol+ring&by=user-9"
         assert f"href='{href}' aria-label='Actions for Sol Ring' aria-haspopup='menu'" in text
@@ -59,18 +52,14 @@ async def test_admins_see_who_added_each_model_and_can_remove_any(gw: Harness) -
         r = await b.http.post("/admin/models", data={**one, "back": "/admin/models?member=user-9"})
         assert r.status_code == 303
         assert r.headers["location"] == "/admin/models?member=user-9&ok=model_removed"
-        # the old form's page number still lands on the right page
         assert (await b.http.get("/admin/models?page=1", headers=NAVIGATE)).status_code == 200
-        # only bram's model of the card goes; the admin's own stays
         left = [(m["card_key"], m["added_by"]) for m in gw.db.list_card_models()]
         assert left == [("<b>x", "user-9"), ("sol ring", "admin-1")]
         audit = [a for a in gw.db.audit_recent(5, sub="admin-1") if a["event"] == "card_model_removed"]
         removed = {"card": "Sol Ring", "card_key": "sol ring", "added_by": "user-9"}
         assert audit and audit[0]["detail"] == removed
-        # both activity logs say it in words, with whose model it was
         for path in ("/admin/activity", "/activity"):
             text = html.unescape((await b.http.get(path, headers=NAVIGATE)).text)
-            # the stored JSON is only in the admin page's row details, never the Detail column
             cells = "".join(re.findall(r"<span class='c-det'>(.*?)</span><span class='c-app'>", text))
             assert "Sol Ring (added by bram)" in cells and '"card_key"' not in cells, path
         assert "Card model removed" in html.unescape((await b.http.get("/activity", headers=NAVIGATE)).text)
@@ -78,7 +67,6 @@ async def test_admins_see_who_added_each_model_and_can_remove_any(gw: Harness) -
         assert r.headers["location"].startswith("/admin/models?err=model_gone")
         shown = await b.http.get(r.headers["location"], headers=NAVIGATE)
         assert "That card model was already removed." in html.unescape(shown.text)
-        # no form token: nothing removed
         r = await b.http.post("/admin/models", data={"card_key": "<b>x", "added_by": "user-9"})
         assert r.status_code == 403 and gw.db.count_all_card_models() == 2
     finally:
@@ -111,7 +99,6 @@ async def test_the_log_line_survives_the_adders_account_being_deleted(gw: Harnes
 
 
 async def test_a_page_past_the_end_shows_the_last_page(gw: Harness) -> None:
-    """Any page number, however large, shows the last page (no error)."""
     gw.db.put_card_model("opt", "Opt", MODEL, "user-9", 100)
     b = await admin_browser(gw)
     try:
@@ -123,8 +110,6 @@ async def test_a_page_past_the_end_shows_the_last_page(gw: Harness) -> None:
 
 
 async def test_an_account_without_a_name_is_named_in_words_on_the_list(gw: Harness) -> None:
-    """The list and the Remove box say "a member with no name", as the Activity page does, not
-    the account's raw id."""
     gw.db.upsert_user("user-8", email=None, name=None, preferred_username=None, groups=[])
     gw.db.put_card_model("opt", "Opt", MODEL, "user-8", 100)
     b = await admin_browser(gw)
@@ -138,7 +123,6 @@ async def test_an_account_without_a_name_is_named_in_words_on_the_list(gw: Harne
 
 
 async def test_an_account_without_a_name_is_not_called_deleted(gw: Harness) -> None:
-    """The words "a deleted account" only when the account is gone."""
     gw.db.upsert_user("user-8", email=None, name=None, preferred_username=None, groups=[])
     gw.db.put_card_model("opt", "Opt", MODEL, "user-8", 100)
     assert gw.db.admin_delete_card_model("opt", "user-8", by="admin-1")

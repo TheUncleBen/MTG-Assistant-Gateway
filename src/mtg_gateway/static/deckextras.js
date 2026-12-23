@@ -1,11 +1,3 @@
-/* The deck page's release-2 boxes (deck_extras.py): Request deck help, Report deck and Report card,
-   the Registration PDF, Add a package, Lock personal categories and the contest entry. The deck
-   menu and the card menu (static/deck.js) open them through window.MtgDeckExtras.open(id, opts);
-   this file fills a box from the card it was opened for, counts words and characters, reads the
-   lists a box needs when it opens (your packages, your templates), checks the form before it
-   goes, and sends the two forms that answer in place (the PDF, the lock) without leaving the page.
-   Everything works without this file: the boxes are plain forms at the old addresses.
-   Needs static/box.js (window.MtgBox) and static/cardmenu.js (window.MtgMenu). */
 (function () {
   "use strict";
   var Menu = window.MtgMenu, Box = window.MtgBox;
@@ -59,15 +51,9 @@
   }
   function postForm(form) {
     var body = new URLSearchParams(new FormData(form));
-    // never rejects: signed out and no connection come back as {ok: false} in the site's words
     return window.MtgFetch.answer(form.getAttribute("action"), { method: "POST", body: body.toString(), form: true });
   }
 
-  // -- the Add a package box: the packages list with its chips and filters ---------------------------
-  // The list is read when the box first opens (Mine) and again as the chips, the name box (after
-  // a pause in typing, or Enter), the format or the budget change; Load more is a button that
-  // adds the next page. A package named in the address (Add to a deck… on My decks) is picked
-  // once it is listed. The filters are not part of the form: only the package goes.
   var WHOSE = {
     mine: { lbl: "Your packages", loading: "Reading your packages from Archidekt…",
       none: "You have no packages yet. Paste a package link or id, or make one on My decks.",
@@ -122,7 +108,6 @@
       lab.appendChild(t);
       return lab;
     }
-    // the package the link-or-id field names, when it is listed, shows as picked
     function pick() {
       var want = ($("[name=package]", box) || { value: "" }).value.trim();
       if (!/^\d+$/.test(want)) return;
@@ -160,8 +145,6 @@
         st.failed = false;
         if (!next) tree.textContent = "";
         if (!d.packages.length && !next) {
-          // none of your own: the empty state (ui.empty's look: a bold line, a muted line with the
-          // way to make one; loop pass 4, A37)
           if (!filtered() && words().empty) tree.appendChild(empty(words().empty));
           else tree.appendChild(status(filtered() ? words().nomatch : words().none));
         }
@@ -191,7 +174,6 @@
         clearTimeout(st.timer);
         st.timer = setTimeout(function () { if (q.value.trim() !== st.q) { st.q = q.value.trim(); load(false); } }, 250);
       });
-      // Enter asks at once and never sends the form
       q.addEventListener("keydown", function (e) {
         if (e.key !== "Enter") return;
         e.preventDefault();
@@ -206,8 +188,6 @@
     load(false);
   }
 
-  // -- the Add a package box's Color tag: the member's own tags, read once as the box first opens,
-  //    added to the deck's own; the dot beside the select takes the chosen tag's colour ----------------
   function colorTags(box) {
     var sel = $("#dx-ptag", box), dot = $(".dx-tagdot", box);
     if (!sel) return;
@@ -220,7 +200,7 @@
       sel.__tags = true;
       sel.addEventListener("change", swatch);
       Menu.getJSON(sel.getAttribute("data-src")).then(function (d) {
-        if (!d.ok) return;  // the deck's own tags stay on offer
+        if (!d.ok) return;
         var have = {};
         $$("option", sel).forEach(function (o) { have[o.value.split(",")[0].toLowerCase()] = true; });
         (d.tags || []).forEach(function (t) {
@@ -233,12 +213,11 @@
           sel.appendChild(o);
         });
         if (window.MtgSelect) window.MtgSelect.refresh(sel);
-      }, function () { /* no connection: the deck's own tags stay on offer */ });
+      }, function () {  });
     }
     swatch();
   }
 
-  // -- what each box does when it opens ------------------------------------------------------------
   var openers = {
     help: function (box) { $$("[data-words]", box).forEach(countWords); },
     report: function (box) {},
@@ -293,8 +272,6 @@
     return Box.openElement(box, { returnFocus: o.returnFocus || null });
   }
   window.MtgDeckExtras = { open: open };
-  // the strip's Edit or delist and the old addresses open the boxes through box.js (data-box-open);
-  // those get their counters too
   document.addEventListener("click", function (e) {
     var opener = e.target && e.target.closest ? e.target.closest("[data-box-open]") : null;
     if (!opener || e.defaultPrevented) return;
@@ -307,9 +284,6 @@
   var addressed = $(".dx-box[data-open]");
   if (addressed && openers[addressed.id] && addressed.id !== "lock" && addressed.id !== "reportcard") openers[addressed.id](addressed, {});
 
-  // -- Add a package: "Review the cards" waits for a package, its reason shown under the form ---------
-  // (UI-STANDARD: a disabled control says why beside it; loop pass 4, settled item 51: it was orange
-  // and pressable with nothing picked)
   (function () {
     var f = document.getElementById("dx-pkg-f");
     if (!f) return;
@@ -328,12 +302,10 @@
     }
     field.addEventListener("input", gate);
     field.addEventListener("change", gate);
-    // a picked package sets the field from script (setValue): watch the radios too
     f.addEventListener("change", gate);
     gate();
   })();
 
-  // -- the checks before a form goes, and the two forms answered in place ------------------------------
   document.addEventListener("submit", function (e) {
     var f = e.target;
     if (!f || !f.closest || !f.closest(".dx-box")) return;

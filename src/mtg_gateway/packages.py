@@ -1,12 +1,3 @@
-"""Archidekt card packages (parity release 2, REQUESTS.md section 6): a package is a deck with a
-``cardPackage`` block (search keywords, a budget of $ to $$$$ or none, the formats it is meant
-for). Made with the New package form's request, its block changed with the deck settings' second
-request (by the block's own id), and added to a deck the way the site's Add package does it.
-
-Unknown, and so not assumed: how long keywords may be on Archidekt (the gateway holds them to
-KEYWORDS_MAX) and every field of the block Archidekt answers with (the gateway sends back the block
-it read, with only the asked-for fields changed, as the site does)."""
-
 from __future__ import annotations
 
 import re
@@ -17,11 +8,9 @@ from .deck_stats import _SINGLETON_FORMATS, colour_letter
 from .digits import is_digits
 
 KEYWORDS_MAX = 200
-PAGE_ROWS = 50  # Archidekt's Packages listing: rows a page
+PAGE_ROWS = 50
 BUDGETS = {None: "any", 1: "$", 2: "$$", 3: "$$$", 4: "$$$$"}
 FIELDS = ("keywords", "budget", "intended_formats")
-# Add package: where the package's cards go (the site's choices: keep the package's own
-# categories, let Archidekt file them, or put them all in the Maybeboard)
 CATEGORY_CHOICES = ("package", "default", "maybeboard")
 
 
@@ -39,8 +28,6 @@ def _format_id(name: Any) -> int:
 
 
 def parse(raw: Any, *, partial: bool = False) -> dict[str, Any]:
-    """A package's settings, checked: ``keywords`` (required unless ``partial``), ``budget`` (1 to
-    4, or None for any) and ``intended_formats`` (format names). Returned in Archidekt's names."""
     if not isinstance(raw, dict) or (partial and not raw):
         raise _err("package must be an object with any of: " + ", ".join(FIELDS) + ".")
     unknown = sorted(str(k) for k in raw if k not in FIELDS)
@@ -79,13 +66,11 @@ def parse(raw: Any, *, partial: bool = False) -> dict[str, Any]:
 
 
 def block_of(deck: Deck) -> dict[str, Any] | None:
-    """The deck's package block as Archidekt sent it, or None when the deck is not a package."""
     block = deck.raw.get("cardPackage")
     return block if isinstance(block, dict) and is_digits(str(block.get("id") or "")) else None
 
 
 def text(block: dict[str, Any]) -> str:
-    """'keywords “…”, budget $$, for Commander, Modern' in the review's words."""
     formats = [format_label(FORMAT_NAMES[f]) for f in format_ids(block.get("intendedFormats"))]
     return (
         f"keywords “{block.get('keywords') or ''}”, budget {BUDGETS.get(block.get('budget'), 'any')}, "
@@ -94,8 +79,6 @@ def text(block: dict[str, Any]) -> str:
 
 
 def changed(block: dict[str, Any], wanted: dict[str, Any]) -> dict[str, Any] | None:
-    """The whole block to send (the one read, with ``wanted`` over it), or None when nothing
-    would change."""
     new = {**block, **wanted}
     keys = ("keywords", "budget", "intendedFormats")
     if all(new.get(k) == block.get(k) for k in keys):
@@ -104,12 +87,10 @@ def changed(block: dict[str, Any], wanted: dict[str, Any]) -> dict[str, Any] | N
 
 
 def _keywords(v: Any) -> str:
-    """Keywords as compared: spacing (around commas too) and letter case left out."""
     return re.sub(r"\s*,\s*", ",", " ".join(str(v or "").split())).casefold()
 
 
 def _budget(v: Any) -> Any:
-    """A budget as compared: none (None, 0 or empty), a number, or "$$" written as its count."""
     if v is None or isinstance(v, bool):
         return v
     s = str(v).strip()
@@ -121,9 +102,6 @@ def _budget(v: Any) -> Any:
 
 
 def _saved_format(f: Any) -> Any:
-    """One saved format as compared: its id, from a number, a number written as text, a format's
-    name ("commander", any case) or an object carrying one (``{"id": 3}``, ``{"name": ...}``);
-    anything else as its text, so it still counts as a difference and never stops the check."""
     if isinstance(f, dict):
         f = f.get("id", f.get("format", f.get("value", f.get("name"))))
     if isinstance(f, bool) or f is None:
@@ -135,8 +113,6 @@ def _saved_format(f: Any) -> Any:
 
 
 def format_ids(v: Any) -> list[int]:
-    """The known format ids of a saved block's ``intendedFormats``, in its order, however
-    Archidekt wrote them (ids, numbers as text, names, objects); anything else is left out."""
     out: list[int] = []
     for f in v if isinstance(v, list) else []:
         fid = _saved_format(f)
@@ -146,8 +122,6 @@ def format_ids(v: Any) -> list[int]:
 
 
 def _formats(v: Any) -> set[Any]:
-    """Format ids as compared: in any order, a number written as text the same number, and a
-    format saved as an object or by its name the same id (review F5)."""
     return {_saved_format(f) for f in (v if isinstance(v, list) else [])}
 
 
@@ -159,9 +133,6 @@ def _format_names(ids: set[Any]) -> str:
 
 
 def differences(block: dict[str, Any] | None, want: dict[str, Any]) -> list[str]:
-    """What a re-read block has other than the settings sent, in plain words ("budget $$
-    (asked for $$$)"); empty when it matches. Spacing and letter case of the keywords, the order
-    of the formats and how the budget is written do not count."""
     if block is None:
         return ["no package settings on the deck"]
     out = []
@@ -177,7 +148,6 @@ def differences(block: dict[str, Any] | None, want: dict[str, Any]) -> list[str]
 
 
 def same(block: dict[str, Any] | None, want: dict[str, Any]) -> bool:
-    """Whether a re-read block has the settings sent (see ``differences``)."""
     return not differences(block, want)
 
 
@@ -191,12 +161,6 @@ def adds(
     singleton: bool | None = None,
     color_tag: str | None = None,
 ) -> tuple[Deck, list[dict[str, Any]], dict[str, list[str]]]:
-    """The package's cards as add changes for ``deck`` (the site's Add package options), and what
-    was left out and why. ``categories``: package (each card keeps its package category), default
-    (no category given: Archidekt files it) or maybeboard. ``singleton`` None follows the deck's
-    format (one copy each in a singleton format). A card the package holds in several printings
-    is one add of the first printing listed, with every copy. ``color_tag`` ("Name,#rrggbb") goes
-    on every new row, as the site's Color tag option does."""
     if block_of(package) is None:
         raise _err(f"“{package.name}” is not a card package.")
     if package.id == deck.id:
@@ -211,7 +175,7 @@ def adds(
     merged: dict[str, dict[str, Any]] = {}
     for c in package.cards:
         if not package.in_deck(c):
-            continue  # the package's own maybeboard or sideboard is not part of it
+            continue
         name = c.name
         if skip_existing and name.casefold() in have:
             skipped["in the deck already"].append(name)
@@ -246,7 +210,6 @@ def adds(
 
 
 def source_text(name: str, changes: list[dict[str, Any]], skipped: dict[str, list[str]]) -> str:
-    """The review's line above a package's adds."""
     from .decks import split_label
 
     n = sum(int(c["quantity"]) for c in changes)
@@ -260,8 +223,6 @@ def source_text(name: str, changes: list[dict[str, Any]], skipped: dict[str, lis
 
 
 def amended_line(line: dict[str, Any], changes: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """A package's line after its adds were amended: counted again from the adds that are still
-    the package's cards, or None when none is left (nothing from the package, so no import)."""
     names = {str(n).casefold() for n in line.get("cards") or []}
     left = [
         c for c in changes if c.get("action") == "add" and str(c.get("card_name") or "").casefold() in names
@@ -272,13 +233,11 @@ def amended_line(line: dict[str, Any], changes: list[dict[str, Any]]) -> dict[st
 
 
 WHOSE = ("mine", "followed", "all")
-MINE_TTL = 60.0  # seconds the member's own packages are kept (My decks asks after every visit)
-# (sub, filters) -> (expiry, Archidekt's answer); only "mine", the one My decks reads
+MINE_TTL = 60.0
 _MINE: dict[tuple[str, tuple[Any, ...]], tuple[float, dict[str, Any]]] = {}
 
 
 def _keep(key: tuple[str, tuple[Any, ...]], body: dict[str, Any]) -> None:
-    """Keep one member's list for MINE_TTL, letting go of every list that has run out."""
     import time
 
     now = time.monotonic()
@@ -288,8 +247,6 @@ def _keep(key: tuple[str, tuple[Any, ...]], body: dict[str, Any]) -> None:
 
 
 def forget(sub: str, *_: Any) -> None:
-    """Drop the member's kept package list: after any write the gateway sends for them (a
-    DeckService write hook) and when their link changes."""
     for key in [k for k in _MINE if k[0] == sub]:
         _MINE.pop(key, None)
 
@@ -304,10 +261,6 @@ async def listing(
     budget: int | None = None,
     page: int = 1,
 ) -> dict[str, Any]:
-    """One page of card packages as the site's Packages page lists them: the member's own
-    (``mine``), the ones they follow (``followed``) or everyone's public ones (``all``), most
-    imported first, filtered by name, one intended format and a budget. ``{rows, more}``; each row
-    has id, name, owner, url, private, size, settings and imports."""
     if whose not in WHOSE:
         raise _err(f"whose is one of: {', '.join(WHOSE)}.")
     if isinstance(page, bool) or not isinstance(page, int) or not 1 <= page <= 100:
@@ -345,10 +298,8 @@ async def listing(
     for r in body["results"]:
         if not isinstance(r, dict) or not is_digits(str(r.get("id") or "")):
             continue
-        # Archidekt's name filter matches keywords too; name_contains means the name
         if name and name.casefold() not in " ".join(str(r.get("name") or "").split()).casefold():
             continue
-        # asked for by username: the account's id decides, as for the deck list
         if whose == "mine" and not _owned_by(r.get("owner"), owner or "", link.get("archidekt_user_id")):
             continue
         block = r.get("cardPackage") if isinstance(r.get("cardPackage"), dict) else {}

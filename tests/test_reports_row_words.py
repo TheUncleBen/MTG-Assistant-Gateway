@@ -1,6 +1,3 @@
-"""A report row's facts read as words: "Won 62%" for a rate, "Forge no games" when none were
-played (it read "Won no Forge")."""
-
 from __future__ import annotations
 
 from mtg_gateway import reports_page

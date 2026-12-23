@@ -1,10 +1,4 @@
 "use strict";
-// Home and a deck's page: while a test is still going, its running mark (data-running-live, with the
-// reports it shows) is asked for again every 5 seconds at /history/running: the step it is on, the
-// games Forge has played and the time so far. Once those tests have ended the mark says so, with the
-// way to the report, and the page stops asking. Only what changed is redrawn, so the spinner keeps
-// turning and the deck page's live words are announced only when the step or a game changes. No
-// asking while the tab is hidden; it stops after a failed fetch or after five hours.
 (function () {
   var INTERVAL = 5000;
   var LIMIT = 5 * 3600 * 1000;
@@ -56,7 +50,7 @@
         else el.replaceWith(document.importNode(fresh, true));
         if (data.live) schedule();
       })
-      .catch(function () { /* signed out or offline: leave the mark as it is */ });
+      .catch(function () {  });
   }
 
   function schedule() { if (!timer) timer = setTimeout(tick, INTERVAL); }

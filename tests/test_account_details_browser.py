@@ -1,9 +1,3 @@
-"""Account details as a settings list (0.7.46, mockup screen 7) in a browser: the list's rows and
-their values, each row opening its own page, the folds that open in place, the boxes behind the
-actions in Your data, and the old #part links landing on the right page. Every surface the review
-names: a phone, a tablet and a desktop in both themes, the Android app's shell, and 200% text; no
-sideways scroll, 4.5:1 text, 44 px targets on touch."""
-
 from __future__ import annotations
 
 import re
@@ -41,8 +35,6 @@ PAGES = (
 )
 
 
-# The words of the list's labels and values split across lines: at 200% text a label wraps between
-# its words (the site's normal wrapping), never inside one that fits its row on its own.
 SPLIT_WORDS = """
 () => {
   const out = [];
@@ -56,7 +48,6 @@ SPLIT_WORDS = """
         r.setEnd(t, m.index + m[0].length);
         const rects = [...r.getClientRects()];
         const tops = new Set(rects.map(q => Math.round(q.top)));
-        // a word wider than its whole box may break (the last resort); any other may not
         const wide = rects.reduce((w, q) => w + q.width, 0) > width + 0.5;
         if (tops.size > 1 && !wide) out.push(m[0] + ' in ' + box.textContent.trim().slice(0, 40));
       }
@@ -78,8 +69,7 @@ def server(tmp_path):
 
 
 def _short(page, sel: str) -> list[str]:
-    """The targets under 44 px, named."""
-    settled(page)  # a box's opening ends first: its .98 scale reads 44 px as 43.1
+    settled(page)
     return page.evaluate(
         "(sel) => [...document.querySelectorAll(sel)]"
         ".filter(e => e.getBoundingClientRect().width && getComputedStyle(e).visibility !== 'hidden')"
@@ -92,7 +82,6 @@ def _short(page, sel: str) -> list[str]:
 def _open(p, server: Server, sid: str, width: int, theme: str, exe, *, app: bool = False):
     browser, page, errors = _page(p, server, sid, width, theme, exe)
     if app:
-        # the app's shell: the same pages under the Android app's user agent
         ctx = browser.new_context(
             viewport={"width": width, "height": 860},
             has_touch=True,
@@ -139,9 +128,6 @@ def test_the_list_and_every_page_fit_each_surface(
                 page.evaluate(TEXT_200)
                 redrawn(page)
             if path == "/account/details":
-                # the list: four groups in the mockup's order, rows with values, no form on it
-                # (textContent: the style sets the headings in capitals), top to bottom in one
-                # centred column on every screen (0.7.47: two columns left a hole on a desktop)
                 heads = page.evaluate(
                     "() => [...document.querySelectorAll('.ygrp')].map(g => [g.querySelector('h2')"
                     ".textContent.trim(), g.getBoundingClientRect().y, g.getBoundingClientRect().x])"
@@ -155,8 +141,7 @@ def test_the_list_and_every_page_fit_each_surface(
                         " const m = document.querySelector('main').getBoundingClientRect();"
                         " return [r.left - m.left, m.right - r.right]; }"
                     )
-                    assert abs(box[0] - box[1]) <= 2, box  # centred in the page
-                # every group as wide as the list (one under the other on a phone)
+                    assert abs(box[0] - box[1]) <= 2, box
                 widths = page.evaluate(
                     "() => [...document.querySelectorAll('.ygrp')].map(g => g.offsetWidth)"
                 )
@@ -164,16 +149,14 @@ def test_the_list_and_every_page_fit_each_surface(
                 assert page.locator(".ygrp .yrow").count() >= 10
                 assert page.locator(".acc .card form").count() == 0
                 assert page.locator(".yrow .val").filter(has_text="alice · linked").count() == 1
-                # the folds open in place, their bodies drawn
                 page.evaluate("() => document.querySelectorAll('details.yrow').forEach(d => d.open = true)")
                 expect(page.locator("#identity .yfold dt").filter(has_text="Email")).to_have_count(1)
                 assert page.locator("#identity .yfold dt").filter(has_text="Email").count() == 1
                 assert page.locator("#writes .yfold .ui-lbl").inner_text().strip() == "On"
             else:
-                # a section's page: the way back to the list, one heading, the form drawn
                 assert page.locator(".ui-back").get_attribute("href") == "/account/details"
                 assert page.locator("main h1").count() == 1
-                assert page.locator(".acc .card > h2").count() <= 1, path  # no repeat of the h1
+                assert page.locator(".acc .card > h2").count() <= 1, path
             assert page.evaluate(MEASURE) == [], path
             assert page.evaluate(SPLIT_WORDS) == [], path
             assert page.evaluate(CONTRAST, TEXT) == [], path
@@ -190,8 +173,6 @@ def test_the_rows_open_their_pages_and_the_boxes_ask_first(server: Server) -> No
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 375, "dark", exe)
-        # an old link to a part of the page (a summary email, an older app) lands on that part's
-        # page (pages.js); each is a fresh load, as such a link opens
         open_page(page, f"{server.base}/account/details#summary")
         page.wait_for_url("**/account/details/notifications#summary")
         open_page(page, f"{server.base}/account/details#archidekt-disclosure")
@@ -202,7 +183,6 @@ def test_the_rows_open_their_pages_and_the_boxes_ask_first(server: Server) -> No
         assert page.locator("main h1").inner_text() == "Push notifications"
         page.locator(".ui-back").click()
         page.wait_for_url("**/account/details")
-        # Sign out on all my devices: the box, then the one red button posts the logout form
         page.locator(".yrow", has_text="Sign out on all my devices").click()
         box = page.locator("#signout")
         box.wait_for(state="visible")
@@ -210,7 +190,6 @@ def test_the_rows_open_their_pages_and_the_boxes_ask_first(server: Server) -> No
         assert page.evaluate(MEASURE) == []
         box.locator("button", has_text="Keep them").click()
         box.wait_for(state="hidden")
-        # Delete my data…: red on the list, the box holds the list of what goes and the gated button
         row = page.locator("#delete-data")
         assert "ydanger" in (row.get_attribute("class") or "")
         row.click()
@@ -222,11 +201,10 @@ def test_the_rows_open_their_pages_and_the_boxes_ask_first(server: Server) -> No
         assert final.is_enabled()
         box.locator("button", has_text="Keep it").click()
         box.wait_for(state="hidden")
-        # the sign-out form posts to /logout with everywhere=1 (a browser's post, as the box's button)
         h = httpx.Client(base_url=server.base, cookies={"mtg_session": sid})
         csrf = re.search(r"name='csrf' value='([0-9a-f]+)'", h.get("/account/details").text).group(1)
         r = h.post("/logout", data={"csrf": csrf, "everywhere": "1"})
         assert r.status_code in (302, 303)
-        assert h.get("/account/details").status_code in (302, 303)  # signed out
+        assert h.get("/account/details").status_code in (302, 303)
         browser.close()
     assert errors == []

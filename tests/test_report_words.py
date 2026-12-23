@@ -1,9 +1,3 @@
-"""Reports, History and Activity say what happened, in words (0.7.46): who ran a report, no link to a
-deleted one, counts instead of times, no lands among the cards that "never mattered", a done Forge
-solo test with no counted game says why, a winner outside the seats is unread, a delete goes back
-where it started and a refused restore has a way on, curly quotes, "No price" for a deck with none,
-and one deck by its newest name."""
-
 from __future__ import annotations
 
 import asyncio
@@ -27,7 +21,7 @@ from .test_history_page import store_report
 stack_options = stack_with(COMPANION)
 
 
-def _sub(gw) -> str:  # noqa: ANN001
+def _sub(gw) -> str:
     return gw.db._one("SELECT sub FROM users", ())["sub"]
 
 
@@ -37,7 +31,7 @@ def _csrf(text: str) -> str:
     return m.group(1)
 
 
-async def _until(check) -> None:  # noqa: ANN001
+async def _until(check) -> None:
     for _ in range(400):
         if check():
             return
@@ -45,7 +39,6 @@ async def _until(check) -> None:  # noqa: ANN001
     raise AssertionError("never happened")
 
 
-# -- who ran it, and no link to a deleted report -------------------------------------------
 async def test_activity_names_the_website_and_never_links_a_deleted_report(stack: Stack) -> None:
     gw = stack.h.app.state.gateway
     b = await linked_browser(stack)
@@ -53,7 +46,7 @@ async def test_activity_names_the_website_and_never_links_a_deleted_report(stack
         sub = _sub(gw)
         fake = FakeForge(brackets=BRACKETED)
         gw.reports.forge, gw.reports.forge_interval = fake.client(), 0.05
-        current_client.set(None)  # nothing left over from the sign-in
+        current_client.set(None)
         out = await gw.reports.run(sub, "42", simulate=False, forge=True)
         rid = out["report_id"]
 
@@ -82,7 +75,6 @@ async def test_activity_names_the_website_and_never_links_a_deleted_report(stack
         await b.aclose()
 
 
-# -- after a delete, back where it started; a refused restore has a way on -------------------
 async def test_a_delete_from_the_report_page_goes_back_to_the_list_it_came_from(stack: Stack) -> None:
     gw = stack.h.app.state.gateway
     b = await linked_browser(stack)
@@ -99,7 +91,6 @@ async def test_a_delete_from_the_report_page_goes_back_to_the_list_it_came_from(
         assert r.headers["location"] == "/reports?show=complete&deleted=report", r.headers
         listed = (await b.http.get(r.headers["location"], headers=NAV)).text
         assert "The report was deleted." in listed
-        # from the deck's page: the deck's history; never another site
         page = (
             await b.http.get(
                 "/history/reports/rep_b", headers={**NAV, "Referer": "http://testserver/decks/42"}
@@ -130,7 +121,6 @@ async def test_a_refused_restore_offers_a_way_back(stack: Stack) -> None:
         await b.aclose()
 
 
-# -- counts, never times; the status of a partial run ----------------------------------------
 def test_unfinished_forge_runs_are_told_in_counts() -> None:
     assert (
         run_text({"waiting": True, "position": 2, "expected_start_seconds": 600})
@@ -152,7 +142,6 @@ def test_a_failed_solo_test_reads_partial_while_forge_plays() -> None:
     assert ">Forge running<" in status_label("running")
 
 
-# -- what the solo test's lists say ---------------------------------------------------------
 def test_lands_and_mana_makers_never_read_as_cards_that_never_mattered() -> None:
     honesty = {"modeled_low_impact": ["Plains", "Charcoal Diamond", "Orzhov Guildgate", "Lightning Greaves"]}
     text = (
@@ -161,7 +150,6 @@ def test_lands_and_mana_makers_never_read_as_cards_that_never_mattered() -> None
         + "\n```"
     )
     block = {"tool": "goldfish_run", "ok": True, "text": text}
-    # a report made before the gateway kept its mana cards: the basic lands at least
     assert parse_goldfish(block)["honesty"]["low_impact"] == [
         "Charcoal Diamond",
         "Orzhov Guildgate",
@@ -199,7 +187,6 @@ def test_a_winner_outside_the_seats_is_unread() -> None:
     assert [g["ended"] for g in out["game_list"]] == ["unread", "won", "unread"]
 
 
-# -- quotes, prices and names --------------------------------------------------------------
 async def test_history_names_the_backup_folder_in_curly_quotes(stack: Stack) -> None:
     b = await linked_browser(stack)
     try:
@@ -210,9 +197,6 @@ async def test_history_names_the_backup_folder_in_curly_quotes(stack: Stack) -> 
 
 
 def test_a_deck_with_no_prices_reads_unknown_as_the_site_does() -> None:
-    """The companion deck card's Price tile and the report's deck tile say "unknown" (muted, as
-    theme.UNPRICED_HTML, the one treatment of a price nobody knows) when no card is priced: the
-    old expectation here, "No price", was the bug (0.7.46 audit N7/N12)."""
     stats = {"card_count": 100, "land_count": 36, "price_total": 0.0, "priced_cards": 0}
     strip = stats_strip(stats)
     assert ">$0<" not in strip and "No price" not in strip and UNPRICED_HTML in strip, strip

@@ -1,20 +1,10 @@
 "use strict";
-// Report page: while a Forge run is queued or running (the progress panel, the Forge section, or the solo
-// test played by Forge, carries data-forge-live and the report's id), ask the JSON status route
-// (/api/v1/reports/<id>/forge) every 5 seconds and swap in the new section(s) and status, until every run
-// has ended; then the page is
-// fetched once more so the Markdown copy matches. While the quick solo test still runs on the research
-// service (its section carries data-research; the report is stored before it is done), the page asks
-// every 2 seconds and is read again whole once that section is no longer live: the test fills most of
-// the page. No polling while the tab is hidden; it stops for good after a failed fetch or after five
-// hours (the gateway gives a run up after four).
 (function () {
-  var INTERVAL = 5000;  // each finished game shows within about 8 s (the gateway asks Forge every 3 s)
+  var INTERVAL = 5000;
   var RESEARCH_INTERVAL = 2000;
   var LIMIT = 5 * 3600 * 1000;
   var started = Date.now();
   var timer = null;
-  // the live sections and the JSON field each is redrawn from
   var PARTS = [
     { sel: "#rv-progress", field: "progress_html" },
     { sel: ".forge", field: "forge_html" },
@@ -27,12 +17,6 @@
     return Array.prototype.map.call(nodes, function (n) { return document.importNode(n, true); });
   }
 
-  // Only what changed is replaced: an unchanged poll leaves every node as it is, and a changed one
-  // swaps just the parts that differ, so the aria-live section announces only the news (a finished
-  // game), never the whole section every 5 seconds.
-  // An element whose tag and attributes are unchanged is kept and patched inside, so a live region
-  // in it (the progress panel's step) stays in place and announces its new words, and the time so far
-  // beside it changes quietly.
   function sameShell(a, b) {
     if (a.nodeType !== 1 || b.nodeType !== 1 || a.tagName !== b.tagName) return false;
     if (a.attributes.length !== b.attributes.length) return false;
@@ -55,17 +39,15 @@
     }
   }
 
-  // One section redrawn from its fresh markup; true while that section is still live.
   function swapSection(sel, html) {
     var card = document.querySelector(sel + "[data-forge-live]");
     if (!card || typeof html !== "string" || !html) return false;
     var doc = new DOMParser().parseFromString("<div>" + html + "</div>", "text/html");
     var fresh = doc.querySelector(sel);
     if (!fresh) return false;
-    // The section itself stays (it is the aria-live region); the live mark goes once the run has ended.
     patch(card, Array.prototype.slice.call(fresh.childNodes));
     if (!fresh.hasAttribute("data-forge-live")) card.removeAttribute("data-forge-live");
-    card.hidden = fresh.hidden;  // the progress panel goes once the test has ended
+    card.hidden = fresh.hidden;
     return fresh.hasAttribute("data-forge-live");
   }
 
@@ -76,8 +58,6 @@
     patch(shown, Array.prototype.slice.call(doc.body.firstChild.childNodes));
   }
 
-  // Once every run has ended, the Markdown copy (built from the whole report) and the Play more games
-  // button under the Forge section are read from the page.
   function refreshMarkdown() {
     var area = document.getElementById("rep-md");
     var more = document.getElementById("forge-more");
@@ -91,14 +71,14 @@
         var button = doc.getElementById("forge-more");
         if (more && button) more.replaceWith(document.importNode(button, true));
       })
-      .catch(function () { /* the copy keeps the earlier text */ });
+      .catch(function () {  });
   }
 
   function tick() {
     timer = null;
     var card = live();
     if (!card || Date.now() - started > LIMIT) return;
-    if (document.hidden) return;  // resumed by visibilitychange
+    if (document.hidden) return;
     var rid = card.getAttribute("data-report-id");
     if (!rid) return;
     fetch("/api/v1/reports/" + encodeURIComponent(rid) + "/forge", {
@@ -117,7 +97,7 @@
         swapStatus(data.status_html);
         if (still || live()) schedule(); else refreshMarkdown();
       })
-      .catch(function () { /* signed out or offline: leave the page as it is */ });
+      .catch(function () {  });
   }
 
   function schedule() {
@@ -127,8 +107,6 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden && live()) schedule(); });
   if (live()) schedule();
 
-  // Head to head (a Forge pair's view, data-pair-live with both reports' ids): the page is read again
-  // whole when either deck's games move on, until both runs have ended.
   var pair = document.querySelector("[data-pair-live]");
   if (pair) {
     var ids = [pair.getAttribute("data-pair-0"), pair.getAttribute("data-pair-1")].filter(Boolean);
@@ -147,7 +125,7 @@
         if (seen !== null && sig !== seen) { location.reload(); return; }
         seen = sig;
         if (all.some(function (d) { return d && d.live; })) setTimeout(pairTick, INTERVAL);
-      }).catch(function () { /* signed out or offline: leave the page as it is */ });
+      }).catch(function () {  });
     };
     setTimeout(pairTick, INTERVAL);
   }

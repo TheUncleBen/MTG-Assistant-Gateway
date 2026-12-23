@@ -1,19 +1,3 @@
-"""Card models: the page /history/models, where a member learns what a card model is and reviews
-their own.
-
-At the top, what a card model is, how it differs from looking a card up, how to add, change and
-remove one, and who sees them (EXPLAIN; open while the member keeps none). Then the member's own,
-each a row (the card's name and when it was added or last changed) that opens to what their quick
-solo tests do with it in plain words (card_models.describe), the exact saved data, and its actions:
-Open card (the card viewer), Ask your assistant to change it (a request to copy, holding what is
-saved now) and Remove, which asks first. Each row has the same actions in its menu (right-click,
-press and hold, ⋮: static/menus.js). The list is searched by card name in the page
-(static/cardmodels.js). Only the member's own are ever listed (card_models.KeptModels.mine). No hand
-editing: a model is written by the assistant and checked by the gateway, so a change goes through
-the assistant. The report page and the Goldfish page link here (opener) where saved models are
-mentioned, and the card viewer to one card's model (anchor).
-"""
-
 from __future__ import annotations
 
 import json
@@ -30,9 +14,6 @@ TITLE = "Card models"
 PAGE = "/history/models"
 REMOVE_ACTION = "/history/models/remove"
 SUB_TEXT = "Notes that teach the solo test, which plays your deck by itself, what a card does."
-# What a card model is, for a member who has never heard the words (the owner, 2026-11-11: "what's the
-# difference between a card model and just looking up a card?"). The first answer stays open on
-# the page; the report and the card viewer link here.
 EXPLAIN: tuple[tuple[str, str], ...] = (
     (
         "What is a card model?",
@@ -84,7 +65,6 @@ REMOVE_TEXT = (
     "Later solo tests play “{card}” without its effect again, until a new model is saved. "
     "The reports that already played it keep their numbers."
 )
-# where a Remove may send the member back: their own pages that show the ?models= notice
 BACK_PREFIXES = ("/history/", "/decks/")
 
 
@@ -93,7 +73,6 @@ def slug(name: str) -> str:
 
 
 def safe_back(back: str | None, default: str = PAGE) -> str:
-    """The page a Remove returns to: one of the member's own pages, never an outside address."""
     b = str(back or "")
     if b.startswith(BACK_PREFIXES) and not b.startswith("//") and "\n" not in b and len(b) <= 200:
         return b
@@ -101,12 +80,10 @@ def safe_back(back: str | None, default: str = PAGE) -> str:
 
 
 def opener(*, kind: str = "plain", cls: str = "") -> str:
-    """The button that opens the Card models page, where saved models are mentioned."""
     return ui.button_link(TITLE, PAGE, kind=kind, cls=cls, icon_name="layers")
 
 
 def anchor(name: str) -> str:
-    """The page's own address for one card's model, opened (static/cardmodels.js)."""
     return f"{PAGE}#m-{slug(name)}"
 
 
@@ -118,9 +95,6 @@ def _when(m: dict[str, Any]) -> str:
 
 
 def change_request(name: str, model: dict[str, Any] | None) -> str:
-    """What the member pastes into Claude or ChatGPT to have one saved model checked and, when it
-    is wrong, replaced: the same words for both. A model is replaced only by a new report run on a
-    deck that holds the card (card_models.KeptModels.keep)."""
     saved = ""
     if model:
         words = " ".join(describe(model))
@@ -138,7 +112,6 @@ def change_request(name: str, model: dict[str, Any] | None) -> str:
 
 
 def _item(m: dict[str, Any]) -> str:
-    """One saved model: its row (name, when) opens what is saved and what can be done with it."""
     name = str(m.get("name") or "")
     sid = slug(name)
     model = m.get("model") if isinstance(m.get("model"), dict) else None
@@ -186,7 +159,6 @@ def _item(m: dict[str, Any]) -> str:
 
 
 def explain_html() -> str:
-    """What a card model is, as grouped questions; the first, with its example, always open (audit AY2)."""
     rows = "".join(
         f"<details class='mm-q'{' open' if i == 0 else ''}><summary>{esc(q)}"
         f"{icon('chev', cls='i chev')}</summary><p>{esc(a)}</p></details>"
@@ -196,11 +168,6 @@ def explain_html() -> str:
 
 
 def page_html(models: list[dict[str, Any]], *, csrf: str, remove: str = "", notice_html: str = "") -> str:
-    """The Card models page: what card models are, then the member's own, each opening to what is
-    saved and what can be done with it (Open card, change through the assistant, Remove). One
-    hidden form removes (its card filled in by the press); ``remove`` names a card whose confirm
-    box is drawn open (the no-script path)."""
-    # its row is on the Account page, so the way back a level goes there
     body = [ui.back_link("Account", "/account"), ui.page_head(TITLE, SUB_TEXT), notice_html, explain_html()]
     if models:
         n = len(models)
@@ -212,7 +179,6 @@ def page_html(models: list[dict[str, Any]], *, csrf: str, remove: str = "", noti
                 "</label>"
                 + ui.search_field(
                     "q",
-                    # a short hint where the box is narrow (a phone at 200% text)
                     placeholder="Card name|Name",
                     input_id="mm-q",
                     attrs=" data-models-filter autocomplete='off'",
@@ -240,8 +206,6 @@ def page_html(models: list[dict[str, Any]], *, csrf: str, remove: str = "", noti
 
 
 def confirm_box_html(card: str, *, csrf: str, back: str) -> str:
-    """The confirm for one card's Remove, drawn open on the page (the no-script path; with scripts
-    static/cardmodels.js asks with MtgBox.confirm instead)."""
     fid = f"rm-mine-{slug(card)}-f"
     body = (
         f"<form id='{fid}' method='post' action='{REMOVE_ACTION}'>"
@@ -277,8 +241,6 @@ CSS = """
   margin:0 0 .5rem}
 .mm-top h2{margin:0}
 .mm-n{color:var(--text-muted);font-weight:600}
-/* the box beside the heading at 20rem; where it wraps under the heading it takes the whole line
-   (loop pass 2, Q1: at 80% of its line at 200% text) */
 .mm-top > h2{flex-grow:1000}
 .mm-search{margin:0;flex:1 1 20rem;min-width:min(100%,14rem)}
 @media (max-width:600px){.mm-search{max-width:none}}
@@ -289,22 +251,12 @@ CSS = """
 .mm-item+.mm-item{border-top:1px solid var(--border-soft)}
 .mm-item[hidden]{display:none}
 .mm-item>details{min-width:0;container-type:inline-size}
-/* the row's chevron stays at every text size: it is the row's main action (loop pass 4, A5: at
-   200% on a phone it was hidden to give the name room); the name wraps beside it */
 .mm-sum{padding:8px 0 8px 12px}
 .mm-t{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
 .mm-sum .nm{overflow-wrap:break-word}
 .mm-when{color:var(--text-muted);font-weight:400;font-size:.85rem;overflow-wrap:break-word}
 .mm-item>.kebab{margin:2px 4px 0 0}
-/* the fold's chevron centres on the ⋮ beside it (its centre 24 px from the row's top), however many
-   lines the name and its date take at large text (loop pass 1, P4.4) */
 .mm-sum > .chev{align-self:flex-start;margin-top:calc(16px - .5em)}
-/* a name whose longest word does not fit beside the chevron and the ⋮, or that they squeeze to a
-   word or two a line (topbar.js marks the row "wide-word": "Bannerkeeper" with the browser's font
-   doubled on a 320 px phone; "Okiri, / Belligerent / Bannerkeeper of / ..." at 200%, loop pass 5,
-   P20) takes the row's whole width; the chevron and the ⋮ end the date's line under it (the ⋮
-   placed there by topbar.js, .ww-trail), never a line of their own (P19); the fold's own box stops
-   short of the ⋮, so the two never overlap */
 .mm-item.wide-word > details{grid-column:1 / -1;grid-row:1}
 .mm-item.wide-word .mm-sum{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;
   align-items:center;margin-right:calc(var(--ctl-icon,44px) + 8px)}
@@ -313,16 +265,13 @@ CSS = """
   44px) + 8px))}
 .mm-item.wide-word .mm-sum .mm-when{grid-column:1;grid-row:2}
 .mm-item.wide-word .mm-sum > .chev{grid-column:2;grid-row:2;margin-top:0}
-.mm-item.wide-word .mm-body{margin-right:0}  /* the fold has the row's width already */
-/* what is saved and its buttons use the row's whole width, under the ⋮ too (48 px: the ⋮ and its margin) */
+.mm-item.wide-word .mm-body{margin-right:0}
 .mm-body{padding:0 12px 12px;margin-right:-48px}
 .mm-body h3{margin-top:.25rem}
 .mm-does{margin:0 0 .75rem;padding-left:1.1em;line-height:1.5;overflow-wrap:break-word}
 .mm-does li+li{margin-top:.25rem}
 .mm-older{margin:0 0 .75rem}
 .mm-raw{margin:0 0 .75rem}
-/* "Exact saved data" is the site's fold capsule (summary.fold-btn), as every Show-more fold (loop
-   pass 4, A36: it was plain muted text with a small chevron) */
 .mm-raw > summary.fold-btn{margin-bottom:.5rem}
 .mm-raw pre{margin:0;padding:.75rem;border-radius:var(--radius-panel);background:var(--surface-2,var(--bg));
   border:1px solid var(--border-soft);font-size:.85rem;line-height:1.4;white-space:pre-wrap;

@@ -1,6 +1,3 @@
-"""Offline tests of the Forge job service (no Java needed; a stand-in plays the games): name matching,
-request checks, parsing, and how a job's games are cut into slices and played."""
-
 import os
 import queue
 import shutil
@@ -87,7 +84,6 @@ class Output(unittest.TestCase):
         self.assertIsNone(fs.parse_result("Turn 4 (Ai(1)-D1)"))
 
     def test_outcome_lines(self):
-        # Lines as Forge 2.0.15 printed them in the arm64 smoke test (forge-image run 38156582933).
         self.assertEqual(fs.OUTCOME_TURN.search("Game Outcome: Turn 18").group("turn"), "18")
         lost = fs.OUTCOME_LOST.search(
             "Game Outcome: Ai(2)-D2 has lost due to accumulation of 21 damage from generals"
@@ -105,16 +101,16 @@ class Output(unittest.TestCase):
 class Places(unittest.TestCase):
     def test_places_follow_the_machine(self):
         gib = 2**30
-        self.assertEqual(fs.places_for(2, 1536 * 2**20), 1)  # the stack's default limits
-        self.assertEqual(fs.places_for(4, 8 * gib), 2)  # a Pi 4 or 5 with 8 GB, no limits
-        self.assertEqual(fs.places_for(4, 2 * gib), 1)  # memory decides
-        self.assertEqual(fs.places_for(16, 32 * gib), 8)  # a 16-CPU, 32 GB machine: CPUs decide
+        self.assertEqual(fs.places_for(2, 1536 * 2**20), 1)
+        self.assertEqual(fs.places_for(4, 8 * gib), 2)
+        self.assertEqual(fs.places_for(4, 2 * gib), 1)
+        self.assertEqual(fs.places_for(16, 32 * gib), 8)
         self.assertEqual(fs.places_for(8, 16 * gib), 4)
         self.assertEqual(fs.places_for(32, 64 * gib), 16)
-        self.assertEqual(fs.places_for(64, 256 * gib), 16)  # never more than 16
-        self.assertEqual(fs.places_for(32, 5 * gib), 4)  # memory decides
-        self.assertEqual(fs.places_for(1, 16 * gib), 1)  # never fewer than 1
-        self.assertEqual(fs.places_for(8, None), 1)  # memory unknown: one at a time
+        self.assertEqual(fs.places_for(64, 256 * gib), 16)
+        self.assertEqual(fs.places_for(32, 5 * gib), 4)
+        self.assertEqual(fs.places_for(1, 16 * gib), 1)
+        self.assertEqual(fs.places_for(8, None), 1)
 
     def test_the_setting_wins_over_the_machine(self):
         self.assertEqual(fs.max_parallel("3"), (3, "FORGE_MAX_PARALLEL"))
@@ -136,7 +132,7 @@ class Places(unittest.TestCase):
         try:
             self.assertEqual(fs.machine_cpus(), 2.0)
             self.assertEqual(fs.machine_memory(), 1536 * 2**20)
-            reads["/sys/fs/cgroup/cpu.max"] = "max 100000"  # no CPU limit: the machine's count
+            reads["/sys/fs/cgroup/cpu.max"] = "max 100000"
             self.assertEqual(fs.machine_cpus(), float(os.cpu_count() or 1))
             reads["/sys/fs/cgroup/memory.max"] = "max"
             reads["/proc/meminfo"] = "MemTotal:        8000000 kB\nMemFree: 1 kB"
@@ -145,14 +141,14 @@ class Places(unittest.TestCase):
             fs._read = saved
 
     def test_the_memory_budget_stands_in_for_a_missing_limit(self):
-        reads = {"/proc/meminfo": "MemTotal:        8000000 kB"}  # no memory.max: no cgroup limit
+        reads = {"/proc/meminfo": "MemTotal:        8000000 kB"}
         saved, fs._read = fs._read, lambda path: reads.get(path, "")
         saved_budget = fs.MEMORY_BUDGET
         try:
             fs.MEMORY_BUDGET = "1536M"
             self.assertEqual(fs.machine_memory(), 1536 * 2**20)
             self.assertEqual(fs.places_for(2, fs.machine_memory()), 1)
-            reads["/sys/fs/cgroup/memory.max"] = str(3 * 2**30)  # a real limit wins over the budget
+            reads["/sys/fs/cgroup/memory.max"] = str(3 * 2**30)
             self.assertEqual(fs.machine_memory(), 3 * 2**30)
             del reads["/sys/fs/cgroup/memory.max"]
             fs.MEMORY_BUDGET = ""
@@ -216,7 +212,7 @@ class Slices(unittest.TestCase):
             fs.SLICE_GAMES = saved
 
     def test_seeds(self):
-        self.assertEqual(fs.slice_seed(42, 0), 42)  # one slice plays exactly as before slices
+        self.assertEqual(fs.slice_seed(42, 0), 42)
         self.assertIsNone(fs.slice_seed(None, 3))
         seeds = [fs.slice_seed(42, i) for i in range(10)]
         self.assertEqual(len(set(seeds)), 10)
@@ -224,10 +220,6 @@ class Slices(unittest.TestCase):
         self.assertEqual(seeds, [fs.slice_seed(42, i) for i in range(10)])
 
 
-# A stand-in for `java`: prints one result line per game with the seed it was given, so the tests
-# see which slice played which game. FAKE_SLOW makes a slice wait (to see slices overlap). It logs
-# the home a real Java would use: -Duser.home when given, else the user account's, never $HOME
-# (checked on Java 21: HOME=/tmp/x still gives user.home=/root).
 FAKE_JAVA = """#!/usr/bin/env python3
 import os, pwd, sys, time
 a = sys.argv
@@ -307,7 +299,6 @@ class Solo(unittest.TestCase):
         self.assertEqual(job.view()["solo"], {"opponents": 2, "until_turn": 5})
 
     def test_the_log_is_read_by_the_decks_own_turns(self):
-        # Lines as Forge 2.0.15 prints them; D1 is the third seat here, so its first turn is game turn 3.
         game = fs.SoloGame(["Anax, Hardened in the Forge"], 3, 40, 10)
         for line in (
             "Mulligan: Ai(1)-D1 has kept a hand of 7 cards",
@@ -334,7 +325,7 @@ class Solo(unittest.TestCase):
         self.assertEqual(view["lands_by_turn"], [1, 1])
         self.assertEqual(view["casts_by_turn"], [0, 2])
         self.assertEqual(view["damage_by_turn"], [0, 23])
-        self.assertEqual((view["first_out_turn"], view["won_turn"]), (2, None))  # 21 commander damage
+        self.assertEqual((view["first_out_turn"], view["won_turn"]), (2, None))
         self.assertEqual(view["commander_damage"], 21)
 
     def test_the_opening_lists_what_the_deck_kept_and_played_in_its_first_turns(self):
@@ -377,7 +368,7 @@ class Solo(unittest.TestCase):
             "Damage: Kraum, Ludevic's Opus (4) deals 10 combat damage to Ai(2)-D2.",
         ):
             game.feed(line)
-        self.assertIsNone(game.view()["first_out_turn"])  # 11 and 10, not 21 from one commander
+        self.assertIsNone(game.view()["first_out_turn"])
         self.assertEqual(game.view()["commander_damage"], 11)
 
     def test_nothing_after_the_last_turn_counts(self):
@@ -414,8 +405,6 @@ class Run(unittest.TestCase):
         self.old = {k: os.environ.get(k) for k in [*self.env, "FAKE_SLOW"]}
         os.environ.update(self.env)
         self.home, fs.FORGE_HOME = fs.FORGE_HOME, self.tmp / "forge"
-        # one place unless a test sets more (the default follows the test machine), and groups of
-        # up to 5 games so these tests see how a job's games are cut and played in several groups
         fs.MAX_PARALLEL = 1
         fs.FREE_PLACES[:] = [0]
         self.slice_games, fs.SLICE_GAMES = fs.SLICE_GAMES, 5
@@ -448,13 +437,12 @@ class Run(unittest.TestCase):
         self.assertEqual(view["state"], "done")
         (game,) = view["results"]
         self.assertEqual(game["winner"], 1)
-        self.assertEqual(game["solo"]["won_turn"], 6)  # 10 a turn from turn 3: 40 life by turn 6
+        self.assertEqual(game["solo"]["won_turn"], 6)
         self.assertEqual(game["solo"]["damage_by_turn"], [0, 0, 10, 10, 10, 10])
         self.assertEqual(game["solo"]["commander_cast_turn"], 2)
-        self.assertEqual(view["load_problems"], [])  # the game's own log is not a load problem
+        self.assertEqual(view["load_problems"], [])
 
     def test_a_solo_game_won_after_its_last_turn_counts_as_not_won(self):
-        # Forge prints the log once the game is over, so the game plays on to its end (turn 6 here)
         view = self.solo_job(4)
         self.assertEqual(view["state"], "done")
         (game,) = view["results"]
@@ -498,7 +486,7 @@ class Run(unittest.TestCase):
         finally:
             os.environ.pop("FAKE_FLAGS")
         oom, *java = flags.read_text().split()
-        self.assertEqual(oom, str(fs.OOM_SCORE_ADJ))  # the kernel's first pick when memory runs out
+        self.assertEqual(oom, str(fs.OOM_SCORE_ADJ))
         self.assertIn(f"-Xmx{fs.XMX}", java)
         self.assertIn(f"-XX:MaxMetaspaceSize={fs.MAX_METASPACE}", java)
         self.assertIn("-XX:+UseSerialGC", java)
@@ -514,7 +502,7 @@ class Run(unittest.TestCase):
             os.environ.pop("FAKE_FLAGS")
             fs.OOM_SCORE_ADJ = saved
         oom = flags.read_text().split()[0]
-        self.assertNotEqual(oom, "1000")  # no choom: the score the service itself runs with
+        self.assertNotEqual(oom, "1000")
 
     def test_parallel_is_capped_and_extra_places_get_their_own_home(self):
         fs.MAX_PARALLEL = 2
@@ -527,11 +515,9 @@ class Run(unittest.TestCase):
         self.assertIn(str(self.tmp / "home" / "slot-1"), homes)
         self.assertEqual(job.view()["games_done"], 15)
         starts = sorted(float(p.name.split("-")[-1]) for p in (self.tmp / "log").iterdir())
-        self.assertLess(starts[1] - starts[0], 0.4)  # the first two slices played at once
+        self.assertLess(starts[1] - starts[0], 0.4)
 
     def test_each_place_has_its_own_forge_home_with_lazy_card_loading(self):
-        # Parallel Forge processes shared the account's home folder, as
-        # Java ignores $HOME; each place now names its own, and Forge loads card scripts lazily.
         fs.MAX_PARALLEL = 2
         os.environ["FAKE_SLOW"] = "0.3"
         home = self.tmp / "home"
@@ -541,7 +527,6 @@ class Run(unittest.TestCase):
         self.run_job(10, parallel=2)
         homes = sorted(p.read_text() for p in (self.tmp / "log").iterdir())
         self.assertEqual(homes, [str(home), str(home / "slot-1")])
-        # an existing preferences file keeps its other lines; the one setting is replaced
         self.assertEqual(prefs.read_text("utf-8"), "UI_THEME=Default\nLOAD_CARD_SCRIPTS_LAZILY=true\n")
         slot = home / "slot-1" / ".forge" / "preferences" / "forge.preferences"
         self.assertEqual(slot.read_text("utf-8"), "LOAD_CARD_SCRIPTS_LAZILY=true\n")
@@ -553,7 +538,6 @@ class Run(unittest.TestCase):
         self.assertEqual(slot.read_text("utf-8"), "LOAD_CARD_SCRIPTS_LAZILY=false\n")
 
     def worker_with(self, places):
-        """A worker of its own on a fresh queue, with ``places`` places shared by its jobs."""
         fs.MAX_PARALLEL = places
         fs.FREE_PLACES[:] = list(range(places))
         fs.QUEUE = queue.Queue()
@@ -567,8 +551,6 @@ class Run(unittest.TestCase):
         self.assertTrue(all(j.finished is not None for j in jobs), [j.state for j in jobs])
 
     def test_jobs_share_the_places_in_order(self):
-        # a job that leaves places free (a comparison's first deck) lets the next job
-        # play beside it, never more processes than places, and never out of order
         old = fs.QUEUE
         try:
             os.environ["FAKE_SLOW"] = "0.6"
@@ -579,13 +561,11 @@ class Run(unittest.TestCase):
                 q.put(job)
             self.wait_done(jobs)
             self.assertEqual([j.state for j in jobs], ["done"] * 3)
-            # the first two started together on their own places; the third waited for one
             self.assertLess(abs(jobs[1].started - jobs[0].started), 0.4)
             self.assertGreater(jobs[2].started - jobs[0].started, 0.5)
             homes = {p.read_text() for p in (self.tmp / "log").iterdir()}
             self.assertEqual(homes, {str(self.tmp / "home"), str(self.tmp / "home" / "slot-1")})
-            self.assertEqual(sorted(fs.FREE_PLACES), [0, 1])  # every place given back
-            # one place: the second job waits for the whole first one, as before
+            self.assertEqual(sorted(fs.FREE_PLACES), [0, 1])
             for p in (self.tmp / "log").iterdir():
                 p.unlink()
             q = self.worker_with(1)
@@ -599,14 +579,12 @@ class Run(unittest.TestCase):
             fs.QUEUE = old
 
     def test_a_job_on_every_place_gives_one_back_to_a_job_that_waits(self):
-        # a run on every place held them all until its last game; now each
-        # of its places lets go after its group while another job waits, and the run goes on
         old = fs.QUEUE
         try:
             os.environ["FAKE_SLOW"] = "0.6"
             deck = {"commander": ["Liesa, Forgotten Archangel"], "main": [[99, "Forest"]]}
             q = self.worker_with(2)
-            big = fs.Job([deck, deck], 20, "Commander", 1, 2)  # four groups on both places
+            big = fs.Job([deck, deck], 20, "Commander", 1, 2)
             q.put(big)
             time.sleep(0.2)
             small = fs.Job([deck, deck], 5, "Commander", 2, 1)
@@ -614,15 +592,12 @@ class Run(unittest.TestCase):
             self.wait_done([big, small])
             self.assertEqual([big.state, small.state], ["done", "done"])
             self.assertEqual(big.view()["games_done"], 20)
-            # the small job started when the big one's first groups ended, not after all four
             self.assertLess(small.started - big.started, 1.0)
             self.assertEqual(sorted(fs.FREE_PLACES), [0, 1])
         finally:
             fs.QUEUE = old
 
     def test_places_giving_back_at_once_leave_one_to_finish_the_run(self):
-        # every place sees a job waiting and gives back, each one pausing just after it lets go
-        # of the lock: exactly one place stays and the run still plays all its games
         real_lock = threading.Lock
         asked = threading.local()
 
@@ -631,15 +606,13 @@ class Run(unittest.TestCase):
             return True
 
         class PausingLock:
-            # pauses after a release that follows a waiting() check, so the other places reach
-            # the same check before this one has done anything else
             def __init__(self):
                 self.lock = real_lock()
 
             def acquire(self, *a, **k):
                 return self.lock.acquire(*a, **k)
 
-            def locked(self):  # Python 3.14's threading asks a lock whether it is held
+            def locked(self):
                 return self.lock.locked()
 
             def release(self):
@@ -677,7 +650,7 @@ class Run(unittest.TestCase):
             q.put(first)
             q.put(second)
             time.sleep(0.3)
-            self.assertEqual(len(fs.HELD), 1)  # the second waits for the place, counted as queued
+            self.assertEqual(len(fs.HELD), 1)
             second.cancelled, second.state = True, "cancelled"
             self.wait_done([first])
             time.sleep(0.3)
@@ -700,8 +673,6 @@ class Run(unittest.TestCase):
         job = fs.Job([deck, deck], 20, "Commander", 1, 2)
         t = threading.Thread(target=fs.run_job, args=(job,))
         t.start()
-        # both slices playing: each fake Forge has logged its start (a loaded machine can take
-        # longer than the process start itself, so the kill came before the log: a flaky count)
         for _ in range(200):
             if len(job.procs) == 2 and len(list((self.tmp / "log").iterdir())) == 2:
                 break
@@ -711,10 +682,9 @@ class Run(unittest.TestCase):
         t.join(10)
         self.assertFalse(t.is_alive())
         self.assertEqual(job.state, "cancelled")
-        self.assertEqual(len(list((self.tmp / "log").iterdir())), 2)  # no further slice started
+        self.assertEqual(len(list((self.tmp / "log").iterdir())), 2)
 
     def test_no_group_starts_after_the_time_limit(self):
-        # A group picked up just as the timer fires never starts its process
         deck = {"commander": ["Liesa, Forgotten Archangel"], "main": [[99, "Forest"]]}
         job = fs.Job([deck, deck], 10, "Commander", 1, 1)
         fs._time_out(job)

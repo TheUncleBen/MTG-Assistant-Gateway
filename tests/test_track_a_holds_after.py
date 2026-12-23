@@ -1,8 +1,3 @@
-"""Release 0.7.29, approvals: a second step never lands without its first, and a
-combined change keeps what its parts needed. An assistant does not apply a change while one it
-depends on still waits; a held change, or another app's, is never combined; a change that
-depends on one closed outside the apply paths (a restart mid-apply, expiry) is held."""
-
 from __future__ import annotations
 
 from mtg_gateway.decks import BROWSER_CLIENT, current_client
@@ -49,14 +44,12 @@ async def test_full_auto_waits_while_the_first_step_still_waits(stack: Stack) ->
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": second["proposal_id"]}))
     assert out.get("state") != "applied", out
     assert ark.patches == [] and h.db.get_proposal(second["proposal_id"], SUB)["state"] == "pending"
-    # once the first step is applied, the second may go
     assert structured(await call(h, token, "apply_proposal", {"proposal_id": first["proposal_id"]}))["ok"]
     await h.app.state.gateway.decks.wait_applied(first["proposal_id"])
     assert (await _get(h, token, second["proposal_id"]))["assistant_may_apply"] is True
 
 
 async def test_a_held_change_is_not_combined(stack: Stack) -> None:
-    """A held change is never combined; nothing changes."""
     h = stack.h
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -74,8 +67,6 @@ async def test_a_held_change_is_not_combined(stack: Stack) -> None:
 
 
 async def test_another_apps_change_is_not_combined(stack: Stack) -> None:
-    """An assistant combines only its own app's waiting changes that no other app
-    changed; another app's, or one another app changed, is refused and nothing changes."""
     h = stack.h
     await linked_user(stack)
     await _set_mode(h, "manual")
@@ -92,7 +83,6 @@ async def test_another_apps_change_is_not_combined(stack: Stack) -> None:
         in comb["message"]
     )
     assert [h.db.get_proposal(x["proposal_id"], SUB)["state"] for x in (theirs, mine)] == ["pending"] * 2
-    # one of Claude's own that ChatGPT changed is refused too
     row = h.db.get_proposal(mine["proposal_id"], SUB)
     assert h.db.amend_proposal(
         mine["proposal_id"],
@@ -109,7 +99,6 @@ async def test_another_apps_change_is_not_combined(stack: Stack) -> None:
         await call(h, a, "combine_proposals", {"proposal_ids": [mine["proposal_id"], other["proposal_id"]]})
     )
     assert comb["ok"] is False and "changed by another app" in comb["message"], comb
-    # the same app combining only its own changes works as before
     one = await _propose(h, a, _add("Island"))
     own = structured(
         await call(h, a, "combine_proposals", {"proposal_ids": [one["proposal_id"], other["proposal_id"]]})
@@ -124,8 +113,8 @@ async def test_a_restart_mid_apply_holds_the_dependents(stack: Stack) -> None:
     await _set_mode(h, "manual")
     first = await _propose(h, token, _add("Opt"))
     second = await _propose(h, token, _add("Arcane Signet"), depends_on=[first["proposal_id"]])
-    assert h.db.claim_proposal(first["proposal_id"], SUB)  # an apply under way...
-    assert h.db.fail_interrupted_applies() == 1  # ...and the gateway restarts
+    assert h.db.claim_proposal(first["proposal_id"], SUB)
+    assert h.db.fail_interrupted_applies() == 1
     got = await _get(h, token, second["proposal_id"])
     assert got["status"] == "held", got
     assert got["status_reason"] == f"It depends on #{first['board_no']}, which failed.", got
@@ -141,14 +130,12 @@ async def test_an_expired_first_step_holds_its_dependents_and_does_not_block_the
     second = await _propose(h, token, _add("Arcane Signet"), depends_on=[first["proposal_id"]])
     with h.db.tx() as c:
         c.execute("UPDATE proposals SET expires_at = 1 WHERE id = ?", (first["proposal_id"],))
-    # before the prune marks it, and after
     board = h.db.pending_board(SUB, "42")
     assert [r["status_reason"] for r in board] == [f"depends:{first['proposal_id']}:expired"]
     got = await _get(h, token, second["proposal_id"])
     assert got["status_reason"] == f"It depends on #{first['board_no']}, which expired.", got
     await _set_mode(h, "auto")
     assert (await _get(h, token, second["proposal_id"]))["assistant_may_apply"] is False
-    # the member may still apply a held change themselves
     decks = h.app.state.gateway.decks
     reset = current_client.set(BROWSER_CLIENT)
     try:
@@ -161,8 +148,6 @@ async def test_an_expired_first_step_holds_its_dependents_and_does_not_block_the
 
 
 async def test_a_change_that_replaces_another_apps_change_waits_for_the_member(stack: Stack) -> None:
-    """A new change that replaces another app's waiting change is
-    not applied by an assistant in Full auto; one that replaces only its own app's change is."""
     h, ark = stack.h, stack.ark
     await linked_user(stack)
     await _set_mode(h, "auto")
@@ -172,7 +157,6 @@ async def test_a_change_that_replaces_another_apps_change_waits_for_the_member(s
     theirs = await _propose(h, b, _add("Opt"))
     await _set_mode(h, "auto")
     new = await _propose(h, a, _add("Delver of Secrets"), replaces=[theirs["proposal_id"]])
-    # ChatGPT's change is not closed by Claude: it waits until the member's press
     assert "replaced" not in new and new.get("replaces_when_applied") == [theirs["proposal_id"]], new
     assert h.db.get_proposal(theirs["proposal_id"], SUB)["state"] == "pending"
     assert new["assistant_may_apply"] is False
@@ -180,13 +164,11 @@ async def test_a_change_that_replaces_another_apps_change_waits_for_the_member(s
     assert new["replace_note"] == f"This replaces #{theirs['board_no']}, which still waits."
     old = await _get(h, b, theirs["proposal_id"])
     assert old["replace_note"] == f"#{new['board_no']} would replace this. Apply one of them, not both."
-    # ChatGPT can't apply its own change by itself while a replacement waits
     assert old["assistant_may_apply"] is False
     assert old["press_reason"] == f"would be replaced by #{new['board_no']}, which also waits"
     out = structured(await call(h, a, "apply_proposal", {"proposal_id": new["proposal_id"]}))
     assert out.get("state") != "applied" and ark.patches == [], out
     assert h.db.get_proposal(theirs["proposal_id"], SUB)["state"] == "pending"
-    # the member's press applies it, and only then is ChatGPT's change closed as replaced
     decks = h.app.state.gateway.decks
     reset = current_client.set(BROWSER_CLIENT)
     try:
@@ -201,7 +183,6 @@ async def test_a_change_that_replaces_another_apps_change_waits_for_the_member(s
     assert gone["state"] == "replaced" and gone["status_reason"] == f"replaced by #{new['board_no']}", gone
     shown = await _get(h, b, theirs["proposal_id"])
     assert shown["replace_note"] == f"Replaced by #{new['board_no']}."
-    # replacing its own app's change is not stopped by this
     await _set_mode(h, "manual")
     own = await _propose(h, a, _add("Island"))
     await _set_mode(h, "auto")
@@ -226,8 +207,6 @@ async def test_rejecting_a_replacement_of_another_apps_change_leaves_that_change
 
 
 async def test_a_change_and_its_replacement_ticked_together_are_refused_by_name(stack: Stack) -> None:
-    """Another app's change waits until its replacement is applied, so both can
-    be ticked; Apply all never applies both, and never picks one for the member."""
     from mtg_gateway.decks import DeckError
 
     from .test_decks_and_proxy import Browser
@@ -254,7 +233,6 @@ async def test_a_change_and_its_replacement_ticked_together_are_refused_by_name(
             assert exc.kind == "pick_one" and str(exc) == want, str(exc)
     finally:
         current_client.reset(reset)
-    # the Proposals page names the pair and sends nothing
     br = Browser(h)
     try:
         await br.login()
@@ -271,14 +249,11 @@ async def test_a_change_and_its_replacement_ticked_together_are_refused_by_name(
         await br.aclose()
     assert ark.patches == []
     assert all(h.db.get_proposal(p, SUB)["state"] == "pending" for p in pair)
-    # either one alone goes to the confirm
     plan = decks.plan_selection(SUB, [theirs["proposal_id"]])
     assert plan["count"] == 1
 
 
 async def test_the_pages_show_why_a_change_waits_and_what_replaces_it(stack: Stack) -> None:
-    """The member sees the replace pair and the second-step wait on
-    the Proposals list and the review page, and the assistant's next step in Full auto says why."""
     import html
 
     from .test_decks_and_proxy import Browser
@@ -304,7 +279,7 @@ async def test_the_pages_show_why_a_change_waits_and_what_replaces_it(stack: Sta
         assert f"This replaces #{theirs['board_no']}, which still waits." in listing
         assert f"Waits for #{first['board_no']}, which is not applied." in listing
         review = html.unescape((await br.http.get(f"/proposals/{new['proposal_id']}")).text)
-        assert "<p class='ui-why pr-waits'>" in review  # under the labels
+        assert "<p class='ui-why pr-waits'>" in review
         assert (
             f"This replaces #{theirs['board_no']}, which still waits. This one includes or replaces a "
             "change another app made or changed, so it needs your press." in review
@@ -321,9 +296,6 @@ async def test_the_pages_show_why_a_change_waits_and_what_replaces_it(stack: Sta
 
 
 async def test_applying_a_replaced_change_on_its_own_holds_its_replacement(stack: Stack) -> None:
-    """A safe default: ChatGPT's +Arcane Signet is #1, Claude's
-    +Delver replacing it is #2. The member applies #1 on its own; #2 is then held, says why, and
-    no assistant applies it in any mode. The member may still apply it."""
     h, ark = stack.h, stack.ark
     await linked_user(stack)
     await _set_mode(h, "manual")
@@ -352,7 +324,6 @@ async def test_applying_a_replaced_change_on_its_own_holds_its_replacement(stack
         assert out.get("state") != "applied", out
     assert h.db.get_proposal(new["proposal_id"], SUB)["state"] == "pending"
     sent = len(ark.patches)
-    # the member may still apply it
     reset = current_client.set(BROWSER_CLIENT)
     try:
         run = decks.apply_selection(SUB, [new["proposal_id"]], via="review_page")
@@ -364,7 +335,6 @@ async def test_applying_a_replaced_change_on_its_own_holds_its_replacement(stack
 
 
 async def test_a_replaced_change_applied_outside_the_apply_paths_is_held_when_read(stack: Stack) -> None:
-    """The same hold, set lazily when the board is read (a row closed as applied without settle)."""
     h = stack.h
     await linked_user(stack)
     await _set_mode(h, "manual")
@@ -380,7 +350,6 @@ async def test_a_replaced_change_applied_outside_the_apply_paths_is_held_when_re
 
 
 async def test_applying_a_change_its_own_app_replaced_names_the_replacement(stack: Stack) -> None:
-    """Review round 3, Low: the refusal says the change was replaced, and by which."""
     from mtg_gateway.decks import DeckError
 
     h = stack.h

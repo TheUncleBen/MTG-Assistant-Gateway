@@ -1,8 +1,3 @@
-"""Typed card-name suggestions in headless Chromium (static/suggest.js): the themed
-listbox replaces the browser's datalist, appears from the gateway's own catalog without a
-Scryfall call per keystroke, works from the keyboard, and the search form's buttons sit in one
-row at one height. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import re
@@ -53,7 +48,7 @@ class Server:
         self.sf.catalog = SHELOBS + [f"Filler Card {i}" for i in range(1200)]
         scan = self.app.state.gateway.scan
         scan.scryfall = ScryfallClient("https://scryfall.test", min_interval=0.0, http=self.sf.client())
-        scan.names.set_names(self.sf.catalog)  # loaded, as it is a minute after start-up
+        scan.names.set_names(self.sf.catalog)
         self.server = uvicorn.Server(
             uvicorn.Config(self.app, host="127.0.0.1", port=self.port, log_level="warning")
         )
@@ -66,7 +61,7 @@ class Server:
                 if httpx.get(f"{self.base}/healthz", timeout=1).status_code == 200:
                     return
             except httpx.HTTPError:
-                time.sleep(0.1)  # fixed wait: poll interval of the start-up loop (100 tries)
+                time.sleep(0.1)
         raise RuntimeError("gateway did not start")
 
     def stop(self) -> None:
@@ -122,9 +117,7 @@ def test_commander_box_suggests_from_a_themed_listbox(server: Server) -> None:
         listbox.wait_for(timeout=3000)
         options = page.locator("[role=option]")
         assert options.all_inner_texts() == SHELOBS
-        # the match is marked, the list is the site's own (themed) element, no datalist
         assert page.locator("[role=option] mark").first.inner_text() == "Shelo"
-        # keyboard: down twice picks the second name; Enter fills the box without submitting
         box.press("ArrowDown")
         box.press("ArrowDown")
         assert page.locator("[role=option][aria-selected=true]").inner_text() == SHELOBS[1]
@@ -132,20 +125,14 @@ def test_commander_box_suggests_from_a_themed_listbox(server: Server) -> None:
         assert box.input_value() == SHELOBS[1]
         assert page.url.endswith("/search")
         assert page.locator("[role=listbox]:visible").count() == 0
-        # typing more narrows locally: a complete answer (under the limit) needs no new request
         n = len(searches)
         box.fill("")
         box.press_sequentially("Shelob's", delay=30)
-        # fixed wait: a negative check over the suggestions' debounce: narrowing asks at most once more
-        # within 400 ms
         page.wait_for_timeout(400)
         assert page.locator("[role=option]").all_inner_texts() == ["Shelob's Ambush"]
         assert len(searches) <= n + 1, searches
-        # nothing was asked of Scryfall for any of it
         assert _scryfall_calls(server) == 0
         assert errors == []
-        # the name row: the box with its magnifier (no button beside it: loop pass 4, A26), and
-        # Search cards instead under the box, inside the panel
         rects = page.evaluate(
             "() => [...document.querySelectorAll('#searchform .srow input, #searchform .srow button,"
             " #searchform .srow a.xlink')].filter(b => b.offsetParent).map(b => {"
@@ -171,7 +158,7 @@ def test_no_match_and_escape(server: Server) -> None:
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
         open_page(page, f"{server.base}/search")
-        page.locator(".sp-open").click()  # a phone keeps the filters (the Commander box too) in a sheet
+        page.locator(".sp-open").click()
         box = page.locator("#s-cmd")
         box.wait_for(state="visible")
         box.click()
@@ -181,18 +168,13 @@ def test_no_match_and_escape(server: Server) -> None:
         assert "No card" in none.inner_text()
         box.press("Escape")
         assert page.locator("[role=listbox]:visible").count() == 0
-        # the list never widens the page
         assert page.evaluate("() => document.documentElement.scrollWidth") <= 390
-        # a failed answer (signed out, busy, Scryfall down) is not "no such card": the list closes
         page.route("**/scan/api/search*", lambda route: route.fulfill(status=503, body="{}"))
         box.fill("")
         box.press_sequentially("shelob d", delay=20)
-        # fixed wait: a negative check over the debounce: failed answers never show "no such card"
-        # within 600 ms
         page.wait_for_timeout(600)
         assert page.locator(".suggest-list li.none").count() == 0
         assert page.locator("[role=listbox]:visible").count() == 0
-        # the client folds and ranks like scan/names.py: joiners are spaces, a later word start wins
         assert page.evaluate('() => window.MtgSuggest.fold("Lim-D\u00fbl\'s Vault")') == "lim dul s vault"
         ranked = page.evaluate(
             "() => window.MtgSuggest.narrow(['Zap', 'Sunscape Apprentice', 'Apprentice Wizard'], 'ap')"
@@ -222,9 +204,6 @@ def test_no_page_renders_a_datalist(server: Server) -> None:
 
 
 def test_sign_out_acts_on_the_first_click_and_says_so(server: Server) -> None:
-    """The Sign out button shows 'Signing out…' at once and locks itself, so a second press
-    does nothing (feedback.js). The submit itself is swallowed here so the page stays inspectable;
-    the server side of sign-out is covered by tests/test_web_hygiene.py."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -235,7 +214,6 @@ def test_sign_out_acts_on_the_first_click_and_says_so(server: Server) -> None:
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         ctx = browser.new_context(viewport={"width": 1366, "height": 800})
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
-        # runs after feedback.js's document listener (window, bubble phase): count and stop submits
         ctx.add_init_script(
             "window.__submits = 0; window.addEventListener('submit', e => { window.__submits++;"
             " e.preventDefault(); });"
@@ -244,22 +222,19 @@ def test_sign_out_acts_on_the_first_click_and_says_so(server: Server) -> None:
         open_page(page, f"{server.base}/account")
         button = page.locator("form.ysignout button:not([name])")
         button.click()
-        page.wait_for_function(  # the lock comes a tick after the form is handed to the browser
+        page.wait_for_function(
             "() => { const b = document.querySelector('form.ysignout button');"
             " return b.getAttribute('aria-busy') === 'true' && b.textContent.trim() === 'Signing out…'"
             " && b.disabled; }",
             timeout=3000,
         )
-        button.click(force=True)  # a second press while it works
+        button.click(force=True)
         assert page.evaluate("() => window.__submits") == 1
         assert page.evaluate("() => document.documentElement.scrollWidth") <= 1366
         browser.close()
 
 
 def test_desktop_layout_switch_gives_a_phone_the_computer_layout(server: Server) -> None:
-    """With the Desktop layout cookie a phone gets a 1280 px viewport (as a browser's Desktop
-    site switch would; the touch rail reaches 1279 px), so the width queries show the top bar
-    instead of the bottom tab bar."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -278,6 +253,5 @@ def test_desktop_layout_switch_gives_a_phone_the_computer_layout(server: Server)
         open_page(page, f"{server.base}/decks")
         assert page.evaluate("() => document.documentElement.clientWidth") == 1280
         assert not page.locator(".tabbar").is_visible() and page.locator(".topbar nav a").first.is_visible()
-        # a one-pixel rounding of the 1280 -> 390 scaling is not an overflow (no element crosses the edge)
         assert page.evaluate("() => document.documentElement.scrollWidth") <= 1281
         browser.close()

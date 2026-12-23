@@ -1,16 +1,5 @@
 name: Android push test
 
-# The Android app's notifications on an emulator (android/scripts/push-test.sh): connecting with the
-# member's key, the quiet Connected notification, a message, one message per deck replaced and
-# withdrawn, swiped away from Recents, the ongoing notification dismissed, Doze, an app update, a
-# reboot, a message missed while offline, Stop and opening the app again, and the gateway switching
-# notifications off. The gateway is a small stand-in (android/scripts/push_test_gateway.py) on the
-# runner, reached through adb reverse. Also takes the launcher screenshots at phone and Fold widths.
-# A 24 hour battery test needs a real phone and is not run here.
-#
-# Runs on pull requests that change the app, the gateway's notification code or this test, drafts
-# included (the push behaviour is what this job is for), and by hand. No secrets: the debug build
-# only, with a test certificate made for this run.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -40,7 +29,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      # The emulator needs KVM; GitHub's Linux runners have it, behind this permission.
       - name: Allow KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -53,7 +41,6 @@ jobs:
           android/scripts/build.sh debug
       - name: Start an Android 15 emulator
         env:
-          # One place for the virtual device, named to both the tool that makes it and the emulator.
           ANDROID_AVD_HOME: ${{ runner.temp }}/avd
         run: |
           set -eu
@@ -63,7 +50,6 @@ jobs:
           "$sdk/sdkmanager" "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64" > /dev/null
           mkdir -p "$ANDROID_AVD_HOME" "$RUNNER_TEMP/push-test"
           echo no | "$sdk/avdmanager" create avd -n push -k "system-images;android-35;google_apis;x86_64" -d pixel_6
-          # If the device was written somewhere else, bring its pointer file to where the emulator looks.
           if [ ! -f "$ANDROID_AVD_HOME/push.ini" ]; then
             found="$(find "$HOME" "$ANDROID_HOME" -name push.ini -path '*avd*' 2>/dev/null | head -n 1)"
             echo "push.ini was written to: ${found:-nowhere found}"
@@ -77,7 +63,6 @@ jobs:
           nohup "$emu" -avd push -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect > "$log" 2>&1 &
           pid=$!
-          # Never wait for ever: stop at once if the emulator quits, and after 10 minutes otherwise.
           adb="$ANDROID_HOME/platform-tools/adb"
           for _ in $(seq 120); do
             kill -0 "$pid" 2>/dev/null || { echo "the emulator stopped"; tail -n 80 "$log"; exit 1; }

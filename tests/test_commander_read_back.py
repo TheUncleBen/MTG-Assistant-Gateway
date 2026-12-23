@@ -1,11 +1,3 @@
-"""An edit that was not shown as a commander change must not end with other commanders.
-
-The risk tiers are worked out from the deck's own categories. If Archidekt filed a card into the
-commander zone some other way (a category new to the deck taking the Premier flag of the member's
-category template: not confirmed either way, the fake models it), a low-risk edit an assistant
-applied by itself would change the commander unseen. The read-back now ends such an apply as a
-mismatch with its snapshot named."""
-
 from __future__ import annotations
 
 from .conftest import Stack, StackOptions, stack_with

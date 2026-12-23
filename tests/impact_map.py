@@ -1,54 +1,4 @@
-"""The impact map: what a change touches, found from the code's real dependencies, and a check that
-the change did everything its map says and nothing more.
-
-A request in plain words ("rename Torch to Flash") reaches many places: the page that draws it, the
-script that changes it, the stylesheet, the Android app, the Claude and ChatGPT cards, the assistant
-tools, the docs. A change that fixes one of them and leaves the rest is what this file is for.
-
-Three commands, all plain scripts (no AI, no network):
-
-``python -m tests.impact_map find WORD [WORD ...]``
-    Every line in every surface (web pages, scripts and styles, Android, cards, assistant tools,
-    plugin and skill, docs, tests) that holds one of the words, grouped by surface: the starting
-    list for the map a builder writes before changing anything.
-
-``python -m tests.impact_map deps [--base REF] [--index PAGES.json] [--json]``
-    From the diff against REF (default: the merge base with origin/main): the symbols the diff
-    changed (functions, classes, constants, CSS classes, element ids, scripts), every module, script
-    and test that uses them, and the pages those reach through the app's routes. With ``--index``
-    (written by tests/shot_diff.py: each page's classes and scripts as the browser saw them) a page
-    whose drawn markup holds a changed CSS class or loads a changed script is included too. This is
-    what "could be impacted" means: every page here gets its screenshots compared and its task tests
-    run. When in doubt a page is included.
-
-``python -m tests.impact_map check MAP.md [--base REF]``
-    The map, written in the format below, against the diff. It fails when a box is not ticked, a
-    surface was not considered, a file the map says to change is not changed (a missed place), or
-    the diff changes a file the map does not list (scope creep).
-
-The map's format (markdown; the headings are fixed, the words are the builder's)::
-
-    # Impact map: <the request in a line>
-    ## Change
-    - [x] src/mtg_gateway/scan/static/scan.js: the button's word
-    - [x] docs/SCANNING.md: the guide's word
-    ## Checked, no change
-    - [x] android/app/src/main/res/values/strings.xml: the app has no such button
-    ## Surfaces
-    - [x] Web pages: /scan
-    - [x] Android app: none, the app shows the website's page
-    - [x] Claude and ChatGPT cards: none, no card shows it
-    - [x] Assistant tools: none
-    - [x] Plugin and skill: none
-    - [x] Docs: SCANNING.md
-    ## Pages expected to look different
-    - /scan
-
-"Pages expected to look different" is what tests/shot_diff.py holds the screenshots to: any other
-page that looks different fails the round.
-"""
-
-# ruff: noqa: C901, E501 - each command is one pass over the diff; its patterns read best on one line
+# ruff: noqa: E501
 from __future__ import annotations
 
 import ast
@@ -64,7 +14,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src" / "mtg_gateway"
 
-# Where a change can land. Order is the order the map lists them.
 SURFACES: list[tuple[str, tuple[str, ...]]] = [
     ("Web pages", ("src/mtg_gateway/*.py", "src/mtg_gateway/scan/*.py")),
     ("Web scripts and styles", ("src/mtg_gateway/static/*", "src/mtg_gateway/scan/static/*.js")),
@@ -98,7 +47,6 @@ SURFACES: list[tuple[str, tuple[str, ...]]] = [
 ]
 MAP_SURFACES = [s for s, _ in SURFACES if s not in ("Tests", "Web scripts and styles")]
 
-# words that look like a CSS class after a dot but are file endings, modules or attributes
 NOT_CLASSES = {
     "py",
     "js",
@@ -181,7 +129,6 @@ def default_base() -> str:
 
 
 def changed_files(base: str) -> list[str]:
-    """Files the diff against ``base`` changes: commits and the working tree, new files included."""
     out = set(git("diff", "--name-only", base).split())
     out |= set(git("ls-files", "--others", "--exclude-standard").split())
     return sorted(out)
@@ -190,10 +137,10 @@ def changed_files(base: str) -> list[str]:
 @dataclass
 class Hunk:
     path: str
-    new_lines: list[int] = field(default_factory=list)  # changed line numbers in the new file
-    old_lines: list[int] = field(default_factory=list)  # removed line numbers in the old file
-    text: list[str] = field(default_factory=list)  # the added and removed lines
-    removed: list[str] = field(default_factory=list)  # the removed lines alone
+    new_lines: list[int] = field(default_factory=list)
+    old_lines: list[int] = field(default_factory=list)
+    text: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
 
 
 def hunks(base: str) -> dict[str, Hunk]:
@@ -235,8 +182,6 @@ def hunks(base: str) -> dict[str, Hunk]:
 
 
 def _py_units(source: str) -> list[tuple[int, int, str]]:
-    """(first line, last line, name) of every top-level def, class and assignment, and of every
-    method as ``Class.method`` (listed after its class, so the innermost unit is found last)."""
     try:
         tree = ast.parse(source)
     except SyntaxError:
@@ -275,7 +220,6 @@ JS_FN_RE = re.compile(
 
 
 def _js_names(lines: list[str], wanted: list[int]) -> set[str]:
-    """The named functions the given line numbers sit in (the nearest one above each line)."""
     starts = []
     for i, line in enumerate(lines, 1):
         m = JS_FN_RE.match(line)
@@ -295,10 +239,10 @@ def _file_at(base: str, path: str) -> str:
 
 @dataclass
 class Symbols:
-    python: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))  # module -> names
-    whole_modules: set[str] = field(default_factory=set)  # changed outside any named unit
-    js: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))  # script -> functions
-    scripts: set[str] = field(default_factory=set)  # changed script file names
+    python: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
+    whole_modules: set[str] = field(default_factory=set)
+    js: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
+    scripts: set[str] = field(default_factory=set)
     classes: set[str] = field(default_factory=set)
     ids: set[str] = field(default_factory=set)
 
@@ -338,7 +282,6 @@ def symbols(base: str, hs: dict[str, Hunk]) -> Symbols:
             s.scripts.add(name)
             s.js[name] |= _js_names(_safe_read(path).splitlines(), h.new_lines)
             s.js[name] |= _js_names(_file_at(base, path).splitlines(), h.old_lines)
-    # names any page would use that say nothing on their own
     s.classes -= {"on", "open", "active", "hidden", "sel", "x", "a", "b", "c"}
     return s
 
@@ -352,9 +295,6 @@ def _safe_read(path: str) -> str:
 
 
 def _rg(args: list[str]) -> str:
-    """ripgrep's answer (``rg`` + args, run from the repository): ripgrep where it is installed,
-    else the same search in Python, for the flags this file uses (-l -n -i -F -w --no-heading
-    --no-messages -e PATTERN -- PATHS). A CI runner has no ripgrep."""
     if shutil.which("rg"):
         return subprocess.run(["rg", *args], cwd=ROOT, capture_output=True, text=True).stdout
     flags = set(args[: args.index("-e")])
@@ -367,7 +307,7 @@ def _rg(args: list[str]) -> str:
     files: list[Path] = []
     for p in paths:
         f = ROOT / p
-        if f.is_dir():  # as ripgrep: no hidden files, no caches
+        if f.is_dir():
             files += sorted(
                 x
                 for x in f.rglob("*")
@@ -404,7 +344,6 @@ def rg_files(pattern: str, *paths: str, fixed: bool = False, word: bool = False)
 
 
 def import_graph() -> dict[str, set[str]]:
-    """module -> the modules that import it (mtg_gateway only)."""
     rev: dict[str, set[str]] = defaultdict(set)
     for f in SRC.rglob("*.py"):
         mod = "mtg_gateway." + ".".join(f.relative_to(SRC).with_suffix("").parts)
@@ -447,7 +386,6 @@ _ROUTES: dict[str, list[tuple[str, str]]] | None = None
 
 
 def routes() -> dict[str, list[tuple[str, str]]]:
-    """module -> (handler name, path template) of every route it serves, read from the app itself."""
     global _ROUTES
     if _ROUTES is None:
         import tempfile
@@ -500,7 +438,7 @@ class Deps:
     pages: set[str]
     tests: set[str]
     surfaces: dict[str, set[str]]
-    why: dict[str, set[str]]  # page -> reasons
+    why: dict[str, set[str]]
 
 
 def _is_css(node_src: str) -> bool:
@@ -517,20 +455,17 @@ def units_of(path: str) -> list[tuple[int, int, str]]:
 
 
 def units_naming(path: str, pattern: re.Pattern) -> set[str]:
-    """The top-level units of a module whose source holds the pattern (a module-level line that
-    holds it counts as the whole module)."""
     lines = _safe_read(path).splitlines()
     out = set()
     for i, line in enumerate(lines, 1):
         if pattern.search(line):
             if re.match(r"\s*(from\s+\S+\s+)?import\b", line) or line.lstrip().startswith(("#", ")")):
-                continue  # an import says nothing about use; its users are found by name
+                continue
             hit = _innermost(units_of(path), i)
             out.add(hit or "*")
     return out
 
 
-# method names so common (dict.get, file.read) that a call says nothing about which class it is
 GENERIC_METHODS = {
     "get",
     "read",
@@ -581,17 +516,15 @@ GENERIC_METHODS = {
 
 @dataclass
 class Unit:
-    names: set[str]  # bare names it reads (from an import or its own module)
-    qualified: set[str]  # "module.name" it reads (``ui.back_link``)
-    attrs: set[str]  # every attribute it reads (``.propose``)
+    names: set[str]
+    qualified: set[str]
+    attrs: set[str]
 
 
 _REFS: dict[str, dict[str, Unit]] = {}
 
 
 def refs(mod: str) -> dict[str, Unit]:
-    """unit name -> what the unit's code (not its strings or comments) refers to; "*" is the
-    module's own top-level code outside any unit."""
     if mod in _REFS:
         return _REFS[mod]
     path = module_file(mod)
@@ -635,7 +568,7 @@ def refs(mod: str) -> dict[str, Unit]:
             if not named:
                 loose.append(node)
         elif not (isinstance(node, ast.Expr) and isinstance(getattr(node, "value", None), ast.Constant)):
-            loose.append(node)  # top-level code that is not a docstring
+            loose.append(node)
     if loose:
         out["*"] = collect(loose)
     _REFS[mod] = out
@@ -652,12 +585,9 @@ def all_modules() -> list[str]:
 
 
 def propagate(seeds: dict[str, set[str]], whole: set[str]) -> dict[str, set[str]]:
-    """module -> its units that use, directly or through other units, a changed unit: a call graph
-    read from the code (names and attributes, never strings). A stylesheet string is not followed:
-    what it styles is found by its classes."""
     rev = import_graph()
     mods = all_modules()
-    defs: dict[str, int] = defaultdict(int)  # how many units in the package have each name
+    defs: dict[str, int] = defaultdict(int)
     for m in mods:
         for un in refs(m):
             defs[un.rsplit(".", 1)[-1]] += 1
@@ -672,7 +602,6 @@ def propagate(seeds: dict[str, set[str]], whole: set[str]) -> dict[str, set[str]
         found[mod].add(name)
         short = mod.rsplit(".", 1)[-1]
         if name == "*":
-            # the module's own top-level code: whatever imports it, as a whole
             for user in rev.get(mod, ()):
                 todo.append((user, "*"))
             continue
@@ -682,8 +611,6 @@ def propagate(seeds: dict[str, set[str]], whole: set[str]) -> dict[str, set[str]
         if "." in name:
             cls, meth = name.split(".", 1)
             if meth in GENERIC_METHODS or defs.get(meth, 0) > 1:
-                # a name more than one class (or dict, or file) answers to: followed only where its
-                # class is named or its module imported, and inside the class itself
                 scope = [mod] + [
                     m for m in mods if m in rev.get(mod, ()) or any(cls in u.names for u in refs(m).values())
                 ]
@@ -692,7 +619,6 @@ def propagate(seeds: dict[str, set[str]], whole: set[str]) -> dict[str, set[str]
                         if meth in u.attrs and (m != mod or un.startswith(cls + ".") or cls in u.names):
                             hits.append((m, un))
             else:
-                # only one class has it: any call by that name is a call to it
                 for m in mods:
                     for un, u in refs(m).items():
                         if meth in u.attrs:
@@ -720,14 +646,12 @@ def deps(base: str, index: dict | None = None) -> Deps:
     seeds: dict[str, set[str]] = defaultdict(set)
     for mod, names in sym.python.items():
         seeds[mod] |= names
-    # a script function another script calls
     for _scr, fns in sym.js.items():
         for fn in fns:
             for f in rg_files(
                 rf"\b{re.escape(fn)}\b", "src/mtg_gateway/static", "src/mtg_gateway/scan/static"
             ):
                 scripts.add(Path(f).name)
-    # a CSS class or an element id: every unit and script that draws or styles it
     marks = [(c, re.compile(rf"(\.|['\" ]){re.escape(c)}(['\" .:,{{>)\[]|$)")) for c in sym.classes]
     marks += [(i, re.compile(rf"\b{re.escape(i)}\b")) for i in sym.ids]
     for _, pat in marks:
@@ -739,7 +663,6 @@ def deps(base: str, index: dict | None = None) -> Deps:
                         seeds[um].add(u)
             elif f.endswith(".js"):
                 scripts.add(Path(f).name)
-    # the modules that load a changed script
     for scr in list(scripts):
         pat = re.compile(re.escape(scr))
         for f in rg_files(scr, "src/mtg_gateway", fixed=True):
@@ -755,7 +678,6 @@ def deps(base: str, index: dict | None = None) -> Deps:
     for m in modules:
         hit = found.get(m, set())
         for handler, t in rt.get(m, ()):
-            # a handler defined inside a function (a router factory) is reached through that function
             if (
                 "*" in hit
                 or handler in hit
@@ -769,7 +691,6 @@ def deps(base: str, index: dict | None = None) -> Deps:
     pages = pages_for(templates)
     for p in pages:
         why[p].add("its route's module or a module it uses changed")
-    # what the browser saw: a page whose markup holds a changed class, or that loads a changed script
     if index:
         for page, seen in index.items():
             cls = set(seen.get("classes", ())) & sym.classes
@@ -780,11 +701,9 @@ def deps(base: str, index: dict | None = None) -> Deps:
                     why[page].add("draws " + ", ".join(sorted(cls)[:6]))
                 if scr:
                     why[page].add("loads " + ", ".join(sorted(scr)[:4]))
-        # a whole stylesheet module changed outside any rule we could read: every page
         if {"mtg_gateway.theme", "mtg_gateway.menus"} & sym.whole_modules:
             pages |= set(index)
 
-    # the tests that use any of it
     tests: set[str] = set()
     for m in modules:
         short = m.rsplit(".", 1)[-1]
@@ -832,9 +751,6 @@ def _glob_hit(path: str, g: str) -> bool:
     return Path(path).match(g) if "*" in g else path == g
 
 
-# ---- find -------------------------------------------------------------------------------------
-
-
 def find(words: list[str]) -> str:
     lines = [f"# Places that hold: {', '.join(words)}", ""]
     pattern = "|".join(re.escape(w) for w in words)
@@ -873,8 +789,6 @@ def find(words: list[str]) -> str:
         lines.append("")
     return "\n".join(lines)
 
-
-# ---- check ------------------------------------------------------------------------------------
 
 ITEM_RE = re.compile(r"^- \[( |x|X)\] ([^:\s]+)(?::\s*(.*))?$")
 
@@ -943,19 +857,14 @@ def check(map_text: str, files: list[str]) -> list[str]:
     return problems
 
 
-# words a member reads: a quoted phrase of two or more words, or one capitalised word of five or
-# more letters (a label like "Alerts"), in a removed line of a page, a script, a card or a doc
 PHRASE_RE = re.compile(r"""["'`>]([A-Z][A-Za-z']+(?: [A-Za-z'][A-Za-z']*){1,7}|[A-Z][a-z]{4,})["'`<]""")
 WORD_SURFACES = ("src", "android", "plugin", "docs", "README.md")
 
 
 def left_behind(base: str, hs: dict[str, Hunk], map_text: str) -> list[str]:
-    """Words the change took out of one place that are still in another: a renamed button, label or
-    message the diff changed in the page but not in the app, the cards, the tools or the docs. Each
-    file still holding such words must be on the map (changed, or checked with its reason)."""
     m = parse_map(map_text)
     listed = set(m.change) | set(m.checked)
-    gone: dict[str, set[str]] = defaultdict(set)  # phrase -> files it was taken out of
+    gone: dict[str, set[str]] = defaultdict(set)
     for path, h in hs.items():
         if not path.startswith(("src/", "docs/", "plugin/", "android/")) or path.startswith(
             "src/mtg_gateway/static/vendor"
@@ -965,7 +874,6 @@ def left_behind(base: str, hs: dict[str, Hunk], map_text: str) -> list[str]:
         old_text = _file_at(base, path)
         for line in h.removed:
             for ph in PHRASE_RE.findall(line):
-                # taken out of this file, not only moved within it: it is there fewer times now
                 if new_text.count(ph) < old_text.count(ph):
                     gone[ph].add(path)
     out = []
@@ -979,9 +887,6 @@ def left_behind(base: str, hs: dict[str, Hunk], map_text: str) -> list[str]:
                 f'left behind: {f} still says "{ph}", which the change took out of {", ".join(sorted(sources))}'
             )
     return out
-
-
-# ---- command line -----------------------------------------------------------------------------
 
 
 def _deps_md(d: Deps) -> str:

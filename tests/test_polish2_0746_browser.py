@@ -1,7 +1,3 @@
-"""The second 0.7.46 polish round in headless Chromium: a list row's ⋮ pinned at the right of its
-title (Reports, History), Load more under the Reports table, and a deck's grid view with a long
-unbroken category name at large text. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -21,7 +17,7 @@ from .waits import open_page, redrawn, sideways
 pytest.importorskip("playwright")
 
 LONG_CATS = [
-    "Rampandlandfallsynergiesunbrokencategorynamenospace",  # 51 characters, no space
+    "Rampandlandfallsynergiesunbrokencategorynamenospace",
     "Card draw and card advantage engines for the long game ahead",
 ]
 ZOOMS = {"100": "() => {}", "root": ROOT_200, "text": TEXT_200}
@@ -64,11 +60,6 @@ def _page(browser, server: Server, sid: str, width: int, *, touch: bool = True):
         ctx.close()
 
 
-# -- a row's ⋮ ----------------------------------------------------------------------------------------
-
-# Every row's ⋮ against its row: on the title's first line (its top above the name's bottom) and
-# at the row's right edge (the page's own ⋮ beside the main action, 0.7.46 redesign; the row's
-# padding is the ⋮'s own margin there).
 KEBABS = """
 (sel) => [...document.querySelectorAll(sel + ' .tr .act > .kebab')].map((k) => {
   const tr = k.closest('.tr'), cell = tr.getBoundingClientRect(), r = k.getBoundingClientRect();
@@ -82,9 +73,6 @@ KEBABS = """
 @pytest.mark.parametrize("zoom", ["100", "root", "text"])
 @pytest.mark.parametrize("path,table", [("/reports", ".rp-t")])
 def test_a_rows_menu_button_sits_at_the_right_of_its_title_line(chromium, server, path, table, zoom) -> None:
-    """The ⋮ added beside the title (menus.js) followed the name as a block, so on a phone it sat
-    on a line of its own under the status label. It is the page's own now, beside Open at the
-    row's right, on the title's line."""
     sid = _link(server)
     for i in range(3):
         store_report(server.db, "user-1", f"r{i}", deck_name=f"Deck {i} with a long name for the row")
@@ -98,12 +86,7 @@ def test_a_rows_menu_button_sits_at_the_right_of_its_title_line(chromium, server
         assert sideways(page) == 0
 
 
-# -- Reports: Load more ---------------------------------------------------------------------------------
-
-
 def test_reports_load_more_adds_the_next_rows_in_place(chromium, server) -> None:
-    """Newer / Older paged a sorted list; Load more (the standard's button) adds the next
-    reports under the ones shown, with their menus, and ends with how many there are."""
     from mtg_gateway.reports_page import PAGE
 
     sid = _link(server)
@@ -120,21 +103,15 @@ def test_reports_load_more_adds_the_next_rows_in_place(chromium, server) -> None
         assert page.locator(".reports-page .loadmore p").text_content() == f"{PAGE} of {n}"
         more.click()
         page.wait_for_function(f"() => document.querySelectorAll('.rp-t .tr:not(.th)').length === {n}")
-        assert page.url.endswith("/reports")  # in place, not the next page
+        assert page.url.endswith("/reports")
         assert page.locator(".rp-t .tr:not(.th) .kebab").count() == n
         assert page.locator(".reports-page .loadmore [data-load-more]").count() == 0
         assert page.locator(".reports-page .loadmore p").text_content() == f"All {n} reports shown."
-        # the oldest report came last
         assert page.locator(".rp-t .tr:not(.th)").last.locator(".title .t a").text_content() == "Deck 0"
-
-
-# -- a deck's grid view with a long category name -------------------------------------------------------
 
 
 @pytest.mark.parametrize("zoom", ["100", "root", "text"])
 def test_the_grid_view_keeps_a_long_category_name_inside_the_screen(chromium, server, zoom) -> None:
-    """A 51-letter category name with no space widened its stack past a 344 px screen at large
-    text; the heading shortens with … inside its column now."""
     cards = parse_export((Path(__file__).parent / "fixtures" / "sample_deck.csv").read_text(encoding="utf-8"))
     server.ark.decks[50] = to_deck_json(cards[:20], deck_id=50, name="Long categories", owner="alice")
     server.ark.decks[50]["categories"] += [

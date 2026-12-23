@@ -1,10 +1,3 @@
-"""The cohesion round's Account, Install, Guide and Admin pages in headless Chromium, against
-docs/UI-STANDARD.md: the admin tabs on a phone are two rows of equal tabs (never seven stacked ones),
-the Card models filter row has no fixed-width picker with an empty corner beside it, the settings
-form is the narrow column under the full-width tab bar, the Account pages share one narrow column
-whose title and way back are the shared pieces, and a guide topic's text is the reading column
-beside its contents. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import pytest
@@ -16,7 +9,7 @@ from .waits import expect, frame, open_page
 
 pytest.importorskip("playwright")
 
-NARROW = 44 * 14  # the standard's narrow column, in px at the 14 px root
+NARROW = 44 * 14
 
 
 @pytest.fixture
@@ -42,14 +35,11 @@ def test_admin_tabs_are_one_scrolling_row_on_a_phone_and_filters_fill_their_row(
             nav = page.locator("nav.adm-nav")
             frame(page)
             box = nav.bounding_box()
-            # one row of scrollable tabs (C16 of the 0.7.48 round 2: a switch never wraps; seven
-            # destinations that do not fit a phone scroll sideways, HIG/M3 scrollable tabs)
             assert box and box["height"] <= 44 + 12, (path, box)
             tabs = [t.bounding_box() for t in nav.locator("a").all()]
             assert len(tabs) == 7 and all(tabs)
             assert len({round(t["y"]) for t in tabs}) == 1, tabs
             assert "seg-scroll" in (nav.get_attribute("class") or ""), nav.get_attribute("class")
-            # the tab of the page shown is whole in view
             cur = nav.locator("a[aria-current]").bounding_box()
             assert cur and cur["x"] >= box["x"] - 1 and cur["x"] + cur["width"] <= box["x"] + box["width"] + 1
             assert nav.evaluate("n => [...n.children].every(a => a.scrollWidth <= a.clientWidth + 1)")
@@ -57,8 +47,6 @@ def test_admin_tabs_are_one_scrolling_row_on_a_phone_and_filters_fill_their_row(
         open_page(page, f"{server.base}/admin")
         page.locator("nav.adm-nav a", has_text="Card scanner").click()
         page.wait_for_url("**/admin/scanner")
-        # Card models: the name box and the member picker each take the row's whole width on a
-        # phone (no 9.5rem picker with an empty corner beside it), the picker's words on one line
         open_page(page, f"{server.base}/admin/models")
         tools = page.locator(".amo .ui-tools").bounding_box()
         pick = page.locator(".amo .ui-tools .f .msel-btn").bounding_box()
@@ -66,7 +54,6 @@ def test_admin_tabs_are_one_scrolling_row_on_a_phone_and_filters_fill_their_row(
         assert pick["height"] <= 46, pick
         browser.close()
 
-        # a computer: seven tabs across the admin pages' whole width, in the same place on every tab
         browser, page, errors2 = _page(p, server, sid, 1280, "light", exe)
         places = []
         for path in ("/admin", "/admin/settings", "/admin/users"):
@@ -76,13 +63,10 @@ def test_admin_tabs_are_one_scrolling_row_on_a_phone_and_filters_fill_their_row(
             assert b
             places.append((round(b["x"]), round(b["y"]), round(b["width"])))
         assert len(set(places)) == 1, places
-        # Settings: the form takes the admin pages' wide column, its left edge the tab bar's (loop
-        # pass 4, A42: the 616 px column centred under the 1200 px title was the finding)
         open_page(page, f"{server.base}/admin/settings")
         form = page.locator(".set-page").bounding_box()
         assert form and form["width"] > NARROW + 400, form
         assert abs(form["x"] - b["x"]) <= 1, (form, b)
-        # a group's heading is the site's section heading, the size no page sets itself
         sizes = page.evaluate(
             "() => [...document.querySelectorAll('.set-group h2')].map(h => getComputedStyle(h).fontSize)"
         )
@@ -110,12 +94,10 @@ def test_account_pages_share_the_narrow_column_title_and_way_back(server: Server
                   return [cs.fontSize, cs.fontWeight, cs.marginBottom, Math.round(col.width),
                           Math.round(col.left), Math.round(r.left)]; }"""
             )
-        # one title look, one column, the title starting where the column does
         assert len({tuple(v) for v in looks.values()}) == 1, looks
         size, weight, _mb, width, left, h1_left = next(iter(looks.values()))
         assert (size, weight, width) == ("28px", "700", NARROW) and left == h1_left, looks
         assert abs(left - (1280 - left - width)) <= 16, looks
-        # the group labels are the shared h2.ui-group, in one look
         open_page(page, f"{server.base}/account")
         labels = page.evaluate(
             """() => [...document.querySelectorAll('main .ygrp h2')].filter(h => h.offsetParent).map(h => {
@@ -123,7 +105,6 @@ def test_account_pages_share_the_narrow_column_title_and_way_back(server: Server
               return [h.className, cs.fontSize, cs.textTransform, cs.color].join(' '); })"""
         )
         assert labels and len(set(labels)) == 1 and labels[0].startswith("ui-group "), labels
-        # Sign out is a button: its icon and words centred together, the column's whole width
         out = page.locator(".ysignout button")
         box = out.bounding_box()
         mid = page.evaluate(
@@ -134,7 +115,6 @@ def test_account_pages_share_the_narrow_column_title_and_way_back(server: Server
               return Math.abs((l + r) / 2 - (b.left + b.right) / 2); }"""
         )
         assert box and abs(box["width"] - NARROW) <= 1 and box["height"] == 44 and mid <= 1, (box, mid)
-        # the way back a level goes back
         open_page(page, f"{server.base}/account/details")
         page.locator("a.ui-back").click()
         page.wait_for_url("**/account")
@@ -154,12 +134,9 @@ def test_a_guide_topic_is_the_reading_column_beside_its_contents(server: Server)
         text = page.locator(".guide .gmain").bounding_box()
         assert side and text and side["x"] + side["width"] <= text["x"]
         assert text["width"] <= NARROW + 1, text
-        # the two together sit in the middle of a wide window
         assert abs(side["x"] - (1920 - text["x"] - text["width"])) <= 24, (side, text)
-        # a topic's sections are section headings (h2), under the page's one title
         assert page.locator(".gsec h1").count() == 1 and page.locator(".gsec h2").count() >= 2
         assert page.locator(".gsec h4").count() == 0
-        # a section's link shows when its heading is hovered, and goes to the section
         h2 = page.locator(".gsec h2").first
         h2.hover()
         expect(h2.locator(".anchor")).to_have_css("opacity", "1")

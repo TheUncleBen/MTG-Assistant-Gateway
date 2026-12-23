@@ -1,20 +1,13 @@
-"""Keep the newest Commander precons whose every card Forge can play (image build only).
-
-A precon from a set newer than the pinned Forge would make every run that seats it fail, so it is
-left out here and the next older one takes its place. Fails when fewer than MIN remain.
-    python3 filter_precons.py precons.json out.json
-"""
-
 import json
 import sys
 
 import forge_service
 
-KEEP, MIN = 24, 3  # 24: a few precons of each bracket for the gateway to match (forge.pick_opponents)
+KEEP, MIN = 24, 3
 
 precons = json.loads(open(sys.argv[1], encoding="utf-8").read())
 kept = []
-seen = set()  # a Collector's Edition with the same cards as its precon takes no second slot
+seen = set()
 for p in precons:
     names = list(p["commander"]) + [name for _, name in p["main"]]
     missing = sorted({n for n in names if forge_service.resolve(n) is None})

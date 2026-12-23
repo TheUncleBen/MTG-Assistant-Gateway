@@ -1,22 +1,3 @@
-"""Picture scanning on the /scan page (0.7.47), in headless Chromium through the page's real code.
-
-The camera is a canvas stream showing a card on a table, so the page's own edge search finds a
-card outline; the gateway's answer to /scan/api/identify is stood in for (picture.py and the
-service have their own tests in test_scan_pictures.py), so these test the page's rules:
-
-- the card is sent once it holds still, added at once (no button), and not again while it stays
-  in view; an unsure card is added marked Check it;
-- Change fixes the finish, count, printing or card; Undo takes it back;
-- printings that share the artwork are told apart by the set and number line among those
-  printings only;
-- Camera settings hold saturation, Set and Foil, off the camera;
-- the camera fills the screen at phone, Fold and desktop sizes, and everything fits;
-- a miss offers "Keep this picture for the admin", worded for an admin or a member;
-- the scan area moves and resizes, and is kept on the device.
-
-Skipped without a Chromium build.
-"""
-
 from __future__ import annotations
 
 import json
@@ -32,9 +13,6 @@ pytest.importorskip("playwright")
 
 
 def _card_camera() -> str:
-    """A phone camera over a card on a table (the scanner tests' drawn Sol Ring, laid on a plain
-    table as a photo of it would be), as a canvas stream the page's own camera code receives; with
-    window.__noCard set it shows the bare table."""
     import base64
     import tempfile
     from pathlib import Path
@@ -117,7 +95,7 @@ def _chromium() -> str:
     exe = _chromium_path()
     if exe == "missing":
         pytest.skip("no Chromium available for Playwright")
-    return exe  # type: ignore[return-value]
+    return exe
 
 
 def _page(
@@ -131,9 +109,6 @@ def _page(
     height: int = 915,
     init: str = "",
 ):
-    """The scan page with picture scanning on (the config says the index is ready), the camera
-    showing a card, and /scan/api/identify answering from ``answers`` in turn (the last one
-    repeats). Sent pictures and kept misses are recorded on ``calls``."""
     browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width": width, "height": height}, is_mobile=True, has_touch=True)
     ctx.add_cookies([{"name": "mtg_session", "value": srv.sign_in(), "url": srv.base}])
@@ -184,9 +159,6 @@ window.MtgNative = {
 
 
 def test_in_the_app_the_page_is_the_scanner_once_pictures_are_ready(server: Server) -> None:  # noqa: F811
-    """With the picture index ready the page starts its own live camera inside the Android app too,
-    never opens the app's camera panel, and tells the app so (window.__scan.ownCamera, read by
-    MainActivity.startScan). Before then the app keeps its panel (test_scan_direction_browser.py)."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -202,9 +174,6 @@ def test_in_the_app_the_page_is_the_scanner_once_pictures_are_ready(server: Serv
 
 
 def test_a_card_held_still_is_added_at_once_and_only_once(server: Server) -> None:  # noqa: F811
-    """The owner (2026-11-10): automatic like TCGplayer. A card held still is added with no tap: no
-    capture button, no mode switch; the bar under the camera says what was added. The same card
-    still in view is not sent again; once it has left and comes back it counts again."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -220,9 +189,9 @@ def test_a_card_held_still_is_added_at_once_and_only_once(server: Server) -> Non
         assert bar.locator(".check").is_hidden()
         items = page.evaluate("() => window.__scan.state.items")
         assert items[0]["status"] == "printing" and items[0]["card"]["scryfall_id"] == "c21-263", items
-        assert page.locator("#found").count() == 0  # nothing to confirm
+        assert page.locator("#found").count() == 0
         sent = len(calls["identify"])
-        page.wait_for_timeout(1500)  # fixed wait: a negative check (nothing more is sent)
+        page.wait_for_timeout(1500)
         assert len(calls["identify"]) == sent
         page.evaluate("() => { window.__noCard = true; }")
         page.wait_for_function("() => !window.__scan.state.holdUntilGone", timeout=10000)
@@ -243,7 +212,7 @@ def test_change_fixes_the_finish_and_count_and_undo_takes_it_back(server: Server
         page.locator("#change-card").click()
         sheet = page.locator(".change-sheet #found")
         sheet.wait_for(state="visible")
-        assert page.evaluate("() => window.__scan.state.changing") is True  # the camera waits
+        assert page.evaluate("() => window.__scan.state.changing") is True
         assert "C21 263" in sheet.locator(".sheet-row.printing").text_content()
         assert "$1.50 each" in sheet.text_content()
         sheet.locator("[data-finish=foil]").click()
@@ -253,11 +222,10 @@ def test_change_fixes_the_finish_and_count_and_undo_takes_it_back(server: Server
         items = page.evaluate("() => window.__scan.state.items")
         assert len(items) == 1 and items[0]["foil"] is True and items[0]["quantity"] == 2, items
         assert "Foil" in page.locator("#added-bar").text_content()
-        # Undo takes the corrected line back off, and the card in view is not added again
         page.locator("#undo-card").click()
         assert page.evaluate("() => window.__scan.state.items.length") == 0
         assert "Hold a card" in page.locator("#added-bar").text_content()
-        page.wait_for_timeout(1500)  # fixed wait: a negative check (nothing is added)
+        page.wait_for_timeout(1500)
         assert page.evaluate("() => window.__scan.state.items.length") == 0
         assert errors == []
         browser.close()
@@ -270,7 +238,6 @@ def test_an_unsure_card_is_added_marked_check_and_can_be_swapped(server: Server)
     with sync_playwright() as p:
         browser, page, errors, calls = _page(p, exe, server, answers=[answer(SOL_C21, sure=False)])
         page.wait_for_function("() => window.__scan.state.items.length === 1", timeout=15000)
-        # two looks that agree before it is added; it says Check
         assert len(calls["identify"]) == 2
         assert page.locator("#added-bar .check").is_visible()
         assert page.evaluate("() => window.__scan.state.items[0].note") == "found by its picture; check it"
@@ -301,7 +268,6 @@ def test_printings_that_share_the_art_are_told_apart_by_the_set_and_number_line(
         page.wait_for_function("() => window.__scan.state.items.length === 1", timeout=15000)
         assert page.evaluate("() => window.__scan.state.items[0].card.scryfall_id") == "frc-21"
         assert "FRC 21" in page.locator("#added-bar").text_content()
-        # the line unread: the printing is not settled, so the card is kept by name and marked Check
         out = page.evaluate(
             """async ([a]) => { window.__i = '';
                  const flat = {canvas: document.createElement('canvas')};
@@ -326,11 +292,10 @@ def test_a_miss_offers_to_keep_the_picture_for_the_admin(server: Server, admin: 
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors, calls = _page(p, exe, server, answers=[answer(None)], admin=admin)
-        # the text read is off for this test: OCR is not there to fall back on
         page.evaluate("() => { window.__scanOcrOverride = null; window.__scan.state.ocrState = 'failed'; }")
         page.wait_for_selector("#miss", timeout=20000)
-        assert len(calls["identify"]) == 2  # two looks in a row that found nothing
-        assert page.evaluate("() => window.__scan.state.items.length") == 0  # never added
+        assert len(calls["identify"]) == 2
+        assert page.evaluate("() => window.__scan.state.items.length") == 0
         assert "whoever runs" not in page.content()
         page.locator("#keep-miss").click()
         kept = page.locator("#miss .kept")
@@ -364,7 +329,6 @@ def test_the_scan_area_moves_resizes_and_is_kept_on_the_device(server: Server) -
         after = guide.bounding_box()
         assert after["y"] + after["height"] / 2 < before["y"] + before["height"] / 2 - 5, (before, after)
         assert after["width"] > before["width"], (before, after)
-        # a drag of the corner grip resizes; the area never leaves the viewfinder
         grip = guide.locator(".grip").bounding_box()
         page.mouse.move(grip["x"] + 14, grip["y"] + 14)
         page.mouse.down()
@@ -379,7 +343,6 @@ def test_the_scan_area_moves_resizes_and_is_kept_on_the_device(server: Server) -
         reload_page(page, idle=False)
         page.wait_for_function("() => window.__scan && window.__scan.ownCamera")
         settled(page)
-        # kept as shares of the viewfinder: the same place in it, wherever the page put the viewfinder
         again = page.locator("#scan-guide").bounding_box()
         cam2 = page.locator("#camera").bounding_box()
         assert abs(again["width"] - big["width"]) < 2, (again, big)
@@ -389,8 +352,6 @@ def test_the_scan_area_moves_resizes_and_is_kept_on_the_device(server: Server) -
 
 
 def test_camera_settings_hold_saturation_set_and_foil_and_stay_off_the_camera(server: Server) -> None:  # noqa: F811
-    """Brightness, saturation, Set, Foil, a photo and a typed name live in Camera settings, not over
-    or under the camera; the saturation is applied to the preview and kept on the device."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -423,9 +384,6 @@ def test_the_camera_fills_the_screen_and_everything_fits(
     height: int,
     text: str,
 ) -> None:
-    """The camera takes the room (the owner: the old bottom panel covered the card on an unfolded Fold);
-    the bar, the change sheet and the settings fit at phone, Fold and desktop sizes at 100% and
-    200% text, and every control is a 44 px target."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -437,16 +395,15 @@ def test_the_camera_fills_the_screen_and_everything_fits(
         page.evaluate(f"() => {{ document.documentElement.style.fontSize = '{text}'; }}")
         page.wait_for_function("() => window.__scan.state.items.length === 1", timeout=15000)
         page.evaluate("() => window.dispatchEvent(new Event('resize'))")
-        shots = os.environ.get("SCAN_SHOTS")  # screenshots only on request, as in test_cards_browser.py
+        shots = os.environ.get("SCAN_SHOTS")
         name = f"{width}-{text.rstrip('%')}"
         if shots:
             page.screenshot(path=f"{shots}/camera-{name}.png")
         cam = page.locator("#camera").bounding_box()
         bar = page.locator("#added-bar").bounding_box()
-        # at 200% text the bars grow too: the camera keeps at least a usable 260 px
         assert cam["height"] >= (0.42 * height if text == "100%" else 259), (cam, height)
-        assert cam["y"] >= 0 and cam["y"] + cam["height"] <= height, cam  # all of it in view
-        assert bar["y"] >= cam["y"] + cam["height"] - 1  # under the camera, never over it
+        assert cam["y"] >= 0 and cam["y"] + cam["height"] <= height, cam
+        assert bar["y"] >= cam["y"] + cam["height"] - 1
         fits = "() => document.documentElement.scrollWidth <= window.innerWidth + 1"
         small = """(sel) => [...document.querySelectorAll(sel)].filter((b) => b.offsetParent)
                  .map((b) => { const r = b.getBoundingClientRect();

@@ -1,5 +1,3 @@
-"""MCP tools: deck details, clones, social actions, deletes, folders, collaborators and CSV import."""
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -25,7 +23,6 @@ from .schemas import (
 
 
 def add_account_tools(state: AppState, h: SimpleNamespace) -> None:
-    """Register the deck details, social and account action tools."""
     _proposal = h._proposal
     _sub = h._sub
     card_meta = h.card_meta
@@ -52,8 +49,6 @@ def add_account_tools(state: AppState, h: SimpleNamespace) -> None:
     ) -> CallToolResult:
         try:
             raw = dumped(details, unset=True)
-            # A description given as a Quill document is saved as its words alone; say so
-            # when links, formatting or embeds were lost, so the assistant does not claim them
             lost = drops_formatting(raw.get("description")) if isinstance(raw, dict) else False
             out = await state.decks.propose_deck_details(_sub(), deck_id, raw)
             return _proposal(
@@ -85,7 +80,6 @@ def add_account_tools(state: AppState, h: SimpleNamespace) -> None:
         except DeckError as exc:
             return _proposal(_tool_error(exc))
 
-    # -- Archidekt account actions (actions.py): each a proposal the member approves --------------
     def _social_service() -> Any:
         social = state.social
         if social is None:
@@ -110,9 +104,8 @@ def add_account_tools(state: AppState, h: SimpleNamespace) -> None:
             t = await _social_service().comments(_sub(), _clean_deck_id(deck_id), page)
         except DeckError as exc:
             return _tool_error(exc)
-        except ArchidektError as exc:  # a read without a linked session goes to Archidekt directly
+        except ArchidektError as exc:
             if exc.kind == "auth" and state.db.get_link(_sub()) is None:
-                # Archidekt shows comments only to a signed-in reader: linking is the way out
                 return _tool_error(DeckError("not_linked", refusals.not_linked(state.settings.public_url)))
             return {"ok": False, "error": exc.kind, "message": str(exc)}
         return {

@@ -1,7 +1,3 @@
-"""Package B2 in a browser: the deck menu (⋮ More, right-click), the Export, Delete, Clone and
-Rename boxes, the New deck box's tabs and preview, the Goldfish card menu, and the settings rows
-at phone and desktop widths without overflow."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -55,8 +51,6 @@ def test_the_deck_menu_opens_from_more_and_a_right_click(server: Server, width: 
         menu = _menu(page)
         labels = [t.strip() for t in menu.locator("[role=menuitem]").all_inner_texts()]
         assert menu.locator(".head").inner_text() == "Sample Commander Deck"
-        # navigation round 2 (the owner, 2026-10-25): Edit, Test and play and Proposals sit on the
-        # banner, Copy link is in Share…, and the deck page opens in this tab
         for want in (
             "Rename…",
             "Move to folder…",
@@ -71,7 +65,6 @@ def test_the_deck_menu_opens_from_more_and_a_right_click(server: Server, width: 
             "Delete deck…",
         ):
             assert any(x == want for x in labels), (want, labels)
-        # Add a package… moved to the toolbar's ⋮ (mockup screen 5)
         for gone in (
             "Open in a new tab",
             "Edit deck",
@@ -81,10 +74,9 @@ def test_the_deck_menu_opens_from_more_and_a_right_click(server: Server, width: 
             "Add a package…",
         ):
             assert gone not in labels, (gone, labels)
-        assert "More" not in labels and "Solo test only" not in labels  # Forge is off here
+        assert "More" not in labels and "Solo test only" not in labels
         assert menu.locator("[role=menuitem].danger", has_text="Delete deck…").count() == 1
         assert _overflow(page) == 0
-        # Export… adopts the page's box: tabs, the texts, the files
         menu.locator("[role=menuitem]", has_text="Export…").click()
         box = _box(page, "export")
         assert box.locator("h2").inner_text() == "Export “Sample Commander Deck”"
@@ -96,7 +88,6 @@ def test_the_deck_menu_opens_from_more_and_a_right_click(server: Server, width: 
         page.keyboard.press("Escape")
         page.wait_for_function("() => document.getElementById('export').hidden", timeout=3000)
         page.wait_for_function("() => location.pathname === '/decks/42'", timeout=3000)
-        # Delete deck…: the solid red button waits for the typed name
         page.locator(".banner").click(button="right")
         _menu(page).locator("[role=menuitem]", has_text="Delete deck…").click()
         box = _box(page, "delete")
@@ -107,7 +98,6 @@ def test_the_deck_menu_opens_from_more_and_a_right_click(server: Server, width: 
         page.keyboard.press("Escape")
         expect(page.locator(".mtgbox-scrim")).to_have_count(0)
         quiet(page)
-        # Rename…: the JSON route, then the page again with the notice
         more.click()
         _menu(page).locator("[role=menuitem]", has_text="Rename…").click()
         rename = page.locator(".mtgbox[role=dialog]:not([hidden])")
@@ -139,7 +129,6 @@ def test_the_clone_box_and_a_cards_own_menu(server: Server) -> None:
         page.wait_for_url("**?ok=created", timeout=8000)
         new_id = int(page.url.split("/decks/")[1].split("?")[0])
         assert server.ark.deck_folder.get(new_id) == 501
-        # your own deck's card menu carries Add to another deck… and Open on Scryfall too (F6)
         open_page(page, f"{server.base}/decks/42?view=text")
         page.locator(".deckview .row[data-card='Cultivate']").first.click(button="right")
         labels = [t.strip() for t in _menu(page).locator("[role=menuitem]").all_inner_texts()]
@@ -174,17 +163,15 @@ def test_the_new_deck_box_tabs_preview_and_name_check(server: Server, width: int
         assert box.locator(".nd-pn").inner_text() == "3 cards"
         box.locator("[role=tab][data-src='file']").click()
         assert box.locator(".filepick").is_visible()
-        # an empty name is said in the box, nothing is sent
         box.locator("#name").fill("")
         box.locator(".acts button.primary", has_text="Create deck").click()
         assert box.locator("#nd-ne").is_visible() and page.url.endswith("/decks")
         assert _overflow(page) == 0
-        # the old address opens the page with the box; closing it puts /decks in the bar
         open_page(page, f"{server.base}/decks/new")
         assert _box(page, "newdeck").is_visible()
         page.keyboard.press("Escape")
         page.wait_for_function("() => document.getElementById('newdeck').hidden", timeout=3000)
-        if width >= 600:  # (a phone's sheet closes through the history, box.js's own test)
+        if width >= 600:
             page.wait_for_function("() => location.pathname === '/decks'", timeout=3000)
         assert not errors, errors
         browser.close()
@@ -220,7 +207,7 @@ def test_deck_settings_rows_fit_every_width(server: Server, width: int, scheme: 
     _chromium()
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
-        touch = width < 600  # a phone: finger-sized controls (44 px); a mouse keeps the theme's --ctl
+        touch = width < 600
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme, has_touch=touch)
         open_page(page, f"{server.base}/decks/42/settings")
         assert _overflow(page) == 0
@@ -236,8 +223,6 @@ def test_deck_settings_rows_fit_every_width(server: Server, width: int, scheme: 
         assert not errors, errors
         browser.close()
 
-
-# -- the editable Categories panel (F7 a, the owner 21 Oct) ----------------------------------------------
 
 OPEN_BOXES = "() => document.querySelectorAll('.mtgbox[role=dialog]:not([hidden])').length"
 CAT_ROWS = """() => [...document.querySelectorAll('#categories li[data-cat]')].map(li => {
@@ -258,11 +243,6 @@ CAT_ROWS = """() => [...document.querySelectorAll('#categories li[data-cat]')].m
 def test_the_categories_panel_fits_reads_and_saves_everywhere(
     server: Server, width: int, scheme: str
 ) -> None:
-    """Each category: its name in a box and the three switches with their words, all inside the
-    window, 44 px on a phone, text at 4.5:1; no Save or Undo buttons: a plain change saves at once
-    as it is made, with Undo on the note (owner decision C4); touching the commander opens the
-    confirm box first (the backend's words), whose Save sends the change with ``confirmed`` and
-    whose Cancel puts the switch back."""
     from playwright.sync_api import sync_playwright
 
     from .test_card_search_filters_browser import CONTRAST
@@ -288,7 +268,6 @@ def test_the_categories_panel_fits_reads_and_saves_everywhere(
         assert page.locator("#categories button:visible", has_text="Save categories").count() == 0
         assert page.locator("#categories button:visible", has_text="Undo changes").count() == 0
         panel = page.locator("#categories")
-        # a plain change saves at once when the box is left, no confirm box; Undo puts it back
         ramp = panel.locator("li[data-name='Ramp']")
         ramp.locator("input[type=text]").fill("Mana")
         ramp.locator("input[type=text]").press("Tab")
@@ -300,7 +279,6 @@ def test_the_categories_panel_fits_reads_and_saves_everywhere(
         page.locator("#categories li[data-name='Ramp']").wait_for(timeout=8000)
         assert [b["name"] for b in server.ark.category_patches] == ["Mana", "Ramp"]
         page.locator(".toast .close").click()
-        # touching the commander asks first, in the box, with the backend's sentence
         panel = page.locator("#categories")
         cmd = panel.locator("li[data-name='Commander']")
         cmd.locator("label.ds-flag", has_text="Premier").click()
@@ -309,22 +287,20 @@ def test_the_categories_panel_fits_reads_and_saves_everywhere(
         assert box.locator("h2").inner_text() == "Change the commander category?"
         assert "Cards in a Premier category are the deck's commanders." in box.inner_text()
         assert box.locator(".acts button.primary").inner_text().strip() == "Save categories"
-        assert len(server.ark.category_patches) == 2  # nothing sent yet
+        assert len(server.ark.category_patches) == 2
         box.locator("button", has_text="Cancel").click()
         box.wait_for(state="hidden", timeout=3000)
         assert page.evaluate(OPEN_BOXES) == 0
-        assert cmd.locator("input[name^=premier_]").is_checked()  # the switch is back on
+        assert cmd.locator("input[name^=premier_]").is_checked()
         assert len(server.ark.category_patches) == 2
         cmd.locator("label.ds-flag", has_text="Premier").click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")
         box.wait_for(timeout=3000)
         box.locator(".acts button.primary").click()
         page.locator(".toast .msg", has_text="Categories saved to Archidekt.").wait_for(timeout=8000)
-        # the closing box stays on screen while it slides out (box.js); the next one is a new box
         box.wait_for(state="hidden", timeout=3000)
         assert [b["isPremier"] for b in server.ark.category_patches][-1] is False
         page.locator(".toast .close").click()
-        # a Not in deck switch asks too, in the box, with its own title and sentence
         sent = len(server.ark.category_patches)
         panel = page.locator("#categories")
         panel.locator("li[data-name='Ramp'] label.ds-flag:has(input[name^=not_in_deck_])").click()
@@ -342,10 +318,6 @@ def test_the_categories_panel_fits_reads_and_saves_everywhere(
 
 @pytest.mark.parametrize(("width", "scheme"), [(344, "light"), (1280, "dark")])
 def test_create_and_delete_categories_ask_in_the_box(server: Server, width: int, scheme: str) -> None:
-    """Create and delete (the owner 22 Oct, one pane of glass): a plain new category is made at once; a
-    row's Delete always asks in the box, and one with cards asks where they go first (Archidekt
-    only deletes an empty category), the cards moving before the delete; every button inside the
-    window, 44 px on a phone."""
     from playwright.sync_api import sync_playwright
 
     from .test_deck_categories import RAMP, _give_categories
@@ -363,20 +335,16 @@ def test_create_and_delete_categories_ask_in_the_box(server: Server, width: int,
             box_ = b.bounding_box()
             assert box_ and box_["x"] >= 0 and box_["x"] + box_["width"] <= width, box_
             assert box_["height"] >= (44 if touch else 32), box_
-        # a plain new category: no box, made at once
         panel.locator("#newcat").fill("Removal")
         panel.locator("#catnew button").click()
         page.wait_for_url(lambda u: "ok=category_created" in u, timeout=5000)
         page_ready(page, idle=True)
         assert page.evaluate(OPEN_BOXES) == 0
         assert [c["name"] for c in server.ark.category_creates] == ["Removal"]
-        # Delete on a category with cards: the box asks where they go
         panel = page.locator("#categories")
         panel.locator("li[data-name='Ramp'] button.del").click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")
         box.wait_for(timeout=3000)
-        # the box names its category, stacks its paragraphs and offers Keep it (M1, M3, L1 of the
-        # 0.7.42 UI review)
         assert box.locator("h2").inner_text() == "Delete the category “Ramp”?"
         assert box.locator(".body > .stack").count() == 1 and box.locator(".body > .stack > *").count() >= 2
         assert box.locator(".acts button[data-cancel]").inner_text().strip() == "Keep it"
@@ -396,9 +364,6 @@ def test_create_and_delete_categories_ask_in_the_box(server: Server, width: int,
 
 
 def test_the_delete_box_says_when_the_picked_category_makes_the_cards_commanders(server: Server) -> None:
-    """Fact-check 0.7.42 (S-01's box): moving a deleted category's cards into Commander (or another
-    Premier category) makes them commanders, and into Maybeboard takes them out of the deck; the box
-    says so as soon as that category is picked, not only on the page that asks again after."""
     from playwright.sync_api import sync_playwright
 
     from mtg_gateway import modes
@@ -416,8 +381,6 @@ def test_the_delete_box_says_when_the_picked_category_makes_the_cards_commanders
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")
         box.wait_for(timeout=3000)
         warn = box.locator("[data-move-warn]")
-        # nothing is picked when the box opens (the first category is often Commander), and
-        # Delete waits for a pick
         assert box.locator("select").input_value() == ""
         assert box.locator(".acts button.danger").is_disabled() and not warn.is_visible()
         for target, says in (
@@ -435,8 +398,6 @@ def test_the_delete_box_says_when_the_picked_category_makes_the_cards_commanders
 
 
 def test_the_delete_unused_and_new_category_boxes_say_what_they_do(server: Server) -> None:
-    """UI review 0.7.42 (M2): Delete unused counts and names the categories, and a guarded new
-    category is asked as a create, Premier winning when Not in deck is on too."""
     from playwright.sync_api import sync_playwright
 
     from mtg_gateway import modes
@@ -452,7 +413,6 @@ def test_the_delete_unused_and_new_category_boxes_say_what_they_do(server: Serve
         open_page(page, f"{server.base}/decks/42/settings")
         panel = page.locator("#categories")
         unused = panel.locator("button[value=unused]")
-        # its own line, right-aligned, under the list of categories
         last = panel.locator("ul.ds-cats > li").last.bounding_box()
         ub = unused.bounding_box()
         assert ub["y"] >= last["y"] + last["height"] - 1, (last, ub)
@@ -460,7 +420,6 @@ def test_the_delete_unused_and_new_category_boxes_say_what_they_do(server: Serve
         unused.click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")
         box.wait_for(timeout=3000)
-        # (the Maybeboard holds a Sol Ring here, so Spare is the one unused category: the singular)
         assert box.locator("h2").inner_text() == "Delete the unused category “Spare”?"
         assert "Deletes “Spare”." in box.inner_text()
         assert box.locator(".acts button.danger").inner_text().strip() == "Delete “Spare”"
@@ -468,7 +427,6 @@ def test_the_delete_unused_and_new_category_boxes_say_what_they_do(server: Serve
         assert box.locator(".body > .stack").count() == 1
         page.keyboard.press("Escape")
         box.wait_for(state="hidden", timeout=3000)
-        # a new Premier category: created, not changed
         panel.locator("#newcat").fill("Big")
         panel.locator("#catnew label.ds-flag", has_text="Premier").click()
         panel.locator("#catnew button").click()
@@ -483,7 +441,6 @@ def test_the_delete_unused_and_new_category_boxes_say_what_they_do(server: Serve
         assert box.locator(".acts button[data-cancel]").inner_text().strip() == "Cancel"
         box.locator("button[data-cancel]").click()
         box.wait_for(state="hidden", timeout=3000)
-        # Not in deck on too: Premier still wins; Not in deck alone, or a Sideboard, is the counts box
         panel.locator("#catnew label.ds-flag", has_text="Not in deck").click()
         panel.locator("#catnew button").click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")
@@ -520,9 +477,6 @@ CAT_GRID = """() => [...document.querySelectorAll('#categories li[data-cat]')].m
 
 @pytest.mark.parametrize("width", [344, 390, 810, 1366])
 def test_category_rows_are_one_grid_with_the_delete_buttons_lined_up(server: Server, width: int) -> None:
-    """UI review 0.7.42 (M5): at every width each row has its name, count and Delete on the first
-    line and the switches under them, every Delete button at the same x, no row wider than the
-    window and no near-empty line."""
     from playwright.sync_api import sync_playwright
 
     from .test_deck_categories import _give_categories
@@ -542,12 +496,10 @@ def test_category_rows_are_one_grid_with_the_delete_buttons_lined_up(server: Ser
         assert len(rows) >= 3, rows
         for r in rows:
             top = r["nm"]["y"]
-            # name, count and Delete share the first line; the switches sit below it
             assert abs(r["cnt"]["y"] + r["cnt"]["height"] / 2 - (top + r["nm"]["height"] / 2)) <= 8, r
             assert abs(r["del"]["y"] + r["del"]["height"] / 2 - (top + r["nm"]["height"] / 2)) <= 8, r
             assert r["sw"]["y"] >= top + r["nm"]["height"] - 1, r
             assert r["del"]["x"] + r["del"]["width"] <= width + 0.5 and r["nm"]["x"] >= 0, r
-            # two lines (three when the switches wrap on a narrow phone): no four-line rows
             assert r["row"]["height"] <= 3 * 52, r
         xs = {round(r["del"]["x"]) for r in rows}
         assert len(xs) == 1, rows
@@ -556,8 +508,6 @@ def test_category_rows_are_one_grid_with_the_delete_buttons_lined_up(server: Ser
 
 
 def test_the_new_deck_preview_tile_shows_theorycrafted_and_the_game_type(server: Server) -> None:
-    """UI review 0.7.42 (L4): the tile's details line follows the Theorycrafted switch and the
-    game type (nothing for Any)."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -568,7 +518,7 @@ def test_the_new_deck_preview_tile_shows_theorycrafted_and_the_game_type(server:
         page.locator("a[data-box-open='newdeck']").first.click()
         box = _box(page, "newdeck")
         fmt = box.locator(".nd-pf")
-        assert fmt.inner_text() == "Commander · Private"  # a new deck starts private
+        assert fmt.inner_text() == "Commander · Private"
         box.locator("label.switch", has_text="Theorycrafted").click()
         assert fmt.inner_text() == "Commander · Private · Theorycrafted"
         box.locator("#game").select_option("mtgo")
@@ -583,7 +533,6 @@ def test_the_new_deck_preview_tile_shows_theorycrafted_and_the_game_type(server:
         browser.close()
 
 
-# the switch tracks of one category row, with its name box and the row itself
 SWITCH_TRACKS = """name => { const li = document.querySelector(`#categories li[data-name='${name}']`);
   const r = e => e.getBoundingClientRect();
   return { input: r(li.querySelector('.nm input')), row: r(li),
@@ -594,9 +543,6 @@ SWITCH_TRACKS = """name => { const li = document.querySelector(`#categories li[d
 
 @pytest.mark.parametrize("width", [344, 390, 810, 1366])
 def test_the_switches_sit_as_close_under_the_name_as_beside_each_other(server: Server, width: int) -> None:
-    """0.7.43: on a phone the third switch wraps under the other two, 12 px below their tracks (the
-    gap between the switches beside each other), not on a 44 px line of its own, and the switch
-    block starts and ends close to the name box and the row's edge; the finger boxes stay 44 px."""
     from playwright.sync_api import sync_playwright
 
     from .test_deck_categories import _give_categories
@@ -611,19 +557,14 @@ def test_the_switches_sit_as_close_under_the_name_as_beside_each_other(server: S
         assert _overflow(page) == 0
         m = page.evaluate(SWITCH_TRACKS, "Ramp")
         assert len(m["tracks"]) == 3 and all(h >= (44 if touch else 36) for h in m["labels"]), m
-        # a phone row too narrow for the three on one line has them one under the other, never
-        # two and one (polish B9)
         lines = sorted({round(t[0]) for t in m["tracks"]})
         assert len(lines) == (3 if touch else 1), (width, lines)
         first_top = min(t[0] for t in m["tracks"])
         last_bottom = max(t[1] for t in m["tracks"])
-        # name box to the first track, and the last track to the row's end: 10 and 12 px on a phone
-        # (the overlap), 16 and 18 px (the 44 px line, the row's padding) with a mouse
         near = 14 if touch else 18
         assert first_top - (m["input"]["y"] + m["input"]["height"]) <= near, (width, m)
         assert m["row"]["y"] + m["row"]["height"] - last_bottom <= near, (width, m)
         if touch:
-            # each switch's track sits 12 px under the one above (the column gap)
             for upper, lower in zip(lines, lines[1:], strict=False):
                 below = min(t[0] for t in m["tracks"] if round(t[0]) == lower)
                 above = max(t[1] for t in m["tracks"] if round(t[0]) == upper)
@@ -639,8 +580,6 @@ NEW_DECK_TOPS = """() => { const q = s => document.querySelector(`.mtgbox ${s}`)
 
 @pytest.mark.parametrize("width", [810, 1280])
 def test_the_new_deck_fields_line_up_and_the_preview_tile_sits_at_the_top(server: Server, width: int) -> None:
-    """0.7.43: Deck name and Format share one top edge (the box's own field spacing set Format
-    12 px lower), and the preview tile starts at the top of its column, level with the fields."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -658,9 +597,6 @@ def test_the_new_deck_fields_line_up_and_the_preview_tile_sits_at_the_top(server
         browser.close()
 
 
-# A mark over a tile's text: the dots and the finish badge are boxes; the quantity corner (top
-# left) and the companion corner (top right) are triangles, so only the text box's corner nearest
-# each counts (the corner's square reaches further than its drawn triangle).
 TILE_MARKS = """() => { const out = [];
   const ov = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
   document.querySelectorAll('.deckview .c').forEach(c => { const ph = c.querySelector('.ph'); if (!ph) return;
@@ -680,7 +616,6 @@ TILE_MARKS = """() => { const out = [];
 
 
 def _own(server: Server, sid: str, names: list[str]) -> None:
-    """Put the cards in the member's collection, so their tiles carry the owned dot."""
     import re
 
     import httpx
@@ -697,9 +632,6 @@ def _own(server: Server, sid: str, names: list[str]) -> None:
 
 @pytest.mark.parametrize("width", [344, 390, 810, 1366])
 def test_a_tiles_marks_never_sit_on_its_text(server: Server, width: int) -> None:
-    """0.7.43: on a tile without a picture the owned dot and the finish badge sat on the type line
-    ("Artifact") and the companion corner could reach the name's line. At S, M and L, in the grid
-    and the stacks, no mark covers a word."""
     from playwright.sync_api import sync_playwright
 
     server.ark.add_side_row(42, "Delver of Secrets // Insectile Aberration", category="Sideboard")
@@ -733,9 +665,6 @@ LIST_NAME = """card => { const row = document.querySelector(`.deckview .row[data
 
 @pytest.mark.parametrize("width", [390, 810, 1366])
 def test_the_companion_word_sits_under_the_name_which_keeps_its_room(server: Server, width: int) -> None:
-    """0.7.43: the Companion word on a list row sits on its own line under the name, in the name's
-    column, so the name keeps the width every other row's name has (beside the name it cut
-    "Delver of Se…" at 390 px, where the whole name fits), in the Text and the Table views."""
     from playwright.sync_api import sync_playwright
 
     delver = "Delver of Secrets // Insectile Aberration"
@@ -752,7 +681,7 @@ def test_the_companion_word_sits_under_the_name_which_keeps_its_room(server: Ser
             assert _overflow(page) == 0
             m, other = page.evaluate(LIST_NAME, "Delver"), page.evaluate(LIST_NAME, "Cultivate")
             assert m["mark"] and not other["mark"], (view, m, other)
-            assert abs(m["cell"] - other["cell"]) <= 1, (view, m, other)  # the name's room, unchanged
+            assert abs(m["cell"] - other["cell"]) <= 1, (view, m, other)
             if width == 390:
                 assert not m["clipped"], (view, m)
             assert m["mark"]["y"] >= m["nameBottom"] - 1 and abs(m["mark"]["x"] - m["cellLeft"]) <= 1, (
@@ -767,8 +696,6 @@ def test_the_companion_word_sits_under_the_name_which_keeps_its_room(server: Ser
 
 
 def test_box_bodies_stack_their_paragraphs_with_the_standard_gap(server: Server) -> None:
-    """UI review 0.7.42 (L1): a category box's body is the box kit's .stack, so its sentences sit
-    .75rem apart instead of running together."""
     from playwright.sync_api import sync_playwright
 
     from .test_deck_categories import _give_categories
@@ -784,7 +711,7 @@ def test_box_bodies_stack_their_paragraphs_with_the_standard_gap(server: Server)
         box.wait_for(timeout=3000)
         gaps = page.evaluate(
             "() => { const s = document.querySelector('.mtgbox .body > .stack');"
-            " const ps = [...s.querySelectorAll('p')].slice(0, 2);"  # the note, the cards sentence
+            " const ps = [...s.querySelectorAll('p')].slice(0, 2);"
             " const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);"
             " return ps.slice(1).map((p, i) =>"
             " (p.getBoundingClientRect().top - ps[i].getBoundingClientRect().bottom) / rem); }"
@@ -808,16 +735,11 @@ TOAST_CLOSE = """() => {
 
 @pytest.mark.parametrize("width", [344, 390, 810, 1366])
 def test_the_toasts_cross_stays_on_its_first_line(server: Server, width: int) -> None:
-    """0.7.43: the × of a toast keeps the top right corner at every width (theme.py: out of the
-    flow), so "Saved. Snapshot kept under History." with Undo and History wraps the buttons under
-    the text and never pushes the × onto a line of its own (it did at 810 px), and nothing sits
-    under the ×."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
-        # a phone and a folded tablet are touch screens (44 px buttons, which is what wrapped the ×)
         browser, page, errors = _page(p, server, sid, width, has_touch=width < 1366)
         open_page(page, f"{server.base}/decks/42?view=grid")
         card = page.locator(".deckview .c[data-card='Cultivate']").first
@@ -830,7 +752,6 @@ def test_the_toasts_cross_stays_on_its_first_line(server: Server, width: int) ->
         settled(page)
         m = page.evaluate(TOAST_CLOSE)
         assert _overflow(page) == 0
-        # the × sits on the message's first line, in the corner, with nothing under it
         assert m["close"]["top"] < m["msgTop"] + m["line"], m
         assert m["close"]["right"] <= m["toastRight"] and m["close"]["top"] >= m["toastTop"], m
         assert not m["overlap"], m

@@ -1,11 +1,3 @@
-"""Issue rule IR-15 (C3 of the 0.7.48 round-2 review): no blue on anything that is not a link. The
-owner's words: "I am still noticing a ton of blue links and similar elements everywhere, which is
-extremely unattractive" and "standard text that has a blue hyperlink color over it". The site's
-links are text, rows and buttons in its own colours (the UI matrix's link-blue check holds that),
-so blue appears only in a chart's series and its legend. This file is the static half: no page's
-stylesheet, script or markup paints with the blue tokens, no status label is blue, and the in-chat
-cards do not paint their chosen and informational parts with the host's info blue either."""
-
 from __future__ import annotations
 
 import re
@@ -14,8 +6,6 @@ from pathlib import Path
 from mtg_gateway import ui
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "mtg_gateway"
-# a chart's series and its legend may be blue (a line among orange, green and purple ones), as may
-# a foil card's rainbow sheen (scan.css, the sheen's 110deg gradient) and the tokens' definitions
 CHART = re.compile(r"\.(chart|legend|curve|bars|foil)\b|APP_COLOURS|series|^ *--blue|gradient\(110deg")
 BLUE_USE = re.compile(r"var\(--blue(-text|-tint|-bg)?\)")
 BLUE_LABEL = re.compile(

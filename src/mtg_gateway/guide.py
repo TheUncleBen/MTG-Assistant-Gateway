@@ -1,20 +1,3 @@
-"""The in-app guide: what a member can do on these pages, with or without an AI assistant.
-
-End-user documentation only, in the member's language, arranged the Diátaxis way in four parts:
-tutorials (learning, step by step), how-to guides (one task at a time), reference (the facts,
-to look up) and explanation (how and why things work). Nothing about deploying or operating a
-gateway lives here (that is the repository's docs). The page needs the same sign-in as every
-other page and reads a few facts from the gateway (its name, whether deck writes are on, the
-low-risk row limit, whether the backup copy on Archidekt is offered) so it describes this
-gateway and not a generic one.
-
-The guide is one page a topic (``/guide/<topic>``) with a contents page (``/guide``) and a
-search (``/guide/search``, and ``/guide/search.json`` for the live list ``static/guide.js``
-draws under the box); an old link to ``/guide#<topic>`` lands on the topic's page. The
-navigation is described once, from the navigation itself (``nav_description``), so the words
-can't drift from the bars (0.7.46 audit SH-25).
-"""
-
 from __future__ import annotations
 
 import html
@@ -57,53 +40,33 @@ GUIDE_CSS = """
 .guide .gside{min-width:0}
 .gsearch{margin:0 0 .75rem}
 .gsearch label{display:block;font-weight:700;margin-bottom:.25rem}
-/* the box is the one search field (ui.search_field): its magnifier, inside it, submits; Enter too */
 .gsearch .status{min-height:1.2em;margin:.35rem 0 0}
 .gsearch .status:empty{display:none}
-/* the contents page: a card a part, its topics as rows */
-/* (0.7.47 polish) the four parts one, two or four a row, never three and one left alone */
-/* newspaper columns, each part as tall as its topics: a grid row stretched every part to the
-   tallest beside it, ~350-400 px of empty panel on a laptop (pass 4, item 33) */
-/* (two only where each part holds its topics two a row, 26em: a tablet's two 25em parts listed them
-   one a row and the long part left ~330 px of empty panel beside it; loop pass 5, P25) */
 .gcontents{display:block;columns:2 26em;column-gap:1rem;margin-top:1rem}
 .gcontents .gpart{margin:0 0 1rem;break-inside:avoid;page-break-inside:avoid;container-type:inline-size}
-/* a part wide enough lists its topics two a row, so the long part (How-to) is not twice the height
-   of the others beside it */
-/* (27em of the part's own text: at 22rem a tablet's two parts each split their topics in two and
-   squeezed "Approvals, / snapshots and / backups"; loop pass 5, P25) */
 @container (min-width:27em){ .gcontents .gtoc{columns:2;column-gap:1rem}
   .gcontents .gtoc li{break-inside:avoid} }
 .gnotice{margin:2rem 0 0;color:var(--text-muted);font-size:.86rem;max-width:60rem}
 .gnotice p{margin:.4rem 0}
 .gtoc{list-style:none;margin:0;padding:0;container-type:inline-size}
-/* a list too narrow for a topic's words beside its icon (a 320 px phone at 200% text: the icon
-   grows with the text since the 0.7.48 round 2) leaves the icons out, so no topic spills */
 @container (max-width:10em){ .gtoc a svg{display:none} }
 .gtoc li{margin:0}
 .gtoc a{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);padding:.4rem .5rem;
   border-radius:var(--radius);color:var(--text);text-decoration:none;font-weight:700}
 .gtoc a svg{color:var(--orange);width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none}
 .gtoc a:hover,.gtoc a:focus-visible{background:var(--surface-2)}
-/* a topic page: the way back, the topic, the topics before and after */
 .gcrumbs{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin:0 0 .5rem;color:var(--text-muted)}
-/* the icon sits in the heading's text, so a long word wraps under it at 200% text on a narrow
-   phone instead of being squeezed beside it (re-audit N02) */
 .gmain .ui-head h1{display:block}
 .gmain .ui-head h1 svg{color:var(--orange);width:max(28px, 2.0em);height:max(28px, 2.0em);
   vertical-align:-.2em;margin-right:.4rem}
 .gturn{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.75rem;margin:1.5rem 0 0;
   padding-top:1rem;
   border-top:1px solid var(--border-soft)}
-/* a title wraps inside its button; each button needs 14em beside the other, or takes a row of
-   its own (final polish P-4: titles cut with … on every phone) */
 .gturn .btn{margin:0;flex:1 1 14em;max-width:100%;display:inline-flex;align-items:center;gap:.4rem;
   min-height:var(--ctl);
   min-width:0}
 .gturn .btn span{min-width:0;overflow-wrap:break-word}
 .gturn a[rel=next]{justify-content:flex-end;text-align:end}
-/* a step too narrow for its words beside the arrow (a phone at 200% browser zoom): the words take
-   the row, the arrow its own */
 .gturn{container-type:inline-size}
 @container (max-width:16em){ .gturn .btn{flex-wrap:wrap;justify-content:center;padding-left:.5em;
   padding-right:.5em} }
@@ -135,8 +98,6 @@ details.gnav > summary::-webkit-details-marker{display:none}
 .gnav a[aria-current=page]{background:var(--orange-tint);color:var(--text);font-weight:700;
   box-shadow:inset 3px 0 0 var(--orange)}
 .gmain{min-width:0}
-/* a link inside the guide's sentences (Open Account details, take your first edit): the text's
-   colour, bold and underlined in orange, never blue */
 .gmain a:not([class]){color:var(--text);font-weight:700;text-decoration:underline;
   text-decoration-color:var(--orange);text-underline-offset:2px}
 .gmain a:not([class]):hover{color:var(--orange-text)}
@@ -147,7 +108,6 @@ details.gnav > summary::-webkit-details-marker{display:none}
 .gpart > header p{margin:0;color:var(--text-muted)}
 .gsec{margin:0 0 1rem;scroll-margin-top:4.5rem}
 .gpart,.gsec h2{scroll-margin-top:4.5rem}
-/* a topic's sections are the site's section heading (h2), each with its link beside it */
 .gsec h2{display:flex;align-items:center;gap:.4rem}
 .guide .anchor{color:var(--text-muted);text-decoration:none;font-weight:400;opacity:0;margin-left:auto;
   padding:0 .35rem;border-radius:var(--radius);font-size:.9em}
@@ -161,9 +121,6 @@ details.gnav > summary::-webkit-details-marker{display:none}
   border-radius:0 var(--radius) var(--radius) 0;margin:.75rem 0}
 .guide .steps{counter-reset:step;list-style:none;padding:0}
 .guide .steps li{counter-increment:step;display:flex;gap:.6rem;margin:.4rem 0}
-/* the step's words shrink to the line, so a word longer than the line ("archidekt.com's" at 200% on a
-   320 px phone) breaks inside it rather than push the page sideways: break-word gives a flex item
-   no smaller least width (loop pass 4) */
 .guide .steps li > *{min-width:0}
 .guide .steps li::before{content:counter(step);flex:0 0 1.6rem;height:1.6rem;border-radius:50%;
   background:var(--orange);color:var(--on-orange);font-weight:900;display:inline-flex;align-items:center;
@@ -173,9 +130,6 @@ details.gnav > summary::-webkit-details-marker{display:none}
 .guide th,.guide td{text-align:left;vertical-align:top;padding:.4rem .5rem;overflow-wrap:break-word;
   border-bottom:1px solid var(--border-soft)}
 .guide th{background:var(--surface-2);font-weight:700}
-/* Where four columns would squeeze to a word a line (a phone, or large text: the query is in em, so
-   it follows the text size), each row is a block and each cell sits under its column's name. The
-   roles keep it a table for screen readers; the names come from data-label, with no spoken text. */
 @container (max-width:40em){
   .guide table,.guide tbody,.guide tr,.guide td{display:block;width:auto}
   .guide thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
@@ -197,24 +151,14 @@ details.gnav > summary::-webkit-details-marker{display:none}
 .gtop svg{transform:rotate(180deg)}
 @media (max-width:599px){.gtop{bottom:calc(4.5rem + env(safe-area-inset-bottom))}}
 @media (min-width:900px){
-  /* the contents column: 16rem, or 30% at large text, so the topic keeps room for its heading */
-  /* the topic is the standard's reading column (44rem) beside the contents, the two centred in
-     the page's 1200 px together, so a wide window has the same margin on both sides */
-  /* (never under 9rem: at large text beside the rail, with the magnifier growing with the text
-     since the 0.7.48 round 2, 30% left "Search" cut in its box) */
   .guide{grid-template-columns:minmax(9rem,min(16rem,30%)) minmax(0,44rem);gap:1.5rem;justify-content:center}
   .guide .gside{position:sticky;top:4rem;max-height:calc(100vh - 5rem);overflow:auto;padding-right:.25rem}
-  /* the contents column is narrow at large text: the field's sides give way so its hint
-     ("Search") stays whole beside the magnifier */
   .gside .ui-search{--glass:.45rem}
   .gside .ui-search > input{padding-right:.4rem}
   details.gnav > summary{display:none}
 }
 """
 
-# The four parts: id, icon, title and lead, then the sections (id, icon, label) in reading order.
-# A section whose id ends up without a body (the collection on a gateway without one) is dropped
-# from the rail and the page together, so the two never disagree.
 ADVANCED_TITLE = "Advanced: tool names"
 PARTS: list[tuple[str, str, str, str, list[tuple[str, str, str]]]] = [
     (
@@ -283,12 +227,8 @@ PARTS: list[tuple[str, str, str, str, list[tuple[str, str, str]]]] = [
 ]
 
 
-# The closed fold at the end of the guide (the owner, 18:11Z 21 Oct): the one place member text
-# shows a tool name.
 ADVANCED_INTRO = "Your assistant picks these for you. They are listed here in case you need the exact name."
 WATCH_TOOLS = frozenset({"watch_card", "watch_deck", "unwatch", "list_watchlist", "card_price_history"})
-# What each ask does, for the abilities table: a proposal you approve, your own press, applying, a
-# test report, a scan draft, the watchlist, or a read that changes nothing.
 _PROPOSES = frozenset(
     {
         "propose_deck_changes",
@@ -347,13 +287,10 @@ def _anchor(target: str, label: str) -> str:
 
 
 def _sec(hid: str, label: str) -> str:
-    """A section inside a topic: the site's section heading, with its own address."""
     return f"<h2 id='{hid}'>{_esc(label)}{_anchor(hid, label)}</h2>"
 
 
 def _stackable(page: str) -> str:
-    """Each reference table's cells carry their column's name (``data-label``) for the stacked layout
-    on narrow screens or large text, and the table its roles, which ``display:block`` would drop."""
 
     def one(m: re.Match[str]) -> str:
         head, body = m.group(1), m.group(2)
@@ -381,23 +318,17 @@ def _stackable(page: str) -> str:
 
 @dataclass(frozen=True)
 class Guide:
-    """The guide as built for this gateway: the parts with their topics (id, icon, label), the
-    topics' bodies, and where each inner anchor lives (its topic)."""
-
     parts: list[tuple[str, str, str, str, list[tuple[str, str, str]]]]
     bodies: dict[str, str]
 
     @property
     def topics(self) -> list[tuple[str, str, str, str]]:
-        """(topic id, icon, label, part id) in reading order."""
         return [(sid, ic, label, pid) for pid, _i, _t, _l, secs in self.parts for sid, ic, label in secs]
 
     def part_of(self, sid: str) -> tuple[str, str, str, str, list[tuple[str, str, str]]] | None:
         return next((p for p in self.parts if any(x[0] == sid for x in p[4])), None)
 
     def owner_of(self, anchor: str) -> str | None:
-        """The topic a link target lives in: the topic itself, or the topic whose body holds the
-        heading with that id."""
         if anchor in self.bodies:
             return anchor
         return next((sid for sid, body in self.bodies.items() if f"id='{anchor}'" in body), None)
@@ -408,9 +339,6 @@ def _plain(label: str) -> str:
 
 
 def nav_description(*, html_out: bool = True) -> str:
-    """The navigation in one paragraph, built from the navigation itself (theme.NAV_LINKS,
-    ASSISTANT_PAGES, binder_pages, more_groups, rail_extra), so the guide and the bars never
-    disagree. ``html_out`` False gives the plain text docs carry."""
     b = _plain if html_out else (lambda t: t)
     places = [label for _h, label, _i in NAV_LINKS]
     assistant = [label for _h, label, _i in ASSISTANT_PAGES]
@@ -436,7 +364,6 @@ def nav_description(*, html_out: bool = True) -> str:
     return text
 
 
-# the Playtest topic's title on the website and in the app (build(app=True))
 PLAYTEST_TITLES = {
     False: "Why Playtest opens Archidekt in a new tab",
     True: "Why Playtest opens Archidekt in your browser",
@@ -456,13 +383,10 @@ def build(
     live: LiveSettings | None = None,
     app: bool = False,
 ) -> Guide:
-    """``app``: the guide as the Android app shows it, in the app's own words (no browser tabs,
-    no adding the site to a home screen, no install-the-app line; audit D15)."""
-    if live is not None:  # the approval rows as set now (live settings), over the start-up values
+    if live is not None:
         max_rows = int(live.get("auto_apply_max_rows"))
         big_rows = int(live.get("auto_big_edit_rows"))
     folder = _esc(backup_folder)
-    # in the app a card is pressed and held; a browser guide names the mouse first (audit D33)
     tap = "a tap" if app else "a click"
     menu_way = "or press and hold" if app else "a right-click, or press and hold on a phone"
     card_menu_way = (
@@ -494,7 +418,6 @@ def build(
     )
     backup_assistant = "Applies made by your assistant always make the copy. " if archidekt_backups else ""
     backup_delete = "a snapshot (no backup copy on Archidekt)"
-    # -- Tutorials --------------------------------------------------------------------------------
     tut_start = (
         f"<p>{_esc(site)} is a private companion to <strong>Archidekt</strong>. Everything you can do on "
         "the Archidekt website with your own decks, you can do here on your phone or computer, and an AI "
@@ -631,7 +554,6 @@ def build(
         "started.</p>"
     )
 
-    # -- How-to guides ----------------------------------------------------------------------------
     how_new_deck = (
         "<p><a href='/decks'>Decks</a> lists the decks of your linked Archidekt account with their cover "
         "art. Filter by name or folder, switch between grid and list, and sort by last updated, created, "
@@ -911,8 +833,6 @@ def build(
         )
         + "</ul>"
     )
-    # the download is offered only to an Android browser (theme.offer_android); inside the app the
-    # topic is about the app being read
     app_name = (
         "This app"
         if app
@@ -963,10 +883,6 @@ def build(
         "sign-ins, your AI apps wait, still connected, until you sign in on the website again.</li></ul>"
     )
 
-    # -- Reference --------------------------------------------------------------------------------
-    # The abilities as plain asks (tool_labels.tool_ask), with what each does: no tool names in member
-    # text (the owner, 21 Oct). The watch asks show only with watchlists on. The real names sit in the
-    # closed "Advanced: tool names" fold at the end of the guide.
     asks = [
         (raw, w.ask, _does(raw))
         for raw, w in tool_labels.TOOLS.items()
@@ -1112,7 +1028,6 @@ def build(
         + "</tbody></table></div>"
         f"<p>{nav_description()}</p>"
     )
-    # in every mode; since 0.7.29 the card in the chat too, but never for a deck deletion
     on_review_page = (
         "<td>you press Apply on the card or on its review page (deleting a deck, clearing your binder, "
         "removing a removed card's row, and an edit of a comment that has formatting: on its review "
@@ -1244,7 +1159,6 @@ def build(
         "<p>The Android app saves downloads to your Downloads folder.</p>"
     )
 
-    # -- Explanation ------------------------------------------------------------------------------
     exp_approvals = (
         "<p>A hand save and an applied proposal travel the same path: a proposal record, a snapshot when "
         "it changes the cards or details of one of your decks, the Archidekt write, a read-back, an audit "
@@ -1393,7 +1307,6 @@ def build(
         "exp-privacy": exp_privacy,
         "exp-playtest": exp_playtest,
     }
-    # the app's own words for a topic's title
     titles = {"exp-playtest": PLAYTEST_TITLES[True], "how-app": "Use this app"} if app else {}
     parts = [
         (
@@ -1409,8 +1322,6 @@ def build(
 
 
 def guide_body(**facts: Any) -> str:
-    """The whole guide as one text, topic after topic (what the tests read; the pages serve one
-    topic each)."""
     g = build(**facts)
     return "".join(
         f"<section class='gsec' id='{sid}'><h3>{_esc(label)}</h3>{g.bodies[sid]}</section>"
@@ -1426,9 +1337,6 @@ _INNER_LINK = re.compile(r"href='#([a-z0-9-]+)'")
 
 
 def relink(g: Guide, body: str, sid: str) -> str:
-    """The links inside a topic's sentences, written for the one-page guide as ``#target``: a
-    topic's goes to its page; a heading inside another topic goes to that page at the heading;
-    one inside this topic stays an anchor."""
 
     def one(m: re.Match[str]) -> str:
         target = m.group(1)
@@ -1443,8 +1351,6 @@ def relink(g: Guide, body: str, sid: str) -> str:
 
 
 def search_form_html(q: str = "") -> str:
-    """The search box: a plain form to /guide/search; with scripts the list fills under it as
-    you type (static/guide.js asks /guide/search.json)."""
     return (
         f"<form class='gsearch' method='get' action='{PAGE}/search' role='search'>"
         "<label for='guide-q'>Search the guide</label>"
@@ -1463,9 +1369,6 @@ def search_form_html(q: str = "") -> str:
 
 
 def contents_nav(g: Guide, current: str = "") -> str:
-    """The contents: every part with its topics, the current topic marked. Open beside the text on
-    a wide screen; on a phone static/guide.js folds it under its button, so the topic comes first
-    (a closed details element cannot be opened by a style sheet, so the page starts open)."""
     items = []
     for _pid, ic, title, _lead, sections in g.parts:
         subs = "".join(
@@ -1481,9 +1384,6 @@ def contents_nav(g: Guide, current: str = "") -> str:
 
 
 def fan_notice(site: str) -> str:
-    """The Wizards of the Coast Fan Content notice (its policy's own wording, with this site's name)
-    and the credits, once, at the end of the Guide's contents page: no page has a footer (owner's
-    pass-4 answer Q1)."""
     return (
         "<section class='gnotice' aria-label='About this site'>"
         f"<p>{_esc(site)} is unofficial Fan Content permitted under the Fan Content Policy. Not "
@@ -1496,8 +1396,6 @@ def fan_notice(site: str) -> str:
 
 
 def contents_body(g: Guide, *, anchors_json: str, site: str = "MTG Assistant Gateway") -> str:
-    """The contents page: the search, then a card a part listing its topics, then the Fan Content
-    notice."""
     cards = []
     for pid, ic, title, lead, sections in g.parts:
         links = "".join(
@@ -1511,7 +1409,6 @@ def contents_body(g: Guide, *, anchors_json: str, site: str = "MTG Assistant Gat
     return (
         ui.page_head(TITLE, LEAD)
         + search_form_html()
-        # the old one-page addresses (/guide#topic): the script sends them to the topic's page
         + f"<script type='application/json' id='guide-anchors'>{anchors_json}</script>"
         + f"<div class='gcontents'>{''.join(cards)}</div>"
         + fan_notice(site)
@@ -1519,8 +1416,6 @@ def contents_body(g: Guide, *, anchors_json: str, site: str = "MTG Assistant Gat
 
 
 def topic_body(g: Guide, sid: str) -> str:
-    """One topic's page: the way back (Guide › part), the heading, the text, then the topics
-    before and after it; the contents beside it on a wide screen, as a drawer on a phone."""
     part = g.part_of(sid)
     assert part is not None
     pid, _pic, ptitle, _lead, _secs = part
@@ -1569,8 +1464,6 @@ def _text_of(body: str) -> str:
 
 
 def search(g: Guide, q: str, *, limit: int = 20) -> list[dict[str, str]]:
-    """The topics whose title or text holds every word of ``q``: title matches first, each with
-    a snippet around the first match (the match marked as the script draws it)."""
     words = [w for w in q.casefold().split() if w]
     if not words:
         return []
@@ -1582,7 +1475,6 @@ def search(g: Guide, q: str, *, limit: int = 20) -> list[dict[str, str]]:
             continue
         in_title = all(w in label.casefold() for w in words)
         at = text.casefold().find(words[0])
-        # a topic that brings the word up early is about it: those come first after title matches
         early = at / max(1, len(text)) if at >= 0 else 1.0
         if at < 0:
             snippet = text[:140]
@@ -1606,7 +1498,6 @@ def search(g: Guide, q: str, *, limit: int = 20) -> list[dict[str, str]]:
 
 
 def _marked(snippet: str, word: str) -> str:
-    """The snippet escaped, the first match wrapped in <mark>."""
     at = snippet.casefold().find(word)
     if at < 0:
         return _esc(snippet)
@@ -1653,9 +1544,6 @@ def add_guide_routes(server: MCPServer, state: AppState) -> None:
         )
 
     def page(request: Request, title: str, body: str, *, current: str = PAGE) -> Response:
-        """Readable signed out too (owner decision, 0.7.46): the guide describes this gateway and
-        holds nothing of any member's, so someone invited can read what it is before signing in.
-        Signed in, it carries the member's navigation."""
         sub, sid = browser_session(state, request)
         user = (state.db.get_user(sub) or {}) if sub else {}
         admin = bool(sub and s.admin_group and s.admin_group in (user.get("groups") or []))
@@ -1676,7 +1564,6 @@ def add_guide_routes(server: MCPServer, state: AppState) -> None:
     @server.custom_route(PAGE, methods=["GET"], include_in_schema=False)
     async def contents(request: Request) -> Response:
         g = guide_for()
-        # where each topic and each heading inside one lives, for the old /guide#… addresses
         anchors = {sid: sid for sid in g.bodies} | {
             m: g.owner_of(m) for body in g.bodies.values() for m in re.findall(r"id='([a-z0-9-]+)'", body)
         }

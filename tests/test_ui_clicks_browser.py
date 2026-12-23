@@ -1,17 +1,4 @@
-# ruff: noqa: E501 - the failure lines read best whole
-"""The click sweep (tests/ui_clicks.py) as a test: every control on the given pages is pressed, and
-none may do nothing (dead), throw a script error, or lead to a failed request.
-
-It presses each control from a freshly loaded page and a restored database, which is what makes
-it trustworthy and also slow (a few seconds a press, about two and a half hours for every page on
-one screen). So it runs on the pages a change could impact, and on every page before a release:
-
-* ``MTG_CHECK_PAGES=/binder,/decks/42`` runs it on those pages (tests/change_check.py passes the
-  pages tests/impact_map.py found from the change's dependencies);
-* ``MTG_FULL_SWEEP=1`` runs it on every page (the release run);
-* with neither, it is skipped and says why: the suite's other browser tests still run.
-"""
-
+# ruff: noqa: E501
 from __future__ import annotations
 
 import os

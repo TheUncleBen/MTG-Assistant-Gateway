@@ -1,6 +1,3 @@
-"""Archidekt session refresh: proactive near expiry, reactive on 401, revoke only when the
-refresh token is missing or rejected."""
-
 from __future__ import annotations
 
 import base64
@@ -86,11 +83,11 @@ def _audit_events(stack: Stack, event: str) -> list[dict]:
 
 async def test_proactive_refresh_when_access_token_is_about_to_expire(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
-    ark.access_ttl = 120  # the login token is already inside the five-minute window
+    ark.access_ttl = 120
     token = await linked_user(stack)
     old_access = _secret(stack)["access"]
     assert ark.refresh_calls == 0
-    ark.access_ttl = 3600  # the refreshed token is a normal hour-long one
+    ark.access_ttl = 3600
     out = structured(await call(h, token, "list_my_decks"))
     assert out["ok"] is True, out
     assert ark.refresh_calls == 1
@@ -99,7 +96,6 @@ async def test_proactive_refresh_when_access_token_is_about_to_expire(stack: Sta
     assert ark.tokens[secret["access"]] == "alice"
     events = _audit_events(stack, "archidekt_session_refreshed")
     assert len(events) == 1 and events[0]["reason"] == "expiring"
-    # the stored token is good for an hour now: no refresh on the next call
     assert structured(await call(h, token, "list_my_decks"))["ok"] is True
     assert ark.refresh_calls == 1
     row = h.db.get_link("user-1")
@@ -129,7 +125,7 @@ async def test_reactive_refresh_on_401_then_retry_succeeds(stack: Stack) -> None
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     old_access = _secret(stack)["access"]
-    ark.expire_access_tokens()  # the provider forgot the access token but still honours the refresh token
+    ark.expire_access_tokens()
     out = structured(await call(h, token, "list_my_decks"))
     assert out["ok"] is True, out
     assert ark.refresh_calls == 1
@@ -142,12 +138,11 @@ async def test_reactive_refresh_on_401_then_retry_succeeds(stack: Stack) -> None
 
 
 async def test_expired_access_token_by_clock_is_refreshed(stack: Stack, monkeypatch) -> None:
-    """The fake rejects an access token whose exp has passed, like the real site."""
     h, ark = stack.h, stack.ark
     ark.access_ttl = 1
     token = await linked_user(stack)
     wall = time.time
-    monkeypatch.setattr(time, "time", lambda: wall() + 1.1)  # 1.1 s on, for the gateway and the fake
+    monkeypatch.setattr(time, "time", lambda: wall() + 1.1)
     ark.access_ttl = 3600
     out = structured(await call(h, token, "list_my_decks"))
     assert out["ok"] is True, out
@@ -157,7 +152,7 @@ async def test_expired_access_token_by_clock_is_refreshed(stack: Stack, monkeypa
 async def test_refresh_failure_revokes_the_link(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
-    ark.tokens.clear()  # the provider forgot the whole session, refresh token included
+    ark.tokens.clear()
     out = structured(await call(h, token, "list_my_decks"))
     assert out["ok"] is False and out["error"] == "not_linked" and "Relink" in out["message"]
     assert ark.refresh_calls == 1
@@ -195,12 +190,10 @@ async def test_refresh_outage_is_reported_not_treated_as_relink(stack: Stack) ->
     ark.transport.handler = outage
     out = structured(await call(h, token, "list_my_decks"))
     assert out["ok"] is False and out["error"] == "unavailable", out
-    assert h.db.get_link("user-1") is not None  # a provider outage is not a dead link
+    assert h.db.get_link("user-1") is not None
 
 
 async def test_refresh_that_races_an_unlink_does_not_resurrect_the_link(stack: Stack) -> None:
-    """An unlink (by the user or an admin) while a refresh is in flight must win: the refreshed
-    session is thrown away instead of being saved over the revoked row."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     ark.expire_access_tokens()
@@ -209,10 +202,10 @@ async def test_refresh_that_races_an_unlink_does_not_resurrect_the_link(stack: S
 
     async def refresh_then_unlink(refresh_token: str) -> str:
         access = await real_refresh(refresh_token)
-        h.db.revoke_link("user-1")  # the unlink lands while the refresh is in flight
+        h.db.revoke_link("user-1")
         return access
 
-    service.client.refresh = refresh_then_unlink  # type: ignore[method-assign]
+    service.client.refresh = refresh_then_unlink
     out = structured(await call(h, token, "list_my_decks"))
     assert out["ok"] is False and out["error"] == "not_linked", out
     assert h.db.get_link("user-1") is None
@@ -220,15 +213,12 @@ async def test_refresh_that_races_an_unlink_does_not_resurrect_the_link(stack: S
 
 
 async def test_a_dropped_link_is_named_when_the_read_without_it_fails_too(stack: Stack) -> None:
-    """A linked member whose session Archidekt no longer accepts loses the link, and the deck is
-    then read without a sign-in. When that read is refused as well, the member is told the link
-    stopped working and where to link again, not only that the read without a sign-in failed."""
     from mtg_gateway.decks import DeckError
 
     h, ark = stack.h, stack.ark
     await linked_user(stack)
-    ark.tokens.clear()  # the session and its refresh token are gone
-    ark.inject = [(401, None)] * 3  # the deck read, the refresh, then the read without a sign-in
+    ark.tokens.clear()
+    ark.inject = [(401, None)] * 3
     with pytest.raises(DeckError) as err:
         await h.app.state.gateway.decks.get_any_deck("user-1", "42", fresh=True)
     assert err.value.kind == "not_linked"
@@ -239,15 +229,12 @@ async def test_a_dropped_link_is_named_when_the_read_without_it_fails_too(stack:
 
 
 async def test_a_dropped_link_is_named_when_the_read_without_it_works(stack: Stack) -> None:
-    """When the read without a sign-in works after the member's link was dropped, the deck is
-    shown and the member is still told the link stopped working and where to link again: in the
-    assistant's deck answer and on the deck page. The deck the client cached carries no notice."""
     from .test_decks_and_proxy import Browser
 
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
-    ark.tokens.clear()  # the session and its refresh token are gone; deck 42 is public
-    ark.inject = [(401, None)] * 2  # the signed-in deck read, then the refresh
+    ark.tokens.clear()
+    ark.inject = [(401, None)] * 2
     out = structured(await call(h, token, "get_deck", {"deck_ref": "42"}))
     assert out["ok"] is True, out
     assert "no longer accepts the stored session" in out["link_notice"]
@@ -256,14 +243,13 @@ async def test_a_dropped_link_is_named_when_the_read_without_it_works(stack: Sta
     cached = await h.app.state.gateway.decks.client.get_deck(None, "42")
     assert cached.link_notice == ""
     assert not ark.inject
-    # still unlinked: nothing was dropped on this read
     again = structured(await call(h, token, "get_deck", {"deck_ref": "42"}))
     assert "link_notice" not in again
     b = Browser(h)
     try:
         await b.login()
         ark.tokens.clear()
-        await linked_user(stack)  # linked again, then dropped once more on the page's read
+        await linked_user(stack)
         ark.tokens.clear()
         ark.inject = [(401, None)] * 2
         page = (await b.http.get("/decks/42", headers={"cache-control": "max-age=0"})).text
@@ -284,8 +270,6 @@ async def test_a_dropped_link_is_named_when_the_read_without_it_works(stack: Sta
 async def test_a_refusal_that_says_nothing_about_the_token_keeps_the_link(
     stack: Stack, answer: httpx.Response
 ) -> None:
-    """Only a 400 or 401 at the refresh ends the link. A block page in front of Archidekt, a 408
-    or a body that is not JSON would otherwise unlink every member as their token runs out."""
     from .test_decks_and_proxy import call, linked_user, structured
 
     h, ark = stack.h, stack.ark
@@ -301,5 +285,5 @@ async def test_a_refusal_that_says_nothing_about_the_token_keeps_the_link(
     ark.transport.handler = blocked
     out = structured(await call(h, token, "list_my_decks"))
     assert out["ok"] is False
-    assert h.db.get_link("user-1") is not None  # still linked: nothing to type again
+    assert h.db.get_link("user-1") is not None
     assert "relink" not in str(out).lower()

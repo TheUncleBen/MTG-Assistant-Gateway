@@ -1,10 +1,3 @@
-"""The polished 0.7.46 Binder surfaces in headless Chromium: the tag chips on tiles and rows, the
-Details box's tag chips (44 px, in a box that scrolls with many tags), Clear binder inside the
-head's More menu, the stopped import's strip with its bar, the restore question as a box on the
-Binder page, and the List view at 200% text on a desktop. Phone (360, 412), the Fold (717, 840) and
-a desktop (1280), light and dark: nothing scrolls sideways, text keeps 4.5:1 and targets are 44 px.
-Set MTG_POLISH_SHOTS=<dir> to keep screenshots."""
-
 from __future__ import annotations
 
 import os
@@ -52,8 +45,6 @@ def server(tmp_path: Path):
 
 
 def _seed(server: Server) -> None:
-    """Twelve binder tags, six entries (one with every tag, one with four), a copy of the binder
-    kept before a clear, and an import that stopped at line 121 of 130."""
     ark = server.ark
     tags = {}
     for name, color in TAGS:
@@ -110,7 +101,7 @@ def _seed(server: Server) -> None:
     )
 
 
-def _shot(page, name: str) -> None:  # noqa: ANN001
+def _shot(page, name: str) -> None:
     if SHOTS:
         page.screenshot(path=str(Path(SHOTS) / f"{name}.png"), full_page=True)
 
@@ -151,14 +142,12 @@ def test_the_binder_with_tags_the_strip_and_the_menu_fits_each_surface(
         tag = f"{view}-{width}-{theme}"
         assert page.evaluate(MEASURE) == [], tag
         assert page.evaluate(CONTRAST, TEXT) == [], tag
-        # the tag chips: a colour dot and the name, on the tagged entries only
         chips = page.locator("#cards .tagrow .pill.tag")
-        assert chips.count() == 4 + 4 + 1, tag  # four, then four and "+8"
+        assert chips.count() == 4 + 4 + 1, tag
         more = page.locator("#cards .pill.tag.more")
         assert more.inner_text() == "+8" and "Needs sleeving" in more.get_attribute("title")
         dot = chips.first.locator(".sw")
         assert dot.evaluate("e => getComputedStyle(e).backgroundColor") == "rgb(51, 102, 153)"
-        # the stopped import's strip: a warning, its bar across the strip, Resume and Stop here 44 px
         strip = page.locator(".notice.warn.importing.stopped")
         assert strip.is_visible()
         bar = strip.locator("progress.iprog").bounding_box()
@@ -166,7 +155,6 @@ def test_the_binder_with_tags_the_strip_and_the_menu_fits_each_surface(
         assert bar["width"] >= inner["width"] * 0.85, (bar, inner)
         for b in ("button[value=import_resume]", "button[value=import_done]"):
             assert strip.locator(b).bounding_box()["height"] >= (44 if touch else 36), b
-        # the head: More (Export CSV and Clear binder…) and Add cards, nothing else
         head = page.locator(".ui-head.phead .acts")
         assert head.locator("> *").count() == 2
         more_btn = head.locator("details.colmore > summary")
@@ -177,7 +165,6 @@ def test_the_binder_with_tags_the_strip_and_the_menu_fits_each_surface(
         clear = head.locator("details.colmore .menu button[value=clear]")
         assert clear.is_visible() and clear.bounding_box()["height"] >= 44
         assert head.locator("details.colmore .menu a[href='/collection/export.csv']").is_visible()
-        # (the open menu lies over the page, as a menu does: no overlap sweep here)
         assert page.evaluate(CONTRAST, "details.colmore .menu a, details.colmore .menu button") == []
         _shot(page, f"binder-{tag}-more")
         assert errors == []
@@ -205,15 +192,13 @@ def test_the_details_box_tag_chips_are_44px_and_scroll_with_many_tags(
         first = ticks.first
         assert first.bounding_box()["height"] >= 44
         assert first.evaluate("e => getComputedStyle(e).display") in ("inline-flex", "flex")
-        # the box, the colour dot and the name sit in a row with room between them
         xs = first.evaluate(
             "e => [e.querySelector('input'), e.querySelector('.sw'), e.querySelector('.t')]"
             ".map(c => c.getBoundingClientRect()).map(r => [r.x, r.x + r.width])"
         )
         assert xs[0][1] + 4 <= xs[1][0] and xs[1][1] + 4 <= xs[2][0], xs
         assert first.locator("input").evaluate("e => e.getBoundingClientRect().width") <= 24
-        assert first.locator("input").is_checked()  # the entry carries every tag
-        # with many tags the ticks box scrolls inside the Details box rather than pushing Save away
+        assert first.locator("input").is_checked()
         ticks_box = box.locator(".tagline.ticks")
         assert ticks_box.evaluate("e => e.scrollHeight > e.clientHeight")
         save = box.locator("button.primary", has_text="Save")
@@ -268,7 +253,6 @@ def test_the_list_view_holds_together_at_200_percent_text_on_a_desktop(server: S
         page.evaluate(TEXT_200)
         redrawn(page)
         assert page.evaluate(MEASURE) == []
-        # the table folded to its two-column layout: the name has room, the Set column is gone
         name = page.locator("#cards .tr.row .name").first.bounding_box()
         assert name["width"] >= 200, name
         assert not page.locator("#cards .tr.row .setc").first.is_visible()

@@ -1,10 +1,3 @@
-"""The account-side screens of parity release 2 in a browser (static/profile.js, static/bell.js):
-Account's Archidekt cards, the Collection page's Visibility line and the bell fit a phone, the
-Fold closed and open and a desktop with no sideways scroll, 44 px targets on touch and 4.5:1
-text, in both themes; the switches save in place with a toast; the picture box checks the file
-before it is sent and shows it; Make it public… asks once more; the bell's count arrives after
-the page loads and its box lists the notifications; the page holds together at 200% text."""
-
 from __future__ import annotations
 
 import io
@@ -57,7 +50,7 @@ def server(tmp_path):
     from mtg_gateway import profile_page
 
     for d in (profile_page._PROFILE, profile_page._COUNT, profile_page._LIST, profile_page._LAST_ERROR):
-        d.clear()  # the caches are per process, not per server
+        d.clear()
     s = Server(tmp_path)
     s.ark.account.notes["alice"] = [dict(n) for n in NOTES]
     object.__setattr__(s.app.state.gateway.settings, "writes_enabled", True)
@@ -86,9 +79,6 @@ def test_the_screens_fit_every_width_in_both_themes(server: Server, width: int, 
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        # the bell shows Archidekt's count once the page has loaded, at every width (before the
-        # list is opened: reading the list is what clears the count)
-        # (the touch rail has it as its Alerts place instead of beside the picture)
         open_page(page, f"{server.base}/account/details/profile")
         rail = page.evaluate(
             "() => getComputedStyle(document.querySelector('.tabbar')).flexDirection === 'column'"
@@ -120,7 +110,6 @@ def test_the_screens_fit_every_width_in_both_themes(server: Server, width: int, 
                 )
                 assert sizes and min(sizes) >= 43.5, (path, sizes)
         open_page(page, f"{server.base}/account/details/profile")
-        # the picture box: the words, the file checked here, the preview, the one orange button
         page.locator("[data-box-open='picture']").click()
         box = page.locator("#picture")
         box.wait_for(state="visible")
@@ -158,10 +147,8 @@ def test_switches_and_drop_downs_save_in_place_and_the_bell_opens_its_box(server
     me = server.ark.account.profile("alice")
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390, "light", exe)
-        # the switches on Email and alerts, the drop-downs on New device defaults, the bio on Archidekt
-        # profile: each its own page under Account details
         open_page(page, f"{server.base}/account/details/email")
-        form_aged(page)  # the click guard: a press faster than a person reads is refused
+        form_aged(page)
         page.locator("label[class='switch']:has(#pr-newsletter)").click()
         page.locator(".toast").wait_for(state="visible", timeout=4000)
         assert "Saved on Archidekt." in page.locator(".toast").inner_text()
@@ -174,7 +161,6 @@ def test_switches_and_drop_downs_save_in_place_and_the_bell_opens_its_box(server
         with page.expect_response(lambda r: r.request.method == "POST" and r.url.startswith(server.base)):
             page.select_option("#pr-deck_view", "grid")
         assert me["accountSettings"]["deckView"] == 2
-        # a refusal reverts the control and says why
         page.evaluate(
             "() => { document.querySelector('#pr-search_game')"
             ".insertAdjacentHTML('beforeend', \"<option value='moon'>Moon</option>\"); }"
@@ -184,14 +170,12 @@ def test_switches_and_drop_downs_save_in_place_and_the_bell_opens_its_box(server
         expect(page.locator("#pr-search_game")).to_have_value("paper")
         assert "takes one of" in page.locator(".toast.error").inner_text()
         assert page.locator("#pr-search_game").input_value() == "paper"
-        # the bio and username save with the panel's notice
         open_page(page, f"{server.base}/account/details/profile")
         form_aged(page)
         page.fill("#pr-bio", "Commander player in Leeds.")
         page.locator("#pr-f button").click()
         page.wait_for_url("**/account/details/profile?ok=profile*")
         assert "Profile saved on Archidekt: bio. Read back." in page.locator("#profile").inner_text()
-        # the bell: the count, then the box with the list; the count clears once the list opened
         badge = page.locator(".topbar .bell .n")
         badge.wait_for(state="visible", timeout=4000)
         assert badge.inner_text() == "3"
@@ -202,8 +186,7 @@ def test_switches_and_drop_downs_save_in_place_and_the_bell_opens_its_box(server
         rows = page.locator(".mtgbox .al-row")
         assert rows.count() == 4 and page.locator(".mtgbox .al-row.unread").count() == 3
         assert page.locator(".bell-badge").inner_text() == "3 unread"
-        assert "Deck comment" in box.inner_text()  # the type word above, the alert's own title
-        # Mark all read and Clear all in the box itself (0.7.48)
+        assert "Deck comment" in box.inner_text()
         assert box.locator("[data-al-all='read_all']").is_enabled()
         assert box.locator("[data-al-all='clear_all']").is_enabled()
         assert page.evaluate(MEASURE) == []
@@ -213,13 +196,9 @@ def test_switches_and_drop_downs_save_in_place_and_the_bell_opens_its_box(server
         page.keyboard.press("Escape")
         page.locator(".mtgbox-scrim").wait_for(state="detached")
         assert not badge.is_visible()
-        # Home's Needs you row: nothing while the count is zero; with new alerts it shows the
-        # count, and its Open alerts opens the same box
         open_page(page, f"{server.base}/")
         bell_read(page)
         assert page.locator("[data-bell-row]").is_hidden()
-        # a count of one, as the script keeps it for a minute between pages (the gateway keeps
-        # Archidekt's count for a minute too, so a new note would not show yet)
         page.evaluate("() => sessionStorage.setItem('mtg-bell', JSON.stringify({at: Date.now(), n: 1}))")
         page.set_viewport_size({"width": 1366, "height": 860})
         open_page(page, f"{server.base}/")
@@ -241,9 +220,8 @@ def test_make_it_public_asks_once_more_and_private_is_one_press(server: Server) 
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366, "light", exe)
         open_page(page, f"{server.base}/collection")
-        form_aged(page)  # the click guard
+        form_aged(page)
         vis = page.locator("#visibility")
-        # (the dot between the state and its note is drawn: ui.facts, loop pass 4)
         assert re.search(r"Private\s*only you can see it", vis.inner_text())
         page.locator("[data-box-open='col-vis']").click()
         box = page.locator("#col-vis")

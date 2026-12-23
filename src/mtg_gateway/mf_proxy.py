@@ -1,12 +1,3 @@
-"""Allowlisted proxy for Mystic Forge tools.
-
-The gateway lists an explicit set of Mystic Forge tools as its own and forwards
-calls to the internal Mystic Forge MCP endpoint. Stateful or passphrase-keyed
-tools (watchlists, stored goldfish reports, interactive games, price history)
-are not exposed; the gateway keeps watchlists and price history itself, per
-member (prices.py).
-"""
-
 from __future__ import annotations
 
 import json
@@ -63,10 +54,6 @@ ALLOWED_TOOLS: frozenset[str] = frozenset(
     }
 )
 
-# One owner per capability. These Mystic Forge tools do what a gateway tool already does, so they
-# are neither listed nor callable by an assistant: the gateway tool named here owns the job, and
-# an assistant that asks for one of these is told which tool to call instead. The gateway itself
-# still runs goldfish_run inside run_deck_report (``call(..., internal=True)``).
 OWNED_ELSEWHERE: dict[str, str] = {
     "goldfish_run": "run_deck_report",
     "goldfish_ab": "compare_decks",
@@ -76,7 +63,6 @@ OWNED_ELSEWHERE: dict[str, str] = {
     "validate_archidekt_deck": "deck_stats",
     "precon_diff": "compare_decks",
 }
-# What each owner does, for the refusal an assistant gets when it calls the hidden duplicate.
 OWNER_NOTES: dict[str, str] = {
     "run_deck_report": "the gateway's test: it reads the deck, validates it, runs the solo test games "
     "with the same options (annotations, combos, seed, until_turn, opponents, mulligan) and stores the "
@@ -90,12 +76,8 @@ OWNER_NOTES: dict[str, str] = {
     "summary and an optional paired solo test A/B",
 }
 
-# What a simulation's "Full report: goldfish_report(...)" line becomes (see TEXT_REWRITES).
 FULL_REPORT = "This is the full report."
 
-# Mystic Forge text names its own tools; where one is hidden here, the gateway tool that owns the
-# job is named instead (in tool descriptions and in tool results), so an assistant is never sent to
-# a tool it cannot call. Whole sentences first, then the bare names.
 TEXT_REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
@@ -109,9 +91,7 @@ TEXT_REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(r"pass them to\s+goldfish_run as `annotations`"),
         "pass them to run_deck_report, or compare_decks with simulate=true, as options.annotations",
     ),
-    # Where the stored copy is, the gateway says itself, and only when it stored one (reports.py).
     (re.compile(r"Full report: goldfish_report\([^)]*\)\.?"), FULL_REPORT),
-    # A goldfish game has no opponent, so it supports no "this card underperforms" claim (QA-005).
     (re.compile(r"\s*\(only this group supports 'the sim agrees this card underperforms'\)"), ""),
     (re.compile(r"\bgoldfish_run/goldfish_ab\b"), "run_deck_report / compare_decks"),
     (re.compile(r"\bgoldfish_ab\b"), "compare_decks (simulate=true)"),
@@ -124,12 +104,6 @@ TEXT_REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
-# A scryfall_search in a Commander context (a colour identity or a commander term, or Commander
-# legality) is about paper decks, so it leaves out cards that exist only on Arena or MTGO: the
-# gateway adds game:paper unless the query already names a game. A colour identity with no format
-# named also gets f:commander, so Un-cards and other cards Commander does not allow stay out (an
-# id<=r search listed Goblin Cruciverbalist; assistant tool review, 2026-10-28). Both said in the
-# tool's description.
 _COMMANDER_QUERY = re.compile(
     r"(?<![\w-])-?(?:id|identity|ci|commander)(?:<=|>=|<|>|=|:)|\b(?:f|format|legal|is):commander\b",
     re.IGNORECASE,
@@ -138,7 +112,7 @@ _IDENTITY_TERM = re.compile(r"(?<![\w-])-?(?:id|identity|ci|commander)(?:<=|>=|<
 _FORMAT_TERM = re.compile(r"(?<![\w])-?(?:f|format|legal|banned|restricted)[:=]", re.IGNORECASE)
 _GAME_TERM = re.compile(r"(?<![\w])-?game[:=]", re.IGNORECASE)
 _OR_TERM = re.compile(r"(?<![\w])or(?![\w])", re.IGNORECASE)
-SEARCH_QUERY_MAX = 500  # Mystic Forge's own limit on scryfall_search's query
+SEARCH_QUERY_MAX = 500
 PAPER_SEARCH_NOTE = (
     " In a Commander search (a color identity, commander:, f:commander or is:commander) the gateway "
     "adds game:paper (no Arena or MTGO only cards) and, with a color identity and no format, "
@@ -147,12 +121,10 @@ PAPER_SEARCH_NOTE = (
 
 
 def paper_search_query(query: str) -> str:
-    """``query`` with game:paper added when it is a Commander search that names no game, and
-    f:commander too when it has a colour identity and names no format."""
     if not _COMMANDER_QUERY.search(query) or _GAME_TERM.search(query):
         return query
     base = query.strip()
-    if _OR_TERM.search(base):  # the added terms apply to the whole query, not its last "or" part
+    if _OR_TERM.search(base):
         base = f"({base})"
     out = f"{base} game:paper"
     if _IDENTITY_TERM.search(query) and not _FORMAT_TERM.search(query):
@@ -161,20 +133,13 @@ def paper_search_query(query: str) -> str:
 
 
 def rewrite_text(text: str) -> str:
-    """``text`` with every hidden Mystic Forge tool replaced by the gateway tool that owns its job,
-    and its validation's "verified" in the gateway's words."""
     for pattern, replacement in TEXT_REWRITES:
         text = pattern.sub(replacement, text)
     return found_not_verified(text)
 
 
-# The output schema the research service lists for a tool that answers with text.
 TEXT_RESULT_SCHEMA = {"properties": {"result": {"type": "string"}}, "required": ["result"], "type": "object"}
 
-# A listed tool's description in fewer words than Mystic Forge's own, with nothing an assistant
-# needs left out: every app reads the whole tool list in every chat, and the list has to stay under
-# 100 KB (whole-application audit, row 2; tests/test_tool_review.py measures it with the recorded
-# listing). Re-read against tests/fixtures/mystic_forge/tools.json when the pin moves.
 DESCRIPTIONS: dict[str, str] = {
     "format_archidekt": (
         "Format a decklist you composed for Archidekt's import dialog (a deck already on Archidekt: "
@@ -251,19 +216,14 @@ DESCRIPTIONS: dict[str, str] = {
     ),
 }
 
-# Added to a listed tool's description: what its own description leaves out.
 DESCRIPTION_NOTES: dict[str, str] = {
     "edhrec_top_cards": "limit is per section (Top Cards, Creatures, ...). With color, period is "
     "ignored: EDHREC's color pages count all decks.",
 }
 
-# A listed tool's parameter whose upstream description says more than the tool does: the new
-# description replaces it. edhrec_average_deck shares edhrec_commander's input, whose limit caps
-# the cards per type there; the average deck is always printed whole.
 PARAM_DESCRIPTIONS: dict[tuple[str, str], str] = {
     ("edhrec_average_deck", "limit"): "Not used by this tool: the whole average deck (about 100 "
     "cards) is always returned.",
-    # shorter, as DESCRIPTIONS
     ("format_archidekt", "include_set_codes"): (
         "Add each card's set code: its newest paper printing (not a preview), in its finish if given. Slower."
     ),
@@ -315,8 +275,6 @@ PARAM_DESCRIPTIONS: dict[tuple[str, str], str] = {
 
 
 def _param_at(schema: dict[str, Any], path: str) -> dict[str, Any] | None:
-    """The parameter a PARAM_DESCRIPTIONS path names: "cards.finish" is the finish of each item
-    of cards."""
     spot: Any = schema
     for part in path.split("."):
         if isinstance(spot, dict) and spot.get("type") == "array":
@@ -326,9 +284,6 @@ def _param_at(schema: dict[str, Any], path: str) -> dict[str, Any] | None:
     return spot if isinstance(spot, dict) else None
 
 
-# Mystic Forge answers a failed upstream request (Scryfall, EDHREC, Archidekt, Commander
-# Spellbook, MTGJSON, or its own crash) with plain text and no error flag; these are the openings
-# of those texts (its *_error helpers). "No results found" and similar are answers, not failures.
 UPSTREAM_FAILURE = re.compile(
     r"^(Unexpected error: |(Scryfall|EDHRec|Archidekt|Commander Spellbook|MTGJSON) API error \(\d+\)"
     r"|Request to [A-Za-z ]+ timed out\.|Rate limited by \w+)"
@@ -336,16 +291,12 @@ UPSTREAM_FAILURE = re.compile(
 
 
 def upstream_failed(result: types.CallToolResult) -> bool:
-    """True when a result Mystic Forge did not flag is one of its upstream-failure texts."""
     if result.is_error or not result.content:
         return False
     first = result.content[0]
     return isinstance(first, types.TextContent) and bool(UPSTREAM_FAILURE.match(first.text.lstrip()))
 
 
-# Mystic Forge also answers arguments it cannot use with plain text and no error flag (seen in QA
-# for goldfish_odds). These whole texts are refusals: the gateway flags them and adds the same
-# structured refusal its own tools give (error invalid, error_code INVALID_ARGUMENT).
 INVALID_ARGUMENT_TEXT = re.compile(
     r"^(draws cannot exceed deck_size\.?|group copies exceed deck size\.?"
     r"|Provide exactly one of `copies` \(flat mode\) or `groups`.*)$",
@@ -354,8 +305,6 @@ INVALID_ARGUMENT_TEXT = re.compile(
 
 
 def research_refusal(result: types.CallToolResult) -> types.CallToolResult:
-    """``result`` as a flagged, structured refusal when it is one of Mystic Forge's known
-    wrong-argument texts; any other result as it is."""
     if result.is_error or len(result.content) != 1 or not isinstance(result.content[0], types.TextContent):
         return result
     text = result.content[0].text.strip()
@@ -396,10 +345,6 @@ _UPSTREAM_NAMES = {"edhrec": "EDHREC"}
 
 
 def upstream_refusal(result: types.CallToolResult) -> types.CallToolResult:
-    """A lookup whose source failed, in the gateway's own words: which source did not answer,
-    that nothing was changed, and what to do next. The source's own text (a status line, an
-    exception's name, sometimes a page of HTML) is not passed on: it is not written for a member
-    and is not the gateway's to vouch for."""
     text = result.content[0].text.lstrip() if result.content else ""
     m = UPSTREAM_FAILURE.match(text)
     named = m.group(2) if m and m.group(2) else ""
@@ -407,8 +352,6 @@ def upstream_refusal(result: types.CallToolResult) -> types.CallToolResult:
         about = re.match(r"^(?:Request to ([A-Za-z ]+?) timed out\.|Rate limited by (\w+))", text)
         named = (about.group(1) or about.group(2) or "") if about else ""
     service = _UPSTREAM_NAMES.get(named.lower(), named) or "The research service"
-    # the one table of outage sentences (busy.OUTAGE). A source that limits the research service is
-    # "can't be reached right now": the gateway pauses nothing here, so the pause sentence is not true
     if text.startswith("Rate limited"):
         words = outage("unavailable", service)
     elif "timed out" in text[:80]:
@@ -430,9 +373,6 @@ def upstream_refusal(result: types.CallToolResult) -> types.CallToolResult:
 
 
 def _validation_checks(result: types.CallToolResult, arguments: Any) -> types.CallToolResult:
-    """validate_decklist checks names, size and color identity only, so a list with two Sol Rings
-    "PASSED". The gateway adds its own singleton check as a "Gateway checks" section, and a
-    failure there turns the headline to ISSUES FOUND (the same check deck_stats makes)."""
     params = arguments.get("params") if isinstance(arguments, dict) and "params" in arguments else arguments
     decklist = params.get("decklist") if isinstance(params, dict) else None
     if result.is_error or not isinstance(decklist, str):
@@ -479,34 +419,18 @@ BLOCKED_TOOLS: frozenset[str] = frozenset(
 )
 
 
-# One member may run this many proxied calls at once, so one account cannot hold Mystic Forge's
-# simulation slots for everyone. Another call waits up to QUEUE_WAIT_SECONDS for one of theirs to
-# finish (assistants send tool calls in parallel, AT-38), then is refused ("busy").
 MAX_CALLS_PER_USER = 2
 QUEUE_WAIT_SECONDS = 15.0
-# At most this many of one member's calls wait at once; one more is refused busy without waiting
-# (security review 2, R2-06), so one account can't pile up waiting calls.
 MAX_WAITING_CALLS_PER_USER = 6
-# Every proxied call is cut off after this long (a goldfish run included), so no call holds a
-# slot for hours. Mystic Forge itself may keep working on a cancelled call until it finishes.
 CALL_DEADLINE_SECONDS = 120.0
-# Listing Mystic Forge's tools is quick when it is up. When it hangs, give up after this long and
-# serve the gateway's own tools (plus any cached research tools), then wait before asking again.
 LIST_DEADLINE_SECONDS = 10.0
 LIST_RETRY_SECONDS = 60.0
-# A call whose shape is unknown because Mystic Forge's tool listing has not succeeded yet.
 NOT_READY_TEXT = f"The research service isn't ready yet, so nothing was sent. {AGAIN}"
-HEALTH_DEADLINE_SECONDS = 3.0  # the health check's own probe: short, so /healthz stays quick
-HEALTH_CACHE_SECONDS = 30.0  # one probe per half minute at most, however often /healthz is asked
-# A failed probe is held for a few seconds only, so a Mystic Forge that was still starting (it
-# comes up after the gateway) is reported "ok" as soon as it answers, not half a minute later.
+HEALTH_DEADLINE_SECONDS = 3.0
+HEALTH_CACHE_SECONDS = 30.0
 HEALTH_DOWN_CACHE_SECONDS = 5.0
 
 
-# Bounds on the arguments of proxied calls, checked before anything is forwarded. Numbers of the
-# simulation tools (goldfish_*): games as run_deck_report allows (reports.MAX_GAMES), turns, and
-# the sizes of goldfish_odds. Any text argument (a decklist) up to the gateway's own decklist
-# limit, and the arguments as a whole up to MAX_ARGUMENT_BYTES.
 GOLDFISH_LIMITS: dict[str, int] = {
     "n": 2000,
     "until_turn": 30,
@@ -517,9 +441,6 @@ GOLDFISH_LIMITS: dict[str, int] = {
 }
 MAX_TEXT_ARGUMENT = 200_000
 MAX_ARGUMENT_BYTES = 1_000_000
-# Proxied tools that read from Archidekt (through Mystic Forge, outside the gateway's pacer): they
-# draw on the member's Archidekt budget (decks.DeckService.budget_refusal). A goldfish or precon
-# tool given an Archidekt deck id or link reads Archidekt as well.
 ARCHIDEKT_TOOLS = frozenset(
     {"archidekt_deck", "archidekt_user_decks", "archidekt_export", "validate_archidekt_deck"}
 )
@@ -529,9 +450,6 @@ BUSY_PREFIX = "busy: "
 
 
 def _busy(limit: int = MAX_CALLS_PER_USER, retry_after: int | None = None) -> types.CallToolResult:
-    """The refusal for a member who already runs their share of calls: text (BUSY_PREFIX) and, as
-    structured content, error busy with ``retry_after``: the seconds until their oldest call is
-    stopped at the latest (each call's deadline), so a slot is free by then."""
     message = (
         f"{limit} research calls for your account are still running after a short wait; wait for one "
         "to finish and try again"
@@ -547,7 +465,6 @@ def _busy(limit: int = MAX_CALLS_PER_USER, retry_after: int | None = None) -> ty
 
 
 def busy_retry_after(result: types.CallToolResult) -> int | None:
-    """The ``retry_after`` (seconds) of a busy refusal (``_busy``), or None."""
     structured = result.structured_content
     value = structured.get("retry_after") if isinstance(structured, dict) else None
     return value if isinstance(value, int) and not isinstance(value, bool) else None
@@ -558,8 +475,6 @@ def _refusal(text: str) -> types.CallToolResult:
 
 
 def _not_ready() -> types.CallToolResult:
-    """The refusal for a flat call while Mystic Forge's tool listing has not succeeded: error
-    unavailable (worth retrying), with ``retry_after`` the listing's back-off."""
     out: dict[str, Any] = {
         "ok": False,
         "error": "unavailable",
@@ -572,8 +487,6 @@ def _not_ready() -> types.CallToolResult:
 
 
 def _deck_refusal(exc: DeckError) -> types.CallToolResult:
-    """A failed deck read as the gateway's own tools report it: the message as text, and the kind
-    (and retry_after for a used-up Archidekt budget) as structured content for its error_code."""
     out: dict[str, Any] = {"ok": False, "error": exc.kind, "message": str(exc)}
     if exc.retry_after is not None:
         out["retry_after"] = exc.retry_after
@@ -583,7 +496,6 @@ def _deck_refusal(exc: DeckError) -> types.CallToolResult:
 
 
 def argument_problem(name: str, arguments: dict[str, Any] | None) -> str | None:
-    """Why ``arguments`` are out of bounds for proxied tool ``name`` (see GOLDFISH_LIMITS), or None."""
     try:
         size = len(json.dumps(arguments or {}))
     except (TypeError, ValueError):
@@ -622,17 +534,15 @@ def argument_problem(name: str, arguments: dict[str, Any] | None) -> str | None:
 
 
 def reads_archidekt(name: str, arguments: dict[str, Any] | None) -> bool:
-    """Whether proxied tool ``name`` reaches Archidekt with these arguments."""
     if name in ARCHIDEKT_TOOLS:
         return True
     given = arguments or {}
-    if isinstance(given.get("params"), dict):  # the gateway's own calls wrap the tool's model
+    if isinstance(given.get("params"), dict):
         given = {**given["params"], **{k: v for k, v in given.items() if k != "params"}}
     return any(names_deck(given.get(key)) for key in DECK_ARGUMENTS)
 
 
 def names_deck(value: Any) -> bool:
-    """Whether a deck argument names an Archidekt deck (an id or a link) rather than holding a list."""
     if isinstance(value, int) and not isinstance(value, bool):
         return True
     if isinstance(value, str):
@@ -642,7 +552,6 @@ def names_deck(value: Any) -> bool:
 
 
 def owned_elsewhere_text(name: str) -> str | None:
-    """The refusal for a hidden duplicate: which gateway tool to call instead, or None."""
     owner = OWNED_ELSEWHERE.get(name)
     if owner is None:
         return None
@@ -653,8 +562,6 @@ def owned_elsewhere_text(name: str) -> str | None:
 
 
 def _front_face_arguments(arguments: dict[str, Any]) -> dict[str, Any]:
-    """validate_decklist's arguments with the decklist and commander named by front faces only
-    (decklist.front_faces, the helper reports use)."""
     out = dict(arguments)
     if isinstance(out.get("decklist"), str):
         out["decklist"] = front_faces(out["decklist"])
@@ -663,14 +570,10 @@ def _front_face_arguments(arguments: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-# An upstream service's error page pasted into a research answer: "MTGJSON API error (404):
-# <!DOCTYPE html>…" (live 0.7.46, precon_decklist with a fileName MTGJSON doesn't have).
 _ERROR_PAGE = re.compile(r"(API error \((\d{3})\)):?\s*<(?:!doctype|html)\b.*", re.I | re.S)
 
 
 def _plain_error_page(result: types.CallToolResult, name: str, arguments: Any) -> types.CallToolResult:
-    """``result`` with an upstream HTML error page cut to one plain sentence, and for a precon
-    fileName that does not exist, where the right one comes from."""
     params = arguments.get("params") if isinstance(arguments, dict) and "params" in arguments else arguments
     file_name = params.get("file_name") if isinstance(params, dict) else None
 
@@ -700,9 +603,6 @@ def _plain_error_page(result: types.CallToolResult, name: str, arguments: Any) -
 
 
 def _full_face_names(result: types.CallToolResult, sent: Any) -> types.CallToolResult:
-    """validate_decklist's answer with each two-part card named as the caller named it: the list
-    goes to the research service by front faces (_front_face_arguments), so "Fire // Ice" came back
-    as "Fire (has R)", a card the caller never listed."""
     decklist = sent.get("decklist") if isinstance(sent, dict) else None
     if result.is_error or not isinstance(decklist, str) or " // " not in decklist:
         return result
@@ -733,8 +633,6 @@ def _full_face_names(result: types.CallToolResult, sent: Any) -> types.CallToolR
 
 
 def _waited_note(result: types.CallToolResult, waited: float) -> types.CallToolResult:
-    """``result`` with a first line saying the call waited its turn (``waited`` seconds, a second
-    or more), so the assistant knows it was queued rather than slow."""
     if waited < 1 or not result.content or not isinstance(result.content[0], types.TextContent):
         return result
     note = f"(This call waited {round(waited)} s for your other research calls to finish.)"
@@ -744,7 +642,6 @@ def _waited_note(result: types.CallToolResult, waited: float) -> types.CallToolR
 
 
 def is_busy(result: types.CallToolResult) -> bool:
-    """True for the refusal ``call`` gives when the owner already runs their share of calls."""
     if not result.is_error or not result.content:
         return False
     first = result.content[0]
@@ -772,39 +669,29 @@ class MysticForgeProxy:
         self.max_calls_per_user = max_calls_per_user
         self.deadline = deadline
         self._in_flight: dict[str, int] = {}
-        self._waiting: dict[str, int] = {}  # a member's calls waiting for a slot (_wait_turn)
-        self._started: dict[str, list[float]] = {}  # when each of a member's running calls began
+        self._waiting: dict[str, int] = {}
+        self._started: dict[str, list[float]] = {}
         self._client_factory = client_factory or (lambda: Client(url))
         self._tools: list[dict[str, Any]] = []
         self._tools_at = 0.0
-        # Mystic Forge tools whose one argument is a ``params`` object: the assistant is shown the
-        # object's fields as the tool's own (flattened) and the call is wrapped back on the way out.
         self._wrapped: set[str] = set()
         self._listed = False
         self._retry_at = 0.0
-        # Set by the app: spends one unit of a member's Archidekt budget, returning the refusal
-        # text when it is used up (None to go ahead).
         self.archidekt_budget: Any = None
-        # Set by the app: reads an Archidekt deck as the member sees it (their private decks
-        # too) and returns its decklist text, commander first; raises DeckError. Mystic Forge
-        # itself reads Archidekt anonymously, so a member's private deck was "not found" there.
         self.deck_reader: Any = None
         self._health: tuple[float, bool] = (0.0, False)
-        self._health_lock = anyio.Lock()  # one probe at a time, however many /healthz calls wait
+        self._health_lock = anyio.Lock()
 
     @property
     def last_health(self) -> tuple[float, bool]:
-        """(when last checked, whether it answered), for the admin page."""
         return self._health
 
     async def healthy(self) -> bool:
-        """Whether Mystic Forge answers a tool listing now (within a few seconds), for the health
-        check. Probed at most every HEALTH_CACHE_SECONDS; a failure is logged once per probe."""
         at, ok = self._health
         if time.time() - at < _health_window(ok):
             return ok
         async with self._health_lock:
-            at, ok = self._health  # another caller may have probed while this one waited
+            at, ok = self._health
             if time.time() - at < _health_window(ok):
                 return ok
             try:
@@ -822,15 +709,15 @@ class MysticForgeProxy:
         if self._tools and not force and time.time() - self._tools_at < self.cache_ttl:
             return self._tools
         if not force and time.time() < self._retry_at:
-            return self._tools  # it failed moments ago; don't make every tools/list wait again
+            return self._tools
         try:
             with anyio.fail_after(LIST_DEADLINE_SECONDS):
                 async with self._client_factory() as client:
                     listing = await client.list_tools()
-        except Exception as exc:  # includes TimeoutError: a hung Mystic Forge must not stall tools/list
+        except Exception as exc:
             logger.warning("Mystic Forge tool listing failed: %s", str(exc) or type(exc).__name__)
             self._retry_at = time.time() + LIST_RETRY_SECONDS
-            return self._tools  # stale list, or empty if never reached
+            return self._tools
         tools: list[dict[str, Any]] = []
         wrapped: set[str] = set()
         for t in listing.tools:
@@ -850,13 +737,9 @@ class MysticForgeProxy:
                         d["description"] = d["description"].rstrip() + PAPER_SEARCH_NOTE
                     if t.name in DESCRIPTION_NOTES:
                         d["description"] = d["description"].rstrip() + "\n\n" + DESCRIPTION_NOTES[t.name]
-                # A text answer's output schema ({"result": a string}) says nothing the text doesn't.
                 if compact_schema(d.get("outputSchema")) == TEXT_RESULT_SCHEMA:
                     d.pop("outputSchema")
-                # The title a host shows, as every gateway tool has one: its readable name
-                # (tool_labels), not the raw name (0.7.46 sweep B-6)
                 d["title"] = tool_name(t.name)
-                # Advertise as read-only research tools; none of them writes to Archidekt.
                 d.setdefault("annotations", {}).update({"readOnlyHint": True, "openWorldHint": True})
                 tools.append(d)
         self._wrapped, self._listed = wrapped, True
@@ -870,8 +753,6 @@ class MysticForgeProxy:
         return tools
 
     def is_proxied(self, name: str) -> bool:
-        """Calls the proxy answers itself: the allowed tools, and the hidden duplicates (answered
-        with the name of the gateway tool that owns the job)."""
         return name in ALLOWED_TOOLS or name in OWNED_ELSEWHERE
 
     async def call(
@@ -885,7 +766,7 @@ class MysticForgeProxy:
         try:
             return await self._call_now(name, arguments, owner=owner, internal=internal)
         finally:
-            await dbwait.settle()  # a background job's database work waits off the loop
+            await dbwait.settle()
 
     async def _call_now(
         self,
@@ -895,15 +776,8 @@ class MysticForgeProxy:
         owner: str | None = None,
         internal: bool = False,
     ) -> types.CallToolResult:
-        """Forward one call. With ``owner`` set, at most ``max_calls_per_user`` run at once for
-        that account; every call is stopped after ``deadline`` seconds. ``internal`` is for the
-        gateway's own tools (run_deck_report), which may use a Mystic Forge tool that assistants
-        reach only through them (OWNED_ELSEWHERE)."""
         if name not in ALLOWED_TOOLS and not (internal and name in OWNED_ELSEWHERE):
             return _refusal(owned_elsewhere_text(name) or f"tool {name} is not available")
-        # Arguments arrive flat (the schema the gateway lists) or, from an app that kept Mystic
-        # Forge's own schema, inside one params object: checked flat either way, wrapped again
-        # below for the tools that take params.
         if arguments is None:
             arguments = {}
         came_wrapped = (
@@ -930,7 +804,7 @@ class MysticForgeProxy:
                         text = await self.deck_reader(owner, str(ref).strip())
                     except DeckError as exc:
                         return _deck_refusal(exc)
-                    arguments = {**arguments, key: text}  # read here: nothing for the budget below
+                    arguments = {**arguments, key: text}
         waited = 0.0
         if owner is not None:
             waited = await self._wait_turn(owner)
@@ -941,27 +815,22 @@ class MysticForgeProxy:
             self._started.setdefault(owner, []).append(started)
         sent_names = arguments
         if name == "validate_decklist" and isinstance(arguments, dict):
-            # Scryfall's collection lookup (how the research service reads a list) knows a
-            # double-faced or split card by its front face only, as reports already send it.
             arguments = _front_face_arguments(arguments)
         try:
-            # spent once the call has its slot, so one refused busy after its wait spends nothing
             if owner is not None and self.archidekt_budget is not None and reads_archidekt(name, arguments):
                 refused = self.archidekt_budget(owner)
                 if refused:
                     return _refusal(refused)
             if isinstance(arguments, dict):
                 if not self._listed:
-                    # Learn which tools take a params object. A flat call has no other way to
-                    # know its shape, so it tries once now even within the back-off.
                     await self.tools(force=not came_wrapped)
                 if self._listed:
                     if name in self._wrapped:
                         arguments = {"params": arguments}
                 elif came_wrapped:
-                    arguments = {"params": arguments}  # the caller knew the shape; keep it
+                    arguments = {"params": arguments}
                 else:
-                    return _not_ready()  # never sent in a shape that may be wrong
+                    return _not_ready()
             result = research_refusal(_rewrite_result(await self._forward(name, arguments)))
             result = _plain_error_page(result, name, arguments)
             if name == "validate_decklist":
@@ -981,10 +850,6 @@ class MysticForgeProxy:
                     self._started.pop(owner, None)
 
     async def _wait_turn(self, owner: str) -> float:
-        """Wait up to ``queue_wait`` seconds while ``owner`` runs their share of calls; the seconds
-        waited. ``call`` takes the slot right after, with nothing awaited in between. With
-        MAX_WAITING_CALLS_PER_USER of the member's calls already waiting, no wait (``call`` then
-        says busy)."""
         start = time.monotonic()
         if self._in_flight.get(owner, 0) < self.max_calls_per_user:
             return 0.0
@@ -1004,8 +869,6 @@ class MysticForgeProxy:
         return time.monotonic() - start
 
     def _retry_after(self, owner: str) -> int | None:
-        """Seconds until the member's oldest running call is stopped at the latest: its deadline,
-        plus the tool listing's own when the tools were not listed yet (``call`` lists them first)."""
         starts = self._started.get(owner)
         if not starts:
             return None
@@ -1037,7 +900,6 @@ class MysticForgeProxy:
             )
 
     def middleware(self):
-        """MCP server middleware that merges proxied tools into tools/list and routes tools/call."""
 
         async def _mw(ctx: ServerRequestContext[Any, Any], call_next: CallNext):
             if ctx.method == "tools/list":

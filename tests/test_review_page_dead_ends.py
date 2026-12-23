@@ -1,13 +1,3 @@
-"""The review page after the independent review of 0.7.46:
-
-- a proposal marked Needs a look offers no Apply (or Delete) that can only be refused: Reject and
-  the way to bring it up to date, and no refusal tells the member to "apply" it again;
-- a change the member made on the website that Archidekt didn't answer waits again with Try
-  again, as an assistant's does, instead of failing; a website change that fails says why and
-  never tells the member to ask an assistant;
-- a closed proposal with no risk shows no lone dash;
-- a waiting deck edit says the deck's price once applied, as an assistant is told (deck_after)."""
-
 from __future__ import annotations
 
 import html
@@ -24,8 +14,6 @@ SUB = "user-1"
 
 
 async def _needs_look(stack: Stack, pid: str) -> None:
-    """The deck changes on Archidekt after the proposal was made (one more Forest), and the
-    re-check marks the waiting proposal Needs a look, as a deck page view would."""
     ark = stack.ark
     forest = next(c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == "Forest")
     forest["quantity"] += 1
@@ -62,11 +50,10 @@ async def test_a_stale_delete_offers_no_delete_and_no_refusal_says_apply(stack: 
     assert "Apply will be refused" not in text
     assert "Reject this proposal" in page
     assert "Ask your assistant to update it" in text
-    # a press sent anyway (an old tab) is refused, and the words never say to apply it again
     b = Browser(h)
     try:
         await b.login()
-        form = {**await b.review_form(url), "version": "1", "action": "apply"}  # the old tab's version
+        form = {**await b.review_form(url), "version": "1", "action": "apply"}
         r = await b.http.post(url, data=form)
         assert r.status_code == 303 and r.headers["location"].endswith("?err=stale"), r.headers
     finally:
@@ -75,7 +62,6 @@ async def test_a_stale_delete_offers_no_delete_and_no_refusal_says_apply(stack: 
     page = await _page(h, f"{url}?err=stale")
     notice = _text(page.split("class='notice error'", 1)[1].split("</div>", 1)[0])
     assert "then apply" not in notice and "Nothing was sent" in notice, notice
-    # the assistant hears the same: amend or reject, not apply
     got = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert "then apply" not in got.get("message", ""), got
 
@@ -111,7 +97,7 @@ async def test_a_website_change_that_fails_says_why_and_names_no_assistant(stack
         p = await decks.propose(SUB, "42", [{"action": "add", "card_name": "Opt", "quantity": 1}])
     finally:
         current_client.reset(mark)
-    ark.decks.pop(42)  # gone from Archidekt: no retry fixes that
+    ark.decks.pop(42)
     out = await _browser_apply(h, p["proposal_id"])
     assert out.get("error"), out
     page = await _page(h, f"/proposals/{p['proposal_id']}?err=failed")
@@ -163,8 +149,6 @@ async def test_a_waiting_edit_says_the_price_once_applied(stack: Stack) -> None:
 
 
 def test_an_older_database_gets_the_deck_after_column(tmp_path) -> None:
-    """Schema 19 keeps a waiting deck edit's deck once applied; a schema 18 database gains the
-    column on start, and a proposal saved before it reads as having none."""
     import sqlite3
 
     from mtg_gateway import db as db_module
@@ -185,9 +169,6 @@ def test_an_older_database_gets_the_deck_after_column(tmp_path) -> None:
 
 
 async def test_a_failed_change_keeps_its_number_in_the_heading_while_no_other_holds_it(stack: Stack) -> None:
-    """0.7.46 polish A6: the review page of a change whose apply failed is headed "#1 +1 Opt", as
-    it was while it waited, and not "What will change" above it; once a new waiting change on the
-    deck takes #1, the failed one drops the number, so the board never shows #1 twice."""
     h, ark = stack.h, stack.ark
     await linked_user(stack)
     decks = h.app.state.gateway.decks
@@ -198,7 +179,7 @@ async def test_a_failed_change_keeps_its_number_in_the_heading_while_no_other_ho
         current_client.reset(mark)
     pid = p["proposal_id"]
     assert h.db.get_proposal(pid, SUB)["board_no"] == 1
-    deck = ark.decks.pop(42)  # gone from Archidekt: the apply fails for good
+    deck = ark.decks.pop(42)
     out = await _browser_apply(h, pid)
     assert out.get("error"), out
     assert h.db.get_proposal(pid, SUB)["state"] == "failed"

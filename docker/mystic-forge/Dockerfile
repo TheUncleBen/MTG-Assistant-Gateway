@@ -1,14 +1,4 @@
-# syntax=mirror.gcr.io/docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
-# Base image and frontend from Google's public mirror of Docker Hub (same images and digests), as in the
-# gateway's Dockerfile: anonymous pulls from Docker Hub are rate-limited and its sign-in service times out.
-# Mystic Forge at a pinned upstream commit, as an internal research and
-# simulation service. Build context: the repository root.
-#
-# Upstream code is unchanged except for the patches in
-# docker/mystic-forge/patches/, applied in order at build time. Each patch
-# says why it exists; drop it when upstream carries the fix.
 
-# Source of truth for the pin. The image workflow reads these lines.
 ARG MF_REPO=https://github.com/Kautiontape/mystic-forge.git
 ARG MF_COMMIT=dd82cd1449645862a2e309ae70df2fb7c3a2a839
 ARG MF_VERSION=1.3.2
@@ -22,8 +12,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ca-certific
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY docker/mystic-forge/patches/ /patches/
-# Fetch exactly the pinned commit, refuse to build anything else, then apply
-# the local patches (git apply fails the build if any does not apply cleanly).
 RUN git init -q . \
  && git remote add origin "$MF_REPO" \
  && git fetch -q --depth 1 origin "$MF_COMMIT" \
@@ -47,7 +35,6 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
     MYSTIC_FORGE_NO_INGEST=1 MYSTIC_FORGE_NTFY_OFF=1 \
     MYSTIC_FORGE_DB=/data/mystic_forge.db MYSTIC_FORGE_CR=/data/cr_cache.txt \
     MYSTIC_FORGE_PORT=8000
-# util-linux provides setpriv, used by the entrypoint to drop to PUID:PGID.
 RUN apt-get update && apt-get install -y --no-install-recommends util-linux ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd -g 1000 mf && useradd -u 1000 -g 1000 -M -d /data -s /usr/sbin/nologin mf \
@@ -56,7 +43,6 @@ WORKDIR /app
 COPY docker/mystic-forge/constraints.txt /tmp/constraints.txt
 COPY --from=source /src/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt -c /tmp/constraints.txt && rm /tmp/constraints.txt
-# Same files upstream's own Dockerfile copies, plus its licence.
 COPY --from=source /src/VERSION /src/server.py /src/LICENSE ./
 COPY --from=source /src/mystic_forge ./mystic_forge
 COPY docker/mystic-forge/entrypoint.sh /usr/local/bin/entrypoint.sh

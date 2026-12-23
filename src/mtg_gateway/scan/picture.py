@@ -1,44 +1,3 @@
-"""Finding a card by its picture: an index of every printing's artwork, kept on the gateway, and
-the search the scanner asks when it sees a card (0.7.47, checklist v39 T-218).
-
-The scanner used to find a card only by reading its title with text recognition; a foil's glare,
-a blurred shot or a showcase frame lost the card. Now the page sends the straightened card (a
-small JPEG) and the gateway compares its artwork with the artwork of every printing it knows.
-
-How the artwork is compared. The art box of the card (ART_BOX, a share of the card's width and
-height) goes through a small image model, MediaPipe's MobileNet V3 small image embedder
-(Apache-2.0, ``model/mobilenet_v3_small.tflite``, fetched pinned and checksummed at image build
-time by scripts/fetch_ocr_assets.py), run with Google's LiteRT interpreter (``ai-edge-litert``).
-It turns a picture into 1,024 numbers; two pictures of the same artwork give nearly the same
-numbers (cosine similarity), whatever the light, tilt or blur. Measured on 8,474 printings with
-300 synthetic phone photos (research/2026-11-09-scanner-rebuild): 99.0% found the right card
-first, against 94.7% for the older art fingerprint (art.py).
-
-The index. One row per printing in its own SQLite file beside the database (``INDEX_FILE``):
-the printing's ids, set and number and its 1,024 numbers as int8 (1 KB a printing, about 120 MB
-for every printing). The gateway's memory limit is 256 MB by default, so the whole index is
-never held in memory: a 128-number summary of each row (its PCA projection, int8: about 15 MB
-for every printing) picks the CANDIDATES closest rows, and only those are read back from disk
-and compared in full. On the same test that two-step search found exactly what the full search
-found. The PCA is worked out from the index itself (FIT_MIN rows or more) and again whenever the
-index has doubled since.
-
-How the index is built. From the gateway's local copy of every printing (bulk.py, refreshed
-daily from Scryfall's bulk data), every paper printing with a ``small`` picture (146 x 204,
-about 15 KB) is fetched from cards.scryfall.io once, gently (IMAGE_INTERVAL between fetches,
-WORKERS at a time), turned into its numbers and kept. The first build is the long one, about
-100,000 pictures; after that only new printings are fetched. It runs in the background, survives
-restarts (what is in the file is kept) and stops while the scanner's artwork setting
-(``scan_art_enabled``, MTG_SCAN_ART_ENABLED) or the local printings copy is off. Until the index
-is ready, and wherever the model can't run, the scanner reads the card's title as before.
-
-Deciding. The best match is "sure" when it beats the best match of any *other* card by
-SURE_MARGIN or more (on the test, 100% right at 91 to 96% of the photos); otherwise the page
-asks. Printings that share one artwork (reprints: about half of all printings) can't be told
-apart by artwork, so the answer lists them (``same_art``) and the page reads the card's
-set and number line to choose among them, or asks.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -58,32 +17,30 @@ logger = logging.getLogger(__name__)
 
 MODEL_FILE = Path(__file__).parent / "model" / "mobilenet_v3_small.tflite"
 INDEX_FILE = "scan-pictures.sqlite"
-SIDE = 224  # the model's input, square
-DIM = 1024  # numbers per picture
-COARSE = 128  # numbers per row kept in memory for the first step of a search
-CANDIDATES = 200  # rows compared in full
-FIT_MIN = 3000  # rows needed before the first PCA; until then every row is compared in full
-FULL_SCAN_MAX = 20000  # with no PCA yet, a full comparison of up to this many rows is cheap
-CHUNK = 5000  # rows read or multiplied at a time (bounded memory)
-# The art box as shares of a straightened card's width and height: the picture on a modern card,
-# and still mostly picture on older, showcase and full-art frames (the tested crop).
+SIDE = 224
+DIM = 1024
+COARSE = 128
+CANDIDATES = 200
+FIT_MIN = 3000
+FULL_SCAN_MAX = 20000
+CHUNK = 5000
 ART_BOX = (0.075, 0.115, 0.925, 0.56)
-SURE_MARGIN = 0.06  # best card's similarity over the best other card's: "sure" from here
-MIN_SIMILARITY = 0.45  # below this the best match is no match at all (an empty table, a hand)
-MAX_UPLOAD = 400_000  # bytes of the picture the page sends (a 488 x 680 JPEG is about 60 KB)
-MAX_IMAGE_BYTES = 400_000  # a ``small`` card picture is about 15 KB; anything near this is not one
+SURE_MARGIN = 0.06
+MIN_SIMILARITY = 0.45
+MAX_UPLOAD = 400_000
+MAX_IMAGE_BYTES = 400_000
 IMAGE_HOST = "https://cards.scryfall.io/"
-IMAGE_INTERVAL = 0.12  # seconds between picture fetches, gateway-wide: about 8 a second
-WORKERS = 4  # pictures fetched and turned into numbers at a time
-BATCH = 100  # rows written at a time
-PASS = 2000  # printings taken from the copy per pass of a round
-CHECK_EVERY = 3600.0  # how often the background loop looks for new printings
-START_DELAY = 120.0  # after a start, out of the start's way (and after the printings copy's look)
-SLOW_DOWN = object()  # _read_capped: the image host answered 429
-LATER = b""  # _fetch_and_embed: the host said slow down; the printing is tried again, not skipped
-COMPLETE_SHARE = 0.95  # of the copy's printings in the index before the scanner uses it
-RETRY_AFTER_ERROR = 600.0  # a failed picture is tried again on a later round, not at once
-PAUSE_ON_429 = 300.0  # cards.scryfall.io said slow down: every fetch waits this long
+IMAGE_INTERVAL = 0.12
+WORKERS = 4
+BATCH = 100
+PASS = 2000
+CHECK_EVERY = 3600.0
+START_DELAY = 120.0
+SLOW_DOWN = object()
+LATER = b""
+COMPLETE_SHARE = 0.95
+RETRY_AFTER_ERROR = 600.0
+PAUSE_ON_429 = 300.0
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS vecs (
@@ -101,8 +58,6 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value BLOB);
 
 
 def _trim() -> None:
-    """Hand freed memory back to the system after a large read (glibc keeps it otherwise: a full
-    load of 100,000 rows left about 75 MB held on to without this, measured). No-op elsewhere."""
     with contextlib.suppress(Exception):
         import ctypes
 
@@ -110,28 +65,23 @@ def _trim() -> None:
 
 
 def runtime_available() -> bool:
-    """The model file is there and the LiteRT interpreter can be imported."""
     if not MODEL_FILE.is_file():
         return False
     try:
         import ai_edge_litert.interpreter  # noqa: F401
         import numpy  # noqa: F401
-    except Exception:  # an ImportError, or a wheel built for another CPU
+    except Exception:
         return False
     return True
 
 
 def art_crop(image: Any) -> Any:
-    """The art box of a straightened, portrait card picture (a Pillow image)."""
     w, h = image.size
     x0, y0, x1, y1 = ART_BOX
     return image.crop((round(w * x0), round(h * y0), round(w * x1), round(h * y1)))
 
 
 class Embedder:
-    """The image model: a picture in, DIM numbers out (unit length). One interpreter, used by one
-    thread at a time; it is loaded on first use (about 20 MB)."""
-
     def __init__(self, model: Path = MODEL_FILE, threads: int = 2):
         self.model = model
         self.threads = threads
@@ -150,12 +100,10 @@ class Embedder:
         return self._it
 
     def embed(self, image: Any) -> Any:
-        """Numbers for a picture already cropped to what is compared (a Pillow image)."""
         import numpy as np
         from PIL import Image
 
         rgb = image.convert("RGB").resize((SIDE, SIDE), Image.Resampling.BILINEAR)
-        # the model takes values from 0 to 1 (checked: -1 to 1 found the right card 73% of the time)
         a = np.asarray(rgb, dtype=np.float32)[None] / 255.0
         with self._lock:
             it = self._interpreter()
@@ -170,8 +118,6 @@ class Embedder:
 
 
 def to_int8(v: Any) -> bytes:
-    """Unit-length numbers as int8 bytes, scaled so the largest is 127 (the scale doesn't matter:
-    rows are compared by angle)."""
     import numpy as np
 
     peak = float(np.abs(v).max()) or 1.0
@@ -185,8 +131,6 @@ def _rows_int8(blobs: list[bytes]) -> Any:
 
 
 def decode_picture(data: bytes, max_side: int = 2000) -> Any | None:
-    """A JPEG or PNG the page sent, opened safely (size checked from the header before decoding);
-    None when it is not a picture."""
     from PIL import Image, UnidentifiedImageError
 
     try:
@@ -199,14 +143,10 @@ def decode_picture(data: bytes, max_side: int = 2000) -> Any | None:
         return None
 
 
-KEEP_SIDE = 1000  # longest side of a kept missed picture (the page sends 488 x 680)
+KEEP_SIDE = 1000
 
 
 def as_plain_jpeg(im: Any, *, max_side: int = KEEP_SIDE, max_bytes: int = MAX_UPLOAD) -> bytes:
-    """A decoded picture saved again as a plain JPEG: no EXIF, GPS or other metadata from the
-    upload is kept, and what is stored is always the JPEG it is served as. It is never larger than
-    an upload may be: shrunk to ``max_side`` and saved at a lower quality until it fits (a small
-    PNG of a fine pattern can turn into a JPEG of 2 MB)."""
     im = im.copy()
     side = max_side
     while True:
@@ -220,8 +160,6 @@ def as_plain_jpeg(im: Any, *, max_side: int = KEEP_SIDE, max_bytes: int = MAX_UP
 
 
 class PictureIndex:
-    """The index file, its in-memory summary, the search and the background build."""
-
     def __init__(
         self,
         folder: Path,
@@ -239,7 +177,7 @@ class PictureIndex:
         self._enabled = enabled or (lambda: True)
         self.user_agent = user_agent
         self.embedder = embedder or Embedder()
-        self._own_model = embedder is None  # a given embedder (the tests') needs no model file
+        self._own_model = embedder is None
         self._own_http = image_http is None
         self._http = image_http
         self.image_host = image_host
@@ -247,7 +185,6 @@ class PictureIndex:
         self._db_lock = threading.Lock()
         self._conn: sqlite3.Connection | None = None
         self._mem_lock = threading.Lock()
-        # the in-memory summary: rowids (int64), and their COARSE numbers (int8) once a PCA exists
         self._rowids: Any = None
         self._coarse: Any = None
         self._mean: Any = None
@@ -255,14 +192,13 @@ class PictureIndex:
         self._fitted = 0
         self._count = 0
         self._loaded = False
-        self._complete = False  # a round has added every printing the copy had (kept in meta)
+        self._complete = False
         self._pace = asyncio.Lock()
         self._last_fetch = 0.0
         self._paused_until = 0.0
         self._halt = threading.Event()
         self.status: dict[str, Any] = {"state": "starting", "have": 0, "want": None, "failed": 0, "error": ""}
 
-    # -- switches -----------------------------------------------------------
     @property
     def enabled(self) -> bool:
         try:
@@ -272,12 +208,8 @@ class PictureIndex:
         return on and (not self._own_model or runtime_available())
 
     def ready(self) -> bool:
-        """Searching is worth it: a round has added every printing once (until then the scanner
-        reads titles, as before 0.7.47: a half-built index would miss the cards not in it yet).
-        Printings added later (a new set) come in on later rounds while the index stays in use."""
         return self.enabled and self._count > 0 and self._complete
 
-    # -- storage ------------------------------------------------------------
     def _db(self) -> sqlite3.Connection:
         if self._conn is None:
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -320,8 +252,6 @@ class PictureIndex:
             return {r[0] for r in self._db().execute("SELECT id FROM skipped WHERE at > ?", (since,))}
 
     def add_rows(self, rows: list[tuple[str, str, str, str, str, bytes]]) -> None:
-        """Keep finished rows (id, oracle_id, illustration_id, set, number, int8 numbers) and add
-        them to the in-memory summary."""
         if not rows:
             return
         with self._db_lock:
@@ -336,7 +266,7 @@ class PictureIndex:
                 raise
             ids = [r[0] for r in rows]
             marks = ",".join("?" * len(ids))
-            got = db.execute(f"SELECT rowid, vec FROM vecs WHERE id IN ({marks})", ids).fetchall()  # noqa: S608
+            got = db.execute(f"SELECT rowid, vec FROM vecs WHERE id IN ({marks})", ids).fetchall()
         self._append(got)
 
     def mark_skipped(self, ids: list[str]) -> None:
@@ -353,12 +283,10 @@ class PictureIndex:
             db = self._db()
             for i in range(0, len(ids), 500):
                 part = ids[i : i + 500]
-                db.execute(f"DELETE FROM vecs WHERE id IN ({','.join('?' * len(part))})", part)  # noqa: S608
+                db.execute(f"DELETE FROM vecs WHERE id IN ({','.join('?' * len(part))})", part)
         self.load()
 
-    # -- the in-memory summary ----------------------------------------------
     def _project(self, full: Any) -> Any:
-        """Rows of DIM numbers (float32) to their COARSE summary, unit length."""
         import numpy as np
 
         p = (full - self._mean) @ self._comps.T
@@ -367,7 +295,6 @@ class PictureIndex:
         return p / n
 
     def _chunks(self) -> Iterator[tuple[Any, Any]]:
-        """(rowids, int8 rows) of the whole index, CHUNK rows at a time, in rowid order."""
         import numpy as np
 
         last = 0
@@ -386,8 +313,6 @@ class PictureIndex:
             yield np.array([g[0] for g in got], dtype=np.int64), _rows_int8([g[1] for g in got])
 
     def load(self) -> None:
-        """Read the PCA and build the in-memory summary from the file (at start, and after a refit
-        or a removal)."""
         import numpy as np
 
         with self._db_lock:
@@ -447,8 +372,6 @@ class PictureIndex:
             self.fit()
 
     def fit(self) -> None:
-        """Work out the PCA from every row (a running sum and a 1,024 x 1,024 covariance, so memory
-        stays small), keep it in the file and rebuild the summary."""
         import numpy as np
 
         n = 0
@@ -458,7 +381,7 @@ class PictureIndex:
             x = rows.astype(np.float32)
             x /= np.linalg.norm(x, axis=1, keepdims=True) + 1e-9
             total += x.sum(0)
-            outer += x.T @ x  # float32 product (4 MB), summed in float64
+            outer += x.T @ x
             n += len(x)
         if n < 2:
             return
@@ -472,10 +395,7 @@ class PictureIndex:
             self._meta_put("pca_rows", str(n))
         self.load()
 
-    # -- search -------------------------------------------------------------
     def search(self, query: Any, k: int = 12) -> list[dict[str, Any]]:
-        """The ``k`` closest printings to the query's numbers, best first: id, oracle_id,
-        illustration_id, set, collector_number and similarity (cosine, -1 to 1)."""
         import numpy as np
 
         with self._mem_lock:
@@ -498,7 +418,7 @@ class PictureIndex:
                     self._db()
                     .execute(
                         "SELECT id, oracle_id, illustration_id, set_code, cn, vec FROM vecs "
-                        f"WHERE rowid IN ({marks})",  # noqa: S608
+                        f"WHERE rowid IN ({marks})",
                         [int(r) for r in pick],
                     )
                     .fetchall()
@@ -510,7 +430,7 @@ class PictureIndex:
                     .execute("SELECT id, oracle_id, illustration_id, set_code, cn, vec FROM vecs")
                     .fetchall()
                 )
-        else:  # a large index whose PCA is being worked out: the next search will have it
+        else:
             return []
         if not got:
             return []
@@ -531,7 +451,6 @@ class PictureIndex:
         ]
 
     def same_art(self, illustration_id: str, limit: int = 60) -> list[dict[str, str]]:
-        """Every printing in the index that carries this artwork."""
         if not illustration_id:
             return []
         with self._db_lock:
@@ -546,9 +465,6 @@ class PictureIndex:
         return [{"id": g[0], "oracle_id": g[1], "set": g[2], "collector_number": g[3]} for g in got]
 
     def identify(self, picture: Any) -> dict[str, Any]:
-        """What the card in a straightened picture is: ``best`` (the closest printing), ``sure``,
-        ``margin`` over the best other card, ``others`` (the closest other cards, best first) and
-        ``same_art`` (every printing sharing the best one's artwork). Runs in a worker thread."""
         q = self.embedder.embed_card(picture)
         hits = self.search(q, k=40)
         if not hits or hits[0]["similarity"] < MIN_SIMILARITY:
@@ -573,28 +489,24 @@ class PictureIndex:
             "same_art": art,
         }
 
-    # -- the background build -------------------------------------------------
     def _client(self) -> httpx.AsyncClient:
         if self._http is None:
             self._http = httpx.AsyncClient(timeout=20.0, follow_redirects=False)
         return self._http
 
     async def loop(self) -> None:
-        """Runs for the gateway's life: load what is kept, then look for printings to add."""
         await asyncio.sleep(START_DELAY)
         while not self._halt.is_set():
             try:
                 await self.sync()
             except asyncio.CancelledError:
                 raise
-            except Exception as exc:  # a failed round never stops the loop
+            except Exception as exc:
                 logger.exception("card picture index: round failed")
                 self.status.update(state="error", error=str(exc)[:200])
             await asyncio.sleep(CHECK_EVERY)
 
     def _todo(self, have: set[str], skip: set[str], limit: int) -> tuple[list[tuple[str, ...]], set[str]]:
-        """Read the copy once: up to ``limit`` printings to add, and the ids of every printing it
-        has (to drop what it no longer has). Blocking."""
         wanted: list[tuple[str, ...]] = []
         seen: set[str] = set()
         for row in self.copy.picture_rows():
@@ -604,9 +516,6 @@ class PictureIndex:
         return wanted, seen
 
     async def sync(self) -> int:
-        """One round: add every printing the copy has and the index doesn't, PASS printings at a
-        time (so only a pass is ever held in memory); drop printings the copy no longer has.
-        Returns how many rows were added."""
         if not self.enabled:
             self.status.update(state="off")
             return 0
@@ -624,13 +533,10 @@ class PictureIndex:
             if first:
                 first = False
                 gone = [i for i in have if i not in seen]
-                if gone and len(seen) > 0.5 * max(1, len(have)):  # never empty the index on a short copy
+                if gone and len(seen) > 0.5 * max(1, len(have)):
                     await asyncio.to_thread(self.remove, gone)
             self.status.update(want=len(seen), have=self._count)
             if not wanted:
-                # every printing tried once; pictures that failed are tried again a day later, and
-                # the index counts as complete only when it holds nearly all (an outage of the
-                # image host leaves it in waiting, never half used)
                 if self._count >= COMPLETE_SHARE * len(seen) and not self._complete:
                     with self._db_lock:
                         self._meta_put("complete", "1")
@@ -641,12 +547,11 @@ class PictureIndex:
             added += got
             del wanted, seen, have
             if got == 0 and self._paused_until <= time.monotonic():
-                break  # nothing could be fetched this pass: try again next round
+                break
         self.status.update(state="ready" if self._count else "waiting", have=self._count)
         return added
 
     async def _run(self, wanted: list[tuple[str, ...]]) -> int:
-        """Fetch, turn into numbers and keep one pass of printings, WORKERS at a time."""
         added = 0
         queue: asyncio.Queue[tuple[str, ...]] = asyncio.Queue()
         for w in wanted:
@@ -677,7 +582,7 @@ class PictureIndex:
                     return
                 vec = await self._fetch_and_embed(url)
                 if vec == LATER:
-                    continue  # the next pass takes it, once the pause is over
+                    continue
                 if vec is None:
                     failed.append(pid)
                 else:
@@ -709,8 +614,6 @@ class PictureIndex:
         return await asyncio.to_thread(self._embed_bytes, data)
 
     async def _read_capped(self, url: str) -> bytes | object | None:
-        """The picture's bytes, read as they arrive and given up on as soon as they pass
-        MAX_IMAGE_BYTES; SLOW_DOWN on a 429; None for any other answer."""
         async with self._client().stream("GET", url, headers={"User-Agent": self.user_agent}) as resp:
             if resp.status_code == 429:
                 return SLOW_DOWN

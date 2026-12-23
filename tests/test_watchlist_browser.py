@@ -1,7 +1,3 @@
-"""The card viewer's Price history in headless Chromium (static/cardview.js): a card not watched
-says so and offers Watch this card; pressing it watches the card through the page's form token
-and shows today's price in a table. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import re
@@ -58,12 +54,11 @@ def test_card_viewer_watches_a_card_and_shows_its_price(server: Server) -> None:
         page.wait_for_selector("#cardview-prices table", timeout=5000)
         text = page.locator("#cardview-prices").inner_text()
         assert "$" in text and "Nonfoil" in text and "nonfoil" not in text, text
-        # the way to the watchlist is a capsule button, not a plain blue link, and opens the card's row
         link = page.locator("#cardview-prices a", has_text="Open the watchlist")
         assert "btn" in (link.get_attribute("class") or "").split()
         wid = server.app.state.gateway.prices.watched_cards("user-1")[0]["id"]
         assert link.get_attribute("href") == f"/watchlist?open={wid}#wr-{wid}"
-        box = link.bounding_box()  # a standard control: 39 px with a mouse, 44 px on touch
+        box = link.bounding_box()
         assert box is not None and box["height"] >= 39, box
         overflow = sideways(page)
         assert overflow == 0
@@ -73,7 +68,6 @@ def test_card_viewer_watches_a_card_and_shows_its_price(server: Server) -> None:
 
 
 def test_card_viewer_has_no_price_buttons_with_watchlists_off(tmp_path: Path) -> None:
-    """MTG_WATCHLISTS_ENABLED=false: the viewer offers no Price history."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -109,7 +103,6 @@ def test_card_viewer_has_no_price_buttons_with_watchlists_off(tmp_path: Path) ->
 
 
 def _seed_watchlist(server: Server) -> None:
-    """Two watched cards (one with 45 days of prices) and a deck with 40 days of values."""
     import json
     import math
     import time
@@ -145,9 +138,6 @@ def _seed_watchlist(server: Server) -> None:
 
 @pytest.mark.parametrize("width", [344, 390, 673, 1280])
 def test_watchlist_rows_open_in_place_and_draw_the_full_history(server: Server, width: int) -> None:
-    """On the Watchlist, "Details" opens one row in place (the other closes, no page load), "Full history (45
-    days)" draws the year's points from /watchlist/api/card and "30 days" brings the month back; a
-    deck draws its own; nothing scrolls sideways at 100% or 200% text, in light and dark."""
     from playwright.sync_api import sync_playwright
 
     from .test_text_zoom_browser import TEXT_200
@@ -173,8 +163,6 @@ def test_watchlist_rows_open_in_place_and_draw_the_full_history(server: Server, 
             narrow = not sol.is_visible()
 
             def toggle(rid: str, page=page, narrow=narrow) -> None:
-                # a narrow row (under 25em: a 344 px phone) leaves its chevron out, as the shared
-                # row list does, and its ⋮ holds Details (loop pass 1, P1.3); otherwise the chevron
                 if narrow:
                     page.locator(f"#{rid} .kebab").click()
                     page.locator("[role=menu] [role=menuitem]").filter(
@@ -185,7 +173,6 @@ def test_watchlist_rows_open_in_place_and_draw_the_full_history(server: Server, 
 
             assert word.text_content() == "Details"
             if not narrow:
-                # a phone's row has the 44 px chevron (the word is the button's name, ui.row_open)
                 assert sol.bounding_box()["height"] >= 36
                 assert sol.inner_text().strip() == ("›" if width < 600 else "Details")
             toggle("wr-w_one")
@@ -205,13 +192,12 @@ def test_watchlist_rows_open_in_place_and_draw_the_full_history(server: Server, 
             assert chart.count() == 0 or page.locator("#wx-w_one .pcl").get_attribute("aria-label") != short
             page.locator("#wx-w_one button[data-range='30']").click()
             assert page.locator("#wx-w_one .wx-tbl tbody tr").count() == 30
-            # a deck's full history is in its row
             toggle("wr-d42")
             page.locator("#wx-d42 button[data-range=full]").click()
             page.wait_for_function(
                 "() => document.querySelectorAll('#wx-d42 .wx-tbl tbody tr').length === 40"
             )
-            assert page.evaluate("window.__same === true")  # all in place
+            assert page.evaluate("window.__same === true")
             for zoom in (None, TEXT_200):
                 if zoom:
                     page.evaluate(zoom)
@@ -232,10 +218,6 @@ def test_watchlist_rows_open_in_place_and_draw_the_full_history(server: Server, 
 
 @pytest.mark.parametrize("width", [390, 1280])
 def test_load_more_adds_the_next_rows_in_place(server: Server, width: int) -> None:
-    """Load more under the cards asks for only the rows the list lacks and adds them under the
-    ones shown (no page load, the rows before stay as they were, an open row stays open); its
-    line and link follow, and the last press ends the list. A new row's Details opens in place
-    and its ⋮ is there."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -269,9 +251,9 @@ def test_load_more_adds_the_next_rows_in_place(server: Server, width: int) -> No
         page.wait_for_function(f"{rows} === 50", timeout=5000)
         assert page.evaluate("window.__same === true")
         assert len(asked) == 1 and "part=cards" in asked[0] and "from=25" in asked[0], asked
-        assert page.locator("#wx-w003").is_visible()  # the rows before are untouched
+        assert page.locator("#wx-w003").is_visible()
         focused = "() => (document.activeElement.closest('.tr') || {}).id"
-        assert page.evaluate(focused) == "wr-w025"  # the first new row's Details has the focus
+        assert page.evaluate(focused) == "wr-w025"
         more = page.locator(".w-t[aria-label='Watched cards'] + .loadmore")
         assert "50 of 60" in more.inner_text()
         page.locator("#wr-w040 .more").click()
@@ -288,8 +270,6 @@ def test_load_more_adds_the_next_rows_in_place(server: Server, width: int) -> No
 
 
 def test_the_rows_menu_sits_beside_details_and_the_card_size_switch_is_on_the_page(server: Server) -> None:
-    """FIXES 2026-10-21: the row's ⋮ (static/menus.js) wrapped under Details; the action column
-    now holds both side by side at every width, and the card size switch (R-175) is on the page."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -298,7 +278,6 @@ def test_the_rows_menu_sits_beside_details_and_the_card_size_switch_is_on_the_pa
     sid = server.sign_in()
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
-        # watch a card from the card search's Watch button first
         ctx = browser.new_context(viewport={"width": 1280, "height": 800})
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         ctx.route(
@@ -326,7 +305,6 @@ def test_the_rows_menu_sits_beside_details_and_the_card_size_switch_is_on_the_pa
             kebab = row.locator(".act .kebab").bounding_box()
             title = row.locator(".title").bounding_box()
             assert kebab and title, width
-            # at the row's end, on the title's line, never under it (loop pass 1, P1.3)
             assert (
                 kebab["y"] < title["y"] + title["height"] and kebab["x"] >= title["x"] + title["width"] - 1
             ), (
@@ -334,19 +312,14 @@ def test_the_rows_menu_sits_beside_details_and_the_card_size_switch_is_on_the_pa
                 kebab,
                 title,
             )
-            # the row keeps its main action at every width (loop pass 4, A5: a narrow row had
-            # left its chevron out)
             assert more is not None, width
             if width < 400 and abs(more["y"] - kebab["y"]) >= 4:
-                # a narrow phone (the table under 25em): the chevron over the ⋮ at the row's end,
-                # as the shared row list's, so the name keeps one control's width more (pass 4
-                # builder, FIX-LOG 33)
                 assert abs(kebab["y"] - (more["y"] + more["height"])) < 4, (width, more, kebab)
                 assert abs(kebab["x"] + kebab["width"] - more["x"] - more["width"]) < 2, (width, more, kebab)
                 assert more["y"] < title["y"] + title["height"], (width, more, title)
             else:
-                assert abs(more["y"] - kebab["y"]) < 4, (width, more, kebab)  # on one line
-                assert kebab["x"] >= more["x"] + more["width"] - 1, (width, more, kebab)  # beside, not under
+                assert abs(more["y"] - kebab["y"]) < 4, (width, more, kebab)
+                assert kebab["x"] >= more["x"] + more["width"] - 1, (width, more, kebab)
             assert page.locator(".w-size .sizeseg").is_visible()
             over = sideways(page)
             assert over <= 0, width

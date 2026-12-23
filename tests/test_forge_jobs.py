@@ -1,11 +1,3 @@
-"""Forge runs are background jobs (owner decision 11-01): on a small machine such as a Raspberry Pi 4,
-a test against precons can take ten minutes, so no page, app call or assistant tool waits on Forge.
-Every run is settled from the gateway's own tables and answered at once with its report id and the
-page that shows its progress; Forge is asked in the background. The progress (the step, the games
-played of those asked for, the time so far) shows on the report page, the deck page, Home and in
-get_deck_report; a gateway restart before a run reached Forge starts it again; the member can stop a
-test; and a Forge that can't be reached, a timeout or a failure are said in plain words."""
-
 from __future__ import annotations
 
 import asyncio
@@ -36,9 +28,6 @@ stack_options = stack_with(AUTO_PROXY)
 
 
 class SlowForge(FakeForge):
-    """Forge on a slow machine: every call waits until ``gate`` opens, so anything that waited on
-    Forge would never answer while it is shut."""
-
     def __init__(self, **kw: Any) -> None:
         super().__init__(**kw)
         self.gate = asyncio.Event()
@@ -54,8 +43,6 @@ class SlowForge(FakeForge):
 
 
 class DownForge(FakeForge):
-    """Forge that can't be reached at all (stopped, restarting, or still loading its cards)."""
-
     def handler(self, request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("connection refused")
 
@@ -67,7 +54,7 @@ def _service(
         db = Database(tmp_path / "t.sqlite")
         for sub in ("alice", "bob"):
             db.upsert_user(sub, email=None, name=None, preferred_username=None, groups=[])
-    reports = ReportService(db, _Decks(), None, forge=fake.client(), forge_games=4)  # type: ignore[arg-type]
+    reports = ReportService(db, _Decks(), None, forge=fake.client(), forge_games=4)
     reports.forge_interval = 0.05
     return db, reports
 
@@ -81,8 +68,6 @@ async def _until(check: Any) -> None:
 
 
 async def _answered(fake: SlowForge, work: Any) -> Any:
-    """``work``'s answer while Forge is shut; one that waits on Forge fails the test (and Forge is
-    opened, so nothing is left waiting behind it)."""
     try:
         return await asyncio.wait_for(work, 2)
     except TimeoutError:
@@ -91,7 +76,6 @@ async def _answered(fake: SlowForge, work: Any) -> Any:
 
 
 async def _handed(reports: ReportService, sub: str, rid: str) -> dict[str, Any]:
-    """Report rid once its games against precons reached Forge (an engine job, or why not)."""
     await _until(
         lambda: (
             reports.get(sub, rid)["forge"].get("job_id")
@@ -106,12 +90,10 @@ def _stop_service(reports: ReportService) -> None:
         reports._forge_task.cancel()
 
 
-# -- nothing waits on Forge ------------------------------------------------------------------
 async def test_a_report_answers_at_once_while_forge_is_slow(tmp_path: Path) -> None:
     fake = SlowForge()
     fake.solo = True
     _, reports = _service(tmp_path, fake)
-    # answered with Forge still shut: the report id, both Forge parts on their way, and the step
     out = await _answered(fake, reports.run("alice", "42", games=300, options={"seed": 1}))
     assert out["report_id"].startswith("rep_") and fake.started == []
     assert out["forge"]["state"] == "queued" and out["forge"]["starting"] is True
@@ -144,9 +126,8 @@ async def test_play_more_games_answers_at_once_while_forge_is_slow(tmp_path: Pat
     await _handed(reports, "alice", rid)
     fake.finish(reports.get("alice", rid)["forge"]["job_id"], [1, 2, 1, 1])
     await _until(lambda: reports.get("alice", rid)["forge"]["state"] == "done")
-    fake.gate.clear()  # Forge is slow again
+    fake.gate.clear()
     more = await _answered(fake, reports.play_more("alice", rid))
-    # the earlier games stay on show while the extra ones are handed over
     assert more["forge"]["state"] == "queued" and more["forge"]["result"]["games"] == 4
     assert more["progress"]["phase"] == "starting" and len(fake.started) == 1
     fake.gate.set()
@@ -162,7 +143,7 @@ async def test_the_tools_and_the_api_answer_at_once_while_forge_is_slow(stack: S
     gw = h.app.state.gateway
     fake = SlowForge(brackets=BRACKETED)
     gw.reports.forge, gw.reports.forge_interval = fake.client(), 0.05
-    gw.reports.min_interval = 0  # every press a new test, never the one made a moment ago
+    gw.reports.min_interval = 0
     token = await mcp_token(h)
     try:
         ask = {"deck_ref": "42", "forge": True, "simulate": False}
@@ -171,7 +152,6 @@ async def test_the_tools_and_the_api_answer_at_once_while_forge_is_slow(stack: S
         rid = out["report_id"]
         assert out["report_url"].endswith(f"/history/reports/{rid}")
         assert out["forge_status"]["state"] == "queued" and out["progress"]["phase"] == "starting"
-        # the follow-up call: where the test stands
         view = structured(
             await _answered(fake, call(h, token, "get_deck_report", {"report_id": rid, "view": "forge"}))
         )
@@ -179,7 +159,6 @@ async def test_the_tools_and_the_api_answer_at_once_while_forge_is_slow(stack: S
             view["progress"]["text"] == "Handing the games to Forge."
             and view["report_url"] == out["report_url"]
         )
-        # the app's API: the same, at once
         auth = {"Authorization": f"Bearer {token}"}
         api = await _answered(
             fake,
@@ -188,7 +167,7 @@ async def test_the_tools_and_the_api_answer_at_once_while_forge_is_slow(stack: S
             ),
         )
         assert api.status_code == 201, api.text
-        assert api.json()["forge"]["state"] == "queued"  # waits behind the first test
+        assert api.json()["forge"]["state"] == "queued"
         running = await h.http.get("/api/v1/reports/running", headers=auth)
         steps = [r["step"]["phase"] for r in running.json()["running"]]
         assert sorted(steps) == ["starting", "waiting"], running.json()
@@ -201,14 +180,12 @@ async def test_the_tools_and_the_api_answer_at_once_while_forge_is_slow(stack: S
         fake.gate.set()
 
 
-# -- a gateway restart -----------------------------------------------------------------------
 async def test_a_restart_while_a_run_is_handed_over_starts_it_again(tmp_path: Path) -> None:
     fake = SlowForge()
     fake.solo = True
     db, reports = _service(tmp_path, fake)
     out = await _answered(fake, reports.run("alice", "42", games=300, options={"seed": 1}))
     rid = out["report_id"]
-    # the gateway stops while Forge is still being asked: its background work goes with it
     tasks = list(reports._launching.values())
     for t in tasks:
         t.cancel()
@@ -219,7 +196,6 @@ async def test_a_restart_while_a_run_is_handed_over_starts_it_again(tmp_path: Pa
         "job_id"
     )
     assert fake.started == []
-    # the next start: both parts wait their turn again and start by themselves
     fake.gate.set()
     _, again = _service(tmp_path, fake, db=db)
     again.resume_forge_runs()
@@ -234,11 +210,6 @@ async def test_a_restart_while_a_run_is_handed_over_starts_it_again(tmp_path: Pa
 
 
 async def test_a_start_stopped_before_it_began_leaves_no_unfinished_work_behind(tmp_path: Path) -> None:
-    """The background start of a report's Forge parts stopped in the same moment it was made (the
-    gateway shutting down as a report was made): nothing is left half-made. The start's own work
-    is made when the start runs, so a stop before then has nothing to drop (CI saw "coroutine
-    '_start_forge_parts' was never awaited" from such a stop), and the report is no longer marked
-    as being handed over."""
     fake = SlowForge()
     _, reports = _service(tmp_path, fake)
     with warnings.catch_warnings(record=True) as seen:
@@ -248,7 +219,7 @@ async def test_a_start_stopped_before_it_began_leaves_no_unfinished_work_behind(
         tasks = list(reports._launching.values())
         assert tasks, "the Forge start is handed to the background"
         for t in tasks:
-            t.cancel()  # before the start ran once: the gateway stopped in the same moment
+            t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         assert rid not in reports._launching
         del out, tasks
@@ -259,7 +230,6 @@ async def test_a_start_stopped_before_it_began_leaves_no_unfinished_work_behind(
     _stop_service(reports)
 
 
-# -- the member's Stop -----------------------------------------------------------------------
 async def test_stop_ends_a_playing_run_and_keeps_its_games(tmp_path: Path) -> None:
     fake = FakeForge()
     db, reports = _service(tmp_path, fake)
@@ -272,7 +242,7 @@ async def test_stop_ends_a_playing_run_and_keeps_its_games(tmp_path: Path) -> No
     fake.jobs[jid]["results"] = [{"game": 1, "ms": 60000, "winner": 1, "draw": False}]
     await _until(lambda: reports.get("alice", rid)["forge"]["games_done"] == 1)
     with pytest.raises(DeckError):
-        reports.stop("bob", rid)  # not his
+        reports.stop("bob", rid)
     stopped = reports.stop("alice", rid)
     await asyncio.gather(*reports._forge_cancels)
     assert fake.cancelled == [jid]
@@ -283,14 +253,12 @@ async def test_stop_ends_a_playing_run_and_keeps_its_games(tmp_path: Path) -> No
         and f["error"] == reports_module.STOPPED_BY_MEMBER
     )
     assert f["result"]["games"] == 1 and stopped["progress"] is None and stopped["status"] == "partial"
-    assert told == []  # the member stopped it: no "report finished" alert
+    assert told == []
     audit = db._one("SELECT detail_json FROM audit_log WHERE event = 'report_stopped'", ())
     assert json.loads(audit["detail_json"]) == {"report_id": rid}
-    # the page says it in their words, with the games kept
     page = report_page.report_page_html(stopped, csrf="t")
     assert "Forge stopped after 1 of 4 games, because you stopped the test." in page
     assert "id='rv-progress'" in page and "rv-progress' data-report-id" in page and "hidden>" in page
-    # stopping again changes nothing
     assert reports.stop("alice", rid)["forge"] == f
     _stop_service(reports)
 
@@ -309,7 +277,6 @@ async def test_stop_ends_a_waiting_run_and_takes_back_waiting_extra_games(tmp_pa
     assert waiting["forge"]["waiting"] is True and waiting["progress"]["phase"] == "waiting"
     stopped = reports.stop("alice", waiting["report_id"])
     assert stopped["forge"]["state"] == "cancelled" and "start" not in stopped["forge"]
-    # extra games waiting behind the playing run: stopped, the report is as it was, saying so
     more = await reports.play_more("alice", first["report_id"])
     assert more["forge"]["state"] == "queued" and more["forge"]["waiting"] is True
     back = reports.stop("alice", first["report_id"])["forge"]
@@ -318,7 +285,6 @@ async def test_stop_ends_a_waiting_run_and_takes_back_waiting_extra_games(tmp_pa
         and back["result"]["games"] == 4
         and back["more_note"] == reports_module.MORE_STOPPED
     )
-    # the playing run ends; nothing stopped starts after it
     fake.finish(reports.get("alice", playing["report_id"])["forge"]["job_id"], [1, 1, 1, 1])
     await _until(lambda: reports.get("alice", playing["report_id"])["forge"]["state"] == "done")
     await asyncio.sleep(0.2)
@@ -337,7 +303,6 @@ async def test_the_report_page_stops_a_test(stack: Stack) -> None:
     await _handed(gw.reports, sub, rid)
     page = (await b.http.get(f"/history/reports/{rid}", headers=NAV)).text
     panel = page.split("id='rv-progress'", 1)[1].split("</section>", 1)[0]
-    # the gateway's games per report (the Settings page's number, 5 by default)
     assert "data-forge-live" in panel and "Forge has played 0 of 5 games." in panel
     assert "<progress class='rv-bar' max='5' value='0'" in panel and "Under a minute so far." in panel
     assert f"href='/history/reports/{rid}?box=stop'" in panel and "Games already played are kept." in panel
@@ -354,7 +319,6 @@ async def test_the_report_page_stops_a_test(stack: Stack) -> None:
     page = (await b.http.get(r.headers["location"], headers=NAV)).text
     assert "You stopped this test." in page and "id='rv-stop'" not in page
     assert gw.reports.get(sub, rid)["forge"]["state"] == "cancelled"
-    # the app's API stops a test the same way
     gw.reports.min_interval = 0
     second = await gw.reports.run(sub, "42", simulate=False, forge=True)
     await _handed(gw.reports, sub, second["report_id"])
@@ -365,7 +329,6 @@ async def test_the_report_page_stops_a_test(stack: Stack) -> None:
     assert api.status_code == 200 and api.json()["forge"]["state"] == "cancelled", api.text
 
 
-# -- plain words -----------------------------------------------------------------------------
 async def test_a_forge_that_cant_be_reached_is_said_in_plain_words(tmp_path: Path) -> None:
     fake = DownForge()
     _, reports = _service(tmp_path, fake)
@@ -377,11 +340,9 @@ async def test_a_forge_that_cant_be_reached_is_said_in_plain_words(tmp_path: Pat
         r["forge_status"]["error"]
         == "Forge couldn't be reached, so no Forge games were played. Run the test again later."
     )
-    # Play more games names that the games never played, instead of "made before this gateway..."
     with pytest.raises(DeckError) as refused:
         await reports.play_more("alice", out["report_id"])
     assert str(refused.value) == reports_module.MORE_NOT_RUN and refused.value.extra["reason"] == "notrun"
-    # the page offers Run again in the Forge section
     page = report_page.report_page_html(r, csrf="t")
     forge = page.split("id='rv-forge'", 1)[1].split("</section>", 1)[0]
     assert html.escape(forge_module.FORGE_UNREACHABLE) in forge and "action='/decks/42/report'" in forge
@@ -389,7 +350,6 @@ async def test_a_forge_that_cant_be_reached_is_said_in_plain_words(tmp_path: Pat
     _stop_service(reports)
 
 
-# -- the progress, the same everywhere -------------------------------------------------------
 def test_progress_names_the_step_the_games_and_the_time_so_far() -> None:
     now = 10_000.0
     assert (
@@ -435,13 +395,11 @@ def test_progress_names_the_step_the_games_and_the_time_so_far() -> None:
     assert (
         p and p["text"] == "Forge has played 1 of 4 solo test games." and p["elapsed_text"] == "2 min so far"
     )
-    # the one-line mark of Home and the deck page
     line = reports_module._progress_line({"taken_at": now - 60}, playing)
     assert line.startswith("Forge has played 2 of 5 games · ") and line.endswith(" so far")
     assert reports_module._progress_line({"research_state": "running", "taken_at": now}, {}).startswith(
         "the solo test is running on the research service · "
     )
-    # the panel: the bar only while games are counted, never a time left
     html = report_page.progress_html(
         {"report_id": "rep_x", "progress": {**p, "elapsed_text": "2 min so far"}, "forge_solo": solo}
     )
@@ -450,9 +408,6 @@ def test_progress_names_the_step_the_games_and_the_time_so_far() -> None:
 
 
 async def test_the_forge_refresher_stops_before_the_database_closes(tmp_path: Path, idp: Any) -> None:
-    """The refresher reads the database every round. A gateway shutting down (a test's end too)
-    closed the database while it still ran, so its next round failed with "Cannot operate on a
-    closed database" in the log. The shutdown now stops it first."""
     from .conftest import build_stack, run_stack
 
     st = build_stack(tmp_path, idp, AUTO_PROXY.but(settings={"forge_url": "http://forge.test"}))
@@ -461,7 +416,7 @@ async def test_the_forge_refresher_stops_before_the_database_closes(tmp_path: Pa
         reports = st.gw.reports
         assert reports.forge is not None
 
-        async def rounds_forever() -> None:  # an unfinished run: a round, a pause, again
+        async def rounds_forever() -> None:
             while True:
                 reports.db._one("SELECT COUNT(*) FROM reports", ())
                 rounds.append(1)
@@ -473,5 +428,5 @@ async def test_the_forge_refresher_stops_before_the_database_closes(tmp_path: Pa
         assert task is not None
         await asyncio.sleep(0.05)
         assert rounds and not task.done()
-    await asyncio.sleep(0.05)  # a round after the database closed would have ended it with an error
+    await asyncio.sleep(0.05)
     assert task.cancelled(), task.exception()

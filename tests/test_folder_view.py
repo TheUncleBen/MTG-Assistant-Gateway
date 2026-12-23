@@ -1,8 +1,3 @@
-"""My decks by folder (folderview.py, 0.7.28 §6): one level of the folder tree at a time, folders
-A to Z above the decks directly in the open folder, a breadcrumb back up, the name filter over
-every deck with each match's folder, the backup folder hidden everywhere, the old Folder
-dropdown gone, and the tree read once and kept like the deck list."""
-
 from __future__ import annotations
 
 import html
@@ -10,12 +5,12 @@ import re
 
 from mtg_gateway import folderview as fv
 
-from .test_companion import NAV, Stack, linked_browser, stack_options  # noqa: F401  (fixture)
+from .test_companion import NAV, Stack, linked_browser, stack_options  # noqa: F401
 
 ROOT = 1
 
 
-def _info(*folders: tuple[int, str, int, bool], backup: set[int] = frozenset()) -> dict:  # type: ignore[assignment]
+def _info(*folders: tuple[int, str, int, bool], backup: set[int] = frozenset()) -> dict:
     out = [{"id": ROOT, "name": "No folder", "depth": 0, "parent": None, "private": False}]
     depth = {ROOT: 0}
     for fid, name, parent, private in folders:
@@ -51,7 +46,7 @@ def _deck(i: int, name: str, folder_id: int | None, updated: str = "2026-01-01")
 ROWS = [
     _deck(1, "Top deck", None, "2026-03-01"),
     _deck(2, "Root deck", ROOT, "2026-02-01"),
-    _deck(3, "Lost deck", 999),  # a folder the tree doesn't have: shown at the top level
+    _deck(3, "Lost deck", 999),
     _deck(4, "Atraxa precon", 11),
     _deck(5, "Zur brew", 12),
     _deck(6, "Another brew", 12, "2026-05-01"),
@@ -62,13 +57,13 @@ ROWS = [
 
 def test_the_top_level_shows_its_folders_a_to_z_and_only_its_own_decks() -> None:
     level = fv.arrange(ROWS, INFO, folder_id=None, q="", order="updated")
-    assert [t["name"] for t in level.folders] == ["Archive", "commander"]  # A to Z, any case
+    assert [t["name"] for t in level.folders] == ["Archive", "commander"]
     assert [d["name"] for d in level.decks] == ["Top deck", "Root deck", "Lost deck"]
     commander = level.folders[1]
     assert (commander["decks"], commander["subfolders"]) == (1, 2)
-    assert level.folders[0]["decks"] == level.folders[0]["subfolders"] == 0  # empty folders show
+    assert level.folders[0]["decks"] == level.folders[0]["subfolders"] == 0
     assert level.crumbs == [(None, "Decks")] and level.current is None
-    assert level.total == 7  # the copy in the backup folder is not counted
+    assert level.total == 7
 
 
 def test_an_open_folder_has_a_breadcrumb_its_subfolders_and_its_decks() -> None:
@@ -79,10 +74,10 @@ def test_an_open_folder_has_a_breadcrumb_its_subfolders_and_its_decks() -> None:
         ("Precons", False, 1),
     ]
     assert [d["name"] for d in level.decks] == ["Commander loose deck"]
-    assert level.decks[0]["folder"] is None  # the breadcrumb already says where these are
+    assert level.decks[0]["folder"] is None
     deeper = fv.arrange(ROWS, INFO, folder_id=12, q="", order="name")
     assert deeper.crumbs == [(None, "Decks"), (10, "commander"), (12, "Brews")]
-    assert [d["name"] for d in deeper.decks] == ["Another brew", "Zur brew"]  # the deck order applies
+    assert [d["name"] for d in deeper.decks] == ["Another brew", "Zur brew"]
 
 
 def test_the_filter_searches_every_deck_and_says_where_each_one_is() -> None:
@@ -117,8 +112,8 @@ def test_the_backup_folder_and_everything_in_it_never_shows() -> None:
 
 def test_folder_addresses_by_id_and_old_ones_by_name() -> None:
     assert fv.resolve_folder(INFO, "12") == 12
-    assert fv.resolve_folder(INFO, "Precons") == 11  # an address from before 0.7.28
-    assert fv.resolve_folder(INFO, "1") is None  # the top level itself
+    assert fv.resolve_folder(INFO, "Precons") == 11
+    assert fv.resolve_folder(INFO, "1") is None
     assert fv.resolve_folder(INFO, "nope") is None and fv.resolve_folder(INFO, "") is None
     assert fv.resolve_folder(None, "12") is None
 
@@ -140,10 +135,9 @@ def test_the_html_breadcrumb_tiles_and_empty_states() -> None:
     assert "<nav class='crumbs' aria-label='Folder path'>" in html
     assert "href='/decks?order=name'>Decks</a>" in html
     assert "href='/decks?folder=10&amp;order=name'>commander</a>" in html
-    # the open folder is the section's heading, with what it holds, not the trail's last word
     assert "aria-current='page'" not in html
     assert "<h2 id='fv-here'>Brews <span class='ui-sub'>" in html
-    assert "class='plain decklist list'" in html and "Folders <span" not in html  # no subfolders here
+    assert "class='plain decklist list'" in html and "Folders <span" not in html
     top = fv.level_html(
         fv.arrange(ROWS, INFO, folder_id=None, q="", order="updated"),
         covers={},
@@ -151,7 +145,7 @@ def test_the_html_breadcrumb_tiles_and_empty_states() -> None:
         view="grid",
         order="updated",
     )
-    assert "class='crumbs'" not in top  # nothing to go back to
+    assert "class='crumbs'" not in top
     assert "<span class='sub'>1 deck · 2 folders</span>" in top and "<span class='sub'>Empty</span>" in top
     assert "href='/decks?folder=20'" in top and "Folders <span class='ui-sub'>2</span>" in top
     brews = fv.level_html(
@@ -189,9 +183,6 @@ def test_the_html_breadcrumb_tiles_and_empty_states() -> None:
     )
 
 
-# -- the pages -------------------------------------------------------------------------------------
-
-
 async def test_my_decks_opens_folders_and_hides_the_backup_folder(stack: Stack) -> None:
     ark = stack.ark
     root = 1000 + ark.users["alice"]["id"]
@@ -212,24 +203,19 @@ async def test_my_decks_opens_folders_and_hides_the_backup_folder(stack: Stack) 
         assert re.search(r"<li><a class='ui-cap' href='/decks\?folder=501'>Commander</a></li>", inside)
         assert "Precon in a folder" in inside and "Sample Commander Deck" not in inside
         assert "<input type='hidden' name='folder' value='502'>" in inside
-        found = (await b.http.get("/decks?folder=502&q=sample", headers=NAV)).text  # every folder
+        found = (await b.http.get("/decks?folder=502&q=sample", headers=NAV)).text
         assert "Sample Commander Deck" in found and "Precon in a folder" not in found
         api = (await b.http.get("/api/decks/mine", params={"shape": "list", "folder": "501"})).json()
         assert ">Precons</span>" in api["html"] and "title='Private folder'" in api["html"]
-        # the tree was read once for all of that: it is kept like the deck list
         assert ark.calls.count(("GET", "/api/decks/folderTree/")) == 1
-        # the old Folders page's address goes to My decks (its boxes do the folder work now)
         gone = await b.http.get("/folders", headers=NAV)
         assert gone.status_code == 303 and gone.headers["location"] == "/decks"
-        assert root  # the top level is never a tile
+        assert root
     finally:
         await b.aclose()
 
 
 async def test_the_backup_folder_stays_hidden_with_backups_switched_off(stack: Stack) -> None:
-    """With MTG_ARCHIDEKT_BACKUPS off the gateway's backup folder still never
-    shows on My decks or the Folders page, and a deck in it is handled as with backups on: kept
-    out of My decks and listed as a backup copy."""
     ark = stack.ark
     ark.folders["alice"] = [
         {"id": 501, "name": "Commander", "private": False},
@@ -247,15 +233,12 @@ async def test_the_backup_folder_stays_hidden_with_backups_switched_off(stack: S
         assert "MTG Gateway Backups" not in (await b.http.get("/decks?folder=503", headers=NAV)).text
         tree = (await b.http.get("/decks/api/folders")).json()
         assert [f["name"] for f in tree["folders"] if f["depth"]] == ["Commander"]
-        assert [d["id"] for d in await decks.backup_copies("user-1")] == ["46"]  # conftest's member
+        assert [d["id"] for d in await decks.backup_copies("user-1")] == ["46"]
     finally:
         await b.aclose()
 
 
 async def test_the_server_refuses_the_backup_folder_as_a_target(stack: Stack) -> None:
-    """A hand-made POST cannot move a deck into the backup folder (or a folder
-    in it), rename it, or make a folder inside it; each is refused as the move by name refuses
-    it, and nothing is sent. A deck already in it keeps its place when its own folder is posted."""
     import pytest
 
     from mtg_gateway.decks import DeckError
@@ -288,7 +271,7 @@ async def test_the_server_refuses_the_backup_folder_as_a_target(stack: Stack) ->
     finally:
         await b.aclose()
     decks = stack.h.app.state.gateway.decks
-    sub = "user-1"  # the signed-in member (conftest)
+    sub = "user-1"
     with pytest.raises(DeckError) as exc:
         await decks.move_deck(sub, "42", 503)
     assert str(exc.value) == "No folder is called “MTG Gateway Backups”. Your folders: Commander."
@@ -296,10 +279,6 @@ async def test_the_server_refuses_the_backup_folder_as_a_target(stack: Stack) ->
 
 
 async def test_a_folder_cannot_be_named_like_the_backup_folder(stack: Stack) -> None:
-    """Renaming a folder to the backup folder's name, or making one with it, would hide that
-    folder and list its decks as backup copies (the folder list matches the name exactly anywhere,
-    and in any capitals directly under the top level), so both are refused and nothing is sent.
-    The same name in other capitals deeper down is not the backup folder and is allowed."""
     ark = stack.ark
     ark.folders["alice"] = [
         {"id": 501, "name": "Commander", "private": False},
@@ -322,7 +301,6 @@ async def test_a_folder_cannot_be_named_like_the_backup_folder(stack: Stack) -> 
             words = f"“{data['name']}” is the name of the gateway's backup folder. Pick another name."
             assert words in r.text or html.escape(words) in r.text, (data, r.text[:300])
         assert all(m == "GET" for m, _p in ark.calls[calls:]), ark.calls[calls:]
-        # other capitals below the top level are another folder to the gateway, so allowed
         r = await b.http.post(
             "/folders",
             data={"csrf": csrf, "action": "rename", "folder_id": "502", "name": "mtg gateway backups"},
@@ -348,8 +326,6 @@ async def test_a_folder_write_drops_the_kept_tree(stack: Stack) -> None:
 
 
 async def test_home_goldfish_and_compare_do_without_deck_js(stack: Stack) -> None:
-    """Home loads only decks.js; Goldfish and Compare load the card viewer
-    without deck.js; the deck page and My decks still load it."""
     b = await linked_browser(stack)
     try:
         home = (await b.http.get("/", headers=NAV)).text

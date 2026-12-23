@@ -1,7 +1,3 @@
-"""The newer-release notice for admins (update_check.py): GitHub's answer is read strictly, only a
-newer MAJOR.MINOR.PATCH counts, admins see it on every page, members never do, and the off switch
-sends nothing."""
-
 from __future__ import annotations
 
 import json
@@ -116,8 +112,8 @@ async def test_a_newer_release_is_found_with_an_anonymous_request() -> None:
 @pytest.mark.parametrize(
     "answer",
     [
-        _release(f"v{__version__}"),  # the same version
-        _release("v0.0.1"),  # older
+        _release(f"v{__version__}"),
+        _release("v0.0.1"),
         _release(f"v{NEWER}", prerelease=True),
         _release(f"v{NEWER}", draft=True),
         _release("nightly"),
@@ -156,7 +152,7 @@ async def test_a_failed_lookup_is_reported_and_retried(monkeypatch) -> None:
 
 
 def test_the_off_switch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert make_settings(tmp_path).update_check is False  # the test harness never asks GitHub
+    assert make_settings(tmp_path).update_check is False
     _env(tmp_path, monkeypatch)
     assert load_settings().update_check is True
     monkeypatch.setenv("MTG_UPDATE_CHECK", "false")
@@ -184,7 +180,7 @@ async def test_admins_see_the_notice_and_the_steps_members_do_not(gw: Harness) -
         r = await b.http.get("/admin", headers=NAVIGATE)
         assert "id='updates'" in r.text and f"Version {NEWER} is available" in r.text
         assert f"MTG_TAG={NEWER}" in r.text and "docker compose pull" in r.text and "Re-pull" in r.text
-        assert f"Gateway {NEWER} is available" not in r.text  # the card, not the banner as well
+        assert f"Gateway {NEWER} is available" not in r.text
         o = (await b.http.get("/api/v1/admin/overview")).json()
         assert o["system"]["updates"]["latest"] == NEWER and o["system"]["updates"]["update_available"]
     finally:
@@ -198,7 +194,7 @@ async def test_admins_see_the_notice_and_the_steps_members_do_not(gw: Harness) -
         assert r.status_code == 200 and "is available" not in r.text and NEWER not in r.text
     finally:
         await m.http.aclose()
-    json.dumps(update_check.status())  # the API answer stays JSON
+    json.dumps(update_check.status())
 
 
 @pytest.mark.parametrize(

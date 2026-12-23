@@ -1,24 +1,3 @@
-"""Tolerant reader for pasted plain-text decklists.
-
-Accepts the common shapes people paste from Archidekt, Moxfield, MTGO and
-Arena exports:
-
-    1 Sol Ring
-    1x Sol Ring
-    1 Sol Ring (cmr) 436
-    1 Sol Ring (CMR) 436 *F* [Ramp]
-    1 Sol Ring [Ramp{top}]
-    1 Opt [Maybeboard{noDeck}{noPrice}]   (Archidekt's flags: {noDeck} keeps the row out of the deck)
-    1 Aesi, Tyrant of Gyre Strait *CMDR*  (a trailing *CMDR* marks the commander)
-    Sol Ring                      (quantity defaults to 1)
-    Commander:  /  // Lands  /  Sideboard   (section headers become the category)
-    ## Commander  /  ## Main Deck (99 cards)  (markdown headings, as the research tools print)
-    SB: 1 Negate                  (MTGO sideboard prefix)
-    # comments and blank lines are skipped (a comment is listed as not read)
-
-Nothing here contacts any service.
-"""
-
 from __future__ import annotations
 
 import re
@@ -56,7 +35,6 @@ HEADER_WORDS = {
     "battles",
     "tokens",
     "considering",
-    # the research tools' headings (edhrec_average_deck groups by type, precon_decklist "Main Deck")
     "main deck",
     "creature",
     "instant",
@@ -71,22 +49,15 @@ MAIN_SECTIONS = ("deck", "main", "mainboard", "maindeck", "main deck")
 SIDE_ZONES = {"sideboard", "maybeboard", "considering"}
 SIDE_CATEGORY = {"sideboard": "Sideboard", "maybeboard": "Maybeboard", "considering": "Maybeboard"}
 FINISH_MARKS = {"F": "Foil", "E": "Etched"}
-# Lines that are not cards although they read like one: a footer such as "Total: 100 cards" or
-# "Cards: 99", and links. They are left out (and reported) instead of becoming a card of that name.
 NOT_A_CARD = re.compile(
     r"^(?:total|cards?|count|deck size|main ?deck|sideboard|maybeboard)\b[^A-Za-z]*\d", re.I
 )
 LINK = re.compile(r"://|^www\.", re.I)
-# A line in markdown bold ("**Total: 100 cards**", precon_decklist's footer) is read without it.
 BOLD = re.compile(r"^\*\*(.+)\*\*$")
-# A trailing *CMDR* (which the research service's goldfish tools accept) marks the commander.
 CMDR_MARK = re.compile(r"\s+\*CMDR\*(?=\s|$)", re.I)
-# A quantity that is negative, not whole or too big ("-1 Island", "1.5 Island", "1000x Island"):
-# refused rather than read as part of the card name. A bare four-digit number is left alone, since
-# it can start a card name (1996 World Champion).
 BAD_QUANTITY = re.compile(r"^(?:SB:\s*)?(?:(?:-\d+|\d+[.,]\d+)\s*[xX]?|\d{4,}\s*[xX])\s")
 CATEGORY_FLAG = re.compile(r"\{(.*?)\}")
-MAX_LINE_CHARS = 300  # no card line is anywhere near this; it also bounds the regex work per line
+MAX_LINE_CHARS = 300
 MAX_LINES = 5000
 
 
@@ -103,16 +74,13 @@ class ListCard:
     categories: list[str] = field(default_factory=list)
     foil: bool = False
     zone: str = "main"
-    finish: str = ""  # "Foil", "Etched" or "" (normal); ``foil`` is True for either premium finish
-    label: str = ""  # Archidekt's ^label^ (a note with a colour), kept apart from the categories
-    board: str = ""  # for zone "side": the Archidekt category it came from (Sideboard, Maybeboard...)
-    no_price: bool = False  # Archidekt's {noPrice}: the row's category is left out of the deck's price
+    finish: str = ""
+    label: str = ""
+    board: str = ""
+    no_price: bool = False
 
 
 def _header(line: str) -> str | None:
-    """The section a header line starts, or None. "// Lands", Archidekt's "# Sideboard" and
-    "Commander:" name a known section; a markdown heading of two or more "#" ("## Commander",
-    "## Main Deck (99 cards)", "## Artifact", as the research tools print lists) is always one."""
     s = line.strip()
     heading = re.match(r"^(#+)\s*(.*)$", s)
     level = len(heading.group(1)) if heading else 0
@@ -129,13 +97,9 @@ def _header(line: str) -> str | None:
 
 
 def parse_decklist(text: str, unread: list[str] | None = None) -> list[ListCard]:
-    """The cards of a pasted list. Lines that are clearly not cards (a "Total: 100 cards"
-    footer, a link) are skipped; pass a list as ``unread`` to collect them so the caller can say
-    which lines were not read. A row whose first (primary) category carries Archidekt's
-    ``{noDeck}`` flag goes to zone "side", as Archidekt leaves it out of the deck."""
     cards: list[ListCard] = []
     section: str | None = None
-    no_deck: set[str] = set()  # category names flagged {noDeck} (and {noPrice}) anywhere in the text
+    no_deck: set[str] = set()
     no_price: set[str] = set()
     lines = text.replace("\r", "").split("\n")
     if len(lines) > MAX_LINES:
@@ -143,17 +107,14 @@ def parse_decklist(text: str, unread: list[str] | None = None) -> list[ListCard]
     for raw in lines:
         if len(raw) > MAX_LINE_CHARS:
             raise DecklistError(f"line longer than {MAX_LINE_CHARS} characters: {raw[:80]}")
-        # Collapse whitespace runs: they are the input that made the line pattern backtrack
-        # quadratically, and they carry no meaning in a card line.
         line = " ".join(raw.split())
         if not line:
             continue
-        header = _header(line)  # "Sideboard", "// Lands", Archidekt's "# Sideboard"
+        header = _header(line)
         if header is not None:
             section = header
             continue
         if line.startswith("#") or line.startswith("//"):
-            # a comment, or a title such as "# Average Deck for ...": not read, and said so
             if unread is not None and len(unread) < 50:
                 unread.append(line[:120])
             continue
@@ -166,7 +127,6 @@ def parse_decklist(text: str, unread: list[str] | None = None) -> list[ListCard]
         if not m or not m.group("name").strip():
             raise DecklistError(f"could not read line: {line[:80]}")
         name = m.group("name").strip().rstrip(",")
-        # A "|" is in no card name: "Set: FRC | Type: Commander Deck" (precon_decklist's header)
         if LINK.search(line) or " | " in line or (not m.group("qty") and NOT_A_CARD.match(line)):
             if unread is not None and len(unread) < 50:
                 unread.append(shown[:120])
@@ -223,10 +183,7 @@ def parse_decklist(text: str, unread: list[str] | None = None) -> list[ListCard]
 
 
 def merge(cards: list[ListCard]) -> list[ListCard]:
-    """Combine repeated lines for the same name, printing and zone."""
     out: dict[tuple[str, str, str, str], ListCard] = {}
-    # Per merged card, its categories as an ordered set: a membership test on the list made a
-    # crafted list with thousands of distinct categories on one card quadratic.
     seen: dict[tuple[str, str, str, str], dict[str, None]] = {}
     for c in cards:
         key = (c.name.lower(), c.set_code, c.collector_number, c.zone)
@@ -244,17 +201,9 @@ def merge(cards: list[ListCard]) -> list[ListCard]:
 
 
 def to_text(cards: list[ListCard], *, with_categories: bool = True, zone: str = "main") -> str:
-    """Render one zone as a plain list the research and simulation tools accept.
-
-    No section headers: Mystic Forge's parser has none and would read "Commander"
-    or "Sideboard" as card names. Commanders come first because goldfish_run
-    treats the first line as the commander. Returns "" when the zone is empty.
-    """
     chosen = [c for c in cards if c.zone == zone]
     commanders = [c for c in chosen if "Commander" in c.categories]
     rest = [c for c in chosen if c not in commanders]
-    # The commander line carries its category too (with_categories), so a plain .txt export reads
-    # back with its commander; Mystic Forge accepts the bracketed category on the first line.
     lines = [_line(c, with_categories=with_categories) for c in commanders]
     lines += [_line(c, with_categories=with_categories) for c in rest]
     return "\n".join(lines) + ("\n" if lines else "")
@@ -264,11 +213,6 @@ _FACE_SPLIT = re.compile(r"^(\d+x?\s+)(.+?)((?:\s+\([^)]*\)[^\[\*]*)?(?:\s+\*[FE
 
 
 def front_faces(text: str) -> str:
-    """``text`` with every double-faced or split card named by its front face only: "1 Enduring
-    Angel // Angelic Enforcer [Creatures]" becomes "1 Enduring Angel [Creatures]". Archidekt names
-    such cards with both faces, which Scryfall's collection lookup (the research service's way of
-    reading a list) does not find, so the simulators dropped them; the front face alone is found
-    by every Scryfall lookup and by Archidekt's import. Set, number, finish and categories stay."""
     out = []
     for line in text.splitlines():
         m = _FACE_SPLIT.match(line)
@@ -279,17 +223,11 @@ def front_faces(text: str) -> str:
 
 
 def clean_text(value: Any) -> str:
-    """One line of plain text: control and format characters (newlines, bidi overrides) and
-    line or paragraph separators become spaces and whitespace runs collapse. Names and categories
-    end up in the diff the user reviews line by line, so one value can never forge another row."""
     s = "".join(" " if unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") else ch for ch in str(value))
     return " ".join(s.split())
 
 
 def clean_category(value: Any) -> str:
-    """A category as it may appear inside one list line's ``[a,b]``: one line, and without the
-    brackets and commas that delimit the list (a category read from a public deck must never
-    close the brackets and start a card line of its own)."""
     return clean_text(re.sub(r"[\[\],^]", " ", clean_text(value)))
 
 

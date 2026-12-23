@@ -1,18 +1,3 @@
-"""A member's account-wide Archidekt lists (0.7.43, Archidekt parity release 2): category
-templates, personal default categories, the color tag list, pinned cards and custom cards.
-
-Reading a list is a plain read. Every change is a proposal of kind ``lists`` with one review row
-per change, approved like any other write: semi-auto may apply a small one (``low``), and a
-delete (a template, a color tag, a custom card, or all pins at once) waits for the member's own
-press in every approval mode (``destructive``, modes.MEMBER_ONLY). The member's own press on the
-My lists page (lists_page.py) makes the same proposal and applies it at once, as a hand edit
-does. An apply reads the list again first, stops with nothing sent when a change no longer fits
-it ("needs a look"), keeps the entries it changes as they were just before (the result's
-``before``, shown on the change's page under History) and reads the list back afterwards.
-
-The requests are archidekt_account.py's, which are archidekt.com's own (REQUESTS.md); none has
-been run against archidekt.com yet, so the read-back decides what the member is told."""
-
 from __future__ import annotations
 
 import asyncio
@@ -30,10 +15,9 @@ from .digits import is_digits
 if TYPE_CHECKING:
     from .decks import DeckService
 
-LISTS_TARGET = "lists"  # deck_id of a lists proposal: it is about the account, not one deck
+LISTS_TARGET = "lists"
 LISTS_NAME = "Your Archidekt lists"
 KINDS = ("templates", "default_categories", "color_tags", "pins", "custom_cards", "collection_tags")
-# What each list is called in a sentence, and the operations each takes
 NOUNS = {
     "templates": "category templates",
     "default_categories": "default categories",
@@ -48,10 +32,8 @@ OPS = {
     "color_tags": ("create", "edit", "delete"),
     "pins": ("pin", "edit", "unpin", "remove_all"),
     "custom_cards": ("create", "edit", "delete"),
-    # the tags on the member's binder entries (0.7.46, parity release 3; collection_tags.py)
     "collection_tags": ("create", "edit", "delete"),
 }
-# Waits for the member's own press in every approval mode
 DELETES = frozenset(
     {
         ("templates", "delete"),
@@ -59,32 +41,27 @@ DELETES = frozenset(
         ("collection_tags", "delete"),
         ("custom_cards", "delete"),
         ("pins", "remove_all"),
-        # they take entries out of a list as well (security review 0.7.43)
         ("pins", "unpin"),
         ("default_categories", "clear"),
     }
 )
-# a Premier template, or default categories naming one, could file a card into the commander zone
-# when it is added with no category of its own (security review 0.7.43): never an assistant's
 PREMIER_NOTE = (
     "Premier can make a category's cards count as the deck's commanders, so this waits for your own "
     "press in every approval mode."
 )
-MAX_CHANGES = 30  # changes in one proposal
+MAX_CHANGES = 30
 TEMPLATE_NAME_MAX = 60
-TAG_NAME_MAX = 32  # Archidekt's own limit (its color tag form)
-DEFAULT_TAG_COLOR = "#fa890d"  # Archidekt's own default (its color tag form)
-PIN_NOTES_MAX = 256  # the site's notes box
+TAG_NAME_MAX = 32
+DEFAULT_TAG_COLOR = "#fa890d"
+PIN_NOTES_MAX = 256
 PIN_MAX_COPIES = 100
-MAX_PINS = 150  # the site's own count ("7 / 150")
+MAX_PINS = 150
 FINISHES = ("Normal", "Foil", "Etched")
 CUSTOM_TEXT_MAX = 2000
 CUSTOM_SHORT_MAX = 200
-# A custom card's picture is set only by the member's own upload on the page, never by a change
-# an assistant proposes
 PICTURE_FIELDS = ("frontImageUrl", "backImageUrl")
 CUSTOM_LONG_FIELDS = ("frontText", "backText")
-DEFAULT_PAGE_SIZE = 100  # Archidekt's own page of default categories
+DEFAULT_PAGE_SIZE = 100
 
 
 def _err(text: str) -> DeckError:
@@ -121,9 +98,6 @@ def _same(a: str, b: str) -> bool:
     return a.casefold() == b.casefold()
 
 
-# -- reading ----------------------------------------------------------------------------------
-
-
 def _template(t: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": t.get("id"),
@@ -144,7 +118,7 @@ def _card_parts(card: Any) -> dict[str, Any]:
         "set_code": str(edition.get("editioncode") or "").upper(),
         "set_name": clean_text(str(edition.get("editionname") or "")),
         "collector_number": str(card.get("collectorNumber") or ""),
-        "uid": str(card.get("uid") or ""),  # the Scryfall id: the My lists page's thumbnail
+        "uid": str(card.get("uid") or ""),
     }
 
 
@@ -179,25 +153,17 @@ def _custom(c: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _get(decks: DeckService, sub: str, fn: Any) -> Any:
-    return await decks._call(sub, fn)  # an Archidekt refusal comes back as a DeckError
+    return await decks._call(sub, fn)
 
 
-# Each list's total as last read, per member: the My lists page's tab bar and the Account page's
-# panel show the counts they know without a read of their own (one Archidekt read per tab view).
-# A list never read yet has no count there; a custom card search does not count (it is a subset).
 _COUNTS: dict[str, dict[str, int]] = {}
 
 
 def counts(sub: str) -> dict[str, int]:
-    """The totals of ``sub``'s lists as last read, by kind (only the kinds read so far)."""
     return dict(_COUNTS.get(sub) or {})
 
 
 def read_counts_again(sub: str) -> None:
-    """A reload of Binder › Lists (the browser's Reload, the app's pull): the totals are read
-    again by the page's own ask for them (lists_page.COUNTS_API). A list resting after a failed
-    read (COUNT_RETRY_AFTER) stays resting, so a run of pulls never adds up on a struggling
-    Archidekt."""
     _COUNTS.pop(sub, None)
 
 
@@ -206,20 +172,15 @@ def forget_counts(sub: str) -> None:
     _COUNT_FAILED.pop(sub, None)
 
 
-# A list whose count read failed, per member, and until when it is left alone (security review
-# 0.7.44 S-01): the My lists page reads the missing counts on every view, so a list Archidekt can't
-# answer would otherwise be read again by each view and add to the shared breaker every time.
-COUNT_RETRY_AFTER = 300.0  # seconds
+COUNT_RETRY_AFTER = 300.0
 _COUNT_FAILED: dict[str, dict[str, float]] = {}
 
 
 def count_failed(sub: str, kind: str, now: float) -> None:
-    """Leave ``kind``'s count read alone for ``sub`` until COUNT_RETRY_AFTER from ``now``."""
     _COUNT_FAILED.setdefault(sub, {})[kind] = now + COUNT_RETRY_AFTER
 
 
 def count_resting(sub: str, now: float) -> set[str]:
-    """The kinds whose count read failed for ``sub`` lately (the expired ones are dropped)."""
     held = _COUNT_FAILED.get(sub)
     if not held:
         return set()
@@ -231,7 +192,6 @@ def count_resting(sub: str, now: float) -> set[str]:
 
 
 async def read(decks: DeckService, sub: str, kind: str, *, page: int = 1, search: str = "") -> dict[str, Any]:
-    """One list as it is on Archidekt now, in the gateway's own words."""
     if kind not in KINDS:
         raise _err(f"which_list must be one of: {', '.join(KINDS)}.")
     got = await _read(decks, sub, kind, page=page, search=search)
@@ -292,9 +252,6 @@ async def _read(decks: DeckService, sub: str, kind: str, *, page: int, search: s
     }
 
 
-# -- one change, checked against the list as it is now ------------------------------------------
-
-
 def _one(items: list[dict[str, Any]], name: Any, what: str, *, key: str = "name") -> dict[str, Any]:
     want = clean_text(str(name or ""))
     if not want:
@@ -337,7 +294,7 @@ async def _resolve(decks: DeckService, sub: str, c: dict[str, Any]) -> dict[str,
         raise
 
 
-async def _plan(  # noqa: C901, PLR0912, PLR0915
+async def _plan(
     decks: DeckService,
     sub: str,
     kind: str,
@@ -345,9 +302,6 @@ async def _plan(  # noqa: C901, PLR0912, PLR0915
     now: dict[str, Any],
     picture: dict[str, str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """(ops, review rows) for ``changes`` against the list as it is now (``now`` from read).
-    ``picture``: a custom card picture the member uploaded on the page (set_picture), never
-    anything an assistant sent."""
     items = now["items"]
     ops: list[dict[str, Any]] = []
     rows: list[dict[str, Any]] = []
@@ -563,7 +517,7 @@ async def _plan(  # noqa: C901, PLR0912, PLR0915
                 {"op": op, "id": p["id"], "name": p["name"], "was": p, **new},
                 f"Pin “{p['name']}”: " + ", ".join(said),
             )
-        else:  # custom cards
+        else:
             if op == "create":
                 fields = _custom_fields(c.get("fields"), {})
                 add(
@@ -633,7 +587,6 @@ _FIELD_WORDS = {
 
 
 async def _binder_tag_note(decks: DeckService, sub: str, tag: dict[str, Any]) -> str:
-    """How many binder entries carry ``tag`` (the delete takes it off them), from one whole read."""
     from . import collection_tags
 
     try:
@@ -698,9 +651,7 @@ async def _custom_by_name(decks: DeckService, sub: str, c: dict[str, Any]) -> di
 
 
 def _custom_fields(raw: Any, base: dict[str, Any]) -> dict[str, Any]:
-    """A custom card's text fields: ``base`` (the card as it is, for an edit) with ``raw`` on
-    top. Pictures are never taken from ``raw``."""
-    if raw == {} and base:  # a new picture alone (set_picture)
+    if raw == {} and base:
         return {k: base.get(k) for k in CUSTOM_CARD_FIELDS}
     if not isinstance(raw, dict) or not raw:
         raise _err(
@@ -739,11 +690,7 @@ def _custom_fields(raw: Any, base: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-# -- the proposal -------------------------------------------------------------------------------
-
-
 def risk_of(rows: list[dict[str, Any]] | None, *, max_rows: int) -> tuple[str, str]:
-    """The approval tier of a lists proposal (modes.risk_of hands ``lists`` proposals here)."""
     rows = rows or []
     if any(r.get("destructive") and (r.get("note") or "").endswith(PREMIER_NOTE) for r in rows):
         return (
@@ -760,8 +707,6 @@ def risk_of(rows: list[dict[str, Any]] | None, *, max_rows: int) -> tuple[str, s
 async def propose(
     decks: DeckService, sub: str, kind: str, changes: Any, *, picture: dict[str, str] | None = None
 ) -> dict[str, Any]:
-    """Check ``changes`` against the list as it is now and store them as one waiting proposal.
-    ``picture`` only from set_picture: the member's own upload on the page."""
     if kind not in KINDS:
         raise _err(f"which_list must be one of: {', '.join(KINDS)}.")
     if not isinstance(changes, list) or not changes:
@@ -788,9 +733,6 @@ async def propose(
     return decks.describe(sub, pid)
 
 
-# -- applying -----------------------------------------------------------------------------------
-
-
 def _stale(text: str) -> DeckError:
     return needs_look_error(text)
 
@@ -799,7 +741,7 @@ async def _send(decks: DeckService, sub: str, fn: Any) -> Any:
     return await decks._call_unslotted(sub, fn)
 
 
-async def apply(  # noqa: C901, PLR0912, PLR0915
+async def apply(
     decks: DeckService, sub: str, row: dict[str, Any], progress: dict[str, Any]
 ) -> dict[str, Any]:
     c = row.get("changes") or {}
@@ -809,7 +751,6 @@ async def apply(  # noqa: C901, PLR0912, PLR0915
         raise DeckError("invalid", "This proposal names a list this gateway does not know.")
     client = decks.client
     before: list[dict[str, Any]] = []
-    # 1. the list as it is now: every change must still fit it, else nothing is sent
     if kind == "custom_cards":
         for op in ops:
             if op["op"] == "create":
@@ -844,7 +785,6 @@ async def apply(  # noqa: C901, PLR0912, PLR0915
     else:
         before = [{"oracle_id": o["oracle_id"], "name": o["name"]} for o in ops]
     progress["before"] = before
-    # 2. the writes, one at a time
     made: dict[int, Any] = {}
     for n, op in enumerate(ops):
         kind_op = op["op"]
@@ -938,7 +878,6 @@ async def apply(  # noqa: C901, PLR0912, PLR0915
                     )
                 elif kind_op == "edit":
                     hit = next(b for b in before if b["id"] == op["id"])
-                    # its pictures stay, but for one the member just uploaded on the page
                     keep = {k: hit.get(k) for k in PICTURE_FIELDS if k not in (op.get("pictures") or [])}
                     fields = {**op["fields"], **keep}
                     await _send(
@@ -952,7 +891,7 @@ async def apply(  # noqa: C901, PLR0912, PLR0915
                     await _send(decks, sub, lambda token, *_, i=op["id"]: client.delete_custom_card(token, i))
         except DeckError as exc:
             progress["done"] = n
-            if exc.kind == "contract":  # Archidekt answered 400: it refused this one change
+            if exc.kind == "contract":
                 raise DeckError(
                     "rejected",
                     f"Archidekt refused “{op.get('name') or kind_op}”: {exc}. "
@@ -964,7 +903,6 @@ async def apply(  # noqa: C901, PLR0912, PLR0915
                 ) from exc
             raise
         progress["done"] = n + 1
-    # 3. the read-back
     mismatches = await _check(decks, sub, kind, ops, made)
     result = {
         "list": kind,
@@ -988,13 +926,11 @@ def _owner(decks: DeckService, sub: str) -> int:
     return int(uid)
 
 
-async def _check(  # noqa: C901
+async def _check(
     decks: DeckService, sub: str, kind: str, ops: list[dict[str, Any]], made: dict[int, Any]
 ) -> list[str]:
-    """What the list read back from Archidekt does not show of ``ops``, in words."""
     out: list[str] = []
     if kind == "default_categories":
-        # the cards may be on any page: read them all (100 a page), up to ten pages
         rows: dict[int, list[str]] = {}
         page = 1
         while page <= 10:
@@ -1004,7 +940,7 @@ async def _check(  # noqa: C901
                 break
             page += 1
         else:
-            return []  # too long a list to check every card: the writes were accepted
+            return []
         for op in ops:
             if rows.get(op["oracle_id"], []) != op["categories"]:
                 out.append(f"“{op['name']}” does not show the categories that were sent")
@@ -1072,7 +1008,6 @@ async def _check(  # noqa: C901
 
 
 def applied_text(changes: dict[str, Any], result: dict[str, Any]) -> str:
-    """What an applied lists change did, in one sentence (decks.applied_text)."""
     if result.get("verified") is False:
         return (
             "Sent to Archidekt, but the read-back didn't confirm every change. See Result on the review page."
@@ -1080,24 +1015,15 @@ def applied_text(changes: dict[str, Any], result: dict[str, Any]) -> str:
     return f"Your {NOUNS.get(str(changes.get('list')), 'lists')} on Archidekt have these changes now."
 
 
-# -- the member's own press on the My lists page -------------------------------------------------
-
-PICTURE_MAX_BYTES = 1_500_000  # Archidekt's own limit for a custom card picture (its upload box)
-PICTURE_SIZE = (500, 700)  # the crop Archidekt's page redraws and sends
+PICTURE_MAX_BYTES = 1_500_000
+PICTURE_SIZE = (500, 700)
 PICTURE_FORMATS = ("JPEG", "PNG", "WEBP")
-# the most pixels a picture is ever decoded to (security review 0.7.43; 12 MP still took about
-# 150 MB to redraw, too close to the container's 256 MB)
 PICTURE_MAX_PIXELS = 8_000_000
-# one picture decoded at a time, off the event loop: a decoded picture can take tens of megabytes,
-# and the gateway's container is small (the profile picture shares it)
 DECODE_LOCK = threading.Lock()
-# the async callers wait for their turn on the event loop, so a queue of uploads holds no worker
-# thread (each event loop has its own; tests run many loops)
 _TURNS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = weakref.WeakKeyDictionary()
 
 
 def decode_turn() -> asyncio.Lock:
-    """This event loop's turn to decode a picture: held around the worker thread that does it."""
     loop = asyncio.get_running_loop()
     turn = _TURNS.get(loop)
     if turn is None:
@@ -1106,9 +1032,6 @@ def decode_turn() -> asyncio.Lock:
 
 
 def jpeg_scale(img: Any, want: tuple[int, int]) -> tuple[float, float]:
-    """Ask the JPEG decoder for the picture at a fraction of its size (1/2, 1/4 or 1/8) that still
-    covers ``want`` pixels, before anything is decoded; the factor from the decoded picture back
-    to the file's own pixels, across and down ((1.0, 1.0) when nothing was saved)."""
     w, h = img.size
     if img.format == "JPEG":
         img.draft("RGB", (max(1, want[0]), max(1, want[1])))
@@ -1116,10 +1039,6 @@ def jpeg_scale(img: Any, want: tuple[int, int]) -> tuple[float, float]:
 
 
 def redraw_picture(raw: bytes, crop: tuple[int, int, int, int] | None = None) -> bytes:
-    """The member's picture checked and redrawn as Archidekt's page does: JPEG, PNG or WebP up to
-    1.5 MB, the crop (left, top, width, height in the picture's own pixels; the middle at 5:7 when
-    none) scaled to 500 x 700 and saved as a PNG. Nothing else of the file is kept. One at a time
-    (DECODE_LOCK); redraw_picture_async runs it off the event loop."""
     with DECODE_LOCK:
         return _redraw(raw, crop)
 
@@ -1143,7 +1062,6 @@ def _redraw(raw: bytes, crop: tuple[int, int, int, int] | None) -> bytes:
             fmt = probe.format
             w, h = probe.size
     except Image.DecompressionBombError as exc:
-        # a header that declares more pixels than Pillow will open: refused before any decoding
         raise _err("The picture has too many pixels. Choose a smaller one.") from exc
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise _err("That file is not a picture the gateway can read. Use JPEG, PNG or WebP.") from exc
@@ -1157,11 +1075,9 @@ def _redraw(raw: bytes, crop: tuple[int, int, int, int] | None) -> bytes:
     if min(cw, ch) < 1 or left < 0 or top < 0 or left + cw > w or top + ch > h:
         raise _err("The crop is outside the picture. Crop it again.")
     with Image.open(io.BytesIO(raw)) as img:
-        # the decoder's own reduction keeps the crop at least 500 x 700 (a JPEG only)
         fx, fy = jpeg_scale(img, (w * PICTURE_SIZE[0] // cw, h * PICTURE_SIZE[1] // ch))
         if img.size[0] * img.size[1] > PICTURE_MAX_PIXELS:
             raise _err("The picture has too many pixels. Choose a smaller one.")
-        # each side by its own factor, and never past the decoded picture's edge (a black band)
         dw, dh = img.size
         x0, y0 = min(dw - 1, round(left / fx)), min(dh - 1, round(top / fy))
         x1 = max(x0 + 1, min(dw, round((left + cw) / fx)))
@@ -1175,8 +1091,6 @@ def _redraw(raw: bytes, crop: tuple[int, int, int, int] | None) -> bytes:
 
 
 async def hand_change(decks: DeckService, sub: str, kind: str, change: dict[str, Any]) -> dict[str, Any]:
-    """The member's own press on the My lists page: the same proposal an assistant makes, applied
-    at once (the caller has set the browser as the client), as a hand edit is."""
     p = await decks.propose_lists(sub, kind, [change])
     return await decks.apply(sub, p["proposal_id"], via="browser")
 
@@ -1189,9 +1103,6 @@ async def set_picture(
     raw: bytes,
     crop: tuple[int, int, int, int] | None = None,
 ) -> dict[str, Any]:
-    """The member's own picture for one face of their custom card ``name``: checked and redrawn
-    here, uploaded to Archidekt (which answers with its address), then set on the card as a hand
-    edit. Only the page calls this; an assistant never sets a picture."""
     if face not in ("front", "back"):
         raise _err("Pick the front or the back.")
     png = await redraw_picture_async(raw, crop)
@@ -1208,8 +1119,6 @@ async def set_picture(
 
 
 async def from_templates(decks: DeckService, sub: str, changes: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Category changes with ``from_template`` made into plain creates: the template's name (or the
-    change's own ``category``) and its three switches, as Archidekt's Add template does. Read once."""
     names = (await read(decks, sub, "templates"))["items"]
     out = []
     for c in changes:

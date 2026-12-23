@@ -1,9 +1,3 @@
-"""The admin Overview's Speed card in headless Chromium at 360, 412, 1280 and 1440 px, at 100% and
-200% text (a 28 px root, and every font doubled). Final polish AA1 on 71911eba: a page address in
-the label column ("/decks/{deck_id}/export") broke mid-word at 1280 and 1440 px, "expor" then "t",
-because the labels wrap anywhere. An address may break after a slash; anywhere else only as the
-last resort, when one segment alone is wider than the column."""
-
 from __future__ import annotations
 
 import time
@@ -25,8 +19,6 @@ pytest.importorskip("playwright")
 
 ROUTES = ["/decks/{deck_id}/export", "/history/reports/{rid}/head-to-head", "/users/{username}"]
 
-# every line break inside a run of letters in the Speed card's labels, with the letter before
-# the break: a break after a slash is fine, any other is a word broken in two
 BREAKS = """() => {
   const out = [];
   for (const lab of document.querySelectorAll('#speed .ui-row .lab')) {

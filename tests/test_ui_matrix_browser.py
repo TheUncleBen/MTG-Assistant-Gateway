@@ -1,18 +1,3 @@
-"""The UI matrix's checks (tests/ui_matrix.py) in CI: every page and its opened states (the card
-viewer, the card menu, the filter sheets, the package box), on the phone app, the folded Fold, an
-open Fold at 600, 884 and 984 px, a tablet, a laptop and a 1920 px desktop, in the light and the
-dark theme, each at 100% and 200% text, and none may show a finding: content leaning to one side or
-lopsided, a hole beside a shorter panel, a control stranded on a line of its own, a blue link, text
-under 4.5:1, a browser-drawn control, a raw program value or a "1 cards", a touch target under
-44 px, a word broken in two, a box a phone could take for a payment card field, a chip much taller
-than its words, content cut off by its box; and the round-2 classes: no visible title, a wrapping
-switch, a row's chevron under its title, a two-row top bar, the Android download inside the app, a
-name cut short with room to spare, a disabled control with no reason.
-
-``python -m tests.ui_matrix OUT_DIR`` runs the whole matrix (twelve screens) with screenshots before
-a push; this is its CI share, split by screen so pytest-xdist runs the parts side by side. Skipped
-without a Chromium build."""
-
 from __future__ import annotations
 
 import pytest
@@ -25,9 +10,6 @@ from .waits import open_page
 
 pytest.importorskip("playwright")
 
-# every screen at 100% and 200% text (round-2 gaps: 200% was drawn on three screens only, so the
-# laptop's top bar at large text and the proposal panel's lock over its notice went unseen), and the
-# 1920 px desktop (C2: no screen of 1600 px or more was checked, so grids hugging the left edge passed)
 SCREENS = {
     "app": ([d for d in M.DISPLAYS if d.key == "app"], (1, 2)),
     "fold-cover": ([d for d in M.DISPLAYS if d.key == "fold-cover"], (1, 2)),
@@ -56,9 +38,6 @@ def test_every_page_meets_the_ui_standard(server: Server, screen: str) -> None: 
 
 @pytest.mark.parametrize("screen", list(SCREENS))
 def test_every_card_meets_the_ui_standard(screen: str) -> None:
-    """The in-chat cards on the same screens, light and dark, 100% and 200% text (loop pass 4: no
-    check had ever run inside a card, so "Sampl / e" in the deck card's title, the stats card's cut
-    Colors rows and the proposal card's blank pictures all passed). tests/ui_cards.py."""
     if _chromium_path() == "missing":
         pytest.skip("no Chromium available for Playwright")
     from . import ui_cards
@@ -72,9 +51,6 @@ def test_every_card_meets_the_ui_standard(screen: str) -> None:
 
 
 def test_the_page_shots_reach_the_page_end() -> None:
-    """Loop pass 4 (IR-95): a touch screen's shot stopped after 8 screens, so the bottom of every
-    long page was in no review. The screens now run to the page's end, the last one ending there,
-    and a page too long to shoot fails loudly instead of being cut."""
     assert M.screen_tops(780, 780) == [0]
     assert M.screen_tops(780, 10_000)[-1] == 10_000 - 780
     tops = M.screen_tops(780, 30_000)
@@ -85,10 +61,6 @@ def test_the_page_shots_reach_the_page_end() -> None:
 
 
 def test_the_stacks_view_leaves_no_hole_and_breaks_no_word(server: Server) -> None:  # noqa: F811
-    """The deck page's Stacks view (not among the matrix's pages): the stacks flow down columns
-    like the text view's categories, so the one-card Commander stack leaves no empty space beside a
-    long stack (Fold 600, tablet); and a card's type line breaks between words only at 200% text,
-    a type too long for a narrow stack ending in "…" ("Enchant / ment" before)."""
     if _chromium_path() == "missing":
         pytest.skip("no Chromium available for Playwright")
     sid, _pending = _seed(server)
@@ -108,8 +80,6 @@ def test_the_stacks_view_leaves_no_hole_and_breaks_no_word(server: Server) -> No
     assert res.errors == [], "\n".join(res.errors[:20])
     assert lines == [], "\n".join(lines)
 
-
-# -- the checks find what they are for (each on a page made to fail it) -----------------------------
 
 FIXTURE = """
 <!doctype html><html><head><meta name=viewport content='width=device-width'>
@@ -146,8 +116,6 @@ text-overflow:ellipsis'>A very long name that is cut short here</span></li></ul>
 
 
 def test_the_checks_find_each_kind_of_problem() -> None:
-    """Every kind of check the matrix makes fires on a page made to fail it (audit AO5: three of
-    them were not proved), so a check that stops working fails here rather than passing quietly."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -175,7 +143,6 @@ def test_the_checks_find_each_kind_of_problem() -> None:
         "loose-button",
         "tall-chip",
         "clipped",
-        # the round-2 classes (0.7.48): C15, C16, C17, C18, C1, C9, C6
         "no-h1",
         "seg-wrap",
         "row-trail",
@@ -187,14 +154,8 @@ def test_the_checks_find_each_kind_of_problem() -> None:
         assert kind in kinds, (kind, kinds)
 
 
-# each with a filter set, so the sheet's foot holds Clear filters beside Show results and wraps to
-# two rows at 200% text: without one the foot is one row and the old fixed room was enough (audit AO3)
 @pytest.mark.parametrize("path", ["/search?name=a", "/cards?q=s", "/decks?q=a"])
 def test_a_filter_sheets_foot_never_covers_its_last_control(server: Server, path: str) -> None:  # noqa: F811
-    """At 200% text on a 320 px phone the sheet's Clear filters and Show results wrap onto two rows
-    (176 px), and the sheet's fixed 154 px of room left the card size S/M/L partly under them
-    (0.7.46 audit AM1): the room follows the foot's real height, so scrolled to its end the sheet's
-    last control sits above the foot."""
     import re
 
     from playwright.sync_api import sync_playwright
@@ -252,8 +213,6 @@ PLACEHOLDERS = """
 
 
 def test_the_raw_value_check_finds_placeholders_and_setting_names() -> None:
-    """0.7.47 polish found what the first checks let through: a setting's name on Admin, "unknown"
-    in every Binder row, and the deck banner's hidden "Est unknown" drawn by its own display rule."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -295,10 +254,6 @@ details{position:relative;margin:0 0 60px} summary{list-style:none;width:80px;he
 
 
 def test_the_menu_pass_finds_each_kind_of_misplaced_menu() -> None:
-    """Each menu check fires on a page made to fail it: a panel hanging from a details wider than
-    its button (misaligned), one 66 px under it (detached), one over it (covers), one past the
-    window's left edge (clip), items whose text starts in two columns, and a menu button that opens
-    nothing."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -341,10 +296,6 @@ main{margin-left:80px;padding:0 14px} h1{margin:16px 0}
 @pytest.mark.parametrize("text", [1, 2])
 @pytest.mark.parametrize("width", [800, 984])
 def test_off_centre_sees_a_column_at_the_left_under_a_full_width_heading(width: int, text: int) -> None:
-    """0.7.46's Assistants (audit AU1): a 40rem column (560 px at the site's 14 px text) held at the
-    left beside the rail, under an h1
-    as wide as the page. The h1's block box spans the room, so measured by boxes the page read as
-    centred; measured by its words, the column's lean shows. At 200% text too (audit AW1)."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -372,8 +323,6 @@ main{max-width:900px;margin:0 auto;padding:0 16px}
 
 @pytest.mark.parametrize("text", [1, 2])
 def test_off_centre_leaves_a_row_of_controls_at_the_left(text: int) -> None:
-    """A picker and its button start at the left like any form row. Their faces are not a lopsided
-    row of panels (deck settings' cover row at 200% text, audit AW1)."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -402,8 +351,6 @@ main{max-width:1000px;margin:0 auto;padding:0 16px}
 
 
 def test_off_centre_still_sees_lopsided_panels_beside_a_button() -> None:
-    """Only a row made of controls alone is a form row. Panels that fill the left and leave the
-    right empty are lopsided even when the row also holds a button (re-audit AX2)."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -419,9 +366,6 @@ def test_off_centre_still_sees_lopsided_panels_beside_a_button() -> None:
 
 
 def test_stranded_sees_a_lone_control_pushed_to_the_far_side() -> None:
-    """C4 of the 0.7.48 round 2: Alerts' Settings sat alone at the right of a row of its own, a line
-    the wrapped-row check never saw (the row held one control). The check finds a control alone on
-    its line at the far side, and leaves one that shares its line with the page's title alone."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -453,7 +397,6 @@ def test_stranded_sees_a_lone_control_pushed_to_the_far_side() -> None:
     assert not any("far side" in m for m in found["shared"]), found
 
 
-# the loop pass 2 kinds, each on a page made to fail it (IR-47 to IR-49, IR-42's uneven lines)
 FIXTURE_P2 = """
 <!doctype html><html><head><meta name=viewport content='width=device-width'>
 <style>body{margin:0;background:#fff;color:#111;font:16px sans-serif}
@@ -481,8 +424,6 @@ FIXTURE_P2 = """
 
 
 def test_the_pass2_checks_find_what_they_are_for() -> None:
-    """row-hole, column-lost, row-mixed and uneven-lines each fire on a page made to fail them, so
-    a check that stops working fails here rather than passing quietly."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -498,9 +439,6 @@ def test_the_pass2_checks_find_what_they_are_for() -> None:
         assert kind in kinds, (kind, kinds)
 
 
-# the loop pass 4 kinds (IR-52 to IR-71), each on a page made to fail it: measured as the matrix
-# does, the sizes marked at 100% (GROW_MARK), the text doubled, then the checks, off a touch screen
-# (the 44 px target check now runs on every screen: IR-80)
 FIXTURE_P4 = """
 <!doctype html><html><head><meta name=viewport content='width=device-width'>
 <style>body{margin:0;background:#fff;color:#111;font:14px sans-serif}
@@ -551,10 +489,6 @@ margin-left:220px'><button>Copy</button><button>Close</button></div></div>
 
 
 def test_the_pass4_checks_find_what_they_are_for() -> None:
-    """mid-word (a word that fits broken beside its row's empty room, and a value split inside a
-    text box), no-grow, lost-action, squeezed-text, chart-cut, sheet-body, rail-pill, topbar-more,
-    chip-wrap, seg-width, off-centre-group and target off a touch screen each fire on a page made
-    to fail them (loop pass 4: IR-52 to IR-71, IR-80)."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -566,7 +500,6 @@ def test_the_pass4_checks_find_what_they_are_for() -> None:
         page.set_content(FIXTURE_P4)
         page.evaluate(M.GROW_MARK)
         page.evaluate(M.TEXT_SCALE, 2)
-        # at the larger text the row's Open is folded away with no chevron in its place
         page.evaluate("document.querySelector('#la a').style.display = 'none'")
         found = page.evaluate(M.CHECKS, {"touch": False, "text": 2, "app": False})
         browser.close()
@@ -592,7 +525,6 @@ def test_the_pass4_checks_find_what_they_are_for() -> None:
     assert "chevron" in grew and "height" in grew, grew
 
 
-# the owner's pass-4 answer kinds (IR-97 to IR-100), each on a page made to fail it
 FIXTURE_ANSWERS = """
 <!doctype html><html><head><meta name=viewport content='width=device-width'>
 <style>body{margin:0;background:#fff;color:#111;font:16px sans-serif}
@@ -614,9 +546,6 @@ input.faint{appearance:none;width:20px;height:20px;border:1px solid #e8e8e8;back
 
 
 def test_the_answer_checks_find_what_they_are_for() -> None:
-    """lone-word (Q5), cap-in-text (Q6), save-left (Q14) and ctl-contrast (Q13) each fire on a page
-    made to fail them: a word alone on its last line, a capsule inside a sentence, a Save short of
-    its row's right end, an off switch and a tick box under 3:1."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -626,7 +555,6 @@ def test_the_answer_checks_find_what_they_are_for() -> None:
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         page.set_content(FIXTURE_ANSWERS)
-        # the paragraph as wide as its words but the last, so "keep." is alone on its line
         page.evaluate(
             "() => { const p = document.getElementById('lone'), t = p.firstChild, s = t.nodeValue;"
             " const r = document.createRange(); r.setStart(t, 0); r.setEnd(t, s.lastIndexOf(' '));"

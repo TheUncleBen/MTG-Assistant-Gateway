@@ -1,9 +1,3 @@
-"""The fix pass after the menus and responsive layout build, without a browser: the deck search's
-colour modes ("Including these" first, kept by the gateway; "At most these" by Archidekt), its sort
-direction, the links that keep working, the results bar's count, the folder tile's lock and backup
-mark, the guide's Decks row, History without Restore for a deck gone from Archidekt, and the
-wording in the scripts and cards the pages load."""
-
 from __future__ import annotations
 
 import copy
@@ -31,17 +25,14 @@ def _query(**kw: object) -> dict:
     return browse.read_query(_Params(kw))
 
 
-# -- C1 and C2: the colour modes and the sort direction, in the query ------------------------------
-
-
 def test_including_these_is_the_first_colour_mode_and_the_default() -> None:
     assert [m for m, _t in browse.COLOUR_MODES] == ["incl", "exact", "atmost"]
     assert browse.COLOUR_MODES[0][1] == "Including these"
     assert _query(c=["U", "G"])["colour_mode"] == "incl"
-    assert _query(c=["U"], cm="exact")["colour_mode"] == "exact"  # an old link keeps working
+    assert _query(c=["U"], cm="exact")["colour_mode"] == "exact"
     assert _query(c=["U"], cm="atmost")["colour_mode"] == "atmost"
     assert _query(c=["U"], cm="nonsense")["colour_mode"] == "incl"
-    assert _query(cm="exact")["colour_mode"] == "incl"  # no colours: nothing to match
+    assert _query(cm="exact")["colour_mode"] == "incl"
 
 
 def test_including_these_colours_are_the_gateways_filter_not_archidekts() -> None:
@@ -98,10 +89,7 @@ def test_the_count_is_what_the_gateway_kept_for_the_modes_it_filters() -> None:
     assert browse.count_text(None, _query()) == "Decks"
 
 
-async def test_the_deck_search_keeps_including_decks_itself_and_sends_the_direction(stack: Stack) -> None:  # noqa: F811
-    """Over the fake Archidekt: "Including these" sends no colour filter and lists only the decks
-    with every picked colour; "At most these" is Archidekt's colorIdentity filter; the direction
-    is the order with or without its leading "-"; an old "Exactly these" link still works."""
+async def test_the_deck_search_keeps_including_decks_itself_and_sends_the_direction(stack: Stack) -> None:
     b = await linked(stack)
     ark = stack.ark
     try:
@@ -134,7 +122,6 @@ async def test_the_deck_search_keeps_including_decks_itself_and_sends_the_direct
         assert ark.search_params[-1]["orderBy"] == "-size"
         await b.http.get("/search?format=3&order=-size", headers=NAV)
         assert ark.search_params[-1]["orderBy"] == "-size"
-        # Load more carries the search its results are of
         r = await b.http.get("/search/api/decks?c=U&c=G&page=1", headers={"Accept": "application/json"})
         assert r.status_code == 200
         body = r.json()
@@ -143,10 +130,7 @@ async def test_the_deck_search_keeps_including_decks_itself_and_sends_the_direct
         await b.aclose()
 
 
-# -- C7: the name box ---------------------------------------------------------------------------------
-
-
-async def test_the_deck_search_name_box_says_what_it_takes(stack: Stack) -> None:  # noqa: F811
+async def test_the_deck_search_name_box_says_what_it_takes(stack: Stack) -> None:
     b = await linked(stack)
     try:
         r = await b.http.get("/search", headers=NAV)
@@ -154,9 +138,6 @@ async def test_the_deck_search_name_box_says_what_it_takes(stack: Stack) -> None
         assert "placeholder='Name or link'" in r.text
     finally:
         await b.aclose()
-
-
-# -- B1 and D: the folder tile ------------------------------------------------------------------------
 
 
 def _tile(**over: object) -> dict:
@@ -171,7 +152,7 @@ def test_a_private_folders_lock_takes_the_icons_place() -> None:
     assert "<span class='ic'>" in plain and "lock" not in plain
     assert "<span class='ic lock' title='Private folder'>" in private
     assert "<span class='sr-only'>Private</span>" in private
-    assert "lock" not in private.split("class='kebab'")[1]  # nothing over or after the ⋮
+    assert "lock" not in private.split("class='kebab'")[1]
     assert private.index("class='ic lock'") < private.index("class='kebab'")
 
 
@@ -183,18 +164,12 @@ def test_the_backup_folders_tile_is_marked_for_its_menu() -> None:
     ) in (folder_tile_html(_tile(id=9, name="MTG Assistant backups", backup=True), order="name"))
 
 
-# -- C3: the guide ------------------------------------------------------------------------------------
-
-
 def test_the_guides_decks_row_says_how_folders_are_made_and_managed() -> None:
     page = guide.guide_body(site="Gateway", writes_enabled=True, has_collection=True)
     assert (
         "<strong>+ New folder</strong> on My decks makes a folder; a folder tile's menu (its ⋮, a "
         "right-click, or press and hold on a phone) renames, moves or deletes it." in page
     )
-
-
-# -- D: History and a deck gone from Archidekt --------------------------------------------------------
 
 
 def _snapshot(**over: object) -> dict:
@@ -210,21 +185,14 @@ def _snapshot(**over: object) -> dict:
 
 
 def test_history_offers_no_restore_for_a_deck_gone_from_archidekt() -> None:
-    """History learns a deck is gone from the member's Archidekt deck list (decks.mark_gone sets
-    ``deck_gone`` on a snapshot older than the list whose deck the list lacks); such a row has no
-    Restore (review first), in the table or in its row menu (menus.js reads the form)."""
     kept = history_view.build_events([], [_snapshot()], [], csrf_input="")
     gone = history_view.build_events([], [_snapshot(deck_gone=True)], [], csrf_input="")
     assert "Restore (review first)" in kept[0]["action"] and "hy-restore" in kept[0]["action"]
-    # a deleted deck offers a new deck from its snapshot instead (0.7.46), never a restore
     assert "hy-restore" not in gone[0]["action"] and "hy-restore" not in gone[0]["details"]
     assert "Make a new deck from this" in gone[0]["action"], gone[0]["action"]
     assert "This deck is no longer on your Archidekt account" in gone[0]["details"]
     assert "Restore (review first)" in history_view.events_html(kept, now=1_700_000_100)
     assert "Restore (review first)" not in history_view.events_html(gone, now=1_700_000_100)
-
-
-# -- C4, C5, C6, C8, C9, C10, C12: the wording the scripts and cards carry -----------------------------
 
 
 def _static(name: str) -> str:
@@ -236,8 +204,7 @@ def test_the_compare_and_bookmark_boxes_and_the_unreadable_answer() -> None:
     assert 'placeholder: "Archidekt link or deck ID"' in menus
     assert '"Pick a deck, or paste an Archidekt link or deck ID."' in menus
     assert '"This adds “" + d.name + "” to your bookmarks on Archidekt."' in menus
-    assert "deck id" not in menus and "deck Id" not in menus  # "deck ID" everywhere
-    # the unreadable-answer wording lives in the shared fetch helper every page script uses
+    assert "deck id" not in menus and "deck Id" not in menus
     assert (
         'var UNREADABLE = "The gateway sent an answer this page could not read. '
         'Reload the page to see whether the change was made.";'
@@ -253,11 +220,9 @@ def test_a_deck_with_no_name_reads_unnamed_deck_in_the_deck_list_card() -> None:
 
 def test_the_scan_pages_wording() -> None:
     scan = (PKG / "scan" / "static" / "scan.js").read_text(encoding="utf-8")
-    # with picture scanning there is no shutter (0.7.47); while titles are read it is Scan card in a
-    # browser, and in the Android app it opens the phone's camera (0.7.46)
     assert "const shutterLabel = app ? 'Scan with the phone camera' : 'Scan card';" in scan
     assert "title: shutterLabel, 'aria-label': shutterLabel," in scan
-    assert "Shoot" not in scan  # that word is the Android camera screen's own
+    assert "Shoot" not in scan
     assert "told(msg, 'Name copied.')" in scan
     assert "throw new Error('Give the scan a name.')" in scan
     assert "{ text: 'Add to deck…', icon: 'plus', href: '/cards?q=' + encodeURIComponent(name) }" in scan
@@ -269,9 +234,7 @@ def test_the_scan_pages_wording() -> None:
 
 
 def test_new_member_text_quotes_names_with_curly_quotes() -> None:
-    """Every name a box or a notice quotes sits in “ and ”: no straight quotes around a name."""
     for name in ("menus.js", "cardmenu.js", "decks.js"):
-        # a Scryfall search (!"name") is not member text
         lines = [ln for ln in _static(name).splitlines() if "scryfall.com" not in ln]
         assert not [ln for ln in lines if '\\"" +' in ln or '+ "\\""' in ln], name
     scan = (PKG / "scan" / "static" / "scan.js").read_text(encoding="utf-8")

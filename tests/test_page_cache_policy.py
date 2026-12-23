@@ -1,9 +1,3 @@
-"""Back is instant (owner decision C1, 0.7.46): ordinary pages are ``private, no-cache``, which a
-browser may keep in its back/forward cache but must ask again before any other use. Pages that
-carry the sign-in, the Archidekt link, connected apps, Admin, the assistant consent or the app's
-install steps stay ``no-store``, as does any error or busy page; sign-out still clears site
-storage."""
-
 from __future__ import annotations
 
 from mtg_gateway.theme import page_cache_control

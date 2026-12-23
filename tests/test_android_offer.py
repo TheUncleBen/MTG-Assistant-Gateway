@@ -1,10 +1,3 @@
-"""Issue rule IR-14 (C1 of the 0.7.48 round-2 review): the Android app is offered only to an
-Android browser. Inside the app no page links to its own download ("I can see the Get the Android
-App button from the Android app once it's been installed, which feels clunky"), and an iPhone, an
-iPad or a computer, which cannot install it, is not offered it either. Every page that offers it
-(Home's assistant tile, Account, Guided setup, the Guide, the site footer, push notification
-settings) asks theme.offer_android."""
-
 from __future__ import annotations
 
 from pathlib import Path

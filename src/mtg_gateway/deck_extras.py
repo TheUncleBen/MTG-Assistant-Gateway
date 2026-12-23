@@ -1,18 +1,3 @@
-"""The deck page's release-2 boxes (parity release 2, mockup screens/21-deck-page.js): Request
-deck help, Report deck and Report card, the Registration PDF, Add a package, Lock personal
-categories and the contest entry, each the member's own press on the page.
-
-Every box is drawn hidden on the deck page (ui.box) and opened from the deck menu or the card menu
-(static/deckextras.js); its form posts to a route here. An account action (a help request, a
-report, a contest entry) is proposed exactly as an assistant would propose it (decks.propose_action)
-and the member applies it on its review page, as every account action is applied; a package is
-proposed as a deck change (decks.propose_package) and reviewed the same way. The registration PDF
-is a read: Archidekt answers with the file's address, and the typed details are never stored.
-Locking a card's categories is a hand change to the member's default categories
-(account_lists.hand_change), applied at once as the My lists page applies its own. Without scripts
-an old-style address (/decks/{id}/help, /report-to-archidekt, /registration, /package, /contest, /lock) draws
-the deck page with that box open."""
-
 from __future__ import annotations
 
 import re
@@ -45,7 +30,6 @@ EXTRA_BOXES = (
     "contest",
     "withdraw",
 )
-# the member's press is on the review page: what the box's main button leads to
 PUBLIC_LINE = (
     "{what} is public on Archidekt under your name. Your assistant can draft it, but it always waits for "
     "your press."
@@ -68,7 +52,6 @@ PACKAGE_CATEGORIES = (
     ("default", "Automatic (by card type)"),
     ("maybeboard", "Everything into Maybeboard"),
 )
-# the Add a package box's chips: whose packages the list shows (packages.WHOSE)
 PACKAGE_WHOSE = (("mine", "Mine"), ("followed", "Followed"), ("all", "All packages"))
 PACKAGE_NOTE = (
     "The cards go in as one change you review first, after a snapshot. Archidekt counts it as one "
@@ -86,7 +69,6 @@ WITHDRAW_TEXT = (
 )
 DELIST_TEXT = "It stays saved, so you can list it again later with the same words."
 REPORT_PLACEHOLDER = "Say what the moderators should look at"
-# the deck page's notices after a press here (companion.DECK_OK_MESSAGES carries them too)
 OK_MESSAGES = {
     "locked": "Default categories for “{name}” saved on Archidekt and read back.",
 }
@@ -110,7 +92,6 @@ def _err(error: str) -> str:
 
 
 def _when(iso: str) -> str:
-    """ "Oct 20" from an ISO time, as the page's other dates read (ui.when_text)."""
     try:
         ts = datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
     except ValueError:
@@ -166,8 +147,6 @@ def switch(name: str, label: str, on: bool) -> str:
 
 
 def check_labels(deck: Deck) -> str:
-    """The help form's two checks (deck tags, size) as labels: green when Archidekt's form would
-    take the deck, red when not."""
     tags = ", ".join(deck.tags)
     size = sum(c.quantity for c in deck.main_cards)
     commander = (deck.format or "") in actions.HELP_COMMANDER_FORMATS
@@ -187,9 +166,6 @@ def check_labels(deck: Deck) -> str:
         )
         + "</div>"
     )
-
-
-# -- the boxes -------------------------------------------------------------------------------------
 
 
 def help_box_html(
@@ -273,7 +249,6 @@ def delist_box_html(deck: Deck, csrf: str, *, open: bool = False, error: str = "
 
 
 def help_strip_html(deck: Deck, help_req: dict[str, Any] | None) -> str:
-    """The strip above the banner while the deck is listed for help."""
     if help_req is None or not help_req["active"]:
         return ""
     did = esc(deck.id)
@@ -349,10 +324,6 @@ def report_comment_box_html(
     error: str = "",
     values: dict[str, str] | None = None,
 ) -> str:
-    """Report comment… (the mockup's BOXES.r2ReportComment): on a deck's comment or a forum post.
-    Drawn with no comment; the script fills whose comment it is, its id and the thread page it was
-    shown on (static/social.js, the post's ⋮). ``action``: the deck page's report route or the
-    forum thread's, both of which propose the report and send the member to its review page."""
     v = values or {}
     who = v.get("who", "")
     body = (
@@ -471,10 +442,6 @@ def pdf_box_html(
 def color_tag_options(
     deck: Deck, color_tags: list[dict[str, Any]] | None = None, *, chosen: str = ""
 ) -> tuple[str, str]:
-    """The Color tag select's options and the chosen tag's colour: None, the tags this deck's cards
-    already carry (no extra read), then the member's own color tags (``color_tags``, read only when
-    the box opens), each name once, each value "Name,#rrggbb". A chosen tag the list does not
-    hold (one the script added, or typed) stays as an option, so a refusal keeps the choice."""
     seen: dict[str, str] = {}
     for card in deck.cards:
         name, colour = split_label(card.label)
@@ -517,8 +484,6 @@ def package_box_html(
         if tag_colour
         else "<span class='tagdot dx-tagdot' aria-hidden='true' hidden></span>"
     )
-    # a box drawn with only a package named in its address (Add to a deck… on My decks) is as
-    # fresh as an empty one: the switches keep their defaults
     fresh = not any(k in v for k in ("categories", "skip_existing", "skip_outside_identity", "singleton"))
     chips = "".join(
         f"<button type='button' class='ui-chip' aria-pressed='{'true' if key == 'mine' else 'false'}' "
@@ -600,10 +565,6 @@ def lock_box_html(
     values: dict[str, str] | None = None,
     templates: list[str] | None = None,
 ) -> str:
-    """Lock personal categories. Drawn with no card; the script fills the card's name and its
-    categories (data-t and data-text carry the sentence's shape), checking them against the
-    member's templates (/decks/api/templates). Without scripts the /lock?card= address draws it
-    with the card and the templates read."""
     did = esc(deck.id)
     v = values or {}
     name = v.get("card", "")
@@ -758,9 +719,6 @@ def boxes_html(
     templates: list[str] | None = None,
     color_tags: list[dict[str, Any]] | None = None,
 ) -> str:
-    """Every release-2 box the deck page holds, hidden; ``open_box`` names the one drawn open.
-    ``templates`` and ``color_tags`` are the member's lists, read only for the Lock box and the
-    Add a package box drawn open from their own addresses (the scripts read them as a box opens)."""
     if not csrf:
         return ""
     help_req = actions.deck_help_of(deck)
@@ -804,9 +762,6 @@ PACKAGE_FORMATS = sorted({n for n in FORMAT_NAMES.values()}, key=lambda n: forma
 
 
 async def read_form(request: Request, lists: tuple[str, ...] = (), limit: int = 16_384) -> dict[str, str]:
-    """The posted form as the companion's h.form reads it (the first value per name), plus, for
-    each name in ``lists`` (tick lists: one value per tick), ``<name>_list``: every value joined
-    by newlines."""
     from urllib.parse import parse_qs
 
     raw = await read_limited(request, limit)
@@ -820,8 +775,6 @@ async def read_form(request: Request, lists: tuple[str, ...] = (), limit: int = 
 
 
 def budget_html(budget: str, *, labelled_by: str = "") -> str:
-    """Budget as one row of choices (packages.BUDGETS): the Package panel of Deck settings and the
-    New package box. ``budget``: "" (not set) or "1" to "4"."""
     budgets = "".join(
         f"<label><input type='radio' name='budget' value='{val}'{' checked' if budget == val else ''}>"
         f"{label}</label>"
@@ -835,10 +788,6 @@ FORMATS_NONE = "No format picked"
 
 
 def formats_html(formats: str, *, labelled_by: str = "") -> str:
-    """Intended formats as the site's pick-several list (searchpanel.pick_group's look: a drop-down
-    showing what is picked, opening a list with a tick box for each), not 25 wrapping pills (loop
-    pass 1, P6.3). ``formats``: the picked format names joined by newlines (the shape the posted
-    ``format_list`` has)."""
     picked = {f for f in formats.split("\n") if f}
     fmts = "".join(
         f"<label><input type='checkbox' name='format' value='{esc(n)}'{' checked' if n in picked else ''}>"
@@ -865,12 +814,6 @@ def new_package_box_html(
     folders: dict[str, Any] | None = None,
     folder: str = "",
 ) -> str:
-    """The New package box on My decks (mockup screens/22-packages.js): Name and Keywords (both
-    required, as Archidekt requires), Budget, Folder, Intended formats and Private. Create package
-    is the member's own press: decks.propose_new_deck(package=...) with no cards, applied at once
-    as New deck is. ``values`` are the typed values kept after a refusal (``error`` is its strip).
-    ``folders``: the member's folder tree for the Folder field (None: the top level alone);
-    ``folder``: the one picked to begin with (the folder My decks has open)."""
     v = values or {}
     name = v.get("name", "")
     private = v.get("private", "" if "name" in v else "1")
@@ -882,7 +825,7 @@ def new_package_box_html(
         "<div class='dx-two'>"
         "<div class='field'><label for='np-name'>Name (required)</label>"
         f"<input id='np-name' type='text' name='name' value='{esc(name)}' placeholder='Golgari staples' "
-        "required maxlength='120' autocomplete='off'>"  # counted by static/newpackage.js, as New deck's name
+        "required maxlength='120' autocomplete='off'>"
         "<div class='dx-under'><span></span>"
         f"<span class='muted small' id='np-name-c' aria-live='polite'>{len(name)}/120</span></div></div>"
         "<div class='field'><label for='np-kw'>Keywords (required)</label>"
@@ -923,20 +866,12 @@ def new_package_box_html(
 
 
 PACKAGE_FIELDS_CSS = """
-/* a package's Budget (one row of choices) and Intended formats (pills): the Package panel of Deck
-   settings and the New package box */
-/* Budget is the site's compact segmented switch (theme.py, .ui-seg): only its radios are here */
 .budget input{position:absolute;opacity:0;width:0;height:0;margin:0}
-/* (Intended formats is the site's pick-several list, theme.py .pickm; only its tick boxes' size is
-   kept here, where a box or a settings row would draw its inputs full width) */
 .fmts input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--orange-ctl);flex:none}
-/* a box's or a settings row's inputs are otherwise full width and its labels block: these keep
-   their own shape */
 .mtgbox .body .field .fmts input[type=checkbox],.ds .ui-row .ctl .fmts input{width:18px;height:18px}
 .mtgbox .body .field .budget input[type=radio],.ds .ui-row .ctl .budget input{width:0;height:0}
 .mtgbox .body .field .fmts label,.dx-box .body .field .fmts label,.ds .ui-row .ctl .fmts label{display:flex;
   margin:0;font-weight:400}
-/* the only box with a Budget is the New package box (.dx-box) */
 .dx-box .body .field .budget label{display:inline-flex;margin:0;font-weight:700}
 .np-box .body .field .lbl{display:block;font-weight:700;margin:0 0 .25rem}
 .np-box .body .field + .field{margin-top:.75rem}
@@ -944,8 +879,6 @@ PACKAGE_FIELDS_CSS = """
 """
 
 CSS = """
-/* the release-2 boxes (deck_extras.py): a wider box for forms with two columns, the strip above
-   the banner while the deck is listed for help */
 .mtgbox.dx-wide{width:min(100%,44rem)}
 .dx-box .body .field label{display:block;font-weight:700;margin:0 0 .25rem}
 .dx-box .body .field input[type=text],.dx-box .body .field select,.dx-box .body .field textarea{width:100%}
@@ -953,15 +886,13 @@ CSS = """
 .dx-box .body .dx-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));
   gap:.5rem .75rem}
 .dx-box .body .dx-two .field + .field{margin-top:0}
-.dx-box .body .dx-two + .dx-two{margin-top:.75rem}  /* a row's help line clear of the next row's labels */
+.dx-box .body .dx-two + .dx-two{margin-top:.75rem}
 .mtgbox .body .dx-two + .field,.mtgbox .body form > p + .dx-two,
 .mtgbox .body form > p + .field{margin-top:.75rem}
 .dx-under{display:flex;justify-content:space-between;gap:.5rem;margin-top:.2rem}
 .dx-bad{color:var(--danger-text);font-weight:700}
 .dx-why{display:flex;flex-wrap:wrap;gap:.3rem .5rem;align-items:center}
 .dx-box .body .dx-switches{display:grid}
-/* the rule between switches is a list's (.dx-switches); a lone switch (New package's Private) has
-   none, which drew as a short line as wide as its words (pass 4, item 31) */
 .dx-box .body .dx-switch{min-height:var(--ctl);margin:0;font-weight:400}
 .dx-box .body .dx-switches > .dx-switch{border-top:1px solid var(--border-soft)}
 .dx-box .body .dx-switches > .dx-switch:first-child{border-top:0}
@@ -970,11 +901,6 @@ CSS = """
   min-width:0}
 .dx-box .body .dx-mine .tree label .s{color:var(--text-muted);font-size:.86rem}
 .dx-box .body .dx-mine .tree p{margin:.3rem .5rem}
-/* the Add a package box's chips (Mine, Followed, All packages), its name, format and budget
-   filters in one row (one under another on a phone), the list (its own scroll past 18 rem)
-   and Load more */
-/* the source switch is its own group: the box's group gap (.75rem) under it, wider than the
-   gap between the fields it filters (pass 4, item 17: the chips sat on "Package name") */
 .dx-box .body .dx-mine .ui-chips{margin:0 0 .75rem}
 .dx-box .body .dx-mine .ui-chip{margin:0;font:inherit;font-weight:700;font-size:.9rem;line-height:1.2}
 .dx-box .body .dx-pkf{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);
@@ -982,8 +908,6 @@ CSS = """
 .dx-box .body .dx-pkf .field{margin:0;min-width:0}
 .dx-box .body .dx-pkf .field input[type=search]{width:100%;min-height:var(--ctl)}
 .dx-box .body .dx-pkf .msel-btn{max-width:100%}
-/* one field a row where three do not fit their values, by the box's own width in em, so at large
-   text each field's value reads whole (loop pass 1, P3.3; a phone falls under it too) */
 .dx-box .body:has(> * .dx-pkf){container:dxbody / inline-size}
 @container dxbody (max-width:36em){ .dx-box .body .dx-pkf{grid-template-columns:minmax(0,1fr)} }
 .dx-box .body .dx-mine .tree{max-height:18rem;overflow:auto}
@@ -993,7 +917,6 @@ CSS = """
 .dx-box .body .dx-more .btn{margin:0;min-height:var(--ctl)}
 .dx-box .body .dx-more .btn[aria-busy=true]{cursor:progress;opacity:.7}
 .dx-box .body .dx-mine + .field{margin-top:.75rem}
-/* the Color tag select with the chosen tag's colour beside it */
 .dx-box .body .dx-tagsel{display:flex;align-items:center;gap:.5rem}
 .dx-box .body .dx-tagsel .sel{flex:1 1 auto;min-width:0}
 .dx-box .body .dx-tagsel .dx-tagdot{width:16px;height:16px;border:1px solid var(--border)}
@@ -1021,9 +944,6 @@ CSS = """
 """
 
 
-# -- routes --------------------------------------------------------------------------------------------
-
-
 def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
     decks = h.decks
     page = h.page
@@ -1049,7 +969,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         exc: DeckError,
         values: dict[str, str],
     ) -> Response:
-        """A refusal: the box drawn open again with what was typed and the refusal's words."""
         if wants_json(request):
             return JSONResponse({"ok": False, "message": str(exc)}, status_code=400)
         if busy := busy_response(exc, request, page, sub=sub, sid=sid):
@@ -1059,7 +978,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         )
 
     def to_review(request: Request, p: dict[str, Any]) -> Response:
-        """The member's press is on the proposal's review page."""
         url = f"/proposals/{p['proposal_id']}"
         if wants_json(request):
             return JSONResponse({"ok": True, "proposal_id": p["proposal_id"], "review_url": url})
@@ -1075,7 +993,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         current_client.set(BROWSER_CLIENT_ID)
         return sub, sid, data
 
-    # -- the old-style addresses: the page with the box open ---------------------------------------
     for name in ("help", "delist", "registration", "package", "contest", "withdraw", "lock"):
         box_name = {"registration": "pdf"}.get(name, name)
 
@@ -1089,15 +1006,12 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 templates = None
                 color_tags = None
                 if box_name == "package" and request.query_params.get("package"):
-                    # Add to a deck… on a package tile (My decks) names the package
                     values = {"package": request.query_params["package"][:200]}
                 if box_name == "package":
-                    # the Color tag select's member tags, for the page without scripts (with
-                    # them, the box reads /decks/api/color_tags as it opens)
                     try:
                         color_tags = (await account_lists.read(decks, sub, "color_tags"))["items"]
                     except DeckError:
-                        color_tags = None  # the box still opens with the deck's own tags
+                        color_tags = None
                 if box_name == "lock":
                     card = (request.query_params.get("card") or "")[:200]
                     try:
@@ -1127,7 +1041,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
         server.custom_route(f"/decks/{{deck_id}}/{name}", methods=["GET"], include_in_schema=False)(make())
 
-    # (/decks/{id}/report is the deck's analysis report: this one names where it goes)
     @server.custom_route("/decks/{deck_id}/report-to-archidekt", methods=["GET"], include_in_schema=False)
     async def report_opened(request: Request) -> Response:
         deck_id = request.path_params["deck_id"]
@@ -1138,8 +1051,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         return await h.deck_page_response(
             request, sub, sid, deck_id, box="reportcard" if card else "report", box_values={"card": card}
         )
-
-    # -- the presses --------------------------------------------------------------------------------
 
     @server.custom_route("/decks/{deck_id}/help", methods=["POST"], include_in_schema=False)
     async def help_post(request: Request) -> Response:
@@ -1180,7 +1091,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             try:
                 deck = await decks.get_any_deck(sub, deck_id)
                 hit = next((c for c in deck.cards if c.name.casefold() == values["card"].casefold()), None)
-                # a custom card: one marked so in the cards, or one of Deck.custom_cards
                 if (hit is not None and hit.custom) or any(
                     c.name.casefold() == values["card"].casefold() for c in deck.custom_cards
                 ):
@@ -1198,8 +1108,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
     @server.custom_route("/decks/{deck_id}/registration", methods=["POST"], include_in_schema=False)
     async def registration_post(request: Request) -> Response:
-        """The registration sheet: a read answered with the PDF's address. The details go to
-        Archidekt and nowhere else."""
         deck_id = request.path_params["deck_id"]
         got = await member(request, deck_id)
         if isinstance(got, Response):
@@ -1207,7 +1115,7 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         sub, sid, data = got
         keys = ("first_name", "last_name", "dci_number", "event", "location", "date", "deck_name", "designer")
         details = {k: data.get(k, "") for k in keys}
-        if data.get("dci_id") is not None:  # a page opened before the update sends dci_number
+        if data.get("dci_id") is not None:
             details["dci_number"] = data["dci_id"]
         sort = data.get("sort") or "alpha"
         values = {**details, "sort": sort}
@@ -1259,7 +1167,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 skip_existing=values["skip_existing"] == "1",
                 skip_outside_identity=values["skip_outside_identity"] == "1",
                 singleton=values["singleton"] == "1",
-                # the box's choice is "Name,#rrggbb" (the deck's tags and the member's color tags)
                 color_tag=values["color_tag"].rsplit(",", 1)[0] if values["color_tag"] else None,
                 color=values["color_tag"].rsplit(",", 1)[1] if "," in values["color_tag"] else None,
             )
@@ -1297,8 +1204,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
     @server.custom_route("/decks/{deck_id}/lock", methods=["POST"], include_in_schema=False)
     async def lock_post(request: Request) -> Response:
-        """Lock personal categories: the card's categories in this deck, kept to the member's
-        templates, saved as its default categories (account_lists.hand_change, at once)."""
         deck_id = request.path_params["deck_id"]
         got = await member(request, deck_id)
         if isinstance(got, Response):
@@ -1340,8 +1245,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             f"/decks/{deck.id}?ok=locked&{urlencode({'n': hit.name[:200]})}", status_code=303
         )
 
-    # -- the lists a box reads when it opens ---------------------------------------------------------
-
     @server.custom_route("/decks/api/templates", methods=["GET"], include_in_schema=False)
     async def templates_json(request: Request) -> Response:
         sub, _sid = browser_session(state, request)
@@ -1352,7 +1255,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         try:
             got = await account_lists.read(decks, sub, "templates")
         except DeckError as exc:
-            # Archidekt busy or unreachable: 429 or 503 with Retry-After, as the pages answer
             return busy_json_response(exc) or JSONResponse(
                 {"ok": False, "message": str(exc)}, 400, headers={"Cache-Control": "no-store"}
             )
@@ -1360,8 +1262,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
     @server.custom_route("/decks/api/color_tags", methods=["GET"], include_in_schema=False)
     async def color_tags_json(request: Request) -> Response:
-        """The member's color tags for the Add a package box's Color tag select, read as the box
-        opens (never on a deck page load)."""
         sub, _sid = browser_session(state, request)
         if not sub:
             return JSONResponse(
@@ -1370,7 +1270,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         try:
             got = await account_lists.read(decks, sub, "color_tags")
         except DeckError as exc:
-            # Archidekt busy or unreachable: 429 or 503 with Retry-After, as the pages answer
             return busy_json_response(exc) or JSONResponse(
                 {"ok": False, "message": str(exc)}, 400, headers={"Cache-Control": "no-store"}
             )
@@ -1379,9 +1278,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
     @server.custom_route("/decks/api/packages", methods=["GET"], include_in_schema=False)
     async def packages_json(request: Request) -> Response:
-        """Card packages for the Add a package box, read when it opens and when its chips or
-        filters change: ``whose`` (mine, followed, all), ``q`` (name), ``format``, ``budget``,
-        ``page``, as packages.listing takes them."""
         sub, _sid = browser_session(state, request)
         if not sub:
             return JSONResponse(
@@ -1408,7 +1304,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 page=page,
             )
         except DeckError as exc:
-            # Archidekt busy or unreachable: 429 or 503 with Retry-After, as the pages answer
             return busy_json_response(exc) or JSONResponse(
                 {"ok": False, "message": str(exc)}, 400, headers={"Cache-Control": "no-store"}
             )
@@ -1417,7 +1312,6 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 "id": r["id"],
                 "name": r["name"],
                 "line": package_line(r["owner"], r["size"], r["block"]),
-                # for a package's tile on My decks: "$$" ("" for any) and "Commander, Modern"
                 "budget": packages.BUDGETS.get(r["block"].get("budget"), "any").replace("any", ""),
                 "formats": package_formats(r["block"]),
             }
@@ -1429,12 +1323,10 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
 
 def package_formats(block: dict[str, Any]) -> str:
-    """A package's intended formats as 'Commander, Modern' ("" when any)."""
     return ", ".join(format_label(FORMAT_NAMES[f]) for f in packages.format_ids(block.get("intendedFormats")))
 
 
 def package_line(owner: str, size: Any, block: dict[str, Any]) -> str:
-    """'alice · 14 cards · $$ · Commander' under a package's name."""
     parts = [owner] if owner else []
     if isinstance(size, int):
         parts.append(f"{size} card{'s' if size != 1 else ''}")
@@ -1445,7 +1337,6 @@ def package_line(owner: str, size: Any, block: dict[str, Any]) -> str:
 
 
 def card_attr(card: DeckCard) -> str:
-    """The card row's marker for the card menu (static/deck.js): a custom card gets no Lock."""
     return " data-custom='1'" if card.custom else ""
 
 

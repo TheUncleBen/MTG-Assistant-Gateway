@@ -1,18 +1,3 @@
-"""IR-50 (0.7.48 loop pass 3, F1): every browser check measures the finished page.
-
-Playwright's "networkidle" (and a bare ``goto``/``reload``, which waits for "load") can return on a
-page that is not the finished one: on a starved runner the document was still loading, and a page
-still being read from Archidekt comes first as its "being read" frame, which loads the finished
-page again. The UI matrix then measured a title before site.css applied (32 px for 28) and CI
-needed a re-run. So the tests open, reload and step back to pages only through tests/waits.py
-(``open_page``, ``reload_page``, ``back_page``, ``page_ready``). A load that is early on purpose
-says so with ``wait_until="commit"`` or ``"domcontentloaded"`` (a test of the first frame, a
-held request). about:blank and data: pages have nothing to finish.
-
-tests/e2e drives a deployed stack through Playwright's async API (its own waits on the stack's
-answers) and is not covered here.
-"""
-
 from __future__ import annotations
 
 import re
@@ -25,7 +10,6 @@ EARLY = re.compile(r"""wait_until\s*=\s*["'](?:commit|domcontentloaded)["']""")
 
 
 def _call(text: str, start: int) -> str:
-    """The call's text from its "(" to the matching ")" (strings do not hold parentheses here)."""
     depth = 0
     for j in range(start, len(text)):
         depth += {"(": 1, ")": -1}.get(text[j], 0)
@@ -58,7 +42,7 @@ def offenders(root: Path = TESTS) -> list[str]:
             if EARLY.search(call) or "about:blank" in call or re.match(r"""\(\s*f?["']data:""", call):
                 continue
             if m.group(2) == "go_back" and "wait_until" not in call:
-                continue  # a history step the test waits on itself (tests/waits.py history_step)
+                continue
             found.append(where(m.start()))
     return found
 

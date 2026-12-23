@@ -1,8 +1,3 @@
-"""Each connected assistant's own approval mode (assistants.py; owner decision 2026-10-28, built as
-the approved mockups show): Claude on any surface is one assistant, ChatGPT another, an app on
-localhost or any other host its own; a new one starts at the member's default; the mode that counts
-is the proposing assistant's, always under the admin's cap; only the member's browser sets it."""
-
 from __future__ import annotations
 
 import html
@@ -25,7 +20,6 @@ stack_options = stack_with(StackOptions(settings={"writes_enabled": True}))
 
 
 async def connect(h: Harness, redirect: str, name: str) -> tuple[str, str]:
-    """Register an app that sends the member back to ``redirect`` and sign it in: (token, client id)."""
     client = await h.register(redirect_uri=redirect, client_name=name)
     code, verifier = await h.full_login(client, redirect_uri=redirect)
     r = await h.token(
@@ -36,7 +30,6 @@ async def connect(h: Harness, redirect: str, name: str) -> tuple[str, str]:
 
 
 async def linked_member(stack: Stack) -> None:
-    """Alice, signed in on the website with Archidekt linked, and no assistant connected yet."""
     b = Browser(stack.h)
     await b.login()
     assert (await b.link("alice", "pw-alice")).status_code == 303
@@ -61,16 +54,13 @@ async def add_one(h: Harness, token: str, name: str = "Sol Ring") -> dict:
     return structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": changes}))
 
 
-# -- who is one assistant ------------------------------------------------------------------------
 @pytest.mark.parametrize(
     ("client_id", "redirects", "key"),
     [
         ("c1", [CLAUDE_CB], "claude"),
-        ("c2", [CLAUDE_CB.replace("claude.ai", "claude.com")], "claude"),  # Claude's other callback
+        ("c2", [CLAUDE_CB.replace("claude.ai", "claude.com")], "claude"),
         ("c3", [CLAUDE_CB, CLAUDE_CB.replace("claude.ai", "claude.com")], "claude"),
-        ("c4", [CLAUDE_CB.replace("claude.ai", "CLAUDE.AI")], "claude"),  # a host's case is no matter
-        # security review 3, R3-02: only the exact known callbacks count, never any address on the
-        # brand's hosts (an open redirect there would hand the code on)
+        ("c4", [CLAUDE_CB.replace("claude.ai", "CLAUDE.AI")], "claude"),
         ("o1", ["https://claude.ai/other/cb"], "app:o1"),
         ("o2", ["https://api.claude.ai/api/mcp/auth_callback"], "app:o2"),
         ("o3", [CLAUDE_CB + "?to=https://evil.test"], "app:o3"),
@@ -80,9 +70,8 @@ async def add_one(h: Harness, token: str, name: str = "Sol Ring") -> dict:
         ("o7", ["http://claude.ai/api/mcp/auth_callback"], "app:o7"),
         ("o8", ["https://chatgpt.com/some/redirector?to=https://evil.test"], "app:o8"),
         ("o9", ["https://anthropic.com/api/mcp/auth_callback"], "app:o9"),
-        ("o10", [CLAUDE_CB, GPT_CB], "app:o10"),  # two brands: neither
+        ("o10", [CLAUDE_CB, GPT_CB], "app:o10"),
         ("o11", [CLAUDE_CB + "/"], "app:o11"),
-        # a metadata document on a brand's host is that brand only by the callbacks it names
         (
             "https://anything.claude.ai/u/x.json",
             ["https://evil.test/cb"],
@@ -91,11 +80,11 @@ async def add_one(h: Harness, token: str, name: str = "Sol Ring") -> dict:
         ("https://community.openai.com/x.json", [], "app:https://community.openai.com/x.json"),
         ("https://claude.ai/oauth/client.json", [CLAUDE_CB], "claude"),
         ("g1", [GPT_CB], "openai"),
-        ("l1", [LOCAL_CB], "app:l1"),  # Claude Code: its own
+        ("l1", [LOCAL_CB], "app:l1"),
         ("l2", ["http://127.0.0.1:9/cb"], "app:l2"),
         ("https://claude.ai/code/client.json", [LOCAL_CB], "app:https://claude.ai/code/client.json"),
-        ("x1", [OTHER_CB], "app:x1"),  # an unknown host: its own
-        ("x2", [CLAUDE_CB, "https://evil.example/cb"], "app:x2"),  # not only claude.ai
+        ("x1", [OTHER_CB], "app:x1"),
+        ("x2", [CLAUDE_CB, "https://evil.example/cb"], "app:x2"),
         ("n1", [], "app:n1"),
     ],
 )
@@ -109,7 +98,6 @@ def test_the_page_address_never_holds_a_client_id() -> None:
     assert slug.startswith("app-") and "secret" not in slug
 
 
-# -- the mode that counts is the proposing assistant's ---------------------------------------------
 async def test_two_assistants_with_different_modes_on_the_same_deck(stack: Stack) -> None:
     h = stack.h
     await linked_member(stack)
@@ -133,13 +121,10 @@ async def test_two_assistants_with_different_modes_on_the_same_deck(stack: Stack
     assert structured(refused)["error"] == "browser_required"
     done = structured(await call(h, claude, "apply_proposal", {"proposal_id": pc["proposal_id"]}))
     assert done["ok"] and done["state"] == "applied"
-    # the deck's waiting list still counts ChatGPT's change for the member's press
     assert h.app.state.gateway.decks.waiting_by_deck("user-1")["42"][1] == 1
 
 
 async def test_an_assistant_that_connects_again_keeps_its_mode(stack: Stack) -> None:
-    """A new client id on the same checked host (Claude reconnected, or on another device) is the
-    same assistant: one row on the page, the mode the member chose for it."""
     h = stack.h
     await linked_member(stack)
     await connect(h, CLAUDE_CB, "Claude")
@@ -156,7 +141,7 @@ async def test_an_unknown_host_and_a_localhost_app_are_each_their_own(stack: Sta
     h = stack.h
     await linked_member(stack)
     await connect(h, CLAUDE_CB, "Claude")
-    other, oid = await connect(h, OTHER_CB, "Claude")  # a name alone earns nothing
+    other, oid = await connect(h, OTHER_CB, "Claude")
     local, lid = await connect(h, LOCAL_CB, "Claude Code")
     b = await browser(h)
     assert (await set_app_mode(b, "claude", "auto")).status_code == 303
@@ -166,7 +151,6 @@ async def test_an_unknown_host_and_a_localhost_app_are_each_their_own(stack: Sta
     await b.aclose()
     assert page.count("class='yrow app'") == 3
     assert "client.test" in page and assistants.LOCAL_WORDS in page
-    # only the checked one carries Claude's mark; the localhost one a terminal, the other the neutral icon
     assert page.count("/static/logos/claude.svg") == 1
     assert "alogo term" in page and oid not in page and lid not in page
 
@@ -180,14 +164,11 @@ async def test_a_new_assistant_starts_at_the_default_and_follows_it(stack: Stack
         "/account", data={"csrf": await b.csrf(), "action": "approval_mode", "mode": "semi"}
     )
     assert r.headers["location"] == "/account/assistants/default?ok=mode_semi"
-    # ChatGPT follows the default (no choice of its own) ...
     assert structured(await call(h, gpt, "account_status"))["approval_mode"] == "semi"
-    # ... until the member picks one for it; "Same as my default" goes back
     assert (await set_app_mode(b, "chatgpt", "manual")).status_code == 303
     assert structured(await call(h, gpt, "account_status"))["approval_mode"] == "manual"
     assert (await set_app_mode(b, "chatgpt", "default")).status_code == 303
     assert h.db.assistant_mode("user-1", "openai") is None
-    # a newly connected one starts at the default, never at another assistant's mode
     assert (await set_app_mode(b, "chatgpt", "auto")).status_code == 303
     claude, _ = await connect(h, CLAUDE_CB, "Claude")
     assert structured(await call(h, claude, "account_status"))["approval_mode"] == "semi"
@@ -210,21 +191,18 @@ async def test_the_admin_cap_still_applies_to_every_assistant(stack: Stack) -> N
     await b.aclose()
 
 
-# -- the pages ----------------------------------------------------------------------------------
 async def test_a_member_with_no_assistant_yet(stack: Stack) -> None:
     h = stack.h
     await linked_member(stack)
     b = await browser(h)
     details = (await b.http.get("/account/details")).text
     assert "href='/account/assistants'" in details and "Not connected yet" in details
-    assert "<div class='card' id='mode'>" not in details  # one Assistants row instead of two cards
+    assert "<div class='card' id='mode'>" not in details
     page = (await b.http.get("/account/assistants")).text
     await b.aclose()
     assert "Default for new assistants" in page and MANUAL in page
-    # the empty state (ui.empty): one bold line, one muted line, the button to Guided setup
     assert "<p class='t'>No assistant is connected to your account yet</p>" in page
     assert "href='/install'" in page
-    # ... once: the empty state's own button, not a second one under it
     main = page.split("<main", 1)[1].split("</main>", 1)[0]
     assert main.count("Guided setup</a>") == 1 and main.count("href='/install'") == 1, main
     assert "Disconnect all" not in page
@@ -255,14 +233,10 @@ async def test_the_assistants_page_as_the_mockup_shows_it(stack: Stack) -> None:
         "Only changes proposed by “ChatGPT”. A tighter choice also covers its changes already waiting." in one
     )
     assert "Identified by" in one and "Disconnect “ChatGPT”" in one
-    # the warning line stays hidden (owner rule): the mode's cost is said in the confirm box only
     assert html.escape(modes.AUTO_WARNING) not in one
 
 
 async def test_account_details_names_the_default_and_says_which_assistant_differs(stack: Stack) -> None:
-    """Independent review 2, M4: Account details said "Approval mode · Ask me every time" while
-    Claude applied low-risk changes by itself. The row is the default for new assistants, so it is
-    called that (the name its own page has), and it says when an assistant has a mode of its own."""
     import re
 
     h = stack.h
@@ -297,7 +271,7 @@ async def test_loosening_asks_first_and_names_the_app(stack: Stack) -> None:
     b = await browser(h)
     r = await set_app_mode(b, "chatgpt", "auto", confirm=False)
     assert r.headers["location"] == "/account/assistants/chatgpt?confirm=auto"
-    assert h.db.assistant_mode("user-1", "openai") is None  # nothing changed yet
+    assert h.db.assistant_mode("user-1", "openai") is None
     page = (await b.http.get(r.headers["location"])).text
     box = page[page.index("id='pmode'") :]
     assert "Let “ChatGPT” apply changes without asking?" in box
@@ -306,7 +280,6 @@ async def test_loosening_asks_first_and_names_the_app(stack: Stack) -> None:
     assert "Allow for “ChatGPT”" in box and "Cancel" in box
     assert (await set_app_mode(b, "chatgpt", "auto")).status_code == 303
     assert h.db.assistant_mode("user-1", "openai") == "auto"
-    # tightening takes effect at once, without a box, for the change already waiting too
     r = await set_app_mode(b, "chatgpt", "manual", confirm=False)
     assert r.headers["location"] == "/account/assistants/chatgpt?ok=mode_manual"
     await b.aclose()
@@ -319,7 +292,7 @@ async def test_disconnecting_forgets_the_mode(stack: Stack) -> None:
     h = stack.h
     await linked_member(stack)
     await connect(h, CLAUDE_CB, "Claude")
-    await connect(h, CLAUDE_CB, "Claude")  # two apps, one assistant
+    await connect(h, CLAUDE_CB, "Claude")
     b = await browser(h)
     assert (await set_app_mode(b, "claude", "auto")).status_code == 303
     r = await b.http.post(
@@ -339,10 +312,6 @@ async def test_disconnecting_forgets_the_mode(stack: Stack) -> None:
 
 
 async def test_the_older_one_app_disconnect_forgets_the_mode_with_the_last_app(stack: Stack) -> None:
-    """Security review 3, R3-03: the module docstring says disconnecting an assistant forgets its
-    mode, but POST /account's one-app Disconnect kept a brand's. The member's own Disconnect, by
-    either route, forgets the mode once none of the assistant's apps is connected; while another
-    of its apps still is (Claude on a second device), the assistant is still there and keeps it."""
     h = stack.h
     await linked_member(stack)
     _t1, first = await connect(h, CLAUDE_CB, "Claude")
@@ -355,7 +324,7 @@ async def test_the_older_one_app_disconnect_forgets_the_mode_with_the_last_app(s
         assert (await b.http.post("/account", data=data)).status_code == 303
 
     await disconnect(first)
-    assert h.db.assistant_mode("user-1", "claude") == "auto"  # Claude is still connected
+    assert h.db.assistant_mode("user-1", "claude") == "auto"
     await disconnect(second)
     assert h.db.assistant_mode("user-1", "claude") is None
     await b.aclose()
@@ -364,15 +333,13 @@ async def test_the_older_one_app_disconnect_forgets_the_mode_with_the_last_app(s
 
 
 async def test_a_lapsed_sign_in_keeps_the_mode(stack: Stack) -> None:
-    """What the member did not do forgets nothing: an assistant whose tokens lapsed (or that an
-    administrator disconnected) gets the mode the member chose back when it connects again."""
     h = stack.h
     await linked_member(stack)
     _t, cid = await connect(h, CLAUDE_CB, "Claude")
     b = await browser(h)
     assert (await set_app_mode(b, "claude", "semi")).status_code == 303
     await b.aclose()
-    h.db.revoke_client_for_user("user-1", cid)  # the tokens are gone, not by the member's press
+    h.db.revoke_client_for_user("user-1", cid)
     assert h.db.user_clients("user-1") == []
     again, _ = await connect(h, CLAUDE_CB, "Claude")
     assert structured(await call(h, again, "account_status"))["approval_mode"] == "semi"
@@ -402,19 +369,17 @@ async def test_home_says_once_that_an_assistant_connected(stack: Stack) -> None:
     notice = home[home.index("class='justin'") :]
     assert "“ChatGPT” connected just now.</b> It uses your default: Ask me every time." in notice
     assert "href='/account/assistants/chatgpt'>Change for “ChatGPT”</a>" in notice
-    (await b.http.get("/account/assistants/chatgpt")).raise_for_status()  # seen: no longer new
+    (await b.http.get("/account/assistants/chatgpt")).raise_for_status()
     assert "class='justin'" not in (await b.http.get("/")).text
     assert ">New<" not in (await b.http.get("/account/assistants")).text
     await b.aclose()
 
 
 async def test_an_app_connected_before_the_upgrade_is_not_new(stack: Stack) -> None:
-    """Upgrading changes nothing: an app that held a token before schema 20 follows the default, as
-    it did, and gets no "connected just now" notice when it next signs in."""
     h = stack.h
     await linked_member(stack)
     await connect(h, GPT_CB, "ChatGPT")
-    h.db._conn.execute("DELETE FROM assistant_modes")  # as before the step that added the table
+    h.db._conn.execute("DELETE FROM assistant_modes")
     b = await browser(h)
     assert "class='justin'" not in (await b.http.get("/")).text
     assert ">New<" not in (await b.http.get("/account/assistants")).text
@@ -448,8 +413,6 @@ def test_schema_20_adds_the_table_and_changes_no_mode(tmp_path) -> None:
 
 
 async def test_the_mode_is_read_live_for_each_proposal(stack: Stack) -> None:
-    """A proposal waits under its maker's mode as it is now: loosening Claude lets Claude apply its
-    waiting change; ChatGPT's change made under the same default keeps waiting."""
     h = stack.h
     await linked_member(stack)
     claude, _ = await connect(h, CLAUDE_CB, "Claude")

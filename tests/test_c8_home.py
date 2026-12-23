@@ -1,10 +1,3 @@
-"""Decision C8 (0.7.46), Home: recent decks and what needs you, not a second copy of the
-navigation. Needs you lists proposals waiting, Forge tests running and one row for every new alert
-(filled by static/bell.js: price alerts, reports, Archidekt's and the rest since 0.7.47), each only
-when there is one; the
-Find a deck form and the Quick access tiles are gone; Connect an AI assistant shows only while
-no assistant is connected; the site search suggests the member's own decks."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -47,7 +40,6 @@ RUNNING = [
 
 def test_needs_you_shows_only_what_waits() -> None:
     nothing = home.needs_you_html(pending=0, board=[], running=[], linked=False, now=NOW)
-    # nothing waits: only the alerts row, and the whole section hidden until bell.js counts one
     assert nothing.startswith("<section class='needs' aria-labelledby='needs-h' data-bell-section hidden>")
     rows = [{"deck_id": "42", "created_at": NOW - 3600, "expires_at": NOW + 7200, "status": "pending"}]
     out = home.needs_you_html(
@@ -64,34 +56,26 @@ def test_needs_you_shows_only_what_waits() -> None:
     two = home.needs_you_html(pending=2, board=rows, running=[], linked=True, now=NOW)
     assert "<b>2 proposals</b> waiting for you" in two and ">Review them</a>" in two
     plain = home.needs_you_html(pending=1, board=rows, running=[], linked=False, now=NOW)
-    assert ">Review it</a>" in plain and "btn-primary" not in plain  # Link Archidekt keeps the orange
-    # several tests going: each deck and how far it is, the animated spinner, the Reports list
+    assert ">Review it</a>" in plain and "btn-primary" not in plain
     assert (
         "<b>2 tests running</b>: Liesa &lt;b&gt;, Forge has played 2 of 5 games; Aesi, waiting for Forge."
         in out
     )
     assert "<span class='ui-spin' aria-hidden='true'></span>" in out and ">Open reports</a>" in out
     assert "Forge test" not in out and "lands under Reports" not in out
-    # the alerts row waits for the script's count (hidden until it is above zero)
     assert (
         "<li data-bell-row hidden>" in out
         and "<span data-bell-n>0</span> new <span data-bell-word>alerts</span>" in out
     )
-    assert "watched card" not in out  # price alerts are counted in the alerts row (0.7.47)
-    # not linked: the alerts row still counts the gateway's own alerts
+    assert "watched card" not in out
     one = home.needs_you_html(pending=0, board=[], running=RUNNING[:1], linked=False, now=NOW)
     assert "<li data-bell-row hidden>" in one
-    # one test: its own words and the way to that report, not the list
     assert "<b>1 test running</b>: Forge has played 2 of 5 games." in one and "ui-spin" in one
     assert "href='/history/reports/rep_a'" in one and ">Open the report</a>" in one and "/reports'" not in one
-    # with something else waiting, the section shows from the start
     assert "<section class='needs' aria-labelledby='needs-h'>" in out
 
 
 def test_no_needs_you_heading_when_nothing_waits() -> None:
-    """Review F8: a linked member with nothing waiting got a "Needs you" heading over nothing (the
-    alerts row is hidden until bell.js counts above zero). With only that row, the whole section
-    starts hidden and bell.js shows it with the row."""
     only_bell = home.needs_you_html(pending=0, board=[], running=[], linked=True, now=NOW)
     assert only_bell.startswith("<section class='needs' aria-labelledby='needs-h' data-bell-section hidden>")
     assert "<li data-bell-row hidden>" in only_bell
@@ -104,7 +88,6 @@ def _answer(kind: str, body: str):
 
 
 def test_the_needs_you_section_follows_the_alert_count_in_a_browser() -> None:
-    """The same in Chromium: no count, no heading; a count above zero shows the heading and the row."""
     from playwright.sync_api import sync_playwright
 
     from mtg_gateway import theme
@@ -144,12 +127,9 @@ def test_home_is_recent_decks_and_needs_you_not_the_navigation_again(server: Ser
     page = _client(server).get("/").text
     assert "Quick access" not in page and "Find a deck" not in page and "Search Archidekt" not in page
     assert "In the same order as the navigation" not in page
-    # not linked: Link Archidekt is the one orange button, no deck panel, nothing needs them yet
     assert page.count("btn-primary") == 1 and "Link Archidekt</a>" in page
     assert "<h2>My decks" not in page
     assert "<section class='needs' aria-labelledby='needs-h' data-bell-section hidden>" in page
-    # no assistant connected: a widget says so, with the standard button to Guided setup (where
-    # the skill and the app are) and Copy address, not a row with no button (0.7.48 loop round)
     assert "<section class='connect' aria-label='Connect an AI assistant'><div class='wdg'>" in page
     assert "<a class='btn btn-plain' href='/install'>Guided setup</a>" in page
     assert f"data-copy-text='{server.base}/mcp'" in page and ">Copy address</button>" in page
@@ -191,7 +171,6 @@ def test_proposals_waiting_take_the_orange_button(server: Server) -> None:
     )
     page = c.get("/").text
     assert "id='needs-h'" in page and "<b>1 proposal</b> waiting for you" in page
-    # not linked: Link Archidekt keeps the orange; Review it is plain beside it
     assert ">Review it</a>" in page and page.count("btn-primary") == 1 and "Link Archidekt</a>" in page
 
 
@@ -200,7 +179,7 @@ def test_the_deck_names_api_answers_the_held_list_only(server: Server) -> None:
     assert anon.status_code == 401
     c = _client(server)
     r = c.get("/api/decks/names")
-    assert r.status_code == 200 and r.json() == {"ok": True, "decks": []}  # not linked: nothing
+    assert r.status_code == 200 and r.json() == {"ok": True, "decks": []}
     assert r.headers["cache-control"] == "no-store"
     js = c.get("/static/suggest.js").text
     assert '"/api/decks/names"' in js and 'head("Your decks")' in js
@@ -208,8 +187,6 @@ def test_the_deck_names_api_answers_the_held_list_only(server: Server) -> None:
 
 @pytest.mark.parametrize("ua", ["", " MTGAssistant/0.7.46"])
 def test_the_brand_mark_is_a_whole_touch_target_on_a_phone(server: Server, ua: str) -> None:
-    """Review F12: on a phone the top bar's brand is its 25 px mark alone (the word is hidden), so
-    the link that goes Home was 25 px wide; on a touch screen it is at least 44 px each way."""
     from playwright.sync_api import sync_playwright
 
     from .test_scan_browser import _chromium_path

@@ -1,6 +1,3 @@
-"""Approval modes (modes.py): manual by default, semi and auto chosen per member on the Account
-page only, risk tiers from the review rows, and strict per-member isolation."""
-
 from __future__ import annotations
 
 import html
@@ -20,7 +17,6 @@ ALICE = {"sub": "user-1", "email": "alice@example.com", "name": "Alice", "prefer
 NAMES = ["Arcane Signet", "Rampant Growth", "Sol Ring", "Forest", "Island", "Opt", "Swamp"]
 
 
-# The shipped defaults: manual for everyone who has not chosen, no cap.
 SHIPPED = StackOptions(settings={"writes_enabled": True})
 stack_options = stack_with(SHIPPED)
 
@@ -33,8 +29,6 @@ async def capped(tmp_path, idp: FakeIdP):
 
 
 async def _set_mode(h: Harness, mode: str, *, user: dict | None = None) -> str:
-    """Choose a mode the way a member does: the Account page form in their own browser session.
-    Returns the redirect target (``?ok=`` or ``?err=``)."""
     if user:
         h.idp.user = user
     b = Browser(h)
@@ -50,7 +44,6 @@ async def _adds(h, token: str, n: int) -> dict:
     return await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": changes})
 
 
-# -- the tiers and the mode arithmetic (pure) ------------------------------------------------
 @pytest.mark.parametrize(
     ("kind", "rows", "risk"),
     [
@@ -101,7 +94,6 @@ def test_effective_mode_honours_choice_default_and_cap() -> None:
     assert modes.assistant_may_apply("auto", "high") is True
 
 
-# -- choosing a mode: the Account page only --------------------------------------------------
 async def test_default_is_manual_and_the_account_page_sets_the_mode(stack: Stack) -> None:
     h = stack.h
     token = await linked_user(stack)
@@ -112,7 +104,7 @@ async def test_default_is_manual_and_the_account_page_sets_the_mode(stack: Stack
     await b.login()
     page = (await b.http.get("/account/assistants/default")).text
     assert "Approval mode" in page and page.count("name='mode'") == 3 and "value='manual' checked" in page
-    assert "tricked by text it reads" in page  # the cost of the auto modes, said plainly
+    assert "tricked by text it reads" in page
     await b.aclose()
 
     assert await _set_mode(h, "auto") == "/account/assistants/default?ok=mode_auto"
@@ -129,10 +121,6 @@ async def test_default_is_manual_and_the_account_page_sets_the_mode(stack: Stack
 
 
 async def test_each_mode_is_one_line_with_its_explanation_folded(stack: Stack) -> None:
-    """The owner (2026-10-22): the Approval mode panel is a tight list, each mode one row with its
-    name; what it means is in a closed fold opened by the chevron at the row's end, so the page is
-    not a wall of text. The approved words are kept, and the cost of the auto modes is said in
-    those modes' own folds: no line about it under the list any more (the owner, "line hide")."""
     h = stack.h
     await linked_user(stack)
     b = Browser(h)
@@ -146,22 +134,17 @@ async def test_each_mode_is_one_line_with_its_explanation_folded(stack: Stack) -
     live = h.app.state.gateway.live
     rows, big = int(live.get("auto_apply_max_rows")), int(live.get("auto_big_edit_rows"))
     for fold, mode in zip(folds, modes.MODES, strict=True):
-        # the chevron is the fold's whole summary, named for the mode it explains
         assert f"What this mode does: {html.escape(modes.MODE_LABELS[mode])}" in fold
         for lead, points in modes.mode_points(mode, max_rows=rows, big_rows=big):
             assert html.escape(lead) in fold and all(f"<li>{html.escape(p)}</li>" in fold for p in points)
-        # the whole warning is in the two modes that let an assistant apply changes
         assert (html.escape(modes.AUTO_WARNING) in fold) == (mode != "manual")
     outside = re.sub(r"<details class='mode-info'>.*?</details>", "", card, flags=re.S)
     assert html.escape(modes.AUTO_WARNING) not in outside
-    # no warning line under the list: the whole warning lives in the auto modes' folds alone
     assert "class='mode-warn'" not in card and "role='note'" not in card
     assert "tricked into making changes" not in outside
 
 
 def test_the_account_page_points_say_what_mode_help_says() -> None:
-    """mode_points breaks mode_help into short lines for the Account page; the numbers, the
-    lists and the sentences quoted elsewhere stay the same in both."""
     for rows, big in ((5, 20), (3, 7)):
         for mode in modes.MODES:
             help_text = modes.mode_help(mode, max_rows=rows, big_rows=big)
@@ -179,7 +162,6 @@ def test_the_account_page_points_say_what_mode_help_says() -> None:
 
 
 async def test_account_page_needs_a_valid_form(stack: Stack) -> None:
-    """No CSRF token, no change; a bearer token (an assistant) cannot post the form at all."""
     h = stack.h
     token = await linked_user(stack)
     b = Browser(h)
@@ -201,7 +183,6 @@ async def test_no_tool_or_api_route_sets_the_mode(stack: Stack) -> None:
     token = await linked_user(stack)
     r = await h.mcp(token, "tools/list", {}, rid=3)
     names = {t["name"] for t in sse_json(r)["result"]["tools"]}
-    # "mode" as a word, so remove_card_model (a card model, not the approval mode) is not caught
     assert not {n for n in names if "mode" in n.split("_") or "approval" in n and n != "confirm_proposal"}
     for path in ("/api/v1/me", "/api/v1/account", "/api/v1/me/approval_mode"):
         r = await h.http.post(
@@ -212,8 +193,6 @@ async def test_no_tool_or_api_route_sets_the_mode(stack: Stack) -> None:
 
 
 async def test_a_cap_changed_on_the_settings_page_applies_at_once(stack: Stack) -> None:
-    """An admin lowers the cap on the Settings page: the Account page refuses a mode above it
-    from then on, with no restart."""
     h = stack.h
     await linked_user(stack)
     h.app.state.gateway.live.set("approval_mode_max", "semi", by="admin-1")
@@ -223,15 +202,12 @@ async def test_a_cap_changed_on_the_settings_page_applies_at_once(stack: Stack) 
 
 
 async def test_a_lowered_cap_and_row_limit_apply_at_once_to_a_member_who_chose_more(stack: Stack) -> None:
-    """The join of the live mode reading and the Settings page: a member who already
-    chose Full auto is read as Semi-auto as soon as an admin lowers the cap, with no restart, and a
-    lowered row limit makes a 3-row edit high risk at once."""
     h = stack.h
     token = await linked_user(stack)
     assert await _set_mode(h, "auto") == "/account/assistants/default?ok=mode_auto"
     assert structured(await call(h, token, "account_status"))["approval_mode"] == "auto"
     h.app.state.gateway.live.set("approval_mode_max", "semi", by="admin-1")
-    assert h.db.get_user("user-1")["approval_mode"] == "auto"  # the stored choice is kept
+    assert h.db.get_user("user-1")["approval_mode"] == "auto"
     assert structured(await call(h, token, "account_status"))["approval_mode"] == "semi"
     p = structured(await _adds(h, token, 3))
     assert p["approval_mode"] == "semi" and p["risk"] == "low" and p["assistant_may_apply"] is True
@@ -241,8 +217,6 @@ async def test_a_lowered_cap_and_row_limit_apply_at_once_to_a_member_who_chose_m
 
 
 async def test_the_cap_limits_what_members_may_choose(capped: Stack) -> None:
-    """MTG_APPROVAL_MODE_MAX=semi: the operator's auto default is read as semi, auto cannot be
-    chosen, and the Account page shows the auto choice disabled."""
     h = capped.h
     token = await linked_user(capped)
     assert structured(await call(h, token, "account_status"))["approval_mode"] == "semi"
@@ -257,7 +231,6 @@ async def test_the_cap_limits_what_members_may_choose(capped: Stack) -> None:
     assert structured(await call(h, token, "account_status"))["approval_mode"] == "manual"
 
 
-# -- what each mode lets the assistant do ------------------------------------------------------
 async def test_semi_mode_applies_low_risk_and_asks_for_high_risk(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
@@ -267,7 +240,7 @@ async def test_semi_mode_applies_low_risk_and_asks_for_high_risk(stack: Stack) -
     p = structured(low)
     assert p["approval_mode"] == "semi" and p["risk"] == "low" and p["assistant_may_apply"] is True
     assert "call apply_proposal now" in p["next_step"]
-    assert low["_meta"][APPROVAL_META_KEY]  # the card offers Apply now too, should the assistant not (0.7.46)
+    assert low["_meta"][APPROVAL_META_KEY]
     a = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     sent = len(ark.patches)
     assert a["ok"] and a["state"] == "applied" and a["snapshot_id"] and sent >= 1
@@ -278,15 +251,14 @@ async def test_semi_mode_applies_low_risk_and_asks_for_high_risk(stack: Stack) -
     p = structured(high)
     assert p["risk"] == "high" and "6 rows" in p["risk_reason"] and p["assistant_may_apply"] is False
     assert "high risk" in p["next_step"] and "Do not call apply_proposal" in p["next_step"]
-    code = high["_meta"][APPROVAL_META_KEY]  # the card gets its buttons
+    code = high["_meta"][APPROVAL_META_KEY]
     own = await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]})
     out = structured(own)
     assert out["ok"] is False and out["error"] == "browser_required" and out["risk"] == "high"
-    assert "_meta" not in own or APPROVAL_META_KEY not in own["_meta"]  # the refusal draws no card (0.7.46)
+    assert "_meta" not in own or APPROVAL_META_KEY not in own["_meta"]
     assert "semi-automatic" in out["message"] and len(ark.patches) == sent
     refused = [x for x in h.db.audit_for_user("user-1", 50) if x["event"] == "apply_needs_user"]
     assert refused and refused[0]["detail"]["mode"] == "semi" and refused[0]["detail"]["risk"] == "high"
-    # The member's press on the card still applies it.
     done = structured(
         await call(h, token, "confirm_proposal", {"proposal_id": p["proposal_id"], "approval": code})
     )
@@ -325,10 +297,6 @@ async def test_every_proposal_kind_has_a_tier(stack: Stack, tool: str, args: dic
 
 
 async def test_semi_mode_note_says_what_it_applies(stack: Stack) -> None:
-    """The mode's note matches the tiers: clones and small deck or collection edits apply without
-    the member's press in semi mode (a clone is low risk by design); a new deck from a list waits.
-    Since 0.7.46 (A7) account_status gives the assistant the short note and the account page the
-    full one."""
     h = stack.h
     token = await linked_user(stack)
     await _set_mode(h, "semi")
@@ -365,7 +333,6 @@ async def test_auto_mode_applies_everything_with_a_snapshot(stack: Stack) -> Non
     a = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     sent = len(ark.patches)
     assert a["ok"] and a["state"] == "applied" and a["snapshot_id"] and sent >= 1
-    # "May apply now": false once the proposal is closed; the policy fields stay as they were.
     assert a["assistant_may_apply"] is False and a["approval_mode"] == "auto" and a["risk"] == "high"
     r = structured(await _adds(h, token, 1))
     assert r["assistant_may_apply"] is True
@@ -373,7 +340,6 @@ async def test_auto_mode_applies_everything_with_a_snapshot(stack: Stack) -> Non
     assert r["state"] == "rejected" and r["assistant_may_apply"] is False
     snaps = structured(await call(h, token, "list_snapshots"))["snapshots"]
     assert [s["snapshot_id"] for s in snaps] == [a["snapshot_id"]]
-    # The REST API applies under the same mode (same service path).
     p2 = structured(await _adds(h, token, 1))
     r = await h.http.post(
         f"/api/v1/proposals/{p2['proposal_id']}/apply", headers={"Authorization": f"Bearer {token}"}
@@ -392,7 +358,6 @@ async def test_manual_mode_over_the_api_is_browser_required(stack: Stack) -> Non
 
 
 async def test_changing_the_mode_later_governs_pending_proposals(stack: Stack) -> None:
-    """The mode is read when the apply is attempted, never frozen into the proposal."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "auto")
@@ -412,8 +377,6 @@ async def test_changing_the_mode_later_governs_pending_proposals(stack: Stack) -
 async def test_a_change_between_the_assistants_apply_and_its_claim_still_stops_it(
     stack: Stack, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The apply runs as its own task, so the member's mode can change (or a change can be held)
-    after apply_proposal's own check: the policy is decided again just before the claim."""
     from contextlib import asynccontextmanager
 
     h, ark = stack.h, stack.ark
@@ -426,7 +389,7 @@ async def test_a_change_between_the_assistants_apply_and_its_claim_still_stops_i
 
     @asynccontextmanager
     async def slot(sub):
-        h.db.set_approval_mode(sub, "manual")  # the member's press on the Account page lands now
+        h.db.set_approval_mode(sub, "manual")
         async with real(sub):
             yield
 
@@ -436,7 +399,6 @@ async def test_a_change_between_the_assistants_apply_and_its_claim_still_stops_i
     assert h.db.get_proposal(p["proposal_id"], "user-1")["state"] == "pending"
 
 
-# -- isolation: one member's mode never reaches another ------------------------------------------
 async def test_one_members_mode_never_applies_to_another(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     alice = await linked_user(stack, ALICE, "alice", "pw-alice")
@@ -445,7 +407,6 @@ async def test_one_members_mode_never_applies_to_another(stack: Stack) -> None:
     assert h.db.get_user("user-1")["approval_mode"] == "auto"
     assert h.db.get_user("user-2")["approval_mode"] is None
 
-    # Amy (manual by default): her assistant cannot apply, whatever Alice chose.
     pa = structured(
         await call(
             h,
@@ -459,13 +420,11 @@ async def test_one_members_mode_never_applies_to_another(stack: Stack) -> None:
     assert out["ok"] is False and out["error"] == "browser_required" and ark.patches == []
     assert structured(await call(h, amy, "account_status"))["approval_mode"] == "manual"
 
-    # Alice (auto): her assistant applies her own proposal, and only hers.
     pb = structured(await _adds(h, alice, 1))
     assert pb["approval_mode"] == "auto" and pb["assistant_may_apply"] is True
     a = structured(await call(h, alice, "apply_proposal", {"proposal_id": pb["proposal_id"]}))
     sent = len(ark.patches)
     assert a["ok"] and a["state"] == "applied" and sent >= 1
-    # Alice's auto mode does not let her assistant touch Amy's proposal (it cannot even see it).
     out = structured(await call(h, alice, "apply_proposal", {"proposal_id": pa["proposal_id"]}))
     assert out["ok"] is False and out["error"] == "not_found" and len(ark.patches) == sent
     assert (
@@ -473,13 +432,11 @@ async def test_one_members_mode_never_applies_to_another(stack: Stack) -> None:
         == "pending"
     )
 
-    # Amy choosing semi changes Amy only.
     assert await _set_mode(h, "semi", user=AMY) == "/account/assistants/default?ok=mode_semi"
     assert h.db.get_user("user-1")["approval_mode"] == "auto"
     assert h.db.get_user("user-2")["approval_mode"] == "semi"
     assert structured(await call(h, amy, "account_status"))["approval_mode"] == "semi"
     assert structured(await call(h, alice, "account_status"))["approval_mode"] == "auto"
-    # The audit rows name the member who chose, nobody else.
     assert [
         x["detail"]["to"] for x in h.db.audit_for_user("user-2", 50) if x["event"] == "approval_mode_set"
     ] == ["semi"]
@@ -503,9 +460,6 @@ async def test_deleting_my_data_forgets_the_mode(stack: Stack) -> None:
     assert user is None or user.get("approval_mode") is None
 
 
-# -- 0.7.24: one source for the approval-mode wording (bug 6) ---------------------------------
-
-
 def _flat(text: str) -> str:
     import html
 
@@ -513,7 +467,6 @@ def _flat(text: str) -> str:
 
 
 def test_the_low_risk_wording_is_the_list_risk_of_checks() -> None:
-    """Every row kind risk_of accepts as low risk has its word in the wording, and only those."""
     assert set(modes.LOW_RISK_ROW_WORDS) == modes.LOW_RISK_ROW_KINDS
     for word in modes.LOW_RISK_ROW_WORDS.values():
         assert word in modes.LOW_RISK_CHANGES, word
@@ -526,8 +479,6 @@ def test_the_low_risk_wording_is_the_list_risk_of_checks() -> None:
 
 
 def test_the_account_actions_wording_names_every_account_action() -> None:
-    """Each action of actions.py is named in the member-only wording (collaborators included), and
-    every mode's help says these wait, matching MEMBER_ONLY."""
     from mtg_gateway.actions import LABELS
 
     words = {
@@ -572,12 +523,11 @@ async def test_the_account_page_and_guide_use_the_one_wording(stack: Stack) -> N
     finally:
         await b.aclose()
     guide = _flat(guide_body(site="Gateway", writes_enabled=True, has_collection=True, max_rows=3))
-    assert modes.HIGH_RISK_TEXT in guide  # the Account page lists what waits in each mode instead
+    assert modes.HIGH_RISK_TEXT in guide
     for text in (page, guide):
         assert modes.MEMBER_ONLY_TEXT in text
-    # the Account page says what a low-risk change is in Semi's own details (mode_points)
     assert modes.LOW_RISK_CHANGES in page and modes.low_risk_text(3) in guide
-    assert "Account action or deck deletion" in guide  # the mode table has the column (bug 6)
+    assert "Account action or deck deletion" in guide
 
 
 @pytest.mark.parametrize(
@@ -601,10 +551,6 @@ def test_docs_quote_the_one_wording(doc: str, low: bool, member_only: bool) -> N
 
 
 def test_the_low_risk_texts_say_which_commander_changes_wait() -> None:
-    """A copy more or less of a commander with one row is low risk, so the texts don't say
-    "never the commander"; they name what waits: a change to which cards are the commanders, and
-    fewer copies of a card that has a row in the commander zone and another row in the same zone
-    (both tested above)."""
     for text in (modes.low_risk_text(), modes.mode_help("semi")):
         assert "never the commander" not in text
         assert "never a change to which cards are the commanders" in text
@@ -615,8 +561,6 @@ def test_the_low_risk_texts_say_which_commander_changes_wait() -> None:
 
 
 def test_the_semi_auto_notice_names_what_semi_auto_applies() -> None:
-    """The Account page's notice after choosing Semi-auto names both kinds of change Semi-auto applies
-    by itself (a clone is low risk too)."""
     from mtg_gateway.pages import OK_MESSAGES
 
     assert OK_MESSAGES["mode_semi"] == (
@@ -626,13 +570,12 @@ def test_the_semi_auto_notice_names_what_semi_auto_applies() -> None:
         "a snapshot you can restore from History; a binder change keeps none. Restoring a snapshot "
         "does not put back a deck's folder, tags, cover or custom cards."
     )
-    # and Full auto's names taking custom cards out among what still waits (confirmation C-2)
     assert "taking custom cards out of a deck and deleting a deck still wait" in OK_MESSAGES["mode_auto"]
     assert OK_MESSAGES["mode_auto"].endswith("a deck's folder, tags, cover or custom cards.")
     assert "a private copy of a deck" in modes.mode_help("semi")
 
 
-AESI = "Aesi, Tyrant of Gyre Strait"  # deck 42's commander
+AESI = "Aesi, Tyrant of Gyre Strait"
 
 
 def commander_moves(zone: str) -> dict[str, list[dict]]:
@@ -648,7 +591,6 @@ COMMANDER_MOVES = commander_moves("Commander")
 
 
 def _rename_zone(ark, zone: str) -> None:
-    """Give deck 42's commander zone (its premier category) another name, as a deck may."""
     deck = ark.decks[42]
     for c in deck["categories"]:
         if c["name"] == "Commander":
@@ -671,10 +613,6 @@ def _commanders(ark) -> list[str]:
 async def test_every_commander_change_waits_for_the_members_press(
     stack: Stack, mode: str, shape: str, zone: str
 ) -> None:
-    """Not only set_commander: moving a card into or out of the commander zone, removing the
-    commander and adding a card in the zone change the commanders too, so they wait in Full auto
-    and Semi-auto on every assistant path (the tool and the API), and the member can still apply
-    them. The zone is every category the deck marks premier, whatever its name."""
     h, ark = stack.h, stack.ark
     if zone != "Commander":
         _rename_zone(ark, zone)
@@ -697,7 +635,6 @@ async def test_every_commander_change_waits_for_the_members_press(
     )
     assert r.status_code == 403 and r.json()["error"] == "browser_required"
     assert ark.patches == [] and _commanders(ark) == before
-    # the member's own press applies it
     b = Browser(h)
     try:
         await b.login()
@@ -713,7 +650,6 @@ async def test_every_commander_change_waits_for_the_members_press(
 
 
 def _second_commander_row_first(ark) -> None:
-    """Give deck 42's commander a second, main-deck row listed before its commander-zone row."""
     deck = ark.decks[42]
     zone_row = next(c for c in deck["cards"] if c["card"]["oracleCard"]["name"] == AESI)
     ark.next_rel_id += 1
@@ -732,9 +668,6 @@ def _second_commander_row_first(ark) -> None:
 async def test_a_lowered_count_on_a_commander_with_two_rows_waits_and_keeps_the_commander(
     stack: Stack, mode: str, change: dict
 ) -> None:
-    """The commander has a main-deck row listed before its commander-zone row. Taking one copy
-    away waits for the member's press with a commander row, and once applied the commander-zone
-    row is the one kept."""
     h, ark = stack.h, stack.ark
     _second_commander_row_first(ark)
     token = await linked_user(stack)
@@ -744,7 +677,6 @@ async def test_a_lowered_count_on_a_commander_with_two_rows_waits_and_keeps_the_
     assert p["ok"] and p["state"] == "pending", p
     assert "commander" in [r.get("kind") for r in p["rows"]]
     assert p["risk"] == "high" and p["assistant_may_apply"] is False
-    # the commander stays, and every text says what changes rather than "changes the commander"
     stays = f"{AESI} stays in the commander zone, now with 1 copy. Its other rows in the deck are removed."
     assert p["diff"].splitlines() == [f"Remove 1 {AESI} (2 -> 1)", stays], p["diff"]
     assert p["risk_reason"] == "changes the commander's copies", p
@@ -758,8 +690,6 @@ async def test_a_lowered_count_on_a_commander_with_two_rows_waits_and_keeps_the_
         page = (await b.http.get(f"/proposals/{p['proposal_id']}")).text
         text = html.unescape(page)
         assert stays in text
-        # the change list of the proposal's own panel (the waiting list sits beside it, and the
-        # panel's heading repeats the summary)
         at = text.index(stays, text.index("<ul class='changes'", text.index("<aside class='ui-drawer'")))
         row = text[text.rindex("<li", 0, at) : text.index("</li>", at)]
         assert "→" not in row and "Commander" in row
@@ -776,13 +706,10 @@ async def test_a_lowered_count_on_a_commander_with_two_rows_waits_and_keeps_the_
 
 
 async def test_the_commander_zone_keeps_the_new_count_and_the_maybeboard_row_stays(stack: Stack) -> None:
-    """The commander-stays text is what the write does: the card's other rows in the deck go, its
-    commander-zone row takes the new count (more copies than before when other rows held them),
-    and its Maybeboard row is left alone."""
     h, ark = stack.h, stack.ark
     _second_commander_row_first(ark)
     deck = ark.decks[42]
-    next(c for c in deck["cards"] if c["categories"] == ["Creatures"])["quantity"] = 2  # 3 in all
+    next(c for c in deck["cards"] if c["categories"] == ["Creatures"])["quantity"] = 2
     ark.add_side_row(42, AESI)
     token = await linked_user(stack)
     await _set_mode(h, "auto")
@@ -810,12 +737,6 @@ async def test_the_commander_zone_keeps_the_new_count_and_the_maybeboard_row_sta
 
 
 async def test_a_commander_zone_row_in_the_maybeboard_still_waits_and_says_what_goes(stack: Stack) -> None:
-    """A Maybeboard row that also carries the commander zone's category, with another Maybeboard
-    row of the same card: taking a copy away still waits with a commander row, which says the
-    maybeboard or sideboard rows go (the deck's own rows are left alone). That card is no
-    commander (its commander-zone row is not in the deck), so its reason and the deck page's
-    question say "a card with a row in the commander zone", not "the commander". It waits as a
-    safe default."""
     h, ark = stack.h, stack.ark
     ark.add_side_row(42, "Sol Ring")
     ark.add_side_row(42, "Sol Ring")
@@ -843,8 +764,6 @@ async def test_a_commander_zone_row_in_the_maybeboard_still_waits_and_says_what_
 
 
 async def test_a_category_review_line_keeps_the_categories_in_their_order(stack: Stack) -> None:
-    """The set_category review line shows a row's categories in their order (the first one decides
-    whether the card counts in the deck), not sorted."""
     h, ark = stack.h, stack.ark
     ark.add_side_row(42, "Sol Ring")
     side = next(c for c in ark.decks[42]["cards"] if c["categories"] == ["Maybeboard"])
@@ -864,8 +783,6 @@ async def test_a_category_review_line_keeps_the_categories_in_their_order(stack:
 
 
 async def test_a_set_category_that_only_reorders_is_a_change_and_is_written(stack: Stack) -> None:
-    """Putting a row's categories in another order is a change (its primary category changes),
-    reviewed and written in the order asked."""
     h, ark = stack.h, stack.ark
     deck = ark.decks[42]
     deck["categories"] += [
@@ -895,8 +812,6 @@ async def test_a_set_category_that_only_reorders_is_a_change_and_is_written(stac
 
 @pytest.mark.parametrize("name", ["commander", "COMMANDER"])
 async def test_a_move_into_the_commander_zone_under_another_case_waits(stack: Stack, name: str) -> None:
-    """A category that differs from the commander zone's name only in case counts as that zone
-    for approvals, so the move waits rather than applying."""
     h = stack.h
     token = await linked_user(stack)
     await _set_mode(h, "auto")
@@ -912,7 +827,7 @@ async def test_a_category_move_that_leaves_the_commanders_alone_still_applies_in
     await _set_mode(h, "auto")
     changes = [
         {"action": "set_category", "card_name": "Sol Ring", "category": "Ramp"},
-        {"action": "add", "card_name": AESI, "category": "Commander"},  # one more copy, still the commander
+        {"action": "add", "card_name": AESI, "category": "Commander"},
     ]
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": changes}))
     assert "commander" not in [r.get("kind") for r in p["rows"]]
@@ -920,8 +835,6 @@ async def test_a_category_move_that_leaves_the_commanders_alone_still_applies_in
 
 
 async def _assert_waits_as_a_commander_change(stack: Stack, token: str, changes: list[dict]) -> dict:
-    """The proposal is high risk with a commander row, the assistant may not apply it, and
-    applying it as the assistant writes nothing."""
     h, ark = stack.h, stack.ark
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": changes}))
     assert p["ok"], p
@@ -940,9 +853,6 @@ async def _assert_waits_as_a_commander_change(stack: Stack, token: str, changes:
 async def test_any_category_change_on_the_commanders_row_waits(
     stack: Stack, mode: str, categories: list[str]
 ) -> None:
-    """Moving the only commander's row to new categories that keep "Commander" waits for the
-    member's press in both modes: with an excluded primary category it takes the commander out
-    of the deck, and any category change on a commander-zone row counts as a commander change."""
     h = stack.h
     token = await linked_user(stack)
     await _set_mode(h, mode)
@@ -954,12 +864,12 @@ async def test_any_category_change_on_the_commanders_row_waits(
     }
     p = await _assert_waits_as_a_commander_change(stack, token, [change])
     commander = next(r for r in p["rows"] if r["kind"] == "commander")
-    if categories[0] == "Commander":  # still in the deck and still the commander
+    if categories[0] == "Commander":
         assert commander["before"] == commander["after"] == AESI
         moved = f"{AESI}'s categories change from Commander to {', '.join(categories)}."
         assert any(line.startswith(moved) for line in p["diff"].splitlines()), p["diff"]
         assert p["risk_reason"] == "adds or changes a row with a commander-zone category"
-    else:  # out of the deck: no commander is left
+    else:
         assert (commander["before"], commander["after"]) == (AESI, "(none)")
         assert p["risk_reason"] == "changes the commander"
 
@@ -969,8 +879,6 @@ async def test_any_category_change_on_the_commanders_row_waits(
 async def test_a_category_change_in_a_renamed_commander_zone_waits(
     stack: Stack, mode: str, new: list[str]
 ) -> None:
-    """A deck whose commander zone has another name (a premier category): any category change on
-    a row in it waits, a second category or only a change of case included."""
     h, ark = stack.h, stack.ark
     deck = ark.decks[42]
     deck["categories"].append({"name": "Command Zone", "isPremier": True, "includedInDeck": True})
@@ -983,8 +891,6 @@ async def test_a_category_change_in_a_renamed_commander_zone_waits(
 
 @pytest.mark.parametrize("mode", ["auto", "semi"])
 async def test_a_maybeboard_commander_moved_into_the_deck_waits(stack: Stack, mode: str) -> None:
-    """The reverse: a maybeboard row carrying "Commander" is no commander, and moving it into the
-    deck makes it one, so it waits in both modes."""
     h, ark = stack.h, stack.ark
     ark.add_side_row(42, "Sol Ring")
     side = next(c for c in ark.decks[42]["cards"] if c["categories"] == ["Maybeboard"])
@@ -1051,11 +957,6 @@ async def test_a_maybeboard_commander_moved_into_the_deck_waits(stack: Stack, mo
     ],
 )
 async def test_an_add_the_write_would_not_honour_is_refused(stack: Stack, change: dict, says: str) -> None:
-    """An add is refused, with nothing proposed or written, when the row Archidekt would get is
-    not the one the review would show: the commander zone asked for in the maybeboard or
-    sideboard (the side category replaces it), a first category outside the deck (the copies
-    would be read back outside it and the apply would fail its check), or the commander zone
-    asked for a card already in the deck (the add raises that row as it is)."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "auto")
@@ -1065,8 +966,6 @@ async def test_an_add_the_write_would_not_honour_is_refused(stack: Stack, change
 
 
 async def test_a_new_card_added_to_the_commander_zone_is_written_there(stack: Stack) -> None:
-    """A new card added with the commander zone as its category waits as a commander change, and
-    the member's press writes the row with that category, as the review shows."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "auto")
@@ -1093,10 +992,6 @@ async def test_a_new_card_added_to_the_commander_zone_is_written_there(stack: St
 
 @pytest.mark.parametrize("category", ["Sideboard", "Considering"])
 async def test_a_side_add_keeps_its_own_category_outside_the_deck(stack: Stack, category: str) -> None:
-    """A card added to the maybeboard or sideboard under a category whose rows sit outside the
-    deck is written under that category, as the review shows, not under the deck's Maybeboard:
-    Sideboard by name (Archidekt counts it "included in deck" by default) and a category the deck
-    excludes. This is what the editor sends when a member picks such a category."""
     h, ark = stack.h, stack.ark
     deck = ark.decks[42]
     deck["categories"] += [
@@ -1129,8 +1024,6 @@ async def test_a_side_add_keeps_its_own_category_outside_the_deck(stack: Stack, 
 
 
 async def test_a_raised_commander_with_another_row_says_the_rows_fold(stack: Stack) -> None:
-    """Raising a commander that has a second row in the deck stays low risk, and the review says
-    what the write does: the commander-zone row takes the new count and the other row goes."""
     h, ark = stack.h, stack.ark
     _second_commander_row_first(ark)
     token = await linked_user(stack)
@@ -1152,8 +1045,6 @@ async def test_a_raised_commander_with_another_row_says_the_rows_fold(stack: Sta
 
 
 def test_premier_in_default_categories_is_named_with_the_members_own_presses() -> None:
-    """A Premier template is never applied by an assistant (account_lists.risk_of: destructive), so it
-    is named wherever the always-your-press list is, in the app and in every doc that copies it."""
     from pathlib import Path
 
     from mtg_gateway import account_lists

@@ -1,6 +1,3 @@
-"""The assistant's lists of proposals and snapshots: paging, the collection's proposals, where an
-applied proposal was applied, and the cards a waiting change touches."""
-
 from __future__ import annotations
 
 import json
@@ -37,10 +34,8 @@ async def test_list_my_proposals_pages_through_all_of_them_and_takes_the_collect
     assert len(rest["proposals"]) == 5 and rest["has_more"] is False and "next_offset" not in rest
     seen = {p["id"] for p in first["proposals"] + rest["proposals"]}
     assert seen == {p["proposal_id"] for p in made}
-    # a limit past the most is held to it; oldest_first pages from the oldest
     big = structured(await call(h, token, "list_my_proposals", {"limit": 500, "oldest_first": True}))
     assert len(big["proposals"]) == 25 and big["proposals"][0]["id"] == made[0]["proposal_id"]
-    # collection changes are filed under "collection", which narrows to them
     coll = structured(
         await call(h, token, "propose_collection_changes", {"add": [{"name": "Sol Ring", "quantity": 1}]})
     )
@@ -80,7 +75,7 @@ async def test_get_proposal_says_where_an_applied_proposal_was_applied(stack: St
     token = await linked_user(stack)
     await _set_mode(h, "auto")
     edit = structured(await call(h, token, "propose_deck_changes", _add("Forest")))
-    assert "applied_via" not in edit  # only an applied one says it
+    assert "applied_via" not in edit
     await call(h, token, "apply_proposal", {"proposal_id": edit["proposal_id"]})
     got = structured(await call(h, token, "get_proposal", {"proposal_id": edit["proposal_id"]}))
     assert got["state"] == "applied" and got["applied_via"] == "assistant"
@@ -104,9 +99,7 @@ async def test_the_board_lists_the_commanders_a_commander_change_names(stack: St
     )
     assert p["ok"], p
     line = structured(await call(h, token, "list_my_proposals", {"pending_only": True}))["proposals"][0]
-    # the old commander's name holds a comma, so it is listed whole, not split at it
     assert "Sol Ring" in line["cards"] and "Aesi, Tyrant of Gyre Strait" in line["cards"]
-    # a commander row saved before it listed its names still compares equal to one worked out now
     row = next(r for r in p["rows"] if r["kind"] == "commander")
     old = {k: v for k, v in row.items() if k != "names"}
     assert recheck._clean([old]) == recheck._clean([row])
@@ -115,9 +108,6 @@ async def test_the_board_lists_the_commanders_a_commander_change_names(stack: St
 async def test_a_commander_change_saved_before_names_lists_its_commanders_once_the_deck_is_read(
     stack: Stack,
 ) -> None:
-    """A commander row stored by 0.7.31 has no names; the next local check against the deck (a
-    deck page view, a new proposal, an apply) fills them, so the board lists its commanders,
-    and the proposal's version stays."""
     h = stack.h
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -129,7 +119,7 @@ async def test_a_commander_change_saved_before_names_lists_its_commanders_once_t
     with decks.db.tx() as c:
         c.execute("UPDATE proposals SET rows_json = ? WHERE id = ?", (json.dumps(old), p["proposal_id"]))
     line = structured(await call(h, token, "list_my_proposals", {"pending_only": True}))["proposals"][0]
-    assert "Sol Ring" not in line["cards"]  # as 0.7.31 stored it
+    assert "Sol Ring" not in line["cards"]
     decks.recheck_waiting("user-1", await decks.get_own_deck("user-1", "42"))
     line = structured(await call(h, token, "list_my_proposals", {"pending_only": True}))["proposals"][0]
     assert "Sol Ring" in line["cards"] and "Aesi, Tyrant of Gyre Strait" in line["cards"], line
@@ -143,9 +133,6 @@ async def test_search_decks_count_is_null_when_archidekt_gives_minus_one(stack: 
 
 
 def test_an_applied_collection_change_says_so_only_when_the_read_back_found_it() -> None:
-    """A collection change is stored as applied even when reading the collection back finds
-    mismatches, so its text says every change is there unless the read-back found otherwise. One
-    applied before the read-back arrived has no "verified" and keeps the plain text."""
     for result in ({"verified": True}, {}, None):
         assert applied_text("collection", {}, result) == ("Your binder has these changes now.")
     assert applied_text("collection", {}, {"verified": False, "mismatches": [{"name": "Sol Ring"}]}) == (
@@ -154,8 +141,6 @@ def test_an_applied_collection_change_says_so_only_when_the_read_back_found_it()
 
 
 async def test_an_api_apply_reads_api_and_activity_names_where_each_was_applied(stack: Stack) -> None:
-    """A bearer-token apply over the REST API is checked like the assistant's but logged as the
-    API's, and the Activity page says where each proposal was applied in words."""
     h = stack.h
     token = await linked_user(stack)
     await _set_mode(h, "auto")
@@ -173,5 +158,4 @@ async def test_an_api_apply_reads_api_and_activity_names_where_each_was_applied(
         page = (await b.http.get("/activity", headers=NAV)).text
     finally:
         await b.aclose()
-    # My activity says where each was applied in words, never the stored code
     assert "through the API" in page and "on the review page" in page and "review_page" not in page

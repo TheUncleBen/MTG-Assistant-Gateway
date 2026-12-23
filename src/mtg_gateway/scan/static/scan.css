@@ -1,12 +1,4 @@
-/* Scan page. Inherits the site theme from theme.py's shell: every colour below is one of the
-   shell's tokens (no colour of its own), the control height is the shell's --ctl (39px with a
-   mouse, 44px on touch) and panels are the shell's flat 3px cards.
 
-   Layout: one column at the standard's form width at every size (the shell's main.wrap), the
-   blocks in a fixed order: tabs, with picture scanning the mode switch and the folded Set and foil
-   options (with text reading only, the options row: Set, Foil, Auto), the viewfinder, status,
-   result, then the capture bar (Photo, the round capture button in the middle, Type). The options row and the capture bar are each one row that never
-   wraps; on phones the capture bar sticks to the bottom of the screen (thumb reach). */
 .scan{display:flex;flex-direction:column;gap:.75rem;container-type:inline-size}
 .scan .row{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
 .scan .grow{flex:1 1 auto}
@@ -22,27 +14,22 @@
 .scan .snote{text-align:center;margin:0}
 .scan .snote .ui-cap{margin:.25rem 0 0}
 
-/* tabs: the site's one switch (site.css .hubseg), full width; sticky on phones */
+
 .scan .tabs{display:flex;width:100%;margin:0 0 .5rem}
-/* a tab never shrinks under its name: `.scan button{min-width:var(--ctl)}` above took away the
-   min-content floor a flex item has by default, so at 200% text on a phone the four tabs shared
-   the width and "Camera", "Sessions" and the List badge spilled onto their neighbours (re-check
-   S3). Each keeps its name on one line; four that don't fit scroll the switch sideways, with the
-   faded edges and the chosen tab in view that static/topbar.js gives every .hubseg */
+
 .scan .tabs > button{min-width:max-content;padding-inline:.5rem}
-/* parts of one width in balanced rows where the script has measured them (topbar.js, NA4) */
+
 .scan .tabs.seg-grid{display:grid}
-/* an empty list: no alarm; edged, so it still reads as a count on a chosen tab of the same grey
-   (loop pass 5, P28's flat-tag check) */
+
 .scan .tabs .badge.zero{background:var(--surface-3);color:var(--text);box-shadow:inset 0 0 0 1px var(--control-border)}
 .scan .tabs .badge{margin-left:.25rem;padding:0 .45rem;font-size:.78rem;background:var(--orange);
   color:var(--on-orange);border-color:var(--orange)}
 @media (max-width:599.98px){ .scan .tabs{position:sticky;top:0;z-index:4;box-shadow:0 0 0 4px var(--bg)} }
 
-/* the options row: the Set box with its × inside, the Foil and Auto toggles; one row at every width */
+
 .scan .scan-opts{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .scan .scan-opts > *{margin:0}
-/* the Set box draws the edge; the label, the field and the × sit inside it side by side */
+
 .scan .setbox{position:relative;display:flex;align-items:center;width:max(128px,9em);flex:none;min-height:var(--ctl);box-sizing:content-box;
   border:1px solid var(--control-border);border-radius:var(--radius);background:var(--surface)}
 .scan .setbox:focus-within{outline:2px solid var(--focus);outline-offset:2px}
@@ -55,18 +42,16 @@
 .scan .setbox input#set-lock::placeholder{text-transform:none;letter-spacing:0;font-family:inherit;font-weight:400}
 .scan .scan-opts.locked .setbox{border-color:var(--orange-text);background:var(--orange-tint);color:var(--orange-text)}
 .scan .scan-opts.invalid .setbox{border-color:var(--danger-text);background:var(--red-tint);color:var(--danger-text)}
-/* the × at the box's right end: a full-height target, no edge of its own */
+
 .scan .setbox .clear{flex:none;width:var(--ctl);height:auto;align-self:stretch;min-width:0;min-height:0;padding:0;margin:0;
   border:0;border-radius:0 var(--radius) var(--radius) 0;background:transparent;color:var(--text-muted)}
 .scan .setbox .clear:hover{background:var(--surface-2);color:var(--text)}
-/* the toggles (Foil, Auto, the picker's Foil): a pill, filled with the orange tint when on */
-.scan .switch{justify-content:center}  /* the look is the site's chip (.ui-chip) */
+
+.scan .switch{justify-content:center}
 .scan .switch[aria-checked=true]{background:var(--orange-tint);border-color:var(--orange-text);color:var(--orange-text)}
-/* a toggle hugs its word, as every chip does */
+
 .scan .scan-opts .switch{flex:0 1 auto;min-width:0}
-/* a row too narrow for the Set box and both toggles (about 18 em: 412 px at 200% text) has the
-   box on a line of its own and Foil and Auto sharing the next one evenly, never Auto alone on its
-   line (loop pass 2, UI-STD Buttons: no piece stranded on a line of its own) */
+
 .scan .scan-opts{container:scanopts/inline-size}
 @container scanopts (max-width:18em){
   .scan .scan-opts .setbox{flex:1 1 100%;width:auto;box-sizing:border-box}
@@ -74,7 +59,7 @@
 .scan .shutter.live{animation:scan-live 1.2s ease-in-out infinite}
 @keyframes scan-live{0%,100%{outline:3px solid transparent;outline-offset:3px}50%{outline:3px solid var(--orange-select);outline-offset:9px}}
 
-/* continuous mode: the auto-add toast over the viewfinder, and the unidentified tray */
+
 .scan .toast{position:absolute;left:.6rem;right:.6rem;bottom:.6rem;z-index:3;display:flex;align-items:center;gap:.6rem;
   min-height:var(--ctl);padding:.4rem .5rem .4rem .9rem;border-radius:var(--radius);font-weight:700;color:var(--text);
   background:var(--surface-2);border:1px solid var(--border);box-shadow:var(--shadow)}
@@ -98,11 +83,11 @@
 .scan .unid-list .actions .typebtn{flex:1 1 9rem}
 .scan .unid-list .actions .dismiss{flex:0 0 auto;width:var(--ctl);padding:0}
 
-/* printing line: set code and number, plus a foil mark */
+
 .scan .printing{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.1rem 0 .3rem}
 .scan .setcode{display:inline-block;padding:.1rem .5rem;border-radius:var(--radius-panel);font-family:ui-monospace,Menlo,Consolas,monospace;
   font-weight:700;font-size:.9rem;letter-spacing:.05em;background:var(--surface);border:1px solid var(--border)}
-/* the foil mark keeps its sheen from the theme's tints over the page (no colour of its own) */
+
 .scan .foil{display:inline-block;padding:.1rem .55rem;border-radius:22px;font-size:.78rem;font-weight:900;
   text-transform:uppercase;letter-spacing:.06em;color:var(--text);border:1px solid var(--orange);
   background:linear-gradient(110deg,var(--orange-tint),var(--green-tint) 35%,var(--blue-tint) 70%,var(--orange-tint)) var(--surface)}
@@ -115,7 +100,7 @@
 .scan ul.items .setbtn:hover .setcode{border-color:var(--orange);color:var(--orange-text)}
 .scan ul.items .stepper{flex:0 0 auto}
 
-/* printing picker: a bottom sheet on phones, a dialog on wide screens, tiles with the card picture */
+
 .scan .picker{position:fixed;inset:0;z-index:20;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center}
 .scan .sheet{width:100%;max-height:88vh;display:flex;flex-direction:column;background:var(--surface);color:var(--text);
   border:1px solid var(--border);border-bottom:0;border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;
@@ -133,7 +118,7 @@
 .scan .list-tools .summary{margin:0;flex:1 1 12rem}
 .scan .list-tools .cardsize .lbl{color:var(--text-muted);font-size:.9rem}
 @media (max-width:420px){ .scan .sheet-tools{flex-wrap:wrap} .scan .sheet-tools input{flex-basis:100%} }
-/* the pictures follow the one card size (R-175): the list rows and the picker's tiles */
+
 .scan ul.items .img-fallback{width:2.6rem;height:3.6rem;flex:0 0 auto;border-radius:var(--radius-panel)}
 html[data-card-size] .scan ul.items img,html[data-card-size] .scan ul.items .thumb,
 html[data-card-size] .scan ul.items .img-fallback{
@@ -141,9 +126,7 @@ html[data-card-size] .scan ul.items .img-fallback{
 html[data-card-size=s] .scan .tiles{--tile:6rem}
 html[data-card-size=l] .scan .tiles{--tile:10rem}
 .scan .pick-status{margin:.2rem 0 .5rem}
-/* The scrolling box wraps the grid: Chromium sizes the rows of a grid that is itself the scroll container
-   to the box, not to the tiles, so the tiles would overlap. Tiles are a fixed width with a fixed-height
-   picture box, so they are the same size before and after their images load. */
+
 .scan .sheet-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:2px}
 .scan .tiles{--tile:7.6rem;--pic:calc((var(--tile) - .8rem - 4px) * 88 / 63);display:grid;
   grid-template-columns:repeat(auto-fill,var(--tile));justify-content:center;gap:.6rem}
@@ -153,8 +136,7 @@ html[data-card-size=l] .scan .tiles{--tile:10rem}
 .scan .tile:hover{border-color:var(--border);background:var(--surface-2)}
 .scan .tile:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .scan .tile.current{border-color:var(--orange);box-shadow:0 0 0 1px var(--orange)}
-/* The picture box takes its height from the card ratio, not the image, so a tile is the same size before
-   and after its image loads (lazy) and a button's quirks around replaced children cannot shrink it. */
+
 .scan .tile .pic{position:relative;display:block;height:var(--pic);margin-bottom:.3rem;border-radius:var(--radius);
   overflow:hidden;background:var(--surface-2)}
 .scan .tile .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -178,17 +160,15 @@ body.picker-open{overflow:hidden}
   html[data-card-size=l] .scan .tiles{--tile:11.5rem}
 }
 
-/* camera panel: one column */
+
 .scan .cam-panel{display:flex;flex-direction:column;gap:.75rem}
 .scan .camera{position:relative;background:var(--navbar-bg);border-radius:var(--radius);overflow:hidden;
   aspect-ratio:3/4;max-height:54vh;width:min(100%,calc(54vh * 3 / 4));margin:0 auto}
 .scan .camera video{width:100%;height:100%;object-fit:cover;display:block}
-/* once there is a match to confirm, the preview gives up room so the result shows above the controls.
-   Shrinking by width keeps the 3:4 box and the guide's 40% width (GUIDE_WIDTH), which scan.js relies on for the crop
-   (and keeps the guide's card name box inside the preview). */
+
 .scan .cam-panel.has-result .camera{width:min(100%,calc(30vh * 3 / 4));max-height:30vh}
 .scan .cam-panel.has-result .cam-hint{display:none}
-/* the scan area: left/top are its centre and width its size, set by scan.js (placeGuide) */
+
 .scan .camera .guide{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
   width:40%;aspect-ratio:63/88;touch-action:none;border:2px solid var(--navbar-text);border-radius:4.5%/3.3%;
   box-shadow:0 0 0 999px var(--scrim);pointer-events:none}
@@ -198,8 +178,7 @@ body.picker-open{overflow:hidden}
 .scan .camera .guide::after{right:-3px;bottom:-3px;border-left:0;border-top:0;border-bottom-right-radius:6px}
 .scan .camera .guide .title{position:absolute;left:4%;right:4%;top:4%;height:8.5%;container-type:size;
   border:2px dashed var(--orange);border-radius:var(--radius-panel);background:var(--orange-tint)}
-/* the label stays on one line inside the name box, which is a share of the viewfinder, at any text
-   size: sized by the box itself (final polish AC4: by the window, it was cut to "CARD NA") */
+
 .scan .camera .guide .title::after{content:"card name";position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);
   text-align:center;color:var(--navbar-text);font-weight:700;font-size:min(.8rem,11cqi,60cqb);letter-spacing:.08em;
   text-transform:uppercase;
@@ -211,8 +190,7 @@ body.picker-open{overflow:hidden}
   color:var(--navbar-text);font-weight:900;font-size:1.1rem;text-shadow:0 1px 3px var(--navbar-bg)}
 .scan .camera .flash{position:absolute;inset:0;background:var(--navbar-text);opacity:0;pointer-events:none;transition:opacity .25s}
 .scan .camera .flash.on{opacity:.6;transition:none}
-/* inside the Android app, while the gateway reads titles, the viewfinder opens the phone camera:
-   one big button over the card frame */
+
 .scan .camera .phone-cam{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0;
   background:transparent;color:var(--navbar-text);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .scan .camera .phone-cam .cap{display:inline-flex;align-items:center;gap:.5rem;min-height:var(--ctl);padding:.4rem 1.1rem;
@@ -222,20 +200,18 @@ body.picker-open{overflow:hidden}
 .scan .camera .phone-cam:hover .cap{background:var(--navbar-bg)}
 .scan .camera .phone-cam:focus-visible{outline:3px solid var(--orange-select);outline-offset:-3px}
 
-/* the capture bar: Photo, the round capture button in the middle, Type; one row at every width */
+
 .scan .controls{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:1rem;padding:.6rem 0}
 .scan .controls > :first-child{justify-self:end} .scan .controls > :last-child{justify-self:start}
-/* always a circle: a fixed size of its own, never the width of its grid column */
+
 .scan .shutter{width:72px;height:72px;min-width:72px;aspect-ratio:1;flex:none;justify-self:center;border-radius:50%;
   border:4px solid var(--surface);background:var(--orange);box-shadow:0 0 0 3px var(--orange);padding:0;
   color:var(--on-orange);transition:transform .1s;display:inline-flex;align-items:center;justify-content:center}
 .scan .shutter svg.i{width:30px;height:30px}
-/* the two buttons either side of the shutter look alike: bordered, one height, an icon and a text label */
+
 .scan .controls .ctl,.scan .controls label.ctl{width:auto;max-width:100%;min-height:var(--ctl);height:auto;
   margin:0;min-width:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
-/* a control bar too narrow for Photo, the capture button and Type on one row (18.5 em of the bar's
-   own text: large text on a phone) keeps their words: the capture button takes a row of its own,
-   Photo and Type the row under it, each half the width (loop pass 1, P4.2: the words went) */
+
 .scan .controls{container-type:inline-size}
 @container (max-width:18.5em){
   .scan .controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr);row-gap:.6rem}
@@ -243,12 +219,12 @@ body.picker-open{overflow:hidden}
   .scan .controls .ctl{grid-row:2;width:100%}
   .scan .controls > .ctl:first-child{grid-column:1}
   .scan .controls > .ctl:last-child{grid-column:2} }
-/* a yes/no question in place of the browser's confirm box */
+
 .scan .confirmbar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.5rem 0;padding:.5rem .75rem;
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel)}
 .scan .confirmbar span{flex:1 1 12rem}
 .scan .confirmbar button{min-height:var(--ctl)}
-/* phones: the capture bar sticks to the bottom of the screen, above the site's tab bar */
+
 @media (max-width:599.98px){
   .scan .controls{position:sticky;bottom:0;z-index:3;padding:.6rem 1rem calc(.6rem + env(safe-area-inset-bottom));margin:0 calc(-1 * var(--gutter,1rem));
     background:var(--bg);border-top:1px solid var(--border-soft)}
@@ -264,14 +240,14 @@ body.picker-open{overflow:hidden}
   color:var(--on-orange);background:var(--orange);border:1px solid var(--surface);box-shadow:var(--shadow);text-align:left}
 .scan .glare-hint[hidden]{display:none}
 .scan .camera.glare{box-shadow:0 0 0 3px var(--orange)}
-/* torch: a 44px toggle in the viewfinder's top-right corner, only where the camera reports one */
+
 .scan .torch{position:absolute;right:.5rem;top:.5rem;z-index:2;min-height:var(--ctl);min-width:var(--ctl);padding:.4rem .7rem;
   border-radius:22px;border:1px solid var(--navbar-muted);background:var(--banner-a);color:var(--navbar-text);font-weight:700;
   display:inline-flex;align-items:center;gap:.35rem;backdrop-filter:blur(2px)}
 .scan .torch[hidden]{display:none}
 .scan .torch:hover{background:var(--navbar-bg);color:var(--navbar-text)}
 .scan .torch[aria-pressed=true]{background:var(--orange);border-color:var(--orange);color:var(--on-orange)}
-/* camera controls: zoom and brightness sliders, 44px rows, only when the camera reports them */
+
 .scan .cam-ctl{display:flex;flex-direction:column;gap:.35rem}
 .scan .cam-ctl[hidden]{display:none}
 .scan .cam-ctl .ctl{display:grid;grid-template-columns:auto 5.2rem minmax(0,1fr) 3.4rem var(--ctl);align-items:center;gap:.5rem;
@@ -288,23 +264,20 @@ body.picker-open{overflow:hidden}
 .scan .cam-ctl input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;background:var(--orange);border:2px solid var(--surface)}
 .scan .cam-ctl input[type=range]:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 @media (max-width:420px){ .scan .cam-ctl .ctl{grid-template-columns:auto minmax(0,1fr) 3.4rem var(--ctl)} .scan .cam-ctl .lbl{display:none} }
-/* on phones the sliders must fit between the preview and the sticky capture bar */
+
 @media (max-width:699px){
   .scan .cam-panel:not(.pictures):has(.cam-ctl:not([hidden])) .camera{max-height:40vh;width:min(100%,calc(40vh * 3 / 4))}
   .scan .cam-panel:not(.pictures):has(.cam-ctl:not([hidden])) .cam-hint{display:none}
-  /* while Auto scanning the preview shrinks so the add toast and Undo sit clear of the shutter bar */
+
   .scan .cam-panel:not(.pictures):has(#auto-switch[aria-checked=true]) .camera{max-height:40vh;width:min(100%,calc(40vh * 3 / 4))}
   .scan .cam-panel:not(.pictures):has(#auto-switch[aria-checked=true]) .cam-hint{display:none}
 }
 
-/* match result: the confirm or fix step (the status pill carries the colour) */
+
 .scan .result{display:flex;gap:.9rem;align-items:flex-start}
-/* the picture takes a third of the card at most, so the name keeps its room at large text */
+
 .scan .result img{width:min(6.5rem,32%);border-radius:var(--radius);background:var(--bg);flex:0 0 auto}
-/* a picture that failed: its stand-in (feedback.js) takes the picture's place and size, a card's
-   shape, as the plain tile of a row's thumbnail (.img-fallback-mini): the card's name is the
-   heading beside it, and drawn in the tile it widened it past a third of the card (loop pass 4:
-   153 of 312 px, the name beside it 99 px) */
+
 .scan .result .img-fallback{width:min(6.5rem,32%);height:auto;min-height:0;aspect-ratio:63 / 88;
   flex:0 0 auto;padding:0;font-size:0}
 .scan .result .meta{flex:1 1 auto;min-width:0;display:block;margin:0}
@@ -324,9 +297,8 @@ body.picker-open{overflow:hidden}
 .scan .actions .add{flex:1 1 9rem;min-height:var(--ctl)}
 .scan .actions .secondary{flex:1 1 9rem}
 
-/* quantity stepper: big buttons either side of the number */
-/* (its − and + are icon buttons, --ctl-icon wide as the Binder's stepper, and the number gives way
-   before the card does: at 200% on a 344 px phone the stepper ran 36 px past the window) */
+
+
 .scan .stepper{display:inline-flex;align-items:stretch;border:1px solid var(--border);border-radius:var(--radius);
   overflow:hidden;background:var(--bg);max-width:100%}
 .scan .stepper button{min-width:var(--ctl-icon);min-height:var(--ctl);border:0;border-radius:0;background:var(--surface);font-size:1.3rem;
@@ -339,7 +311,7 @@ body.picker-open{overflow:hidden}
 .scan .stepper input::-webkit-outer-spin-button,.scan .stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .scan .stepper input:focus{outline:2px solid var(--focus);outline-offset:-2px;border-color:var(--border)}
 
-/* type tab */
+
 .scan .suggest{position:relative}
 .scan .suggest ul{position:absolute;z-index:5;left:0;right:0;margin:.25rem 0 0;padding:.25rem 0;list-style:none;
   background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-panel);max-height:16rem;overflow:auto;
@@ -353,7 +325,7 @@ body.picker-open{overflow:hidden}
 .scan label{margin-top:0}
 .scan .card > label:first-child{margin-top:0}
 
-/* list tab: rows with a ⋮ (the row's menu opens on it, on a right-click or a press and hold too) */
+
 .scan ul.items{list-style:none;margin:0;padding:0}
 .scan ul.items li{display:flex;gap:.7rem;align-items:center;padding:.6rem 0;border-bottom:1px solid var(--border-soft);
   -webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -370,7 +342,7 @@ body.picker-open{overflow:hidden}
 .scan .list-actions button{width:100%}
 .scan progress{width:100%}
 
-/* sessions tab */
+
 .scan .sessions li{display:flex;gap:.6rem;padding:.4rem 0;border-bottom:1px solid var(--border-soft);align-items:center}
 .scan .sessions li:last-child{border-bottom:0}
 .scan .sessions li a{flex:1 1 auto;min-width:0;display:block;padding:.5rem 0;min-height:var(--ctl);text-decoration:none;color:var(--text)}
@@ -380,13 +352,13 @@ body.picker-open{overflow:hidden}
 .scan .sessions li button{flex:0 0 auto}
 .scan .sessions li .btn-outline-danger{width:var(--ctl);padding:0}
 
-/* the row menus (on body, the site's .menu look): the quantity row of a list item's menu */
+
 .ctxmenu.scan-menu .qty{display:flex;align-items:center;gap:.5rem;padding:0 1rem;min-height:var(--ctl)}
 .ctxmenu.scan-menu .qty span{flex:1 1 auto}
 .ctxmenu.scan-menu .qty button{width:var(--ctl);min-width:var(--ctl);min-height:var(--ctl);padding:0;border:1px solid var(--border);border-radius:var(--radius);
   background:var(--surface);color:var(--text);font-weight:900;flex:none}
 .ctxmenu.scan-menu .qty b{min-width:2ch;text-align:center}
-/* boxes (Rename…): a centred card on wide screens, a sheet from the bottom on phones */
+
 .scan-box-scrim{position:fixed;inset:0;z-index:60;background:var(--scrim);display:flex;align-items:flex-start;justify-content:center;padding:70px 16px}
 .scan-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel);box-shadow:var(--shadow);
   width:min(30rem,100%);padding:16px;display:grid;gap:12px;color:var(--text)}
@@ -404,14 +376,11 @@ body.picker-open{overflow:hidden}
 .scan .install.show{display:inline-flex}
 @media (prefers-reduced-motion:reduce){ .scan .shutter,.scan .camera .flash{transition:none} .scan .shutter.live{animation:none;outline:3px solid var(--orange-select);outline-offset:6px} }
 
-/* the intro (a capsule on its own line that opens the steps in place; the first visit has a notice
-   over it) and the "what next" block of the list tab */
+
 .scan .next h2{margin:0 0 .5rem}
 .scan details.intro[open] > summary{margin-bottom:.6rem}
 .scan > .notice.once{margin:0}
-/* folded, the intro's steps and Got it have no boxes at all: Chromium only skips a closed
-   details' content (content-visibility), keeping its last layout, so a folded intro's Got it still
-   reported a rectangle near the page's foot (over "How it works" at 200% text, audit A5) */
+
 .scan details.intro:not([open]) > :not(summary){display:none}
 .scan .intro .steps{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
 .scan .intro .steps li{display:flex;gap:.6rem;align-items:flex-start;line-height:1.4}
@@ -427,10 +396,7 @@ body.picker-open{overflow:hidden}
 .scan .next button{flex:0 0 auto;min-height:var(--ctl)}
 @media (max-width:480px){.scan .next .nextrow{flex-direction:column;align-items:stretch}}
 
-/* the running count of the scan, a tab in the viewfinder's top-left corner above the dashed name box:
-   tucked into the corner and its text size capped, so even on a narrow phone at large text sizes it
-   ends above the name box (which starts about 46 px down in a 280 px wide viewfinder); its words
-   wrap whole rather than end in "…" (the owner's pass-4 answer Q3) */
+
 .scan .tally{position:absolute;left:0;top:0;z-index:2;min-height:var(--ctl);min-width:var(--ctl);margin:0;padding:0 .8rem;
   font-size:min(.9rem,18px);line-height:1.2;
   border-radius:0 0 22px 0;border:1px solid var(--navbar-muted);border-width:0 1px 1px 0;
@@ -440,9 +406,8 @@ body.picker-open{overflow:hidden}
 .scan .tally[hidden]{display:none}
 .scan .tally:hover{background:var(--navbar-bg);color:var(--navbar-text)}
 
-/* picture scanning (0.7.47): the movable scan area, zoom chips, and the sheet for a card found by
-   its picture */
-/* the camera takes the screen (fitCamera sets its height); only small icons sit on its corners */
+
+
 .scan .cam-panel.pictures{gap:.5rem}
 .scan .camera.pictures{aspect-ratio:auto;width:100%;max-height:none;height:min(70vh,640px)}
 .scan .cam-settings-btn{position:absolute;right:.5rem;top:.5rem;z-index:2;width:var(--ctl);height:var(--ctl);min-width:var(--ctl);
@@ -450,7 +415,7 @@ body.picker-open{overflow:hidden}
   display:inline-flex;align-items:center;justify-content:center;backdrop-filter:blur(2px)}
 .scan .cam-settings-btn:hover{background:var(--navbar-bg);color:var(--navbar-text)}
 .scan .camera.pictures .torch{right:calc(.5rem + var(--ctl) + .4rem)}
-/* the added bar: the last card added with Change and Undo, or what to do; one thin row */
+
 .scan .added-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .5rem;min-height:var(--ctl);padding:.3rem .5rem;
   border:1px solid var(--border);border-radius:var(--radius);background:var(--surface)}
 .scan .added-bar .txt{flex:1 1 10rem;min-width:0}
@@ -470,7 +435,7 @@ body.picker-open{overflow:hidden}
 .scan .cam-settings .cam-ctl input[type=range]{grid-area:in}
 .scan .cam-settings .cam-ctl output{grid-area:out;min-width:3.4rem}
 .scan .cam-settings .cam-ctl .reset{grid-area:reset}
-/* Camera settings: brightness, saturation, Set and Foil, a photo or a typed name */
+
 .scan .cam-settings-scrim[hidden]{display:none}
 .scan .cam-settings{display:flex;flex-direction:column;gap:.75rem}
 .scan .cam-settings h2{margin:0}
@@ -484,11 +449,10 @@ body.picker-open{overflow:hidden}
 .scan .camera.editing .guide{pointer-events:auto;cursor:move;border-style:dashed;border-color:var(--orange)}
 .scan .camera.editing .guide:focus-visible{outline:3px solid var(--focus);outline-offset:4px}
 .scan .camera.editing .guide .grip{display:block}
-/* a 44 px target around the round grip */
+
 .scan .camera.editing .guide .grip::after{content:"";position:absolute;inset:-8px}
 .scan .camera.looking .guide{border-color:var(--orange)}
-/* Scan area: its icon and its words in the viewfinder's bottom-left corner, outside the card's
-   guide (nothing covers the card); a viewfinder too narrow for the words keeps the icon alone */
+
 .scan .area-btn{position:absolute;left:.5rem;bottom:.5rem;z-index:2;min-height:var(--ctl);min-width:var(--ctl);padding:.4rem .7rem;
   border-radius:22px;border:1px solid var(--navbar-muted);background:var(--banner-a);color:var(--navbar-text);font-weight:700;
   display:inline-flex;align-items:center;justify-content:center;gap:.35rem;backdrop-filter:blur(2px)}
@@ -496,9 +460,7 @@ body.picker-open{overflow:hidden}
 .scan .area-btn:hover{background:var(--navbar-bg);color:var(--navbar-text)}
 .scan .camera{container-type:inline-size}
 @container (max-width:20em){.scan .torch .lbl{display:none}}
-/* Scan area keeps its word wherever the viewfinder is wider than the button with it (loop pass 1,
-   P4.2); only a viewfinder narrower still keeps the icon alone, a round 44 px button clear of the
-   guide */
+
 @container (max-width:11em){.scan .area-btn .lbl{display:none}
   .scan .area-btn{padding:0;width:var(--ctl);border-radius:50%}}
 .scan .area-bar{position:absolute;left:.5rem;right:.5rem;bottom:.5rem;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;

@@ -1,9 +1,3 @@
-"""The Proposals list's chrome and the review page's lock in headless Chromium (final audit F04,
-F09; polish A7): a deck group's Open deck capsule sits inside its row at phone and desktop widths,
-the pinned Apply bar shows only once a change is ticked, a locked Apply wears a small lock that
-goes the moment the guard opens (the unlocking tap looks pressed meanwhile), and the lock's note
-names a tap on a touch screen and the mouse on a desktop. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import re
@@ -20,7 +14,7 @@ from .waits import open_page
 pytest.importorskip("playwright")
 
 
-def _ctx(browser, srv: Server, sid: str, width: int, height: int = 860):  # noqa: ANN001
+def _ctx(browser, srv: Server, sid: str, width: int, height: int = 860):
     touch = width < 900
     ctx = browser.new_context(viewport={"width": width, "height": height}, has_touch=touch, is_mobile=touch)
     ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": srv.base}])
@@ -56,17 +50,14 @@ def test_open_deck_sits_in_its_row_and_the_bar_waits_for_a_tick(server: Server, 
         g, c = group.bounding_box(), cap.bounding_box()
         assert g and c, (g, c)
         assert c["height"] >= 44, c
-        # inside the row: not hanging off its corner (it sat 8 px above and 2 px past it)
         assert c["y"] >= g["y"] and c["y"] + c["height"] <= g["y"] + g["height"], (g, c)
         assert c["x"] + c["width"] <= g["x"] + g["width"], (g, c)
-        # the capsule's words sit in the middle of it
         words = cap.evaluate(
             "a => { const r = document.createRange(); r.selectNodeContents(a);"
             " const t = r.getBoundingClientRect(), b = a.getBoundingClientRect();"
             " return [t.top - b.top, b.bottom - t.bottom]; }"
         )
         assert abs(words[0] - words[1]) <= 3, words
-        # the bar is not on screen until a change is ticked
         bar = page.locator(".pr-table ~ .ui-bar, form .ui-bar").first
         assert not bar.is_visible()
         page.locator("input[name=pick]").first.check()
@@ -99,7 +90,6 @@ def test_a_locked_apply_wears_a_lock_until_the_guard_opens(server: Server, width
         text = hint.inner_text()
         if width < 900:
             assert "tap once to unlock" in text and "mouse" not in text, text
-            # the unlocking tap: the buttons look pressed until the guard opens
             guard_ready_for_tap(page)
             box = apply.bounding_box()
             page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
@@ -108,7 +98,6 @@ def test_a_locked_apply_wears_a_lock_until_the_guard_opens(server: Server, width
         else:
             assert "move the mouse" in text and "tap once" not in text, text
             page.mouse.move(200, 300)
-        # the guard opens: the lock goes with the note, so the member sees the next press counts
         page.locator("form.guarded button[data-guard][value=apply]:enabled").first.wait_for(timeout=5000)
         assert not lock.is_visible() and not hint.is_visible()
         assert not form.evaluate("f => f.classList.contains('unlocking')")

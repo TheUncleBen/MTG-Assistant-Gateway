@@ -13,14 +13,6 @@ import android.service.chooser.ChooserAction
 import android.widget.Toast
 import androidx.annotation.RequiresApi
 
-/**
- * The deck page's Share: the phone's own share sheet, never one of the app's making. What is shared
- * is the deck's Archidekt link, which anyone can open (the gateway's own link opens only for its
- * members), with the deck's name as the sheet's title. From Android 14 the sheet also offers the
- * deck's other ways out as its own actions: Open on Archidekt, Copy gateway link and Copy deck list
- * (the list as EDHPlay and most sites import it). Older Androids show the plain sheet, the gateway
- * link added to the shared text.
- */
 object DeckShare {
     private const val EXTRA_COPY = "local.mtgassistantgateway.app.COPY"
     private const val EXTRA_SAID = "local.mtgassistantgateway.app.SAID"
@@ -28,8 +20,6 @@ object DeckShare {
     fun open(context: Context, title: String?, archidektUrl: String?, gatewayUrl: String?, deckList: String?) {
         val link = archidektUrl?.takeIf { it.startsWith("https://archidekt.com/") } ?: return
         val name = title?.take(200).orEmpty()
-        // Before Android 14 the sheet has no actions of its own, so the gateway link (the old Copy
-        // link) goes in the text, after the link anyone can open
         val older = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         val text = shareText(name, link, if (older) gatewayUrl else null)
         val send = Intent(Intent.ACTION_SEND).apply {
@@ -63,14 +53,13 @@ object DeckShare {
         context.startActivity(chooser)
     }
 
-    /** The shared text: the deck's name, its Archidekt link and, when given, its gateway link. */
     fun shareText(name: String, link: String, gatewayUrl: String?): String = buildString {
         if (name.isNotEmpty()) append(name).append('\n')
         append(link)
         if (!gatewayUrl.isNullOrEmpty()) append("\n\nOn the gateway (members): ").append(gatewayUrl)
     }
 
-    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE) // ChooserAction: the share sheet's own actions
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private fun copyAction(context: Context, code: Int, iconRes: Int, label: Int, text: String, said: Int): ChooserAction {
         val copy = Intent(context, CopyReceiver::class.java)
             .putExtra(EXTRA_COPY, text)
@@ -84,7 +73,6 @@ object DeckShare {
         ).build()
     }
 
-    /** Copies what a sheet action carries. Android 13 and later confirm a copy on their own. */
     class CopyReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val text = intent.getStringExtra(EXTRA_COPY) ?: return

@@ -1,6 +1,4 @@
 #!/bin/sh
-# Drop to PUID:PGID when started as root, matching the gateway image.
-# /data holds Forge's preferences and logs (it writes them under $HOME); nothing there is kept.
 set -eu
 PUID="${PUID:-1000}"
 PGID="${PGID:-1000}"

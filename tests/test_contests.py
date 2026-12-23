@@ -1,8 +1,3 @@
-"""Contest entries (parity release 2, REQUESTS.md section 8): entering replaces the deck's
-description with the summary, as Archidekt's own form does, after a snapshot; withdrawing deletes
-the entry. Both only on the member's own press."""
-
-# ruff: noqa: F811 - the stack fixture is imported and then named as a parameter
 from __future__ import annotations
 
 import pytest
@@ -17,8 +12,6 @@ from .track_a_helpers import account_call
 
 @pytest.fixture(autouse=True)
 def _contests_on_the_forum(stack: Stack) -> None:
-    """Contests 880 to 882 are threads on Archidekt's forum (an entry is refused for one that is
-    not); no deck is entered in them yet."""
     _contest_ready(stack.ark)
     stack.ark.forum_threads[882] = {**stack.ark.forum_threads[881], "title": "Contest 882"}
     stack.ark.account.entries.clear()
@@ -78,9 +71,6 @@ async def test_an_entry_needs_a_summary_a_contest_and_the_members_own_deck(stack
 async def test_an_entry_that_wipes_a_formatted_description_is_approved_on_the_review_page_only(
     stack: Stack,
 ) -> None:
-    """Security review 0.7.43, S-03: entering replaces the description with plain words, so on a
-    deck whose description has links or bold the entry is approved on its review page only, as a
-    description edit that loses formatting is: no in-chat card code."""
     import json
 
     from mtg_gateway.approve import APPROVAL_META_KEY
@@ -97,7 +87,6 @@ async def test_an_entry_that_wipes_a_formatted_description_is_approved_on_the_re
     assert not (res.get("_meta") or {}).get(APPROVAL_META_KEY), "offered on the in-chat card"
     row = next(r for r in p["rows"] if r.get("kind") == "action")
     assert row.get("formatting_lost") is True
-    # a plain description keeps the card
     stack.ark.decks[42]["description"] = "plain words"
     res = await account_call(
         stack.h, token, "propose_contest_entry", {"deck_id": "42", "contest": "882", "summary": "y"}

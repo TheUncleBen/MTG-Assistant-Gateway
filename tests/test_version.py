@@ -1,5 +1,3 @@
-"""VERSION is the one source of the version; everything that repeats it must agree (docs/VERSIONS.md)."""
-
 from __future__ import annotations
 
 import json
@@ -32,7 +30,6 @@ def test_everything_carries_the_version_file() -> None:
         assert json.loads(manifest.read_text())["version"] == version, manifest
     for manifest in ROOT.glob("plugin/*/.claude-plugin/plugin.json"):
         assert json.loads(manifest.read_text())["version"] == version, manifest
-    # The Android app reads VERSION at build time; there is no second copy to drift.
     gradle = (ROOT / "android" / "app" / "build.gradle.kts").read_text()
     assert re.search(r'rootProject\.file\("\.\./VERSION"\)', gradle)
     assert not list(ROOT.glob("android/**/BuildInfo.kt"))
@@ -220,9 +217,7 @@ def test_release_accepts_a_rerun_of_its_own_tag(tmp_path: Path) -> None:
     root = _repo(tmp_path, "2026.12.24")
     assert rv.main(["release"], root, today=DAY) == 0
     subprocess.run(["git", "tag", "v2026.12.24"], cwd=root, check=True)
-    # The tag is on this very commit: a re-run of a release that stopped partway may finish it.
     assert rv.main(["release"], root, today=DAY) == 0
-    # A pull request still may not reuse it.
     assert rv.main(["check"], root, today=DAY) == 1
 
 
@@ -233,9 +228,6 @@ def test_release_refuses_a_version_tagged_on_another_commit(tmp_path: Path) -> N
 
 
 def test_every_changelog_section_has_its_date() -> None:
-    """Every section carries its date: the pull request dates its own section (docs/VERSIONS.md),
-    so none reads "unreleased" once it is on main. A version folded into a later release says so
-    instead."""
     heads = re.findall(
         r"^## \[(\d+\.\d+\.\d+(?:\.\d+)?)\] - (.+)$", (ROOT / "CHANGELOG.md").read_text(), re.M
     )

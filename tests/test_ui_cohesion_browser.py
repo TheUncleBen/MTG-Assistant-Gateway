@@ -1,11 +1,3 @@
-"""The cohesion census (tests/ui_cohesion.py) in CI: every page outside the deck page draws each
-shared role in the standard's looks (docs/UI-STANDARD.md), so a page cannot grow a look of its own
-again. The deck page and its sub-pages keep their stated exceptions (the banner title over the
-deck's art, the category headings of the list) and are held by their own tests.
-
-Each limit is how many looks the role may have across all those pages on one screen. Where a limit
-is above one, the extra looks are named: page nuance the standard allows, not drift."""
-
 from __future__ import annotations
 
 import json
@@ -22,18 +14,14 @@ pytest.importorskip("playwright")
 
 LIMITS = {
     "title": 1,
-    # the section heading; the same with no margin in a row with its controls (ui.list_head);
-    # the group label over a grouped list (h2.ui-group)
     "h2": 3,
     "h3": 1,
-    # the button; the scanner's camera tab and round shutter; a row's action in a narrow row
     "button:plain": 4,
     "button:primary": 1,
     "button:danger-outline": 1,
     "capsule": 1,
     "chip:chosen": 1,
     "label": 1,
-    # every pick list, text and number box; the scanner's Set box (label, field and clear in one)
     "field": 2,
     "textarea": 1,
 }

@@ -1,10 +1,3 @@
-"""The Guide in headless Chromium (static/guide.js), one page a topic: the contents page leads to
-a topic, an old one-page address (/guide#topic) lands on the topic's page, the search box lists
-the matching topics as you type with the count announced and Escape clearing it, the contents
-drawer folds on a phone and sits open beside the text on a computer, "Back to top" appears after
-scrolling, and nothing is wider than the window at 360 and 1366 px. Skipped without a Chromium
-build."""
-
 from __future__ import annotations
 
 import secrets
@@ -50,7 +43,7 @@ class Server:
                 if httpx.get(f"{self.base}/healthz", timeout=1).status_code == 200:
                     return
             except httpx.HTTPError:
-                time.sleep(0.1)  # fixed wait: poll interval of the start-up loop (100 tries)
+                time.sleep(0.1)
         raise RuntimeError("gateway did not start")
 
     def stop(self) -> None:
@@ -97,7 +90,7 @@ def _page(p, server: Server, sid: str, width: int):
 
 
 def _overflow(page) -> int:
-    return sideways(page)  # once the page has settled (tests/waits.py)
+    return sideways(page)
 
 
 def test_contents_topic_old_anchor_search_and_drawer(server: Server) -> None:
@@ -111,28 +104,24 @@ def test_contents_topic_old_anchor_search_and_drawer(server: Server) -> None:
             open_page(page, f"{server.base}/guide")
             assert _overflow(page) == 0
             assert page.locator(".gcontents .gpart").count() == 4
-            # a topic from the contents
             page.locator(".gtoc a[href='/guide/how-restore']").click()
             page.wait_for_url("**/guide/how-restore")
             assert page.locator("h1", has_text="Restore a snapshot").is_visible()
             assert _overflow(page) == 0
             drawer = page.locator("details.gnav")
-            if width < 900:  # a phone: the contents fold under their button, the topic comes first
+            if width < 900:
                 assert drawer.locator("summary").is_visible() and not drawer.get_attribute("open")
                 drawer.locator("summary").click()
                 assert drawer.locator("a[aria-current='page']").is_visible()
-            else:  # a computer: the contents sit open beside the text
+            else:
                 assert not drawer.locator("summary").is_visible()
                 assert drawer.locator("a[aria-current='page']").is_visible()
-            # the topics before and after
             page.locator(".gturn a[rel='next']").click()
             page.wait_for_url("**/guide/how-compare")
-            # an old one-page address lands on the topic's page, a heading inside one at the heading
             open_page(page, f"{server.base}/guide#how-approve")
             page.wait_for_url("**/guide/how-approve")
             open_page(page, f"{server.base}/guide#how-export-deck")
             page.wait_for_url("**/guide/how-export#how-export-deck")
-            # the search: the list under the box as you type, the count announced, Escape clears
             box = page.locator("#guide-q")
             box.fill("F10")
             results = page.locator("#guide-results")
@@ -145,16 +134,14 @@ def test_contents_topic_old_anchor_search_and_drawer(server: Server) -> None:
             assert _overflow(page) == 0
             box.press("Escape")
             assert results.is_hidden() and page.locator("#guide-status").inner_text() == ""
-            # Enter on the box without scripts' list: the search page, with the same list
             box.fill("F10")
             box.press("Enter")
             page.wait_for_url("**/guide/search?q=F10")
             assert page.locator(".gresults a").first.locator(".t").inner_text() == "Keyboard shortcuts"
-            # Back to top on a long topic
             open_page(page, f"{server.base}/guide/ref-keys")
             assert not page.locator(".gtop").is_visible()
             page.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
-            frame(page)  # the scroll's handler ran
+            frame(page)
             settled(page)
             tall = page.evaluate("() => document.body.scrollHeight > 2 * window.innerHeight")
             assert page.locator(".gtop").is_visible() == tall

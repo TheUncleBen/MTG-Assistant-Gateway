@@ -1,11 +1,3 @@
-"""The account-side screens of parity release 2 (profile_page.py): on Account the Archidekt profile
-(username, plain-text bio, the picture box), the email and notification switches, the new-device
-default settings and the forms that stay on Archidekt; the Collection page's Visibility line
-(public asks once more); the bell's count and list routes, read after the page has loaded and
-kept a short while; and the Home widget. Every change is the member's own press through a plain
-form (works without scripts), the same proposal an assistant makes, which an assistant can never
-apply; the picture never comes from an assistant at all."""
-
 from __future__ import annotations
 
 import html
@@ -34,7 +26,6 @@ def _png(size: tuple[int, int] = (64, 64), fmt: str = "PNG") -> bytes:
 
 
 async def _member(stack: Stack) -> tuple[Browser, str]:
-    """A linked member's browser, signed in, and an assistant's token for the same account."""
     token = await linked_user(stack)
     b = Browser(stack.h)
     await b.login("/account")
@@ -47,7 +38,7 @@ async def member(stack: Stack):
     for d in (profile_page._PROFILE, profile_page._COUNT, profile_page._LIST):
         d.clear()
     b, token = await _member(stack)
-    b.token = token  # type: ignore[attr-defined]
+    b.token = token
     try:
         yield b
     finally:
@@ -55,7 +46,6 @@ async def member(stack: Stack):
 
 
 def _stamp(b: Browser) -> str:
-    """The page's render stamp, old enough: the press is refused without one (clickguard)."""
     return aged_stamp(b.h.settings, "press:user-1")
 
 
@@ -66,33 +56,25 @@ async def _post(b: Browser, path: str = "/account/profile", **data):
 
 
 def _said(text: str, words: str) -> bool:
-    """The words as the page carries them: escaped (ui helpers) or as written (markup)."""
     return words in text or html.escape(words) in text
 
 
 def _card(page: str, card_id: str) -> str:
-    """The card's markup: up to the next card, or the page's end (each page holds one or two)."""
     rest = page.split(f"id='{card_id}'", 1)[1]
     ends = [i for i in (rest.find("</div><div class='card'"), rest.find("</main>")) if i >= 0]
     return rest[: min(ends)] if ends else rest
 
 
-# -- the Account cards --------------------------------------------------------------------------------
-
-
 async def test_the_four_cards_follow_the_mockup_while_linked(member: Browser) -> None:
-    """Each card is its own page under Account details (0.7.46, mockup screen 7), named by its
-    title; On Archidekt only sits at the foot of the profile page."""
     page = (await member.http.get(P)).text
     assert "<h1>Archidekt profile</h1>" in page and "<h2>On Archidekt only</h2>" in page
-    assert "<h2>Archidekt profile</h2>" not in page  # the title names it once
+    assert "<h2>Archidekt profile</h2>" not in page
     assert "<h1>Email and alerts on Archidekt</h1>" in (await member.http.get(E)).text
     assert "<h1>New device defaults</h1>" in (await member.http.get(D)).text
     prof = _card(page, "profile")
     assert "A JPEG or PNG up to 1 MB." in prof
     assert "Shown on your decks and comments on Archidekt. Archidekt says if a name is taken." in prof
     assert "value='alice' maxlength='150'" in prof
-    # the bio is plain text on Archidekt's side here: a textarea, no formatting toolbar, no presets
     assert "<textarea id='pr-bio'" in prof and "role='toolbar'" not in prof and "Preset" not in prof
     assert (
         "Save profile</button>" in prof
@@ -112,12 +94,9 @@ async def test_the_four_cards_follow_the_mockup_while_linked(member: Browser) ->
         ("Archidekt alerts", "Shows Archidekt's alerts in the bell."),
     ):
         assert _said(mail, label) and _said(mail, help_text), label
-    # The owner (25 Oct): the switches say what they do; no line telling a member that a switch saves
     assert "saves to Archidekt" not in mail and "when you press it" not in mail
-    # the switches show Archidekt's values: contactable on, newsletter off, notifications on
     assert "id='pr-contactable' type='checkbox' name='on' value='1' checked" in mail
     assert "id='pr-newsletter' type='checkbox' name='on' value='1'>" in mail
-    # notifications are on (noArchidektNotifications is False): the switch is on
     assert "id='pr-site_notifications' type='checkbox' name='on' value='1' checked>" in mail
     defs = _card((await member.http.get(D)).text, "defaults")
     assert _said(
@@ -145,7 +124,6 @@ async def test_the_four_cards_follow_the_mockup_while_linked(member: Browser) ->
         "Your password, e-mail, Patreon link and account deletion are changed on Archidekt's own site."
         in only
     )
-    # one link, to an address Archidekt's saved scripts confirm: its settings pages' names are not known
     assert only.count("<a ") == 1 and f"href='{profile_page.ON_ARCHIDEKT_URL}'" in only
     assert profile_page.ON_ARCHIDEKT_URL == "https://archidekt.com/" and "Open Archidekt</a>" in only
     assert "target='_blank' rel='noopener noreferrer'" in only and "password, which" not in only
@@ -161,10 +139,10 @@ async def test_the_cards_are_not_drawn_while_archidekt_is_not_linked(stack: Stac
         assert (
             "Archidekt profile" not in page and "id='email'" not in page and "On Archidekt only" not in page
         )
-        for path in (P, E, D):  # their pages send you to the Link page
+        for path in (P, E, D):
             r = await b.http.get(path)
             assert r.status_code == 303 and r.headers["location"] == "/account/details/archidekt", path
-        assert "data-bell" in page  # the bell is in the bar on every page
+        assert "data-bell" in page
         assert (await b.http.get("/notifications/count")).json() == {"ok": True, "unseen": 0}
         page = (await b.http.get("/notifications")).text
         assert "Link your Archidekt account to see its alerts here." in page
@@ -183,7 +161,6 @@ async def test_a_switch_and_a_drop_down_save_on_the_members_press(member: Browse
     page = (await member.http.get(r.headers["location"])).text
     assert "<div class='notice ok' role='status'>Saved on Archidekt.</div>" in _card(page, "email")
     assert "id='pr-newsletter' type='checkbox' name='on' value='1' checked" in page
-    # "Archidekt alerts": on means notifications, stored the other way round by Archidekt
     r = await _post(member, action="email", switch="site_notifications", on="0")
     assert r.status_code == 303 and me["accountSettings"]["noArchidektNotifications"] is True
     r = await _post(member, action="email", switch="site_notifications", on="1")
@@ -193,7 +170,6 @@ async def test_a_switch_and_a_drop_down_save_on_the_members_press(member: Browse
     assert me["accountSettings"]["deckView"] == profile.DECK_VIEWS["grid"]
     r = await _post(member, action="preference", preference="use_default_categories", on="0")
     assert r.status_code == 303 and me["accountSettings"]["noUseDefaultCategories"] is True
-    # with scripts the same post answers JSON, and the page's notice words
     r = await member.http.post(
         "/account/profile",
         data={
@@ -207,7 +183,6 @@ async def test_a_switch_and_a_drop_down_save_on_the_members_press(member: Browse
     )
     assert r.json() == {"ok": True, "notice": "Saved on Archidekt.", "verified": True}
     assert me["accountSettings"]["searchGame"] == 3
-    # each press was a proposal of the account action, applied by the member's own browser
     rows = stack.h.app.state.gateway.db._conn.execute(
         "SELECT state, changes_json, created_by_client FROM proposals WHERE kind='action'"
     ).fetchall()
@@ -240,7 +215,6 @@ async def test_bio_and_username_save_as_their_own_writes_with_the_notice(
     assert me["username"] == "alice_two"
     page = (await member.http.get(P)).text
     assert "value='alice_two' maxlength='150'" in page
-    # nothing changed: the page says so, and nothing was sent
     sent = len([c for c in stack.ark.calls if c[0] == "PATCH"])
     r = await _post(
         member, action="profile", username="alice_two", bio="Commander player in Leeds.\nHappy to trade."
@@ -254,13 +228,12 @@ async def test_bio_and_username_save_as_their_own_writes_with_the_notice(
 async def test_archidekts_refusal_shows_in_the_panel_with_the_typed_words(
     member: Browser, stack: Stack
 ) -> None:
-    r = await _post(member, action="profile", username="amy", bio="")  # amy exists on the fake
+    r = await _post(member, action="profile", username="amy", bio="")
     assert r.status_code == 400, r.headers
     prof = _card(r.text, "profile")
     assert "<div class='notice error' role='alert'>" in prof and "amy" in prof
-    assert "value='amy' maxlength='150'" in prof  # kept in the field to fix
+    assert "value='amy' maxlength='150'" in prof
     assert stack.ark.account.profile(WHO)["username"] == "alice"
-    # a bad switch name: the refusal in its own card
     r = await _post(member, action="email", switch="spam", on="1")
     assert r.status_code == 400 and "switch must be one of" in _card(r.text, "email")
     r = await member.http.post(
@@ -275,13 +248,10 @@ async def test_archidekts_refusal_shows_in_the_panel_with_the_typed_words(
         headers={"Accept": "application/json"},
     )
     assert r.status_code == 400 and r.json()["ok"] is False and "switch must be one of" in r.json()["message"]
-    # an expired form
     r = await member.http.post(
         "/account/profile", data={"csrf": "0" * 32, "action": "email", "switch": "newsletter"}
     )
     assert r.status_code == 403
-    # a press faster than a person reads the page, or with no render stamp (clickguard): refused
-    # with nothing sent, as the review page refuses it
     from mtg_gateway.clickguard import form_stamp
 
     before = len(stack.ark.calls)
@@ -306,7 +276,7 @@ async def test_archidekts_refusal_shows_in_the_panel_with_the_typed_words(
 async def test_an_assistant_never_applies_a_profile_change_or_uploads_a_picture(
     member: Browser, stack: Stack
 ) -> None:
-    token = member.token  # type: ignore[attr-defined]
+    token = member.token
     p = structured(
         await call(
             stack.h, token, "propose_profile_change", {"field": "email", "switch": "newsletter", "on": True}
@@ -316,7 +286,6 @@ async def test_an_assistant_never_applies_a_profile_change_or_uploads_a_picture(
     out = structured(await call(stack.h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert out["ok"] is False
     assert stack.ark.account.profile(WHO)["profile"]["newsletterable"] is False
-    # the page's routes need the member's browser session: a bearer token is not one
     for path in ("/account/profile", "/account/picture"):
         r = await stack.h.http.post(
             path, data={"action": "email"}, headers={"Authorization": f"Bearer {token}"}
@@ -324,9 +293,6 @@ async def test_an_assistant_never_applies_a_profile_change_or_uploads_a_picture(
         assert r.status_code in (302, 401, 403) and not stack.ark.account.uploads, (path, r.status_code)
     tools = [t.name for t in (await stack.h.list_tools())] if hasattr(stack.h, "list_tools") else []
     assert not any("avatar" in t or "picture" in t for t in tools)
-
-
-# -- the picture ------------------------------------------------------------------------------------------
 
 
 async def test_the_picture_is_checked_and_sent_on_the_members_press(member: Browser, stack: Stack) -> None:
@@ -342,7 +308,6 @@ async def test_the_picture_is_checked_and_sent_on_the_members_press(member: Brow
         "https://storage.example.com/avatars/"
     )
     n = len(stack.ark.account.uploads)
-    # a GIF, a file that is not a picture and a picture over 1 MB are refused in the box
     for name, data, kind, says in (
         ("me.gif", _png(fmt="GIF"), "image/gif", "Use a JPEG or PNG picture."),
         ("me.txt", b"not a picture", "text/plain", "not a picture the gateway can read"),
@@ -373,21 +338,16 @@ async def test_the_picture_is_checked_and_sent_on_the_members_press(member: Brow
         "notice": "Picture saved on Archidekt and read back.",
         "verified": True,
     }
-    # the page's address draws the box open; the old list address opens that page with it
     page = (await member.http.get(f"{P}?picture=1")).text
     assert "id='picture' role='dialog' aria-modal='true' aria-labelledby='picture-title' data-open" in page
     r = await member.http.get("/account/details?picture=1")
     assert r.status_code == 303 and r.headers["location"] == f"{P}?picture=1#profile"
 
 
-# -- the Collection page's Visibility line -------------------------------------------------------------------
-
-
 async def test_collection_visibility_public_asks_once_more(member: Browser, stack: Stack) -> None:
     me = stack.ark.account.profile(WHO)
     page = (await member.http.get("/collection")).text
     vis = page.split("id='visibility'", 1)[1].split("</div>", 1)[0]
-    # the state and its note are facts (ui.facts): the dot between them is drawn (loop pass 4)
     assert "Private</b></span><span><span class='muted'>only you can see it</span>" in vis
     assert "data-box-open='col-vis'" in vis and "Make it public…" in vis
     assert (
@@ -404,7 +364,6 @@ async def test_collection_visibility_public_asks_once_more(member: Browser, stac
             :200
         ]
     )
-    # a plain press without the box's confirmed field opens the box; the box's form makes it public
     r = await _post(member, action="collection_public", on="1", next="/collection")
     assert r.status_code == 303 and r.headers["location"] == "/collection?visibility=1"
     assert me["profile"]["is_collection_public"] is False
@@ -417,14 +376,12 @@ async def test_collection_visibility_public_asks_once_more(member: Browser, stac
         "Public</b></span><span><span class='muted'>anyone can see it on your Archidekt profile</span>" in vis
     )
     assert "Make it private</button>" in vis and "Your binder is public on Archidekt." in vis
-    # private is one press
     r = await _post(member, action="collection_public", on="0", next="/collection")
     assert (
         r.headers["location"] == "/collection?ok=private#visibility"
         and me["profile"]["is_collection_public"] is False
     )
     assert "Your binder is private on Archidekt." in (await member.http.get(r.headers["location"])).text
-    # it was the account action with field collection_public, pressed by the member
     rows = stack.h.app.state.gateway.db._conn.execute(
         "SELECT changes_json, created_by_client FROM proposals WHERE kind='action' ORDER BY rowid"
     ).fetchall()
@@ -432,14 +389,11 @@ async def test_collection_visibility_public_asks_once_more(member: Browser, stac
     assert all('"field": "collection_public"' in r[0] and r[1] == "__browser__" for r in rows), rows
 
 
-# -- the bell and the Home widget --------------------------------------------------------------------------
-
-
 async def test_the_bell_count_and_list_are_read_after_the_page_and_kept_a_short_while(
     member: Browser, stack: Stack
 ) -> None:
     db = stack.h.app.state.gateway.db
-    await stack.gw.notifier.drain()  # the sign-in's own New assistant alert, kept, then out of the way
+    await stack.gw.notifier.drain()
     db.dismiss_gateway_alerts("user-1", None)
     db.mark_gateway_alerts_seen("user-1")
     stack.ark.account.notes[WHO] = [
@@ -449,35 +403,29 @@ async def test_the_bell_count_and_list_are_read_after_the_page_and_kept_a_short_
     ]
     stack.ark.calls.clear()
     page = (await member.http.get("/")).text
-    # the page render asked Archidekt nothing about notifications: the script asks afterwards
     assert not [c for c in stack.ark.calls if "notification" in c[1]]
     assert "<a class='icon-btn bell' href='/notifications' aria-label='Alerts'" in page
     assert "<span class='n' hidden aria-hidden='true'></span>" in page and "/static/bell.js" in page
-    # Home's Needs you row for the alerts: hidden until the script has the count (decision C8)
     row = page.split("<li data-bell-row hidden>", 1)[1].split("</li>", 1)[0]
     assert "<span data-bell-n>0</span> new <span data-bell-word>alerts</span>" in row
     assert "href='/notifications' data-bell-open>" in row and "Open alerts</a>" in row
     r = await member.http.get("/notifications/count")
-    # Archidekt's alerts are kept here when its count changes: the two it had not shown as seen
     assert r.json() == {"ok": True, "unseen": 2} and r.headers["cache-control"] == "no-store"
     await member.http.get("/notifications/count")
-    assert len([c for c in stack.ark.calls if "notificationCount" in c[1]]) == 1  # kept, not asked again
+    assert len([c for c in stack.ark.calls if "notificationCount" in c[1]]) == 1
     r = await member.http.get("/notifications", headers={"Accept": "application/json"})
     d = r.json()
     assert d["ok"] and d["unseen"] == 2 and d["unread"] == 2
     kept = {a["title"]: a for a in db.gateway_alerts("user-1", kinds=("archidekt",))}
     assert set(kept) == {"Archidekt · Deck comment", "Archidekt · Forum reply", "Archidekt · News"}
-    # a deck and a forum reply open the gateway's own pages; news stays on Archidekt, in a new tab
     assert kept["Archidekt · Deck comment"]["path"] == "/decks/42"
     assert kept["Archidekt · Forum reply"]["path"] == "/forum/thread/7"
     news = kept["Archidekt · News"]
-    assert news["path"] == "https://archidekt.com/news/55" and news["read_at"] is not None  # seen there
+    assert news["path"] == "https://archidekt.com/news/55" and news["read_at"] is not None
     assert f"href='/notifications/open/{news['id']}' target='_blank' rel='noopener'>" in d["html"]
     r = await member.http.get(f"/notifications/open/{news['id']}", follow_redirects=False)
     assert r.headers["location"] == "https://archidekt.com/news/55"
-    # the count clears once the list was opened, as Archidekt's own bell does
     assert (await member.http.get("/notifications/count")).json()["unseen"] == 0
-    # the page without scripts
     page = (await member.http.get("/notifications")).text
     assert "<title>Alerts" in page and "amy commented on “Meren”" in page
     assert "href='/account/details/email'>Email and alerts on Archidekt</a>" in page
@@ -485,8 +433,6 @@ async def test_the_bell_count_and_list_are_read_after_the_page_and_kept_a_short_
 
 
 async def test_the_bell_stays_quiet_when_archidekt_cannot_be_asked(member: Browser, stack: Stack) -> None:
-    # a link without Archidekt's account number (profile.user_id refuses): the badge stays
-    # empty, the list says why, and the pages stand
     db = stack.h.app.state.gateway.db
     await stack.gw.notifier.drain()
     db.dismiss_gateway_alerts("user-1", None)
@@ -499,7 +445,7 @@ async def test_the_bell_stays_quiet_when_archidekt_cannot_be_asked(member: Brows
     box = html.unescape(r.json()["html"])
     assert r.status_code == 200 and "Archidekt's alerts couldn't be read" in box
     assert (await member.http.get("/")).status_code == 200
-    for path in (P, E, D):  # each page says so, with nothing to press
+    for path in (P, E, D):
         page = (await member.http.get(path)).text
         assert _said(
             page, "Archidekt can't be reached right now, so your profile and settings can't be shown."
@@ -509,9 +455,6 @@ async def test_the_bell_stays_quiet_when_archidekt_cannot_be_asked(member: Brows
 
 
 def test_a_notification_opens_the_gateways_own_page_where_it_has_one() -> None:
-    """A deck, a forum thread and a follower's profile open here; Archidekt's news and contests
-    (no page here) stay on Archidekt. A profile link that is a number, not a username, stays on
-    Archidekt too: /users/ takes a username."""
     from mtg_gateway import alerts_push
 
     rows = [
@@ -534,7 +477,7 @@ def test_a_notification_opens_the_gateways_own_page_where_it_has_one() -> None:
 
 def test_the_profile_cards_without_a_profile_say_so() -> None:
     cards = profile_page.cards(None, "c")
-    assert set(cards) == {"profile", "email", "defaults"}  # each page says so; nothing stays on Archidekt
+    assert set(cards) == {"profile", "email", "defaults"}
     for name, card in cards.items():
         assert _said(card, "Archidekt can't be reached right now") and "id='pr-" not in card, name
     assert profile_page.account_cards(None, "c") == "".join(cards.values())
@@ -542,8 +485,6 @@ def test_the_profile_cards_without_a_profile_say_so() -> None:
 
 
 async def test_a_link_from_another_site_reads_no_notifications(member: Browser, stack: Stack) -> None:
-    """Security review 0.7.43, S-09: reading the list clears the count, so a link on another site
-    opens the page without reading it; one press on the page reads it."""
     stack.ark.calls.clear()
     page = (await member.http.get("/notifications", headers={"Sec-Fetch-Site": "cross-site"})).text
     assert not [c for c in stack.ark.calls if "notification" in c[1]]
@@ -554,8 +495,6 @@ async def test_a_link_from_another_site_reads_no_notifications(member: Browser, 
 
 
 async def test_unlinking_forgets_the_profile_bell_and_list_counts(member: Browser, stack: Stack) -> None:
-    """Security review 0.7.43, S-11: after an unlink (or Delete my data) nothing read from the
-    old Archidekt account is shown again from memory."""
     from mtg_gateway import account_lists
 
     await member.http.get(P)
@@ -570,9 +509,6 @@ async def test_unlinking_forgets_the_profile_bell_and_list_counts(member: Browse
 async def test_group_by_sort_and_price_sources_are_on_the_page_with_archidekts_choices(
     member: Browser, stack: Stack
 ) -> None:
-    """The owner, 23 Oct: the three new-device defaults the first build left out, with every choice
-    Archidekt's own Account settings page lists (its saved script), and the two price sources set
-    one at a time."""
     page = (await member.http.get(D)).text
     for name in ("group_by", "sort_by", "price_source_1", "price_source_2"):
         assert f"id='pr-{name}'" in page, name
@@ -593,8 +529,6 @@ async def test_group_by_sort_and_price_sources_are_on_the_page_with_archidekts_c
 
 
 async def test_a_slow_archidekt_never_holds_the_account_page(stack: Stack, monkeypatch) -> None:
-    """The profile read waits PROFILE_WAIT at most; the page then says Archidekt did not answer,
-    and the read carries on unhurried, so a token refresh it may be part of is never cut short."""
     import asyncio
 
     profile_page.forget_all("user-1")
@@ -610,14 +544,13 @@ async def test_a_slow_archidekt_never_holds_the_account_page(stack: Stack, monke
 
     monkeypatch.setattr(profile, "read", slow)
     try:
-        # the list never reads the profile: it is drawn at once, whatever Archidekt does
         page = await asyncio.wait_for(b.http.get("/account/details"), 1)
         assert page.status_code == 200 and "Archidekt profile" in page.text
         page = await asyncio.wait_for(b.http.get(P), 5)
         assert page.status_code == 200
         assert _said(page.text, "Archidekt can't be reached right now, so your profile")
         gate.set()
-        for _ in range(50):  # the read finishes on its own and is kept for the next load
+        for _ in range(50):
             if "user-1" in profile_page._PROFILE:
                 break
             await asyncio.sleep(0.02)
@@ -630,7 +563,6 @@ async def test_a_slow_archidekt_never_holds_the_account_page(stack: Stack, monke
 
 
 async def test_pages_loaded_while_archidekt_hangs_share_one_profile_read(stack: Stack, monkeypatch) -> None:
-    """Security review F-06: five loads while Archidekt hangs start one read, not five."""
     import asyncio
 
     profile_page.forget_all("user-1")

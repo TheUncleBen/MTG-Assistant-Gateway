@@ -1,13 +1,5 @@
 name: Live research smoke
 
-# Calls every Mystic Forge research tool through the gateway against the live
-# public services (Scryfall, EDHREC, Commander Spellbook, MTGJSON, Wizards,
-# Archidekt's public API) against one public Archidekt deck. Read-only:
-# writes stay disabled and no Archidekt account is linked. Runs only when started by
-# hand: it spends paid runner minutes and calls real services. The deck comes from the
-# deck_id input, or from the repository variable LIVE_SMOKE_DECK_ID; without either the job is skipped.
-# The runner is x86_64, so the memory figures only indicate what the Pi will see.
-
 on:
   workflow_dispatch:
     inputs:
@@ -25,7 +17,6 @@ permissions:
   contents: read
   packages: read
 
-# Image references must be lowercase, so the owner is spelled out (as in deploy/portainer-stack.yml).
 env:
   MTG_IMAGE: ghcr.io/theuncleben/mtg-assistant-gateway:${{ inputs.gateway_tag || 'latest' }}
   MF_TAG_INPUT: ${{ inputs.mystic_forge_tag }}
@@ -49,8 +40,6 @@ jobs:
         shell: bash
         run: |
           set -eu
-          # The mystic_forge_tag input is tested when given; left empty, the tag this
-          # branch's Dockerfile produces (MF_VERSION-MF_LOCAL) is tested.
           own="$(sed -n 's/^ARG MF_VERSION=//p' docker/mystic-forge/Dockerfile)-$(sed -n 's/^ARG MF_LOCAL=//p' docker/mystic-forge/Dockerfile)"
           tag="${MF_TAG_INPUT:-$own}"
           for t in "$own" "$tag"; do
@@ -66,19 +55,15 @@ jobs:
         run: |
           set -eu
           for ref in "$MTG_IMAGE" "$MF_IMAGE"; do
-            # Whole-string match (grep matches per line, so a tag with a newline could pass).
             [[ "$ref" =~ ^ghcr\.io/theuncleben/[a-z0-9-]+:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "bad image tag: $ref"; exit 1; }
           done
           trap 'docker logout ghcr.io' EXIT
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          # Building is only a fallback for the default tags; a requested tag must exist.
           if docker pull "$MTG_IMAGE"; then echo "gateway=pulled $MTG_IMAGE" >> "$RUNNER_TEMP/images.txt"
           elif [ "${MTG_IMAGE##*:}" = latest ]; then
             docker build -t "$MTG_IMAGE" . && echo "gateway=built from $GITHUB_SHA" >> "$RUNNER_TEMP/images.txt"
           else echo "could not pull $MTG_IMAGE"; exit 1; fi
           if docker pull "$MF_IMAGE"; then echo "mystic_forge=pulled $MF_IMAGE" >> "$RUNNER_TEMP/images.txt"
-          # Also build when the tag is the one this branch's Dockerfile produces, so
-          # an unpublished patch set (a PR bumping MF_LOCAL) can be tested first.
           elif [ "${MF_IMAGE##*:}" = "$MF_OWN_TAG" ]; then
             docker build -f docker/mystic-forge/Dockerfile -t "$MF_IMAGE" . && echo "mystic_forge=built from $GITHUB_SHA" >> "$RUNNER_TEMP/images.txt"
           else echo "could not pull $MF_IMAGE"; exit 1; fi
@@ -94,13 +79,11 @@ jobs:
           echo unused-client-secret > "$RUNNER_TEMP/secrets/oidc"
           chmod 0444 "$RUNNER_TEMP"/secrets/*
           docker network create mtgnet
-          # Same environment as deploy/portainer-stack.yml.
           docker run -d --name mtg-assistant-mysticforge --network mtgnet --memory 512m \
             -e MYSTIC_FORGE_NO_INGEST=1 -e MYSTIC_FORGE_NTFY_OFF=1 \
             -e MYSTIC_FORGE_PUBLIC_BASE=http://mtg-assistant-mysticforge:8000 \
             -e MYSTIC_FORGE_DB=/data/mystic_forge.db -e MYSTIC_FORGE_CR=/data/cr_cache.txt \
             -e PUID=1000 -e PGID=1000 -e TZ=UTC "$MF_IMAGE"
-          # No identity provider is needed: the access token is seeded below.
           docker run -d --name gw --network mtgnet --memory 256m -p 8080:8080 \
             -e PUID=1000 -e PGID=1000 -e TZ=UTC \
             -e MTG_PUBLIC_URL=http://localhost:8080 \
@@ -129,7 +112,6 @@ jobs:
           token=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
           echo "::add-mask::$token"
           printf '%s' "$token" > "$RUNNER_TEMP/token"
-          # The token goes in through the environment, never on a command line.
           SMOKE_TOKEN="$token" docker exec -i -e SMOKE_TOKEN --user 1000:1000 gw python - <<'PY'
           import os, time
           from mtg_gateway.config import load_settings
@@ -145,7 +127,6 @@ jobs:
       - name: Call every research tool through the gateway
         run: |
           set -u
-          # Sample container memory once a second while the tools run.
           ( while true; do docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' gw mtg-assistant-mysticforge >> "$RUNNER_TEMP/memsamples.txt"; sleep 1; done ) &
           sampler=$!
           python3 scripts/live_research_smoke.py --url http://localhost:8080/mcp \

@@ -1,17 +1,3 @@
-"""The final polish's batch 8 (Z1 to Z5), measured in headless Chromium: five layouts whose
-columns were sized in rem beside a fluid one, so at 200% text the fluid column got the scraps and
-its words broke inside themselves. Each page is drawn at 320, 360, 412, 600, 720, 900, 1024, 1280
-and 1440 px, at 100% text, at a 28 px root (ROOT_200), with every font doubled (TEXT_200) and
-with the browser's own 16 px default doubled (BROWSER_200, a 32 px root): no word breaks in two
-where it would have fitted its column, nothing is clipped or scrolls sideways, no two controls
-overlap (MEASURE), every control is a 44 px target and no control covers a label. Z1: the New
-deck box's Deck name beside an 11 rem Format. Z2: Admin › Users' lined-up columns, and the
-email on a 320 px phone (audit 71911eba). Z3: Admin › Settings' label beside a 16 rem control,
-and the radios' words on a 320 px phone (the audit). Z4: the skill page's Download button,
-breaking "Downlo/ad" under the steps' overflow-wrap. Z5: the report's Deck tile, its "$310.00"
-and "100 cards" broken over the lines; then (audit M1) every widget tile of the site, where the
-Z5 nowrap clipped a value made of words ("Gateway only")."""
-
 from __future__ import annotations
 
 import re
@@ -30,12 +16,6 @@ pytest.importorskip("playwright")
 WIDTHS = [320, 360, 412, 600, 720, 900, 1024, 1280, 1440]
 ZOOMS = ["none", "root", "text", "browser"]
 
-# every word (a run without spaces or hyphens: "Deck", "0/120", "$310.00", "(ZIP)"; "low-risk"
-# may break after its hyphen) under the elements `sel` matches that is drawn on more than one
-# line although it would have fitted the width of its column (the nearest `room` ancestor's
-# content box), listed with both widths. A word wider than the column has nowhere else to go and
-# is not counted. The browser's own hyphenation is turned off while measuring, so a word broken
-# at a hyphen of the browser's own is not taken for whole
 BROKEN = """([sel, roomSel]) => {
   const off = document.createElement('style');
   off.textContent = '* { hyphens: manual !important; -webkit-hyphens: manual !important; }';
@@ -70,7 +50,6 @@ BROKEN = """([sel, roomSel]) => {
   return out;
 }"""
 
-# every shown control under `sel` that is not 44 px tall, by its words
 SHORT = """(sel) => [...document.querySelectorAll(sel)]
   .filter(e => e.getClientRects().length && !e.closest('[hidden],[aria-hidden=true]') && e.type !== 'hidden')
   .filter(e => !e.matches('select[aria-hidden=true], .msel-native'))
@@ -80,18 +59,17 @@ SHORT = """(sel) => [...document.querySelectorAll(sel)]
     + ' ' + Math.round(e.getBoundingClientRect().height) + 'px')"""
 
 
-def _zoom(page, zoom: str) -> None:  # noqa: ANN001
+def _zoom(page, zoom: str) -> None:
     if zoom != "none":
         page.evaluate({"root": ROOT_200, "text": TEXT_200, "browser": BROWSER_200}[zoom])
         redrawn(page)
 
 
-def _contexts(p, srv: Server, sid: str, theme: str, exe: str | None):  # noqa: ANN001
-    """One browser; a context per width (a phone below 900 px), the page and its script errors."""
+def _contexts(p, srv: Server, sid: str, theme: str, exe: str | None):
     browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
     errors: list[str] = []
 
-    def open_at(width: int):  # noqa: ANN202
+    def open_at(width: int):
         ctx = browser.new_context(viewport={"width": width, "height": 860}, has_touch=width < 900)
         ctx.route(
             re.compile(r"https://cards\.scryfall\.io/.*"),
@@ -110,7 +88,6 @@ def _contexts(p, srv: Server, sid: str, theme: str, exe: str | None):  # noqa: A
     return browser, errors, open_at
 
 
-# the New deck box: the Deck name box's width and font, its count's lines, and the box's controls
 NEW_DECK = """() => {
   const box = document.getElementById('newdeck');
   const name = box.querySelector('#name');
@@ -124,11 +101,6 @@ NEW_DECK = """() => {
 
 @pytest.mark.parametrize("zoom", ZOOMS)
 def test_the_new_deck_box_stacks_its_fields_when_the_text_is_large(server: Server, zoom: str) -> None:  # noqa: F811
-    """Z1: at 900 and 1024 px with 200% text the fields column kept Format's 11 rem and the
-    Deck name box got about 70 px: "Deck name" one letter a line, "0/120" one character a line,
-    "Folde/r" broken. At every width and text size the Deck name box is at least 8 em wide
-    (its own em), its count is one line, no label or word breaks in two, every control is 44 px
-    tall and nothing overlaps, is clipped or scrolls sideways."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -158,7 +130,6 @@ def test_the_new_deck_box_stacks_its_fields_when_the_text_is_large(server: Serve
         browser.close()
 
 
-# the Users table: its header cells left to right, two that overlap by their words, and its rows
 USERS_TABLE = """() => {
   const t = document.querySelector('.au .ui-table');
   const heads = [];
@@ -176,12 +147,6 @@ USERS_TABLE = """() => {
 
 @pytest.mark.parametrize("zoom", ZOOMS)
 def test_the_users_table_folds_to_rows_when_the_text_is_large(server: Server, zoom: str) -> None:  # noqa: F811
-    """Z2: at 1024 to 1440 px with 200% text the lined-up columns (11, 10 and 6.5 rem beside
-    two fluid ones) left Member and Apps a few em: "MEMBE/R", "APP/S", "alice@e/xample./test",
-    "non/e"; on a 320 px phone at 200% the email broke inside a word too (audit 71911eba: it may
-    break after its @ or before a dot of its domain, never elsewhere). At every width and text
-    size no word in the table breaks in two where it would have fitted the row, no two header
-    cells overlap, the ⋮ is a 44 px target and nothing is clipped or scrolls sideways."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -205,18 +170,13 @@ def test_the_users_table_folds_to_rows_when_the_text_is_large(server: Server, zo
         browser.close()
 
 
-# every setting's row: its label's box against its control's, what a tap on the label's centre
-# lands on, and the words column's width in its own em
 SETTING_ROWS = """() => [...document.querySelectorAll('.set-row')].filter(r => r.getClientRects().length)
-  .filter(r => !r.closest('details:not([open])'))  // the scan group starts folded away
+  .filter(r => !r.closest('details:not([open])'))
   .map(row => {
     const lab = row.querySelector('.set-label'), ctl = row.querySelector('.set-ctl');
     const text = row.querySelector('.set-text');
-    // the label mid-window (a row is taller than a phone's window at 200%), under no bar
     lab.scrollIntoView({block: 'center', behavior: 'instant'});
     const lr = lab.getBoundingClientRect(), cr = ctl.getBoundingClientRect();
-    // the label's drawn lines against the control: a switch floated at the end of the name's first
-    // line (loop pass 5, P32) sits inside the label's box, beside its words
     const q = document.createRange(); q.selectNodeContents(lab);
     const over = [...q.getClientRects()].filter(x => x.width > 0).some(x =>
       Math.min(x.right, cr.right) - Math.max(x.left, cr.left) > 1 &&
@@ -234,13 +194,6 @@ def test_the_settings_rows_stack_the_label_over_the_control_when_the_text_is_lar
     server: Server,  # noqa: F811
     zoom: str,
 ) -> None:
-    """Z3: at 720 px with 200% text the 16 rem control column left the words 144 px: the
-    approval modes' box covered "Approval mode for new members" and the help was one word a
-    line; on a 320 px phone with the browser's font doubled the radios' air, in rem, left their
-    words 120 px ("change/s", audit 71911eba). At every width and text size no setting's control
-    touches or covers its label, the words have at least 12 em (or the whole row, on a phone at
-    200%), no word breaks in two, every radio and box is a 44 px target and nothing is clipped
-    or scrolls sideways."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -273,7 +226,6 @@ def test_the_settings_rows_stack_the_label_over_the_control_when_the_text_is_lar
         browser.close()
 
 
-# the skill page's Download button: its box, its step's box and its words' lines
 DOWNLOAD = """() => {
   const a = [...document.querySelectorAll('.inst .actions .btn')]
     .find(b => /Download the skill/.test(b.textContent));
@@ -281,8 +233,6 @@ DOWNLOAD = """() => {
   const li = a.closest('li'), r = a.getBoundingClientRect(), lr = li.getBoundingClientRect();
   const q = document.createRange(); q.selectNodeContents(a);
   const lines = new Set([...q.getClientRects()].filter(x => x.width > 0).map(x => Math.round(x.top))).size;
-  // its name: the full words (where an approved short word shows, they stay as its visually hidden
-  // name, static/topbar.js)
   const full = a.querySelector('.sr-only');
   return {text: (full || a).textContent.trim(), height: Math.round(r.height), lines,
     inside: r.left >= lr.left - 1 && r.right <= lr.right + 1};
@@ -291,13 +241,6 @@ DOWNLOAD = """() => {
 
 @pytest.mark.parametrize("zoom", ZOOMS)
 def test_the_skill_download_button_wraps_at_spaces_only(server: Server, zoom: str) -> None:  # noqa: F811
-    """Z4: at 360 and 900 px with 200% text the steps' overflow-wrap:anywhere reached the
-    "Download the skill (ZIP)" button, which broke "Downlo/ad". The audit's shots had the
-    browser's own 16 px default doubled (BROWSER_200, a 32 px root), where the button's padding
-    and icon leave "Download" no room at 360 and 900 px; at the pages' 28 px root this machine's
-    font fits it there and breaks it at 320 px. At 320 px and the usual widths, at 100% and all
-    three kinds of 200% text, the button wraps at spaces only, stays inside its step, is at
-    least 44 px tall and nothing on the page is clipped or scrolls sideways."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -319,8 +262,6 @@ def test_the_skill_download_button_wraps_at_spaces_only(server: Server, zoom: st
         browser.close()
 
 
-# the report's key numbers: each tile's width against the row's, its big value's number (the
-# text before the unit) and unit as lines, and whether the value fits its tile
 KEY_NUMBERS = """() => {
   const row = document.querySelector('.rv-page .rv-w');
   const rw = row.getBoundingClientRect().width;
@@ -334,7 +275,6 @@ KEY_NUMBERS = """() => {
     const sq = document.createRange(); if (small) sq.selectNodeContents(small);
     const cs = getComputedStyle(w);
     const inner = w.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    // the unit's words laid end to end: wider than the tile, and only then, it may wrap
     const whole = small ? [...sq.getClientRects()].reduce((t, r) => t + r.width, 0) : 0;
     return {label: w.querySelector('.lab').textContent.trim(), share: wr.width / rw,
       number: q.toString().trim(), numberLines: lines(q),
@@ -354,11 +294,6 @@ def test_the_reports_deck_tile_keeps_its_value_and_unit_whole(
     zoom: str,
     theme: str,
 ) -> None:
-    """Z5: at 720 to 1024 px with 200% text the report's three-a-row key numbers gave the Deck
-    tile about 10 em: "$310./00", "100 / cards", "2 issues / found". At every width and text
-    size each tile's big value is one line, its unit stays together on one line (it wraps only
-    when wider than the tile), nothing is clipped; at 200% text from 720 to 1024 px the tiles
-    go one a row."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -386,10 +321,6 @@ def test_the_reports_deck_tile_keeps_its_value_and_unit_whole(
         browser.close()
 
 
-# the pages with a row of widget tiles (ui.widgets), each with the sweep's data: the admin
-# pages (Overview's System tile says "Gateway only" here, a value made of words; Card models
-# has no tiles without a model), Activity, the Binder (its Value tile is filled by
-# collection.js after the read), History, a comparison, Proposals, a report and Reports
 WIDGET_PAGES = [
     "/admin",
     "/admin/users",
@@ -404,15 +335,8 @@ WIDGET_PAGES = [
     "/reports",
 ]
 
-# every shown widget tile: its label, its big value's words, whether the value is clipped
-# (wider than its box, or out of the tile) and the lines its number (the text outside a unit)
-# takes: the rows its words' line boxes make, more than 2 px apart (an element's own box is
-# left out: at 200% it sits a few px off its text's line); the phone's fold is opened first so
-# the tiles are drawn
 TILES = """() => {
   document.querySelectorAll('.glance-tgl').forEach(i => { i.checked = true; });
-  // the number's lines: the words before the first unit (a tile may show two numbers, each
-  // with its unit, as Reports' "0 playing 0 waiting")
   const lines = (root, unit) => {
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), tops = [];
     for (let n = w.nextNode(); n; n = w.nextNode()) {
@@ -450,11 +374,6 @@ def test_every_widget_tile_keeps_its_value_whole_and_unclipped(
     zoom: str,
     page_path: str,
 ) -> None:
-    """Audit 71911eba M1: the Z5 fix's nowrap on the widget value stopped a value made of words
-    from wrapping, so Admin › Overview's System tile clipped "Gateway only" at 600-1280 px with
-    200% text. On every page with widget tiles, at 320 to 1440 px and all four text sizes: no
-    value is clipped, no word in a label or value breaks in two where it would have fitted the
-    tile, and a number (the value outside its unit, when it has no space) stays on one line."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -467,10 +386,9 @@ def test_every_widget_tile_keeps_its_value_whole_and_unclipped(
             page.wait_for_function(VALUE_TILE, timeout=10_000)
             _zoom(page, zoom)
             tiles = page.evaluate(TILES)
-            if page_path != "/decks/42/compare":  # the comparison's tiles need a second deck
+            if page_path != "/decks/42/compare":
                 assert tiles, (page_path, width, zoom)
-            if page_path == "/admin":  # the tile the audit found clipped: now a number with its
-                # unit ("1 service", settled item 46 of loop pass 4), no longer words alone
+            if page_path == "/admin":
                 assert any(t["label"] == "System" and t["number"] == "1" for t in tiles), tiles
             for t in tiles:
                 assert not t["clipped"], (page_path, width, zoom, t)

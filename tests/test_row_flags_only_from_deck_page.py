@@ -1,8 +1,3 @@
-"""An add's companion and "flipped by default" flags come only from the deck page's
-own edit (its Undo of a removal). The proposal review and the chat card don't show them, so an
-assistant's proposal, or one made through ``/api/v1/proposals``, drops them: the card is added
-without either flag."""
-
 from __future__ import annotations
 
 from mtg_gateway.approve import APPROVAL_META_KEY

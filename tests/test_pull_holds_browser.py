@@ -1,8 +1,3 @@
-"""0.7.47 audit AO2: pull to refresh reaches every app page now, so a page that holds work a pull
-would lose says so (window.mtgHolds, static/topbar.js): the editor while it has staged changes, the
-deck page while a save is on its way. In headless Chromium with the app's user agent and a stub of
-its bridge. Skipped without Chromium."""
-
 from __future__ import annotations
 
 from pathlib import Path

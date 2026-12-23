@@ -1,33 +1,3 @@
-"""The Binder's big jobs (0.7.46, Archidekt parity release 3): an import of more than a hundred
-lines, clearing the whole Binder, and putting a cleared Binder back.
-
-**Import.** Archidekt's collection is written one card at a time (its file upload's options were
-not recorded, so the gateway does not send it). An import of up to MAX_IMPORT_ROWS lines runs in
-the background through CollectionService.add, CHUNK lines at a time, a card at a time under the
-member's own Archidekt allowance (decks.ArchidektBudget): while a quarter of it is left the job
-waits (paused) so the member's own changes still go through, and a refusal that slips past, or
-Archidekt asking to slow down (429), is waited out and the card tried again. Where it stands is
-kept in the database (``binder_jobs``, one row per member), so a stop (Archidekt down, a
-refusal, the gateway restarting) keeps the lines done: the Binder page says what went in, where it
-stopped and why, and Resume carries on from the next line. The card whose write is out is kept
-with the job too (``in_flight``, saved just before the write is sent): a write Archidekt took
-without answering is read back at once (CollectionService.read_back) and counted when it landed;
-when that read fails, or the gateway stopped while the write was out, the page says that card may
-already be in the binder and Resume reads it back before sending anything for it, so no card is
-ever added twice.
-
-**Clear.** Archidekt's ``DELETE /collection/clear/`` removes every entry, with no undo. The gateway
-asks it only through an account action (actions.py ``clear_collection``) that waits for the
-member's own press on its review page in every approval mode. Before anything is sent the whole
-Binder is read and kept as a snapshot under History (``deck_id`` "collection"); the clear is
-refused, with nothing sent, when that read is not the whole Binder, the Binder changed since the
-review, or the snapshot could not be stored. The snapshot can be downloaded as a CSV and put back
-with “Restore to my binder”.
-
-**Restore.** The snapshot's entries go back through the same job as an import, with their own
-Archidekt printing (no lookup), finish, condition, language, price paid and tags (a tag the
-member no longer has is made again first)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -50,12 +20,12 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-TARGET = "collection"  # a binder snapshot's deck_id, and a clear's proposal target
+TARGET = "collection"
 NAME = "Your binder"
-MAX_IMPORT_ROWS = 5_000  # an import's lines (2 MB of text at most, the parser's own limit)
-CHUNK = 100  # lines handed to CollectionService.add at a time (its limit for one call)
-SLOW_DOWN_TRIES = 5  # Archidekt's "slow down" on one card, waited out this many times in a row
-SAVE_EVERY = 10  # cards between saves of the job's result so far (the line count is saved each card)
+MAX_IMPORT_ROWS = 5_000
+CHUNK = 100
+SLOW_DOWN_TRIES = 5
+SAVE_EVERY = 10
 SNAPSHOT_FIELDS = (
     "card_id",
     "name",
@@ -91,9 +61,6 @@ RUNNING = ("running", "paused")
 
 
 class ImportStore:
-    """One import (or restore) per member, as it stands. A member's row goes with their data
-    (db.MEMBER_TABLES)."""
-
     def __init__(self, db: Database):
         self.db = db
         with db.tx() as c:
@@ -142,8 +109,6 @@ class ImportStore:
         result: dict[str, Any] | None = None,
         in_flight: dict[str, Any] | None | bool = False,
     ) -> None:
-        """``in_flight``: the card whose write is about to go out (kept in the result), None to
-        drop it once its line is counted, False (the default) to leave it as it is."""
         sets, args = ["updated_at = ?"], [int(time.time())]
         if state is not None:
             sets.append("state = ?")
@@ -170,7 +135,6 @@ class ImportStore:
             c.execute("DELETE FROM binder_jobs WHERE sub = ? AND id = ?", (sub, jid))
 
     def stop_all_running(self, reason: str) -> int:
-        """At start-up: a job that was running when the gateway stopped is stopped, with Resume."""
         rows = []
         with self.db._lock:
             rows = self.db._conn.execute(
@@ -184,8 +148,6 @@ class ImportStore:
 
 
 def compact(out: dict[str, Any]) -> dict[str, Any]:
-    """What a job keeps of CollectionService.add's result: each row's line and where its copies
-    went, each skipped line (import_result reads no more)."""
     return {
         "added": [
             {"index": int(a["index"]), "went_to": a.get("went_to")}
@@ -199,14 +161,11 @@ def compact(out: dict[str, Any]) -> dict[str, Any]:
 
 
 class BulkJobs:
-    """The import and restore jobs of every member: one at a time per member, in the background,
-    with their state in ``ImportStore``."""
-
     def __init__(self, service: CollectionService):
         self.service = service
         self.store = ImportStore(service.decks.db)
         self.tasks: dict[str, asyncio.Task[Any]] = {}
-        self.pause_poll: float | None = None  # None: collection.IMPORT_PAUSE_POLL
+        self.pause_poll: float | None = None
         stopped = self.store.stop_all_running("the gateway restarted while it ran")
         if stopped:
             logger.info("%d binder import(s) stopped by a restart; each can be resumed", stopped)
@@ -215,7 +174,6 @@ class BulkJobs:
         return self.store.get(sub)
 
     def poll(self) -> float:
-        """Seconds a paused job waits before looking at the allowance again."""
         from .collection import IMPORT_PAUSE_POLL
 
         return IMPORT_PAUSE_POLL if self.pause_poll is None else self.pause_poll
@@ -227,8 +185,6 @@ class BulkJobs:
     def start(
         self, sub: str, items: list[dict[str, Any]], *, kind: str = "import", snapshot_id: str | None = None
     ) -> dict[str, Any]:
-        """Start a job for ``items`` (parse_collection_import's, or a snapshot's); one that is
-        running or stopped part way is returned as it is (the page offers Resume or Done)."""
         have = self.store.get(sub)
         if have is not None and (have["state"] in RUNNING or have["state"] == "stopped"):
             return have
@@ -242,14 +198,12 @@ class BulkJobs:
         if have is None or have["state"] != "stopped" or self.running(sub):
             return have
         result = dict(have["result"])
-        result.pop("stopped", None)  # in_flight stays: the job reads that card back first
+        result.pop("stopped", None)
         self.store.update(sub, have["id"], state="running", result=result)
         self._spawn(sub, have["id"])
         return self.store.get(sub)
 
     def finish(self, sub: str) -> dict[str, Any] | None:
-        """The member is done with a job that ended or stopped (Done on the page): what it did, for
-        the page's notice, and the job is forgotten."""
         have = self.store.get(sub)
         if have is None or have["state"] in RUNNING:
             return None
@@ -263,7 +217,7 @@ class BulkJobs:
             lambda _t, sub=sub: self.tasks.pop(sub, None) if self.tasks.get(sub) is _t else None
         )
 
-    async def _run(self, sub: str, jid: str) -> None:  # noqa: C901
+    async def _run(self, sub: str, jid: str) -> None:
         from .collection import CollectionError, _Found
 
         service = self.service
@@ -284,7 +238,7 @@ class BulkJobs:
 
         def low() -> bool:
             budget = service.decks.archidekt_budget
-            return budget.room(sub) < budget.per_window // 4 + 4  # a card costs up to three calls
+            return budget.room(sub) < budget.per_window // 4 + 4
 
         async def room() -> None:
             while low():
@@ -297,8 +251,6 @@ class BulkJobs:
                 save(state="running")
 
         async def wait(exc: CollectionError) -> bool:
-            # nothing was sent: the member's allowance refused the call, or Archidekt asked the
-            # gateway to slow down (a few times in a row at most, then the job stops with Resume)
             if getattr(exc, "busy_cause", None) != "budget":
                 if exc.kind not in ("rate_limited", "busy") or state["slow"] >= SLOW_DOWN_TRIES:
                     return False
@@ -314,8 +266,6 @@ class BulkJobs:
             if kind == "restore":
                 items = await self._restore_tags(sub, items)
             if isinstance(unsure, dict) and int(unsure.get("index", -1)) == done:
-                # the card whose write was out when the job stopped: read back before anything
-                # is sent for it, and counted when it landed
                 if await service.read_back(sub, unsure) is not None:
                     result["added"].append(
                         {"index": done, "went_to": "existing" if unsure["before"] else "new"}
@@ -357,7 +307,7 @@ class BulkJobs:
                     before_write=sending,
                 )
                 save(done=start + len(chunk), result=_merged(result, out))
-        except Exception as exc:  # anything: the job must end, and say what went in
+        except Exception as exc:
             if not isinstance(exc, (CollectionError, DeckError)):
                 logger.exception("binder %s stopped", kind)
             reason = (
@@ -370,23 +320,20 @@ class BulkJobs:
             merged["stopped"] = reason.rstrip(".")
             card = getattr(exc, "in_flight", None)
             if card is None and isinstance(unsure, dict) and int(unsure.get("index", -1)) == done:
-                card = unsure  # stopped reading back the card left out before: still unsure
+                card = unsure
             if card is not None:
-                merged["in_flight"] = card  # it may have landed: Resume reads it back first
+                merged["in_flight"] = card
             save(state="stopped", result=merged)
             return
         save(state="done", result=_merged(result, out))
 
     async def _prime(self, sub: str, found: Any, items: list[dict[str, Any]]) -> None:
-        """Read the Binder whole first when that costs fewer calls than looking each distinct card
-        up by name (a large import into a large Binder): after it, a card costs its lookup and its
-        write only. A small Binder is read whole by the first card anyway."""
         from .collection import WHOLE_READ_SIZE
 
         try:
             count = int((await self.service.page(sub))["count"])
         except Exception:
-            return  # the first card reads as usual
+            return
         names = {str(i.get("name") or "").casefold() for i in items}
         pages = -(-count // collection_tags.WHOLE_PAGE_SIZE)
         if count <= WHOLE_READ_SIZE or pages > len(names) or pages > collection_tags.WHOLE_PAGES:
@@ -398,8 +345,6 @@ class BulkJobs:
         found.whole = complete
 
     async def _restore_tags(self, sub: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """A restore's entries with their tags as the member's tag ids now: a tag the snapshot
-        had and the member no longer has is made again (its old color) first."""
         wanted: dict[str, str] = {}
         for it in items:
             for n in it.get("tags") or []:
@@ -441,13 +386,7 @@ def _merged(before: dict[str, Any], out: dict[str, Any]) -> dict[str, Any]:
     return {"added": before["added"] + now["added"], "skipped": before["skipped"] + now["skipped"]}
 
 
-# -- a binder snapshot -------------------------------------------------------------------------
-
-
 def snapshot_rows(records: list[dict[str, Any]], tags: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The Binder's records as a snapshot keeps them: each entry's printing (Archidekt's id and
-    the Scryfall id, set and number), copies, finish, condition, language, tags by name, price
-    paid and when it was added."""
     from .collection import row_out
 
     by_id = {t["id"]: t for t in tags}
@@ -480,7 +419,6 @@ def snapshot_rows(records: list[dict[str, Any]], tags: list[dict[str, Any]]) -> 
 
 
 def restore_items(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
-    """A binder snapshot's entries as a restore job's items (normalise_items, trusted)."""
     from .collection import LANGUAGES
 
     items = []
@@ -515,8 +453,6 @@ def is_binder_snapshot(snap: dict[str, Any] | None) -> bool:
 
 
 def snapshot_csv(snapshot: dict[str, Any]) -> str:
-    """A binder snapshot as the Binder's own Export CSV, with Tags and Price Paid after it (the
-    gateway's import reads it back; on archidekt.com pick Ignore for those two)."""
     from .collection import ARCHIDEKT_CONDITION, LANGUAGE_TO_ARCHIDEKT, MODIFIERS
 
     out = io.StringIO()
@@ -562,11 +498,7 @@ def snapshot_csv(snapshot: dict[str, Any]) -> str:
     return out.getvalue()
 
 
-# -- clearing the whole binder (actions.py clear_collection) -------------------------------------
-
-
 async def binder_count(decks: DeckService, sub: str) -> tuple[int, int | None]:
-    """(entries, copies when the first page holds them all) as Archidekt lists them now."""
     uid = collection_tags.user_id(decks, sub)
     body = await decks._call_unslotted(
         sub, lambda token, *_: decks.client.collection_page(token, uid, page=1, page_size=100)
@@ -581,9 +513,6 @@ async def binder_count(decks: DeckService, sub: str) -> tuple[int, int | None]:
 async def clear(
     decks: DeckService, sub: str, row: dict[str, Any], progress: dict[str, Any]
 ) -> dict[str, Any]:
-    """Apply an approved clear: the whole Binder read and kept as a snapshot, then Archidekt's
-    clear, then a read-back. Nothing is sent when the read is not the whole Binder, the Binder no
-    longer has the entries the member reviewed, or the snapshot could not be kept."""
     from .binder_prices import BinderStore
 
     decks._writes_switch()
@@ -621,7 +550,7 @@ async def clear(
     try:
         left, _ = await binder_count(decks, sub)
     except DeckError:
-        left = -1  # not read back: not confirmed
+        left = -1
     store = BinderStore(decks.db)
     with decks.db._lock:
         held = decks.db._conn.execute(

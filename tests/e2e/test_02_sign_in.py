@@ -1,5 +1,3 @@
-"""The whole client flow against real Authentik, for four kinds of user."""
-
 from __future__ import annotations
 
 import pytest
@@ -13,8 +11,6 @@ async def test_two_users_get_their_own_identities(mcp_client):
     me_alice = await alice.whoami()
     me_friend = await bob.whoami()
 
-    # Each person gets their own identity; the assistant is told only the display name (minimum
-    # disclosure: no email, groups, subject, client or scopes).
     assert me_alice == {
         "signed_in": True,
         "name": "Alice Test",
@@ -22,14 +18,11 @@ async def test_two_users_get_their_own_identities(mcp_client):
         "account_page": f"{PUBLIC_URL}/account",
     }
     assert me_friend["name"] == "Bob Test"
-    # Each client registered itself (dynamic registration) and got its own client_id.
     assert alice.storage.client_info and bob.storage.client_info
     assert alice.storage.client_info.client_id != bob.storage.client_info.client_id
     assert alice.storage.client_info.client_secret
     assert alice.storage.tokens and alice.storage.tokens.refresh_token
     assert (alice.storage.tokens.expires_in or 0) <= 3600
-    # What Authentik asserted (email, groups) is recorded from the gateway's own records by
-    # test_04's backup check, in .generated/identity-evidence.json.
 
 
 async def test_same_user_from_two_clients_is_the_same_person(mcp_client):
@@ -41,7 +34,6 @@ async def test_same_user_from_two_clients_is_the_same_person(mcp_client):
 
 
 async def test_user_outside_required_group_is_refused_by_the_gateway(mcp_client):
-    """guest-test passes Authentik's application policy but is not in MTG_REQUIRED_GROUP."""
     c = mcp_client("guest-test")
     with pytest.raises(LoginNotCompleted) as exc:
         await c.whoami()
@@ -53,7 +45,6 @@ async def test_user_outside_required_group_is_refused_by_the_gateway(mcp_client)
 
 
 async def test_user_not_bound_to_the_application_is_refused_by_authentik(mcp_client):
-    """outsider-test has an Authentik account but no binding to the application."""
     c = mcp_client("outsider-test")
     with pytest.raises(LoginNotCompleted) as exc:
         await c.whoami()

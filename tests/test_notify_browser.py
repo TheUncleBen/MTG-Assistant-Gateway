@@ -1,8 +1,3 @@
-"""The Notifications card's phone part and the account menu's App buttons inside the Android app,
-in a real browser with a stand-in for the app's bridge (window.MtgNative). Android's bridge does
-nothing for a method called on anything but the bridge object itself, so the stand-in refuses
-such calls the same way."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -73,7 +68,7 @@ def test_each_app_button_reaches_the_app() -> None:
         ("connected", False, "Always connected"),
         ("off", True, "doesn't get your push notifications yet"),
         ("blocked", True, "turned off for this app"),
-        (None, False, "Update the app"),  # an app from before 0.7.30
+        (None, False, "Update the app"),
     ],
 )
 def test_the_phone_part_shows_only_what_applies(
@@ -87,7 +82,7 @@ def test_the_phone_part_shows_only_what_applies(
 
     db = Database(tmp_path / "gw.sqlite")
     key = notify.new_topic(db, "user-1")
-    html = notify._phone_html(SimpleNamespace(db=db), "user-1", {"ntfy_topic": key})  # type: ignore[arg-type]
+    html = notify._phone_html(SimpleNamespace(db=db), "user-1", {"ntfy_topic": key})
     db.close()
     exe = _chromium_or_skip()
     with sync_playwright() as p:

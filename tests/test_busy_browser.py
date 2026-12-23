@@ -1,11 +1,3 @@
-"""The busy answer as a member meets it, in headless Chromium against the real gateway (its
-DatabaseWaitMiddleware with the write lock held): a save sent by a page's script, through
-MtgFetch or a plain fetch, shows one plain note with Try again, which sends the same request
-again once the lock is free, and nothing typed is cleared; a form posted the browser's own way
-lands on the busy page in the site's look, whose Try again posts the same form again with what
-was typed; a form with a file goes back to the filled-in form. Light and dark, phone and desktop.
-Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import os
@@ -80,8 +72,7 @@ class BusyServer(Server):
         super().__init__(tmp_path)
         self.busy = False
         db = self.db
-        # the write lock as the test says it is (test_db_lock_wait.py holds the real lock)
-        db.write_free = lambda: not self.busy  # type: ignore[method-assign]
+        db.write_free = lambda: not self.busy
         wait = next(m for m in self.app.user_middleware if m.cls is dbwait.DatabaseWaitMiddleware)
         wait.kwargs["limit"] = 0.2
 
@@ -128,7 +119,6 @@ TOAST = ".toast.busy-toast[role=alert]"
 
 
 def _shot(page, name: str) -> None:
-    """A screenshot for a look, when MTG_SHOTS names a directory; nothing otherwise."""
     where = os.environ.get("MTG_SHOTS")
     if where:
         Path(where).mkdir(parents=True, exist_ok=True)
@@ -151,18 +141,16 @@ def test_a_scripts_save_shows_one_note_with_try_again_and_keeps_what_was_typed(
         page.click("#save")
         toast = page.locator(TOAST)
         toast.wait_for(timeout=5000)
-        assert toast.locator(".msg").inner_text() == dbwait.BUSY_MESSAGE  # the plain words, never JSON
+        assert toast.locator(".msg").inner_text() == dbwait.BUSY_MESSAGE
         again = toast.locator("button.btn", has_text="Try again")
         assert again.count() == 1
         bb = again.bounding_box()
-        # a touch screen's 44 px; a desktop's pointer gets the site's own control height (theme.py --ctl)
         assert bb["height"] >= (44 if width < 900 else 39) and bb["width"] >= 44
         assert page.evaluate(CONTRAST, TOAST + " .msg, " + TOAST + " button") == []
-        assert page.evaluate(MEASURE) == []  # nothing wider than the window
-        assert page.locator("#note").input_value() == "Keep this note"  # nothing cleared
-        assert page.locator("#out").inner_text() == ""  # the script is still waiting: no raw error
+        assert page.evaluate(MEASURE) == []
+        assert page.locator("#note").input_value() == "Keep this note"
+        assert page.locator("#out").inner_text() == ""
         _shot(page, f"fetch-{width}-{theme_name}")
-        # still busy: Try again shows the same note again, with the text still in place
         again.click()
         page.locator(TOAST).wait_for(timeout=5000)
         assert page.locator("#note").input_value() == "Keep this note"
@@ -194,7 +182,6 @@ def test_a_plain_fetch_that_bypasses_mtgfetch_gets_the_same_note_and_retry(kit: 
         toast.locator("button.btn", has_text="Try again").click()
         page.locator("#out", has_text="Raw saved Plain way").wait_for(timeout=5000)
         assert page.locator("#note").input_value() == "Plain way"
-        # dismissing the note instead hands the script the busy answer as it was
         kit.busy = True
         page.click("#raw")
         page.locator(TOAST).wait_for(timeout=5000)
@@ -220,7 +207,7 @@ def test_a_posted_form_lands_on_the_busy_page_whose_try_again_posts_it_again(
         page.click("#send")
         page.wait_for_url(f"{kit.base}/busy-kit/sent", timeout=5000)
         page.locator("h1", has_text="The gateway is busy").wait_for(timeout=5000)
-        assert page.locator("body").inner_text().count("{") == 0  # never raw JSON
+        assert page.locator("body").inner_text().count("{") == 0
         assert page.evaluate("() => document.documentElement.getAttribute('data-theme')") == theme_name
         bg = page.evaluate("() => getComputedStyle(document.body).backgroundColor")
         assert bg == ("rgb(249, 250, 251)" if theme_name == "light" else "rgb(24, 24, 24)")
@@ -232,7 +219,6 @@ def test_a_posted_form_lands_on_the_busy_page_whose_try_again_posts_it_again(
         assert page.evaluate(MEASURE) == []
         assert page.locator("input[name=name]").get_attribute("value") == "Meren & co"
         _shot(page, f"form-{width}-{theme_name}")
-        # still busy: the same page again, the name still with it
         again.click()
         page.locator("h1", has_text="The gateway is busy").wait_for(timeout=5000)
         assert page.locator("input[name=name]").get_attribute("value") == "Meren & co"
@@ -288,8 +274,6 @@ def test_a_form_with_a_file_goes_back_to_the_filled_in_form(kit: BusyServer) -> 
 
 
 def test_the_busy_page_is_also_the_answer_in_the_android_app(kit: BusyServer) -> None:
-    """The app's WebView carries the app's user agent; the page is the same, and the app's own
-    error box stays away (test_android_shell_rules.py: the X-MTG-Busy header)."""
     from playwright.sync_api import sync_playwright
 
     exe = _exe()
@@ -312,7 +296,6 @@ def test_the_busy_page_is_also_the_answer_in_the_android_app(kit: BusyServer) ->
 
 
 def test_a_form_with_a_password_goes_back_and_the_password_is_nowhere(kit: BusyServer) -> None:
-    """A secret posted while the gateway is busy is written into no page and kept in no draft."""
     from playwright.sync_api import sync_playwright
 
     exe = _exe()
@@ -330,6 +313,6 @@ def test_a_form_with_a_password_goes_back_and_the_password_is_nowhere(kit: BusyS
         page.wait_for_url(f"{kit.base}/busy-kit", timeout=5000)
         page.wait_for_function("() => document.getElementById('lg').value === 'alice'", timeout=5000)
         stored = page.evaluate("() => Object.keys(localStorage).map(k => localStorage.getItem(k)).join(' ')")
-        assert "hunter2" not in stored  # draft.js never keeps a password
+        assert "hunter2" not in stored
         assert errors == []
         browser.close()

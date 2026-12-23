@@ -1,9 +1,3 @@
-"""The deck page changes one row of a card that has another row in the same zone (the owner,
-2026-10-28: Sol Ring on the Maybeboard and in "Optional Artwork", both left out of the deck). The
-row's menu offers "Printings…", and a printing change or a removal sends the row's relation
-id, so that row only changes; a refused removal says the card is back in its own category. In
-headless Chromium; skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import json
@@ -35,7 +29,6 @@ def server(tmp_path: Path):
 
 
 def _rows(server: Server) -> dict[str, tuple[str, str]]:
-    """Deck 42's Sol Ring rows: primary category ("" for the deck's own) -> (set, number)."""
     return {
         (c["categories"] or [""])[0]: (c["card"]["edition"]["editioncode"], c["card"]["collectorNumber"])
         for c in server.ark.decks[42]["cards"]
@@ -65,7 +58,6 @@ def test_a_side_row_of_a_card_with_two_changes_on_its_own(server: Server) -> Non
         maybe = page.locator(".deckview .row[data-card='Sol Ring'][data-cat='Maybeboard']")
         art = page.locator(".deckview .row[data-card='Sol Ring'][data-cat='Optional Artwork']")
         assert maybe.count() == 1 and art.count() == 1
-        # a side row's menu says which category it leaves, not "Remove from deck"
         for row, words in (
             (maybe, "Remove from “Maybeboard”"),
             (art, "Remove from “Optional Artwork”"),
@@ -76,9 +68,6 @@ def test_a_side_row_of_a_card_with_two_changes_on_its_own(server: Server) -> Non
             assert words in [" ".join(t.split()) for t in items], items
             page.keyboard.press("Escape")
 
-        # a printing for the Maybeboard row: that row only. Its id is read before the apply: a
-        # printing change removes the row and adds one, so the fake gives it a new id as soon as
-        # the request lands, which on a busy runner is before the request is looked at here
         maybe_rel = _rel(server, "Maybeboard")
         _open_picker(page, maybe)
         page.locator(".printpick .pptile", has_text="SLD #1075").first.click()
@@ -100,7 +89,6 @@ def test_a_side_row_of_a_card_with_two_changes_on_its_own(server: Server) -> Non
         assert after["Maybeboard"] == ("sld", "1075"), after
         assert after[""] == before[""] and after["Optional Artwork"] == before["Optional Artwork"], after
 
-        # a refused removal of the "Optional Artwork" row: back in its own category
         server.ark.fail_card_writes = True
         _open_menu(page, art)
         with page.expect_request(EDIT_URL) as req:
@@ -114,7 +102,6 @@ def test_a_side_row_of_a_card_with_two_changes_on_its_own(server: Server) -> Non
         assert err.inner_text().endswith("Sol Ring is back in “Optional Artwork”."), err.inner_text()
         server.ark.fail_card_writes = False
 
-        # and saved: that row goes, the Maybeboard row and the deck's own stay
         art.wait_for(timeout=3000)
         _open_menu(page, art)
         page.locator(".ctxmenu [role=menuitem]", has_text="Remove from “Optional Artwork”").click()

@@ -21,7 +21,7 @@ JSON_COLUMNS = ("data", "deck", "info", "record", "payload")
 TIME_ENDINGS = ("_at", "_until", "at", "time", "ts")
 
 
-def seed(db) -> None:  # noqa: ANN001
+def seed(db) -> None:
     db.upsert_user(
         "member-1",
         email="member1@example.invalid",

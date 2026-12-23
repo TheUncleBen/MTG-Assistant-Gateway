@@ -1,7 +1,3 @@
-"""Load more on History, Proposals and My activity in headless Chromium (Standard 13): pressing it
-adds the next rows in place, without leaving the page, and never draws a day heading twice; the
-button is 44 px tall on a phone, at 390 and 1280 px, light and dark."""
-
 from __future__ import annotations
 
 import time
@@ -59,7 +55,7 @@ def test_load_more_adds_rows_in_place(server: Server, width: int, scheme: str) -
                 for _ in range(100):
                     if rows.count() > before:
                         break
-                    page.wait_for_timeout(50)  # fixed wait: poll interval of a loop with a deadline
+                    page.wait_for_timeout(50)
                 assert rows.count() > before and page.url == url, path
                 days = page.locator(f"{table} > .daygroup").all_inner_texts()
                 plain = [d.split("·")[0].strip() for d in days]
@@ -71,7 +67,6 @@ def test_load_more_adds_rows_in_place(server: Server, width: int, scheme: str) -
 
 
 ROWS = "document.querySelectorAll('.hy-table > .tr:not(.th):not(.daygroup):not(.group)').length"
-# the one wording for a page that could not be read (static/fetchjson.js, audit F-5)
 NO_CONNECTION = "No connection; nothing more could be loaded. Try again."
 DID_NOT_WORK = "That did not work; nothing more could be loaded. Try again."
 SIGNED_OUT = "You're signed out, so nothing more could be loaded. Try again."
@@ -89,10 +84,6 @@ def _history(p, server: Server, sid: str, exe: str):
 
 
 def test_the_pages_loaded_come_back_after_back_and_a_reload_with_the_scroll(server: Server) -> None:
-    """Audit F-4 (eccfa3d9): the pages Load more added were lost on Back and a reload (the first
-    page showed again). They are kept on the history entry with where the page was scrolled to
-    (static/loadmore.js): a page loaded again on that entry presses its Load more that many times
-    and scrolls back to where it was."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -111,16 +102,14 @@ def test_the_pages_loaded_come_back_after_back_and_a_reload_with_the_scroll(serv
             page.evaluate("() => window.scrollTo(0, 500)")
             page.wait_for_function(
                 "() => window.scrollY > 0 && history.state && history.state.mtgscroll === window.scrollY"
-            )  # the place is noted once the scrolling settles (loadmore.js)
+            )
             y = page.evaluate("() => window.scrollY")
             assert y > 0
-            # away and Back: the rows and the place are back
             open_page(page, f"{server.base}/account")
             page.go_back()
             page.wait_for_function(f"() => {ROWS} === {n}", timeout=5000)
             page.wait_for_function(f"() => Math.abs(window.scrollY - {y}) < 40", timeout=5000)
             assert page.evaluate("() => history.state && history.state.mtgmore") == 1
-            # a reload: the same
             reload_page(page)
             page.wait_for_function(f"() => {ROWS} === {n}", timeout=5000)
             page.wait_for_function(f"() => Math.abs(window.scrollY - {y}) < 40", timeout=5000)
@@ -130,9 +119,6 @@ def test_the_pages_loaded_come_back_after_back_and_a_reload_with_the_scroll(serv
 
 
 def test_a_page_that_could_not_be_loaded_says_so_in_the_one_wording(server: Server) -> None:
-    """Audit F-5 (eccfa3d9): the Load more failure was worded five ways. Every Load more says it
-    the one way (static/fetchjson.js's words with "nothing more could be loaded"): no connection,
-    an answer that is not the page, and signed out, with Sign in; the button stays to try again."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -147,7 +133,7 @@ def test_a_page_that_could_not_be_loaded_says_so_in_the_one_wording(server: Serv
             href = btn.get_attribute("href")
             how = {"answer": "abort"}
 
-            def answer(route):  # noqa: ANN001
+            def answer(route):
                 if how["answer"] == "abort":
                     route.abort()
                 elif how["answer"] == "500":
@@ -160,7 +146,6 @@ def test_a_page_that_could_not_be_loaded_says_so_in_the_one_wording(server: Serv
                 how["answer"] = answer_kind
                 page.evaluate("() => document.querySelectorAll('.toast').forEach(t => t.remove())")
                 btn.click()
-                # (the site's own "You're signed out" note, static/fetchjson.js, is another toast)
                 toast = page.locator(".toast:not(.session-toast)")
                 toast.wait_for(state="visible", timeout=5000)
                 assert toast.inner_text().strip().startswith(words), (answer_kind, toast.inner_text())
@@ -175,10 +160,6 @@ def test_a_page_that_could_not_be_loaded_says_so_in_the_one_wording(server: Serv
 
 
 def test_a_reload_with_a_layer_open_keeps_the_pages_loaded(server: Server) -> None:
-    """Audit NB3 (0fe11813): in the history way (Safari, Firefox, a touch screen), a layer's entry
-    held only its own mark, so a reload with a layer open lost the pages Load more had added (46 rows
-    went back to the first 25). The layer's entry carries the page's own state (static/layers.js)
-    and a reload on it drops only the layer's mark."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()

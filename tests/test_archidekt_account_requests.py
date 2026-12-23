@@ -1,7 +1,3 @@
-"""The account-wide Archidekt requests of parity release 2 (archidekt_account.py): each sends the
-route and body archidekt.com's own pages send (REQUESTS.md), refuses a bad value before anything
-is sent, and reads the answer's shape. Against the in-memory Archidekt only."""
-
 from __future__ import annotations
 
 import json
@@ -57,7 +53,7 @@ async def test_default_categories_need_template_names(ark: FakeArchidekt, client
     page = await client.default_categories(tok)
     assert page["cards"][0]["globalCategories"] == ["Ramp", "Draw"] and page["total"] == 1
     with pytest.raises(ArchidektError):
-        await client.set_default_categories(tok, 9003, ["Nope"])  # Archidekt's 400
+        await client.set_default_categories(tok, 9003, ["Nope"])
 
 
 async def test_color_tags_check_name_and_color_before_sending(
@@ -68,7 +64,7 @@ async def test_color_tags_check_name_and_color_before_sending(
     for name, color in (("x" * 33, "#fa890d"), ("Cut", "red"), ("", "#000000")):
         with pytest.raises(ArchidektError):
             await client.create_color_tag(tok, name, color)
-    assert len(ark.calls) == before  # nothing was sent
+    assert len(ark.calls) == before
     tag = await client.create_color_tag(tok, "Cut", "#ff0000")
     await client.update_color_tag(tok, {**tag, "name": "Cuts", "color": "#00ff00"})
     assert (await client.color_tags(tok))[0]["name"] == "Cuts"
@@ -91,7 +87,7 @@ async def test_pins(ark: FakeArchidekt, client: ArchidektClient) -> None:
 
 async def test_custom_cards_and_the_picture_upload(ark: FakeArchidekt, client: ArchidektClient) -> None:
     tok = ark.issue_access("alice")
-    with pytest.raises(ArchidektError):  # a type is required, as on the site
+    with pytest.raises(ArchidektError):
         await client.create_custom_card(tok, {"frontName": "Grizzled Mentor"}, 77)
     made = await client.create_custom_card(
         tok, {"frontName": "Grizzled Mentor", "frontTypes": "Creature", "backName": "dropped"}, 77
@@ -130,11 +126,11 @@ async def test_private_profile_groups(ark: FakeArchidekt, client: ArchidektClien
     await client.patch_user_private(tok, 77, settings={"deckView": 2})
     me = await client.user_private(tok, 77)
     assert me["profile"]["is_collection_public"] is True and me["accountSettings"]["deckView"] == 2
-    with pytest.raises(ArchidektError):  # the password and email routes are never reachable
+    with pytest.raises(ArchidektError):
         await client.patch_user_private(tok, 77, profile={"email": "x@example.com"})
     with pytest.raises(ArchidektError):
         await client.patch_user_private(tok, 77, settings={"password": "x"})
-    with pytest.raises(ArchidektError):  # taken, Archidekt's 400
+    with pytest.raises(ArchidektError):
         await client.patch_user_private(tok, 77, username="amy")
     ark.account.notes["alice"] = [{"notificationType": "Deck", "text": "hi", "seen": False}]
     assert await client.notification_count(tok, 77) == 1

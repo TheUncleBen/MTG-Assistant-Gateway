@@ -1,18 +1,3 @@
-/* The bell and the Alerts page (alerts_page.py, theme.py). The count on the bell and on Alerts
-   on the rail (the member's alerts since they last opened the list) is asked once the page has
-   loaded, never during the page's own render, and asked again when the tab comes back into view
-   and after every action here, so a reload, another tab or another device never leaves an old
-   count. Pressing the bell opens the newest alerts in a box (Open all alerts, Settings); without
-   this file the bell is a link to /notifications.
-
-   Each kept alert row (on the page and in the box) has a menu from its ⋮, a right-click, a press
-   and hold or Shift+F10: Open, Mark read or Mark unread, Dismiss. Mark all read and Clear all act
-   in place; Undo in the toast takes them back. Every action is kept on the server
-   (/notifications/act), which also takes the alert's message off the member's phones.
-
-   A notice's × (form[data-dismiss]: the assistant notice on Home, the update strip) is sent in
-   place and the notice goes. Needs static/box.js (window.MtgBox), static/cardmenu.js
-   (window.MtgMenu) and static/fetchjson.js (window.MtgFetch). */
 (function () {
   "use strict";
   if (!window.fetch) return;
@@ -28,7 +13,6 @@
     return e;
   }
 
-  // -- the count ---------------------------------------------------------------------------------
   function setCount(n) {
     count = n;
     bells.forEach(function (bell) {
@@ -41,7 +25,6 @@
       bell.setAttribute("aria-label", n > 0 ? name + ", " + n + " new" : name);
       bell.title = bell.getAttribute("aria-label");
     });
-    // Home's Needs you row (home.py): shown with the count once it is above zero
     var row = document.querySelector("[data-bell-row]"), num = document.querySelector("[data-bell-n]");
     var word = document.querySelector("[data-bell-word]");
     if (num) num.textContent = String(n);
@@ -55,26 +38,23 @@
     return fetch(href, { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(function (r) { return r.json(); });
   }
-  // Kept in this tab for a short while (sessionStorage), so moving between pages does not ask
-  // again at once; any action here, and the tab coming back into view, asks again. Sign-out
-  // clears it with the site's storage.
   var COUNT_KEY = "mtg-bell", KEEP_MS = 30000;
   function keep(n) {
-    try { sessionStorage.setItem(COUNT_KEY, JSON.stringify({ at: Date.now(), n: n })); } catch (e) { /* storage off */ }
+    try { sessionStorage.setItem(COUNT_KEY, JSON.stringify({ at: Date.now(), n: n })); } catch (e) {  }
   }
   function forget() {
-    try { sessionStorage.removeItem(COUNT_KEY); } catch (e) { /* storage off */ }
+    try { sessionStorage.removeItem(COUNT_KEY); } catch (e) {  }
   }
   function ask() {
     getJSON("/notifications/count").then(function (d) {
       if (d && d.ok) { setCount(d.unseen || 0); keep(d.unseen || 0); }
-    }, function () { /* signed out or no connection: the bell stays quiet */ });
+    }, function () {  });
   }
   function readCount() {
     try {
       var kept = JSON.parse(sessionStorage.getItem(COUNT_KEY) || "null");
       if (kept && Date.now() - kept.at < KEEP_MS && typeof kept.n === "number") { setCount(kept.n); return; }
-    } catch (e) { /* storage off: ask */ }
+    } catch (e) {  }
     ask();
   }
   function later(fn) {
@@ -84,14 +64,12 @@
   if (bells.length || document.querySelector("[data-bell-row]")) {
     if (document.readyState === "complete") later(readCount);
     else window.addEventListener("load", function () { later(readCount); });
-    // back from another tab, app or device: what was read or cleared there shows here
     document.addEventListener("visibilitychange", function () {
       if (document.visibilityState === "visible") { forget(); ask(); }
     });
     window.addEventListener("pageshow", function (e) { if (e.persisted) { forget(); ask(); } });
   }
 
-  // -- acting on alerts --------------------------------------------------------------------------
   function post(body) {
     if (Menu && Menu.post) return Menu.post("/notifications/act", body);
     return Promise.resolve({ ok: false });
@@ -114,17 +92,14 @@
     var dot = row.querySelector(".al-dot");
     if (read && dot) dot.remove();
     if (!read && !dot) {
-      // before the type word (alerts_page.row_html)
       var meta = row.querySelector(".al-meta");
       dot = el("span", "al-dot");
       dot.setAttribute("aria-hidden", "true");
       if (meta) meta.insertBefore(dot, meta.firstChild);
     }
-    // the last of the line's words for readers is its state (the first is the ", " after the type)
     var srs = row.querySelectorAll(".al-meta .sr-only");
     var sr = srs.length ? srs[srs.length - 1] : null;
     if (sr) sr.textContent = read ? ", Read" : ", Unread";
-    // the no-script menu's first form says what it does now
     var f = row.querySelector(".al-menu form");
     if (f) {
       var a = f.querySelector("input[name=action]");
@@ -137,8 +112,6 @@
     return $$(".al-row[data-alert]").filter(function (r) { return want[r.getAttribute("data-alert")]; });
   }
   function boxOpen() { return !!(shown && shown.box.panel.isConnected); }
-  // The bell's box shows the newest 8: its "N unread" (with the changes waiting now, always
-  // unread), Mark all read and Clear all go by every kept alert, as the server counts them.
   function boxCounts(d) {
     if (!boxOpen() || !d || typeof d.kept_unread !== "number") return;
     shown.kept = d.kept;
@@ -168,8 +141,6 @@
       if (Menu.dismissToast) Menu.dismissToast();
       post({ action: action, ids: ids }).then(function (d) {
         if (!d || !d.ok) { failed(d); return; }
-        // the rows come back where they were: in the bell's box, read again there (the box stays
-        // open); on the page, the page again
         if (boxOpen()) {
           var box = shown.box;
           fill(box).then(function () { box.note(d.message || "Done."); });
@@ -194,11 +165,8 @@
       settle(d);
       var undo = { dismiss: "undo", clear_all: "undo", read_all: "unread" }[action];
       var extra = undo && changed.length ? [undoButton(changed, undo)] : [];
-      // In the bell's box, what was done and its Undo show in the box: a toast sits outside the
-      // box, where the box keeps the keyboard from reaching it.
       if (boxOpen()) {
         var box = shown.box;
-        // older kept alerts move up into the rows a dismissal emptied (the box shows the newest 8)
         if (action === "dismiss" && typeof shown.kept === "number" &&
             shown.kept > box.panel.querySelectorAll(".al-row[data-alert]").length) {
           fill(box).then(function () { box.note(d.message || "Done.", false, extra); });
@@ -225,9 +193,6 @@
     ];
     Menu.open({ items: items, head: title, label: "Menu: " + (title || "Alert") }, x, y);
   }
-  // Each row's no-script ⋮ (forms in a <details>) gives way to the ⋮ button every other list
-  // has (MtgMenu.kebab), which opens the shared row menu (0.7.48: the owner could not open the
-  // <summary> one on a Fold).
   function kebabs(root) {
     $$("details.al-menu", root).forEach(function (d) {
       var sum = d.querySelector("summary");
@@ -257,7 +222,6 @@
     act(what, []);
   });
 
-  // a notice's × (assistants.dismiss_form): sent in place, and the notice goes
   document.addEventListener("submit", function (e) {
     var f = e.target;
     if (!f || !f.hasAttribute || !f.hasAttribute("data-dismiss")) return;
@@ -269,14 +233,10 @@
       credentials: "same-origin",
       body: new URLSearchParams(new FormData(f)),
       redirect: "manual"
-    }).catch(function () { /* the notice comes back on the next page; nothing else is lost */ });
+    }).catch(function () {  });
   });
 
-  // -- the bell's box ----------------------------------------------------------------------------
-  // the box open now: Undo reads its list again into it
   var shown = null;
-  // Mark all read and Clear all at the head of the box, as on the page (the click handler above
-  // acts on them; settle() turns them off when there is nothing left for them to do)
   function boxTools() {
     var bar = el("div", "al-boxacts");
     [["read_all", "Mark all read", "check"], ["clear_all", "Clear all", "x"]].forEach(function (a) {
@@ -315,7 +275,6 @@
       }
       box.setBody(wrap);
       bindRows(wrap);
-      // the list's own counts (not its "unseen": that was read before the list marked it seen)
       settle(d && d.ok ? { kept: d.kept, kept_unread: d.kept_unread } : null);
       box.focusFirst();
     }, function (err) {
@@ -351,7 +310,6 @@
   document.addEventListener("click", function (e) {
     var a = e.target && e.target.closest ? e.target.closest("[data-bell], [data-bell-open]") : null;
     if (!a || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
-    // on the Alerts page itself the bell has nothing more to show
     if (location.pathname === "/notifications") return;
     e.preventDefault();
     open(a);

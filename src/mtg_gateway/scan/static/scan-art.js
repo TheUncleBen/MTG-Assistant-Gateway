@@ -1,21 +1,8 @@
-/* Art hash of a flattened card, computed on the phone and sent with the title.
-   Spec: algo_version 1 of neotoxicfr/mtg-scanner-art-index (MIT, see docs/THIRD-PARTY-NOTICES.md):
-   interior art box y 16%..50%, x 14%..86% of the portrait card; four 256-bit dHash planes
-   (grey, B, G, R) of a 17x16 box-averaged thumbnail, bit = pixel[x+1] > pixel[x], row-major;
-   128 bytes. The gateway hashes Scryfall's images the same way (scan/art.py) and compares by
-   Hamming distance, so the two sides must stay in step: the Python test suite runs this file
-   under Node against the Python hash of the same pixels.
-   The downsample is written out (not canvas drawImage) so it stays close to Pillow's BOX
-   filter: the test measures 14 bits of 1024 apart on the same pixels, against a 40-bit margin.
-   Exposed as window.ScanArt = { hashCard, hashPixels, encode }. */
 (function (root) {
   'use strict';
   const ART = { top: 0.16, bottom: 0.50, left: 0.14, right: 0.86 };
   const SIDE = 16;
 
-  /* Pillow-style BOX downsample of one plane to (SIDE+1) x SIDE: output cell (x, y) is the
-     mean of the input pixels whose centres fall in [x*sx, (x+1)*sx) x [y*sy, (y+1)*sy),
-     rounded to 8 bits after each pass like Pillow does. */
   function boxDown(plane, w, h) {
     const ow = SIDE + 1, oh = SIDE;
     const sx = w / ow, sy = h / oh;
@@ -51,7 +38,6 @@
     }
   }
 
-  /* data: RGBA bytes of a portrait card image (w x h). Returns the 128-byte hash of its art box. */
   function hashPixels(data, w, h) {
     const x0 = Math.max(0, Math.round(w * ART.left)), y0 = Math.max(0, Math.round(h * ART.top));
     const x1 = Math.min(w, Math.round(w * ART.right)), y1 = Math.min(h, Math.round(h * ART.bottom));
@@ -62,7 +48,7 @@
       for (let x = 0; x < cw; x++) {
         const i = ((y0 + y) * w + (x0 + x)) * 4, o = y * cw + x;
         r[o] = data[i]; g[o] = data[i + 1]; b[o] = data[i + 2];
-        grey[o] = (data[i] * 19595 + data[i + 1] * 38470 + data[i + 2] * 7471 + 0x8000) >> 16; // Pillow's L
+        grey[o] = (data[i] * 19595 + data[i + 1] * 38470 + data[i + 2] * 7471 + 0x8000) >> 16;
       }
     }
     const out = new Uint8Array(128);
@@ -79,7 +65,6 @@
     return (typeof btoa === 'function' ? btoa(s) : Buffer.from(s, 'binary').toString('base64'));
   }
 
-  /* canvas: the flattened card (geometry.js output). Returns base64 of 128 bytes, or null. */
   function hashCard(canvas) {
     try {
       const w = canvas.width, h = canvas.height;

@@ -1,17 +1,3 @@
-/* The printing picker every page shares (the deck page's card menu, the deck editor's row menu
-   and its add-a-card printings): one card's printings from Scryfall through the gateway
-   (/scan/api/prints), as large tiles with the set's name and code, the collector number, the
-   year, the finishes and the price. A search over set name or code, filters (finish, frame,
-   border), a sort (newest, oldest, cheapest), and "Load more" past Scryfall's page of 175. The
-   default list is the released paper printings in English; a switch shows the digital-only and
-   preview printings too, each labelled. Hovering a tile (or focusing it) shows the whole card in
-   the preview pane beside the list on a wide screen; a tap or click on a tile shows it there (a
-   sheet over the list on a narrower screen) with "Use this printing". The page decides what a
-   pick does (save at once, queue it, add a card): opts.onPick(printing, info). Browse mode
-   (Art variants…, from Card search and the deck page's card menu): opts.onWatch(printing, finish)
-   adds "Watch this printing" beside the pick, or alone when there is no onPick.
-   A dialog with a focus trap; Escape, the close button and a click on the backdrop close it.
-   Loaded before deck.js, which calls window.MtgPrintPick. */
 (function () {
   "use strict";
   var FINISH_NAMES = { nonfoil: "Normal", foil: "Foil", etched: "Etched" };
@@ -28,8 +14,6 @@
     return e;
   }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : (many || one + "s")); }
-  // a failed answer carries its HTTP status and the gateway's error kind (busy, rate_limited,
-  // not_found...) so the picker can wait and ask again, or say plainly what went wrong
   function getJSON(url) {
     return fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(function (r) {
@@ -45,8 +29,6 @@
         });
       });
   }
-  // the account's other lookups (a deck page starts several) or Scryfall's own limit: wait a
-  // little and ask again, a few times, before saying so
   function busy(err) { return !!err && (err.status === 429 || err.kind === "busy" || err.kind === "rate_limited"); }
   function getPatient(url, tries) {
     tries = tries || 0;
@@ -57,15 +39,11 @@
     });
   }
 
-  // -- finishes: the deck's words (Normal, Foil, Etched) and Scryfall's (nonfoil, foil, etched) --
   function scryFinish(f) {
     f = String(f || "").toLowerCase();
     return f === "foil" || f === "etched" ? f : "nonfoil";
   }
   function deckFinish(f) { return f === "nonfoil" ? "normal" : f; }
-  /* The finish a printing would be in when the card moves onto it: the card's own finish
-     when the printing is made in it, else non-foil when it is (as the gateway's own fallback,
-     archidekt.finish_modifier), else the printing's first finish. */
   function finishOn(p, current) {
     var have = (p && p.finishes) || [];
     var want = scryFinish(current);
@@ -78,17 +56,10 @@
     return isNaN(n) ? null : n;
   }
   function money(n) { return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-  // The line over an answer from the gateway's own copy of Scryfall's printings (from_local_copy,
-  // while Scryfall isn't answering): its day (as_of, an ISO date-time) in the viewer's own locale,
-  // as the site writes dates (audit N14), short enough for two lines on a phone (audit P8) and
-  // the same words as the printings card in the chat; the gateway's own line (as_of_note) when
-  // the day can't be read. "" for a live answer.
   function asOfLine(d) {
     if (!d || !d.from_local_copy) return "";
     var iso = d.as_of ? String(d.as_of) : "", t = iso ? Date.parse(iso) : NaN;
     if (isNaN(t)) return d.as_of_note ? String(d.as_of_note) : "";
-    // the day in UTC, as the tools' as_of_note gives it (as_of is a UTC stamp of the daily copy),
-    // so the picker and an assistant's answer always name the same day
     var opts = { dateStyle: "medium", timeZone: "UTC" };
     return "As of " + new Intl.DateTimeFormat(undefined, opts).format(new Date(t)) + " · Scryfall can't be reached right now";
   }
@@ -103,10 +74,6 @@
   function english(p) { return !p.lang || p.lang === "en"; }
   function flagText(p) { return preview(p) ? "Preview" : digital(p) ? "Digital only" : ""; }
 
-  // -- the data: a card's oracle id (once), and its printings a page at a time -----------------
-  /* The row's own printing (set and number) names its card exactly: a token named "Goblin" is
-     that token, never a card whose name starts the same. Without one (or when Scryfall has no
-     such printing) the name must match exactly, a card's front face at least. */
   var oracleIds = Object.create(null);
   var pages = Object.create(null);
   function oracleFor(name, ref) {
@@ -155,8 +122,6 @@
     }
     return pages[q];
   }
-  // one printing by set and number: the card's own, when a card with more printings than a page
-  // hasn't listed it
   function oneFor(oid, ref) {
     var q = "oracle_id=" + encodeURIComponent(oid) + "&set=" + encodeURIComponent(ref.set) + "&number=" + encodeURIComponent(ref.number);
     if (!pages[q]) {
@@ -165,10 +130,8 @@
     }
     return pages[q];
   }
-  // the default list: released paper printings in English, newest first as Scryfall gives them
   function defaults(list) { return list.filter(function (p) { return english(p) && !preview(p) && !digital(p); }); }
 
-  // -- one tile: the picture, the set's name, code and number, the year, finishes and price ----
   function chips(p, cls) {
     var box = el("span", cls || "ppchips");
     (p.finishes || []).forEach(function (f) { box.appendChild(el("span", "ppchip", FINISH_NAMES[f] || f)); });
@@ -193,12 +156,10 @@
     b.appendChild(pic);
     var cap = el("span", "ppcap");
     if (!o.compact) cap.appendChild(el("span", "ppsetname", p.set_name || String(p.set || "").toUpperCase()));
-    // a small tile has room for the set and number only; its name says the year
     cap.appendChild(el("span", "ppcode", code(p) + (year(p) && !o.compact ? " · " + year(p) : "")));
     if (!o.compact) {
       cap.appendChild(chips(p));
       var price = priceOf(p, o.finish || "nonfoil");
-      // a price nobody knows: "Not priced yet", muted and plain, as the Binder and the banner say it
       cap.appendChild(el("span", "ppprice" + (price === null ? " none unpriced" : ""), price === null ? "Not priced yet" : money(price)));
     }
     b.appendChild(cap);
@@ -218,13 +179,12 @@
     return b;
   }
 
-  // -- the dialog ---------------------------------------------------------------------------
   var dlg = null, st = null, lastFocus = null;
   var wideQuery = window.matchMedia ? window.matchMedia("(min-width: 900px)") : null;
   var hoverQuery = window.matchMedia ? window.matchMedia("(hover: hover) and (pointer: fine)") : null;
   function wide() { return !!(wideQuery && wideQuery.matches); }
 
-  var Layers = window.MtgLayers, layer = null;  // the open picker is a layer (static/layers.js)
+  var Layers = window.MtgLayers, layer = null;
   function isOpen() { return !!(dlg && dlg.classList.contains("open")); }
   function close(fromBack) {
     if (!isOpen()) return;
@@ -255,7 +215,7 @@
     dlg.addEventListener("click", function (e) { if (e.target === dlg) close(); });
     document.addEventListener("keydown", function (e) {
       if (!isOpen()) return;
-      if (document.querySelector(".msel-list")) return;  // a themed select's list is open: it takes the keys
+      if (document.querySelector(".msel-list")) return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
@@ -263,7 +223,7 @@
         close();
         return;
       }
-      if (e.key === "Tab") {  // keep focus inside the dialog
+      if (e.key === "Tab") {
         var f = focusables();
         if (!f.length) return;
         var first = f[0], last = f[f.length - 1];
@@ -272,7 +232,6 @@
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
       }
     }, true);
-    // turned or resized past 900px: the preview pane sits beside the list, never over it
     if (wideQuery && wideQuery.addEventListener) wideQuery.addEventListener("change", function () {
       if (!st) return;
       if (wide()) {
@@ -298,13 +257,6 @@
     return s;
   }
 
-  /* opts: {name, current: {set, number} | null (the deck's printing, marked Current), pending:
-     {set, number} | null (a pick not saved yet, marked Picked), finish: the card's finish
-     ("normal" / "foil" / "etched", or Archidekt's Normal...), pickLabel, onPick(printing, info),
-     onWatch(printing, finish) returning a promise (browse mode; onPick may then be left out)}
-     info: {finish: "normal" | "foil" | "etched", changed: bool, from: the finish it had, chosen:
-     the finish was picked by hand in the detail, onlyFinish: the card's own printing, so only
-     its finish changes} */
   function open(opts) {
     if (!opts || !opts.name || (typeof opts.onPick !== "function" && typeof opts.onWatch !== "function")) return;
     ensure();
@@ -321,7 +273,6 @@
     if (typeof opts.onWatch === "function") askWatched(st);
     var box = el("div", "ppbox");
     st.box = box;
-    // head: the card's name and the close button
     var head = el("div", "pphead");
     var h2 = el("h2", "", "Printings of " + opts.name);
     h2.id = "pp-title";
@@ -333,13 +284,10 @@
     head.appendChild(h2);
     head.appendChild(closeBtn);
     box.appendChild(head);
-    // tools: the search, then the filters (folded behind a button on a phone)
     var tools = el("div", "pptools");
     var search = el("input");
     search.type = "search";
     search.id = "pp-q";
-    // it narrows this card's printings by set (name or code); a card's name finds nothing here,
-    // so the box says what it filters and the empty list offers the card search instead
     search.placeholder = "Filter by set";
     search.setAttribute("aria-label", "Filter these printings by set");
     search.autocomplete = "off";
@@ -355,9 +303,6 @@
     filtBtn.setAttribute("aria-expanded", "false");
     filtBtn.setAttribute("aria-controls", "pp-filters");
     searchRow.appendChild(filtBtn);
-    // card size S / M / L (0.7.29): the same switch as next to "View as"; static/prefs.js applies
-    // and saves it
-    // and keeps its own size (card.size.printings): a change here leaves the page's as it is
     var sizes = el("span", "sizeseg");
     sizes.setAttribute("role", "group");
     sizes.setAttribute("aria-label", "Card size");
@@ -375,8 +320,6 @@
     });
     if (window.MtgPrefs) searchRow.appendChild(sizes);
     tools.appendChild(searchRow);
-    // the chips (mockup screen 3): All, Different art (one printing of each picture other
-    // than the card's own) and In my binder (the printings of this card the member keeps)
     var scope = el("div", "ppscope ui-chips");
     scope.setAttribute("role", "group");
     scope.setAttribute("aria-label", "Which printings");
@@ -419,14 +362,11 @@
     st.search = search;
     st.selects = filters.querySelectorAll("select");
     st.switchIn = swIn;
-    // the list and the preview
     var status = el("p", "ppstatus");
     status.setAttribute("role", "status");
     status.setAttribute("aria-live", "polite");
     box.appendChild(status);
     st.status = status;
-    // an answer from the gateway's own copy of Scryfall's printings (while Scryfall can't be
-    // reached): its as_of_note, a muted notice above the list; a live answer shows nothing here
     var asof = el("p", "ppasof notice");
     asof.setAttribute("role", "status");
     asof.hidden = true;
@@ -457,7 +397,6 @@
     dlg.appendChild(box);
     dlg.classList.add("open");
     document.documentElement.classList.add("printpick-open");
-    // the phone's Back closes the picker instead of leaving the page (static/layers.js)
     if (Layers) layer = Layers.open({ name: "printpick", close: function () { close(true); } });
     if (window.MtgSelect && window.MtgSelect.enhance) window.MtgSelect.enhance(filters);
     closeBtn.focus();
@@ -471,9 +410,6 @@
     }).catch(function (err) { if (st === mine) failed(err); });
   }
 
-  // A filter or sort changed: with every printing here already (one page holds them all) the list
-  // is redrawn at once; a card with more printings than a page is asked for again, filtered and
-  // sorted by Scryfall over all of its printings.
   function refilter() {
     if (!st) return;
     if (st.complete || !st.oid) { draw(); return; }
@@ -494,7 +430,6 @@
       st.loading = false;
       var cards = (d.cards || []).filter(function (c) { return c && c.set; });
       if (reset) st.list = [];
-      // the same printing twice (a page that moved under us) is listed once
       var seen = Object.create(null);
       st.list.forEach(function (c) { seen[c.set + "#" + c.collector_number] = true; });
       cards.forEach(function (c) { if (!seen[c.set + "#" + c.collector_number]) st.list.push(c); });
@@ -518,8 +453,6 @@
       failed(err);
     });
   }
-  // the status line while printings are looked up (busy answers asked again included): the
-  // theme's progress ring until the tiles or an error replace it
   function looking() {
     st.status.className = "ppstatus";
     st.status.textContent = "";
@@ -528,7 +461,6 @@
     st.status.appendChild(ring);
     st.status.appendChild(document.createTextNode(" Looking up printings…"));
   }
-  // what went wrong, in plain words
   function why(err) {
     if (!err) return "The gateway did not answer.";
     if (err.status === 401) return "You are signed out. Sign in again, then retry.";
@@ -538,7 +470,6 @@
     if (!err.status) return "The gateway did not answer. Check the connection, then retry.";
     return stop(err.message || "The gateway did not answer");
   }
-  // the gateway's refusals end with a full stop already: add one only when it is missing
   function stop(text) { return /[.?!…]$/.test(text) ? text : text + "."; }
   function failed(err) {
     st.status.textContent = "";
@@ -555,9 +486,6 @@
     st.more.removeAttribute("aria-busy");
     st.more.textContent = "Load more printings";
   }
-  /* The card's own printings (current and picked) always show, whatever the filters, the
-     typed search or the page: each one seen on any page is kept, and a card with more printings
-     than a page that hasn't listed it asks for it once by set and number. */
   function mineRefs() { return [st.opts.current, st.opts.pending].filter(function (r) { return r && r.set && r.number; }); }
   function keepMine(cards) {
     mineRefs().forEach(function (r) {
@@ -578,23 +506,20 @@
         keepMine(d.cards || []);
         if (!st.pinned) st.pinned = startPick();
         draw();
-      }).catch(function () { /* the list still works without it */ });
+      }).catch(function () {  });
     });
   }
-  // the preview starts on the card's own printing (or the pick waiting), else on the first
   function startPick() {
     var o = st.opts;
     return st.list.concat(extraMine()).filter(function (p) { return samePrint(p, o.pending) || samePrint(p, o.current); })[0] || null;
   }
 
   function isMine(p) { return samePrint(p, st.opts.current) || samePrint(p, st.opts.pending); }
-  // the card's own printings kept from other pages and filters that this list doesn't hold
   function extraMine() {
     var have = Object.create(null);
     st.list.forEach(function (c) { have[c.set + "#" + c.collector_number] = true; });
     return Object.keys(st.mine).filter(function (k) { return !have[k]; }).map(function (k) { return st.mine[k]; });
   }
-  // what the search and filters ask for; the card's own printings show either way
   function matches(p) { return isMine(p) || wanted(p); }
   function wanted(p) {
     if (!english(p)) return false;
@@ -641,10 +566,6 @@
     if (!st) return;
     var extra = extraMine();
     var listed = st.list.filter(matches);
-    // the printings that match, and the card's own shown only because it is the card's: one the
-    // search or filters leave out here, or one not in the pages read (asked for by itself, or
-    // left out of Scryfall's filtered list), which "Showing n of m" doesn't count either. Those
-    // come after the matches, each group in the chosen order.
     var filtered = st.q || st.params.finish || st.params.frame || st.params.border || st.scope !== "all";
     var ownOnly = sorted(listed.filter(function (p) { return !wanted(p); }).concat(extra));
     var shown = sorted(listed.filter(wanted));
@@ -662,9 +583,6 @@
       if (mark) b.classList.add(mark === "Current" ? "current" : "picked");
       if (st.pinned && samePrint(p, { set: st.pinned.set, number: st.pinned.collector_number })) b.classList.add("on");
       b.addEventListener("click", function () { pin(p, b); });
-      // a pointer resting over the list (a tile slides under it as Tab scrolls) never rebuilds the
-      // preview the keyboard is in: that removed the focused button and dropped the focus behind
-      // the dialog
       b.addEventListener("mouseenter", function () {
         if (st.pv.contains(document.activeElement)) return;
         if (wide() && hoverQuery && hoverQuery.matches) showPreview(p);
@@ -673,21 +591,17 @@
       li.appendChild(b);
       st.grid.appendChild(li);
     });
-    // what the list says
     var english_n = st.list.filter(function (p) { return english(p) && (st.all || !(preview(p) || digital(p))); }).length;
     var words;
-    // the box below says it when filters leave nothing: the count line then says nothing more
     if (!st.list.length) words = filtered || st.all ? "" : "Scryfall lists no printing of this card.";
     else if (st.complete) words = filtered ? hits + " of " + plural(english_n, "printing") + (hits === 1 ? " matches." : " match.") : plural(hits, "printing") + ".";
     else words = (st.q ? plural(hits, "match", "matches") + ". " : "") + "Showing " + st.list.length + " of " + plural(st.total, "printing") + ".";
     if (ownOnly.length) words += (words ? " " : "") + ownWords(ownOnly, !hits);
     if (hidden) words += (words ? " " : "") + plural(hidden, "digital-only or preview printing") + " hidden.";
-    // with no tile at all, the count line says what the box says, for screen readers only
     var readOnly = !words && !shown.length;
     if (readOnly) words = st.scope === "mine" && st.binder ? "None of this card's printings is in your binder." : "No printing matches these filters.";
     st.status.className = readOnly ? "ppstatus sr-only" : "ppstatus";
     st.status.textContent = words;
-    // nothing to show: say why, with a way back
     var stuck = !hits && (st.list.length > 0 || !!filtered || st.all);
     st.empty.textContent = "";
     st.empty.hidden = !stuck;
@@ -700,7 +614,6 @@
       clear.type = "button";
       clear.addEventListener("click", clearFilters);
       st.empty.appendChild(clear);
-      // typed text that is no set code (a card's name, most likely): the card search finds it
       var typed = st.search.value.trim();
       if (st.q && !/^[a-z0-9]{2,6}$/.test(st.q)) {
         var all = el("a", "btn", "Search all cards for \u201c" + typed + "\u201d");
@@ -712,13 +625,10 @@
     st.more.disabled = false;
     st.more.removeAttribute("aria-busy");
     st.more.textContent = "Load more printings";
-    // the filter button counts what is set (phones)
     var n = ["finish", "frame", "border"].filter(function (k) { return st.params[k]; }).length + (st.all ? 1 : 0) + (st.params.order !== "newest" ? 1 : 0);
     st.filtBtn.textContent = n ? "Filters (" + n + ")" : "Filters";
     if (wide()) showPreview(st.pinned || shown[0] || null);
   }
-  // the card's own printing shown although the search or filters leave it out; alone, when
-  // nothing else matches
   function ownWords(own, alone) {
     var cur = own.some(function (p) { return samePrint(p, st.opts.current); });
     var pick = own.some(function (p) { return samePrint(p, st.opts.pending); });
@@ -742,18 +652,12 @@
     st.search.focus();
   }
 
-  // -- the chips: All, Different art, In my binder ------------------------------------------
   function printKey(p) { return String(p.set || "").toLowerCase() + "#" + String(p.collector_number || ""); }
-  // which picture a printing carries: Scryfall's illustration id, or the printing itself when a
-  // summary has none (one kept from before the id was carried, or a lookup without it), so no
-  // printing ever drops out of Different art for want of the id
   function artOf(p) { return p.illustration_id ? "art:" + p.illustration_id : "print:" + printKey(p); }
-  // the picture on the card's own printing (its current one, else the pick waiting)
   function ownArt() {
     var own = st.list.concat(extraMine()).filter(isMine)[0];
     return own ? artOf(own) : null;
   }
-  // one printing of each picture, the first in the chosen order
   function onePerArt(list) {
     var seen = Object.create(null);
     return list.filter(function (p) {
@@ -772,8 +676,6 @@
     if (which === "mine" && !st.binderAsked) { askBinder(); return; }
     if (!quiet) draw();
   }
-  // the binder's entries for this card, once: the binder's own list, filtered by the card's
-  // name (its rows carry the set and number), so the sheet needs no second endpoint
   function askBinder() {
     var mine = st;
     st.binderAsked = true;
@@ -801,7 +703,6 @@
     });
   }
 
-  // the preview: the whole card large, its facts, and the pick
   function pin(p, b) {
     st.pinned = p;
     Array.prototype.forEach.call(st.grid.querySelectorAll(".pptile.on"), function (t) { t.classList.remove("on"); });
@@ -809,7 +710,6 @@
     st.pinnedTile = b || null;
     showPreview(p);
     if (!wide()) {
-      // the sheet covers the list: what is under it is out of reach (Tab, a screen reader)
       st.box.classList.add("previewing");
       st.tools.inert = true;
       st.scroll.inert = true;
@@ -818,8 +718,6 @@
     if (use && !use.disabled) use.focus();
     else { var back = st.pv.querySelector(".ppback"); if (back && !wide()) back.focus(); }
   }
-  // browse mode: the printings of this card the member watches (set, number and finish), so the
-  // preview says "On your watchlist" for one instead of offering it again
   function watchKey(set, number, finish) { return String(set || "").toLowerCase() + "#" + number + "#" + finish; }
   function askWatched(mine) {
     getJSON("/watchlist/api/card?name=" + encodeURIComponent(mine.opts.name)).then(function (d) {
@@ -831,7 +729,7 @@
         st.pv.dataset.shows = "";
         showPreview(st.pvShown || null);
       }
-    }).catch(function () { /* Watch stays offered; the server keeps one watch a printing */ });
+    }).catch(function () {  });
   }
   function hidePreview() {
     st.box.classList.remove("previewing");
@@ -873,7 +771,7 @@
     });
     info.appendChild(prices);
     var same = samePrint(p, o.pending || o.current);
-    var chosen = fit.finish;  // the finish the card will be in: the fitting one, or one picked below
+    var chosen = fit.finish;
     var note = null;
     if (fit.changed && !same) {
       note = el("p", "ppnote", "Not made in a " + FINISH_NAMES[st.finish].toLowerCase() + " finish: the card becomes " +
@@ -884,14 +782,12 @@
     if (typeof o.onPick === "function") {
       var use = el("button", "btn-primary ppuse", "");
       use.type = "button";
-      // Use this printing: off only for the printing the card has, in the finish it has
       var word = function () {
         var had = same && chosen === st.finish;
         use.disabled = had;
         use.textContent = had ? (samePrint(p, o.pending) ? "Already picked" : "Already in the deck") : (o.pickLabel || "Use this printing");
         if (note) note.hidden = chosen !== fit.finish;
       };
-      // the finishes this printing is made in (owner decision C4): one to pick, the fitting one first
       var made = p.finishes && p.finishes.length ? p.finishes : ["nonfoil"];
       if (made.length > 1) {
         var fs = el("fieldset", "ppfinish");
@@ -910,18 +806,16 @@
       word();
       use.addEventListener("click", function () {
         var opts = st.opts, had = st.finish, from = deckFinish(had);
-        close();  // (st is gone after this)
+        close();
         opts.onPick(p, {
           finish: deckFinish(chosen), changed: chosen !== had, from: from,
-          chosen: chosen !== fit.finish,  // picked by hand, not forced by the printing
-          onlyFinish: same && chosen !== had  // the card's own printing in another finish
+          chosen: chosen !== fit.finish,
+          onlyFinish: same && chosen !== had
         });
       });
       acts.appendChild(use);
     }
     if (typeof o.onWatch === "function") {
-      // browse mode: watch this printing's price (in the finish shown), the dialog stays open; a
-      // printing watched already says so, with its watchlist entry a tap away
       var key = watchKey(p.set, p.collector_number, fit.finish);
       var watch = el("button", (typeof o.onPick === "function" ? "btn" : "btn-primary") + " ppwatch", "Watch this printing");
       watch.type = "button";
@@ -940,7 +834,7 @@
           mine.watched[key] = true;
           var had = document.activeElement === watch || document.activeElement === document.body;
           watched();
-          if (had) onList.focus();  // the button it was on is disabled now
+          if (had) onList.focus();
         }, function () { watch.disabled = false; });
       });
       acts.appendChild(watch);

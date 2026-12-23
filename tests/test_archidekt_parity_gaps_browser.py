@@ -1,10 +1,3 @@
-"""0.7.46's Archidekt parity pages in headless Chromium: Archidekt's change log page with its
-removed card rows, a profile with no public decks (its empty state and Follow), Account details ›
-Backup folder, and the My decks delete box that moves the backup folder out of the way and asks
-again. On a phone (360, 412), the Fold (717, 840) and a desktop (1280), light and dark, in the
-Android app's shell and at 200% text: nothing scrolls sideways, text keeps 4.5:1 and touch targets
-are 44 px. Set MTG_PARITY_SHOTS=<dir> to also save screenshots. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import os
@@ -55,7 +48,7 @@ def server(tmp_path: Path):
 
 
 def _short(page) -> list[str]:
-    settled(page)  # a box's opening ends first: its .98 scale reads 44 px as 43.1
+    settled(page)
     return page.evaluate(
         "(sel) => [...document.querySelectorAll(sel)]"
         ".filter(e => e.getBoundingClientRect().width && getComputedStyle(e).visibility !== 'hidden')"
@@ -138,7 +131,6 @@ def test_the_delete_box_moves_the_backup_folder_out_and_asks_again(server: Serve
         if SHOTS:
             page.screenshot(path=str(Path(SHOTS) / "decks-delete-box-412-dark.png"))
         move.click()
-        # the box asks about the folder again, now with what deleting it deletes
         page.locator(".mtgbox[role=dialog]:not([hidden]) input#mb-typed").wait_for(timeout=5000)
         assert server.ark.folders["alice"][1]["parent"] == 1000 + server.ark.users["alice"]["id"]
         if SHOTS:
@@ -156,11 +148,10 @@ def test_follow_works_on_a_profile_with_no_public_decks(server: Server) -> None:
         browser, page, errors = _page(p, server, sid, 360, "light", exe)
         open_page(page, f"{server.base}/users/bo")
         btn = page.locator("[data-social=follow]")
-        assert btn.get_attribute("data-state") == "0"  # read from Archidekt: not followed yet
+        assert btn.get_attribute("data-state") == "0"
         btn.click()
         page.locator(".confirm button", has_text="Follow").click()
         page.wait_for_function("() => document.querySelector('[data-social=follow]').dataset.state === '1'")
-        # the page's title names them: the button is one word, its name says whom
         assert btn.inner_text().strip() == "Following"
         assert btn.get_attribute("aria-label") == "Following bo"
         assert 79 in server.ark.follows["alice"]

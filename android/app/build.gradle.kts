@@ -16,14 +16,8 @@ LocalDate.of(year, month, day)
 require(year in 2000..4099) { "VERSION's year must be 2000 to 4099 for versionCode" }
 val versionCodeFromFile = ((year * 10_000 + month * 100 + day) - 20_000_000) * 100 + sameDay
 
-// Android App Links: pass -PappLinksHost=mtg.example.com to the applinks flavor to make the app
-// claim https links to that one gateway (docs/ANDROID.md, "App Links"). The plain flavor, the
-// default, claims nothing and works with any gateway address typed at first launch.
 val appLinksHost: String = (findProperty("appLinksHost") as String?)?.trim().orEmpty()
 
-// App updates (Updater.kt): the app asks the gateway it is set up for (/app/latest.json) and installs
-// the APK that gateway ships. -PupdateRepo= (or UPDATE_REPO for scripts/build.sh) empty builds an app
-// that never looks for updates; any owner/name value (CI passes its repository) leaves the check on.
 val updateRepo: String = ((findProperty("updateRepo") as String?) ?: "TheUncleBen/MTG-Assistant-Gateway").trim()
 require(updateRepo.isEmpty() || Regex("^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$").matches(updateRepo)) {
     "updateRepo must be owner/name, got '$updateRepo'"
@@ -34,7 +28,6 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        // The package ID, from the one file that holds it (docs/ANDROID.md, "The package ID").
         applicationId = file("application-id.txt").readText().trim()
         minSdk = 29
         targetSdk = 36
@@ -54,14 +47,11 @@ android {
     androidComponents {
         beforeVariants { variant ->
             if (variant.flavorName == "applinks" && appLinksHost.isEmpty()) {
-                variant.enable = false // the flavor needs -PappLinksHost=<gateway host>
+                variant.enable = false
             }
         }
     }
 
-    // Release signing, in this order: the RELEASE_* environment variables (what scripts/build.sh
-    // and CI use), else an untracked android/keystore.properties with storeFile=, storePassword=,
-    // keyAlias= and keyPassword= (Android Studio). Without either the release build is unsigned.
     val env = System.getenv()
     val keystoreProps = rootProject.file("keystore.properties")
     signingConfigs {
@@ -85,8 +75,6 @@ android {
 
     buildTypes {
         release {
-            // R8 drops the parts of CameraX and WindowManager the app does not use. The default
-            // Android rules keep @JavascriptInterface methods, so the MtgNative bridge survives.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -94,7 +82,7 @@ android {
         }
     }
 
-    buildFeatures { buildConfig = true } // BuildConfig.VERSION_NAME for the user agent and the bridge, UPDATE_REPO
+    buildFeatures { buildConfig = true }
 
     sourceSets["main"].java.srcDirs("src/main/kotlin")
     sourceSets["test"].java.srcDirs("src/test/kotlin")
@@ -105,24 +93,22 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 
-    // A lint error fails the build (CI's android-check runs lintPlainDebug on every pull request
-    // that changes android/); warnings are reported, not fatal.
     lint {
         abortOnError = true
-        textReport = true // build/reports/lint-results-<variant>.txt, which CI prints when lint fails
+        textReport = true
     }
 }
 
 dependencies {
-    implementation("androidx.activity:activity-ktx:1.13.0") // ComponentActivity: a LifecycleOwner for CameraX
-    implementation("androidx.browser:browser:1.10.0") // Custom Tabs: sign-in in the phone's browser (BrowserSignIn)
+    implementation("androidx.activity:activity-ktx:1.13.0")
+    implementation("androidx.browser:browser:1.10.0")
     implementation("androidx.camera:camera-core:1.6.2")
     implementation("androidx.camera:camera-camera2:1.6.2")
     implementation("androidx.camera:camera-lifecycle:1.6.2")
     implementation("androidx.camera:camera-view:1.6.2")
-    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0") // pull to refresh over the page (PullRefresh)
-    implementation("androidx.window:window:1.5.1") // fold posture
-    implementation("androidx.window:window-java:1.5.1") // ...with a callback API, no coroutines in app code
+    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    implementation("androidx.window:window:1.5.1")
+    implementation("androidx.window:window-java:1.5.1")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303") // Push.parse in JVM tests: Android's org.json is a stub there
+    testImplementation("org.json:json:20240303")
 }

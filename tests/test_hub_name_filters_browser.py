@@ -1,7 +1,3 @@
-"""The Binder › Lists hub in a browser: its name box narrows the rows as you type, a group with no
-row left folds away, New list… stays, and clearing the box brings everything back (0.7.46 audit
-QG-25). Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import pytest
@@ -31,7 +27,7 @@ def test_the_lists_hub_narrows_its_rows_as_you_type(server: Server) -> None:  # 
         page.wait_for_function(f"() => {count} === '1 shown.'")
         shown = [r for r in rows.all() if r.is_visible()]
         assert len(shown) == 1 and "Pinned cards" in shown[0].inner_text()
-        assert page.url.endswith("/collection/lists")  # nothing was sent
+        assert page.url.endswith("/collection/lists")
         box.fill("zzz")
         page.wait_for_function(f"() => {count} === 'No list matches.'")
         assert all(not r.is_visible() for r in rows.all())

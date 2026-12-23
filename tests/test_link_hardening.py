@@ -1,8 +1,3 @@
-"""The 0.7.7 hardening of stored Archidekt sessions: no cookies kept between members, no response
-headers in the logs, no link stored for an account disabled while it signed in, no session in a
-backup file, the browser named on link entries, and the start-up and hourly wiring of the reseal,
-expiry purge and removed-member clean-up."""
-
 from __future__ import annotations
 
 import asyncio
@@ -33,7 +28,6 @@ def _jwt(claims: dict) -> str:
 stack_options = stack_with(AUTO_PROXY)
 
 
-# -- cookies --------------------------------------------------------------------------------------
 async def test_a_cookie_archidekt_sets_at_sign_in_is_never_sent_again() -> None:
     seen: list[str | None] = []
 
@@ -49,11 +43,9 @@ async def test_a_cookie_archidekt_sets_at_sign_in_is_never_sent_again() -> None:
 
     real = ArchidektClient("https://ark.test/api", "test-agent", Pacer(0.0))
     try:
-        # the shared client the gateway builds keeps no cookies...
         assert isinstance(real._http.cookies.jar, _NoCookies)
     finally:
         await real.aclose()
-    # ...and that jar drops one Archidekt sets, so the next request (another member's) has none
     http = httpx.AsyncClient(transport=httpx.MockTransport(handler), cookies=_NoCookies())
     client = ArchidektClient("https://ark.test/api", "test-agent", Pacer(0.0), http=http)
     try:
@@ -65,9 +57,7 @@ async def test_a_cookie_archidekt_sets_at_sign_in_is_never_sent_again() -> None:
     assert len(http.cookies.jar) == 0
 
 
-# -- logs -----------------------------------------------------------------------------------------
 def _log_level(monkeypatch: pytest.MonkeyPatch, level: str) -> None:
-    """Start as if the Settings page's "Log detail" said ``level``."""
     import dataclasses
 
     from mtg_gateway import __main__ as entry
@@ -114,10 +104,9 @@ def test_debug_logs_never_carry_a_members_topic(
     before = httpx_log.level
     try:
         assert main(["check-config"]) == 0
-        main(["check-config"])  # a second run adds no second filter
+        main(["check-config"])
         assert sum(isinstance(f, TopicRedactor) for f in httpx_log.filters) == 1
         with caplog.at_level(logging.DEBUG, logger="httpx"):
-            # the lines httpx writes for a stream and a group delete
             httpx_log.info(
                 'HTTP Request: %s %s "%s %d %s"',
                 "GET",
@@ -132,14 +121,13 @@ def test_debug_logs_never_carry_a_members_topic(
         lines = [r.getMessage() for r in caplog.records if r.name == "httpx"]
         assert len(lines) == 2 and not any(topic in line for line in lines)
         assert "http://ntfy/mtg-…/json?since=1" in lines[0]
-        assert "http://mtg-ntfy-server/mtg-…/abc123" in lines[1]  # the host stays
+        assert "http://mtg-ntfy-server/mtg-…/abc123" in lines[1]
     finally:
         httpx_log.setLevel(before)
         for f in [f for f in httpx_log.filters if isinstance(f, TopicRedactor)]:
             httpx_log.removeFilter(f)
 
 
-# -- linking --------------------------------------------------------------------------------------
 @pytest.mark.parametrize("what", ["disabled", "deleted"])
 async def test_an_account_disabled_or_deleted_while_signing_in_stores_nothing(
     what: str, stack: Stack, monkeypatch: pytest.MonkeyPatch
@@ -190,7 +178,6 @@ async def test_a_link_from_the_account_page_is_logged_as_the_browser(stack: Stac
     await b.aclose()
 
 
-# -- backups --------------------------------------------------------------------------------------
 def test_a_backup_file_never_holds_a_stored_session(tmp_path: Path) -> None:
     db = Database(tmp_path / "gw.sqlite")
     try:
@@ -208,12 +195,11 @@ def test_a_backup_file_never_holds_a_stored_session(tmp_path: Path) -> None:
             )
         finally:
             copy.close()
-        assert db.get_link("u")["secret_enc"].startswith("SESSION-MARKER")  # the live one is untouched
+        assert db.get_link("u")["secret_enc"].startswith("SESSION-MARKER")
     finally:
         db.close()
 
 
-# -- wiring ---------------------------------------------------------------------------------------
 async def test_the_hourly_purge_also_runs_the_expired_session_purge(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -238,7 +224,7 @@ async def test_the_hourly_purge_also_runs_the_expired_session_purge(
             await backup.purge_loop(db, 1.0, also=failing)
     finally:
         db.close()
-    assert calls == ["db", "also", "db", "also"]  # a failure is retried next round
+    assert calls == ["db", "also", "db", "also"]
 
 
 async def test_start_up_seals_old_sessions_and_deletes_expired_ones(

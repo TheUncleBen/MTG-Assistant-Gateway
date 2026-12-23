@@ -1,13 +1,5 @@
 name: Full click sweep
 
-# Presses every control on every page (tests/ui_clicks.py) on the phone-sized app and a laptop, split
-# across parallel jobs so the whole sweep finishes in a fraction of its time on one machine. It runs
-# only when started: by adding the label "full-sweep" to a pull request (remove and add it again to
-# run it again), or by hand from the Actions tab once this file is on main. Ordinary pushes never start
-# it, and a push does not cancel a sweep already running.
-#
-# Cost: standard GitHub-hosted runners only (free for a public repository). Nothing is cached and no
-# file is stored: each part writes its findings to its log and the run's summary page.
 on:
   pull_request:
     types: [labeled]

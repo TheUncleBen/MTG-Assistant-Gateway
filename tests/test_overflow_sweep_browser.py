@@ -1,11 +1,3 @@
-"""Overflow sweep in headless Chromium: with realistic data (a deck named like the app's
-own copies, a very long deck name, long card names in a full collection, a long member name,
-history, a report and a pending proposal) every page is laid out at 18 widths from 320 to 1400
-px, with a mouse and on a touch screen, and must never scroll sideways, keep every control
-inside the window and inside whatever clips it, and never let two controls overlap. Every
-dropdown menu (details.dd) is also opened and its panel must sit inside the window. Skipped
-without a Chromium build."""
-
 from __future__ import annotations
 
 import json
@@ -28,9 +20,6 @@ pytest.importorskip("playwright")
 
 LONG_COPY = "Copy of - Sample Commander Deck"
 LONGER = "Aesi, Tyrant of Gyre Strait: Lands Matter Big Ramp Value Pile (Budget Upgrade, v3)"
-# the longest real card name (141 characters, Unhinged; Scryfall, checked 2026-12-16): the owner's
-# pass-4 answer Q3 asks for the longest real text at every phone and tablet size, 100% and 200%
-# (tests/test_longest_text_browser.py adds it to the seed's collection)
 LONGEST_REAL = (
     "Our Market Research Shows That Players Like Really Long Card Names So We Made this Card to Have "
     "the Absolute Longest Card Name Ever Elemental"
@@ -51,25 +40,22 @@ SHEETS_LOADED = """() => [...document.querySelectorAll("link[rel=stylesheet]")].
 WIDTHS = [320, 360, 400, 480, 560, 600, 640, 680, 720, 760, 800, 900, 1000, 1100, 1200, 1300, 1366, 1400]
 
 
-LONGUSER = "Planeswalker_Archivist_of_the_Multiverse"  # 40 characters, one unbroken word
-UNBROKEN = "Superlongunbrokendecknamewithoutanyspace"  # 40 characters, no space to wrap at
+LONGUSER = "Planeswalker_Archivist_of_the_Multiverse"
+UNBROKEN = "Superlongunbrokendecknamewithoutanyspace"
 UNBROKEN_2 = "Thisisanotherveryveryverylongwordwithnospa"
 FOLDERS = [
     "Commander decks in progress and testing builds for Friday Night Magic at the shop",
     "Archiveddecksnolongerplayedbutkeptforreference",
 ]
 LONG_TAGS = ["landfall-and-ramp-synergies-with-an-extra-long-tag-name", "budget under 100 (paper only)"]
-LONG64 = "Planeswalker_Archivist_of_the_Multiverse_and_Keeper_of_Every_Dk1"  # 64 characters, unbroken
+LONG64 = "Planeswalker_Archivist_of_the_Multiverse_and_Keeper_of_Every_Dk1"
 LONG_CATS = [
-    "Rampandlandfallsynergiesunbrokencategorynamenospace",  # 51 characters, no space
+    "Rampandlandfallsynergiesunbrokencategorynamenospace",
     "Card draw and card advantage engines for the long game ahead",
 ]
-# Archidekt's real maximum username length is not verified; 40 unbroken characters is the hostile
-# case this sweep uses. Everything a member can type is long and, where possible, unbroken.
 
 
 def _report_cards() -> list[str]:
-    """Every card the seeded report names: its commander and the goldfish run's card lists."""
     from .test_history_page import GOLDFISH
 
     metrics = json.loads(GOLDFISH.split("```json", 1)[1].split("```", 1)[0])["metrics"]["honesty"]
@@ -86,8 +72,6 @@ _COLOUR_LETTER = {"White": "W", "Blue": "U", "Black": "B", "Red": "R", "Green": 
 
 
 def _braced(cost: str) -> str:
-    """The export's mana cost ("3GG"; a hybrid symbol is its two colours around a comma, so
-    {2}{G/U}{G/U}{G/U} exports as "2G,UG,UG,U") in Archidekt's API spelling ("{3}{G}{G}")."""
     out: list[str] = []
     digits = "".join(ch for ch in cost if ch.isdigit())
     if digits:
@@ -108,7 +92,6 @@ _BASIC = {"Plains": "W", "Island": "U", "Swamp": "B", "Mountain": "R", "Forest":
 
 
 def _production(name: str, text: str) -> dict[str, int]:
-    """The mana a card makes, from its name (a basic land) or its rules text ("Add {G}{U}")."""
     if name in _BASIC:
         return {_BASIC[name]: 1}
     out: dict[str, int] = {}
@@ -118,18 +101,12 @@ def _production(name: str, text: str) -> dict[str, int]:
     return out
 
 
-def unpriced(server, deck_id: int = 42) -> None:  # noqa: ANN001
-    """Take the prices off one seeded deck again (a test of a deck nobody has priced yet: the
-    seed prices every deck since pass-4 item 12)."""
+def unpriced(server, deck_id: int = 42) -> None:
     for row in server.ark.decks[deck_id]["cards"]:
         row.get("card", {}).pop("prices", None)
 
 
 def _as_live(deck: dict, cards: list) -> None:
-    """Give a deck built from the export what the live site sends with each card and the export
-    holds too (pass-4 review item 12: the sweep's pages showed empty Cost and Price columns, "No
-    mana data" beside a filled curve and a colorless-pips check on a Simic commander): the mana
-    cost in braces, the card's colours as its colour identity, and its price."""
     by_name = {c.name: c for c in cards}
     for row in deck["cards"]:
         oracle = row["card"]["oracleCard"]
@@ -138,8 +115,6 @@ def _as_live(deck: dict, cards: list) -> None:
             continue
         colours = [_COLOUR_LETTER[n] for n in c.colors if n in _COLOUR_LETTER]
         oracle.update(manaCost=_braced(c.mana_cost), colors=colours, colorIdentity=colours)
-        # the mana a land or rock makes, as the live site's manaProduction (item 12, T4: with none,
-        # the Production bar said "No mana data" beside a filled curve)
         made = _production(c.name, c.card_text)
         if made:
             oracle["manaProduction"] = made
@@ -149,13 +124,10 @@ def _as_live(deck: dict, cards: list) -> None:
 
 @pytest.fixture
 def server(tmp_path: Path):
-    # the sweep covers the Watchlist page too; writes on, so the seed can add to the collection
     s = Server(tmp_path, watchlists_enabled=True, writes_enabled=True)
     long_cards = ((9801, CARDS[-2]), (9802, CARDS[-1]))
     for cid, name in long_cards:
         FA.CARD_DB.setdefault(name.lower(), {"id": cid, "oracleCard": {"name": name}})
-    # the report's cards are real cards, which Scryfall knows (the card viewer reads their text
-    # and links from it); a fake that did not know them would hide the viewer's TCGplayer link
     added = [n.lower() for n in REPORT_CARDS if n.lower() not in FA.CARD_DB]
     for k, name in enumerate(REPORT_CARDS):
         FA.CARD_DB.setdefault(name.lower(), {"id": 9900 + k, "oracleCard": {"name": name}})
@@ -165,12 +137,9 @@ def server(tmp_path: Path):
     s.ark.decks[45] = to_deck_json(cards[:20], deck_id=45, name=LONGER, owner="alice")
     s.ark.decks[46] = to_deck_json(cards[:12], deck_id=46, name=UNBROKEN, owner="alice")
     s.ark.users["alice"]["decks"] += [44, 45, 46]
-    # another member with the longest username, owning two long-named decks (profile + deck page Follow)
     s.ark.users[LONGUSER] = {"password": "pw-long", "id": 79, "decks": [47, 48]}
     s.ark.decks[47] = to_deck_json(cards[:15], deck_id=47, name=UNBROKEN_2, owner=LONGUSER)
     s.ark.decks[48] = to_deck_json(cards[:15], deck_id=48, name=LONGER, owner=LONGUSER)
-    # the longest username seen by the gate (64 characters) with one deck, and a deck of alice's whose
-    # categories are long (the editor's heading and chips, the deck page's category headings and odds table)
     s.ark.users[LONG64] = {"password": "pw-64", "id": 80, "decks": [49]}
     s.ark.decks[49] = to_deck_json(cards[:15], deck_id=49, name=LONGER, owner=LONG64)
     s.ark.decks[50] = to_deck_json(cards[:20], deck_id=50, name="Long categories", owner="alice")
@@ -186,7 +155,7 @@ def server(tmp_path: Path):
     s.ark.deck_folder[46] = 502
     orig_row = s.ark._listing_row
 
-    def row(d):  # long listing tags on every deck but the sample one
+    def row(d):
         r = orig_row(d)
         if d["id"] != 42:
             r["tags"] = [{"id": 11 + k, "name": t} for k, t in enumerate(LONG_TAGS + ["ramp"])]
@@ -201,7 +170,7 @@ def server(tmp_path: Path):
         yield s
     finally:
         s.stop()
-        for key in added:  # the pool is shared by the tests after this one
+        for key in added:
             FA.CARD_DB.pop(key, None)
 
 
@@ -248,7 +217,6 @@ def _pages(server: Server, pending: str) -> list[str]:
         "/admin/metrics",
         "/logout",
         "/install",
-        # the guided setup's steps, with their copy boxes
         "/install?for=claude",
         "/install?for=claude-code",
         "/install?for=chatgpt",
@@ -256,9 +224,6 @@ def _pages(server: Server, pending: str) -> list[str]:
     ]
 
 
-# Measures the page as laid out now: the document's scroll width against its client width, every
-# visible control against the window and the nearest ancestor that clips, and pairs of controls
-# against each other. Returns the problems found, each a short string.
 MEASURE = """
 () => {
   const vw = document.documentElement.clientWidth;
@@ -303,8 +268,6 @@ MEASURE = """
   const ctrls = [...document.querySelectorAll(sel)].filter(visible)
     .filter(el => !el.matches('select[aria-hidden=true]'))
     .map(el => ({ el, r: el.getBoundingClientRect(), pinned: pinned(el) }));
-  // what a row that scrolls sideways shows of a control: the part inside the row (a chip scrolled
-  // past the row's edge is not drawn over its neighbour; loop pass 1: the deck stats' chip row)
   const seen = (el, r) => {
     const c = clipper(el);
     const rolls = c && c.scrollWidth > c.clientWidth && /(auto|scroll)/.test(getComputedStyle(c).overflowX);
@@ -314,9 +277,8 @@ MEASURE = """
     return { left, right, top: r.top, bottom: r.bottom };
   };
   for (const { el, r } of ctrls) {
-    if (r.right <= 0 || r.left >= vw) continue; // parked off screen on purpose (a hidden file input)
+    if (r.right <= 0 || r.left >= vw) continue;
     const c = clipper(el);
-    // a control in a row that scrolls sideways (the filter chips, as iOS draws them) is scrolled to
     const scrolls = c && c.scrollWidth > c.clientWidth && /(auto|scroll)/.test(getComputedStyle(c).overflowX);
     if (!scrolls && (r.left < -1 || r.right > vw + 1))
       out.push(name(el) + ' outside the window (' + Math.round(r.left) + '..' + Math.round(r.right) +
@@ -334,11 +296,8 @@ MEASURE = """
     const a = flow[i], b = flow[j];
     if (b.r.top >= a.r.bottom - 1) break;
     if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
-    // Card search's Watch button sits on its picture's corner by design
     const pa = a.el.parentElement;
     if (pa === b.el.parentElement && pa.classList.contains('picwrap')) continue;
-    // the one search field's magnifier is its form's submit button, drawn inside the field
-    // (ui.search_field, docs/UI-STANDARD.md)
     if (pa === b.el.parentElement && pa.classList.contains('ui-search')) continue;
     const ra = seen(a.el, a.r), rb = seen(b.el, b.r);
     const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
@@ -351,8 +310,6 @@ MEASURE = """
 }
 """
 
-# Opens each dropdown menu in turn (its summary's click runs feedback.js's placement) and checks
-# the panel against the window; closes it again.
 MENUS = """
 async () => {
   const vw = document.documentElement.clientWidth, out = [];
@@ -369,7 +326,6 @@ async () => {
     if (sm.getBoundingClientRect().width === 0) continue;
     sm.click();
     await new Promise(r => setTimeout(r, 0));
-    // a row's menu (details.rowmenu) opens as the shared menu (cardmenu.js) instead of the details
     const shared = !d.open && window.MtgMenu && MtgMenu.isOpen() ? document.querySelector('.ctxmenu') : null;
     if (!d.open && !shared) { out.push(name(d) + ' did not open'); continue; }
     const m = shared || d.querySelector(':scope > .menu');
@@ -395,8 +351,6 @@ async () => {
 """
 
 
-# After Follow was pressed: the question chip's buttons must be inside the window, uncovered (the
-# topmost element at each one's centre is the button itself), and the page must not scroll sideways.
 CONFIRM = """
 () => {
   const vw = document.documentElement.clientWidth, out = [];
@@ -445,10 +399,9 @@ def _seed(server: Server) -> tuple[str, str]:
     )
     assert r.status_code == 200, r.text
     tags = [{"id": 21, "name": LONG_TAGS[0]}, {"id": 22, "name": "trade binder page 12"}]
-    for i, row in enumerate(server.ark.collections.get("alice", {}).values()):  # long collection tags
+    for i, row in enumerate(server.ark.collections.get("alice", {}).values()):
         if i % 2 == 0:
             row["tags"] = [dict(t) for t in tags]
-    # the member's own tag list holds them too, as on Archidekt, so a write of such a record is accepted
     server.ark.collection_tag_lists.setdefault("alice", {}).update(
         {t["id"]: {**t, "color": "#6b7280"} for t in tags}
     )
@@ -457,8 +410,6 @@ def _seed(server: Server) -> tuple[str, str]:
 
     seed_history(server.db, "user-1", now=int(time.time()))
     store_report(server.db, "user-1", "r1", deck_name=LONGER)
-    # saved card models (the Card models page; one is a card the report plays without its effect,
-    # one has the longest name, one was saved for an older solo test)
     from mtg_gateway import card_models as CM
 
     models = [
@@ -496,7 +447,6 @@ def _seed(server: Server) -> tuple[str, str]:
             sim_version="mystic-forge 0000000" if name == "Cleric Class" else CM.SIM_VERSION,
             most=CM.MAX_PER_MEMBER,
         )
-    # a watchlist with long, unbroken names and a few days of prices (prices.py)
     with server.db.tx() as c:
         for i, name in enumerate(CARDS[-2:]):
             c.execute(
@@ -542,23 +492,15 @@ def test_no_page_scrolls_sideways_or_clips_a_control(server: Server, touch: bool
             re.compile(r"https://cards\.scryfall\.io/.*"),
             lambda route: route.fulfill(status=200, content_type="image/png", body=PNG),
         )
-        # a deck view loaded after the page's kept read has aged (20 s) starts the
-        # /decks/{id}/check long-poll (up to 25 s), which "networkidle" would wait out on a starved
-        # runner (audit, section 6); without an answer the strip hides, as it does for an
-        # unchanged deck, so every other request still settles before the measurement
         ctx.route(re.compile(r"/decks/[^/]+/check(\?|$)"), lambda route: route.abort())
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         for path in _pages(server, pending):
-            # a remembered View as (the mtg_view_* cookies) would carry one address's view into the
-            # next: each address is swept in the view it names, or the default
             ctx.clear_cookies(name=re.compile(r"^mtg_view_"))
-            server.db.delete_prefs("user-1", prefixes=("view.",))  # on the account from 0.7.29
+            server.db.delete_prefs("user-1", prefixes=("view.",))
             r = open_page(page, f"{server.base}{path}")
             assert r is not None and r.status == 200, (path, r and r.status)
-            # measure only once every stylesheet has applied: on a busy runner a page was once
-            # measured unstyled (17 px inline links overlapping, a 493 px wide document)
             page.wait_for_function(SHEETS_LOADED, timeout=10_000)
             for w in WIDTHS:
                 page.set_viewport_size({"width": w, "height": 900})
@@ -578,9 +520,6 @@ FOLLOW_PAGES = [f"/users/{LONGUSER}", f"/users/{LONG64}", "/decks/47", "/decks/4
 
 @pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
 def test_follow_question_can_be_answered(server: Server, touch: bool) -> None:
-    """Pressing Follow on a profile or deck page with a long owner name shows a question
-    whose Follow and No buttons are visible, inside the chip and not under another control, at
-    every sweep width, with no sideways scroll (fresh load and press at each width)."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -597,10 +536,6 @@ def test_follow_question_can_be_answered(server: Server, touch: bool) -> None:
             re.compile(r"https://cards\.scryfall\.io/.*"),
             lambda route: route.fulfill(status=200, content_type="image/png", body=PNG),
         )
-        # a deck view loaded after the page's kept read has aged (20 s) starts the
-        # /decks/{id}/check long-poll (up to 25 s), which "networkidle" would wait out on a starved
-        # runner (audit, section 6); without an answer the strip hides, as it does for an
-        # unchanged deck, so every other request still settles before the measurement
         ctx.route(re.compile(r"/decks/[^/]+/check(\?|$)"), lambda route: route.abort())
         page = ctx.new_page()
         errors: list[str] = []
@@ -628,9 +563,6 @@ def test_follow_question_can_be_answered(server: Server, touch: bool) -> None:
 
 
 def test_the_reports_card_viewer_offers_the_same_shops_as_the_deck_pages(server: Server) -> None:
-    """A card pressed on the seeded report opens the one card viewer with EDHREC, TCGplayer and
-    Scryfall, as on the deck page: the review seed's fake Scryfall knows the report's cards, so the
-    eye review and the click sweep see what the app shows with real Scryfall."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()

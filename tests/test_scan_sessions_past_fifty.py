@@ -1,6 +1,3 @@
-"""Up to 500 scan sessions are kept, and each one can be read by its name: the list says when it
-shows only the newest, and get_scan_session finds the older ones too."""
-
 from __future__ import annotations
 
 from .conftest import Stack

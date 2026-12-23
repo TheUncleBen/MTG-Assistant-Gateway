@@ -1,9 +1,3 @@
-"""The phone's filter and View sheets (searchpanel.filters_sheet, static/searchpanel.js) hold the
-keyboard, in headless Chromium. Audit C3 on a62955eb: Tab walked out of every open sheet onto the
-page under the backdrop (15 to 26 of 30 presses), there was no dialog role, aria-modal or inert,
-and on /cards Escape stopped closing the sheet once a picker's list had been left open behind the
-focus."""
-
 from __future__ import annotations
 
 import pytest
@@ -15,9 +9,6 @@ from .waits import frame, open_page, redrawn
 
 pytest.importorskip("playwright")
 
-# the seven sheets: the Binder's View (no tags to filter by) and Filters (with tags), card search,
-# My decks and its Packages view (deckpage.deck_list_controls_html, the one sheet in two states),
-# deck search and the precons
 SHEETS = [
     ("binder-view", "/collection", False),
     ("binder-filters", "/collection", True),
@@ -28,7 +19,6 @@ SHEETS = [
     ("precons", "/precons", False),
 ]
 
-# where the focus is: inside the open sheet, on the page's body (nowhere) or on the page behind
 WHERE = """() => {
   const a = document.activeElement, s = document.getElementById('sp-filters');
   if (!a || a === document.body) return 'body';
@@ -36,7 +26,6 @@ WHERE = """() => {
     (a.getAttribute('aria-label') || a.textContent || a.value || '').trim().slice(0, 30) + '"';
 }"""
 
-# the sheet's dialog semantics, and its accessible name as a screen reader would read it
 DIALOG = """() => {
   const s = document.getElementById('sp-filters');
   const by = s.getAttribute('aria-labelledby');
@@ -45,7 +34,6 @@ DIALOG = """() => {
   return {role: s.getAttribute('role'), modal: s.getAttribute('aria-modal'), name: name.trim()};
 }"""
 
-# a control on the page behind the sheet refuses the focus (the page is inert)
 BEHIND = """() => {
   const s = document.getElementById('sp-filters');
   const c = [...document.querySelectorAll('a[href], button, input, select')]
@@ -57,9 +45,7 @@ BEHIND = """() => {
 }"""
 
 
-def _escape_closes(page, opener) -> None:  # noqa: ANN001
-    """Escape closes the sheet from wherever the focus is in it: a picker's open list takes the
-    first press for itself (it closes), and the next closes the sheet."""
+def _escape_closes(page, opener) -> None:
     expanded = page.evaluate("() => document.activeElement.getAttribute('aria-expanded') === 'true'")
     page.keyboard.press("Escape")
     if expanded:
@@ -80,10 +66,6 @@ def test_an_open_sheet_keeps_the_keyboard_and_escape_closes_it_from_anywhere(
     width: int,
     theme: str,
 ) -> None:
-    """Audit C3: an open sheet is a modal dialog with the sheet's title as its name; 30 Tab and 30
-    Shift+Tab presses keep the focus inside it, the page behind it refuses the focus, Escape
-    closes it from wherever the focus is, and the focus goes back to the button that opened it.
-    On /cards a picker's list left open behind the focus no longer swallows Escape."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -117,7 +99,6 @@ def test_an_open_sheet_keeps_the_keyboard_and_escape_closes_it_from_anywhere(
         assert outside == [], (name, outside)
         assert len(set(stops)) == 1, stops
         _escape_closes(page, opener)
-        # from the last control, past the sheet's end and back to its first, then Escape
         open_sheet()
         page.evaluate(
             "() => { const f = [...document.querySelectorAll('#sp-filters button, #sp-filters input, "
@@ -127,11 +108,9 @@ def test_an_open_sheet_keeps_the_keyboard_and_escape_closes_it_from_anywhere(
         page.keyboard.press("Tab")
         assert page.evaluate(WHERE) == "sheet"
         _escape_closes(page, opener)
-        # a picker's list opened by the focus and left behind it (card search): Escape still closes
-        # the sheet
         pickers = page.locator("#sp-filters [data-picker] input[type=text]")
         open_sheet()
-        shown = page.evaluate(  # the pickers in the sheet's groups, not those folded under More filters
+        shown = page.evaluate(
             "() => [...document.querySelectorAll('#sp-filters [data-picker] input[type=text]')]"
             ".map((e, i) => e.getClientRects().length && !e.closest('details:not([open])') ? i : -1)"
             ".filter(i => i >= 0)"
@@ -151,7 +130,6 @@ def test_an_open_sheet_keeps_the_keyboard_and_escape_closes_it_from_anywhere(
             frame(page)
             assert page.evaluate(WHERE) == "sheet"
             _escape_closes(page, opener)
-        # closed: the page has its controls back, no dialog role is left on the groups
         assert (
             page.evaluate(
                 "() => [...document.querySelectorAll('[inert]')].length + "
@@ -163,8 +141,6 @@ def test_an_open_sheet_keeps_the_keyboard_and_escape_closes_it_from_anywhere(
         browser.close()
 
 
-# the page once the sheet has gone: what is left inert, the groups' dialog role and backdrop,
-# the scroll lock, and whether a control on the page takes the focus (given back afterwards)
 FREE = """() => {
   const s = document.getElementById('sp-filters');
   const c = [...document.querySelectorAll('header a[href], main a[href], main button, main input')]
@@ -181,7 +157,7 @@ FREE = """() => {
 }"""
 
 
-def _open_sheet(page) -> None:  # noqa: ANN001
+def _open_sheet(page) -> None:
     page.locator(".spanel .sp-open").click()
     page.locator("#sp-filters.open").wait_for()
     assert page.evaluate(WHERE) == "sheet"
@@ -196,12 +172,6 @@ def test_a_sheet_open_in_a_window_that_grows_past_phone_width_lets_the_page_go(
     tags: bool,
     start: int,
 ) -> None:
-    """Audit D1 on 099f600a: a sheet opened under 600 px and the window widened past the sheet's
-    media query (a Fold unfolding, a desktop window resized) left the page inert and scroll-locked
-    behind a sheet that no longer showed, on five of the six sheets. Now the sheet closes with the
-    width: nothing stays inert, the groups lose their dialog role and backdrop, the page scrolls
-    and takes the focus, the focus lands on a control of the panel, and narrowing the window again
-    does not bring the sheet back. On a phone (touch) and in a mouse window shrunk to 360 px."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -229,7 +199,6 @@ def test_a_sheet_open_in_a_window_that_grows_past_phone_width_lets_the_page_go(
         }, (name, start, got)
         where = page.evaluate(WHERE)
         assert where != "body" and not where.startswith("page: a"), (name, start, where)
-        # a click reaches the page: the name box takes it
         page.locator(".spanel .sp-name input").first.click()
         assert page.evaluate(WHERE).startswith("page: input"), (name, start, page.evaluate(WHERE))
         page.set_viewport_size({"width": 360, "height": 860})
@@ -247,11 +216,6 @@ def test_back_closes_an_open_sheet_and_no_way_of_closing_it_leaves_an_entry_behi
     path: str,
     tags: bool,
 ) -> None:
-    """Audit D4 on 099f600a: the sheet pushed no history entry, so Android's Back key left the
-    page with the sheet open. Now, as the boxes and menus do, an open sheet holds one entry: Back
-    closes it (the page stays, the focus goes back to the button), and closing it by ×, Escape or
-    its backdrop gives the entry back, so the next Back leaves the page. A filter set inside the
-    sheet: tests/test_sheet_history_browser.py."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -281,7 +245,6 @@ def test_back_closes_an_open_sheet_and_no_way_of_closing_it_leaves_an_entry_behi
             assert got["inert"] == 0 and got["role"] is None and got["scrim"] == 0, (name, way, got)
             opener = page.locator(".spanel .sp-open")
             assert opener.evaluate("e => e === document.activeElement"), (name, way, page.evaluate(WHERE))
-            # the sheet's entry is given back: this page's own entry is the one left
             page.wait_for_function("() => history.state === null")
             page.go_back()
             page.wait_for_url(prev)

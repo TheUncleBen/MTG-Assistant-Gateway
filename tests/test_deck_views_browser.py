@@ -1,11 +1,3 @@
-"""0.7.18 in headless Chromium: the deck page's Table and Scroll views; putting stacks in your own
-order (arrow keys on a stack's handle, kept per deck and grouping (on the account from 0.7.29,
-so another device shows the same order; an order kept in the browser before is copied once), Reset puts the
-deck's order back; 0.7.22: dragging a handle by mouse or finger, the page scrolling on near the
-window's edge, a card held and slid to a category off screen); selecting several cards and moving,
-refinishing or removing them in one save with one Undo. Screenshots go to MTG_SHOTS when it is set.
-Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import json
@@ -60,29 +52,23 @@ def test_table_and_scroll_views(server: Server, width: int, scheme: str) -> None
         row.click()
         page.wait_for_selector(".cardview.open", timeout=3000)
         page.keyboard.press("Escape")
-        # the viewer closes through history.back(): wait for it, or the next goto can be aborted
-        # by that traversal on a busy machine (net::ERR_ABORTED)
         page.wait_for_selector(".cardview.open", state="detached", timeout=3000)
 
         open_page(page, f"{server.base}/decks/42?view=scroll")
         strip = page.locator(".deckview.scroll .cards").first
         assert strip.evaluate("e => getComputedStyle(e).overflowX") == "auto"
-        # a group wider than the window scrolls sideways in its own strip
         wide = (
             "() => [...document.querySelectorAll('.deckview.scroll .cards')]"
             ".some(e => e.scrollWidth > e.clientWidth)"
         )
         assert page.evaluate(wide)
-        assert _overflow(page) == 0  # ... inside itself, never the page
+        assert _overflow(page) == 0
         _shot(page, f"deck-scroll-{width}-{scheme}")
         assert errors == []
         browser.close()
 
 
 def test_stacks_follow_archidekts_category_order_with_no_handles(server: Server) -> None:
-    """Owner decision C4 (0.7.46): the stacks come in Archidekt's category order, the one order
-    there is; the side stacks last (D-14). No drag handle, no Reset stack order, and a stack
-    order kept on the account by an earlier version changes nothing."""
     from playwright.sync_api import sync_playwright
 
     from mtg_gateway import views
@@ -98,7 +84,6 @@ def test_stacks_follow_archidekts_category_order_with_no_handles(server: Server)
         names = page.evaluate(ORDER)
         assert names == expected, names
         assert page.locator(".stackgrip, .stack-reset").count() == 0
-        # a stack order an earlier version kept on the account changes nothing
         server.db.set_pref("user-1", "stack:42:category", [names[2], names[0], names[1], *names[3:]])
         reload_page(page)
         assert page.evaluate(ORDER) == names
@@ -107,10 +92,6 @@ def test_stacks_follow_archidekts_category_order_with_no_handles(server: Server)
 
 
 def test_choices_kept_in_the_browser_before_are_copied_to_the_account_once(server: Server) -> None:
-    """The stats toggles and the dismissed EDHPlay steps that 0.7.28 kept in this browser show
-    at once on the first visit after the update, are saved to the account, and are removed from
-    the browser; a value the account already has wins. A stack order kept then is dropped: the
-    stacks follow Archidekt's order now (0.7.46, owner decision C4)."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -140,8 +121,6 @@ def test_choices_kept_in_the_browser_before_are_copied_to_the_account_once(serve
 
 
 def test_after_forget_a_devices_old_choices_are_never_shown(server: Server) -> None:
-    """After "Forget my view choices" a device's pre-0.7.29 stats toggles aren't copied even on
-    the first page it opens; they are dropped and removed from the browser."""
     from playwright.sync_api import sync_playwright
 
     from mtg_gateway.prefs import FORGOTTEN
@@ -164,11 +143,10 @@ ORDER = "() => [...document.querySelectorAll('.deckview .stack')].map(s => s.dat
 
 
 def _poll(page, js: str, timeout_ms: int = 6000) -> None:
-    """Wait for a condition while a pointer or finger is held down (no clicks, no locators)."""
     for _ in range(timeout_ms // 50):
         if page.evaluate(js):
             return
-        page.wait_for_timeout(50)  # fixed wait: poll interval of a loop with a deadline
+        page.wait_for_timeout(50)
     raise AssertionError(f"timed out waiting for {js}")
 
 
@@ -178,10 +156,6 @@ def _touch(cdp, kind: str, x: float = 0, y: float = 0) -> None:
 
 
 def test_a_held_card_drags_to_a_category_off_screen_by_touch(server: Server) -> None:
-    """On a phone: a finger held near the bottom edge scrolls the page on under a held card, so a
-    category off screen is reachable; the hold opens the card's menu during the hold (0.7.46),
-    Android's own long press does not open a second one, and the slide closes it as the card
-    moves; the drop saves at once."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -195,33 +169,30 @@ def test_a_held_card_drags_to_a_category_off_screen_by_touch(server: Server) -> 
         b = row.bounding_box()
         x, y = b["x"] + 60, b["y"] + b["height"] / 2
         _touch(cdp, "touchStart", x, y)
-        _poll(page, "!!document.querySelector('.ctxmenu')")  # the hold opened its menu
+        _poll(page, "!!document.querySelector('.ctxmenu')")
         page.evaluate(
             f"""() => document.elementFromPoint({x}, {y}).dispatchEvent(new MouseEvent('contextmenu',
                 {{bubbles: true, cancelable: true, clientX: {x}, clientY: {y}}}))"""
         )
-        assert page.locator(".ctxmenu").count() == 1  # the hold's own menu, one only
+        assert page.locator(".ctxmenu").count() == 1
         for i in range(1, 11):
             _touch(cdp, "touchMove", x, y + (790 - y) * i / 10)
-            frame(page)  # one move a frame, as a finger's
+            frame(page)
         assert page.locator(".dragghost").count() == 1
-        assert page.locator(".ctxmenu").count() == 0  # the slide moves the card: the menu made way
+        assert page.locator(".ctxmenu").count() == 0
         _poll(page, "document.querySelector(\"[data-group='Sorcery']\").getBoundingClientRect().top < 600")
         _touch(cdp, "touchMove", x, 450)
         frame(page)
-        # on Sorcery's rows (the page may still be settling after the scroll: measure until the
-        # finger really is over that stack)
         for _ in range(20):
             t = page.locator(".stack[data-group='Sorcery']").bounding_box()["y"]
             _touch(cdp, "touchMove", x, t + 40)
-            page.wait_for_timeout(100)  # fixed wait: poll interval of a loop with 20 tries
+            page.wait_for_timeout(100)
             over = page.evaluate(
                 f"() => (document.elementFromPoint({x}, {t + 40}).closest('.stack') || {{}}).dataset?.group"
             )
             if over == "Sorcery":
                 break
         _shot(page, "card-drag-touch-390")
-        # the drop is saved at once, as the card menu's Move to is
         with page.expect_request(EDIT_URL) as req:
             _touch(cdp, "touchEnd")
         assert json.loads(req.value.post_data)["changes"] == [
@@ -235,7 +206,6 @@ def test_a_held_card_drags_to_a_category_off_screen_by_touch(server: Server) -> 
         browser.close()
 
 
-# Every frame's scroll position and when each pointer or finger move arrived, on the page's clock.
 SCROLL_LOG = """() => {
   window.__s = []; window.__ev = [];
   (function f() { __s.push([performance.now(), scrollY]); requestAnimationFrame(f); })();
@@ -243,7 +213,6 @@ SCROLL_LOG = """() => {
     document.addEventListener(k, () => __ev.push(performance.now()), true);
 }"""
 
-# A screen that draws `hz` frames a second (headless Chromium draws 60).
 FRAME_RATE = """(() => {
   const ms = 1000 / %s;
   window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), ms);
@@ -256,9 +225,6 @@ def _scroll_at(log: list, t: float) -> float:
 
 
 def _edge_run(log: list, t_in: float, t_out: float, t_next: float) -> dict:
-    """How the page scrolled while the pointer rested in the edge zone from t_in to t_out, and
-    after it left until t_next: delay to the first step (ms), speed (px/s), the slowest and
-    fastest 200 ms stretch against that speed, and how long it kept going after t_out (ms)."""
     y_in = _scroll_at(log, t_in)
     first = next(when for when, y in log if when > t_in and y != y_in)
     speed = (_scroll_at(log, t_out) - y_in) / (t_out - first) * 1000
@@ -276,27 +242,15 @@ def _edge_run(log: list, t_in: float, t_out: float, t_next: float) -> dict:
     }
 
 
-# How far ahead of the page's clock it is paused, in seconds. Playwright refuses to pause at a
-# moment already past ("Cannot fast-forward to the past"), and on a busy machine 50 ms had passed
-# by the time the pause arrived. Nothing the tests hold is pending when it pauses, so
-# the jump ahead fires nothing they measure.
 PAUSE_AHEAD_S = 2
 
 
 def _pause_clock(page) -> None:
-    """Pause the page's clock (installed with page.clock.install) a little ahead of now."""
     page.clock.pause_at(page.evaluate("Date.now()") / 1000 + PAUSE_AHEAD_S)
 
 
 @pytest.mark.parametrize(("how", "hz"), [("card", None), ("card", 120), ("card", 30)])
 def test_edge_auto_scroll_is_measured(server: Server, how: str, hz: int | None) -> None:
-    """0.7.22's edge scrolling while something is dragged, measured: a held card by finger, and
-    on a 120 Hz and a 30 Hz screen (the stacks' own drag went with owner decision C4). Resting
-    near the bottom edge, the page starts on the next frame, scrolls at a steady speed (about
-    1,200 px/s at the very edge, half that halfway into the zone) whatever the frame rate, and
-    stops as soon as the pointer leaves the zone or is let go. The page's clock is
-    Playwright's, paused while measuring and moved on by the test, so the frames come on time
-    however busy the machine running the test is (a busy machine used to fail it)."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -307,12 +261,10 @@ def test_edge_auto_scroll_is_measured(server: Server, how: str, hz: int | None) 
         browser, page, errors = _page(p, server, sid, 390, **touch)
         if hz:
             page.context.add_init_script(FRAME_RATE % hz)
-        page.clock.install()  # runs as usual until paused for a measurement
+        page.clock.install()
         cdp = page.context.new_cdp_session(page)
 
         def move(x: float, y: float) -> float:
-            """Move there; the page's clock just before the move (the move's own time is the
-            first event after it)."""
             t = page.evaluate("performance.now()")
             page.mouse.move(x, y) if how == "mouse" else _touch(cdp, "touchMove", x, y)
             return t
@@ -326,19 +278,18 @@ def test_edge_auto_scroll_is_measured(server: Server, how: str, hz: int | None) 
             what.scroll_into_view_if_needed()
             b = what.bounding_box()
             x, y = b["x"] + min(b["width"] / 2, 60), b["y"] + b["height"] / 2
-            _pause_clock(page)  # the test moves it on
+            _pause_clock(page)
             if how == "mouse":
                 page.mouse.move(x, y)
                 page.mouse.down()
             else:
                 _touch(cdp, "touchStart", x, y)
                 if how == "card":
-                    page.clock.run_for(450)  # held: the card is picked up
+                    page.clock.run_for(450)
             move(x + 4, y + 10)
             move(x + 8, h / 2)
             page.clock.run_for(150)
             page.evaluate(SCROLL_LOG)
-            # at the very edge, out of the zone, halfway into it, out, and let go at the edge
             times = []
             for at, wait in [(h - 8, 600), (h / 2, 250), (h - zone / 2, 600), (h / 2, 250), (h - 8, 250)]:
                 times.append(move(x + 8, at))
@@ -353,12 +304,12 @@ def test_edge_auto_scroll_is_measured(server: Server, how: str, hz: int | None) 
             settled = {y for t, y in log if t > t_up + 50}
             label = f"{how} at {hz or 'native'} Hz, {view} view: edge {edge}, halfway {half}"
             print(label)
-            assert edge["delay"] < 100 and half["delay"] < 100, label  # starts on the next frames
+            assert edge["delay"] < 100 and half["delay"] < 100, label
             assert 900 < edge["speed"] < 1500, label
-            assert 0.35 < half["speed"] / edge["speed"] < 0.65, label  # faster the closer to the edge
-            assert edge["steady"][0] > 0.6 and edge["steady"][1] < 1.4, label  # not in jumps
-            assert edge["after"] < 100 and half["after"] < 100, label  # stops on leaving the zone
-            assert len(settled) == 1, label  # and once let go
+            assert 0.35 < half["speed"] / edge["speed"] < 0.65, label
+            assert edge["steady"][0] > 0.6 and edge["steady"][1] < 1.4, label
+            assert edge["after"] < 100 and half["after"] < 100, label
+            assert len(settled) == 1, label
             assert page.locator(".dragghost").count() == 0
         assert errors == []
         browser.close()
@@ -384,15 +335,13 @@ def test_bulk_move_finish_and_remove(server: Server, width: int, scheme: str, vi
             card.scroll_into_view_if_needed()
             card.click()
             assert card.get_attribute("aria-pressed") == "true"
-        assert page.locator(".cardview.open").count() == 0  # a tap selects; the viewer stays shut
+        assert page.locator(".cardview.open").count() == 0
         assert page.locator(".bulkbar .count").inner_text() == "2 cards selected"
-        # the themed dropdown shows the select's own first entry, and is enabled with cards picked
         move_btn = page.locator(".bulkbar button[aria-label^='Move the selected']")
         assert "Move to" in move_btn.inner_text() and move_btn.is_enabled()
         page.locator(".bulkbar").scroll_into_view_if_needed()
         _shot(page, f"deck-bulk-{view}-{width}-{scheme}")
 
-        # move both in one save, with one Undo
         with page.expect_response(EDIT_URL) as req:
             page.locator(".bulkbar select[aria-label^='Move']").select_option("Maybeboard")
         changes = json.loads(req.value.request.post_data)["changes"]
@@ -407,7 +356,6 @@ def test_bulk_move_finish_and_remove(server: Server, width: int, scheme: str, vi
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         assert all(_rows(server, n)[0]["categories"] != ["Maybeboard"] for n in picks)
 
-        # finish: one change per name; the badge redraws from the answer
         _select_cards(page)
         for name in picks:
             page.locator(f'.deckview [data-card="{name}"]').first.click()
@@ -419,7 +367,6 @@ def test_bulk_move_finish_and_remove(server: Server, width: int, scheme: str, vi
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
         assert all(r["modifier"] == "Foil" for n in picks for r in _rows(server, n))
         first = page.locator(f'.deckview [data-card="{picks[0]}"]').first
-        # drawn from the answer, possibly after the Saved message (see the remove step below)
         page.wait_for_function(
             "(name) => [...document.querySelectorAll('.deckview [data-card]')]"
             ".some((e) => e.dataset.card === name && e.dataset.finish === 'Foil')",
@@ -428,7 +375,6 @@ def test_bulk_move_finish_and_remove(server: Server, width: int, scheme: str, vi
         )
         assert first.get_attribute("data-finish") == "Foil"
 
-        # remove, with Escape leaving selection first to show it clears
         _select_cards(page)
         page.locator(f'.deckview [data-card="{picks[0]}"]').first.click()
         page.keyboard.press("Escape")
@@ -441,8 +387,6 @@ def test_bulk_move_finish_and_remove(server: Server, width: int, scheme: str, vi
             page.locator(".bulkbar button", has_text="Remove").click()
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
         assert all(not _rows(server, n) for n in picks)
-        # the rows can be drawn after the Saved message ("Saved. Refreshing…" when the re-read
-        # was stale, redrawn 1.5 s later in deck.js), so wait for them rather than count at once
         page.wait_for_function(
             "([sel, n]) => document.querySelectorAll(sel).length === n", arg=[sel, before - 2], timeout=8000
         )
@@ -484,7 +428,6 @@ def test_colour_tag_from_the_card_menu_and_undo(server: Server, width: int, sche
         assert dot.evaluate("e => getComputedStyle(e).backgroundColor") == "rgb(44, 204, 228)"
         assert _overflow(page) == 0
         _shot(page, f"deck-tagged-{width}-{scheme}")
-        # the page after a reload draws the same tag from Archidekt's row
         reload_page(page)
         dot = page.locator(".deckview .row[data-card='Cultivate'] .tagdot")
         assert dot.get_attribute("title") == "Tag: Have"
@@ -494,9 +437,8 @@ def test_colour_tag_from_the_card_menu_and_undo(server: Server, width: int, sche
         with page.expect_response(EDIT_URL):
             page.locator(".bulkbar button", has_text="Take tag off").click()
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
-        assert _rows(server, "Cultivate")[0].get("label") == ",#656565"  # the site's empty tag
+        assert _rows(server, "Cultivate")[0].get("label") == ",#656565"
         assert page.locator(".deckview .row[data-card='Cultivate'] .tagdot").count() == 0
-        # Undo puts the tag back
         with page.expect_response(EDIT_URL) as r2:
             page.locator(".deck-toast button", has_text="Undo").click()
         assert json.loads(r2.value.request.post_data)["changes"][0]["label"] == "Have"
@@ -507,9 +449,6 @@ def test_colour_tag_from_the_card_menu_and_undo(server: Server, width: int, sche
 
 
 def test_bulk_edge_cases_at_320(server: Server) -> None:
-    """320 px with a long category name: nothing scrolls sideways. A card on the maybeboard is
-    left out of Set finish (the gateway refinishes the deck itself), and removing a card whose
-    name has two rows in that zone offers no Undo (one could not put both rows back)."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -530,9 +469,8 @@ def test_bulk_edge_cases_at_320(server: Server) -> None:
         _shot(page, "deck-bulk-320-long-category")
         page.locator(".bulkbar select[aria-label^='Set the finish']").select_option("foil")
         assert "not on the maybeboard" in page.locator(".bulkbar .status").inner_text()
-        assert page.locator(".deck-toast").count() == 0  # nothing was sent
+        assert page.locator(".deck-toast").count() == 0
         page.locator(".bulkbar button", has_text="Cancel").click()
-        # two main rows of Sol Ring: the remove goes through, without an Undo
         _select_cards(page)
         page.locator(".deckview .row[data-zone='main'][data-card='Sol Ring']").first.click()
         page.evaluate(
@@ -549,8 +487,6 @@ def test_bulk_edge_cases_at_320(server: Server) -> None:
 
 @pytest.mark.parametrize(("width", "scheme"), [(320, "dark"), (1366, "light")])
 def test_brewer_view_and_custom_mana_value(server: Server, width: int, scheme: str) -> None:
-    """0.7.20: the Brewer view (picture, name and cost, type line, rules text) and the card
-    menu's Mana value form, which saves Archidekt's custom mana value and clears it again."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -566,12 +502,12 @@ def test_brewer_view_and_custom_mana_value(server: Server, width: int, scheme: s
         row.scroll_into_view_if_needed()
         row.click(button="right")
         page.locator(".ctxmenu [role=menuitem]", has_text="Mana value").click()
-        assert page.locator(".ctxmenu .mvform button", has_text="Clear").count() == 0  # nothing to clear
+        assert page.locator(".ctxmenu .mvform button", has_text="Clear").count() == 0
         page.locator(".ctxmenu .mvform input").fill("25")
         page.locator(".ctxmenu .mvform button", has_text="Save").click()
         assert "0 to 15" in page.locator(".ctxmenu .mvform .status").inner_text()
         page.locator(".ctxmenu .mvform input").fill("2")
-        assert page.locator(".ctxmenu .mvform .status").inner_text() == ""  # typing clears the error
+        assert page.locator(".ctxmenu .mvform .status").inner_text() == ""
         _shot(page, f"deck-mv-form-{width}-{scheme}")
         with page.expect_response(EDIT_URL) as r:
             page.locator(".ctxmenu .mvform button", has_text="Save").click()
@@ -581,7 +517,6 @@ def test_brewer_view_and_custom_mana_value(server: Server, width: int, scheme: s
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
         assert _rows(server, "Cultivate")[0]["customCmc"] == 2
         assert row.get_attribute("data-mv") == "2"
-        # Undo takes the override off again
         with page.expect_response(EDIT_URL) as r2:
             page.locator(".deck-toast button", has_text="Undo").click()
         assert json.loads(r2.value.request.post_data)["changes"][0]["mana_value"] is None
@@ -593,9 +528,6 @@ def test_brewer_view_and_custom_mana_value(server: Server, width: int, scheme: s
 
 @pytest.mark.parametrize(("width", "scheme"), [(390, "dark"), (1280, "light")])
 def test_mana_value_saves_in_the_background(server: Server, width: int, scheme: str) -> None:
-    """0.7.27: Save closes the Mana value form at once and the new value is on the card
-    while Archidekt is still answering, with a Saving note and then Saved; a save Archidekt refuses
-    puts the old value back and says why."""
     import threading
 
     from playwright.sync_api import sync_playwright
@@ -618,7 +550,6 @@ def test_mana_value_saves_in_the_background(server: Server, width: int, scheme: 
 
         try:
             save("3")
-            # the form is gone and the card has its new value before Archidekt answers
             assert page.locator(".ctxmenu").count() == 0
             assert row.get_attribute("data-mv") == "3"
             page.locator(".deck-toast .msg", has_text="Saving").wait_for(timeout=2000)
@@ -630,7 +561,6 @@ def test_mana_value_saves_in_the_background(server: Server, width: int, scheme: 
         assert row.get_attribute("data-mv") == "3"
         _shot(page, f"t159-after-saved-{scheme}-{'phone' if width < 500 else 'desktop'}")
 
-        # Archidekt refuses the next one: the value goes back to 3 and the error is shown
         held.clear()
         server.ark.fail_card_writes = True
         try:
@@ -645,7 +575,6 @@ def test_mana_value_saves_in_the_background(server: Server, width: int, scheme: 
         assert text.startswith("Mana value not saved:") and text.endswith("Cultivate is back to 3."), text
         assert row.get_attribute("data-mv") == "3"
         assert _rows(server, "Cultivate")[0]["customCmc"] == 3
-        # the form opens on the value the deck really has
         row.click(button="right")
         page.locator(".ctxmenu [role=menuitem]", has_text="Mana value").click()
         assert page.locator(".ctxmenu .mvform input").input_value() == "3"
@@ -653,30 +582,21 @@ def test_mana_value_saves_in_the_background(server: Server, width: int, scheme: 
         browser.close()
 
 
-# 0.7.27: the card menu's Quantity, Move to and Remove from deck save in the background, as
-# Mana value does: the change is on the page at once, the menu never fades, a Saving note shows
-# until Archidekt answers (then Saved with Undo), and a save Archidekt refuses puts the card back
-# as it was with a red note saying why. Shots go to MTG_SHOTS as t159-menu-*.
 MENU_SIZES = [(390, 844, "dark"), (1280, 800, "light"), (673, 841, "light")]
 ORDER_JS = "() => [...document.querySelectorAll('.deckview .row')].map(r => r.dataset.card)"
 
 
 def _menu_page(p, server: Server, width: int, height: int, scheme: str, *, clock: bool = False):
-    """``clock``: the page runs on Playwright's clock, so a test can hold the page's timers (the
-    400 ms that gathers quantity steps into one save) while it clicks, however slow the clicks
-    are on a busy machine."""
     sid = server.sign_in_and_link()
     browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
     if clock:
-        page.clock.install()  # runs as usual until _hold_timers
+        page.clock.install()
     page.set_viewport_size({"width": width, "height": height})
     open_page(page, f"{server.base}/decks/42?view=text")
     return browser, page, errors
 
 
 def _hold_timers(page) -> None:
-    """Stop the page's clock: no timer fires until the test moves it on (page.clock.run_for) or
-    lets it run again (page.clock.resume)."""
     _pause_clock(page)
 
 
@@ -686,8 +606,6 @@ def _menu_shot(page, what: str, width: int, scheme: str) -> None:
 
 
 def _select_cards(page) -> None:
-    """Starts (or ends) selecting: the select bar's button where the bar shows, else the View
-    sheet's Select cards switch (a phone, mockup screen 5), which closes the sheet."""
     btn = page.locator("button.pickstart", has_text="Select cards")
     if btn.is_visible():
         btn.click()
@@ -698,7 +616,7 @@ def _select_cards(page) -> None:
     switch = sheet.locator(".viewsheet .switch input")
     on = switch.is_checked()
     sheet.locator(".viewsheet .switch").click()
-    if on:  # switched off: the sheet stays; Done closes it (switched on, it closes by itself)
+    if on:
         sheet.locator(".acts button", has_text="Done").click()
     page.locator(".mtgbox-scrim").wait_for(state="detached")
 
@@ -727,10 +645,6 @@ def _error(page) -> str:
 
 @pytest.mark.parametrize(("width", "height", "scheme"), MENU_SIZES)
 def test_quantity_steps_save_in_the_background(server: Server, width: int, height: int, scheme: str) -> None:
-    """Quantity + and - change the count on the card and in the menu at once; the menu stays open
-    and usable for more steps, the steps of a quick burst go to Archidekt as one save of the final
-    count, a step made while that save is out follows it, and the count never jumps back while
-    saving. Refused: the count Archidekt has comes back, with the reason."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -741,14 +655,10 @@ def test_quantity_steps_save_in_the_background(server: Server, width: int, heigh
         held = _held(server)
         try:
             menu = _open_menu(page, row)
-            # Move to's list stays folded until it is asked for (it used to show at all times)
             assert menu.locator(".sub").is_hidden()
             plus = menu.locator(".qtyrow .step").nth(1)
-            # a quick burst: the page's 400 ms does not run out between these presses, however
-            # long the presses take here (a busy run sent [2] and then 4)
             _hold_timers(page)
             plus.click()
-            # on the page at once; the menu stays open, not faded, for more steps
             assert menu.locator(".qtyrow .n").inner_text() == "2"
             assert row.get_attribute("data-qty") == "2"
             assert menu.evaluate("m => getComputedStyle(m).opacity") == "1"
@@ -756,37 +666,32 @@ def test_quantity_steps_save_in_the_background(server: Server, width: int, heigh
             plus.click()
             assert menu.locator(".qtyrow .n").inner_text() == "4" and row.get_attribute("data-qty") == "4"
             page.locator(".deck-toast .msg", has_text="Saving Cultivate: 4 copies").wait_for(timeout=3000)
-            assert sent == []  # nothing until the presses pause
+            assert sent == []
             with page.expect_request(EDIT_URL):
-                page.clock.run_for(400)  # the presses paused: one save goes out (held by Archidekt)
+                page.clock.run_for(400)
             page.clock.resume()
             assert [ch[0]["quantity"] for ch in sent] == [4]
             _menu_shot(page, "quantity-saving", width, scheme)
-            # a step while that save is out waits for it; the count stays where the person put it
             plus.click()
             assert menu.locator(".qtyrow .n").inner_text() == "5"
         finally:
             held.set()
-        # the first save lands, then the step made meanwhile goes out on its own; the count stays 5
         for _ in range(160):
             if len(sent) == 2 and server.quantity("Cultivate") == 5:
                 break
             assert row.get_attribute("data-qty") == "5"
-            page.wait_for_timeout(50)  # fixed wait: poll interval of a loop with a deadline
+            page.wait_for_timeout(50)
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
-        # fixed wait: a negative check: no further save (one back) goes out within 300 ms of Saved
         page.wait_for_timeout(300)
-        assert [ch[0]["quantity"] for ch in sent] == [4, 5], sent  # in order, never one back
+        assert [ch[0]["quantity"] for ch in sent] == [4, 5], sent
         assert server.quantity("Cultivate") == 5 and row.get_attribute("data-qty") == "5"
         assert menu.locator(".qtyrow .n").inner_text() == "5"
-        # Undo takes back the last save
         page.keyboard.press("Escape")
         page.locator(".deck-toast button", has_text="Undo").click()
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         assert sent[-1] == [{"action": "set_quantity", "card_name": "Cultivate", "quantity": 4}]
         assert row.get_attribute("data-qty") == "4" and server.quantity("Cultivate") == 4
 
-        # Archidekt refuses: the count it has comes back, in the menu too, with the reason
         server.ark.fail_card_writes = True
         menu = _open_menu(page, row)
         menu.locator(".qtyrow .step").nth(0).click()
@@ -804,7 +709,6 @@ def test_quantity_steps_save_in_the_background(server: Server, width: int, heigh
 
 @pytest.mark.parametrize(("width", "height", "scheme"), MENU_SIZES[:2])
 def test_move_to_saves_in_the_background(server: Server, width: int, height: int, scheme: str) -> None:
-    """Move to closes the menu and files the card in its new stack at once; refused, it goes back."""
     from playwright.sync_api import sync_playwright
 
     _file_under(server, "Rampant Growth", ["Lands"])
@@ -821,7 +725,7 @@ def test_move_to_saves_in_the_background(server: Server, width: int, height: int
             menu.locator(".sub button", has_text="Lands").click()
             assert page.locator(".ctxmenu").count() == 0
             assert page.locator(".stack[data-group='Lands'] .row[data-card='Cultivate']").count() == 1
-            assert page.locator(".stack[data-group='Ramp']").count() == 0  # emptied, so gone
+            assert page.locator(".stack[data-group='Ramp']").count() == 0
             page.locator(".deck-toast .msg", has_text="Moving Cultivate to Lands").wait_for(timeout=3000)
             row.scroll_into_view_if_needed()
             settled(page)
@@ -833,7 +737,6 @@ def test_move_to_saves_in_the_background(server: Server, width: int, height: int
         assert _cats(server, "Cultivate") == ["Lands"]
         assert page.locator(".deck-toast button", has_text="Undo").count() == 1
 
-        # refused: the card goes back to Lands, where Archidekt still has it
         server.ark.fail_card_writes = True
         before = page.evaluate(ORDER_JS)
         menu = _open_menu(page, row)
@@ -854,8 +757,6 @@ def test_move_to_saves_in_the_background(server: Server, width: int, height: int
 
 @pytest.mark.parametrize(("width", "height", "scheme"), MENU_SIZES[:2])
 def test_remove_saves_in_the_background(server: Server, width: int, height: int, scheme: str) -> None:
-    """Remove from deck closes the menu and takes the card off at once; refused, it comes back in
-    its place."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -868,13 +769,13 @@ def test_remove_saves_in_the_background(server: Server, width: int, height: int,
             ".closest('.stack').dataset.group"
         )
         home = page.evaluate(stack_of)
-        assert home  # filed under no category of its own, it sits in a type's stack
+        assert home
         held = _held(server)
         try:
             menu = _open_menu(page, rows.first)
             menu.locator("[role=menuitem]", has_text="Remove from deck").click()
             assert page.locator(".ctxmenu").count() == 0
-            assert rows.count() == 0  # off the page before Archidekt answers
+            assert rows.count() == 0
             page.locator(".deck-toast .msg", has_text="Removing Cultivate").wait_for(timeout=3000)
             settled(page)
             _menu_shot(page, "remove-saving", width, scheme)
@@ -883,14 +784,11 @@ def test_remove_saves_in_the_background(server: Server, width: int, height: int,
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
         assert sent == [[{"action": "remove", "card_name": "Cultivate"}]]
         assert server.quantity("Cultivate") == 0 and rows.count() == 0
-        # Undo brings it back
         page.locator(".deck-toast button", has_text="Undo").click()
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         assert rows.count() == 1 and server.quantity("Cultivate") == 1
-        # back in the stack it was in (it used to come back in a new stack with no name)
         assert page.evaluate(stack_of) == home and page.locator(".stack[data-group='']").count() == 0
 
-        # refused: the card comes back where it was
         server.ark.fail_card_writes = True
         before = page.evaluate(ORDER_JS)
         menu = _open_menu(page, rows.first)
@@ -908,10 +806,6 @@ def test_remove_saves_in_the_background(server: Server, width: int, height: int,
 
 @pytest.mark.parametrize(("width", "height", "scheme"), MENU_SIZES[:2])
 def test_mana_value_grouping_restacks_at_once(server: Server, width: int, height: int, scheme: str) -> None:
-    """0.7.27: grouped by Mana value, a card whose mana value is changed moves to its new stack at
-    once (a new stack in its place in the order when there is none), and back on an error, an Undo
-    or a Clear; the Table view's MV column shows the new value too. Both used to stay as they were
-    until a reload."""
     from playwright.sync_api import sync_playwright
 
     stacks = (
@@ -950,15 +844,13 @@ def test_mana_value_grouping_restacks_at_once(server: Server, width: int, height
             held.set()
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
         assert "Cultivate" in page.evaluate(stacks)["12 mana value"]
-        # Undo: back in 3 mana value, and the stack it made is gone again
         page.locator(".deck-toast button", has_text="Undo").click()
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         now = page.evaluate(stacks)
         assert "Cultivate" in now["3 mana value"] and "12 mana value" not in now
         assert cell.inner_text() == "3"
-        # refused: back where it was
         server.ark.fail_card_writes = True
-        held = _held(server)  # the refusal waits until the moved card is checked
+        held = _held(server)
         try:
             save("4")
             assert "Cultivate" in page.evaluate(stacks)["4 mana value"]
@@ -966,7 +858,6 @@ def test_mana_value_grouping_restacks_at_once(server: Server, width: int, height
             held.set()
         assert _error(page).endswith("Cultivate is back to its own mana value.")
         assert "Cultivate" in page.evaluate(stacks)["3 mana value"] and cell.inner_text() == "3"
-        # Clear puts it back under its printed mana value
         server.ark.fail_card_writes = False
         save("5")
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
@@ -982,14 +873,11 @@ def test_mana_value_grouping_restacks_at_once(server: Server, width: int, height
         browser.close()
 
 
-# 0.7.27: the card menu's background saves never leave a stale note, and a card
-# whose edits Archidekt refused goes back to what Archidekt really has.
 STACK_OF_JS = (
     "n => document.querySelector(`.deckview .row[data-card=\"${n}\"]`)?.closest('.stack')?.dataset.group"
 )
 
 
-# every error note the page shows, in order (a later note replaces an earlier one on screen)
 ERRORS_SEEN_JS = """() => { window.__errs = [];
   new MutationObserver(() => { const m = document.querySelector('.deck-toast.error .msg');
     if (m && window.__errs[window.__errs.length - 1] !== m.textContent) window.__errs.push(m.textContent); })
@@ -997,20 +885,14 @@ ERRORS_SEEN_JS = """() => { window.__errs = [];
 
 
 def _settle(page, ms: int = 1200) -> None:
-    """Wait for the Saving note to give way to an answer, then make sure the end state holds: a
-    later save of the same card (the old bug) would change it within this time."""
     page.wait_for_function(
         "() => !document.querySelector('.deck-toast .msg')?.textContent.startsWith('Saving')", timeout=8000
     )
-    # fixed wait: a negative check: the end state holds for ``ms`` (a later save of the same card,
-    # the old bug, would change it within this time)
     page.wait_for_timeout(ms)
 
 
 @pytest.mark.parametrize(("width", "height", "scheme"), MENU_SIZES[:2])
 def test_plus_then_minus_leaves_no_saving_note(server: Server, width: int, height: int, scheme: str) -> None:
-    """+ then - inside the 400 ms window sends nothing, and the Saving note goes away (it used
-    to stay on screen for good, saying a save was running)."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -1019,13 +901,12 @@ def test_plus_then_minus_leaves_no_saving_note(server: Server, width: int, heigh
         sent = _edits(page)
         row = page.locator(".deckview .row[data-card='Cultivate']").first
         menu = _open_menu(page, row)
-        _hold_timers(page)  # both presses inside the 400 ms, however slow they are here
+        _hold_timers(page)
         menu.locator(".qtyrow .step").nth(1).click()
         menu.locator(".qtyrow .step").nth(0).click()
         assert page.locator(".deck-toast .msg", has_text="Saving Cultivate: 1 copy").count() == 1
         page.clock.resume()
         page.locator(".deck-toast").wait_for(state="detached", timeout=3000)
-        # fixed wait: a negative check: nothing is sent within 600 ms of the note going
         page.wait_for_timeout(600)
         assert sent == [] and row.get_attribute("data-qty") == "1"
         assert page.locator(".deck-toast").count() == 0
@@ -1038,9 +919,6 @@ def test_plus_then_minus_leaves_no_saving_note(server: Server, width: int, heigh
 def test_two_refused_moves_put_the_card_back_where_archidekt_has_it(
     server: Server, width: int, height: int, scheme: str
 ) -> None:
-    """Ramp -> Lands -> Draw, both refused: the card is back in Ramp (it used to stay in Lands,
-    an unsaved state, with "back in Lands"). Then a move held while the card is removed, both
-    refused: back in Ramp, not where the unsaved move put it."""
     from playwright.sync_api import sync_playwright
 
     _file_under(server, "Rampant Growth", ["Lands"])
@@ -1067,7 +945,6 @@ def test_two_refused_moves_put_the_card_back_where_archidekt_has_it(
             held.set()
         _settle(page)
         text = _error(page)
-        # the note says the later move was not sent
         assert text.startswith("Move not saved:"), text
         assert text.endswith("Cultivate is back in Ramp. Your later move of it was not sent."), text
         assert page.evaluate(STACK_OF_JS, "Cultivate") == "Ramp"
@@ -1076,8 +953,6 @@ def test_two_refused_moves_put_the_card_back_where_archidekt_has_it(
         row.scroll_into_view_if_needed()
         _menu_shot(page, "m7-move-twice-error", width, scheme)
 
-        # a move, then Remove from deck while it is held: both refused, back in Ramp; the removal
-        # is still sent, so the move's note says nothing about a later edit not sent
         page.evaluate(ERRORS_SEEN_JS)
         held.clear()
         try:
@@ -1106,8 +981,6 @@ def test_two_refused_moves_put_the_card_back_where_archidekt_has_it(
 def test_two_refused_mana_values_put_back_the_value_archidekt_has(
     server: Server, width: int, scheme: str
 ) -> None:
-    """Mana value 5 then 7, both refused: the card has its own mana value again and the note
-    says so (it used to show 5, "back to 5", a value Archidekt never had)."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -1135,7 +1008,6 @@ def test_two_refused_mana_values_put_back_the_value_archidekt_has(
         _settle(page)
         text = _error(page)
         assert text.startswith("Mana value not saved:"), text
-        # the note says the later value was not sent
         assert text.endswith(
             "Cultivate is back to its own mana value. Your later mana value for it was not sent."
         ), text
@@ -1143,7 +1015,6 @@ def test_two_refused_mana_values_put_back_the_value_archidekt_has(
         assert _rows(server, "Cultivate")[0].get("customCmc") is None
         _shot(page, f"m7-mv-twice-error-{scheme}-{'phone' if width < 500 else 'desktop'}")
 
-        # three in a row, the first refused: both later ones were dropped, and the note says so
         page.locator(".deck-toast .close").click()
         page.locator(".deck-toast").wait_for(state="detached", timeout=3000)
         held.clear()

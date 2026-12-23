@@ -1,9 +1,5 @@
 "use strict";
-// Export page: the Copy buttons put the matching list on the clipboard. Works in the app's
-// WebView and in browsers; falls back to selecting the text when the clipboard is refused.
 (function () {
-  // Only the label text changes, so the button keeps its icon; the result is also announced
-  // through the live region next to the button (aria-describedby).
   function flash(btn, text) {
     var label = btn.querySelector(".label") || btn;
     var old = label.textContent;
@@ -13,9 +9,6 @@
     if (live) live.textContent = text;
     setTimeout(function () { label.textContent = old; btn.disabled = false; if (live) live.textContent = ""; }, 1500);
   }
-  // a one-line copy box (setup_hub.copy_field) as tall as its value: an address too long for the
-  // line wraps and shows whole (loop pass 1, P3.2). A browser that sizes it by CSS
-  // (field-sizing) needs nothing here
   var fits = document.querySelectorAll(".copyline textarea.fit");
   if (fits.length && !(window.CSS && CSS.supports && CSS.supports("field-sizing", "content"))) {
     var size = function () {
@@ -40,8 +33,6 @@
     if (!btn) return;
     var area = document.getElementById(btn.getAttribute("data-copy"));
     if (!area) return;
-    // a text box holds its value; a one-line value drawn as code (setup_hub.copy_field) keeps it
-    // whole in data-value, its <wbr> break chances never copied
     var value = area.value !== undefined ? area.value : (area.getAttribute("data-value") || area.textContent);
     var done = function () { flash(btn, "Copied"); };
     var fail = function () {
@@ -50,9 +41,6 @@
       else { var r = document.createRange(); r.selectNodeContents(area); var sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
       flash(btn, "Select and copy");
     };
-    // execCommand first, inside the press: it works in the app's WebView, where the async
-    // clipboard may be refused (the same order as Play on EDHPlay in deck.js); the async API is
-    // the fallback for browsers that dropped execCommand.
     var temp = document.createElement("textarea");
     temp.value = value;
     temp.setAttribute("readonly", "");

@@ -1,22 +1,3 @@
-"""One name per thing (decision C6, 0.7.46): the words a member reads on the pages, in the scripts'
-menus and toasts, on the cards in the chat, in the Android app, in the tool texts an assistant
-relays, in the skill and in the docs use the one approved word list:
-
-- **Binder** for the member's own cards ("Add to binder", "Remove from binder");
-- **Alerts** for Archidekt's bell, **Push notifications** for what the app sends to a phone, and
-  **Price alerts** for a watched card's price lines (never the bare "Alerts");
-- **Assistant** for the hub, with its tabs Proposals, History and Reports;
-- **Apply** for sending a change to Archidekt ("Apply now" only where the assistant could too;
-  "Only you can apply" where it can't);
-- **Test** for a test run, its parts **Solo test** and **Forge games**;
-- **Printings…** for the printing picker (no "Change printing" or "Art variants");
-- **Card models** for the descriptions kept for the solo test;
-- **On your watchlist** for a watched card.
-
-This test fails on any retired name. Code (identifiers, addresses, JSON keys, tool names) is not
-words a member reads, so it is left out: comments and docstrings, log lines, SQL, regexes, and
-`code` in Markdown. What the patterns still meet on purpose is in ALLOWED, each with its reason."""
-
 from __future__ import annotations
 
 import ast
@@ -34,8 +15,6 @@ from .test_history_page import store_report
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src" / "mtg_gateway"
 
-# (what it names, the retired words, what to say instead). A word that is code (part of an
-# identifier, an address or a key: next to a letter, digit, "_", "/", ".", "#" or "-") is not met.
 _C = r"(?<![\w/.#-])"
 _E = r"(?![\w/#=-]|\.\w)"
 RETIRED: list[tuple[str, re.Pattern[str], str]] = [
@@ -64,7 +43,6 @@ RETIRED: list[tuple[str, re.Pattern[str], str]] = [
         "Push notifications",
     ),
     (
-        # "Alerts" is Archidekt's bell: a watched card's price alert never takes the bare word
         "price alerts",
         re.compile(
             rf"{_C}Alerts? (?:saved|reach you){_E}|{_C}With an alert{_E}|{_C}(?:Nothing past|crosses your) "
@@ -74,7 +52,6 @@ RETIRED: list[tuple[str, re.Pattern[str], str]] = [
         "Price alert (a watched card's), never the bare “Alerts”",
     ),
     ("printings", re.compile(r"Change printing|Art variants"), "Printings…"),
-    # independent review 2, L2: the Admin pages and the Delete my data box still said it
     ("assistants", re.compile(rf"{_C}[Cc]onnected apps{_E}"), "Assistants (“connected assistants”)"),
     (
         "test",
@@ -96,12 +73,8 @@ RETIRED: list[tuple[str, re.Pattern[str], str]] = [
     ),
 ]
 
-# What the patterns meet on purpose: (file name, a regex the text found matches, why it stays).
-# The Goldfish page (/decks/<id>/goldfish) is where a member draws and plays a deck by hand; it is
-# no test run, and the word list gives it no other name, so its own name and its links keep it.
 GOLDFISH_PAGE = "the hand-play page's own name: no test run, and the word list renames it to nothing"
 ALLOWED: list[tuple[str, str, str]] = [
-    # the page's heading: its own name, then the deck's name in a span (<h1>Goldfish <span>{name}</span>)
     (
         "deckpage.py",
         r"<h1>Goldfish(?: <span >\{\}</span>)?</h1>|by hand, here on the gateway'>\{\} Goldfish</a>",
@@ -128,14 +101,12 @@ ALLOWED: list[tuple[str, str, str]] = [
     ("/guide", r"\bGoldfish\b(?! (?:simulation|test|games?)\b)", GOLDFISH_PAGE),
 ]
 
-# Explanations that name the old word to say what the new one is: taken out before the check.
 EXPLAINED = re.compile(
     r"\((?:your|their|the user's|the member's) Archidekt collection\)"
     r"|binder, (?:your|their|the user's) Archidekt collection"
 )
 
 
-# Code inside a text: CSS comments, and the attributes of markup that are names or addresses
 _CODE = re.compile(
     r"/\*.*?\*/"
     r"|\b(?:id|class|href|name|for|value|action|src|data-[\w-]+|aria-(?:labelledby|describedby|controls))"
@@ -161,14 +132,12 @@ def _allowed(key: str, around: str) -> bool:
 
 
 def _report(path: Path | str, text: str) -> list[str]:
-    """The retired words in ``text`` from ``path`` (a file, or a page's address), less ALLOWED."""
     key, where = (path.name, path.relative_to(ROOT)) if isinstance(path, Path) else (path, path)
     return [
         f"{where} [{name}]: ...{around}..." for name, around in _retired(text) if not _allowed(key, around)
     ]
 
 
-# -- Python: the string literals that are words (not docstrings, logs, SQL or regexes) -------------
 _LOG = {"debug", "info", "warning", "error", "exception", "critical"}
 _SQL = re.compile(
     r"^\s*(?:SELECT|UPDATE|INSERT|CREATE|DELETE|WITH|ALTER|DROP|PRAGMA)\b|\bWHERE\b|\bFROM \w+ WHERE\b"
@@ -176,7 +145,6 @@ _SQL = re.compile(
 
 
 def _not_words(node: ast.AST) -> set[int]:
-    """The ids of string nodes that are code: docstrings, log lines, regexes and SQL."""
     skip: set[int] = set()
     for n in ast.walk(node):
         body = getattr(n, "body", None)
@@ -216,7 +184,7 @@ def _python_words(path: Path) -> list[str]:
         else:
             continue
         if _SQL.search(text) or re.fullmatch(r"[a-z0-9_./:#{}-]*", text):
-            continue  # SQL, or a key, name or address
+            continue
         texts.append(text)
     return texts
 
@@ -231,7 +199,6 @@ def test_python_words_use_the_word_list(path: Path) -> None:
     assert not found, "\n".join(found)
 
 
-# -- scripts and in-chat cards: their strings and their HTML, without comments --------------------
 _JS_COMMENT = re.compile(r"/\*.*?\*/|(?<![:\\\"'\w])//[^\n]*", re.S)
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
 _JS_STRING = re.compile(r"\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`", re.S)
@@ -242,7 +209,6 @@ def _script_words(path: Path) -> list[str]:
     text = _JS_COMMENT.sub("", text)
     if path.suffix == ".js":
         return [m.group(0)[1:-1] for m in _JS_STRING.finditer(text)]
-    # an in-chat card: its markup's words, and its script's strings
     words = []
     for m in re.finditer(r"<script\b[^>]*>(.*?)</script>", text, re.S):
         words += [s.group(0)[1:-1] for s in _JS_STRING.finditer(m.group(1))]
@@ -260,7 +226,6 @@ def test_script_and_card_words_use_the_word_list(path: Path) -> None:
     assert not found, "\n".join(found)
 
 
-# -- the Android app's strings ----------------------------------------------------------------------
 def test_android_strings_use_the_word_list() -> None:
     path = ROOT / "android" / "app" / "src" / "main" / "res" / "values" / "strings.xml"
     texts = re.findall(r"<string\b[^>]*>(.*?)</string>", path.read_text(encoding="utf-8"), re.S)
@@ -269,7 +234,6 @@ def test_android_strings_use_the_word_list() -> None:
     assert not found, "\n".join(found)
 
 
-# -- the skill, the ChatGPT block and the docs: their prose, without code ---------------------------
 _MD_CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
 
 
@@ -281,19 +245,15 @@ def _markdown_files() -> list[Path]:
 @pytest.mark.parametrize("path", _markdown_files(), ids=lambda p: str(p.relative_to(ROOT)))
 def test_skill_and_docs_use_the_word_list(path: Path) -> None:
     text = _MD_CODE.sub("", path.read_text(encoding="utf-8"))
-    text = re.sub(r"\]\([^)]*\)", "]", text)  # a link's address
+    text = re.sub(r"\]\([^)]*\)", "]", text)
     found = _report(path, text)
     assert not found, "\n".join(found)
 
 
-# -- the tool texts an assistant reads and relays -----------------------------------------------------
 stack_options = stack_with(COMPANION)
 
 
 def _visible(html: str) -> str:
-    """A page's words: its text and the attributes read aloud, without scripts, styles and <pre>
-    blocks (a report's raw output from the research service, and a summary's plain text, which
-    the Python check reads at its source)."""
     html = re.sub(r"<script\b.*?</script>|<style\b.*?</style>|<pre\b.*?</pre>", " ", html, flags=re.S)
     attrs = " ".join(re.findall(r"(?:aria-label|title|placeholder|alt|data-busy-label)='([^']*)'", html))
     return re.sub(r"<[^>]+>", " ", html) + " " + attrs
@@ -309,8 +269,6 @@ def _descriptions(schema: object) -> list[str]:
 
 
 def test_tool_texts_use_the_word_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Each tool's title, description and parameter texts as an assistant reads them, and the
-    server's instructions: what an assistant says to the member comes from these."""
     servers = []
     build = app_mod.build_mcp_server
     monkeypatch.setattr(
@@ -328,7 +286,6 @@ def test_tool_texts_use_the_word_list(tmp_path: Path, monkeypatch: pytest.Monkey
 
 
 async def test_rendered_pages_use_the_word_list(stack: Stack) -> None:
-    """The pages a member opens, as the server renders them for a linked member with a report."""
     gw = stack.gw
     b = await linked_browser(stack)
     try:
@@ -369,16 +326,13 @@ async def test_rendered_pages_use_the_word_list(stack: Stack) -> None:
 
 
 def test_the_watchlist_names_a_card_s_alert_a_price_alert() -> None:
-    """Independent review of 0.7.46: the Watchlist's widget was "Alerts" with the bell, the word and
-    icon of Archidekt's Alerts in the nav. It is "Price alerts" with a price tag, and the rendered
-    page meets no retired word."""
     from mtg_gateway.theme import icon
     from mtg_gateway.watchlist_page import Query, watchlist_page_html
 
     from .test_watchlist_page import DATA, NOW
 
     page = watchlist_page_html(DATA, {}, "tok", Query(), now=NOW)
-    assert "With a price alert <span class='n'>3</span>" in page  # the chip
+    assert "With a price alert <span class='n'>3</span>" in page
     assert f"{icon('tag')}Price alert defaults</a>" in page and f"{icon('tag')}1 price alert past</a>" in page
     assert icon("bell") not in page
     found = _report("/watchlist", _visible(page))
@@ -386,8 +340,6 @@ def test_the_watchlist_names_a_card_s_alert_a_price_alert() -> None:
 
 
 def test_the_python_words_never_say_my_lists() -> None:
-    """Independent review 2, L3: /lists is Binder › Lists now, so the server's own words (refusals,
-    review pages, tool answers) name it that way. The scripts' strings are the page builder's."""
     found = [
         f"{path.relative_to(SRC)}: {text[:120]}"
         for path in _python_files()

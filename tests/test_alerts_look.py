@@ -1,7 +1,3 @@
-"""The Alerts list's look (0.7.48, the owner's notes on 0.7.47): a summary's title names its day
-("Daily, Nov 22") instead of "Today" on every row, old ones too; its words leave out what is
-zero; the unread dot sits by the type word, not far across the row from the ⋮."""
-
 from __future__ import annotations
 
 import calendar
@@ -83,7 +79,7 @@ def test_an_old_summary_row_uses_the_members_own_day() -> None:
             }
         ]
     )[0]
-    tok = localday.set_offset(-6 * 3600)  # 03:00 UTC is still Nov 19 in CST
+    tok = localday.set_offset(-6 * 3600)
     try:
         html = alerts_page.row_html(row, now=_ts(2026, 11, 22))
     finally:
@@ -138,7 +134,7 @@ def test_search_finds_a_summary_by_the_title_it_shows() -> None:
 
 
 def test_a_new_summary_title_shows_the_members_own_day_too() -> None:
-    tok = localday.set_offset(-6 * 3600)  # sent 03:00 UTC Nov 22: Nov 21 in CST
+    tok = localday.set_offset(-6 * 3600)
     try:
         row = alerts_page.kept_rows(
             [

@@ -1,5 +1,3 @@
-"""Resolve card inputs to exact Scryfall cards and manage scan sessions."""
-
 from __future__ import annotations
 
 import asyncio
@@ -39,93 +37,40 @@ from .store import MAX_SESSIONS_PER_USER, ScanStore
 
 logger = logging.getLogger(__name__)
 
-MAX_CARDS = 500  # items per saved session, and per parsed input list
-MAX_RESOLVE_CARDS = 250  # names per resolve call: a full deck plus sideboard, bounded Scryfall traffic
+MAX_CARDS = 500
+MAX_RESOLVE_CARDS = 250
 MAX_TEXT = 200_000
-MAX_LINE = 300  # a card line never needs more; longer lines are skipped before any regex runs
+MAX_LINE = 300
 MAX_LINES = 2000
 MAX_SUGGESTIONS = 8
-# Recovery for names Scryfall cannot place at all (fuzzy 404, empty autocomplete):
-# retry with common OCR confusions swapped, then autocomplete on shorter prefixes.
 MAX_VARIANT_LOOKUPS = 4
-MAX_PREFIX_LOOKUPS = 5  # answered by the card-name catalog: no Scryfall request
-# The same walk while the catalog is not loaded costs a paced Scryfall autocomplete each. In the
-# resolver's tests every name it recovered was found by the first or second shorter prefix; the
-# rest only ever ran for names that matched nothing (whole-application audit, row 5).
+MAX_PREFIX_LOOKUPS = 5
 MAX_SCRYFALL_PREFIX_LOOKUPS = 2
-# A name no lookup could place is remembered this long, so asking again (a proposal retried, the
-# same list resolved twice) costs no Scryfall request at all: a full miss is about eight paced
-# lookups, four seconds at the production pace (whole-application audit, row 5). An hour, so a
-# card Scryfall adds (a new set's previews) is found the same day.
 NOT_FOUND_TTL = 3600
-# A name the batched read did not place waits this long for the card-name catalog when it has not
-# loaded yet (the first moments after a start): one request, instead of a paced walk of
-# autocompletes for each name (0.7.46 re-audit: six unknown names cost 25 requests and 12 s).
 CATALOG_WAIT_SECONDS = 8.0
-MAX_CARD_CHECK_LOOKUPS = 5  # Scryfall lookups per proposal for added names the catalog lacks
-MAX_RECOVERY_LOOKUPS_PER_CALL = 40  # recovery lookups per call, however many names are garbage
-# Without the card-name catalog (its load failed), every recovery step is a paced Scryfall request
-# (0.5 s each): a misread variant's fuzzy lookup, a shorter prefix's autocomplete. A misread title
-# is placed within its first steps; a name that is no card walks them all and finds nothing. Once
-# this many names of one call walked them for nothing, the call's other names skip the walk (they
-# still get their own lookup and suggestions), so a list of unknown names costs about two requests
-# each (final audit of 0.7.46: six unknown names cost 25 requests and 12 s).
+MAX_CARD_CHECK_LOOKUPS = 5
+MAX_RECOVERY_LOOKUPS_PER_CALL = 40
 MAX_FRUITLESS_RECOVERIES_WITHOUT_CATALOG = 2
-# A name that skipped that walk is no miss to keep for NOT_FOUND_TTL (once the catalog is there it
-# may be placed), but asking Scryfall for it again on every call cost 7 requests and 3 s for the
-# same six names (re-audit of 0.7.46, 10a). So it is remembered for this long while the catalog is
-# not loaded, and forgotten as soon as the catalog loads (ScanService._missed_while_down).
 MISS_TTL_WITHOUT_CATALOG = 600
-MAX_LOOKUPS_PER_USER = 4  # concurrent name searches and printing lists per account; more is "busy"
-# The printing picker's lookups wait this long for one of the account's places before "busy" (a
-# deck page opens several at once)
+MAX_LOOKUPS_PER_USER = 4
 LOOKUP_WAIT_SECONDS = 4.0
-# At most this many of one account's lookups wait for a place at once; one more is busy without
-# waiting (security review 2, R2-06)
 MAX_LOOKUP_WAITERS_PER_USER = 16
-MAX_RESOLVE_WAITERS_PER_USER = 4  # the same for resolve calls waiting their account's one turn
-MAX_SESSION_BYTES = 600_000  # one saved scan session as stored JSON (500 full cards take about 470 KB)
-MAX_CALL_SECONDS = 40.0  # wall-clock budget per resolve call, under proxy and client timeouts
-# A second resolve call from one account waits this long for the first to finish (assistants send
-# calls in parallel, AT-38) before it is refused busy. The refusal suggests a wait (suggested_wait,
-# seconds) rather than a retry_after: the running call's end is not known (its budget bounds its
-# extra lookups, not each Scryfall answer).
+MAX_RESOLVE_WAITERS_PER_USER = 4
+MAX_SESSION_BYTES = 600_000
+MAX_CALL_SECONDS = 40.0
 RESOLVE_WAIT_SECONDS = 15.0
 SUGGESTED_WAIT_SECONDS = 10
 MIN_PREFIX = 4
-# The card search's picker lists (sets, blocks, types): read again once they are a day old, and
-# a read that came back incomplete (Scryfall busy or down) is tried again after a minute.
 OPTIONS_TTL = 24 * 3600
 OPTIONS_RETRY_SECONDS = 60
 STATUSES = ("exact", "printing", "fuzzy", "ambiguous", "not_found", "deferred", "error", "conflict")
-MAX_NEWER = 3  # newer printings passed over for the default (previews, digital only) named on a result
-# one printing asked for by the picker (its own): a set code and a collector number
+MAX_NEWER = 3
 _PRINT_SET = re.compile(r"[a-z0-9]{2,6}")
 _PRINT_NUMBER = re.compile(r"[A-Za-z0-9★†\-]{1,10}")
 
 
 @dataclass(frozen=True)
 class ScanThresholds:
-    """Every match threshold in one place; the gateway fills it from MTG_SCAN_* settings.
-
-    ``fuzzy_min_similarity``: a fuzzy or recovered match must resemble the name as read this much.
-    ``fuzzy_confident_similarity``: a fuzzy match this close to the name as read is accepted
-    without a second lookup for alternatives (saves one paced request per misread name).
-    ``ambiguity_margin``: two candidates closer than this are reported as ambiguous, not picked.
-    A set and number read from the card are trusted only when the title agrees: the same name, or
-    the title on its own resolving to the same card. Neither similarity nor a name prefix is a
-    threshold here: a misread number can land on a card with a similar name (Sol Ring and Sol
-    Talisman), and many complete names begin a longer one (Mountain and Mountain Goat).
-    ``auto_add_confidence``: page-side; OCR confidence (0-100) at or above which an exact or
-    printing match may be added without a tap (continuous scan).
-    ``foil_star_ink_ratio``: page-side; share of dark pixels between the set code and the
-    language on the info line at or above which the glyph is read as the foil star, not the dot.
-    ``glare_ratio``: page-side; share of blown-out (near white) pixels in the title strip at or
-    above which the page warns about glare and asks for the card to be tilted.
-    ``min_ocr_confidence``: page-side; in continuous scan a title read below this confidence
-    (0-100) goes to the unidentified list without a lookup.
-    """
-
     fuzzy_min_similarity: float = 0.65
     fuzzy_confident_similarity: float = 0.8
     ambiguity_margin: float = 0.05
@@ -146,12 +91,8 @@ class ScanThresholds:
         }
 
 
-# Optional second opinion for picking a printing: given the input (with ``art_hash``) and the
-# card matched by name, return the printing to use instead, or None. Filled in by the art-match
-# work; the resolver only calls it when the input carries an art hash.
 ArtMatcher = Callable[["CardInput", dict[str, Any]], Awaitable[dict[str, Any] | None]]
 
-# "2 Sol Ring (CMR) 472 *F*", "1 Opt (xln) 65 *E*", "2x Sol Ring", "Sol Ring", "1 Fire // Ice [APC]"
 _LINE = re.compile(
     r"""^\s*
     (?:(?P<qty>\d{1,3})\s*[xX×]?\s+)?          # optional quantity
@@ -166,12 +107,10 @@ _SKIP = re.compile(r"^\s*(//|#|$)|^\s*(deck|sideboard|commander|maybeboard|compa
 
 
 class ScanError(Exception):
-    """User-facing failure. ``kind``: invalid, not_found, unavailable, rate_limited, busy."""
-
     def __init__(self, kind: str, message: str, *, extra: dict[str, Any] | None = None):
         super().__init__(message)
         self.kind = kind
-        self.extra = dict(extra or {})  # fields the refusal carries (suggested_wait for busy)
+        self.extra = dict(extra or {})
 
 
 @dataclass
@@ -181,10 +120,10 @@ class CardInput:
     collector_number: str = ""
     quantity: int = 1
     raw: str = ""
-    foil: bool | None = None  # read from the info line's star, or set by the user; None = unknown
-    lang: str = ""  # two-letter language from the info line, informational
-    art_hash: str = ""  # optional artwork fingerprint for the art-match hook
-    etched: bool = False  # the line's *E*: the etched finish was asked for
+    foil: bool | None = None
+    lang: str = ""
+    art_hash: str = ""
+    etched: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"quantity": self.quantity}
@@ -212,20 +151,11 @@ class Resolution:
     card: dict[str, Any] | None = None
     note: str = ""
     suggestions: list[str] = field(default_factory=list)
-    # Every autocomplete completion of the name as read (up to Scryfall's 20), kept for the
-    # printing check; ``suggestions`` is the shorter list shown to people.
     completions: list[str] = field(default_factory=list)
-    # True when the title and a set+number read disagreed and the title decided: the match is
-    # by name only and a page must not add it without a look (the note says what the number was).
     conflict: bool = False
-    art: dict[str, Any] | None = None  # the art matcher's opinion (status, distance, margin, note)
-    # Status "conflict": the printing asked for (set, collector_number and the card it really is),
-    # kept apart from ``card``, which is what the name alone matched.
+    art: dict[str, Any] | None = None
     requested: dict[str, Any] | None = None
-    # Newer printings passed over for the default (not out yet, or not on paper), newest first.
     newer: list[dict[str, Any]] = field(default_factory=list)
-    # The set and collector number asked for are no printing of the card: the match is the card by
-    # name (in that set when it has one), and someone should look at the printing.
     printing_not_found: bool = False
 
     def as_dict(self) -> dict[str, Any]:
@@ -255,28 +185,21 @@ class Resolution:
 
     @property
     def foil(self) -> bool | None:
-        """Foil as decided by the printing when it exists in one finish only, else as given.
-
-        A single finish is the stronger signal: a star misread on a nonfoil-only printing names
-        a finish that does not exist, so the printing wins and ``note`` says the read disagreed.
-        """
         finishes = (self.card or {}).get("finishes") or []
         if finishes == ["foil"]:
             return True
         if finishes == ["nonfoil"]:
             return False
         if self.input.foil and finishes and "foil" not in finishes:
-            return False  # foil asked for on a printing with no foil finish (nonfoil and etched)
+            return False
         return self.input.foil
 
     @property
     def etched(self) -> bool:
-        """Etched was asked for (*E*) and the matched printing comes etched."""
         return self.input.etched and "etched" in ((self.card or {}).get("finishes") or [])
 
     @property
     def finish_unavailable(self) -> bool:
-        """Foil or etched was asked for and the matched printing does not come in it."""
         if self.card and self.input.etched:
             return not self.etched
         return bool(self.card) and self.input.foil is True and self.foil is False
@@ -301,9 +224,6 @@ class Resolution:
                 self.note = f"{self.note}; {msg}" if self.note else msg
 
 
-# What a line of the gateway's own decklist_text (decklist.py) carries beside the card: the
-# finish (*F*, *E*), the commander marker, Archidekt's ^label^, an "SB:" prefix and the row's
-# categories in brackets ("[Ramp{top},Draw]"). None of it is part of the name.
 _MARKERS = re.compile(r"\s*(\*(?:F|E|CMDR)\*|\^[^^]*\^)", re.I)
 _SB = re.compile(r"^\s*SB:\s*", re.I)
 _BRACKETS = re.compile(r"\s*\[([^\]]*)\]\s*$")
@@ -313,22 +233,16 @@ _FOOTER = re.compile(r"^\s*total\s*:?\s*\d+", re.I)
 
 
 def _card_part(line: str) -> tuple[str, str]:
-    """(the line without what is not the card, its finish marker: "F" foil, "E" etched or "")."""
     marked = re.search(r"\*([FE])\*", line, re.I)
     finish = marked.group(1).upper() if marked else ""
     line = _SB.sub("", _MARKERS.sub("", line))
     m = _BRACKETS.search(line)
-    # "[APC]" alone is a set (MTGO's way); after a "(set)" printing, or in any other shape
-    # ("[Ramp]", "[Ramp{top},Draw]"), brackets hold the row's categories
     if m and (_PRINTING.search(line[: m.start()]) or not _SET_CODE.match(m.group(1))):
         line = line[: m.start()]
     return line.strip(), finish
 
 
 def parse_text(text: str, unread: list[str] | None = None) -> list[CardInput]:
-    """Parse a free-text decklist (one card per line) into inputs. A line that is not a card and
-    not a header or footer is added to ``unread`` when the caller passes one, so it can be named
-    instead of dropped."""
     if len(text) > MAX_TEXT:
         raise ScanError("invalid", "text is too long.")
     out: list[CardInput] = []
@@ -365,7 +279,6 @@ def parse_text(text: str, unread: list[str] | None = None) -> list[CardInput]:
 
 
 def parse_cards(raw: Any) -> list[CardInput]:
-    """Validate a list of ``{name?, set?, collector_number?, quantity?}`` objects."""
     if not isinstance(raw, list):
         raise ScanError("invalid", "cards must be a list.")
     if len(raw) > MAX_CARDS:
@@ -413,7 +326,6 @@ def parse_cards(raw: Any) -> list[CardInput]:
 
 
 def _clean_number(number: str) -> str:
-    """Collector numbers as Scryfall keys them: no leading zeros ("0472" is printed, "472" is the key)."""
     number = number.strip()
     stripped = number.lstrip("0")
     if number and not stripped:
@@ -428,7 +340,6 @@ def _clean_name(name: str) -> str:
 
 
 def decklist_text(items: list[dict[str, Any]]) -> str:
-    """Resolved items in the same plain format the other tools emit (decklist.to_text)."""
     cards = []
     for it in items:
         card = it.get("card") or {}
@@ -449,14 +360,6 @@ def decklist_text(items: list[dict[str, Any]]) -> str:
 
 
 def as_changes(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Resolved items as ``propose_deck_changes`` additions, one per distinct name.
-
-    When every copy of a name is one agreed printing (status ``printing``: title and collector
-    line agreed, or the printing was chosen by hand) in one finish, the addition also carries
-    ``set_code``, ``collector_number`` and ``foil`` so the deck tools can keep that printing.
-    Copies matched by name alone, or spread over several printings, are added by name alone; the
-    copies of those asked for in foil are a separate addition that carries ``foil``.
-    """
     counts: dict[str, int] = {}
     foils: dict[str, int] = {}
     etched: dict[str, int] = {}
@@ -488,11 +391,10 @@ def as_changes(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             change.update({"set_code": set_code, "collector_number": number})
             if foil == "etched":
                 change["finish"] = "etched"
-            elif foil is not None:  # an unknown finish is not a claim of "not foil"
+            elif foil is not None:
                 change["foil"] = foil
             piles.append((change, qty))
         else:
-            # a finish asked for is kept even when the printing is not: foil, then etched copies first
             foil_qty = foils.get(name, 0)
             etched_qty = etched.get(name, 0)
             if foil_qty:
@@ -502,7 +404,6 @@ def as_changes(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if qty - foil_qty - etched_qty:
                 piles.append((change, qty - foil_qty - etched_qty))
         for pile, n in piles:
-            # propose_deck_changes takes at most 99 copies per change: split bigger piles (basic lands).
             while n > 99:
                 out.append({**pile, "quantity": 99})
                 n -= 99
@@ -511,14 +412,10 @@ def as_changes(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def ready_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Items ready to use: a card was found, and it is not a conflict waiting for someone to pick
-    the card. Only these go into decklist_text and changes."""
     return [it for it in items if it.get("card") and it.get("status") != "conflict"]
 
 
 def change_fields(resolved: list[dict[str, Any]]) -> dict[str, Any]:
-    """``changes`` for propose_deck_changes, plus ``change_batches`` (one proposal each) when there
-    are more than one proposal can hold."""
     from ..decks import MAX_CHANGES
 
     changes = as_changes(resolved)
@@ -533,13 +430,9 @@ def change_fields(resolved: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 class _Budget:
-    """What one resolve call may still spend: extra recovery lookups, and wall-clock time."""
-
     def __init__(self, lookups: int, deadline: float):
         self.lookups = lookups
         self.deadline = deadline
-        # what recovery (``ScanService._recover``) may still spend of ``lookups``; None: all of it
-        # (0 once MAX_FRUITLESS_RECOVERIES_WITHOUT_CATALOG walks found nothing)
         self.recovery: int | None = None
 
     @property
@@ -576,38 +469,30 @@ class ScanService:
         self.scryfall = scryfall
         self.call_seconds = call_seconds
         self.names = NameCatalog(lambda: self.scryfall, local=self._copy_names)
-        # names that resolved to nothing, by their folded spelling (NOT_FOUND_TTL)
         self.not_found = _Cache(ttl=NOT_FOUND_TTL, max_items=2000)
-        # names that skipped the recovery walk without the catalog (MISS_TTL_WITHOUT_CATALOG)
         self.down_misses = _Cache(ttl=MISS_TTL_WITHOUT_CATALOG, max_items=2000)
         self.t = thresholds or ScanThresholds()
         self.art_matcher = art_matcher
-        # the local copy of every printing, for when Scryfall can't answer (bulk.py); set by
-        # add_scan beside the database, None without one
         self.copy: PrintingsCopy | None = None
-        # every printing's artwork, for finding a card by its picture (picture.py); set by add_scan
         self.pictures: Any = None
-        self.misses = MissStore(db)  # pictures the scanner missed, kept for the admin (misses.py)
-        self._identifying: set[str] = set()  # members with a picture being looked at right now
+        self.misses = MissStore(db)
+        self._identifying: set[str] = set()
         self.store = ScanStore(db)
         self._in_flight: set[str] = set()
         self.queue_wait = RESOLVE_WAIT_SECONDS
         self._lookups: dict[str, int] = {}
-        self._lookup_waiting: dict[str, int] = {}  # an account's lookups waiting in _free_slot
-        self._resolve_waiting: dict[str, int] = {}  # an account's resolve calls waiting their turn
-        # the picker lists last read (search_options), when, and the read running now
+        self._lookup_waiting: dict[str, int] = {}
+        self._resolve_waiting: dict[str, int] = {}
         self._options: dict[str, Any] | None = None
         self._options_error: ScanError | None = None
         self._options_at = 0.0
         self._options_next_try = 0.0
         self._options_task: asyncio.Task[None] | None = None
 
-    # -- finding a card by its picture (picture.py) ----------------------------
     def pictures_ready(self) -> bool:
         return self.pictures is not None and self.copy is not None and self.pictures.ready()
 
     def pictures_status(self) -> dict[str, Any]:
-        """For the page and Admin: whether pictures are used, and how far the index is."""
         if self.pictures is None:
             return {"state": "off", "have": 0, "want": None}
         st = dict(self.pictures.status)
@@ -617,10 +502,6 @@ class ScanService:
         return st
 
     async def identify(self, data: bytes, *, owner: str) -> dict[str, Any]:
-        """The card in a straightened picture the page sent (a JPEG): the closest printing as a
-        card summary (the shape ``resolve`` gives), whether the match is sure, the printings that
-        share its artwork (for the page to choose by the set and number line) and the closest other
-        cards. One picture per member at a time (``busy`` otherwise)."""
         from . import picture as pic
 
         if not self.pictures_ready():
@@ -636,8 +517,6 @@ class ScanService:
                 raise ScanError("invalid", "That isn't a picture the scanner can read.")
             found = await asyncio.to_thread(self.pictures.identify, image)
             if not found.get("sure"):
-                # a card held upside down is straightened upside down: try it the other way up and
-                # keep whichever way up is the clearer match
                 from PIL import Image
 
                 turned = await asyncio.to_thread(
@@ -672,7 +551,6 @@ class ScanService:
         card, same, others = await asyncio.to_thread(rows)
         if card is None:
             return {"card": None, "sure": False, "margin": 0.0, "same_art": [], "others": []}
-        # newest first, as the printing picker lists them
         same.sort(key=lambda r: str(r.get("released_at") or ""), reverse=True)
         return {
             "card": card,
@@ -683,15 +561,9 @@ class ScanService:
             "others": others,
         }
 
-    # -- resolution -----------------------------------------------------------
     async def resolve(
         self, inputs: list[CardInput], *, owner: str | None = None, waited: list[float] | None = None
     ) -> list[Resolution]:
-        """Resolve ``inputs``. With ``owner`` set, one call per account runs at a time; a second
-        concurrent call waits up to ``queue_wait`` seconds for its turn (the seconds it waited go
-        on ``waited`` when it waited at all; at most MAX_RESOLVE_WAITERS_PER_USER wait at once),
-        then is rejected (kind ``busy``, with
-        suggested_wait) rather than queued behind the shared pacer."""
         if not inputs:
             raise ScanError("invalid", "Nothing to resolve.")
         if len(inputs) > MAX_RESOLVE_CARDS:
@@ -720,7 +592,7 @@ class ScanService:
         if waited is not None and time.monotonic() - start >= 0.05:
             waited.append(time.monotonic() - start)
         self._in_flight.add(owner)
-        token = art_owner.set(owner)  # gallery builds this call starts count against this member
+        token = art_owner.set(owner)
         try:
             return await self._resolve(inputs)
         finally:
@@ -729,9 +601,6 @@ class ScanService:
 
     @contextlib.contextmanager
     def _lookup_slot(self, owner: str | None) -> Iterator[None]:
-        """Name searches and printing lists share the gateway-wide Scryfall pacer. With ``owner``
-        set, at most MAX_LOOKUPS_PER_USER run at once for that account; more fail fast (``busy``)
-        so one account cannot queue up the pacer for everyone."""
         if owner is None:
             yield
             return
@@ -748,12 +617,10 @@ class ScanService:
                 self._lookups.pop(owner, None)
 
     async def _free_slot(self, owner: str | None) -> None:
-        """Wait up to LOOKUP_WAIT_SECONDS for one of ``owner``'s lookup places (``_lookup_slot``
-        then takes it, with nothing awaited in between); after that, ``_lookup_slot`` says busy."""
         if owner is None or self._lookups.get(owner, 0) < MAX_LOOKUPS_PER_USER:
             return
         if self._lookup_waiting.get(owner, 0) >= MAX_LOOKUP_WAITERS_PER_USER:
-            return  # enough of this account's lookups wait already: busy at once
+            return
         end = time.monotonic() + LOOKUP_WAIT_SECONDS
         self._lookup_waiting[owner] = self._lookup_waiting.get(owner, 0) + 1
         try:
@@ -767,15 +634,12 @@ class ScanService:
                 self._lookup_waiting.pop(owner, None)
 
     async def _resolve(self, inputs: list[CardInput]) -> list[Resolution]:
-        # The wall-clock budget runs from the start of the call, batched pass included.
         budget = _Budget(MAX_RECOVERY_LOOKUPS_PER_CALL, time.monotonic() + self.call_seconds)
         results: list[Resolution | None] = [None] * len(inputs)
-        # 0. A name that found nothing a short while ago finds nothing now: no lookup at all.
         for i, inp in enumerate(inputs):
             if (missed := self._missed(inp) or self._missed_while_down(inp)) is not None:
                 results[i] = missed
 
-        # 1. One batched exact pass for everything that has a name or a printing.
         idents: list[dict[str, str]] = []
         owners: list[int] = []
         for i, inp in enumerate(inputs):
@@ -795,18 +659,14 @@ class ScanService:
             return [r or self._deferred(inp, "budget") for r, inp in zip(results, inputs, strict=True)]
         except ScryfallError as exc:
             if exc.kind == "rate_limited":
-                # Nothing has been looked up yet: hand everything back as deferred, with the wait.
                 return [
                     r or self._deferred(inp, "rate_limited") for r, inp in zip(results, inputs, strict=True)
                 ]
             if exc.kind == "unavailable":
                 raise ScanError(exc.kind, str(exc)) from exc
-            found, missing = [], idents  # fall back to per-card lookups below
-        # Scryfall returns found cards in identifier order with not_found ones removed.
-        # Position alone is not trusted: each card must match its identifier, or the
-        # input goes to the per-card fallback below.
+            found, missing = [], idents
         missing_keys = {_ident_key(m) for m in missing}
-        checks: dict[int, dict[str, Any]] = {}  # printings whose title must be confirmed by name
+        checks: dict[int, dict[str, Any]] = {}
         fi = 0
         for i, ident in zip(owners, idents, strict=True):
             if _ident_key(ident) in missing_keys or fi >= len(found):
@@ -818,26 +678,14 @@ class ScanService:
             inp = inputs[i]
             status = "printing" if "collector_number" in ident else "exact"
             if status == "printing" and inp.name and not _same_name(inp.name, card["name"]):
-                # The info line and the title disagree. A misread set code or number can point at
-                # a card with a similar name (Sol Ring, Sol Talisman), so a similarity score is
-                # not trusted: the title is resolved on its own below and must name the same card.
                 checks[i] = card
                 continue
             results[i] = Resolution(inp, status, summarize(card))
 
-        # 1b. Names left to place need the card-name catalog for their suggestions and recovery: when
-        # it has not loaded yet, its one request is waited for (within the call's deadline) rather
-        # than walking paced autocompletes name by name.
         if any(r is None and inp.name for r, inp in zip(results, inputs, strict=True)):
             await self.names.ready(min(CATALOG_WAIT_SECONDS, max(0.0, budget.deadline - time.monotonic())))
 
-        fruitless = 0  # names whose recovery walk found nothing, without the catalog
-        # 2. Everything else: fuzzy, then suggestions. Recovery lookups share one budget per call.
-        # A 429 from Scryfall pauses all lookups for its Retry-After window. Names already
-        # resolved keep their matches; the rest come back as "deferred" with the wait time,
-        # instead of the whole call failing.
-        # The call also has a wall-clock budget (``call_seconds``): a long list of unreadable
-        # names is answered within proxy and client timeouts, with the rest deferred.
+        fruitless = 0
         for i, inp in enumerate(inputs):
             if results[i] is not None:
                 continue
@@ -870,18 +718,12 @@ class ScanService:
                 if budget.recovery != 0:
                     self.not_found.put(_miss_key(inp), res)
                 elif not self.names.loaded:
-                    # a name that skipped the walk: kept only until the catalog is there, which
-                    # may place it (MISS_TTL_WITHOUT_CATALOG)
                     self.down_misses.put(_miss_key(inp), res)
                 if budget.lookups < before and not self.names.loaded:
                     fruitless += 1
                     if fruitless >= MAX_FRUITLESS_RECOVERIES_WITHOUT_CATALOG:
                         budget.recovery = 0
             results[i] = res
-        # 2b. A card matched by name stands on Scryfall's default printing, its newest, which can be
-        # a preview that is not out yet or a printing that is not on paper. Swap in the newest
-        # released paper one (in foil when foil was asked for): one printings lookup per such card,
-        # within the call's deadline. Past the deadline the rest keep Scryfall's choice.
         for i, inp in enumerate(inputs):
             res = results[i]
             if res is None or budget.expired or not _wants_default(inp, res):
@@ -895,8 +737,6 @@ class ScanService:
                 if exc.kind != "rate_limited":
                     raise
                 break
-        # 3. Optional second opinion on the printing, for cards matched by name only. It shares
-        # the call's lookup and time budget: each match costs one lookup and ends at the deadline.
         if self.art_matcher is not None:
             for i, inp in enumerate(inputs):
                 res = results[i]
@@ -912,27 +752,16 @@ class ScanService:
         return [r for r in results if r is not None]
 
     def _settle_printing(self, inp: CardInput, printed: dict[str, Any], by_name: Resolution) -> Resolution:
-        """Decide between a set+number read and a title that does not plainly agree with it.
-
-        ``by_name`` is what the title resolved to on its own. The same card: the printing is
-        right and the title was read badly. A different card, matched exactly or confidently: the
-        title wins, since a misread digit on the info line is the likelier error. Anything else
-        (a title cut short, say): ambiguous, with both cards as suggestions, rather than a guess.
-        """
         where = f"{inp.set_code.upper()} {inp.collector_number}"
         if by_name.card and _same_card(by_name.card, printed):
             return Resolution(inp, "printing", summarize(printed), f"title read as “{inp.name}”")
         if by_name.card is None and _unique_completion(inp.name, by_name.completions, printed["name"]):
-            # A long title cut short by the strip: no card matched the fragment, but the fragment
-            # completes to exactly one card name and it is the printed card's.
             return Resolution(inp, "printing", summarize(printed), f"title read as “{inp.name}”")
         confident = by_name.card is not None and (
             by_name.status == "exact"
             or _similarity(inp.name, by_name.card["name"]) >= self.t.fuzzy_confident_similarity
         )
         if confident:
-            # Not settled: the card the name matched is kept, with the printing asked for beside it,
-            # until someone picks one. A conflict is never ready to use.
             assert by_name.card is not None
             note = f"{where} is {printed['name']}, which does not match “{inp.name}”; matched by name instead"
             if by_name.note:
@@ -959,9 +788,6 @@ class ScanService:
         )
 
     async def _prefer_released(self, inp: CardInput, res: Resolution) -> Resolution:
-        """``res`` moved to the newest released paper printing of its card (in foil when foil was
-        asked for), with the newer printings passed over listed on it. If Scryfall cannot list the
-        printings now, the match keeps the printing it has and says nothing new."""
         card = res.card
         assert card is not None
         try:
@@ -1005,7 +831,6 @@ class ScanService:
         return res
 
     async def _apply_art_match(self, inp: CardInput, res: Resolution, budget: _Budget) -> Resolution:
-        """Let the optional art matcher pick the printing when only the name was matched."""
         assert self.art_matcher is not None and res.card is not None
         try:
             async with asyncio.timeout(max(0.0, budget.deadline - time.monotonic())):
@@ -1013,12 +838,11 @@ class ScanService:
         except TimeoutError:
             logger.warning("art matcher ran out of this call's time budget")
             return res
-        except Exception:  # a second opinion must never break resolution
+        except Exception:
             logger.exception("art matcher failed")
             return res
         if not chosen:
             return res
-        # A set and number read from the card decide the printing; art may only confirm or annotate.
         if chosen.get("name") and res.status != "printing" and _same_name(chosen["name"], res.card["name"]):
             res.card = summarize(chosen)
             res.note = (res.note + "; " if res.note else "") + "printing chosen by artwork"
@@ -1063,7 +887,6 @@ class ScanService:
                 )
             card = None
             if inp.set_code:
-                # The printing was wrong but the name may still be a card.
                 try:
                     card = await self.scryfall.named(inp.name, fuzzy=True)
                     note = f"not in {inp.set_code.upper()}; "
@@ -1086,7 +909,6 @@ class ScanService:
             and str(card.get("collector_number") or "") == inp.collector_number
         )
         if missed and not note:
-            # e.g. "Sol Ring (CMR) 9999": the batched pass found no such printing, the name did
             note = (
                 f"{inp.set_code.upper()} {inp.collector_number} is no printing of {card['name']}; "
                 f"matched {str(card.get('set') or '').upper()} {card.get('collector_number')} instead; "
@@ -1097,11 +919,7 @@ class ScanService:
             return res
         score = _similarity(inp.name, card["name"])
         if score >= self.t.fuzzy_confident_similarity:
-            # Close enough that a second lookup for alternatives would be wasted pacing time.
             return Resolution(inp, "fuzzy", summary, f"{note}matched “{card['name']}” from “{inp.name}”")
-        # Scryfall's fuzzy match happily returns an unrelated card for short or
-        # garbled names ("Sol Rng" gives Oathsworn Giant). Only accept it when it
-        # actually resembles what was read; otherwise hand back suggestions.
         suggestions = await self._suggest(inp.name)
         best_sugg = max(suggestions, key=lambda n: _similarity(inp.name, n), default=None)
         if best_sugg and _similarity(inp.name, best_sugg) > max(score, 0.6) and best_sugg != card["name"]:
@@ -1131,28 +949,14 @@ class ScanService:
         )
 
     async def _recover(self, inp: CardInput, note: str, budget: _Budget) -> Resolution | None:
-        """Last resort for a name Scryfall cannot place: OCR-confusion swaps, then shorter prefixes.
-
-        Never assigns a card that does not resemble what was read (same similarity guard as
-        the fuzzy path), and reports a tie between candidates as ambiguous instead of picking.
-        ``budget`` is what the whole call may still spend (extra lookups and wall-clock time), so
-        a list full of garbage cannot run the gateway into Scryfall's rate limit or a timeout.
-        """
         name = inp.name
         spend = budget.spend_recovery
-        # The name as read, then without a stray letter the title bar's edge put in front of it
-        # ("fSolRing", "l Sol Ring"). Every match is still guarded against the name as read.
         bases = [name, *trimmed_starts(name)]
 
-        # 1. Common OCR confusions ("S0l Ring", "Sol Rlng", "Cultlvate", "Rarnpant Growth"), and the
-        #    trimmed name itself.
         variants = ocr_variants(name, MAX_VARIANT_LOOKUPS)
         for base in bases[1:]:
             variants += [base, *ocr_variants(base, MAX_VARIANT_LOOKUPS)]
         for variant in dict.fromkeys(variants):
-            # A swapped letter or digit is worth a lookup only when it makes a card's name: with the
-            # card-name catalog loaded, one it does not know is skipped (no Scryfall request). The
-            # name without a stray first letter is still asked, as a fuzzy lookup may place it.
             if variant not in bases and self.names.known(variant) is False:
                 continue
             if not spend():
@@ -1179,10 +983,8 @@ class ScanService:
     async def _recover_prefix(
         self, inp: CardInput, base: str, note: str, budget: _Budget
     ) -> Resolution | None:
-        """[_recover]'s second step on ``base`` (the read, or the read with its start trimmed)."""
         name = inp.name
         spend = budget.spend_recovery
-        # 2. Autocomplete on a shorter and shorter prefix ("Sol R", "Cult").
         tried: set[str] = set()
         lookups = 0
         for cut in range(len(base) - 1, MIN_PREFIX - 1, -1):
@@ -1229,20 +1031,15 @@ class ScanService:
         return None
 
     def _copy_names(self) -> list[str]:
-        """The printings copy's card names, for the name catalog while Scryfall can't send its own."""
         return self.copy.card_names_now() if self.copy is not None else []
 
     def _missed(self, inp: CardInput) -> Resolution | None:
-        """The remembered "not found" for this input's name (NOT_FOUND_TTL), as this input's."""
         if not inp.name:
             return None
         kept = self.not_found.get(_miss_key(inp))
         return replace(kept, input=inp) if kept is not None else None
 
     def _missed_while_down(self, inp: CardInput) -> Resolution | None:
-        """The "not found" remembered for a name that skipped the recovery walk without the
-        catalog (MISS_TTL_WITHOUT_CATALOG); none at all once the catalog has loaded, when that
-        memory is dropped so the catalog can place them."""
         if not inp.name or not len(self.down_misses):
             return None
         if self.names.loaded:
@@ -1252,10 +1049,6 @@ class ScanService:
         return replace(kept, input=inp) if kept is not None else None
 
     async def _complete(self, text: str) -> list[str]:
-        """Card names that complete ``text`` (up to 20): from the in-memory card-name catalog
-        (names.py) when it is loaded, which costs no Scryfall request; Scryfall's autocomplete,
-        paced, while it loads. An unknown name walks several of these (_recover_prefix), so this
-        is most of what a miss used to cost."""
         self.names.ensure()
         local = self.names.suggest(text)
         if local is not None:
@@ -1263,7 +1056,6 @@ class ScanService:
         return await self.scryfall.autocomplete(text)
 
     async def _suggest(self, name: str) -> list[str]:
-        """All the completions (up to 20); callers shorten what they show."""
         try:
             return await self._complete(name)
         except ScryfallError as exc:
@@ -1284,18 +1076,6 @@ class ScanService:
         set_code: str | None = None,
         number: str | None = None,
     ) -> dict[str, Any]:
-        """Every printing of one card for the picker, as card summaries: the released paper
-        printings first, newest first, then the rest (previews marked ``unreleased``, printings
-        not sold on paper marked ``paper: false``), also newest first. So the first is the default.
-
-        ``{"cards": [...], "has_more": bool, "total_cards": int, "page": int}``; ``has_more`` means
-        the card has more printings than the pages read so far (Scryfall pages at 175): ``page``
-        (1 to 20) reads the next. ``finish`` (nonfoil, foil, etched), ``frame`` (1993, 1997, 2003,
-        2015, future) and ``border`` (black, white, borderless, silver, gold) narrow the list and
-        ``order`` (newest, oldest, cheapest) sorts it, on Scryfall's side; with ``oldest`` or
-        ``cheapest`` the list keeps that order. An unknown value is ``invalid``. ``set_code`` with
-        ``number`` gives that one printing of the card (the picker's own), or none.
-        """
         oid = str(oracle_id or "").strip().lower()
         if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", oid):
             raise ScanError("invalid", "oracle_id must be a Scryfall oracle ID.")
@@ -1326,8 +1106,6 @@ class ScanService:
                 try:
                     out = await self.scryfall.prints(oid, page=int(num), order=sort, **picks)
                 except ScryfallError as exc:
-                    # Scryfall can't be reached, is slowing the gateway down or answered 5xx: the
-                    # local copy answers, saying how old it is (as_of, from_local_copy)
                     kept = await self._from_copy(exc, oid, page=int(num), order=sort, **picks)
                     if kept is None:
                         raise
@@ -1341,31 +1119,24 @@ class ScanService:
             raise ScanError("unavailable", str(exc)) from exc
 
     async def _from_copy(self, exc: ScryfallError, oracle_id: str, **kw: Any) -> dict[str, Any] | None:
-        """The printings page from the local copy (bulk.py) when ``exc`` says Scryfall can't
-        answer now; None when it said something else (no such card), or the copy has no answer."""
         if self.copy is None or exc.kind not in ("unavailable", "rate_limited"):
             return None
         try:
             return await self.copy.prints(oracle_id, **kw)
-        except Exception:  # noqa: BLE001 - a copy that can't be read: Scryfall's own answer stands
+        except Exception:
             logger.warning("the local copy of Scryfall's printings could not be read", exc_info=True)
             return None
 
     async def oracle_from_copy(self, name: str) -> tuple[str, str] | None:
-        """The oracle id and full name of the card called ``name`` from the local copy, for when
-        Scryfall can't place a name now; None without a copy or such a card."""
         if self.copy is None:
             return None
         try:
             return await self.copy.oracle_of(name)
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.warning("the local copy of Scryfall's printings could not be read", exc_info=True)
             return None
 
     async def printing(self, set_code: str, number: str, *, owner: str | None = None) -> dict[str, Any]:
-        """One printing by set code and collector number, as a card summary: how the printing
-        picker finds a deck row's own card (a token named "Goblin" is that token, never a card
-        whose name starts the same). ``not_found`` when Scryfall has no such printing."""
         code = str(set_code or "").strip().lower()
         cn = str(number or "").strip()
         if not (_PRINT_SET.fullmatch(code) and _PRINT_NUMBER.fullmatch(cn)):
@@ -1388,9 +1159,6 @@ class ScanService:
         return summary
 
     async def named_raw(self, name: str, *, owner: str | None = None) -> dict[str, Any]:
-        """The whole Scryfall object of one card by exact name (rules text included), through the
-        member's lookup slot and the shared pacer; not cached here (the card page keeps the text
-        it needs in its own bounded cache)."""
         try:
             with self._lookup_slot(owner):
                 return await self.scryfall.named_raw(name)
@@ -1400,7 +1168,6 @@ class ScanService:
             raise ScanError("unavailable", str(exc)) from exc
 
     async def rulings(self, card_id: str, *, owner: str | None = None) -> list[dict[str, str]]:
-        """A card's rulings by Scryfall id, through the member's lookup slot and the shared pacer."""
         try:
             with self._lookup_slot(owner):
                 return await self.scryfall.rulings(card_id)
@@ -1410,8 +1177,6 @@ class ScanService:
             raise ScanError("unavailable", str(exc)) from exc
 
     async def suggest(self, query: str, *, owner: str | None = None) -> list[str]:
-        """Card names for typed text: from the in-memory catalog (names.py) when it is loaded,
-        which costs no Scryfall call; otherwise Scryfall's autocomplete while it loads."""
         query = query.strip()
         if len(query) < 2 or len(query) > 100:
             return []
@@ -1428,9 +1193,6 @@ class ScanService:
             return []
 
     async def peek(self, names: list[str], *, owner: str | None = None) -> list[dict[str, Any]]:
-        """Card summaries (mana cost, type line, small image, default printing) for up to twenty
-        exact names, for the suggestion list to decorate its rows: one batched Scryfall request
-        for the names not already in the day-long card cache; unknown names are left out."""
         wanted: list[str] = []
         seen: set[str] = set()
         for n in names:
@@ -1456,13 +1218,8 @@ class ScanService:
                 if exc.kind in ("unavailable", "rate_limited"):
                     raise ScanError(exc.kind, str(exc)) from exc
                 if exc.kind == "contract":
-                    # an answer that is no card list (an error page on the way): Scryfall could
-                    # not be read, which is not "no such card" (the deck page's Add a card says
-                    # that for an empty answer)
                     raise ScanError("unavailable", str(exc)) from exc
                 found = []
-            # Scryfall matches a name with its punctuation ignored ("Goblin" finds "_____ Goblin"):
-            # a card counts only for the name it really has (same_name).
             for card in found:
                 summary = summarize(card)
                 got = str(summary.get("name") or "")
@@ -1470,9 +1227,6 @@ class ScanService:
                     if _norm(n) not in out and same_name(n, got):
                         out[_norm(n)] = summary
                         self.scryfall.cards.put(f"peek:{_norm(n)}", summary)
-            # A token or an emblem ("Goblin", "Treasure"): the collection lookup leaves them out, so
-            # a short list (the printing picker asks for one name) looks for the exact name, tokens
-            # included. Never for a long list: each is one more request.
             left = [n for n in missing if _norm(n) not in out]
             if 0 < len(left) <= PEEK_EXTRAS:
                 for n in left:
@@ -1497,8 +1251,6 @@ class ScanService:
         page: int = 1,
         owner: str | None = None,
     ) -> dict[str, Any]:
-        """One page of a card search (the /cards page) through the member's lookup slot and the
-        shared pacer; Scryfall keeps the pages a while (ScryfallClient.search)."""
         try:
             with self._lookup_slot(owner):
                 return await self.scryfall.search(query, order=order, direction=direction, page=page)
@@ -1520,9 +1272,6 @@ class ScanService:
     )
 
     def ensure_search_options(self) -> None:
-        """Start reading the picker lists in the background when there are none yet, they are a
-        day old, or the last read was incomplete. Never blocks the caller; one read at a time,
-        and Scryfall is asked only for what its own day-long cache no longer holds."""
         if self._options_task is not None and not self._options_task.done():
             return
         fresh = self._options is not None and not self._options["partial"]
@@ -1535,15 +1284,9 @@ class ScanService:
         except RuntimeError:
             return
         self._options_next_try = time.monotonic() + OPTIONS_RETRY_SECONDS
-        # gateway-wide work: started outside any member's request context and lookup slot
         self._options_task = loop.create_task(self._read_search_options(), context=contextvars.Context())
 
     async def search_options(self) -> dict[str, Any]:
-        """What the card search's set, block and type pickers list: Scryfall's set list and its
-        type catalogs. The lists last read are answered at once (a read a day old is refreshed in
-        the background meanwhile); only the very first read is waited for. A catalog that cannot
-        be read now is left out (the picker still takes a typed type), and ``partial`` says so.
-        No member's lookup slot is held, so the searches a member runs never wait behind this."""
         self.ensure_search_options()
         if self._options is None and self._options_task is not None:
             await asyncio.shield(self._options_task)
@@ -1552,7 +1295,6 @@ class ScanService:
         return self._options
 
     def close(self) -> None:
-        """Cancel the background reads still running (called when the gateway shuts down)."""
         self.names.close()
         if self.copy is not None:
             self.copy.close()
@@ -1563,7 +1305,7 @@ class ScanService:
     async def _read_search_options(self) -> None:
         try:
             await self._read_search_options_now()
-        except Exception as exc:  # any other failure: keep the lists from earlier, try again later
+        except Exception as exc:
             logger.warning("card search lists not read (%s)", exc)
             self._options_error = ScanError("unavailable", "Scryfall's lists could not be read.")
 
@@ -1597,7 +1339,6 @@ class ScanService:
             "types": groups,
             "partial": partial,
         }
-        # an incomplete read never replaces complete lists from earlier
         if self._options is None or not partial or self._options["partial"]:
             self._options, self._options_at, self._options_error = out, time.monotonic(), None
 
@@ -1606,8 +1347,6 @@ class ScanService:
         counts = {s: 0 for s in STATUSES}
         for r in results:
             counts[r.status] = counts.get(r.status, 0) + 1
-        # A conflict keeps the card its name matched, for review, but is not ready to use: it stays
-        # out of the counts, the decklist and the changes until someone picks the card.
         resolved = ready_items(items)
         deferred = counts.get("deferred", 0)
         conflicts = counts.get("conflict", 0)
@@ -1648,7 +1387,6 @@ class ScanService:
                 )
         return out
 
-    # -- sessions -------------------------------------------------------------
     def new_session(self, sub: str, name: str, items: list[dict[str, Any]], *, source: str) -> dict[str, Any]:
         name = _clean_session_name(name)
         items = _clean_items(items)
@@ -1699,11 +1437,10 @@ class ScanService:
         return self.describe_session(row)
 
     def find_session(self, sub: str, ref: str) -> dict[str, Any]:
-        """By id, or by (case-insensitive) name, newest first."""
         ref = ref.strip()
         row = self.store.get(ref, sub) if ref.startswith("scan_") else None
         if row is None:
-            for r in self.store.list(sub, MAX_SESSIONS_PER_USER):  # every kept one, not the newest 50
+            for r in self.store.list(sub, MAX_SESSIONS_PER_USER):
                 if r["name"].lower() == ref.lower():
                     row = self.store.get(r["id"], sub)
                     break
@@ -1715,13 +1452,6 @@ class ScanService:
         return self.store.list(sub)
 
     async def are_cards(self, names: list[str]) -> dict[str, bool | None]:
-        """Whether each of ``names`` is a Magic card, for refusing a misspelt add when it is
-        proposed: the card-name catalog first, then, for a name the catalog lacks, Scryfall's exact
-        lookup (the catalog leaves out tokens and can be a day behind a new set). Only the first
-        ``MAX_CARD_CHECK_LOOKUPS`` such names are asked, one paced lookup each, so a proposal full
-        of new cards cannot hold up everyone's Scryfall calls; the client keeps both answers a while.
-        ``None`` when nothing can tell (catalog not loaded, Scryfall unreachable, past the
-        lookups asked): the caller then refuses nothing."""
         out: dict[str, bool | None] = {}
         asked = 0
         for name in names:
@@ -1740,8 +1470,6 @@ class ScanService:
         return out
 
     async def did_you_mean(self, names: list[str]) -> dict[str, str]:
-        """For names that are no card, the card Scryfall's fuzzy match takes each for: one paced
-        lookup per name, at most ``MAX_CARD_CHECK_LOOKUPS``; a name with no match is left out."""
         out: dict[str, str] = {}
         for name in names[:MAX_CARD_CHECK_LOOKUPS]:
             try:
@@ -1749,8 +1477,6 @@ class ScanService:
             except ScryfallError as exc:
                 if exc.kind != "not_found":
                     continue
-                # Scryfall's fuzzy match gives up on a swapped pair ("Sol Rnig"); resolve_cards'
-                # own recovery (letter swaps, then the name's first letters) still places it.
                 budget = _Budget(MAX_RECOVERY_LOOKUPS_PER_CALL, time.monotonic() + self.call_seconds)
                 try:
                     res = await self._recover(CardInput(name=name), "", budget)
@@ -1765,8 +1491,6 @@ class ScanService:
         return out
 
     def guessed_names(self, sub: str) -> dict[str, str]:
-        """Card names this member's scans matched from a misread name: matched name (lower case)
-        -> what was read. A proposal adding one of these cards says the name was guessed."""
         out: dict[str, str] = {}
         for listed in self.store.list(sub):
             row = self.store.get(listed["id"], sub)
@@ -1799,9 +1523,6 @@ class ScanService:
 
 
 def _wants_default(inp: CardInput, res: Resolution) -> bool:
-    """A match whose printing nobody chose (no set given, or not found in the set given), on a
-    printing that is no good as a default: not out yet, not on paper, or not in foil when foil
-    was asked for."""
     card = res.card
     if not card or res.status == "printing" or not card.get("oracle_id"):
         return False
@@ -1829,26 +1550,23 @@ def _ident_key(ident: dict[str, Any]) -> str:
     return "|".join(f"{k}={str(v).lower()}" for k, v in sorted(ident.items()))
 
 
-PEEK_EXTRAS = 2  # names a peek looks up among tokens and emblems when the collection lookup misses them
+PEEK_EXTRAS = 2
 
 
 def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
 
-# OCR of printed card names: digits that are really letters, and letter shapes that merge.
 _DIGITS_TO_L = str.maketrans({"0": "o", "1": "l", "5": "s", "8": "B"})
 _DIGITS_TO_I = str.maketrans({"0": "o", "1": "i", "5": "s", "8": "B"})
 _SWAPS = (("l", "i"), ("i", "l"), ("I", "l"), ("rn", "m"), ("m", "rn"))
 
 
 def _miss_key(inp: CardInput) -> str:
-    """The not-found memory's key: the name as matching folds it, with any set and number."""
     return f"{fold(inp.name)}|{inp.set_code.lower()}|{inp.collector_number.lower()}"
 
 
 def ocr_variants(name: str, limit: int) -> list[str]:
-    """Up to ``limit`` plausible corrections of ``name``: digits folded to letters, then single swaps."""
     out: list[str] = []
 
     def add(v: str) -> None:
@@ -1867,10 +1585,6 @@ def ocr_variants(name: str, limit: int) -> list[str]:
 
 
 def trimmed_starts(name: str) -> list[str]:
-    """``name`` without what the title bar's left edge adds in front of a printed name: a lone
-    lower-case letter ("l Sol Ring"), a lower-case first letter ("fSolRing"; printed names start
-    with a capital or a digit) or an I, l or 1 glued to a capital ("ISolRing"). Empty when the name
-    starts as a printed name can ("A Little Chat", "I Know All, I See All", "Island")."""
     out: list[str] = []
     first, _, rest = name.partition(" ")
     if len(first) == 1 and first.islower() and rest.strip():
@@ -1881,7 +1595,6 @@ def trimmed_starts(name: str) -> list[str]:
 
 
 def _rank_candidates(name: str, names: list[str], min_similarity: float) -> list[tuple[float, str]]:
-    """Autocomplete results that pass the similarity guard, best first, one per card face."""
     seen: set[str] = set()
     ranked: list[tuple[float, str]] = []
     for n in names:
@@ -1897,7 +1610,6 @@ def _rank_candidates(name: str, names: list[str], min_similarity: float) -> list
 
 
 def _similarity(a: str, b: str) -> float:
-    """0..1 resemblance of two names, ignoring case, punctuation and a split card's back half."""
     import difflib
 
     na, nb = _norm(a), _norm(b)
@@ -1912,12 +1624,10 @@ def _same_name(a: str, b: str) -> bool:
 
 
 def _front(name: str) -> str:
-    """Normalized front-face name: Scryfall lists some cards twice, once as "Name // Name"."""
     return _norm(name.split("//")[0])
 
 
 def _unique_completion(title: str, completions: list[str], name: str) -> bool:
-    """``title`` is a start of ``name`` and ``name`` is the only card the title completes to."""
     t = _norm(title)
     if not t or not _front(name).startswith(t):
         return False
@@ -1926,7 +1636,6 @@ def _unique_completion(title: str, completions: list[str], name: str) -> bool:
 
 
 def _same_card(a: dict[str, Any], b: dict[str, Any]) -> bool:
-    """Same oracle card (any printing); falls back to the name when an oracle id is missing."""
     if a.get("oracle_id") and b.get("oracle_id"):
         return a["oracle_id"] == b["oracle_id"]
     return _same_name(str(a.get("name", "")), str(b.get("name", "")))

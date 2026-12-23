@@ -1,9 +1,3 @@
-"""Select on the Binder's cards (0.7.46 audit QG-17, QOL-17): every row has a tick box, Select
-ticks every row on screen, and the bar offers what one row's menu offers and makes sense in
-bulk: Condition…, Finish…, Tags… and Remove, with Undo. The writes go through the same paths
-and limits as a single row's (one record at a time, read back); a row that is not the
-member's is refused by Archidekt and the notice says how many went."""
-
 from __future__ import annotations
 
 import html
@@ -55,7 +49,7 @@ async def test_condition_finish_and_tags_are_set_on_every_ticked_row(stack: Stac
             data={"csrf": csrf, "action": "bulk", "do": "condition", "condition": "LP", "sel": sel},
         )
         assert r.status_code == 303 and r.headers["location"].startswith("/collection?ok=bulk&t="), r.text
-        assert [_rows(stack)[rid]["condition"] for rid in ids] == [2, 2, 1]  # LP is 2 on Archidekt
+        assert [_rows(stack)[rid]["condition"] for rid in ids] == [2, 2, 1]
         page = (await b.http.get(r.headers["location"], headers=NAV)).text
         assert "Condition set on 2 cards." in page
         r = await b.http.post(
@@ -63,7 +57,6 @@ async def test_condition_finish_and_tags_are_set_on_every_ticked_row(stack: Stac
         )
         assert r.status_code == 303, r.text
         assert [_rows(stack)[rid]["modifier"] for rid in ids] == ["Foil", "Foil", "Normal"]
-        # tags: the member's own binder tags, by name; none ticked clears them
         ark = stack.ark
         ark.next_collection_tag_id += 1
         tid = ark.next_collection_tag_id
@@ -79,7 +72,6 @@ async def test_condition_finish_and_tags_are_set_on_every_ticked_row(stack: Stac
         assert [_rows(stack)[rid]["tags"] for rid in ids] == [[tid], [tid], []]
         page = (await b.http.get(r.headers["location"], headers=NAV)).text
         assert "Tags set on 2 cards." in page
-        # nothing ticked, or no choice: a plain message, nothing changed
         r = await b.http.post(
             "/collection", data={"csrf": csrf, "action": "bulk", "do": "condition", "condition": "NM"}
         )
@@ -123,7 +115,6 @@ async def test_remove_goes_at_once_and_undo_brings_the_rows_back(stack: Stack) -
                 x for x in back.values() if x["card"]["id"] == before[rid]["card"]["id"] and x["id"] != ids[2]
             )
             assert got["modifier"] == before[rid]["modifier"] and got["condition"] == before[rid]["condition"]
-        # spent
         r = await b.http.post(
             "/collection", data={"csrf": csrf, "action": "bulk_restore", "token": m.group(1)}
         )
@@ -152,7 +143,6 @@ async def test_a_bulk_change_has_a_limit_and_names_the_rows_that_did_not_go(stac
         assert r.status_code == 303 and "err=" in r.headers["location"]
         page = (await b.http.get(r.headers["location"], headers=NAV)).text
         assert f"at most {collection.MAX_BULK_ROWS} cards at a time" in page
-        # a row that is not in the binder (another member's, or gone): the rest still go
         sel = [f"{ids[0]} {rows[ids[0]]['card']['oracleCard']['name']}", "424242 Sol Ring"]
         r = await b.http.post(
             "/collection", data={"csrf": csrf, "action": "bulk", "do": "finish", "finish": "foil", "sel": sel}
@@ -166,9 +156,6 @@ async def test_a_bulk_change_has_a_limit_and_names_the_rows_that_did_not_go(stac
 
 
 async def test_undo_from_the_notice_keeps_the_view_and_filters(stack: Stack) -> None:
-    """Audit F-9 (eccfa3d9): the bulk notice's Undo went to the bare Binder. It goes back to the list
-    as it was looked at (view, sort, filters), as the removal's own redirect does: the Undo form
-    carries the page's address without the notice's own parameters."""
     b = await linked(stack)
     try:
         _seed(stack, 3)

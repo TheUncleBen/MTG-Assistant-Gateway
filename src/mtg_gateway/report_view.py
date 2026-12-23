@@ -1,15 +1,3 @@
-"""The human-facing view of a stored deck report (``/history/reports/{id}``) and its exports.
-
-The research service answers a goldfish run as Markdown ("# Goldfish run", "## Summary",
-"## Metrics" with a JSON block, "## Honesty report") and a validation as "# Validation:
-PASSED" or "ISSUES FOUND" with the problems under it. This module reads those texts into plain
-data (never raising on odd or partial input: a report of a failed run is still a page) and
-draws the page from that data: summary tiles with their confidence intervals, small inline-SVG
-charts coloured by the theme (no script), a plain-language account of what the simulation
-leaves out, the validation verdict, and the raw output folded away. The same data makes
-the Markdown and the self-contained HTML exports.
-"""
-
 from __future__ import annotations
 
 import copy
@@ -29,7 +17,6 @@ from .theme import ICON_DATA_URL, icon, plural, time_html, time_text
 from .theme import esc as _esc
 from .tool_labels import TOOLS
 
-# The simulator's honesty classes, in plain words.
 HONESTY_CLASSES = {
     "interaction_removal": "Removal and other interaction",
     "interaction_wipe": "Board wipes",
@@ -38,7 +25,6 @@ HONESTY_CLASSES = {
     "political": "Votes and choices for opponents",
     "unmodeled_other": "Other effects the solo test does not model",
 }
-# Its standing approximations (the "v1 model shortcuts"), in plain words.
 APPROXIMATIONS = {
     "any-color": "Treated as producing any color",
     "creature-producer": "Mana creatures can tap for mana the turn they arrive",
@@ -64,10 +50,6 @@ APPROXIMATIONS = {
     "own-life": "Your own life total is not tracked",
     "monarch": "The monarch's extra card is drawn at your upkeep",
 }
-# Which way each shortcut can push the solo test's numbers, and what it means, in a sentence. The
-# direction is read from what each shortcut says it does (not measured): "high" can make the deck
-# look better than it would play, "low" worse, "either" a small push either way. A shortcut not
-# listed here reads "either".
 SHORTCUT_PUSH = {
     "any-color": (
         "high",
@@ -110,21 +92,16 @@ PUSH_WORDS = {
 
 
 def _push(a: dict[str, Any]) -> tuple[str, str]:
-    """A shortcut's direction in words, and why (SHORTCUT_PUSH)."""
     push, why = SHORTCUT_PUSH.get(str(a.get("kind")), ("either", ""))
     return PUSH_WORDS[push][0], why
 
 
 def _by_push(approx: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The shortcuts that can flatter the deck first, then those that can hurt it, then the rest."""
     order = {"high": 0, "low": 1, "either": 2}
     return sorted(approx, key=lambda a: order[SHORTCUT_PUSH.get(str(a.get("kind")), ("either", ""))[0]])
 
 
 def split_card_names(text: str, known: set[str]) -> list[str]:
-    """The research service's comma-joined card names ("Lotus Field, Aesi, Tyrant of Gyre Strait")
-    as names, a name with a comma kept whole when the deck holds it (``known``: front faces, case
-    aside). Without known names nothing is split: the line is one item, never a wrong cut."""
     pieces = [p.strip() for p in str(text or "").split(", ") if p.strip()]
     if not known:
         return [", ".join(pieces)] if pieces else []
@@ -140,8 +117,6 @@ def split_card_names(text: str, known: set[str]) -> list[str]:
     return out
 
 
-# The milestones the simulator tracks as "reached by turn N", in plain words and plot order. A
-# 60-card game (no commander, 20 life) has no commander milestones and its kill is 20 damage.
 COMMANDER_MILESTONES = ("commander_cast", "cmdr21")
 MILESTONES = (
     ("commander_cast", "Commander cast"),
@@ -153,25 +128,18 @@ MAX_RAW = 60_000
 
 
 def _card_name(text: str) -> str:
-    """A card name the research service echoed, maybe as the deck's own line ("1 Aesi, Tyrant
-    of Gyre Strait (cmr) 365 *F* [Commander]"): the name alone (0.7.46 review F9)."""
     m = DECK_LINE.match(" ".join(text.split()))
     return (m.group("name").strip() if m else "") or text
 
 
 def front_face(name: Any) -> str:
-    """The front face of a double-faced card name ("A // B" -> "A"), other names unchanged."""
     text = str(name or "").strip()
     return text.split(" // ")[0].strip() or text
 
 
-# The simulator's low-impact heading adds "(only this group supports 'the sim agrees this card
-# underperforms')": a goldfish game has no opponent, so it supports no such claim (QA-005).
 UNDERPERFORMS = re.compile(r"\s*\(only this group supports 'the sim agrees this card underperforms'\)")
 
 
-# The research service's validation says its cards were "verified" on Scryfall; the gateway's
-# wording never says "verified" (mf_proxy rewrites new answers, plain_words stored ones).
 VERIFIED_WORDS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(cards?) verified on Scryfall\b"), r"\1 found on Scryfall"),
     (re.compile(r"\b(\d+ cards?) verified\."), r"\1 found on Scryfall."),
@@ -185,18 +153,13 @@ def found_not_verified(text: str) -> str:
 
 
 def plain_words(text: str) -> str:
-    """The simulator's text without the assistant tool names it mentions (``goldfish_report``,
-    ``goldfish_annotate``): the page speaks to a person, not to an assistant."""
     text = found_not_verified(text)
     text = re.sub(r'Full report: goldfish_report\("([^"]*)"\)', r"Run ID: \1", text)
     text = re.sub(r"\s*\(candidates for annotation; see goldfish_annotate\)", " (could be annotated)", text)
     text = re.sub(r"goldfish_report\((\"?)([^)\"]*)\1\)", r"run \2", text)
     text = UNDERPERFORMS.sub("", text)
     text = re.sub(r"\bgoldfish_([a-z_]+)", lambda m: m.group(1).replace("_", " "), text)
-    # the gateway's own tool names: a pointer for an assistant ("(get_deck_report)") is dropped,
-    # "deck_stats on the deck" points to the deck page's Deck stats, any other becomes its words
     text = _TOOL_NOTE.sub("", text).replace("deck_stats on the deck", "Deck stats, on the deck's page")
-    # the research service's "2 card(s)": a real plural, as every page of the gateway
     text = _COUNT_S.sub(lambda m: plural(int(m.group(1)), m.group(2)), text)
     return _TOOL_WORD.sub(lambda m: "“" + TOOLS[m.group(1)].name + "”", text)
 
@@ -208,10 +171,7 @@ _TOOL_WORD = re.compile(r"\b(" + "|".join(map(re.escape, sorted(TOOLS, key=len, 
 _TOOL_NOTE = re.compile(r"\s*\(" + _TOOL_WORD.pattern + r"\)")
 
 
-# -- reading the simulator's text --------------------------------------------------
 def split_sections(text: str) -> tuple[str, dict[str, str]]:
-    """The text before the first ``## `` heading and each ``## `` section's body, keyed by the
-    heading in lower case (a later duplicate heading wins)."""
     preamble: list[str] = []
     sections: dict[str, str] = {}
     current: str | None = None
@@ -232,7 +192,6 @@ def split_sections(text: str) -> tuple[str, dict[str, str]]:
 
 
 def _json_block(body: str) -> Any:
-    """The JSON inside a fenced block (or the whole body when it is bare JSON), else None."""
     m = re.search(r"```(?:json)?\s*\n(.*?)\n\s*```", body, re.S)
     raw = m.group(1) if m else body
     try:
@@ -268,8 +227,6 @@ def _float(value: Any) -> float | None:
 
 
 def _rate(value: Any) -> dict[str, Any] | None:
-    """A simulator rate ``{"value": 0.57, "ci": [lo, hi]}`` (or a bare number) as a dict with
-    floats, else None."""
     if isinstance(value, dict):
         v = _float(value.get("value"))
         if v is None:
@@ -284,7 +241,6 @@ def _rate(value: Any) -> dict[str, Any] | None:
 
 
 def _cards(items: Any) -> list[dict[str, Any]]:
-    """Honesty entries (``{"name", "drawn_pct"}`` dicts or bare names) as name + drawn share."""
     out = []
     if not isinstance(items, list):
         return out
@@ -325,7 +281,6 @@ _DRAWN = re.compile(r"(.+?) \(drawn (\d+(?:\.\d+)?)%\)(?:, |$)")
 
 
 def _honesty_from_text(body: str) -> dict[str, Any]:
-    """The honesty report read from its text, for runs whose JSON lacks it (or is unreadable)."""
     out: dict[str, Any] = {"out_of_scope": [], "unrecognized": [], "low_impact": [], "approximations": []}
     group: str | None = None
     for line in body.splitlines():
@@ -373,7 +328,6 @@ def _honesty_from_text(body: str) -> dict[str, Any]:
 
 
 def _quantities(value: Any) -> dict[str, int]:
-    """The stored copies per card, keyed by the front face in lower case."""
     if not isinstance(value, dict):
         return {}
     return {
@@ -383,17 +337,12 @@ def _quantities(value: Any) -> dict[str, int]:
     }
 
 
-# What a page says for a research part that failed as an error (the service down, a timeout, a crash on
-# its side): its own words name tools and are kept for the assistant only. A gateway note (a restart
-# in the middle, a refusal it caught) is said as it is.
 RESEARCH_FAILED = f"The solo test could not run: {outage('unreachable', 'the research service')}"
 CHECK_FAILED = f"The legality check could not run: {outage('unreachable', 'the research service')}"
 _TOOL_ERROR = re.compile(r"\s*Error executing tool\b", re.IGNORECASE)
 
 
 def research_failure(block: Any, fallback: str) -> str | None:
-    """The page's sentence for a stored research block that failed as an error (``fallback``), or
-    with a gateway note (the note); None for any other block, whose text is the story."""
     if not isinstance(block, dict) or block.get("ok"):
         return None
     note = block.get("note")
@@ -405,16 +354,12 @@ def research_failure(block: Any, fallback: str) -> str | None:
     return None
 
 
-# Parsed simulation blocks by their content: a report page reads its block in several places
-# (the header, the tiles, the Markdown copy, the coverage line), and the same report is opened
-# again and again; the regex work runs once per block. Bounded, oldest out first.
 _PARSED: OrderedDict[str, dict[str, Any]] = OrderedDict()
 _PARSED_MAX = 64
 _PARSED_LOCK = threading.Lock()
 
 
 def _block_key(block: dict[str, Any]) -> str:
-    """What parse_goldfish reads from a block, as one short digest."""
     h = hashlib.blake2b(digest_size=16)
     for part in (
         block.get("text") if isinstance(block.get("text"), str) else "",
@@ -422,7 +367,6 @@ def _block_key(block: dict[str, Any]) -> str:
         json.dumps(block.get("quantities"), sort_keys=True, default=str) if block.get("quantities") else "",
         json.dumps(block.get("mana_cards"), default=str) if block.get("mana_cards") else "",
         json.dumps(block.get("error"), default=str) if block.get("error") else "",
-        # a failed block's reason (research_failure): two failures with different notes are two parses
         block.get("note") if isinstance(block.get("note"), str) else "",
         str(bool(block.get("ok"))),
     ):
@@ -432,21 +376,15 @@ def _block_key(block: dict[str, Any]) -> str:
 
 
 def parse_goldfish(block: Any, *, deck_size: int | None = None) -> dict[str, Any] | None:
-    """The simulation block of a stored report (``{"tool","ok","data"?,"text"?}``) as plain
-    data. None for no block; never raises. ``deck_size`` (the deck's card count from the
-    statistics) backs the share-of-deck figures when the text does not say the deck size.
-    Each call returns its own copy (callers mark the cards up); the parse itself is kept."""
     if not isinstance(block, dict):
         return None
     key = _block_key(block)
-    with _PARSED_LOCK:  # held through the parse: a second reader of the same block waits for it
+    with _PARSED_LOCK:
         hit = _PARSED.get(key)
         if hit is not None:
             _PARSED.move_to_end(key)
             out = copy.deepcopy(hit)
         else:
-            # parsed once whatever the caller's deck size: the text's own size wins, and a text
-            # without one takes the caller's below
             out = _parse_goldfish(block, deck_size=None)
             _PARSED[key] = copy.deepcopy(out)
             while len(_PARSED) > _PARSED_MAX:
@@ -465,7 +403,7 @@ def _parse_goldfish(block: dict[str, Any], *, deck_size: int | None) -> dict[str
     out: dict[str, Any] = {
         "ok": ok,
         "commander": None,
-        "format": None,  # "constructed" for a 60-card game
+        "format": None,
         "deck_size": deck_size,
         "games": None,
         "seed": None,
@@ -477,14 +415,11 @@ def _parse_goldfish(block: dict[str, Any], *, deck_size: int | None) -> dict[str
         "honesty": {"out_of_scope": [], "unrecognized": [], "low_impact": [], "approximations": []},
         "message": None,
         "raw": plain_words(text[:MAX_RAW]),
-        # copies of each card in the simulated deck (reports._keep_quantities; none before 0.7.30)
         "quantities": _quantities(block.get("quantities")),
     }
     for line in preamble.splitlines():
         s = line.strip()
         if s.lower().startswith("warning"):
-            # "Warning — not recognized by Scryfall, skipped: A // B, C": one sentence, back faces
-            # dropped (names may hold commas, so the list is not split into cards here).
             body = re.sub(r"^warning\s*[—:-]\s*", "", s, flags=re.I)
             body = re.sub(r" // [^,]*", "", body)
             body = re.sub(
@@ -506,7 +441,6 @@ def _parse_goldfish(block: dict[str, Any], *, deck_size: int | None) -> dict[str
             elif key == "commander" and val:
                 out["commander"] = _card_name(val)
             elif key == "format" and val:
-                # "Format: 60-card (no commander, 20 life, on the play)"
                 out["format"] = "constructed" if val.startswith("60-card") else val
             elif key == "run_id" and val:
                 out["run_id"] = val
@@ -544,15 +478,12 @@ def _parse_goldfish(block: dict[str, Any], *, deck_size: int | None) -> dict[str
     if out["quantities"]:
         for card in [*honesty["unrecognized"], *(c for grp in honesty["out_of_scope"] for c in grp["cards"])]:
             card["copies"] = out["quantities"].get(front_face(card["name"]).casefold())
-    # Lands and mana makers (reports._research "mana_cards", and the basic lands of a report made
-    # before it) are left out of "never mattered": their effect is the mana the test counts.
     mana = {front_face(n).casefold() for n in block.get("mana_cards") or [] if isinstance(n, str)}
     honesty["low_impact"] = [
         n for n in honesty["low_impact"] if front_face(n).casefold() not in mana and not is_basic_land(n)
     ]
     out["honesty"] = honesty
     if not out["metrics"] and not out["summary"]:
-        # A refusal or an outage: the simulator's sentence is the whole story.
         out["message"] = plain_words(preamble or text)[:600] or (
             "The solo test did not run for this report." if not ok else ""
         )
@@ -563,8 +494,6 @@ def _parse_goldfish(block: dict[str, Any], *, deck_size: int | None) -> dict[str
 
 
 def parse_validation(block: Any) -> dict[str, Any] | None:
-    """The validation block as a verdict (``passed``, ``issues``, ``failed`` or None when the text
-    gives none), a headline and the lines under it. None for no block; never raises."""
     if not isinstance(block, dict):
         return None
     failure = research_failure(block, CHECK_FAILED)
@@ -578,8 +507,6 @@ def parse_validation(block: Any) -> dict[str, Any] | None:
     verdict: str | None = None
     headline = ""
     rest: list[str] = []
-    # The same lines as the text's own sections (``groups``, for the exports): a heading ("" for
-    # the lines before the first one) and its items, each with the indented items under it.
     groups: list[dict[str, Any]] = [{"heading": "", "items": []}]
     for ln in lines:
         s = ln.strip()
@@ -594,7 +521,7 @@ def parse_validation(block: Any) -> dict[str, Any] | None:
                 verdict = "issues"
             continue
         heading = s.startswith("#")
-        if heading:  # a later section ("## Gateway checks") reads as a plain line
+        if heading:
             s = s.lstrip("# ").strip()
         s = re.sub(r"\*\*(.+?)\*\*", r"\1", s)
         bullet = s.startswith(("- ", "* "))
@@ -604,7 +531,7 @@ def parse_validation(block: Any) -> dict[str, Any] | None:
             s = front_face(s)
         rest.append(s)
         items = groups[-1]["items"]
-        if len(rest) > 200:  # as many as ``lines`` keeps
+        if len(rest) > 200:
             continue
         if heading:
             groups.append({"heading": plain_words(s), "items": []})
@@ -625,7 +552,6 @@ def parse_validation(block: Any) -> dict[str, Any] | None:
     }
 
 
-# -- numbers ---------------------------------------------------------------------
 def _pct(v: float | None, digits: int = 0) -> str:
     return "–" if v is None else f"{100 * v:.{digits}f}%"
 
@@ -644,8 +570,6 @@ def _ci_text(rate: dict[str, Any] | None) -> str:
 
 
 def _cumulative(hist: Any, turns: int) -> list[float | None]:
-    """Share of games that reached a milestone by each turn 1..turns, from the simulator's
-    turn histogram (counts of games by the turn they first reached it)."""
     if not isinstance(hist, dict):
         return []
     counts: dict[int, int] = {}
@@ -653,16 +577,14 @@ def _cumulative(hist: Any, turns: int) -> list[float | None]:
         t, n = _int(k), _int(v)
         if t is not None and n is not None:
             counts[t] = counts.get(t, 0) + n
-    return [sum(n for t, n in counts.items() if t <= turn) for turn in range(1, turns + 1)]  # type: ignore[misc]
+    return [sum(n for t, n in counts.items() if t <= turn) for turn in range(1, turns + 1)]
 
 
 def kill_damage(g: dict[str, Any]) -> int:
-    """The damage the simulation's kill stands for: the opponent's starting life."""
     return 20 if g.get("format") == "constructed" else 40
 
 
 def tiles_for(g: dict[str, Any]) -> list[dict[str, Any]]:
-    """The headline numbers: label, value, interval, note."""
     m = g.get("metrics") or {}
     turns = g.get("until_turn") or 10
     out: list[dict[str, Any]] = []
@@ -716,8 +638,6 @@ def tiles_for(g: dict[str, Any]) -> list[dict[str, Any]]:
         )
     oc = m.get("on_curve") if isinstance(m.get("on_curve"), dict) else {}
     r = _rate(oc.get("pct_all_drops_through_t5"))
-    # The simulator names this "through turn 5" whatever the last turn played; a shorter run
-    # never got that far, so the tile would claim turns that were not played.
     if r and (not isinstance(g.get("until_turn"), int) or g["until_turn"] >= 5):
         out.append(
             {"label": "Every land drop through turn 5", "value": _pct(r["value"]), "rate": r, "note": ""}
@@ -739,11 +659,6 @@ def tiles_for(g: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def speed_numbers(block: Any) -> dict[str, Any]:
-    """The simulation's speed numbers a deck's report trend follows (reports.TREND_METRICS):
-    the commander's median cast turn, the median turn lethal damage (40, or 20 in a 60-card game)
-    was dealt when it was, and the
-    share of games (in percent) that dealt it by the last simulated turn (``until_turn``). Only
-    what a successful simulation stored; a missing number is None, never guessed."""
     g = parse_goldfish(block)
     out: dict[str, Any] = {
         "commander_cast_median_turn": None,
@@ -765,9 +680,6 @@ def speed_numbers(block: Any) -> dict[str, Any]:
 
 
 def goldfish_settings(block: Any) -> dict[str, Any]:
-    """How a stored simulation was run, as its result says: games, seed, last simulated turn and
-    whether it was a 60-card game (``constructed``). Only what a successful run stated; a missing
-    value is None."""
     g = parse_goldfish(block)
     if not g or not g["ok"]:
         return {}
@@ -779,13 +691,12 @@ def goldfish_settings(block: Any) -> dict[str, Any]:
     }
 
 
-# -- drawing -----------------------------------------------------------------------
 def _tile(t: dict[str, Any]) -> str:
     rate = t.get("rate")
     ci = ""
     if rate and rate.get("lo") is not None and rate.get("hi") is not None:
         lo, hi = max(0.0, rate["lo"]), min(1.0, rate["hi"])
-        text = t.get("ci_text") or _ci_text(rate)  # the Forge card writes it as its table does
+        text = t.get("ci_text") or _ci_text(rate)
         ci = (
             f"<span class='ci' title='95% interval {_esc(text)}'>"
             f"<i style='left:{100 * lo:.1f}%;width:{max(1.0, 100 * (hi - lo)):.1f}%'></i></span>"
@@ -796,8 +707,6 @@ def _tile(t: dict[str, Any]) -> str:
 
 
 def svg_lines(series: list[tuple[str, list[float | None]]], *, turns: int, label: str) -> str:
-    """A line chart of shares (0..1) by turn, one polyline per series, as inline SVG. The y axis
-    is 0–100%, gridlines every 25%; colours come from the theme through the ``s1..s4`` classes."""
     series = [(name, pts) for name, pts in series if any(isinstance(p, (int, float)) for p in pts)]
     if not series or turns < 1:
         return ""
@@ -817,7 +726,6 @@ def svg_lines(series: list[tuple[str, list[float | None]]], *, turns: int, label
     for frac in (0.0, 0.25, 0.5, 0.75, 1.0):
         yy = y(frac)
         parts.append(f"<line class='grid' x1='{left}' y1='{yy:.1f}' x2='{w - right}' y2='{yy:.1f}'/>")
-        # centred on its gridline, whatever its size (static/topbar.js sizes the labels)
         parts.append(
             f"<text class='y' x='{left - 4}' y='{yy:.1f}' text-anchor='end' dominant-baseline='central'>"
             f"{int(frac * 100)}%</text>"
@@ -826,8 +734,6 @@ def svg_lines(series: list[tuple[str, list[float | None]]], *, turns: int, label
     every = 1 if turns <= 12 else 2
     for i in range(turns):
         if (i + 1) % every == 0 or i == 0:
-            # the last turn's label ends at the chart's edge (centred, it ran past it), and the
-            # first starts at the axis, clear of "0%" beside it
             anchor = "end" if i == turns - 1 and turns > 1 else "start" if i == 0 else "middle"
             parts.append(
                 f"<text class='x' x='{x(i):.1f}' y='{y(0) + 4:.1f}' text-anchor='{anchor}' "
@@ -853,8 +759,6 @@ def svg_lines(series: list[tuple[str, list[float | None]]], *, turns: int, label
 def svg_columns(
     values: list[tuple[str, float | None]], *, label: str, unit: str = "", digits: int = 1
 ) -> str:
-    """A column chart (one column per turn or bucket) as inline SVG, values printed above the
-    columns; the column colour is the theme's orange through the ``col`` class."""
     vals = [(k, _float(v)) for k, v in values]
     if not vals or not any(v is not None for _k, v in vals):
         return ""
@@ -884,7 +788,6 @@ def svg_columns(
                     f"{_num(v, digits)}</text>"
                 )
         if (i + 1) % every == 0 or i == 0 or n <= 12:
-            # under the axis line, whatever its size (static/topbar.js sizes the labels)
             parts.append(
                 f"<text class='x' x='{cx:.1f}' y='{top + ph + 4:.1f}' text-anchor='middle' "
                 f"dominant-baseline='text-before-edge'>{_esc(k)}</text>"
@@ -894,7 +797,6 @@ def svg_columns(
 
 
 def charts_for(g: dict[str, Any]) -> list[tuple[str, str, str]]:
-    """(title, blurb, svg) for each chart the metrics support."""
     m = g.get("metrics") or {}
     turns = g.get("until_turn") if isinstance(g.get("until_turn"), int) and g["until_turn"] > 0 else None
     games = g.get("games") if isinstance(g.get("games"), int) and g["games"] > 0 else None
@@ -915,7 +817,7 @@ def charts_for(g: dict[str, Any]) -> list[tuple[str, str, str]]:
             d = m.get(key) if isinstance(m.get(key), dict) else None
             if d and isinstance(d.get("histogram"), dict):
                 counts = _cumulative(d["histogram"], turns)
-                series.append((label, [c / games for c in counts]))  # type: ignore[operator]
+                series.append((label, [c / games for c in counts]))
         svg = svg_lines(series, turns=turns, label="Share of games that reached each milestone, by turn")
         if svg:
             out.append(
@@ -966,8 +868,6 @@ def _share(count: int, deck_size: int | None) -> str:
 
 
 def _names(cards: list[dict[str, Any]], *, menu: bool = False) -> str:
-    """The names as a list; ``menu`` (the signed-in page) makes each a card the shared card menu
-    opens on (static/menus.js: ``button.cardlink[data-card]``), never in the scriptless export."""
     items = []
     for c in cards:
         copies = f"{c['copies']}× " if isinstance(c.get("copies"), int) and c["copies"] > 1 else ""
@@ -984,22 +884,15 @@ def _names(cards: list[dict[str, Any]], *, menu: bool = False) -> str:
 
 
 def _md_name(c: dict[str, Any]) -> str:
-    """A card in a Markdown list, the commander marked as the page marks it."""
     copies = f"{c['copies']}× " if isinstance(c.get("copies"), int) and c["copies"] > 1 else ""
     return copies + front_face(c["name"]) + (" (commander)" if c.get("commander") else "")
 
 
 def _copies(cards: list[dict[str, Any]]) -> int:
-    """How many copies the listed cards are (each counts once without a stored quantity)."""
     return sum(c["copies"] if isinstance(c.get("copies"), int) else 1 for c in cards)
 
 
 def coverage(g: dict[str, Any]) -> dict[str, Any] | None:
-    """How much of the deck the simulator modeled, counted in copies: ``modeled``, the deck's cards
-    less those it played without their effect and those out of its scope (set aside on purpose),
-    and ``known``, those less only the ones played without their effect. The honesty report
-    names each card once; the copies come from the quantities kept with the run (0.7.30). A
-    60-card game stored before that has several copies per card and no quantities, so no figure."""
     h = g.get("honesty") or {}
     size = g.get("deck_size")
     if not isinstance(size, int) or size <= 0:
@@ -1023,8 +916,6 @@ def coverage_text(g: dict[str, Any]) -> str:
     c = coverage(g)
     if c is None:
         return ""
-    # both figures, as scripts/measure_recognition.py prints them (measured now on precons and test
-    # decks, on real decks at deploy)
     return (
         f"Played with their effect: {c['modeled']} of {c['deck_size']} cards ({c['pct']}% of the deck). "
         f"Known: {c['known']} of {c['deck_size']} cards ({c['known_pct']}% of the deck), counting the "
@@ -1032,10 +923,7 @@ def coverage_text(g: dict[str, Any]) -> str:
     )
 
 
-# The cards the simulator plays without their effect (its "unrecognized" group), in plain words.
 UNMODELED_HEADING = "Played without their effect"
-# An assistant can describe only some of these (about 6 to 8 of Liesa's 33), so the
-# text says so; the sentence on saving shows only when the gateway can save (the schema 14 table).
 UNMODELED_TEXT = (
     "The solo test found these cards and their exact text, but has no card model for them (a short "
     "description of what a card does, in the solo test's own terms), so it drew and cast them without "
@@ -1043,12 +931,10 @@ UNMODELED_TEXT = (
     "assistant may be able to write card models for some of them from their exact text. Many cards "
     "need things the solo test does not model, such as opponents to interact with."
 )
-# Said only when the report has a finished Forge solo test (Forge plays nearly every card).
 UNMODELED_FORGE_TEXT = (
     "The Forge solo test above played them with their real rules, except any it lists under "
     "“Cards Forge left out”."
 )
-# The other groups' explanations, shared by the signed-in page and the export.
 OUT_OF_SCOPE_TEXT = (
     "The solo test plays against opponents who do nothing, so removal, board wipes, counterspells and "
     "protection have nothing to act on. Spells that only do that stayed in hand. Creatures and other "
@@ -1061,8 +947,6 @@ LOW_IMPACT_TEXT = (
     "a real table."
 )
 APPROX_HEADING = "Shortcuts the solo test takes"
-# always shown above the shortcuts (the owner 2026-11-11 did not follow "which way it can push the
-# numbers"): what a shortcut is and what its label means, in one line; Details has the example
 APPROX_LEAD = (
     "To play fast, the solo test bends a few rules, such as letting a mana creature tap for mana "
     "the turn it arrives. Each one says whether it may make your results look better or worse "
@@ -1089,9 +973,6 @@ KEPT_TEXT = (
 
 
 def kept_models(r: dict[str, Any]) -> list[dict[str, Any]]:
-    """The kept card models a report's solo test played: card, model hash, when it last
-    changed; only the member's own play. None while kept models
-    are switched off, even for a report made while they were on."""
     if not card_models.SWITCHED_ON:
         return []
     block = r.get("goldfish") if isinstance(r.get("goldfish"), dict) else {}
@@ -1100,13 +981,11 @@ def kept_models(r: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _kept_who(u: dict[str, Any]) -> str:
-    # every saved description is the member's own, so only its date is said
     when = time_text(u.get("changed_at"))[:10]
     return f"last changed {when}" if when else ""
 
 
 REMOVE_MODEL_LABEL = "Remove"
-# What the report page says after a Remove (?models=…)
 MODEL_NOTICES = {
     "removed": "The card model was removed. Later solo tests play that card without its effect "
     "again, until a new card model is saved.",
@@ -1115,21 +994,16 @@ MODEL_NOTICES = {
 }
 
 
-# Put before a Play more games run's reason when its games did not start (the report page and the
-# play_more_games tool).
 MORE_DID_NOT_START = "The extra games did not start. "
 
 
 def more_games_html(f: Any, csrf: str, report_id: str) -> str:
-    """The Play more games button under the Forge card, when the report can take more games (the
-    Forge view's ``more_games``). Always present as an empty holder, so forge-live.js can fill it in
-    once a run ends."""
     games = f.get("more_games") if isinstance(f, dict) else None
     if not (isinstance(games, int) and games > 0 and csrf and report_id):
         return "<div id='forge-more'></div>"
     word = "game" if games == 1 else "games"
     other = f.get("more_with")
-    if isinstance(other, str) and other:  # a comparison: both decks get as many
+    if isinstance(other, str) and other:
         line = (
             f"Plays {games} more Forge {word} for this deck and {games} for {_esc(other)}, the other deck "
             "of this comparison, against the same opponents, so the two stay even. Each report's win "
@@ -1154,7 +1028,6 @@ def more_games_html(f: Any, csrf: str, report_id: str) -> str:
 
 
 def model_box_id(prefix: str, name: str) -> str:
-    """The id of the confirm box for one saved description (letters, digits and dashes only)."""
     slug = re.sub(r"[^a-z0-9]+", "-", front_face(name).casefold()).strip("-") or "card"
     return f"{prefix}-{slug}"
 
@@ -1162,9 +1035,6 @@ def model_box_id(prefix: str, name: str) -> str:
 def _remove_form(
     u: dict[str, Any], csrf: str, report_id: str, button: str = "btn small", box_prefix: str = ""
 ) -> str:
-    """The adder's Remove button for a saved description (``button``: its classes). With
-    ``box_prefix`` the button opens the page's confirm box for this card first (ui.box; the box
-    holds the form that removes); without scripts it submits as before."""
     card = front_face(u["name"])
     opener = f" {ui.box_open_attr(model_box_id(box_prefix, u['name']))}" if box_prefix else ""
     return (
@@ -1185,10 +1055,6 @@ def kept_models_html(
     button: str = "btn small",
     box_prefix: str = "",
 ) -> str:
-    """The saved descriptions this run played. ``removable`` holds the cards (front face, case
-    aside) whose saved description is now the member's own: those get a Remove button
-    (``button``: its classes; the signed-in page draws it as a red outline that opens a confirm
-    box, ``box_prefix``)."""
     if not used:
         return ""
     items = "".join(
@@ -1212,8 +1078,6 @@ ASK_LABEL = "Copy a request for your assistant"
 
 
 def _ask_context(honesty: dict[str, Any] | None) -> str:
-    """The request's closing context: the solo test's other groups (need opponents, played
-    but never mattered, shortcuts), so the assistant can say where any of those cards matters."""
     h = honesty if isinstance(honesty, dict) else {}
     parts: list[str] = []
     left = [front_face(c["name"]) for grp in h.get("out_of_scope") or [] for c in grp.get("cards") or []]
@@ -1243,12 +1107,7 @@ def ask_prompt(
     models: bool = False,
     honesty: dict[str, Any] | None = None,
 ) -> str:
-    """What the member pastes into Claude or ChatGPT to have these cards modeled (the same words
-    for both): the assistant reads each card's exact text and passes its models to a new run.
-    ``models``: the gateway keeps card models, so the request asks which it kept. ``honesty``:
-    the solo test's other groups, added as context (_ask_context)."""
     names = ", ".join(front_face(c["name"]) for c in cards)
-    # the last clause only while kept models are switched on
     told = (
         ", which cards you could not describe, and which models the gateway kept, if any."
         if models
@@ -1272,9 +1131,6 @@ def ask_html(
     cls: str = "btn small",
     button: str = "",
 ) -> str:
-    """The copy button and its hidden text for the request above (export.js copies it). ``honesty``:
-    the parsed solo test's honesty groups, which the request adds as context. ``cls`` and
-    ``button``: the button's classes and its inside (its words by default)."""
     if not cards:
         return ""
     g = r.get("goldfish") if isinstance(r.get("goldfish"), dict) else {}
@@ -1295,14 +1151,11 @@ def ask_html(
     )
 
 
-# The 300 automatic games are the "solo test"; "Goldfish" is the page where the member
-# plays a hand. Forge's games always seat bundled precons (forge.start_run).
 SOLO_NAME = "Quick solo test"
 FORGE_HEADING = "Forge games (against precons)"
 
 
 def solo_heading(g: dict[str, Any] | None) -> str:
-    """The solo test's heading, with its game count when the run says it."""
     games = (g or {}).get("games")
     if isinstance(games, int) and not isinstance(games, bool) and games > 0:
         return f"{SOLO_NAME} ({games} games, no opponents)"
@@ -1312,20 +1165,11 @@ def solo_heading(g: dict[str, Any] | None) -> str:
 def honesty_groups(
     g: dict[str, Any], ask: str = "", *, menu: bool = False, forge_full: bool = False
 ) -> list[tuple[str, str, str, str]]:
-    """The groups of the "what the quick solo test leaves out" panel, in order, as (key, heading,
-    count words, body): the cards played without their effect (with ``ask`` under their names),
-    those that need opponents, those played but never mattered, and the model's shortcuts. The
-    export draws them as headed blocks (honesty_html); the signed-in page has its own inset lists
-    (report_page.model_section_html), with the card
-    menu on every name (``menu``). ``forge_full``: the report has a finished Forge solo test,
-    which plays the cards the quick test has no model for."""
     h = g.get("honesty") or {}
     size = g.get("deck_size")
     out: list[tuple[str, str, str, str]] = []
     unrec = h.get("unrecognized") or []
     if unrec:
-        # The simulator found these cards (their exact text comes from Scryfall; a name it cannot
-        # find is a warning above); "unrecognized" is its word for "no effect model yet".
         out.append(
             (
                 "unmodeled",
@@ -1384,22 +1228,17 @@ def honesty_groups(
 
 
 def forge_solo_done(r: dict[str, Any]) -> bool:
-    """The report has a finished Forge solo test, which plays the cards the quick test cannot."""
     fs = r.get("forge_solo")
     return isinstance(fs, dict) and fs.get("state") == "done"
 
 
 def honesty_html(g: dict[str, Any], ask: str = "", *, forge_full: bool = False) -> str:
-    """The "what the quick solo test leaves out" panel body, or '' when there is nothing to say.
-    ``ask`` is the copy-a-request block (ask_html) the signed-in page puts under the cards played
-    without their effect."""
     h = g.get("honesty") or {}
     parts: list[str] = []
     if (h.get("unrecognized") or h.get("out_of_scope")) and coverage_text(g):
         parts.append(f"<p class='b coverage'>{_esc(coverage_text(g))}</p>")
     for key, heading, count, body in honesty_groups(g, ask, forge_full=forge_full):
         cls = "group unmodeled" if key == "unmodeled" else "group"
-        # the shortcuts' count is the page's fold summary only
         small = f" <small>{_esc(count)}</small>" if count and key != "approx" else ""
         parts.append(f"<div class='{cls}'><h3>{heading}{small}</h3>{body}</div>")
     return "".join(parts)
@@ -1412,7 +1251,6 @@ CONSTRUCTED_VALIDATION = (
 
 
 def _validation_badge(v: dict[str, Any] | None) -> str:
-    """The validation's label in the export: the live page's words, colours and icons."""
     if v is None:
         return ""
     return {
@@ -1476,10 +1314,7 @@ FORGE_STATE_TEXT = {
     "skipped": "No Forge games for this report.",
     "busy": "Forge is busy with other runs. This one waits in the queue.",
 }
-# A report without Forge games (Forge off, or left out of this report) says so where Forge's games
-# would be (reports.PREFLIGHT_ONLY).
 PREFLIGHT_ONLY = "Preflight only (no rules engine)"
-# The overall status (reports.report_status) in words, for the page head and the Markdown.
 STATUS_TEXT = {
     "complete": "complete",
     "running": "running: Forge games are going",
@@ -1489,7 +1324,6 @@ STATUS_TEXT = {
 }
 
 
-# How a game ended (forge.summarise "ended") and how a seat lost (forge.LOSS_KINDS), in words.
 ENDED_TEXT = {
     "won": "Won by a player",
     "draw": "Draw",
@@ -1510,7 +1344,6 @@ def _seconds_text(seconds: Any) -> str:
     if _float(seconds) is None:
         return "–"
     seconds = float(seconds)
-    # a number keeps its unit on a phone's narrow tile (no space to wrap at)
     if seconds < 90:
         return f"{seconds:g}\u00a0s"
     minutes, rest = divmod(round(seconds), 60)
@@ -1528,9 +1361,6 @@ def _losses_text(losses: Any) -> str:
 
 
 def forge_results_html(f: dict[str, Any]) -> str:
-    """Forge's games laid out: headline tiles, one row per seat with its wins, win rate, 95%
-    interval and how it lost, how the games ended, and each game in a folded table. '' before any
-    game has finished."""
     res = f.get("result") if isinstance(f.get("result"), dict) else {}
     seats = [s for s in res.get("seats") or [] if isinstance(s, dict)]
     games = _int(res.get("games")) or 0
@@ -1546,7 +1376,6 @@ def forge_results_html(f: dict[str, Any]) -> str:
             "rate": {"lo": _float(low), "hi": _float(high)},
             "ci_text": _interval([low, high]),
         },
-        # runs stored before 0.7.30 have only the average, and say so
         {"label": "Median game time", "value": _seconds_text(res["median_game_seconds"])}
         if res.get("median_game_seconds") is not None
         else {"label": "Average game time", "value": _seconds_text(res.get("average_game_seconds"))},
@@ -1589,8 +1418,6 @@ def forge_results_html(f: dict[str, Any]) -> str:
     )
     ended = res.get("ended") if isinstance(res.get("ended"), dict) else {}
     if not ended and f.get("state") not in ("queued", "running"):
-        # a run stored before 0.7.30 counted only draws and games stopped at the limit (never worked
-        # out while the run still plays: the games not yet finished are not wins)
         draws, slow = _int(res.get("draws")) or 0, _int(res.get("stopped_slow")) or 0
         ended = {"won": games - draws, "draw": draws - slow, "time_limit": slow}
     ended_rows = "".join(
@@ -1645,16 +1472,12 @@ def _interval(pair: Any) -> str:
     return f"{_pct(low)} to {_pct(high)}" if _float(low) is not None and _float(high) is not None else ""
 
 
-# No replay promise: the seed is for the record only, and every report, the
-# page and every export, says how to compare runs instead.
 FORGE_DRIFT_NOTE = (
     "Forge does not always replay the same games from the same seed, so compare runs by their win "
     "rates and 95% intervals, not game by game."
 )
 
 
-# Below this many Forge games the win rates are said to be rough (a 95% interval wider than about
-# 40 points), in words beside the numbers.
 FEW_FORGE_GAMES = 20
 FEW_GAMES_TEXT = (
     "Only {n} game{s}: that tells you very little, and the win rates could change a lot with more games "
@@ -1663,8 +1486,6 @@ FEW_GAMES_TEXT = (
 
 
 def forge_lines(f: dict[str, Any], *, results: bool = True) -> list[str]:
-    """Forge's result as plain sentences, shared by the page and the Markdown export. The page
-    draws the results themselves as a table (forge_results_html) and passes ``results=False``."""
     res = f.get("result") or {}
     out: list[str] = []
     ahead = f.get("waiting_for") if isinstance(f.get("waiting_for"), dict) else None
@@ -1678,7 +1499,6 @@ def forge_lines(f: dict[str, Any], *, results: bool = True) -> list[str]:
         )
         out.append(f"{place}{behind}. It starts by itself when the run ahead of it ends.")
     elif f.get("state") == "running" and f.get("games_requested") and not (res.get("games") and not results):
-        # the page's results show "Games played" as a tile once a game has finished
         out.append(f"Games finished so far: {res.get('games') or 0} of {f['games_requested']}.")
     seats = res.get("seats") or []
     if res.get("games") and results:
@@ -1718,16 +1538,12 @@ def forge_lines(f: dict[str, Any], *, results: bool = True) -> list[str]:
                 + (f" (from turn {span[0]} to {span[1]})" if len(span) == 2 else "")
                 + "."
             )
-    # Why these opponents (forge.pick_opponents): the deck's bracket, where it came from, and
-    # each precon's bracket, or the fallback to the newest precons.
     choice = f.get("opponent_choice") if isinstance(f.get("opponent_choice"), dict) else {}
     if choice.get("note"):
         rated = choice.get("opponent_brackets") if isinstance(choice.get("opponent_brackets"), dict) else {}
         seated = ", ".join(f"{front_face(n)} (bracket {b})" for n, b in rated.items())
         out.append(f"Opponents: {choice['note']}" + (f" Seated: {seated}." if seated else ""))
     if f.get("seed") is not None:
-        # The seed is kept for the record only, never as a way to replay the games,
-        # and every report says why, the page and the export alike.
         whose = {
             "gateway": " (chosen by the gateway, kept for the record)",
             "request": " (set when this report was asked for, kept for the record)",
@@ -1740,10 +1556,6 @@ def forge_lines(f: dict[str, Any], *, results: bool = True) -> list[str]:
 
 
 def forge_html(f: Any, *, live: bool = False, report_id: Any = None) -> str:
-    """The Forge card: real games against precons (forge.py), or why there are none yet. ``live``
-    (the signed-in page, not an export) marks an unfinished run for forge-live.js, which refreshes
-    the card until the run ends; the signed-in page draws it as its Forge section
-    (report_page.forge_section_html)."""
     if not isinstance(f, dict):
         return ""
     if live:
@@ -1761,7 +1573,6 @@ def forge_html(f: Any, *, live: bool = False, report_id: Any = None) -> str:
     not_run = " " + ui.label("Not run", "red", "alert")
     stopped = forge_stopped_text(f)
     if stopped:
-        # every game played: the notice says the run did not end cleanly, and no label
         not_run = " " + ui.label("Stopped early", "orange", "triangle") if forge_stopped_early(f) else ""
     head = f"<h2>{FORGE_HEADING}{badge.get(state, not_run)}</h2>"
     parts = [
@@ -1786,7 +1597,7 @@ def forge_html(f: Any, *, live: bool = False, report_id: Any = None) -> str:
             parts.append(
                 f"<p class='notice{' warn' if state not in ('queued', 'running') else ''}'>{_esc(msg)}</p>"
             )
-    elif stopped:  # done, with games Forge gave no result for
+    elif stopped:
         parts.append(f"<p class='notice warn'>{_esc(stopped)}</p>")
     parts.append(forge_results_html(f))
     lines = forge_lines(f, results=False)
@@ -1796,7 +1607,6 @@ def forge_html(f: Any, *, live: bool = False, report_id: Any = None) -> str:
         parts.append(
             f"<div class='honesty'><h3>Cards Forge left out <small>{len(f['not_played'])}</small></h3>"
             "<p class='muted small'>Not counted above.</p>"
-            # one card per capsule, as the solo test's groups, never a comma-joined line
             + _names([{"name": n} for n in f["not_played"]])
             + "</div>"
         )
@@ -1806,8 +1616,6 @@ def forge_html(f: Any, *, live: bool = False, report_id: Any = None) -> str:
             f"<p class='small'><a href='/history/reports/{_esc(ahead['report_id'])}'>Open the report "
             "it is waiting for</a></p>"
         )
-    # A run seated with another report's opponents links that report (the live page only;
-    # an export has no gateway pages to link to).
     choice = f.get("opponent_choice") if isinstance(f.get("opponent_choice"), dict) else {}
     pair = choice.get("shared_with") or f.get("shared_with")
     if live and isinstance(pair, dict) and isinstance(pair.get("report_id"), str):
@@ -1816,14 +1624,11 @@ def forge_html(f: Any, *, live: bool = False, report_id: Any = None) -> str:
             f"<p class='small'><a href='/history/reports/{_esc(pair['report_id'])}'>Open {_esc(name)}'s "
             "report, which met the same opponents</a></p>"
         )
-    # the report's id lets forge-live.js ask the JSON status route (api.py) for this card alone
     rid = f" data-report-id='{_esc(report_id)}'" if isinstance(report_id, str) and report_id else ""
     attrs = f" data-forge-live aria-live='polite'{rid}" if live and pending else ""
     return f"<div class='card forge'{attrs}>" + "".join(parts) + "</div>"
 
 
-# A run that ended early but played some games (one group failed, the time limit, a cancel, or the
-# gateway losing track of it): the card reports what did play, never "not run".
 FORGE_STOPPED_WHY = {
     "failed": "because the rest of the games failed",
     "timeout": "because the run reached its time limit",
@@ -1832,8 +1637,6 @@ FORGE_STOPPED_WHY = {
 
 
 def _forge_stop(f: dict[str, Any]) -> tuple[int, int | None] | None:
-    """(games played, games asked for or None) for a run that ended without "done" after playing
-    some games, else None."""
     if str(f.get("state") or "") not in (*FORGE_STOPPED_WHY, "lost"):
         return None
     result = f.get("result") if isinstance(f.get("result"), dict) else {}
@@ -1844,7 +1647,6 @@ def _forge_stop(f: dict[str, Any]) -> tuple[int, int | None] | None:
     return played, total if isinstance(total, int) and total >= played else None
 
 
-# The Forge solo test (reports._start_solo): the deck alone on Forge, by the full rules.
 FORGE_SOLO_HEADING = "Forge solo test (full rules, opponents who do nothing)"
 SOLO_STATE_TEXT = {
     "queued": "Waiting for Forge.",
@@ -1867,8 +1669,6 @@ def _turn_text(v: Any) -> str:
 
 
 def forge_solo_lines(f: dict[str, Any]) -> list[str]:
-    """A report's Forge solo test in short lines: its state while it isn't done, then its numbers
-    and the cards Forge could not play."""
     lines: list[str] = []
     state = str(f.get("state") or "")
     if state != "done":
@@ -1914,8 +1714,6 @@ NOT_PLAYED_LEAD = "Cards Forge could not play: "
 
 
 def forge_stopped_text(f: dict[str, Any]) -> str:
-    """The sentence for a run that ended without "done" after playing some games, or that ended
-    "done" with games Forge gave no result for, else ""."""
     stop = _forge_stop(f)
     missing = f.get("no_result_games")
     if stop is None and f.get("state") == "done" and isinstance(missing, list) and missing:
@@ -1936,7 +1734,6 @@ def forge_stopped_text(f: dict[str, Any]) -> str:
     those = "that one game" if played == 1 else f"those {played} games"
     of = f"{played} of {total} games" if total is not None else f"{played} {games}"
     if total is not None and played >= total:
-        # every game asked for played, then one group still ended badly
         text = (
             "Forge played the one game asked for, but the run did not end cleanly. "
             "The results below count it."
@@ -1945,7 +1742,6 @@ def forge_stopped_text(f: dict[str, Any]) -> str:
             f"The results below count all {played}."
         )
     elif f.get("state") == "lost":
-        # a lost run keeps what the last check saw; Forge may have played on
         text = f"The gateway lost track of this run after {of}. The results below count only {those}."
     else:
         counted = "that one game" if played == 1 else f"the {played} games played"
@@ -1959,7 +1755,6 @@ def forge_stopped_text(f: dict[str, Any]) -> str:
 
 
 def forge_stopped_early(f: dict[str, Any]) -> bool:
-    """Whether the card carries the "stopped early" badge: some games played, but not all."""
     stop = _forge_stop(f)
     return stop is not None and (stop[1] is None or stop[0] < stop[1])
 
@@ -1973,8 +1768,6 @@ def _forge_key(f: dict[str, Any]) -> str:
 
 
 def preflight_html(f: dict[str, Any] | None) -> str:
-    """The card in Forge's place when a report has no rules-engine games: Forge off on this
-    gateway (``f`` None) or left out of this report (a "skipped" section, with its reason)."""
     if f is None:
         why = (
             "Forge, the rules engine, was not set up on this gateway, or not asked for, when this report ran."
@@ -1995,7 +1788,6 @@ def preflight_html(f: dict[str, Any] | None) -> str:
 
 
 def engine_html(r: dict[str, Any], *, live: bool = False) -> str:
-    """The Forge card of a report, or the preflight-only card when it has no Forge games."""
     f = r.get("forge")
     if not isinstance(f, dict):
         return preflight_html(None)
@@ -2003,7 +1795,6 @@ def engine_html(r: dict[str, Any], *, live: bool = False) -> str:
 
 
 def status_inner(status: Any) -> str:
-    """The badge and words inside the head's status (``#rep-status``), or '' for no status."""
     if not isinstance(status, str) or status not in STATUS_TEXT:
         return ""
     from .reports_page import status_label
@@ -2032,9 +1823,6 @@ def _live_status_html(status: Any, research: Any = None) -> str:
 
 
 def forge_status(r: dict[str, Any]) -> dict[str, Any]:
-    """What the report page's live view needs while the Forge games play: the run's state
-    and section, the report's overall status, and the Forge card and the status as the page draws
-    them, so forge-live.js swaps them in without fetching the whole page again."""
     from .report_page import forge_solo_pending, forge_solo_section_html, progress_html, testing_section_html
 
     f = r.get("forge") if isinstance(r.get("forge"), dict) else None
@@ -2044,16 +1832,12 @@ def forge_status(r: dict[str, Any]) -> dict[str, Any]:
         "report_id": r.get("report_id"),
         "status": r.get("status"),
         "state": state,
-        # the page polls while any part is unfinished: the research service's solo test, the Forge
-        # games or the solo test by Forge
         "live": state in ("queued", "running") or forge_solo_pending(fs) or r.get("research") == "running",
         "forge": f,
         "forge_html": _live_forge_html(r),
         "status_html": _live_status_html(r.get("status"), r.get("research")),
-        # the quick solo test's section while it runs; once it is done the page is read again whole
         "research": r.get("research"),
         "research_html": testing_section_html(r, live=r.get("research") == "running"),
-        # where the test stands (the step, games played, the time so far) and its panel
         "progress": r.get("progress"),
         "progress_html": progress_html(r),
     }
@@ -2064,8 +1848,6 @@ def forge_status(r: dict[str, Any]) -> dict[str, Any]:
 
 
 def _mark_commanders(g: dict[str, Any], names: list[Any]) -> None:
-    """Mark the commanders among the honesty groups' cards: a commander starts in the command zone,
-    so it is never drawn, and its row says "commander" instead of "drawn 0%"."""
     cmd = {front_face(n).casefold() for n in names if isinstance(n, str) and n}
     h = g.get("honesty") or {}
     aside = [c for grp in h.get("out_of_scope") or [] for c in grp["cards"]]
@@ -2076,15 +1858,11 @@ def _mark_commanders(g: dict[str, Any], names: list[Any]) -> None:
 
 
 def report_sections(r: dict[str, Any]) -> dict[str, Any]:
-    """Everything the page, the Markdown and the HTML export share, computed once."""
     stats = r.get("stats") if isinstance(r.get("stats"), dict) else {}
     g = parse_goldfish(r.get("goldfish"), deck_size=_int(stats.get("card_count")))
     settings = r.get("settings") if isinstance(r.get("settings"), dict) else {}
     constructed = (g or {}).get("format") == "constructed" or settings.get("mode") == "constructed"
-    # The research service's validation is a Commander check (100 cards, a commander): a 60-card
-    # deck is not sent to it, and one an older report sent is not shown.
     v = None if constructed else parse_validation(r.get("validation"))
-    # the deck's commander as the gateway read it first, then the research service's header
     commander = ((stats.get("commanders") or [None])[0] if stats else None) or (g or {}).get("commander")
     if g:
         _mark_commanders(g, [g.get("commander"), *(stats.get("commanders") or [])])
@@ -2112,11 +1890,6 @@ def report_body_html(
     csrf: str = "",
     report_url: str = "",
 ) -> str:
-    """The report's body. ``stats_html`` is the deck statistics strip (companion.stats_strip)
-    and ``actions_html`` the export buttons row. The signed-in page is report_page.report_page_html;
-    ``standalone`` (the HTML export) draws the exports' outline (report_markdown's), without
-    anything that needs the live site: its only links are the deck on Archidekt and
-    ``report_url``, the report's own address."""
     if not standalone:
         from .report_page import report_page_html
 
@@ -2198,7 +1971,6 @@ def report_body_html(
         items = ""
         for ln in forge_solo_lines(solo):
             if ln.startswith(NOT_PLAYED_LEAD) and solo.get("not_played"):
-                # a capsule per card, never a comma-joined line
                 left_out = _names([{"name": n} for n in solo["not_played"]])
                 items += f"<li>{_esc(NOT_PLAYED_LEAD.rstrip())}{left_out}</li>"
             else:
@@ -2268,15 +2040,10 @@ def report_body_html(
     return f"<div class='report'>{body}</div>"
 
 
-# -- exports -----------------------------------------------------------------------
-# Both downloads follow one outline: the title, what was tested (a table), Summary, the solo
-# test, Forge, what the test leaves out, Validation, Deck statistics, and the research service's
-# raw output last (a fold in the HTML file, a link to the report in the Markdown).
 RAW_HEADING = "Research service output"
 
 
 def export_meta(r: dict[str, Any], s: dict[str, Any], report_url: str = "") -> list[tuple[str, str, str]]:
-    """The table at the head of an export: ``(label, text, link)`` rows, link "" for none."""
     g = s["goldfish"]
     rows: list[tuple[str, str, str]] = []
     name = str(r.get("deck_name") or r.get("deck_id") or "")
@@ -2284,7 +2051,6 @@ def export_meta(r: dict[str, Any], s: dict[str, Any], report_url: str = "") -> l
         rows.append(("Deck", name, f"https://archidekt.com/decks/{r.get('deck_id')}"))
     source = r.get("source") if isinstance(r.get("source"), dict) else None
     if source and source.get("label"):
-        # a pasted list, a proposal or a comparison: named for what it is
         rows.append(("Source", str(source["label"]), ""))
     if s["commander"]:
         rows.append(("Commander", front_face(s["commander"]), ""))
@@ -2300,16 +2066,11 @@ def export_meta(r: dict[str, Any], s: dict[str, Any], report_url: str = "") -> l
     return rows
 
 
-# -- what the test kept and how it compares (owner decision C7) ---------------------------------------
-# Forge games lead the report only once their 95% interval is at most this wide (30 points): before
-# that a win rate of a few games says little, and the solo test leads.
 FORGE_ENOUGH_WIDTH = 0.30
 TOO_FEW_TEXT = "Too few games to tell yet"
 
 
 def forge_enough(f: Any) -> bool:
-    """Whether a report's Forge games are enough to lead it: some games, and a 95% interval for the
-    member's deck at most FORGE_ENOUGH_WIDTH wide."""
     res = f.get("result") if isinstance(f, dict) and isinstance(f.get("result"), dict) else {}
     seats = [x for x in res.get("seats") or [] if isinstance(x, dict)]
     if not (_int(res.get("games")) and seats):
@@ -2320,7 +2081,6 @@ def forge_enough(f: Any) -> bool:
 
 
 def export_summary(r: dict[str, Any], s: dict[str, Any]) -> list[str]:
-    """The Summary: one line for each part of the report that has a result."""
     g, v = s["goldfish"], s["validation"]
     out: list[str] = []
     if s["tiles"]:
@@ -2360,8 +2120,6 @@ def _md_cell(text: str) -> str:
 
 
 def _validation_groups(v: dict[str, Any]) -> list[dict[str, Any]]:
-    """Validation's sections for the exports, without a lead line that only repeats the verdict
-    ("Validation: ISSUES FOUND")."""
     return v.get("groups") or [{"heading": "", "items": [{"text": ln, "sub": []} for ln in v["lines"]]}]
 
 
@@ -2371,8 +2129,6 @@ def _validation_lead(v: dict[str, Any]) -> str:
 
 
 def report_markdown(r: dict[str, Any], *, report_url: str = "") -> str:
-    """The report as Markdown, in the exports' outline (above). The research service's raw
-    output is not copied in: the last section links to the report, where it is kept."""
     s = report_sections(r)
     g, v = s["goldfish"], s["validation"]
     stats = r.get("stats") if isinstance(r.get("stats"), dict) else {}
@@ -2421,11 +2177,10 @@ def report_markdown(r: dict[str, Any], *, report_url: str = "") -> str:
             lines += [f"  - {front_face(n)}" for n in forge["not_played"]]
         lines.append("")
     solo = r.get("forge_solo") if isinstance(r.get("forge_solo"), dict) else None
-    if solo and forge_solo_lines(solo):  # a heading with nothing under it is left out
+    if solo and forge_solo_lines(solo):
         lines += [f"## {FORGE_SOLO_HEADING}", ""]
         for ln in forge_solo_lines(solo):
             if ln.startswith(NOT_PLAYED_LEAD) and solo.get("not_played"):
-                # one card per line, so a name with a comma in it is never read as two
                 lines.append(f"- {NOT_PLAYED_LEAD.rstrip()}")
                 lines += [f"  - {front_face(n)}" for n in solo["not_played"]]
             else:
@@ -2439,9 +2194,6 @@ def report_markdown(r: dict[str, Any], *, report_url: str = "") -> str:
             lines += [f"## {MODEL_HEADING}", ""]
             if (h["unrecognized"] or h["out_of_scope"]) and coverage_text(g):
                 lines += [coverage_text(g), ""]
-        # each group is its own paragraphs: its count in bold, what it means, then its cards
-        # one card per line in every group: a name with a comma in it ("Ajani, Caller of the
-        # Pride") is never mistaken for two
         if h["unrecognized"]:
             lines += [f"**{UNMODELED_HEADING}: {_share(_copies(h['unrecognized']), size)}.**", ""]
             lines += [UNMODELED_TEXT, ""]
@@ -2462,7 +2214,6 @@ def report_markdown(r: dict[str, Any], *, report_url: str = "") -> str:
             lines.append("")
         if approx:
             lines += [f"**{APPROX_HEADING}: {len(approx)}.**", "", APPROX_TEXT, ""]
-            # each shortcut's names are the research service's own comma-joined line
             lines += [
                 f"- {a['label']} ({_push(a)[0]}): {a['cards']}" + (f". {_push(a)[1]}" if _push(a)[1] else "")
                 for a in _by_push(approx)
@@ -2494,7 +2245,7 @@ def report_markdown(r: dict[str, Any], *, report_url: str = "") -> str:
             if stats.get(key) is not None:
                 lines.append(f"- {label}: {stats[key]}")
         price = _float(stats.get("price_total"))
-        if price:  # 0 is a deck with no prices read, not a free deck
+        if price:
             lines.append(f"- Price: ${price:,.2f}")
         curve = stats.get("mana_curve")
         if isinstance(curve, dict) and curve:
@@ -2522,7 +2273,6 @@ PAIRED_HEADING = "Against the deck now: paired solo test"
 
 
 def paired_lines(block: Any) -> list[str]:
-    """A proposal's paired test as plain lines: the verdict, then one line per number."""
     rows = ab_deltas(block)
     if not rows:
         return []
@@ -2548,45 +2298,37 @@ def _md_paired(block: Any) -> list[str]:
 
 
 def _md_fenced(text: str) -> list[str]:
-    """``text`` as a fenced block, its fence longer than any run of backticks inside it."""
     longest = max((len(m) for m in re.findall(r"`+", text)), default=0)
     fence = "`" * max(4, longest + 1)
     return [f"{fence}text", text.rstrip("\n"), fence]
 
 
-# The HTML export's own page styles. Its colours are the site's (export_css() puts the theme's
-# light and dark sets in front, following the reader's system setting), and so are its labels.
 EXPORT_CSS = """
 *{box-sizing:border-box}
 html{font-size:14px;-webkit-text-size-adjust:100%;line-height:1.15;
   font-family:Lato,"Helvetica Neue",Arial,Helvetica,sans-serif}
 body{margin:0;padding:min(1rem, 4vw);background:var(--bg);color:var(--text);font-size:1rem;line-height:1.35}
 .report{max-width:52rem;margin:0 auto;overflow-wrap:break-word}
-/* words for screen readers only (a table's caption, the copy box's label), as the site's: without
-   it the file showed the results table's caption as text, one word a line (polish AI3) */
+
 .sr-only{position:absolute;width:1px;height:1px;min-height:0;padding:0;margin:-1px;overflow:hidden;
   clip:rect(0,0,0,0);white-space:nowrap;border:0}
-/* a link (the deck on Archidekt, the report on the gateway) is the text's own colour with a quiet
-   underline, as the site's pages: never bare blue text */
+
 a{color:var(--text);text-decoration:underline;text-decoration-color:var(--text-muted);text-underline-offset:.18em}
 a:hover{color:var(--orange-text);text-decoration-color:currentColor}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;
   stroke-linejoin:round;vertical-align:-.15em;flex:none}
-/* the big headings keep their size until the text is large for the window, then come down towards
-   the body's size, so a long word ("opponents") keeps its line at 320 px and 200% (polish AI2), but
-   never below the next level: h1 1.3, h2 1.2, h3 1.1 and h4 1 times the text at the least (AK1) */
+
 h1{font-size:min(2rem, max(1.3rem, 10vw));margin:.25rem 0 .75rem;overflow-wrap:break-word}
 h2{font-size:min(1.5rem, max(1.2rem, 7.5vw));margin:0 0 .6rem}
 h3{font-size:1.1rem;margin:.75rem 0 .4rem} h4{font-size:1rem;margin:.6rem 0 .2rem} p{margin:.5rem 0}
 h3 small,h4 small{font-weight:400;color:var(--text-muted);font-size:.86rem;margin-left:.4rem}
 .muted{color:var(--text-muted)} .small{font-size:.86rem} .b{font-weight:700}
-/* a price nobody knows: the site's muted word, normal weight, between the label and a value */
+
 .tile b .unpriced{font-weight:400;font-size:1rem}
 .card{background:var(--surface);border:1px solid var(--card-border);border-radius:var(--radius-panel);
   padding:min(1rem, 4vw);margin:0 0 1rem;min-width:0}
-/* the page's, a card's and a list's indents are capped by the window's width, not the text's size:
-   at 320 px with 200% text they left a list's words about 150 px and broke "Commander" (polish AI2) */
+
 ul,ol{padding-left:min(1.25rem, 6vw)}
 .card > :first-child{margin-top:0} .card > :last-child{margin-bottom:0}
 .meta{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.3rem 1rem;margin:0 0 1rem;
@@ -2599,7 +2341,7 @@ h2 .ui-lbl{margin-left:.35rem}
 pre{font-size:.86rem;line-height:1.5;background:var(--bg);border:1px solid var(--border-soft);
   border-radius:var(--radius);padding:.75rem .9rem;overflow:auto;white-space:pre-wrap;
     overflow-wrap:break-word}
-/* a fold is the site's grey capsule with its chevron (theme.py .disc, summary.fold-btn) */
+
 details > summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:8px;
   max-width:100%;min-height:var(--ctl);margin:0 0 0 -4px;padding:6px 14px;border:4px solid transparent;
   border-radius:22px;background:var(--surface-2) padding-box;color:var(--text);font-weight:600;
@@ -2610,13 +2352,11 @@ details > summary::after{content:"";flex:none;width:max(6px, .36em);height:max(6
   transform:translateY(min(-2px, -.15em)) rotate(45deg)}
 details[open] > summary::after{transform:translateY(max(2px, .15em)) rotate(-135deg)}
 details > summary:hover{background:var(--surface-3) padding-box}
-/* a saved file never updates, so a run that was going when it was saved keeps a still ring */
+
 .ui-spin{display:inline-block;box-sizing:border-box;width:14px;height:14px;flex:none;border-radius:50%;
   border:2px solid currentColor;border-right-color:transparent}
 """
 
-# After the page styles shared with the signed-in page (REPORT_CSS): the site's table headings,
-# its capsules for the card names, and room for the tables on a phone.
 EXPORT_THEME_CSS = """
 .report .forge-results thead th,.report table.trig th{text-transform:uppercase;letter-spacing:.03em;
   font-size:.76rem;font-weight:700;color:var(--text-muted)}
@@ -2624,7 +2364,7 @@ EXPORT_THEME_CSS = """
 .report .names li{border-radius:999px;border-color:var(--control-border);background:transparent;
   padding:.2rem .7rem}
 .report .tiles{min-width:0} .report .chart,.report .chart svg{max-width:100%}
-/* a phone at large text: the head's rows stack, and a stacked results table keeps to the window */
+
 @media (max-width:480px){ .meta{grid-template-columns:minmax(0,1fr)} .meta dd{margin-bottom:.35rem}
   .meta .ui-lbl{white-space:normal;height:auto;min-height:24px} }
 @media (max-width:600px){ .report .forge-results table.stack,.report .forge-results table.stack tbody{
@@ -2632,10 +2372,6 @@ EXPORT_THEME_CSS = """
 """
 
 
-# after the site's disclosure rules: their list indent grew with the text (1.25rem), which at 320 px
-# and 200% left a list's words too little room (AI2); and a fold that is a card of the file keeps
-# the card's own frame (the fold's rule above it would recolour the card's top edge and take its
-# padding and gap)
 DISCLOSURE_FILE_RULES = (
     ".disclosure ul{padding-left:min(1.25rem, 6vw)}\n"
     "details.card.disclosure{margin:0 0 1rem;border-top:1px solid var(--card-border);"
@@ -2644,14 +2380,10 @@ DISCLOSURE_FILE_RULES = (
 
 
 def export_css() -> str:
-    """The theme's colour sets (dark, the light one for a light system setting) and its label
-    rules, then the export's own page styles: the HTML export follows the site's look."""
     from . import theme
 
     tokens = theme.CSS[theme.CSS.index(":root{") : theme.CSS.index("*{box-sizing:border-box}")]
     labels = "\n".join(re.findall(r"(?m)^\.ui-lbl[^{]*\{[^}]*\}", theme.UI_CSS))
-    # the site's rules for a disclosure's content (its headings, lists, lines, and the fold's
-    # rule above it), the same in the file; its list keeps the file's indent, capped by the window
     disclosure = "\n".join(re.findall(r"(?m)^(?:details)?\.disclosure(?: [^{]*)?\{[^}]*\}", theme.CSS))
     return tokens + EXPORT_CSS + labels + "\n" + disclosure + "\n" + DISCLOSURE_FILE_RULES
 
@@ -2659,9 +2391,6 @@ def export_css() -> str:
 def report_export_html(
     r: dict[str, Any], *, stats_html: str = "", theme_css: str = "", report_url: str = ""
 ) -> str:
-    """A self-contained HTML file of the report: inline CSS, inline SVG, no scripts, nothing
-    fetched. Its links are full addresses: the deck on Archidekt and ``report_url``, the report on
-    the gateway. ``theme_css`` is the shared chart/tile CSS (theme.REPORT_SHARED_CSS)."""
     body = report_body_html(r, stats_html=stats_html, standalone=True, report_url=report_url)
     title = _esc(f"Deck report: {r.get('deck_name') or r.get('deck_id')}")
     return (
@@ -2677,9 +2406,6 @@ def report_export_html(
 
 
 def print_css() -> str:
-    """Paper: the theme's light colours whatever the screen's setting, no panel fills, a panel
-    kept whole on a page where it fits, links spelled out, and the raw output's fold left out
-    (it is on the report's page)."""
     from . import theme
 
     return (
@@ -2691,7 +2417,6 @@ def print_css() -> str:
     )
 
 
-# Page-only styles (the shared tiles, charts and badges live in theme.py).
 REPORT_CSS = """
 .report .crumbs{margin:0 0 .25rem} .report h1{margin:.25rem 0 .75rem}
 .report h1 a{text-decoration:none;color:inherit}
@@ -2703,8 +2428,6 @@ REPORT_CSS = """
   margin-left:.4rem}
 .report .honesty h4{margin:.75rem 0 .25rem}
 .report .names{list-style:none;margin:.25rem 0 0;padding:0;display:flex;flex-wrap:wrap;gap:.35rem}
-/* a name keeps its words whole (break-word, not anywhere, which let the flex box squeeze a name beside
-   its nowrap share to one word a line, broken: polish AI2); the share goes under it where it has no room */
 .report .names li{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 .35rem;padding:.2rem .55rem;
   border-radius:3px;background:var(--surface-2);border:1px solid var(--border-soft);font-size:.9rem;
   overflow-wrap:break-word;max-width:100%;box-sizing:border-box}
@@ -2728,7 +2451,6 @@ REPORT_CSS = """
 .report table.trig td{padding:.3rem .25rem;border-top:1px solid var(--surface-2);overflow-wrap:break-word}
 .report table.trig td:last-child,.report table.trig th:last-child{text-align:right;
   font-variant-numeric:tabular-nums}
-/* Forge's games (forge_results_html): a row per deck at the table, how the games ended, each game */
 .report .forge-results{margin:.75rem 0 0}
 .report .forge-results .scroll{overflow-x:auto;max-width:100%}
 .report .forge-results table{width:100%;border-collapse:collapse;font-size:.93rem}
@@ -2750,16 +2472,11 @@ REPORT_CSS = """
 .report .forge-results .ended li:first-child{border-top:0}
 .report .forge-results .ended b{font-variant-numeric:tabular-nums}
 .report .forge-results details.games{margin-top:.75rem}
-
-/* phones: each row of a results table becomes a small block, every value with its column's name */
 @media (max-width:600px){
   .report .forge-results table.stack thead{position:absolute;width:1px;height:1px;overflow:hidden;
     clip:rect(0 0 0 0);white-space:nowrap}
   .report .forge-results table.stack tr{display:block;padding:.45rem .5rem;
     border-top:1px solid var(--border-soft)}
-  /* a stacked cell: its label, then its value beside it or under it when there is no room, both
-     from the left as the site's cards are; it was a value pushed right that ran past the card at
-     320 px and 200% text ("life to commander damage" cut, polish AI4) */
   .report .forge-results table.stack th,.report .forge-results table.stack td{display:flex;flex-wrap:wrap;
     justify-content:flex-start;align-items:baseline;gap:0 .75rem;border:0;padding:.15rem 0;text-align:left;
     white-space:normal;overflow-wrap:break-word}
@@ -2786,9 +2503,6 @@ __all__ = [
 ]
 
 
-# -- comparing tests (owner decision C7) -----------------------------------------------------------
-# The numbers a test is compared on with the one before it ("since your last test") and the words
-# for their moves: key, label, unit ("turn" or "%") and which way is better (-1: lower).
 COMPARED = (
     ("commander_turn", "Commander cast", "turn", -1),
     ("kill_turn", "Lethal damage", "turn", -1),
@@ -2799,7 +2513,6 @@ COMPARED = (
 
 
 def compared_numbers(block: Any) -> dict[str, float | None]:
-    """A stored solo test's numbers that COMPARED follows (None when it has none)."""
     g = parse_goldfish(block)
     out: dict[str, float | None] = {k: None for k, *_ in COMPARED}
     if not g or not g["ok"]:
@@ -2818,12 +2531,11 @@ def compared_numbers(block: Any) -> dict[str, float | None]:
     ):
         out[key] = round(100 * rate["value"], 1) if rate else None
     if isinstance(g.get("until_turn"), int) and g["until_turn"] < 5:
-        out["on_curve_pct"] = None  # a shorter run never reached turn 5 (as the tile says)
+        out["on_curve_pct"] = None
     return out
 
 
 def move_words(unit: str, better: int, change: float) -> tuple[str, str]:
-    """(the move in words, "better", "worse" or "same") for a change of one COMPARED number."""
     if abs(change) < (0.05 if unit == "turn" else 0.5):
         return "no change", "same"
     good = (change > 0) == (better > 0)
@@ -2841,8 +2553,6 @@ def move_words(unit: str, better: int, change: float) -> tuple[str, str]:
 
 
 def since_rows(now: dict[str, float | None], before: dict[str, float | None]) -> list[dict[str, Any]]:
-    """The COMPARED numbers both tests hold: label, value now, value before, the move in words and
-    whether it is better, worse or the same."""
     out = []
     for key, label, unit, better in COMPARED:
         a, b = now.get(key), before.get(key)
@@ -2856,7 +2566,6 @@ def since_rows(now: dict[str, float | None], before: dict[str, float | None]) ->
 
 
 def _payload(block: dict[str, Any]) -> dict[str, Any] | None:
-    """The JSON a research answer carries: its structured data, else its fenced json block."""
     data = block.get("data")
     if isinstance(data, dict):
         return data
@@ -2871,8 +2580,6 @@ def _payload(block: dict[str, Any]) -> dict[str, Any] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
-# A paired A/B's delta names, read loosely (the research service names them): pattern, label, unit,
-# which way is better (-1: lower; 0: not said).
 _AB_NAMES = (
     (r"commander", "Commander cast", "turn", -1),
     (
@@ -2889,10 +2596,6 @@ _AB_NAMES = (
 
 
 def ab_deltas(block: Any) -> list[dict[str, Any]]:
-    """A paired A/B's deltas (deck A minus deck B, game for game) as rows: label, the change, its
-    95% interval when given, whether the difference is clear (the interval leaves out zero, or the
-    service says it is significant; None when neither is said) and, for a number whose good
-    direction is known, whether deck A did better. [] when the answer holds no deltas."""
     if not isinstance(block, dict) or not block.get("ok"):
         return []
     payload = _payload(block) or {}
@@ -2946,7 +2649,6 @@ def ab_deltas(block: Any) -> list[dict[str, Any]]:
 
 
 def ab_verdict(rows: list[dict[str, Any]]) -> str:
-    """One line for a paired test's rows: the clear moves, else that no difference was clear."""
     clear = [r for r in rows if r.get("clear") and r.get("way") in ("better", "worse")]
     if clear:
         return "; ".join(f"{r['label']}: {r['words']}" for r in clear[:3]) + "."

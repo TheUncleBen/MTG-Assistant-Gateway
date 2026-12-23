@@ -1,20 +1,4 @@
 #!/usr/bin/env python3
-"""Download the self-hosted OCR assets for the /scan page, and the scanner's image model.
-
-Fetches pinned releases of Tesseract.js (MIT/Apache-2.0), its WebAssembly core
-and the fast English language model (Apache-2.0) from their canonical sources,
-verifies each download against a SHA-256 recorded here, and unpacks the files
-the page needs into src/mtg_gateway/scan/static/vendor/. Pre-compressed .gz
-copies are written next to the large files so the gateway can serve them with
-Content-Encoding: gzip.
-
-The vendor directory is not committed; the Dockerfile runs this script at image
-build time and CI runs it before the browser tests. Run it locally with:
-
-    python3 scripts/fetch_ocr_assets.py
-
-Only the Python standard library is used.
-"""
 
 from __future__ import annotations
 
@@ -29,11 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 VENDOR = ROOT / "src" / "mtg_gateway" / "scan" / "static" / "vendor"
-# The scanner's image model (scan/picture.py) runs on the gateway, so it sits beside the code,
-# not under static/ where the page's files are served.
 MODEL_DIR = ROOT / "src" / "mtg_gateway" / "scan" / "model"
-# MediaPipe's image embedder, MobileNet V3 small (Apache-2.0, as the file's own metadata says),
-# version 1 of Google's published model, pinned by its SHA-256.
 MODELS = [
     {
         "url": "https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/"
@@ -45,9 +25,7 @@ MODELS = [
 
 TESSERACT_JS = "7.0.0"
 TESSERACT_CORE = "7.0.0"
-TESSDATA_FAST_COMMIT = (
-    "87416418657359cb625c412a48b6e1d6d41c29bd"  # tesseract-ocr/tessdata_fast main, 2026-10-04
-)
+TESSDATA_FAST_COMMIT = "87416418657359cb625c412a48b6e1d6d41c29bd"
 ASSETS = [
     {
         "url": f"https://registry.npmjs.org/tesseract.js/-/tesseract.js-{TESSERACT_JS}.tgz",
@@ -64,7 +42,6 @@ ASSETS = [
         "url": f"https://registry.npmjs.org/tesseract.js-core/-/tesseract.js-core-{TESSERACT_CORE}.tgz",
         "sha256": "ba584355515eaff877552022853c0e71f2cb70466e759d1d6940484929718ee0",
         "extract": {
-            # LSTM-only cores: the page always asks for OEM 1 (LSTM), so the legacy engine is not needed.
             "package/tesseract-core-lstm.wasm.js": "core/tesseract-core-lstm.wasm.js",
             "package/tesseract-core-simd-lstm.wasm.js": "core/tesseract-core-simd-lstm.wasm.js",
             "package/tesseract-core-relaxedsimd-lstm.wasm.js": "core/tesseract-core-relaxedsimd-lstm.wasm.js",
@@ -82,7 +59,7 @@ GZIP_MIN_BYTES = 64 * 1024
 
 def fetch(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "mtg-assistant-gateway-asset-fetch/1"})
-    with urllib.request.urlopen(req, timeout=120) as resp:  # noqa: S310 - pinned https URLs
+    with urllib.request.urlopen(req, timeout=120) as resp:
         return resp.read()
 
 

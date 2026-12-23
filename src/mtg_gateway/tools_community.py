@@ -1,7 +1,3 @@
-"""MCP tools for Archidekt's community actions of parity release 2 (0.7.43): a deck help request
-and a report to Archidekt's moderators (actions.py; each waits for the member's own press), and the
-tournament registration sheet (registration.py, a read)."""
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -16,8 +12,6 @@ from .decks import DeckError
 
 
 def add_community_tools(state: AppState, h: SimpleNamespace) -> None:
-    """Register get_registration_pdf and propose_profile_change (a deck help request, a report and a
-    contest entry are propose_account_action, tools_account.py)."""
     _proposal = h._proposal
     _sub = h._sub
     server = h.server

@@ -1,32 +1,3 @@
-"""The card search page's filters (/cards) turned into one Scryfall search.
-
-Every field of Scryfall's own advanced search form (scryfall.com/advanced) has a filter here, and
-each is written into the search the way that form writes it (read 2026-10-14 by submitting the form
-on scryfall.com and reading the search it produced):
-
-* name: the typed words as they are (in brackets when they hold an ``or``, so it cannot reach past
-  them);
-* rules text, flavour text, artist and Lore Finder: one ``oracle:``/``flavor:``/``artist:``/``lore:``
-  term per word, grouped in brackets when there are several (a quoted phrase stays one term);
-* types: ``type:x``, ``-type:x`` for one marked NOT; several are all required unless "partial" is
-  ticked, which takes any of them (``OR``);
-* colours: ``color=``, ``color>=`` or ``color<=`` and the letters; commander colours: ``commander:``;
-* mana cost: ``mana=``; mana value, power, toughness and loyalty: ``cmc<=2`` and so on;
-* games: ``(game:paper)``, several joined by ``or``; formats: ``legal:``/``banned:``/``restricted:``;
-* sets, blocks and rarities: one term each, several joined by ``OR``;
-* criteria: ``is:x``, ``-is:x``; all required unless "partial" is ticked (``OR``);
-* prices: ``usd<5`` and so on; language: ``lang:``; "Prefer": ``prefer:``; "Show all card prints":
-  ``unique:prints``; "Include extra cards": ``include:extras``.
-
-The order goes to Scryfall as its own ``order`` and ``dir`` parameters. Only known values are
-accepted from each control (sets, blocks and types by their shape, since those lists come from
-Scryfall itself), so nothing a page sends can reach Scryfall as anything but a search.
-Cards are shown only for paper unless the games say otherwise. The two
-free-text boxes (name, Scryfall syntax) have their quotes and brackets balanced, so neither can
-close the bracket around it or open one that swallows the filters after it; a search longer than
-Scryfall takes is refused whole (``too_long``), never cut.
-"""
-
 from __future__ import annotations
 
 import re
@@ -35,20 +6,15 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlencode
 
-MAX_TEXT = 200  # characters per text box
-MAX_ROWS = 4  # stat, format and price rows at most
-MAX_PICKS = 40  # types, sets, blocks or criteria at most
-MAX_QUERY = 1000  # characters in the search sent to Scryfall; a longer one is refused (too_long)
+MAX_TEXT = 200
+MAX_ROWS = 4
+MAX_PICKS = 40
+MAX_QUERY = 1000
 
 COLORS = ("W", "U", "B", "R", "G", "C")
 COLOR_NAMES = {"W": "White", "U": "Blue", "B": "Black", "R": "Red", "G": "Green", "C": "Colorless"}
-# Scryfall's three colour comparisons, by the short names the page's address uses
-# one wording for the colour modes on every page (C5 of the 0.7.48 round 2): "Including these"
 COLOR_COMPARE = {"eq": ("=", "Exactly these"), "ge": (">=", "Including these"),
                  "le": ("<=", "At most these")}  # fmt: skip
-# How the commander colours match (Scryfall's identity comparisons, its syntax page read
-# 2026-10-20): "within" is commander:, cards that fit a commander of these colours (today's one
-# meaning, the default); "exact" is id=; "incl" is id>=.
 IDENTITY_COMPARE = {"within": ("commander:", "Within these"), "exact": ("id=", "Exactly these"),
                     "incl": ("id>=", "Including these")}  # fmt: skip
 STATS = (("cmc", "Mana value"), ("pow", "Power"), ("tou", "Toughness"), ("loy", "Loyalty"))
@@ -64,7 +30,6 @@ PRICE_COMPARE = tuple(c for c in COMPARE if c[0] in ("lt", "gt", "le", "ge"))
 CURRENCIES = (("usd", "USD"), ("eur", "EUR"), ("tix", "MTGO tickets"))
 GAMES = (("paper", "Paper"), ("arena", "Arena"), ("mtgo", "Magic Online"))
 FORMAT_STATUS = (("legal", "Legal"), ("restricted", "Restricted"), ("banned", "Banned"))
-# Scryfall's formats, in the order of its advanced form and syntax page (read 2026-10-14)
 FORMATS = (
     ("standard", "Standard"),
     ("future", "Future Standard"),
@@ -91,7 +56,6 @@ FORMATS = (
     ("tlr", "Tiny Leaders: Reborn"),
 )
 RARITIES = (("c", "Common"), ("u", "Uncommon"), ("r", "Rare"), ("m", "Mythic rare"))
-# Scryfall's "Criteria" list (its advanced form, read 2026-10-14; one duplicate entry dropped)
 CRITERIA = (
     ("adventure", "Adventure"),
     ("arenaid", "Arena ID"),
@@ -203,8 +167,6 @@ CRITERIA = (
     ("watermark", "Watermark"),
     ("worthy", "Worthy"),
 )
-# Scryfall's language list (its advanced form): "" is its default (English, or the printing it
-# prefers), "any" widens the search to every language
 LANGUAGES = (
     ("", "Default"),
     ("any", "Any"),
@@ -265,7 +227,7 @@ PREFER = (
 DEFAULT_ORDER = "name"
 
 _SET_CODE = re.compile(r"[a-z0-9]{2,6}")
-_TYPE_WORD = re.compile(r"[a-z0-9][a-z0-9.' -]{0,39}")  # Urza's, B.O.B., Power-Plant, Time Lord
+_TYPE_WORD = re.compile(r"[a-z0-9][a-z0-9.' -]{0,39}")
 _NUMBER = re.compile(r"-?\d{1,4}(\.\d{1,2})?")
 _TOKEN = re.compile(r'"([^"]*)"|(\S+)')
 _COLOR_LETTERS = set(COLORS)
@@ -289,29 +251,26 @@ _PRICE_OPS = {k: op for k, op, _ in PRICE_COMPARE}
 
 @dataclass
 class Filters:
-    """What the page's controls chose, each already limited to known values. The field names
-    are the page address's parameter names (``to_params`` writes them back)."""
-
     name: str = ""
     oracle: str = ""
-    types: list[str] = field(default_factory=list)  # "goblin", or "-goblin" for NOT
+    types: list[str] = field(default_factory=list)
     types_any: bool = False
     colors: list[str] = field(default_factory=list)
     color_cmp: str = "ge"
     identity: list[str] = field(default_factory=list)
     identity_cmp: str = "within"
     mana: str = ""
-    mv_min: str = ""  # the quick "Mana value from … to …" (the stat rows can say more)
+    mv_min: str = ""
     mv_max: str = ""
-    stats: list[tuple[str, str, str]] = field(default_factory=list)  # (stat, cmp, value)
+    stats: list[tuple[str, str, str]] = field(default_factory=list)
     games: list[str] = field(default_factory=lambda: ["paper"])
-    formats: list[tuple[str, str]] = field(default_factory=list)  # (status, format)
+    formats: list[tuple[str, str]] = field(default_factory=list)
     sets: list[str] = field(default_factory=list)
     blocks: list[str] = field(default_factory=list)
     rarity: list[str] = field(default_factory=list)
-    criteria: list[str] = field(default_factory=list)  # "foil", or "-promo" for NOT
+    criteria: list[str] = field(default_factory=list)
     criteria_any: bool = False
-    prices: list[tuple[str, str, str]] = field(default_factory=list)  # (currency, cmp, value)
+    prices: list[tuple[str, str, str]] = field(default_factory=list)
     artist: str = ""
     flavor: str = ""
     lore: str = ""
@@ -324,8 +283,6 @@ class Filters:
     extras: bool = False
 
     def chosen(self) -> bool:
-        """Whether anything that narrows the search was picked (the games alone do not: paper is
-        the default); with nothing picked the page shows its help instead of every card."""
         return any(
             (
                 self.name,
@@ -352,12 +309,9 @@ class Filters:
         )
 
     def shows_printings(self) -> bool:
-        """Whether a result stands for one printing the member chose to see (every printing, a
-        preferred printing or a language), so Add to deck adds that printing."""
         return self.prints or bool(self.prefer) or bool(self.lang)
 
     def to_params(self) -> list[tuple[str, str]]:
-        """The page address's parameters for these filters (defaults left out)."""
         out: list[tuple[str, str]] = []
         for key, value in (("q", self.name), ("o", self.oracle), ("m", self.mana)):
             if value:
@@ -429,8 +383,6 @@ def _getall(params: Any, key: str) -> list[str]:
 
 
 def _picks(params: Any, key: str) -> list[str]:
-    """A picker's values: one per parameter, or several in one separated by commas (the page
-    without scripts has a plain text box for each picker)."""
     return [v for raw in _getall(params, key) for v in raw.split(",") if v.strip()]
 
 
@@ -450,7 +402,6 @@ def _unique(values: Iterable[str]) -> list[str]:
 
 
 def _signed(raw: str, ok: Any) -> str | None:
-    """``x`` or ``-x`` when ``x`` passes ``ok``, else None."""
     value = raw.strip().casefold()
     neg = value.startswith("-")
     core = value[1:] if neg else value
@@ -465,8 +416,6 @@ def _number(raw: str) -> str | None:
 
 
 def parse(params: Any) -> Filters:
-    """The filters from the page address (a Starlette ``QueryParams``, a mapping of lists or a
-    list of pairs). Unknown values are dropped, never passed on."""
     f = Filters()
     f.name = _text(_first(params, "q"))
     f.oracle = _text(_first(params, "o"))
@@ -494,7 +443,7 @@ def parse(params: Any) -> Filters:
             f.stats.append((stat, cmp, value))
     games = [g.strip().lower() for g in _getall(params, "g")]
     if games:
-        f.games = [g for g, _ in GAMES if g in games]  # "any" (or nothing known) leaves every game
+        f.games = [g for g, _ in GAMES if g in games]
     for status, fmt in zip(_getall(params, "fs"), _getall(params, "f"), strict=False):
         if status in _KNOWN["format_status"] and fmt in _KNOWN["formats"] and len(f.formats) < MAX_ROWS:
             f.formats.append((status, fmt))
@@ -531,10 +480,8 @@ def parse(params: Any) -> Filters:
 
 
 def _words(text: str) -> list[str]:
-    """The typed words, a quoted phrase kept as one."""
     out: list[str] = []
     for quoted, word in _TOKEN.findall(text):
-        # a backslash at the end would hide the quote put around the word
         value = (quoted if quoted else word).replace('"', "").rstrip("\\").strip()
         if value:
             out.append(value)
@@ -542,18 +489,12 @@ def _words(text: str) -> list[str]:
 
 
 def _term(key: str, value: str) -> str:
-    """``key:value``, the value quoted when it has a space or a character Scryfall's syntax reads
-    (brackets, a colon, a comparison) so it stays one plain search word."""
     if re.fullmatch(r"[\w{}/+.'*-]+", value) and not value.startswith("-"):
         return f"{key}:{value}"
     return f'{key}:"{value}"'
 
 
 def _balanced(text: str) -> str:
-    """``text`` with its quotes and brackets paired: the last of an odd number of quotes, a ``)``
-    with no ``(`` before it and a ``(`` never closed are left out (brackets inside quotes are
-    words, not grouping). A backslash before a quote, or at the very end, goes too, so it cannot
-    hide the quote or the closing bracket that follows."""
     text = text.replace('\\"', '"').rstrip("\\")
     if text.count('"') % 2:
         cut = text.rindex('"')
@@ -602,11 +543,9 @@ def _signed_terms(key: str, values: list[str], any_of: bool) -> list[str]:
 
 
 def scryfall_query(f: Filters) -> str:
-    """The Scryfall search for ``f`` (without the order, which travels as its own parameters)."""
     parts: list[str] = []
     if f.name:
         name = _balanced(" ".join(f.name.replace("(", " ").replace(")", " ").split()))
-        # an "or" in the name stays between the name's own words, not the filters after it
         if any(not m.group().startswith('"') for m in _OR.finditer(name)):
             name = f"({name})"
         parts.append(name)
@@ -640,11 +579,11 @@ def scryfall_query(f: Filters) -> str:
     if f.lang:
         parts.append(f"lang:{f.lang}")
     if syntax := _balanced(f.syntax):
-        parts.append(f"({syntax})")  # its own OR stays inside it
+        parts.append(f"({syntax})")
     if f.prefer:
         parts.append(f"prefer:{f.prefer}")
     if f.prints:
         parts.append("unique:prints")
     if f.extras:
         parts.append("include:extras")
-    return " ".join(p for p in parts if p)  # longer than MAX_QUERY: refused by the caller
+    return " ".join(p for p in parts if p)

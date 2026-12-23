@@ -1,9 +1,3 @@
-"""The card menu and Watch on suggestions, in headless Chromium: the
-deck editor's add box has the same Watch button (icon, "On your watchlist" for cards already watched) and
-card menu as Card search, without "Add to deck…" (its rows already add to this deck); the top
-bar's "Search cards and decks" suggestions get only the menu, no Watch button. With watchlists
-off neither has anything of the watch. Skipped without Chromium."""
-
 from __future__ import annotations
 
 import re
@@ -21,7 +15,6 @@ pytest.importorskip("playwright")
 
 def _server(tmp_path: Path, **over: object) -> Server:
     s = Server(tmp_path, **over)
-    # the fixture cards' names are suggestable, with their summaries behind /scan/api/peek
     s.sf.catalog = s.sf.names_catalog()
     s.app.state.gateway.scan.names.set_names(s.sf.catalog)
     s.start()
@@ -55,13 +48,13 @@ def _menu_items(page) -> list[str]:
 
 
 def _open_menu(page, row, width: int) -> None:
-    if width < 900:  # press and hold: the menu opens after about half a second
+    if width < 900:
         box = row.bounding_box()
         assert box
         x, y = box["x"] + 20, box["y"] + box["height"] / 2
         touch = {"pointerType": "touch", "clientX": x, "clientY": y, "isPrimary": True}
         row.dispatch_event("pointerdown", touch)
-        page.locator(".ctxmenu.cs-menu").wait_for(timeout=3000)  # the list closed as the menu took the focus
+        page.locator(".ctxmenu.cs-menu").wait_for(timeout=3000)
     else:
         row.click(button="right")
 
@@ -88,14 +81,13 @@ def test_the_top_bar_suggestions_get_the_card_menu_only(tmp_path: Path, width: i
             row = page.locator("#site-q-list [role=option][data-name='Sol Ring']")
             row.wait_for(timeout=3000)
             page.locator("#site-q-list [role=option] .rich").first.wait_for(timeout=3000)
-            assert page.locator(".topbar .suggest-list .wbtn").count() == 0  # no Watch button
+            assert page.locator(".topbar .suggest-list .wbtn").count() == 0
             _open_menu(page, row, width)
             assert _menu_items(page) == ["Open card", "Watch this card", "Open on Scryfall"]
-            # a deck row ("Search decks named …") has no card menu: the browser's own stays
             page.locator(".ctxmenu.cs-menu button", has_text="Watch this card").click()
             toast = page.locator(".toast.cards-toast")
             toast.wait_for(timeout=5000)
-            assert re.fullmatch(  # with the default price alert it came with (independent review 2, L5)
+            assert re.fullmatch(
                 r"Sol Ring added to your watchlist, with a price alert: "
                 r"under \$\d+\.\d\d · over \$\d+\.\d\d\.",
                 toast.locator(".msg").inner_text(),
@@ -103,7 +95,6 @@ def test_the_top_bar_suggestions_get_the_card_menu_only(tmp_path: Path, width: i
             watched = server.app.state.gateway.prices.watched_cards("user-1")
             assert [w["name"] for w in watched] == ["Sol Ring"]
             assert page.evaluate("document.documentElement.scrollWidth") <= width
-            # Open card: this page has no card viewer, so it opens the card's search
             if width < 600 and not page.locator("#site-q").is_visible():
                 page.locator(".topbar .searchbtn").click()
             box.click()
@@ -135,13 +126,11 @@ def test_the_top_bar_menu_has_no_watch_with_watchlists_off(tmp_path: Path) -> No
             row.wait_for(timeout=3000)
             row.click(button="right")
             assert _menu_items(page) == ["Open card", "Open on Scryfall"]
-            # the Decks rows keep the browser's own menu
             page.keyboard.press("Escape")
             assert page.locator(".ctxmenu.cs-menu").count() == 0
             deck_row = page.locator("#site-q-list li.go").first
             deck_row.wait_for(timeout=3000)
             deck_row.click(button="right")
-            # fixed wait: a negative check: a right-click on a suggestion opens no card menu within 300 ms
             page.wait_for_timeout(300)
             assert page.locator(".ctxmenu.cs-menu").count() == 0
             browser.close()
@@ -150,9 +139,6 @@ def test_the_top_bar_menu_has_no_watch_with_watchlists_off(tmp_path: Path) -> No
 
 
 def test_a_pen_hold_opens_the_menu_and_a_slide_or_a_later_key_does_not_stick(server_cards) -> None:
-    """A pen press and hold opens the card menu like a finger's; sliding the finger 12 px in small
-    steps is a scroll, not a hold; and after a hold the swallowed tap is a moment only: Enter on
-    the card then opens it as ever."""
     from playwright.sync_api import sync_playwright
 
     server, exe = server_cards
@@ -169,28 +155,22 @@ def test_a_pen_hold_opens_the_menu_and_a_slide_or_a_later_key_does_not_stick(ser
         x, y = box["x"] + 30, box["y"] + 30
         pointer = {"clientX": x, "clientY": y, "isPrimary": True, "bubbles": True}
         menu = page.locator(".ctxmenu.cs-menu")
-        # a pen
         pic.dispatch_event("pointerdown", {**pointer, "pointerType": "pen"})
         menu.wait_for(timeout=3000)
         pic.dispatch_event("pointerup", {**pointer, "pointerType": "pen"})
         page.keyboard.press("Escape")
         assert menu.count() == 0
-        # a slow slide: three steps of 4 px
         pic.dispatch_event("pointerdown", {**pointer, "pointerType": "touch"})
         for i in (1, 2, 3):
             pic.dispatch_event("pointermove", {**pointer, "clientY": y + 4 * i, "pointerType": "touch"})
-        # fixed wait: a negative check: a slow slide is no hold: no menu within 800 ms (the hold is 450)
         page.wait_for_timeout(800)
         assert menu.count() == 0
         pic.dispatch_event("pointerup", {**pointer, "clientY": y + 12, "pointerType": "touch"})
-        # a finger's hold, then the keyboard
         pic.dispatch_event("pointerdown", {**pointer, "pointerType": "touch"})
         menu.wait_for(timeout=3000)
         pic.dispatch_event("pointerup", {**pointer, "pointerType": "touch"})
         page.keyboard.press("Escape")
         assert menu.count() == 0
-        # fixed wait: the hold's lift swallows the next click in the grid for 400 ms (cardmenu.js's
-        # swallow timer, which the page does not show); Enter's click must come after it
         page.wait_for_timeout(500)
         pic.focus()
         page.keyboard.press("Enter")
@@ -214,10 +194,6 @@ def server_cards(tmp_path: Path):
 
 
 def test_the_list_stays_open_when_the_box_gets_its_focus_back_at_once(tmp_path: Path) -> None:
-    """The box closes its list a moment after it loses the focus (a click elsewhere). When the focus
-    comes straight back before that moment, as when Escape closes a card menu opened from the list on
-    a slow phone, the list stays: the box has the focus and its suggestions again. Before, the late
-    close hid the list, and the focus coming back found it still open, so it never asked again."""
     from playwright.sync_api import sync_playwright
 
     exe = _exe()
@@ -232,14 +208,10 @@ def test_the_list_stays_open_when_the_box_gets_its_focus_back_at_once(tmp_path: 
             box.click()
             box.press_sequentially("sol", delay=30)
             page.locator("#site-q-list li.go").first.wait_for(timeout=3000)
-            # the focus leaves and comes back within one task, before the deferred close runs
             page.evaluate("() => { const q = document.getElementById('site-q'); q.blur(); q.focus(); }")
-            # fixed wait: a negative check: the list's deferred close (a timer of sitesearch.js) does not
-            # close it within 300 ms when the focus came back
             page.wait_for_timeout(300)
             assert page.locator("#site-q-list").is_visible()
             assert page.locator("#site-q-list li.go").first.is_visible()
-            # a real move away still closes it
             page.evaluate("() => document.getElementById('site-q').blur()")
             expect(page.locator("#site-q-list")).to_be_hidden()
             assert not page.locator("#site-q-list").is_visible()

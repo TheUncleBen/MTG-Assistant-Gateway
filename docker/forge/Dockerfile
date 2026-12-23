@@ -1,16 +1,6 @@
-# syntax=mirror.gcr.io/docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
-# Forge (https://github.com/Card-Forge/forge, GPL-3.0), unmodified, as the gateway's internal
-# simulation engine, plus a small job service (forge_service.py) that starts Forge's headless
-# `sim` mode and reports results. Build context: the repository root.
-#
-# The release archive is downloaded at build time and checked against FORGE_SHA256. The image
-# workflow reads these lines and passes FORGE_URL (the release asset's address). Before a
-# local build, run: python3 docker/forge/scryfall_names.py docker/forge/scryfall-names.json
-# and python3 docker/forge/precons.py docker/forge/precons.json
 ARG FORGE_VERSION=2.0.16
 ARG FORGE_ASSET=forge-installer-2.0.16.tar.bz2
 ARG FORGE_SHA256=feb1338c2f4a8c62e9289b6270caa7fcc38f2441d5ec4d7cff237c2c1a3b15d0
-# Bump when this image changes without a new Forge release. The image is tagged <FORGE_VERSION>-<FORGE_LOCAL>.
 ARG FORGE_LOCAL=mag1
 
 FROM mirror.gcr.io/library/eclipse-temurin:21-jre@sha256:227118764cccd3c3294617061aaa93a08309c63a395eefa83e6b35032992ea99 AS source
@@ -24,14 +14,11 @@ RUN test -n "$FORGE_URL" \
  && echo "$FORGE_SHA256  /tmp/$FORGE_ASSET" | sha256sum -c - \
  && mkdir -p /opt/forge && tar -xjf "/tmp/$FORGE_ASSET" -C /opt/forge && rm "/tmp/$FORGE_ASSET" \
  && ls /opt/forge/forge-gui-desktop-*jar-with-dependencies.jar
-# scryfall-names.json is written by docker/forge/scryfall_names.py before the build (the image
-# workflow does this), so the image knows cards Forge lists under another printed name.
 COPY docker/forge/build_names.py docker/forge/filter_precons.py docker/forge/forge_service.py \
      docker/forge/scryfall-names.json docker/forge/precons.json /tmp/fb/
 RUN cd /tmp/fb && python3 build_names.py /opt/forge /opt/forge-index/names.txt scryfall-names.json \
  && python3 filter_precons.py precons.json /opt/forge-index/precons.json
 
-# Java 21: its class archive (-XX:+AutoCreateSharedArchive, forge_service.py) needs 19 or later.
 FROM mirror.gcr.io/library/eclipse-temurin:21-jre@sha256:227118764cccd3c3294617061aaa93a08309c63a395eefa83e6b35032992ea99
 ARG FORGE_VERSION
 ARG FORGE_LOCAL
@@ -43,7 +30,6 @@ LABEL org.opencontainers.image.source="https://github.com/TheUncleBen/MTG-Assist
       org.opencontainers.image.licenses="GPL-3.0-only AND LicenseRef-PolyForm-Noncommercial-1.0.0"
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 HOME=/data \
     FORGE_HOME=/opt/forge FORGE_VERSION=${FORGE_VERSION} FORGE_PORT=8000
-# util-linux provides setpriv, used by the entrypoint to drop to PUID:PGID.
 RUN apt-get update && apt-get install -y --no-install-recommends python3 util-linux \
  && rm -rf /var/lib/apt/lists/* \
  && (userdel -r ubuntu 2>/dev/null || true) \

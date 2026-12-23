@@ -1,7 +1,3 @@
-"""A page's intro and its notes are two lines at most on a phone (the quality-of-life standard's
-helper-text rule). The 0.7.48 review measured three to five lines on these pages; a page says what
-it is in a line or two, and its rows and the Guide say the rest. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import pytest
@@ -13,14 +9,13 @@ from .waits import open_page
 
 pytest.importorskip("playwright")
 
-# page, the intro or note paragraphs on it
 INTROS = [
     ("/activity", "p.ui-sub"),
     ("/history", "p.ui-sub"),
     ("/proposals", "p.ui-sub, p.ui-note"),
     ("/reports", "p.ui-sub, p.ui-note"),
     ("/search", "main p.ui-sub"),
-    ("/cards", ".ui-empty > p.d"),  # the empty state's line (ui.empty) is its intro
+    ("/cards", ".ui-empty > p.d"),
     ("/notifications", "p.ui-sub, p.bell-foot"),
     ("/lists/custom", "p.ui-sub"),
 ]
@@ -48,7 +43,7 @@ def test_page_intros_are_two_lines_at_most_on_a_phone(server: Server, width: int
         for path, sel in INTROS:
             open_page(page, f"{server.base}{path}")
             got = page.evaluate(LINES, sel)
-            assert got, (path, sel)  # the page still has the paragraph this test is about
+            assert got, (path, sel)
             long += [f"{path} @{width}: {n} lines: {text}" for n, text in got if n > 2]
         browser.close()
     assert not long, "\n".join(long)

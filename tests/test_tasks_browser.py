@@ -1,19 +1,3 @@
-"""Real tasks, end to end, the way a member does them, on a phone, an open Fold and a laptop.
-
-The click sweep (tests/ui_clicks.py) proves each button does something; it cannot tell whether it
-did the right thing. A button that adds a card twice, saves to the wrong category, or changes the
-page but not Archidekt passes it. Each test here does one whole task and then checks the RESULT in
-three places:
-
-1. the store the task writes to (the Archidekt fake, the database): exactly the change asked for,
-   and nothing else changed (the whole deck is compared before and after, so a card added twice,
-   a second card touched, or a category lost fails);
-2. the page itself after a reload (the change is really saved, not only drawn);
-3. another surface that shows the same thing (the deck's total, the bell's count, the deck list),
-   so a change that reaches one surface and not the other fails.
-
-No live Archidekt: the fake answers as Archidekt does. Skipped without Chromium."""
-
 from __future__ import annotations
 
 import re
@@ -30,7 +14,6 @@ from .waits import open_page, page_ready, reload_page
 
 pytest.importorskip("playwright")
 
-# the three screens every task runs on: a phone in the app, an open Fold beside the rail, a laptop
 SCREENS = [d for d in DISPLAYS if d.key in ("app", "fold-673", "laptop")]
 IDS = [d.key for d in SCREENS]
 
@@ -60,7 +43,6 @@ def _exe() -> str:
 
 
 def deck_rows(server: Server, deck: int = 42) -> Counter:
-    """The deck as Archidekt holds it: (card, categories) -> copies, for every row."""
     out: Counter = Counter()
     for c in server.ark.decks[deck]["cards"]:
         if c.get("quantity", 0) > 0:
@@ -69,13 +51,12 @@ def deck_rows(server: Server, deck: int = 42) -> Counter:
 
 
 def delta(before: Counter, after: Counter) -> dict:
-    """What changed: (card, categories) -> +n / -n."""
     keys = set(before) | set(after)
     return {k: after[k] - before[k] for k in sorted(keys) if after[k] != before[k]}
 
 
 class Screen:
-    def __init__(self, p, server: Server, sid: str, display) -> None:  # noqa: ANN001
+    def __init__(self, p, server: Server, sid: str, display) -> None:
         self.browser = p.chromium.launch(executable_path=_exe(), args=["--no-sandbox"])
         ctx = self.browser.new_context(**display.context())
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
@@ -98,7 +79,6 @@ class Screen:
         self.width = display.width
 
     def done(self) -> None:
-        """No script error, no server error, nothing wider than the screen, on the last page."""
         over = self.page.evaluate(
             "document.documentElement.scrollWidth - document.documentElement.clientWidth"
         )
@@ -108,13 +88,11 @@ class Screen:
         self.browser.close()
 
 
-def _toast(page, text: str) -> None:  # noqa: ANN001
+def _toast(page, text: str) -> None:
     page.locator(".toast, .deck-toast .msg, [role=status]", has_text=text).first.wait_for(timeout=8000)
 
 
-def _card_menu(page, name: str):  # noqa: ANN001, ANN202
-    """The card's menu, opened the way the screen does it: a right-click with a mouse; on a touch
-    screen, the same contextmenu a press and hold sends."""
+def _card_menu(page, name: str):
     card = page.locator(f".deckview [data-card='{name}']").first
     card.scroll_into_view_if_needed()
     card.click(button="right")
@@ -124,13 +102,10 @@ def _card_menu(page, name: str):  # noqa: ANN001, ANN202
 
 
 @pytest.mark.parametrize("display", SCREENS, ids=IDS)
-def test_add_a_card_to_a_category(server: Server, display) -> None:  # noqa: ANN001
-    """Add a card: type its name, pick two copies and a category, Add to deck. Archidekt has
-    exactly two more Swamps in Enchantment and nothing else changed; the page after a reload shows
-    them there; the deck's total went up by two."""
+def test_add_a_card_to_a_category(server: Server, display) -> None:
     from playwright.sync_api import sync_playwright
 
-    _exe()  # found before the browser starts
+    _exe()
     sid = _link(server)
     before = deck_rows(server)
     with sync_playwright() as p:
@@ -149,23 +124,18 @@ def test_add_a_card_to_a_category(server: Server, display) -> None:  # noqa: ANN
         preview.locator("[aria-label^='One more']").click()
         preview.locator("button", has_text="Add to deck").click()
         _toast(page, "Added 2 × Swamp")
-        # 1. the store: exactly two Swamps under Enchantment, nothing else
         assert delta(before, deck_rows(server)) == {("Swamp", ("Enchantment",)): 2}
-        # 2. the page after a reload
         reload_page(page)
         assert page.locator(".stack[data-group='Enchantment'] [data-card='Swamp']").count() >= 1
-        # 3. the deck list's total for the deck went up by two
         assert _deck_total(page, server.base) == total + 2
         s.done()
 
 
 @pytest.mark.parametrize("display", SCREENS, ids=IDS)
-def test_change_copies_then_remove_a_card(server: Server, display) -> None:  # noqa: ANN001
-    """A card's menu: one more copy, then Remove from deck. Archidekt ends with the card gone and
-    nothing else changed; it stays gone after a reload; the total went down by its copies."""
+def test_change_copies_then_remove_a_card(server: Server, display) -> None:
     from playwright.sync_api import sync_playwright
 
-    _exe()  # found before the browser starts
+    _exe()
     sid = _link(server)
     name = "Cultivate"
     before = deck_rows(server)
@@ -199,12 +169,10 @@ def test_change_copies_then_remove_a_card(server: Server, display) -> None:  # n
 
 
 @pytest.mark.parametrize("display", SCREENS, ids=IDS)
-def test_move_a_card_to_another_category(server: Server, display) -> None:  # noqa: ANN001
-    """Move to: the card leaves its category for the one picked, with all its copies; nothing
-    else changes; the page after a reload shows it under the new category only."""
+def test_move_a_card_to_another_category(server: Server, display) -> None:
     from playwright.sync_api import sync_playwright
 
-    _exe()  # found before the browser starts
+    _exe()
     sid = _link(server)
     name = "Cultivate"
     before = deck_rows(server)
@@ -230,13 +198,10 @@ def test_move_a_card_to_another_category(server: Server, display) -> None:  # no
 
 
 @pytest.mark.parametrize("display", SCREENS, ids=IDS)
-def test_read_and_clear_notifications(server: Server, display) -> None:  # noqa: ANN001
-    """Notifications: the bell on another page counts the new alerts; on the Alerts page, Mark read
-    on one, then Clear all. The database agrees at each step, the page after a reload agrees, and
-    the bell, once the list was opened, counts nothing."""
+def test_read_and_clear_notifications(server: Server, display) -> None:
     from playwright.sync_api import sync_playwright
 
-    _exe()  # found before the browser starts
+    _exe()
     sid = server.sign_in()
     ids = [
         server.db.add_gateway_alert("user-1", k, f"{k.title()} · test", "body", "/watchlist", kind=k)
@@ -245,7 +210,6 @@ def test_read_and_clear_notifications(server: Server, display) -> None:  # noqa:
     with sync_playwright() as p:
         s = Screen(p, server, sid, display)
         page = s.page
-        # another page first: the bell counts the three new alerts
         assert _bell(page, f"{server.base}/decks") == 3
         open_page(page, f"{server.base}/notifications")
         assert page.locator(".al-row").count() == 3
@@ -260,13 +224,11 @@ def test_read_and_clear_notifications(server: Server, display) -> None:  # noqa:
         assert server.db.gateway_alerts("user-1") == []
         reload_page(page)
         page.get_by_text("You're all caught up.").wait_for()
-        # the bell on another page: the list was opened, nothing is new
         assert _bell(page, f"{server.base}/decks") == 0
         s.done()
 
 
-def _deck_total(page, base: str) -> int:  # noqa: ANN001
-    """The deck's card count as the deck list states it (another page than the deck's own)."""
+def _deck_total(page, base: str) -> int:
     open_page(page, f"{base}/decks")
     text = page.locator("a[href='/decks/42'] .views").first.inner_text()
     m = re.search(r"(\d+)\s*cards?", text)
@@ -274,9 +236,7 @@ def _deck_total(page, base: str) -> int:  # noqa: ANN001
     return int(m.group(1))
 
 
-def _bell(page, url: str) -> int:  # noqa: ANN001
-    """The bell's count in the top bar of ``url`` (0 when it shows none), as a member sees it once
-    the page has settled: the bell asks for its count when the browser is next idle."""
+def _bell(page, url: str) -> int:
     open_page(page, url, idle=False)
     page.evaluate(
         "() => new Promise(r => (window.requestIdleCallback || setTimeout)"
@@ -305,12 +265,10 @@ def lists_server(tmp_path: Path):
 
 
 @pytest.mark.parametrize("display", SCREENS, ids=IDS)
-def test_change_a_wants_copies_and_note(lists_server: Server, display) -> None:  # noqa: ANN001
-    """Binder's Wants: one more copy and a note. Archidekt's pin has exactly those (and the other
-    pins are as they were); the page after a reload shows them."""
+def test_change_a_wants_copies_and_note(lists_server: Server, display) -> None:
     from playwright.sync_api import sync_playwright
 
-    _exe()  # found before the browser starts
+    _exe()
     server = lists_server
     sid = _link(server)
     pins = server.ark.account.pins["alice"]

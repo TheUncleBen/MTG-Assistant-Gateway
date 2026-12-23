@@ -41,8 +41,7 @@ def front(name: str) -> str:
 
 
 def read_decks(path: Path) -> list[tuple[str, dict[str, int]]]:
-    """(deck name, {card name: copies}) for every deck in the file."""
-    if path.suffix == ".csv":  # Archidekt's CSV export: Quantity and Name columns
+    if path.suffix == ".csv":
         cards = {}
         with path.open(newline="", encoding="utf-8") as f:
             for row in csv.DictReader(f):
@@ -50,7 +49,7 @@ def read_decks(path: Path) -> list[tuple[str, dict[str, int]]]:
                     cards[row["Name"]] = cards.get(row["Name"], 0) + int(row["Quantity"])
         return [(path.stem, cards)]
     data = json.loads(path.read_text("utf-8")) if path.suffix == ".json" else None
-    if isinstance(data, dict) and isinstance(data.get("cards"), list):  # an Archidekt deck's JSON
+    if isinstance(data, dict) and isinstance(data.get("cards"), list):
         cards = {}
         for row in data["cards"]:
             name = ((row.get("card") or {}).get("oracleCard") or {}).get("name")
@@ -80,7 +79,6 @@ def read_decks(path: Path) -> list[tuple[str, dict[str, int]]]:
 
 
 def fetch(names: list[str], cache: dict[str, dict]) -> list[str]:
-    """Scryfall's card for each front face, into ``cache``; returns the names it does not know."""
     todo = sorted({front(n) for n in names} - set(cache))
     missing: list[str] = []
     for i in range(0, len(todo), BATCH):
@@ -97,7 +95,7 @@ def fetch(names: list[str], cache: dict[str, dict]) -> list[str]:
     return missing
 
 
-def measure(decks: list[tuple[str, dict[str, int]]], derive) -> list[dict]:  # noqa: ANN001
+def measure(decks: list[tuple[str, dict[str, int]]], derive) -> list[dict]:
     cache: dict[str, dict] = {}
     missing = set(fetch([n for _, cards in decks for n in cards], cache))
     derived = {front(name): d for name, d in derive(list(cache.values())).items()}
@@ -138,7 +136,7 @@ def main() -> int:
     ap.add_argument("decks", nargs="+", type=Path)
     args = ap.parse_args()
     sys.path.insert(0, str(args.mf.resolve()))
-    from mystic_forge.goldfish.autoderive import derive  # the pinned classifier
+    from mystic_forge.goldfish.autoderive import derive
 
     decks = [d for p in args.decks for d in read_decks(p)]
     rows = measure(decks, derive)

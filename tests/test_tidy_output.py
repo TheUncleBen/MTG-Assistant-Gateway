@@ -1,7 +1,3 @@
-"""The assistant tool review's naming and size batch (2026-10-28, AT-30 to AT-36): one spelling
-and one value set in every tool, numbers at three significant digits, and get_deck without the
-fields an assistant does not use."""
-
 from __future__ import annotations
 
 from typing import Any
@@ -20,8 +16,6 @@ def _rows(deck: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 async def test_get_deck_rows_use_the_write_tools_finishes_and_color_letters(stack: Stack) -> None:
-    """get_deck said "Normal", "Foil", "Etched" and ["White", "Blue"]; every write tool takes
-    nonfoil, foil, etched and the letters, so an assistant echoed "Normal" back (AT-30)."""
     deck = stack.ark.decks[42]
     deck["cards"][0]["modifier"] = "Foil"
     deck["cards"][0]["card"]["oracleCard"]["colorIdentity"] = ["Green", "Blue"]
@@ -34,8 +28,6 @@ async def test_get_deck_rows_use_the_write_tools_finishes_and_color_letters(stac
 
 
 async def test_get_deck_cards_leave_out_flavor_artist_and_split_types(stack: Stack) -> None:
-    """get_deck cards with include_text was 58 KB for 100 cards: flavor text and artist are of no
-    use to an assistant, types and subtypes repeat type_line (AT-32). The full view keeps them."""
     deck = stack.ark.decks[42]
     oracle = deck["cards"][0]["card"]["oracleCard"]
     deck["cards"][0]["card"]["flavor"] = "A long flavor text."
@@ -51,8 +43,6 @@ async def test_get_deck_cards_leave_out_flavor_artist_and_split_types(stack: Sta
 
 
 async def test_get_deck_text_carries_the_headline_numbers_not_the_whole_stats(stack: Stack) -> None:
-    """get_deck sent the same ~5 KB statistics as deck_stats on every read (AT-31): its text and
-    cards views carry stats_brief, the summary view (and deck_stats) the whole statistics."""
     token = await linked_user(stack)
     text = structured(await call(stack.h, token, "get_deck", {"deck_ref": "42"}))
     assert "stats" not in text and text["stats_brief"]["card_count"] == text["card_count"], text
@@ -65,8 +55,6 @@ async def test_get_deck_text_carries_the_headline_numbers_not_the_whole_stats(st
 
 
 async def test_stats_use_one_spelling_and_one_legality_list(stack: Stack) -> None:
-    """deck_stats said colour_pips and colour_identity where every other tool says color, and had
-    legality_problems beside checks.legal_problems (AT-30)."""
     token = await linked_user(stack)
     out = await call(stack.h, token, "get_deck", {"deck_ref": "42", "view": "summary"})
     stats = structured(out)["stats"]
@@ -76,7 +64,6 @@ async def test_stats_use_one_spelling_and_one_legality_list(stack: Stack) -> Non
 
 
 def test_long_floats_are_sent_at_three_significant_digits() -> None:
-    """0.32691781564606526 in a result only costs tokens (AT-34). A price keeps its cents."""
     assert tidy_float(0.32691781564606526) == 0.327
     assert tidy_float(12.349999999) == 12.35 and tidy_float(1234.5678901) == 1234.57
     assert tidy_float(0.000123456789) == 0.000123
@@ -111,9 +98,6 @@ async def test_the_middleware_rounds_the_text_and_the_structured_content_alike()
 async def test_run_deck_report_answers_with_the_headline_and_get_deck_report_has_the_rest(
     stack: Stack,
 ) -> None:
-    """run_deck_report's answer was ~30 KB: the statistics a third time, the Metrics JSON inside
-    the simulation's text, a copies map and "forge skipped" twice (AT-33). Its answer now has the
-    headline numbers; get_deck_report has the whole report."""
     token = await linked_user(stack)
     rep = structured(await call(stack.h, token, "run_deck_report", {"deck_ref": "42", "games": 20}))
     assert rep["ok"] and "stats" not in rep and rep["stats_brief"]["card_count"] == 100, rep

@@ -1,9 +1,3 @@
-"""Every row list redesigned in 0.7.46 at 200% text on a 375 px phone (the app and the browser),
-measured in headless Chromium (review 2, M5 and L11): no word breaks inside itself unless it is
-wider than its own box, never one letter per line, a name box at least six letters wide, no row
-taller than a screen; the Account hub's rows (Account details, Assistants, Binder › Lists) keep
-their icon on the label's line and the chevron at the row's end. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import re
@@ -34,9 +28,6 @@ PAGES = {
     "/decks/42?view=text": ".deckview .stackhead, .deckview li.row",
 }
 NAMES = ".t, .t a, a.wcard, .lbl, .gname b, .title, .n .name, .nm"
-# each row: its height, and for each name in it the words that wrap inside themselves (a word
-# wider than its box may, but never into more lines than it needs: that is one letter per line)
-# and the name boxes narrower than six letters
 ROWS = r"""
 ([sel, names]) => {
   const rows = [...document.querySelectorAll(sel)].filter(r => r.getClientRects().length);
@@ -50,7 +41,7 @@ ROWS = r"""
       const nb = n.getBoundingClientRect();
       const walk = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
       for (let t = walk.nextNode(); t; t = walk.nextNode()) {
-        for (const m of t.textContent.matchAll(/[^\s-]+/g)) {  // a hyphen is a wrap point
+        for (const m of t.textContent.matchAll(/[^\s-]+/g)) {
           const rg = document.createRange();
           rg.setStart(t, m.index); rg.setEnd(t, m.index + m[0].length);
           const rects = [...rg.getClientRects()].filter(q => q.width > 0);
@@ -140,18 +131,18 @@ def test_every_row_list_reads_at_200_percent_text_on_a_phone(tmp_path: Path, app
                 assert rows, (path, rows)
                 for r in rows:
                     where = (path, r["text"])
-                    assert r["breaks"] == [], (where, r)  # a card name wraps between its words
-                    assert r["narrow"] == [], (where, r)  # and has room for six letters at least
-                    assert r["h"] <= 400, (where, r["h"])  # a row stays within half a screen
+                    assert r["breaks"] == [], (where, r)
+                    assert r["narrow"] == [], (where, r)
+                    assert r["h"] <= 400, (where, r["h"])
                 if path.startswith("/account") or path == "/collection/lists":
                     for row in page.evaluate(HUB_ROW):
                         assert row["lbl"], row
-                        if row["icon"]:  # the icon beside the words, never above the label (L11)
+                        if row["icon"]:
                             assert (
                                 row["icon"]["top"] >= row["lbl"]["top"] - 2
                                 and row["icon"]["bottom"] <= row["bottom"] + 1
                             ), (path, row)
-                        if row["ch"]:  # the chevron at the row's end, after the label
+                        if row["ch"]:
                             assert row["ch"]["left"] >= row["lbl"]["right"] - 1, (path, row)
                             assert row["ch"]["right"] >= row["right"] - 40, (path, row)
             assert errors == [], errors
@@ -161,9 +152,6 @@ def test_every_row_list_reads_at_200_percent_text_on_a_phone(tmp_path: Path, app
 
 
 def test_the_watchlists_long_names_wrap_by_word_not_by_letter(tmp_path: Path) -> None:
-    """The review's case (M5): a long list name and a long card name at 200% text on 375 px kept
-    one letter per line, the rows over 2000 px tall; each now wraps between words (or, for one
-    long word, where it must) and a row stays shorter than the screen."""
     from playwright.sync_api import sync_playwright
 
     exe = _exe()
@@ -193,9 +181,9 @@ def test_the_watchlists_long_names_wrap_by_word_not_by_letter(tmp_path: Path) ->
                           row: Math.round(n.closest('.tr').getBoundingClientRect().height)}; })"""
             )
             group = next(x for x in lines if x["text"] == LONG_LIST)
-            assert group["lines"] <= 6 and group["row"] <= 400, group  # 67 letters, 8 words: not 67 lines
+            assert group["lines"] <= 6 and group["row"] <= 400, group
             for x in lines:
-                assert x["chars"] / max(x["lines"], 1) >= 6, x  # six letters a line at the least
+                assert x["chars"] / max(x["lines"], 1) >= 6, x
                 assert x["row"] <= 400, x
             browser.close()
     finally:
