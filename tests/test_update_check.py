@@ -56,8 +56,20 @@ def _release(tag: str, **extra) -> dict:
 
 def test_versions_parse_strictly() -> None:
     assert update_check.parse_version("v0.7.12") == (0, 7, 12, 0)
-    assert update_check.parse_version("1.0.0") == (1, 0, 0, 0)
-    for bad in ("v0.7", "0.7.12-rc1", "latest", "v01.2.3", "", None, 7):
+    assert update_check.parse_version("0.7.47") == (0, 7, 47, 0)
+    for bad in (
+        "v0.7",
+        "0.7.12-rc1",
+        "latest",
+        "v01.2.3",
+        "",
+        None,
+        7,
+        "1.0.0",
+        "3000.1.1",
+        "2026.1.5",
+        "999999.0.0",
+    ):
         assert update_check.parse_version(bad) is None
 
 

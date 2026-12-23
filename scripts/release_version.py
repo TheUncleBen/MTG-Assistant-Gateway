@@ -1,17 +1,3 @@
-"""The version rules CI enforces (docs/VERSIONS.md).
-
-    python3 scripts/release_version.py check     # pull requests: VERSION is above every released version
-    python3 scripts/release_version.py release   # main: VERSION is not released yet (or its tag is this
-                                                 # very commit, a re-run); print the release facts
-    python3 scripts/release_version.py set 2026.12.26   # move this release to another day
-
-VERSION (one line, the UTC release date YYYY.MM.DD, or YYYY.MM.DD.N for the Nth extra release that day)
-is the single source of the version. Released versions are the repository's v* tags (0.x.y before the
-dated releases), so the checkout needs them (actions/checkout with fetch-depth: 0). Both commands also
-need a "## [YYYY.MM.DD] - YYYY-MM-DD" section in CHANGELOG.md dated the version's day. ``release``
-writes version= to $GITHUB_OUTPUT when it is set, and the changelog section to the file given by --notes.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -20,11 +6,12 @@ import os
 import re
 import subprocess
 import sys
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SEMVER = re.compile(r"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})")
+SEMVER = re.compile(r"0\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})")
+DAYS_AHEAD = 7
 DATED = re.compile(r"([0-9]{4})\.([0-9]{2})\.([0-9]{2})(?:\.([1-9][0-9]?))?")
 MANIFESTS = ("plugin/*/plugin.json", "plugin/*/.claude-plugin/plugin.json")
 
@@ -45,7 +32,7 @@ def parse(text: str) -> tuple[int, int, int, int] | None:
     if (v := parse_dated(text)) is not None:
         return v
     m = SEMVER.fullmatch(text)
-    return (int(m[1]), int(m[2]), int(m[3]), 0) if m and not DATED.fullmatch(text) else None
+    return (0, int(m[1]), int(m[2]), 0) if m else None
 
 
 def show(v: tuple[int, int, int, int]) -> str:
@@ -125,6 +112,20 @@ def check(version: str, tags: list[tuple[int, int, int, int]]) -> str | None:
     return None
 
 
+def day_problem(version: str, today: date, release: bool) -> str | None:
+    v = parse_dated(version)
+    assert v is not None
+    day = date(v[0], v[1], v[2])
+    move = f"run `python3 scripts/release_version.py set {today:%Y.%m.%d}` in a new pull request"
+    if release and day != today:
+        return f"VERSION {version} is not today ({today:%Y.%m.%d} UTC), so nothing is released; {move}"
+    if not release and day < today:
+        return f"VERSION {version} is before today ({today:%Y.%m.%d} UTC); {move.split(' in a new')[0]}"
+    if not release and day > today + timedelta(days=DAYS_AHEAD):
+        return f"VERSION {version} is more than {DAYS_AHEAD} days after today ({today:%Y.%m.%d} UTC)"
+    return None
+
+
 def set_version(new: str, root: Path = ROOT) -> None:
     if parse_dated(new) is None:
         raise SystemExit(f"{new!r} is not a date version like 2026.12.24 or 2026.12.24.1")
@@ -164,7 +165,7 @@ def set_version(new: str, root: Path = ROOT) -> None:
         path.write_text(updated, encoding="utf-8")
 
 
-def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
+def main(argv: list[str] | None = None, root: Path = ROOT, today: date | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("command", choices=["check", "release", "set", "code"])
     ap.add_argument("new", nargs="?", help="set: the new version")
@@ -184,10 +185,12 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         print(android_code(version))
         return 0
     tags = released(root)
-    if args.command == "release" and tag_commit(version, root) == head_commit(root):
-        # This commit already claimed its version (a re-run of a release that stopped partway).
+    rerun = args.command == "release" and tag_commit(version, root) == head_commit(root)
+    if rerun:
         tags = [t for t in tags if t != parse(version)]
     problem = check(version, tags)
+    if problem is None and not rerun:
+        problem = day_problem(version, today or datetime.now(UTC).date(), args.command == "release")
     if problem:
         print(f"::error::{problem}")
         return 1

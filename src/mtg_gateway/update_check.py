@@ -37,7 +37,7 @@ INTERVAL = 12 * 3600.0
 RETRY = 3600.0  # after a failed lookup
 MAX_BYTES = 1_000_000
 
-_SEMVER = re.compile(r"(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})", re.ASCII)
+_SEMVER = re.compile(r"0\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})", re.ASCII)
 _DATED = re.compile(r"(\d{4})\.(\d{2})\.(\d{2})(?:\.([1-9]\d?))?", re.ASCII)
 
 # The last lookup, read by every page render (theme.py) and the admin overview. Module state, like
@@ -57,7 +57,7 @@ def parse_version(value: Any) -> tuple[int, int, int, int] | None:
             return None
         return (year, month, day, int(m[4] or 0)) if year >= 2000 else None
     if m := _SEMVER.fullmatch(text):
-        return (int(m[1]), int(m[2]), int(m[3]), 0)
+        return (0, int(m[1]), int(m[2]), 0)
     return None
 
 

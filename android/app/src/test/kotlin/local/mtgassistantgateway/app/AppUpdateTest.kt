@@ -21,8 +21,9 @@ class AppUpdateTest {
 
     @Test fun versionCodeMatchesTheBuild() {
         assertEquals(7012, AppUpdate.versionCode("v0.7.12"))
-        assertEquals(1_002_003, AppUpdate.versionCode("1.2.3"))
+        assertEquals(7047, AppUpdate.versionCode("0.7.47"))
         for (bad in listOf("v0.7", "0.7.12-rc1", "latest", "v01.2.3", "", null)) assertNull(bad, AppUpdate.versionCode(bad))
+        for (bad in listOf("1.2.3", "27.0.0", "3000.1.1", "2026.1.5", "999.0.0")) assertNull(bad, AppUpdate.versionCode(bad))
     }
 
     @Test fun datedVersionsHaveRisingCodes() {
