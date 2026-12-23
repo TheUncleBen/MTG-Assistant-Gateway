@@ -153,7 +153,10 @@
     $("dcap").appendChild(el("b", "", (c.name || cardName) + " · " + setLabel(c)));
     $("dcap").appendChild(document.createElement("br"));
     $("dcap").appendChild(document.createTextNode(
-      [c.set_name || "", c.released_at ? "released " + c.released_at : "", finishesOf(c).length ? finishesOf(c).join(", ") : ""]
+      // a date keeps its parts on one line (U+2011, the no-break hyphen: "2023-08-04" broke at its
+      // hyphen at 200% on a 600 px Fold, loop pass 4)
+      [c.set_name || "", c.released_at ? "released " + String(c.released_at).replace(/-/g, "\u2011") : "",
+        finishesOf(c).length ? finishesOf(c).join(", ") : ""]
         .filter(Boolean).join(" · ")));
     var pic = $("dpic"); pic.replaceChildren();
     var p = pics(c), img = B.picture(p[0], "big", p[1], { sizes: sizesFor(true), large: p[2] });

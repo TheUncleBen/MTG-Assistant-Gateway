@@ -70,6 +70,9 @@ CASES = [
     ("/app", "laptop", 1, "raw-value"),
     # the owner's pass-4 answers (IR-97 to IR-100)
     ("/history/reports/r1", "phone", 2, "lone-word"),
+    # found by CI's page check in its own font (Liberation Sans): "Card models" squeezed beside
+    # the request button
+    ("/history/reports/r1", "fold-600", 2, "two-line-btn"),
     ("/decks/42", "laptop", 1, "cap-in-text"),
     ("/decks/42/settings", "laptop", 1, "save-left"),
     ("/decks/42/settings", "laptop", 1, "ctl-contrast"),
@@ -722,5 +725,25 @@ def test_the_collection_drops_an_empty_price_column_and_gives_its_bar_the_room(s
         kinds=set(),
         probe=SECTION_B,
     )
+    assert res.errors == []
+    assert res.probes and [(p[0], p[1], p[3], p[4]) for p in res.probes if p[4]] == []
+
+
+# a menu, a sheet or a box put on the page's body is fitted by itself: fitting the whole page under
+# it measured the page's headings and the tab bar's counts again, which moved the page for a frame,
+# and the menu closes when the page moves (CI's font: the home page's deck ⋮ at 200% text on the app
+# opened nothing)
+BODY_ADD = """() => new Promise(res => { const seen = [];
+  const mo = new MutationObserver(ms => ms.forEach(m => { const t = m.target;
+    if (t.matches && t.matches('h1, h2, h3, .tabbar .nb, .tabbar .n')) seen.push(t.tagName.toLowerCase() + '.' + t.className); }));
+  mo.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['style'] });
+  const d = document.createElement('div'); d.className = 'menu ctxmenu';
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = 'An item'; d.appendChild(b);
+  document.body.appendChild(d);
+  requestAnimationFrame(() => requestAnimationFrame(() => { mo.disconnect(); d.remove(); res(seen.join(' | ')); })); })"""
+
+
+def test_a_menu_put_on_the_page_does_not_fit_the_page_under_it_again(server: Server) -> None:  # noqa: F811
+    res = _sweep(server, ["/", "/decks/42"], ["app", "laptop"], (1, 2), kinds=set(), probe=BODY_ADD)
     assert res.errors == []
     assert res.probes and [(p[0], p[1], p[3], p[4]) for p in res.probes if p[4]] == []

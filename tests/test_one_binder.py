@@ -422,7 +422,11 @@ async def test_watch_settings_save_the_defaults_and_cards_follow(stack: Stack, m
             c.execute("UPDATE watch_cards SET uses_defaults = 1 WHERE id = 'w1'")
         page = await b.http.get("/binder/settings")
         assert page.status_code == 200 and "Price alert defaults" in page.text
-        assert "A card added at <b>$2.00</b>: alert under <b>$1.50</b> or over <b>$2.50</b>." in page.text
+        # (each price keeps to its word with a no-break space: Q4)
+        assert (
+            "A card added at <b>$2.00</b>: alert under&nbsp;<b>$1.50</b> "
+            "or over&nbsp;<b>$2.50</b>." in page.text
+        )
         r = await _post(
             b, "/binder/settings", {"alert_drop": "25", "alert_rise": "", "alert_pct": "", "alert_floor": "1"}
         )

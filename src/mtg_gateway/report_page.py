@@ -2138,10 +2138,13 @@ REPORT_PAGE_CSS = (
 .rv-page .sc-cards .cardlink:hover{background:var(--surface-3);color:var(--text);text-decoration:none}
 /* the row fills the column the lists above it fill: its edges are theirs (settled item 40) */
 .rv-page .ig-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;margin:.75rem 0 0}
-/* two buttons: side by side at equal widths while both keep their words on one line, else each
-   takes the row whole (UI-STD Buttons; loop pass 1: "Card models" on two lines at 200% text) */
+/* two buttons: side by side while both keep their words on one line, else each takes the row whole
+   (UI-STD Buttons; loop pass 1: "Card models" on two lines at 200% text). Each starts at its words'
+   own width, so the row wraps before a button's words do (a min-width of the smaller of 100%
+   and max-content is not valid CSS and did nothing: loop pass 4, CI's page check);
+   static/feedback.js lays a wrapped row out as whole lines */
 .rv-page .ig-actions.two{display:flex;flex-wrap:wrap}
-.rv-page .ig-actions.two > *{flex:1 1 0;min-width:min(100%,max-content)}
+.rv-page .ig-actions.two > *{flex:1 1 max-content}
 .rv-page .ig-actions .ask{position:relative;display:flex;margin:0}
 .rv-page .ig-actions .ask [role=status]{position:absolute;top:100%;left:0;right:0;text-align:center}
 .rv-page .ig-actions button,.rv-page .ig-actions .btn{display:flex;align-items:center;justify-content:center;

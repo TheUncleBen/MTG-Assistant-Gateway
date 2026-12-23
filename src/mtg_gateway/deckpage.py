@@ -3749,7 +3749,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
     min-height:var(--ctl);padding:0;justify-content:center}
   .toolbar.compact .vgrp{display:inline-flex;flex-wrap:wrap;gap:.5rem;flex:1 1 auto;min-width:0;
     max-width:100%}
-  .toolbar.compact .vgrp > .viewbtn{flex:1000 1 auto;min-width:min(100%,max-content);
+  .toolbar.compact .vgrp > .viewbtn{flex:1000 1 auto;
     justify-content:center}
   .toolbar.compact .vgrp > .toolmore{flex:1 0 auto}
   /* the select bar shows while cards are being selected (the View sheet's switch) */

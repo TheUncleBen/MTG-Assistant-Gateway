@@ -142,8 +142,8 @@
     var num = function (n) { var v = parseFloat((box.querySelector("input[name=" + n + "]") || {}).value); return v > 0 ? v : null; };
     var floor = parseFloat(root.getAttribute("data-floor") || "0") || 0;
     var added = 10, drop = num("alert_drop"), rise = num("alert_rise"), said = [];
-    if (drop !== null) { var u = Math.min(added * (1 - drop / 100), added - floor); if (u > 0) said.push("under " + money(u)); }
-    if (rise !== null) said.push("over " + money(Math.max(added * (1 + rise / 100), added + floor)));
+    if (drop !== null) { var u = Math.min(added * (1 - drop / 100), added - floor); if (u > 0) said.push("under\u00a0" + money(u)); }
+    if (rise !== null) said.push("over\u00a0" + money(Math.max(added * (1 + rise / 100), added + floor)));
     ex.textContent = "A card added at " + money(added) + ": " + (said.length ? "alert " + said.join(" or ") + "." : "no alert.");
   }
   var alertsBox = document.getElementById("bn-alerts");

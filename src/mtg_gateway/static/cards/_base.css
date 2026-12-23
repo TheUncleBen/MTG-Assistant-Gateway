@@ -159,6 +159,10 @@ textarea{min-height:72px;resize:vertical}
   border-top:1px solid var(--border);background:var(--bg);min-height:56px}
 .row:first-child{border-top:0}
 .row .name{display:block;overflow-wrap:break-word;font-weight:500}
+/* a status pill after a row's name keeps inside the name's column: where it starts a line of its
+   own its 6 px lead no longer pushes it past the column, and its words wrap rather than run under
+   the count (the picker card at 200% text on a 360 px Fold ran 6 px sideways, loop pass 4) */
+.row .name .pill{max-width:calc(100% - 6px);white-space:normal}
 .row .sub{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:break-word}
 .row .qty{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;font-size:.8125rem;color:var(--muted)}
 .row.group{display:flex;justify-content:space-between;gap:8px;padding:6px 10px;font-size:.6875rem;font-weight:700;text-transform:uppercase;

@@ -157,9 +157,9 @@ def test_home_title_keeps_its_size_on_a_phone() -> None:
     # (loop pass 1, P1.2: New deck rides on the title's row, as UI-STD "Rows of controls" says; the
     # greeting keeps its size and wraps beside it, the button filling a line of its own if not)
     hero = theme.CSS.split(".home .hero{", 1)[1].split(".home .tiles", 1)[0]
-    assert (
-        ".home .hero h1{margin:0;flex:1000 1 0%;min-width:min(100%,min-content);overflow-wrap:break-word}"
-    ) in hero
+    # (its min-width is the flex item's own, its longest word: loop pass 4 took out a
+    # min(100%,min-content), which is not valid CSS and did nothing)
+    assert ".home .hero h1{margin:0;flex:1000 1 0%;overflow-wrap:break-word}" in hero
     assert "font-size" not in hero
 
 

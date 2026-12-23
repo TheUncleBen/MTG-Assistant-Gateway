@@ -161,21 +161,6 @@ def inline_html(text: str, public_url: str) -> str:
     return "".join(out)
 
 
-def _last_two_glued(text: str) -> str:
-    """A step's last two words with a no-break space between them, so its last word is never
-    alone on a line (owner's pass-4 answer Q5): the browser's own balancing (body's
-    text-wrap:pretty) left "**Deny**." and "**file creation**." alone at 200% on a phone. Only a
-    pair of 20 letters or fewer (its marks not counted), which fits a phone's line at 200%: a
-    longer one would have to break inside a word."""
-    i = text.rfind(" ")
-    if i < 0:
-        return text
-    pair = text[text.rfind(" ", 0, i) + 1 :]
-    if len(re.sub(r"\*\*|`", "", pair)) > 20 or "](" in pair:
-        return text
-    return text[:i] + "\u00a0" + text[i + 1 :]
-
-
 def break_points(value: str) -> str:
     """``value`` escaped, with a line-break chance (``<wbr>``) after each ``/ _ . : ? & = |`` that
     a letter or digit follows: a technical value wraps at its parts, never inside one (A1.2; loop
@@ -248,7 +233,7 @@ def block_html(block: Block, heading: str | None, ctx: Context) -> str:
     if block.steps:
         out.append("<ol class='setup'>")
         for s in block.steps:
-            out.append(f"<li>{inline_html(_last_two_glued(s.text), ctx.public_url)}")
+            out.append(f"<li>{inline_html(s.text, ctx.public_url)}")
             if s.copy:
                 out.append(copy_field(s.copy.key, s.copy.label, s.copy.value, s.copy.rows))
             if s.warn:

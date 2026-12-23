@@ -669,9 +669,11 @@ def settings_html(d: dict[str, float], split: tuple[int, int], csrf: str, notice
     ex = []
     for added in (10.0, 2.0):
         under, over = prices.alert_band(added, d.get("drop"), d.get("rise"), d.get("floor"))
+        # "under"/"over" keep to their price (a no-break space, Q4's glue of a number with its
+        # word), so a price never stands alone on the last line (Q5: "$2.50." at 200% on a phone)
         bits = [
-            f"under <b>{money(under)}</b>" if under is not None else "",
-            f"over <b>{money(over)}</b>" if over is not None else "",
+            f"under&nbsp;<b>{money(under)}</b>" if under is not None else "",
+            f"over&nbsp;<b>{money(over)}</b>" if over is not None else "",
         ]
         said = " or ".join(b for b in bits if b)
         ex.append(f"A card added at <b>{money(added)}</b>: " + (f"alert {said}." if said else "no alert."))

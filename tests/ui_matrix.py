@@ -1590,6 +1590,9 @@ CHECKS = (
     let m;
     while ((m = re.exec(t.nodeValue))) {
       if (m[0].length < 2 || ALLOW.has(m[0]) || HOSTILE.test(m[0])) continue;
+      // a run inside tag-like text ("<b>not markup</b>", the seed's escaping test) is not a word
+      // a reader meets: the browser breaks "markup</b>" as one piece with its brackets
+      if (/[<>]/.test(t.nodeValue.slice(Math.max(0, m.index - 3), m.index + m[0].length + 1))) continue;
       const rg = document.createRange();
       rg.setStart(t, m.index); rg.setEnd(t, m.index + m[0].length);
       const rects = [...rg.getClientRects()].filter(x => x.width > 0);

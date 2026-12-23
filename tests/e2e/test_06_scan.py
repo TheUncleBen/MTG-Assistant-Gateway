@@ -159,7 +159,8 @@ def test_scan_page_has_its_own_csp_and_the_rest_keep_the_strict_one(clients, env
             # Home shows the connector address only while no assistant is connected (this member's
             # are, by now); the Guided setup page always offers it to copy.
             setup = await page.goto(f"{PUBLIC_URL}/install")
-            assert setup.status == 200 and await page.input_value("#mcp-url") == MCP_URL
+            # the address is drawn as code now, not a text box (loop pass 4, A1.2)
+            assert setup.status == 200 and (await page.inner_text("#mcp-url")).strip() == MCP_URL
             landing = await page.goto(f"{PUBLIC_URL}/")
             assert landing.status == 200 and "Hi Alice" in await page.inner_text("body")
             # The home page shows deck covers from Scryfall, so it carries the deck pages' CSP: the

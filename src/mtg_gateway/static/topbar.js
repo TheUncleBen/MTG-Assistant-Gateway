@@ -807,7 +807,10 @@
           // the added part with what holds it (a button fits within its own box), in this task:
           // a box's content fetched and put in was shown a frame off centre (the crawl's P-13 check
           // measured "Delete this deck" as it came in, 28 px left and 77 px right)
-          var at = n.parentElement || n;
+          // (a menu, a sheet or a box put on the page's body is fitted by itself: fitting the
+          // whole page under it measured the page's headings again, which moved the page for a
+          // frame, and a menu closes when the page moves: the home page's deck ⋮ at 200% text)
+          var at = n.parentElement && n.parentElement !== document.body ? n.parentElement : n;
           if (fitNow.indexOf(at) < 0) fitNow.push(at);
           // a hint fits from its first frame (a box's field drawn after its answer came)
           var ph = n.matches("input[data-ph]") ? [n] : n.querySelectorAll("input[data-ph]");
@@ -1704,4 +1707,77 @@
     }).observe(document.body, { childList: true, subtree: true });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();
+
+/* A numbered step's last word never stands alone on its line (owner's pass-4 answer Q5). The
+   browser's text-wrap:pretty left "Deny." and "identity." alone at 200% on a phone, and a glue
+   written into the page broke words where the pair is wider than the line (320 px, doubled font).
+   So the last two words are joined with a no-break space only where the pair fits on one line, and
+   measured again when the step's box changes size. */
+(function () {
+  "use strict";
+  var items = [].slice.call(document.querySelectorAll("ol.setup > li"));
+  if (!items.length) return;
+  var glued = [];  // [text node, index] of each space made no-break
+  function texts(li) {
+    var out = [], tw = document.createTreeWalker(li, NodeFilter.SHOW_TEXT), t;
+    while ((t = tw.nextNode())) {
+      // its own words only: not a copy box, a button or a note under the step
+      if (t.parentElement.closest("pre, code, button, .copyfield, .notice, .ui-actions") !== null) continue;
+      out.push(t);
+    }
+    return out;
+  }
+  function lastSpace(ts, before) {
+    // the last whitespace in the step's words before [node index, char index]
+    for (var k = before[0]; k >= 0; k--) {
+      var v = ts[k].nodeValue, end = k === before[0] ? before[1] : v.length;
+      for (var i = end - 1; i >= 0; i--) if (/\s/.test(v.charAt(i))) return [k, i];
+    }
+    return null;
+  }
+  function fit() {
+    glued.forEach(function (g) { if (g[0].nodeValue.charAt(g[1]) === "\u00a0") g[0].nodeValue = g[0].nodeValue.slice(0, g[1]) + " " + g[0].nodeValue.slice(g[1] + 1); });
+    glued = [];
+    items.forEach(function (li) {
+      if (!li.getClientRects().length) return;
+      var ts = texts(li);
+      if (!ts.length) return;
+      var last = ts.length - 1, endAt = [last, ts[last].nodeValue.replace(/\s+$/, "").length];
+      var sp = lastSpace(ts, endAt);
+      if (!sp) return;
+      var prev = lastSpace(ts, sp);
+      // the two words' drawn widths and a space between them (.3em of the space's own text)
+      // (text by text: a range over a whole <strong> would count its box as well as its words)
+      var width = function (a, b) {
+        var s = 0;
+        for (var k = a[0]; k <= b[0]; k++) {
+          var r = document.createRange();
+          r.setStart(ts[k], k === a[0] ? a[1] : 0);
+          r.setEnd(ts[k], k === b[0] ? b[1] : ts[k].nodeValue.length);
+          [].forEach.call(r.getClientRects(), function (q) { s += q.width; });
+        }
+        return s;
+      };
+      var w = width(prev ? [prev[0], prev[1] + 1] : [0, 0], sp) + width([sp[0], sp[1] + 1], endAt) +
+        0.3 * parseFloat(getComputedStyle(ts[sp[0]].parentElement).fontSize);
+      var cs = getComputedStyle(li);
+      var room = li.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      if (w > 0 && w <= room - 1) {
+        var t = ts[sp[0]];
+        t.nodeValue = t.nodeValue.slice(0, sp[1]) + "\u00a0" + t.nodeValue.slice(sp[1] + 1);
+        glued.push([t, sp[1]]);
+      }
+    });
+  }
+  var queued = false;
+  function later() { if (!queued) { queued = true; requestAnimationFrame(function () { queued = false; fit(); }); } }
+  fit();
+  if (window.ResizeObserver) {
+    // a new width or text size (a zoom, the system's text size: no resize event); measured again
+    // the same glue comes back, so the step's size settles
+    var ro = new ResizeObserver(later);
+    items.forEach(function (li) { ro.observe(li); });
+  }
+  window.addEventListener("resize", later);
 })();

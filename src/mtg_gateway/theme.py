@@ -354,7 +354,7 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 /* a row whose controls each sit on a line of their own: each takes the line (static/feedback.js) */
 .fill-lines > :not(.sr-only){flex:1 1 100%!important;max-width:100%!important}
 /* wrapped buttons too wide for an even grid: each line's buttons grow to fill it, whole words */
-.grow-lines > :not(.sr-only){flex:1 1 auto!important;min-width:min(100%,max-content);max-width:100%}
+.grow-lines > :not(.sr-only){flex:1 1 auto!important;max-width:100%}
 .grow-lines > :is(a,button,.btn):not(.sr-only){justify-content:center}
 .fill-lines > :is(a,button,.btn):not(.sr-only){justify-content:center}
 .fill-lines > :is(span,form):not(.sr-only) > :is(.btn,button){width:100%;justify-content:center}
@@ -1220,7 +1220,7 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
    between its words (loop pass 1, P1.2): the title starts from nothing and takes the room the
    button leaves, down to its longest word (break-word, not anywhere: anywhere makes that one
    letter wide). The purpose line goes under both */
-.home .hero h1{margin:0;flex:1000 1 0%;min-width:min(100%,min-content);overflow-wrap:break-word}
+.home .hero h1{margin:0;flex:1000 1 0%;overflow-wrap:break-word}
 .home .hero > .btn{flex:1 1 auto;margin:0;justify-content:center}
 .home .hero .ui-sub{margin:.1rem 0 0;flex:0 0 100%}
 .home .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,14rem),1fr));gap:1rem;
