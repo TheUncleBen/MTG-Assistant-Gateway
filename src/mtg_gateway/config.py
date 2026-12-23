@@ -249,8 +249,7 @@ class Settings:
     # Auto mode: an edit changing more than this many rows is a big edit and waits for the
     # member's press on the chat card. Read through LiveSettings.
     auto_big_edit_rows: int = 20
-    # How many days a waiting change waits before it expires. Read through
-    # LiveSettings; proposal_ttl below is what proposals use until the approvals work switches.
+    # How many days a waiting change waits before it expires. Read through LiveSettings.
     proposal_expiry_days: int = 7
     archidekt_base: str = "https://archidekt.com/api"
     archidekt_backups: bool = True
@@ -299,7 +298,6 @@ class Settings:
     scan_art_images_per_hour: int = 1500
     scan_art_max_galleries: int = 500
     scan_art_gallery_idle_days: int = 180
-    proposal_ttl: int = 24 * 3600
     # How long a browser or Android app sign-in lasts unused; use renews it, up to
     # browser_session_max_age (30 days by default) after the sign-in (app.SessionRenewalMiddleware).
     # The four sign-in times are rows of the Settings page ("Sign-in"), read per sign-in and per
