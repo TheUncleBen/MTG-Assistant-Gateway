@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from .conftest import EXPECTED_SKIPS, unexpected_skips
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -114,3 +116,95 @@ def test_the_end_to_end_suite_runs_for_a_scanner_change() -> None:
     assert not relevant(["src/mtg_gateway/scan/static/scan.js"])
     assert not relevant(["docs/SCANNING.md"])
     assert relevant(["src/mtg_gateway/decks.py"])
+
+
+def _job(name: str) -> str:
+    return (
+        CI.split(f"\n  {name}:\n")[1].split("\n  release:\n")[0]
+        if name != "release"
+        else CI.split("\n  release:\n")[1]
+    )
+
+
+def _run_block(step_text: str) -> str:
+    lines = step_text.split("run: |\n", 1)[1].split("\n")
+    body = []
+    for line in lines:
+        if line.strip() and not line.startswith(" " * 10):
+            break
+        body.append(line[10:])
+    return "\n".join(body)
+
+
+def _bash(script: str, tmp_path: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", "-c", script],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", **env},
+    )
+
+
+@pytest.mark.parametrize(
+    ("version", "refs", "moved"),
+    [
+        ("2026.12.24", ["v0.7.46", "v0.7.47", "v2026.12.24"], True),
+        ("2026.12.24.1", ["v0.7.47", "v2026.12.24", "v2026.12.24.1"], True),
+        ("2026.12.24", ["v0.7.47", "v2026.12.24", "v2026.12.24.1"], False),
+        ("2026.12.24", ["v2026.12.24", "v2027.01.05"], False),
+        ("2027.01.05", ["v2026.12.31", "v2027.01.05"], True),
+    ],
+)
+def test_latest_moves_only_to_the_highest_claimed_version(
+    tmp_path: Path, version: str, refs: list[str], moved: bool
+) -> None:
+    step = _job("image").split("- name: Move latest", 1)[1]
+    calls = tmp_path / "docker-calls"
+    (tmp_path / "gh").write_text('#!/bin/sh\nfor r in $FAKE_REFS; do echo "refs/tags/$r"; done\n')
+    (tmp_path / "docker").write_text(f'#!/bin/sh\necho "$@" >> {calls}\n')
+    for f in ("gh", "docker"):
+        (tmp_path / f).chmod(0o755)
+    out = _bash(
+        _run_block(step),
+        tmp_path,
+        {"FAKE_REFS": " ".join(refs), "VERSION": version, "IMAGE_NAME": "img", "GITHUB_REPOSITORY": "o/r"},
+    )
+    assert out.returncode == 0, out.stderr
+    assert calls.exists() is moved
+    if moved:
+        assert calls.read_text().split() == [
+            "buildx",
+            "imagetools",
+            "create",
+            "-t",
+            "img:latest",
+            f"img:{version}",
+        ]
+
+
+def test_the_release_job_runs_no_repository_code_and_checks_the_version_again(tmp_path: Path) -> None:
+    job = _job("release")
+    assert "actions/checkout" not in job
+    check = next(line.strip() for line in job.splitlines() if "bad version: $VERSION" in line)
+    for version, ok in [
+        ("2026.12.24", True),
+        ("2026.12.24.1", True),
+        ("2026.12.24; rm -rf /", False),
+        ("0.7.48", False),
+        ("2026.1.5", False),
+    ]:
+        out = _bash(check, tmp_path, {"VERSION": version})
+        assert (out.returncode == 0) is ok, version
+
+
+def test_without_the_signing_key_the_app_is_left_out_and_the_release_goes_on(tmp_path: Path) -> None:
+    job = CI.split("\n  android:\n")[1].split("\n  smoke:\n")[0]
+    script = _run_block(job.split("- name: Build, sign and test", 1)[1])
+    output = tmp_path / "out"
+    out = _bash(
+        script, tmp_path, {"KEYSTORE_B64": "", "GITHUB_OUTPUT": str(output), "RUNNER_TEMP": str(tmp_path)}
+    )
+    assert out.returncode == 0, out.stderr
+    assert output.read_text() == "built=false\n"
+    assert "needs.android.result == 'success'" in _job("image")
+    assert "if: needs.android.outputs.built == 'true'" in _job("image")

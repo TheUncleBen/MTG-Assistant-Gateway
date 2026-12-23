@@ -2116,7 +2116,7 @@ ul.ui-chg{padding:0;border:1px solid var(--card-border);border-radius:var(--radi
    batch 3 N3); the banner gives it its own colour (deckpage.py) */
 .unpriced{font-weight:400}
 .wdg .big .unpriced{font-size:1.25rem}
-.wdg .big .ver{font-size:.75em}
+.wdg .big .ver{font-size:min(.75em,10cqi)}
 .wdg .det{color:var(--text-muted);font-size:.88rem;display:flex;flex-wrap:wrap;gap:.3rem .5rem;
   align-items:center}
 .wdg .det .tx{display:inline}

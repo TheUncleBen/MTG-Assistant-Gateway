@@ -474,3 +474,38 @@ def test_every_widget_tile_keeps_its_value_whole_and_unclipped(
             ctx.close()
         assert errors == []
         browser.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("zoom", ZOOMS)
+def test_updates_tile_holds_its_longest_version(
+    server: Server,  # noqa: F811
+    zoom: str,
+    theme: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from playwright.sync_api import sync_playwright
+
+    from mtg_gateway import update_check
+
+    exe = _chromium()
+    sid, _pending = _seed(server)
+    with sync_playwright() as p:
+        browser, errors, open_at = _contexts(p, server, sid, theme, exe)
+        for latest in ("2026.12.24.99", "2027.01.05"):
+            monkeypatch.setitem(update_check.last, "enabled", True)
+            monkeypatch.setitem(update_check.last, "ok", True)
+            monkeypatch.setitem(update_check.last, "latest", latest)
+            for width in (320, 360, 768, 1280):
+                ctx, page = open_at(width)
+                page.goto(f"{server.base}/admin", wait_until="networkidle")
+                page.wait_for_function(VALUE_TILE, timeout=10_000)
+                _zoom(page, zoom)
+                tiles = [t for t in page.evaluate(TILES) if t["label"].startswith("Updates")]
+                assert [t["value"] for t in tiles] == [f"{latest}available"], (width, zoom, tiles)
+                assert not tiles[0]["clipped"], (latest, width, zoom, theme, tiles)
+                assert tiles[0]["numberLines"] == 1, (latest, width, zoom, theme, tiles)
+                assert page.evaluate(MEASURE) == [], (latest, width, zoom, theme)
+                ctx.close()
+        assert errors == []
+        browser.close()
