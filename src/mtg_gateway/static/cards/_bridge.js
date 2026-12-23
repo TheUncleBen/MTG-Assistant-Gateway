@@ -102,7 +102,8 @@ var Bridge = (function () {
   // the pages' static/topbar.js): where the last word wrapped alone, the space before it becomes a
   // no-break space, so the word before goes down with it; where that makes the line wider than its
   // box, the space comes back. Run again when the card redraws or changes size.
-  var LONE = "h1, h2, h3, p, li, .name, .sub";
+  // a button's label too ("Use this / printing" on a narrow card at 200%: loop pass 5, P31)
+  var LONE = "h1, h2, h3, p, li, .name, .sub, button, a.link", LONE_TEXT = "h1, h2, h3, p, li, .name, .sub";
   function lastText(el) {
     var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, last = null;
     while ((n = w.nextNode())) if (/\S/.test(n.nodeValue)) last = n;
@@ -110,7 +111,9 @@ var Bridge = (function () {
   }
   function noLone() {
     Array.prototype.forEach.call(document.querySelectorAll(LONE), function (el) {
-      if (!el.getClientRects().length || el.querySelector(LONE)) return;
+      if (!el.getClientRects().length || el.querySelector(LONE_TEXT)) return;
+      // a card's title with its count after it: the count goes with the last word (the head, _base.css)
+      if (el.matches(".head > h1") && el.nextElementSibling && el.nextElementSibling.getClientRects().length) return;
       var t = lastText(el); if (!t) return;
       var v = t.nodeValue, end = v.replace(/\s+$/, "").length;
       if (t.__noLone === v) return;  // tried at this size and given back
@@ -134,7 +137,7 @@ var Bridge = (function () {
   function forgetLone() {
     Array.prototype.forEach.call(document.querySelectorAll(LONE), function (el) { var t = lastText(el); if (t) t.__noLone = null; });
   }
-  function later() { if (!loneAt) loneAt = requestAnimationFrame(function () { loneAt = 0; noLone(); }); }
+  function later() { if (!loneAt) loneAt = requestAnimationFrame(function () { loneAt = 0; glueText(); noLone(); }); }
   // a new width or text size can give a given-back space room again (not the card's own height,
   // which the glue itself changes)
   var loneKey = "";
@@ -145,6 +148,31 @@ var Bridge = (function () {
   }).observe(document.body);
   if (window.MutationObserver) new MutationObserver(later).observe(document.body, { childList: true, subtree: true, characterData: true });
 
+  // The site's glue (owner's pass-4 answer Q4, as static/topbar.js): a "·" between two facts holds
+  // to the word before it by a no-break space, so it never starts a line ("· CMR #275" did on the
+  // deck card at 200% on a phone; loop pass 5, P31), and a number holds to its unit word ("100 /
+  // cards" split on the deck-list card). Only the space changes: no box is added, so a row reads
+  // the same. Never in code, a field or a card's name (a name's "1 Arcane Signet" is not a unit).
+  var GLUE_SKIP = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
+  var UNITS = "cards?|decks?|cop(?:y|ies)|entries|entry|sets?|days?|hours?|minutes?|weeks?|months?|years?|" +
+    "games?|turns?|words?|lines?|members?|packages?|folders?|lists?|alerts?|changes?|rows?|tags?|kept|aside|" +
+    "categories|category|printings?|reports?|times?|items?|results?|pages?|files?|symbols?|sources?|warnings?|%";
+  var GLUE_DOT = /[ \t\n]+·[ \t\n]+/g;
+  var GLUE_UNIT = new RegExp("((?:^|[^\\p{L}\\p{N}])\\d[\\d,.]*)[ \\t\\n](" + UNITS + ")(?![\\p{L}])", "gu");
+  function glueText(root) {
+    var w = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT), t;
+    while ((t = w.nextNode())) {
+      var p = t.parentElement, v = t.nodeValue;
+      if (!p || v.length < 3 || p.closest(GLUE_SKIP)) continue;
+      var n = v.replace(GLUE_DOT, "\u00a0· ");
+      // a card head's pill is one piece: its words never part (pass 4 A1.3, A14)
+      if (p.closest(".head > .badge, .head > .badges > .badge")) {
+        n = n.replace(/[ \t\n]+/g, "\u00a0");
+      }
+      if (!p.closest(".name, [data-name]")) n = n.replace(GLUE_UNIT, "$1\u00a0$2");
+      if (n !== v) t.nodeValue = n;
+    }
+  }
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -276,10 +304,44 @@ var Bridge = (function () {
       inp.parentNode.insertBefore(w, inp);
       w.appendChild(icon("search"));
       w.appendChild(inp);
+      // the box asks for room for its whole placeholder, in its own text's em, so a button beside
+      // it moves to the next line before the words are cut ("Find a" for "Find a card" at 200%;
+      // loop pass 5, P30)
+      try {
+        var cs = getComputedStyle(inp), cx = document.createElement("canvas").getContext("2d");
+        cx.font = cs.font;
+        var em = parseFloat(cs.fontSize) || 16;
+        if (inp.placeholder) w.style.setProperty("--ph", (cx.measureText(inp.placeholder).width / em).toFixed(2) + "em");
+      } catch (e) { /* no canvas: the box keeps its usual room */ }
     });
+  }
+  // a field's hint shortens to its approved short text (data-short-ph; the owner's list, 12-23:
+  // "Filter by set name or code" to "Set or code") only where the whole hint does not fit the field
+  function shortHints() {
+    var fields = Array.prototype.filter.call(document.querySelectorAll("input[data-short-ph]"), function (f) {
+      f.setAttribute("data-full-ph", f.getAttribute("data-full-ph") || f.placeholder);
+      return true;
+    });
+    if (!fields.length) return;
+    var cx = document.createElement("canvas").getContext("2d");
+    function fit() {
+      fields.forEach(function (f) {
+        var cs = getComputedStyle(f), whole = f.getAttribute("data-full-ph");
+        cx.font = cs.font;
+        var room = f.getBoundingClientRect().width - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth) -
+          parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        if (!room) return;
+        var want = cx.measureText(whole).width > room ? f.getAttribute("data-short-ph") : whole;
+        if (f.placeholder !== want) f.placeholder = want;
+      });
+    }
+    fit();
+    if (window.ResizeObserver) { var ro = new ResizeObserver(fit); fields.forEach(function (f) { ro.observe(f); }); }
+    window.addEventListener("resize", fit);
   }
   function start(appName, onResult, opts) {
     magnify();
+    try { shortHints(); } catch (e) { /* no canvas: the hint stays whole */ }
     handlers.result = onResult;
     handlers.context = opts && opts.onContext;
     request("ui/initialize", {

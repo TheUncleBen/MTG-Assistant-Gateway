@@ -1526,6 +1526,14 @@ WATCH_PAGE_CSS = (
   .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) 48px minmax(0,1fr)}
   .watch-page .w-t .tr:not(.group) > .act{grid-column:3;grid-row:2;justify-self:end}
   .watch-page .w-t .tr:not(.group) > .act:has(> .kebab, > .w-dd){flex-direction:row}  /* side by side */
+  /* ... and the tick box under the picture, in its column, so the name has the row but the picture's
+     width ("Okiri, / Belligerent / Bannerkeeper" five lines beside the box and the picture at 200%
+     on a phone; loop pass 5, P25) */
+  .watch-page .w-t .tr:not(.group):has(> label.chk){grid-template-columns:48px minmax(0,1fr)}
+  .watch-page .w-t .tr:not(.group):has(> label.chk) > label.chk{grid-column:1;grid-row:2;justify-self:center}
+  .watch-page .w-t .tr:not(.group):has(> label.chk) > .thumb{grid-column:1;grid-row:1}
+  .watch-page .w-t .tr:not(.group):has(> label.chk) > .title{grid-column:2;grid-row:1 / span 2}
+  .watch-page .w-t .tr:not(.group):has(> label.chk) > .act{grid-column:2;grid-row:3}
   .watch-page .w-t .tr.wgrp{grid-template-columns:var(--chk-col) minmax(0,1fr)}
   .watch-page .w-t .wgrp .meta{grid-column:2;width:100%;justify-content:space-between}
 }

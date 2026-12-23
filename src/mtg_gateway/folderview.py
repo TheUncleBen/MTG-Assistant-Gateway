@@ -438,6 +438,10 @@ ul.folderlist .folder a{height:100%;box-sizing:border-box}
    word is never broken across two lines (0.7.48 round 2: "Commander" broken at 200%) */
 ul.folderlist .folder{container-type:inline-size}
 @container (max-width:16em){ ul.folderlist .folder a .ic{display:none} }
+/* ... and where the name's longest word does not fit beside it (static/topbar.js wide-word:
+   "Archiveddecksnolongerplayedbutkeptforreference" broke beside the icon on an open Fold; loop
+   pass 5, P20) */
+ul.folderlist .folder a.wide-word .ic{display:none}
 ul.folderlist .folder a:hover{border-color:var(--text-muted)}
 ul.folderlist .folder a:hover .name{text-decoration:underline}
 ul.folderlist .folder a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}

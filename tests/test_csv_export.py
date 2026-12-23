@@ -144,7 +144,7 @@ def test_maybeboard_and_sideboard_are_not_counted() -> None:
     }
     # a remove hits the mainboard copy, never the maybeboard one
     _before, after, lines = plan(deck, [Change("remove", "Sol Ring")])
-    assert lines == ["-1 Sol Ring"]
+    assert lines == ["Remove 1 Sol Ring"]
     payload = build_payload(deck, after, {})
     assert [e["deckRelationId"] for e in payload] == [3]
     text = deck_to_text(deck)

@@ -360,7 +360,7 @@ async def test_collection_tools(stack: Stack) -> None:
         )
         assert p["ok"] is True and p["kind"] == "collection" and p["state"] == "pending", p
         assert p["risk"] == "low" and p["assistant_may_apply"] is False  # manual mode: the member applies
-        assert "+2 Sol Ring" in p["diff"] and "+1 Arcane Signet" in p["diff"]
+        assert "Add 2 Sol Ring" in p["diff"] and "Add 1 Arcane Signet" in p["diff"]
         assert stack.ark.collections.get("alice", {}) == {}  # nothing sent yet
         # the review page names the target, and the member's Apply writes to Archidekt
         csrf = await b.csrf("/collection")
@@ -384,7 +384,7 @@ async def test_collection_tools(stack: Stack) -> None:
         p2 = structured(
             await call(stack.h, token, "propose_collection_changes", {"remove": [{"id": rid, "quantity": 1}]})
         )
-        assert p2["ok"] is True and "-1 Sol Ring" in p2["diff"], p2
+        assert p2["ok"] is True and "Remove 1 Sol Ring" in p2["diff"], p2
         a2 = await b.http.post(
             f"/api/v1/proposals/{p2['proposal_id']}/apply",
             headers={"X-CSRF-Token": csrf},

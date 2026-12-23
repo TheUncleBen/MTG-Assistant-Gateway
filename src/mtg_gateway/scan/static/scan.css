@@ -32,7 +32,9 @@
 .scan .tabs > button{min-width:max-content;padding-inline:.5rem}
 /* parts of one width in balanced rows where the script has measured them (topbar.js, NA4) */
 .scan .tabs.seg-grid{display:grid}
-.scan .tabs .badge.zero{background:var(--surface-3);color:var(--text)}  /* an empty list: no alarm */
+/* an empty list: no alarm; edged, so it still reads as a count on a chosen tab of the same grey
+   (loop pass 5, P28's flat-tag check) */
+.scan .tabs .badge.zero{background:var(--surface-3);color:var(--text);box-shadow:inset 0 0 0 1px var(--control-border)}
 .scan .tabs .badge{margin-left:.25rem;padding:0 .45rem;font-size:.78rem;background:var(--orange);
   color:var(--on-orange);border-color:var(--orange)}
 @media (max-width:599.98px){ .scan .tabs{position:sticky;top:0;z-index:4;box-shadow:0 0 0 4px var(--bg)} }

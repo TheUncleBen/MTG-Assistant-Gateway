@@ -64,11 +64,15 @@ GUIDE_CSS = """
 /* (0.7.47 polish) the four parts one, two or four a row, never three and one left alone */
 /* newspaper columns, each part as tall as its topics: a grid row stretched every part to the
    tallest beside it, ~350-400 px of empty panel on a laptop (pass 4, item 33) */
-.gcontents{display:block;columns:2 22rem;column-gap:1rem;margin-top:1rem}
+/* (two only where each part holds its topics two a row, 26em: a tablet's two 25em parts listed them
+   one a row and the long part left ~330 px of empty panel beside it; loop pass 5, P25) */
+.gcontents{display:block;columns:2 26em;column-gap:1rem;margin-top:1rem}
 .gcontents .gpart{margin:0 0 1rem;break-inside:avoid;page-break-inside:avoid;container-type:inline-size}
 /* a part wide enough lists its topics two a row, so the long part (How-to) is not twice the height
    of the others beside it */
-@container (min-width:22rem){ .gcontents .gtoc{columns:2;column-gap:1rem}
+/* (27em of the part's own text: at 22rem a tablet's two parts each split their topics in two and
+   squeezed "Approvals, / snapshots and / backups"; loop pass 5, P25) */
+@container (min-width:27em){ .gcontents .gtoc{columns:2;column-gap:1rem}
   .gcontents .gtoc li{break-inside:avoid} }
 .gnotice{margin:2rem 0 0;color:var(--text-muted);font-size:.86rem;max-width:60rem}
 .gnotice p{margin:.4rem 0}

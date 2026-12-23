@@ -188,13 +188,15 @@ RAIL = """() => {
   return {
     order: items.map(e => e.tagName === 'A' ? e.getAttribute('href') : e.className.split(' ')[0]),
     tops: items.map(e => Math.round(r(e).top)), bottoms: items.map(e => Math.round(r(e).bottom)),
-    icons: bar.classList.contains('icons'),
+    icons: bar.classList.contains('icons'), fadeEnd: bar.classList.contains('more-end'),
     scrolls: bar.scrollHeight > bar.clientHeight + 1, railBottom: Math.round(r(bar).bottom),
     railRight: Math.round(r(bar).right), height: innerHeight,
     more: !!moreTab && shown(moreTab),
     moreItems: [...document.querySelectorAll('.tabbar details.more .menu a')]
       .map(a => a.getAttribute('href')),
     search: shown(document.querySelector('.topbar .topsearch')),
+    searchFold: document.body.classList.contains('search-fold')
+      && shown(document.querySelector('.topbar .searchbtn')),
     labels, doc: document.documentElement.scrollWidth, win: innerWidth,
     sep: (() => {
       const s = document.querySelector('.tabbar .rail-sep');
@@ -214,7 +216,8 @@ def test_the_open_fold_rail_holds_every_page_without_scrolling(
     chromium, server: Server, app: bool, zoom: str, theme_: str
 ) -> None:
     """840×700 (the mockup's short check) on the website with touch and in the app: nine tabs,
-    the line after the fourth, Alerts at the foot, no More, nothing cut, no scrolling."""
+    the line after the fourth, Alerts at the foot, no More, nothing cut, no scrolling at 100% (at
+    200% the labels stay and the rail scrolls, faded at its foot: loop pass 5, P1/P10)."""
     if zoom != "none" and theme_ == "light":
         pytest.skip("the text size is the same in both themes")
     with _page(chromium, server, 840, 700, touch=True, app=app, theme_=theme_) as page:
@@ -233,23 +236,33 @@ def test_the_open_fold_rail_holds_every_page_without_scrolling(
         "/notifications",
     ], got
     assert not got["more"], got  # More's tab, and its sheet with it, are the phone's only
-    assert not got["scrolls"] and got["bottoms"][-1] <= got["height"], got
+    if zoom == "none":
+        assert not got["scrolls"] and got["bottoms"][-1] <= got["height"], got
+    else:
+        # at 200% every label stays (loop pass 5, P1: the rail no longer shows its icons alone), so
+        # its nine tabs are taller than the 700 px: the rail scrolls, its foot faded into its own
+        # colour where there is more (P10)
+        assert got["scrolls"] and got["fadeEnd"] and not got["icons"], got
     assert got["doc"] == got["win"], got
-    assert got["search"], got  # Search stays in the top bar
+    # Search stays in the top bar: its box, or at 200% text, where the box's whole hint no longer
+    # fits beside the bar's other parts, its magnifier (loop pass 5, P30: the hint was cut)
+    assert got["search"] or (zoom != "none" and got["searchFold"]), got
     # the line sits between Assistant and Scan, inset from the rail's edges
     sep = got["sep"]
     assert sep and got["bottoms"][3] < sep["top"] < got["tops"][5] and sep["height"] == 1, got
-    assert 20 <= sep["width"] <= 60, got
+    # (inset from both edges: the rail is wider at 200%, as wide as its longest label, P1)
+    assert 20 <= sep["width"] <= max(60, got["railRight"] - 40), got
     # Alerts at the foot: its bottom at the rail's padded foot, and the spare room above it (at
     # 200% text the nine tabs fill the 700 px, so only the usual gap is left)
-    assert got["railBottom"] - got["bottoms"][-1] <= 24, got
-    assert got["tops"][-1] - got["bottoms"][-2] > (24 if zoom == "none" else 3), got
+    if zoom == "none":
+        assert got["railBottom"] - got["bottoms"][-1] <= 24, got
+        assert got["tops"][-1] - got["bottoms"][-2] > 24, got
     assert all(h >= 44 for h in got["targets"]), got
-    # every label whole; at 200% text, where the labels grow with the text (final polish AC1) and a
-    # word no longer fits the 80 px rail, the rail shows its icons alone, every name kept for screen
-    # readers (static/topbar.js), as the phone's bar does: no label is cut or ends in an ellipsis
+    # every label whole; at 200% text, where the labels grow with the text (final polish AC1), the
+    # rail widens to its longest word (--rail-fit, static/topbar.js; loop pass 5, P1): no label is
+    # cut, hidden or ends in an ellipsis
     cut = [lb["text"] for lb in got["labels"] if lb["cut"]]
-    assert cut == [] or got["icons"], got["labels"]
+    assert cut == [], got["labels"]
     assert all(0 <= lb["left"] and lb["right"] <= got["railRight"] for lb in got["labels"]), got["labels"]
 
 

@@ -251,9 +251,12 @@ async def test_nav_highlights_export_and_proposals_and_copy_keeps_its_icon(stack
     try:
         export = (await b.http.get("/decks/42/export", headers=NAV)).text
         assert "<a href='/decks' aria-current='page'>Decks</a>" in export
+        # the pane's Copy sits in the box's action row (pass 5, P32), its result told by the pane's
+        # status line
+        assert "<span class='sr-only' id='exp-arch-status' role='status'" in export
         assert (
-            "<span class='label'>Copy</span></button><span class='sr-only' id='exp-arch-status' role='status'"
-            in export
+            "data-copy='exp-arch' data-pane-btn='exp-arch' aria-describedby='exp-arch-status'>" in export
+            and "<span class='label'>Copy</span></button>" in export
         )
         assert "aria-label='Archidekt import text'" in export
         proposals = (await b.http.get("/proposals", headers=NAV)).text

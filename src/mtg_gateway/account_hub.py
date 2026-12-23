@@ -296,17 +296,14 @@ HUB_CSS = """
   .ygrp .rows .yrow .ch,.ygrp .rows .yrow > details.dd{grid-column:4;grid-row:1 / span 2;
     margin-left:.45rem}
   .ygrp .rows .yrow .ch{margin-right:-.2rem}
-  /* here the words need the room: the icon grows with them, a little less than their own size
-     (at 150% too: loop pass 4, A13), and the chevron keeps its size, so no word of a label is
-     broken */
-  .ygrp .rows > .yrow > svg.i,.ygrp .rows > details.yrow > summary > svg.i{
-    width:max(20px,calc(.75em + 8px));height:max(20px,calc(.75em + 8px))}
+  /* the icon keeps the size it has on every other screen (max(20px,1.4em), UI-STANDARD Icons:
+     one size, growing with the text; loop pass 5, P37: 29 px here at 200%, 39 px on a wider
+     screen), the chevron keeps its own */
   .ygrp .rows .ch svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
   /* a row whose icon is inside its label (a list's row with its own menu: Binder, Lists) draws it
      at the same size and the same distance from the words as its neighbours' */
   .ygrp .rows .yrow > .lbl:has(> svg.i:first-child){gap:.45rem}
-  .ygrp .rows .yrow > .lbl > svg.i:first-child{width:max(20px,calc(.75em + 8px));
-    height:max(20px,calc(.75em + 8px))}
+  .ygrp .rows .yrow > .lbl > svg.i:first-child{width:max(20px,1.4em);height:max(20px,1.4em)}
 }
 /* narrower still (a 320 px phone at 200% text) the row leaves its icon and its chevron out (the
    whole row is still the link) and keeps its sides to 6 px, so a label's long word

@@ -966,7 +966,8 @@ CSS = """
 .dx-box .body .dx-switches > .dx-switch{border-top:1px solid var(--border-soft)}
 .dx-box .body .dx-switches > .dx-switch:first-child{border-top:0}
 .dx-box .body .dx-mine .lbl{display:block;font-weight:700;margin:0 0 .25rem}
-.dx-box .body .dx-mine .tree label span{display:block;min-width:0}
+.dx-box .body .dx-mine .tree label > span,.dx-box .body .dx-mine .tree label > span > .s{display:block;
+  min-width:0}
 .dx-box .body .dx-mine .tree label .s{color:var(--text-muted);font-size:.86rem}
 .dx-box .body .dx-mine .tree p{margin:.3rem .5rem}
 /* the Add a package box's chips (Mine, Followed, All packages), its name, format and budget

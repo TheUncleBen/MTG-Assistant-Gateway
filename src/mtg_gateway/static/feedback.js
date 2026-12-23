@@ -508,8 +508,11 @@
   // page's More and a report's Delete… sat by themselves under three buttons). Laid out as they
   // are, a row whose last line holds less than half of its first becomes an even grid: four
   // buttons two and two. Measured again whenever the row's room or its text size changes. A row
-  // that is a grid of its own (the deck page's buttons on a phone) is left as it is.
-  var EVEN_ROWS = ".banner .controls .primary, .ui-head.phead > .acts, .rv-page .rv-acts, .rv-page .ig-actions.two, .mm-acts, .spanel .srow, .spanel .colors .in, .gf-controls, .mtgbox .acts, main form.bn-tools, [data-even-rows]";
+  // that is a grid of its own (the deck page's buttons on a phone) is left as it is. (A chart's
+  // controls too: Colors' Bar / Pie switch and its Lands only, which wrapped to a line of its own
+  // with the switch alone above it at 200% on a phone; loop pass 5, P19, UI-STANDARD Rows of
+  // controls "never leaves one control alone with empty space beside it".)
+  var EVEN_ROWS = ".banner .controls .primary, .ui-head.phead > .acts, .rv-page .rv-acts, .rv-page .ig-actions.two, .mm-acts, .spanel .srow, .spanel .colors .in, .gf-controls, .mtgbox .acts, main form.bn-tools, .statctl > .ui-chips, [data-even-rows]";
   function rowItems(row) {
     var out = [];
     Array.prototype.forEach.call(row.children, function (c) {

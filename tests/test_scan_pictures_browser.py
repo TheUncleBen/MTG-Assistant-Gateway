@@ -469,3 +469,45 @@ def test_the_camera_fills_the_screen_and_everything_fits(
         assert page.evaluate(small, "#cam-settings button, #cam-settings label.btn") == []
         assert errors == []
         browser.close()
+
+
+@pytest.mark.parametrize("width,height", [(344, 882), (360, 800), (412, 915)])
+def test_the_chosen_scanner_tab_is_clear_of_the_fade_at_200_percent(
+    server: Server,  # noqa: F811
+    width: int,
+    height: int,
+) -> None:
+    from playwright.sync_api import sync_playwright
+
+    exe = _chromium()
+    with sync_playwright() as p:
+        browser, page, errors, calls = _page(
+            p, exe, server, answers=[answer(SOL_C21)], width=width, height=height
+        )
+        page.evaluate("() => { document.documentElement.style.fontSize = '200%'; }")
+        page.evaluate("() => window.dispatchEvent(new Event('resize'))")
+        seen = page.evaluate(
+            """async () => {
+              const t = document.querySelector('.scan .hubseg.tabs');
+              const out = [];
+              for (const b of t.querySelectorAll('[role=tab]')) {
+                b.click();
+                await new Promise((r) => setTimeout(r, 400));
+                const f = 2.5 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+                const fade = t.classList.contains('more-end') ? f : 0;
+                const fadeStart = t.classList.contains('more-start') ? f : 0;
+                const tb = t.getBoundingClientRect(), r = b.getBoundingClientRect();
+                out.push({ tab: b.dataset.tab, chosen: b.getAttribute('aria-selected'),
+                  cut: t.scrollWidth > t.clientWidth + 1, left: r.left - tb.left,
+                  right: tb.right - r.right, fade, fadeStart });
+              }
+              return out;
+            }"""
+        )
+        assert any(s["cut"] for s in seen), seen
+        for s in seen:
+            assert s["chosen"] == "true", s
+            assert s["left"] >= s["fadeStart"] - 1, s
+            assert s["right"] >= s["fade"] - 1, s
+        assert errors == []
+        browser.close()

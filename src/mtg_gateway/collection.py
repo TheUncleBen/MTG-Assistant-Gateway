@@ -2695,7 +2695,15 @@ ul.collgrid > li.cc > .act{margin-top:auto}
    sized in rem) one tile a row, so a card's name is never broken inside a word */
 @media (max-width:420px){
   html:not([data-card-size=l]) ul.collgrid{
-    grid-template-columns:repeat(auto-fill,minmax(min(100%,max(128px,9rem)),1fr))}
+    grid-template-columns:repeat(auto-fill,minmax(min(100%,128px),1fr))}
+  /* too narrow for two tiles with their words (200% text): one tile a row, its words across the
+     row, its picture as wide as it is two a row (loop pass 5, P3; owner's answer Q10 B) */
+  @container (max-width:20em){
+    html:not([data-card-size=l]) ul.collgrid{grid-template-columns:minmax(0,1fr);--pic-w:calc(50% - .45rem);
+      --tile-max:none} }
+  html:not([data-card-size=l]) ul.collgrid > li.cc > .pic{width:var(--pic-w,100%)}
+  /* (a stand-in, a card's name in words where its picture failed, is text: it takes the row) */
+  html:not([data-card-size=l]) ul.collgrid > li.cc > .pic:has(> .ph){width:100%}
   ul.collgrid .cc .kebab{width:var(--ctl-icon)}
 }
 /* Select (0.7.46 audit QG-17): a tick box on every tile and row, shown while the select mode is
@@ -2713,32 +2721,60 @@ ul.collgrid .nm{grid-template-columns:auto minmax(0,1fr) auto;align-items:center
 ul.collgrid .nm .chk{grid-column:1;grid-row:1;margin-left:-.4rem}
 ul.collgrid .nm .name{grid-column:2;grid-row:1}
 ul.collgrid .nm .kebab{grid-column:3;grid-row:1}
-/* two tiles a row on a narrow phone left the name 81 px between Select's tick box and the ⋮ (two
-   44 px targets), breaking "Bannerkeeper": the name takes the first row whole and the tick box
-   and the ⋮ share the row under it */
+/* Where the name takes the first row whole, the tick box and the ⋮ go to the row under it, the
+   set and condition line between them, so the ⋮ never sits alone on a line of its own (loop pass
+   5, P19; pass 4 A24): the tile's words are one grid (.meta), the name's row taking part in it
+   (display:contents). Three places: two tiles a row on a narrow phone (the name 81 px between
+   Select's tick box and the ⋮ broke "Bannerkeeper"); a tile narrow in its own text (under 10.5em:
+   the 140 px tiles of a 320 px phone; 294 px at 200% text), whatever the Select state; and a name
+   whose longest word is wider than the room beside the ⋮ (static/topbar.js wide-word). At 412 px
+   the 186 px tiles keep the ⋮ beside the name (polish B7). */
 @media (max-width:420px){
-  html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm{
-    grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto}
+  html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta{
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;align-content:start}
+  html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta > .nm{
+    display:contents}
+  html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta > :not(.nm){
+    grid-column:1 / -1}
+  html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta > .ty{
+    grid-column:2 / -1;grid-row:2}
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .name{
     grid-column:1 / -1;grid-row:1}
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .chk{
     grid-column:1;grid-row:2}
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .kebab{
     grid-column:3;grid-row:2} }
-/* and the same on a tile narrow in its own text (under 10.5em: the 140 px tiles of a 320 px phone,
-   where 85 px beside the ⋮ alone broke "Bannerkeeper"; 294 px at 200% text), whatever the Select
-   state: at 412 px the 186 px tiles keep the ⋮ beside the name (polish B7) */
 ul.collgrid > li.cc{container-type:inline-size}
 @container (max-width:10.5em){
-  ul.collgrid .nm{grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto}
+  ul.collgrid .meta{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
+    align-content:start}
+  ul.collgrid .meta > .nm{display:contents}
+  ul.collgrid .meta > :not(.nm){grid-column:1 / -1}
+  ul.collgrid .meta > .ty{grid-column:2 / -1;grid-row:2}
   ul.collgrid .nm .name{grid-column:1 / -1;grid-row:1}
   ul.collgrid .nm .chk{grid-column:1;grid-row:2}
-  ul.collgrid .nm .kebab{grid-column:3;grid-row:2} }
-/* ... and a name whose longest word is wider than the room beside the ⋮ (static/topbar.js) */
-ul.collgrid .nm.wide-word{grid-template-rows:auto auto}
+  ul.collgrid .nm .kebab{grid-column:3;grid-row:2;align-self:start;position:relative;z-index:1}
+  ul.collgrid .meta > .ty::before{content:"";float:right;width:var(--ctl-icon);height:var(--ctl-icon);
+    margin-left:.25rem} }
+ul.collgrid .meta:has(> .nm.wide-word){display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;align-content:start;column-gap:0}
+ul.collgrid .meta > .nm.wide-word{display:contents}
+ul.collgrid .meta:has(> .nm.wide-word) > :not(.nm){grid-column:1 / -1}
+ul.collgrid .meta:has(> .nm.wide-word) > .ty{grid-column:2 / -1;grid-row:2}
 ul.collgrid .nm.wide-word .name{grid-column:1 / -1;grid-row:1}
 ul.collgrid .nm.wide-word .chk{grid-column:1;grid-row:2}
 ul.collgrid .nm.wide-word .kebab{grid-column:3;grid-row:2}
+/* the type line runs under the ⋮ too: the ⋮ ends its first line, held clear by a spacer as wide and
+   tall as the ⋮, and the rest of the line takes the tile's whole width ("PLST 1 · / Near / Mint"
+   beside the ⋮ in a 150 px tile at 200%; loop pass 5, P32/P20) */
+ul.collgrid .meta:has(> .nm.wide-word) > .ty::before{content:"";float:right;width:var(--ctl-icon);
+  height:var(--ctl-icon);margin-left:.25rem}
+ul.collgrid .nm.wide-word .kebab{align-self:start;position:relative;z-index:1}
+@media (max-width:420px){
+  html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta > .ty::before{
+    content:"";float:right;width:var(--ctl-icon);height:var(--ctl-icon);margin-left:.25rem}
+  html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .kebab{
+    align-self:start;position:relative;z-index:1} }
 #col-notes .notice form.inline{display:inline-flex;margin:0 0 0 .5rem;vertical-align:middle}
 #col-notes .notice form.inline .btn{margin:0}
 ul.collgrid .cc.sel .pic,ul.colllist li.sel{outline:3px solid var(--orange-ctl);outline-offset:-3px}
@@ -2759,18 +2795,27 @@ ul.colllist .cardc .chk{margin-left:-.4rem}
 .collection main form.qty > button svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);fill:none;
   stroke:currentColor;stroke-width:2;
   stroke-linecap:round}
-.collection form.qty output{min-width:1.75rem;text-align:center;font-weight:700;
+.collection form.qty output{min-width:max(24px,2ch);text-align:center;font-weight:700;
   font-variant-numeric:tabular-nums}
 /* the table (List view): its columns are rem widths, so it folds to the narrower layouts by its own
    width in rem (container queries beside the theme's pixel ones): at 200% text a desktop window
-   holds the two-column layout, never a sideways scroll */
+   holds the two-column layout, never a sideways scroll. It folds while its name column would be
+   under 21rem, the longest card name's one word ("Asmoranomardicadaistinaculdacar") beside its
+   picture: the other columns take 48.2rem without prices, 56.3rem with them (the name broke beside
+   its picture at 125% on a laptop, 281 px of a 336 px column; loop pass 5) */
 ul.colllist{list-style:none;margin:0 0 1rem;padding:0;container-type:inline-size}
-@container (max-width:64rem){
-  ul.colllist .tr{grid-template-columns:var(--cols-md)}
-  ul.colllist .md-hide{display:none}
-  ul.colllist .sub{display:block}
-  ul.colllist .cardc .lg{display:none}
-  ul.colllist .cardc .sub .lgh{display:block} }
+@container (max-width:69.5rem){
+  ul.colllist.noprice .tr{grid-template-columns:var(--cols-md)}
+  ul.colllist.noprice .md-hide{display:none}
+  ul.colllist.noprice .sub{display:block}
+  ul.colllist.noprice .cardc .lg{display:none}
+  ul.colllist.noprice .cardc .sub .lgh{display:block} }
+@container (max-width:77.75rem){
+  ul.colllist:not(.noprice) .tr{grid-template-columns:var(--cols-md)}
+  ul.colllist:not(.noprice) .md-hide{display:none}
+  ul.colllist:not(.noprice) .sub{display:block}
+  ul.colllist:not(.noprice) .cardc .lg{display:none}
+  ul.colllist:not(.noprice) .cardc .sub .lgh{display:block} }
 ul.colllist .tr{padding:.45rem .75rem}
 ul.colllist .cardc{display:flex;align-items:center;gap:.6rem;min-width:0}
 /* the name cell's own column (> .tx): the facts line inside it is a .tx too, and as a flex column it
@@ -2832,6 +2877,21 @@ ul.colllist .th .qc{justify-self:start}
   ul.colllist .cardc > .tx{flex-basis:100%}
   ul.colllist .act{grid-column:2;grid-row:2;align-self:center}
   ul.colllist .qc{grid-column:1;padding-left:0} }
+/* ... and a phone's row whose name's longest word does not fit beside the ⋮ takes the same layout
+   (static/topbar.js wide-word: "Asmoranomardicadaistinaculdacar" broke beside the ⋮ on a 360 px
+   phone though its line holds it, and at 200% beside the count on a Fold; loop pass 5, P20) */
+@container (max-width:69.5rem){
+  ul.colllist.noprice .tr.row.wide-word{grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
+  ul.colllist.noprice .tr.row.wide-word .cardc{flex-wrap:wrap;grid-column:1 / -1}
+  ul.colllist.noprice .tr.row.wide-word .cardc > .tx{flex-basis:100%}
+  ul.colllist.noprice .tr.row.wide-word .act{grid-column:2;grid-row:2;align-self:center}
+  ul.colllist.noprice .tr.row.wide-word .qc{grid-column:1;grid-row:2;padding-left:0} }
+@container (max-width:77.75rem){
+  ul.colllist:not(.noprice) .tr.row.wide-word{grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
+  ul.colllist:not(.noprice) .tr.row.wide-word .cardc{flex-wrap:wrap;grid-column:1 / -1}
+  ul.colllist:not(.noprice) .tr.row.wide-word .cardc > .tx{flex-basis:100%}
+  ul.colllist:not(.noprice) .tr.row.wide-word .act{grid-column:2;grid-row:2;align-self:center}
+  ul.colllist:not(.noprice) .tr.row.wide-word .qc{grid-column:1;grid-row:2;padding-left:0} }
 .loadmore{display:flex;flex-direction:column;align-items:center;gap:.4rem;margin:.5rem 0 1.25rem}
 .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
 .loadmore p{margin:0}

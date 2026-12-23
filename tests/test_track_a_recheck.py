@@ -72,7 +72,7 @@ async def test_a_change_elsewhere_to_the_same_card_needs_a_look_and_sends_nothin
     got = await _get(h, token, p["proposal_id"])
     assert got["state"] == "pending" and got["status"] == "needs_look" and got["out_of_date"] is True
     assert got["status_reason"] == (
-        "The deck changed. Reviewed: 15 -> 14 Forest. Now it would be: 17 -> 14 Forest."
+        "The deck changed. Reviewed: Remove 1 Forest (15 -> 14). Now it would be: Remove 3 Forest (17 -> 14)."
     ), got["status_reason"]
     assert got["next_step"].startswith("Needs a look:") and got["assistant_may_apply"] is False
     # The deck goes back to how it was: the next check finds it fits again, and it applies.
@@ -93,7 +93,7 @@ async def test_an_apply_checks_the_decks_other_waiting_changes_at_no_cost(stack:
     assert len(ark.calls) > reads
     a, b = await _get(h, token, fits["proposal_id"]), await _get(h, token, clash["proposal_id"])
     assert a["status"] == "updated" and "still does exactly what was reviewed" in a["status_reason"]
-    assert b["status"] == "needs_look" and "14 -> 10 Forest" in b["status_reason"], b
+    assert b["status"] == "needs_look" and "Remove 4 Forest (14 -> 10)" in b["status_reason"], b
     # "Updated" moved its baseline: it applies without another look
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": fits["proposal_id"]}))
     assert out["ok"] and out["state"] == "applied", out

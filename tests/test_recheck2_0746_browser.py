@@ -629,10 +629,22 @@ def test_a_button_in_a_notice_stays_whole_and_goes_under_the_words(
 NOTICE_ROOM = """sel => [...document.querySelectorAll(sel)].map(n => {
   const cs = getComputedStyle(n), nb = n.getBoundingClientRect();
   const content = n.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  const words = [...n.childNodes].filter(x => x.nodeType === 3 && x.textContent.trim()).flatMap(t => {
+  // every word outside the button, a word held whole in a span (.glue: a hyphenated word, a number
+  // and its unit; loop pass 5, P4) too, a line's pieces joined into one box
+  const tw = document.createTreeWalker(n, NodeFilter.SHOW_TEXT), lines = [];
+  for (let t = tw.nextNode(); t; t = tw.nextNode()) {
+    if (!t.textContent.trim() || t.parentElement.closest('.btn')) continue;
     const q = document.createRange(); q.selectNodeContents(t);
-    return [...q.getClientRects()].map(r => [Math.round(r.left), Math.round(r.right), Math.round(r.top),
-      Math.round(r.bottom)]); });
+    for (const r of q.getClientRects()) {
+      if (r.width < 1) continue;
+      const l = lines.find(w => Math.abs(w[2] - r.top) < 3);
+      if (l) {
+        l[0] = Math.min(l[0], r.left); l[1] = Math.max(l[1], r.right); l[3] = Math.max(l[3], r.bottom);
+      }
+      else lines.push([r.left, r.right, r.top, r.bottom]);
+    }
+  }
+  const words = lines.sort((a, c) => a[2] - c[2]).map(w => w.map(Math.round));
   const b = n.querySelector('.btn'), bb = b.getBoundingClientRect();
   const r = document.createRange(); r.selectNodeContents(b);
   return {content: Math.round(content), words, height: Math.round(nb.height),

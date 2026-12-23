@@ -299,14 +299,20 @@ CSS = """
 /* the fold's chevron centres on the ⋮ beside it (its centre 24 px from the row's top), however many
    lines the name and its date take at large text (loop pass 1, P4.4) */
 .mm-sum > .chev{align-self:flex-start;margin-top:calc(16px - .5em)}
-/* a name whose longest word does not fit beside the chevron and the ⋮ (topbar.js marks the row
-   "wide-word": "Bannerkeeper" with the browser's font doubled on a 320 px phone) takes the row's
-   whole width; the chevron goes under it at the end, and the ⋮ under the fold */
-.mm-item.wide-word > details{grid-column:1 / -1}
-.mm-item.wide-word > .kebab{grid-column:2;grid-row:2}
-.mm-item.wide-word .mm-sum{flex-wrap:wrap;padding-right:12px}
-.mm-item.wide-word .mm-sum > .mm-t{flex-basis:100%}
-.mm-item.wide-word .mm-sum > .chev{margin-top:0}
+/* a name whose longest word does not fit beside the chevron and the ⋮, or that they squeeze to a
+   word or two a line (topbar.js marks the row "wide-word": "Bannerkeeper" with the browser's font
+   doubled on a 320 px phone; "Okiri, / Belligerent / Bannerkeeper of / ..." at 200%, loop pass 5,
+   P20) takes the row's whole width; the chevron and the ⋮ end the date's line under it (the ⋮
+   placed there by topbar.js, .ww-trail), never a line of their own (P19); the fold's own box stops
+   short of the ⋮, so the two never overlap */
+.mm-item.wide-word > details{grid-column:1 / -1;grid-row:1}
+.mm-item.wide-word .mm-sum{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;
+  align-items:center;margin-right:calc(var(--ctl-icon,44px) + 8px)}
+.mm-item.wide-word .mm-sum > .mm-t{display:contents}
+.mm-item.wide-word .mm-sum .nm{grid-column:1 / -1;grid-row:1;margin-right:calc(-1 * (var(--ctl-icon,
+  44px) + 8px))}
+.mm-item.wide-word .mm-sum .mm-when{grid-column:1;grid-row:2}
+.mm-item.wide-word .mm-sum > .chev{grid-column:2;grid-row:2;margin-top:0}
 .mm-item.wide-word .mm-body{margin-right:0}  /* the fold has the row's width already */
 /* what is saved and its buttons use the row's whole width, under the ⋮ too (48 px: the ⋮ and its margin) */
 .mm-body{padding:0 12px 12px;margin-right:-48px}

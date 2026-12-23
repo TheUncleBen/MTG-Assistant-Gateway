@@ -182,6 +182,16 @@ odd input gets a plain answer instead of an error page, and a connected app read
 - A proposal's change rows say "Add 1 Sol Ring" and "Remove 1 Sol Ring". In-chat cards use the
   chat's full width.
 - The page footer is gone; the Wizards of the Coast Fan Content notice is on the Guide page.
+- Card pictures keep their size at large text; only the words grow. Where a picture cannot load,
+  the card's name stands in its place in words that wrap.
+- The phone's bottom bar always shows its labels in full, with its icons evenly spaced, and its
+  counts grow with the icons. At 200% text the side rail widens so every label shows whole.
+- On narrow screens a few long button labels use a shorter wording ("Post",
+  "Apply changes", "Download plugin (ZIP)" and others); the full wording stays for screen
+  readers and on wider screens.
+- A name that would break inside a word, or be squeezed to a word or two a line beside its
+  buttons, takes its row and the buttons go under it: tiles, deck rows, setting rows and card
+  search results alike. A page head shows its title, then its purpose line, then its actions.
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.

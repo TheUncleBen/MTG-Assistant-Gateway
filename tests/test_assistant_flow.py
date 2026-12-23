@@ -283,7 +283,7 @@ def _card_search_fails(ark) -> None:
 
 
 async def test_a_name_nothing_could_check_is_never_low_risk(stack: Stack) -> None:
-    """No card-name catalog yet and Archidekt's card search down: "+1 Islend" was proposed as Low
+    """No card-name catalog yet and Archidekt's card search down: "Add 1 Islend" was proposed as Low
     risk and, in Semi auto, applied. It now waits, says the name wasn't checked, and is High."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
@@ -296,7 +296,7 @@ async def test_a_name_nothing_could_check_is_never_low_risk(stack: Stack) -> Non
     assert out["risk"] == "high" and out["assistant_may_apply"] is False, out
     assert out["unchecked_names"] == ["Islend"]
     assert any("Couldn't check that “Islend” is a card" in w for w in out["warnings"]), out
-    assert "+1 Islend (not checked)" in out["diff"]
+    assert "Add 1 Islend (not checked)" in out["diff"]
 
 
 async def test_a_card_archidekt_doesnt_have_is_marked_when_proposed(stack: Stack) -> None:
@@ -310,7 +310,10 @@ async def test_a_card_archidekt_doesnt_have_is_marked_when_proposed(stack: Stack
     )
     assert out["state"] == "pending" and out["risk"] == "high" and out["assistant_may_apply"] is False, out
     assert out["missing_on_archidekt"] == ["Islend"] and "unchecked_names" not in out
-    assert "+1 Islend (Archidekt doesn't have this card)" in out["diff"] and "+1 Opt\n" in out["diff"] + "\n"
+    assert (
+        "Add 1 Islend (Archidekt doesn't have this card)" in out["diff"]
+        and "Add 1 Opt\n" in out["diff"] + "\n"
+    )
     # a card Archidekt finds counts as checked: Semi auto lets the assistant apply it
     ok = structured(
         await call_as_sent(
@@ -635,7 +638,7 @@ async def test_the_review_panel_says_needs_a_look_once(stack: Stack) -> None:
     assert page.count("the deck changed after this change was made") == 1, page.count(
         "the deck changed after this change was made"
     )
-    assert "Reviewed: 15 -&gt; 14 Forest" in page or "Reviewed: 15 -> 14 Forest" in page
+    assert "Reviewed: Remove 1 Forest (15 -&gt; 14)" in page or "Reviewed: Remove 1 Forest (15 -> 14)" in page
 
 
 async def test_no_propose_tool_applies_and_each_says_it_changes_nothing(stack: Stack) -> None:

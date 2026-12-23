@@ -746,7 +746,7 @@ async def test_a_lowered_count_on_a_commander_with_two_rows_waits_and_keeps_the_
     assert p["risk"] == "high" and p["assistant_may_apply"] is False
     # the commander stays, and every text says what changes rather than "changes the commander"
     stays = f"{AESI} stays in the commander zone, now with 1 copy. Its other rows in the deck are removed."
-    assert p["diff"].splitlines() == [f"2 -> 1 {AESI}", stays], p["diff"]
+    assert p["diff"].splitlines() == [f"Remove 1 {AESI} (2 -> 1)", stays], p["diff"]
     assert p["risk_reason"] == "changes the commander's copies", p
     assert modes.hand_edit_confirm("edit", p["rows"]) == "This changes the copies of the deck's commander."
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
@@ -1139,9 +1139,9 @@ async def test_a_raised_commander_with_another_row_says_the_rows_fold(stack: Sta
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": [change]}))
     assert p["risk"] == "low" and "commander" not in [r.get("kind") for r in p["rows"]], p
     fold = f"{AESI} stays in the commander zone, now with 3 copies. Its other rows in the deck are removed."
-    assert any(line.startswith("2 -> 3") and line.endswith(fold) for line in p["diff"].splitlines()), p[
-        "diff"
-    ]
+    assert any(
+        line.startswith(f"Add 1 {AESI} (2 -> 3)") and line.endswith(fold) for line in p["diff"].splitlines()
+    ), p["diff"]
     b = Browser(h)
     try:
         await b.login()

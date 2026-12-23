@@ -1032,12 +1032,13 @@ __all__ = [
 PROPOSALS_CSS = """
 /* a waiting row's cells are labels of its tick box: the whole row is the tap target */
 .pr-table label{margin:0;font-weight:inherit;cursor:pointer}
-/* a list narrow in its own text (under 12em: 200% text on a phone) puts Review and the ⋮ under the
-   change, so its words keep the row's width ("Counterspell," broke beside them at 320 px) */
+/* a list narrow in its own text (under 14em: 200% text on a phone or in the app) puts Review and the ⋮
+   under the change, so its words keep the row's width ("Counterspell," broke beside them at 320 px,
+   and stood 5 words on 3 lines in 238 px at 412 px; loop pass 5) */
 .pr-table{container-type:inline-size}
 /* (as specific as the shared row list's columns, .ui-table.ui-rows .tr, which silently won before:
    the rule never applied, loop pass 4) */
-@container (max-width:12em){
+@container (max-width:14em){
   .ui-table.ui-rows.pr-table .tr{grid-template-columns:var(--chk-col) minmax(0,1fr)}
   .ui-table.ui-rows.pr-table .tr > .act{grid-column:2;justify-self:end}
   /* ... Review and the ⋮ side by side on that line (not one over the other, as beside a title) */

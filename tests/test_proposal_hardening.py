@@ -38,7 +38,7 @@ async def test_category_of_an_add_is_in_the_diff_and_capped(stack: Stack) -> Non
     p = await _propose(h, token, [{"action": "add", "card_name": "Arcane Signet", "category": "Commander"}])
     # filed under Commander, it is a second commander too, so the commander row says so
     assert p["ok"] and p["diff"].splitlines() == [
-        "+1 Arcane Signet [Commander]",
+        "Add 1 Arcane Signet [Commander]",
         "Commander: Aesi, Tyrant of Gyre Strait -> Aesi, Tyrant of Gyre Strait, Arcane Signet",
     ], p
     b = Browser(h)
@@ -70,7 +70,7 @@ async def test_new_deck_name_with_newlines_stays_one_row(stack: Stack) -> None:
     assert p["ok"], p
     assert p["diff"].splitlines() == [
         "New commander deck “Gifts' (2 cards, private) +1 Island” (1 card, public)",
-        "+1 Sol Ring",
+        "Add 1 Sol Ring",
     ]
     b = Browser(h)
     await b.login()
@@ -90,7 +90,7 @@ async def test_csv_cells_with_newlines_stay_one_row(stack: Stack) -> None:
     assert p["ok"], p
     # one row (a card Archidekt doesn't have is marked so since 0.7.46)
     assert len(p["diff"].splitlines()) == 2
-    assert p["diff"].splitlines()[1].startswith("+1 Sol Ring +4 Island [Ramp -1 Forest]")
+    assert p["diff"].splitlines()[1].startswith("Add 1 Sol Ring +4 Island [Ramp -1 Forest]")
 
 
 # -- 14: a pending proposal is applied over MCP only by the client that made it -----------------

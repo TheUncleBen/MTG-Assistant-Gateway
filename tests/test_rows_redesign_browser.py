@@ -58,6 +58,19 @@ def _stacked_under_main(b: dict) -> bool:
     )
 
 
+def _under_the_change(b: dict) -> bool:
+    """The main action and the ⋮ side by side on a line under the whole change, at the row's end:
+    a list narrow in its own text (under 14em, proposals_view.py; loop pass 5) keeps the change's
+    words at the row's width."""
+    t, k, m, row = b["title"], b["kebab"], b["main"], b["row"]
+    return (
+        abs(k["y"] - m["y"]) < 2
+        and m["y"] >= t["y"] + t["h"] - 1
+        and k["x"] >= m["x"] + m["w"] - 1
+        and abs((k["x"] + k["w"]) - (row["x"] + row["w"])) < 24
+    )
+
+
 @pytest.mark.parametrize("width", [375, 840, 1280])
 def test_the_menu_button_shares_the_title_line_and_a_phone_gets_44px_targets(
     tmp_path: Path, width: int
@@ -273,7 +286,13 @@ def test_at_200_percent_text_the_rows_hold_their_line(tmp_path: Path) -> None:
                         # at 200% on a phone the main action and the ⋮ may stand one over the
                         # other at the row's end (loop pass 4, A5: the main action stays); the
                         # top one is on the title's line
-                        assert _on_the_title_line(b) or _stacked_under_main(b), (path, width, b)
+                        # ... or both on a line under the change where its list is narrow in its
+                        # own text (Waiting changes, loop pass 5)
+                        assert _on_the_title_line(b) or _stacked_under_main(b) or _under_the_change(b), (
+                            path,
+                            width,
+                            b,
+                        )
                         assert b["kebab"]["x"] + b["kebab"]["w"] <= width + 1, (path, width, b)
                 assert errors == [], errors
                 browser.close()

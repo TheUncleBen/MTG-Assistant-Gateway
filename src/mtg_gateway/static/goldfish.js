@@ -135,7 +135,14 @@
     rows.forEach(function (row, i) {
       if (!row.length && i > 0) return;
       var r = el("div", "gf-row");
-      if (!row.length) r.appendChild(el("p", "gf-empty", empty));
+      // an empty zone is the standard empty state (ui.empty's look, without a second panel inside
+      // the zone's: loop pass 5, P38; pass 4 A37), not a bare muted line
+      if (!row.length) {
+        var e = el("div", "ui-empty gf-empty");
+        e.appendChild(el("p", "t", empty[0]));
+        e.appendChild(el("p", "d", empty[1]));
+        r.appendChild(e);
+      }
       row.forEach(function (id) {
         var cell = el("span", "gf-c");
         cell.appendChild(cardButton(id, zone));
@@ -149,11 +156,11 @@
   function render(focusId) {
     var lands = g.battlefield.filter(function (id) { return cards[id].card.land; });
     var others = g.battlefield.filter(function (id) { return !cards[id].card.land; });
-    fill("command", [g.command], "Empty.");
-    fill("battlefield", [others, lands], "Nothing on the battlefield yet.");
-    fill("hand", [g.hand], "No cards in hand.");
-    fill("graveyard", [g.graveyard], "Empty.");
-    fill("exile", [g.exile], "Empty.");
+    fill("command", [g.command], ["No commander here", "Your commander comes back here when it leaves play."]);
+    fill("battlefield", [others, lands], ["Nothing on the battlefield yet", "Play a card from your hand."]);
+    fill("hand", [g.hand], ["No cards in hand", "Draw to add one."]);
+    fill("graveyard", [g.graveyard], ["No cards in the graveyard", "Cards that die or are discarded go here."]);
+    fill("exile", [g.exile], ["No cards in exile", "Exiled cards go here."]);
     // one span per fact: the line's style (.ui-dots.balanced) draws the dots between them and wraps
     // the facts as balanced lines, so no dot ends a line and no fact is left alone (polish C1)
     var status = $("#gf-status");

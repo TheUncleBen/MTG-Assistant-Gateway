@@ -70,6 +70,33 @@ CASES = [
     ("/app", "laptop", 1, "raw-value"),
     # the owner's pass-4 answers (IR-97 to IR-100)
     ("/history/reports/r1", "phone", 2, "lone-word"),
+    # loop pass 5 found these classes back, unseen by the checks above (which had been written to
+    # what was built, not to the brief's words): every place keeps its name in the bottom bar and
+    # the rail (A9, A10); nothing hangs past the top bar (A33); the tab bar's count grows (A13);
+    # card pictures keep their size (Q10 B, A7)
+    ("/", "phone", 2, "nav-label"),
+    ("/", "app", 2, "nav-label"),
+    ("/", "fold-cover", 2, "nav-label"),
+    ("/", "fold-600", 2, "nav-label"),
+    ("/", "laptop", 2, "nav-label"),
+    ("/", "app", 2, "bar-overflow"),
+    ("/", "fold-600", 2, "bar-overflow"),
+    ("/", "app", 2, "no-grow"),
+    ("/collection?view=grid", "laptop", 2, "pic-grow"),
+    ("/collection?view=grid", "app", 2, "pic-grow"),
+    # pass 5, P4: an identifier or a hyphenated word broken at its marks though it fits its line
+    ("/admin/settings", "app", 2, "id-break"),
+    ("/install?for=claude", "phone", 1, "id-break"),
+    ("/install?for=claude-code", "phone", 2, "mid-word"),
+    ("/install?for=codex", "app", 1, "mid-word"),
+    ("/decks/42", "app", 2, "mid-word"),
+    # pass 5, P5 and P18: a button's words wrapping beside room, or one word alone under the rest
+    ("/admin/settings", "phone", 2, "lone-word"),
+    ("/decks/42/package", "phone", 2, "lone-word"),
+    ("/history/models#mmopen", "phone", 2, "two-line-btn"),
+    ("/history/reports/r1#rvcard", "phone", 2, "two-line-btn"),
+    # pass 5, P6: a filled-in value cut at its box's edge
+    ("/admin/settings", "app", 2, "value-cut"),
     # found by CI's page check in its own font (Liberation Sans): "Card models" squeezed beside
     # the request button
     ("/history/reports/r1", "fold-600", 2, "two-line-btn"),
@@ -354,7 +381,11 @@ def test_the_card_viewer_puts_the_card_text_beside_the_picture_where_it_fits(ser
 
 STACK_BAND = """() => { const d = document.querySelector('.deckview.stacks');
   const ks = [...d.children].filter(k => k.getClientRects().length);
-  return Math.round(d.getBoundingClientRect().right - Math.max(...ks.map(k => k.getBoundingClientRect().right))); }"""
+  // the band past the last column less the band before the first: a stack narrower than its
+  // column sits in its middle (loop pass 5, P3), with as much room on its left as on its right
+  const r = d.getBoundingClientRect();
+  return Math.round((r.right - Math.max(...ks.map(k => k.getBoundingClientRect().right))) -
+    (Math.min(...ks.map(k => k.getBoundingClientRect().left)) - r.left)); }"""
 
 
 def test_the_stacks_leave_no_empty_column(server: Server) -> None:  # noqa: F811
@@ -747,3 +778,28 @@ def test_a_menu_put_on_the_page_does_not_fit_the_page_under_it_again(server: Ser
     res = _sweep(server, ["/", "/decks/42"], ["app", "laptop"], (1, 2), kinds=set(), probe=BODY_ADD)
     assert res.errors == []
     assert res.probes and [(p[0], p[1], p[3], p[4]) for p in res.probes if p[4]] == []
+
+
+FOLD = """() => { const f = document.querySelector('.description .ui-fold'), b = document.querySelector('.description .ui-fold-more');
+  if (!f || !b) return 'no fold';
+  const bad = [];
+  if (!f.classList.contains('folded') || b.hidden) bad.push('a long description not folded');
+  const shut = f.getBoundingClientRect().height;
+  b.click();
+  if (f.classList.contains('folded') || b.textContent !== 'Show less' || f.scrollHeight > f.clientHeight + 1) bad.push('Show more left it cut');
+  if (!(f.getBoundingClientRect().height > shut)) bad.push('opened no taller');
+  if (!f.textContent.includes('the last line of it')) bad.push('not the whole text');
+  return bad.join(' | '); }"""
+
+
+def test_a_long_deck_description_shows_whole_under_show_more(server: Server) -> None:  # noqa: F811
+    # loop pass 5, P41 (owner's pass-4 answer Q12: "full precon description with Show more"): a
+    # precon's description (and any deck's) is all there, folded to its first lines under Show more
+    para = "Countless historic figures have passed through these halls; bring them under your command. "
+    server.ark.decks[42]["description"] = "\n\n".join([para * 3] * 6 + ["And the last line of it."])
+    try:
+        res = _sweep(server, ["/decks/42"], ["phone", "laptop"], (1, 2), kinds=set(), probe=FOLD)
+    finally:
+        server.ark.decks[42]["description"] = ""
+    assert res.errors == []
+    assert res.probes and [(p[0], p[1], p[4]) for p in res.probes if p[4]] == []

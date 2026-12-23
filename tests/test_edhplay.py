@@ -475,7 +475,7 @@ def test_the_button_opens_a_dialog_then_copies_and_launches(server: Server, widt
         assert opened and opened[0].startswith(EDHPLAY_URL)
         edh = to_edhplay(parse_deck(server.ark.decks[42]))
         assert edh.left_out == []
-        assert page.locator(".edhplay-toast .msg span").all_inner_texts() == [COPIED]
+        assert page.locator(".edhplay-toast .msg > span").all_inner_texts() == [COPIED]
         assert "warn" not in (page.locator(".edhplay-toast").get_attribute("class") or "")
         copied = page.evaluate("() => navigator.clipboard.readText()")
         assert copied.replace("\r\n", "\n") == edh.text
@@ -521,7 +521,7 @@ def test_a_cut_sideboard_is_named_in_one_line(server: Server, width: int, scheme
         assert _overflow(page) <= 0
         _shot(page, f"edhplay-cut-dialog-{width}-{scheme}")
         _launch(page)
-        assert page.locator(".edhplay-toast .msg span").all_inner_texts() == [
+        assert page.locator(".edhplay-toast .msg > span").all_inner_texts() == [
             COPIED,
             cut,
         ]

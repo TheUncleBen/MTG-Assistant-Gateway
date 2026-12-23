@@ -489,7 +489,7 @@ async def test_category_changes_mix_with_count_changes_and_are_verified(stack: S
     ]
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": changes}))
     assert p["ok"] and set(p["diff"].splitlines()) == {
-        "+1 Arcane Signet [Ramp]",  # the category an add sends is shown in the diff
+        "Add 1 Arcane Signet [Ramp]",  # the category an add sends is shown in the diff
         "Sol Ring: category (none) -> Ramp",
     }
     ark.fail_patch_silently = True

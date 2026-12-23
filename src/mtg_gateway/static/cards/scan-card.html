@@ -10,7 +10,9 @@
 .row.flag{background:var(--amber-bg)}
 .row.flag .name,.row.flag .qty{color:var(--amber)}
 .row.flag .sub{color:var(--amber)}
-.row.flag .pill{background:var(--amber-bg);color:var(--amber)}
+/* the status on the flagged (amber) row is filled with the card's own colour, so it still reads as
+   a label there (UI-STANDARD Chips; loop pass 5, P28's check) */
+.row.flag .pill{background:var(--bg);color:var(--amber)}
 </style>
 </head>
 <body>

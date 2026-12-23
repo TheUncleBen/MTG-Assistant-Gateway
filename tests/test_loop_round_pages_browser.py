@@ -95,10 +95,16 @@ def test_alerts_actions_keep_their_words_on_a_computer(server: Server) -> None: 
         assert len({a["top"] for a in acts}) == 1
         assert page.get_by_role("button", name="Mark all read", exact=True).count() == 1
         assert page.get_by_role("button", name="Read all", exact=True).count() == 0
-        # from 600 px the purpose line is under the title and the actions
+        # from 600 px the purpose line is under the title and the actions where they sit beside
+        # the title; where they take a line of their own, it comes right under the title and the
+        # actions after it (loop pass 5, P33: title, purpose line, then actions)
         (sub,) = page.evaluate(SHOWN, "main .al-head > .ui-sub")
         (h1,) = page.evaluate(SHOWN, "main h1")
-        assert sub["top"] >= h1["bottom"] - 1 and sub["top"] >= acts[0]["bottom"] - 12, (h1, sub, acts)
+        assert sub["top"] >= h1["bottom"] - 1, (h1, sub, acts)
+        if acts[0]["top"] >= h1["bottom"] - 2:
+            assert sub["bottom"] <= acts[0]["top"] + 1, (h1, sub, acts)
+        else:
+            assert sub["top"] >= acts[0]["bottom"] - 12, (h1, sub, acts)
         browser.close()
 
 

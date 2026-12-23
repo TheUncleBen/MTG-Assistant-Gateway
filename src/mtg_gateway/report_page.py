@@ -1120,7 +1120,10 @@ def _group(gid: str, heading: str, count: str, info: str, body: str) -> str:
     return (
         f"<section class='ig-sec' id='{gid}' aria-labelledby='{gid}-h'>"
         f"<details class='ig-info'><summary><h3 id='{gid}-h'>{_esc(heading)}</h3>"
-        f"<span class='n'>{_esc(count)}</span><span class='disc'>Details</span></summary>"
+        # the count and Details keep together: where they do not fit beside the heading they take the
+        # next line as a pair, never Details alone under them (loop pass 5, P33)
+        f"<span class='ig-meta'><span class='n'>{_esc(count)}</span><span class='disc'>Details</span></span>"
+        "</summary>"
         f"<div class='ig-blurb'>{info}</div></details>{body}</section>"
     )
 
@@ -2090,6 +2093,7 @@ REPORT_PAGE_CSS = (
 .rv-page .ig-info > summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
 .rv-page .ig-info h3{margin-top:0;flex-basis:100%}
 .rv-page .ig-info .n{color:var(--text-muted);font-size:.9rem}
+.rv-page .ig-info .ig-meta{display:inline-flex;flex-wrap:nowrap;align-items:baseline;gap:inherit}
 .rv-page .ig-blurb{margin:.25rem 0 .5rem;padding:10px 14px;border:1px solid var(--border);
   border-radius:var(--radius-panel);
   font-size:.92rem;line-height:1.45}
@@ -2110,7 +2114,9 @@ REPORT_PAGE_CSS = (
 /* the name keeps its longest word whole: where the count and the chevron leave it no room for
    it (a narrow phone at 200%, the chevron growing with the words) they go on the line under it */
 .rv-page .ig-dis > summary{flex-wrap:wrap;column-gap:.75rem;row-gap:0}
-.rv-page .ig-dis > summary .nm{flex:1 1 0;min-width:min-content;font-weight:600}
+/* ... and where they would squeeze it to two words a line (under 8em of its own words beside them:
+   "Removal / and other / interaction" at 200% on a phone; loop pass 5, P20) */
+.rv-page .ig-dis > summary .nm{flex:1 1 8em;min-width:min-content;font-weight:600}
 .rv-page .ig-dis > summary .v{margin-left:auto}
 .rv-page .ig-dis > ul li{padding-left:28px}
 .rv-page .ig-dis > summary .v{color:var(--text-muted);font-size:.9rem}
@@ -2212,7 +2218,9 @@ REPORT_PAGE_CSS = (
    320 px phone at 200%: "Commander"), the number moves under the label instead of the word breaking */
 .rv-page .tiles.rv-stats[data-cols='1'] > .tile{display:flex;flex-direction:row;flex-wrap:wrap;
   column-gap:1rem;align-items:baseline}
-.rv-page .tiles.rv-stats[data-cols='1'] > .tile > span:nth-of-type(1){order:0;flex:1 1 0}
+/* (8em of its words beside the number at least: "Commander / cast / (median turn)" beside
+   "Turn 5" at 200% on a phone puts the number under it; loop pass 5, P20) */
+.rv-page .tiles.rv-stats[data-cols='1'] > .tile > span:nth-of-type(1){order:0;flex:1 1 8em}
 .rv-page .tiles.rv-stats[data-cols='1'] > .tile > b{order:1;flex:none;margin-left:auto}
 .rv-page .tiles.rv-stats[data-cols='1'] > .tile > :not(b):not(span:nth-of-type(1)){order:2;flex:1 1 100%}
 .rv-page .charts.rv-charts{grid-template-columns:1fr;gap:.5rem 1.5rem}

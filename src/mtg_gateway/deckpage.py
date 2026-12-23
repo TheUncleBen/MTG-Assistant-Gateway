@@ -567,15 +567,25 @@ EXPORT_FILES = (
 
 
 def _export_pane(key: str, title: str, text: str, *, current: bool) -> str:
-    """One tab's pane of the Export box: the list in a read-only text box with its Copy button
-    (static/export.js). The ids and the status span are what the old Export page had."""
+    """One tab's pane of the Export box: the list in a read-only text box (static/export.js). Its
+    Copy button sits in the box's action row (_export_copy). The ids and the status span are what
+    the old Export page had."""
     return (
-        f"<div class='xpane' data-pane='{key}'{'' if current else ' hidden'}>"
-        f"<div class='xhead'><button type='button' class='btn small copybtn' data-copy='{key}' "
-        f"aria-describedby='{key}-status'>{icon('copy')} <span class='label'>Copy</span></button>"
-        f"<span class='sr-only' id='{key}-status' role='status' aria-live='polite'></span></div>"
+        f"<div class='xpane ui-tafade' data-pane='{key}'{'' if current else ' hidden'}>"
+        f"<span class='sr-only' id='{key}-status' role='status' aria-live='polite'></span>"
         f"<textarea id='{key}' rows='{min(18, text.count(chr(10)) + 2)}' readonly aria-label='{title}'>"
         f"{esc(text)}</textarea></div>"
+    )
+
+
+def _export_copy(key: str, *, current: bool) -> str:
+    """A pane's Copy, the box's main button at the right end of its action row, after Close
+    (owner's pass-4 Q14: a box's buttons at its foot, the main one last; pass 5, P32: Copy no longer
+    sits alone on a line over the list). Only the open pane's Copy shows (static/deck.js)."""
+    return (
+        f"<button type='button' class='primary copybtn' data-copy='{key}' data-pane-btn='{key}' "
+        f"aria-describedby='{key}-status'{'' if current else ' hidden'}>{icon('copy')} "
+        "<span class='label'>Copy</span></button>"
     )
 
 
@@ -617,7 +627,7 @@ def export_box_html(deck: Deck, *, open: bool = False, pdf: bool = False) -> str
             f"{icon('pdf')} Registration PDF…</a>"
         )
     panes += (
-        "<div class='xpane' data-pane='exp-files' hidden>"
+        "<div class='xpane ui-tafade' data-pane='exp-files' hidden>"
         "<p class='muted small'>Downloads are made in this browser from the deck as read now.</p>"
         f"<div class='files'>{files}</div></div>"
     )
@@ -626,7 +636,8 @@ def export_box_html(deck: Deck, *, open: bool = False, pdf: bool = False) -> str
         "export",
         f"Export “{deck_title(deck)}”",
         body,
-        actions=[ui.box_button("Close", cancel=True)],
+        actions=[ui.box_button("Close", cancel=True)]
+        + [_export_copy(key, current=i == 0) for i, (key, _short, _long, _text) in enumerate(tabs)],
         wide=True,
         open=open,
         close_href=f"/decks/{did}",
@@ -886,13 +897,18 @@ def comments_html(deck: Deck, *, writes_enabled: bool = True) -> str:
         f"<section class='panel comments' id='comments' data-deck='{did}' "
         f"data-writes='{'on' if writes_enabled else 'off'}' "
         f"data-root='{esc(deck.comment_root or '')}'>"
-        f"<div class='panel-head'><h2>Comments</h2><span class='muted small' data-count></span></div>"
-        f"<div class='thread' data-src='/social/api/decks/{did}/comments'><p class='muted'>Comments from "
-        "Archidekt appear here.</p>"
+        # the count in the heading, kept beside its word (static/topbar.js) as every heading's count
+        # (loop pass 5, P33: "0 comments" stood alone under "Comments")
+        f"<div class='panel-head'><h2>Comments <span class='cn' data-count></span></h2></div>"
+        # the thread reads as loading until it has loaded (static/social.js, when the panel comes into
+        # view), and the link to the whole thread sits under it in every state: one look on every
+        # screen (loop pass 5, P37: the panel read "Comments from Archidekt appear here" with the
+        # link on a computer, "0 comments, No comments yet" without it on a phone)
+        f"<div class='thread' data-src='/social/api/decks/{did}/comments'><p class='muted' role='status'>"
+        "Loading comments…</p></div>"
         # the card's main action: its own button under the sentence (owner's pass-4 answer Q6)
         f"<div class='ui-actions center'><a class='btn btn-plain' href='https://archidekt.com/decks/{did}' "
         f"target='_blank' rel='noreferrer noopener'>{icon('external')}Read the thread on Archidekt</a></div>"
-        "</div>"
         f"{form}</section>"
     )
 
@@ -961,8 +977,7 @@ DECK_CSS_A = (
 /* the Export box: tabs over one pane at a time (every pane without scripts), Copy at the top right */
 .mtgbox .xtabs [role=tab]{flex:1 1 auto}
 .mtgbox .xpane[hidden]{display:none}
-.mtgbox .xpane .xhead{display:flex;justify-content:flex-end;margin:0 0 .4rem}
-.mtgbox .xpane textarea{min-height:12rem}
+.mtgbox .xpane textarea{min-height:12rem;margin:0;display:block}
 .mtgbox .xpane + .xpane{margin-top:1rem}
 /* a phone's full-screen sheet: the text fills the height instead of leaving a void above Close */
 @media (max-width:599.98px){ #export.mtgbox .body{display:flex;flex-direction:column}
@@ -2191,7 +2206,15 @@ def description_html(deck: Deck) -> str:
         body = "<p class='muted empty'><i>This deck has no description</i></p>"
     else:
         paras = [p.strip() for p in re.split(r"\n\s*\n", text[:8000]) if p.strip()]
-        body = "".join(f"<p>{esc(p).replace(chr(10), '<br>')}</p>" for p in paras)
+        # the whole description, folded to its first lines with Show more under it where it is
+        # longer (owner's pass-4 answer Q12: "full precon description with Show more"; loop pass 5,
+        # P41): the shared fold, static/topbar.js; without scripts it shows whole
+        body = (
+            "<div class='ui-fold' id='desc-body' data-fold>"
+            + "".join(f"<p>{esc(p).replace(chr(10), '<br>')}</p>" for p in paras)
+            + "</div><button type='button' class='disc ui-fold-more' aria-expanded='false' "
+            "aria-controls='desc-body' hidden>Show more</button>"
+        )
     return f"<section class='panel description'><h2>Description</h2>{body}</section>"
 
 
@@ -2986,16 +3009,16 @@ GOLDFISH_CSS = """
    so a card never sits centred in a wide cell with wide gaps around it (pass 4, item 15: two a
    row with wide gaps on a tablet at 200%) */
 .gf-row{--gw:130px;display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(var(--gw),calc(var(--gw) * 1.7)));
+  grid-template-columns:repeat(auto-fill,minmax(var(--gw),calc(var(--gw) * 1.1)));
   gap:.5rem;align-items:start;min-height:2rem}
 html[data-card-size=s] .gf-row{--gw:92px} html[data-card-size=l] .gf-row{--gw:180px}
 /* a row with a card shown without its picture: as wide as above at the usual text size, wider
    at large text (200%), so a long word in a card's name or type stays whole (0.7.47 join: "Reclamation"
    broke inside the word on an open Fold and a laptop) */
-.gf-row:has(.ph){--gw:max(130px,8.125em)} html[data-card-size=s] .gf-row:has(.ph){--gw:max(92px,5.75em)}
-html[data-card-size=l] .gf-row:has(.ph){--gw:max(180px,11.25em)}
+.gf-row:has(.ph){--gw:130px} html[data-card-size=s] .gf-row:has(.ph){--gw:92px}
+html[data-card-size=l] .gf-row:has(.ph){--gw:180px}
 .gf-row + .gf-row{margin-top:.75rem;padding-top:.75rem;border-top:1px dashed var(--border)}
-.gf-empty{color:var(--text-muted);margin:0;grid-column:1 / -1}
+.gf-empty{margin:0;padding:.5rem 0;grid-column:1 / -1}
 .gf-piles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:0 1rem}
 /* a card's cell: the card and its ⋮ (hidden at the small size, where the cell is a thumbnail) */
 .gf-c{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
@@ -3050,11 +3073,11 @@ html[data-card-size=s] .gf-c .kebab{display:none}
   /* a row with a card shown without its picture: the same 7, 4 or 3 a row at the usual text size,
      fewer when the text is larger (200%), so the card's words keep whole syllables rather than two
      letters a line */
-  .gf-row:has(.ph){grid-template-columns:repeat(auto-fill,minmax(max(calc((100% - 12px) / 4),4em),1fr))}
+  .gf-row:has(.ph){grid-template-columns:repeat(auto-fill,minmax(calc((100% - 12px) / 4),1fr))}
   html[data-card-size=s] .gf-row:has(.ph){
-    grid-template-columns:repeat(auto-fill,minmax(max(calc((100% - 24px) / 7),2.6em),1fr))}
+    grid-template-columns:repeat(auto-fill,minmax(calc((100% - 24px) / 7),1fr))}
   html[data-card-size=l] .gf-row:has(.ph){
-    grid-template-columns:repeat(auto-fill,minmax(max(calc((100% - 8px) / 3),5.5em),1fr))}
+    grid-template-columns:repeat(auto-fill,minmax(calc((100% - 8px) / 3),1fr))}
   .gf-card .ph{padding:3px;font-size:.6rem}
   .gf-size{margin-left:0;flex-basis:100%}
   .gf-size .sizeseg{flex:1 1 auto} .gf-size .sizeseg button{flex:1 1 0}
@@ -3514,6 +3537,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .comments .panel-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;
   gap:0 1rem}
 .comments .panel-head [data-count]:empty{display:none}
+.comments .panel-head h2 .cn{font-size:.65em;font-weight:600;color:var(--text-muted);white-space:nowrap}
 .comments .panel-head h2{margin:0}
 /* one-word headings can't wrap whole: with large text on a narrow phone they stop growing at 8% of the
    screen width (min(), so 100% text and wider screens are unchanged); a longer word still breaks */
@@ -3563,7 +3587,8 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .comments .cmt .acts .notice{flex-basis:100%;margin:.25rem 0 0}
 .comments form.newcomment{display:flex;flex-direction:column;gap:.5rem}
 .comments form.newcomment textarea{width:100%;resize:vertical;min-height:4.5rem}
-.comments form.newcomment button{align-self:flex-start;margin:0}
+/* Post comment at the form's right, as a form's Save (owner's pass-4 answer Q14; loop pass 5, P29/P32) */
+.comments form.newcomment > button{align-self:flex-end;margin:0}
 .comments form.newcomment .replyto{display:flex;gap:.5rem;align-items:center;font-size:.9rem}
 .comments form.newcomment .replyto button{margin:0;height:26px;padding:0 .6rem;font-size:.8rem}
 .comments .confirmbar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;padding:.5rem .75rem;
@@ -3573,6 +3598,13 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .banner .owner{display:flex;flex-direction:column;align-items:center;gap:.35rem;color:#fff;
   text-decoration:none;font-weight:700;max-width:160px;flex:none;order:1}
 .banner .owner:hover{color:var(--orange)}
+/* from 600 px the owner's picture and name float at the right: the title and facts wrap beside it,
+   and the rows of buttons under them take the banner's whole width once they are past it, not a
+   column beside an empty one (loop pass 5, P32: Clone deck, Test and play, More each alone on a
+   line at 200% on the Fold, the owner's column empty beside them) */
+@media (min-width:600px){ .banner .content{display:flow-root}
+  .banner .owner{float:right;margin:0 0 .5rem 1rem}
+  .banner .info{min-width:0} }
 .banner .strip{display:none}
 .banner .owner .uname{overflow-wrap:break-word;min-width:0;max-width:160px}
 /* initials in the page's text colour on surface-3: 6.5:1 light, 6.8:1 dark (white was 1.8:1 in light) */
@@ -3981,6 +4013,11 @@ ul.rows{container-type:inline-size}
   /* the name first, the category and owned dots after it: a name wider than the cell takes the
      cell whole and the dots go under it, instead of the name losing their width */
   ul.rows .row:not(.brew) > .n{flex-wrap:wrap;row-gap:.1rem}
+  /* ... only where a word of the name would break: a name of several words wraps beside them first,
+     so nothing drops under a short name's last line (loop pass 5: the owned dot and F under "Aesi,
+     Tyrant of Gyre Strait" at 600 px and 200% once the rail kept its labels whole) */
+  ul.rows .row:not(.brew) > .n > .name{flex:1 1 0;max-width:max-content}
+  ul.rows .row:not(.brew) > .n.wide-word > .name{flex-basis:100%;max-width:none}
   ul.rows .row:not(.brew) > .n > .tagdot,ul.rows .row:not(.brew) > .n > .owned{order:1}
   ul.rows .row:not(.brew) > .compmark,ul.rows .row:not(.brew) > .custom-badge{grid-row:3} }
 
@@ -4037,10 +4074,22 @@ ul.rows{container-type:inline-size}
 @container (max-width:47.7em){
   .deckview.table ul.rows{grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
   .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none} }
-/* the table narrow in its own text (200% text on a phone): the name's row, as the text view's */
+/* the table narrow in its own text (200% text on a phone): the header and the MV column stay
+   (loop pass 5, P34: both were dropped under 22em); the cost moves under the name, in the name's
+   column, so the name keeps its room and its words whole */
 @container (max-width:22em){
-  .deckview.table ul.rows{grid-template-columns:1.6rem minmax(0,1fr)}
-  .deckview.table ul.rows .th,.deckview.table ul.rows .mv{display:none} }
+  .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto}
+  .deckview.table ul.rows .th .mc{display:none}
+  .deckview.table ul.rows > .row{grid-template-rows:auto auto;row-gap:0}
+  .deckview.table ul.rows > .row .mc{grid-column:2;grid-row:2;justify-self:start} }
+/* narrower still (a 320 px phone with the browser's text doubled), the MV column would leave the name
+   too narrow for its words: the MV value moves under the name too, at the end of the cost's line,
+   named "MV" there, and the header keeps Qty and Name */
+@container (max-width:10em){
+  .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr)}
+  .deckview.table ul.rows .th .mv{display:none}
+  .deckview.table ul.rows > .row .mv{grid-column:2;grid-row:2;justify-self:end}
+  .deckview.table ul.rows > .row .mv:not(:empty)::before{content:"MV\\00a0"} }
 /* Scroll view: each group one row of whole cards, scrolled sideways inside its own strip */
 /* brewer view: each card's picture, name and cost, type line and rules text, in columns */
 .deckview.brewer{columns:340px;column-gap:1.5rem}
@@ -4059,11 +4108,13 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padd
 .row.brew .tx{font-size:.82rem;white-space:pre-line}  /* the whole rules text (Q3) */
 .row.brew .price{text-align:left}
 .deckview.scroll .stack{margin-bottom:1rem;min-width:0}
+/* (the snap keeps the row's own start padding: snapped to the edge, a row opened 1-3 px scrolled
+   with its first card cut; loop pass 5, P35) */
 .deckview.scroll .cards{display:flex;gap:.75rem;overflow-x:auto;overscroll-behavior-x:contain;
-  scroll-snap-type:x proximity;padding:.25rem .1rem .75rem}
+  scroll-snap-type:x proximity;padding:.25rem .1rem .75rem;scroll-padding-inline:.1rem}
 /* a card grows with the text (7.2em, as the grid's columns), so a type line's longest word
    ("Enchantment") stays whole at 200% */
-.deckview.scroll .c{flex:0 0 clamp(max(140px,7.2em),22vw,200px);scroll-snap-align:start}
+.deckview.scroll .c{flex:0 0 clamp(140px,22vw,200px);scroll-snap-align:start}
 /* image cards: stacks and grid (basicCard 5:7, 4.5% radius, 2px border, corner quantity) */
 .deckview.grid{display:grid;gap:1rem;align-items:start}
 /* stacks flow down columns like the text view's categories (a newspaper), so a short stack (the
@@ -4071,8 +4122,8 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padd
    the grid's do (7.2em), so a type line's longest word ("Enchantment") stays whole at 200% */
 /* (8.2em: the name and type lines start clear of the quantity corner, which grows with the text,
    so at large text a column keeps room for "Enchantment" after it; 170 px rules at 100%) */
-.deckview.stacks{display:block;columns:max(170px,8.2em);column-gap:1rem}
-.deckview.stacks > *{break-inside:avoid;page-break-inside:avoid;margin:0 0 1rem}
+.deckview.stacks{display:block;columns:max(170px, var(--head-w,0px));column-gap:1rem}
+.deckview.stacks > *{break-inside:avoid;page-break-inside:avoid;margin:0 auto 1rem}
 /* a stack never widens its column for a long unbroken category name (its heading shortens with …) */
 .deckview .stack{min-width:0}
 .deckview.grid{grid-template-columns:1fr}
@@ -4152,10 +4203,13 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padd
    it and nothing in it shrinks. */
 .cardview{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
   background:var(--scrim-strong,rgba(0,0,0,.78));padding:1.5rem;
+  /* it starts below the top bar at every text size (loop pass 5, P14: its top and × ran under the
+     bar on the Fold open, a tablet and a laptop) */
+  padding-top:max(1.5rem,var(--bar-room,60px));
   -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 .cardview.open{display:flex}
 html.cardview-open{overflow:hidden}
-.cardview .box{display:grid;grid-template-columns:minmax(14rem,24rem) minmax(16rem,1fr);
+.cardview .box{display:grid;grid-template-columns:minmax(196px,336px) minmax(16rem,1fr);
   grid-template-rows:auto minmax(0,1fr);grid-template-areas:'pic head' 'pic info';gap:.75rem 1.25rem;
   width:min(100%,58rem);max-height:100%;background:var(--surface);color:var(--text);
   border:1px solid var(--border);border-radius:var(--radius-panel);padding:1.25rem;
@@ -4243,9 +4297,14 @@ html.cardview-open{overflow:hidden}
 .cardview .acts .btn,.cardview .acts button{margin:0;flex:1 1 auto;justify-content:center;text-align:center}
 .cardview .acts .br{flex-basis:100%;height:0;margin:-.5rem 0 0}
 @media (max-width:700px){
-  .cardview{padding:0;align-items:flex-end;-webkit-backdrop-filter:none;backdrop-filter:none}
+  /* the viewer's sheet ends above the bottom bar and starts below the top bar (loop pass 5,
+     P13/P14) */
+  .cardview{padding:0 0 var(--tab-room,0px);align-items:flex-end;-webkit-backdrop-filter:none;
+    backdrop-filter:none}
   .cardview .box{grid-template-columns:minmax(0,44%) minmax(0,1fr);grid-template-rows:auto auto;
-    grid-template-areas:'pic head' 'info info';gap:.75rem;width:100%;max-height:94vh;max-height:94dvh;
+    grid-template-areas:'pic head' 'info info';gap:.75rem;width:100%;
+    max-height:calc(100vh - var(--tab-room,0px) - var(--bar-room,60px));
+    max-height:calc(100dvh - var(--tab-room,0px) - var(--bar-room,60px));
     border-radius:var(--radius-panel) var(--radius-panel) 0 0;border-bottom:0;
     padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom));overflow:auto;animation-name:cardup}
   @keyframes cardup{from{transform:translateY(12px)}to{transform:none}}
@@ -4255,7 +4314,7 @@ html.cardview-open{overflow:hidden}
   .cardview .acts .btn,.cardview .acts button{min-height:var(--ctl)}
   .cardview .more .btn{min-height:var(--ctl)} }
 @media (min-width:1400px){
-  .cardview .box{width:min(100%,66rem);grid-template-columns:minmax(16rem,27rem) minmax(0,1fr)} }
+  .cardview .box{width:min(100%,66rem);grid-template-columns:minmax(224px,378px) minmax(0,1fr)} }
 /* beside the text, the picture is never taller than the window leaves it (a laptop at 200% text cut
    its foot off): narrower instead, in the middle of its column */
 @media (min-width:701px){
@@ -4338,7 +4397,7 @@ html.cardview-open{overflow:hidden}
   background:transparent;font-size:1.3rem;line-height:1;color:var(--text-muted)}
 .deck-toast .close:hover{color:var(--text)}
 /* Play on EDHPlay's note: one line per point (deck.js) */
-.edhplay-toast .msg span{display:block} .edhplay-toast .msg span+span{margin-top:.3rem}
+.edhplay-toast .msg > span{display:block} .edhplay-toast .msg > span+span{margin-top:.3rem}
 /* its box: the editor's printing picker (.picker below), narrow and in the middle of the
    window on a phone too (the picker is a bottom sheet there), with the import steps folded in */
 .picker.edhplay-dialog{padding:1rem;align-items:center}
@@ -4372,11 +4431,15 @@ html.cardview-open{overflow:hidden}
 /* grid view: cards about 170 to 230 px wide, as many per row as fit (five in a 1366 px window) */
 /* a column grows with the text (7.2em is under 170 px at the normal size), so at 200% a tile without
    a picture still holds a one-word name ("Terramorphic") whole (884 px, audit AU2) */
-.deckview.grid .cards{display:grid;gap:1rem;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,max(170px,7.2em)),1fr))}
+.deckview.grid .cards{--tile-max:187px;display:grid;gap:1rem;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr))}
 @media (max-width:600px){ .deckview.grid .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
-  /* two a row, one when large text makes a stack too narrow for a whole word (7.2em, as the grid) */
-  .deckview.stacks{columns:7.2em 2;column-gap:.75rem}
+  /* two a row, one when large text makes a stack too narrow for its heading's word whole (6.5em:
+     "Enchantment" broke in a 155 px column at 175%, loop pass 5); a card keeps the width it has
+     two a row, so the pictures keep their size (owner's Q10 B) */
+  .deckview.stacks{columns:max(100px, 6.5em, var(--head-w,0px)) 2;column-gap:.75rem}
+  .deckview.stacks{container-type:inline-size}
+  .deckview.stacks .cards{max-width:min(calc(var(--stack-w,170px) * 1.1), calc(50cqw - .375rem))}
   .deckview.stacks > *{margin-bottom:.75rem} }
 /* a stack never widens its column past the window (its header's name ellipsises; 0.7.29 fix: at
    360 px a stack's Options button sat 11 px outside the window) */
@@ -4462,7 +4525,10 @@ html.cardview-open{overflow:hidden}
 /* the chart's choice (the compact switch) and Lands only (a choice chip) in the shared chip row
    (.ui-chips): one row that scrolls sideways when it does not fit, never a control alone on a
    second line (UI-STANDARD; loop pass 1). Lands only sits a gap apart (polish B5) */
-.statctl > .ui-chips{flex:none;min-width:0;margin:0;align-items:center;gap:.75rem}
+/* where the switch and Lands only do not fit side by side (a phone at 200% text), Lands only takes
+   the next line, at the left under the switch, never hidden under a fade (loop pass 5, P39) */
+.statctl > .ui-chips{flex:none;min-width:0;margin:0;align-items:center;gap:.5rem .75rem;flex-wrap:wrap;
+  overflow:visible;-webkit-mask-image:none;mask-image:none}
 .statctl .ui-chips > *{flex:none}
 .sg{display:block;flex:1 1 0;min-height:2px;background:var(--orange);cursor:pointer}
 .k1{background:#3987e5} .k2{background:#eb6834} .k3{background:#1baf7a} .k4{background:#eda100}
@@ -4611,7 +4677,7 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 .decks-unreadable .actions .btn{min-height:var(--ctl)}
 /* minmax(0,1fr), never 1fr: a long deck name (the "Copy of - …" names the app itself makes) must shrink
    and ellipsise inside its tile, not widen the track and scroll the page sideways. */
-ul.decklist.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(220px,14em)),1fr));gap:25px;
+ul.decklist.grid{--tile-max:242px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:25px;
   margin-bottom:1.25rem}
 @media (max-width:600px){ ul.decklist.grid{gap:1rem} }
 ul.decklist .deck,ul.decklist .deck a,ul.decklist .info{min-width:0}
@@ -4650,25 +4716,12 @@ ul.decklist .deck a:hover .name{text-decoration:underline}
 ul.decklist .info .fmt,ul.decklist .info .sub{font-size:.86rem;color:var(--text-muted);
   overflow-wrap:break-word;min-width:0;max-width:100%}
 ul.decklist .info .name{overflow-wrap:break-word}
-/* a tile narrow in its own text (200% text on a 320 px phone): the ⋮ goes onto the picture's
-   corner (as Home's covers draw it) and the words keep the tile's width, so a deck's name wraps
-   between words */
-/* (named: a tile is a container of its own since loop pass 4, and an unnamed query from inside a
-   tile measured the tile, so every S tile at 100% put its ⋮ on the picture) */
+/* the ⋮ is drawn one way on every screen: beside the name, or on its own line under it where the
+   name's longest word needs the room (static/topbar.js wide-word), never moved onto the picture in
+   narrow tiles (loop pass 5, P19: a round ⋮ on the picture at fold-600 to 720 at 200%, beside the
+   name elsewhere; COHESION "the same function never has two looks") */
 ul.decklist{container:dlist / inline-size}
-@container dlist (max-width:22em){
-  ul.decklist.grid .deck .info{padding-right:.75rem}
-  ul.decklist.grid .deck > .kebab{top:.25rem;right:.25rem;transform:none;color:#fff;
-    background:rgba(0,0,0,.55)} }
-/* ... and the same in a tile narrow in its own text however wide the list (three tiles a row on an
-   open Fold at 200%): a whole long name (Q3) had a 127 px column between the owner's picture and
-   the ⋮ (loop pass 4, A6 squeezed text). Under 9em only: an S tile at 100% (9.8em) keeps its ⋮
-   under the picture, as the owner asked (2026-10-28) */
 ul.decklist.grid .deck{container:dtile / inline-size}
-@container dtile (max-width:9em){
-  ul.decklist.grid .deck .info{padding-right:.75rem}
-  ul.decklist.grid .deck > .kebab{top:.25rem;right:.25rem;transform:none;color:#fff;
-    background:rgba(0,0,0,.55)} }
 ul.decklist .tags{display:flex;flex-wrap:wrap;gap:.35rem;padding:.4rem .75rem;min-width:0;
   border-top:1px solid var(--border-soft);
   font-size:.86rem;color:var(--text-muted);min-height:2rem;align-items:center}
@@ -4720,6 +4773,7 @@ ul.decklist.list .deck{margin-bottom:.5rem}
    whole, and below 900px the preview is a sheet over the list, opened by a tap. */
 .printpick{position:fixed;inset:0;z-index:62;display:none;align-items:center;justify-content:center;
   background:var(--scrim-strong,rgba(0,0,0,.78));padding:1.5rem;
+  padding-top:max(1.5rem,var(--bar-room,60px));  /* below the top bar, as the viewer (P14) */
   -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 /* opened from a box (the Add a card preview's Printing): over the box and its scrim (theme.py) */
 body:has(.mtgbox-scrim) .printpick{z-index:98}
@@ -4773,8 +4827,8 @@ html.printpick-open{overflow:hidden}
 .printpick .ppmain{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 21rem;
   grid-template-rows:minmax(0,1fr);gap:1rem;min-height:12rem}
 .printpick .ppscroll{overflow:auto;min-height:0;overscroll-behavior:contain;padding:3px}
-.printpick .ppgrid{list-style:none;margin:0;padding:0;display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,10.7em),1fr));gap:.75rem}
+.printpick .ppgrid{--tile-max:165px;list-style:none;margin:0;padding:0;display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:.75rem}
 .printpick .ppgrid li{min-width:0;display:flex}
 .pptile{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
   gap:.4rem;width:100%;height:auto;min-width:0;margin:0;padding:.4rem;border:2px solid var(--border-soft);
@@ -4789,6 +4843,10 @@ html.printpick-open{overflow:hidden}
 .pptile .ppimg img{display:block;width:100%;height:100%;object-fit:cover}
 .pptile .ph,.pppreview .ph{display:flex;align-items:center;justify-content:center;width:100%;height:100%;
   padding:.5rem;text-align:center;font-weight:700;color:var(--text-muted);overflow-wrap:break-word}
+/* (in one column as wide as the box: a word wider than the picture, which keeps its size at 200%
+   text, breaks inside it, never cut at its edge) */
+.pptile .ph,.pppreview .ph{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;
+  box-sizing:border-box}
 .pptile .ppcap{display:flex;flex-direction:column;gap:.2rem;min-width:0}
 .pptile .ppsetname{font-weight:700;font-size:.9rem;line-height:1.25;overflow-wrap:break-word}
 .pptile .ppcode{font-size:.82rem;color:var(--text-muted);font-variant-numeric:tabular-nums;
@@ -4855,7 +4913,8 @@ html.printpick-open{overflow:hidden}
   .printpick .ppbox{width:100%;height:94vh;height:94dvh;
     border-radius:var(--radius-panel) var(--radius-panel) 0 0;
     border-bottom:0;padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom))}
-  .printpick .ppgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,9.9em),1fr));gap:.5rem} }
+  .printpick .ppgrid{--tile-max:153px;grid-template-columns:repeat(auto-fill,minmax(min(100%,139px),1fr));
+    gap:.5rem} }
 @media (max-width:599.98px){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} }
@@ -4947,15 +5006,17 @@ html.printpick-open{overflow:hidden}
   .cardview .info{overflow:visible}
   /* Legal in under its label, the full width, rather than one format a line beside it */
   .cardview .facts dd.legal{grid-column:1 / -1}
-  .cardview .pane{width:min(100%,16rem);justify-self:center}
+  .cardview .pane{width:min(100%,224px);justify-self:center}
+  /* on a phone the picture keeps the width it has beside the name at 100% (44% of the sheet less
+     its 10.5 px sides), so only the words grow (loop pass 5, P3; owner's answer Q10) */
+  @media (max-width:700px){ .cardview .pane{width:min(100%,calc((100vw - 21px) * .44))} }
   /* the name starts at the left edge, Close at the right end, as at every other size (loop pass 4,
      A36: the phone sheet's flex-end pushed a short name right at 200%) */
   .cardview .head{flex-direction:row;align-items:flex-start;justify-content:space-between}
   .cardview .head h3{flex:1 1 auto;align-self:auto} }
-/* the grid's cards one a row when two would leave each under 10 of its own ems (200% text on a
-   phone): a card name in two columns broke mid-word ("Terramorphic", "Wickerbough") */
+/* (the grid keeps its columns at any text size: a card's picture keeps its size, loop pass 5, P3;
+   a name word longer than its whole line may break, UI-STANDARD Text) */
 .deckview.grid{container-type:inline-size}
-@container (max-width:20em){ .deckview.grid .cards{grid-template-columns:minmax(0,1fr)} }
 /* what can be done with the card comes before where to read more about it */
 .cardview .info > .acts{order:1}.cardview .info > .more,.cardview .info > .rulings,
 .cardview .info > .prices{order:2}
@@ -4965,8 +5026,11 @@ html.printpick-open{overflow:hidden}
 .cardview .acts .btn-outline-danger:hover,.cardview .acts .btn-outline-danger:focus-visible{
   color:var(--danger-text);background:var(--surface)}
 /* Copies: the word at the left, − n + at the right of its row */
-.cardview .acts .qtyctl{display:flex;flex:none;gap:.5rem}
+.cardview .acts .qtyctl{display:flex;flex:none;flex-wrap:wrap;align-items:center;gap:.5rem;max-width:100%}
 .cardview .acts .qtyctl::before{content:"Copies";flex:1 1 auto}
+/* − n + stay together; where the row has no room beside "Copies" they take the next line at its
+   right end, whole (loop pass 5, P15: the + was cut at the viewer's edge at 360 px, 200%) */
+.cardview .acts .qtyctl > .steps{display:inline-flex;align-items:center;gap:.4rem;flex:none;margin-left:auto}
 .cardview .acts .qtyctl button{display:inline-flex;align-items:center;justify-content:center;width:var(--ctl);
   min-width:var(--ctl);height:var(--ctl);min-height:var(--ctl);padding:0;border:1px solid var(--border);
     border-radius:10px;

@@ -340,10 +340,10 @@ async def test_the_waiting_changes_reach_the_assistant_as_text_without_app_ids(s
     for x, p in zip(sc["waiting"], (mine, theirs), strict=True):
         assert f"#{x['board_no']}" in text and p["proposal_id"] in text and x["review_url"] in text
     own = sc["waiting"][0]
-    assert own["what_changed"] == "now 1 → 2 Sol Ring", own
-    assert "1 → 2 Sol Ring" in own["summary"] and "->" not in own["summary"], own
-    assert "now 1 → 2 Sol Ring" in text and "->" not in text, text
-    assert "+1 Swamp" in text
+    assert own["what_changed"] == "now add 1 Sol Ring (1 → 2)", own
+    assert "Add 1 Sol Ring (1 → 2)" in own["summary"] and "->" not in own["summary"], own
+    assert "now add 1 Sol Ring (1 → 2)" in text and "->" not in text, text
+    assert "Add 1 Swamp" in text
 
 
 async def test_a_reject_pressed_on_the_card_answers_closed_at_not_applied_at(stack: Stack) -> None:

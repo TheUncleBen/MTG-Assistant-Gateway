@@ -16,6 +16,9 @@
 /* a category kept out of the deck: its heading as the others, with the "Not in deck" tag (owner's
    pass-4 answer Q7); its name never cut (Q3) */
 .gh .pill,.row.group .pill{text-transform:none;letter-spacing:0}
+/* the tag on the category band is filled with the card's own colour: the band's colour would hide it
+   (owner's pass-4 answer Q7 "a 'Not in deck' tag"; loop pass 5, P28) */
+.row.group .pill{background:var(--bg);color:var(--text)}
 .more{margin:8px auto}
 </style>
 </head>
@@ -34,7 +37,7 @@
   <div class="status hidden" id="status" role="status" aria-live="polite"></div>
 </div>
 <div class="detail hidden" id="detail" role="dialog" aria-modal="true" aria-labelledby="dname">
-  <div class="top"><h1 id="dname"></h1><button type="button" class="small" id="close">Close</button></div>
+  <div class="top x"><h1 id="dname"></h1><button type="button" class="bx" id="close" aria-label="Close" title="Close"></button></div>
   <div class="body">
     <img class="big" id="dimg" alt="">
     <div><p class="meta" id="dmeta"></p><div class="text" id="dtext">Loading the rules text…</div><div class="actions" id="dactions"></div></div>
@@ -198,6 +201,7 @@
   }
   $("filter").addEventListener("input", draw);
   $("viewbtn").onclick = function () { pictures = !pictures; draw(); };
+  $("close").appendChild(B.icon("x"));
   $("close").onclick = closeDetail;
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeDetail(); });
   B.start("MTG Assistant Gateway deck card", load, {

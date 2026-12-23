@@ -131,7 +131,7 @@ def test_apply_from_the_bar_and_a_rows_menu_asks_in_a_guarded_box_and_applies_on
             assert selects == [{"sent": urlencoded, "status": 200, "got": "application/json"}], selects
             assert page.url == url  # asked here, over the list
             assert box.locator("h2").inner_text().strip() == "Apply this change?"
-            assert "+1 Opt" in box.inner_text() and "Arcane Signet" not in box.inner_text()
+            assert "Add 1 Opt" in box.inner_text() and "Arcane Signet" not in box.inner_text()
             button = box.locator(".acts button[value=apply]")
             assert button.inner_text().strip() == "Apply"
             # locked, it is still the one orange main button, as the review page's locked Apply is:
@@ -157,7 +157,7 @@ def test_apply_from_the_bar_and_a_rows_menu_asks_in_a_guarded_box_and_applies_on
             box.wait_for(timeout=8000)
             assert page.url == url
             assert box.locator("h2").inner_text().strip() == "Apply this change?"
-            assert "+1 Arcane Signet" in box.inner_text()
+            assert "Add 1 Arcane Signet" in box.inner_text()
             assert [s["status"] for s in selects] == [200, 200], selects
             button = box.locator(".acts button[value=apply]")
             _locked_press_sends_nothing(page, server, button, signet, url)

@@ -697,7 +697,8 @@ CHECKS = r"""async ([o]) => {
         while (r1 < chars.length - 1 && !/[ \t\n\r\f]/.test(chars[r1 + 1][2])) r1++;
         if (split(r0, r1)) continue;
         const where = !ra ? '' : Math.abs(ra.top - me.top) > me.height / 2 ? 'starts' :
-          rb && Math.abs(rb.top - me.top) > me.height / 2 ? 'ends' : '';
+          slash && rb && Math.abs(rb.top - me.top) > me.height / 2 ? 'ends' : '';
+        // (a "·" may end a line, never start one: owner's pass-4 answer Q4, loop pass 5 P21)
         if (where) add('dot', nm(block) + '|' + c, '"' + c + '" ' + where + ' a line in ' + nm(block) + ' "' +
           around + '"');
       }
@@ -909,9 +910,17 @@ CHECKS = r"""async ([o]) => {
       for (const n of b.childNodes) {
         const span = n.nodeType === 1 && n.tagName === 'SPAN' && !n.classList.contains('sr-only');
         if (n.nodeType !== 3 && !span) continue;
-        const rg = document.createRange(); rg.selectNodeContents(n);
-        for (const x of rg.getClientRects())
-          if (x.width > 0) { tops.add(Math.round(x.top)); rights.push(x.right); lefts.push(x.left); }
+        // the drawn words only: a visually hidden full text (a short word shown) draws none
+        const texts = n.nodeType === 3 ? [n] : [];
+        if (span) {
+          const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+          for (let t; (t = w.nextNode());) if (!t.parentElement.closest('.sr-only')) texts.push(t);
+        }
+        for (const t of texts) {
+          const rg = document.createRange(); rg.selectNodeContents(t);
+          for (const x of rg.getClientRects())
+            if (x.width > 0) { tops.add(Math.round(x.top)); rights.push(x.right); lefts.push(x.left); }
+        }
       }
       if (tops.size < 2) continue;
       const br = rect(b), bs = cs(b);

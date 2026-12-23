@@ -47,6 +47,28 @@ What is measured, beyond the overflow sweep's sideways scroll, clipping and over
 * ``save-left``: a full-page form's Save not at its row's right end, or not at the top right in the
   app; a box's buttons not at its bottom right (owner's pass-4 answer Q14).
 * ``cap-in-text``: a grey capsule inside a sentence (owner's pass-4 answer Q6).
+* ``head-count``: a heading's count alone on a line where it fits beside the title's last word
+  (loop pass 5, P11/P33).
+* ``cut-text``: words drawn past the edge of a box that hides its overflow (loop pass 5).
+* ``row-mix``: settings rows on one page, some with the value beside the label and some under it
+  (loop pass 5, P37).
+* ``brand-mark``: the top bar's logo missing, cut or off the bar's middle (loop pass 5, P37).
+* ``word-column``: words two or fewer a line over three lines or more beside a box that keeps its
+  width (loop pass 5, P20/P25; pass 4 A6).
+* ``lone-kebab``: a row's or a tile's ⋮ on a line of its own with nothing beside it (loop pass 5,
+  P19; pass 4 A24).
+* ``glue-inline``: a kept-together run of text (.glue, .hyw, .brk) that a page's own span rule
+  draws as a block, a word alone on its own line (loop pass 5, P4 follow-up).
+* ``dot-start``: a "·" between two facts that starts a line (owner's Q4; loop pass 5, P21).
+* ``table-cols``: the deck's table view without its header or MV column (P34).
+* ``bare-empty``: an empty list or zone drawn as a bare line instead of ui.empty (P38).
+* ``head-order``: a page head's purpose line under actions that have a line of their own (P33).
+* ``scroll-cue``: a block that scrolls inside the page or a box with more below and no fade at
+  that end (loop pass 5, P10).
+* ``sheet-edge``: an open box, sheet or card viewer over the top bar or under the phone's bottom
+  bar, its faded end showing the page through it, or a control cut at its side (loop pass 5,
+  P8/P13/P14/P15). Every scroller in an open box is stepped to its end and checked at each step
+  (P12).
 * ``ctl-contrast``: a tick box's or radio's edge or fill, or a switch's state (its thumb on the track
   or the track on the page), under 3:1 (WCAG 2.2 1.4.11; owner's pass-4 answer Q13); a tick box
   the browser draws itself is named, since its edge can be neither set nor measured.
@@ -67,6 +89,16 @@ The 0.7.48 round-2 review's classes (tests/issue_rules.py IR-14 to IR-30):
 * ``row-trail``: a settings row whose chevron dropped under its title (C17).
 * ``topbar-rows``: the computer's top bar links on more than one row (C18).
 * ``android-in-app``: inside the Android app, a link to the app's own download (C1).
+* ``copy-beside``: Copy beside a wrapped value, or not as tall as its box (P26).
+* ``opens-scrolled``: a sideways scroller that opens scrolled away from its start (P35).
+* ``strip-cut``: a sideways scroller cut flat at its end, no fade (P35).
+* ``btn-weight``: a worded button lighter or smaller than the others (P27).
+* ``flat-tag``: a tag or pill filled with the colour under it, no edge (P28).
+* ``clip-edge``: a framed box whose rounded clip path cuts its own edge's corners (P36).
+* ``label-gap``: a chart's axis labels under 8 px apart (P23).
+* ``short-word``: a short label or hint that is not one of the owner's approved pairs for its page, or shows where the full text fits (12-23).
+* ``nav-even``: the bottom bar's icons at unequal distances, or a label cut, wrapped or overlapping (the owner, 12-23).
+* ``cut-placeholder``: an empty field's placeholder wider than the field, so it shows cut (P30).
 * ``cut-short``: a name ending in "…" while its row has room for it (C9).
 * ``disabled-no-reason``: a disabled control with no visible reason named by aria-describedby (C6).
 
@@ -389,11 +421,19 @@ GROW_MARK = (
     if (r.width > 40 || r.height > 40) continue;  // a picture, not an icon
     mark(el, r.width, r.height, 'icon');
   }
-  for (const el of document.querySelectorAll('input[type=checkbox], input[type=radio], .avatar, .badge, [class*=avatar]')) {
+  // (the tab bar's and the top bar's counts, a switch's track: loop pass 5, A13)
+  for (const el of document.querySelectorAll('input[type=checkbox], input[type=radio], .avatar, .badge, [class*=avatar], .tabbar .nb, .tabbar .n, header.topbar .n, header.topbar .nb, .switch .track')) {
     if (!visible(el)) continue;
     const r = el.getBoundingClientRect();
     if (r.width > 64) continue;
     mark(el, r.width, r.height, 'icon');
+  }
+  // a card's picture (Q10 B: it keeps its size when the text grows), measured at 100% as data-p0
+  for (const el of document.querySelectorAll('.pic, .ph, .thumb, picture, img.card, .gf-card img, .cardimg, [class*=thumb] img')) {
+    if (!visible(el) || el.closest('header, .tabbar, .avatar, [class*=avatar], .menu, .ctxmenu')) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 30 || r.height < 30) continue;
+    el.setAttribute('data-p0', r.width.toFixed(1));
   }
   // a select's chevron (and the themed list's button that stands in for it) is a background picture
   for (const el of document.querySelectorAll('select, .msel-btn')) {
@@ -428,11 +468,66 @@ GROW_MARK = (
 )
 
 # All the checks of one layout, as a list of {kind, el, msg}. ``touch``: the screen is a touch screen.
+# A box's, a sheet's or the viewer's own scrollers (loop pass 5, P12: no step of the matrix
+# scrolled them, so what sat at their end, under the bottom bar, was never measured): each step
+# moves the first one not yet at its end by 80% of its height; false once all are at their ends.
+_STEP_MOST = 12
+SHEET_STEP = r"""() => {
+  const roots = [...document.querySelectorAll('.mtgbox-scrim > .mtgbox, .cardview.open > .box, .printpick.open > *, .spanel.open, .ctxmenu, .mtgmenu')]
+    .filter(e => e.getClientRects().length);
+  for (const r of roots) for (const e of [r, ...r.querySelectorAll('*')]) {
+    const cs = getComputedStyle(e);
+    if (!/(auto|scroll)/.test(cs.overflowY) || e.scrollHeight <= e.clientHeight + 1) continue;
+    if (e.scrollTop + e.clientHeight >= e.scrollHeight - 1) continue;
+    e.setAttribute('data-stepped', '');
+    e.scrollTop = Math.min(e.scrollHeight, e.scrollTop + Math.max(40, e.clientHeight * .8));
+    e.dispatchEvent(new Event('scroll'));
+    return true;
+  }
+  return false;
+}"""
+SHEET_BACK = r"""() => { for (const e of document.querySelectorAll('[data-stepped]')) { e.scrollTop = 0;
+  e.removeAttribute('data-stepped'); e.dispatchEvent(new Event('scroll')); } }"""
+
+# The owner's approved short words (12-23, standing): the only labels that may show a short text,
+# each on its own page, and only where its full text would take a second line (a field hint: where it
+# does not fit its field). "Keep the package's categories" stays full: no package is named beside it.
+SHORT_WORDS: tuple[tuple[str, str, str], ...] = (
+    ("^/decks/\\d+$", "Read the thread on Archidekt", "Read on Archidekt"),
+    ("^/decks/\\d+$", "Post comment", "Post"),
+    ("^/proposals/[^/]+$", "Apply these changes to Archidekt", "Apply changes"),
+    ("^/proposals/[^/]+$", "Reject this proposal", "Reject"),
+    ("^/install\\?(.*&)?for=chatgpt(&|$)", "Download the ChatGPT plugin (ZIP)", "Download plugin (ZIP)"),
+    ("^/install\\?(.*&)?for=chatgpt(&|$)", "Download the icon (PNG)", "Download icon (PNG)"),
+    ("^/install\\?(.*&)?for=skill(&|$)", "Download the skill (ZIP)", "Download skill (ZIP)"),
+    ("^/forum(/|$)", "New thread on Archidekt", "New thread"),
+    ("^/admin/settings$", "Save Archidekt and Scryfall pacing", "Save pacing"),
+    ("^/admin/settings$", "Save deck sync", "Save sync"),
+    ("^/history/reports/[^/]+$", "Copy a request for your assistant", "Copy request"),
+    ("^/history/models$", "Ask your assistant to change it", "Ask your assistant"),
+    ("^/history/reports/[^/]+$", "Copy as Markdown", "Copy Markdown"),
+    ("^/decks/\\d+/compare$", "Paste a decklist instead", "Paste a list"),
+    ("^/collection$", "Make it public…", "Make public…"),
+    ("^/reports$", "Test a pasted list", "Test a list"),
+    ("^/decks/\\d+$", "Remove from deck", "Remove"),
+    ("^/history/reports/[^/]+$", "See its card model", "Card model"),
+    ("^/decks/\\d+$", "Review the cards", "Review cards"),
+    ("^/history/reports/[^/]+$", "Open the deck", "Open deck"),
+    ("^/history/reports/[^/]+$", "See the cards", "See cards"),
+    ("^/admin/settings$", "Set in your stack", "In your stack"),
+)
+HINT_SHORT_WORDS: tuple[tuple[str, str], ...] = (("Filter by set name or code", "Set or code"),)
+
 CHECKS = (
     "(opts) => {"
     + _COMMON
     + r"""
   const touch = opts.touch;
+  const SHORT_OK = """
+    + json.dumps(SHORT_WORDS)
+    + r""", PH_OK = """
+    + json.dumps(HINT_SHORT_WORDS)
+    + r""";
   const main = document.querySelector('main') || document.body;
   if (document.documentElement.scrollWidth > vw + 1)
     add('overflow', null, 'page scrolls sideways by ' + (document.documentElement.scrollWidth - vw) + 'px');
@@ -643,6 +738,44 @@ CHECKS = (
       add('hole', box, 'its last row of tiles stops ' + Math.round(cr.right - lastRight) + 'px short of the end');
   }
 
+  // something drawn at a point of `up` outside `row`: text, a picture or a control, or a box with a
+  // fill or an edge (not `up` itself); a point covered by something outside `up` (a fixed bar)
+  // counts as drawn
+  const drawnAt = (x, y, up, row) => {
+    const el = document.elementFromPoint(x, y);
+    if (!el || !up.contains(el) || row.contains(el)) return !el || !up.contains(el);
+    if (el === up) return false;
+    const inR = (q) => x >= q.left && x <= q.right && y >= q.top && y <= q.bottom;
+    const filled = (e) => { const c = getComputedStyle(e);
+      return c.backgroundColor !== 'rgba(0, 0, 0, 0)' || c.backgroundImage !== 'none' ||
+        parseFloat(c.borderTopWidth) > 0 || parseFloat(c.borderLeftWidth) > 0; };
+    for (let e = el; e && e !== up; e = e.parentElement) if (filled(e) && inR(e.getBoundingClientRect())) return true;
+    for (const e of el.querySelectorAll('img, svg, input, select, textarea, button, canvas, video, *'))
+      if ((e.matches('img, svg, input, select, textarea, button, canvas, video') || filled(e)) &&
+          [...e.getClientRects()].some(inR)) return true;
+    const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let t = tw.nextNode(); t; t = tw.nextNode()) {
+      if (!t.textContent.trim()) continue;
+      const rg = document.createRange(); rg.selectNodeContents(t);
+      if ([...rg.getClientRects()].some(inR)) return true;
+    }
+    return false;
+  };
+  const besideEmpty = (row) => {
+    let rr = row.getBoundingClientRect(), up = row.parentElement;
+    while (up && up !== document.body && up.getBoundingClientRect().width < rr.width * 1.18) up = up.parentElement;
+    if (!up || up === document.body) return false;
+    const sx = scrollX, sy = scrollY;
+    if (rr.top < 0 || rr.bottom > innerHeight) { row.scrollIntoView({ block: 'center' }); rr = row.getBoundingClientRect(); }
+    try {
+    const ur = up.getBoundingClientRect(), ucs = getComputedStyle(up);
+    const L = ur.left + parseFloat(ucs.paddingLeft), R = ur.right - parseFloat(ucs.paddingRight);
+    const gaps = [[L, rr.left], [rr.right, R]].filter(([a, b]) => b - a >= (R - L) * .2);
+    if (!gaps.length) return false;
+    const ys = [.25, .5, .75].map(f => rr.top + rr.height * f).filter(y => y > 0 && y < innerHeight);
+    return ys.length > 0 && gaps.every(([a, b]) => ys.every(y => [.2, .5, .8].every(f => !drawnAt(a + (b - a) * f, y, up, row))));
+    } finally { scrollTo(sx, sy); }
+  };
   // --- stranded: a wrapped row of controls whose last line holds a lone control
   const ctl = 'button, a.btn, .btn, details.dd, summary, select, [role=button]';
   for (const row of main.querySelectorAll('*')) {
@@ -669,6 +802,13 @@ CHECKS = (
       if (ln) ln.push(k); else by.push([k]);
     }
     if (by.length < 2) continue;
+    // ... nor wrap inside a column beside an empty one: the room beside the column, at the row's
+    // height, holds nothing drawn (loop pass 5, P32: the deck banner's buttons one a line, each
+    // filling its column, beside the owner's column empty under the picture, 200% on the Fold)
+    if (besideEmpty(row)) {
+      add('stranded', kids[0], 'a wrapped row of controls in a column beside an empty one');
+      continue;
+    }
     const w = (ks) => ks.reduce((t, k) => t + k.getBoundingClientRect().width, 0);
     const rw = row.getBoundingClientRect().width;
     const lone = by.find(ks => ks.length === 1 && w(ks) < rw * .6);
@@ -698,7 +838,9 @@ CHECKS = (
   // ... and a control alone on its line with the rest of the line empty, at either side (C4 of the
   // 0.7.48 round 2: Alerts' "Settings" alone at the right of a row of its own; pass 1, P1: round 2
   // moved such controls to the left, where they were still alone, and this looked at the right only)
-  for (const b of main.querySelectorAll('button, a.btn, .btn, details.dd > summary, .segc, .ui-seg, .sizeseg')) {
+  // (an open box's rows too: the Export box's Copy alone on its line, loop pass 5, P32)
+  const strandRoots = [main, ...document.querySelectorAll('.mtgbox-scrim > .mtgbox')].filter(r => r && visible(r));
+  for (const b of strandRoots.flatMap(r => [...r.querySelectorAll('button, a.btn, .btn, details.dd > summary, .segc, .ui-seg, .sizeseg')])) {
     if (b.parentElement && b.parentElement.closest('.segc, .ui-seg, .sizeseg')) continue;  // a part of a switch
     // menus are lists, not rows; an open dialog's rows are checked like the page's (P1 item 4)
     if (!visible(b) || b.closest('.menu, .ctxmenu, nav, table, .yrow, .ui-row, li, [hidden]')) continue;
@@ -718,9 +860,11 @@ CHECKS = (
     const lab = b.previousElementSibling;
     if (lab && lab.matches('label, legend, .lbl, .ui-lbl, h2, h3, h4') && lab.getClientRects().length &&
         lab.getBoundingClientRect().bottom <= r.top + 2) continue;
-    // a form's Save ends its row (UI-STANDARD, Fields; owner's pass-4 answer Q14)
-    if (b.matches('button[type=submit], button:not([type])') && b.form &&
-        b.form.querySelector('input:not([type=hidden]), select, textarea')) continue;
+    // a form's Save ends its row (UI-STANDARD, Fields; owner's pass-4 answer Q14): at the row's
+    // right end only (loop pass 5, P32: "Create category", "Set cover", "Add tag" alone at the left
+    // of their rows passed as a form's submit)
+    const formSave = b.matches('button[type=submit], button:not([type])') && b.form &&
+        b.form.querySelector('input:not([type=hidden]), select, textarea');
     // one that takes its own column's whole width, under that column's content, is not alone at a
     // side (a deck column's Add category)
     let cell = b, up = b.parentElement;
@@ -743,6 +887,20 @@ CHECKS = (
     // the rest of the line more than 40% empty
     if (r.width > br.width * .6) continue;
     const atEnd = br.right - r.right <= 12, atStart = r.left - br.left <= 12;
+    // ... and at the form's foot: a Save over the fields it saves, alone on a line under the page's
+    // title, is a lone control (loop pass 5, P32: Price alert defaults in the app)
+    const atFoot = formSave && ![...b.form.querySelectorAll('input:not([type=hidden]), select, textarea')]
+        .some((f) => visible(f) && f.getBoundingClientRect().top >= r.bottom - 2);
+    if (formSave && atEnd && atFoot) continue;
+    // ... nor a box's or a card's buttons at its foot, at the right (owner's Q14 "pop-up/dialog
+    // buttons at the bottom right (main one last)", pass-5 brief P29): one main button there is the
+    // standard dialog foot, nothing drawn under it in its box
+    if (atEnd) {
+      const host = b.closest('body > .card, .mtgbox, [role=dialog]');
+      if (host && b.closest('.actions, .acts, .ui-actions') && ![...host.querySelectorAll('*')].some(e =>
+          !b.parentElement.contains(e) && !e.contains(b) && visible(e) && e.textContent.trim() &&
+          e.getBoundingClientRect().top >= r.bottom - 1)) continue;
+    }
     // centred is the owner's other allowed place for a lone control: within 12 px of the middle
     // (loop pass 4, A20: a control 30 px off the middle passed as "centred")
     const mid = Math.abs((r.left + r.right) / 2 - (br.left + br.right) / 2) <= 12;
@@ -762,8 +920,9 @@ CHECKS = (
     const inText = !near && [...b.parentElement.childNodes].some(n => n.nodeType === 3 && n.textContent.trim() &&
       (() => { const rg = document.createRange(); rg.selectNodeContents(n);
         return [...rg.getClientRects()].some(q => q.width > 1 && Math.min(q.bottom, r.bottom) - Math.max(q.top, r.top) > Math.min(q.height, r.height) * .5); })());
-    // a row's ⋮ stays at the end of its first line when the row stacks (UI-STANDARD; A24, IR-75)
-    if (b.matches('.kebab') && atEnd) continue;
+    // (a row's ⋮ at the end of its first line when the row stacks has that line's words beside
+    // it: near. A ⋮ alone on a line of its own under the name is the fault itself, loop pass 5,
+    // P19, pass 4 A24 "A row's trailing control (kebab, chevron) wraps alone": no longer let pass)
     // a control right under its own label, at the label's start, is a field (UI-STANDARD Fields:
     // the label above its control; loop pass 4, settled item 16: a chart's "Mana curve by" above
     // its compact switch, which keeps its own width, A19)
@@ -1086,8 +1245,11 @@ CHECKS = (
     if (!visible(sg) || sg.closest('.menu, .ctxmenu') || inScroller(sg.firstElementChild || sg)) continue;
     const parts = [...sg.children].filter(visible);
     if (parts.length < 2) continue;
+    // (a switch wider than its own line shows its parts one under another, each whole: pass-5 brief
+    // P16 "where even its own line is too narrow, its parts are all in view: the choice is never
+    // hidden"; seg-col, static/topbar.js. Its parts' words still may not wrap, measured below)
     const tops = new Set(parts.map(k => Math.round(k.getBoundingClientRect().top / 4)));
-    if (tops.size > 1) { add('seg-wrap', sg, parts.length + ' parts on ' + tops.size + ' lines'); continue; }
+    if (tops.size > 1 && !sg.classList.contains('seg-col')) { add('seg-wrap', sg, parts.length + ' parts on ' + tops.size + ' lines'); continue; }
     for (const k of parts) {
       // the lines of its words only (a radio laid over the part, or its icon, is no line of text)
       // (a smaller count beside the words sits a little lower on the same line: a new line starts
@@ -1261,6 +1423,103 @@ CHECKS = (
     if (want > room + 1 && room < ch * 6) add('squeezed', sl, 'shows ' + Math.max(0, Math.floor(room / ch)) + ' letters of "' + meas.textContent.slice(0, 20) + '"');
   }
 
+  // --- cut-placeholder (loop pass 5, P30; owner's pass-4 answer Q3 "reading text and names are
+  // never cut"): an empty field's placeholder wider than the field's room for text, so it shows cut
+  // ("Find a" for "Find a card", "Filter by set name or coc"), on a page or an in-chat card
+  for (const f of document.querySelectorAll('input[placeholder], textarea.oneline[placeholder]')) {
+    if (!visible(f) || f.value || !f.placeholder.trim()) continue;
+    const cs = getComputedStyle(f), ps = getComputedStyle(f, '::placeholder');
+    meas.style.font = ps.font || cs.font; meas.textContent = f.placeholder;
+    const room = f.getBoundingClientRect().width - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const want = meas.getBoundingClientRect().width;
+    if (want > room + 3) add('cut-placeholder', f, 'shows ' + Math.round(room) + ' of ' + Math.round(want) + 'px of "' + f.placeholder.slice(0, 40) + '"');
+  }
+
+  // --- btn-weight (loop pass 5, P27; UI-STANDARD Buttons "1rem (14 px), 700" for every button):
+  // a worded button drawn lighter or smaller than the other worded buttons on the card or page
+  {
+    const bs = [...document.querySelectorAll('body > .card :is(button, a.link)')].filter(b => visible(b) && b.textContent.trim() &&
+      !b.closest('.chips, .sugg, .tile, .picbtn, .menu, .ctxmenu, .tabbar, .curve, .row.group, [role=tablist]') && !b.matches('.bx, .kebab, .tile, .picbtn, .row, [role=tab], .backcap, .disc, .tlink, .ui-cap'));
+    const size = (b) => parseFloat(getComputedStyle(b).fontSize);
+    const top = Math.max(0, ...bs.map(size));
+    for (const b of bs) {
+      const cs = getComputedStyle(b);
+      if (parseInt(cs.fontWeight, 10) < 700) add('btn-weight', b, 'weight ' + cs.fontWeight + ', not 700');
+      else if (size(b) < top - 0.5) add('btn-weight', b, Math.round(size(b)) + 'px beside ' + Math.round(top) + 'px buttons');
+    }
+  }
+
+  // --- copy-beside (loop pass 5, P26; pass 4 A21 "Copy moves under its box when the box would be
+  // squeezed", A15 "a button as tall as the field beside it"): Copy beside a value that wraps, or
+  // shorter than the box beside it
+  for (const cl of document.querySelectorAll('.copyline')) {
+    const box = cl.querySelector(':scope > :is(.copyval, input, textarea)'), btn = cl.querySelector(':scope > .btn');
+    if (!box || !btn || !visible(box) || !visible(btn)) continue;
+    const a = box.getBoundingClientRect(), b = btn.getBoundingClientRect();
+    if (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) < 4) continue;  // Copy under the box
+    if (box.matches('.copyval') && textLines(box) > 1) add('copy-beside', btn, 'Copy beside a value on ' + textLines(box) + ' lines');
+    else if (Math.abs(a.height - b.height) > 2) add('copy-beside', btn, 'Copy ' + Math.round(b.height) + 'px tall beside a ' + Math.round(a.height) + 'px box');
+  }
+
+  // --- opens-scrolled (loop pass 5, P35; pass 4 A30 "card rows cut at an edge, opened scrolled
+  // sideways"): a sideways scroller that opens scrolled away from its start
+  for (const sc of document.querySelectorAll('body *')) {
+    if (sc.scrollLeft < 1 || sc.scrollWidth <= sc.clientWidth + 1 || !visible(sc)) continue;
+    if (!/(auto|scroll)/.test(getComputedStyle(sc).overflowX) || getComputedStyle(sc).direction === 'rtl') continue;
+    // (a switch or tab row scrolled to show the part naming this page: static/topbar.js "The part
+    // naming this page is scrolled into full view, and a faded edge shows that more parts lie that
+    // way" (round 2, C16), as M3 scrollable tabs do)
+    const cur = sc.querySelector('[aria-current=page], [aria-current=true], [aria-selected=true], [aria-pressed=true], .on');
+    if (cur) { const q = cur.getBoundingClientRect(), r = sc.getBoundingClientRect(); if (q.left >= r.left - 1 && q.right <= r.right + 1) continue; }
+    add('opens-scrolled', sc, 'opens ' + Math.round(sc.scrollLeft) + 'px scrolled sideways');
+  }
+
+  // --- strip-cut (loop pass 5, P35; pass 4 A39 / A4.2 "a cut edge has the standard fade"): a
+  // sideways scroller with more beyond its edge and no fade there (a mask, or a gradient laid over
+  // it), so the last card is cut flat
+  for (const sc of document.querySelectorAll('body *')) {
+    if (sc.scrollWidth <= sc.clientWidth + 1 || !visible(sc) || !/(auto|scroll)/.test(getComputedStyle(sc).overflowX)) continue;
+    if (sc.matches('textarea, input, pre, code, table, .tablewrap, .tbl') || sc.closest('pre, code')) continue;
+    if (sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - 1) continue;
+    let faded = false;
+    for (let a = sc, i = 0; a && i < 3 && !faded; a = a.parentElement, i++) {
+      const cs = getComputedStyle(a);
+      if ((cs.maskImage && cs.maskImage !== 'none') || (cs.webkitMaskImage && cs.webkitMaskImage !== 'none')) faded = true;
+      for (const pe of ['::before', '::after']) { const p = getComputedStyle(a, pe); if (p.content !== 'none' && /gradient/.test(p.backgroundImage)) faded = true; }
+    }
+    if (!faded) add('strip-cut', sc, (sc.scrollWidth - sc.clientWidth - Math.round(sc.scrollLeft)) + 'px out of sight at the end, cut flat');
+  }
+
+  // --- flat-tag (loop pass 5, P28; UI-STANDARD Chips "a tag is a pill with a fill"): a tag or pill
+  // whose fill is the same colour as what it sits on, with no edge, so it reads as plain text (the
+  // deck card's Maybeboard "Not in deck" on the category band)
+  for (const t of document.querySelectorAll('.pill, .ui-tag, .badge')) {
+    if (!visible(t)) continue;
+    const cs = getComputedStyle(t);
+    if ((parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none') || /inset/.test(cs.boxShadow)) continue;
+    const fill = cs.backgroundColor;
+    if (!fill || /rgba\([^)]*,\s*0\)$/.test(fill) || fill === 'transparent') continue;
+    let a = t.parentElement, under = null;
+    for (; a; a = a.parentElement) { const b = getComputedStyle(a).backgroundColor; if (b && b !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(b)) { under = b; break; } }
+    if (under === fill) add('flat-tag', t, 'its fill ' + fill + ' is the colour under it: "' + t.textContent.trim().slice(0, 30) + '"');
+  }
+
+  // --- clip-edge (loop pass 5, P36; pass 4 A34 "frames aligned"): a framed box clipped by a rounded
+  // clip path, which cuts the outer half of its own edge's corners, so they do not join
+  for (const b of document.querySelectorAll('body *')) {
+    const cs = getComputedStyle(b);
+    if (!/^inset\(.*round/.test(cs.clipPath) || !(parseFloat(cs.borderTopWidth) > 0) || cs.borderTopStyle === 'none' || !visible(b)) continue;
+    add('clip-edge', b, 'its edge is clipped by ' + cs.clipPath);
+  }
+
+  // --- label-gap (loop pass 5, P23; pass 4 A33 "a minimum 8 px gap"): a chart's axis labels closer
+  // than 8 px to each other, or past its box's edge (the deck card's mana curve "01234567+")
+  for (const cv of document.querySelectorAll('.curve')) {
+    if (!visible(cv)) continue;
+    const ls = [...cv.querySelectorAll(':scope > span > i')].filter(visible).map(i => { const rg = document.createRange(); rg.selectNodeContents(i); return rg.getBoundingClientRect(); });
+    for (let i = 1; i < ls.length; i++) if (ls[i].left - ls[i - 1].right < 8 - 0.5) { add('label-gap', cv, 'labels ' + (i - 1) + ' and ' + i + ' ' + Math.round(ls[i].left - ls[i - 1].right) + 'px apart'); break; }
+  }
+
   // --- icon-touch (P4.3, IR-40): a button's icon touching its words
   for (const b of main.querySelectorAll('button, .btn, summary.btn')) {
     if (!visible(b)) continue;
@@ -1309,8 +1568,18 @@ CHECKS = (
   }
 
   // --- two-line-btn (P6.1, IR-42): a button's words on two lines though the whole button fits its row
-  for (const b of main.querySelectorAll(':is(a, button):is(.btn, .btn-plain, .btn-primary)')) {
-    if (!visible(b) || b.closest('.ui-table, .tile, .c, .card, .menu, .ctxmenu')) continue;
+  // (loop pass 5, P5 and P18, check 11: every button with words, in the page and in its sheets and
+  // boxes, measured against the column it sits in, not its own row: "A button whose words do not
+  // fit on one line moves to its own line at full width before its words wrap", pass-4 A14. The
+  // check reached only .btn buttons in main outside cards, so the settings forms' Save, the
+  // package sheet and the install pages' downloads passed)
+  for (const b of document.querySelectorAll(':is(a.btn, a.btn-plain, a.btn-primary, button, [role=button])')) {
+    if (!visible(b) || b.closest('.ui-table, .tile, .c, .menu, .ctxmenu, .tabbar, header.topbar, .msel, nav')) continue;
+    // (a card drawn as its stand-in face holds its name and its type line, two lines by design:
+    // Goldfish's cards with no picture; a picture, owner's Q10 B)
+    if (b.querySelector(':scope > .ph')) continue;
+    // (a row or a name drawn as a button is reading text: it wraps like text)
+    if (!/[\p{L}]{2}/u.test(b.textContent) || b.matches('.msel-btn, .kebab, .x, .close, summary, li, .cardlink, .bn-open, .nmb, .ui-row, .yrow')) continue;
     if (textLines(b) < 2) continue;
     // its own width on one line: max-content, not grown by its row (loop pass 2, Q6.1: a button
     // in a flex row grew to the row's width when measured, so "Copy as Markdown" on two lines at
@@ -1320,9 +1589,13 @@ CHECKS = (
     Object.assign(b.style, {maxWidth: 'none', width: 'max-content', minWidth: '0', flex: 'none'});
     const need = Math.ceil(b.getBoundingClientRect().width);
     [b, ...b.children].forEach((e, i) => { if (keep[i] === null) e.removeAttribute('style'); else e.setAttribute('style', keep[i]); });
-    const par = b.parentElement, pcs = getComputedStyle(par);
+    // (its row: the box it sits in, where a button that does not fit beside the rest takes a line of
+    // its own at the row's width)
+    let par = b.parentElement;
+    while (par && /^(inline|contents)/.test(getComputedStyle(par).display)) par = par.parentElement;
+    const pcs = getComputedStyle(par);
     const room = par.clientWidth - parseFloat(pcs.paddingLeft) - parseFloat(pcs.paddingRight);
-    if (need + 1 < room) { add('two-line-btn', b, 'words on two lines though it fits its row whole (' + need + ' <= ' + Math.round(room) + ' px)'); break; }
+    if (need + 1 < room) add('two-line-btn', b, 'words on two lines though it fits its column whole (' + need + ' <= ' + Math.round(room) + ' px)');
   }
 
   // --- lone-tile (P6.2, IR-42): a row of tiles ending in one tile stretched under three or more
@@ -1415,7 +1688,9 @@ CHECKS = (
   }
   for (const [r, [, msg]] of rowFit) {
     if (!msg) continue;
-    const mates = [...r.parentElement.children].filter(k => rowFit.has(k));
+    // (the page's groups decide together since loop pass 5, P37 "one look per page": a row is held
+    // to fit only where every row of the page with a value fits)
+    const mates = [...rowFit.keys()];
     if (mates.every(k => rowFit.get(k)[0])) add('row-stacked', r, msg);
   }
 
@@ -1537,8 +1812,31 @@ CHECKS = (
   const lineBox = (el) => {
     let b = el;
     while (b && b !== document.body && /^(inline|contents)/.test(getComputedStyle(b).display)) b = b.parentElement;
-    while (b && b.parentElement && b.parentElement !== document.body && /(flex|grid)/.test(getComputedStyle(b.parentElement).display) &&
-           !getComputedStyle(b.parentElement).flexDirection.startsWith('column')) b = b.parentElement;
+    // the sides of each box between the text's own block and the row it may widen to: a tag pill's
+    // padding is room the text never has (loop pass 5: "synergies" in a 131 px row of 103 px pills)
+    let inner = 0;
+    // (... and a small mark beside the text in its own box, a tag pill's colour dot or an icon:
+    // room the text never has either; loop pass 5)
+    if (b && b !== el) for (const c of b.children) {
+      if (c.contains(el) || !c.getClientRects().length) continue;
+      const w = c.getBoundingClientRect().width;
+      if (w > 0 && w < 48) inner += w + (parseFloat(getComputedStyle(b).columnGap) || 0) + parseFloat(getComputedStyle(c).marginLeft || 0) + parseFloat(getComputedStyle(c).marginRight || 0);
+    }
+    // (loop pass 5, P19/P25: a column of words inside a row (a deck tile's name, format and date
+    // beside its ⋮) may widen to the row too: climbed through, its sides counted)
+    const rowish = (p) => /(flex|grid)/.test(getComputedStyle(p).display) && (!getComputedStyle(p).flexDirection.startsWith('column') ||
+      (p.parentElement && p.parentElement !== document.body && /flex/.test(getComputedStyle(p.parentElement).display) &&
+       !getComputedStyle(p.parentElement).flexDirection.startsWith('column') && p.parentElement.children.length > 1));
+    while (b && b.parentElement && b.parentElement !== document.body && rowish(b.parentElement)) {
+      // a table's cell is its line: the table view's rows keep their columns (loop pass 5, P34)
+      if (b.parentElement.matches('.deckview.table ul.rows > .row')) break;
+      // ... and Collection's List laid out as its table (three columns or more: the card's cell,
+      // the counts, the price): its card cell is the line (loop pass 5)
+      if (b.parentElement.matches('ul.colllist > .tr.row') && getComputedStyle(b.parentElement).gridTemplateColumns.split(' ').length >= 3) break;
+      const q = getComputedStyle(b);
+      inner += parseFloat(q.paddingLeft) + parseFloat(q.paddingRight) + parseFloat(q.borderLeftWidth) + parseFloat(q.borderRightWidth);
+      b = b.parentElement;
+    }
     const cs = getComputedStyle(b), r = b.getBoundingClientRect();
     // a card's picture beside the name is the row's own column, not room the name could take
     // (loop pass 4: a Binder row's 2.6rem picture)
@@ -1547,7 +1845,7 @@ CHECKS = (
         k.getClientRects().length && !(k.parentElement && k.parentElement.closest('img, .pic, picture')) && (() => {
           const q = k.getBoundingClientRect(); return Math.min(q.bottom, er.bottom) - Math.max(q.top, er.top) > 4; })())
       .reduce((t, k) => t + k.getBoundingClientRect().width + (parseFloat(getComputedStyle(k.parentElement).columnGap) || 0), 0);
-    return r.width - pics - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
+    return r.width - pics - inner - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
   };
   // more lies beyond a scroller's edge: a mask or a gradient drawn over its end
   const faded = (b) => { for (let a = b; a && a !== document.body; a = a.parentElement) {
@@ -1582,11 +1880,12 @@ CHECKS = (
     // a date, a time or a number in parts ("2023-08-04", "1.5", "12:30") is one run outside a
     // technical value (loop pass 4: "2023-08- / 04" on the printings card); a heading's or a label's
     // hyphenated word is one run too
-    const re = tech ? /[\p{L}\p{N}][\p{L}\p{N}'’]*/gu
-      : head ? /\p{N}+(?:[-.:\/,]\p{N}+)+|[\p{L}\p{N}][\p{L}\p{N}_'’]*(?:-[\p{L}\p{N}][\p{L}\p{N}_'’]*)*/gu
-      // (an underscore joins a run: "Planeswalker_Archivist_of_the_Multiverse" is one word, which
-      // breaks only where it is longer than its line: owner's pass-4 answer Q4)
-      : /\p{N}+(?:[-.:\/,]\p{N}+)+|[\p{L}\p{N}][\p{L}\p{N}_'’]*/gu;
+    // loop pass 5, P4: the whole token between spaces is the run, in a technical value and in text
+    // alike ("claude.ai", "MTG_WATCHLISTS_ENABLED", "mtg-gateway", "Deep-Fiend,"): it breaks
+    // only where it is longer than its whole line (UI-STANDARD Text; owner's pass-4 answer Q4). The
+    // pass-4 brief's A1.2 "break at / _ . :" was a reviewer's error (pass-5 brief, P4)
+    void head;
+    const re = /[^\s\u00a0]+/gu;
     let m;
     while ((m = re.exec(t.nodeValue))) {
       if (m[0].length < 2 || ALLOW.has(m[0]) || HOSTILE.test(m[0])) continue;
@@ -1602,12 +1901,16 @@ CHECKS = (
       // a code block, a copy row or a read-only box keeps an identifier whole and scrolls (A1.2)
       // (its width as drawn, the pieces summed, where that is wider than a copy measured apart: a
       // name 1 px wider than its tile drew 133 px against the copy's 132)
-      if (!tech && Math.max(runWidth(el, m[0]), rects.reduce((w, q) => w + q.width, 0)) > lb + .5) continue;
+      if (Math.max(runWidth(el, m[0]), rects.reduce((w, q) => w + q.width, 0)) > lb + .5) continue;
+      // ... and a hyphenated word within 1.5 px of its line breaks at its hyphen, the one place it
+      // may (Q4): measured apart it fits by a fraction, drawn whole it does not ("Maro-Sorcerer"
+      // 114 px apart, 115 px drawn whole in a 114 px picture box at 150%; loop pass 5)
+      if (m[0].includes('-') && Math.max(runWidth(el, m[0]), rects.reduce((w, q) => w + q.width, 0)) > lb - 1.5) continue;
       // ... and a run that already starts a line holding the whole of that width broke because it is
       // longer, by less than the half pixel allowed above (loop pass 4: a 300.3 px card name in
       // its 300 px row at 125 % text, drawn 293 + 7)
       const er = el.getBoundingClientRect();
-      if (!tech && er.width >= lb - 1 && rects[0].left - er.left < 1) continue;
+      if (er.width >= lb - 1 && rects[0].left - er.left < 1) continue;
       // one finding a box (the skill box broke forty of its words)
       const k = name(shownAs).split(' "')[0] + (tech ? '' : m[0]);
       if (seenM.has(k)) continue;
@@ -1650,7 +1953,9 @@ CHECKS = (
   // two), a last word that the line above's last word could not join on one line,
   // technical values, switches and chip rows.
   {
-    const LONE = 'p, li, dd, dt, figcaption, blockquote, .ui-sub, .hint, h1, h2, h3, h4, label, summary, td, th, legend';
+    // (loop pass 5, P5 and P18: a button's words too: "Save watchlists and / prices", "Review the /
+    // cards" passed)
+    const LONE = 'p, li, dd, dt, figcaption, blockquote, .ui-sub, .hint, h1, h2, h3, h4, label, summary, td, th, legend, button, a.btn, .ui-cap';
     const seenL = new Set();
     for (const el of document.querySelectorAll(LONE)) {
       if (!visible(el) || el.closest('pre, code, textarea, .sr-only, .ui-chips, .hubseg, .ui-seg, .copyline, .copyrow')) continue;
@@ -1687,6 +1992,10 @@ CHECKS = (
       if (lines.length < 2 || lines[lines.length - 1].length !== 1) continue;
       if (lines.every(l => l.length === 1)) continue;
       const last = lines[lines.length - 1][0];
+      // (a card head's title with its count or state pill after its last word on that line: the word
+      // is not alone there; loop pass 5, P31)
+      const nx = el.nextElementSibling;
+      if (nx && el.matches('body > .card > .head > h1') && visible(nx) && Math.min(nx.getBoundingClientRect().bottom, last.r.bottom) - Math.max(nx.getBoundingClientRect().top, last.r.top) > 2) continue;
       // a word wider than its line, drawn across lines at its hyphen, has a line of its own anyway
       if (last.n > 1) continue;
       if (HOSTILE.test(last.s) || ALLOW.has(last.s) || /onerror=/.test(last.s)) continue;
@@ -1721,19 +2030,38 @@ CHECKS = (
         if (!t.parentElement.closest('.ui-cap, .btn, button, svg, .sr-only')) words += t.nodeValue;
       if (/[\p{L}\p{N}]/u.test(words)) add('cap-in-text', c, 'a capsule inside a sentence: "' + words.trim().slice(0, 40) + '"');
     }
+    // ... and a plain link drawn on a fill of its own or of the code inside it (loop pass 5, P42:
+    // Guided setup's install.md address on a grey code capsule inside its sentence)
+    const filled = (e) => { const b = getComputedStyle(e).backgroundColor; return b && b !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(b); };
+    for (const a of document.querySelectorAll('a:not(.ui-cap):not(.btn):not([class*=btn])')) {
+      if (!visible(a) || a.closest(ROWS) || a.closest('pre, button')) continue;
+      // a link that is an item of a flex or grid row (an in-chat card's Review beside Apply and
+      // Reject) sits in a row of actions, not in a sentence (owner's Q6: "capsules only in rows")
+      if (/(flex|grid)$/.test(getComputedStyle(a.parentElement).display)) continue;
+      const blk = a.parentElement && a.parentElement.closest(BLOCK);
+      if (!blk) continue;
+      const fill = [a, ...a.querySelectorAll('code, kbd, span')].find(filled);
+      if (!fill) continue;
+      let words = '';
+      const tw = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT);
+      for (let t = tw.nextNode(); t; t = tw.nextNode()) if (!a.contains(t) && !t.parentElement.closest('.btn, button, svg, .sr-only')) words += t.nodeValue;
+      if (/[\p{L}\p{N}]/u.test(words)) add('cap-in-text', a, 'a link on a fill inside a sentence: "' + a.textContent.trim().slice(0, 40) + '"');
+    }
   }
 
   // --- save-left (owner's pass-4 answer Q14, IR-99): a full-page form's Save sits at the right end
   // of its row (Material); in the Android app at the top right of its form. A dialog's buttons sit
   // at its bottom right from 600 px.
   for (const b of main.querySelectorAll('button[type=submit], button:not([type])')) {
-    if (!visible(b) || !/^\s*Save\b/.test(b.textContent) || b.closest('[role=dialog], dialog, .mtgbox, .menu, .ctxmenu, .tr, li, td'))
+    // (a form's own submit too: "Post comment" at the comment box's left, loop pass 5, P29/P32)
+    const submits = b.type === 'submit' && b.form && !/^\s*Save\b/.test(b.textContent) && [...b.form.querySelectorAll('textarea:not(.oneline)')].some(visible);
+    if (!visible(b) || !(/^\s*Save\b/.test(b.textContent) || submits) || b.closest('[role=dialog], dialog, .mtgbox, .menu, .ctxmenu, .tr, li, td, .topbar, .spanel, .toolbar, .addrow'))
       continue;
     const row = b.parentElement, rr = row.getBoundingClientRect(), br = b.getBoundingClientRect();
     const rcs = getComputedStyle(row);
     const right = rr.right - parseFloat(rcs.paddingRight) - parseFloat(rcs.borderRightWidth);
     if (br.right < right - 4) add('save-left', b, 'Save ends ' + Math.round(right - br.right) + 'px short of its row\'s right end');
-    if (opts.app && b.form) {
+    if (opts.app && b.form && !submits) {
       const f = [...b.form.querySelectorAll('input:not([type=hidden]), select, textarea')].find(visible);
       if (f && f.getBoundingClientRect().top < br.top) add('save-left', b, 'in the app Save sits under the form, not at its top right');
     }
@@ -1744,6 +2072,33 @@ CHECKS = (
     if (!kids.length) continue;
     const ar = acts.getBoundingClientRect(), last = kids[kids.length - 1].getBoundingClientRect();
     if (last.right < ar.right - 4) add('save-left', acts, 'the box\'s buttons end ' + Math.round(ar.right - last.right) + 'px short of its right');
+  }
+
+  // (and an in-chat card's buttons, loop pass 5, P29, the owner's Q14: a row of buttons ends at its box's
+  // right with the main one last; under 600 px they may share the row edge to edge, the main one on
+  // the right; one button is never stretched across a wide card)
+  {
+    const worded = (b) => visible(b) && b.textContent.trim() && !b.matches('.bx, .kebab, .tile, .picbtn, .backcap, [role=tab], .chips *, .sugg *');
+    const rows = new Set([...document.querySelectorAll('body > .card :is(button, a.link)')].filter(worded).map(b => b.parentElement));
+    for (const row of rows) {
+      if (row.closest('.chips, .sugg, .row.group, .head, .toolbar')) continue;
+      const kids = [...row.children].filter(b => b.matches('button, a.link') && worded(b));
+      const rr = row.getBoundingClientRect(), rcs = getComputedStyle(row);
+      const right = rr.right - parseFloat(rcs.paddingRight) - parseFloat(rcs.borderRightWidth);
+      if (kids.length === 1) {
+        const b = kids[0], br = b.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(b);
+        const tw = rg.getBoundingClientRect().width;
+        if (vw >= 600 && br.width > Math.max(480, tw * 3)) add('save-left', b, 'one button stretched ' + Math.round(br.width) + 'px across the card');
+        continue;
+      }
+      if (kids.length < 2) continue;
+      const line = kids.filter(b => Math.abs(b.getBoundingClientRect().top - kids[0].getBoundingClientRect().top) < 4);
+      if (line.length < 2) continue;
+      const byX = line.slice().sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+      const main = byX.find(b => b.matches('.primary'));
+      if (main && main !== byX[byX.length - 1]) add('save-left', main, 'the main button is not last: "' + main.textContent.trim().slice(0, 30) + '" before "' + byX[byX.length - 1].textContent.trim().slice(0, 30) + '"');
+      if (vw >= 600 && byX[byX.length - 1].getBoundingClientRect().right < right - 4) add('save-left', row, 'the buttons end ' + Math.round(right - byX[byX.length - 1].getBoundingClientRect().right) + 'px short of the right');
+    }
   }
 
   // --- ctl-contrast (owner's pass-4 answer Q13, IR-100, WCAG 2.2 1.4.11): a control's edge or
@@ -1778,6 +2133,20 @@ CHECKS = (
       if (Math.max(thumb, edge) < 2.95) flag(tr, (inp.checked ? 'on' : 'off') + ': track ' + edge.toFixed(2) +
         ':1 on the page, thumb ' + thumb.toFixed(2) + ':1 on the track (needs 3:1)');
     }
+    // a switch's chosen part against its track: its fill, its ring (an inset box-shadow) or its edge
+    // (loop pass 5, P17: the S / M / L and Budget pill 1.7:1 light, 1.9:1 dark; this check missed it)
+    for (const el of document.querySelectorAll(':is(.ui-seg,.sizeseg,.budget,.segc,.hubseg) > :is([aria-pressed=true],[aria-selected=true],[aria-current=page],label:has(input:checked))')) {
+      if (!visible(el) || el.matches(':disabled')) continue;
+      const tc = rgb(getComputedStyle(el.parentElement).backgroundColor); const bg = behind(el.parentElement.parentElement);
+      if (!tc || !bg) continue;
+      const track = blend(tc, bg), cs = getComputedStyle(el);
+      const ring = (cs.boxShadow.match(/rgba?\([^)]*\)[^,]*inset|inset[^,]*rgba?\([^)]*\)/) || [''])[0];
+      const cols = [rgb(cs.backgroundColor), ring ? rgb(ring.match(/rgba?\([^)]*\)/)[0]) : null,
+        parseFloat(cs.borderTopWidth) > 0 && !/transparent|rgba\(0, 0, 0, 0\)/.test(cs.borderTopColor) ? rgb(cs.borderTopColor) : null]
+        .filter(c => c && (c.length < 4 || c[3] > 0)).map(c => ratio(blend(c, track), track));
+      const best = Math.max(0, ...cols);
+      if (best < 2.95) flag(el, 'chosen part ' + best.toFixed(2) + ':1 on its track rgb(' + track.map(Math.round).join(', ') + ') (needs 3:1)');
+    }
   }
 
   // --- no-grow (A10, A13, A15, IR-61/64/66): at larger text an icon, a select's chevron, a
@@ -1801,6 +2170,18 @@ CHECKS = (
       if (seenG.has(k)) continue;
       seenG.add(k);
       add('no-grow', el, (kind === 'chev' ? 'its chevron' : kind === 'btn' ? 'its height' : 'it') + ' stays ' + Math.round(kind === 'btn' ? h : Math.max(w, h)) + 'px at ' + Math.round(opts.text * 100) + '% text (' + Math.round(kind === 'btn' ? +h0 : Math.max(+w0, +h0)) + 'px at 100%)');
+    }
+  }
+
+  // a count badge drawn after the 100% measure (the tab bar's proposals count comes with a fetch)
+  // is measured by itself: one scaled back to a fixed size while its text grew (loop pass 5, A13)
+  if (opts.text >= 1.5) {
+    for (const el of document.querySelectorAll('.tabbar .nb, .tabbar .n, header.topbar .n, header.topbar .nb')) {
+      // (the count is aria-hidden, its words read by the tab's name: drawn all the same)
+      const cq = el.getBoundingClientRect();
+      if (getComputedStyle(el).display === 'none' || !(cq.width > 0) || el.hasAttribute('data-g0')) continue;
+      const tf = getComputedStyle(el).transform, m = /matrix\(([^,]+),/.exec(tf);
+      if (m && parseFloat(m[1]) < 0.95) add('no-grow', el, 'a count scaled to ' + Math.round(parseFloat(m[1]) * 100) + '% of its size at ' + Math.round(opts.text * 100) + '% text');
     }
   }
 
@@ -1829,6 +2210,59 @@ CHECKS = (
     const k = name(row).split(' "')[0];
     if (seenL.has(k)) continue;
     seenL.add(k); add('lost-action', row, 'its "' + hidden.textContent.trim().slice(0, 20) + '" is hidden and no chevron stands for it');
+  }
+
+  // --- word-column (loop pass 5, P20/P25; pass 4 A6 "A text column squeezed to a word or two a
+  // line by neighbours that keep their width"): words two or fewer a line over three lines or
+  // more, beside a box on their line (a chevron and a ⋮, a picture, a value), up to four boxes up
+  {
+    const seenW = new Set();
+    // (an in-chat card has no main: its root is .card; loop pass 5, P25 deck card rows)
+    for (const k of document.querySelectorAll('main *, [role=dialog] *, .mtgbox *, body > .card *')) {
+      if (!visible(k) || k.closest('button, .btn, select, .menu, .ctxmenu, svg, .tabbar, header.topbar, .sr-only')) continue;
+      const own = [...k.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ').trim();
+      if (own.length < 12) continue;
+      if (/Superlongunbrokendeckname|Thisisanotherveryvery|Rampandlandfallsynergiesunbroken|Asmoranomardicadaistinaculdacar|x{30,}/.test(k.textContent)) continue;
+      // (the seed's script-injection names hold a token wider than a phone's column at 200%,
+      // "onerror=alert(1)>": the same exemption as lone-word's HOSTILE names)
+      if (/onerror=/.test(k.textContent) && k.matches('.name')) continue;
+      // (a name over its line of detail is two runs of words, each measured on its own: Binder's
+      // "Price alerts" over "Past their alert price now")
+      if ([...k.children].some(c => /^(block|flex|grid|list-item|table)/.test(getComputedStyle(c).display) && c.textContent.trim())) continue;
+      const words = k.textContent.trim().split(/\s+/).length, lines = textLines(k);
+      if (lines < 3 || words / lines > 2) continue;
+      // (one word longer than its line breaks where it must: UI-STANDARD Text "a word breaks inside
+      // itself only when it is longer than its whole line"; mid-word measures that break)
+      if (words === 1) continue;
+      // a box beside it on one of its lines, in the row it sits in (up to three boxes up)
+      const kr = k.getBoundingClientRect();
+      let a = k, hit = null, rowW = 0;
+      for (let up = 0; up < 4 && a.parentElement; up++, a = a.parentElement) {
+        const P = a.parentElement;
+        // (a neighbouring tile of a grid of tiles keeps the width the grid gives every tile, not one
+        // the text gives way to: at 200% a tile keeps its picture's size and only its words grow,
+        // owner's pass-4 answer Q10 B; loop pass 5, P20)
+        // (... nor is a tile of a strip of tiles that scrolls sideways, Home's decks or a Scroll
+        // view row: tiles that hold a card's or a deck's picture)
+        const pcs0 = getComputedStyle(P);
+        // (Home's strip: each .rd is a deck's cover, its art a background)
+        const PIC = 'img, .pic, .thumb, .cover, .art, .ph, .home .recent > .rd';
+        if ((pcs0.display.includes('grid') || /(auto|scroll)/.test(pcs0.overflowX)) && [...P.children].every(o => o.tagName === a.tagName && (o.matches(PIC) || o.querySelector(PIC)))) continue;
+        const h = [...P.children].find(o => o !== a && (o instanceof SVGElement ? o.getClientRects().length > 0 : visible(o)) && !/(absolute|fixed)/.test(getComputedStyle(o).position) && (() => {
+          const q = o.getBoundingClientRect();
+          return q.width > 8 && Math.min(q.bottom, kr.bottom) - Math.max(q.top, kr.top) > 8 && (q.right <= kr.left + 1 || q.left >= kr.right - 1); })());
+        // (the widest row with a box beside it on the line: the ⋮ beside a chevron's row)
+        if (h) { hit = h; const pcs = getComputedStyle(P); rowW = Math.max(rowW, P.getBoundingClientRect().width - parseFloat(pcs.paddingLeft) - parseFloat(pcs.paddingRight)); }
+      }
+      if (!hit) continue;
+      // squeezed: given its row's whole width, its words would take a line fewer at least (an icon
+      // beside a label of long words takes too little to count)
+      if (Math.ceil(lines * kr.width / rowW - 0.05) >= lines) continue;
+      const key = name(k).split(' "')[0] + kr.width.toFixed(0);
+      if (seenW.has(key)) continue;
+      seenW.add(key);
+      add('word-column', k, words + ' words on ' + lines + ' lines in ' + Math.round(kr.width) + 'px beside ' + name(hit).slice(0, 40));
+    }
   }
 
   // --- squeezed-text (A6, IR-57): a column of words under 8em of its text at 100% (so three or
@@ -1957,13 +2391,398 @@ CHECKS = (
     }
     const items = [...rail.querySelectorAll(':scope > a')].filter(visible).map(a => a.getBoundingClientRect());
     for (let i = 1; i < items.length; i++) if (items[i].top < items[i - 1].bottom - 1) { add('rail-pill', rail, 'two items overlap'); break; }
-    // one look on every rail screen at one text size: icons alone wherever a label does not fit
-    // with room to spare (a label touching the rail's sides is the open Fold's 200%)
-    if (!rail.classList.contains('icons')) {
-      const tight = [...rail.querySelectorAll(':scope > a > .lbl')].filter(visible).find(l => { const q = l.getBoundingClientRect(), rr = rail.getBoundingClientRect();
-        return q.width > rr.width - 16 || textLines(l) > 2; });
-      if (tight) add('rail-pill', tight, 'a label fills the rail\'s width: the rail shows its icons alone there');
+  }
+
+  // --- nav-label (A9, A10, IR-60/61; brief: labels stay, "shortened or two lines if needed,
+  // never dropped"; the rail "always holds its item's icon and label"): every place in the bottom
+  // bar and the rail shows its name at every text size, on every screen
+  const navb = document.querySelector('.tabbar');
+  if (navb && visible(navb)) {
+    const tabs = [...navb.querySelectorAll(':scope > a, :scope > details.more > summary')].filter(visible);
+    const gone = tabs.filter(t => { const l = t.querySelector('.lbl'); if (!l) return true;
+      const q = l.getBoundingClientRect(); return q.width <= 1 || q.height <= 1 || getComputedStyle(l).clip !== 'auto' || getComputedStyle(l).visibility === 'hidden'; });
+    if (gone.length) add('nav-label', navb, gone.length + ' of ' + tabs.length + ' places show no name (' + (getComputedStyle(navb).flexDirection === 'column' ? 'rail' : 'bottom bar') + ')');
+  }
+
+  // --- nav-even (the owner, 12-23: the bottom menu shows "Assistant" in full and its icons sit at equal
+  // distances at every width and text size; no label cut, wrapped or overlapping): the distances
+  // between the bottom bar's icon centres differ by more than 2 px, or a label is wider than its
+  // tab, on two lines, or over its neighbour
+  if (navb && visible(navb) && getComputedStyle(navb).flexDirection !== 'column') {
+    const tabs = [...navb.querySelectorAll(':scope > a, :scope > details.more > summary')].filter(visible);
+    const cx = tabs.map(t => { const i = t.querySelector('svg'); const q = (i || t).getBoundingClientRect(); return q.left + q.width / 2; });
+    const gaps = cx.slice(1).map((x, i) => x - cx[i]);
+    if (gaps.length && Math.max(...gaps) - Math.min(...gaps) > 2) add('nav-even', navb, 'icon centres ' + gaps.map(Math.round).join(', ') + ' px apart');
+    const lr = tabs.map(t => { const l = t.querySelector('.lbl'); return l ? [l, l.getBoundingClientRect(), t.getBoundingClientRect()] : null; }).filter(Boolean);
+    lr.forEach(([l, q, tb], i) => {
+      const lh = parseFloat(getComputedStyle(l).lineHeight) || parseFloat(getComputedStyle(l).fontSize) * 1.2;
+      const z = parseFloat(getComputedStyle(l).zoom) || 1;
+      if (l.scrollWidth > l.clientWidth + 1 || q.left < tb.left - 1 || q.right > tb.right + 1) add('nav-even', l, '"' + l.textContent.trim() + '" cut: ' + Math.round(q.width) + ' px in a ' + Math.round(tb.width) + ' px tab');
+      else if (q.height > lh * z * 1.5) add('nav-even', l, '"' + l.textContent.trim() + '" on two lines');
+      if (i && q.left < lr[i - 1][1].right - 0.5) add('nav-even', l, '"' + l.textContent.trim() + '" overlaps its neighbour');
+    });
+  }
+
+  // --- short-word (the owner's approved short words, 12-23): a label showing short text that is
+  // not an approved pair for this page, or shows it where its full text holds one line, or whose
+  // full text is not its accessible name; a field hint shortened outside the approved pair
+  {
+    const path = location.pathname, here = location.pathname + location.search;
+    for (const el of document.querySelectorAll('.sw-s')) {
+      const host = el.parentElement, f = el.nextElementSibling;
+      const full = f && f.classList.contains('sr-only') ? f.textContent : '';
+      const ok = SHORT_OK.some(([re, a, b]) => new RegExp(re).test(re.includes('\\?') ? here : path) && a === full && b === el.textContent);
+      if (!ok) add('short-word', host, '"' + el.textContent + '" for "' + full + '" is not an approved pair here');
+      else if (!(+host.getAttribute('data-sw') > 1)) add('short-word', host, '"' + el.textContent + '" shows where "' + full + '" holds one line');
+      if (el.getAttribute('aria-hidden') !== 'true') add('short-word', host, 'the short text is read out beside the full one');
     }
+    for (const fld of document.querySelectorAll('input[data-full-ph]')) {
+      const whole = fld.getAttribute('data-full-ph');
+      if (fld.placeholder === whole) continue;
+      if (!PH_OK.some(([a, b]) => a === whole && b === fld.placeholder)) { add('short-word', fld, 'hint "' + fld.placeholder + '" for "' + whole + '" is not an approved pair'); continue; }
+      const cs = getComputedStyle(fld), ps = getComputedStyle(fld, '::placeholder');
+      meas.style.font = ps.font || cs.font; meas.textContent = whole;
+      const room = fld.getBoundingClientRect().width - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      if (meas.getBoundingClientRect().width <= room) add('short-word', fld, 'hint "' + fld.placeholder + '" shows where "' + whole + '" fits');
+    }
+  }
+
+  // --- bar-overflow (A33, A13, IR-84/64): a piece of the top bar (the logo, the search box, the
+  // bell, the avatar) drawn past the bar's own top or bottom edge, cut by the window or hanging
+  // below the bar
+  const tbar = document.querySelector('header.topbar');
+  if (tbar && visible(tbar)) {
+    const b = tbar.getBoundingClientRect(), seenB = new Set();
+    for (const e of tbar.querySelectorAll('a, button, input, img, svg, summary, .avatar, [class*=avatar], .brand')) {
+      if (!visible(e) || (e instanceof SVGElement && e.parentElement && e.parentElement.closest('svg'))) continue;
+      if (e.closest('.menu, .ctxmenu, .suggest, [role=listbox]')) continue;  // a drop-down hangs from the bar by design
+      const q = e.getBoundingClientRect();
+      if (q.width < 4 || q.height < 4) continue;
+      const over = Math.max(b.top - q.top, q.bottom - b.bottom);
+      if (over <= 1) continue;
+      const k = e.tagName + '.' + String(e.className.baseVal ?? e.className).split(' ')[0];
+      if (seenB.has(k)) continue;
+      seenB.add(k);
+      add('bar-overflow', e, Math.round(over) + 'px past the top bar\'s edge (bar ' + Math.round(b.height) + 'px tall, it ' + Math.round(q.height) + 'px)');
+    }
+  }
+
+  // --- pic-grow (Q10 B, IR-58: "at 200% card pictures keep their size, only the text grows"): a
+  // card picture wider at the larger text than at 100% (GROW_MARK measured it as data-p0)
+  if (opts.text > 1) {
+    const seenP = new Set();
+    for (const el of document.querySelectorAll('[data-p0]')) {
+      if (!visible(el)) continue;
+      const w0 = +el.getAttribute('data-p0'), w = el.getBoundingClientRect().width;
+      if (w <= w0 * 1.1 + 2) continue;
+      // (a picture that did not load shows its card's name in words, .ph / .img-fallback: words,
+      // which grow with the text, Q10 B "only the text grows"; loop pass 5)
+      const stand = el.querySelector(':scope > .ph, :scope > .img-fallback, :scope > picture > .ph');
+      const shown = [...el.querySelectorAll('img')].some(i =>
+        visible(i) && i.complete && i.naturalWidth > 0 && !i.classList.contains('img-broken'));
+      if (el.matches('.ph, .img-fallback') || (stand && stand.getBoundingClientRect().width > 0 && !shown)) continue;
+      const k = el.tagName + '.' + [...el.classList].slice(0, 2).join('.') + '<' + (el.parentElement ? [...el.parentElement.classList].slice(0, 1).join('') : '');
+      if (seenP.has(k)) continue;
+      seenP.add(k);
+      add('pic-grow', el, 'a card picture ' + Math.round(w) + 'px wide at ' + Math.round(opts.text * 100) + '% text (' + Math.round(w0) + 'px at 100%)');
+    }
+  }
+
+  // --- id-break (A1, IR-52; Q4: words break only at spaces; nothing splits "the_"): a name with
+  // underscores (a setting's MTG_… name, a user name) drawn across two lines though it fits its box
+  // on one line
+  { const twI = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let tI; const seenI = new Set();
+    while ((tI = twI.nextNode())) {
+      const pe = tI.parentElement;
+      if (!pe || !visible(pe) || pe.closest('pre, textarea, .sr-only')) continue;
+      const re = /[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+/g; let m;
+      while ((m = re.exec(tI.nodeValue))) {
+        const rg = document.createRange(); rg.setStart(tI, m.index); rg.setEnd(tI, m.index + m[0].length);
+        const rs = [...rg.getClientRects()].filter(q => q.width > 0);
+        if (rs.length < 2 || Math.abs(rs[0].top - rs[rs.length - 1].top) <= 2) continue;
+        const whole = rs.reduce((a, q) => a + q.width, 0);
+        let box = pe; while (box && getComputedStyle(box).display === 'inline') box = box.parentElement;
+        const cs = getComputedStyle(box), room = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        if (whole > room + 1 || seenI.has(m[0])) continue;
+        seenI.add(m[0]);
+        add('id-break', pe, '"' + m[0] + '" (' + Math.round(whole) + ' of ' + Math.round(room) + 'px) drawn across two lines');
+      }
+    }
+    // ... and a word cut into pieces by break chances (<wbr>), each piece a text of its own, which
+    // the walk above sees one piece at a time (pass-5 brief P4 check 6: "MTG_" / "WATCHLISTS_",
+    // "claude." / "ai"): the whole word is measured against its line
+    for (const el of document.querySelectorAll(':has(> wbr)')) {
+      if (!visible(el) || el.closest('textarea, .sr-only')) continue;
+      const word = el.textContent.trim();
+      if (!word || /\s/.test(word) || seenI.has(word)) continue;
+      const rg = document.createRange(); rg.selectNodeContents(el);
+      const rs = [...rg.getClientRects()].filter(q => q.width > 0);
+      if (rs.length < 2 || Math.abs(rs[0].top - rs[rs.length - 1].top) <= 2) continue;
+      const whole = rs.reduce((a, q) => a + q.width, 0);
+      let box = el; while (box && /^(inline|contents)/.test(getComputedStyle(box).display) && box !== el.closest('.brk')) box = box.parentElement;
+      if (box && box.matches('.brk')) { box = box.parentElement; while (box && /^(inline|contents)/.test(getComputedStyle(box).display)) box = box.parentElement; }
+      const cs = getComputedStyle(box), room = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      if (whole > room - .5) continue;  // (wider than its line by any amount: it has to break)
+      seenI.add(word);
+      add('id-break', el, '"' + word + '" (' + Math.round(whole) + ' of ' + Math.round(room) + 'px) drawn across two lines at its break chances');
+    } }
+
+  // --- sheet-edge (loop pass 5, P8/P13/P14/P15; pass 4 A12 "Dialogs start below the top bar at
+  // every text size"; REVIEW WORKFLOW v2 "no overlapping elements"): an open box, sheet or viewer
+  // starts below the top bar and ends above the phone's bottom bar; its faded ends never show the
+  // page through it; nothing it holds is cut at its side edge (the Copies "+")
+  {
+    const tb = document.querySelector('header.topbar'), nav = document.querySelector('.tabbar');
+    const tr = tb && visible(tb) ? tb.getBoundingClientRect() : null;
+    const nr = nav && visible(nav) ? nav.getBoundingClientRect() : null;
+    const bottomBar = nr && nr.top > innerHeight / 2 ? nr : null;
+    for (const b of document.querySelectorAll('.mtgbox-scrim > .mtgbox, .cardview.open > .box, .printpick.open > *')) {
+      if (!visible(b)) continue;
+      const r = b.getBoundingClientRect();
+      if (tr && r.top < tr.bottom - 1 && r.bottom > tr.top + 1) add('sheet-edge', b, 'its top ' + Math.round(r.top) + 'px crosses the top bar (ends ' + Math.round(tr.bottom) + 'px)');
+      if (bottomBar && r.bottom > bottomBar.top + 1) add('sheet-edge', b, 'it runs ' + Math.round(r.bottom - bottomBar.top) + 'px under the bottom bar');
+      const p = b.parentElement, m = getComputedStyle(b);
+      const masked = (m.maskImage && m.maskImage !== 'none') || (m.webkitMaskImage && m.webkitMaskImage !== 'none');
+      const pbg = rgb(getComputedStyle(p).backgroundColor);
+      if (masked && !p.classList.contains('under') && !(pbg && (pbg.length < 4 || pbg[3] > .99)))
+        add('sheet-edge', b, 'its faded end shows what is behind it');
+      for (const c of b.querySelectorAll('button, a[href], input:not([type=hidden]), select, [role=button]')) {
+        if (!visible(c) || inScroller(c)) continue;
+        const cr = c.getBoundingClientRect();
+        if (cr.right > r.right - b.clientLeft + .5 || cr.left < r.left + b.clientLeft - .5) {
+          add('sheet-edge', c, 'cut at the box\'s side edge (' + Math.round(cr.left) + '-' + Math.round(cr.right) + ' in ' + Math.round(r.left) + '-' + Math.round(r.right) + ')'); break; }
+      }
+    }
+  }
+
+  // --- head-count (loop pass 5, P11/P33; owner's pass-4 answer Q5, pass 4 A23 "count on the
+  // h2's line"): a heading's count alone on a line under the title's last word while the word and
+  // the count together fit the heading's line
+  for (const c of document.querySelectorAll(':is(h1, h2, h3) > .cn')) {
+    const t = c.previousSibling;
+    if (!visible(c) || !t || t.nodeType !== 3 || !t.nodeValue.trim()) continue;
+    const rg = document.createRange(), v = t.nodeValue.replace(/\s+$/, '');
+    const k = Math.max(v.lastIndexOf(' '), v.lastIndexOf('\u00a0')) + 1;
+    rg.setStart(t, k); rg.setEnd(t, v.length);
+    const w = rg.getBoundingClientRect(), cr = c.getBoundingClientRect();
+    if (cr.top < w.bottom - 2) continue;
+    const h = c.parentElement, hs = getComputedStyle(h), hr = h.getBoundingClientRect();
+    const line = hr.width - parseFloat(hs.paddingLeft) - parseFloat(hs.paddingRight);
+    if (w.width + cr.width + 6 <= line) add('head-count', c, 'the count stands alone under "' + v.slice(k) + '" (' + Math.round(w.width + cr.width) + 'px of ' + Math.round(line) + 'px)');
+  }
+
+  // (an in-chat card's head: the count or state pill after its title, alone on a line under the
+  // title's last word while the two fit one line: "Deck / comparison" over "96 kept" at 200% on a
+  // Fold's cover; loop pass 5, P31)
+  for (const c of document.querySelectorAll('body > .card > .head > h1 + :is(.badge, .badges)')) {
+    if (!visible(c)) continue;
+    const h1 = c.previousElementSibling, tw = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT);
+    let t = null; for (let n = tw.nextNode(); n; n = tw.nextNode()) if (n.nodeValue.trim()) t = n;
+    if (!t) continue;
+    const rg = document.createRange(), v = t.nodeValue.replace(/\s+$/, '');
+    const k = Math.max(v.lastIndexOf(' '), v.lastIndexOf('\u00a0')) + 1;
+    rg.setStart(t, k); rg.setEnd(t, v.length);
+    const w = rg.getBoundingClientRect(), cr = c.getBoundingClientRect();
+    if (cr.top < w.bottom - 2) continue;
+    const h = c.parentElement, hs = getComputedStyle(h), hr = h.getBoundingClientRect();
+    const line = hr.width - parseFloat(hs.paddingLeft) - parseFloat(hs.paddingRight);
+    if (w.width + cr.width + 10 <= line) add('head-count', c, 'the count stands alone under "' + v.slice(k) + '" (' + Math.round(w.width + cr.width) + 'px of ' + Math.round(line) + 'px)');
+  }
+
+  // (and a heading's Details capsule or trailing count alone on a line of its own under it: P33)
+  for (const sm of document.querySelectorAll('summary:has(> :is(h2, h3)), .panel-head')) {
+    if (!visible(sm)) continue;
+    const kids = [...sm.querySelectorAll(':scope > :not(h2, h3):not(:has(.n, .disc, .cn, [data-count])), :scope > * > :is(.n, .disc, .cn, [data-count])')]
+      .filter(k => visible(k) && !k.matches(':is(h2, h3)'));
+    const hd = sm.querySelector(':scope > :is(h2, h3)'); if (!hd) continue;
+    for (const k of kids) {
+      const r = k.getBoundingClientRect();
+      const mates = [hd, ...kids].filter(o => { if (o === k) return false; const q = o.getBoundingClientRect();
+        return Math.min(q.bottom, r.bottom) - Math.max(q.top, r.top) > 2; });
+      if (!mates.length && r.top > hd.getBoundingClientRect().top + 2) { add('head-count', k, 'alone on a line of its own under its heading'); break; }
+    }
+  }
+
+  // --- cut-text (loop pass 5: a hyphenated tag kept whole ran past a deck tile's edge, cut flat,
+  // and no check saw it; REVIEW WORKFLOW v2 "no ellipsis/clipping that hides needed text"): words
+  // drawn past the edge of a box that hides its overflow, outside a scroller and its fade
+  {
+    const seenC = new Set();
+    const tw = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    for (let t = tw.nextNode(); t; t = tw.nextNode()) {
+      const el = t.parentElement;
+      if (!t.nodeValue.trim() || !el || seenC.has(el) || !visible(el) || inScroller(el) || el.closest('.sr-only, svg, select, option, textarea, .ph, .pic')) continue;
+      seenC.add(el);
+      // (a name kept for screen readers in a 1 px box, as .sr-only draws it, is not shown words)
+      { const er = el.getBoundingClientRect(); if (er.width <= 2 || er.height <= 2) continue; }
+      const rg = document.createRange(); rg.selectNodeContents(t);
+      const rr = [...rg.getClientRects()].filter(q => q.width > 0); if (!rr.length) continue;
+      const right = Math.max(...rr.map(q => q.right)), left = Math.min(...rr.map(q => q.left));
+      for (let a = el.parentElement, i = 0; a && a !== document.body && i < 8; a = a.parentElement, i++) {
+        const cs = getComputedStyle(a);
+        if (!/(hidden|clip)/.test(cs.overflowX)) continue;
+        const ar = a.getBoundingClientRect();
+        if ((right > ar.right + 1 || left < ar.left - 1) && !faded(a)) { add('cut-text', el, 'words cut at the edge of ' + name(a).split(' "')[0] + ' (' + Math.round(right - ar.right) + 'px past)'); }
+        break;
+      }
+    }
+  }
+
+  // --- dot-start (owner's pass-4 answer Q4; loop pass 5, P21/P31): a "·" between two facts that
+  // starts a line (drawn left of every other piece of its line's text)
+  {
+    const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const seenD = new Set();
+    for (let t = tw.nextNode(); t; t = tw.nextNode()) {
+      const v = t.nodeValue, el = t.parentElement;
+      if (!el || v.indexOf('·') < 0 || seenD.has(el) || !visible(el) || el.closest('.sr-only, option, select')) continue;
+      for (let i = v.indexOf('·'); i >= 0; i = v.indexOf('·', i + 1)) {
+        const rg = document.createRange(); rg.setStart(t, i); rg.setEnd(t, i + 1);
+        const r = rg.getBoundingClientRect(); if (!r.width) continue;
+        // the text before it in the same element: on a line above?
+        if (i === 0) continue;
+        const pr = document.createRange(); pr.setStart(t, 0); pr.setEnd(t, i);
+        const rs = [...pr.getClientRects()].filter(q => q.width > 0); if (!rs.length) continue;
+        const prevLine = rs[rs.length - 1];
+        if (prevLine.bottom <= r.top + 2) { seenD.add(el); add('dot-start', el, 'a "·" starts a line: "' + v.slice(i, i + 24).trim() + '"'); break; }
+      }
+    }
+  }
+
+  // --- row-mix (loop pass 5, P37; UI-STD Settings row, loop pass 2 Q3 "a list never mixes the
+  // two"): settings rows on one page with some values beside their labels and others under them
+  {
+    const st = { beside: [], under: [] };
+    for (const r of document.querySelectorAll('.ygrp .rows > .yrow')) {
+      const row = r.matches('details') ? r.querySelector(':scope > summary') : r;
+      const v = row && row.querySelector(':scope > .val'), l = row && row.querySelector(':scope > .lbl');
+      if (!v || !l || !visible(v) || !visible(l) || !v.textContent.trim() || /^\d[\d,]*$/.test(v.textContent.trim())) continue;
+      const vr = v.getBoundingClientRect(), lr = l.getBoundingClientRect();
+      (vr.top >= lr.bottom - 2 ? st.under : st.beside).push(r);
+    }
+    if (st.beside.length && st.under.length) add('row-mix', st.under[0], st.under.length + ' row(s) with the value under the label, ' + st.beside.length + ' beside it');
+  }
+
+  // --- brand-mark (loop pass 5, P37: the logo dropped at tablet 200% but kept, at the bar's top
+  // edge, on the Folds): the top bar's mark is drawn whole inside the bar, in its middle
+  {
+    const bar = document.querySelector('header.topbar .wrap'), m = document.querySelector('header.topbar .brand .mark');
+    if (bar && m && visible(bar)) {
+      const br = bar.getBoundingClientRect(), mr = m.getBoundingClientRect(), bc = m.closest('.brand').getBoundingClientRect();
+      const inside = mr.width > 4 && mr.top >= br.top - 1 && mr.bottom <= br.bottom + 1 && mr.left >= bc.left - 1 && mr.right <= bc.right + 1;
+      if (!inside) add('brand-mark', m, 'the logo is not drawn in the top bar (' + Math.round(mr.top - br.top) + 'px from its top)');
+      else if (Math.abs((mr.top + mr.bottom) / 2 - (br.top + br.bottom) / 2) > 4) add('brand-mark', m, 'the logo sits ' + Math.round(mr.top - br.top) + 'px from the bar\'s top, off its middle');
+    }
+  }
+
+  // --- lone-kebab (loop pass 5, P19; pass 4 A24 "A row's trailing control (kebab, chevron) wraps
+  // alone"): a ⋮ on a line of its own in its tile or row, nothing beside it (the Collection grid's
+  // ⋮ under every name at fold-600; the row check skips lists and narrow boxes, so it never saw
+  // a tile's)
+  for (const k of document.querySelectorAll('.kebab')) {
+    if (!visible(k) || k.closest('.menu, .ctxmenu, [hidden]')) continue;
+    if (['absolute', 'fixed'].includes(getComputedStyle(k).position)) continue;
+    const kr = k.getBoundingClientRect(); if (kr.width < 8) continue;
+    // its row: the nearest box at least three ⋮ wide (a column of a row's actions, a chevron over
+    // the ⋮, is not the row)
+    let box = k.parentElement;
+    while (box && box.parentElement && box !== document.body && box.getBoundingClientRect().width < kr.width * 3) box = box.parentElement;
+    const over = (q) => q.width >= 2 && q.height >= 2 && Math.min(q.bottom, kr.bottom) - Math.max(q.top, kr.top) > Math.min(q.height, kr.height) * .5;
+    // words on its line (each line of a text, not its whole block: a title of five lines beside it)
+    let beside = false;
+    const tw = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    for (let t = tw.nextNode(); t && !beside; t = tw.nextNode()) {
+      if (!t.nodeValue.trim() || k.contains(t) || !visible(t.parentElement) || t.parentElement.closest('.sr-only')) continue;
+      const rg = document.createRange(); rg.selectNodeContents(t);
+      beside = [...rg.getClientRects()].some(over);
+    }
+    // ... or a control or a picture of its own size on it
+    if (!beside) beside = [...box.querySelectorAll('button, a, input, select, img, svg, label, .pill')].some(e => {
+      if (e === k || k.contains(e) || e.contains(k)) return false;
+      if (!(e instanceof SVGElement) && !visible(e)) return false;
+      const q = e.getBoundingClientRect();
+      return q.height <= kr.height * 3 && over(q);
+    });
+    // centred under its picture or its row is the standard's other place (UI-STANDARD Rows of
+    // controls: "or sits in the middle"; Goldfish's card cell, its ⋮ under the card)
+    for (const c of [k.parentElement, box]) { const bb = c.getBoundingClientRect();
+      if (!beside && bb.width >= kr.width && Math.abs((kr.left + kr.right) / 2 - (bb.left + bb.right) / 2) <= 12) beside = true; }
+    if (!beside) add('lone-kebab', k, 'alone on a line of its own, nothing beside it');
+  }
+
+  // --- glue-inline (loop pass 5, P4 follow-up): the spans the targeted glue and the whole-word
+  // breaks add (.glue, .hyw, .brk, static/topbar.js and ui.whole_tokens) stay inline runs of their
+  // text; a page rule for its own spans ("label span{display:block}") that also reaches them puts
+  // a word on a line of its own ("EDHPlay's / 15-card / limit")
+  // (.glue is an inline run; .hyw and .brk an inline box, theme.py; the results bar's own empty
+  // .brk is its row break, searchpanel.py, not a word)
+  for (const g of document.querySelectorAll('.glue, .hyw, .brk')) {
+    if (g.matches('.rbar > .brk') || !g.textContent.trim()) continue;
+    const d = getComputedStyle(g).display, want = g.classList.contains('glue') ? 'inline' : 'inline-block';
+    if (d === 'none' && g.textContent.trim()) { add('glue-inline', g.parentElement || g, 'a word hidden: "' + g.textContent.slice(0, 24) + '"'); continue; }
+    if (!visible(g)) continue;
+    if (d !== want) add('glue-inline', g, 'a kept-together run drawn as ' + d + ': "' + g.textContent.slice(0, 24) + '"');
+  }
+
+  // --- table-cols (loop pass 5, P34; pass 4 A28): the deck's table view keeps its header and
+  // every shown column's value at every size
+  for (const dv of document.querySelectorAll('.deckview.table')) {
+    if (!visible(dv)) continue;
+    const ths = [...dv.querySelectorAll('ul.rows > .th')], mvs = [...dv.querySelectorAll('ul.rows > .row .mv')];
+    // (the header is aria-hidden: the row's own words name each value; measured as drawn)
+    const drawn = (e) => e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
+    if (ths.length && !ths.some(drawn)) add('table-cols', dv, 'the column header is hidden');
+    if (mvs.length && !mvs.some(drawn)) add('table-cols', dv, 'the MV column is hidden');
+  }
+
+  // --- bare-empty (loop pass 5, P38; pass 4 A37): an empty list or zone drawn as a bare muted
+  // line, not the standard empty state (ui.empty: a bold line saying what is missing)
+  for (const e of document.querySelectorAll('[class*=empty]:not(.ui-empty):not(:has(*))')) {
+    if (!visible(e) || !e.textContent.trim() || e.closest('.ui-empty, .ctxmenu, .mtgmenu, select')) continue;
+    add('bare-empty', e, 'an empty state drawn as a bare line: "' + e.textContent.trim().slice(0, 40) + '"');
+  }
+
+  // --- head-order (loop pass 5, P33; UI-STANDARD Type: title, purpose line, then actions): where
+  // a head's actions take a line of their own, its purpose line is not under them
+  for (const h of document.querySelectorAll('.ui-head')) {
+    const t = h.querySelector(':scope > h1'), sub = h.querySelector(':scope > .ui-sub'),
+      a = h.querySelector(':scope > .acts, :scope > .al-acts');
+    if (!t || !sub || !a || !visible(a) || !visible(sub)) continue;
+    const tr = t.getBoundingClientRect(), ar = a.getBoundingClientRect(), sr = sub.getBoundingClientRect();
+    if (ar.top >= tr.bottom - 2 && sr.top >= ar.bottom - 2) add('head-order', sub, 'the purpose line sits under the actions, which have a line of their own');
+  }
+
+  // --- scroll-cue (loop pass 5, P10; pass 4 A2 / A4.2 "every scrolling body ends in the same
+  // fade"): a block that scrolls up and down inside the page or a box, with more beyond an end,
+  // shows the fade at that end (the Draw odds list scrolled inside 16rem with nothing saying so)
+  for (const e of document.querySelectorAll('body *')) {
+    if (e.closest('.tabbar, header.topbar, nav, .ctxmenu, .mtgmenu, details.dd, select, textarea, pre, .ui-table')) continue;
+    const cs = getComputedStyle(e);
+    if (!/(auto|scroll)/.test(cs.overflowY) || e.scrollHeight <= e.clientHeight + 8 || e.clientHeight < 40) continue;
+    if (e === document.scrollingElement || !visible(e)) continue;
+    if (e.matches('.mtgbox-scrim, .cardview, .printpick')) continue;  // the overlay itself; its box is measured
+    const more = e.scrollTop + e.clientHeight < e.scrollHeight - 1;
+    if (more && !faded(e) && !e.classList.contains('more-end'))
+      add('scroll-cue', e, 'scrolls inside ' + e.clientHeight + 'px with ' + (e.scrollHeight - e.clientHeight - Math.round(e.scrollTop)) + 'px more below and no fade');
+  }
+
+  // (and a text box of several lines that scrolls, its last line cut flat: the export box's list at
+  // 200% on a Fold's cover; loop pass 5, P24. Its fade is drawn over it by its wrapper)
+  for (const t of document.querySelectorAll('textarea:not(.oneline)')) {
+    if (!visible(t) || t.scrollHeight <= t.clientHeight + 8) continue;
+    if (t.scrollTop + t.clientHeight >= t.scrollHeight - 1) continue;
+    const w = t.parentElement;
+    if (w && w.classList.contains('more-end') && /gradient/.test(getComputedStyle(w, '::after').backgroundImage)) continue;
+    add('scroll-cue', t, 'a text box scrolls inside ' + t.clientHeight + 'px with ' + (t.scrollHeight - t.clientHeight - Math.round(t.scrollTop)) + 'px more below and no fade');
+  }
+
+  // --- value-cut (loop pass 5, P6; owner's pass-4 answer Q3 "reading text and names always full +
+  // wrap"): a text box whose value is wider than the box, so part of it is hidden (a value the
+  // reader typed or the page filled in: "MTG Gateway Backups" in a 287 px box at 200%). A search or
+  // a field being typed in scrolls as it must; a filled-in value shows whole.
+  for (const f of document.querySelectorAll('input:is([type=text], [type=email], [type=url], :not([type])):not([readonly])')) {
+    if (!visible(f) || !f.value || f.matches('[type=search], [role=combobox]') || f.closest('.sr-only')) continue;
+    if (f.scrollWidth > f.clientWidth + 1) add('value-cut', f, 'shows ' + f.clientWidth + ' of its value\'s ' + f.scrollWidth + ' px');
   }
 
   // --- topbar-more (A11, IR-62): a computer's top bar folding places into More ▾ where the side
@@ -1980,6 +2799,10 @@ CHECKS = (
     if (kids.length < 2) continue;
     // filter chips are pressed: a list of words drawn as tags (the card viewer's "Legal in") wraps
     if (!kids.some(k => k.matches('button, a, label, input, [role=button]') || k.querySelector('button, a, input'))) continue;
+    // (a row holding a switch: the switch that does not fit beside the chip takes its own line,
+    // pass-4 A19 "a switch that does not fit its column moves to its own line"; Deck stats' Bar /
+    // Pie and Lands only, loop pass 5, P39)
+    if (kids.some(k => k.matches('.ui-seg, .sizeseg, .budget, .segc'))) continue;
     const tops = new Set(kids.map(k => Math.round(k.getBoundingClientRect().top / 6)));
     if (tops.size > 1) { add('chip-wrap', row, kids.length + ' chips on ' + tops.size + ' lines'); continue; }
     // one row that runs past its box, by a pixel too: it scrolls, its end faded (loop pass 4, A39:
@@ -1992,8 +2815,9 @@ CHECKS = (
   }
 
   // --- seg-width (A19, IR-70): a compact switch keeps its own width (its parts' words plus their
-  // padding) and the control height; switches beside each other share one height
-  const segs = [...main.querySelectorAll('.ui-seg, .sizeseg, .budget, .segc')].filter(s => visible(s) && !s.parentElement.closest('.ui-seg, .sizeseg, .budget, .segc'));
+  // padding) and the control height; switches beside each other share one height. Every switch on
+  // the screen, in a box too (New deck's Cards is in a box outside <main>: loop pass 5, P16)
+  const segs = [...document.querySelectorAll('.ui-seg, .sizeseg, .budget, .segc')].filter(s => visible(s) && !s.parentElement.closest('.ui-seg, .sizeseg, .budget, .segc'));
   for (const sg of segs) {
     const parts = [...sg.children].filter(visible);
     if (parts.length < 2) continue;
@@ -2002,11 +2826,30 @@ CHECKS = (
       const iw = Math.max(rg.getBoundingClientRect().width, ...[...p.querySelectorAll('svg')].map(s => s.getBoundingClientRect().width));
       return t + Math.max(iw + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), parseFloat(cs.minWidth) || 0, 44); }, 0);
     // (the rule names the Fold and a computer: on a phone the switch may fill its own line; A19 note)
-    if (vw >= 600 && sr.width > own + 24 * parts.length + 16) add('seg-width', sg, 'stretched to ' + Math.round(sr.width) + 'px for parts ' + Math.round(own) + 'px wide');
+    // (a row of tabs, .hubseg, shares the place switch's look and fills its box: UI-STANDARD "one tab
+    // style everywhere", audit D11; it is measured for its parts cut, not for its width)
+    if (vw >= 600 && !sg.matches('.hubseg') && sr.width > own + 24 * parts.length + 16) add('seg-width', sg, 'stretched to ' + Math.round(sr.width) + 'px for parts ' + Math.round(own) + 'px wide');
     if (sr.height < 43.5 * Math.min(1, opts.text) - 1) add('seg-width', sg, Math.round(sr.height) + 'px tall, under the control height');
-    if (sg.scrollWidth > sg.clientWidth + 1 && !/(auto|scroll)/.test(getComputedStyle(sg).overflowX)) add('seg-width', sg, 'its parts cut at its edge');
+    // a compact switch that scrolls hides a choice under its fade: its parts are all in view at every
+    // size (loop pass 5, P7/P16: "where even its own line is too narrow, its parts are all in view:
+    // the choice is never hidden"; before, a switch with overflow-x auto passed with a word cut)
+    if (sg.scrollWidth > sg.clientWidth + 1) add('seg-width', sg, 'its parts cut at its edge (' + Math.round(sg.scrollWidth) + 'px of parts in ' + Math.round(sg.clientWidth) + 'px)');
+    else for (const p of parts) { const pr = p.getBoundingClientRect();
+      if (pr.left < sr.left - 1 || pr.right > sr.right + 1) { add('seg-width', sg, 'a part reaches past its edge'); break; } }
+  }
+  // the same for the tabs inside a box (a .hubseg role=tablist: New deck's Cards, Export) and for a
+  // control row that holds a switch (Deck stats' Bar / Pie + Lands only, P39): none of it hidden
+  // (not the scanner's own tabs: stacked, they pushed the camera's view past the screen's foot at
+  // 200% on a 344-412 px phone; the owner, 11-10: the scanner's UI minimal, its camera view never covered.
+  // They scroll with a fade at their end; known limit in FIX-LOG, loop pass 5)
+  for (const sg of [...document.querySelectorAll('.hubseg[role=tablist], .ui-chips:has(> :is(.ui-seg,.sizeseg,.budget,.segc))')].filter(e => visible(e) && !e.matches('.scan .hubseg.tabs:not(.segc)'))) {
+    if (sg.scrollWidth > sg.clientWidth + 1) add('seg-width', sg, 'its parts cut at its edge (' + Math.round(sg.scrollWidth) + 'px of parts in ' + Math.round(sg.clientWidth) + 'px)');
   }
   for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+    // switches on one layer only: a box's switch is not beside the page's behind it (P16 widened the
+    // check to boxes), and a stacked switch (seg-col) has its own line
+    const lay = (e) => e.closest('dialog, [role=dialog], .mtgbox') || main;
+    if (lay(segs[i]) !== lay(segs[j]) || segs[i].matches('.seg-col') || segs[j].matches('.seg-col')) continue;
     const a = segs[i].getBoundingClientRect(), b = segs[j].getBoundingClientRect();
     if (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.height, b.height) * .5 && Math.abs(a.height - b.height) > 2)
       { add('seg-width', segs[j], 'beside a switch ' + Math.round(a.height) + 'px tall it is ' + Math.round(b.height) + 'px'); i = segs.length; break; }
@@ -2274,14 +3117,41 @@ def sweep(
                             ans = page.evaluate(probe)
                             res.probes.append((path, d.key, theme, text, ans))
                             print(path, d.key, theme, text, ans, flush=True)
-                        for f in page.evaluate(
-                            CHECKS,
-                            {"touch": d.touch, "text": text, "app": bool(d.ua and "MTGAssistant/" in d.ua)},
-                        ):
-                            if kinds is None or f["kind"] in kinds:
-                                res.findings.append(
-                                    Finding(path, d.key, theme, text, f["kind"], f["el"], f["msg"])
+                        copts = {
+                            "touch": d.touch,
+                            "text": text,
+                            "app": bool(d.ua and "MTGAssistant/" in d.ua),
+                        }
+                        seen_f: set[tuple[str, str, str]] = set()
+                        for step in range(_STEP_MOST + 1):
+                            for f in page.evaluate(CHECKS, copts):
+                                key = (f["kind"], f["el"], f["msg"])
+                                if (kinds is None or f["kind"] in kinds) and key not in seen_f:
+                                    seen_f.add(key)
+                                    res.findings.append(
+                                        Finding(
+                                            path,
+                                            d.key,
+                                            theme,
+                                            text,
+                                            f["kind"],
+                                            f["el"],
+                                            f["msg"] + (f" (scrolled, step {step})" if step else ""),
+                                        )
+                                    )
+                            if step and shots_dir is not None:  # each step shot too (P12)
+                                page.screenshot(
+                                    path=str(
+                                        shots_dir
+                                        / f"{_slug(path)}__{d.key}__{theme}__{pct(text)}__s{step:02d}.png"
+                                    )
                                 )
+                            # every scroller in an open box, sheet or viewer, a screen at a time
+                            # to its end, checked at each step (loop pass 5, P12)
+                            if not page.evaluate(SHEET_STEP):
+                                break
+                            redrawn(page)
+                        page.evaluate(SHEET_BACK)
                         if shots_dir is not None:
                             name = f"{_slug(path)}__{d.key}__{theme}__{pct(text)}.png"
                             if d.touch and not state:

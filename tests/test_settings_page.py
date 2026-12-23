@@ -72,7 +72,10 @@ async def test_the_page_lists_every_setting_and_locks_the_deployments(gw: Harnes
             assert f"id='s-row-{key}'" in r.text, key
             assert settings_page.label(key) in page, key
         sync = r.text.split("id='s-row-deck_sync_minutes'", 1)[1].split("id='s-row-", 1)[0]
-        assert "Set in your stack" in sync and "<code>MTG_<wbr>DECK_<wbr>SYNC_<wbr>MINUTES</code>" in sync
+        assert (
+            "Set in your stack" in sync
+            and "<code><span class='brk'>MTG_<wbr>DECK_<wbr>SYNC_<wbr>MINUTES</span></code>" in sync
+        )
         assert "disabled" in sync and "value='60'" in sync and "Back to default" not in sync
         # a setting with no env variable is never locked
         forge = r.text.split("id='s-row-forge_games'", 1)[1].split("id='s-row-", 1)[0]

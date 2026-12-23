@@ -667,8 +667,9 @@ def test_the_card_sent_to_the_chat_leaves_out_the_sources_comments_and_indentati
     # 85,318 bytes before 0.7.46; 0.7.47's check before a card draws its list (no card spam) adds
     # about 760 bytes, and saves an older card's whole list and pictures; 0.7.48 loop pass 4 adds
     # about 7,000 (the owner's pass-4 answers in the cards: Q4 glue, Q8 marks, Q13 edges, Q15 width,
-    # Q16 wording; A39 fitting): 75,545 bytes
-    assert len(html.encode()) < 76_000, len(html.encode())
+    # Q16 wording; A39 fitting): 75,545 bytes; loop pass 5 adds about 4,200 (P21/P31 glue and heads,
+    # P29 button order, P30 hints whole, the owner's approved short hint): 79,766 bytes
+    assert len(html.encode()) < 80_500, len(html.encode())
     lines = html.split("\n")
     assert not [x for x in lines if x.strip().startswith(("//", "/*"))]
     assert not [x for x in lines if x != x.strip() or not x.strip()][:-1]

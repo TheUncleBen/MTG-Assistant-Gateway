@@ -252,8 +252,10 @@ def test_the_frame_follows_the_card_both_ways_and_settles_in_a_report_or_two() -
             frame, body = _frame_and_body(page)
             assert abs(frame - body) <= 2, (frame, body)
             # the list never scrolls inside the chat's own scroll: it shows a page and grows with
-            # Show more (a nested scroll box stuck on Android hosts)
-            assert card.locator(".scroll").evaluate("s => getComputedStyle(s).overflowY") == "visible"
+            # Show more (a nested scroll box stuck on Android hosts); overflow clip cuts the rows to
+            # the rounded corners and, unlike hidden or auto, makes no scroll box
+            flow = card.locator(".scroll").evaluate("s => getComputedStyle(s).overflowY")
+            assert flow in ("visible", "clip")
             assert card.locator(".scroll").evaluate("s => getComputedStyle(s).maxHeight") == "none"
             # the list filtered to nothing: the frame drops to the card
             card.locator("#filter").fill("zzz")

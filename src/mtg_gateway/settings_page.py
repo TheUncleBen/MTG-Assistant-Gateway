@@ -326,8 +326,9 @@ form > .set-row:first-of-type{border-top:0}
 .set-err{margin:.35rem 0 0;color:var(--danger-text);font-weight:700;font-size:.88rem}
 .set-row.bad input:not([type=checkbox]):not([type=radio]),.set-row.bad select{border-color:var(--danger-text)}
 .set-ctl{display:flex;flex-direction:column;gap:.35rem;min-width:0}
-.set-ctl input:not([type=radio]):not([type=checkbox]),.set-ctl select:not(.msel-native),.set-ctl .msel-btn{
-  width:100%;margin:0}
+.set-ctl input:not([type=radio]):not([type=checkbox]),.set-ctl select:not(.msel-native),.set-ctl .msel-btn,
+.set-ctl textarea{width:100%;margin:0}
+.set-row.bad textarea{border-color:var(--danger-text)}
 .set-ctl .range{margin:0;color:var(--text-muted);font-size:.84rem}
 .set-ctl .reset{align-self:stretch;min-height:var(--ctl);margin:0}
 /* a number with its unit inside the box: every box is the same width */
@@ -400,9 +401,29 @@ p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
    so nothing moves there. */
 .set-group form{container-type:inline-size}
 @media (min-width:720px){ @container (max-width:40em){ .set-row{grid-template-columns:minmax(0,1fr)} } }
-/* a form too narrow for 12em of words beside a switch: the switch goes under them, at the end */
-@container (max-width:17em){ .set-row.sw,.set-row.sw.ui-row{grid-template-columns:minmax(0,1fr)!important}
-  .set-row.sw .set-ctl{grid-column:1;grid-row:auto} }
+/* a form too narrow for 12em of words beside a switch: the switch stays at the end of its name's
+   first line and the words flow round it, then take the whole row under it (loop pass 5, P32: under
+   the words it sat alone at the right of a line of its own; beside them as a column the words went
+   two a line) */
+@container (max-width:17em){ .set-row.sw,.set-row.sw.ui-row{display:flow-root}
+  .set-row.sw .set-ctl{float:right;margin:0 0 .25rem 1rem}
+  /* ... its finger box starts level with the name's first line, and the lines beside the rest of
+     it go round it too, so no word sits under its finger box */
+  .set-row.sw .set-ctl:not(:has(.reset)){margin-top:calc((1.2em - var(--ctl)) / 2);margin-bottom:0}
+  .set-row.sw .sl{display:block}.set-row.sw .sl > .ui-lbl{margin-top:.3rem;width:fit-content}
+  /* ... and a name squeezed beside it to two words a line or fewer (static/topbar.js wide-word:
+     "Apply / buttons in / the chat" at 200% on a phone) takes its row, the switch starts the line
+     under it and its help sits beside it, as every setting row does (theme.py .ui-row.wide-word) */
+  .set-row.sw.wide-word,.set-row.sw.ui-row.wide-word{display:grid;
+    grid-template-columns:auto minmax(0,1fr) !important;column-gap:.75rem;align-items:start}
+  .set-row.sw.wide-word > .set-text{display:contents}
+  .set-row.sw.wide-word > .set-text > *{grid-column:1 / -1}
+  .set-row.sw.wide-word .sl{grid-column:1 / -1;grid-row:1}
+  .set-row.sw.wide-word > .set-ctl{float:none;grid-column:1;grid-row:2;margin:.25rem 0 0;
+    align-items:flex-start}
+  .set-row.sw.wide-word .set-help{grid-column:2;grid-row:2;margin-top:.25rem} }
+/* ... narrower still, the help takes the row under the switch (as theme.py .ui-row.wide-word) */
+@container (max-width:12em){ .set-row.sw.wide-word .set-help{grid-column:1 / -1;grid-row:3} }
 """
 
 
@@ -668,8 +689,12 @@ def _row(d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when:
     # beside them (a switch at the row's end, on a phone too); a setting at its default says so to
     # screen readers only (confirmation P-10: 35 lone "Default" lines), the others who changed it
     cls = "set-row ui-row" + (" sw" if spec.kind == "bool" else "") + (" bad" if err else "")
+    ctl = f"<div class='set-ctl'>{control}{reset}</div>"
+    # a switch comes first in the markup, so in a narrow form it can float at the end of its name's
+    # first line with the words flowing round it and then under it (loop pass 5, P32)
+    sw_first = ctl if spec.kind == "bool" else ""
     return (
-        f"<div class='{cls}{' locked' if locked else ''}' id='s-row-{key}'>"
+        f"<div class='{cls}{' locked' if locked else ''}' id='s-row-{key}'>{sw_first}"
         f"<div class='set-text'><div class='sl'>{title}{badges}</div>"
         + (
             f"<p class='set-help' id='{help_id}'>{html.escape(help_text)}</p>"
@@ -682,8 +707,9 @@ def _row(d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when:
             else f"<p class='set-src' id='s-{key}'>{src}</p>"
         )
         + (f"<p class='set-err' id='e-{key}' role='alert'>{html.escape(err)}</p>" if err else "")
-        + f"</div><div class='set-ctl'>{control}{reset}"
-        + f"</div>{confirm}</div>"
+        + "</div>"
+        + ("" if sw_first else ctl)
+        + f"{confirm}</div>"
     )
 
 
@@ -724,8 +750,8 @@ def _source(d: dict[str, Any], spec: SettingSpec, running: Any, who: Callable, w
     if d["source"] == "deployment":
         return (
             "<span class='set-lock'>Set in your stack "
-            # it may break only after an underscore, never mid-word
-            f"(<code>{html.escape(spec.env).replace('_', '_<wbr>')}</code>), {STACK_LOCK_HOW}</span>"
+            # whole where it fits its line, else broken after an underscore (ui.whole_tokens)
+            f"(<code>{ui.whole_tokens(spec.env)}</code>), {STACK_LOCK_HOW}</span>"
         )
     if d["source"] == "dashboard":
         changed = d.get("changed") or {}
@@ -780,9 +806,15 @@ def _control(spec: SettingSpec, value: Any, *, locked: bool, described: str) -> 
         )
         return f"<select id='f-{key}' name='{name}' aria-describedby='{described}'{dis}>{opts}</select>"
     if spec.kind == "text":
+        # a one-line text that wraps inside its box, so the whole value always shows (owner's pass-4
+        # answer Q3: "reading text and names always full + wrap"; loop pass 5, P6: "MTG Gateway
+        # Backups" cut at a 287 px box at 200%): a text area one line tall that grows with its words
+        # (field-sizing, static/settings.js where the browser lacks it), Enter saves as a text box's
+        # does and a line break is never kept (static/settings.js)
         return (
-            f"<input type='text' id='f-{key}' name='{name}' value='{html.escape(str(value or ''))}' "
-            f"maxlength='{spec.max_len}' autocomplete='off' aria-describedby='{described}'{dis}>"
+            f"<textarea id='f-{key}' name='{name}' class='oneline' rows='1' "
+            f"maxlength='{spec.max_len}' autocomplete='off' spellcheck='false' "
+            f"aria-describedby='{described}'{dis}>{html.escape(str(value or ''))}</textarea>"
         )
     step = "1" if spec.kind == "int" else "any"
     shown_value = value if isinstance(value, str) else (_plain(value))

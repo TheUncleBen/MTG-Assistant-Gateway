@@ -118,7 +118,7 @@ async def test_apply_confirms_the_order_then_applies_and_offers_undo(stack: Stac
         assert r.status_code == 200, r.text
         confirm = r.text
         assert "2 changes, 2 card lines in all." in confirm
-        assert confirm.index("+1 Opt") < confirm.index("+1 Delver of Secrets")  # oldest first
+        assert confirm.index("Add 1 Opt") < confirm.index("Add 1 Delver of Secrets")  # oldest first
         assert "1 older change to this deck stays waiting." in confirm
         assert "Apply 2 changes" in confirm and "action='/proposals/apply'" in confirm
         assert _qty(ark, "Opt") == 0  # the confirm sends nothing
@@ -269,7 +269,7 @@ def test_a_row_with_no_recorded_app_has_no_stray_comma() -> None:
     """A change with no recorded app (made before 0.7.29) reads "1 min ago", not ", 1 min ago"."""
     from mtg_gateway import waiting_strip
 
-    line = {"proposal_id": "p1", "summary": "+1 Opt", "created_by": "", "created_at": 1000}
+    line = {"proposal_id": "p1", "summary": "Add 1 Opt", "created_by": "", "created_at": 1000}
     out = waiting_strip.row_html(line, now=1060)
     assert "<span class='by'>1 min ago</span>" in out, out
     line["created_by"] = "browser"
@@ -305,7 +305,7 @@ async def test_apply_checked_opens_the_confirm_as_a_box_for_the_lists_script(sta
         assert "class='ui-box mtgbox' id='apply-box' role='dialog'" in box
         assert "<h2 id='apply-box-title'>Apply this change?</h2>" in box
         assert "A snapshot is kept first, so Undo can put the cards back." in box
-        assert "<ol class='order'><li><b>#" in box and "+1 Opt" in box
+        assert "<ol class='order'><li><b>#" in box and "Add 1 Opt" in box
         # the confirm page's click guard (clickguard.py, data-tab): the form is a guarded one and
         # Apply starts locked, in the Tab order, with the hint that says how it unlocks
         assert (
@@ -325,7 +325,7 @@ async def test_apply_checked_opens_the_confirm_as_a_box_for_the_lists_script(sta
         )
         box2 = two.json()["box"]
         assert "Apply 2 changes?</h2>" in box2 and ">Apply 2</button>" in box2
-        assert box2.index("+1 Opt") < box2.index("+1 Delver of Secrets")  # oldest first
+        assert box2.index("Add 1 Opt") < box2.index("Add 1 Delver of Secrets")  # oldest first
         # an expired form: a short answer, nothing applied
         bad = await b.http.post(
             "/proposals/select", data={"csrf": "x", "action": "apply", "box": "1", "pick": a}

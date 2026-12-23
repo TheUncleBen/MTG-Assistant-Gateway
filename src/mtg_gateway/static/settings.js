@@ -50,7 +50,7 @@
   }
 
   function changed(row) {
-    var fields = row.querySelectorAll(".set-ctl input, .set-ctl select");
+    var fields = row.querySelectorAll(".set-ctl input, .set-ctl select, .set-ctl textarea");
     for (var i = 0; i < fields.length; i++) {
       var f = fields[i];
       if (f.disabled) continue;

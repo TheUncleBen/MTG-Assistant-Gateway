@@ -31,7 +31,9 @@ SCROLLS = (
 # the sheet sits on the bottom edge of the window, as wide as it
 SHEET = (
     "() => { const r = document.querySelector('.mtgbox-scrim .mtgbox').getBoundingClientRect();"
-    " return Math.abs(r.bottom - innerHeight) < 1 && r.left === 0 && r.width === innerWidth; }"
+    " const bar = document.querySelector('.tabbar');"
+    " const room = bar ? bar.getBoundingClientRect().height : 0;"
+    " return Math.abs(r.bottom - (innerHeight - room)) < 1 && r.left === 0 && r.width === innerWidth; }"
 )
 BORDERS = (
     "s => { const c = getComputedStyle(document.querySelector(s)); return [c.borderTopWidth,"

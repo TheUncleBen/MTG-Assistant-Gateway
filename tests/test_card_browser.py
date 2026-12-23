@@ -19,7 +19,7 @@ from .test_consent_browser import _chromium_or_skip, _launch
 from .waits import expect
 
 # the proposal card's way to the review page: a grey capsule under the status line
-OPEN_CAP = "#status + .open-row a.cap"
+OPEN_CAP = "#status + .open-row a.link"
 OPEN_WORDS = "Open in the app or browser"
 
 pytest.importorskip("playwright")
@@ -199,10 +199,8 @@ def test_card_renders_and_approve_calls_confirm_with_the_code() -> None:
             assert "Island <img src=x onerror=alert(1)>" in rows.nth(1).inner_text()
             assert card.locator("ul.changes img.pic").count() == 3  # one small Scryfall image per card row
             assert "leaves the deck" in rows.nth(2).inner_text()
-            assert (
-                "+1 card" in card.locator("#summary").inner_text()
-                and "1 card" in card.locator("#summary").inner_text()
-            )
+            summary = card.locator("#summary").inner_text().replace("\xa0", " ")
+            assert "+1 card" in summary and "1 card" in summary
             # The host's theme and style variables were applied.
             assert page.frame_locator("#f").locator("html").get_attribute("data-theme") == "dark"
             assert card.locator("#title").evaluate("e => getComputedStyle(e).color") == "rgb(1, 2, 3)"
@@ -273,14 +271,14 @@ def test_big_edit_shows_a_summary_first_and_the_auto_modes_hide_the_buttons() ->
             card = _open(page, {"structuredContent": big, "_meta": {APPROVAL_META_KEY: "code-123"}})
             card.locator("#title").wait_for()
             # Summary first: the counts, the risk, the reason; then only the first rows.
-            assert "12 rows" in card.locator("#summary").inner_text()
+            assert "12 rows" in card.locator("#summary").inner_text().replace("\xa0", " ")
             assert card.locator("#risk").inner_text().lower() == "high"  # the risk word
             assert "needs your approval" in card.locator("#note").inner_text()
             # COLLAPSE_AT rows since 0.7.46
             assert card.locator("ul.changes li:not(.group):not(.more-row)").count() == 6
             assert card.locator("ul.changes li.group").first.inner_text().lower().startswith("added (9)")
             more = card.locator("#more")
-            assert more.inner_text() == "Show all 12 changes"
+            assert more.inner_text().replace("\xa0", " ") == "Show all 12 changes"
             more.click()
             card.locator("ul.changes li:not(.group):not(.more-row)").nth(11).wait_for(timeout=5_000)
             assert card.locator("#more").count() == 0
@@ -297,11 +295,12 @@ def test_big_edit_shows_a_summary_first_and_the_auto_modes_hide_the_buttons() ->
             assert "lets your assistant apply this itself" in card.locator("#note").inner_text()
             assert card.locator("button:visible").count() == 0
             assert card.locator(OPEN_CAP, has_text=OPEN_WORDS).count() == 1
-            # a grey capsule, not a bare blue link, with a 44 px target
-            cap = card.locator(".open-row a.cap")
+            # the cards' link button (a.link, one look for one function: loop pass 5, P27), not a
+            # bare blue link, with a 44 px target
+            cap = card.locator(".open-row a.link")
             look = cap.evaluate(
                 "e => { const s = getComputedStyle(e), b = getComputedStyle(document.body);"
-                " return [s.color === b.color, parseFloat(s.borderTopLeftRadius) >= 18,"
+                " return [s.color === b.color, parseFloat(s.borderTopWidth) >= 1,"
                 " s.textDecorationLine, e.getBoundingClientRect().height]; }"
             )
             assert look[:3] == [True, True, "none"] and look[3] >= 44, look
@@ -406,7 +405,10 @@ def test_narrow_card_keeps_badges_whole_and_names_readable() -> None:
   const a = ink('ul.changes li.category .act');
   const q = ink('ul.changes li.category .qty');
   const apart = a.right <= q.left || q.right <= a.left || a.bottom <= q.top || q.bottom <= a.top;
-  return {titleRight: h.right, titleBottom: h.bottom, badges: b.map(r => [r.left, r.height, r.top]),
+  const lines = [...document.getElementById('title').getClientRects()];
+  const clear = b.every(r => lines.every(l => r.right <= l.left || l.right <= r.left
+    || r.bottom <= l.top + 1 || l.bottom <= r.top + 1));
+  return {titleRight: h.right, titleBottom: h.bottom, badges: b.map(r => [r.left, r.height, r.top]), clear,
           nameWidth: n.width,
           actQtyApart: apart, act: [a.left, a.right, a.top, a.bottom],
           qty: [q.left, q.right, q.top, q.bottom]};
@@ -415,9 +417,7 @@ def test_narrow_card_keeps_badges_whole_and_names_readable() -> None:
                 # the action label and the change beside it never overlap (seen at 390 px)
                 assert geo["actQtyApart"], (width, geo)
                 assert all(h <= 26 for _, h, _ in geo["badges"]), (width, geo)
-                assert all(
-                    left >= geo["titleRight"] or top >= geo["titleBottom"] for left, _, top in geo["badges"]
-                ), (width, geo)
+                assert geo["clear"], (width, geo)
                 assert geo["nameWidth"] > 80, (width, geo)
                 page.close()
         finally:
@@ -483,7 +483,8 @@ def test_rows_read_on_a_phone_with_no_empty_column_and_the_footer_names_the_app(
             assert tags.locator(".sub").count() == 1  # the note is its own smaller line
             assert rows.nth(3).locator(".name").inner_text() == "Sol Ring → Cultivate"
             foot = card.locator("#foot").inner_text()
-            assert foot.startswith("Proposed by ChatGPT · expires") and "cid-" not in foot, foot
+            assert foot.replace("\xa0", " ").startswith("Proposed by ChatGPT · expires"), foot
+            assert "cid-" not in foot, foot
             assert not errors, errors
         finally:
             browser.close()

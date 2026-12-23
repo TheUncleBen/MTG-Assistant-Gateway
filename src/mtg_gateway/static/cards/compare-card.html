@@ -9,7 +9,10 @@
 /*@BASE@*/
 /* each deck's box its own height: a short Deck A is not stretched to a long Deck B (settled item 52) */
 .sides{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:0 0 10px}
-@media (min-width:480px){.sides{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+/* two decks side by side only where each keeps 15em of its own text: at 200% on a Fold the two
+   ~270 px columns squeezed "by alice · / commander · / 100 cards" (loop pass 5, P25) */
+.card:has(> .sides){container-type:inline-size}
+@container (min-width:30em){.sides{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .side{background:var(--bg2);border-radius:var(--radius);padding:8px 10px;min-width:0}
 .side .k{display:block;font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 .side .v{display:block;font-weight:600;overflow-wrap:break-word}

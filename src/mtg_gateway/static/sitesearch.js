@@ -54,6 +54,37 @@
   // own, so the unfolded state (and its layer) ends, with nothing to show for it
   window.addEventListener("resize", function () { if (isOpen() && layer && !btn.getClientRects().length) close(false); });
 
+  // the box in the bar too narrow for its whole hint ("Cards and decks", at 200% on a Fold opened
+  // beside another app): it folds behind the magnifier, as on a phone, never showing the hint cut
+  // or a shorter word in its place (owner's pass-4 answer Q3; loop pass 5, P30: the bar read
+  // "Search" there and "Cards and decks" elsewhere, and even "Search" was cut)
+  var hctx = document.createElement("canvas").getContext("2d"), fitting = false;
+  function fold() {
+    if (fitting) return;
+    fitting = true;
+    var was = body.classList.contains("search-fold");
+    body.classList.remove("search-fold");
+    var need = 0, room = 0;
+    if (window.innerWidth >= 600 && form.getClientRects().length && !isOpen()) {
+      var cs = getComputedStyle(input);
+      hctx.font = cs.fontStyle + " " + cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
+      need = hctx.measureText(input.getAttribute("data-ph-full") || input.getAttribute("placeholder") || "").width;
+      room = input.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    }
+    // (folded already, it stays folded while the room is within 8 px of the need: no flicker)
+    var on = need > 0 && room < need + (was ? 8 : 0);
+    if (!on && was && isOpen()) on = true;
+    body.classList.toggle("search-fold", on);
+    if (!on && isOpen() && layer && !btn.getClientRects().length) close(false);
+    fitting = false;
+  }
+  fold();
+  var fq = false;
+  function later() { if (fq) return; fq = true; requestAnimationFrame(function () { fq = false; fold(); }); }
+  window.addEventListener("resize", later);
+  if (window.ResizeObserver) new ResizeObserver(later).observe(document.querySelector(".topbar") || body);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
+
   // -- desktop shortcuts (QOL-18, 0.7.46 audit QG-15): / or Ctrl+K (Cmd+K) focuses the search,
   // ? lists the shortcuts; none fires while typing or while a box or menu is open
   function typing(t) {

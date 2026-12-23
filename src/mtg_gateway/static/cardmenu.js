@@ -489,9 +489,19 @@
     document.body.appendChild(m);
     // s.anchor: the button a script opens the menu from itself (Test and play, Deck tools), as bind's ⋮
     var at = anchor || (s.anchor && s.anchor.getBoundingClientRect ? s.anchor.getBoundingClientRect() : null);
-    var pad = 8, gap = 4, w = m.offsetWidth, h = m.offsetHeight;
-    if (at && at.right - w >= pad) x = at.right - w;
-    m.style.left = Math.max(pad, Math.min(x, window.innerWidth - w - pad)) + "px";
+    var pad = 8, gap = 4, w = m.offsetWidth, h = m.offsetHeight, x0 = x;
+    function across() {
+      var xx = x0;
+      if (at && at.right - w >= pad) xx = at.right - w;
+      m.style.left = Math.max(pad, Math.min(xx, window.innerWidth - w - pad)) + "px";
+    }
+    across();
+    // ... and again where its words, held whole once drawn (static/topbar.js glue), widen it: its
+    // edge stays at the ⋮'s (a 553 px menu grew to 560 px and stood 7 px past it, loop pass 5)
+    if (window.ResizeObserver) new ResizeObserver(function () {
+      if (menu !== m || Math.abs(m.offsetWidth - w) < 0.5) return;
+      w = m.offsetWidth; across();
+    }).observe(m);
     // never over the sticky top bar: a menu taller than the room under it scrolls instead
     var bar = document.querySelector("header.topbar"), barEnd = bar ? bar.getBoundingClientRect().bottom : 0;
     var top = Math.max(pad, barEnd + pad);

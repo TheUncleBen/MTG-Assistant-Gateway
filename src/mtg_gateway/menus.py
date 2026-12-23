@@ -18,6 +18,16 @@ ul.decklist .deck{position:relative;-webkit-touch-callout:none;-webkit-user-sele
 ul.decklist .deck > .kebab{position:absolute;right:.4rem;
   top:calc(var(--deck-thumb,175px) + .5rem + (75px - var(--ctl)) / 2)}
 ul.decklist .deck .info{padding-right:calc(var(--ctl) + .75rem)}
+/* a grid tile keeps the ⋮'s room beside the name only: the format and date lines under it take the
+   tile's full width; where the name's longest word needs the room too (large text: "Commander"),
+   the tile is marked wide-word (static/topbar.js), the name takes the line and the ⋮ moves to the
+   end of the line under it, as the Collection's tiles and the categories do (loop pass 5, P19: one
+   look, never a ⋮ alone on a line; P25: "Comma / nder") */
+ul.decklist.grid .deck .info{padding-right:.75rem}
+ul.decklist.grid .deck .info .name{padding-right:calc(var(--ctl) - .25rem)}
+ul.decklist.grid .deck.wide-word .info .name{padding-right:0}
+/* (where the name has its own line, the ⋮ sits at the end of the format line under it:
+   .ww-trail, theme.py) */
 ul.decklist.list .deck > .kebab{top:50%;transform:translateY(-50%)}
 ul.decklist.list .deck a{padding-right:calc(var(--ctl) + .5rem)}
 ul.decklist.list .deck .info{padding-right:.75rem}

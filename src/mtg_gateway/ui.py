@@ -890,16 +890,32 @@ def hint_attrs(hint: str) -> str:
     return f" placeholder='{esc(full)}'" + (f" data-ph='{esc('|'.join(shorter))}'" if shorter else "")
 
 
+def whole_tokens(text: str, marks: str = "_@./") -> str:
+    """``text`` escaped, each of its words that holds one of ``marks`` in a box of its own (.brk,
+    theme) with a break chance after each mark inside it: the word moves to the next line whole
+    where it fits there, and breaks at its marks only where it is longer than its whole line
+    (loop pass 5, P4; UI-STANDARD Text: "A word breaks inside itself only when it is longer than its
+    whole line"). A break chance alone was taken wherever the word ran past the line's end, so
+    "MTG_WATCHLISTS_ENABLED" broke after "MTG_" though it fit the next line."""
+    out = []
+    for part in re.split(r"(\s+)", text):
+        if not part or part.isspace() or not any(m in part for m in marks):
+            out.append(esc(part))
+            continue
+        w = esc(part)
+        for mark in marks:
+            w = w.replace(esc(mark), esc(mark) + "<wbr>")
+        # a mark that ends the word needs no break after it
+        w = w.removesuffix("<wbr>")
+        out.append(f"<span class='brk'>{w}</span>")
+    return "".join(out)
+
+
 def breakable(text: str) -> str:
-    """``text`` escaped, with a break opportunity after each "_", "@", "." and "/" inside it (a
-    variable's name, an e-mail address, a file's path): where it does not fit its line it breaks
-    there, never mid-word (confirmation P-14: "MTG_BACKUP_C/OPY_DIR", "alice@example.tes/t")."""
-    out = esc(text)
-    for mark in ("_", "@", ".", "/"):
-        out = out.replace(mark, mark + "<wbr>")
-    # a mark that ends the text, or one before a space, needs no break after it; .brk (theme)
-    # breaks inside a piece only when the piece alone is wider than the line
-    return "<span class='brk'>" + out.replace("<wbr> ", " ").removesuffix("<wbr>") + "</span>"
+    """``text`` escaped, each word with a "_", "@", "." or "/" kept whole where it fits its line and
+    broken after those marks only where it does not (a variable's name, an e-mail address, a file's
+    path: confirmation P-14, loop pass 5, P4): :func:`whole_tokens`."""
+    return whole_tokens(text)
 
 
 def all_shown(n: int, one: str, many: str = "") -> str:

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from mtg_gateway import setup_hub
+from mtg_gateway import setup_hub, ui
 
 from .conftest import ANDROID_BROWSER_UA, GATEWAY, FakeIdP, Harness, make_settings, running
 from .test_decks_and_proxy import Browser
@@ -184,9 +184,8 @@ async def test_the_app_list_is_a_grouped_list_and_the_drop_down_marks_the_picked
         assert "Other sections:" not in hub and "btn-primary' href='/install?for=" not in hub
         assert ".inst .cols" not in hub
         # the first screen: the intro, the phone note and the Connector URL; its address is a link
-        assert (
-            f"<a class='mdaddr' href='{GATEWAY}/install.md'><code>{GATEWAY}/<wbr>install.md</code></a>" in hub
-        )
+        addr = ui.whole_tokens(GATEWAY + "/install.md", "/_.:?&=|-")
+        assert f"<a class='mdaddr' href='{GATEWAY}/install.md'><code>{addr}</code></a>" in hub
         assert f"<p>{setup_hub.INTRO}</p>" in hub.replace("&#x27;", "'")
         assert "data-copy='mcp-url'" in hub and "On a phone?" in hub
         # a picked app: named in the "Steps for:" drop-down and tinted in its list (aria-current),

@@ -43,8 +43,8 @@ button:disabled{opacity:1;cursor:wait}
     <p id="confirm-text"></p>
     <ol class="order" id="order"></ol>
     <div class="actions">
-      <button type="button" class="primary" id="go"></button>
       <button type="button" id="cancel">Cancel</button>
+      <button type="button" class="primary" id="go"></button>
     </div>
   </div>
   <div class="hidden" id="result">
@@ -171,16 +171,17 @@ button:disabled{opacity:1;cursor:wait}
   function drawActions() {
     var a = $("actions"); a.replaceChildren();
     var left = stillWaiting();
+    // the main button last, at the right (owner's pass-4 answer Q14; loop pass 5, P29)
+    if (data.review_all_url && Number(data.count || 0)) {
+      var rv = el("a", "link", "Review all"); rv.href = "#";
+      rv.onclick = function (e) { e.preventDefault(); B.openLink(data.review_all_url, B.setStatus); };
+      a.appendChild(rv);
+    }
     if (set && left.length >= 2 && data.writes_enabled && $("confirm").className.indexOf("hidden") >= 0 && !busy) {
       var all = el("button", "primary", "Apply all " + left.length); all.type = "button"; all.id = "apply-all";
       all.disabled = !armed;
       all.onclick = showConfirm;
       a.appendChild(all);
-    }
-    if (data.review_all_url && Number(data.count || 0)) {
-      var rv = el("a", "link", "Review all"); rv.href = "#";
-      rv.onclick = function (e) { e.preventDefault(); B.openLink(data.review_all_url, B.setStatus); };
-      a.appendChild(rv);
     }
     B.reportSize();
   }

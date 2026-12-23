@@ -94,6 +94,9 @@ _LIGHT = """
     --bg:#f9fafb; --surface:#fafafa; --surface-2:#dedede; --surface-3:#c1c1c1;
     --group-bg:#ffffff; /* an inset grouped list's card (iOS style), white on the page */
     --seg-track:var(--surface-3); --seg-on:var(--surface); /* a switch's track and its chosen part */
+    /* the chosen part's ring: 3.7:1 on the track (WCAG 2.2 1.4.11; owner's pass-4 answer Q13; loop
+       pass 5, P17: the pill alone was 1.7:1 on its track) */
+    --seg-ring:#5c5c5c;
     --seg-muted:#4c4c4c; /* a softer word on the track (a tab's count): 4.8:1 on --surface-3 */
     --border:#bababa; --border-soft:#d4d4d4; --card-border:#5b5b5b;
     /* links are the text colour, underlined in running text (no blue links: the owner, 0.7.46 checklist) */
@@ -188,6 +191,7 @@ CSS = (
   --bg:#181818; --surface:#232323; --surface-2:#383838; --surface-3:#4b4b4b; --group-bg:#232323;
   /* a switch's chosen part is lighter than its track, raised as on iOS: #e3e3e3 on it 5.4:1 */
   --seg-track:#2f2f2f; --seg-on:#5a5a5a; --seg-muted:#a8a8a8; /* 5.6:1 on the track */
+  --seg-ring:#8c8c8c; /* the chosen part's ring: 4:1 on the track (the pill alone 1.9:1; P17) */
   --border:#5f5f5f; --border-soft:#323232; --card-border:#525252;
   --text:#e3e3e3; --text-muted:#a8a8a8; --link:#e3e3e3;
   --menu-head:#b0b0b0; /* 5.4:1 on --surface-2 */
@@ -260,6 +264,20 @@ a{color:var(--link)} a:hover{color:var(--orange-text)}
 /* no word alone on a text's last line (owner's pass-4 answer Q5): the browser balances the last
    lines where it can (tests/ui_matrix.py lone-word holds it) */
 body{text-wrap:pretty}
+/* a button's or a capsule's words that take two lines share them evenly, never one word alone under
+   the rest (loop pass 5, P5 and P18; owner's pass-4 answer Q5: "Save watchlists and / prices") */
+:is(button,.btn,.ui-cap){text-wrap:balance}
+/* a one-line text that wraps (textarea.oneline, static/topbar.js): a text box's look and height,
+   growing with its words so the whole value shows (loop pass 5, P6; owner's pass-4 answer Q3) */
+textarea.oneline{field-sizing:content;resize:none;overflow:hidden;min-height:var(--ctl,44px);
+  box-sizing:border-box;white-space:pre-wrap;overflow-wrap:break-word;line-height:1.35;
+  padding-top:max(.5rem,calc((var(--ctl,44px) - 1.35em) / 2 - 1px));
+  padding-bottom:max(.5rem,calc((var(--ctl,44px) - 1.35em) / 2 - 1px))}
+/* ... and a button whose words do not fit beside its neighbours takes its own line at the row's
+   full width before they wrap (pass-4 A14, loop pass 5, P5; static/topbar.js marks it) */
+.has-btn-row{flex-wrap:wrap}
+.btn-row{flex:1 0 100% !important;grid-column:1 / -1;width:100% !important;max-width:100%;
+  box-sizing:border-box}
 /* a link inside a sentence (ui.text_link): plain underlined text, never a capsule (owner's pass-4
    answer Q6) */
 a.tlink,button.tlink{color:var(--link);text-decoration:underline;text-underline-offset:.15em}
@@ -272,6 +290,19 @@ button.tlink:hover{color:var(--orange-text);background:none}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 /* the dark bars keep the orange ring in the light theme too (the light ring is made for pale panels) */
 .topbar,.banner{--focus:#fa890d}
+/* a text box of technical values (an export list): its lines are copied as they are, never broken
+   (inside a name, at a card name's hyphen, in "[Maybeboard{noDeck}]"); it scrolls both ways and
+   fades at an edge with more beyond it, as every scrolling body does (static/topbar.js more-end and
+   more-right on the wrapper; loop pass 5, P24: the 7th line "1x Arcane Denial" cut flat at 200% on
+   a Fold's cover; owner's Q4: only a break inside a word is an error) */
+.ui-tafade{position:relative}
+.ui-tafade > textarea{white-space:pre;overflow-wrap:normal;overflow-x:auto}
+.ui-tafade.more-end::after{content:"";position:absolute;left:1px;right:1px;bottom:1px;height:2.5rem;
+  pointer-events:none;border-radius:0 0 var(--radius) var(--radius);
+  background:linear-gradient(to bottom,transparent,var(--ta-bg,var(--surface)))}
+.ui-tafade.more-right::before{content:"";position:absolute;top:1px;right:1px;bottom:1px;width:2.5rem;
+  z-index:1;pointer-events:none;border-radius:0 var(--radius) var(--radius) 0;
+  background:linear-gradient(to right,transparent,var(--ta-bg,var(--surface)))}
 .sr-only{position:absolute;width:1px;height:1px;min-height:0;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);
   white-space:nowrap;border:0}
 /* skip link: the first thing Tab reaches; hidden until it has focus, then over the top bar */
@@ -286,6 +317,9 @@ img.img-broken{display:none !important}
 .img-fallback{display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-height:2rem;
   padding:.5rem;text-align:center;font-size:.8rem;font-weight:700;color:var(--text);
   background:linear-gradient(160deg,var(--surface-3),var(--surface-2));overflow-wrap:break-word}
+/* its words in one column as wide as the box: a word wider than a picture that keeps its size at
+   200% text ("unavailable" in a printing's tile) breaks inside the box, never cut at its edge */
+.img-fallback{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;box-sizing:border-box}
 /* (the page's text colour, not the muted one: muted was 3.6:1 on the gradient's surface-3 end) */
 /* too small for the name (a row's thumbnail): the plain tile a row without a picture shows */
 .img-fallback.img-fallback-mini{font-size:0;padding:0;min-height:0;overflow:hidden}
@@ -306,7 +340,9 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 
 /* global toolbar (navbar): flat, 50px, links bold white turning orange */
 .topbar{background:var(--navbar-bg);color:var(--navbar-text);position:sticky;top:0;z-index:7}
-.topbar .wrap{display:flex;align-items:center;justify-content:space-between;gap:1rem;height:50px;
+/* the bar grows with what it holds (loop pass 5, P9: at 200% its 70 px buttons ran 10 px past a
+   50 px bar); --bar-room follows its drawn height (static/topbar.js) */
+.topbar .wrap{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:50px;
   max-width:none;padding:0 2rem}
 .topbar .left,.topbar .right{display:flex;align-items:center;gap:.25rem;min-width:0}
 .brand{display:inline-flex;align-items:center;gap:.5rem;color:var(--navbar-text);text-decoration:none;
@@ -333,6 +369,9 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
   font-size:1.2rem}
 .topbar .icon-btn img.av{width:max(28px,2rem);height:max(28px,2rem);border-radius:50%;object-fit:cover;
   display:block}
+/* the Account button holds its picture with 4 px each side, so the grown picture never runs out
+   of it onto the bell (loop pass 5, P9: at 200% the 56 px picture touched the bell) */
+.topbar .icon-btn.acct:has(> img.av){min-width:calc(max(28px,2rem) + 8px)}
 /* the bell with Archidekt's unseen count (static/bell.js), between the search and the picture */
 .topbar .bell{position:relative;border-radius:50%}
 .topbar .bell svg.i{width:max(22px,1.5714em);height:max(22px,1.5714em)}
@@ -357,7 +396,13 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .grow-lines > :not(.sr-only){flex:1 1 auto!important;max-width:100%}
 .grow-lines > :is(a,button,.btn):not(.sr-only){justify-content:center}
 .fill-lines > :is(a,button,.btn):not(.sr-only){justify-content:center}
-.fill-lines > :is(span,form):not(.sr-only) > :is(.btn,button){width:100%;justify-content:center}
+/* (a span holding one button; never a switch's parts, each its own width: a chart's Bar / Pie in a
+   row of filled lines stacked its two short parts, loop pass 5, P19) */
+.fill-lines > :is(span,form):not(.sr-only,.ui-seg,.sizeseg,.budget,.segc) > :is(.btn,button){width:100%;
+  justify-content:center}
+/* a switch given its line shares it out among its parts, as the bottom bar's tabs do */
+.fill-lines > :is(.ui-seg,.sizeseg,.budget,.segc):not(.seg-col) > :is(button,label){flex:1 1 0;
+  min-width:max-content}
 /* (a button's words stay on one line, UI-STD Buttons: where they do not fit a cell the row keeps its
    wrapped layout, static/feedback.js; loop pass 1, P6.1) */
 .even-rows > :is(a,button,summary,details,.btn):not(.sr-only),.even-rows > form > :is(button,.btn){width:100%;
@@ -413,6 +458,9 @@ details.dd .menu button.danger:focus-visible{background:var(--border);color:var(
   border-color:var(--border);color:var(--text);white-space:nowrap}
 .topbar .signin:hover{background:var(--surface-2);color:var(--text)}
 .topbar .signin{height:var(--ctl);min-height:var(--ctl)}
+/* its side padding gives way on a narrow phone at large text, so the brand's mark (which grows with
+   the text, loop pass 5, P9) keeps its room beside it (320 px at 200%: the mark ran 10 px under it) */
+.topbar .signin{padding-inline:max(8px, min(.9rem, 4vw))}
 .menu form{margin:0;display:contents}
 /* the chosen theme: --orange-text would be 4.0:1 on the light menu */
 .menu .on,details.dd .menu .on{color:var(--toolbar-active);font-weight:700}
@@ -479,6 +527,10 @@ ul.plain{list-style:none;margin:0;padding:0}
 code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
 code{font-size:.92em;background:var(--surface-2);padding:.1rem .4rem;border-radius:3px;
   overflow-wrap:break-word}
+/* a link inside a sentence is plain underlined text, also where its words are an address in code
+   (owner's pass-4 answer Q6, loop pass 5, P42: Guided setup's install.md address on a grey capsule,
+   its underline running under the capsule's sides): the code's monospace stays, its capsule goes */
+:is(p,li,dd,td,.hint,.ui-sub) a > code{background:none;padding:0;border-radius:0}
 pre{font-size:.86rem;line-height:1.5;background:var(--bg);border:1px solid var(--border-soft);
   border-radius:var(--radius);padding:.75rem .9rem;margin:.5rem 0;overflow:auto;white-space:pre-wrap;
   overflow-wrap:break-word}
@@ -669,12 +721,16 @@ details.mode-info > summary:focus-visible{outline:0}
 /* off, the track takes the control edge colour and on the checked-control orange, so the white
    thumb stands out from the track at 3:1 or more in light and dark (owner's pass-4 answer Q13,
    WCAG 2.2 1.4.11; --surface-3 measured 1.7:1 and the light orange 2.4:1) */
-.switch .track{width:40px;height:20px;border-radius:20px;background:var(--control-border);position:relative;
+/* the track and its thumb grow with the text, 40 x 20 px at 100% (loop pass 5, P2; UI-STANDARD
+   Icons: max(Npx, N/14 em)) */
+.switch .track{--tw:max(40px,2.8571em);--th:max(20px,1.4286em);width:var(--tw);height:var(--th);
+  border-radius:var(--th);background:var(--control-border);position:relative;
   flex:none;transition:background-color .2s ease-in-out}
-.switch .track::after{content:'';position:absolute;top:1px;left:1px;width:18px;height:18px;border-radius:50%;
+.switch .track::after{content:'';position:absolute;top:1px;left:1px;width:calc(var(--th) - 2px);
+  height:calc(var(--th) - 2px);border-radius:50%;
   background:#fff;transition:transform .2s ease-in-out}
 .switch input:checked + .track{background:var(--orange-ctl)}
-.switch input:checked + .track::after{transform:translateX(20px)}
+.switch input:checked + .track::after{transform:translateX(calc(var(--tw) - var(--th)))}
 .switch input:focus-visible + .track{outline:2px solid var(--focus);outline-offset:2px}
 ol,ul:not([class]){padding-left:1.4rem} ol li,ul:not([class]) li{margin:.25rem 0}
 /* a list numbered to 10 or more: its widest number ("10.") keeps inside the list's own room,
@@ -741,6 +797,23 @@ button.disc{min-height:var(--ctl);border:4px solid transparent;background:var(--
 button.disc:hover{background:var(--surface-3) padding-box;color:var(--text)}
 button.disc[aria-expanded=true]::after{transform:translateY(2px) rotate(-135deg)}
 button.disc:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+/* A row's ⋮ moved to the end of the line under its name (static/topbar.js wide-word: a deck tile,
+   a Collection tile, a category heading; loop pass 5, P19): over that line's end, which keeps its
+   room */
+.ww-trail{position:absolute !important;top:var(--ww-t,0px) !important;right:var(--ww-r,0px) !important;
+  left:auto !important;bottom:auto !important;margin:0 !important;transform:none !important;z-index:1}
+.ww-room{padding-right:calc(var(--ctl-icon,44px) + .25rem) !important;box-sizing:border-box}
+/* placed from its own row, so it moves with the row when the layout around it changes (a Stacks
+   column count, a card model's list): placed from the page, it stayed behind over the cards */
+:has(> .ww-trail){position:relative}
+/* A long text folded to its first lines (.ui-fold, static/topbar.js: a deck's description; owner's
+   pass-4 answer Q12): the last of them fade into the page, Show more under it opens the rest */
+.ui-fold.folded{max-height:calc(var(--fold-lines,8) * 1.5em);overflow:hidden;
+  -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent);
+  mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent)}
+.ui-fold > :last-child{margin-bottom:0}
+button.ui-fold-more{margin:.75rem 0 0}
+button.ui-fold-more[hidden]{display:none}
 button.secondary:hover,.btn-ghost:hover{background:var(--surface-2)}
 .btn-lg,button.btn-lg{height:48px;padding:0 1.4rem;font-size:1.1rem}
 button.mini{width:2.25rem;min-width:2.25rem;height:2.25rem;padding:0;font-size:1.1rem;line-height:1}
@@ -1132,10 +1205,14 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
   .guide .anchor{display:inline-flex;align-items:center;justify-content:center;min-width:var(--ctl);
     min-height:var(--ctl);
     margin-top:-.6rem;margin-bottom:-.6rem}
-  .brand{min-height:var(--ctl);--brand-line:max(44px,1.35em)}
+  /* (its line as tall as the control height, which grows with the text: a 44 px line in a 70 px
+     brand at 200% held the mark at the bar's top edge; loop pass 5, P37) */
+  .brand{min-height:var(--ctl);--brand-line:max(var(--ctl),1.35em)}
   /* on a phone the brand is its 25 px mark alone: the link Home stays 44 px wide (review F12);
      .topbar raises it over the later .brand{min-width:0} */
-  .topbar .brand{min-width:var(--ctl-bar);--brand-min:44px}
+  /* (never narrower than its mark, which grows with the text: at 200% on a tablet the 50 px mark
+     wrapped out of a 44 px brand and the logo was gone, on a Fold it stayed; loop pass 5, P37) */
+  .topbar .brand{min-width:max(var(--ctl-bar),25px,1.7857rem);--brand-min:max(44px,1.7857rem)}
   .hrow a.kind,.hrow a.name,.proposals a.name,.report .crumbs a:not(.ui-cap),li > a.name{display:inline-block;
     padding:.6rem 0;min-height:var(--ctl);box-sizing:border-box}
   .banner .social a.soc,.banner .social button.soc{height:auto;min-height:var(--ctl)}
@@ -1176,7 +1253,7 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 @media (min-width:600px){
   body:not(.app) .topbar .wrap{gap:.25rem}
   body:not(.app) .topbar .left{display:contents}
-  body:not(.app) .topbar .brand{flex:0 1000 auto;min-width:var(--brand-min,25px)}
+  body:not(.app) .topbar .brand{flex:0 1000 auto;min-width:var(--brand-min,max(25px,1.7857rem))}
   body:not(.app) .topbar .right{min-width:auto;margin-left:auto;padding-left:.75rem} }
 /* The brand's word shows whole or not at all (final polish AC6: "MTG…" looked broken): it
    never shrinks, and where the row has no room for it, it wraps onto a second line inside the
@@ -1222,6 +1299,7 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
    letter wide). The purpose line goes under both */
 .home .hero h1{margin:0;flex:1000 1 0%;overflow-wrap:break-word}
 .home .hero > .btn{flex:1 1 auto;margin:0;justify-content:center}
+.home .hero.acts-under h1{flex-basis:100%}
 .home .hero .ui-sub{margin:.1rem 0 0;flex:0 0 100%}
 .home .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,14rem),1fr));gap:1rem;
   margin:0 0 1rem}
@@ -1328,20 +1406,14 @@ body .tabbar:has(details.more[open]){z-index:25}
 /* the count grows with the text; its padding and its gap to the top give way as it grows (4 px at
    14 px text, 1 px and 0 at 200%), so a two-digit count stays inside its tab and off the icon's
    centre (W2) */
-/* capped at 12 px (confirmation NA5, AD2: at 200% text a 20 px count, 25 px tall, covered the
-   Assistant icon and "99+" ran out of its tab): 18 px tall, on the icon's corner and inside its tab
-   (a text-only zoom, which scales px text too, still makes it taller by its own line) */
-.tabbar > a .nb,.tabbar > a.bell .n{font-size:min(.72rem, 12px);display:inline-grid;place-items:center;
+/* the count grows with the text like the icon it sits on (loop pass 5, P2: a 12 px cap, kept from
+   confirmation NA5, shrank it to 16 x 14 px at 200% beside a 44 px icon); each tab is as wide as
+   its label now, so "99+" stays inside it (the .w3 rule below) */
+.tabbar > a .nb,.tabbar > a.bell .n{font-size:.72rem;display:inline-grid;place-items:center;
   line-height:normal;height:auto;min-height:18px;min-width:18px;top:max(3px, calc(14px - .72rem));
-  left:min(calc(50% + 5px), calc(100% - 1.7em - 3px));
+  left:calc(50% + 5px);
   padding-left:max(2px, calc(14px - .72rem));padding-right:max(2px, calc(14px - .72rem))}
-/* 3 px at the least under the bar's top edge (polish AD2: it touched it at 200% text); under a
-   text-only zoom, which scales the 12 px cap too, static/topbar.js scales the count back to it
-   from its top left corner (confirmation NA5: 20 px, 25 px tall, over a third of the icon) */
-/* (the bar's count keeps its 12 px cap and 18 px box: the page counts' growth (loop pass 4, A13)
-   stops at the bar, whose icon corner has no more room) */
-/* "99+" (.w3) is wider: it moves left as far as it must to stay inside its tab */
-.tabbar > a .nb.w3{left:min(calc(50% + 5px), calc(100% - 2.1em - 5px))}
+/* 3 px at the least under the bar's top edge (polish AD2: it touched it at 200% text) */
 __MOBILE__
 /* search / filter rows */
 .search{display:flex;gap:0;margin:0 0 .75rem}
@@ -1386,6 +1458,9 @@ _MOBILE_RULES = """
   body{b} .topbar .searchbtn{display:inline-flex}
   body{b} .tabbar > .railonly{display:none}
   body{b}.has-tabbar main.wrap{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
+  /* every tab the same width, so the icons sit at equal distances at every width and text size
+     (the owner, 12-23: "Assistant" always in full and the icons evenly spaced); static/topbar.js zooms
+     the labels down together where the longest no longer fits its tab */
   body{b} .tabbar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);position:fixed;
     left:0;right:0;bottom:0;z-index:8;background:var(--toolbar-bg);color:var(--toolbar-text);
     border-top:1px solid var(--border);
@@ -1409,13 +1484,11 @@ _MOBILE_RULES = """
   /* large text (a phone's font scale): a label wraps inside its tab and the bar grows */
   body{b} .tabbar > a,body{b} .tabbar details.more,body{b} .tabbar details.more summary{min-width:0;
     height:auto;min-height:56px;text-align:center;line-height:1.15}
-  body{b} .tabbar > a > .lbl{max-width:100%;white-space:normal;overflow-wrap:normal;line-height:1.1;
-    padding:0 2px}
-  /* large text: when a label no longer fits its tab (static/topbar.js measures), the bar shows the
-     icons alone and keeps every name for screen readers, so no tab reads "Assi…" (audit D13) */
-  body{b} .tabbar.icons > a > .lbl,body{b} .tabbar.icons details.more summary .lbl{position:absolute;
-    width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-  body{b} .tabbar.icons > a,body{b} .tabbar.icons details.more summary{gap:0}
+  /* the label always shows, on one line (each is one word); where the five no longer fit side by
+     side, static/topbar.js zooms them down together to the size where they fit (loop pass 5, P1:
+     at 200% the bar showed its icons alone) */
+  body{b} .tabbar > a > .lbl,body{b} .tabbar details.more summary .lbl{white-space:nowrap;
+    line-height:1.1;padding:0 2px}
   body{b} .tabbar details.more summary.on,
   body{b} .tabbar details.more[open] summary{color:var(--toolbar-active)}
   body{b} details.dd .menu{min-width:min(14rem,calc(100vw - 16px))}
@@ -1434,11 +1507,13 @@ _RAIL_RULES = """
   /* the rail grows with the text (80 px at 100%), its icons and their pills with it (loop pass 1,
      P4.1: at 200% the icons stayed 24 px beside doubled labels), up to 12% of the window, so the
      page beside it keeps its room (a 600 px window at 200% scrolled sideways by 47 px, and the app's
-     search box ran into its name at 717 px); where the labels then do not fit, the rail shows its
-     icons alone (static/topbar.js) */
-  body{b}{--rail-w:clamp(80px,5.7143rem,12vw)}
+     search box ran into its name at 717 px); and never narrower than its longest label word plus
+     8 px each side (--rail-fit, static/topbar.js), so every label shows in full (loop pass 5, P1:
+     at 200% the rail showed its icons alone); its tabs keep their height and the rail scrolls */
+  body{b}{--rail-w:max(clamp(80px,5.7143rem,12vw),var(--rail-fit,0px))}
   body{b}.has-tabbar{padding-left:calc(var(--rail-w) + env(safe-area-inset-left))}
-  body{b} .topbar .wrap{padding:0 1.25rem;padding-right:max(1.25rem,env(safe-area-inset-right));height:56px}
+  body{b} .topbar .wrap{padding:0 1.25rem;padding-right:max(1.25rem,env(safe-area-inset-right));
+    min-height:56px}
   html:has(> body{b}){scroll-padding-top:var(--bar-room,66px)}  /* the rail's 56 px bar; the app's only */
   body{b} .tabbar{display:flex;flex-direction:column;align-items:stretch;gap:.25rem;position:fixed;left:0;
     top:0;bottom:0;width:calc(var(--rail-w) + env(safe-area-inset-left));z-index:9;
@@ -1452,17 +1527,13 @@ _RAIL_RULES = """
   body{b}{--rail-ico:min(max(24px,1.7143rem),calc(var(--rail-w) - 32px));
     --rail-pill:calc(var(--rail-ico) + 8px)}
   body{b} .tabbar > a{position:relative;display:flex;flex-direction:column;align-items:center;
-    justify-content:flex-start;padding-top:11px;gap:max(.3rem,6px);height:auto;min-height:64px;flex:0 1 auto;
+    justify-content:flex-start;padding-top:11px;gap:max(.3rem,6px);height:auto;min-height:64px;flex:none;
     color:var(--toolbar-text);
     text-decoration:none;
     font-weight:700;font-size:var(--tab-label);-webkit-tap-highlight-color:transparent}
   body{b} .tabbar > a svg{width:var(--rail-ico);height:var(--rail-ico);flex:none;position:relative;z-index:1}
   body{b} .tabbar > a > .lbl{max-width:100%;white-space:normal;overflow-wrap:normal;line-height:1.1;
     text-align:center;padding:0 2px}  /* "Card models" takes two lines */
-  body{b} .tabbar.icons > a > .lbl{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;
-    clip:rect(0 0 0 0);white-space:nowrap}
-  body{b} .tabbar.icons > a{gap:0;justify-content:center;padding-top:0}
-  body{b} .tabbar.icons > a::before{top:calc(50% - var(--rail-pill) / 2)}
   body{b} .tabbar > a::before{content:'';position:absolute;top:7px;left:50%;
     width:min(max(56px,4rem),calc(var(--rail-w) - 16px));height:var(--rail-pill);
     margin-left:calc(min(max(56px,4rem),calc(var(--rail-w) - 16px)) / -2);border-radius:16px;
@@ -1475,6 +1546,17 @@ _RAIL_RULES = """
   /* the thin line between the four places and the rest; Alerts at the foot */
   body{b} .tabbar > .rail-sep{display:block;height:1px;flex:none;margin:.4rem 20px;background:var(--border)}
   body{b} .tabbar > a.foot{margin-top:auto}
+  /* where the rail scrolls (200% text on a short window: its labels stay, loop pass 5, P1), its
+     ends fade into its own colour where there is more (static/topbar.js more-start / more-end, the
+     shared fade's marks; loop pass 5, P10: a part that scrolls shows a cue) - an overlay, never a
+     mask, which would show the page behind the rail through it. Its margins take back its height
+     and the gap, so the tabs never move as it comes and goes */
+  body{b} .tabbar.more-start::before,body{b} .tabbar.more-end::after{content:"";flex:none;
+    position:sticky;height:2.5rem;pointer-events:none;z-index:1}
+  body{b} .tabbar.more-start::before{top:0;margin-bottom:calc(-2.5rem - .25rem);
+    background:linear-gradient(to top,transparent,var(--toolbar-bg))}
+  body{b} .tabbar.more-end::after{bottom:0;margin-top:calc(-2.5rem - .25rem);
+    background:linear-gradient(to bottom,transparent,var(--toolbar-bg))}
   body{b} details.dd .menu{min-width:min(14rem,calc(100vw - 16px))}
 """
 CSS = CSS.replace(
@@ -1575,7 +1657,7 @@ CSS += """
   background:var(--surface-2) padding-box;color:var(--text);
   border-color:transparent}
 :is(.ui-seg,.sizeseg,.spanel .segc,.budget) > :is(button[aria-pressed=true],label:has(input:checked)){
-  background:var(--seg-on) padding-box;
+  background:var(--seg-on) padding-box;box-shadow:inset 0 0 0 2px var(--seg-ring);
   filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.18));z-index:1}
 :is(.ui-seg,.sizeseg,.spanel .segc,.budget) > button:focus-visible,
 :is(.ui-seg,.sizeseg,.spanel .segc,.budget) > label:has(input:focus-visible){
@@ -1592,24 +1674,59 @@ CSS += """
   :is(.ui-seg,.sizeseg,.spanel .segc,.budget){flex:none !important;width:max-content !important;
     display:inline-flex !important}
   :is(.ui-seg,.sizeseg,.spanel .segc,.budget) > :is(button,label){flex:none !important} }
+/* a switch wider than its own line (static/topbar.js seg-col: a 360 px phone at 200% text) shows
+   its parts one under another, each its words on one line at full size, the chosen one marked as
+   in the row; none is hidden under a fade (loop pass 5, P7/P16) */
+:is(.ui-seg,.sizeseg,.spanel .segc,.budget,.hubseg).seg-col{display:flex !important;flex-direction:column;
+  flex-wrap:nowrap;align-items:stretch;width:100% !important;max-width:100%;overflow:visible;
+  -webkit-mask-image:none;mask-image:none}
+:is(.ui-seg,.sizeseg,.spanel .segc,.budget).seg-col > :is(button,label){flex:none !important;
+  justify-content:flex-start;border-width:1px 3px !important;border-radius:10px !important}
+:is(.ui-seg,.sizeseg,.spanel .segc,.budget).seg-col > :is(button,label):first-child{
+  border-top-width:3px !important}
+:is(.ui-seg,.sizeseg,.spanel .segc,.budget).seg-col > :is(button,label):last-child{
+  border-bottom-width:3px !important}
+.hubseg.seg-col > *{flex:none !important;justify-content:flex-start !important;white-space:nowrap}
 @media (min-width:1000.02px){
   .listbar .controls:has(.cardsize){
     grid-template-columns:1fr minmax(140px,auto) auto minmax(140px,auto) auto} }
+/* a card's picture keeps its size at any text size; only the words grow (loop pass 5, P3; owner's
+   answer Q10, UI-STANDARD Cards): every picture grid's columns are in px, from the card size's
+   width to a tenth wider, never stretched to fill (a column dropped at 200% left the others twice
+   as wide); the spare room is shared at both sides */
+:is(.cardgrid,ul.decklist.grid,.deckview.grid .cards,.printpick .ppgrid,.gf-row){justify-content:center}
+/* as many tiles of the card size as fit (S 160, M 220, L 300 px at least for decks); a tile is at
+   most a tenth wider than that (--tile-max), in the middle of its column, so a picture never
+   stretches and no column is dropped for the tenth */
+:is(.cardgrid,ul.decklist.grid,.deckview.grid .cards,.printpick .ppgrid) > *{
+  max-width:var(--tile-max,none);width:100%;justify-self:center}
+/* a stack's pictures keep that width; the stack (its heading) and its column grow past it only as far
+   as the heading's widest word needs, measured as --head-w (static/topbar.js), and a stack never
+   runs past its column into the next one */
+.deckview.stacks > *{max-width:min(100%, max(calc(var(--stack-w,170px) * 1.1), var(--head-w,0px)));
+  margin-inline:auto}
+.deckview.stacks .cards{max-width:calc(var(--stack-w,170px) * 1.1);margin-inline:auto}
+html[data-card-size=s] .deckview.stacks{--stack-w:140px} html[data-card-size=l] .deckview.stacks{
+  --stack-w:240px}
 /* the deck page: stacks, grid and scroll */
-html[data-card-size=s] .deckview.stacks{columns:max(140px,7.2em)}
-html[data-card-size=l] .deckview.stacks{columns:max(240px,7.2em)}
-html[data-card-size=s] .deckview.grid .cards{grid-template-columns:repeat(auto-fill,minmax(128px,1fr))}
-html[data-card-size=l] .deckview.grid .cards{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
-html[data-card-size=s] .deckview.scroll .c{flex-basis:clamp(max(105px,7.2em),16.5vw,150px)}
+html[data-card-size=s] .deckview.stacks{columns:max(140px, var(--head-w,0px))}
+html[data-card-size=l] .deckview.stacks{columns:max(240px, var(--head-w,0px))}
+html[data-card-size=s] .deckview.grid .cards{--tile-max:141px;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,128px),1fr))}
+html[data-card-size=l] .deckview.grid .cards{--tile-max:253px;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}
+html[data-card-size=s] .deckview.scroll .c{flex-basis:clamp(105px,16.5vw,150px)}
 /* at S a stack's name gets its own line under the grip and menu, so a narrow stack still shows it
    whole (a tile without a picture keeps its text clear of the corners at every size: deckpage.py) */
 html[data-card-size=s] .deckview.stacks .stackhead h2{flex-wrap:wrap;row-gap:0}
 html[data-card-size=s] .deckview.stacks .stackhead .title{
   order:2;flex:1 0 100%;white-space:normal;overflow-wrap:break-word}
-html[data-card-size=l] .deckview.scroll .c{flex-basis:clamp(max(190px,7.2em),30vw,270px)}
+html[data-card-size=l] .deckview.scroll .c{flex-basis:clamp(190px,30vw,270px)}
 /* My decks and the folders in it: as many deck tiles as fit (S 160, M 220, L 300 px at least) */
-html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr))}
-html[data-card-size=l] ul.decklist.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+html[data-card-size=s] ul.decklist.grid{--tile-max:176px;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr))}
+html[data-card-size=l] ul.decklist.grid{--tile-max:330px;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
 html[data-card-size=s] ul.decklist{--deck-thumb:140px}
 html[data-card-size=l] ul.decklist{--deck-thumb:220px}
 html[data-card-size=s] ul.folderlist.grid{
@@ -1617,14 +1734,18 @@ html[data-card-size=s] ul.folderlist.grid{
 html[data-card-size=l] ul.folderlist.grid{
   grid-template-columns:repeat(auto-fill,minmax(min(100%,20.25rem),1fr))}
 /* card search, the collection and the printing picker */
-html[data-card-size=s] .cardgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,9rem),1fr))}
-html[data-card-size=l] .cardgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,16.2rem),1fr))}
-html[data-card-size=s] ul.collgrid{
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,max(128px,9rem)),1fr))}
-html[data-card-size=l] ul.collgrid{
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,max(230px,16.2rem)),1fr))}
-.printpick[data-card-size=s] .ppgrid{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}
-.printpick[data-card-size=l] .ppgrid{grid-template-columns:repeat(auto-fill,minmax(203px,1fr))}
+html[data-card-size=s] .cardgrid{--tile-max:139px;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,126px),1fr))}
+html[data-card-size=l] .cardgrid{--tile-max:250px;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,227px),1fr))}
+html[data-card-size=s] ul.collgrid{--tile-max:141px;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,128px),1fr))}
+html[data-card-size=l] ul.collgrid{--tile-max:253px;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}
+.printpick[data-card-size=s] .ppgrid{--tile-max:123px;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,112px),1fr))}
+.printpick[data-card-size=l] .ppgrid{--tile-max:223px;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,203px),1fr))}
 /* list views (R-175): the row pictures follow the same choice through --thumb-scale (S 0.75, L 1.35);
    a page's own list thumbnail multiplies its width and height by it (ui.thumb_size_css). The scale
    is set on the thumbnails themselves, never on <html>: a custom property changed on the root is
@@ -1656,11 +1777,13 @@ html[data-card-size=s] .erow .thumb,html[data-card-size=l] .erow .thumb{
   html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(3,minmax(0,1fr))}
   html[data-card-size=l] ul.decklist.grid{grid-template-columns:minmax(0,1fr)} }
 @media (max-width:700px){
-  .printpick[data-card-size=s] .ppgrid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
-  .printpick[data-card-size=l] .ppgrid{grid-template-columns:repeat(auto-fill,minmax(186px,1fr))} }
+  .printpick[data-card-size=s] .ppgrid{--tile-max:114px;
+    grid-template-columns:repeat(auto-fill,minmax(min(100%,104px),1fr))}
+  .printpick[data-card-size=l] .ppgrid{--tile-max:205px;
+    grid-template-columns:repeat(auto-fill,minmax(min(100%,186px),1fr))} }
 @media (max-width:600px){
   html[data-card-size=s] .deckview.grid .cards{grid-template-columns:repeat(3,minmax(0,1fr))}
-  html[data-card-size=s] .deckview.stacks{columns:7.2em 3}
+  html[data-card-size=s] .deckview.stacks{columns:max(72px, var(--head-w,0px)) 3}
   html[data-card-size=l] .deckview.grid .cards{grid-template-columns:minmax(0,1fr)}
   html[data-card-size=l] .deckview.stacks{columns:1}
   html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
@@ -1698,7 +1821,7 @@ main.wrap.ui-narrow{max-width:calc(44rem + 2 * var(--gutter))}
   color:var(--text);font:inherit;font-weight:700;white-space:nowrap;cursor:pointer;line-height:1.2}
 .hubseg > button:hover{background:var(--surface-2);color:var(--text)}
 .hubseg > button[aria-selected=true],.hubseg > button[aria-pressed=true]{background:var(--seg-on);
-  box-shadow:0 1px 3px rgba(0,0,0,.18)}
+  box-shadow:inset 0 0 0 2px var(--seg-ring),0 1px 3px rgba(0,0,0,.18)}
 .hubseg > button:disabled{opacity:.5;cursor:default;background:transparent}
 .hubseg > button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .hubseg > button svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
@@ -1720,7 +1843,8 @@ main.wrap.ui-narrow{max-width:calc(44rem + 2 * var(--gutter))}
    (large text) wraps its words instead of running out of the window */
 .hubseg a{white-space:nowrap;text-align:center;min-width:0}
 .hubseg a:hover{background:var(--surface-2)}
-.hubseg a[aria-current=page]{background:var(--seg-on);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.hubseg a[aria-current=page]{background:var(--seg-on);box-shadow:inset 0 0 0 2px var(--seg-ring),
+  0 1px 3px rgba(0,0,0,.18)}
 /* a part's count (Binder: Cards 18, Watchlist 3; mockup screen 8): a quiet grey pill */
 .hubseg a .cn{display:inline-grid;place-items:center;min-width:20px;min-height:20px;height:auto;padding:0 6px;
   border-radius:10px;background:var(--surface-3);color:var(--text);font-size:.78rem;font-weight:700}
@@ -1784,6 +1908,9 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 @media (max-width:599.98px){
   .ui-head.phead:has(> .acts > :only-child) > .ui-sub,
   .al-head:not(:has(.al-acts button:not(:disabled))) > .ui-sub{order:1;margin-top:.4rem} }
+/* Alerts' tools on a line of their own (static/topbar.js acts-under): the purpose line right under
+   the title, the tools after it, as every page head (loop pass 5, P33) */
+.ui-head.al-head.acts-under > .ui-sub{order:0 !important;margin-top:0}
 
 /* labels: a word, a colour and an icon */
 .ui-lbl{display:inline-flex;align-items:center;gap:.3rem;min-height:24px;height:auto;
@@ -1857,11 +1984,15 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
    "By an administrator 0" alone on a second row): one row, scrolling sideways with the fade where
    it runs out of room, as Material's filter chip rows do; every chip keeps its words on one line */
 /* more chips that way (static/topbar.js): the edge fades out instead of cutting a chip (N12) */
-.ui-chips.more-end{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 2.5rem),transparent);
+/* (and a sideways strip of cards or covers: Home's decks on a phone, the deck's Scroll view rows;
+   loop pass 5, P35: the second cover and its ⋮ cut flat at the panel's edge) */
+:is(.ui-chips,.strip-fade).more-end{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 2.5rem),
+  transparent);
   mask-image:linear-gradient(to right,#000 calc(100% - 2.5rem),transparent)}
-.ui-chips.more-start{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 2.5rem),transparent);
+:is(.ui-chips,.strip-fade).more-start{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 2.5rem),
+  transparent);
   mask-image:linear-gradient(to left,#000 calc(100% - 2.5rem),transparent)}
-.ui-chips.more-start.more-end{
+:is(.ui-chips,.strip-fade).more-start.more-end{
   -webkit-mask-image:linear-gradient(to right,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent);
   mask-image:linear-gradient(to right,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent)}
 .spanel .sp-clear[hidden]{display:none}
@@ -2213,7 +2344,9 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 /* ui.breakable: a long value breaks at its marks (its <wbr>), inside a piece only when the piece
    alone is wider than the line; under a box's overflow-wrap:break-word its narrowest size was one
    letter, so it broke anywhere (confirmation P-14: "alice@example.tes/t") */
-.brk{overflow-wrap:break-word;word-break:normal}
+/* ... and the word is a box of its own (ui.whole_tokens), so where it fits the next line it moves
+   there whole rather than break at a mark (loop pass 5, P4: "MTG_" / "WATCHLISTS_ENABLED") */
+.brk{display:inline-block;max-width:100%;vertical-align:bottom;overflow-wrap:break-word;word-break:normal}
 /* a count against its limit ("12 / 5000", ui.counted) keeps its own width beside the help line */
 [data-counter]{flex:none;white-space:nowrap}
 .ui-dots{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .85rem;clip-path:inset(-8px -8px -8px 0)}
@@ -2316,6 +2449,14 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
      the proposal, as the phone's bar does past a third of the screen (static/clickguard.js marks
      the form .tall) */
   .ui-split.with-panel .ui-drawer .apply form.guarded.tall .choice{position:static}
+  /* more of the proposal below (static/topbar.js marks the panel more-end): the panel fades at its
+     foot, just above its pinned buttons, or at its own foot where nothing is pinned (loop pass 5) */
+  .ui-split.with-panel .ui-drawer.more-end .apply form.guarded:not(.tall) .choice::before{content:"";
+    position:absolute;left:-2px;right:-2px;bottom:calc(100% + 2px);height:2.5rem;pointer-events:none;
+    background:linear-gradient(to bottom,transparent,var(--surface))}
+  .ui-split.with-panel .ui-drawer.more-end:not(:has(.apply form.guarded:not(.tall) .choice)){
+    -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent);
+    mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent)}
 }
 @media (max-width:1099.98px){
   .ui-split.with-panel .list-only{display:none}
@@ -2375,6 +2516,19 @@ html body.app form:has(> :is(.form-save,.set-save,.bn-save,.ds-save)){display:fl
 html body.app form > :is(.form-save,.set-save,.bn-save,.ds-save){order:-1;justify-content:flex-end;
   border-top:0;margin:0 0 .75rem;padding-top:0}
 html body.app form > :is(.form-save,.set-save,.bn-save,.ds-save) > :is(button,.btn,.primary){flex:0 0 auto}
+/* ... on its heading's row (static/topbar.js; loop pass 5, P32): the heading takes the room, the Save
+   row its own width; a heading too long for both lines up over a Save row that fills the line */
+.save-head{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 .5rem}
+html body.app .save-head > :is(h2,h3,.gh){flex:1000 1 12em;min-width:0;margin:0}
+html body.app .save-head > :is(.form-save,.set-save,.bn-save,.ds-save){flex:1 1 auto;min-width:0;order:0;
+  margin:0;
+  padding:0;border:0;display:flex;justify-content:flex-end}
+html body.app .save-head > :is(.form-save,.set-save,.bn-save,.ds-save) > :is(button,.btn,.primary){
+  flex:1 1 auto;
+  min-width:0;max-width:100%;white-space:normal}
+/* an empty "unsaved" note takes no gap beside the Save */
+html body.app .save-head > .set-save{column-gap:0}
+html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .ui-actions button,.ui-actions .btn,.ui-actions form > button{margin:0}
 .ui-actions form{display:contents}
 .ui-hint{color:var(--text-muted);font-size:.84rem;margin:.25rem 0 0}
@@ -2406,13 +2560,23 @@ html body.app form > :is(.form-save,.set-save,.bn-save,.ds-save) > :is(button,.b
    the end of its label's row (C17 of the 0.7.48 round 2: "Automatic (Archidekt picks)" cut short) */
 @container (max-width:30em){ .ui-row:not(:has(> .ctl > .switch)){grid-template-columns:1fr}
   .ui-row:not(:has(> .ctl > .switch)) .ctl{grid-column:1;grid-row:auto} }
-/* a card too narrow for the label's words beside the switch (320 px at 200% text): the switch
-   goes under the label, at the row's end (11em since loop pass 2, Q7.2: at 13em a 360 px phone at
-   200%, 11.8em, put it under the words too, alone at the right of its line) */
+/* a card too narrow for the label's words and its help beside the switch (320 px at 200% text): the
+   switch stays at the end of the label's line and the help takes the row under both (loop pass 5,
+   P32: under the label it sat alone at the right of its own line; loop pass 2, Q7.2) */
 .mtgbox .body{container-type:inline-size}
 @container (max-width:11em){
-  .ui-row:has(> .ctl > .switch){grid-template-columns:1fr}
-  .ui-row:has(> .ctl > .switch) .ctl{grid-column:1;grid-row:auto;justify-self:end}}
+  .ui-row:has(> .ctl > .switch) .ctl{grid-row:1;align-self:start}
+  .ui-row:has(> .ctl > .switch) .help{grid-column:1 / -1}}
+/* a setting's name with a word wider than the room beside its switch (320 px at 200% text:
+   "Theorycrafted"): the name takes the row, and the switch starts the line under it with the help
+   beside it (static/topbar.js wide-word), so the word stays whole and the switch is never alone */
+.ui-row.wide-word:has(> .ctl > .switch){grid-template-columns:auto minmax(0,1fr)}
+.ui-row.wide-word:has(> .ctl > .switch) > .lab{grid-column:1 / -1;grid-row:1}
+.ui-row.wide-word:has(> .ctl > .switch) > .ctl{grid-column:1;grid-row:2;align-self:start;justify-self:start}
+.ui-row.wide-word:has(> .ctl > .switch) > .help{grid-column:2;grid-row:2}
+/* (narrower still, a 320 px phone with the browser's text doubled: the help's words take the row
+   under the switch, which starts its own line under the name, as a form's control under its label) */
+@container (max-width:8.5em){ .ui-row.wide-word:has(> .ctl > .switch) > .help{grid-column:1 / -1;grid-row:3} }
 .ui-checks{display:flex;flex-direction:column;gap:.25rem}
 .ui-checks label{display:flex;align-items:center;gap:.6rem;min-height:var(--ctl);margin:0;font-weight:400}
 .ui-checks input{width:max(20px,1.4286em);height:max(20px,1.4286em);margin:0;accent-color:var(--orange-ctl)}
@@ -2571,11 +2735,11 @@ CARD_MENU_CSS = """
 .ctxmenu.more-end{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent);
   mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent)}
 .ctxmenu.more-start.more-end{
-  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 1.5rem,#000 calc(100% - 2.5rem),
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),
     transparent);
-  mask-image:linear-gradient(to bottom,transparent,#000 1.5rem,#000 calc(100% - 2.5rem),transparent)}
-.ctxmenu.more-start:not(.more-end){-webkit-mask-image:linear-gradient(to bottom,transparent,#000 1.5rem);
-  mask-image:linear-gradient(to bottom,transparent,#000 1.5rem)}
+  mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent)}
+.ctxmenu.more-start:not(.more-end){-webkit-mask-image:linear-gradient(to bottom,transparent,#000 2.5rem);
+  mask-image:linear-gradient(to bottom,transparent,#000 2.5rem)}
 .ctxmenu .head{text-transform:none;letter-spacing:0;font-size:.9rem;color:var(--text);white-space:normal;
   overflow-wrap:break-word;padding-bottom:.35rem;border-bottom:1px solid var(--border);margin-bottom:.25rem}
 .ctxmenu .ghead{padding:.55rem 1rem .15rem;font-size:.75rem;font-weight:700;text-transform:uppercase;
@@ -2704,19 +2868,30 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
     no-repeat scroll}
 /* the scrolling part fades at an end with more beyond it, on every width (static/box.js sets
    more-start / more-end; loop pass 4 A4: the soft shadow alone read as a flat cut); the card
-   viewer's too (static/topbar.js: its Remove from deck and Price history were cut flat) */
-.mtgbox .body.more-end,.mtgbox.flow.more-end,.cardview :is(.box,.info).more-end{
+   viewer's too (static/topbar.js: its Remove from deck and Price history were cut flat). Both ends
+   fade the same 2.5rem (A4.2 "the same fade"; loop pass 5, P22: the 1.5rem top fade left the
+   package box's first fields reading as cut under its head) */
+.mtgbox .body.more-end,.mtgbox.flow.more-end,.cardview :is(.box,.info).more-end,.qtyscroll.more-end{
   -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent);
   mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent)}
 .mtgbox .body.more-start:not(.more-end),
-.mtgbox.flow.more-start:not(.more-end),.cardview :is(.box,.info).more-start:not(.more-end){
-  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 1.5rem);
-  mask-image:linear-gradient(to bottom,transparent,#000 1.5rem)}
+.mtgbox.flow.more-start:not(.more-end),.cardview :is(.box,.info).more-start:not(.more-end),
+.qtyscroll.more-start:not(.more-end){
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 2.5rem);
+  mask-image:linear-gradient(to bottom,transparent,#000 2.5rem)}
 .mtgbox .body.more-start.more-end,.mtgbox.flow.more-start.more-end,
-.cardview :is(.box,.info).more-start.more-end{
-  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 1.5rem,#000 calc(100% - 2.5rem),
+.cardview :is(.box,.info).more-start.more-end,.qtyscroll.more-start.more-end{
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),
     transparent);
-  mask-image:linear-gradient(to bottom,transparent,#000 1.5rem,#000 calc(100% - 2.5rem),transparent)}
+  mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent)}
+/* under a box that scrolls as one, a layer of its own colour in its place (static/topbar.js sets
+   --ux/--uy/--uw/--uh): its faded ends show the box's colour, never the page, the bottom bar or the
+   top bar behind it (loop pass 5, P8/P13/P14). z-index -1: above the scrim's own colour, under the
+   box. */
+.mtgbox-scrim::before,.cardview::before{content:"";position:absolute;z-index:-1;display:none;
+  pointer-events:none;left:var(--ux,0);top:var(--uy,0);width:var(--uw,0);height:var(--uh,0);
+  border-radius:var(--ur,0);background:var(--ubg,var(--surface))}
+.mtgbox-scrim.under::before,.cardview.under::before{display:block}
 /* the title and the footer together over a third of the window (large text on a phone): the box
    scrolls as one and nothing is pinned (static/box.js "flow") */
 .mtgbox.flow{overflow-y:auto;overscroll-behavior:contain}
@@ -2786,15 +2961,18 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
   .mtgbox{max-height:calc(100vh - var(--bar-room,60px) - 1rem);
     max-height:calc(100dvh - var(--bar-room,60px) - 1rem)} }
 @media (max-width:599.98px){
-  .mtgbox-scrim{align-items:flex-end;padding:0}
-  .mtgbox,.mtgbox.wide{width:100%;max-height:calc(100vh - var(--tab-room,0px));
-    max-height:calc(100dvh - var(--tab-room,0px));border:0;
+  /* a sheet sits between the top bar and the bottom bar: its last buttons end above the bar,
+     never drawn under it, and its top never crosses the top bar (loop pass 5, P13; pass 4 A12
+     "Dialogs start below the top bar at every text size") */
+  .mtgbox-scrim{align-items:flex-end;padding:0 0 var(--tab-room,0px)}
+  .mtgbox,.mtgbox.wide{width:100%;max-height:calc(100vh - var(--tab-room,0px) - var(--bar-room,60px));
+    max-height:calc(100dvh - var(--tab-room,0px) - var(--bar-room,60px));border:0;
     border-radius:var(--radius-box) var(--radius-box) 0 0;
     padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))}
   .mtgbox-scrim > .mtgbox{transform:translateY(100%)}
   .mtgbox-scrim.in > .mtgbox{transform:none}
-  .mtgbox.wide{height:calc(100vh - var(--tab-room,0px));height:calc(100dvh - var(--tab-room,0px));
-    border-radius:0}
+  .mtgbox.wide{height:calc(100vh - var(--tab-room,0px) - var(--bar-room,60px));
+    height:calc(100dvh - var(--tab-room,0px) - var(--bar-room,60px))}
   /* a form that ends well above the window's foot (New deck and New package with no list yet) is
      a sheet its own height, not a full screen with a band of empty room above its buttons (pass 4,
      item 31: ~180 px on a 412 px phone); it grows when a list is pasted, up to the full height */
@@ -2996,6 +3174,15 @@ _TOPSEARCH_CSS = """
     max-width:none;margin:0}
   body:not(.app).search-open .topbar .topsearch .suggest-list{left:0;right:0;width:auto}
   body:not(.app).search-open .topbar .searchbtn{color:var(--orange)} }
+/* A box in the bar too narrow for its whole hint folds behind the magnifier, as on a phone, and
+   opens under the bar (static/sitesearch.js search-fold; loop pass 5, P30) */
+body.search-fold .topbar .topsearch{display:none}
+body.search-fold .topbar .searchbtn{display:inline-flex}
+body.search-fold.search-open .topbar .topsearch{display:block;position:absolute;left:0;right:0;top:100%;
+  padding:.5rem 1.25rem .6rem;background:var(--navbar-bg);box-shadow:var(--shadow);flex:none;min-width:0;
+  max-width:none;margin:0}
+body.search-fold.search-open .topbar .topsearch .suggest-list{left:0;right:0;width:auto}
+body.search-fold.search-open .topbar .searchbtn{color:var(--orange)}
 /* the site search's groups in the suggestion list */
 .suggest-list li.head{padding:.5rem 1rem .2rem;font-size:.78rem;font-weight:700;text-transform:uppercase;
   letter-spacing:.04em;color:var(--menu-head);cursor:default}
@@ -3295,6 +3482,10 @@ SEARCH_PANEL_CSS = """
   .spanel .sp-sheet-foot button,.spanel .sp-sheet-foot .btn{margin:0;flex:1 1 auto;min-height:var(--ctl);
     display:inline-flex;align-items:center;justify-content:center}
   .spanel .sp-sheet-foot .btn-primary{flex:2 1 auto}
+  /* more filters below: the sheet fades into its pinned foot (static/topbar.js more-end; loop pass
+     5, P10: the sheet scrolled at 200% with nothing saying so) */
+  .spanel .sp-filters.more-end .sp-sheet-foot::before{content:"";position:absolute;left:0;right:0;
+    bottom:100%;height:2.5rem;background:linear-gradient(to bottom,transparent,var(--bg));pointer-events:none}
   /* Clear filters stays hidden while nothing is set, in the sheet too: the rule above gave every
      button of the foot inline-flex, which beat .sp-clear[hidden] (polish C4, audit N11) */
   .spanel .sp-sheet-foot .sp-clear[hidden]{display:none}

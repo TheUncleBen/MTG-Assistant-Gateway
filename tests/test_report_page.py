@@ -129,7 +129,9 @@ def test_sections_are_flat_and_the_groups_are_inset_lists() -> None:
     model = html.split("id='rv-model'")[1].split("id='rv-valid'")[0]
     assert "rv-grp" not in model and "<details class='ig-info'" in model
     # the groups in order, each a heading, its count and Details (its explanation folded away)
-    heads = re.findall(r"<h3 id='rv-g-[\w]+-h'>([^<]+)</h3><span class='n'>([^<]+)</span>", model)
+    heads = re.findall(
+        r"<h3 id='rv-g-[\w]+-h'>([^<]+)</h3><span class='ig-meta'><span class='n'>([^<]+)</span>", model
+    )
     assert heads == [
         ("Played without their effect", "32 of 98 cards (33% of the deck)"),
         ("Needs opponents", "17 of 98 cards (17% of the deck)"),

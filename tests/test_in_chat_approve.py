@@ -130,7 +130,7 @@ async def test_approval_code_travels_only_in_meta(stack: Stack) -> None:
     assert text.startswith(f"Proposal {sc['proposal_id']} for ")
     for key in ("proposal_id", "state", "review_url", "next_step", "assistant_may_apply", "approval_mode"):
         assert f"\n{key}: " in text, key
-    assert "assistant_may_apply: false" in text and "\nChanges:\n  1 -> 2 Sol Ring" in text, text
+    assert "assistant_may_apply: false" in text and "\nChanges:\n  Add 1 Sol Ring (1 -> 2)" in text, text
     assert "approval" not in res["structuredContent"]
     # get_proposal shows the card again with the same code while the proposal is pending (the
     # card's read names its own number).

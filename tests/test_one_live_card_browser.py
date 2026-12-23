@@ -16,7 +16,7 @@ from .test_card_browser import PROPOSAL, _calls, _confirms, _open
 from .test_consent_browser import _chromium_or_skip, _launch
 
 # the proposal card's way to the review page: a grey capsule under the status line
-OPEN_CAP = "#status + .open-row a.cap"
+OPEN_CAP = "#status + .open-row a.link"
 OPEN_WORDS = "Open in the app or browser"
 
 pytest.importorskip("playwright")
@@ -73,9 +73,11 @@ def test_an_older_card_steps_aside_for_the_newest_and_stops_reading() -> None:
             card.locator("#card.stub").wait_for(timeout=5_000)
             # "Older card", not "Replaced": a replaced proposal is its own state (another change took
             # its place); this card's change was updated, and lives on in the newer card
-            assert "This change was updated; the newest card is below" in card.locator("#status").inner_text()
-            assert card.locator("#state").inner_text().lower() == "older card"
-            assert "replaced" not in card.locator("#state").inner_text().lower()
+            assert "This change was updated; the newest card is below" in card.locator(
+                "#status"
+            ).inner_text().replace("\xa0", " ")
+            assert card.locator("#state").inner_text().replace("\xa0", " ").lower() == "older card"
+            assert "replaced" not in card.locator("#state").inner_text().replace("\xa0", " ").lower()
             assert card.locator("#approve").count() == 0 and card.locator("#reject").count() == 0
             assert card.locator("ul.changes li").count() == 0 and card.locator("img").count() == 0
             assert card.locator("#summary").is_hidden()
@@ -133,7 +135,7 @@ def test_the_card_number_comes_in_the_results_meta_and_steps_an_older_card_aside
                 get_reply=newer,
             )
             card.locator("#card.stub").wait_for(timeout=5_000)
-            assert card.locator("#state").inner_text().lower() == "older card"
+            assert card.locator("#state").inner_text().replace("\xa0", " ").lower() == "older card"
             assert _reads(page)[0]["params"]["arguments"]["card_seq"] == 1
             # the newest card (its own number in _meta is the read's) keeps Approve and Reject
             same = {**plain, "__meta": {CARD_SEQ_META_KEY: 2, APPROVAL_META_KEY: "c2"}}
@@ -161,7 +163,9 @@ def test_the_same_version_drawn_again_below_says_so_and_the_newest_keeps_its_but
                 page, {"structuredContent": NEW_DECK, "_meta": {APPROVAL_META_KEY: "c1"}}, get_reply=again
             )
             card.locator("#card.stub").wait_for(timeout=5_000)
-            assert "shown again in a newer card below" in card.locator("#status").inner_text()
+            assert "shown again in a newer card below" in card.locator("#status").inner_text().replace(
+                "\xa0", " "
+            )
             # the newest card itself (its own number is the newest) keeps Approve and Reject
             newest = {**NEW_DECK, "card_seq": 3}
             card = _open(
@@ -179,7 +183,9 @@ def test_the_same_version_drawn_again_below_says_so_and_the_newest_keeps_its_but
                 page, {"structuredContent": old, "_meta": {APPROVAL_META_KEY: "c0"}}, get_reply=again
             )
             card.locator("#card.stub").wait_for(timeout=5_000)
-            assert "shown again in a newer card below" in card.locator("#status").inner_text()
+            assert "shown again in a newer card below" in card.locator("#status").inner_text().replace(
+                "\xa0", " "
+            )
             assert card.locator("#approve").count() == 0
         finally:
             browser.close()
@@ -206,7 +212,7 @@ def test_a_decided_proposals_card_is_one_line_without_pictures() -> None:
                     get_reply=closed,
                 )
                 card.locator("#card.stub").wait_for(timeout=5_000)
-                assert words in card.locator("#status").inner_text(), state
+                assert words in card.locator("#status").inner_text().replace("\xa0", " "), state
                 assert card.locator("#approve").count() == 0 and card.locator("img").count() == 0, state
                 assert card.locator("ul.changes li").count() == 0, state
                 assert card.locator(OPEN_CAP, has_text=OPEN_WORDS).count() == 1, state
@@ -243,7 +249,9 @@ def test_a_read_that_fails_is_tried_again_with_growing_waits(monkeypatch) -> Non
                 "() => window.log.filter(m => m.params && m.params.name === 'get_proposal').length >= 4",
                 timeout=8_000,
             )
-            assert "can't check for a newer version right now" in card.locator("#status").inner_text()
+            assert "can't check for a newer version right now" in card.locator(
+                "#status"
+            ).inner_text().replace("\xa0", " ")
             # once the read gets through, the newer card is seen and this one steps aside
             page.evaluate("(r) => { window.getReply = r; }", {**NEW_DECK, "version": 2, "card_seq": 2})
             card.locator("#card.stub").wait_for(timeout=8_000)
@@ -269,12 +277,12 @@ def test_a_big_proposal_shows_a_few_rows_and_loads_the_rest_on_show_all() -> Non
                 page, {"structuredContent": NEW_DECK, "_meta": {APPROVAL_META_KEY: "c1"}}, get_reply=NEW_DECK
             )
             card.locator("#more").wait_for()
-            summary = card.locator("#summary").inner_text()
+            summary = card.locator("#summary").inner_text().replace("\xa0", " ")
             assert summary.startswith("Commander deck, 60 cards") and "1 warning" in summary, summary
-            assert "100 cards" in card.locator("#note").inner_text()
+            assert "100 cards" in card.locator("#note").inner_text().replace("\xa0", " ")
             assert card.locator("ul.changes li:not(.group):not(.more-row)").count() == 6
             assert card.locator("ul.changes img.pic").count() <= 6
-            assert card.locator("#more").inner_text() == "Show all 61 changes"
+            assert card.locator("#more").inner_text().replace("\xa0", " ") == "Show all 61 changes"
             # the group headings count the whole proposal, not the rows drawn so far
             # (only the first rows are drawn: the new deck's own line, in Other, comes later)
             assert card.locator("ul.changes li.group").all_text_contents() == ["Added (60)"]
@@ -354,7 +362,10 @@ def test_a_card_that_steps_aside_keeps_next_to_nothing() -> None:
             card.locator("#card.stub").wait_for(timeout=5_000)
             stub = frame.evaluate(_NODES)
             assert card.locator("ul.changes li").count() == 0 and card.locator("img").count() == 0
-            assert card.locator("#summary").inner_text() == "" and card.locator("#note").inner_text() == ""
+            assert (
+                card.locator("#summary").inner_text().replace("\xa0", " ") == ""
+                and card.locator("#note").inner_text().replace("\xa0", " ") == ""
+            )
             assert stub * 4 < full, (stub, full)
         finally:
             browser.close()
@@ -381,7 +392,7 @@ def test_the_gateway_refusing_an_older_cards_approve_makes_it_step_aside() -> No
             )
             card.locator("#approve:enabled").click()
             card.locator("#card.stub").wait_for(timeout=5_000)
-            assert "Use the newest card" in card.locator("#status").inner_text()
+            assert "Use the newest card" in card.locator("#status").inner_text().replace("\xa0", " ")
             assert card.locator("#approve").count() == 0
             # its reads named its own number
             assert all(m["params"]["arguments"].get("card_seq") == 1 for m in _reads(page))
@@ -418,9 +429,9 @@ def test_a_change_the_assistant_may_apply_has_apply_now_and_follows_its_state() 
                 page, {"structuredContent": auto, "_meta": {APPROVAL_META_KEY: "c1"}}, get_reply=auto
             )
             card.locator("#approve:enabled").wait_for(timeout=5_000)
-            assert card.locator("#approve").inner_text() == "Apply now"
-            assert card.locator("#reject").inner_text() == "Reject"
-            note = card.locator("#note").inner_text()
+            assert card.locator("#approve").inner_text().replace("\xa0", " ") == "Apply now"
+            assert card.locator("#reject").inner_text().replace("\xa0", " ") == "Reject"
+            note = card.locator("#note").inner_text().replace("\xa0", " ")
             assert (
                 "Low risk (1 row): your assistant may apply this without asking, or press Apply now." in note
             ), note

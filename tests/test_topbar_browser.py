@@ -264,7 +264,10 @@ REPORTS_PLACE = """() => {
     partCurrent: !!part && part.getAttribute('aria-current') === 'page',
     partText: part ? part.textContent.trim() : null, partContrast: part ? contrast(part) : null,
     partInside: !!b && b.left >= -1 && b.right <= innerWidth + 1,
-    doc: document.documentElement.scrollWidth, win: innerWidth};
+    doc: document.documentElement.scrollWidth, win: innerWidth,
+    railScrolls: (() => { const r = document.querySelector('.tabbar');
+      return !!r && getComputedStyle(r).overflowY === 'auto' && r.scrollHeight > r.clientHeight + 1 &&
+        r.classList.contains('more-end'); })()};
 }"""
 
 
@@ -311,7 +314,9 @@ def test_reports_is_in_the_assistant_switch_and_marks_assistant(
     assert got["placeContrast"] >= 4.5, got
     assert got["partCurrent"] and got["partText"] == "Reports", got
     assert got["partContrast"] >= 4.5, got
-    assert got["tabsBottom"] <= got["height"], got
+    # every tab on screen, or (the rail at 200% text on a short window, its labels kept: loop pass
+    # 5, P1) in the rail that scrolls, its end faded where there is more (P10)
+    assert got["tabsBottom"] <= got["height"] or got["railScrolls"], got
     if zoom == "none":  # at 200% text the switch may scroll sideways inside itself
         assert got["partInside"], got
 
@@ -836,8 +841,11 @@ def test_the_app_bar_keeps_its_own_spacing(chromium, server: Server, width: int)
             assert got["wordEnd"] <= end + 0.5, (name, got)
     # at 884 px the brand has about 400 px, about as wide as the long name itself (418 px in Inter,
     # 374 px in serif), so whether it shows there depends on the font; the check above covers it
+    # (from 600 px the long name shows whole where its whole width fits the brand's room and is
+    # gone where it does not, as the check above says; at 700 px the room is now 405 px for its 402)
     if 600 <= width < 800:
-        assert seen[LONG_NAME]["gone"], seen[LONG_NAME]
+        got = seen[LONG_NAME]
+        assert got["gone"] or got["wordEnd"] <= got["leftEnd"] - got["margin"] + 0.5, repr(got)
 
 
 # Account details and its Archidekt account page (0.7.46: the link form and its disclosure are

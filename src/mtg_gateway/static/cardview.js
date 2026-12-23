@@ -10,6 +10,9 @@
    collection.js, which call window.MtgCardView. */
 (function () {
   "use strict";
+  // a "·" between two facts held to the word before it: a line may break after it, never before it
+  // (owner's pass-4 answer Q4; loop pass 5, P21: "· $19.99" started a line in the Printing row)
+  var DOT = "\u00a0· ";
   var viewer = null;
   var lastFocus = null;
   var FORMATS = { commander: "Commander", paupercommander: "Pauper Commander", duel: "Duel Commander",
@@ -256,7 +259,7 @@
     side.appendChild(text);
     var dl = el("dl", "facts");
     var printing = [printLabel(card.set), card.rarity ? titleCase(card.rarity) : "",
-      card.finish && card.finish.toLowerCase() !== "normal" && card.finish.toLowerCase() !== "nonfoil" ? titleCase(card.finish) : ""].filter(Boolean).join(" · ");
+      card.finish && card.finish.toLowerCase() !== "normal" && card.finish.toLowerCase() !== "nonfoil" ? titleCase(card.finish) : ""].filter(Boolean).join(DOT);
     var price = card.price && !isNaN(Number(card.price)) ? money(card.price, "usd") : "";
     // The Printing row: a button that opens the Printings sheet (every printing, to watch one or,
     // on your own deck, to use one), so the viewer itself leads to the other printings (the owner:
@@ -275,7 +278,7 @@
       // stays at the row's right end instead of falling onto a line of its own
       var words = el("span", "txt");
       words.appendChild(el("span", "lbl", "Printings"));
-      words.appendChild(el("span", "val", printing + (price ? " · " + price : "")));
+      words.appendChild(el("span", "val", printing + (price ? DOT + price : "")));
       prow.appendChild(words);
       var chev = el("span", "chev", "›");
       chev.setAttribute("aria-hidden", "true");
@@ -298,7 +301,7 @@
     if (card.custom) {
       // what the deck knows of the member's custom card: its place in this deck and its tag
       var inDeck = card.qty ? (String(card.qty) + (String(card.qty) === "1" ? " copy" : " copies")) : "";
-      if (card.cat) inDeck += (inDeck ? " · " : "") + card.cat;
+      if (card.cat) inDeck += (inDeck ? DOT : "") + card.cat;
       fact(dl, "In this deck", inDeck);
       fact(dl, "Color tag", card.label ? String(card.label).split(",")[0] : "");
       // only what the gateway knows: no Scryfall card, and deck_stats leaves custom cards out of its price

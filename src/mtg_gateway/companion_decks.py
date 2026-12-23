@@ -255,7 +255,9 @@ NEW_PACKAGE_CSS = deck_extras.CSS + deck_extras.PACKAGE_FIELDS_CSS  # the New pa
 NEW_DECK_CSS = """
 /* the New deck box: the fields left, the tile preview right (a computer); a sheet on a phone */
 .mtgbox.nd-box{width:min(100%,50rem)}
-.nd-grid{display:grid;grid-template-columns:minmax(0,1fr) 13rem;gap:1.1rem;align-items:stretch}
+/* the preview is a My decks tile at its own size (242 px), at any text size: a picture keeps its size
+   and only the words grow (owner's pass-4 answer Q10 B; loop pass 5: it grew to 330 px at 200%) */
+.nd-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1.1rem;align-items:stretch}
 .nd-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:.9rem;min-width:0}
 .nd-top{display:grid;grid-template-columns:minmax(0,1fr) 11rem;gap:.75rem;align-items:start}
 /* the grids space the fields; the box's own .field + .field margin would set Format 12 px lower
@@ -300,7 +302,8 @@ NEW_DECK_CSS = """
 /* the tile at the top of its column, level with the fields (0.7.43: it floated mid-column) */
 .nd-prev{display:flex;flex-direction:column;justify-content:flex-start;padding-left:1.1rem;
   border-left:1px solid var(--border-soft)}
-.ndtile{display:block;border:1px solid var(--card-border);border-radius:var(--radius-panel);overflow:hidden;
+.ndtile{display:block;width:242px;max-width:100%;box-sizing:border-box;
+  border:1px solid var(--card-border);border-radius:var(--radius-panel);overflow:hidden;
   background:var(--surface)}
 .ndtile .thumb{position:relative;display:block;height:110px;
   background:linear-gradient(135deg,#3a3a3a,#1f1f1f)}

@@ -117,6 +117,10 @@ BROWSE_CSS = """
 .profile{container-type:inline-size}
 @container (max-width:42em){ .profile .social{flex-basis:100%}
   .profile .social > .btn,.profile .social > .soc{flex:1 1 auto;justify-content:center} }
+/* ... and where the name, beside them, breaks though the head's line would hold more of it
+   (static/topbar.js wide-word; loop pass 5, P25: a 40-letter name on three lines beside Follow) */
+.profile.wide-word .social{flex-basis:100%}
+.profile.wide-word .social > .btn,.profile.wide-word .social > .soc{flex:1 1 auto;justify-content:center}
 .profile .social .btn,.profile .social .soc{margin:0;display:inline-flex;align-items:center;gap:.4rem}
 .profile .social .soc[hidden]{display:none}
 .profile .social .soc.on{background:var(--orange);border-color:var(--orange);color:var(--on-orange)}
@@ -651,11 +655,9 @@ def profile_bar_html(query: dict[str, Any], found: dict[str, Any] | None, *, vie
 def _uname_breaks(name: str) -> str:
     """A user name for a heading: a break may come after an underscore that ends a part of four
     letters or more, so "Archivist_of_the_" stays together and no short part stands alone."""
-    parts = name.split("_")
-    out = ""
-    for part in parts[:-1]:
-        out += _esc(part) + "_" + ("<wbr>" if len(part) >= 4 else "")
-    return out + _esc(parts[-1])
+    # whole where it fits its line, broken after an underscore only where it is longer (loop pass
+    # 5, P4; UI-STANDARD Text)
+    return ui.whole_tokens(name, "_")
 
 
 def add_browse_routes(server: MCPServer, state: AppState) -> None:

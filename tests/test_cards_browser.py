@@ -325,23 +325,28 @@ def test_printings_card_lists_pictures_filters_and_sends_the_pick_to_the_assista
                 },
             )
             card.locator(".tile").nth(2).wait_for()
-            assert card.locator("#title").inner_text() == "Printings of Sol Ring"
-            assert card.locator("#count").inner_text().lower() == "3 printings"
+            assert card.locator("#title").inner_text().replace("\xa0", " ") == "Printings of Sol Ring"
+            assert card.locator("#count").inner_text().replace("\xa0", " ").lower() == "3 printings"
             assert card.locator(".tile").count() == 3 and card.locator(".tile img").count() == 3
             # Set names are data: the hostile one is text in the tile's label.
             assert "Secret Lair <b>Drop</b>" in card.locator(".tile").nth(1).get_attribute("aria-label")
-            assert "foil only" in card.locator(".tile").nth(1).inner_text()
+            assert "foil only" in card.locator(".tile").nth(1).inner_text().replace("\xa0", " ")
             # No fullscreen offered by this host: no Expand button.
             assert card.locator("#expand").get_attribute("class") == "small hidden"
             _shot(page, "printings-dark-600")
             # Filter by set name or code, and by finish.
             card.locator("#filter").fill("legends")
-            assert card.locator(".tile").count() == 1 and "CMR" in card.locator(".tile").first.inner_text()
+            assert card.locator(".tile").count() == 1 and "CMR" in card.locator(
+                ".tile"
+            ).first.inner_text().replace("\xa0", " ")
             card.locator("#filter").fill("")
             # the finish filter is the card's own chip row, never the host's native list
             assert card.locator("select").count() == 0
             card.locator("#finish button[data-finish=etched]").click()
-            assert card.locator("#finish button[aria-pressed=true]").inner_text() == "Etched"
+            assert (
+                card.locator("#finish button[aria-pressed=true]").inner_text().replace("\xa0", " ")
+                == "Etched"
+            )
             assert card.locator(".tile").count() == 1
             card.locator("#finish button[data-finish='']").click()
             assert card.locator(".tile").count() == 3
@@ -350,7 +355,7 @@ def test_printings_card_lists_pictures_filters_and_sends_the_pick_to_the_assista
             card.locator(".tile").nth(0).click()
             card.locator("#use").click()
             card.locator("#status.ok").wait_for()
-            assert "Picked: Sol Ring" in card.locator("#status").inner_text()
+            assert "Picked: Sol Ring" in card.locator("#status").inner_text().replace("\xa0", " ")
             assert card.locator(".tile.picked").count() == 1
             page.wait_for_function(
                 "() => window.log.some(m => m.method === 'ui/update-model-context')", timeout=5_000
@@ -382,7 +387,7 @@ def test_printings_card_lists_pictures_filters_and_sends_the_pick_to_the_assista
             # the list is.
             card = _open(page, "printings-card", {"structuredContent": summary})
             card.locator("#status:not(.hidden)").wait_for()
-            assert "assistant's message" in card.locator("#status").inner_text()
+            assert "assistant's message" in card.locator("#status").inner_text().replace("\xa0", " ")
             # An error result shows the message.
             card = _open(
                 page,
@@ -390,7 +395,7 @@ def test_printings_card_lists_pictures_filters_and_sends_the_pick_to_the_assista
                 {"structuredContent": {"ok": False, "error": "not_found", "message": "no card found"}},
             )
             card.locator("#status.err").wait_for()
-            assert "no card found" in card.locator("#status").inner_text()
+            assert "no card found" in card.locator("#status").inner_text().replace("\xa0", " ")
             assert not errors, errors
         finally:
             browser.close()
@@ -414,10 +419,17 @@ def test_picker_card_keeps_drops_and_picks_then_tells_the_assistant() -> None:
             )
             card.locator(".row").nth(2).wait_for()
             rows = card.locator("#rows > .row")
-            assert rows.count() == 3 and card.locator("#count").inner_text().lower() == "3 rows"
-            assert "Islnad <img src=x onerror=alert(1)>" in rows.nth(2).inner_text()  # text, not markup
-            assert "corrected" in rows.nth(2).inner_text() and "foil" in rows.nth(2).inner_text()
-            assert "which one?" in rows.nth(1).inner_text()
+            assert (
+                rows.count() == 3
+                and card.locator("#count").inner_text().replace("\xa0", " ").lower() == "3 rows"
+            )
+            assert "Islnad <img src=x onerror=alert(1)>" in rows.nth(2).inner_text().replace(
+                "\xa0", " "
+            )  # text, not markup
+            assert "corrected" in rows.nth(2).inner_text().replace("\xa0", " ") and "foil" in rows.nth(
+                2
+            ).inner_text().replace("\xa0", " ")
+            assert "which one?" in rows.nth(1).inner_text().replace("\xa0", " ")
             # Four things across one line: the tick, the picture, the name and the count (the count
             # must not wrap under the tick).
             tick, qty = (
@@ -427,12 +439,15 @@ def test_picker_card_keeps_drops_and_picks_then_tells_the_assistant() -> None:
             assert tick and qty and qty["x"] > tick["x"] and abs(qty["y"] - tick["y"]) < tick["height"]
             assert rows.nth(1).locator(".sugg .tile").count() == 2
             assert rows.nth(1).locator("input.check").is_disabled()  # nothing to keep until a pick
-            assert "not recognized" in card.locator("#note").inner_text()
+            assert "not recognized" in card.locator("#note").inner_text().replace("\xa0", " ")
             _shot(page, "picker-dark-600")
             # Pick a suggestion, untick the fuzzy row, confirm.
             rows.nth(1).locator(".sugg .tile").first.click()
             rows = card.locator("#rows > .row")
-            assert "picked" in rows.nth(1).inner_text() and rows.nth(1).locator("input.check").is_checked()
+            assert (
+                "picked" in rows.nth(1).inner_text().replace("\xa0", " ")
+                and rows.nth(1).locator("input.check").is_checked()
+            )
             rows.nth(2).locator("input.check").uncheck()
             card.locator("#use").click()
             card.locator("#status.ok").wait_for()
@@ -470,15 +485,17 @@ def test_deck_card_groups_by_category_and_shows_rules_text_on_tap() -> None:
                 },
             )
             card.locator(".row.cardrow").nth(3).wait_for()
-            assert card.locator("#title").inner_text() == "Sample <b>Deck</b>"
-            assert card.locator("#count").inner_text().lower() == "4 cards + 1 aside"
+            assert card.locator("#title").inner_text().replace("\xa0", " ") == "Sample <b>Deck</b>"
+            assert card.locator("#count").inner_text().replace("\xa0", " ").lower() == "4 cards + 1 aside"
             assert card.locator(".row.group").count() == 3 and card.locator(".row.cardrow").count() == 4
-            assert "not in deck" in card.locator(".row.group").nth(2).inner_text().lower()
             assert (
-                "Cultivate <img src=x onerror=alert(1)>" in card.locator(".row.cardrow").nth(2).inner_text()
+                "not in deck" in card.locator(".row.group").nth(2).inner_text().replace("\xa0", " ").lower()
             )
+            assert "Cultivate <img src=x onerror=alert(1)>" in card.locator(".row.cardrow").nth(
+                2
+            ).inner_text().replace("\xa0", " ")
             assert (
-                "Commander:" in card.locator("#stat").inner_text()
+                "Commander:" in card.locator("#stat").inner_text().replace("\xa0", " ")
                 and card.locator(".curve span").count() == 8
             )
             assert card.locator(".pips span").count() == 2
@@ -494,7 +511,7 @@ def test_deck_card_groups_by_category_and_shows_rules_text_on_tap() -> None:
             # one toggle, its word kept and its state pressed (settled item 52 of loop pass 4)
             assert (
                 card.locator("#grid .tile").count() >= 2
-                and card.locator("#viewbtn").inner_text() == "Pictures"
+                and card.locator("#viewbtn").inner_text().replace("\xa0", " ") == "Pictures"
                 and card.locator("#viewbtn").get_attribute("aria-pressed") == "true"
             )
             _shot(page, "deck-pictures-dark-600")
@@ -503,8 +520,8 @@ def test_deck_card_groups_by_category_and_shows_rules_text_on_tap() -> None:
             card.locator(".row.cardrow").first.click()
             card.locator("#detail:not(.hidden)").wait_for()
             card.locator("#dtext", has_text="Add {C}{C}").wait_for(timeout=5_000)
-            assert "<b>not markup</b>" in card.locator("#dtext").inner_text()
-            assert card.locator("#dname").inner_text().startswith("1× ")
+            assert "<b>not markup</b>" in card.locator("#dtext").inner_text().replace("\xa0", " ")
+            assert card.locator("#dname").inner_text().replace("\xa0", " ").startswith("1× ")
             _shot(page, "deck-detail-dark-600")
             card.locator("#close").click()
             assert card.locator("#detail").get_attribute("class") == "detail hidden"
@@ -533,7 +550,7 @@ def test_deck_card_groups_by_category_and_shows_rules_text_on_tap() -> None:
                 {"structuredContent": {"ok": True, "name": "X"}, "_meta": {"mtg/card": {"link": LINK}}},
             )
             card.locator("#status.err").wait_for()
-            assert "no longer valid" in card.locator("#status").inner_text()
+            assert "no longer valid" in card.locator("#status").inner_text().replace("\xa0", " ")
             assert not errors, errors
         finally:
             browser.close()
@@ -569,9 +586,9 @@ def test_deck_card_draws_the_deck_from_the_result_with_no_connection_to_the_gate
                 },
             )
             card.locator(".row.cardrow").nth(3).wait_for(timeout=5_000)
-            assert card.locator("#count").inner_text().lower() == "4 cards + 1 aside"
+            assert card.locator("#count").inner_text().replace("\xa0", " ").lower() == "4 cards + 1 aside"
             assert card.locator(".row.group").count() == 3 and card.locator(".row.cardrow").count() == 4
-            assert "Commander:" in card.locator("#stat").inner_text()
+            assert "Commander:" in card.locator("#stat").inner_text().replace("\xa0", " ")
             assert card.locator("#status").get_attribute("class") == "status hidden"
             assert gateway_calls == []
             # Without the deck in the result the card still falls back to the link, and says so
@@ -582,7 +599,7 @@ def test_deck_card_draws_the_deck_from_the_result_with_no_connection_to_the_gate
                 {"structuredContent": {"ok": True, "name": "X"}, "_meta": {"mtg/card": {"link": LINK}}},
             )
             card.locator("#status.err").wait_for()
-            assert "no connection to the gateway" in card.locator("#status").inner_text()
+            assert "no connection to the gateway" in card.locator("#status").inner_text().replace("\xa0", " ")
             assert gateway_calls and gateway_calls[0].startswith(LINK)
             assert not errors, errors
         finally:
@@ -610,10 +627,13 @@ def test_account_card_points_at_what_is_missing() -> None:
             }
             card = _open(page, "account-card", {"structuredContent": status})
             card.locator("#open").wait_for()
-            assert card.locator("#state").inner_text().lower() == "setup needed"
-            assert "link your Archidekt account" in card.locator("#summary").inner_text()
-            assert card.locator("#open").inner_text() == "Link Archidekt on the Account page"
-            assert "Ask me every time" in card.locator("#facts").inner_text()
+            assert card.locator("#state").inner_text().replace("\xa0", " ").lower() == "setup needed"
+            assert "link your Archidekt account" in card.locator("#summary").inner_text().replace("\xa0", " ")
+            assert (
+                card.locator("#open").inner_text().replace("\xa0", " ")
+                == "Link Archidekt on the Account page"
+            )
+            assert "Ask me every time" in card.locator("#facts").inner_text().replace("\xa0", " ")
             _shot(page, "account-dark-600")
             card.locator("#open").click()
             page.wait_for_function("() => window.log.some(m => m.method === 'ui/open-link')", timeout=5_000)
@@ -621,12 +641,11 @@ def test_account_card_points_at_what_is_missing() -> None:
             ready = {**status, "linked": True, "archidekt_username": "alice <b>x</b>", "name": "Alice"}
             card = _open(page, "account-card", {"structuredContent": ready})
             card.locator("#open").wait_for()
-            assert card.locator("#state").inner_text().lower() == "ready"
-            assert (
-                "alice <b>x</b>" in card.locator("#facts").inner_text()
-                and "Alice" in card.locator("#facts").inner_text()
-            )
-            assert card.locator("#open").inner_text() == "Open the Account page"
+            assert card.locator("#state").inner_text().replace("\xa0", " ").lower() == "ready"
+            assert "alice <b>x</b>" in card.locator("#facts").inner_text().replace(
+                "\xa0", " "
+            ) and "Alice" in card.locator("#facts").inner_text().replace("\xa0", " ")
+            assert card.locator("#open").inner_text().replace("\xa0", " ") == "Open the Account page"
             # the mode's label is account_status's, the words the Account page and the Guide use
             semi = {
                 **ready,
@@ -637,7 +656,9 @@ def test_account_card_points_at_what_is_missing() -> None:
             for width, theme in ((380, "light"), (380, "dark"), (700, "light"), (700, "dark")):
                 card = _open(page, "account-card", {"structuredContent": semi}, width=width, theme=theme)
                 card.locator("#open").wait_for()
-                assert "Apply low-risk changes without asking" in card.locator("#facts").inner_text()
+                assert "Apply low-risk changes without asking" in card.locator("#facts").inner_text().replace(
+                    "\xa0", " "
+                )
                 fit = page.frames[1].evaluate(
                     "() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]"
                 )
@@ -646,8 +667,8 @@ def test_account_card_points_at_what_is_missing() -> None:
             # writes off: the shared refusal wording, no setting name
             card = _open(page, "account-card", {"structuredContent": {**ready, "writes_enabled": False}})
             card.locator("#open").wait_for()
-            assert "Archidekt writes" in card.locator("#facts").inner_text()
-            text = card.locator("#summary").inner_text()
+            assert "Archidekt writes" in card.locator("#facts").inner_text().replace("\xa0", " ")
+            text = card.locator("#summary").inner_text().replace("\xa0", " ")
             assert "switch Archidekt writes on" in text and "MTG_" not in text, text
             # whoami's shape works too (a name, the version and the account page; nothing else).
             who = {
@@ -658,7 +679,7 @@ def test_account_card_points_at_what_is_missing() -> None:
             }
             card = _open(page, "account-card", {"structuredContent": who})
             card.locator("#open").wait_for()
-            facts = card.locator("#facts").inner_text()
+            facts = card.locator("#facts").inner_text().replace("\xa0", " ")
             assert "Alice" in facts and "version 0.7.9" in facts
             assert not errors, errors
         finally:
@@ -947,7 +968,7 @@ def _display_card(name: str, result: dict, ready: str, check) -> None:
                 {"structuredContent": {"ok": False, "error": "not_found", "message": "gone " + HOSTILE}},
             )
             card.locator("#status.err").wait_for()
-            assert ("gone " + HOSTILE) in card.locator("#status").inner_text()
+            assert ("gone " + HOSTILE) in card.locator("#status").inner_text().replace("\xa0", " ")
             assert card.locator("img[src='x']").count() == 0
         finally:
             browser.close()
@@ -969,21 +990,28 @@ def _keyboard_open(page, card, text: str) -> str:
 
 def test_compare_card_shows_each_side_and_the_differences_at_320px() -> None:
     def check(page, card) -> None:
-        assert ("Deck A " + HOSTILE) in card.locator("#sides").inner_text()
-        assert card.locator("#count").inner_text().lower() == "96 kept"
+        assert ("Deck A " + HOSTILE) in card.locator("#sides").inner_text().replace("\xa0", " ")
+        assert card.locator("#count").inner_text().replace("\xa0", " ").lower() == "96 kept"
         rows = card.locator("#list .row")
-        assert rows.count() == 1 and "Acidic Slime" in rows.first.inner_text()  # A only first
+        assert rows.count() == 1 and "Acidic Slime" in rows.first.inner_text().replace(
+            "\xa0", " "
+        )  # A only first
         # each tab counts its cards, as the summary does: "3 only in B" over 1 + 2 copies (item 12, T6)
-        assert "3 only in B" in card.locator("#summary").inner_text()
-        assert card.locator("#tabs button", has_text="In B only").locator(".n").inner_text() == "(3)"
+        assert "3 only in B" in card.locator("#summary").inner_text().replace("\xa0", " ")
+        assert (
+            card.locator("#tabs button", has_text="In B only").locator(".n").inner_text().replace("\xa0", " ")
+            == "(3)"
+        )
         card.locator("#tabs button", has_text="In B only").click()
         assert card.locator("#list .row").count() == 2
         # (a no-break space may join a line's last two words: owner's pass-4 answer Q5)
-        assert ("Arcane Signet " + HOSTILE) in card.locator("#list").inner_text().replace("\xa0", " ")
+        assert ("Arcane Signet " + HOSTILE) in card.locator("#list").inner_text().replace(
+            "\xa0", " "
+        ).replace("\xa0", " ")
         card.locator("#tabs button", has_text="In both").click()
         assert card.locator("#list .row").count() == 1  # Forest once, not twice
-        assert "15 → 14" in card.locator("#list .row").first.inner_text()
-        delta = card.locator("#delta").inner_text()
+        assert "15 → 14" in card.locator("#list .row").first.inner_text().replace("\xa0", " ")
+        delta = card.locator("#delta").inner_text().replace("\xa0", " ")
         assert "Lands" in delta and "−1" in delta and "+$3.50" in delta and "Tutors" not in delta
 
     _display_card("compare-card", {"structuredContent": COMPARE}, "#list .row", check)
@@ -1005,7 +1033,7 @@ def test_stats_card_shows_archidekts_estimate_only_when_no_bracket_is_set() -> N
     }
 
     def check(page, card) -> None:
-        text = card.locator("#verdict").inner_text()
+        text = card.locator("#verdict").inner_text().replace("\xa0", " ")
         assert "Archidekt's estimate from cards: Optimized (4)." in text
         assert ("may be a Bracket: Upgraded " + HOSTILE) in text and "set on the deck" not in text
 
@@ -1014,23 +1042,24 @@ def test_stats_card_shows_archidekts_estimate_only_when_no_bracket_is_set() -> N
 
 def test_stats_card_draws_curve_colours_price_and_verdict_at_320px() -> None:
     def check(page, card) -> None:
-        assert card.locator("#title").inner_text() == "Sample " + HOSTILE
+        assert card.locator("#title").inner_text().replace("\xa0", " ") == "Sample " + HOSTILE
         assert card.locator("#curve .col").count() == 8
         assert "15 at 3" in card.locator("#curve").get_attribute("aria-label")
         colours = card.locator("#colours li")
-        assert colours.count() == 3 and "30 symbols" in colours.nth(1).inner_text()  # U, G, C
-        facts = card.locator("#facts").inner_text()
+        assert colours.count() == 3 and "30 symbols" in colours.nth(1).inner_text().replace(
+            "\xa0", " "
+        )  # U, G, C
+        facts = card.locator("#facts").inner_text().replace("\xa0", " ")
         assert "$412.50" in facts and "3.12" in facts
         verdict = card.locator("#verdict")
         # a bracket set on the deck is the deck's bracket; the estimate is not shown beside it
-        assert (
-            "bad" in verdict.get_attribute("class")
-            and "Bracket: Core (2), set on the deck." in verdict.inner_text()
-        )
-        assert "Archidekt's estimate from cards" not in verdict.inner_text()
+        assert "bad" in verdict.get_attribute(
+            "class"
+        ) and "Bracket: Core (2), set on the deck." in verdict.inner_text().replace("\xa0", " ")
+        assert "Archidekt's estimate from cards" not in verdict.inner_text().replace("\xa0", " ")
         # the card glues a last word to its neighbour with a no-break space (no lone last word)
-        assert ("Banned: " + HOSTILE) in verdict.inner_text().replace("\xa0", " ")
-        assert card.locator("#state").inner_text().lower() == "2 problems"
+        assert ("Banned: " + HOSTILE) in verdict.inner_text().replace("\xa0", " ").replace("\xa0", " ")
+        assert card.locator("#state").inner_text().replace("\xa0", " ").lower() == "2 problems"
         assert _keyboard_open(page, card, "Open in the app") == "https://mtg.test/decks/42"
 
     _display_card("stats-card", {"structuredContent": STATS}, "#curve .col", check)
@@ -1043,10 +1072,13 @@ def test_stats_card_says_unknown_for_a_deck_nobody_priced_and_keeps_a_part_sum()
     from .test_card_search_filters_browser import CONTRAST
 
     def unpriced(page, card) -> None:
-        facts = card.locator("#facts").inner_text()
+        facts = card.locator("#facts").inner_text().replace("\xa0", " ")
         assert "$0.00" not in facts and "0 of 64" not in facts, facts
         price = card.locator("#facts li", has_text="Price")
-        assert price.count() == 1 and price.inner_text().split() == ["Price", "unknown"], facts
+        assert price.count() == 1 and price.inner_text().replace("\xa0", " ").split() == [
+            "Price",
+            "unknown",
+        ], facts
         got = price.locator("b").evaluate(
             "e => { const cs = getComputedStyle(e), ps = getComputedStyle(e.parentElement);"
             " return {weight: cs.fontWeight, size: parseFloat(cs.fontSize), around: parseFloat(ps.fontSize),"
@@ -1061,7 +1093,7 @@ def test_stats_card_says_unknown_for_a_deck_nobody_priced_and_keeps_a_part_sum()
 
     def part(page, card) -> None:
         price = card.locator("#facts li", has_text="Price")
-        words = price.inner_text().split()
+        words = price.inner_text().replace("\xa0", " ").split()
         assert words == ["Price", "$412.50", "(48", "of", "64", "priced)"], words
         assert price.locator("b").evaluate("e => getComputedStyle(e).fontWeight") != "400"
 
@@ -1072,9 +1104,11 @@ def test_stats_card_says_unknown_for_a_deck_nobody_priced_and_keeps_a_part_sum()
 def test_deck_list_card_lists_decks_with_covers_and_links_at_320px() -> None:
     def check(page, card) -> None:
         rows = card.locator("#list .row.deck")
-        assert rows.count() == 2 and card.locator("#title").inner_text() == "Your decks"
-        assert ("Sample " + HOSTILE) in rows.first.inner_text().replace("\xa0", " ")
-        assert "private" in rows.first.inner_text() and "commander" in rows.first.inner_text()
+        assert rows.count() == 2 and card.locator("#title").inner_text().replace("\xa0", " ") == "Your decks"
+        assert ("Sample " + HOSTILE) in rows.first.inner_text().replace("\xa0", " ").replace("\xa0", " ")
+        assert "private" in rows.first.inner_text().replace(
+            "\xa0", " "
+        ) and "commander" in rows.first.inner_text().replace("\xa0", " ")
         cover = rows.first.locator("img.cover")
         assert cover.count() == 1 and "art_crop" in cover.get_attribute("src")
         assert cover.get_attribute("src").startswith("https://api.scryfall.com/")
@@ -1088,9 +1122,9 @@ def test_deck_list_card_lists_decks_with_covers_and_links_at_320px() -> None:
     _display_card("deck-list-card", {"structuredContent": MY_DECKS}, "#list .row.deck", check)
 
     def check_search(page, card) -> None:
-        assert card.locator("#title").inner_text() == "Decks found"
-        assert ("by amy " + HOSTILE) in card.locator("#list").inner_text()
-        assert "more" in card.locator("#note").inner_text()
+        assert card.locator("#title").inner_text().replace("\xa0", " ") == "Decks found"
+        assert ("by amy " + HOSTILE) in card.locator("#list").inner_text().replace("\xa0", " ")
+        assert "more" in card.locator("#note").inner_text().replace("\xa0", " ")
         assert _keyboard_open(page, card, "Open in the app") == "https://mtg.test/decks/7"
 
     _display_card("deck-list-card", {"structuredContent": SEARCH}, "#list .row.deck", check_search)
@@ -1098,14 +1132,17 @@ def test_deck_list_card_lists_decks_with_covers_and_links_at_320px() -> None:
 
 def test_scan_card_flags_unrecognised_items_and_links_the_scan_page_at_320px() -> None:
     def check(page, card) -> None:
-        assert card.locator("#title").inner_text() == "Binder " + HOSTILE
+        assert card.locator("#title").inner_text().replace("\xa0", " ") == "Binder " + HOSTILE
         rows = card.locator("#list .row")
         assert rows.count() == 3
         assert "flag" in rows.first.get_attribute("class")  # the unrecognised item comes first
-        assert ("Zzyzx " + HOSTILE) in rows.first.inner_text()
-        assert "not recognized" in rows.first.inner_text()
-        assert "read as Islnad" in card.locator("#list").inner_text()
-        assert card.locator("#summary").inner_text() == "3 cards recognized, 1 item needs a look."
+        assert ("Zzyzx " + HOSTILE) in rows.first.inner_text().replace("\xa0", " ")
+        assert "not recognized" in rows.first.inner_text().replace("\xa0", " ")
+        assert "read as Islnad" in card.locator("#list").inner_text().replace("\xa0", " ")
+        assert (
+            card.locator("#summary").inner_text().replace("\xa0", " ")
+            == "3 cards recognized, 1 item needs a look."
+        )
         assert _keyboard_open(page, card, "Open the Scan page") == "https://mtg.test/scan"
 
     _display_card("scan-card", {"structuredContent": SCAN}, "#list .row", check)
@@ -1215,7 +1252,7 @@ def test_printings_card_says_when_the_list_came_from_the_gateways_copy() -> None
             assert note.is_visible() and note.get_attribute("role") == "status"
             # the picker's short line, word for word (audit P8); the card never says "and prices"
             said = f"As of {day} \u00b7 Scryfall can't be reached right now"
-            assert note.inner_text().strip() == said
+            assert note.inner_text().replace("\xa0", " ").strip() == said
             assert note.bounding_box()["y"] < card.locator("#grid").bounding_box()["y"]  # over the list
             # the day can't be read: the gateway's own line, from the link's JSON
             page.unroute("https://mtg.test/cards/data/*")
@@ -1223,7 +1260,7 @@ def test_printings_card_says_when_the_list_came_from_the_gateways_copy() -> None
             _route(page, printings=unread)
             card = _open(page, "printings-card", {"structuredContent": summary, **meta})
             card.locator(".tile").nth(2).wait_for()
-            assert card.locator("#asof").inner_text().strip() == AS_OF_NOTE
+            assert card.locator("#asof").inner_text().replace("\xa0", " ").strip() == AS_OF_NOTE
             assert AS_OF_NOTE == "From the gateway's own copy \u00b7 Scryfall can't be reached right now"
             # a live list: nothing there
             page.unroute("https://mtg.test/cards/data/*")
@@ -1269,7 +1306,10 @@ def test_stats_card_treats_a_missing_or_unreadable_total_as_unknown() -> None:
                 card = _open(page, "stats-card", {"structuredContent": {**STATS, "stats": {**base, **extra}}})
                 card.locator("#curve .col").first.wait_for(timeout=10_000)
                 price = card.locator("#facts li", has_text="Price")
-                assert " ".join(price.inner_text().split()) == said, (extra, price.inner_text())
+                assert " ".join(price.inner_text().replace("\xa0", " ").split()) == said, (
+                    extra,
+                    price.inner_text().replace("\xa0", " "),
+                )
                 plain = price.locator("b").evaluate("e => getComputedStyle(e).fontWeight") == "400"
                 assert plain == (said == "Price unknown"), (extra, said)
             assert errors == [], errors

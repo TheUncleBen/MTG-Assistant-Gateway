@@ -367,10 +367,9 @@ BADGE = """(textZoom) => {
     out.push("the count covers the icon's centre");
   const ox = Math.max(0, Math.min(b.right, i.right) - Math.max(b.left, i.left));
   const oy = Math.max(0, Math.min(b.bottom, i.bottom) - Math.max(b.top, i.top));
-  // a capped size: no taller than the 22 px icon's corner allows (NA5: 25 px at a 28 px root);
-  // under a text-only zoom (which scales px text too) its box follows its own line
-  const fs = parseFloat(getComputedStyle(nb).fontSize);
-  if (b.height > (textZoom ? Math.max(20.5, fs * 1.25) : 20.5))
+  // it grows with the icon it sits on (loop pass 5, P2), never past the icon's corner: at most
+  // 0.6 of the icon's height (18 px on the 22 px icon at 100%; NA5: 25 px over a 22 px icon)
+  if (b.height > Math.max(20.5, 0.6 * i.height))
     out.push('the count is ' + Math.round(b.height) + 'px tall');
   if (ox * oy > 0.3 * i.width * i.height)
     out.push('the count covers ' + Math.round(100 * ox * oy / (i.width * i.height)) + '% of the icon');
@@ -507,9 +506,11 @@ DANGLING = r"""(root) => {
       const ra = a >= 0 ? box(a) : null, rb = b < chars.length ? box(b) : null;
       const around = (j) => chars.slice(Math.max(0, j - 14), j + 14).map(x => x[2]).join('')
         .replace(/\s+/g, ' ');
+      // a "·" may end a line, never start one (owner's pass-4 answer Q4; loop pass 5, P21: "where
+      // the break falls after the '·' ... it is fine"); a " / " is held on both sides
       if (ra && Math.abs(ra.top - me.top) > half)
         out.push('"' + c + '" starts a line: "' + around(k).trim() + '"');
-      else if (rb && Math.abs(rb.top - me.top) > half)
+      else if (slash && rb && Math.abs(rb.top - me.top) > half)
         out.push('"' + c + '" ends a line: "' + around(k).trim() + '"');
     }
   }
@@ -764,9 +765,18 @@ ICON_BUTTONS = r"""() => {
     for (const n of b.childNodes) {
       const span = n.nodeType === 1 && n.tagName === 'SPAN' && !n.classList.contains('sr-only');
       if (n.nodeType !== 3 && !span) continue;
-      const r = document.createRange(); r.selectNodeContents(n);
-      for (const x of r.getClientRects())
-        if (x.width > 0) { tops.push(Math.round(x.top)); rights.push(x.right); }
+      // the label's drawn words: a visually hidden copy (a short word's full text, kept as the
+      // button's name) draws nothing
+      const texts = n.nodeType === 3 ? [n] : [];
+      if (span) {
+        const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+        for (let t; (t = w.nextNode());) if (!t.parentElement.closest('.sr-only')) texts.push(t);
+      }
+      for (const t of texts) {
+        const r = document.createRange(); r.selectNodeContents(t);
+        for (const x of r.getClientRects())
+          if (x.width > 0) { tops.push(Math.round(x.top)); rights.push(x.right); }
+      }
     }
     if (new Set(tops).size < 2) continue;  // a one-line label
     const cs = getComputedStyle(b), br = b.getBoundingClientRect();

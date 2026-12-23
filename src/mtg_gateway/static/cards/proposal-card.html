@@ -58,13 +58,8 @@ li.add .qty{color:var(--green)} li.remove .qty{color:var(--red)}
 ul.changes li.group{display:block;padding:5px 10px;font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
   color:var(--muted);background:var(--bg2);border-left-color:var(--border)}
 ul.changes li.more-row{display:block;padding:4px 10px;border-left-color:var(--border)}
-/* The state and risk badges stay whole: on a narrow card the risk badge moves under the state one. */
-.badges{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;flex:0 1 auto;min-width:min-content}
-/* At large text sizes the badges move under the title rather than over it,
-   and the risk badge may wrap */
-.head{flex-wrap:wrap}
-.head h1{flex:1 1 10rem}
-.head .badges{margin-left:auto}
+/* The state and risk badges stay whole and follow the title's last word (the cards' head, _base.css);
+   on a narrow card the risk badge moves under the state one, and the risk badge may wrap */
 .badge.risk{white-space:normal;text-align:center;flex:0 1 auto}
 /* beside the High label when Full auto applies the change anyway: a plain note, not a label */
 .nopress{display:inline-flex;align-items:center;gap:4px;font-size:.75rem;color:var(--muted);white-space:nowrap}
@@ -91,7 +86,9 @@ button:disabled{opacity:1;cursor:wait}
 .card.stub .sum,.card.stub ul.changes,.card.stub .note,.card.stub .foot,.card.stub .also,.card.stub .why,
 .card.stub .notsent{display:none}
 .card.stub .status{margin-top:6px}
-/* Open in the app or browser: a grey capsule (_base.css a.cap) under the status line, on a one-line card too */
+/* Open in the app or browser: the cards' link button (_base.css a.link) in a row of its own under the
+   status line, at its right from 600 px as every card's buttons (one look for one function: loop
+   pass 5, P27/P32; it was a grey capsule alone at the row's left) */
 .open-row{margin-top:10px}
 .card.stub .head h1{font-size:1rem}
 </style>
@@ -112,7 +109,7 @@ button:disabled{opacity:1;cursor:wait}
   <div class="why hidden" id="why">
     <label for="reason">Tell your assistant why (optional), so it can propose something better:</label>
     <textarea id="reason" maxlength="500" placeholder="e.g. keep the Islands, cut a creature instead"></textarea>
-    <div class="actions"><button type="button" class="danger" id="reject-go">Reject this proposal</button><button type="button" id="reject-cancel">Keep it open</button></div>
+    <div class="actions"><button type="button" id="reject-cancel">Keep it open</button><button type="button" class="danger" id="reject-go">Reject this proposal</button></div>
   </div>
   <div class="status hidden" id="status" role="status" aria-live="polite" tabindex="-1"></div>
   <div class="open-row hidden" id="open-row"></div>
@@ -823,7 +820,7 @@ button:disabled{opacity:1;cursor:wait}
       ok.disabled = no.disabled = true; armed = false;
       ok.onclick = function () { decide("approve"); };
       no.onclick = function () { askWhy(true); };
-      a.appendChild(ok); a.appendChild(no);
+      a.appendChild(no); a.appendChild(ok);  // the main button last, at the right (owner's Q14)
       setTimeout(function () { armed = true; if (!busy) { ok.disabled = false; no.disabled = false; } }, ARM_DELAY_MS);
     } else if (p.state === "pending" && p.writes_enabled && !p.assistant_may_apply) {
       var open = el("button", "primary", "Apply on the review page"); open.type = "button";
@@ -858,11 +855,11 @@ button:disabled{opacity:1;cursor:wait}
     }
     var openRow = $("open-row"); openRow.replaceChildren();
     if (p.review_url) {
-      var rv = el("a", "cap", "Open in the app or browser"); rv.href = "#";
+      var rv = el("a", "link", "Open in the app or browser"); rv.href = "#";
       rv.onclick = function (e) { e.preventDefault(); openLink(p.review_url); };
       openRow.appendChild(rv);
     }
-    openRow.className = "open-row" + (p.review_url ? "" : " hidden");
+    openRow.className = "open-row actions" + (p.review_url ? "" : " hidden");
     reportSize();
   }
 
@@ -960,20 +957,22 @@ button:disabled{opacity:1;cursor:wait}
       setTimeout(function () { if (!busy) all.disabled = false; }, ARM_DELAY_MS);
       // the press redraws the buttons, so focus moves to what replaced them (keyboard users)
       all.onclick = function () { if (!confirming) { confirming = true; renderAlso(); $("also").focus(); } else applyAll(); };
-      acts.appendChild(all);
+      // Cancel or Review all first, the main button last, at the right (owner's Q14; loop pass 5, P29)
       if (confirming) {
         var cancel = el("button", "", "Cancel"); cancel.type = "button";
         cancel.onclick = function () { confirming = false; renderAlso(); var a = $("apply-all"); (a || $("also")).focus(); };
         acts.appendChild(cancel);
       }
-    }
-    if (w.review_all_url && !confirming) {
-      var rv = el("a", "link", "Review all"); rv.href = "#";
-      rv.onclick = function (e) { e.preventDefault(); openLink(w.review_all_url); };
-      acts.appendChild(rv);
-    }
+      if (w.review_all_url && !confirming) acts.appendChild(reviewAll(w));
+      acts.appendChild(all);
+    } else if (w.review_all_url && !confirming) acts.appendChild(reviewAll(w));
     box.className = "also";
     reportSize();
+  }
+  function reviewAll(w) {
+    var rv = el("a", "link", "Review all"); rv.href = "#";
+    rv.onclick = function (e) { e.preventDefault(); openLink(w.review_all_url); };
+    return rv;
   }
 
   function applyAll() {

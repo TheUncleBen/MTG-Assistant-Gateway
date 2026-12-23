@@ -110,7 +110,8 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cs-more-wrap .muted{font-size:.9rem}
 .cs-more-wrap button{margin:0;min-width:12rem}
 /* the tile grid: as many tiles of the chosen size as fit (M 168 px at least; S and L in the theme) */
-.cardgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,12rem),1fr));gap:1rem .9rem;
+.cardgrid{--tile-max:185px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,168px),1fr));
+  gap:1rem .9rem;
   list-style:none;margin:0 0 1rem;padding:0}
 .cardgrid .cc{display:flex;flex-direction:column;gap:.5rem;min-width:0}
 .cardgrid .pic,.cardlist .pic{all:unset;display:block;cursor:pointer;position:relative;aspect-ratio:5/7;
@@ -127,6 +128,11 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cardgrid .pic .ph,.cardlist .pic .ph{position:absolute;inset:0;display:grid;
   grid-template-columns:minmax(0,1fr);align-content:center;padding:.5rem;text-align:center;font-weight:700;
   color:var(--text);overflow-wrap:break-word;font-size:.85rem}
+/* the picture keeps its width at any text size (loop pass 5, P3); a stand-in whose words need more
+   room than the picture's height at large text makes the tile taller, never cuts the name: its
+   box is the picture's at the least (aspect-ratio with its content's height as the floor) */
+.cardgrid .pic:has(> .ph){overflow:visible;min-height:auto}
+.cardgrid .pic > .ph{position:relative;inset:auto;min-height:100%;border-radius:inherit}
 .cardgrid .meta{display:flex;flex-direction:column;gap:.15rem;min-width:0}
 /* the name and its ⋮ share the first row, the mana cost the second (a row every tile keeps, so
    a land's type line sits level with its neighbours'); a long name stops at two lines, and a
@@ -140,11 +146,28 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .cardgrid .nm .mana{grid-column:1 / -1;grid-row:2;min-width:0;flex-wrap:nowrap;overflow:hidden;
   max-width:100%;height:1.4em}
 .cardgrid .nm .kebab{grid-column:2;grid-row:1}
+/* a name whose longest word does not fit beside the ⋮ (a tile at 200% text: "Talisman") takes the
+   row, and the ⋮ ends the mana cost's line under it (static/topbar.js wide-word: every tile of the
+   grid alike, so the tiles stay level) */
+.cardgrid:not(.collgrid) .nm.wide-word{grid-template-rows:auto auto}
+.cardgrid:not(.collgrid) .nm.wide-word > span:first-child{grid-column:1 / -1}
+.cardgrid:not(.collgrid) .nm.wide-word .mana{grid-column:1}
+/* ... its pips wrapping onto a second line beside the ⋮ where they are longer than the room left
+   ({G}{G}{U}{G}{G}{U} cut at 720 px and 200%; loop pass 5) */
+.cardgrid:not(.collgrid) .nm.wide-word .mana{flex-wrap:wrap;height:auto;overflow:visible;row-gap:.15rem}
+.cardgrid:not(.collgrid) .nm.wide-word .kebab{grid-row:2;align-self:center}
+/* (a card with no mana cost, a land, puts its ⋮ at the end of its type line's first line, as a deck
+   tile does (static/topbar.js .ww-trail): on a line of its own under the name it stood alone,
+   loop pass 5) */
 .cardgrid .ty,.cardgrid .pr{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word}
 .cardgrid .ty{line-height:1.3;min-height:2.6em}  /* the whole type line (Q3) */
 .cardgrid .add,.cardlist .add{margin:0;min-width:0}
 /* every card of a row is as tall as the tallest, its Add to deck on the row's bottom edge */
 .cardgrid .add{width:100%;margin-top:auto}
+/* (its sides give way, not its words: a tile keeps its picture's width at 200% (Q10 B) and "Add to
+   deck" spilled out of a 57 px label between 32 px sides at 1440 px with the browser's text doubled;
+   loop pass 5) */
+.cardgrid .add{padding-inline:max(8px,.4em)}
 .cardgrid .add > span,.cardlist .add > span{min-width:0}
 /* the list view: one row a card, columns that fold under the name on narrow screens */
 .cardlist{list-style:none;margin:0 0 1rem;padding:0;border:1px solid var(--border);
@@ -247,8 +270,13 @@ html[data-card-size=s] .cardgrid .wbtn{width:var(--ctl)}
    The Watch pill is icon only on those narrow tiles, as at S (its words stay for a screen reader) */
 @media (max-width:420px){
   html:not([data-card-size=l]) .cardgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  /* a page too narrow for two cards with their words (200% text): one a row */
-  @container (max-width:20em){ html:not([data-card-size=l]) .cardgrid{grid-template-columns:1fr} }
+  /* a page too narrow for two tiles with their words (200% text): one tile a row, its words across
+     the row, its picture as wide as it is two a row (loop pass 5, P3; owner's answer Q10 B) */
+  @container (max-width:20em){
+    html:not([data-card-size=l]) .cardgrid{grid-template-columns:minmax(0,1fr);--pic-w:calc(50% - .45rem);
+      --tile-max:none} }
+  html:not([data-card-size=l]) .cardgrid .cc > :is(.picwrap,.pic){width:var(--pic-w,100%)}
+  html:not([data-card-size=l]) .cardgrid .cc > :is(.picwrap,.pic):has(.ph){width:100%}
   html:not([data-card-size=l]) .cardgrid .wbtn span{position:absolute;width:1px;height:1px;
     overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   html:not([data-card-size=l]) .cardgrid .wbtn{padding:0;justify-content:center;width:32px}}

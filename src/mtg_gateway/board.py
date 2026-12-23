@@ -119,7 +119,7 @@ def _cat_verb(r: dict[str, Any]) -> str:
 
 
 def member_arrows(text: Any) -> str:
-    """A diff line as a member reads it on a card or page: "1 → 2 Sol Ring", the arrow the cards
+    """A diff line as a member reads it on a card or page: "Add 1 Sol Ring (1 → 2)", the arrow the cards
     draw, never the diff's "1 -> 2" (0.7.46 review F10). Older stored lines are read the same way."""
     return str(text or "").replace(" -> ", " → ")
 
@@ -141,9 +141,14 @@ def what_changed(old_rows: list[dict[str, Any]] | None, new_rows: list[dict[str,
     old, new = clean(old_rows), clean(new_rows)
     was = {line for line, _ in old}
     now = {line for line, _ in new}
-    gone = [f"no longer {words or line}" for line, words in old if line not in now]
+
+    # (a count line, "Add 1 X (1 -> 2)", reads on inside the sentence: "now add 1 X (1 → 2)")
+    def low(line: str) -> str:
+        return line[:1].lower() + line[1:] if line.startswith(("Add ", "Remove ")) else line
+
+    gone = [f"no longer {words or low(line)}" for line, words in old if line not in now]
     also = "" if gone else "also "  # "now also adds" only when the new version keeps all the old did
-    bits = [f"now {also}{words}" if words else f"now {line}" for line, words in new if line not in was]
+    bits = [f"now {also}{words}" if words else f"now {low(line)}" for line, words in new if line not in was]
     bits += gone
     text = member_arrows("; ".join(bits)) or "the same changes"
     return text if len(text) <= WHAT_CHANGED_MAX else text[: WHAT_CHANGED_MAX - 3] + "..."

@@ -215,10 +215,14 @@ SETTING_ROWS = """() => [...document.querySelectorAll('.set-row')].filter(r => r
     // the label mid-window (a row is taller than a phone's window at 200%), under no bar
     lab.scrollIntoView({block: 'center', behavior: 'instant'});
     const lr = lab.getBoundingClientRect(), cr = ctl.getBoundingClientRect();
-    const ox = Math.min(lr.right, cr.right) - Math.max(lr.left, cr.left);
-    const oy = Math.min(lr.bottom, cr.bottom) - Math.max(lr.top, cr.top);
+    // the label's drawn lines against the control: a switch floated at the end of the name's first
+    // line (loop pass 5, P32) sits inside the label's box, beside its words
+    const q = document.createRange(); q.selectNodeContents(lab);
+    const over = [...q.getClientRects()].filter(x => x.width > 0).some(x =>
+      Math.min(x.right, cr.right) - Math.max(x.left, cr.left) > 1 &&
+      Math.min(x.bottom, cr.bottom) - Math.max(x.top, cr.top) > 1);
     const hit = document.elementFromPoint(lr.left + Math.min(lr.width, 20), lr.top + lr.height / 2);
-    return {label: lab.textContent.trim(), overlap: ox > 1 && oy > 1,
+    return {label: lab.textContent.trim(), overlap: over,
       covered: !(hit && text.contains(hit)),
       ems: text.getBoundingClientRect().width / parseFloat(getComputedStyle(text).fontSize),
       rowEms: row.getBoundingClientRect().width / parseFloat(getComputedStyle(text).fontSize)};
@@ -277,7 +281,10 @@ DOWNLOAD = """() => {
   const li = a.closest('li'), r = a.getBoundingClientRect(), lr = li.getBoundingClientRect();
   const q = document.createRange(); q.selectNodeContents(a);
   const lines = new Set([...q.getClientRects()].filter(x => x.width > 0).map(x => Math.round(x.top))).size;
-  return {text: a.textContent.trim(), height: Math.round(r.height), lines,
+  // its name: the full words (where an approved short word shows, they stay as its visually hidden
+  // name, static/topbar.js)
+  const full = a.querySelector('.sr-only');
+  return {text: (full || a).textContent.trim(), height: Math.round(r.height), lines,
     inside: r.left >= lr.left - 1 && r.right <= lr.right + 1};
 }"""
 

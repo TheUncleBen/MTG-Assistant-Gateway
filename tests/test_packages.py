@@ -304,7 +304,7 @@ async def test_a_package_is_added_as_reviewed_adds_and_counts_one_import_when_ap
     assert p["ok"] is True, p
     lines = p["diff"].splitlines()
     assert lines[0] == "From card package “Fetches”: 1 card (left out, in the deck already: Sol Ring)", lines
-    assert lines[1].startswith("+1 Arcane Signet"), lines
+    assert lines[1].startswith("Add 1 Arcane Signet"), lines
     assert stack.ark.account.package_imports == {}  # nothing counted for a proposal
     done = await _browser_apply(stack.h, p["proposal_id"])
     assert done["state"] == "applied", done
@@ -588,7 +588,7 @@ async def test_a_plain_add_names_its_color_tag_on_the_review_line(stack: Stack) 
         )
     )
     assert p["ok"], p
-    assert "+1 Opt, color tag Combo (#00ff00)" in p["diff"].splitlines(), p["diff"]
+    assert "Add 1 Opt, color tag Combo (#00ff00)" in p["diff"].splitlines(), p["diff"]
     from mtg_gateway.pages import _change_rows
 
     html_rows, _counts, _net = _change_rows(p["rows"], p["diff"])

@@ -382,9 +382,10 @@ def test_every_control_is_a_44_px_target(server: Server, walk, kw: dict) -> None
 
 
 def test_the_tab_bar_keeps_its_names_whole_or_shows_icons_alone(server: Server, walk) -> None:  # noqa: F811
-    """At 200% text on a 360 px phone the tab bar's labels no longer fit ("Assi…"): the bar then
-    shows the icons alone, each tab still named for a screen reader (Home, Decks, Assistant,
-    Binder, Account). At normal size the labels are shown whole."""
+    """At 200% text on a 360 px phone the tab bar's labels no longer fit ("Assi…"). Loop pass 5, P1
+    (agreed fix: "labels stay ... never dropped"; it replaces the icons-alone rule this test first
+    held): every label shows whole at 200% too, on the phone's bar and on the Fold's rail, nothing
+    cut, the same names as at normal size."""
     from playwright.sync_api import sync_playwright
 
     exe, sid, _ = walk
@@ -404,16 +405,16 @@ def test_the_tab_bar_keeps_its_names_whole_or_shows_icons_alone(server: Server, 
         page.evaluate("() => window.dispatchEvent(new Event('resize'))")
         redrawn(page)
         large = page.evaluate(TABBAR)
-        assert large["icons"] and large["cut"] == [], large
-        assert large["hidden"] == len(large["names"]), large
-        assert large["names"] == normal["names"], "the names stay, for screen readers"
+        assert not large["icons"] and large["cut"] == [], large
+        assert large["hidden"] == 0, large
+        assert large["names"] == normal["names"], large
         # the Fold's rail at the same 200% text: its labels grow with the text too (final polish AC1)
-        # and do not fit its 80 px, so it shows the icons alone as well, nothing cut
+        # and the rail grows to its longest label word, so they show whole as well, nothing cut
         page.set_viewport_size({"width": 717, "height": 800})
         redrawn(page)
         back = page.evaluate(TABBAR)
         assert back["cut"] == [], back
-        assert back["icons"] and back["names"] == normal["names"], back
+        assert not back["icons"] and back["hidden"] == 0 and back["names"] == normal["names"], back
         browser.close()
     assert errors == []
 

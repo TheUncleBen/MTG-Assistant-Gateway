@@ -73,7 +73,7 @@ async def test_a_remove_takes_out_that_row_only_and_names_its_category(stack: St
         sub,
         [{"action": "remove", "card_name": "Sol Ring", "relation_id": _rel(stack, "Optional Artwork")}],
     )
-    assert "-1 Sol Ring [Optional Artwork]" in p["diff"], p["diff"]
+    assert "Remove 1 Sol Ring [Optional Artwork]" in p["diff"], p["diff"]
     assert _rows(stack) == [r for r in before if r[0] != "Optional Artwork"]
 
 
@@ -93,7 +93,7 @@ async def test_a_quantity_change_counts_that_row_only(stack: Stack) -> None:
             }
         ],
     )
-    assert "2 -> 1 Sol Ring [Sideboard]" in p["diff"], p["diff"]
+    assert "Remove 1 Sol Ring [Sideboard] (maybeboard/sideboard) (2 -> 1)" in p["diff"], p["diff"]
     assert _rows(stack) == [(c, 1 if c == "Sideboard" else q, s, n) for c, q, s, n in before]
 
 

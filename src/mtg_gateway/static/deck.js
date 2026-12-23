@@ -2789,7 +2789,11 @@
       qtyLabels.push({ el: n, card: card, show: relabel });
       minus.addEventListener("click", function () { stepQty(card, -1); });
       plus.addEventListener("click", function () { stepQty(card, 1); });
-      ctl.appendChild(minus); ctl.appendChild(n); ctl.appendChild(plus);
+      // − n + kept together: where "Copies" and the steps do not fit on one line (a 360 px phone at
+      // 200% text) the steps take the next line whole, never cut at the viewer's edge (P15)
+      var steps = el("span", "steps");
+      steps.appendChild(minus); steps.appendChild(n); steps.appendChild(plus);
+      ctl.appendChild(steps);
       acts.push(ctl);
       var move = el("button", "btn", "Move to…");
       move.type = "button";
@@ -4886,6 +4890,8 @@
     if (!t) return;
     $$("[role=tab]", xb).forEach(function (o) { o.setAttribute("aria-selected", o === t ? "true" : "false"); });
     $$(".xpane", xb).forEach(function (p) { p.hidden = p.getAttribute("data-pane") !== t.getAttribute("data-tab"); });
+    // the open pane's Copy in the action row (none on Files)
+    $$("[data-pane-btn]", xb).forEach(function (b) { b.hidden = b.getAttribute("data-pane-btn") !== t.getAttribute("data-tab"); });
   });
   // Delete box: the solid red button waits for the deck's name
   var typed = $("#delete #typed"), del = $("#delete .acts button.danger");

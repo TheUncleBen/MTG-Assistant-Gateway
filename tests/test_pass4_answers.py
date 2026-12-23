@@ -88,16 +88,15 @@ def test_chat_cards_fill_the_chat_width():
     assert ".card{max-width:720px}" not in (cards / "proposal-card.html").read_text()
 
 
-def test_card_pictures_keep_their_size_when_the_text_grows():
-    """Q10: at 200% text a card's picture keeps its normal size and only the text grows; the
-    Watchlist no longer hides its pictures on a narrow phone at large text, and the name is real
-    text beside the picture."""
-    from mtg_gateway import binder_hub, cardsearch_view, watchlist_page
+def test_the_watchlist_shows_its_pictures_with_the_name_as_text():
+    """Q10: the Watchlist no longer hides its pictures on a narrow phone at large text, and the
+    name is real text beside the picture. (That pictures keep their size at 200% is measured in the
+    page, not read from the CSS: the matrix kind pic-grow, tests/test_loop_pass4_browser.py; a
+    check of three CSS rules passed while the Collection grid's pictures doubled, loop pass 5.)"""
+    from mtg_gateway import watchlist_page
 
     wl = Path(watchlist_page.__file__).read_text()
     assert ".watch-page .w-t .tr > .thumb{display:none}" not in wl
-    assert ".bn-open .pic{width:36px;" in Path(binder_hub.__file__).read_text()
-    assert ".cardlist .pic{width:42px;" in Path(cardsearch_view.__file__).read_text()
 
 
 def test_a_deck_tiles_folder_line_shows_in_full():

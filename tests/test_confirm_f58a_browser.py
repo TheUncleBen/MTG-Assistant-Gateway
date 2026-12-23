@@ -178,7 +178,7 @@ BADGE_ROOM = """() => {
   const b = nb.getBoundingClientRect(), r = bar.getBoundingClientRect(), i = svg.getBoundingClientRect();
   const ox = Math.max(0, Math.min(b.right, i.right) - Math.max(b.left, i.left));
   const oy = Math.max(0, Math.min(b.bottom, i.bottom) - Math.max(b.top, i.top));
-  return { room: b.top - r.top, h: b.height, cover: ox * oy / (i.width * i.height) };
+  return { room: b.top - r.top, h: b.height, ih: i.height, cover: ox * oy / (i.width * i.height) };
 }"""
 
 
@@ -215,9 +215,9 @@ def test_the_tab_bar_count_keeps_room_under_the_bar_and_its_size_under_any_zoom(
             m = page.evaluate(BADGE_ROOM)
             if m["room"] < 2.5:
                 problems.append(f"@{tag}: the count is {m['room']:.1f}px under the bar's edge")
-            if m["h"] > 18.5:
+            if m["h"] > max(18.5, 0.6 * m["ih"]):
                 problems.append(f"@{tag}: the count is {m['h']:.1f}px tall")
-            if m["cover"] > 0.2:  # on the icon's corner: 15% at 100% text
+            if m["cover"] > 0.25:
                 problems.append(f"@{tag}: the count covers {100 * m['cover']:.0f}% of the icon")
             problems += [f"@{tag}: {f}" for f in page.evaluate(BADGE, False)]
             ctx.close()

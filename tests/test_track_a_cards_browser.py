@@ -16,7 +16,7 @@ from .test_consent_browser import _chromium_or_skip, _launch
 from .waits import redrawn
 
 # the proposal card's way to the review page: a grey capsule under the status line
-OPEN_CAP = "#status + .open-row a.cap"
+OPEN_CAP = "#status + .open-row a.link"
 OPEN_WORDS = "Open in the app or browser"
 
 pytest.importorskip("playwright")
@@ -165,18 +165,18 @@ def test_the_waiting_card_approves_one_and_applies_all_after_a_confirm(width: in
                 theme,
             )
             card.locator("#row-p1").wait_for()
-            assert card.locator("h1").inner_text() == "Waiting changes to Sample Deck"
+            assert card.locator("h1").inner_text().replace("\xa0", " ") == "Waiting changes to Sample Deck"
             # another app's change has its review link only
             assert card.locator("#row-p3 button").count() == 0
-            assert card.locator("#row-p3 a.link").inner_text() == "Review"
+            assert card.locator("#row-p3 a.link").inner_text().replace("\xa0", " ") == "Review"
             # data stays text
-            assert "<img" in card.locator("#row-p2 .name").inner_text()
-            assert card.locator("#row-p2 .why").inner_text() == "Island is at 13 now."
-            assert "1 from ChatGPT also waits." in card.locator("#note").inner_text()
+            assert "<img" in card.locator("#row-p2 .name").inner_text().replace("\xa0", " ")
+            assert card.locator("#row-p2 .why").inner_text().replace("\xa0", " ") == "Island is at 13 now."
+            assert "1 from ChatGPT also waits." in card.locator("#note").inner_text().replace("\xa0", " ")
             # nothing is sent before a press
             assert not _tool_calls(page, "confirm_proposal") and not _tool_calls(page, "confirm_waiting")
             card.locator("#apply-all:not([disabled])").wait_for()
-            assert card.locator("#apply-all").inner_text() == "Apply all 2"
+            assert card.locator("#apply-all").inner_text().replace("\xa0", " ") == "Apply all 2"
             # no sideways scrolling at any width
             overflow = card.locator("body").evaluate("b => b.scrollWidth - b.clientWidth")
             assert overflow <= 0, overflow
@@ -187,7 +187,7 @@ def test_the_waiting_card_approves_one_and_applies_all_after_a_confirm(width: in
             assert _tool_calls(page, "confirm_proposal") == [
                 {"proposal_id": "p1", "approval": "code-1", "decision": "reject"}
             ]
-            assert card.locator("#row-p1 .done").inner_text() == "Rejected"
+            assert card.locator("#row-p1 .done").inner_text().replace("\xa0", " ") == "Rejected"
             # with one left of the set, Apply all is gone (it needs two)
             assert card.locator("#apply-all").count() == 0
         finally:
@@ -223,7 +223,7 @@ def test_apply_all_on_the_waiting_card_lists_the_order_then_sends_the_set() -> N
                 {"structuredContent": changed, "_meta": WAITING_META},
                 {"confirm_waiting": DONE},
             )
-            assert "Changed by ChatGPT" in card.locator("#row-p1").inner_text()
+            assert "Changed by ChatGPT" in card.locator("#row-p1").inner_text().replace("\xa0", " ")
             # by keyboard: the press redraws the buttons, and focus lands on what replaced them
             card.locator("#apply-all:not([disabled])").focus()
             page.keyboard.press("Enter")
@@ -233,7 +233,9 @@ def test_apply_all_on_the_waiting_card_lists_the_order_then_sends_the_set() -> N
             assert card.locator("#apply-all:focus").count() == 1
             page.keyboard.press("Enter")
             assert card.locator("#confirm:focus").count() == 1
-            assert "Apply 2 changes in this order" in card.locator("#confirm-text").inner_text()
+            assert "Apply 2 changes in this order" in card.locator("#confirm-text").inner_text().replace(
+                "\xa0", " "
+            )
             assert card.locator("#order li").all_inner_texts() == [
                 "#1 +1 Opt\nChanged by ChatGPT. Last change: Opt instead of Ponder.",
                 "#2 -1 Island <img src=x onerror=alert(1)>",
@@ -251,12 +253,12 @@ def test_apply_all_on_the_waiting_card_lists_the_order_then_sends_the_set() -> N
                 }
             ]
             assert card.locator("#status:focus").count() == 1
-            assert card.locator("#status").inner_text() == "Applied 1. 1 not sent."
+            assert card.locator("#status").inner_text().replace("\xa0", " ") == "Applied 1. 1 not sent."
             assert card.locator("#res-list li").all_inner_texts() == [
                 "Applied: #1 +1 Opt Undo",  # Undo on the line itself (QOL-01)
                 "Not sent: #2 -1 Island. Needs a look.",
             ]
-            assert card.locator("#row-p1 .done").inner_text() == "Applied"
+            assert card.locator("#row-p1 .done").inner_text().replace("\xa0", " ") == "Applied"
             assert card.locator("#actions a.link", has_text="Undo or see the details").count() == 1
             # Undo of that one change: undo_proposal with its own code; the line says so
             page.evaluate(
@@ -269,7 +271,7 @@ def test_apply_all_on_the_waiting_card_lists_the_order_then_sends_the_set() -> N
             card.locator("#status.ok", has_text="Undone.").wait_for()
             assert _tool_calls(page, "undo_proposal") == [{"proposal_id": "p1", "approval": "code-1"}]
             assert card.locator("#res-list li").all_inner_texts()[0] == "Undone: #1 +1 Opt"
-            assert card.locator("#row-p1 .done").inner_text() == "Undone"
+            assert card.locator("#row-p1 .done").inner_text().replace("\xa0", " ") == "Undone"
             _shot(page, "waiting-card-result-390")
         finally:
             browser.close()
@@ -347,10 +349,10 @@ def test_the_proposal_card_names_the_others_and_applies_all(width: int, theme: s
             )
             card.locator("#also:not(.hidden)").wait_for()
             assert (
-                card.locator("#also-text").inner_text()
+                card.locator("#also-text").inner_text().replace("\xa0", " ")
                 == "1 more from Claude waits on this deck. 1 from ChatGPT also waits."
             )
-            assert card.locator("#also a.link").inner_text() == "Review all"
+            assert card.locator("#also a.link").inner_text().replace("\xa0", " ") == "Review all"
             _shot(page, f"proposal-card-also-{width}-{theme}")
             card.locator("#apply-all:not([disabled])").focus()
             page.keyboard.press("Enter")
@@ -358,6 +360,7 @@ def test_the_proposal_card_names_the_others_and_applies_all(width: int, theme: s
             assert (
                 card.locator("#also-text")
                 .inner_text()
+                .replace("\xa0", " ")
                 .startswith("Apply these 2 changes to this deck, oldest first?")
             )
             # the confirm lists what the press applies, a held one and a changed one saying so
@@ -380,7 +383,7 @@ def test_the_proposal_card_names_the_others_and_applies_all(width: int, theme: s
                 }
             ]
             assert not _tool_calls(page, "confirm_proposal")
-            assert card.locator("#status").inner_text() == "Applied 2."
+            assert card.locator("#status").inner_text().replace("\xa0", " ") == "Applied 2."
             assert card.locator("#status:focus").count() == 1
             assert card.locator("#also").get_attribute("class") == "also hidden"
             assert card.locator("#actions a.link", has_text="Undo on the review page").count() == 1
@@ -431,7 +434,7 @@ def test_the_card_quotes_the_comment_and_offers_no_undo_for_an_account_action(wi
                 theme,
             )
             card.locator("#rows li").first.wait_for()
-            text = card.locator("#rows").inner_text()
+            text = card.locator("#rows").inner_text().replace("\xa0", " ")
             assert "Delete your comment on the deck by amy: “Cut the second Sol Ring.”" in text, text
             assert card.locator("a.link", has_text="Undo on the review page").count() == 0
             assert card.locator(OPEN_CAP, has_text=OPEN_WORDS).count() == 1
@@ -473,10 +476,12 @@ def test_the_card_says_who_changed_a_change_and_where_to_approve_another_apps(wi
                 page.route("https://api.scryfall.com/**", lambda r: r.abort())
                 card = _open(page, card_html(), {"structuredContent": data, "_meta": {}}, {}, theme)
                 card.locator("#note:not(.hidden)").wait_for()
-                note = card.locator("#note").inner_text()
+                note = card.locator("#note").inner_text().replace("\xa0", " ")
                 assert want in note, note
                 assert "here on the review page" not in note
-                assert "version 3" not in card.locator("#foot").inner_text()  # said once, above
+                assert "version 3" not in card.locator("#foot").inner_text().replace(
+                    "\xa0", " "
+                )  # said once, above
                 _shot(
                     page,
                     f"proposal-card-changed-{width}-{theme}"
@@ -579,11 +584,11 @@ def test_approve_reads_the_change_again_and_shows_a_new_wait_first(width: int, t
             page.evaluate("(r) => { window.replies.get_proposal = r; }", now_held)
             card.locator("#approve:not([disabled])").click()
             card.locator("#status.err").wait_for()
-            assert card.locator("#status").inner_text() == (
+            assert card.locator("#status").inner_text().replace("\xa0", " ") == (
                 "This change has changed status since the card was drawn. Read the note above, then "
                 "press Apply again if you still want it."
             )
-            note = card.locator("#note").inner_text()
+            note = card.locator("#note").inner_text().replace("\xa0", " ")
             # the Held line says why, once; the next line says what it means
             assert "Held. It depends on #1, which failed." in note and "It needs your press." in note, note
             assert "is held because" not in note, note
@@ -637,7 +642,7 @@ def test_approve_says_when_it_could_not_check_and_waits_for_a_second_press() -> 
             )
             card.locator("#approve:not([disabled])").click()
             card.locator("#status.err").wait_for()
-            assert card.locator("#status").inner_text() == (
+            assert card.locator("#status").inner_text().replace("\xa0", " ") == (
                 "This card could not check the change again, so nothing was applied yet. Press "
                 "Apply again to apply it as shown here, or use the review page."
             )
@@ -719,8 +724,8 @@ def test_a_hold_set_after_the_card_was_drawn_is_shown_when_the_card_cannot_check
             card.locator("#status.err").wait_for()
             card.locator("#approve:not([disabled])").click()
             card.locator("#status.err", has_text="now held").wait_for()
-            assert card.locator("#status").inner_text() == NOW_HELD_TEXT
-            body = card.locator("#card").inner_text()
+            assert card.locator("#status").inner_text().replace("\xa0", " ") == NOW_HELD_TEXT
+            body = card.locator("#card").inner_text().replace("\xa0", " ")
             assert "Held. It would replace #1, which was applied." in body
             # said once: the Held line says why, the next line only what it means
             assert "It needs your press." in body and "This one would replace" not in body, body
@@ -815,8 +820,8 @@ def test_approve_on_the_waiting_card_shows_a_hold_set_after_it_was_drawn(
             assert _tool_calls(page, "confirm_proposal") == [
                 {"proposal_id": "p1", "approval": "code-1", "decision": "approve", "shown_status": ""}
             ]
-            assert card.locator("#status").inner_text() == WAITING_NOW_HELD_TEXT
-            row = card.locator("#row-p1").inner_text()
+            assert card.locator("#status").inner_text().replace("\xa0", " ") == WAITING_NOW_HELD_TEXT
+            row = card.locator("#row-p1").inner_text().replace("\xa0", " ")
             assert "Held" in row and "It would replace #3, which was applied." in row, row
             assert "still waits" not in row, row  # no line the hold made untrue
             assert card.locator("#row-p1 .done").count() == 0  # still waiting: Approve stays
@@ -887,7 +892,7 @@ def test_apply_all_on_the_proposal_card_lists_what_it_did_not_send_and_why(width
             page.evaluate("(r) => { window.replies.get_proposal = r; }", {**PROPOSAL, "state": "applied"})
             card.locator("#apply-all:not([disabled])", has_text="Apply 2 changes").click()
             card.locator("#status.ok").wait_for()
-            assert card.locator("#status").inner_text() == "Applied 1. 1 not sent."
+            assert card.locator("#status").inner_text().replace("\xa0", " ") == "Applied 1. 1 not sent."
             # (a last word keeps to the word before it by a no-break space: pass-4 answer Q5)
             sent = [t.replace("\xa0", " ") for t in card.locator("#not-sent li").all_inner_texts()]
             assert sent == ["#1 +1 Opt: " + why]
@@ -1081,10 +1086,10 @@ def test_the_no_press_badge_fits_a_phone_at_any_text_size(width: int, text: str)
             frame = page.frames[1]
             frame.evaluate("(t) => { document.documentElement.style.fontSize = t; }", text)
             redrawn(frame)
-            assert badge.inner_text().lower() == "high"
+            assert badge.inner_text().replace("\xa0", " ").lower() == "high"
             assert "high" in (badge.get_attribute("class") or "")
             note = card.locator("#nopress")
-            assert note.inner_text().lower() == "no press needed"
+            assert note.inner_text().replace("\xa0", " ").lower() == "no press needed"
             assert "hidden" not in (note.get_attribute("class") or "")
             assert badge.locator("svg").count() == 1 and note.locator("svg").count() == 1  # their icons
             box = frame.evaluate(
@@ -1130,7 +1135,7 @@ def test_a_low_risk_copy_is_called_a_change_not_an_edit(width: int, theme: str) 
             page.route("https://api.scryfall.com/**", lambda r: r.abort())
             card = _open(page, card_html(), {"structuredContent": clone, "_meta": {}}, {}, theme)
             card.locator("#note:not(.hidden)").wait_for()
-            note = card.locator("#note").inner_text()
+            note = card.locator("#note").inner_text().replace("\xa0", " ")
             assert (
                 "Low risk (copies a deck and changes nothing that exists): your assistant may apply this "
                 "without asking." in note
@@ -1180,7 +1185,10 @@ def test_apply_all_on_the_waiting_card_posts_nothing_as_the_user_and_a_row_appro
             card.locator("#row-p1 button:not(.danger):not([disabled])").first.click()
             card.locator("#row-p1 .done").wait_for()
             page.wait_for_function("() => window.log.some(m => m.method === 'ui/update-model-context')")
-            assert card.locator("#status").inner_text() == "Applied. The deck is liked on Archidekt."
+            assert (
+                card.locator("#status").inner_text().replace("\xa0", " ")
+                == "Applied. The deck is liked on Archidekt."
+            )
             # fixed wait: a negative check: nothing is posted as the person (ui/message) within 300 ms
             page.wait_for_timeout(300)
             assert not [m for m in page.evaluate("() => window.log") if m.get("method") == "ui/message"]
@@ -1272,26 +1280,35 @@ def test_the_waiting_cards_rows_show_their_outcome_after_an_apply() -> None:
                 {"structuredContent": rows, "_meta": meta},
                 {"confirm_waiting": result, "confirm_proposal": {"ok": True, "state": "rejected"}},
             )
-            assert card.locator("#row-p1 .sub").inner_text().startswith("Waiting · Low · by Claude")
-            assert "Last change: Opt: 1 → 2." in card.locator("#row-p1 .why").inner_text()
+            assert (
+                card.locator("#row-p1 .sub")
+                .inner_text()
+                .replace("\xa0", " ")
+                .startswith("Waiting · Low · by Claude")
+            )
+            assert "Last change: Opt: 1 → 2." in card.locator("#row-p1 .why").inner_text().replace(
+                "\xa0", " "
+            )
             card.locator("#apply-all:not([disabled])").click()
             card.locator("#go:not([disabled])").click()
             card.locator("#result:not(.hidden)").wait_for()
             # the rows say what happened to them, in the words of the result list
-            p1 = card.locator("#row-p1 .sub").inner_text()
+            p1 = card.locator("#row-p1 .sub").inner_text().replace("\xa0", " ")
             assert p1.startswith("Applied · by Claude"), p1
             assert "Waiting" not in p1 and "Low" not in p1
-            p2 = card.locator("#row-p2 .sub").inner_text()
+            p2 = card.locator("#row-p2 .sub").inner_text().replace("\xa0", " ")
             assert p2.startswith("Failed · by Claude"), p2
             assert "High" not in p2
-            assert "Archidekt refused the change." in card.locator("#row-p2").inner_text()
-            assert card.locator("#row-p4 .sub").inner_text().startswith("Waiting · Low")
+            assert "Archidekt refused the change." in card.locator("#row-p2").inner_text().replace(
+                "\xa0", " "
+            )
+            assert card.locator("#row-p4 .sub").inner_text().replace("\xa0", " ").startswith("Waiting · Low")
             # one row rejected on its own buttons
             card.locator("#row-p4 button", has_text="Reject").click()
             card.locator("#row-p4 .done", has_text="Rejected").wait_for()
-            p4 = card.locator("#row-p4 .sub").inner_text()
+            p4 = card.locator("#row-p4 .sub").inner_text().replace("\xa0", " ")
             assert p4.startswith("Rejected · by Claude"), p4
-            assert card.locator("#count").inner_text().lower() == "0 waiting"
+            assert card.locator("#count").inner_text().replace("\xa0", " ").lower() == "0 waiting"
             _shot(page, "waiting-card-outcomes-390")
         finally:
             browser.close()

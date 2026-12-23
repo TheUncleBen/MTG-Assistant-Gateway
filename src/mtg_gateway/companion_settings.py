@@ -188,8 +188,10 @@ SETTINGS_CSS = """
 .ds form.catnew h3{margin:0 0 .5rem}
 .ds form.catnew .row{display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center}
 .ds form.catnew{container-type:inline-size}
-.ds form.catnew .row input[type=text]{flex:1 1 14rem;min-height:var(--ctl);margin:0}
-.ds form.catnew .row .btn{flex:0 0 auto;width:auto;margin:0}
+/* the field takes the line's room; its button, at its own width beside it, fills the line when it
+   wraps under the field (pass 5, P32: Create category sat alone at the left of an empty line) */
+.ds form.catnew .row input[type=text]{flex:1000 1 14rem;min-height:var(--ctl);margin:0}
+.ds form.catnew .row .btn{flex:1 0 auto;width:auto;margin:0}
 .ds form.catnew .row .ds-sw{flex:1 1 100%}
 .ds .confirmform label.mv{display:block;font-weight:700;margin:.75rem 0 .25rem}
 .ds .ds-cats + .acts{border-top:0;padding-top:.5rem}
@@ -214,15 +216,17 @@ SETTINGS_CSS = """
 .ds .ds-inline{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 /* the box (or the themed select's button, or the suggest wrapper) takes the room, the button its
    own; at large text the button wraps under the box instead of leaving the window */
-.ds .ds-inline > *{flex:1 1 12rem;min-width:0}
+.ds .ds-inline > *{flex:1000 1 12rem;min-width:0}
 /* as wide as its words, on one line while that fits its row; wider than the row, it wraps its
    words instead of running out of the window (600 px at 200% text: 35 px, audit AU2) */
-.ds .ds-inline > .btn,.ds .ds-inline > button{flex:0 0 auto;width:auto;margin:0;max-width:100%;
+.ds .ds-inline > .btn,.ds .ds-inline > button{flex:1 0 auto;width:auto;margin:0;max-width:100%;
   white-space:normal}
+/* ...and fills the line when it wraps under the box, as Create category (pass 5, P32: Set cover
+   sat alone at the left of an empty line); beside the box the box's 1000 to 1 takes the room */
 .ds .ds-inline .msel-btn,.ds .ui-row .ctl .msel-btn{max-width:100%}
 /* the themed select's button is the box here, not a button: it takes the room like a field
    ("No folder" and Move sat at the left of an empty row; pass 4, item 19) */
-.ds .ds-inline > button.msel-btn{flex:1 1 12rem;width:auto}
+.ds .ds-inline > button.msel-btn{flex:1000 1 12rem;width:auto}
 /* the narrowest phone at the browser's largest text (320 px, 200%): the box's side room gives way
    to its hint ("Find a tag", "Username", "e.g. Removal" were cut); 1rem at every usual size */
 .ds .ds-inline input,.ds form.catnew .row input[type=text]{padding-inline:min(1rem,4vw)}
@@ -537,8 +541,9 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             + row(
                 "<label for='name'>Deck name</label>",
                 "",
-                f"<input id='name' type='text' name='name' value='{_esc(v.get('name', deck.name))}' "
-                "required maxlength='200'>",
+                # the whole name shows, on two lines where it is longer than its box (loop pass 5, P6)
+                f"<textarea id='name' name='name' class='oneline' rows='1' required maxlength='200' "
+                f"autocomplete='off'>{_esc(v.get('name', deck.name))}</textarea>",
             )
             + row(
                 "<label for='deck_format'>Format</label>",

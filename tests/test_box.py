@@ -122,7 +122,7 @@ def test_the_box_look_is_rounder_and_softer_than_the_panels_in_both_themes() -> 
     assert ".mtgbox .body{flex:1 1 auto;min-height:0;overflow:auto" in css
     assert "html.mtgbox-open,html.mtgbox-open body{overflow:hidden}" in css
     # a bottom sheet on phones with the safe area kept clear
-    phone = css[css.index("@media (max-width:599.98px){\n  .mtgbox-scrim{align-items:flex-end") :]
+    phone = css[css.index("  .mtgbox-scrim{align-items:flex-end") :]
     assert "border-radius:var(--radius-box) var(--radius-box) 0 0" in phone
     assert "padding-bottom:calc(1.25rem + env(safe-area-inset-bottom))" in phone
     assert ".mtgbox-scrim > .mtgbox{transform:translateY(100%)}" in phone

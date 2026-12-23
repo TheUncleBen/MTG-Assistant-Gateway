@@ -89,7 +89,9 @@ async def test_a_change_that_no_longer_fits_is_skipped_and_the_rest_go_on(stack:
     run = await _apply(h, [one, two, three])
     assert [a["proposal_id"] for a in run["applied"]] == [one, three], run
     assert [a["proposal_id"] for a in run["not_sent"]] == [two]
-    assert run["not_sent"][0]["why"].startswith("Not applied: The deck changed. Reviewed: 15 -> 13 Forest")
+    assert run["not_sent"][0]["why"].startswith(
+        "Not applied: The deck changed. Reviewed: Remove 2 Forest (15 -> 13)"
+    )
     row = h.db.get_proposal(two, SUB)
     assert row["state"] == "pending" and row["status"] == "needs_look"
     assert _qty(ark, "Forest") == 14 and _qty(ark, "Opt") == 1
@@ -111,7 +113,7 @@ async def test_the_confirm_lists_the_order_and_what_stays_waiting(stack: Stack) 
     assert [c["board_no"] for c in deck["changes"]] == [2, 3]
     assert deck["older_waiting"] == 1 and deck["older_text"] == "1 older change to this deck stays waiting."
     assert plan["count"] == 2 and plan["rows"] == 2
-    assert deck["changes"][0]["summary"] == "+1 Swamp"
+    assert deck["changes"][0]["summary"] == "Add 1 Swamp"
     assert old not in [c["proposal_id"] for c in deck["changes"]]
 
 

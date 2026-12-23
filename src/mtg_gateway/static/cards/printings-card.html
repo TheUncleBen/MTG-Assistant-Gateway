@@ -15,6 +15,8 @@
 .detail .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
 /* a button that wraps to a line of its own fills it rather than sit alone at its start (loop pass 4) */
 .detail .acts > *{flex:1 1 auto}
+/* (the card's buttons from 600 px: at the right, their own width, the main one last; _base.css .actions) */
+@media (min-width:600px){.detail .acts{justify-content:flex-end}.detail .acts > *{flex:0 1 auto}}
 #detail .cap{font-size:.8125rem;color:var(--muted);overflow-wrap:break-word}
 #detail .cap b{color:var(--text);font-weight:600;font-size:.9375rem}
 /* the words of the card as text, under the picture on a phone: what a small picture cannot show */
@@ -37,7 +39,7 @@
   <div class="head"><h1 id="title">Printings</h1><span class="badge info" id="count"></span></div>
   <p class="sum" id="summary">Loading the printings…</p>
   <div class="toolbar" id="toolbar">
-    <input type="search" id="filter" placeholder="Filter by set name or code" aria-label="Filter printings" autocomplete="off">
+    <input type="search" id="filter" placeholder="Filter by set name or code" data-short-ph="Set or code" aria-label="Filter printings" autocomplete="off">
     <div class="chips finish" id="finish" role="group" aria-label="Finish"><button type="button" class="on" data-finish="" aria-pressed="true">Any finish</button><button type="button" data-finish="foil" aria-pressed="false">Foil</button><button type="button" data-finish="nonfoil" aria-pressed="false">Non-foil</button><button type="button" data-finish="etched" aria-pressed="false">Etched</button></div>
     <button type="button" class="small" id="bigger" aria-pressed="false">Bigger pictures</button>
     <button type="button" class="small hidden" id="expand">Expand</button>
@@ -167,12 +169,12 @@
     var use = el("button", "primary", picked === c ? "Picked" : "Use this printing"); use.type = "button"; use.id = "use";
     use.disabled = picked === c;
     use.onclick = function () { pick(c); };
-    acts.appendChild(use);
     if (typeof c.scryfall_uri === "string" && c.scryfall_uri.indexOf("https://scryfall.com/") === 0) {
       var s = el("a", "link", "Open on Scryfall"); s.href = "#";
       s.onclick = function (e) { e.preventDefault(); B.openLink(c.scryfall_uri, function (t) { B.setStatus(t, ""); }); };
       acts.appendChild(s);
     }
+    acts.appendChild(use);  // the main button last, at the right (owner's Q14; loop pass 5, P29)
     $("detail").className = "detail flow";
     $("card").className = "card viewing";
     $("back").focus();

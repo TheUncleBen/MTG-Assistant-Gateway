@@ -165,7 +165,9 @@ def break_points(value: str) -> str:
     """``value`` escaped, with a line-break chance (``<wbr>``) after each ``/ _ . : ? & = |`` that
     a letter or digit follows: a technical value wraps at its parts, never inside one (A1.2; loop
     pass 4: "add|remove|set_quantity" broke inside "set" at 200% on a phone)."""
-    return re.sub(r"([/_.:?&=|])(?=[0-9A-Za-z])", r"\1<wbr>", html.escape(value, quote=False))
+    # each word whole where it fits its line (loop pass 5, P4: "claude." / "ai", "mtg-" / "gateway"
+    # broke at a mark though the word fit the next line): ui.whole_tokens
+    return ui.whole_tokens(value, "/_.:?&=|-")
 
 
 def copy_field(key: str, label: str, value: str, rows: int = 0) -> str:
@@ -893,7 +895,8 @@ INSTALL_CSS = (
     ".copyfield{margin:.5rem 0}.copyfield label{margin:.2rem 0 .3rem}"
     # the Copy button drops under the box when the two no longer share the row (a 320 px screen
     # with the browser's font doubled: final audit F02)
-    ".copyline{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-start}"
+    # (Copy as tall as the box beside it: pass 4 A15)
+    ".copyline{display:flex;flex-wrap:wrap;gap:.5rem;align-items:stretch}"
     # the box keeps at least two thirds of the row; where Copy beside it would leave it less, Copy
     # goes under it at the row's full width (loop pass 2, Q7: a box a third of the row wide, two
     # words a line, beside Copy). The box takes the room (flex-grow 1000), Copy only its own width
@@ -903,7 +906,10 @@ INSTALL_CSS = (
     ".copyline textarea.fit{resize:none;overflow-x:auto;overflow-y:hidden;field-sizing:content;"
     "min-height:var(--ctl);overflow-wrap:normal;word-break:normal;white-space:pre-wrap}"
     # a one-line value drawn as code: the field's frame, its text breaking at its parts (A1.2)
-    ".copyline .copyval{flex:1000 1 66.667%;min-width:0;display:block;box-sizing:border-box;"
+    # a one-line value asks for its whole line (flex-basis auto: its width unbroken), so Copy stays
+    # beside it only while it fits on one line; where it would wrap, Copy goes under it (loop pass
+    # 5, P26: "http://127.0.0.1:" / "56657/mcp" beside Copy at 200% on a Fold, pass 4 A21)
+    ".copyline .copyval{flex:1000 1 auto;min-width:0;display:block;box-sizing:border-box;"
     "min-height:var(--ctl);padding:.55rem .75rem;border:1px solid var(--control-border);"
     "border-radius:var(--radius);background:var(--surface);color:var(--text);font-size:.95rem;"
     "line-height:1.45;overflow-wrap:break-word;white-space:normal}"
@@ -1012,8 +1018,8 @@ def add_setup_routes(server: MCPServer, state: AppState) -> None:
         e = html.escape
         ctx = _context(state, page=True, signed_in=sub is not None)
         md_url = f"{s.public_url}/install.md" + (f"?for={client}" if client else "")
-        # the address is a link that breaks only after the gateway's address, never mid-word
-        md_shown = f"{e(s.public_url)}/<wbr>install.md" + (f"?for={client}" if client else "")
+        # whole where it fits its line, broken at its parts only where it is longer (ui.whole_tokens)
+        md_shown = ui.whole_tokens(md_url, "/_.:?&=|-")
         intro = (
             f"<div class='card'><p>{e(INTRO, quote=False)}</p>"
             "<p class='muted small'>Giving an AI agent this page's address and saying “install this "

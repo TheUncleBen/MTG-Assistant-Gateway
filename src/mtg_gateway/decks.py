@@ -1069,16 +1069,26 @@ def row_line(r: dict[str, Any]) -> str:
     kind = r.get("kind")
     label = row_label(r)
     side = " (maybeboard/sideboard)" if r.get("zone") == "side" else ""
+    # a count change reads "Add 1 X" / "Remove 1 X", never "+1 X" or "Change +1" (owner's pass-4
+    # answer Q16; loop pass 5, P40)
     if kind == "add":
-        return f"+{r['qty']} {label}{side}"
+        return f"Add {r['qty']} {label}{side}"
     if kind in ("remove", "change") and r.get("companion_card"):
         return row_line({**r, "companion_card": None}) + " (the deck's companion)"
     if kind == "remove":
-        return f"-{r['qty']} {label}{side}"
+        return f"Remove {r['qty']} {label}{side}"
     if kind == "change":
+        try:
+            d = int(r["after"]) - int(r["before"])
+        except (TypeError, ValueError):
+            d = 0
+        if d:
+            line = f"{'Add' if d > 0 else 'Remove'} {abs(d)} {label}{side} ({r['before']} -> {r['after']})"
+        else:
+            line = f"{r['before']} -> {r['after']} {label}{side}"
         if r.get("fold"):  # a commander's rows fold into its commander-zone row
-            return f"{r['before']} -> {r['after']} {label}{side}. {commander_stays_text(r['fold'])}"
-        return f"{r['before']} -> {r['after']} {label}{side}"
+            return f"{line}. {commander_stays_text(r['fold'])}"
+        return line
     if kind == "deck_category":  # the deck's own category: renamed or its flags changed
         return category_line(r)
     if kind == "custom_card":  # one of the member's custom cards in the deck
@@ -2932,7 +2942,7 @@ def restore_rows(snapshot: Deck, current: Deck) -> tuple[list[dict[str, Any]], l
             continue
         payload.extend(_entry("remove", r, 0) for r in rows)
         lines.append(_rel_row("remove", rows[0], qty=sum(r.quantity for r in rows)))
-    return payload, category_lines + sorted(lines, key=lambda r: row_line(r).split(" ", 1)[-1].lower())
+    return payload, category_lines + sorted(lines, key=lambda r: row_label(r).lower())
 
 
 def build_payload(

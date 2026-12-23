@@ -31,13 +31,16 @@
   // parts (/ _ . : ? & =), never inside a run of letters or digits ("127.0.0.1:47 / 361").
   (function () {
     var HEAD = "h1, h2, h3, h4, legend, summary, dt, th, label, .lab, .ui-group";
-    var HY = /[0-9A-Za-zÀ-ɏ]+(?:-[0-9A-Za-zÀ-ɏ]+)+/g;
+    // (with a file name's extension: "IDP-AUTHENTIK.md" broke before ".md" at 320 px and 200%,
+    // loop pass 5)
+    var HY = /[0-9A-Za-zÀ-ɏ]+(?:-[0-9A-Za-zÀ-ɏ]+)+(?:\.[0-9A-Za-z]+)*/g;
     var PARTS = /([\/_.:?&=|])(?=[0-9A-Za-z])/;
     function texts(el, test) {
       var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), out = [];
       for (var t = w.nextNode(); t; t = w.nextNode()) {
         var p = t.parentElement;
-        if (p && test.test(t.nodeValue) && !p.closest(".hyw, textarea, input, select, option, script, style, pre")) out.push(t);
+        if (p && test.test(t.nodeValue) && !p.closest(".hyw, .brk, textarea, input, select, option, script, style, pre" +
+            (test === PARTS ? "" : ", code, kbd, samp, .sr-only"))) out.push(t);
       }
       return out;
     }
@@ -46,6 +49,33 @@
       if (root.matches(sel)) fn(root);
       var all = root.querySelectorAll(sel);
       for (var i = 0; i < all.length; i++) fn(all[i]);
+    }
+    // ... and in every other reading text a hyphenated word is held to one line too (loop pass 5,
+    // P4: "two-card" in a deck's note and "mtg-gateway" in a setup step broke at the hyphen though
+    // they fit the next line): as targeted glue (.glue, the Q4 glue below), an inline run that does
+    // not wrap, so text-wrap:pretty still sees the line, and that goes back to wrapping where the
+    // word is longer than its whole line
+    function prose(root) {
+      if (root.nodeType !== 1) return;
+      texts(root, /\w-\w/).forEach(function (t) {
+        var p = t.parentElement;
+        // (nor a text unglued already because the pair was wider than its line: [data-noglue])
+        // (a card's name, [data-card], holds its hyphens with U+2011 below)
+        if (p.closest(HEAD) || p.closest(".glue, .name, .nm, .title, [data-name], [data-card], .ui-seg, .msel-btn, [data-noglue]")) return;
+        var v = t.nodeValue, frag = document.createDocumentFragment(), last = 0, m;
+        HY.lastIndex = 0;
+        while ((m = HY.exec(v))) {
+          frag.appendChild(document.createTextNode(v.slice(last, m.index)));
+          var s = document.createElement("span");
+          s.className = "glue";
+          s.textContent = m[0];
+          frag.appendChild(s);
+          last = m.index + m[0].length;
+        }
+        frag.appendChild(document.createTextNode(v.slice(last)));
+        if (/flex|grid/.test(getComputedStyle(p).display)) { var run = document.createElement("span"); run.appendChild(frag); frag = run; }
+        t.parentNode.replaceChild(frag, t);
+      });
     }
     function heads(root) {
       each(root, HEAD, function (h) {
@@ -69,20 +99,31 @@
         });
       });
     }
+    // a technical value's word is a box of its own (.brk) with its break chances inside: it moves to
+    // the next line whole where it fits there, and breaks at its parts only where it is longer than
+    // its whole line (loop pass 5, P4: "claude." / "ai", "/mcp" after "http://…:37287" though the
+    // address fit the next line; ui.whole_tokens draws the same on the server)
     function codes(root) {
       each(root, "code:not(.copyval)", function (c) {
+        if (c.querySelector(".brk")) return;
         texts(c, PARTS).forEach(function (t) {
-          var parts = t.nodeValue.replace(/([\/_.:?&=|])(?=[0-9A-Za-z])/g, "$1\u0000").split("\u0000"),
-            frag = document.createDocumentFragment();
-          parts.forEach(function (p, i) {
-            if (i) frag.appendChild(document.createElement("wbr"));
-            frag.appendChild(document.createTextNode(p));
+          var frag = document.createDocumentFragment();
+          t.nodeValue.split(/(\s+)/).forEach(function (w) {
+            if (!w) return;
+            if (/^\s+$/.test(w) || !PARTS.test(w)) { frag.appendChild(document.createTextNode(w)); return; }
+            var box = document.createElement("span");
+            box.className = "brk";
+            w.replace(/([\/_.:?&=|-])(?=[0-9A-Za-z])/g, "$1\u0000").split("\u0000").forEach(function (p, i) {
+              if (i) box.appendChild(document.createElement("wbr"));
+              box.appendChild(document.createTextNode(p));
+            });
+            frag.appendChild(box);
           });
           t.parentNode.replaceChild(frag, t);
         });
       });
     }
-    function mend(root) { heads(root); codes(root); }
+    function mend(root) { heads(root); codes(root); prose(root); }
     mend(document.body);
     // what a page's scripts draw later (a dialog's title, a list read in) is mended as it comes
     if (window.MutationObserver) new MutationObserver(function (recs) {
@@ -152,11 +193,16 @@
   } else if (window.requestAnimationFrame) requestAnimationFrame(fit); else fit();
   window.addEventListener("resize", fit);
 })();
-/* The phone's tab bar at large text: a tab's label that no longer fits its tab (text-only zoom, a
-   phone's font scale) would be cut to "Assi…". The bar then shows the icons alone (.icons) and
-   keeps every name for screen readers (theme.py). Each label is measured with its own font, not
-   by its box, so the measure is the same whether the labels show or not; it is read again when
-   the bar or a tab changes size (the text size changing) and when the window does. */
+/* The tab bar and the rail always show their labels (loop pass 5, P1: at 200% they were hidden
+   and the bars showed icons alone; the agreed fix text is "labels stay ... never dropped"). A
+   label is one or two words and never breaks inside a word (the owner's Q4), so:
+   - the rail (a column) grows to its longest word plus 8 px each side: --rail-fit on the body,
+     which theme.py takes as the rail's least width;
+   - the phone's bar gives every tab the same width, so the icons are evenly spaced (the owner, 12-23),
+     and where the longest label no longer fits its tab with 2 px each side (a 360 or 320 px phone
+     at large text), the labels stop growing at the size where it fits: each label is zoomed down by the
+     same ratio (CSS zoom, which a text setting and the font scale leave alone, so the label's
+     own font size still tells the measure). Each word is measured in its own font. */
 (function () {
   "use strict";
   var bar = document.querySelector(".tabbar");
@@ -165,44 +211,65 @@
     function (t) { return t.querySelector(".lbl"); });
   if (!tabs.length) return;
   var ctx = document.createElement("canvas").getContext("2d");
-  function fits() {
-    for (var i = 0; i < tabs.length; i++) {
-      var tab = tabs[i], lbl = tab.querySelector(".lbl"), cs = getComputedStyle(lbl);
-      // a label wraps between its words; its longest word must fit the tab whole
-      if (cs.display === "none") continue;
-      ctx.font = cs.fontStyle + " " + cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
-      // ... and the tab holds its icon and label in its height: the rail's tabs give up height on a
-      // short screen, and at 200% text the grown icon and label no longer fit it (CI's fonts, 840 x
-      // 700 open Fold: every label cut at its foot)
-      if (tab.scrollHeight > tab.clientHeight + 1) return false;
-      // the rail (a column down the side) keeps 8 px each side of a label: a label touching the
-      // rail's sides is the open Fold's 200%, where the rail shows its icons alone, one look on
-      // every rail screen (loop pass 4, A9)
-      var side = getComputedStyle(bar).flexDirection === "column" ? 16 : 4;
-      // (the label's own side padding counts: a word that fit only without it left the label's box
-      // touching the rail's sides at 125% on a split Fold)
-      var pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
-      var room = tab.getBoundingClientRect().width - side, words = lbl.textContent.split(/\s+/);
-      for (var j = 0; j < words.length; j++)
-        if (room > 0 && ctx.measureText(words[j]).width + pad > room) return false;
-    }
-    return true;
+  var last = "";
+  function shown(t) { return t.getClientRects().length > 0; }
+  function widest(lbl, cs, px) {
+    ctx.font = cs.fontStyle + " " + cs.fontWeight + " " + px + "px " + cs.fontFamily;
+    var words = lbl.textContent.trim().split(/\s+/), w = 0;
+    for (var j = 0; j < words.length; j++) w = Math.max(w, ctx.measureText(words[j]).width);
+    return w;
   }
   function fit() {
-    // measured with the labels shown (hidden ones all read as one line), in one frame: nothing
-    // is painted between the two class changes
-    var had = bar.classList.contains("icons");
-    if (had) bar.classList.remove("icons");
-    var icons = !fits();
-    if (icons !== had || icons) bar.classList.toggle("icons", icons);
+    var body = document.body, rail = getComputedStyle(bar).flexDirection === "column";
+    var lbls = [];
+    var need = 0, most = 0, n = 0;
+    for (var i = 0; i < tabs.length; i++) {
+      if (!shown(tabs[i])) continue;
+      var lbl = tabs[i].querySelector(".lbl"), cs = getComputedStyle(lbl);
+      if (cs.display === "none") continue;
+      lbls.push(lbl);
+      var pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      var w = Math.ceil(widest(lbl, cs, parseFloat(cs.fontSize)) + pad);
+      most = Math.max(most, w); need += w; n++;
+    }
+    if (!n) return;
+    var key;
+    if (rail) {
+      key = "r" + most;
+      if (key !== last) body.style.setProperty("--rail-fit", (most + 16) + "px");
+      for (var r = 0; r < lbls.length; r++) lbls[r].style.zoom = "";
+    } else {
+      body.style.removeProperty("--rail-fit");
+      var room = Math.floor(bar.clientWidth / n) - 4;
+      var z = most > room ? String(Math.floor(room / most * 1000) / 1000) : "";
+      key = "b" + z;
+      for (var k = 0; k < lbls.length; k++) if (lbls[k].style.zoom !== z) lbls[k].style.zoom = z;
+    }
+    last = key;
+    counts(rail);
+  }
+  /* a tab's count grows with the text like its icon (loop pass 5, P2) and sits right of the icon's
+     middle, never over its centre (NA5): where its digits are wider than the half tab beside the
+     middle ("99+" on a 360 or 320 px phone at large text), it stops growing at the size that fits,
+     as the labels do */
+  function counts(rail) {
+    var nbs = bar.querySelectorAll(":scope > a .nb");
+    for (var i = 0; i < nbs.length; i++) {
+      var nb = nbs[i];
+      if (nb.style.fontSize) nb.style.removeProperty("font-size");
+      if (rail || !shown(nb)) continue;
+      var t = nb.closest("a").getBoundingClientRect(), b = nb.getBoundingClientRect();
+      var room = t.right - 2 - (t.left + t.width / 2 + 5);
+      if (b.width > room && room > 0) {
+        nb.style.fontSize = (parseFloat(getComputedStyle(nb).fontSize) * room / b.width).toFixed(2) + "px";
+      }
+    }
   }
   if (window.ResizeObserver) {
     var ro = new ResizeObserver(fit);
     ro.observe(bar);
-    tabs.forEach(function (t) { ro.observe(t); });
     // a text size changed in place (a browser's text setting, no reload and no resize) changes
-    // neither the bar's nor a tab's size, and the hidden labels keep theirs: a box 1em square in
-    // the labels' font tells it (confirmation NA3: "HomeDecksBinderAssistMore")
+    // the 1em box in the labels' font (confirmation NA3)
     var em = document.createElement("span");
     em.className = "lbl-em";
     em.setAttribute("aria-hidden", "true");
@@ -273,8 +340,38 @@
     else if (sum + (len - 1) * gap <= room + 0.5) n.classList.add("seg-row");
     else n.classList.add("seg-scroll");
   }
+  // A compact switch, or the tabs in a box (role=tablist), wider than its own line even at its own
+  // width shows its parts one under another, each on one line at the text's full size: none hidden
+  // under a fade (loop pass 5, P7/P16: "where even its own line is too narrow, its parts are all in
+  // view: the choice is never hidden"; a place switch still scrolls, A40, and so do the scanner's
+  // own tabs, which stacked took the camera's room, the scanner's UI kept minimal). The row is
+  // measured with the stack taken off, against the line it sits on.
+  var COMPACT = ".ui-seg, .sizeseg, .spanel .segc, .budget, .hubseg.segc[role=tablist]";
+  function stack(n) {
+    if (!n.matches(COMPACT) || !n.getClientRects().length || !n.parentElement) return;
+    var was = n.classList.contains("seg-col");
+    n.classList.remove("seg-col");
+    var ps = getComputedStyle(n.parentElement);
+    var room = Math.min(n.parentElement.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight),
+      document.documentElement.clientWidth);
+    // its own width, its parts side by side: measured as itself, not as a row grown it to fill a
+    // line (a chart's Bar / Pie in a row whose controls each take a line, static/feedback.js: its
+    // stretched width equalled the room, and it stacked though its two parts fit side by side)
+    var keep = n.getAttribute("style");
+    n.style.setProperty("flex", "none", "important");
+    n.style.setProperty("width", "max-content", "important");
+    n.style.setProperty("max-width", "none", "important");
+    var need = n.scrollWidth;
+    if (keep === null) n.removeAttribute("style"); else n.setAttribute("style", keep);
+    // 8 px of give once stacked, so a switch at the edge does not flip back and forth
+    var on = need > room + (was ? -8 : 0.5) || n.scrollWidth > n.clientWidth + 1;
+    n.classList.toggle("seg-col", on);
+    if (on) n.classList.remove("seg-scroll", "more-start", "more-end");
+    if (n.matches("[role=tablist]")) n.setAttribute("aria-orientation", on ? "vertical" : "horizontal");
+  }
   function show(n) {
     balance(n);
+    stack(n);
     var cur = n.querySelector("[aria-current=page], [aria-selected=true], [aria-pressed=true]") ||
       n.querySelector("input:checked");
     if (cur && cur.matches("input")) cur = cur.closest("label") || cur;
@@ -425,8 +522,9 @@
    not fit one line: on a narrow phone or at large text the rows stack (the container rule), but
    rows whose labels stay one line beside their whole values keep them side by side (.fits), as at
    a wider width (UI-STD Settings row; loop pass 1, P9.1: "All cards" over a lone "2" at 360 px).
-   Decided for the whole group (loop pass 2, Q3: decided row by row, one list showed some values
-   trailing and others stacked): every row trails when every one fits, otherwise every row stacks;
+   Decided for the whole page (loop pass 2, Q3: decided row by row, one list showed some values
+   trailing and others stacked; loop pass 5, P37: group by group, one group under another did):
+   every row trails when every one fits, otherwise every row stacks;
    a count (a number alone) trails in any case, as it always fits beside its label */
 (function () {
   "use strict";
@@ -460,20 +558,22 @@
         row.scrollWidth <= row.clientWidth + 1 && r.scrollWidth <= r.clientWidth + 1;
     return whole && tops.length <= 1;
   }
-  function group(g) {
+  // (the page's groups decide together: Account details' Assistant rows stacked while This
+  // gateway's, one group down, kept their values beside: one look per page; loop pass 5, P37)
+  function group(gs) {
     var rows = [];
-    Array.prototype.forEach.call(g.querySelectorAll(":scope > .yrow"), function (r) {
+    Array.prototype.forEach.call(gs, function (g) { Array.prototype.forEach.call(g.querySelectorAll(":scope > .yrow"), function (r) {
       r.classList.remove("fits");
       var x = valueOf(r);
       if (x) rows.push(x);
-    });
+    }); });
     // each measured on its own (the others stacked), then the group's answer for all of them
     var ok = rows.map(fitRow);
     rows.forEach(function (x) { x.r.classList.remove("fits"); });
     var all = ok.every(Boolean);
     rows.forEach(function (x) { if (all || x.count) x.r.classList.add("fits"); });
   }
-  function all() { Array.prototype.forEach.call(groups, group); }
+  function all() { group(groups); }
   all();
   if (window.ResizeObserver) {
     var queued = false, ro = new ResizeObserver(function () {
@@ -534,15 +634,24 @@
     for (var c = b.firstChild; c; c = c.nextSibling) {
       if (c.nodeType === 1 && (c.tagName !== "SPAN" || c.classList.contains("sr-only"))) continue;
       if (c.nodeType !== 1 && c.nodeType !== 3) continue;
-      var r = document.createRange();
-      r.selectNodeContents(c);
-      var rs = r.getClientRects();
-      for (var i = 0; i < rs.length; i++) {
-        if (!rs[i].width) continue;
-        var t = Math.round(rs[i].top);
-        if (!tops[t]) { tops[t] = 1; lines++; }
-        if (rs[i].right > right) right = rs[i].right;
-        if (rs[i].left < left) left = rs[i].left;
+      // the drawn words only: a label's visually hidden full text (a short word shown) draws none
+      var texts = [c];
+      if (c.nodeType === 1) {
+        texts = [];
+        var tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT), tn;
+        while ((tn = tw.nextNode())) if (!tn.parentElement.closest(".sr-only")) texts.push(tn);
+      }
+      for (var j = 0; j < texts.length; j++) {
+        var r = document.createRange();
+        r.selectNodeContents(texts[j]);
+        var rs = r.getClientRects();
+        for (var i = 0; i < rs.length; i++) {
+          if (!rs[i].width) continue;
+          var t = Math.round(rs[i].top);
+          if (!tops[t]) { tops[t] = 1; lines++; }
+          if (rs[i].right > right) right = rs[i].right;
+          if (rs[i].left < left) left = rs[i].left;
+        }
       }
     }
     return { lines: lines, right: right, left: left };
@@ -734,16 +843,6 @@
       // shown later (a sheet, a box) or resized: its own size tells
       if (hintRO) hintRO.observe(ph[k]);
     }
-    // the tab bar's counts kept at their 12 px cap when a text-only zoom scales it (NA5, theme.py)
-    var nbs = root.querySelectorAll(".tabbar > a .nb, .tabbar > a.bell .n");
-    for (k = 0; k < nbs.length; k++) {
-      nbs[k].style.removeProperty("transform");
-      var fs = parseFloat(getComputedStyle(nbs[k]).fontSize);
-      if (fs > 12.5) {
-        nbs[k].style.transformOrigin = "left top";
-        nbs[k].style.transform = "scale(" + Math.round(1200 / fs) / 100 + ")";
-      }
-    }
     var cs2 = root.querySelectorAll(".chart svg");
     for (k = 0; k < cs2.length; k++) { fitChart(cs2[k]); seen(cs2[k]); }
     var hs = root.querySelectorAll("h1, h2, h3"), i;
@@ -785,6 +884,13 @@
     });
   }
   fitIn(document.body);
+  document.addEventListener("mtg:short-words", function (e) {
+    var els = e.detail || [];
+    for (var i = 0; i < els.length; i++) {
+      var b = els[i].closest("button, .btn");
+      if (b && b.parentElement && b.isConnected) fitIn(b.parentElement);
+    }
+  });
   window.addEventListener("resize", function () { later(); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { later(); });
   if (window.ResizeObserver) {
@@ -946,6 +1052,45 @@
   window.addEventListener("resize", fit);
 })();
 
+/* In the Android app a form's Save sits at the top right (owner's pass-4 answer Q14). It rides on
+   its heading's row, as a top app bar's trailing action, not alone on a line of its own under the
+   heading (loop pass 5, P32: Price alert defaults' Save, each Settings group's Save; UI-STANDARD
+   Rows of controls): a form right under the page's head gives its Save to the head as the head's
+   one action; a form under a group's heading (and its purpose line) takes the heading in, on one
+   row with its Save row. Runs before the head fitting below. */
+(function () {
+  "use strict";
+  if (!document.body.classList.contains("app")) return;
+  var n = 0;
+  [].forEach.call(document.querySelectorAll("form"), function (f) {
+    var row = f.querySelector(":scope > :is(.form-save,.set-save,.bn-save,.ds-save)");
+    if (!row || !row.querySelector(":scope > button")) return;
+    var prev = f.previousElementSibling, subs = [];
+    if (prev && prev.matches(".ui-head") && prev.querySelector(":scope > h1")) {
+      var b = row.firstElementChild;
+      if (row.children.length !== 1 || !b.matches("button") || prev.querySelector(":scope > .acts")) return;
+      if (!f.id) f.id = "page-form-" + (++n);
+      b.setAttribute("form", f.id);
+      var acts = document.createElement("div");
+      acts.className = "acts";
+      acts.appendChild(b);
+      prev.appendChild(acts);
+      prev.classList.add("phead");
+      row.remove();
+      return;
+    }
+    while (prev && prev.matches(".ui-sub, p.muted")) { subs.unshift(prev); prev = prev.previousElementSibling; }
+    if (!prev || !prev.matches("h2, h3, .gh")) return;
+    var line = document.createElement("div");
+    line.className = "save-head";
+    f.insertBefore(line, f.firstChild);
+    line.appendChild(prev);
+    line.appendChild(row);
+    var at = line.nextSibling;
+    subs.forEach(function (s) { f.insertBefore(s, at); });
+  });
+})();
+
 /* A page head's purpose line sits right under the title (UI-STANDARD Type). From 600 px the
    actions sit beside the title and the line under both; where the actions do not fit beside the
    title and take a line of their own, the line comes first, right under the title, and the
@@ -953,17 +1098,29 @@
    the mark off, so the head can return to one row when the window widens. */
 (function () {
   "use strict";
-  var heads = [].slice.call(document.querySelectorAll(".ui-head.phead"));
+  // (Home's greeting and its New deck the same: "Hi Alexandria / Winterbourne- / Castellanos"
+  // beside it at 125% in the app, loop pass 5)
+  var heads = [].slice.call(document.querySelectorAll(".ui-head.phead, .home .hero"));
   if (!heads.length) return;
   var queued = false;
   function fit() {
     queued = false;
     heads.forEach(function (h) {
-      var t = h.querySelector(":scope > h1"), a = h.querySelector(":scope > .acts");
-      if (!t || !a || !h.querySelector(":scope > .ui-sub")) return;
+      // (Alerts' head holds its tools in .al-acts: the same order, loop pass 5, P33)
+      var t = h.querySelector(":scope > h1"), a = h.querySelector(":scope > .acts, :scope > .al-acts, .hero > .btn");
+      if (!t || !a) return;
       h.classList.remove("acts-under");
       if (!a.getClientRects().length) return;
       var under = a.getBoundingClientRect().top >= t.getBoundingClientRect().bottom - 2;
+      // ... or where the title beside them is squeezed to two words or fewer a line over three
+      // lines or more: the actions take the line under it and the title its whole row (loop
+      // pass 5, P32: "Price / alert / defaults" beside the app's Save at 200%; UI-STANDARD Text)
+      if (!under) {
+        var tcs = getComputedStyle(t), lh = parseFloat(tcs.lineHeight) || parseFloat(tcs.fontSize) * 1.2;
+        var lines = Math.round(t.getBoundingClientRect().height / lh);
+        var words = (t.textContent || "").trim().split(/\s+/).length;
+        under = lines >= 3 && words / lines <= 2;
+      }
       h.classList.toggle("acts-under", under);
     });
   }
@@ -988,15 +1145,21 @@
   // a third part names the list whose rows all follow one row that moves its name: a list never
   // mixes the two layouts (a Binder list with one price beside its name and one under it; loop
   // pass 4, settled item 41)
-  var LISTS = { ".nm": "ul.collgrid", ".bn-open": ".bn-rows" };
+  var LISTS = { ".nm": "ul.collgrid", ".bn-open": ".bn-rows", ".deck": "ul.decklist", ".tr.row": "ul.colllist", "a": "ul.folderlist", ".cardgrid .nm": ".cardgrid" };
   var NAMES = [["ul.collgrid .nm > .name", ".nm"], ["button.bn-open > .nm", ".bn-open"],
     [".deckview .c .ph .t > .nm", ".t"], [".stackhead h2 > .title", "h2"],
-    [".ctxmenu .headrow .head > .nm", ".headrow"], [".mm-item .mm-sum > .mm-t > .nm", ".mm-item"]];
+    [".ctxmenu .headrow .head > .nm", ".headrow"], [".mm-item .mm-sum > .mm-t > .nm", ".mm-item"],
+    ["ul.decklist.grid .deck .info .name", ".deck"], ["ul.colllist .tr.row .cardc .name", ".tr.row"],
+    ["ul.colllist .tr.row .cardc .tagrow .t", ".tr.row"],
+    ["ul.folderlist .folder > a .text > .name", "a"], ["section.profile .who > .uname", "section.profile"],
+    [".ui-row:has(> .ctl > .switch) > .lab > label", ".ui-row"], [".cardgrid:not(.collgrid) .nm > span:first-child", ".cardgrid .nm"],
+    ["ul.rows .row:not(.brew) > .n > .name", "ul.rows .row > .n"], [".set-row.sw > .set-text > .sl > .set-label", ".set-row"]];
   var found = [];
   var queued = false;
   // the width of the name's widest word drawn across two lines (0: none is), its pieces summed
   function broken(el) {
-    var t = el.firstChild, re = /[^\s-]+/g, m, most = 0;
+    // (a tag's name is one word hyphens and all: it breaks only where it is longer than its line)
+    var t = el.firstChild, re = el.matches(".tagrow .t") ? /\S+/g : /[^\s-]+/g, m, most = 0;
     if (!t || t.nodeType !== 3) return 0;
     while ((m = re.exec(t.nodeValue))) {
       var rg = document.createRange();
@@ -1007,8 +1170,76 @@
     }
     return most;
   }
+  // a piece of the row reaching past the row's edge: by its box, less a negative margin it is
+  // drawn with on purpose (the ⋮ set 6 px into a category heading's edge is not a piece that does
+  // not fit; its scrollWidth counted it, and every category heading moved its name under the ⋮)
+  // ... or a name squeezed to two words or fewer a line, three lines or more, by the pieces that
+  // keep their width beside it, where the row's whole width would take a line off it (a card
+  // model's "Okiri, / Belligerent / Bannerkeeper of / the Greatest / Grand Army" beside its chevron
+  // and ⋮ at 200% on a phone; loop pass 5, P20, pass 4 A6)
+  // (measured with the row's name moved, where an estimate from the widths says it gains nothing:
+  // a deck table's name beside its owned dot and "F" at 200% took 3 lines in 168 px and 2 in its
+  // whole 226 px cell, loop pass 5)
+  function squeezed(n, row, box) {
+    var lh = parseFloat(getComputedStyle(n).lineHeight) || 0, r = n.getBoundingClientRect();
+    if (!lh || !r.width) return false;
+    var lines = Math.round(r.height / lh), words = n.textContent.trim().split(/\s+/).length;
+    if (!(lines >= 3 && words / lines <= 2)) return false;
+    if (Math.ceil(lines * r.width / row - 0.05) < lines) return true;
+    if (!box || box.classList.contains("wide-word")) return false;
+    box.classList.add("wide-word");
+    var moved = Math.round(n.getBoundingClientRect().height / lh);
+    box.classList.remove("wide-word");
+    return moved < lines;
+  }
+  function overflows(row) {
+    var rr = row.getBoundingClientRect(), cs = getComputedStyle(row);
+    var lo = rr.left + parseFloat(cs.borderLeftWidth), hi = rr.right - parseFloat(cs.borderRightWidth);
+    return Array.prototype.some.call(row.children, function (c) {
+      if (!c.getClientRects().length) return false;
+      var q = c.getBoundingClientRect(), ccs = getComputedStyle(c);
+      var ml = Math.min(0, parseFloat(ccs.marginLeft) || 0), mr = Math.min(0, parseFloat(ccs.marginRight) || 0);
+      return q.right + mr > hi + 1 || q.left - ml < lo - 1;
+    });
+  }
+  // A row whose name took a line of its own keeps its ⋮ at the end of the line under the name (a
+  // deck tile's format, a category's count), never on a
+  // line of its own with nothing beside it (loop pass 5, P19; pass 4 A24 "A row's trailing control
+  // (kebab, chevron) wraps alone"): placed over that line's end (.ww-trail), the line keeping
+  // the ⋮'s room at its end (.ww-room)
+  // (the Collection tile does it with its own grid, collection.py)
+  // (row: its ⋮, and the line it ends when that is not the one after the name; a card model's ⋮
+  // ends its date's line at the row's own end, the chevron before it, card_models_view.py)
+  var KEBAB = { ".deck": [":scope > .kebab"], "h2": [":scope > .kebab"], ".mm-item": [":scope > .kebab", ".mm-when"],
+    ".cardgrid:not(.collgrid) .nm:not(:has(> .mana))": [":scope > .kebab"] };
+  function trail(f) {
+    var row = f[1], spec = null;
+    Object.keys(KEBAB).forEach(function (k) { if (!spec && row.matches(k)) spec = KEBAB[k]; });
+    var k = spec && row.querySelector(spec[0]);
+    if (!k) return;
+    // the line under the name: the name's next part, else the row's (a category's count line)
+    var line = spec[1] ? row.querySelector(spec[1]) : f[0].nextElementSibling;
+    if (!spec[1] && (!line || line === k || line.contains(k))) line = row.nextElementSibling;
+    if (!row.classList.contains("wide-word") || !line || !line.getClientRects().length) return;
+    if (!spec[1]) line.classList.add("ww-room");
+    k.classList.add("ww-trail");
+    var op = k.offsetParent || document.body, pr = op.getBoundingClientRect();
+    var lr = line.getBoundingClientRect(), kh = k.getBoundingClientRect().height;
+    var lh = parseFloat(getComputedStyle(line).lineHeight) || lr.height;
+    var end = spec[1] ? row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight) : lr.right;
+    k.style.setProperty("--ww-t", (lr.top - pr.top + Math.min(lr.height, lh) / 2 - kh / 2).toFixed(1) + "px");
+    k.style.setProperty("--ww-r", Math.max(0, pr.right - end).toFixed(1) + "px");
+  }
+  // (taken off before the rows are measured again: the ⋮ back in its row's line)
+  function untrail() {
+    Array.prototype.forEach.call(document.querySelectorAll(".ww-trail"), function (k) {
+      k.classList.remove("ww-trail"); k.style.removeProperty("--ww-t"); k.style.removeProperty("--ww-r");
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".ww-room"), function (r) { r.classList.remove("ww-room"); });
+  }
   function fit() {
     queued = false;
+    untrail();
     // a row that moved its name keeps it moved until the row widens by more than 16 px: moving a
     // name can change the row's own width (a Stacks column holds a taller card and the columns are
     // counted again: 181 px, then 185 px, where the name fits beside its cost), and measuring again
@@ -1017,14 +1248,24 @@
     var keep = found.map(function (f) {
       return f[1].classList.contains("wide-word") && f[3] && f[1].clientWidth <= f[3] + 16;
     });
-    found.forEach(function (f, i) { if (!keep[i]) f[1].classList.remove("wide-word"); });
+    // (a row with two names watched, a card's name and its tag, keeps its layout when either keeps
+    // it: the tag's look took off what the name had just kept, and each look flipped the row)
+    var kept = found.filter(function (f, i) { return keep[i]; }).map(function (f) { return f[1]; });
+    found.forEach(function (f, i) { if (!keep[i] && kept.indexOf(f[1]) < 0) f[1].classList.remove("wide-word"); });
     found.forEach(function (f, i) {
       if (keep[i] || !f[0].getClientRects().length) return;
       // only where the row's whole width holds the word, or moving it gains nothing (a test name
       // longer than any line)
       var w = broken(f[0]), cs = getComputedStyle(f[1]);
       var row = f[1].clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      if (w && w <= row) { f[1].classList.add("wide-word"); f[3] = f[1].clientWidth; }
+      // ... or where the row's pieces do not fit beside each other at all (a stand-in's mana cost
+      // beside the quantity corner in a 130 px Stacks column at 200%: loop pass 5, P3)
+      var over = overflows(f[1]);
+      // ... or a word that cannot break runs out of the name's box (a setting's name beside its
+      // switch: "Theorycrafted" at 320 px and 200% text)
+      var spill = getComputedStyle(f[0]).overflowX === "visible" && f[0].clientWidth > 0 &&
+        f[0].scrollWidth > f[0].clientWidth + 1 && f[0].scrollWidth <= row;
+      if ((w && w <= row) || over || spill || squeezed(f[0], row, f[1])) { f[1].classList.add("wide-word"); f[3] = f[1].clientWidth; }
     });
     var lists = [];
     found.forEach(function (f) {
@@ -1035,6 +1276,7 @@
       var l = f[2] && f[1].closest(f[2]);
       if (l && lists.indexOf(l) >= 0) f[1].classList.add("wide-word");
     });
+    found.forEach(trail);
     // only a row that changed tells the page (the Stacks gaps below a name): a class taken off to
     // measure and put back is no change, and answering it laid the columns out again for ever
     if (found.some(function (f, i) { return f[1].classList.contains("wide-word") !== was[i]; }))
@@ -1089,7 +1331,11 @@
     s.classList.toggle("more-end", on && s.scrollTop + s.clientHeight < s.scrollHeight - 1);
   }
   function bind() {
-    Array.prototype.forEach.call(document.querySelectorAll(".cardview .box, .cardview .info"), function (s) {
+    // and the deck page's short lists that scroll inside (Draw odds, Quantity by subtype / keyword:
+    // .qtyscroll, 16rem) and a phone's Filters sheet: the same fade at an end with more (loop pass
+    // 5, P10, pass 4 A4.2; the sheet's fade is drawn over its pinned foot's top edge, theme.py),
+    // and the rail where its tabs scroll (200% text on a short window, P1: an overlay, theme.py)
+    Array.prototype.forEach.call(document.querySelectorAll(".cardview .box, .cardview .info, .qtyscroll, .spanel .sp-filters, .tabbar"), function (s) {
       if (parts.indexOf(s) >= 0) return;
       parts.push(s);
       s.addEventListener("scroll", function () { fade(s); }, { passive: true });
@@ -1105,7 +1351,8 @@
   if (window.MutationObserver) new MutationObserver(function (ms) {
     for (var i = 0; i < ms.length; i++) {
       var t = ms[i].target;
-      if (t === document.body || (t.closest && t.closest(".cardview"))) { later(); return; }
+      if (t === document.body || (t.closest && t.closest(".cardview, .sp-filters")) ||
+          (t.querySelector && ms[i].type === "childList" && t.querySelector(".qtyscroll"))) { later(); return; }
     }
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
 })();
@@ -1319,6 +1566,34 @@
       if (next.style.getPropertyValue("--above") !== need) todo.push([next, need]);
     });
     todo.forEach(function (x) { x[0].style.setProperty("--above", x[1]); });
+    // a stack's heading holds its widest word whole: the stack and its column are at least that wide
+    // (owner's pass-4 answer Q4), while its pictures keep their width (Q10 B)
+    Array.prototype.forEach.call(document.querySelectorAll(".deckview.stacks"), function (d) {
+      var w = 0;
+      Array.prototype.forEach.call(d.querySelectorAll(".stackhead .title"), function (t) {
+        if (!t.getClientRects().length) return;
+        var tw = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), n, m, re = /\S+/g;
+        while ((n = tw.nextNode())) {
+          re.lastIndex = 0;
+          while ((m = re.exec(n.nodeValue))) {
+            var r = document.createRange(), sum = 0, rs;
+            r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+            rs = r.getClientRects();
+            for (var i = 0; i < rs.length; i++) sum += rs[i].width;
+            if (sum > w) w = sum;
+          }
+        }
+      });
+      // as far as the text has grown: a stack's width at the normal size times the text scale, so
+      // an unbroken custom name wider than that still breaks, as at the normal size
+      var sw = parseFloat(getComputedStyle(d).getPropertyValue("--stack-w")) || 170;
+      var scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 14;
+      w = Math.min(w, sw * 1.1 * Math.max(1, scale));
+      var want = w > sw * 1.1 ? Math.ceil(w + 1) + "px" : "";
+      if (d.style.getPropertyValue("--head-w") !== want) {
+        if (want) d.style.setProperty("--head-w", want); else d.style.removeProperty("--head-w");
+      }
+    });
     // the stacks fill the columns they use: a long stack that cannot break (Creature) can leave
     // the last column empty, a band of the panel's width (pass 4, item 25: ~200 px beside
     // Sorcery on a laptop): the count drops to the columns in use, which widens each one
@@ -1405,7 +1680,8 @@
 (function () {
   "use strict";
   // reading text only; never a card's or a deck's name (scripts read those from their first text)
-  var READ = "p, li, dd, dt, td, th, h1, h2, h3, h4, label, summary, figcaption, blockquote, .ui-sub, .hint, .meta, .det, .sub";
+  // (and a tile's set and condition line, .ty: "PLST 1 / · Near Mint" at 200% on a phone)
+  var READ = "p, li, dd, dt, td, th, h1, h2, h3, h4, label, summary, figcaption, blockquote, .ui-sub, .hint, .meta, .det, .sub, .ty";
   var SKIP = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable], " +
     ".glue, .name, .nm, .title, [data-name], .msel-btn, .ui-dots, [data-noglue]";
   // a number joins only a unit word after it, never the start of a name ("1 Arcane Signet")
@@ -1427,28 +1703,83 @@
     }
     return out;
   }
-  // a "·" between two facts holds to the word on each side of it by no-break spaces: never at the
-  // start or the end of a line, also where the fact after it is a box of its own ("shop · <time>")
+  // a "·" between two facts holds to the word before it by a no-break space: never at the start of
+  // a line (it may end one), also where the fact after it is a box of its own ("shop · <time>")
   // or a word too long for any line (that word still breaks where it must: the line is not kept
   // whole, as a span would keep it)
   var DOT = /[ \t\n]+·[ \t\n]+/g;
   var dotted = [];
-  function split(t) {
+  function dot(t) {
     if (DOT.test(t.nodeValue)) {
       DOT.lastIndex = 0;
       dotted.push([t, t.nodeValue]);
-      t.nodeValue = t.nodeValue.replace(DOT, "\u00a0·\u00a0");
+      // held to the word before it only: a line may break after a "·", never before one (owner's
+      // pass-4 answer Q4: "a '·' starting a line" is the error; loop pass 5, P21/P31: "· $19.99"
+      // started a line once a pair held on both sides was too wide and let go of both)
+      t.nodeValue = t.nodeValue.replace(DOT, "\u00a0· ");
     }
     DOT.lastIndex = 0;
+    return t;
+  }
+  // a "·" in a row whose name scripts read (a [data-name] row: the Collection tile's "PLST 1 · Near
+  // Mint" started its second line with the dot at 200% on a phone): only the dot's space is
+  // changed, no span is added, so the row's name reads the same (loop pass 5, P21/P31)
+  var HARD = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
+  function dotsInNames(root) {
+    if (root.nodeType !== 1) return;
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), t, todo = [];
+    while ((t = w.nextNode())) {
+      var p = t.parentElement;
+      if (p && t.nodeValue.indexOf("·") >= 0 && /[ \t\n]·/.test(t.nodeValue) && p.closest(READ) && !p.closest(HARD))
+        todo.push(t);
+    }
+    todo.forEach(dot);
+  }
+  // a word too long for any line breaks where it must, and that break can fall just before its
+  // "·" (a member's long name on a deck tile at 175%: "by Planeswalker_Archivist_of_the_Multiverse
+  // · Jan 1" put the dot at the start of a line): where a dot after a long word starts a line, the
+  // word's last letter, the no-break space and the dot go to a line together
+  function dotStarts(t, i) {
+    var rg = document.createRange();
+    rg.setStart(t, i - 1); rg.setEnd(t, i);
+    var before = rg.getClientRects();
+    rg.setStart(t, i + 1); rg.setEnd(t, i + 2);
+    var dotR = rg.getClientRects();
+    return before.length && dotR.length && dotR[0].top > before[before.length - 1].bottom - 2;
+  }
+  function tailDots(root) {
+    if (root.nodeType !== 1) return;
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), t, todo = [];
+    while ((t = w.nextNode())) {
+      var m = /\S{12,}\u00a0· /.exec(t.nodeValue);
+      if (m && t.parentElement && !t.parentElement.closest(HARD) && !t.parentElement.closest("[data-name]")) todo.push(t);
+    }
+    todo.forEach(function (t) {
+      var re = /\S(?=\u00a0· )/g, m;
+      while ((m = re.exec(t.nodeValue))) {
+        if (!/\S{12,}$/.test(t.nodeValue.slice(0, m.index + 1)) || !dotStarts(t, m.index + 1)) continue;
+        var rest = t.splitText(m.index);
+        var after = rest.splitText(3);
+        var g = glue(rest.nodeValue);
+        rest.parentNode.replaceChild(g, rest);
+        dotted = dotted.filter(function (d) { return d[0] !== t; });
+        t = after; re.lastIndex = 0;
+      }
+    });
+  }
+  function split(t) {
     var v = t.nodeValue, m, last = 0, parts = [];
     RE.lastIndex = 0;
+    // the pairs first, then the dots in the text left between them: a dot held to the text node it
+    // was found in lost track of it when the pairs split that node, and its words never went back
+    // to wrapping (loop pass 5, P3: "30 cards · $41.08" 187 px in a 154 px Stacks column at 200%)
     while ((m = RE.exec(v))) {
-      if (m.index > last) parts.push(document.createTextNode(v.slice(last, m.index)));
+      if (m.index > last) parts.push(dot(document.createTextNode(v.slice(last, m.index))));
       parts.push(glue(m[0]));
       last = m.index + m[0].length;
     }
-    if (!parts.length) return;
-    if (last < v.length) parts.push(document.createTextNode(v.slice(last)));
+    if (!parts.length) { dot(t); return; }
+    if (last < v.length) parts.push(dot(document.createTextNode(v.slice(last))));
     var f = document.createDocumentFragment();
     parts.forEach(function (p) { f.appendChild(p); });
     t.parentNode.replaceChild(f, t);
@@ -1498,8 +1829,14 @@
   function fits(s) {
     var b = blockOf(s);
     if (!b) return true;
-    var cs = getComputedStyle(b), r = b.getBoundingClientRect();
-    var right = r.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+    // the box and the boxes it sits in: a flex item (a tag pill) is never narrower than its glued
+    // pair, so its own edge moved out with it (loop pass 5: a long hyphenated tag ran past a deck
+    // tile's edge, cut)
+    var right = Infinity;
+    for (var a = b, i = 0; a && a !== document.body && i < 4; a = a.parentElement, i++) {
+      var cs = getComputedStyle(a), r = a.getBoundingClientRect();
+      right = Math.min(right, r.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth));
+    }
     return s.getBoundingClientRect().right <= right + 0.5;
   }
   function run() {
@@ -1508,12 +1845,14 @@
     roots.forEach(function (r) {
       if (!r.isConnected) return;
       textNodes(r).forEach(split);
+      dotsInNames(r);
       punct(r);
     });
     Array.prototype.forEach.call(document.querySelectorAll(".glue"), function (s) {
       if (s.getClientRects().length && !fits(s)) unglue(s);
       else if (s.parentNode) watch(s);
     });
+    roots.forEach(function (r) { if (r.isConnected) tailDots(r); });
     // a dot's words held together wider than their whole line run past it (overflow-wrap does not
     // break inside them): they wrap at their spaces again (loop pass 4: "Soldier · Commander" in
     // a 164 px column, the page 36 px wider)
@@ -1538,6 +1877,13 @@
     // where the pair is wider than the heading's line the space goes back to a plain one, so the
     // count takes the next line rather than run past the window (loop pass 4: "templates 0" at
     // 200% on a 320 px phone)
+    // ui.py writes a plain space (a no-break one there broke "1/0" at 320 px); it is joined here
+    // first, then measured: the count never stands alone under the title's last word where the two
+    // fit one line (loop pass 5, P11/P33: "0 / 150" alone under "Pinned cards", app 412 at 200%)
+    Array.prototype.forEach.call(document.querySelectorAll(":is(h1, h2) > .cn"), function (c) {
+      var t = c.previousSibling;
+      if (t && t.nodeType === 3 && / $/.test(t.nodeValue) && /\S $/.test(t.nodeValue)) t.nodeValue = t.nodeValue.replace(/ $/, "\u00a0");
+    });
     Array.prototype.forEach.call(document.querySelectorAll(":is(h1, h2) > :is(.cn, .ui-sub)"), function (c) {
       var t = c.previousSibling;
       if (!t || t.nodeType !== 3 || !/\u00a0$/.test(t.nodeValue) || !c.getClientRects().length) return;
@@ -1643,12 +1989,15 @@
   var HY = /(\S)-(?=\S)/g;
   function nb(s) { return String(s).replace(HY, "$1‑"); }
   window.MtgNbName = nb;
+  // (a tag's name too: "landfall-and-ramp-synergies" wraps between its words where it has spaces and
+  // is broken only where it is longer than its line; loop pass 5)
+  var TAGS = ".tagrow .t";
   function swap(root) {
     var holders = [];
-    if (root.nodeType === 1 && root.hasAttribute("data-card")) holders.push(root);
-    if (root.querySelectorAll) holders = holders.concat(Array.prototype.slice.call(root.querySelectorAll("[data-card]")));
+    if (root.nodeType === 1 && (root.hasAttribute("data-card") || root.matches(TAGS))) holders.push(root);
+    if (root.querySelectorAll) holders = holders.concat(Array.prototype.slice.call(root.querySelectorAll("[data-card], " + TAGS)));
     holders.forEach(function (h) {
-      var name = h.getAttribute("data-card") || "";
+      var name = h.getAttribute("data-card") || (h.matches(TAGS) ? (h.textContent || "").trim() : "");
       if (name.indexOf("-") < 0) return;
       var drawn = nb(name);
       if (drawn === name) return;
@@ -1781,4 +2130,350 @@
     items.forEach(function (li) { ro.observe(li); });
   }
   window.addEventListener("resize", later);
+})();
+
+/* A button whose words do not fit beside its neighbours moves to its own line at the full width of
+   its row before its words wrap (pass-4 A14, loop pass 5, P5 and P18: "Ask your assistant to
+   change it" in three lines beside the card's other buttons at 200%). Its words wrap only where
+   they are longer than the whole row (theme.py .btn-row). Measured with the class off and on in one
+   frame, so nothing is painted between; read again when the button's row changes size. */
+(function () {
+  "use strict";
+  var SEL = "a.btn, a.btn-plain, a.btn-primary, button.btn, button.primary, button.btn-plain";
+  // (a row of buttons that shares its lines evenly, .even-rows, lays itself out: static/feedback.js)
+  var SKIP = ".ui-table, .tile, .c, .menu, .ctxmenu, .tabbar, header.topbar, .msel, nav, .ui-seg, .ui-chips, .hubseg, .segc, .even-rows";
+  // the lines its shown words take (a name for screen readers only is not drawn), by the words'
+  // boxes one under another: a count in a smaller type beside the word ("Filters 2") is on its line
+  function lines(b) {
+    var w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), t, rs = [], n = 0, bottom = -Infinity;
+    while ((t = w.nextNode())) {
+      if (!t.nodeValue.trim() || !t.parentElement || t.parentElement.closest(".sr-only, [aria-hidden=true], svg")) continue;
+      var rg = document.createRange(); rg.selectNodeContents(t);
+      Array.prototype.forEach.call(rg.getClientRects(), function (r) { if (r.width > 1 && r.height > 1) rs.push(r); });
+    }
+    rs.sort(function (a, c) { return a.top - c.top; }).forEach(function (r) {
+      if (r.top >= bottom - 1) { n++; bottom = r.bottom; } else bottom = Math.max(bottom, r.bottom);
+    });
+    return n;
+  }
+  var q = false, seen = typeof WeakSet === "function" ? new WeakSet() : null, ro = null;
+  function fit() {
+    q = false;
+    var bs = document.querySelectorAll(SEL);
+    for (var i = 0; i < bs.length; i++) {
+      var b = bs[i];
+      if (!b.getClientRects().length || b.closest(SKIP) || !/\S\s+\S/.test(b.textContent.trim())) continue;
+      var had = b.classList.contains("btn-row");
+      if (had) b.classList.remove("btn-row");
+      var own = lines(b) > 1;
+      if (own) {
+        // only where the row is wider than the button already is: a button that fills its row
+        // already has its own line, and its words are longer than the line
+        var p = b.parentElement, pr = p.getBoundingClientRect(), cs = getComputedStyle(p);
+        var room = pr.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        own = b.getBoundingClientRect().width < room - 1;
+      }
+      if (own) b.classList.add("btn-row");
+      if (own && b.parentElement) b.parentElement.classList.add("has-btn-row");
+      if (ro && seen && !seen.has(b.parentElement)) { seen.add(b.parentElement); ro.observe(b.parentElement); }
+      if (had !== own) { /* changed: the rows below may move */ }
+    }
+  }
+  function later() { if (!q) { q = true; requestAnimationFrame(fit); } }
+  if (window.ResizeObserver) ro = new ResizeObserver(later);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", later); else later();
+  window.addEventListener("resize", later);
+  if (window.MutationObserver) new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
+})();
+
+/* A one-line text that wraps (textarea.oneline: a setting's text, a deck's name): the whole value
+   always shows, on more lines where it is longer than its box (owner's pass-4 answer Q3, loop pass
+   5, P6). Enter saves the form as a text box's does, a pasted line break becomes a space, and the
+   box grows with its words where the browser has no field-sizing. */
+(function () {
+  "use strict";
+  var sized = !!(window.CSS && CSS.supports && CSS.supports("field-sizing", "content"));
+  function fit(t) {
+    if (sized) return;
+    t.style.height = "auto";
+    t.style.height = t.scrollHeight + "px";
+  }
+  var ro = !sized && window.ResizeObserver ? new ResizeObserver(function (es) { es.forEach(function (e) { fit(e.target); }); }) : null;
+  function take(t) {
+    if (t.hasAttribute("data-oneline")) return;
+    t.setAttribute("data-oneline", "");
+    fit(t);
+    if (ro) ro.observe(t);
+  }
+  document.addEventListener("keydown", function (ev) {
+    var t = ev.target;
+    if (ev.key !== "Enter" || ev.isComposing || !t.matches || !t.matches("textarea.oneline")) return;
+    ev.preventDefault();
+    var f = t.form;
+    if (f && f.requestSubmit) f.requestSubmit(); else if (f) f.submit();
+  });
+  document.addEventListener("input", function (ev) {
+    var t = ev.target;
+    if (!t.matches || !t.matches("textarea.oneline")) return;
+    if (/[\r\n]/.test(t.value)) {
+      var at = t.selectionStart;
+      t.value = t.value.replace(/[\r\n]+/g, " ");
+      t.setSelectionRange(at, at);
+    }
+    fit(t);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("textarea.oneline"), take);
+  if (window.MutationObserver) new MutationObserver(function () {
+    Array.prototype.forEach.call(document.querySelectorAll("textarea.oneline:not([data-oneline])"), take);
+  }).observe(document.body, { childList: true, subtree: true });
+})();
+
+/* A box that scrolls as one (a box in "flow", static/box.js; the card viewer's sheet) fades at an
+   end with more beyond it (theme.py more-start / more-end). The fade makes the box see-through
+   there, so a plain layer of the box's own colour is drawn under it, in its place: the page, the
+   bottom bar and the top bar never show through the box (loop pass 5, P8/P13/P14: the nav icons
+   and "Sample" were drawn through the sheet's fades). Layout boxes (offset*) are used, so the box's
+   opening slide does not move the layer. */
+(function () {
+  "use strict";
+  var SEL = ".mtgbox-scrim > .mtgbox.flow, .cardview > .box";
+  var queued = false;
+  function lay() {
+    queued = false;
+    Array.prototype.forEach.call(document.querySelectorAll(".mtgbox-scrim, .cardview"), function (p) {
+      var b = null;
+      Array.prototype.forEach.call(p.children, function (c) { if (!b && c.matches(SEL)) b = c; });
+      var on = !!(b && b.getClientRects().length &&
+        (b.classList.contains("more-start") || b.classList.contains("more-end")));
+      p.classList.toggle("under", on);
+      if (!on) return;
+      var cs = getComputedStyle(b), st = p.style;
+      st.setProperty("--ux", b.offsetLeft + "px");
+      st.setProperty("--uy", b.offsetTop + "px");
+      st.setProperty("--uw", b.offsetWidth + "px");
+      st.setProperty("--uh", b.offsetHeight + "px");
+      st.setProperty("--ur", cs.borderRadius);
+      st.setProperty("--ubg", cs.backgroundColor);
+    });
+  }
+  function later() { if (!queued) { queued = true; requestAnimationFrame(lay); } }
+  if (window.MutationObserver) new MutationObserver(function (ms) {
+    for (var i = 0; i < ms.length; i++) {
+      var t = ms[i].target;
+      if (t.nodeType === 1 && (t.matches(".mtgbox, .mtgbox-scrim, .cardview, .cardview > .box") ||
+          ms[i].type === "childList" && t === document.body)) { later(); return; }
+    }
+  }).observe(document.body, { attributes: true, attributeFilter: ["class", "open", "hidden"], childList: true, subtree: true });
+  window.addEventListener("resize", later);
+  later();
+})();
+
+
+/* A long text folded to its first lines with Show more under it (.ui-fold[data-fold] and the
+   button that names it, .ui-fold-more; owner's pass-4 answer Q12, loop pass 5, P41: a deck's
+   whole description). Folded only where it is longer than its fold, measured again when its width
+   or text size changes; opened, it stays open. */
+(function () {
+  "use strict";
+  function btn(f) { return document.querySelector(".ui-fold-more[aria-controls='" + f.id + "']"); }
+  function fit(f) {
+    var b = btn(f);
+    if (!b || b.getAttribute("aria-expanded") === "true") return;
+    f.classList.add("folded");
+    var more = f.scrollHeight > f.clientHeight + 1;
+    f.classList.toggle("folded", more);
+    b.hidden = !more;
+  }
+  function all() { Array.prototype.forEach.call(document.querySelectorAll(".ui-fold[data-fold][id]"), fit); }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest(".ui-fold-more");
+    if (!b) return;
+    var f = document.getElementById(b.getAttribute("aria-controls"));
+    if (!f) return;
+    var open = b.getAttribute("aria-expanded") !== "true";
+    b.setAttribute("aria-expanded", open ? "true" : "false");
+    b.textContent = open ? "Show less" : "Show more";
+    f.classList.toggle("folded", !open);
+    if (!open) fit(f);
+  });
+  var q = false;
+  function later() { if (q) return; q = true; requestAnimationFrame(function () { q = false; all(); }); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", all); else all();
+  window.addEventListener("resize", later);
+  if (window.ResizeObserver) new ResizeObserver(later).observe(document.documentElement);
+})();
+
+/* A sideways strip of cards or covers (Home's decks on a phone, the deck's Scroll view rows) fades
+   at an edge where more lies that way, as a chip row does (theme.py .strip-fade; loop pass 5, P35:
+   a cover and its ⋮ cut flat at the panel's edge, pass 4 A39 / A4.2). */
+(function () {
+  "use strict";
+  var SEL = ".home .recent, .deckview.scroll .cards";
+  function edges(n) {
+    var over = n.scrollWidth > n.clientWidth + 0.5 && /(auto|scroll)/.test(getComputedStyle(n).overflowX);
+    n.classList.toggle("strip-fade", over);
+    n.classList.toggle("more-start", over && n.scrollLeft > 0.5);
+    n.classList.toggle("more-end", over && n.scrollLeft + n.clientWidth < n.scrollWidth - 0.5);
+  }
+  var seen = [];
+  // (and a list in a text box that scrolls inside it, the Export box's: its pane fades at the
+  // box's foot where more lines lie below; loop pass 5, P24)
+  function vedges(t) {
+    var p = t.parentElement;
+    if (!p) return;
+    var more = t.scrollHeight > t.clientHeight + 1 && t.scrollTop + t.clientHeight < t.scrollHeight - 1;
+    p.classList.toggle("more-end", more);
+    // ... and a line longer than the box, kept whole (the export's lines never break: they are
+    // copied as they are), fades at the box's right edge while more of it lies that way
+    var side = t.scrollWidth > t.clientWidth + 1 && t.scrollLeft + t.clientWidth < t.scrollWidth - 1;
+    p.classList.toggle("more-right", side);
+    if (more || side) p.style.setProperty("--ta-bg", getComputedStyle(t).backgroundColor);
+  }
+  // (and the proposal panel beside a list, which scrolls inside itself: it fades at its foot, above
+  // its pinned buttons, while more of the proposal lies below; loop pass 5)
+  function dedges(d) {
+    var more = d.scrollHeight > d.clientHeight + 1 && d.scrollTop + d.clientHeight < d.scrollHeight - 1;
+    d.classList.toggle("more-end", more);
+  }
+  function run() {
+    Array.prototype.forEach.call(document.querySelectorAll(".ui-split.with-panel .ui-drawer"), function (d) {
+      if (seen.indexOf(d) < 0) {
+        seen.push(d);
+        d.addEventListener("scroll", function () { dedges(d); }, { passive: true });
+        if (window.ResizeObserver) new ResizeObserver(function () { dedges(d); }).observe(d);
+      }
+      dedges(d);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".ui-tafade > textarea"), function (t) {
+      if (seen.indexOf(t) < 0) {
+        seen.push(t);
+        t.addEventListener("scroll", function () { vedges(t); }, { passive: true });
+        if (window.ResizeObserver) new ResizeObserver(function () { vedges(t); }).observe(t);
+      }
+      vedges(t);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(SEL), function (n) {
+      if (seen.indexOf(n) < 0) {
+        seen.push(n);
+        n.addEventListener("scroll", function () { edges(n); }, { passive: true });
+        if (window.ResizeObserver) new ResizeObserver(function () { edges(n); }).observe(n);
+      }
+      edges(n);
+    });
+  }
+  run();
+  if (window.MutationObserver) {
+    var q = false;
+    new MutationObserver(function () {
+      if (q) return; q = true;
+      requestAnimationFrame(function () { q = false; run(); });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+})();
+
+/* Short words (the owner's approved list, 12-23: 22 labels; "Keep the package's categories" is
+   left full, as no package is named beside it): a label shows its short text only where its full
+   text would wrap onto a second line, and its full text everywhere else. Where the short text
+   shows, the full text stays the label's accessible name (a visually hidden copy; the short one
+   is hidden from screen readers). Each pair holds only on its own page. */
+(function () {
+  "use strict";
+  var SHORT = [
+    ["^/decks/\\d+$", "Read the thread on Archidekt", "Read on Archidekt"],
+    ["^/decks/\\d+$", "Post comment", "Post"],
+    ["^/proposals/[^/]+$", "Apply these changes to Archidekt", "Apply changes"],
+    ["^/proposals/[^/]+$", "Reject this proposal", "Reject"],
+    ["^/install\\?(.*&)?for=chatgpt(&|$)", "Download the ChatGPT plugin (ZIP)", "Download plugin (ZIP)"],
+    ["^/install\\?(.*&)?for=chatgpt(&|$)", "Download the icon (PNG)", "Download icon (PNG)"],
+    ["^/install\\?(.*&)?for=skill(&|$)", "Download the skill (ZIP)", "Download skill (ZIP)"],
+    ["^/forum(/|$)", "New thread on Archidekt", "New thread"],
+    ["^/admin/settings$", "Save Archidekt and Scryfall pacing", "Save pacing"],
+    ["^/admin/settings$", "Save deck sync", "Save sync"],
+    ["^/history/reports/[^/]+$", "Copy a request for your assistant", "Copy request"],
+    ["^/history/models$", "Ask your assistant to change it", "Ask your assistant"],
+    ["^/history/reports/[^/]+$", "Copy as Markdown", "Copy Markdown"],
+    ["^/decks/\\d+/compare$", "Paste a decklist instead", "Paste a list"],
+    ["^/collection$", "Make it public\u2026", "Make public\u2026"],
+    ["^/reports$", "Test a pasted list", "Test a list"],
+    ["^/decks/\\d+$", "Remove from deck", "Remove"],
+    ["^/history/reports/[^/]+$", "See its card model", "Card model"],
+    ["^/decks/\\d+$", "Review the cards", "Review cards"],
+    ["^/history/reports/[^/]+$", "Open the deck", "Open deck"],
+    ["^/history/reports/[^/]+$", "See the cards", "See cards"],
+    ["^/admin/settings$", "Set in your stack", "In your stack"]
+  ];
+  var here = location.pathname + location.search;
+  var mine = SHORT.filter(function (s) { return new RegExp(s[0]).test(s[0].indexOf("\\?") >= 0 ? here : location.pathname); });
+  if (!mine.length) return;
+  var HARD = "script, style, textarea, option, select, input, .sr-only, [aria-hidden=true], [contenteditable]";
+  var held = [], q = false;
+  var ro = window.ResizeObserver ? new ResizeObserver(later) : null;
+  function later() { if (!q) { q = true; requestAnimationFrame(fit); } }
+  function look() {
+    var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), t;
+    while ((t = w.nextNode())) {
+      var v = t.nodeValue.trim();
+      if (!v || held.some(function (h) { return h.t === t; })) continue;
+      for (var i = 0; i < mine.length; i++) {
+        if (v !== mine[i][1] || !t.parentElement || t.parentElement.closest(HARD)) continue;
+        var lead = /^\s*/.exec(t.nodeValue)[0], trail = /\s*$/.exec(t.nodeValue)[0];
+        held.push({ t: t, full: mine[i][1], short: mine[i][2], lead: lead, trail: trail, on: false, s: null, f: null });
+        if (ro) ro.observe(t.parentElement);
+        break;
+      }
+    }
+  }
+  function lines(t) {
+    var rg = document.createRange();
+    rg.selectNodeContents(t);
+    var tops = [];
+    Array.prototype.forEach.call(rg.getClientRects(), function (r) {
+      if (r.width > 0 && !tops.some(function (x) { return Math.abs(x - r.top) < 2; })) tops.push(r.top);
+    });
+    return tops.length;
+  }
+  function full(h) {
+    if (!h.on) return;
+    h.s.parentNode.removeChild(h.s); h.f.parentNode.removeChild(h.f);
+    h.t.nodeValue = h.lead + h.full + h.trail;
+    h.on = false;
+    h.t.parentElement.removeAttribute("data-sw");
+  }
+  function short(h) {
+    if (h.on) return;
+    var p = h.t.parentElement;
+    h.s = document.createElement("span"); h.s.className = "sw-s"; h.s.setAttribute("aria-hidden", "true");
+    h.s.textContent = h.short;
+    h.f = document.createElement("span"); h.f.className = "sr-only"; h.f.textContent = h.full;
+    h.t.nodeValue = h.lead;
+    p.insertBefore(h.s, h.t.nextSibling);
+    p.insertBefore(h.f, h.s.nextSibling);
+    if (h.trail) p.insertBefore(document.createTextNode(h.trail), h.f.nextSibling);
+    h.on = true;
+  }
+  function fit() {
+    q = false;
+    held = held.filter(function (h) { return h.t.isConnected; });
+    held.forEach(full);
+    var wrap = held.map(function (h) {
+      if (!h.t.parentElement.getClientRects().length) return 0;
+      return lines(h.t);
+    });
+    held.forEach(function (h, i) {
+      if (wrap[i] > 1) { short(h); h.t.parentElement.setAttribute("data-sw", String(wrap[i])); }
+    });
+    // a button's label changed its words: its content is centred again for them
+    document.dispatchEvent(new CustomEvent("mtg:short-words", { detail: held.map(function (h) { return h.t.parentElement; }) }));
+  }
+  look();
+  fit();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
+  window.addEventListener("resize", later);
+  if (ro) Array.prototype.forEach.call(document.querySelectorAll(".lbl-em"), function (e) { ro.observe(e); });
+  var mq = false;
+  if (window.MutationObserver) new MutationObserver(function (recs) {
+    if (mq || recs.every(function (r) { return Array.prototype.every.call(r.addedNodes, function (n) { return n.nodeType === 1 && /\bsw-s\b|\bsr-only\b/.test(n.className); }); })) return;
+    mq = true;
+    requestAnimationFrame(function () { mq = false; var n = held.length; look(); if (held.length !== n) fit(); });
+  }).observe(document.body, { childList: true, subtree: true });
 })();

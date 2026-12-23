@@ -304,7 +304,11 @@ async def test_propose_then_apply_happy_path(stack: Stack) -> None:
     ]
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": changes}))
     assert p["ok"] and p["state"] == "pending"
-    assert set(p["diff"].splitlines()) == {"-1 Acidic Slime", "15 -> 14 Forest", "+1 Arcane Signet [Ramp]"}
+    assert set(p["diff"].splitlines()) == {
+        "Remove 1 Acidic Slime",
+        "Remove 1 Forest (15 -> 14)",
+        "Add 1 Arcane Signet [Ramp]",
+    }
     assert p["review_url"] == f"{GATEWAY}/proposals/{p['proposal_id']}"
     assert ark.patches == []  # nothing written yet
 
@@ -452,7 +456,9 @@ async def test_writes_disabled_blocks_apply_but_allows_proposals(stack_ro: Stack
     await b.login(f"/proposals/{p['proposal_id']}")
     page = await b.http.get(f"/proposals/{p['proposal_id']}")
     assert (
-        page.status_code == 200 and "+1 Arcane Signet" in page.text and "Apply these changes" not in page.text
+        page.status_code == 200
+        and "Add 1 Arcane Signet" in page.text
+        and "Apply these changes" not in page.text
     )
     await b.aclose()
 
@@ -655,7 +661,7 @@ async def test_archidekt_nodeck_rows_stay_out_of_a_new_deck_count(stack: Stack) 
     assert p["diff"].splitlines()[0] == (
         "New custom deck “No deck” (1 card, 1 more in the maybeboard or sideboard, private)"
     )
-    assert "+1 Arcane Signet [Maybeboard] (maybeboard/sideboard)" in p["diff"]
+    assert "Add 1 Arcane Signet [Maybeboard] (maybeboard/sideboard)" in p["diff"]
     signet = next(c for c in p["changes"]["cards"] if c["name"] == "Arcane Signet")
     assert (
         signet["categories"] == ["Maybeboard"] and signet["in_deck"] is False and signet["no_price"] is True
@@ -806,7 +812,7 @@ async def test_propose_new_deck_from_decklist_and_apply(stack: Stack) -> None:
     assert p["diff"].splitlines()[0] == (
         "New commander deck “Test import” (4 cards, 1 more in the maybeboard or sideboard, private)"
     )
-    assert "+1 Sol Ring [Ramp]" in p["diff"] and "+1 Island [Sideboard]" in p["diff"]
+    assert "Add 1 Sol Ring [Ramp]" in p["diff"] and "Add 1 Island [Sideboard]" in p["diff"]
     assert len(ark.decks) == 2  # nothing created yet
     a = await apply_any(h, token, p["proposal_id"])
     assert a["ok"], a
@@ -1138,7 +1144,7 @@ async def test_apply_resolves_common_and_double_faced_cards(stack: Stack) -> Non
             {"deck_id": "42", "changes": [{"action": "remove", "card_name": "Delver of Secrets"}]},
         )
     )
-    assert p2["ok"] and p2["diff"].splitlines() == ["-1 Delver of Secrets // Insectile Aberration"]
+    assert p2["ok"] and p2["diff"].splitlines() == ["Remove 1 Delver of Secrets // Insectile Aberration"]
 
 
 async def test_resolve_card_prefers_named_printing() -> None:
@@ -1201,8 +1207,12 @@ async def test_a_restore_puts_back_colour_tags_mana_values_and_category_order(st
     assert r["ok"], r
     lines = r["diff"].splitlines()
     assert "Sol Ring: color tag Have (#37d67a) -> no tag" not in lines  # the reordered row is re-made
-    assert any(line.startswith("+1 Sol Ring") and line.endswith("[Ramp, Artifact]") for line in lines), lines
-    assert any(line.startswith("-1 Sol Ring") and line.endswith("[Artifact, Ramp]") for line in lines), lines
+    assert any(line.startswith("Add 1 Sol Ring") and line.endswith("[Ramp, Artifact]") for line in lines), (
+        lines
+    )
+    assert any(
+        line.startswith("Remove 1 Sol Ring") and line.endswith("[Artifact, Ramp]") for line in lines
+    ), lines
     a2 = await apply_any(h, token, r["proposal_id"])
     assert a2["ok"] and a2["state"] == "applied" and a2["result"]["verified"] is True, a2
     rings = [c for c in deck["cards"] if c["card"]["oracleCard"]["name"] == "Sol Ring"]
@@ -1268,11 +1278,11 @@ async def test_snapshots_list_and_restore_through_a_proposal(stack: Stack) -> No
     lines = r["diff"].splitlines()
     assert lines[0].startswith("Put the deck back as it stood on ") and a["snapshot_id"] not in lines[0]
     assert set(lines[1:]) == {
-        "+1 Acidic Slime (cmr 421)",
-        "+1 Aesi, Tyrant of Gyre Strait (cmr 365, Foil) [Commander]",
-        "-1 Aesi, Tyrant of Gyre Strait (cmr 365)",
-        "-1 Arcane Signet (plst 1) [Ramp]",
-        "14 -> 15 Forest (cmr 510)",
+        "Add 1 Acidic Slime (cmr 421)",
+        "Add 1 Aesi, Tyrant of Gyre Strait (cmr 365, Foil) [Commander]",
+        "Remove 1 Aesi, Tyrant of Gyre Strait (cmr 365)",
+        "Remove 1 Arcane Signet (plst 1) [Ramp]",
+        "Add 1 Forest (cmr 510) (14 -> 15)",
         # Ramp came with the Arcane Signet the edit added: the deck had no such category then
         # (0.7.42: a restore deletes a category added since, once its cards are gone)
         "Delete category “Ramp” (added since the snapshot). Archidekt tabs already open on this deck "
@@ -1413,7 +1423,7 @@ async def test_pinned_printing_is_added_as_its_own_row_with_its_finish(stack: St
     ]
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": changes}))
     assert p["ok"], p
-    assert set(p["diff"].splitlines()) == {"+2 Swamp (Foil)", "1 -> 2 Sol Ring (SLD 1074, Etched)"}
+    assert set(p["diff"].splitlines()) == {"Add 2 Swamp (Foil)", "Add 1 Sol Ring (SLD 1074, Etched) (1 -> 2)"}
     a = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert a["ok"] and a["result"]["verified"], a
     sent = {e["cardid"]: e for e in (pt["cards"][0] for pt in ark.patches)}
@@ -1450,7 +1460,7 @@ async def test_pinned_printing_already_in_the_deck_grows_that_row(stack: Stack) 
             },
         )
     )
-    assert p["ok"] and p["diff"] == "1 -> 2 Sol Ring (CMR 472)", p
+    assert p["ok"] and p["diff"] == "Add 1 Sol Ring (CMR 472) (1 -> 2)", p
     a = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert a["ok"] and a["result"]["verified"], a
     assert len(ark.patches) == 1
@@ -1620,7 +1630,7 @@ async def test_pinned_and_plain_adds_of_one_card_combine(stack: Stack) -> None:
         {"action": "add", "card_name": "Sol Ring", "quantity": 2},
     ]
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": changes}))
-    assert p["ok"] and p["diff"] == "1 -> 4 Sol Ring", p  # no single printing to show
+    assert p["ok"] and p["diff"] == "Add 3 Sol Ring (1 -> 4)", p  # no single printing to show
     a = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert a["ok"] and a["result"]["verified"], a
     sent = sorted(
