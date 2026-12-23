@@ -9,11 +9,27 @@ Notable changes for people who run or use the gateway. The format follows
 
 ## [2026.12.24] - 2026-12-24
 
-Security updates for four libraries, and version numbers that are dates. Nothing else changes.
+A review round over the pages, the assistant tools and the write path. Days in History and
+Reports are your own days instead of the server's, page intros are two lines at most on a phone,
+odd input gets a plain answer instead of an error page, and a connected app reads less about you.
+Version numbers are dates now, and four libraries get their security updates.
 
 ### Upgrade notes
 - **Nothing to do** unless you pinned the research image or follow the `0.7` image tag (both
   below). No new settings and no database change.
+- **Days follow each member's browser.** The pages set a small cookie, `mtg_tzo`, that holds the
+  browser's offset from UTC in minutes and nothing else. Without it the days are UTC days, as before.
+- **A second day cookie, `mtg_tz`,** holds the browser's time zone name ("Europe/London") and
+  nothing else, so entries from before a clock change land under their own day.
+- **A connected app sees less through the REST routes.** With an app's token, `/api/v1/me`
+  answers with the member's name, account and how it signed in, and `/api/v1/activity` lists
+  only that app's own entries. A member signed in with the browser sees what they saw before.
+  [docs/API.md](docs/API.md) has both.
+- **Forge 2.0.16.** The stack file and the Compose file name the new Forge image `2.0.16-mag1`;
+  the update pulls it by itself. Its computer players changed, so compare reports run on the same
+  Forge version.
+- **The deck editor page is gone.** Everything it did is on the deck page now. Its old address
+  (`/decks/{id}/edit`) opens the deck page, so bookmarks and the Scan page's Add to deck still work.
 - **Versions are dates now.** A version is the UTC day it was released, for example
   `2026.12.24`, and a second release on the same day adds `.1` (`2026.12.24.1`). Versions still
   only go up, `latest` is still the newest, and `MTG_TAG=latest`, the default, needs no change.
@@ -49,42 +65,6 @@ Security updates for four libraries, and version numbers that are dates. Nothing
   Android app and the plugins ([docs/VERSIONS.md](docs/VERSIONS.md)).
 - The newer-release notice for admins and the Android app's update check read dated versions,
   with leading zeros (`2027.01.05`) and a second release on one day (`2026.12.24.1`).
-
-### Security
-- Four libraries move to the releases that fix published advisories: Pillow 13.0.0 (picture
-  uploads: memory-safety and slow-file fixes), joserfc 1.7.6 (oversized sign-in tokens),
-  certifi 2026.11.20 (the advisory: "Eight eMudhra intermediate CA certificates that chain to
-  this root have compromised private keys and the CA has revoked them", the root being emSign
-  ECC Root CA - G3) and opentelemetry-api 1.45.2 (slow trace headers). The research image (`1.3.2-mag9`)
-  gets the same certifi and opentelemetry-api releases. A test keeps each pin at or above its
-  fixed release.
-
-## [0.7.48] - 2026-11-11
-
-A review round over the pages, the assistant tools and the write path. Days in History and
-Reports are your own days instead of the server's, page intros are two lines at most on a phone,
-odd input gets a plain answer instead of an error page, and a connected app reads less about you.
-
-### Upgrade notes
-- **Nothing to do** unless you pinned the research image yourself (see below). No new settings
-  and no database change.
-- **Days follow each member's browser.** The pages set a small cookie, `mtg_tzo`, that holds the
-  browser's offset from UTC in minutes and nothing else. Without it the days are UTC days, as before.
-- **A second day cookie, `mtg_tz`,** holds the browser's time zone name ("Europe/London") and
-  nothing else, so entries from before a clock change land under their own day.
-- **A connected app sees less through the REST routes.** With an app's token, `/api/v1/me`
-  answers with the member's name, account and how it signed in, and `/api/v1/activity` lists
-  only that app's own entries. A member signed in with the browser sees what they saw before.
-  [docs/API.md](docs/API.md) has both.
-- **Forge 2.0.16.** The stack file and the Compose file name the new Forge image `2.0.16-mag1`;
-  the update pulls it by itself. Its computer players changed, so compare reports run on the same
-  Forge version.
-- **The deck editor page is gone.** Everything it did is on the deck page now. Its old address
-  (`/decks/{id}/edit`) opens the deck page, so bookmarks and the Scan page's Add to deck still work.
-- **The research image is `1.3.2-mag9`.** The example stack and compose files name it; change it
-  if you pinned the image yourself. Only two library versions changed in it (see Security).
-
-### Changed
 - **Forge games run on Forge 2.0.16** (was 2.0.15). Forge now plays the Star Trek cards, most
   Unfinity cards and newer Alchemy cards: 99.99% of the cards legal in Commander (2.0.15 now
   reaches 98.62%, as it lacks the Star Trek set) and 99.93% of the cards legal in any format.
@@ -250,9 +230,11 @@ odd input gets a plain answer instead of an error page, and a connected app read
 - A connected app's token reads only what the consent page says (see the upgrade notes).
 - Four libraries move to the releases that fix published advisories: Pillow 13.0.0 (picture
   uploads: memory-safety and slow-file fixes), joserfc 1.7.6 (oversized sign-in tokens),
-  certifi 2026.11.20 (includes 2026.10.18's removal of a certificate authority whose keys leaked) and opentelemetry-api
-  1.45.2 (slow trace headers). The research image (`1.3.2-mag9`) gets the same certifi and
-  opentelemetry-api releases. A test keeps each pin at or above its fixed release.
+  certifi 2026.11.20 (the advisory: "Eight eMudhra intermediate CA certificates that chain to
+  this root have compromised private keys and the CA has revoked them", the root being emSign
+  ECC Root CA - G3) and opentelemetry-api 1.45.2 (slow trace headers). The research image (`1.3.2-mag9`)
+  gets the same certifi and opentelemetry-api releases. A test keeps each pin at or above its
+  fixed release.
 
 ## [0.7.47] - 2026-11-11
 

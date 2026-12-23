@@ -538,7 +538,7 @@ licence, from upstream). It's built from upstream commit
 rules, precon and solo test tools, and the gateway relays an allowlisted set
 of them to signed-in users.
 
-Upstream code is unchanged apart from fourteen patches in
+Upstream code is unchanged apart from twenty-one patches in
 `docker/mystic-forge/patches/`, which is where the `-mag9` in the image tag
 `1.3.2-mag9` comes from:
 
