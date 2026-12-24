@@ -80,7 +80,8 @@ STOPS = """() => [...document.querySelectorAll('main .mdaddr')]
       if (/\\s/.test(t.data[i])) { if (on && !ours) return null; continue; }
       const q = box(t, i);
       if (/[.]/.test(t.data[i]) && on && (!ours || t.parentElement.closest('.stop')))
-        return [Math.round(q.left), Math.abs((q.top + q.bottom) - (last.top + last.bottom)) < q.height];
+        return [Math.round(q.left), Math.abs(q.left - last.right) < 2
+          && Math.abs((q.top + q.bottom) - (last.top + last.bottom)) < q.height];
       if (ours) { on = true; last = q; }
     }
   }
@@ -125,19 +126,20 @@ def test_a_name_never_ends_with_one_word_alone(
     assert len(lines) > 1 and " " in lines[-1], lines
 
 
-PLANT = """([px]) => {
+PLANT = """([text, px]) => {
   const p = document.createElement('p'), g = document.createElement('span');
   p.id = 'planted'; p.style.cssText = 'margin:0;padding:0;overflow-wrap:break-word;font-size:16px';
-  g.textContent = 'collection\\u00a010'; g.setAttribute('data-noglue', ''); p.appendChild(g);
+  g.textContent = text; g.setAttribute('data-noglue', ''); p.appendChild(g);
   p.style.width = 'max-content'; document.querySelector('main').prepend(p);
   p.style.width = (g.getBoundingClientRect().width + px) + 'px'; }"""
 
 
+@pytest.mark.parametrize("text", ["collection\u00a010", "Jack\u2011in\u2011the\u2011Mox"])
 @pytest.mark.parametrize(("spare", "fires"), [(-1, True), (1, False)])
-def test_the_glued_run_check_sees_a_planted_pair(pages, spare: float, fires: bool) -> None:  # noqa: F811
+def test_the_glued_run_check_sees_a_planted_run(pages, text: str, spare: float, fires: bool) -> None:  # noqa: F811
     page = pages("/guide", 360, scripts=False)
-    page.evaluate(PLANT, [spare])
-    hits = [h for h in page.evaluate(G.BROKEN) if "collection" in h["text"]]
+    page.evaluate(PLANT, [text, spare])
+    hits = [h for h in page.evaluate(G.BROKEN) if text[:4] in h["text"]]
     assert bool(hits) is fires
 
 
@@ -154,3 +156,139 @@ def test_no_glued_run_breaks_at_any_width(pages, path: str) -> None:  # noqa: F8
             page.evaluate(G.STILL)
             found += [(text, width, h) for h in page.evaluate(G.BROKEN)]
     assert found == []
+
+
+def test_a_count_filled_in_later_joins_its_heading(pages) -> None:  # noqa: F811
+    page = pages("/decks/42/goldfish", 360)
+    page.evaluate(
+        """() => { const h = document.createElement('h2'); h.id = 'late'; h.style.width = 'max-content';
+          h.innerHTML = 'Command zone <span></span>'; document.querySelector('main').append(h); }"""
+    )
+    page.evaluate(G.STILL)
+    page.evaluate(
+        """() => { const h = document.getElementById('late'); h.style.width = h.offsetWidth + 6 + 'px';
+          h.querySelector('span').textContent = '(1)'; }"""
+    )
+    page.evaluate(G.STILL)
+    assert page.evaluate(LINES, "#late") == ["Command", "zone (1)"]
+
+
+def test_a_menu_button_moves_to_the_next_line_when_that_line_appears(pages) -> None:  # noqa: F811
+    page = pages("/decks/50", 412)
+    page.evaluate(
+        """() => { const s = document.querySelector('.stack[data-group^="Rampand"]');
+          const n = s.cloneNode(true), k = n.querySelector('.kebab');
+          k.parentElement.className = ''; k.className = 'kebab'; k.removeAttribute('style');
+          n.id = 'late'; n.style.width = '180px'; n.querySelector('.meta').style.display = 'none';
+          n.querySelector('.meta').className = 'meta'; s.after(n); }"""
+    )
+    page.evaluate(G.STILL)
+    marks = "() => [...document.querySelectorAll('#late h2.wide-word, #late .kebab.ww-trail')].length"
+    assert page.evaluate(marks) == 1
+    page.evaluate(
+        """() => { const m = document.querySelector('#late .meta'); m.style.display = '';
+          m.parentElement.append(document.createElement('i')); }"""
+    )
+    page.evaluate(G.STILL)
+    assert page.evaluate(marks) == 2
+
+
+@pytest.mark.parametrize("spare", [0.2, 0.4, 1])
+def test_a_hyphenated_card_name_stays_whole_at_the_edge_of_its_line(pages, spare: float) -> None:  # noqa: F811
+    page = pages("/decks/42?view=grid", 1280)
+    page.evaluate(G.STILL)
+    width = page.evaluate(
+        """(spare) => { const n = [...document.querySelectorAll('.deckview .c .ph .t > .nm')]
+          .find(e => /Maro.Sorcerer/.test(e.textContent) && e.getClientRects().length); n.id = 'edge';
+          const s = document.createElement('span'); s.style.cssText = 'position:absolute;white-space:nowrap';
+          s.textContent = 'Maro-Sorcerer'.replace('-', '\\u2011'); n.append(s);
+          const w = s.getBoundingClientRect().width; s.remove();
+          const row = n.parentElement, marked = row.classList.contains('wide-word');
+          row.classList.remove('wide-word');
+          const more = n.getBoundingClientRect().width - w - spare;
+          row.classList.toggle('wide-word', marked);
+          row.style.width = row.getBoundingClientRect().width - more + 'px';
+          return row.getBoundingClientRect().width; }""",
+        spare,
+    )
+    assert width > 0
+    page.evaluate(G.STILL)
+    assert page.evaluate(LINES, "#edge")[-1].endswith("Maro-Sorcerer")
+
+
+def test_a_button_in_a_column_gets_no_row_of_its_own(pages) -> None:  # noqa: F811
+    page = pages("/guide", 360)
+    page.evaluate(
+        """() => { const d = document.createElement('div'); d.id = 'column';
+          d.style.cssText = 'display:flex;flex-direction:column;align-items:flex-start;width:300px';
+          d.innerHTML = '<button type="button" class="btn" style="width:90px">Open the whole list</button>';
+          document.querySelector('main').append(d); }"""
+    )
+    page.evaluate(G.STILL)
+    assert page.evaluate("() => document.querySelectorAll('#column .btn-row').length") == 0
+
+
+HYPHENED = """() => [...document.querySelectorAll('.deckview .c .ph .t > .nm')]
+  .filter(e => /\\S[-\\u2011]\\S/.test(e.textContent) && e.getClientRects().length).map(e => {
+    const t = e.firstChild, m = /\\S+[-\\u2011]\\S+/.exec(t.data), g = document.createRange();
+    g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+    const rows = [...g.getClientRects()].filter(q => q.width > 0), row = e.parentElement;
+    const width = rows.reduce((w, q) => w + q.width, 0);
+    return [m[0], rows.length, row.classList.contains('wide-word'), Math.round(width),
+      Math.round(row.clientWidth), Math.round(e.getBoundingClientRect().width)]; })"""
+
+
+@pytest.mark.parametrize("width", [884, 834, 1280])
+def test_hyphenated_names_stay_whole_in_the_stacks_at_large_text(pages, width: int) -> None:  # noqa: F811
+    page = pages("/decks/42?view=stacks", width, scale=2)
+    page.evaluate(G.STILL)
+    seen = page.evaluate(HYPHENED)
+    assert seen
+    assert [x for x in seen if x[1] > 1] == []
+
+
+@pytest.mark.parametrize("width", [884, 1280])
+def test_a_hyphenated_name_that_fits_beside_its_cost_stays_there(pages, width: int) -> None:  # noqa: F811
+    page = pages("/decks/42?view=grid", width)
+    page.evaluate(G.STILL)
+    seen = [x for x in page.evaluate(HYPHENED) if x[0].startswith("Maro")]
+    assert seen and all(x[1] == 1 for x in seen), seen
+    assert all(not x[2] or x[3] > 75 for x in seen), seen
+
+
+@pytest.mark.parametrize("path", ["/install?for=claude", "/install"])
+def test_the_full_stop_stays_with_its_address_at_every_width(pages, path: str) -> None:  # noqa: F811
+    page = pages(path, 412)
+    alone = []
+    for width in range(400, 319, -1):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.evaluate(G.STILL)
+        stops = page.evaluate(STOPS)
+        assert stops
+        alone += [width for _, near in stops if not near]
+    assert alone == []
+
+
+@pytest.mark.parametrize("width", [340, 345, 350, 351, 352, 353, 354, 356])
+def test_the_full_stop_stays_with_its_address_on_a_new_page(pages, width: int) -> None:  # noqa: F811
+    page = pages("/install?for=claude", width)
+    page.evaluate(G.STILL)
+    stops = page.evaluate(STOPS)
+    assert stops
+    assert [s for s in stops if not s[1]] == []
+
+
+COUNTS = """() => [...document.querySelectorAll('main *, header *')].flatMap(e => [...e.childNodes])
+  .filter(t => t.nodeType === 3 && t.parentElement.getClientRects().length
+    && !t.parentElement.closest('script, style'))
+  .map(t => t.data).filter(v => /\\d (cards?|decks?|entries|entry|printings?)\\b/.test(v)
+    || /\\d\u00a0(cards?|decks?|entries|entry|printings?)\\b/.test(v))"""
+
+
+@pytest.mark.parametrize("path", ["/collection", "/decks", "/decks/42"])
+def test_a_count_keeps_its_ordinary_space(pages, path: str) -> None:  # noqa: F811
+    page = pages(path, 412)
+    page.evaluate(G.STILL)
+    counts = page.evaluate(COUNTS)
+    assert counts
+    assert [c for c in counts if "\u00a0" in re.sub(r"\u00a0\u00b7", "", c)] == []

@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .waits import open_page
+from .waits import open_page, sized
 
 APP_UA = (
     "Mozilla/5.0 (Linux; Android 15; SM-S938U) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -169,7 +169,7 @@ STATE_PAGES = [
 ]
 
 
-TEXT_200 = """
+TEXT_200 = sized("""
 () => {
   const els = [document.documentElement, ...document.querySelectorAll('body, body *')];
   const sizes = els.map(el => parseFloat(getComputedStyle(el).fontSize));
@@ -177,8 +177,8 @@ TEXT_200 = """
     if (sizes[i]) el.style.setProperty('font-size', (sizes[i] * 2) + 'px', 'important');
   });
 }
-"""
-TEXT_SCALE = """
+""")
+TEXT_SCALE = sized("""
 (f) => {
   const els = [document.documentElement, ...document.querySelectorAll('body, body *')];
   const sizes = els.map(el => parseFloat(getComputedStyle(el).fontSize));
@@ -186,7 +186,7 @@ TEXT_SCALE = """
     if (sizes[i]) el.style.setProperty('font-size', (sizes[i] * f) + 'px', 'important');
   });
 }
-"""
+""")
 
 _COMMON = """
   const vw = document.documentElement.clientWidth;

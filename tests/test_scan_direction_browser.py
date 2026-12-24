@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from .test_scan_browser import Server, _chromium_path, server  # noqa: F401
-from .waits import open_page
+from .waits import open_page, sized
 
 pytest.importorskip("playwright")
 
@@ -270,7 +270,7 @@ def test_the_running_count_leaves_the_name_box_clear_at_any_text_size(
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, exe, server, init=TABLE_CAMERA + APP_BRIDGE, width=width)
-        page.evaluate(f"() => {{ document.documentElement.style.fontSize = '{text}'; }}")
+        page.evaluate(sized(f"() => {{ document.documentElement.style.fontSize = '{text}'; }}"))
         page.evaluate(
             "() => { window.__scan.state.items = [{quantity: 128, name: 'Island', status: 'exact', "
             "card: {name: 'Island', scryfall_id: 'i1'}}]; window.__scan.showTab('camera'); }"

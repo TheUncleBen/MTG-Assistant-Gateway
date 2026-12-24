@@ -14,7 +14,7 @@ from .test_editor_browser import PNG, _link
 from .test_history_page import seed_history, store_report
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import open_page, redrawn
+from .waits import open_page, redrawn, resize
 
 pytest.importorskip("playwright")
 
@@ -519,7 +519,7 @@ def test_no_page_scrolls_sideways_or_clips_a_control(server: Server, touch: bool
             assert r is not None and r.status == 200, (path, r and r.status)
             page.wait_for_function(SHEETS_LOADED, timeout=10_000)
             for w in WIDTHS:
-                page.set_viewport_size({"width": w, "height": 900})
+                resize(page, {"width": w, "height": 900})
                 redrawn(page)
                 found = page.evaluate(MEASURE) + page.evaluate(MENUS)
                 problems += [f"{path} @{w}px: {f}" for f in found]
@@ -558,7 +558,7 @@ def test_follow_question_can_be_answered(server: Server, touch: bool) -> None:
         page.on("pageerror", lambda e: errors.append(str(e)))
         for path in FOLLOW_PAGES:
             for w in WIDTHS:
-                page.set_viewport_size({"width": w, "height": 900})
+                resize(page, {"width": w, "height": 900})
                 r = open_page(page, f"{server.base}{path}")
                 assert r is not None and r.status == 200, (path, r and r.status)
                 btn = page.locator("[data-social=follow]")

@@ -9,6 +9,7 @@ import pytest
 from .test_card_search_filters_browser import CONTRAST
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
+from .test_text_zoom_browser import BROWSER_200
 from .waits import open_page, sideways
 
 pytest.importorskip("playwright")
@@ -100,7 +101,7 @@ def test_review_pages_fit_and_offer_only_what_works(
             for pid in ("del1", "del2", "ed1"):
                 open_page(page, f"{server.base}/proposals/{pid}")
                 if big:
-                    page.add_style_tag(content="html{font-size:200% !important}")
+                    page.evaluate(BROWSER_200)
                 over = sideways(page)
                 assert over <= 0, (pid, over)
                 if pid == "del1":

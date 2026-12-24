@@ -50,6 +50,7 @@ CASES = (
         "Elder Deep-",
         3,
         ("Elder", "Deep-Fiend"),
+        "page",
     ),
     Case(
         "a hyphenated card name wider than its line breaks at the hyphen",
@@ -57,6 +58,7 @@ CASES = (
         "Shadow-Superfriend",
         -1,
         ("Shadow-", "Superfriend"),
+        "page",
     ),
     Case(
         "a number keeps its unit",

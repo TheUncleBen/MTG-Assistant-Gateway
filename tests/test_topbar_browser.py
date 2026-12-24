@@ -9,7 +9,7 @@ from mtg_gateway import theme as site_theme
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_suggest_browser import server as _server
-from .waits import open_page, redrawn
+from .waits import open_page, redrawn, resize, sized, styled
 
 pytest.importorskip("playwright")
 
@@ -100,7 +100,7 @@ def _zoom(page, zoom: str) -> None:
     elif kind == "root":
         size = 14 * int(pct) / 100
         root = "document.documentElement.style"
-        page.evaluate(f"() => {root}.setProperty('font-size', '{size}px', 'important')")
+        page.evaluate(sized(f"() => {root}.setProperty('font-size', '{size}px', 'important')"))
     else:
         assert "* 2)" in TEXT_200
         page.evaluate(TEXT_200.replace("* 2)", f"* {int(pct) / 100})"))
@@ -137,10 +137,10 @@ def test_a_narrow_window_with_a_mouse_keeps_the_links_clear_of_the_account_butto
         _open(page, f"{server.base}/decks")
         seen = {}
         for width in (1000, 800, 760, 720, 705, 683, 673, 640, 600):
-            page.set_viewport_size({"width": width, "height": 700})
+            resize(page, {"width": width, "height": 700})
             redrawn(page)
             seen[width] = page.evaluate(GEOMETRY)
-        page.set_viewport_size({"width": 599, "height": 700})
+        resize(page, {"width": 599, "height": 700})
         redrawn(page)
         phone = page.evaluate(GEOMETRY)
     full = 4 + len(site_theme.rail_extra())
@@ -336,7 +336,7 @@ def test_the_top_bar_links_fit_at_every_width_and_text_size(chromium, server: Se
             for path in ("/history", "/decks", "/reports"):
                 for width in (344, 360, 599, 600, 673, 717, 800, 899, 900, 1000, 1200, 1280, 1440):
                     for zoom in ("none", "root", "text"):
-                        page.set_viewport_size({"width": width, "height": 800})
+                        resize(page, {"width": width, "height": 800})
                         _open(page, f"{server.base}{path}")
                         if zoom != "none":
                             page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
@@ -437,7 +437,7 @@ def test_tab_goes_through_the_top_bar_in_the_order_it_reads(chromium, server: Se
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
         for width in (600, 673, 717, 800, 899, 900, 920, 1000, 1280, 1440):
-            page.set_viewport_size({"width": width, "height": 800})
+            resize(page, {"width": width, "height": 800})
             _open(page, f"{server.base}/history")
             _zoom(page, zoom)
             _settle(page)
@@ -492,7 +492,7 @@ def test_nothing_in_the_top_bar_sits_over_anything_else(
         widths = (344, 390, 600, 673, 717, 800, 899, 900, 920, 960, 1000, 1100, 1200, 1280, 1440, 1600, 1920)
         for width in widths:
             for zoom in [*ZOOMS, "root-110", "text-110"]:
-                page.set_viewport_size({"width": width, "height": 800})
+                resize(page, {"width": width, "height": 800})
                 _open(page, f"{server.base}/history")
                 _zoom(page, zoom)
                 _settle(page)
@@ -525,7 +525,7 @@ def test_a_long_server_name_gives_way_before_the_search_box_and_the_links(chromi
 
         def measure(name: str, width: int, zoom: str) -> dict:
             object.__setattr__(settings, "server_name", name)
-            page.set_viewport_size({"width": width, "height": 800})
+            resize(page, {"width": width, "height": 800})
             _open(page, f"{server.base}/history")
             _zoom(page, zoom)
             _settle(page)
@@ -559,7 +559,7 @@ def test_without_scripts_the_scroll_room_is_large_only_where_the_bar_wraps(chrom
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
         for width, zoom in ((390, "none"), (717, "none"), (1280, "none"), (920, "root-150"), (717, "text")):
-            page.set_viewport_size({"width": width, "height": 800})
+            resize(page, {"width": width, "height": 800})
             _open(page, f"{server.base}/history")
             _zoom(page, zoom)
             seen[(width, zoom)] = page.evaluate(
@@ -602,7 +602,7 @@ def test_the_search_placeholder_fits_beside_the_links_at_normal_size(
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
         for width in (900, 920, 940, 960, 980, 1000, 1010, 1023, 1024, 1040, 1100, 1280, 1920):
-            page.set_viewport_size({"width": width, "height": 800})
+            resize(page, {"width": width, "height": 800})
             _open(page, f"{server.base}/history")
             m = page.evaluate(PLACEHOLDER_FIT)
             if m["text"] > m["room"] + 0.5 or m["bar"] != 50:
@@ -635,13 +635,9 @@ def test_a_wide_font_at_large_text_keeps_the_bar_inside_the_window(
         page = ctx.new_page()
         for zoom, widths in WIDE_BANDS:
             for width in widths:
-                page.set_viewport_size({"width": width, "height": 800})
+                resize(page, {"width": width, "height": 800})
                 _open(page, f"{server.base}/history")
-                page.evaluate(
-                    "r => { const s = document.createElement('style'); s.textContent = r;"
-                    " document.head.append(s); }",
-                    rule,
-                )
+                styled(page, rule)
                 _zoom(page, zoom)
                 _settle(page)
                 g = page.evaluate(BAR_OVERLAP)
@@ -675,7 +671,7 @@ def test_the_brand_word_shows_at_least_three_letters_or_none(
         page = ctx.new_page()
         for width in (*range(900, 1024, 6), 1023, 1024, 1100, 1280):
             for zoom in ("none", "root-125"):
-                page.set_viewport_size({"width": width, "height": 800})
+                resize(page, {"width": width, "height": 800})
                 _open(page, f"{server.base}/history")
                 _zoom(page, zoom)
                 _settle(page)
@@ -876,7 +872,7 @@ def test_the_search_box_starts_from_20rem_whatever_the_fonts(chromium, server: S
             for css in ("", ".topbar .topsearch input{font-size:11px}"):
                 _open(page, f"{server.base}/history")
                 if css:
-                    page.add_style_tag(content=css)
+                    styled(page, css)
                 _settle(page)
                 seen.append((css, page.evaluate(BRAND_AND_SEARCH)))
         finally:

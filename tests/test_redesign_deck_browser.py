@@ -8,7 +8,7 @@ import pytest
 from .test_card_search_filters_browser import CONTRAST
 from .test_overflow_sweep_browser import MEASURE
 from .test_printing_picker_browser import Server, _chromium, _page
-from .waits import expect, open_page, redrawn, settled
+from .waits import expect, open_page, redrawn, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -407,7 +407,7 @@ def test_the_phone_deck_page_starts_with_the_cards_near_the_top(server: Server) 
         page.locator("#package").wait_for(state="visible", timeout=3000)
         page.keyboard.press("Escape")
         page.locator(".mtgbox-scrim").wait_for(state="detached")
-        page.evaluate("() => { document.documentElement.style.fontSize = '200%'; }")
+        page.evaluate(sized("() => { document.documentElement.style.fontSize = '200%'; }"))
         redrawn(page)
         assert page.evaluate(MEASURE) == []
         assert errors == []
