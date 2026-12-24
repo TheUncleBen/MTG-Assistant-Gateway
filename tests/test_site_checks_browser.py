@@ -39,7 +39,7 @@ HOSTILE = [LONGUSER, UNBROKEN, UNBROKEN_2, FOLDERS[1], LONG64, LONG_CATS[0]]
 
 ALLOW_CUT = ["ul.rows .ty", ".row.brew .tx"]
 ALLOW_LONG = [".msel-txt", ".uname", ".soc > span", "ul.decklist .info .sub"]
-ALLOW_HIDE = [".brand"]
+ALLOW_HIDE = [".brand", ".ui-fold.folded:has(+ .ui-fold-more:not([hidden]))"]
 ALLOW_FULL = [".msel-txt"]
 ALLOW_OVER = [".cardgrid .wbtn"]
 
