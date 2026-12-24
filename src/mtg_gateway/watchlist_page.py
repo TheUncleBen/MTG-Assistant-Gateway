@@ -1241,7 +1241,7 @@ WATCH_PAGE_CSS = (
   color:var(--text-muted);font-size:.9rem}
 .watch-page .w-status .dl{font-size:inherit}
 .watch-page .w-sec{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
-  gap:.4rem .75rem}
+  gap:.4rem .75rem;margin:1.5rem 0 .5rem}
 .watch-page .w-sec .list-head{margin:0;flex:1000 1 auto}
 .watch-page .w-secacts{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.5rem;flex:1 0 auto}
 .watch-page .w-secacts > .btn{flex:1 1 auto;justify-content:center}

@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import http.client
 import io
 import shutil
 import sys
 import tarfile
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -57,10 +60,23 @@ ASSETS = [
 GZIP_MIN_BYTES = 64 * 1024
 
 
+BUSY = frozenset({429, 500, 502, 503, 504})
+WAITS = (5, 15, 45)
+
+
 def fetch(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "mtg-assistant-gateway-asset-fetch/1"})
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        return resp.read()
+    for wait in (*WAITS, None):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                return resp.read()
+        except (OSError, http.client.IncompleteRead) as exc:
+            busy = not isinstance(exc, urllib.error.HTTPError) or exc.code in BUSY
+            if wait is None or not busy:
+                raise
+            print(f"  {exc}; trying again in {wait} s")
+            time.sleep(wait)
+    raise AssertionError
 
 
 def verify(data: bytes, expected: str, url: str) -> None:

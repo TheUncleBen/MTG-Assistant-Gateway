@@ -279,3 +279,15 @@ def open_price_table(page: Any) -> list[Any]:
         " return [...x.children].filter(k => k.getClientRects().length)"
         ".map(k => [k.className, k.getBoundingClientRect().right - end]); }"
     )
+
+
+@pytest.mark.parametrize("width", [360, 884, 1280])
+def test_a_list_stands_clear_of_the_heading_and_buttons_above_it(watch, width: int) -> None:
+    gaps = watch(width).evaluate(
+        """() => [...document.querySelectorAll('.watch-page .w-sec')].map(s =>
+          s.nextElementSibling.getBoundingClientRect().top -
+          Math.max(...[...s.querySelectorAll('.list-head, .btn, .sizeseg')]
+            .map(e => e.getBoundingClientRect().bottom)))"""
+    )
+    assert gaps
+    assert all(6.5 <= g <= 7.5 for g in gaps), gaps
