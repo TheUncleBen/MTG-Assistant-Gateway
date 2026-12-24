@@ -326,3 +326,25 @@ def test_words_beside_a_radio_button_keep_to_the_room_they_have(pages) -> None: 
     assert [s for s in seen if s[1]["over"] > 0] == []
     assert [s for s in seen if s[1]["spare"] > 1 and s[1]["last"] < 2] == []
     assert seen[0][1]["spare"] < 0 < seen[-1][1]["spare"]
+
+
+PAIR = """() => [...document.querySelectorAll('main .mdaddr')]
+  .filter(a => a.getClientRects().length).map(a => {
+  const s = a.querySelector('.stop'), k = a.querySelector('.brk, .brk-long'), p = a.closest('p, li');
+  const r = document.createRange(); r.selectNodeContents(k);
+  const edge = Math.min(a.getBoundingClientRect().right, p.getBoundingClientRect().right);
+  return { lines: new Set([...r.getClientRects()].map(q => Math.round(q.top))).size,
+    past: Math.round(10 * (s.getBoundingClientRect().right - edge)) / 10 }; })"""
+
+
+@pytest.mark.parametrize("path", ["/install?for=claude", "/install?for=chatgpt"])
+def test_an_address_that_fits_stays_whole_with_its_stop_inside(pages, path: str) -> None:  # noqa: F811
+    page = pages(path, 370)
+    seen = []
+    for width in range(370, 346, -1):
+        resize(page, {"width": width, "height": 900})
+        page.evaluate(G.STILL)
+        found = page.evaluate(M.CHECKS, {"touch": True, "text": 1, "app": False})
+        seen += [(width, f["msg"]) for f in found if f["kind"] == "id-break"]
+        seen += [(width, p) for p in page.evaluate(PAIR) if p["past"] > 0.5]
+    assert seen == []
