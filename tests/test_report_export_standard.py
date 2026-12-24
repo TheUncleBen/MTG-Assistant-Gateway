@@ -10,7 +10,7 @@ from mtg_gateway.companion import stats_strip
 
 from .test_report_export_outline import URL, _report
 from .test_text_zoom_browser import BROWSER_200
-from .waits import sized
+from .waits import sized, styled
 
 
 def _html(r: dict) -> str:
@@ -159,7 +159,7 @@ def test_the_html_files_words_stay_whole_on_a_small_phone_at_large_text() -> Non
             for font in ("", "DejaVu Sans", "Liberation Sans"):
                 page.set_content(doc)
                 if font:
-                    page.add_style_tag(content=f"html, body, body * {{font-family: '{font}' !important}}")
+                    styled(page, f"html, body, body * {{font-family: '{font}' !important}}")
                 page.evaluate(
                     sized(
                         "() => { document.documentElement.style.fontSize = '200%';"
@@ -239,7 +239,7 @@ def test_the_html_files_stacked_results_keep_their_values_in_the_card() -> None:
             for font in ("", "DejaVu Sans", "Liberation Sans"):
                 page.set_content(doc)
                 if font:
-                    page.add_style_tag(content=f"html, body, body * {{font-family: '{font}' !important}}")
+                    styled(page, f"html, body, body * {{font-family: '{font}' !important}}")
                 page.evaluate(BROWSER_200)
                 assert page.locator("table.stack td").count()
                 assert page.evaluate(STACK_SPILL) == [], font or "the page's fonts"

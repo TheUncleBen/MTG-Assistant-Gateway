@@ -12,6 +12,7 @@ import mtg_gateway
 from mtg_gateway import app, deck_stats, decklist, formatting, mana, mf_proxy
 from mtg_gateway.scan import service
 
+from . import pattern_reading
 from .pattern_reading import (
     Found,
     long_sample,
@@ -273,6 +274,30 @@ def test_the_script_check_finds_a_planted_pattern_in_each_kind_of_file() -> None
         found = scripts_in(name, text)
         assert [one.source for one in found] == [r"^\s*([^\/]+)$", r"note\s*:?\s*$", r"(\w+)-$"], name
         assert [x.split(" ", 1)[1] for x in _misfit_scripts(found)] == [r"note\s*:?\s*$", r"(\w+)-$"], name
+
+
+@pytest.mark.parametrize(
+    "js",
+    [
+        "if (s) /q-$/.test(s);",
+        "`a ${b ? '}' : s.replace(/q-$/, `${1}`)} c`",
+        "// it's `\ns.replace(/q-$/, '')",
+        "x = y / 2; z = (a) / 3; s.split(/q-$/)",
+        "[1].map(function (s) { return /q-$/.test(s); })",
+    ],
+)
+def test_a_pattern_is_read_wherever_it_stands(js: str) -> None:
+    for name, text in (
+        ("a.js", js),
+        ("a.html", f"<SCRIPT data-src='x'>{js}</SCRIPT>"),
+        ("a.py", f"A = {'<script>' + js + '</script>'!r}\n"),
+    ):
+        assert [one.source for one in scripts_in(name, text)] == ["q-$"], name
+
+
+def test_a_pattern_without_an_end_is_named_too(monkeypatch) -> None:
+    monkeypatch.setattr(pattern_reading, "MOST", 0.5)
+    assert misfit(Found("a.py", 1, "search", r"(\w+)+$", 0)) is not None
 
 
 def test_the_page_scripts_read_marks_and_symbols_as_the_gateway_does() -> None:

@@ -9,7 +9,7 @@ from mtg_gateway import theme as site_theme
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_suggest_browser import server as _server
-from .waits import open_page, redrawn, resize, sized
+from .waits import open_page, redrawn, resize, sized, styled
 
 pytest.importorskip("playwright")
 
@@ -637,11 +637,7 @@ def test_a_wide_font_at_large_text_keeps_the_bar_inside_the_window(
             for width in widths:
                 resize(page, {"width": width, "height": 800})
                 _open(page, f"{server.base}/history")
-                page.evaluate(
-                    "r => { const s = document.createElement('style'); s.textContent = r;"
-                    " document.head.append(s); }",
-                    rule,
-                )
+                styled(page, rule)
                 _zoom(page, zoom)
                 _settle(page)
                 g = page.evaluate(BAR_OVERLAP)
@@ -876,7 +872,7 @@ def test_the_search_box_starts_from_20rem_whatever_the_fonts(chromium, server: S
             for css in ("", ".topbar .topsearch input{font-size:11px}"):
                 _open(page, f"{server.base}/history")
                 if css:
-                    page.add_style_tag(content=css)
+                    styled(page, css)
                 _settle(page)
                 seen.append((css, page.evaluate(BRAND_AND_SEARCH)))
         finally:

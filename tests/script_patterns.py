@@ -9,7 +9,9 @@ from pathlib import Path
 from .comment_scan import REGEX_BEFORE, REGEX_WORDS
 from .pattern_reading import Found
 
-SCRIPT = re.compile(r"<script([^>]*)>(.*?)</script>", re.S)
+SCRIPT = re.compile(r"<script([^>]*)>(.*?)</script>", re.S | re.I)
+NOT_A_SCRIPT = re.compile(r"\ssrc=|type=['\"]?[\w/+-]*json", re.I)
+HEADS = {"if", "while", "for", "with"}
 VENDOR = "vendor"
 
 
@@ -21,16 +23,51 @@ class Script:
     flags: str
 
 
+def _template(js: str, start: int) -> tuple[int, list[tuple[int, int]]]:
+    i, holes = start + 1, []
+    while i < len(js) and js[i] != "`":
+        if js[i] == "\\":
+            i += 2
+        elif js.startswith("${", i):
+            first, depth, i = i + 2, 1, i + 2
+            while i < len(js) and depth:
+                if js[i] == "`":
+                    i = _template(js, i)[0]
+                    continue
+                if js[i] in "'\"":
+                    i = _string(js, i)
+                    continue
+                depth += {"{": 1, "}": -1}.get(js[i], 0)
+                i += 1
+            holes.append((first, i - 1))
+        else:
+            i += 1
+    return i + 1, holes
+
+
+def _string(js: str, start: int) -> int:
+    i = start + 1
+    while i < len(js) and js[i] != js[start] and js[i] != "\n":
+        i += 2 if js[i] == "\\" else 1
+    return i + 1
+
+
 def literals(js: str) -> Iterator[tuple[int, str, str]]:
     i, n = 0, len(js)
     prev, word = "", ""
+    opened: list[str] = []
     while i < n:
         c = js[i]
-        if c in "'\"`":
-            j = i + 1
-            while j < n and js[j] != c and (c == "`" or js[j] != "\n"):
-                j += 2 if js[j] == "\\" else 1
-            i, prev, word = j + 1, c, ""
+        if c == "`":
+            end, holes = _template(js, i)
+            for first, last in holes:
+                line = js.count("\n", 0, first)
+                yield from ((line + at, source, flags) for at, source, flags in literals(js[first:last]))
+            i, prev, word = end, c, ""
+        elif c in "'\"":
+            i, prev, word = _string(js, i), c, ""
+        elif js.startswith("//", i):
+            i = js.find("\n", i) % (n + 1)
         elif js.startswith("/*", i):
             i = js.find("*/", i + 2) % (n + 1) + 2
         elif c == "/" and (prev in REGEX_BEFORE or word in REGEX_WORDS):
@@ -46,14 +83,17 @@ def literals(js: str) -> Iterator[tuple[int, str, str]]:
             prev, word = "x", found.group(0)
             i = found.end()
         else:
+            if c == "(":
+                opened.append(word)
+            head = opened.pop() if c == ")" and opened else ""
             if not c.isspace():
-                prev, word = c, ""
+                prev, word = ("" if head in HEADS else c), ""
             i += 1
 
 
 def _blocks(html: str) -> Iterator[tuple[int, str]]:
     for m in SCRIPT.finditer(html):
-        if "src=" not in m.group(1) and "json" not in m.group(1):
+        if not NOT_A_SCRIPT.search(m.group(1)):
             yield html.count("\n", 0, m.start(2)), m.group(2)
 
 
@@ -67,10 +107,10 @@ def _python_scripts(source: str) -> Iterator[tuple[int, str]]:
             text = node.value
         else:
             continue
-        if "<script" in text:
+        if "<script" in text.lower():
             for _, js in _blocks(text):
                 yield node.lineno - 1, js
-        elif re.search(r"\bfunction\b|=>|addEventListener\(", text) and "\n" in text:
+        elif re.search(r"\bfunction\b|=>|addEventListener\(", text):
             yield node.lineno - 1, text
 
 
@@ -98,9 +138,9 @@ def scripts_under(root: Path) -> list[Script]:
 
 def built_patterns(root: Path) -> list[tuple[str, int]]:
     return [
-        (path.relative_to(root).as_posix(), text.count("new RegExp("))
+        (path.relative_to(root).as_posix(), len(built))
         for path in files_under(root)
-        if "new RegExp(" in (text := path.read_text("utf-8"))
+        if (built := re.findall(r"\bRegExp\(", path.read_text("utf-8")))
     ]
 
 

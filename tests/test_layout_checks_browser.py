@@ -208,13 +208,13 @@ SIDES = """(css) => { document.head.insertAdjacentHTML('beforeend', '<style>' + 
   return {beside: Math.abs(a.top - b.top) < 1 && a.left < b.left, a: a.height, b: b.height}; }"""
 
 
-def test_a_short_deck_box_keeps_its_own_height(pages) -> None:
+def test_two_deck_boxes_side_by_side_leave_no_empty_space(pages) -> None:
     source = (STATIC / "cards" / "compare-card.html").read_text("utf-8")
     css = re.search(r"<style>(.*?)</style>", source, re.S).group(1)
     page = pages("/guide", 800)
     page.goto("about:blank")
     got = page.evaluate(SIDES, css)
-    assert got["beside"] and got["a"] < got["b"] - 20, got
+    assert got["beside"] and abs(got["a"] - got["b"]) < 1, got
     page.context.close()
 
 

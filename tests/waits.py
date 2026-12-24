@@ -180,13 +180,15 @@ STILL_JS = """() => {
   const probe = document.createElement('div');
   probe.innerHTML = '<noscript><b></b></noscript>';
   if (probe.firstChild.children.length) return;
-  return new Promise(done => {
+  return new Promise((done, fail) => {
     const all = {attributes: true, childList: true, characterData: true, subtree: true};
     let calm = 0, left = 90;
     const watch = new MutationObserver(() => { calm = 0; });
     watch.observe(document, all);
     const next = () => {
-      if (++calm > 3 || --left === 0) { watch.disconnect(); done(); } else requestAnimationFrame(next);
+      if (++calm <= 3 && --left > 0) return requestAnimationFrame(next);
+      watch.disconnect();
+      if (calm > 3) done(); else fail(new Error('the page was still changing after 90 frames'));
     };
     requestAnimationFrame(next);
   });
@@ -201,6 +203,11 @@ def sized(js: str) -> str:
 
 def still(page) -> None:
     page.evaluate(STILL_JS)
+
+
+def styled(page, css: str) -> None:
+    page.add_style_tag(content=css)
+    still(page)
 
 
 def resize(page, size: dict[str, int]) -> None:
