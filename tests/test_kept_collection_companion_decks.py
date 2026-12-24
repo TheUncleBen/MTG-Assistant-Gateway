@@ -13,6 +13,7 @@ from mtg_gateway.archidekt import Pacer, page_turn
 from mtg_gateway.decks import RateBudget
 
 from .conftest import COLLECTION, Stack, stack_with
+from .table_cells import cells
 from .test_binder_prices import Clock, _card, _priced_record, _record
 from .test_binder_release3 import _big_csv, _copies, _poll
 from .test_browse_collection import NAV, linked
@@ -58,8 +59,8 @@ async def test_a_binder_row_with_no_price_stays_blank_and_a_priced_one_shows_it_
         await stack.gw.prices.run_daily()
         page = (await b.http.get("/collection?view=list", headers=NAV)).text
         rows = _rows_by_name(page)
-        assert "<span class='md-hide prc' role='cell'>$1.28</span>" in rows["Sol Ring"]
-        assert "<span class='md-hide prc' role='cell'></span>" in rows["Opt"], rows["Opt"]
+        assert cells(rows["Sol Ring"], "prc") == ["$1.28"]
+        assert cells(rows["Opt"], "prc") == [""], rows["Opt"]
         under = rows["Sol Ring"].split("<span class='sub'>")[1].split("<span class='s smline'>")[0]
         assert "$1.28" in under, under
         assert "Near Mint" in under and " · " not in under, under
@@ -74,10 +75,10 @@ async def test_a_binder_list_with_no_priced_row_hides_the_price_column_and_its_h
     b = await linked(stack)
     try:
         page = (await b.http.get("/collection?view=list", headers=NAV)).text
-        assert re.search(r"<ul class='ui-table colllist noprice' id='cards'", page)
+        assert re.search(r"<ul class='ui-table stk colllist noprice' id='cards'", page)
         assert "ul.colllist.noprice .prc{display:none}" in page
         head = page.split("class='tr th'")[1].split("</li>")[0]
-        assert "<span role='columnheader' class='md-hide prc'>Price</span>" in head, head
+        assert "<span role='columnheader' class='md-hide prc cel'>Price</span>" in head, head
     finally:
         await b.aclose()
 

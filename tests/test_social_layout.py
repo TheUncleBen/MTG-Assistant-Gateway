@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 from mtg_gateway.theme import CSS
 
@@ -166,7 +167,9 @@ def test_navigation_has_three_tiers_in_the_stylesheet() -> None:
     assert "body.has-tabbar{padding-left:calc(var(--rail-w) + env(safe-area-inset-left))}" in rail
     app = CSS[CSS.index("@media (min-width:600px){") :]
     assert "body.app .tabbar{display:flex;flex-direction:column" in app
-    assert "min-width:1280px" not in CSS or "pointer:coarse" not in CSS[CSS.index("min-width:1280px") :]
+    wide = re.findall(r"@media ([^{]*min-width:1280px[^{]*)\{", CSS)
+    for part in (p for query in wide for p in query.split(",") if "min-width:1280px" in p):
+        assert part.strip() == "(min-width:1280px)", part
 
 
 async def test_app_and_browser_get_the_same_tab_bar_markup(stack: Stack) -> None:

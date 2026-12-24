@@ -59,6 +59,7 @@ NOT_TYPED: dict[tuple[str, str], str] = {
     ("app_page.py", r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z]"): OWN_TEXT,
     ("archidekt.py", r'<script id="__NEXT_DATA__"'): "one page of Archidekt's own site",
     ("cards.py", r"/\*.*?\*/"): OWN_TEXT,
+    ("cards.py", r"<style>.*?</style>"): OWN_TEXT,
     (
         "formatting.py",
         r"\*\*(?P<bold>",

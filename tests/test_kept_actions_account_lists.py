@@ -22,6 +22,7 @@ from mtg_gateway import (
 from mtg_gateway.decks import BROWSER_CLIENT, DeckError, current_client
 
 from .conftest import FakeIdP, Harness, Stack, make_settings, running, stack_with
+from .table_cells import cells
 from .test_account_actions import _browser_apply as _apply_review
 from .test_account_actions import _help_ready, account_call
 from .test_admin import NAVIGATE, _with_admin, admin_browser, member_token
@@ -346,8 +347,8 @@ async def test_an_unchanged_card_model_says_not_changed_in_words(gw: Harness) ->
     b = await admin_browser(gw)
     try:
         text = (await b.http.get("/admin/models", headers=NAVIGATE)).text
-        cells = [c.split("</span></span>")[0] for c in text.split("<span class='sm-hide'>")[1:]]
-        assert [c for c in cells if "Not changed" in c] and not [c for c in cells if c.startswith("—")]
+        changed = cells(text, "sm-hide", "Changed")
+        assert [c for c in changed if "Not changed" in c] and not [c for c in changed if c.startswith("—")]
     finally:
         await b.aclose()
 

@@ -24,6 +24,7 @@ from mtg_gateway.history_view import trend_html
 from mtg_gateway.idp_sweep import AuthentikSweep, SweepRefused
 
 from .conftest import Stack, stack_with
+from .table_cells import cells
 from .test_approval_modes import SHIPPED
 from .test_companion import NAV, linked_browser
 from .test_deck_categories import _cats, _ready
@@ -393,8 +394,7 @@ async def test_on_a_phone_a_thread_rows_author_is_named_once_in_the_second_line(
         await b.aclose()
     row = re.search(r"<a class='tr' href='/forum/thread/700002'.*?</a>", page, re.S).group(0)
     after = row.split("<span class='sub'>")[1]
-    owner_cells = re.findall(r"<span class='md-hide'>(amy)</span>", after)
-    assert owner_cells == ["amy"], row
+    assert cells(after, "md-hide", "Started by") == ["amy"], row
     assert "<span>amy</span><span class='md-hide" not in row
 
 

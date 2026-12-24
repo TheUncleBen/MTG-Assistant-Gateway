@@ -94,7 +94,8 @@ ALLOWED: list[tuple[str, str, str]] = [
     ),
     (
         "*.md",
-        r"\*\*Goldfish\*\*|deck page's Goldfish|Goldfish(?:: play| \(0\.7\.23: play) the deck by hand",
+        r"\*\*Goldfish\*\*|deck page's Goldfish|on the Goldfish page|"
+        r"Goldfish(?:: play| \(0\.7\.23: play) the deck by hand",
         GOLDFISH_PAGE,
     ),
     ("/decks/42", r"\bGoldfish\b(?! (?:simulation|test|games?)\b)", GOLDFISH_PAGE),
