@@ -828,3 +828,27 @@ def test_more_in_the_card_menu_lines_up_with_the_other_rows(go, mode: str | None
         r.selectNodeContents([...b.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()));
         return [i.left, i.width, r.getBoundingClientRect().left]; })""")
     assert len(rows) == 2 and all(abs(a - b) <= 0.5 for a, b in zip(*rows, strict=True)), rows
+
+
+@pytest.mark.parametrize("mode", [None, "text", "browser"])
+@pytest.mark.parametrize("width", [320, 360, 412, 600, 673, 834, 1280])
+def test_the_custom_card_box_holds_its_rows(go, width: int, mode: str | None) -> None:
+    page = go("/lists/custom", width, 1000)
+    _scale(page, mode)
+    page.evaluate("() => document.querySelector('.lp .tr[data-row] .kebab').click()")
+    page.locator(".ctxmenu [role=menuitem]", has_text="Edit…").click()
+    page.locator(".mtgbox-scrim .mtgbox .lp-img").first.wait_for()
+    quiet(page)
+    page.evaluate("""() => { const c = document.querySelector('.mtgbox .lp-crop'), 
+      i = document.createElement("img");
+      i.className = 'lp-cur'; i.src = '/static/none.png'; c.replaceChildren('Picture set', i); }""")
+    page.locator(".mtgbox .lp-crop .lp-why").wait_for()
+    quiet(page)
+    got = page.locator(".mtgbox-scrim .mtgbox .body").evaluate("""(b) => {
+      const c = b.querySelector('.lp-crop');
+      return { over: b.scrollWidth - b.clientWidth, words: c.scrollHeight - c.clientHeight,
+        wide: c.scrollWidth - c.clientWidth, crop: c.offsetWidth,
+        artist: b.querySelector('#f-a').offsetWidth, room: b.clientWidth,
+        em: parseFloat(getComputedStyle(document.documentElement).fontSize) }; }""")
+    assert got["over"] <= 1 and got["words"] <= 1 and got["wide"] <= 1, got
+    assert got["artist"] >= min(10 * got["em"], got["room"] * 0.8), got

@@ -1655,8 +1655,10 @@ CSS = """
 .lp-two.lp-copies > .field{flex:0 0 7rem;min-width:0}
 .lp-two.lp-copies > .field + .field{flex:1 1 10rem}
 @media (max-width:359.98px){.lp-two.lp-copies > .field{flex:1 1 100%}}
-.lp-img{display:grid; grid-template-columns:auto minmax(0,1fr); gap:12px; align-items:start;
+.lp-img{display:grid; grid-template-columns:fit-content(12rem) minmax(0,1fr); gap:12px; align-items:start;
   margin:.25rem 0 .5rem}
+.lp-face{container-type:inline-size}
+@container (max-width:24em){ .lp-img{grid-template-columns:minmax(0,1fr)} }
 .lp-img .lbl{font-weight:700;margin:0 0 .3rem}
 .lp-img .lp-pichelp{margin:.35rem 0 .5rem}
 .mtgbox .body .lp-img .field,.lp-img .field{margin-top:.75rem}
