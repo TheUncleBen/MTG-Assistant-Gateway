@@ -91,15 +91,30 @@ jobs:
         run: |
           set -eu
           [[ "$VERSION" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[1-9][0-9]?)?$ ]] || { echo "bad version: $VERSION"; exit 1; }
-          if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA" >/dev/null 2>"$RUNNER_TEMP/err"; then
-            have=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --jq '.object.type + " " + .object.sha' 2>/dev/null || true)
-            if [ "${have%% *}" = "tag" ]; then have=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/${have#* }" --jq .object.sha 2>/dev/null || true); else have=${have#* }; fi
-            if [ "$have" != "$GITHUB_SHA" ]; then
-              cat "$RUNNER_TEMP/err"
-              echo "::error::v$VERSION belongs to another commit ($have); raise VERSION (docs/VERSIONS.md)"
-              exit 1
+          unread() { cat "$RUNNER_TEMP/err"; echo "::error::GitHub didn't say whether v$VERSION exists; run the failed jobs again"; exit 1; }
+          if have=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --jq '.object.type + " " + .object.sha' 2>"$RUNNER_TEMP/err"); then
+            if [ "${have%% *}" = "tag" ]; then
+              have=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/${have#* }" --jq .object.sha 2>"$RUNNER_TEMP/err") || unread
+            else
+              have=${have#* }
             fi
+          else
+            grep -q "HTTP 404" "$RUNNER_TEMP/err" || unread
+            have=
+          fi
+          if [ "$have" = "$GITHUB_SHA" ]; then
             echo "v$VERSION is already on this commit (a re-run)."
+            exit 0
+          fi
+          today=$(date -u +%Y.%m.%d)
+          if [ "${VERSION:0:10}" != "$today" ]; then
+            echo "::error::VERSION $VERSION is not today ($today UTC), so nothing is released; move it to the release day in a new pull request (docs/VERSIONS.md)"
+            exit 1
+          fi
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA" >/dev/null 2>"$RUNNER_TEMP/err"; then
+            cat "$RUNNER_TEMP/err"
+            echo "::error::v$VERSION belongs to another commit, or GitHub refused the tag (its answer is above); raise VERSION in the first case, run the failed jobs again in the second (docs/VERSIONS.md)"
+            exit 1
           fi
 
   test:

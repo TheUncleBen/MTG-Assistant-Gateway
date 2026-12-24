@@ -38,12 +38,10 @@ object ScanGlue {
     document.addEventListener('scan:' + n, function (e) {
       var d = e.detail || {};
       var s = hooks();
-      var left = s && s.state.autoAdded ? s.state.autoAdded.length : 0; // automatic adds still there to undo
+      var left = s && s.state.autoAdded ? s.state.autoAdded.length : 0;
       send({ type: n, seq: seq, name: d.name || d.text || '', total: d.total, count: d.count, status: d.status, foil: !!d.foil, undoable: left });
     });
   });
-  // Text recognition loading (pages from 0.7.46): the panel shows the progress, and each step tells
-  // it the page is still at work on a photo it was handed.
   document.addEventListener('scan:ocr', function (e) {
     var d = e.detail || {};
     send({ type: 'ocr', seq: seq, state: String(d.state || ''), progress: typeof d.progress === 'number' ? d.progress : 0 });
@@ -80,9 +78,6 @@ object ScanGlue {
       img.src = url;
     });
   }
-  // The photo straight from the app, for when its URL did not load (the request went past the app,
-  // to the gateway, which has no such page): a photo-direct event asks the app, which answers
-  // through photoData. Single use, and the bytes only ever sit in a blob: URL revoked once read.
   var direct = {};
   function loadDirect(n) {
     return new Promise(function (resolve, reject) {
@@ -101,34 +96,26 @@ object ScanGlue {
     var c;
     try { c = await load(url); } catch (e) { c = await loadDirect(n); }
     s.state.lastPicture = { w: c.width, h: c.height };
-    // Where the dashed box was over the photo, as the page's own guide box is over its video.
     var g = guide ? { x: guide.x * c.width, y: guide.y * c.height, w: guide.w * c.width, h: guide.h * c.height }
       : { x: 0, y: 0, w: c.width, h: c.height };
     var flat = s.flattenCard(c, guide ? g : null);
     if (flat) {
       s.state.noCardFrames = 0;
-      // flatInfoRegion (pages from 0.7.46) keeps the info line's second row whole; older pages lack it.
       var info = s.flatInfoRegion ? s.flatInfoRegion(flat.width, flat.height) : s.infoRegionOf(0, 0, flat.width, flat.height);
       await s.scanRegion(flat.canvas, s.flatTitleRegion(flat.width, flat.height), info, flat);
     } else if (s.state.continuous) {
-      // No outline: the page counts the frame (so a card that has left comes back as new) and, after
-      // a few in a row, reads the dashed box; a card found there waits on the page for a tap. A photo
-      // that placed no card says so.
       if (typeof s.noOutlineFrame === 'function') {
         if (await s.noOutlineFrame(c, g) === 'read') return;
       } else {
         s.noCardFrame();
       }
       send({ type: 'no-card', seq: n, frames: s.state.noCardFrames, total: total(s) });
-      return 'no-card'; // stands in for 'done'
+      return 'no-card';
     } else {
-      // One shot of a card filling the dashed box (or the picture): title in the top band, info line bottom left.
       await s.scanRegion(c, { x: g.x + g.w * 0.06, y: g.y + g.h * 0.035, w: g.w * 0.72, h: g.h * 0.085 },
         s.infoRegionOf(g.x, g.y, g.w, g.h), null);
     }
   }
-  // What the photo came to, for the panel's line: the card found (name, set, number), or the
-  // name as read when no card matched, and whether the picture was blurred (pages from 0.7.46).
   function outcome(s, ev) {
     var p = s.state.pending;
     var card = p && p.card;
@@ -146,12 +133,10 @@ object ScanGlue {
     begin: function () {
       var s = hooks();
       if (!s) return 'no-scan';
-      if (s.state.continuous && typeof s.stopContinuous === 'function') s.stopContinuous(); // keeps the page's Auto switch in step
-      s.showTab('list'); // stops the page's own camera; the list shows what has been added so far
+      if (s.state.continuous && typeof s.stopContinuous === 'function') s.stopContinuous();
+      s.showTab('list');
       s.state.pending = null; s.state.continuous = false;
       statusBox();
-      // Start loading text recognition now, while the person frames the first card, rather than on
-      // the first photo (the page's own camera tab, which would have started it, is not shown).
       if (s.state.ocrState === 'missing') send({ type: 'ocr', seq: seq, state: 'missing', progress: 0 });
       else if (typeof s.ensureOcr === 'function') s.ensureOcr();
       return 'ok';
@@ -168,8 +153,6 @@ object ScanGlue {
       if (!s) return 'no-scan';
       var n = ++seq;
       var box = statusBox(); box.textContent = '';
-      // A new photo replaces a read still waiting on the page (as the page's own Scan does), so
-      // what the done event reports is this photo's outcome, never an earlier one's.
       s.state.pending = null;
       process(s, url, n, guide || null).then(function (r) {
         if (r === 'no-card') return;
@@ -188,7 +171,7 @@ object ScanGlue {
         bytes = new Uint8Array(bin.length);
         for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       } catch (e) { bytes = new Uint8Array(0); }
-      take(bytes); // an empty or broken hand-over fails at once, as photo-lost
+      take(bytes);
       return 'ok';
     },
     undo: function () {
@@ -201,7 +184,7 @@ object ScanGlue {
       dropStatusBox();
       if (!s) return 'no-scan';
       s.state.continuous = false;
-      if (s.state.pending) { s.showTab('camera'); return 'pending'; } // the shaky read waits there for a tap
+      if (s.state.pending) { s.showTab('camera'); return 'pending'; }
       return 'ok';
     }
   };

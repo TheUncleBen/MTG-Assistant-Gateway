@@ -71,18 +71,28 @@ variables:
 | `mtg_ntfy_token.txt` | Random token the gateway uses with the stack's own notification server. You don't need to keep a copy. |
 | `mtg_authentik_api_token.txt` | The word `off`, or the Authentik API token for the optional clean-up of removed members' stored Archidekt sessions ([IDP-AUTHENTIK.md](IDP-AUTHENTIK.md#12-optional-removed-member-clean-up)) |
 
-Run the helper as the user in `PUID` (see step 3), or with `sudo`, in which
-case it hands the files to `PUID:PGID` from `.env`:
+Run the helper as the user in `PUID` (see step 3), so the files are yours, or with
+`sudo`, in which case it hands them to `PUID:PGID`, taken from the environment or
+from `.env` (`1000:1000` when neither says; quotes and Windows line endings in
+`.env` are fine):
 
 ```bash
 ./make-secrets.sh
 ```
 
-It generates the three random values, prints the Fernet key once so you can
-save it in your password manager, asks for the client secret at a
-hidden prompt, and writes `off` into `mtg_authentik_api_token.txt`. It never overwrites a file
+It creates the folder `secrets/` and the five files. It generates the three random
+values, prints the Fernet key once so you can save it in your password manager
+(with the reminder that losing it means everyone has to relink Archidekt), asks for the client secret at a
+hidden prompt, and writes `off` into `mtg_authentik_api_token.txt`. Apart from the Fernet key, no value is
+shown on the screen or lands in your shell's history. If you press Ctrl-C or Enter at
+the hidden prompt, nothing is written for that file and your terminal shows what you type
+again; run the script again when you have the secret. It never overwrites a file
 that's already there, so after an update, run it again: it adds only a file that is missing.
 Clear your terminal afterwards.
+
+To make a file by hand instead: the Fernet key is 32 random bytes in URL-safe base64
+(`openssl rand -base64 32 | tr '+/' '-_'`), and the ntfy token is `tk_` followed by
+29 lowercase letters and digits.
 
 The files are mode `600`. Compose mounts them into the containers as they
 are, so the user in `PUID` must be able to read them. If the gateway's log

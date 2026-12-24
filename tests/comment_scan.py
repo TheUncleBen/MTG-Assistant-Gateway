@@ -22,12 +22,23 @@ DOCSTRING_MODULES = {
 SETTINGS_FILES = re.compile(
     r"^deploy/.*\.(yml|yaml|conf|example)$|^deploy/proxy/caddy/Caddyfile$|\.env\.example$"
 )
-NOT_CODE = re.compile(
-    r"\.(md|txt|json|png|jpg|jpeg|svg|webp|ico|woff2?|gz|zip|jar|patch|properties|pro|csv)$"
-)
+NOT_CODE = re.compile(r"\.(md|txt|json|png|jpg|jpeg|svg|webp|ico|woff2?|gz|zip|jar|patch|csv)$")
 SKIP = re.compile(
     r"^(LICENSE|VERSION|android/gradlew(\.bat)?|android/gradle/wrapper/.*|.*\.gitignore|\.dockerignore)$"
 )
+CHECK_INPUTS = {
+    "tests/comment_scan.py",
+    "tests/test_comment_check_plants.py",
+    "tests/test_no_code_comments.py",
+}
+CSS_NOTE = re.compile(r"(?:(?<![\w*])/\*|/\*(?![,;.]|[\"'](?!\w)))(?!\*?/).*?\*/", re.S)
+HTML_KEEP = re.compile(
+    r"<!--(\.\*\??| nav:(start|end) | uploaded-picture-mapping:\.\*\?| /uploaded-picture-mapping )-->"
+)
+IMAGE_FILE = re.compile(r"([\w-]+\.)?Dockerfile([.-](?!dockerignore)[\w-]+)?")
+SCRIPT_LINE = re.compile(r"\s*(?:-\s+)?script:\s+([^|>\s].*)")
+JS_LINE = re.compile(r"[;{}),]\s*(\n|$)|=>")
+JS_BEFORE_NOTE = re.compile(r"[;{}),]\s*$")
 JS_WORDS = re.compile(r"\b(const|let|var|function|return|document|window|querySelector)\b|=>")
 CSS_WORDS = re.compile(r"[.#]?[\w-]+\s*\{[^{}]*:[^{}]*\}")
 REGEX_BEFORE = set("(,=:[!&|?{};+-*%<>~^") | {""}
@@ -121,6 +132,14 @@ def c_comments(
     return [(ln, t) for ln, t in found if not C_KEEP.match(t)]
 
 
+def kotlin_comments(src: str) -> list[tuple[int, str]]:
+    found = c_comments(src, nested=True, triple=True)
+    for m in re.finditer(r'"""(.*?)"""|"((?:\\.|[^"\\\n])*)"', src, re.S):
+        line = src.count("\n", 0, m.start()) + 1
+        found.extend((line, t) for t in string_comments((m.group(1) or m.group(2) or "").replace('\\"', '"')))
+    return found
+
+
 def css_comments(src: str) -> list[tuple[int, str]]:
     found = []
     for m in re.finditer(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|/\*.*?\*/", src, re.S):
@@ -175,6 +194,13 @@ def hash_comments(src: str, *, yaml: bool = False) -> list[tuple[int, str]]:
     term = None
     block_indent = None
     shell_block = False
+    script_from = 0
+    script: list[str] = []
+
+    def close_script() -> None:
+        if script_from:
+            found.extend((script_from + ln - 1, t) for ln, t in c_comments("\n".join(script), js=True))
+
     for no, line in enumerate(lines, 1):
         if term is not None:
             if line.strip() == term:
@@ -184,8 +210,11 @@ def hash_comments(src: str, *, yaml: bool = False) -> list[tuple[int, str]]:
         indent = len(line) - len(stripped)
         if yaml and block_indent is not None:
             if stripped and indent < block_indent:
-                block_indent = None
-                shell_block = False
+                close_script()
+                block_indent, shell_block, script_from, script = None, False, 0, []
+            elif script_from:
+                script.append(line)
+                continue
             elif stripped:
                 if shell_block and stripped.startswith("#") and not HASH_KEEP.match(stripped):
                     found.append((no, stripped))
@@ -194,6 +223,9 @@ def hash_comments(src: str, *, yaml: bool = False) -> list[tuple[int, str]]:
                 continue
             else:
                 continue
+        one_line = SCRIPT_LINE.fullmatch(line) if yaml else None
+        if one_line:
+            found.extend((no, t) for t in string_comments(one_line.group(1).strip("\"'")))
         if no == 1 and line.startswith("#!"):
             continue
         if stripped.startswith("#") and not HASH_KEEP.match(stripped):
@@ -206,11 +238,18 @@ def hash_comments(src: str, *, yaml: bool = False) -> list[tuple[int, str]]:
             if m:
                 block_indent = len(m.group(1)) + (len(m.group(2)) if m.group(2) else 0) + 1
                 shell_block = m.group(3) == "run"
+                script_from = no + 1 if m.group(3) == "script" else 0
             continue
         h = re.search(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1", line)
         if h:
             term = h.group(2)
+    close_script()
     return found
+
+
+def property_comments(src: str, *, shrinker: bool = False) -> list[tuple[int, str]]:
+    note = re.compile(r"\s*[#!].*|.*\s#.*" if shrinker else r"\s*[#!].*")
+    return [(no, ln.strip()) for no, ln in enumerate(src.split("\n"), 1) if note.fullmatch(ln)]
 
 
 def _docstring_ok(path: str, node: ast.AST) -> bool:
@@ -220,6 +259,41 @@ def _docstring_ok(path: str, node: ast.AST) -> bool:
         names = {b.id if isinstance(b, ast.Name) else getattr(b, "attr", "") for b in node.bases}
         return bool(names & DOCSTRING_BASES)
     return False
+
+
+def _strings(tree: ast.AST) -> list[tuple[int, str]]:
+    found = []
+    inside: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.JoinedStr):
+            inside.update(id(v) for v in node.values if isinstance(v, ast.Constant))
+            parts = [v.value if isinstance(v, ast.Constant) else "0" for v in node.values]
+            found.append((node.lineno, "".join(parts)))
+        elif (
+            isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)) and id(node) not in inside
+        ):
+            value = node.value
+            found.append((node.lineno, value if isinstance(value, str) else value.decode("latin-1")))
+    return found
+
+
+def string_comments(text: str) -> list[str]:
+    found = []
+    found.extend(m.group(0) for m in CSS_NOTE.finditer(text) if not C_KEEP.match(m.group(0)))
+    if "//" in text:
+        lines = text.split("\n")
+        script = bool(JS_WORDS.search(text))
+        for no, t in c_comments(text, js=True):
+            if not t.startswith("//"):
+                continue
+            before = lines[no - 1][: lines[no - 1].rindex(t)]
+            if re.search(r"\w:$", before):
+                continue
+            if script or JS_BEFORE_NOTE.search(before) or (not before.strip() and JS_LINE.search(text)):
+                found.append(t)
+    if "<!--" in text:
+        found.extend(t for t in re.findall(r"<!--.*?-->", text, re.S) if not HTML_KEEP.fullmatch(t))
+    return found
 
 
 def py_comments(path: str, src: str) -> list[tuple[int, str]]:
@@ -243,14 +317,9 @@ def py_comments(path: str, src: str) -> list[tuple[int, str]]:
             ):
                 if isinstance(body[0].value.value, str) and not _docstring_ok(path, node):
                     found.append((body[0].lineno, "docstring: " + body[0].value.value[:60]))
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and path.startswith("src/"):
-            s = node.value
-            if "/*" in s and (CSS_WORDS.search(s) or JS_WORDS.search(s)):
-                found.extend((node.lineno, t) for _, t in css_comments(s))
-            if "//" in s and JS_WORDS.search(s):
-                found.extend((node.lineno, t) for _, t in c_comments(s, js=True) if t.startswith("//"))
-            if "<!--" in s:
-                found.extend((node.lineno, m.group(0)) for m in re.finditer(r"<!--.*?-->", s, re.S))
+    if path not in CHECK_INPUTS:
+        for line, text in _strings(tree):
+            found.extend((line, t) for t in string_comments(text))
     return found
 
 
@@ -264,7 +333,7 @@ def comments_in(path: str) -> list[tuple[int, str]]:
     if path.endswith((".js", ".mjs")):
         return c_comments(src, js=True)
     if path.endswith((".kt", ".kts")):
-        return c_comments(src, nested=True, triple=True)
+        return kotlin_comments(src)
     if path.endswith(".css"):
         return css_comments(src)
     if path.endswith(".html"):
@@ -275,6 +344,8 @@ def comments_in(path: str) -> list[tuple[int, str]]:
         ]
     if path.endswith((".yml", ".yaml")):
         return hash_comments(src, yaml=True)
-    if path.endswith((".sh", ".toml", ".conf", ".cfg", ".ini")) or name == "Dockerfile":
+    if path.endswith((".properties", ".pro")):
+        return property_comments(src, shrinker=path.endswith(".pro"))
+    if path.endswith((".sh", ".toml", ".conf", ".cfg", ".ini")) or IMAGE_FILE.fullmatch(name):
         return hash_comments(src)
     return []

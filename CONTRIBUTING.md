@@ -64,7 +64,7 @@ Run it with `tests/e2e/run.sh up`, `tests/e2e/run.sh test`, `tests/e2e/run.sh do
 plain `pytest tests/e2e` collects nothing.
 
 What CI runs on a pull request, on a merge to `main` and by hand is described
-at the top of each file in `.github/workflows/`. Pull requests always run lint
+under [What each workflow does](#what-each-workflow-does). Pull requests always run lint
 and unit tests; non-draft ones also build and smoke-test the image (unless only
 docs or `android/` changed), run the end-to-end suite when relevant, and build
 the Android app when `android/` changed. The Android push test
@@ -79,6 +79,71 @@ and needs a public Archidekt deck id (its `deck_id` input or the
 `LIVE_SMOKE_DECK_ID` repository variable); a fork must change the image names
 in it.
 
+### What each workflow does
+
+Every token is read-only unless a job needs more, and no job with more rights runs for a pull
+request. A new push to a pull request stops the run it replaces; runs on `main` are never
+cancelled, because each commit there is its own version.
+
+| File in `.github/workflows/` | What it does |
+| --- | --- |
+| `ci.yml` | Tests, page check, the version check, the Android check and the image smoke test. On `main` it then releases: claims the tag, builds the Android app and the image, moves `latest`, creates the branch and the GitHub release ([docs/VERSIONS.md](docs/VERSIONS.md#for-contributors-making-a-release)) |
+| `e2e.yml` | The end-to-end suite ([tests/e2e/README.md](tests/e2e/README.md)). Not run on `main`; a manual run re-checks it |
+| `forge-image.yml` | Builds the Forge image and plays smoke games on arm64 (the Raspberry Pi's kind) and amd64. On `main` it publishes the tag its Dockerfile names, the first time only |
+| `mystic-forge-image.yml` | Runs the upstream tests with the local patches and a smoke test. On `main` it publishes its tag the first time only; re-running a failed first run finishes it. A manual run from `main` rebuilds and overwrites the tag; from another branch it publishes nothing |
+| `forge-update.yml` | Weekly: opens one issue when Forge has a newer release than the one pinned, with its checksum |
+| `full-sweep.yml` | Presses every control on every page, in 16 parts. Starts only with the pull request label `full-sweep` (remove and add it to run again) or by hand; stores no files |
+| `android-push-test.yml` | The app's notifications on an emulator, against a small stand-in gateway. No secrets. A 24 hour battery test needs a real phone and is not run |
+| `live-research-smoke.yml` | By hand only: every research tool against the real public services, read-only, no Archidekt account linked. Its memory figures come from an x86 machine, so they only hint at a Raspberry Pi's |
+| `release-rehearsal.yml` | Runs what the release jobs run, without publishing; see below |
+
+The `claim`, `android`, `image` and `release` jobs, and the `claim` and `image` jobs of the two
+other image workflows, run on `main` only, so a pull request can't show whether they still work.
+`release-rehearsal.yml` runs the same versions of their add-ons on a branch: it starts when a
+branch push changes that file, and by hand. It builds all three images for arm64 and amd64
+without pushing them, signs in to the registry, and hands a file from one job to the next as the
+release does. When an add-on in a release job moves to a newer version, move it in the rehearsal
+too (a test compares them) and wait for a green run before merging. What it can't rehearse,
+because doing it is the release: creating the tag, the branch and the GitHub release, pushing an
+image (and so whether the registry accepts the write), moving `latest`, and signing the app with the release key (`android-check` builds and
+signs it with a throwaway one).
+
+### Pinned images and how to move them
+
+The three Dockerfiles (`Dockerfile`, `docker/forge/Dockerfile`, `docker/mystic-forge/Dockerfile`)
+name every image, and in their first line (`# syntax=`) the build frontend, by tag and digest, so
+a rebuild uses exactly what was tested. The tag is there for people to read. They come from
+Google's mirror of Docker Hub (same images, same digests) because Docker Hub limits anonymous
+pulls.
+
+1. To move one, print the newest digest and put it after the `@`, in every Dockerfile that names it:
+
+   ```bash
+   docker buildx imagetools inspect mirror.gcr.io/library/python:3.12-slim-bookworm
+   docker buildx imagetools inspect mirror.gcr.io/docker/dockerfile:1.7
+   ```
+
+2. **Forge** (`docker/forge/Dockerfile`): `FORGE_VERSION`, `FORGE_ASSET` and `FORGE_SHA256` name
+   the unmodified release archive, which the build checks. Raise `FORGE_LOCAL` when the image
+   changes without a new Forge release: the image tag is `<FORGE_VERSION>-<FORGE_LOCAL>`. Its Java
+   has to be 19 or later (the class archive needs it). For a local build, run these first and pass
+   the release archive's address as `--build-arg FORGE_URL=...`:
+
+   ```bash
+   python3 docker/forge/scryfall_names.py docker/forge/scryfall-names.json
+   python3 docker/forge/precons.py docker/forge/precons.json
+   ```
+
+3. **Mystic Forge** (`docker/mystic-forge/Dockerfile`): the `MF_` lines are the only place the
+   upstream commit is pinned, and the build refuses any other commit. The patches in
+   `docker/mystic-forge/patches/` are applied in order; each says why it exists. Drop one when
+   upstream carries the fix; one that no longer applies fails the build. Raise `MF_LOCAL` with
+   every change.
+
+All three build from the repository's root, for example
+`docker build -f docker/mystic-forge/Dockerfile .`. They need the network: they download the text
+recognition files, the Forge archive or the upstream code.
+
 ### Checking that a change reached everywhere, and nowhere else
 
 A change asked for in a sentence ("rename Torch to Flash") usually touches more
@@ -88,9 +153,27 @@ them and changed nothing it should not have. None of them needs the network.
 
 1. **Write the impact map first.** `python -m tests.impact_map find WORD ...`
    lists every file on every surface that holds the words. Write the map
-   (format at the top of `tests/impact_map.py`): the files to change, the
+   (format below): the files to change, the
    files checked and left alone with the reason, each surface considered, and
-   the pages expected to look different. Keep it outside the repository.
+   the pages expected to look different. Keep it outside the repository. The
+   headings are fixed, the words are yours:
+
+   ```markdown
+   # Impact map: rename Torch to Flash
+   ## Change
+   - [x] src/mtg_gateway/scan/static/scan.js: the button's word
+   ## Checked, no change
+   - [x] android/app/src/main/res/values/strings.xml: the app has no such button
+   ## Surfaces
+   - [x] Web pages: /scan
+   - [x] Android app: none, the app shows the website's page
+   - [x] Claude and ChatGPT cards: none
+   - [x] Assistant tools: none
+   - [x] Plugin and skill: none
+   - [x] Docs: SCANNING.md
+   ## Pages expected to look different
+   - /scan
+   ```
 2. **Make the change**, as small as it can be.
 3. **Run the change check:**
    `python -m tests.change_check OUT_DIR --map MAP.md`. It fails when a file
@@ -115,8 +198,9 @@ shared part). The click sweep runs on a change's pages with
 release.
 
 Never point tests at real Archidekt accounts or decks you don't own.
-`tests/live/` has opt-in live checks; read the safety rules at the top of
-each script first.
+`tests/live/` has opt-in live checks; read the safety rules that
+`python -m tests.live.archidekt_rw --help` prints first. What was read from Archidekt's own
+site but never tried against it is listed in [docs/KNOWN-GAPS.md](docs/KNOWN-GAPS.md).
 
 ## What goes in the repository
 
@@ -141,7 +225,11 @@ docs. Please keep it that way:
 ## Style
 
 - Python: `ruff` decides formatting (line length 110). Match the
-  surrounding code's naming and comment density.
+  surrounding code's naming.
+- No comments in code, and no docstrings that nothing reads at run time: a test refuses them
+  (`tests/test_no_code_comments.py`). A reason belongs in a test, in these docs or in the pull
+  request. Lines a tool reads, the version after a pinned add-on and the notes in the settings
+  files under `deploy/` stay.
 - Docs: plain English, short sentences, steps in the order people do them.
   Say what you tested and how; don't describe untested behaviour as working.
 - Commits and pull requests: a title that says what changes for a user or

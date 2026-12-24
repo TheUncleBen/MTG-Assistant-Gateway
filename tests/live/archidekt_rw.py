@@ -21,6 +21,37 @@ from mtg_gateway.config import USER_AGENT as _UA
 from mtg_gateway.decks import DeckError, _clean_deck_id
 from tests.conftest import GATEWAY, FakeIdP, Harness, make_settings, proposal_stamp, running, sse_json
 
+USAGE = """Live Archidekt read-write check through the gateway's own code paths.
+
+Runs the real gateway app in-process (MCP tools over its OAuth tokens, the
+browser account and review pages with their CSRF forms) against live
+archidekt.com. Only the identity provider is the test stand-in from
+tests/conftest.py. Nothing is mocked on the Archidekt side unless --offline.
+
+    # Logic check with no network (in-memory Archidekt stand-in):
+    python -m tests.live.archidekt_rw --offline --write
+
+    # Live, read-only: link, list, read, propose and reject (no deck changes):
+    ARCHIDEKT_TEST_USERNAME=... ARCHIDEKT_TEST_PASSWORD=... python -m tests.live.archidekt_rw
+
+    # Live writes: creates a private "MAG-TEST ..." deck and edits only that deck:
+    ARCHIDEKT_TEST_USERNAME=... ARCHIDEKT_TEST_PASSWORD=... python -m tests.live.archidekt_rw --write
+
+Safety rules enforced in code:
+* Live mode refuses to start unless ARCHIDEKT_TEST_USERNAME and
+  ARCHIDEKT_TEST_PASSWORD are set. The password is never printed or saved.
+* Edits are proposed and applied only for decks this run created, or a deck
+  passed with --deck-id whose name starts with "MAG-TEST". Any other deck
+  aborts the run before a proposal is made, and so does any deck listed in
+  ARCHIDEKT_TEST_NEVER_TOUCH (comma-separated ids), whatever its name.
+* Applies go through the browser review page, the gateway's default path.
+* The script never deletes decks; it prints the ids of the decks it created
+  so a person can delete them on Archidekt.
+
+Output: one line per step and a JSON summary (--out). Token values never
+appear in it; for the login response only field names and the access token's
+lifetime are recorded.
+"""
 PREFIX = "MAG-TEST"
 NEVER_TOUCH = {d.strip() for d in os.environ.get("ARCHIDEKT_TEST_NEVER_TOUCH", "").split(",") if d.strip()}
 LIVE_BASE = "https://archidekt.com/api"
@@ -650,7 +681,7 @@ def _record_login(info: dict[str, Any]):
 
 
 async def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--offline", action="store_true", help="use the in-memory Archidekt stand-in")
     ap.add_argument("--write", action="store_true", help="create and edit a MAG-TEST deck")
     ap.add_argument("--deck-id", help=f"an existing deck to read; its name must start with {PREFIX!r}")

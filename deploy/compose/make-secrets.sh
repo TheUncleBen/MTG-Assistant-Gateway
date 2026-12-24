@@ -13,7 +13,8 @@ mkdir -p "$dir"
 if [ ! -s "$dir/mtg_fernet_key.txt" ]; then
   openssl rand -base64 32 | tr '+/' '-_' | tr -d '\n' > "$dir/mtg_fernet_key.txt.tmp"
   mv "$dir/mtg_fernet_key.txt.tmp" "$dir/mtg_fernet_key.txt"
-  echo "mtg_fernet_key (save this in your password manager):"
+  echo "mtg_fernet_key, shown only this once. Save it in your password manager now:"
+  echo "lose it and everyone has to relink Archidekt (and sign in once more)."
   cat "$dir/mtg_fernet_key.txt"; echo
 fi
 

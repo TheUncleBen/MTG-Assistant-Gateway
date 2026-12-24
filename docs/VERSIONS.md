@@ -106,6 +106,10 @@ move `v*` tags; the repository's rulesets block it.
   new pull request; that one releases the code of both.
 - A release that stopped partway (a network error, a runner lost) is finished
   with **Re-run failed jobs** on its run in the Actions tab.
+- A run started again on a later UTC day, before its tag exists, fails on purpose, with **Re-run
+  all jobs** and with **Re-run failed jobs**: the version must be the day it is released, and the
+  day is checked again right before the tag is created. A first run stops there too when its
+  tests end after midnight UTC. Move the version to that day in a new pull request. Once the tag exists, a re-run finishes the release on any day.
 
 ## For forks: locking the version branches and tags
 
