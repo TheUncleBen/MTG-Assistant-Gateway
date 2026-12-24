@@ -232,7 +232,7 @@ def _seats_html(res: dict[str, Any], seats: list[dict[str, Any]]) -> str:
         sub = (
             f"<span class='kv'>{wins} {'win' if wins == 1 else 'wins'}</span>"
             f"<span class='kv'>95% interval {_esc(ci)}</span>"
-            + (f"<span class='kv'>Lost by {_esc(lost)}</span>" if lost else "")
+            + (f"<span class='kv'>How it lost: {_esc(lost)}</span>" if lost else "")
         )
         rows.append(
             f"<div class='tr{' mine' if mine else ''}'>"
@@ -2072,6 +2072,22 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-chart{margin:0}
 .rv-page .rv-chart h3{margin-top:.5rem}
 .rv-page .rv-chart .ui-hint{margin:0 0 .35rem}
+.rv-page .chart > .chart-scroll{--need:calc(var(--labels,13)*(1.65rem + 9px) + 4rem);padding:1px 0}
+.rv-page .chart-scroll[data-labels='1']{--labels:1}
+.rv-page .chart-scroll[data-labels='2']{--labels:2}
+.rv-page .chart-scroll[data-labels='3']{--labels:3}
+.rv-page .chart-scroll[data-labels='4']{--labels:4}
+.rv-page .chart-scroll[data-labels='5']{--labels:5}
+.rv-page .chart-scroll[data-labels='6']{--labels:6}
+.rv-page .chart-scroll[data-labels='7']{--labels:7}
+.rv-page .chart-scroll[data-labels='8']{--labels:8}
+.rv-page .chart-scroll[data-labels='9']{--labels:9}
+.rv-page .chart-scroll[data-labels='10']{--labels:10}
+.rv-page .chart-scroll[data-labels='11']{--labels:11}
+.rv-page .chart-scroll[data-labels='12']{--labels:12}
+.rv-page .chart > .chart-scroll > svg{min-width:var(--need);max-height:max(15rem,calc(var(--need)*0.55))}
+@media print{ .rv-page .chart > .chart-scroll{overflow:visible}
+  .rv-page .chart > .chart-scroll > svg{min-width:0;max-width:100%} }
 @media (max-width:599.98px){.rv-page .rv-chart svg{font-size:1.286rem}}
 .rv-page .ask{margin:.5rem 0 .75rem;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 .rv-page .ask button{display:inline-flex;align-items:center;gap:.4rem;margin:0}

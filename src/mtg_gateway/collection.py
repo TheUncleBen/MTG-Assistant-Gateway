@@ -2515,7 +2515,9 @@ ul.colllist .th .qc{justify-self:start}
   ul.colllist .act{grid-column:2;grid-row:1}
   ul.colllist .qc{grid-column:1 / span 2;grid-row:2;margin-top:.35rem;
     padding-left:calc(34px * var(--thumb-scale,1) + .6rem)}
-  ul.colllist .sub{display:none} ul.colllist .smline{display:block} }
+  ul.colllist .qc.cel{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .6rem}
+  ul.colllist .qc > .cl.cl.cl{display:inline;order:2;color:var(--text-muted);font-size:.9rem}
+  ul.colllist.colllist.colllist .sub{display:none} ul.colllist .smline{display:block} }
 @container (max-width:22em){
   ul.colllist .tr.row{grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
   ul.colllist .cardc{flex-wrap:wrap;grid-column:1 / -1}

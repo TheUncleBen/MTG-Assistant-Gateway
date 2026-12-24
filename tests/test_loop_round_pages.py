@@ -258,4 +258,4 @@ def test_admin_users_row_captions_what_follows_its_labels(server: Server) -> Non
     sub = body.split("<span class='sub'>", 1)[1].split("<span class='sm-only'>", 1)[0]
     assert "<span class='k'>Archidekt</span> alice</span>" in sub and "No apps" in sub
     assert ">none<" not in sub
-    assert admin._apps_html({"clients": []}, caption=True) == "<span class='muted'>No apps</span>"
+    assert admin._apps_html({"clients": []}) == "<span class='muted'>No apps</span>"

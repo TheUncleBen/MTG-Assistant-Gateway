@@ -3416,7 +3416,9 @@ ul.rows .hover img{width:100%;height:100%;display:block}
 @media (max-width:600px){ ul.rows .row{grid-template-columns:1.6rem minmax(0,1fr) auto}
   ul.rows .set,ul.rows .price{display:none} }
 ul.rows{container-type:inline-size}
-@container (max-width:22em) and (max-width:308.9px){ ul.rows .set,ul.rows .price{display:none} }
+@container (max-width:22em) and (max-width:308.9px){
+  ul.rows .row:not(.brew) .set,ul.rows .row:not(.brew) .price{display:none} }
+@container (min-width:11.1em) and (max-width:308.9px){ ul.rows .row.brew .price{display:none} }
 @container (max-width:22em){
   ul.rows .row:not(.brew){grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr)}
   ul.rows .row:not(.brew) > .mc{grid-column:2;grid-row:2;justify-self:start;margin:-.1rem 0 .3rem}

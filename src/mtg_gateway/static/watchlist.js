@@ -61,7 +61,6 @@
     var wide = el("div", "chart-scroll");
     wide.setAttribute("role", "region");
     wide.setAttribute("aria-label", label + ", chart");
-    wide.tabIndex = 0;
     wide.appendChild(box);
     return wide;
   }

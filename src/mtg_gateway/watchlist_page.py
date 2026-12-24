@@ -304,7 +304,7 @@ def chart_html(hist: list[dict[str, Any]], currency: str, label: str, today: str
     picks = sorted({round(i * (n - 1) / 4) for i in range(5)}) if n >= 5 else list(range(n))
     xs = "".join(f"<span>{esc(day_text(pts[i]['day'], today))}</span>" for i in picks)
     return (
-        f"<div class='chart-scroll' role='region' aria-label='{esc(label)}, chart' tabindex='0'>"
+        f"<div class='chart-scroll' role='region' aria-label='{esc(label)}, chart'>"
         "<div class='pc'><div class='pc-y' aria-hidden='true'>"
         + "".join(f"<span>{esc(money(y, currency))}</span>" for y in ys)
         + f"</div><svg class='pcl' viewBox='0 0 {w} {h}' preserveAspectRatio='none' role='img' "

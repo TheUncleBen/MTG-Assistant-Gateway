@@ -110,16 +110,7 @@ VIZ_CSS = """
 
 .chart svg{display:block;width:100%;height:auto;color:var(--text-muted);font-size:.786rem;overflow:visible}
 .chart-scroll{overflow-x:auto;overscroll-behavior-x:contain}
-.chart > .chart-scroll{--need:calc(var(--labels,13)*(1.65rem + 9px) + 4rem);padding:1px 0}
-.chart-scroll[data-labels='1']{--labels:1} .chart-scroll[data-labels='2']{--labels:2}
-.chart-scroll[data-labels='3']{--labels:3} .chart-scroll[data-labels='4']{--labels:4}
-.chart-scroll[data-labels='5']{--labels:5} .chart-scroll[data-labels='6']{--labels:6}
-.chart-scroll[data-labels='7']{--labels:7} .chart-scroll[data-labels='8']{--labels:8}
-.chart-scroll[data-labels='9']{--labels:9} .chart-scroll[data-labels='10']{--labels:10}
-.chart-scroll[data-labels='11']{--labels:11} .chart-scroll[data-labels='12']{--labels:12}
-.chart > .chart-scroll > svg{min-width:var(--need);max-height:max(15rem,calc(var(--need)*.62))}
-@media print{ .chart > .chart-scroll{overflow:visible}
-  .chart > .chart-scroll > svg{min-width:0;max-width:100%} }
+.chart-scroll:focus-visible{outline-offset:-2px}
 .chart text{fill:currentColor} .chart .grid{stroke:var(--border-soft);stroke-width:1}
 .chart .axis{stroke:var(--border)} .chart .col{fill:var(--orange)}
 .chart .s1{stroke:var(--orange)} .chart .s2{stroke:var(--blue)} .chart .s3{stroke:var(--green)}
@@ -2506,9 +2497,6 @@ SEARCH_PANEL_CSS = """
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort > span{flex:1 1 auto}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort :is(.msel-btn,select){width:100%}
   .spanel .rbar.rb.rb-six > .g.sort{flex:1 1 100%}
-  .spanel .rbar.rb:is(.rb-two,.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort{flex-grow:1000}
-  .spanel .rbar.rb:is(.rb-two,.rb-three,.rb-four,.rb-five,.rb-six) > .clr{flex:1 0 auto;
-    justify-content:center}
   .spanel .rbar.rb.rb-six > :is(.segc,.g.view,.g.size,.g.cardsize){order:4}
   .spanel .rbar.rb.rb-fill > :is(.segc,.g.view,.g.size,.g.cardsize){flex:none;margin-inline:auto}
   .spanel .rbar.rb.rb-fill > :is(.segc,.g.view,.g.size,.g.cardsize):has(
@@ -2521,6 +2509,10 @@ html.sp-sheet-open,html.sp-sheet-open body{overflow:hidden}
 .loadmore .muted{font-size:.9rem;margin:0}
 .loadmore button{margin:0;min-width:min(12rem,calc(100vw - 2rem));max-width:100%;white-space:normal;
   height:auto;min-height:var(--ctl)}
+"""
+SEARCH_PANEL_CSS += f"""@media (min-width:600px){{ @container sp {enlarged(40, WIDEST_PHONE_EM, 20)}{{
+  .spanel .rbar.rb > .g.sort{{flex-grow:1000}}
+  .spanel .rbar.rb > .clr{{flex:1 0 auto;justify-content:center}} }} }}
 """
 CSS += SEARCH_PANEL_CSS
 

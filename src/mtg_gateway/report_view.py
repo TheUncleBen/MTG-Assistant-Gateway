@@ -712,8 +712,7 @@ MOST_CHART_LABELS = 12
 def chart_scroll_html(svg: str, *, label: str, labels: int) -> str:
     return (
         f"<div class='chart-scroll' data-labels='{labels}' role='region'"
-        f" aria-label='{_esc(label)}, chart' "
-        f"tabindex='0'>{svg}</div>"
+        f" aria-label='{_esc(label)}, chart'>{svg}</div>"
     )
 
 
@@ -723,10 +722,11 @@ def svg_lines(series: list[tuple[str, list[float | None]]], *, turns: int, label
         return ""
     w, h, left, top, right, bottom = 320, 170, 34, 8, 8, 24
     pw, ph = w - left - right, h - top - bottom
-    step = pw / max(1, turns - 1)
+    inset = 14
+    step = (pw - inset) / max(1, turns - 1)
 
     def x(i: int) -> float:
-        return left + i * step
+        return left + inset + i * step
 
     def y(v: float) -> float:
         return top + ph - min(1.0, max(0.0, v)) * ph

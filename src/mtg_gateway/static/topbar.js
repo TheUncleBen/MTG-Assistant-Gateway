@@ -2162,6 +2162,9 @@
   function edges(n) {
     var over = n.scrollWidth > n.clientWidth + 0.5 && /(auto|scroll)/.test(getComputedStyle(n).overflowX);
     n.classList.toggle("strip-fade", over);
+    if (n.classList.contains("chart-scroll")) {
+      if (over) n.tabIndex = 0; else n.removeAttribute("tabindex");
+    }
     n.classList.toggle("more-start", over && n.scrollLeft > 0.5);
     n.classList.toggle("more-end", over && n.scrollLeft + n.clientWidth < n.scrollWidth - 0.5);
   }
