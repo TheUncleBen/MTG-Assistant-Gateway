@@ -559,7 +559,7 @@
     var cs = getComputedStyle(h), w = widestWord(h);
     function inside() { return h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }
     var room = inside();
-    if (room > 1 && w > room * 1.5) { h.classList.add("long-word"); room = inside(); }
+    if (room > 1 && w > room * (parseFloat(getComputedStyle(document.documentElement).fontSize) > 14.5 ? 1.15 : 1.5)) { h.classList.add("long-word"); room = inside(); }
     if (room > 1 && w > room - 1) h.style.zoom = String(Math.floor((room - 1) / w * 1000) / 1000);
   }
   function lineRights(b) {

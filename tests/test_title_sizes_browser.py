@@ -61,11 +61,13 @@ def _title(page, text: int, name: str | None = None) -> dict:
 
 @pytest.mark.parametrize("path", ["/decks", "/decks/42", "/history", "/history/reports/r1", "/account"])
 @pytest.mark.parametrize("key", ["phone", "app", "fold-600", "fold-720", "laptop"])
-def test_a_title_grows_with_the_text_up_to_a_tenth_of_the_window(screen, server, key, path):  # noqa: F811
+def test_a_title_grows_with_the_text_up_to_its_limit(screen, server, key, path):  # noqa: F811
     page = screen(key)
     open_page(page, server.base + path)
     small, large = _title(page, 1), _title(page, 2)
-    limit = min(small["size"] * 2, page.evaluate("innerWidth") / 10)
+    wide = page.evaluate("innerWidth")
+    share = 0.1 if path != "/decks/42" else 0.06 if wide < 600 else 0.05
+    limit = min(small["size"] * 2, wide * share)
     assert limit * 0.875 <= large["size"] <= limit * 1.02, (small, large, limit)
     assert not large["broken"] and large["wide"] <= 0, large
 

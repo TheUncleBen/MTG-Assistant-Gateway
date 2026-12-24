@@ -2992,7 +2992,7 @@ DECK_CSS = (
 .banner .controls details.dd .menu{z-index:40}
 .banner .content{display:flex;justify-content:space-between;gap:1rem;max-width:2300px;margin:0 auto}
 .banner .info{min-width:0;flex:1}
-.banner h1.deckname{display:flex;align-items:center;gap:.5rem;margin:0 0 .5rem;font-size:min(2rem,10vw);
+.banner h1.deckname{display:flex;align-items:center;gap:.5rem;margin:0 0 .5rem;font-size:min(2rem,5vw);
   font-weight:700;color:#fff;overflow-wrap:break-word;line-height:1.2}
 .banner h1.deckname > span{min-width:0}
 .banner .privacy{color:#d6d6d6;display:inline-flex}
@@ -3124,7 +3124,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .banner .thumb{display:block;width:64px;height:64px;border-radius:8px;object-fit:cover;flex:none;
     background:var(--surface-2);border:1px solid rgba(255,255,255,.25)}
   .banner .titles{display:block;min-width:0;flex:1 1 auto}
-  .banner h1.deckname{font-size:min(1.357rem,10vw);margin:0 0 .15rem;line-height:1.25}
+  .banner h1.deckname{font-size:min(1.357rem,6vw);margin:0 0 .15rem;line-height:1.25}
   .banner .rows{display:block;font-size:.929rem;color:#d6d6d6;line-height:1.5;min-width:0}
   .banner .rows .row{display:inline;margin:0}
   .banner .rows .row > :not(.lg):not(.legal){display:inline-block;margin-right:.6rem}
