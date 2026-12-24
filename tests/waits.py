@@ -176,6 +176,38 @@ def scrolled(page, timeout: float = 5000) -> None:
     frame(page)
 
 
+STILL_JS = """() => {
+  const probe = document.createElement('div');
+  probe.innerHTML = '<noscript><b></b></noscript>';
+  if (probe.firstChild.children.length) return;
+  return new Promise(done => {
+    const all = {attributes: true, childList: true, characterData: true, subtree: true};
+    let calm = 0, left = 90;
+    const watch = new MutationObserver(() => { calm = 0; });
+    watch.observe(document, all);
+    const next = () => {
+      if (++calm > 3 || --left === 0) { watch.disconnect(); done(); } else requestAnimationFrame(next);
+    };
+    requestAnimationFrame(next);
+  });
+}"""
+
+
+def sized(js: str) -> str:
+    js = js.strip()
+    change = js if "=>" in js.split("\n", 1)[0] else f"() => {{ {js}; }}"
+    return f"async (given) => {{ await ({change})(given); await ({STILL_JS})(); }}"
+
+
+def still(page) -> None:
+    page.evaluate(STILL_JS)
+
+
+def resize(page, size: dict[str, int]) -> None:
+    page.set_viewport_size(size)
+    still(page)
+
+
 def redrawn(page) -> None:
     frame(page)
     settled(page)

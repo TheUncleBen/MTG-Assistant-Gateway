@@ -7,7 +7,7 @@ from .test_cardsearch_browser import _page
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import frame, open_page, settled
+from .waits import frame, open_page, resize, settled
 
 pytest.importorskip("playwright")
 
@@ -404,7 +404,7 @@ def test_a_proposal_beside_the_list_keeps_apply_and_reject_in_view(server: Serve
     sid, pending, exe = _start(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, LAPTOP, "light", exe)
-        page.set_viewport_size({"width": LAPTOP, "height": 640})
+        resize(page, {"width": LAPTOP, "height": 640})
         open_page(page, f"{server.base}/proposals/{pending}")
         frame(page)
         got = page.evaluate(DRAWER)

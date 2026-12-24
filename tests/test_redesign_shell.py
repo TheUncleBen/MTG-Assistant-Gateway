@@ -11,7 +11,7 @@ from mtg_gateway import theme
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import open_page, redrawn
+from .waits import open_page, redrawn, resize
 
 NAV = {"Accept": "text/html"}
 APP_UA = "Mozilla/5.0 (Linux; Android 16) Chrome/140 Mobile Safari/537.36 MTGAssistant/0.7.46"
@@ -301,7 +301,7 @@ def test_the_computer_bar_drops_more_where_the_links_fit(chromium, server: Serve
             (1280, "text", TO_RAIL),
             (1024, "root", TO_RAIL),
         ]:
-            page.set_viewport_size({"width": width, "height": 800})
+            resize(page, {"width": width, "height": 800})
             open_page(page, f"{server.base}/history", idle=False)
             _zoom(page, zoom)
             got = page.evaluate(BAR)

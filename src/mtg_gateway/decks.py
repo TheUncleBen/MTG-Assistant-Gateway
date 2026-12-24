@@ -11022,7 +11022,8 @@ def formatting_review_only(row: dict[str, Any]) -> str:
 
 
 UNCONFIRMED_TEXT = (
-    "Sent to Archidekt, but the read-back didn't confirm every change. See Result on the review page."
+    "Sent to Archidekt, but the read-back didn't confirm every change. "
+    "See Technical details on the review page."
 )
 
 

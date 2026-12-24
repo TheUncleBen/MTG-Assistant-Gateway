@@ -13,7 +13,7 @@ from typing import Any
 
 CALLS = {"compile", "match", "search", "fullmatch", "sub", "subn", "split", "findall", "finditer"}
 SIZES = (1_000, 4_000, 16_000)
-TOO_SLOW = 0.02
+LIMIT = 0.02
 PROBE = 4_000
 QUICK_PROBE = 0.0004
 END = "\x00"
@@ -163,7 +163,7 @@ def _seconds(rx: re.Pattern[str], whole: bool, text: str) -> float:
     return time.process_time() - started
 
 
-def slow_text(found: Found, sizes: tuple[int, ...] = SIZES) -> tuple[str, str] | None:
+def misfit(found: Found, sizes: tuple[int, ...] = SIZES) -> tuple[str, str] | None:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         rx = re.compile(found.pattern, found.flags)
@@ -174,7 +174,7 @@ def slow_text(found: Found, sizes: tuple[int, ...] = SIZES) -> tuple[str, str] |
             parts = [p for p in parts if _seconds(rx, anchored, long_sample(p, PROBE)) > QUICK_PROBE]
         for part in parts:
             text = long_sample(part, size)
-            if _seconds(rx, anchored, text) > TOO_SLOW and _seconds(rx, anchored, text) > TOO_SLOW:
+            if _seconds(rx, anchored, text) > LIMIT and _seconds(rx, anchored, text) > LIMIT:
                 return part
     return None
 
@@ -191,3 +191,29 @@ def unread_calls(source: str, file: str) -> list[tuple[str, int]]:
         and node.args
         and _text(node.args[0]) is None
     ]
+
+
+def other_names(source: str) -> list[int]:
+    tree = ast.parse(source)
+    called = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    out = []
+    for node in ast.walk(tree):
+        renamed = isinstance(node, ast.Import) and any(a.name == "re" and a.asname for a in node.names)
+        taken = isinstance(node, ast.ImportFrom) and node.module == "re"
+        held = (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "re"
+            and node.attr in CALLS
+            and id(node) not in called
+        )
+        loaded = (
+            isinstance(node, ast.Call)
+            and bool(node.args)
+            and isinstance(node.args[0], ast.Constant)
+            and node.args[0].value == "re"
+            and ast.unparse(node.func).endswith(("import_module", "__import__"))
+        )
+        if renamed or taken or held or loaded:
+            out.append(node.lineno)
+    return sorted(out)

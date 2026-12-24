@@ -229,7 +229,7 @@ Version numbers are dates now, and four libraries get their security updates.
 - Two tags added to a deck at the same moment get their own places.
 - "Checked on Archidekt" is said only when it was. Default categories, custom cards, a deleted
   folder's decks, a profile picture and a few account actions say when the read-back didn't confirm
-  the change.
+  the change. The notice names Technical details, the part of the review page that has the reason.
 - A proposal that removes every copy of a sideboard card no longer says that the card stays in the
   commander zone with 0 copies.
 - The bar above the results on Decks, Binder and Search takes its wide layout again when the window

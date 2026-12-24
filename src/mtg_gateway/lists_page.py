@@ -108,7 +108,8 @@ NOTICES = {
     "picture_saved": "Picture saved on Archidekt and read back.",
 }
 UNCONFIRMED = (
-    "Sent to Archidekt, but the read-back didn't confirm every change. See Result on the review page."
+    "Sent to Archidekt, but the read-back didn't confirm every change. "
+    "See Technical details on the review page."
 )
 CUSTOM_FACE_FIELDS = (
     ("Name", "n", "", 200, ""),
