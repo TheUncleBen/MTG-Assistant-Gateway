@@ -502,7 +502,7 @@ details.mode-info > summary:focus-visible{outline:0}
 .switch input:checked + .track::after{transform:translateX(calc(var(--tw) - var(--th)))}
 .switch input:focus-visible + .track{outline:2px solid var(--focus);outline-offset:2px}
 ol,ul:not([class]){padding-left:1.4rem} ol li,ul:not([class]) li{margin:.25rem 0}
-ol:has(> li:nth-child(10)){padding-left:2em}
+ol{--indent:1.4rem} ol:has(> li:nth-child(10)){--indent:2em;padding-left:2em}
 button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:var(--ctl);
   margin:0;padding:.35rem 1rem;font:inherit;font-size:1rem;font-weight:700;text-align:center;cursor:pointer;
   -webkit-tap-highlight-color:transparent;touch-action:manipulation;
@@ -872,9 +872,10 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 @media (width >= 900px){ @container topbar (width < 58em){ __NAVROW__ } }
 .home .hero{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 1rem;
   margin:0 0 1rem}
-.home .hero h1{margin:0;flex:1000 1 0%;max-width:100%;overflow-wrap:break-word}
+.home .hero h1{margin:0;flex:1000 1 0%;overflow-wrap:break-word}
 .home .hero > .btn{flex:1 1 auto;margin:0;justify-content:center}
 .home .hero.acts-under h1{flex-basis:100%}
+@media (scripting:none){ .home .hero h1{max-width:100%} }
 .home .hero .ui-sub{margin:.1rem 0 0;flex:0 0 100%}
 .home .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,14rem),1fr));gap:1rem;
   margin:0 0 1rem}

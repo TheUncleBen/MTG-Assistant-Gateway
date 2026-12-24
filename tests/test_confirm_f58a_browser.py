@@ -18,7 +18,9 @@ CHART_LABELS = """() => {
   for (const s of document.querySelectorAll('.chart svg')) {
     if (!s.getClientRects().length) continue;
     n++;
-    const ch = s.closest('.chart'), cr = ch.getBoundingClientRect(), sr = s.getBoundingClientRect();
+    const ch = s.closest('.chart'), box = s.closest('.chart-scroll'), sr = s.getBoundingClientRect();
+    const br = box.getBoundingClientRect(), from = br.left - box.scrollLeft;
+    const cr = {left: from, right: from + box.scrollWidth};
     const title = ch.querySelector('h3').textContent.trim();
     const ts = [...s.querySelectorAll('text')].filter(t => getComputedStyle(t).display !== 'none' &&
       t.getClientRects().length);

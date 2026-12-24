@@ -269,24 +269,33 @@ def test_an_empty_side_of_a_comparison_says_so_in_words(server: Server) -> None:
         assert len(set(tops)) == 1 and side.bounding_box()["y"] < tops[0]
 
 
-def test_the_exported_report_shows_each_chart_whole(server: Server) -> None:  # noqa: F811
+def test_the_exported_report_shows_each_chart_whole(server: Server, tmp_path) -> None:  # noqa: F811
     _skip_without_chromium()
+    faults = """() => [...document.querySelectorAll('.chart-scroll')].flatMap(e => {
+      const b = e.getBoundingClientRect(), from = b.left - e.scrollLeft, end = from + e.scrollWidth;
+      const t = [...e.querySelectorAll('text')].map(x => [x.textContent, x.getBoundingClientRect()]);
+      return t.filter(([, r]) => r.left < from - .5 || r.right > end + .5 || r.bottom > b.bottom + 1 || r.top < b.top - 1)
+        .map(([w]) => w + ' is cut').concat(t.flatMap(([w, r], i) => t.slice(i + 1).filter(([, q]) =>
+          r.left < q.right - .5 && q.left < r.right - .5 && r.top < q.bottom - .5 && q.top < r.bottom - .5)
+          .map(([v]) => w + ' on ' + v)));
+    })"""
+    saved = tmp_path / "report.html"
     with _browser(server) as open_at:
         for display in ("phone", "fold-600", "laptop"):
             page = open_at("/history/reports/r1", display, 1)
-            page.set_content(page.request.get(f"{server.base}/history/reports/r1/export.html").text())
-            wide = page.locator(".chart-scroll").evaluate_all(
-                "c => c.map(e => e.scrollWidth - e.clientWidth)"
-            )
-            assert len(wide) == 4 and max(wide) <= 1, (display, wide)
-            cut = page.locator(".chart-scroll").evaluate_all("""c => c.flatMap(e => {
-              const b = e.getBoundingClientRect(), open = getComputedStyle(e).overflowX === 'visible';
-              return [...e.querySelectorAll('text')].filter(t => {
-                const r = t.getBoundingClientRect();
-                return r.right > innerWidth || !open && (r.left < b.left - 1 || r.right > b.right + 1);
-              }).map(t => t.textContent);
-            })""")
-            assert cut == [], (display, cut)
+            saved.write_bytes(page.request.get(f"{server.base}/history/reports/r1/export.html").body())
+            page.goto(saved.as_uri())
+            for size in (1, 2):
+                if size == 2:
+                    page.evaluate(
+                        sized("document.documentElement.style.setProperty('font-size', '28px', 'important')")
+                    )
+                wide = page.locator(".chart-scroll").evaluate_all(
+                    "c => c.map(e => e.scrollWidth - e.clientWidth)"
+                )
+                assert len(wide) == 4 and (size == 2 or max(wide) <= 1), (display, wide)
+                assert page.evaluate(faults) == [], (display, size)
+                assert sideways(page) <= 0, (display, size)
             page.context.close()
 
 
@@ -415,9 +424,9 @@ def test_an_arrow_key_moves_to_the_next_tab_and_stays_on_it(server: Server, path
 def test_the_instructions_to_copy_use_the_whole_card_at_large_text(server: Server) -> None:  # noqa: F811
     _skip_without_chromium()
     with _browser(server) as open_at:
-        for display in ("phone", "app"):
-            page = open_at("/skill", display, 1)
-            share = """() => [...document.querySelectorAll('.setup .copytext')].map(e => {
+        for path, display in (("/skill", "phone"), ("/skill", "app"), ("/install?for=chatgpt", "phone")):
+            page = open_at(path, display, 1)
+            share = """() => [...document.querySelectorAll('.setup .copyfield')].map(e => {
               const c = e.closest('.card'), s = getComputedStyle(c);
               return e.offsetWidth / (c.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight));
             })"""

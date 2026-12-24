@@ -806,7 +806,7 @@ INSTALL_CSS = (
     ".copyline .copytext{flex-basis:100%;margin:0;white-space:pre-wrap;font-family:ui-monospace,"
     "SFMono-Regular,Menlo,monospace;font-size:.9rem}"
     ".copyline:has(> .copytext) > .btn{flex-basis:100%}"
-    "@container (max-width:16em){.setup .copyfield{margin-left:-1.4rem}"
+    "@container (max-width:16em){.setup .copyfield{margin-left:calc(-1 * var(--indent))}"
     ".copyline .copytext{padding-inline:.4rem}}"
     ".notice.stepnote{margin:.5rem 0 0;overflow-wrap:break-word}"
 )
