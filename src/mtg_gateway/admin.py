@@ -738,12 +738,15 @@ ADMIN_CSS = """
   .am .ui-table .sm-hide{display:none}
   .am .ui-table .sm-only{display:inline;flex-basis:100%} } }
 .am .wdg .go > .btn:not(:only-child){padding:0 .7rem}
-@container (min-width:25.75em) and (max-width:29.5em){ .am .wdg:nth-child(-n+2) .go{
-  min-height:calc(2 * var(--ctl) + .75rem);align-content:flex-start} }
-@container (min-width:54.25em) and (max-width:59.75em){ .am .wdg .go{
-  min-height:calc(2 * var(--ctl) + .75rem);align-content:flex-start} }
-@media (max-width:599.98px){ @container (min-width:17.5em){ .am .wdg:nth-child(-n+2) .go{
-  min-height:calc(2 * var(--ctl) + .75rem);align-content:flex-start} } }
+@supports (grid-template-rows:subgrid){
+  .am .ui-widgets{--col:max(13rem,min(50% - .4rem,(54.25rem - 100%) * 1000));display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--col)),1fr))}
+  .am .ui-widgets > .wdg{display:grid;grid-row:span 4;grid-template-rows:subgrid;
+    grid-template-columns:minmax(0,1fr);row-gap:.35rem}
+  .am .ui-widgets > .wdg > .go{margin-top:0;align-content:flex-start}
+  @media (min-width:600px) and (max-width:899.98px){
+    .am .ui-widgets{--col:max(50% - .4rem,(25.75rem - 100%) * 1000)} }
+  @media (max-width:599.98px){ .am .ui-widgets{--col:max(8.5rem,50% - .3rem)} } }
 .am .ui-table .tr.mrow{cursor:pointer}
 .am .ui-table .tr.mrow:hover{background:var(--surface-2)}
 .am .ui-table .tr.mrow .title .t{display:block;text-decoration:none;color:var(--text);font-weight:700}

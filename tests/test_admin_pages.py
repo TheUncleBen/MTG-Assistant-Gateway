@@ -432,7 +432,7 @@ async def test_admin_activity_names_members_in_plain_text_and_rows_in_words(gw: 
         rows = text.split("act-table'", 1)[1]
         assert "<span class='c-who'>bob</span>" in rows
         assert not re.search(r"<span class='c-who'><a ", rows)
-        assert "Show bob only</a>" in rows
+        assert "Show bob only</span></a>" in rows
         reg = rows.split("An app registered", 1)[1].split("<div class='more-body'", 1)[0]
         assert "Signs you back in at chatgpt.com" in reg and "No detail" not in reg
         assert "Stored Archidekt sign-ins" not in rows and "resealed" not in rows

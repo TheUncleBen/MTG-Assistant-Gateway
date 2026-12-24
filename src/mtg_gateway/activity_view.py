@@ -1136,7 +1136,7 @@ def admin_body(state: Any, params: Mapping[str, str], *, nav: str, now: float | 
         ]
         table = (
             ui.table_open(
-                "15rem 6.5rem minmax(0,1fr) 7rem 6.5rem 44px",
+                "15rem 6.5rem minmax(0,1fr) 8rem 6.5rem 44px",
                 "auto minmax(0,1fr) auto 44px",
                 "1fr",
                 cls="act-table",

@@ -335,9 +335,11 @@ async def test_admin_page_names_a_nameless_member_and_a_deck_it_cannot_name(gw: 
         page = (await b.http.get("/admin/activity", headers=NAVIGATE)).text
         widgets = page.split("<section class='ui-widgets'", 1)[1].split("</section>", 1)[0]
         assert "Most active: a member with no name, 13 events" in widgets
-        assert ">Show this member only</a>" in widgets and "no username or email" not in page
+        assert ">Show this member only</span></a>" in widgets and "no username or email" not in page
         rejected = _row(page, "proposal_rejected")
-        assert ">Show this member only</a>" in rejected and "Show a member with no name only" not in page
+        assert (
+            ">Show this member only</span></a>" in rejected and "Show a member with no name only" not in page
+        )
         cell = rejected.split("<span class='c-det'>", 1)[1].split("<span class='c-app'>", 1)[0]
         assert "<span class='gone'>a deck that was removed</span>" in cell and "31337" not in cell
         assert "&quot;deck_id&quot;: &quot;31337&quot;" in rejected

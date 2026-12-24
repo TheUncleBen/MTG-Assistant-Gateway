@@ -372,6 +372,28 @@ def test_focus_comes_back_to_a_saved_scan_after_its_new_name(chromium, tmp_path:
 
 
 @pytest.mark.parametrize("name", [MEMBER, LONG_MEMBER])
+def test_a_long_app_name_stays_inside_its_row(chromium, server, name: str) -> None:  # noqa: F811
+    sid, _ = _seed(server)
+    _connect(server, name)
+    page = _tab(chromium, server.base, sid, 320)
+    for width in (320, 390, 800, 1280):
+        for large in (False, True):
+            page.set_viewport_size({"width": width, "height": 860})
+            open_page(page, f"{server.base}/account/assistants")
+            if large:
+                _large(page)
+            got = page.evaluate(
+                """name => [...document.querySelectorAll('.yrow.app .nm')]
+                .filter(e => e.textContent.includes(name))
+                .map(e => { const r = document.createRange(); r.selectNodeContents(e);
+                  return r.getBoundingClientRect().right <= e.getBoundingClientRect().right + 0.5; })""",
+                name,
+            )
+            assert got and all(got), (width, large, got)
+    page.context.close()
+
+
+@pytest.mark.parametrize("name", [MEMBER, LONG_MEMBER])
 def test_a_long_app_name_stays_inside_the_notice_on_home(chromium, server, name: str) -> None:  # noqa: F811
     sid, _ = _seed(server)
     _connect(server, name)
@@ -394,8 +416,11 @@ def test_a_long_app_name_stays_inside_the_notice_on_home(chromium, server, name:
     page.context.close()
 
 
-SPARKS = """() => [...document.querySelectorAll('.adm .spark')].map(s => [
-  Math.round(s.closest('.wdg').getBoundingClientRect().top), Math.round(s.getBoundingClientRect().bottom)])"""
+SPARKS = """() => [...document.querySelectorAll('.adm .ui-widgets > .wdg')].map(w => {
+  const box = w.getBoundingClientRect(), y = e => e.getBoundingClientRect().bottom;
+  const last = Math.max(...[...w.querySelectorAll('.go .btn')].map(y));
+  return {top: Math.round(box.top), chart: y(w.querySelector('.spark')), left: Math.round(box.left),
+    spare: box.bottom - last, over: document.documentElement.scrollWidth - innerWidth}; })"""
 
 
 @pytest.mark.parametrize("size", [14, 17, 21, 28])
@@ -431,12 +456,18 @@ def test_the_small_charts_in_one_row_stand_on_one_line(chromium, server, size: i
             f"() => document.documentElement.style.setProperty('font-size', '{size}px', 'important')"
         )
         redrawn(page)
-        rows: dict[int, set[int]] = {}
+        rows: dict[int, list[dict]] = {}
         got = page.evaluate(SPARKS)
         assert len(got) == 4, (width, got)
-        for top, bottom in got:
-            rows.setdefault(top, set()).add(bottom)
-        if any(max(v) - min(v) > 1 for v in rows.values()):
-            bad[width] = rows
+        for tile in got:
+            rows.setdefault(tile["top"], []).append(tile)
+        for row in rows.values():
+            charts = [t["chart"] for t in row]
+            if (
+                max(charts) - min(charts) > 1
+                or min(t["spare"] for t in row) > 1.5 * size
+                or got[0]["over"] > 0
+            ):
+                bad[width] = row
     assert not bad, bad
     page.context.close()

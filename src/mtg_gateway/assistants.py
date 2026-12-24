@@ -516,7 +516,8 @@ CSS = (
 
 .ygrp .yrow.app{padding-top:.55rem;padding-bottom:.55rem;min-height:64px}
 .ygrp .yrow.app .lbl{display:flex;flex-direction:column;gap:.15rem;min-width:0}
-.ygrp .yrow.app .lbl .nm{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;font-weight:600}
+.ygrp .yrow.app .lbl .nm{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;font-weight:600;
+  overflow-wrap:anywhere}
 .ygrp .yrow.app .lbl .sb{font-size:.86rem;color:var(--text-muted);line-height:1.35;overflow-wrap:break-word}
 .ygrp .yrow.app .val{line-height:1.3}
 @media (max-width:599.98px){ .ygrp .yrow.app .val{max-width:38%;font-size:.86rem} }
