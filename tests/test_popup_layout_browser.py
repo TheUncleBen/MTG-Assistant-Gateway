@@ -143,29 +143,42 @@ def test_every_dialog_of_a_list_names_only_the_row_it_was_opened_from(go, path: 
     assert seen
 
 
-def test_a_new_text_on_a_button_replaces_the_old_one_and_keeps_its_icon(go) -> None:
+def test_the_delete_button_changes_its_name_and_keeps_its_icon(go) -> None:
+    page = go("/lists/tags")
+    ok = page.locator("#tag-del .acts button[type=submit]")
+    ok.evaluate(
+        """(b) => {
+          const icon = b.querySelector('svg');
+          if (icon) icon.insertAdjacentHTML('afterbegin', '<title>Bin</title>');
+          else b.insertAdjacentHTML('afterbegin', '<svg><title>Bin</title></svg>');
+        }"""
+    )
+    for row, name in ((0, "Must-cut"), (1, "Win-more"), (0, "Must-cut")):
+        page.evaluate("(i) => document.querySelectorAll('.lp .tr[data-row] .kebab')[i].click()", row)
+        page.locator(".ctxmenu [role=menuitem]", has_text="Delete").click()
+        quiet(page)
+        redrawn(page)
+        assert " ".join(ok.inner_text().split()).endswith(f"Delete “{name}”")
+        assert ok.evaluate(
+            "(b) => [b.textContent.split('Delete').length, b.querySelectorAll('svg').length]"
+        ) == [2, 1]
+        page.keyboard.press("Escape")
+        page.locator(".mtgbox-scrim").wait_for(state="detached")
+
+
+def test_the_count_on_the_template_button_follows_the_ticks(go) -> None:
     page = go("/decks/50/settings")
     page.locator("[data-box-open='tplbox']").click()
     box = page.locator("#tplbox")
     ticks = box.locator("input[name=template]")
     ticks.first.wait_for(state="visible")
     ok = box.locator(".acts button[type=submit]")
-    icons = ok.locator("svg").count()
-    assert ticks.count() == 2
+    assert ticks.count() == 2 and ok.locator("svg").count() == 1
     for tick, words in ((0, "Add 1 category"), (1, "Add 2 categories"), (0, "Add 1 category")):
         ticks.nth(tick).click()
         redrawn(page)
         assert " ".join(ok.inner_text().split()) == words
-    kept = ok.evaluate(
-        """(b) => {
-          b.innerHTML = '<svg aria-hidden="true"><title>Add</title></svg><span aria-hidden="true">+</span>'
-            + '<span>Delete “<span class="glue">Must-cut</span>”</span>'
-            + ' and <span class="glue">Win-more</span>.';
-          window.MtgBox.setText(b, 'Delete “Win-more”');
-          return [b.querySelectorAll('svg').length, b.textContent];
-        }"""
-    )
-    assert icons and kept == [1, "Add+ Delete “Win-more”"]
+        assert ok.locator("svg").count() == 1
 
 
 def _reachable(page, mode: str | None) -> None:

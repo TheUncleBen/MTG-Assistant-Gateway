@@ -249,8 +249,7 @@
   function setText(node, text) {
     if (!node) return;
     Array.prototype.slice.call(node.childNodes).forEach(function (n) {
-      var words = n.nodeType === 3 || (n.tagName === "SPAN" && !n.hasAttribute("aria-hidden") && n.textContent.trim());
-      if (words) node.removeChild(n);
+      if (n.nodeType !== 1 || !n.matches("svg, img, [aria-hidden]")) node.removeChild(n);
     });
     node.appendChild(document.createTextNode((node.firstChild ? " " : "") + text));
   }
