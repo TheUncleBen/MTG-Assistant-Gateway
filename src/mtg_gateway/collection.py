@@ -2412,6 +2412,7 @@ ul.collgrid > li.cc{container-type:inline-size}
   ul.collgrid .nm .kebab{grid-column:3;grid-row:2;align-self:start;position:relative;z-index:1}
   ul.collgrid .meta > .ty::before{content:"";float:right;width:var(--ctl-icon);height:var(--ctl-icon);
     margin-left:.25rem} }
+@container (max-width:10.5em){ ul.collgrid .meta{column-gap:0} }
 ul.collgrid .meta:has(> .nm.wide-word){display:grid;grid-template-columns:auto minmax(0,1fr) auto;
   align-items:center;align-content:start;column-gap:0}
 ul.collgrid .meta > .nm.wide-word{display:contents}

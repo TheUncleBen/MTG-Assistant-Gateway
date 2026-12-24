@@ -49,6 +49,7 @@ body{font-family:var(--font);font-size:max(var(--font-text-sm-size,.875rem),.875
 .head>.badge,.head>.badges>.badge:first-child{display:inline;white-space:nowrap;line-height:2;vertical-align:.1em}
 .head>.badge svg.i,.head>.badges>.badge:first-child svg.i{vertical-align:-.15em;margin-right:4px}
 .head>.badge::before,.head>.badges>.badge:first-child::before{content:"\2060"}
+.head>.badge.apart::before,.head>.badges>.badge.apart::before{content:"\200B"}
 h1{font-size:max(var(--font-heading-md-size,1rem),1rem);font-weight:600;margin:0;line-height:1.3;overflow-wrap:break-word}
 .badge{flex:none;font-size:.75rem;font-weight:600;border-radius:999px;
   padding:3px 9px;background:var(--bg2);color:var(--muted);border:0;white-space:nowrap}
