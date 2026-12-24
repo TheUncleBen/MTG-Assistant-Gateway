@@ -437,6 +437,7 @@ async def test_a_big_proposals_result_carries_a_few_rows_and_says_how_to_get_the
         "rows": 61,
         "groups": {"new_deck": 1, "add": 60},
     }
+    assert p["card_summary"] == "60 changes: 60 added"
     assert len(p["changes"]["cards"]) == CARD_ROWS and p["changes"]["cards_total"] == 60
     assert len(p["diff"].splitlines()) == 40 and p["diff_lines_total"] == 61
     assert "proposal_status with full true" in p["more"]

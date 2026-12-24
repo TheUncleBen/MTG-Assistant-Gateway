@@ -6,6 +6,7 @@ import time
 import pytest
 
 from mtg_gateway.approve import APPROVAL_META_KEY, card_html
+from mtg_gateway.pages import card_summary
 
 from .test_cards_audit_browser import _frame_follows
 from .test_cards_browser import HOST as SIZED_HOST
@@ -13,7 +14,7 @@ from .test_cards_browser import PNG
 from .test_consent_browser import _chromium_or_skip, _launch
 from .waits import expect
 
-OPEN_CAP = "#status + .open-row a.link"
+OPEN_CAP = "#status ~ .open-row a.link"
 OPEN_WORDS = "Open in the app or browser"
 
 pytest.importorskip("playwright")
@@ -38,6 +39,7 @@ PROPOSAL = {
     "next_step": "...",
     "result": None,
 }
+PROPOSAL["card_summary"] = card_summary(PROPOSAL)
 
 HOST = """<!DOCTYPE html><html><body>
 <iframe id="f" sandbox="allow-scripts" style="width:600px;height:10px;border:0"></iframe>
@@ -178,7 +180,7 @@ def test_card_renders_and_approve_calls_confirm_with_the_code() -> None:
             assert card.locator("ul.changes img.pic").count() == 3
             assert "leaves the deck" in rows.nth(2).inner_text()
             summary = card.locator("#summary").inner_text().replace("\xa0", " ")
-            assert "+1 card" in summary and "1 card" in summary
+            assert summary == "3 changes: 1 added, 2 removed"
             assert page.frame_locator("#f").locator("html").get_attribute("data-theme") == "dark"
             assert card.locator("#title").evaluate("e => getComputedStyle(e).color") == "rgb(1, 2, 3)"
             card.locator("#approve:enabled").wait_for(timeout=10_000)
@@ -230,6 +232,7 @@ def test_big_edit_shows_a_summary_first_and_the_auto_modes_hide_the_buttons() ->
     big = {
         **PROPOSAL,
         "rows": rows,
+        "card_summary": card_summary({**PROPOSAL, "rows": rows}),
         "risk": "high",
         "risk_reason": "changes 12 rows",
         "approval_mode": "semi",
@@ -242,7 +245,9 @@ def test_big_edit_shows_a_summary_first_and_the_auto_modes_hide_the_buttons() ->
             page.on("pageerror", lambda e: errors.append(str(e)))
             card = _open(page, {"structuredContent": big, "_meta": {APPROVAL_META_KEY: "code-123"}})
             card.locator("#title").wait_for()
-            assert "12 rows" in card.locator("#summary").inner_text().replace("\xa0", " ")
+            assert "12 changes: 9 added, 3 removed" in card.locator("#summary").inner_text().replace(
+                "\xa0", " "
+            )
             assert card.locator("#risk").inner_text().lower() == "high"
             assert "needs your approval" in card.locator("#note").inner_text()
             assert card.locator("ul.changes li:not(.group):not(.more-row)").count() == 6

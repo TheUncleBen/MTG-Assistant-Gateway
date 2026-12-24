@@ -5,6 +5,8 @@ import copy
 
 import pytest
 
+from mtg_gateway.pages import card_summary
+
 from . import test_card_browser as pb
 from . import ui_cards as C
 from . import ui_matrix as M
@@ -145,6 +147,8 @@ def _cases() -> dict[str, tuple]:
     long = copy.deepcopy(out["picker"])
     for row in long[2]["_meta"]["mtg/card"]["rows"]:
         row["suggestions"] = ["Aesi, Tyrant of Gyre Strait" for _ in row["suggestions"]]
+    for case in (real, back):
+        case[2]["structuredContent"]["card_summary"] = card_summary(case[2]["structuredContent"])
     out["proposal-rows"] = (*real[:5], every_row)
     out["proposal-rows-back"] = (*back[:5], every_row)
     out["deck-pictures"] = (*out["deck"][:5], pictures)
@@ -418,3 +422,142 @@ def test_the_close_button_of_an_opened_card_covers_no_word_of_its_title(browser,
                 bad += [(d.key, text, name, hit) for hit in inner.evaluate(look, name)]
             ctx.close()
     assert bad == []
+
+
+ONLY = """() => { const vis = e => e.getClientRects().length > 0, out = [];
+  const at = e => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom]; };
+  const need = e => { const c = e.cloneNode(true); c.style.cssText = 'position:absolute;flex:none;width:max-content;font-size:' + getComputedStyle(e).fontSize;
+    e.parentElement.append(c); const w = c.getBoundingClientRect().width; c.remove(); return w; };
+  for (const box of document.querySelectorAll('.also, .card')) { if (!vis(box)) continue;
+    const own = e => vis(e) && e.closest('.also, .card') === box;
+    const all = [...box.querySelectorAll('.actions > :is(a, button)')].filter(own);
+    if (all.length !== 1) { out.push({many: all.length}); continue; }
+    const b = all[0], w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), under = [];
+    for (let t = w.nextNode(); t; t = w.nextNode()) { const g = document.createRange(); g.selectNodeContents(t);
+      if (t.nodeValue.trim() && !b.contains(t) && [...g.getClientRects()].some(q => q.width > 1 && q.bottom > at(b)[2] + 1)) under.push(t.nodeValue.trim().slice(0, 40)); }
+    out.push({text: b.innerText, at: at(b), row: at(b.parentElement), need: need(b), under}); }
+  return out; }"""
+ONE_BUTTON = {
+    "pending, applied by the assistant": {"assistant_may_apply": True},
+    "writes off": {"writes_enabled": False},
+    "applying": {"state": "applying"},
+    "applied": {"state": "applied", "snapshot_id": None},
+    "rejected": {"state": "rejected"},
+    "expired": {"state": "expired"},
+    "withdrawn": {"state": "withdrawn"},
+    "failed": {"state": "failed"},
+    "replaced": {"state": "replaced", "replace_note": "A newer change took its place."},
+}
+ALSO = {
+    "deck_waiting": {
+        "earlier": 1,
+        "same_app": 2,
+        "this_app": "Claude",
+        "review_all_url": "https://mtg.test/p",
+    }
+}
+
+
+def _one_button_cases() -> dict[str, tuple]:
+    out = {}
+    for name, change in {**ONE_BUTTON, "a box in the card": ALSO}.items():
+        out[name] = copy.deepcopy(_cases()["proposal"])
+        out[name][2]["structuredContent"].update(change)
+        if change is not ALSO:
+            out[name][2].pop("_meta")
+    out["account"] = _cases()["account"]
+    return out
+
+
+def _off_the_corner(box: dict) -> list[str]:
+    (left, right, *_), (row_left, row_right, *_), bad = box["at"], box["row"], []
+    if abs(right - row_right) > 1:
+        bad.append("does not end at the right")
+    if right - left > box["need"] + 1:
+        bad.append("is stretched")
+    if right - left < min(box["need"], row_right - row_left) - 1:
+        bad.append("is squeezed")
+    if box["under"]:
+        bad.append(f"has text beside or under it: {box['under']}")
+    return bad
+
+
+@pytest.mark.parametrize("font", FONTS)
+@pytest.mark.parametrize("state", [*ONE_BUTTON, "a box in the card", "account"])
+def test_a_boxs_only_button_sits_at_its_bottom_right(browser, state: str, font: str) -> None:
+    case, bad = _one_button_cases()[state], []
+    for d in M.DISPLAYS:
+        for text in (1, 2):
+            ctx, _, inner = _show(browser, state, d, text, font, case)
+            boxes = [b for b in inner.evaluate(ONLY) if "at" in b]
+            ctx.close()
+            assert len(boxes) == 1, (state, d.key, text, boxes)
+            bad += [(d.key, text, boxes[0]["text"], why) for why in _off_the_corner(boxes[0])]
+    assert bad == []
+
+
+def test_the_corner_check_sees_a_button_in_the_middle_and_a_stretched_one(browser) -> None:
+    ctx, _, inner = _show(browser, "", M.DISPLAYS[0], 1, "", _one_button_cases()["rejected"])
+    link = "document.querySelector('#open-row > a').style.cssText = "
+    seen = []
+    for css in ("", "margin:0 auto", "flex:1 1 auto", "width:60px;flex:none"):
+        inner.evaluate(f"() => {{ {link}'{css}'; }}")
+        seen.append(_off_the_corner(next(b for b in inner.evaluate(ONLY) if "at" in b)))
+    inner.evaluate(f"() => {{ {link}''; document.getElementById('card').append('More words'); }}")
+    seen.append(_off_the_corner(next(b for b in inner.evaluate(ONLY) if "at" in b)))
+    ctx.close()
+    assert [bool(s) for s in seen] == [False, True, True, True, True], seen
+
+
+DRAWN = """() => { const size = {}, words = [];
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let t = w.nextNode(); t; t = w.nextNode()) { const e = t.parentElement;
+    if (!t.nodeValue.trim() || e.closest('script, style') || getComputedStyle(e).visibility === 'hidden') continue;
+    const g = document.createRange(); g.selectNodeContents(t);
+    if (![...g.getClientRects()].some(q => q.width > 1 && q.height > 1)) continue;
+    e.dataset.k = e.dataset.k || (window.seenText = (window.seenText || 0) + 1);
+    size[e.dataset.k] = parseFloat(getComputedStyle(e).fontSize); words.push(t.nodeValue.replace(/[\\s\\u200b\\u2060]/g, '')); }
+  const drawn = [...document.querySelectorAll('img, svg, button, a, input, select, textarea')].filter(e => e.getClientRects().length);
+  return {size, words: words.join(''), pieces: drawn.map(e => e.tagName)}; }"""
+DOUBLE = "() => { document.documentElement.style.fontSize = '200%'; }"
+
+
+def _lost_or_small(one: dict, two: dict) -> list[str]:
+    bad = [
+        f"text at {two['size'].get(k, 0)} px, {v} before"
+        for k, v in one["size"].items()
+        if two["size"].get(k, 0) < 1.98 * v
+    ]
+    if one["words"] != two["words"]:
+        bad.append("words went missing or changed")
+    if one["pieces"] != two["pieces"]:
+        bad.append("a picture, icon or control went missing")
+    return bad
+
+
+@pytest.mark.parametrize("display", ["phone", "fold-600", "laptop"])
+def test_a_card_keeps_everything_and_doubles_its_text_at_200(browser, display: str) -> None:
+    d, bad = next(d for d in M.DISPLAYS if d.key == display), []
+    for key, case in _cases().items():
+        ctx, page, inner = _show(browser, key, d, 1, "Lato", case)
+        one = inner.evaluate(DRAWN)
+        inner.evaluate(DOUBLE)
+        frame(inner)
+        settled(inner)
+        C._follow(page)
+        bad += [(key, why) for why in _lost_or_small(one, inner.evaluate(DRAWN))]
+        ctx.close()
+    assert bad == []
+
+
+def test_the_200_check_sees_a_hidden_line_and_text_that_stays_small(browser) -> None:
+    ctx, _, inner = _show(browser, "proposal", M.DISPLAYS[0], 1, "Lato")
+    one = inner.evaluate(DRAWN)
+    inner.evaluate(DOUBLE)
+    inner.evaluate("() => { document.getElementById('foot').style.display = 'none'; }")
+    hidden = _lost_or_small(one, inner.evaluate(DRAWN))
+    inner.evaluate("() => { document.getElementById('foot').style.cssText = 'font-size:14px'; }")
+    small = _lost_or_small(one, inner.evaluate(DRAWN))
+    ctx.close()
+    assert "words went missing or changed" in hidden
+    assert len(small) == 1 and small[0].startswith("text at 14 px"), small

@@ -36,7 +36,7 @@ Charts and their legends keep their own series colours.
 | Role | Element | Look | Where |
 |---|---|---|---|
 | Page title | `h1` inside `ui.page_head` (`.ui-head`) | 2rem (28 px), 700, no top margin | every page, once |
-| Purpose line | `p.ui-sub` right under the title, before the head's actions on a phone (`ui.page_head` writes it so) | .93rem, muted, two lines at most on a phone | every page that needs one |
+| Purpose line | `p.ui-sub` right under the title, before the head's actions on a phone (`ui.page_head` writes it so) | .93rem, muted, two lines at most on a phone at normal text size; at 200% it takes the lines it needs | every page that needs one |
 | Section heading | `h2` | 1.2rem (17 px; 6vw on a narrow phone at large text), 700, 1.5rem above (none when first), .5rem below | every section; a list's heading with its count (`ui.list_head`) |
 | Group label | `h2.ui-group` | .8rem, 700, upper case, `--menu-head` | over an inset grouped list (Account, Binder, Install) |
 | Sub-heading | `h3` | 1.05rem, 700 | inside a section |
@@ -71,6 +71,13 @@ where the browser leaves one alone).
 No page has a footer. The Fan Content notice (Wizards of the Coast's Fan Content Policy) is on the
 Guide.
 
+## Large text (200%)
+
+- Nothing disappears. Every word, picture, icon and control shown at normal text size is still there
+  at 200%, and what no longer fits moves below.
+- Ordinary text really doubles. Only two kinds of text have a limit: headings (their sizes are in
+  the table under Type) and the labels of the bottom menu, which grow as far as their tab has room.
+
 ## Cards, marks and prices
 
 - A card's picture keeps its size at large text; only the words grow. A card's name is always real
@@ -81,6 +88,9 @@ Guide.
 - The Maybeboard's heading looks like every other category's, with a "Not in deck" tag.
 - A price tile with no price shows a large dash over "Not priced yet".
 - A change of count reads "Add 1 X" or "Remove 1 X", never "Change +1/-1".
+- The summary of a waiting change reads "1 added, 1 removed", never "+1 card, −1 card". The in-chat
+  card takes these words from the code that writes the review page (`pages.card_summary`), so the two
+  always say the same.
 - An in-chat card fills the chat's width; its grids add columns as it widens.
 
 ## Parity
@@ -159,7 +169,7 @@ a change still waiting on you. Rows of one list share one look (a folder row is 
 Every text box, number box, select and pick list (`.msel-btn`): the control height, `--radius`,
 1 px `--control-border`, `--surface` fill, 1rem text. A text area: the same edge, fill and corners.
 
-A select's or a pick list's chosen value is one line, ending in "…" where the box is narrower; a
+A select's or a pick list's chosen value shows in full and wraps where the box is narrower; a
 row of filters (`ui.toolbar`) wraps whole controls onto the next row instead of squeezing one.
 
 A search field is `ui.search_field` (`.ui-search`) on every page: the magnifier inside the field at
@@ -169,7 +179,8 @@ One sort control on every list (`.g.sort`, `.ui-sort`): the sort icon, then one 
 order and its direction; "Sort by" is its name for screen readers. A full-page form's Save ends
 its row at the right (`.ui-actions.form-save`; full width on a phone), and in the Android app it
 sits at the form's top right. A dialog's or a box's buttons sit at its bottom right, the main one
-last (Material), on the website and in the app alike. Where the field's form submits (Decks, Search, Cards, Precons, the
+last (Material), on the website and in the app alike. That holds for a box with one button too: see
+"Rows of controls". Where the field's form submits (Decks, Search, Cards, Precons, the
 Binder's collection, the Guide), the magnifier is that form's submit button inside the field and
 Enter submits; a list's filter has the plain magnifier and filters as you type.
 
@@ -185,13 +196,26 @@ One look on every page: a grey track (`--seg-track`) with the chosen part as a r
 - The compact switch (`.ui-seg`; also `.sizeseg`, the search panel's `.segc`, `.budget`: Grid /
   List, S / M / L, a chart's range, a package's budget): the control height (44 px). It keeps its
   own width and ends its toolbar row on the Fold and a computer; nothing stretches it. Its parts
-never wrap either.
+  stay on one line. Only where even a line of its own is too narrow for them (large text on a
+  phone) may they stand under each other, one part a line, each whole.
 
 ## Rows of controls
 
 A row of controls never leaves one control alone with empty space beside it: it shares the row,
 takes the full width, or sits in the middle (Load more, Test a pasted list). One action beside a
 page's title rides on the title's row on a phone too, as a top app bar's trailing action does.
+
+Exception: the only button of a box (a dialog, a pop-up, an in-chat card) sits alone at the box's
+bottom right, at its own width, on every screen. In an in-chat card `.actions` does this.
+
+## Pop-ups
+
+The close button (x) stays in view at the pop-up's top right while a tall pop-up scrolls, also where
+the title scrolls away. The content keeps that 44 px corner clear, so the button never covers a word
+or a control.
+
+On a phone, the "More" group of a card's menu starts closed: one row, "More", opens it. On wider
+screens the group is open.
 
 ## Icons
 

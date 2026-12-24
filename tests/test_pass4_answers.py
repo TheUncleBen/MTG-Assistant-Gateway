@@ -4,6 +4,8 @@ import html
 import re
 from pathlib import Path
 
+import pytest
+
 from mtg_gateway import pages
 
 
@@ -124,3 +126,41 @@ def test_an_open_card_models_chevron_turns_and_keeps_its_size() -> None:
     css = card_models_view.CSS
     assert ".mm-item details[open] .mm-sum .chev{transform:rotate(180deg)}" in css
     assert not re.search(r",\n\.mm-q p\{", css)
+
+
+SUMMARIES = [
+    (
+        "edit",
+        [{"kind": "add", "name": "A", "qty": 1}, {"kind": "remove", "name": "B", "qty": 1}],
+        "2 changes: 1 added, 1 removed",
+    ),
+    ("edit", [{"kind": "add", "name": "A", "qty": 1}], "1 added"),
+    ("edit", [{"kind": "add", "name": "Forest", "qty": 3}], "1 added, net +3 cards"),
+    ("edit", [{"kind": "change", "name": "Forest", "before": 4, "after": 3}], "1 count changed, net -1 card"),
+    ("edit", [{"kind": "category", "name": "A", "before": "X", "after": "Y"}], "1 recategorized"),
+    ("edit", [{"kind": "category", "name": "A", "before": "X", "after": "Y", "leaves": 1}], "1 removed"),
+    ("collection", [{"kind": "add", "name": "A", "qty": 1}] * 2, "2 changes: 2 added"),
+    (
+        "details",
+        [{"kind": "detail", "field": "name", "before": "A", "after": "B"}],
+        "1 deck detail changed; no cards change",
+    ),
+    ("categories", None, "2 category changes; no cards change"),
+    (
+        "lists",
+        [{"kind": "list", "list": "x", "text": "A"}],
+        "1 change to your Archidekt lists; no deck changes",
+    ),
+    ("action", [{"kind": "action", "label": "Like", "text": "A"}], "1 Archidekt action; no cards change"),
+    ("clone", [{"kind": "clone", "name": "A", "source": "B", "cards": 60}], ""),
+]
+
+
+@pytest.mark.parametrize(("kind", "rows", "words"), SUMMARIES)
+def test_the_cards_summary_uses_the_review_pages_words(kind: str, rows: list | None, words: str) -> None:
+    p = {"kind": kind, "rows": rows, "diff": "one\ntwo", "proposal_id": "p", "state": "expired"}
+    p |= {"deck_id": "1", "deck_name": "D", "writes_enabled": True, "expires_at": 1, "created_at": 1}
+    assert pages.card_summary(p) == words
+    said = re.sub(r"<[^>]+>", "\n", pages._proposal_body(p, None, "")).splitlines()
+    for part in re.split(r": |, ", words) if words else []:
+        assert part in said or f"N{part[1:]}" in said, part

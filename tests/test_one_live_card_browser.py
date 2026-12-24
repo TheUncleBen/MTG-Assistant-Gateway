@@ -10,7 +10,7 @@ from . import test_card_browser as tcb
 from .test_card_browser import PROPOSAL, _calls, _confirms, _open
 from .test_consent_browser import _chromium_or_skip, _launch
 
-OPEN_CAP = "#status + .open-row a.link"
+OPEN_CAP = "#status ~ .open-row a.link"
 OPEN_WORDS = "Open in the app or browser"
 
 pytest.importorskip("playwright")

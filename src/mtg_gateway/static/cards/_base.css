@@ -67,6 +67,7 @@ h1{font-size:max(var(--font-heading-md-size,1rem),1rem);font-weight:600;margin:0
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
 .actions>*{flex:1 1 auto;justify-content:center}
 @media (min-width:600px){.actions{justify-content:flex-end}.actions>*{flex:0 1 auto}}
+.actions>:is(a,button):only-child{flex:0 1 auto;margin-left:auto}
 button{font:inherit;font-weight:700;min-height:max(44px, calc(1.4em + 1rem));padding:0 max(16px, 1.1429em);border-radius:var(--radius);cursor:pointer;
   border:1px solid var(--border-strong,var(--border));background:var(--bg2);color:var(--text)}
 button.primary{background:#fa890d;color:#111111;border-color:#fa890d}
