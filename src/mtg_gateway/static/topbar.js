@@ -484,6 +484,8 @@
     if (!h.getClientRects().length || h.querySelector("button, summary, a, input, select")) return;
     var cs = getComputedStyle(h);
     var room = h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    var beside = getComputedStyle(h.parentElement, "::before");
+    if (beside.cssFloat === "right") room -= parseFloat(beside.width) || 0;
     var w = widestWord(h);
     if (room > 1 && w > room - 1) h.style.zoom = String(Math.floor((room - 1) / w * 1000) / 1000);
   }
