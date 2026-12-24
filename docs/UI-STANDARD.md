@@ -35,7 +35,7 @@ Charts and their legends keep their own series colours.
 
 | Role | Element | Look | Where |
 |---|---|---|---|
-| Page title | `h1` inside `ui.page_head` (`.ui-head`) | 2rem (28 px), 700, no top margin | every page, once |
+| Page title | `h1` inside `ui.page_head` (`.ui-head`) | 2rem (28 px; 10vw at most, so on a phone it grows with large text only up to that limit; a single word wider than its box makes the title smaller, so the word stays whole), 700, no top margin | every page, once |
 | Purpose line | `p.ui-sub` right under the title, before the head's actions on a phone (`ui.page_head` writes it so) | .93rem, muted, two lines at most on a phone at normal text size; at 200% it takes the lines it needs | every page that needs one |
 | Section heading | `h2` | 1.2rem (17 px; 6vw on a narrow phone at large text), 700, 1.5rem above (none when first), .5rem below | every section; a list's heading with its count (`ui.list_head`) |
 | Group label | `h2.ui-group` | .8rem, 700, upper case, `--menu-head` | over an inset grouped list (Account, Binder, Install) |
@@ -56,8 +56,16 @@ package" (a phone too).
 
 Names and reading text always show in full and wrap: never "…", never a line clamp, never cut. A
 select's chosen value and every small label wrap whole too.
-A small label may be shortened only to a word from the owner's approved list of short words (none
-is approved yet).
+A small label may be shortened only to a word from the owner's approved list of short words (`SHORT`
+in static/topbar.js), and a field's hint only as in this table, at 200% text:
+
+| Full hint | Shorter hint | Where |
+|---|---|---|
+| Cards and decks | Search | top search |
+| Search your binder | Search | Binder |
+| Creature, Goblin, Equipment… | Goblin… | Cards, filters |
+| the deck's name | Deck name | "Delete deck" box |
+| an example contest address | Contest link | "Contests" and "Withdraw" boxes |
 
 Text wraps normally between words. A word breaks inside itself only when it is longer than its
 whole line (`overflow-wrap:break-word`, never `anywhere` or `break-all`, which split "the_" off a
@@ -74,7 +82,9 @@ Guide.
 ## Large text (200%)
 
 - Nothing disappears. Every word, picture, icon and control shown at normal text size is still there
-  at 200%, and what no longer fits moves below.
+  at 200%, and what no longer fits moves below. The approved short words and
+  hints (see Text) are the one exception.
+- On a narrow screen a chart scrolls sideways inside its panel, so no label disappears.
 - Ordinary text really doubles. Only two kinds of text have a limit: headings (their sizes are in
   the table under Type) and the labels of the bottom menu, which grow as far as their tab has room.
 
@@ -155,11 +165,14 @@ control height (`--ctl`, 44 px). A narrow row wraps whole buttons onto the next 
 | Notice | `ui.notice` | tinted strip with a coloured left edge; the information notice is neutral grey |
 | Settings row | `.yrow` (`.lbl`, `.val`, `.ch`) | the label takes the room, the trailing value wraps in full beside it, the chevron stays at the row's end; where even that cannot fit, the row stacks |
 | Tile / widget | `ui.widget` | as §3a of the dashboard rule; its label wraps beside its icon |
-| Empty state | `ui.empty(title, text, action=None)` (`.ui-empty`) | a panel of its own, 1rem padding: one bold line (what is missing), one muted line (what to do), at most one standard button. It stands in for the whole list or table: no column header over nothing, and never inside another panel |
+| Empty state | `ui.empty(title, text, action=None)` (`.ui-empty`) | a panel of its own, 1rem padding: one bold line (what is missing), one muted line (what to do), at most one standard button. It stands in for the whole list or table: no column header over nothing, no "None 0", and never inside another panel |
 | A list's heading | `ui.list_head` (`.list-head`) | the `h2` with its count, a note at the row's end (the order, with its capsule), both centred on one 36 px row |
 
+Where one side of a comparison is empty, a sentence says so ("Nothing is only in this deck"), never a
+row "None 0".
+
 No panel sits inside another panel's border. An empty group of rows is not drawn, unless it holds
-its empty state (`ui.empty`) with its next step.
+its empty state (`ui.empty`) with its next step, or the sentence for an empty side.
 
 A row's main action: "Open" goes to the item's own page, "Details" unfolds it in place, "Review" is
 a change still waiting on you. Rows of one list share one look (a folder row is a deck row's panel).
@@ -202,11 +215,15 @@ One look on every page: a grey track (`--seg-track`) with the chosen part as a r
 ## Rows of controls
 
 A row of controls never leaves one control alone with empty space beside it: it shares the row,
-takes the full width, or sits in the middle (Load more, Test a pasted list). One action beside a
+takes the full width, or sits in the middle (Load more, Test a pasted list). The middle of a card's
+own column counts as the middle (the menu button under a card on the Goldfish page). One action beside a
 page's title rides on the title's row on a phone too, as a top app bar's trailing action does.
 
-Exception: the only button of a box (a dialog, a pop-up, an in-chat card) sits alone at the box's
-bottom right, at its own width, on every screen. In an in-chat card `.actions` does this.
+Two exceptions:
+
+- The only button of a box (a dialog, a pop-up, an in-chat card) sits alone at the box's
+  bottom right, at its own width, on every screen. In an in-chat card `.actions` does this.
+- "Pictures" on the in-chat deck card stays above the list it changes.
 
 ## Pop-ups
 
@@ -225,6 +242,9 @@ Icons grow with the text (`max(Npx, N/14 em)`), in lists, fields, the rail and t
 
 On a computer the top bar holds the places on one row. When they no longer fit (large text, a
 narrow window) the side rail takes their place (`body.navrail`, static/topbar.js).
+
+The logo, the row of places, the search field, the bell and the account button stand at least 8 px
+apart at every width.
 
 ## Page column
 

@@ -561,3 +561,24 @@ def test_the_200_check_sees_a_hidden_line_and_text_that_stays_small(browser) -> 
     ctx.close()
     assert "words went missing or changed" in hidden
     assert len(small) == 1 and small[0].startswith("text at 14 px"), small
+
+
+ABOVE = """() => { const at = id => document.getElementById(id).getBoundingClientRect(), b = at('viewbtn');
+  const shown = ['list', 'grid', 'scroll'].map(at).filter(r => r.height > 0);
+  return b.height > 0 && shown.length > 1 && shown.every(r => b.bottom <= r.top + 1); }"""
+
+
+@pytest.mark.parametrize("view", ["deck", "deck-pictures"])
+def test_the_pictures_button_stays_above_the_list_it_changes(browser, view: str) -> None:
+    bad = []
+    for d in M.DISPLAYS:
+        for text in (1, 2):
+            ctx, _, inner = _show(browser, view, d, text, FONTS[0])
+            if not inner.evaluate(ABOVE):
+                bad.append((d.key, text))
+            inner.evaluate(
+                "() => document.getElementById('scroll').after(document.querySelector('.toolbar'))"
+            )
+            assert not inner.evaluate(ABOVE)
+            ctx.close()
+    assert bad == []
