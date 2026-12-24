@@ -963,6 +963,7 @@ def test_two_refused_moves_put_the_card_back_where_archidekt_has_it(
         finally:
             held.set()
         _settle(page)
+        page.locator(".deck-toast.error .msg", has_text="Removal not saved:").wait_for(timeout=8000)
         text = _error(page)
         assert text.startswith("Removal not saved:") and text.endswith("Cultivate is back in the deck."), text
         seen = page.evaluate("() => window.__errs")

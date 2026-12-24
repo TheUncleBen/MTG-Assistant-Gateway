@@ -3787,9 +3787,10 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 if out.get("added"):
                     said = f"{added_text(out['added'])} Then it stopped: {said}"
                 if unsure is not None:
+                    where = "its count may have gone up" if unsure["before"] else "it may be in your binder"
                     said += (
-                        f" “{unsure['name']}” was being sent when it stopped, so it may be in your binder "
-                        "already; check before you add it again."
+                        f" “{unsure['name']}” was being sent when it stopped, so {where} already; check "
+                        "before you add it again."
                     )
                 exc.args = (said,)
             return _fail(exc)

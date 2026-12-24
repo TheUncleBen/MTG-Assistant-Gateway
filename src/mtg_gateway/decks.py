@@ -5990,7 +5990,8 @@ class DeckService:
             unanswered = await _unless_unanswered(self._send(sub, deck.id, payload, progress))
         async with times.step("read_back"):
             verified = await _read_after(
-                settled(lambda: self.get_deck(sub, deck.id), not_as_proposed), unanswered
+                settled(lambda: self.get_deck(sub, deck.id), not_as_proposed, unsure=unanswered is not None),
+                unanswered,
             )
         if (kept := one_click.get()) is not None:
             kept["verified"] = pickle.loads(pickle.dumps(verified))
@@ -6442,11 +6443,15 @@ class DeckService:
     async def _deck_as_before(self, sub: str, row: dict[str, Any], progress: dict[str, Any]) -> bool:
         if progress.get("sent_entries") or progress.get("deck_id") or not progress.get("read_rows"):
             return False
+
+        def as_before(now: Deck) -> bool:
+            return now.rows_fingerprint() == progress["read_rows"]
+
         try:
-            now = await self.get_own_deck(sub, row["deck_id"])
+            now = await settled(lambda: self.get_own_deck(sub, row["deck_id"]), as_before, unsure=True)
         except DeckError:
             return False
-        return now.rows_fingerprint() == progress["read_rows"]
+        return as_before(now)
 
     async def _drop_unused_backup(
         self, sub: str, proposal_id: str, progress: dict[str, Any], *, source_deck_id: str
@@ -8477,7 +8482,12 @@ class DeckService:
                 )
             )
         verified = await _read_after(
-            settled(lambda: self.get_deck(sub, deck.id), lambda now: details_diff(now, wanted)[0]), unanswered
+            settled(
+                lambda: self.get_deck(sub, deck.id),
+                lambda now: details_diff(now, wanted)[0],
+                unsure=unanswered is not None,
+            ),
+            unanswered,
         )
         if not organise:
             self.recheck_waiting(sub, verified)
@@ -10685,7 +10695,9 @@ class _StepTimes:
         }
 
 
-async def settled(read: Callable[[], Awaitable[T]], wrong: Callable[[T], Any], *, new: bool = False) -> T:
+async def settled(
+    read: Callable[[], Awaitable[T]], wrong: Callable[[T], Any], *, new: bool = False, unsure: bool = False
+) -> T:
     first: list[T] = []
     try:
         first.append(await read())
@@ -10698,7 +10710,7 @@ async def settled(read: Callable[[], Awaitable[T]], wrong: Callable[[T], Any], *
     try:
         return await read()
     except DeckError:
-        if not first:
+        if unsure or not first:
             raise
         return first[0]
 
@@ -10930,6 +10942,11 @@ def _partial_note(
     if not sent and not progress.get("deck_id") and progress.get("answer_lost"):
         return _unanswered_note(
             progress, collection=collection, clone=clone, new_deck=new_deck, account=account
+        )
+    if not sent and progress.get("deck_id") and progress.get("answer_lost"):
+        return (
+            f"The new deck {progress['deck_id']} was created on Archidekt, and its cards may have reached "
+            "it: look at the deck before you add them again."
         )
     if not sent and progress.get("deck_id"):
         return f"The new deck {progress['deck_id']} was created on Archidekt, but no cards were added."

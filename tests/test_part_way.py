@@ -311,33 +311,111 @@ async def test_a_card_that_went_back_unanswered_is_never_added_twice(stack: Stac
         await b.aclose()
 
 
-async def test_adding_a_list_names_the_card_that_was_being_sent(stack: Stack, monkeypatch) -> None:
+@pytest.mark.parametrize(("n", "had"), [(1, False), (2, False), (1, True)])
+async def test_adding_a_list_names_the_card_that_was_being_sent(
+    stack: Stack, monkeypatch, n: int, had: bool
+) -> None:
     b = await linked(stack)
     try:
         csrf = await b.csrf("/collection")
+        names = ("Sol Ring", "Cultivate", "Counterspell")
+        items = [{"name": x, "quantity": 1} for x in names]
+        if had:
+            await api(b, "POST", "/collection/api/add", {"items": items, "source": "manual"}, csrf=csrf)
 
         async def down(*_: Any) -> None:
             raise CollectionError("unavailable", "Down.")
 
         monkeypatch.setattr(stack.gw.collection, "read_back", down)
-        LandsLate(stack, 2, 0)
-        items = [{"name": n, "quantity": 1} for n in ("Sol Ring", "Cultivate", "Counterspell")]
+        LandsLate(stack, n, 0)
         r = await api(b, "POST", "/collection/api/add", {"items": items, "source": "manual"}, csrf=csrf)
         said = r.json()["message"]
-        assert "Added “Sol Ring”" in said, said
-        assert "“Cultivate” was being sent when it stopped, so it may be in your binder already" in said, said
+        assert ("Added “Sol Ring”" in said) is (n == 2), said
+        what = "its count may have gone up already" if had else "it may be in your binder already"
+        assert f"“{names[n - 1]}” was being sent when it stopped, so {what}" in said, said
     finally:
         await b.aclose()
 
 
+async def test_a_second_read_that_fails_is_not_taken_for_a_no(stack: Stack, monkeypatch) -> None:
+    b = await linked(stack)
+    try:
+        landed: list[Any] = [None, CollectionError("unavailable", "Down.")]
+
+        async def read(*_: Any) -> Any:
+            got = landed.pop(0)
+            if got is not None:
+                raise got
+
+        monkeypatch.setattr(stack.gw.collection, "_landed", read)
+        with pytest.raises(CollectionError):
+            await stack.gw.collection.read_back(SUB, {})
+        assert landed == []
+    finally:
+        await b.aclose()
+
+
+class DeckReads:
+    def __init__(self, stack: Stack, reads: list[str]):
+        self.ark, self.inner = stack.ark, stack.ark.transport.handler
+        self.reads, self.old = list(reads), None
+        stack.ark.transport.handler = self
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if (
+            self.old is None
+            and request.method != "GET"
+            and ("modifyCards" in path or re.search(r"/decks/42/", path))
+        ):
+            self.old = copy.deepcopy(self.ark.decks[42])
+            self.inner(request)
+            raise httpx.ReadTimeout("no answer", request=request)
+        if self.old is not None and request.method == "GET" and path == "/api/decks/42/" and self.reads:
+            if self.reads.pop(0) == "fails":
+                return httpx.Response(503, json={"detail": "down"})
+            now, self.ark.decks[42] = self.ark.decks[42], self.old
+            try:
+                return self.inner(request)
+            finally:
+                self.ark.decks[42] = now
+        return self.inner(request)
+
+
+@pytest.mark.parametrize("kind", ["cards", "details"])
+@pytest.mark.parametrize("reads", [["late", "fails"], ["fails", "late"], ["fails", "fails"], ["late"]])
+async def test_an_edit_that_may_have_landed_is_never_said_to_be_unchanged(
+    stack: Stack, kind: str, reads: list[str]
+) -> None:
+    await linked_user(stack)
+    current_client.set(BROWSER_CLIENT)
+    decks = stack.gw.decks
+    if kind == "cards":
+        change = {"action": "set_quantity", "card_name": "Cultivate", "quantity": 2}
+        made = await decks.propose(SUB, "42", [change])
+    else:
+        made = await decks.propose_deck_details(SUB, "42", {"name": "New name"})
+    DeckReads(stack, reads)
+    try:
+        out = await decks.apply(SUB, made["proposal_id"], via=decks_mod.REVIEW_PAGE)
+        assert out["state"] == "applied", out
+    except DeckError as exc:
+        assert "Nothing was changed" not in str(exc), exc
+    row = stack.gw.db.get_proposal(made["proposal_id"], SUB)
+    assert row["state"] != "pending" and not (row["result"] or {}).get("read_back_unchanged"), row
+
+
 @pytest.mark.parametrize("late", [0, 1])
-async def test_a_new_deck_whose_answer_was_unreadable_gets_each_card_once(stack: Stack, late: int) -> None:
+@pytest.mark.parametrize("then", ["", "fails"])
+async def test_a_new_deck_whose_answer_was_unreadable_gets_each_card_once(
+    stack: Stack, late: int, then: str
+) -> None:
     await linked_user(stack)
     current_client.set(BROWSER_CLIENT)
     cards = [{"name": "Sol Ring", "quantity": 1}, {"name": "Cultivate", "quantity": 2}]
     made = await stack.gw.decks.propose_new_deck(SUB, name="New one", deck_format="commander", cards=cards)
     inner = stack.ark.transport.handler
-    left = {"answer": 1, "late": late}
+    left = {"answer": 1, "late": late, "fails": int(bool(then))}
 
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -353,10 +431,18 @@ async def test_a_new_deck_whose_answer_was_unreadable_gets_each_card_once(stack:
         ):
             left["late"] -= 1
             return httpx.Response(200, json={**out.json(), "cards": []})
+        if request.method == "GET" and not left["answer"] and left["fails"] and "/decks/" in path:
+            left["fails"] = 0
+            return httpx.Response(503, json={"detail": "down"})
         return out
 
     stack.ark.transport.handler = handler
-    await stack.gw.decks.apply(SUB, made["proposal_id"], via=decks_mod.REVIEW_PAGE)
+    if then:
+        with pytest.raises(DeckError) as said:
+            await stack.gw.decks.apply(SUB, made["proposal_id"], via=decks_mod.REVIEW_PAGE)
+        assert "its cards may have reached it" in str(said.value), said.value
+    else:
+        await stack.gw.decks.apply(SUB, made["proposal_id"], via=decks_mod.REVIEW_PAGE)
     (deck,) = [d for d in stack.ark.decks.values() if d.get("name") == "New one"]
     got = sorted((c["card"]["oracleCard"]["name"], c["quantity"]) for c in deck["cards"])
     assert got == [("Cultivate", 2), ("Sol Ring", 1)]

@@ -69,6 +69,7 @@ def pages(server):  # noqa: F811
             page = ctx.new_page()
             if not scripts:
                 assert page.goto(server.base + path, wait_until="domcontentloaded").status == 200
+                page.wait_for_load_state("load")
                 return page
             open_page(page, server.base + path, timeout=30_000)
             if scale != 1:
@@ -236,6 +237,7 @@ def test_a_box_opens_on_one_pane_before_its_script_runs(pages, path: str, want: 
     page = pages("/guide", 360)
     page.route(re.compile(r"/static/(deck|collection|lists)\.js"), lambda r: r.abort())
     page.goto(page.url.split("/guide")[0] + path, wait_until="domcontentloaded")
+    page.wait_for_load_state("load")
     assert page.evaluate(FIRST) == want
     page.unroute_all()
     reload_page(page)
