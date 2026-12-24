@@ -29,7 +29,7 @@
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (d) {
             if (d && d.busy === false) { location.reload(); return; }
-            if (d && d.changes) busy.lastChild.textContent = " Saving " + (d.changes === 1 ? "1 change" : d.changes + " changes") + "…";
+            if (d && d.changes) window.MtgBox.setText(busy, "Saving " + (d.changes === 1 ? "1 change" : d.changes + " changes") + "…");
             ask();
           })
           .catch(ask);
@@ -3708,7 +3708,7 @@
       var picked = function () { return $$("input[name=template]:checked", form).map(function (i) { return i.value; }); };
       var count = function () {
         var n = picked().length;
-        ok.lastChild.textContent = n === 0 ? " Add categories" : " Add " + n + (n === 1 ? " category" : " categories");
+        Box.setText(ok, n === 0 ? "Add categories" : "Add " + n + (n === 1 ? " category" : " categories"));
         ok.disabled = n === 0;
       };
       Menu.getJSON("/decks/api/templates").then(function (d) {

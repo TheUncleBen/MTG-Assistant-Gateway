@@ -246,6 +246,11 @@
     if (onClick) b.addEventListener("click", onClick);
     return b;
   }
+  function setText(node, text) {
+    if (!node) return;
+    Array.prototype.slice.call(node.childNodes).forEach(function (n) { if (n.nodeType !== 1 || n.textContent.trim()) node.removeChild(n); });
+    node.appendChild(document.createTextNode((node.firstChild ? " " : "") + text));
+  }
   function confirm(o) {
     o = o || {};
     var okBtn = boxButton(o.ok || "OK", o.danger ? "danger" : "primary", function () {
@@ -291,7 +296,7 @@
   else openAddressed();
 
   window.MtgBox = {
-    open: openBox, openElement: openElement, confirm: confirm, button: boxButton,
+    open: openBox, openElement: openElement, confirm: confirm, button: boxButton, setText: setText,
     close: function () { closeBox(true); }, isOpen: function () { return !!box; },
     current: function () { return box; }
   };
