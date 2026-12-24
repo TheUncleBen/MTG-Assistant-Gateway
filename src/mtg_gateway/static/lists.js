@@ -635,10 +635,31 @@
     if (v("n")) crop.appendChild(el("span", "lp-nm", v("n")));
     if (type) crop.appendChild(el("span", "lp-ty", type));
     crop.appendChild(el("span", "lp-why", "Picture set, but it can't be shown right now"));
+    fitWords(crop);
+    if (window.ResizeObserver && !crop.__fit) {
+      crop.__fit = new ResizeObserver(function () { fitWords(crop); });
+      crop.__fit.observe(crop.parentNode);
+    }
+  }
+  function fitWords(crop) {
+    crop.style.removeProperty("font-size");
+    if (!$(".lp-why", crop) || !crop.offsetWidth) return;
+    var css = getComputedStyle(crop), size = parseFloat(css.fontSize), most = crop.offsetWidth * 1.4 + 1;
+    var room = crop.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) + 0.5;
+    var wide = function () {
+      return $$("span", crop).some(function (s) { return s.getBoundingClientRect().width > room; });
+    };
+    crop.style.overflowWrap = "normal";
+    while (size > 8 && (crop.offsetHeight > most || wide())) {
+      size = Math.max(8, size - 0.5);
+      crop.style.fontSize = size + "px";
+    }
+    crop.style.removeProperty("overflow-wrap");
   }
   var MAX_BYTES = 1500000;
   function resetCrop(crop, has, cur) {
     if (crop.__url) { try { URL.revokeObjectURL(crop.__url); } catch (e) {  } crop.__url = null; }
+    crop.style.removeProperty("font-size");
     crop.textContent = has ? "Picture set" : "No picture yet";
     if (has) crop.setAttribute("data-has", "1"); else crop.removeAttribute("data-has");
     if (has && cur) {

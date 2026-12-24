@@ -1669,7 +1669,7 @@ CSS = """
 .lp-crop .lp-why{margin-top:.5rem}
 .lp-crop{aspect-ratio:5/7; width:min(168px,100cqi); border:2px dashed var(--control-border);
   border-radius:4.5%/3.2%;
-  display:grid;place-items:center;text-align:center;color:var(--text-muted);font-size:.86rem;padding:.5rem;
+  display:grid;place-items:center;text-align:center;color:var(--text-muted);font-size:.86rem;padding:7px;
   background:linear-gradient(160deg,var(--surface-3),var(--surface-2));overflow:clip;overflow-wrap:anywhere;
   position:relative}
 .lp-crop img{position:absolute; left:0; top:0; max-width:none; user-select:none; -webkit-user-drag:none;
