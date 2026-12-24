@@ -80,7 +80,8 @@ STOPS = """() => [...document.querySelectorAll('main .mdaddr')]
       if (/\\s/.test(t.data[i])) { if (on && !ours) return null; continue; }
       const q = box(t, i);
       if (/[.]/.test(t.data[i]) && on && (!ours || t.parentElement.closest('.stop')))
-        return [Math.round(q.left), Math.abs((q.top + q.bottom) - (last.top + last.bottom)) < q.height];
+        return [Math.round(q.left), Math.abs(q.left - last.right) < 2
+          && Math.abs((q.top + q.bottom) - (last.top + last.bottom)) < q.height];
       if (ours) { on = true; last = q; }
     }
   }
@@ -225,3 +226,69 @@ def test_a_button_in_a_column_gets_no_row_of_its_own(pages) -> None:  # noqa: F8
     )
     page.evaluate(G.STILL)
     assert page.evaluate("() => document.querySelectorAll('#column .btn-row').length") == 0
+
+
+HYPHENED = """() => [...document.querySelectorAll('.deckview .c .ph .t > .nm')]
+  .filter(e => /\\S[-\\u2011]\\S/.test(e.textContent) && e.getClientRects().length).map(e => {
+    const t = e.firstChild, m = /\\S+[-\\u2011]\\S+/.exec(t.data), g = document.createRange();
+    g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+    const rows = [...g.getClientRects()].filter(q => q.width > 0), row = e.parentElement;
+    const width = rows.reduce((w, q) => w + q.width, 0);
+    return [m[0], rows.length, row.classList.contains('wide-word'), Math.round(width),
+      Math.round(row.clientWidth), Math.round(e.getBoundingClientRect().width)]; })"""
+
+
+@pytest.mark.parametrize("width", [884, 834, 1280])
+def test_hyphenated_names_stay_whole_in_the_stacks_at_large_text(pages, width: int) -> None:  # noqa: F811
+    page = pages("/decks/42?view=stacks", width, scale=2)
+    page.evaluate(G.STILL)
+    seen = page.evaluate(HYPHENED)
+    assert seen
+    assert [x for x in seen if x[1] > 1] == []
+
+
+@pytest.mark.parametrize("width", [884, 1280])
+def test_a_hyphenated_name_that_fits_beside_its_cost_stays_there(pages, width: int) -> None:  # noqa: F811
+    page = pages("/decks/42?view=grid", width)
+    page.evaluate(G.STILL)
+    seen = [x for x in page.evaluate(HYPHENED) if x[0].startswith("Maro")]
+    assert seen and all(x[1] == 1 for x in seen), seen
+    assert all(not x[2] or x[3] > 75 for x in seen), seen
+
+
+@pytest.mark.parametrize("path", ["/install?for=claude", "/install"])
+def test_the_full_stop_stays_with_its_address_at_every_width(pages, path: str) -> None:  # noqa: F811
+    page = pages(path, 412)
+    alone = []
+    for width in range(400, 319, -1):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.evaluate(G.STILL)
+        stops = page.evaluate(STOPS)
+        assert stops
+        alone += [width for _, near in stops if not near]
+    assert alone == []
+
+
+@pytest.mark.parametrize("width", [340, 345, 350, 351, 352, 353, 354, 356])
+def test_the_full_stop_stays_with_its_address_on_a_new_page(pages, width: int) -> None:  # noqa: F811
+    page = pages("/install?for=claude", width)
+    page.evaluate(G.STILL)
+    stops = page.evaluate(STOPS)
+    assert stops
+    assert [s for s in stops if not s[1]] == []
+
+
+COUNTS = """() => [...document.querySelectorAll('main *, header *')].flatMap(e => [...e.childNodes])
+  .filter(t => t.nodeType === 3 && t.parentElement.getClientRects().length
+    && !t.parentElement.closest('script, style'))
+  .map(t => t.data).filter(v => /\\d (cards?|decks?|entries|entry|printings?)\\b/.test(v)
+    || /\\d\u00a0(cards?|decks?|entries|entry|printings?)\\b/.test(v))"""
+
+
+@pytest.mark.parametrize("path", ["/collection", "/decks", "/decks/42"])
+def test_a_count_keeps_its_ordinary_space(pages, path: str) -> None:  # noqa: F811
+    page = pages(path, 412)
+    page.evaluate(G.STILL)
+    counts = page.evaluate(COUNTS)
+    assert counts
+    assert [c for c in counts if "\u00a0" in re.sub(r"\u00a0\u00b7", "", c)] == []
