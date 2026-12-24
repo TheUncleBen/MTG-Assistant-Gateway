@@ -187,12 +187,12 @@
     const logo = at.brand.querySelector('.mark, svg, img');
     if (!logo || !logo.checkVisibility({ visibilityProperty: true }) || logo.getBoundingClientRect().width < 8) out.push('neither the server name nor the logo is shown');
     const title = document.querySelector('main h1');
-    if (logoOnly && title && title.textContent.trim() === 'Account') {
+    if (logoOnly && title && title.textContent.trim() === 'Account details') {
       const head = [...document.querySelectorAll('main :is(h2, h3, .gh, legend)')].find((h) => h.textContent.trim() === 'This gateway');
       let group = head && head.parentElement;
       while (group && !group.matches('main') && group.textContent.trim() === 'This gateway') group = group.parentElement;
       const holds = head && [...group.querySelectorAll('*')].some((e) => e.checkVisibility({ visibilityProperty: true }) && e.innerText !== undefined && e.innerText.replace(/\s+/g, ' ').trim() === at.says);
-      if (!holds) out.push('the Account page does not show the server name under "This gateway"');
+      if (!holds) out.push('Account details does not show the server name under "This gateway"');
     }
     return out;
   };

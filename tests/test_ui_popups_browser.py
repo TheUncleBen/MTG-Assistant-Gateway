@@ -317,7 +317,7 @@ def _server(
     }
 
 
-ACCOUNT = "<h1 style='font-size:min(2rem,10vw)'>Account</h1><section><h2>This gateway</h2><p>{}</p></section>"
+ACCOUNT = "<h1 style='font-size:min(2rem,10vw)'>Account details</h1><section><h2>This gateway</h2><p>{}</p></section>"
 
 
 def _fields(*rows: tuple[str, str, str, str]) -> str:
@@ -741,7 +741,7 @@ PLANTED |= {
         _confirm(FOLDER_BOX, "My own folder of dragons and more", "Deck name", "220px"),
     ),
     "neither server name nor logo": ("server-name", LONG_SERVER, _server(LONG_SERVER, mark="0px")),
-    "a server name missing on the Account page": (
+    "a server name missing on Account details": (
         "server-name",
         LONG_SERVER,
         _server(LONG_SERVER, main=ACCOUNT.format("Version 1")),
@@ -863,7 +863,7 @@ SOUND = {
         FOLDER_BOX, "My own folder of dragons and more", "Name", "158px"
     ),
     "a long server name left out on a small touch screen": _server(LONG_SERVER),
-    "a server name on the Account page": _server(LONG_SERVER, main=ACCOUNT.format(LONG_SERVER)),
+    "a server name on Account details": _server(LONG_SERVER, main=ACCOUNT.format(LONG_SERVER)),
     "a title at its written limit": {"MAIN": "<h1 style='font-size:min(2rem,10vw)'>Page title</h1>"},
     "the search field's approved short hint": {"MAIN": HINTED.format("site-q", "Cards and decks", "Search")},
     "the contest field's approved short hint": {
