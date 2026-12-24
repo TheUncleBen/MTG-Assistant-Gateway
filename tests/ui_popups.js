@@ -177,6 +177,13 @@
     const boxes = [root, ...root.querySelectorAll('*')].filter((e) => !e.matches('textarea') && scrolls(e, 'y') && drawn(e));
     for (let a = root.parentElement; a && a !== document.body; a = a.parentElement) if (scrolls(a, 'y')) boxes.push(a);
     const start = boxes.map((b) => b.scrollTop);
+    const floats = (e) => {
+      for (let a = e; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).position === 'fixed') return true;
+      return false;
+    };
+    const shut = !floats(root) ? null : [...root.querySelectorAll('button, a')].find((e) => drawn(e) && !e.closest('.toast') &&
+      /^close\b/i.test(e.getAttribute('aria-label') || e.title || ''));
+    const shutSeen = () => hit({ el: shut, kind: 'control', box: () => shut.getBoundingClientRect() }, 0);
     let steps = 0;
     for (const b of boxes) {
       for (let k = 0; k < 80 && b.scrollTop + b.clientHeight < b.scrollHeight - 1; k++) {
@@ -187,6 +194,10 @@
         probe();
         if (seeThrough(b) && !out.some((f) => f.kind === 'pop-through'))
           out.push({ kind: 'pop-through', el: name(b), msg: 'its own ground fades out at its edge while it scrolls, so the page or a bar shows through it' });
+        if (shut && b.contains(shut) && b.scrollTop !== was && !out.some((f) => f.kind === 'close-gone')) {
+          const h = shutSeen();
+          if (!h.ok) out.push({ kind: 'close-gone', el: name(shut) + ' "Close"', msg: 'the close button leaves the view while ' + name(b) + ' scrolls: ' + h.why });
+        }
         if (b.scrollTop === was) break;
       }
       await settleScroll();

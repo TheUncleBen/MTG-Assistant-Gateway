@@ -118,6 +118,11 @@ PLANTED |= {
             "mask:linear-gradient(#000 60%,transparent)}"
         },
     ),
+    "a close button that scrolls away": (
+        "close-gone",
+        "Close",
+        {"POP": "<button aria-label=Close>×</button>" + ROWS + LAST},
+    ),
     "words that disappear from a pop-up": (
         "gone-200",
         "Total price",
@@ -165,6 +170,12 @@ def test_a_sound_page_and_pop_up_pass() -> None:
     assert got["stuck"] == []
     assert {row["mode"] for row in got["popups"]} == {m["key"] for m in U.MODES}
     assert all(row["steps"] > 0 and row["items"] > 20 for row in got["popups"])
+
+
+def test_a_close_button_that_stays_in_view_passes() -> None:
+    shut = "<div style='position:sticky;top:0;height:0'><button aria-label=Close>×</button></div>"
+    got = _run({"POP": shut + "<p>Title</p>" + ROWS + LAST}, modes=U.MODES[:1])
+    assert [f for f in got["found"] if f["kind"] == "close-gone"] == [], got["found"]
 
 
 @pytest.mark.parametrize("fault", list(PLANTED))
