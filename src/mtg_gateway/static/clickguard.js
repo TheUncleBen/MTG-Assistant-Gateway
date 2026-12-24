@@ -134,7 +134,7 @@
   };
   var fitWidth = window.innerWidth;
   function fitChoice(again) {
-    var guarded = document.querySelectorAll(".apply form.guarded");
+    var guarded = document.querySelectorAll(".apply form.guarded"), pinned = 0;
     for (var i = 0; i < guarded.length; i++) {
       var box = guarded[i].querySelector(".choice");
       if (!box) continue;
@@ -154,7 +154,11 @@
         }
       }
       if (room && (h > room / 3 || covers)) guarded[i].classList.add("tall");
+      if (pos === "fixed" && !guarded[i].classList.contains("tall")) pinned = Math.max(pinned, h);
     }
+    var root = document.documentElement.style;
+    if (pinned) root.setProperty("--choice-room", Math.ceil(pinned) + "px");
+    else root.removeProperty("--choice-room");
   }
   fitChoice(false);
   window.addEventListener("load", function () { fitChoice(false); });

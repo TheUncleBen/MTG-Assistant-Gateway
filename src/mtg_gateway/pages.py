@@ -3750,7 +3750,7 @@ def _result_body(run: dict[str, Any], csrf: str | None) -> str:
             f"<input type='hidden' name='snapshot' value='{html.escape(u['snapshot_id'])}'>"
             f"<input type='hidden' name='applied' value='{html.escape(','.join(u['applied']))}'>"
             f"<input type='hidden' name='after' value='{int(u['after_at'])}'>"
-            f"<button class='btn btn-plain'>Undo on {html.escape(u['deck_name'])}</button></form>"
+            f"<button class='btn btn-plain named'>{ui.named('Undo on ' + u['deck_name'])}</button></form>"
         )
     out.append("<p><a class='btn btn-plain' href='/proposals'>Back to Proposals</a></p>")
     return "".join(out) + "</div>"

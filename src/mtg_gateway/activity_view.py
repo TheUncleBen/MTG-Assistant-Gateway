@@ -922,7 +922,7 @@ ACT_CSS = """
   border:1px solid var(--control-border);border-radius:var(--radius)}
 .act-page form.ui-tools .f select:not(.msel-native),.act-page form.ui-tools .f .msel-btn{width:100%}
 .act-table .tr{column-gap:.75rem}
-.act-page .wdg .det{overflow-wrap:break-word}
+.act-page .wdg .det{overflow-wrap:anywhere}
 @media (max-width:599.98px){
   .act-page .ui-widgets{--wdg-min:9rem}}
 .act-table{container-type:inline-size}
@@ -1084,6 +1084,7 @@ def admin_body(state: Any, params: Mapping[str, str], *, nav: str, now: float | 
                 ui.button_link(
                     "Show this member only" if top_name == NO_NAME else f"Show {top_name} only",
                     query.href(path, sub=top[0]),
+                    holds_name=True,
                 )
             ]
             if top and top_name
@@ -1181,7 +1182,7 @@ def _admin_row(r: dict[str, Any], log: Log, names: Names, query: Query, path: st
     actions = []
     if sub and who_name:
         only = "Show this member only" if who_name == NO_NAME else f"Show {who_name} only"
-        actions.append(ui.button_link(only, query.href(path, sub=sub)))
+        actions.append(ui.button_link(only, query.href(path, sub=sub), holds_name=True))
     if event == "setting_changed" and isinstance(d.get("key"), str):
         spec = MANAGED_SETTINGS.get(d["key"])
         if spec is not None:

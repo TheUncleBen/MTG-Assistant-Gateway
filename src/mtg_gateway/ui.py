@@ -403,10 +403,17 @@ BUTTON_KINDS = {
 }
 
 
-def button_link(text: str, href: str, *, kind: str = "plain", cls: str = "", icon_name: str = "") -> str:
-    extra = f" {esc(cls)}" if cls else ""
+def named(text: str) -> str:
+    return f"<span>{whole_tokens(text, '_')}</span>"
+
+
+def button_link(
+    text: str, href: str, *, kind: str = "plain", cls: str = "", icon_name: str = "", holds_name: bool = False
+) -> str:
+    extra = (f" {esc(cls)}" if cls else "") + (" named" if holds_name else "")
     ic = icon(icon_name) if icon_name else ""
-    return f"<a class='btn {BUTTON_KINDS[kind]}{extra}' href='{esc(href)}'>{ic}{esc(text)}</a>"
+    words = named(text) if holds_name else esc(text)
+    return f"<a class='btn {BUTTON_KINDS[kind]}{extra}' href='{esc(href)}'>{ic}{words}</a>"
 
 
 def widget(

@@ -2098,7 +2098,7 @@
         'sep',
         { text: 'Remove', icon: 'x', danger: true, onClick: () => remove(it) });
       const backTo = () => { const i = state.items.indexOf(it); return i < 0 ? null : ul.querySelector('li[data-index="' + i + '"] .kebab'); };
-      openMenu({ name, label: 'Card: ' + name, items, focusBack: back || backTo }, x, y);
+      openMenu({ name, label: 'Card: ' + name, items, focusBack: () => backTo() || back }, x, y);
     };
     bindRows(ul, (t) => (t && t.closest ? t.closest('ul.items > li[data-index]') : null), (li, x, y) => rowMenu(li, x, y, null));
     const draw = () => {

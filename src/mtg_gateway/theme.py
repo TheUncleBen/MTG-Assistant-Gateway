@@ -504,6 +504,7 @@ button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5
   border-radius:var(--radius);border:1px solid var(--control-border);background:var(--surface);
   color:var(--text);text-decoration:none;transition:background-color .2s ease-in-out,filter .2s ease-in-out}
 button[hidden],.btn[hidden]{display:none}
+.btn.named{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 button:has(> svg),.btn:has(> svg){text-align:start}
 button:hover,.btn:hover{background:var(--surface-2);color:var(--text)}
 button:disabled,.btn[aria-disabled=true]{opacity:.5;cursor:default}
@@ -767,9 +768,10 @@ details.raw{margin:.5rem 0 0}
     box-shadow:none}
   .apply form.guarded.tall .choice .btn-plain{display:inline-flex}
   main.wrap:has(.apply form.guarded:not(.tall)){
-    padding-bottom:calc(7.25rem + 5rem + env(safe-area-inset-bottom))}
+    padding-bottom:calc(var(--choice-room,9.75rem) + 1.5rem + env(safe-area-inset-bottom))}
   .has-tabbar main.wrap:has(.apply form.guarded:not(.tall)){
-    padding-bottom:calc(7.25rem + 9rem + env(safe-area-inset-bottom))} }
+    padding-bottom:calc(var(--choice-room,9.75rem) + 1.5rem +
+      var(--tab-room,calc(max(56px,4rem) + env(safe-area-inset-bottom))))} }
 .apply form.guarded button[data-guard]:disabled{opacity:1;cursor:wait}
 form.guarded button[data-guard] .lk{display:inline-flex;align-items:center;margin-right:.1rem}
 form.guarded button[data-guard] .lk svg.i{width:max(14px, .9em);height:max(14px, .9em);flex:none}
@@ -1977,7 +1979,7 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox .boxnote{margin:.75rem 0 0}
 .mtgbox .acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;margin-top:1rem}
 .mtgbox .acts:empty{display:none}
-.mtgbox .acts button,.mtgbox .acts .btn{margin:0}
+.mtgbox .acts button,.mtgbox .acts .btn{margin:0;max-width:100%;overflow-wrap:anywhere}
 .mtgbox .acts svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);fill:none;stroke:currentColor;
   stroke-width:2}
 .mtgbox .loading,.mtgbox .progress{display:flex;align-items:center;gap:.6rem}
@@ -2373,6 +2375,7 @@ SEARCH_PANEL_CSS = """
   .spanel .rbar.rb.rb-two > .g.sort :is(.msel-btn,select){width:100%}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) .brk:is(.brk){display:none}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) .brka:is(.brka){display:block;order:4}
+  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) > :is(.segc,.g.view,.g.size,.g.cardsize){order:3}
   .spanel .rbar.rb.cards:is(.rb-three,.rb-four,.rb-five,.rb-six) .cnt{order:0;flex-basis:auto}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > :is(.g.sort,.clr){order:5}
   .spanel .rbar.rb.rb-four > .cnt + .btn{order:5}

@@ -215,7 +215,7 @@
     dlg.addEventListener("click", function (e) { if (e.target === dlg) close(); });
     document.addEventListener("keydown", function (e) {
       if (!isOpen()) return;
-      if (document.querySelector(".msel-list")) return;
+      if (e.defaultPrevented || document.querySelector(".msel-list")) return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();

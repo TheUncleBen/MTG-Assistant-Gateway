@@ -249,6 +249,15 @@ Version numbers are dates now, and four libraries get their security updates.
 - Price alerts, Move to list and Stop watching work for up to 5,000 selected cards, as the page
   says. More than that gets a plain message, and nothing is changed.
 - A change that only its review page can approve no longer tells you to press on its card.
+- Escape closes an open list in the printings window first, and leaves the window open.
+- The results bar above decks, cards and the collection uses two or three lines instead of up to
+  four at widths where its parts fit.
+- The Lists pages no longer jump back to the top while their counts load.
+- Long member, app, deck and template names stay inside their buttons and tiles.
+- The quantity buttons on a scan result are whole on narrow phones.
+- After a quantity step in a scanned card's menu, the keyboard position returns to that card.
+- The end of a waiting change's page no longer sits under the Apply and Reject bar on phones.
+- The small charts on Admin: metrics line up when one tile has two buttons.
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.

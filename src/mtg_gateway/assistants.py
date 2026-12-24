@@ -475,7 +475,7 @@ def home_notice(db: Any, sub: str, default: str, *, now: float, csrf: str = "") 
         f"<div class='justin' role='status' data-dismissable>{logo(a)}"
         f"<span class='t'><b>“{html.escape(a.name)}” "
         f"connected {html.escape(ui.when_text(a.first_seen) or 'just now')}.</b> {html.escape(uses)}</span>"
-        f"<a class='btn btn-plain' href='{a.href}'>Change for “{html.escape(a.name)}”</a>"
+        f"<a class='btn btn-plain named' href='{a.href}'>{ui.named(f'Change for “{a.name}”')}</a>"
         f"{dismiss_form(csrf, 'assistant', a.key, f'Dismiss the notice about “{a.name}”')}</div>"
     )
 

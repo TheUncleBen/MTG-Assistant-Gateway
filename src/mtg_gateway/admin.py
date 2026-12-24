@@ -654,7 +654,7 @@ ADMIN_CSS = """
 .adm .adm-nav{margin:0 0 1rem;display:flex;width:100%}
 .adm .ui-card > h2{margin-bottom:.5rem}
 .adm .notice{margin:0 0 1rem}
-.adm .ui-widgets .wdg .det{overflow-wrap:break-word;min-width:0}
+.adm .ui-widgets .wdg .det{overflow-wrap:anywhere;min-width:0}
 .adm .wdg .big{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.35rem}
 .adm .wdg .big small{margin-left:0}
 .adm .wdg .det .tx{flex:1 1 100%}
@@ -674,7 +674,7 @@ ADMIN_CSS = """
 .adm .ui-table .tr.th > span:last-child{text-align:right}
 .adm .ui-table .act{justify-self:end;margin:-.5rem 0}
 .adm .ui-table .act .kebab{margin:0;width:var(--ctl-icon);height:var(--ctl)}
-.adm .wdg .go .btn,.adm .wdg .go a.btn-plain{white-space:normal;overflow-wrap:break-word;height:auto;
+.adm .wdg .go .btn,.adm .wdg .go a.btn-plain{white-space:normal;overflow-wrap:anywhere;height:auto;
   text-align:center}
 .adm .ui-table .title .labs{display:inline-flex;flex-wrap:wrap;gap:.3rem;align-items:center}
 .adm .ui-table .sub{font-weight:400;color:var(--text-muted);font-size:.86rem}
@@ -737,6 +737,7 @@ ADMIN_CSS = """
   .am .ui-table .th{display:none}
   .am .ui-table .sm-hide{display:none}
   .am .ui-table .sm-only{display:inline;flex-basis:100%} } }
+.am .wdg .go > .btn:not(:only-child){padding:0 .7rem}
 .am .ui-table .tr.mrow{cursor:pointer}
 .am .ui-table .tr.mrow:hover{background:var(--surface-2)}
 .am .ui-table .tr.mrow .title .t{display:block;text-decoration:none;color:var(--text);font-weight:700}
@@ -1434,7 +1435,9 @@ def _users_body(
             connections,
             unit="connections",
             detail=", ".join(app_bits) if app_bits else "No app is connected",
-            actions=[ui.button_link(f"{top_app} only", _href(path, app=top_app))] if top_app else (),
+            actions=[ui.button_link(f"{top_app} only", _href(path, app=top_app), holds_name=True)]
+            if top_app
+            else (),
             wide_sm=True,
         ),
     ]
@@ -2117,7 +2120,11 @@ def _models_body(
             len(by_member),
             unit=f"of {everyone}",
             detail=f"Most: {who(top['added_by'])}, {plural(int(top['n']), 'model')}" if top else "",
-            actions=[ui.button_link(f"Show {who(top['added_by'])}'s", _href(path, member=top["added_by"]))]
+            actions=[
+                ui.button_link(
+                    f"Show {who(top['added_by'])}'s", _href(path, member=top["added_by"]), holds_name=True
+                )
+            ]
             if top
             else (),
         ),
