@@ -926,6 +926,24 @@ def _owner(decks: DeckService, sub: str) -> int:
     return int(uid)
 
 
+CHECK_PAGES = 10
+
+
+def _not_reached(name: str, what: str) -> str:
+    return f"“{name}” was not checked: your {what} list is too long to read back whole"
+
+
+async def _custom_card_now(
+    decks: DeckService, sub: str, search: str, card_id: Any
+) -> tuple[dict[str, Any] | None, bool]:
+    for page in range(1, CHECK_PAGES + 1):
+        got = await read(decks, sub, "custom_cards", page=page, search=search)
+        hit = next((x for x in got["items"] if x["id"] == card_id), None)
+        if hit is not None or not got["more"]:
+            return hit, True
+    return None, False
+
+
 async def _check(
     decks: DeckService, sub: str, kind: str, ops: list[dict[str, Any]], made: dict[int, Any]
 ) -> list[str]:
@@ -933,30 +951,29 @@ async def _check(
     if kind == "default_categories":
         rows: dict[int, list[str]] = {}
         page = 1
-        while page <= 10:
+        whole = False
+        while page <= CHECK_PAGES and not whole:
             got = await read(decks, sub, kind, page=page)
             rows.update({r["oracle_id"]: r["categories"] for r in got["items"] if r["oracle_id"] is not None})
-            if not got["more"]:
-                break
             page += 1
-        else:
-            return []
+            whole = not got["more"]
         for op in ops:
-            if rows.get(op["oracle_id"], []) != op["categories"]:
+            if op["oracle_id"] not in rows and not whole:
+                out.append(_not_reached(op["name"], "default categories"))
+            elif rows.get(op["oracle_id"], []) != op["categories"]:
                 out.append(f"“{op['name']}” does not show the categories that were sent")
         return out
     if kind == "custom_cards":
         for n, op in enumerate(ops):
-            found = await read(
-                decks, sub, kind, search=str(op.get("fields", {}).get("frontName") or op["name"])
-            )
-            if op["op"] == "delete":
-                if any(x["id"] == op["id"] for x in found["items"]):
-                    out.append(f"“{op['name']}” is still there")
-                continue
             cid = op.get("id") or (made.get(n) or {}).get("id")
-            hit = next((x for x in found["items"] if x["id"] == cid), None)
-            if hit is None or any(
+            search = str(op.get("fields", {}).get("frontName") or op["name"])
+            hit, whole = await _custom_card_now(decks, sub, search, cid)
+            if hit is None and not whole:
+                out.append(_not_reached(op["name"], "custom cards"))
+            elif op["op"] == "delete":
+                if hit is not None:
+                    out.append(f"“{op['name']}” is still there")
+            elif hit is None or any(
                 hit.get(k) != op["fields"].get(k) for k in ("frontName", "frontTypes", "frontText")
             ):
                 out.append(f"“{op['name']}” does not read back as sent")

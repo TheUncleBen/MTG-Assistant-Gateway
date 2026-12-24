@@ -71,6 +71,8 @@ DELIST_TEXT = "It stays saved, so you can list it again later with the same word
 REPORT_PLACEHOLDER = "Say what the moderators should look at"
 OK_MESSAGES = {
     "locked": "Default categories for “{name}” saved on Archidekt and read back.",
+    "locked_unconfirmed": "Default categories for “{name}” sent to Archidekt, but the read-back didn't "
+    "confirm them.",
 }
 _WORDS = re.compile(r"\S+")
 
@@ -1236,13 +1238,14 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         except DeckError as exc:
             return await back_with(request, sub, sid, deck_id, "lock", exc, values)
         result = out.get("result") if isinstance(out.get("result"), dict) else {}
-        text = OK_MESSAGES["locked"].format(name=hit.name)
+        code = "locked" if result.get("verified") is not False else "locked_unconfirmed"
+        text = OK_MESSAGES[code].format(name=hit.name)
         if wants_json(request):
             return JSONResponse(
                 {"ok": True, "notice": text, "verified": result.get("verified"), "kept": kept}
             )
         return RedirectResponse(
-            f"/decks/{deck.id}?ok=locked&{urlencode({'n': hit.name[:200]})}", status_code=303
+            f"/decks/{deck.id}?ok={code}&{urlencode({'n': hit.name[:200]})}", status_code=303
         )
 
     @server.custom_route("/decks/api/templates", methods=["GET"], include_in_schema=False)
@@ -1342,4 +1345,7 @@ def card_attr(card: DeckCard) -> str:
 
 def notice_html(code: str, name: str) -> str:
     text = OK_MESSAGES.get(code)
-    return ui.notice(text.format(name=name), "ok", role="status") if text else ""
+    if not text:
+        return ""
+    kind = "warn" if code == "locked_unconfirmed" else "ok"
+    return ui.notice(text.format(name=name), kind, role="status")

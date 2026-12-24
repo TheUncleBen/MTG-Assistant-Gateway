@@ -589,3 +589,23 @@ async def test_pages_loaded_while_archidekt_hangs_share_one_profile_read(stack: 
         gate.set()
         await asyncio.sleep(0.05)
         await b.aclose()
+
+
+async def test_a_picture_that_was_not_read_back_says_so(member: Browser, stack: Stack, monkeypatch) -> None:
+    read = profile.read
+
+    async def without_picture(decks, sub, *a, **kw):
+        got = await read(decks, sub, *a, **kw)
+        return {
+            **got,
+            "profile": {**(got.get("profile") or {}), "avatar": "https://storage.example.com/old.png"},
+        }
+
+    csrf = await member.csrf("/account/details")
+    monkeypatch.setattr(profile, "read", without_picture)
+    r = await member.http.post(
+        "/account/picture", data={"csrf": csrf}, files={"picture": ("me.png", _png(), "image/png")}
+    )
+    assert r.status_code == 303 and r.headers["location"] == f"{P}?ok=picture_unconfirmed", r.text
+    page = _card((await member.http.get(r.headers["location"])).text, "profile")
+    assert "read-back didn't confirm it" in html.unescape(page) and "and read back." not in page

@@ -101,7 +101,8 @@ COLLECTION_CSP = (
     "img-src 'self' https://cards.scryfall.io; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 )
 log = logging.getLogger(__name__)
-_own_write: ContextVar[bool] = ContextVar("collection_own_write", default=False)
+BINDER_TURN = "binder"
+_own_writes: ContextVar[list[str] | None] = ContextVar("collection_own_writes", default=None)
 _ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
@@ -455,8 +456,10 @@ class CollectionService:
         if not path or path.startswith("/collection"):
             self._first_pages.pop(sub, None)
             self._whole.pop(sub, None)
-            if not _own_write.get():
-                self._writes[sub] = self._writes.get(sub, 0) + 1
+            self._writes[sub] = self._writes.get(sub, 0) + 1
+            own = _own_writes.get()
+            if own is not None:
+                own.append(path)
 
     def _wrote(
         self,
@@ -637,13 +640,15 @@ class CollectionService:
         fresh = hit is not None and time.monotonic() - hit[0] < WHOLE_TTL
         if hit is not None and fresh and not reloading((id(self), sub, "whole")):
             return hit[1], hit[2], hit[3]
+        before = self._writes.get(sub, 0)
         try:
             records, tags, complete = await collection_tags.whole_records(self.decks, sub)
         except (DeckError, ArchidektError) as exc:
             raise _wrap(exc) from exc
         if len(self._whole) > 1_000:
             self._whole.clear()
-        self._whole[sub] = (time.monotonic(), records, tags, complete)
+        if self._writes.get(sub, 0) == before:
+            self._whole[sub] = (time.monotonic(), records, tags, complete)
         return records, tags, complete
 
     async def tagged(
@@ -760,13 +765,6 @@ class CollectionService:
             if not body.get("next"):
                 break
 
-    async def _own_write(self, sub: str, fn: Any, progress: dict[str, Any] | None) -> dict[str, Any]:
-        mark = _own_write.set(True)
-        try:
-            return await self._run(sub, fn, progress=progress)
-        finally:
-            _own_write.reset(mark)
-
     async def _add_one(
         self,
         sub: str,
@@ -813,6 +811,24 @@ class CollectionService:
         options = printing.get("options") or []
         if options and MODIFIERS[finish] not in options and len(options) == 1:
             finish = _finish_of(options[0])
+        async with self.decks.write_turn(sub, BINDER_TURN):
+            await self._add_to_binder(
+                sub, index, spec, opts, finish, printing, found, out, progress, before_write
+            )
+
+    async def _add_to_binder(
+        self,
+        sub: str,
+        index: int,
+        spec: dict[str, Any],
+        opts: dict[str, Any],
+        finish: str,
+        printing: dict[str, Any],
+        found: _Found,
+        out: dict[str, Any],
+        progress: dict[str, Any] | None,
+        before_write: Callable[[dict[str, Any]], None] | None,
+    ) -> None:
         await self._records_for(sub, str(printing.get("name") or spec["name"]), found)
         cond, lang = opts["condition"], opts["language"]
         keys = [(printing["id"], finish, c, lang) for c in ((cond,) if cond else ("NM", ""))]
@@ -823,6 +839,8 @@ class CollectionService:
         card = in_flight(index, str(printing.get("name") or spec["name"]), key, before, qty)
         if before_write is not None:
             before_write(card)
+        own: list[str] = []
+        mark = _own_writes.set(own)
         try:
             rec = await self._write_one(sub, have, qty, printing, spec, opts, finish, progress)
         except CollectionError as exc:
@@ -840,6 +858,9 @@ class CollectionService:
                 if isinstance(landed.get("card"), dict)
                 else self._landed_stub(have, printing, spec, qty)
             )
+        finally:
+            _own_writes.reset(mark)
+            found.stamp = (found.stamp or 0) + len(own)
         found.existing[record_key(rec)] = rec
         row = row_out(rec)
         row["previous_quantity"] = before
@@ -883,13 +904,13 @@ class CollectionService:
         progress: dict[str, Any] | None,
     ) -> dict[str, Any]:
         if have is not None:
-            written = await self._own_write(
+            written = await self._run(
                 sub,
                 lambda token: self.client.collection_set(token, have, quantity=qty),
-                progress,
+                progress=progress,
             )
             return {**have, **written, "card": have.get("card")}
-        written = await self._own_write(
+        written = await self._run(
             sub,
             lambda token: self.client.collection_add(
                 token,
@@ -901,7 +922,7 @@ class CollectionService:
                 tags=spec.get("tag_ids") or None,
                 purchase_price=spec.get("purchase_price"),
             ),
-            progress,
+            progress=progress,
         )
         return {
             "condition": opts["condition"] or "NM",
@@ -950,18 +971,21 @@ class CollectionService:
         self, sub: str, rid: int, quantity: int | None = None, *, delta: int = 0, name: str = ""
     ) -> dict[str, Any]:
         self._writes_on()
-        rec = await self._record(sub, rid, name)
-        if quantity is None:
-            quantity = min(MAX_QUANTITY, int(rec.get("quantity") or 0) + delta)
-        if quantity <= 0:
-            await self._run(sub, lambda token: self.client.collection_delete(token, [rid]))
-            self._wrote(sub, rid, None)
-            self.decks.db.audit("collection_removed", sub=sub, detail={"id": rid})
-            return {"row": None, "removed": await self.removed_out(sub, rec)}
-        out = await self._run(sub, lambda token: self.client.collection_set(token, rec, quantity=quantity))
-        row = row_out({**rec, **out, "card": rec.get("card")})
-        self._wrote(sub, rid, row)
-        return {"row": row}
+        async with self.decks.write_turn(sub, BINDER_TURN):
+            rec = await self._record(sub, rid, name)
+            if quantity is None:
+                quantity = min(MAX_QUANTITY, int(rec.get("quantity") or 0) + delta)
+            if quantity <= 0:
+                await self._run(sub, lambda token: self.client.collection_delete(token, [rid]))
+                self._wrote(sub, rid, None)
+                self.decks.db.audit("collection_removed", sub=sub, detail={"id": rid})
+                return {"row": None, "removed": await self.removed_out(sub, rec)}
+            out = await self._run(
+                sub, lambda token: self.client.collection_set(token, rec, quantity=quantity)
+            )
+            row = row_out({**rec, **out, "card": rec.get("card")})
+            self._wrote(sub, rid, row)
+            return {"row": row}
 
     async def update(
         self,
@@ -974,75 +998,80 @@ class CollectionService:
         raise_wrong: bool = True,
     ) -> dict[str, Any]:
         self._writes_on()
-        rec = await self._record(sub, rid, name)
-        tags: list[dict[str, Any]] = []
-        tag_ids: list[int] | None = None
-        if "add_tags" in data and "tags" not in data:
-            tags = await self.tags(sub)
-            have = collection_tags.record_tag_names(rec, {int(t["id"]): t for t in tags if "id" in t})
-            data = {**data, "tags": have + [n for n in data["add_tags"] if n not in have]}
-        if "tags" in data:
-            try:
-                names = collection_tags.clean_names(data["tags"])
-            except DeckError as exc:
-                raise CollectionError("invalid", str(exc)) from exc
-            tags = await self.tags(sub)
-            tag_ids, missing = collection_tags.ids_for(names, tags)
-            if missing:
-                raise CollectionError(
-                    "not_found",
-                    f"You have no binder tag called “{missing[0]}”. Make it first under Binder › Lists › "
-                    "Binder tags.",
-                )
-            if sorted(tag_ids) == sorted(collection_tags.record_tag_ids(rec)):
-                tag_ids = None
-        opts = _item_options({k: v for k, v in data.items() if k in ("finish", "foil", "condition")}, 0)
-        changes: dict[str, Any] = {}
-        if "finish" in data or "foil" in data:
-            changes["modifier"] = MODIFIERS[opts["finish"]]
-        if "condition" in data:
-            changes["condition"] = opts["condition"] or None
-        if "language" in data or "lang" in data:
-            changes["language"] = _language(data.get("language", data.get("lang")))
-        if "purchase_price" in data:
-            changes["purchasePrice"] = _price(data["purchase_price"])
-        if tag_ids is not None:
-            changes["tags"] = tag_ids
-        if not changes:
+        async with self.decks.write_turn(sub, BINDER_TURN):
+            rec = await self._record(sub, rid, name)
+            tags: list[dict[str, Any]] = []
+            tag_ids: list[int] | None = None
+            if "add_tags" in data and "tags" not in data:
+                tags = await self.tags(sub)
+                have = collection_tags.record_tag_names(rec, {int(t["id"]): t for t in tags if "id" in t})
+                data = {**data, "tags": have + [n for n in data["add_tags"] if n not in have]}
             if "tags" in data:
-                row = row_out(rec)
-                collection_tags.name_rows([row], [rec], tags)
-                return {"row": row}
-            raise CollectionError("invalid", "Nothing to change: give finish, condition, language or price.")
-        if not tags and rec.get("tags"):
-            tags = await self.tags(sub)
-        out = await self._run(
-            sub, lambda token: self.client.collection_set(token, rec, **changes), progress=progress
-        )
-        merged = {**rec, **out, "card": rec.get("card")}
-        row = row_out(merged)
-        collection_tags.name_rows([row], [merged], tags)
-        self._wrote(sub, rid, row, ("finish", "condition", "lang", "purchase_price", "tags"))
-        read = {
-            "purchasePrice": _price(out.get("purchasePrice")),
-            "condition": condition_code(out.get("condition")) or None,
-            "language": language_code(out.get("language")),
-            "tags": sorted(collection_tags.record_tag_ids(out)) if "tags" in out else None,
-        }
-        if "tags" in changes:
-            changes = {**changes, "tags": sorted(changes["tags"])}
-        wrong = [k for k, want in changes.items() if read.get(k, out.get(k)) != want]
-        self.decks.db.audit(
-            "collection_updated",
-            sub=sub,
-            detail={"id": rid, "fields": sorted(changes), "verified": not wrong},
-        )
-        if wrong and raise_wrong:
-            raise CollectionError(
-                "unavailable",
-                "Archidekt accepted the change but answered with other values for: " + ", ".join(wrong) + ".",
+                try:
+                    names = collection_tags.clean_names(data["tags"])
+                except DeckError as exc:
+                    raise CollectionError("invalid", str(exc)) from exc
+                tags = await self.tags(sub)
+                tag_ids, missing = collection_tags.ids_for(names, tags)
+                if missing:
+                    raise CollectionError(
+                        "not_found",
+                        f"You have no binder tag called “{missing[0]}”. Make it first under Binder › Lists › "
+                        "Binder tags.",
+                    )
+                if sorted(tag_ids) == sorted(collection_tags.record_tag_ids(rec)):
+                    tag_ids = None
+            opts = _item_options({k: v for k, v in data.items() if k in ("finish", "foil", "condition")}, 0)
+            changes: dict[str, Any] = {}
+            if "finish" in data or "foil" in data:
+                changes["modifier"] = MODIFIERS[opts["finish"]]
+            if "condition" in data:
+                changes["condition"] = opts["condition"] or None
+            if "language" in data or "lang" in data:
+                changes["language"] = _language(data.get("language", data.get("lang")))
+            if "purchase_price" in data:
+                changes["purchasePrice"] = _price(data["purchase_price"])
+            if tag_ids is not None:
+                changes["tags"] = tag_ids
+            if not changes:
+                if "tags" in data:
+                    row = row_out(rec)
+                    collection_tags.name_rows([row], [rec], tags)
+                    return {"row": row}
+                raise CollectionError(
+                    "invalid", "Nothing to change: give finish, condition, language or price."
+                )
+            if not tags and rec.get("tags"):
+                tags = await self.tags(sub)
+            out = await self._run(
+                sub, lambda token: self.client.collection_set(token, rec, **changes), progress=progress
             )
-        return {"row": row, "wrong": wrong}
+            merged = {**rec, **out, "card": rec.get("card")}
+            row = row_out(merged)
+            collection_tags.name_rows([row], [merged], tags)
+            self._wrote(sub, rid, row, ("finish", "condition", "lang", "purchase_price", "tags"))
+            read = {
+                "purchasePrice": _price(out.get("purchasePrice")),
+                "condition": condition_code(out.get("condition")) or None,
+                "language": language_code(out.get("language")),
+                "tags": sorted(collection_tags.record_tag_ids(out)) if "tags" in out else None,
+            }
+            if "tags" in changes:
+                changes = {**changes, "tags": sorted(changes["tags"])}
+            wrong = [k for k, want in changes.items() if read.get(k, out.get(k)) != want]
+            self.decks.db.audit(
+                "collection_updated",
+                sub=sub,
+                detail={"id": rid, "fields": sorted(changes), "verified": not wrong},
+            )
+            if wrong and raise_wrong:
+                raise CollectionError(
+                    "unavailable",
+                    "Archidekt accepted the change but answered with other values for: "
+                    + ", ".join(wrong)
+                    + ".",
+                )
+            return {"row": row, "wrong": wrong}
 
     async def remove(
         self,
@@ -1054,22 +1083,25 @@ class CollectionService:
         name: str = "",
     ) -> dict[str, Any]:
         self._writes_on()
-        rec = await self._record(sub, rid, name)
-        have = int(rec.get("quantity") or 0)
-        if quantity is None or quantity >= have:
-            await self._run(sub, lambda token: self.client.collection_delete(token, [rid]), progress=progress)
-            self._wrote(sub, rid, None)
-            left = None
-        else:
-            out = await self._run(
-                sub,
-                lambda token: self.client.collection_set(token, rec, quantity=have - max(1, quantity)),
-                progress=progress,
-            )
-            left = row_out({**rec, **out, "card": rec.get("card")})
-            self._wrote(sub, rid, left)
-        self.decks.db.audit("collection_removed", sub=sub, detail={"id": rid, "quantity": quantity})
-        return {"removed": await self.removed_out(sub, rec), "row": left}
+        async with self.decks.write_turn(sub, BINDER_TURN):
+            rec = await self._record(sub, rid, name)
+            have = int(rec.get("quantity") or 0)
+            if quantity is None or quantity >= have:
+                await self._run(
+                    sub, lambda token: self.client.collection_delete(token, [rid]), progress=progress
+                )
+                self._wrote(sub, rid, None)
+                left = None
+            else:
+                out = await self._run(
+                    sub,
+                    lambda token: self.client.collection_set(token, rec, quantity=have - max(1, quantity)),
+                    progress=progress,
+                )
+                left = row_out({**rec, **out, "card": rec.get("card")})
+                self._wrote(sub, rid, left)
+            self.decks.db.audit("collection_removed", sub=sub, detail={"id": rid, "quantity": quantity})
+            return {"removed": await self.removed_out(sub, rec), "row": left}
 
     async def removed_out(self, sub: str, rec: dict[str, Any]) -> dict[str, Any]:
         row = row_out(rec)
@@ -1817,6 +1849,7 @@ def add_box_html(
     add_form = (
         f"<form method='post' action='/collection' id='col-addform' class='addcard' role='tabpanel' "
         f"aria-labelledby='col-tab-add' data-pane='add'{' hidden' if imp else ''}>"
+        "<noscript><h3>Add a card</h3></noscript>"
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
         "<input type='hidden' name='action' value='add'>"
         "<div class='fl'><label class='field span'><span>Name</span>"
@@ -1844,7 +1877,7 @@ def add_box_html(
     import_form = (
         f"<form method='post' action='/collection' id='col-importform' class='importform' role='tabpanel' "
         f"aria-labelledby='col-tab-import' data-pane='import'{'' if imp else ' hidden'} "
-        "data-draft='binder-import'>"
+        "data-draft='binder-import'><noscript><h3>Import a list</h3></noscript>"
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
         "<input type='hidden' name='action' value='import'>"
         "<p class='muted small'>A collection CSV or a card list, one card per line, "
@@ -1861,7 +1894,7 @@ def add_box_html(
     return ui.box(
         "col-add",
         "Add cards",
-        tabs + add_form + import_form,
+        tabs + add_form + import_form + ui.all_panes_without_scripts("col-add"),
         actions=[
             ui.box_button("Cancel", cancel=True),
             ui.box_button(

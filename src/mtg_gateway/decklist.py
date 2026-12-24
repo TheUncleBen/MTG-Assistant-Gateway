@@ -212,12 +212,25 @@ def to_text(cards: list[ListCard], *, with_categories: bool = True, zone: str = 
 _FACE_SPLIT = re.compile(r"^(\d+x?\s+)(.+?)((?:\s+\([^)]*\)[^\[\*]*)?(?:\s+\*[FE]\*)?(?:\s+\[.*\])?\s*)$")
 
 
+def split_faces(line: str) -> tuple[str, str, str] | None:
+    if " // " not in line:
+        return None
+    cut = line.find(" [") if line.rstrip().endswith("]") else -1
+    head, tail = (line[:cut], line[cut:]) if cut > 0 else (line, "")
+    if len(head) > MAX_LINE_CHARS:
+        return None
+    m = _FACE_SPLIT.match(head)
+    if m is None or " // " not in m.group(2):
+        return None
+    return m.group(1), m.group(2), m.group(3) + tail
+
+
 def front_faces(text: str) -> str:
     out = []
     for line in text.splitlines():
-        m = _FACE_SPLIT.match(line)
-        if m and " // " in m.group(2):
-            line = m.group(1) + m.group(2).split(" // ", 1)[0] + m.group(3)
+        parts = split_faces(line)
+        if parts is not None:
+            line = parts[0] + parts[1].split(" // ", 1)[0] + parts[2]
         out.append(line)
     return "\n".join(out) + ("\n" if text.endswith("\n") else "")
 

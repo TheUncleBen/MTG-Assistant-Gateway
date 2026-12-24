@@ -24,9 +24,6 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
-        <intent>
-            <action android:name="android.content.pm.action.CONFIRM_INSTALL" />
-        </intent>
     </queries>
 
     <application

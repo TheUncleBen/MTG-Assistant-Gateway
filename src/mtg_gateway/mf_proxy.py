@@ -15,7 +15,7 @@ from mcp.server.context import CallNext, ServerRequestContext
 
 from . import dbwait, deck_stats
 from .busy import AGAIN, outage
-from .decklist import _FACE_SPLIT, front_faces
+from .decklist import front_faces, split_faces
 from .decks import DeckError
 from .digits import is_digits
 from .report_view import found_not_verified
@@ -92,7 +92,7 @@ TEXT_REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
         "pass them to run_deck_report, or compare_decks with simulate=true, as options.annotations",
     ),
     (re.compile(r"Full report: goldfish_report\([^)]*\)\.?"), FULL_REPORT),
-    (re.compile(r"\s*\(only this group supports 'the sim agrees this card underperforms'\)"), ""),
+    (re.compile(r"(?<!\s)\s*\(only this group supports 'the sim agrees this card underperforms'\)"), ""),
     (re.compile(r"\bgoldfish_run/goldfish_ab\b"), "run_deck_report / compare_decks"),
     (re.compile(r"\bgoldfish_ab\b"), "compare_decks (simulate=true)"),
     (re.compile(r"\bgoldfish_run\b"), "run_deck_report"),
@@ -608,14 +608,14 @@ def _full_face_names(result: types.CallToolResult, sent: Any) -> types.CallToolR
         return result
     full: dict[str, str] = {}
     for line in decklist.splitlines():
-        m = _FACE_SPLIT.match(line.strip())
-        if m and " // " in m.group(2):
-            whole = m.group(2).strip()
+        parts = split_faces(line.strip())
+        if parts is not None:
+            whole = parts[1].strip()
             full.setdefault(whole.split(" // ", 1)[0].strip(), whole)
 
     def named(text: str) -> str:
         return re.sub(
-            r"^(\s*- )(.+?)( \(has )",
+            r"^([^\S\n]*- )(.+?)( \(has )",
             lambda m: m.group(1) + full.get(m.group(2), m.group(2)) + m.group(3),
             text,
             flags=re.M,

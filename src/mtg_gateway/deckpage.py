@@ -473,9 +473,10 @@ EXPORT_FILES = (
 )
 
 
-def _export_pane(key: str, title: str, text: str, *, current: bool) -> str:
+def _export_pane(key: str, short: str, title: str, text: str, *, current: bool) -> str:
     return (
         f"<div class='xpane ui-tafade' data-pane='{key}'{'' if current else ' hidden'}>"
+        f"<noscript><h3>{esc(short)}</h3></noscript>"
         f"<span class='sr-only' id='{key}-status' role='status' aria-live='polite'></span>"
         f"<textarea id='{key}' rows='{min(18, text.count(chr(10)) + 2)}' readonly aria-label='{title}'>"
         f"{esc(text)}</textarea></div>"
@@ -511,7 +512,8 @@ def export_box_html(deck: Deck, *, open: bool = False, pdf: bool = False) -> str
         + "<button type='button' role='tab' aria-selected='false' data-tab='exp-files'>Files</button>"
     )
     panes = "".join(
-        _export_pane(key, long, text, current=i == 0) for i, (key, _short, long, text) in enumerate(tabs)
+        _export_pane(key, short, long, text, current=i == 0)
+        for i, (key, short, long, text) in enumerate(tabs)
     )
     files = "".join(
         f"<a class='btn' href='/decks/{did}/{path}' download>{icon('download')} {esc(label)}</a>"
@@ -523,11 +525,12 @@ def export_box_html(deck: Deck, *, open: bool = False, pdf: bool = False) -> str
             f"{icon('pdf')} Registration PDF…</a>"
         )
     panes += (
-        "<div class='xpane ui-tafade' data-pane='exp-files' hidden>"
+        "<div class='xpane ui-tafade' data-pane='exp-files' hidden><noscript><h3>Files</h3></noscript>"
         "<p class='muted small'>Downloads are made in this browser from the deck as read now.</p>"
         f"<div class='files'>{files}</div></div>"
     )
     body = f"<div class='hubseg segc xtabs' role='tablist' aria-label='Export'>{tablist}</div>{panes}"
+    body += ui.all_panes_without_scripts("export")
     return ui.box(
         "export",
         f"Export “{deck_title(deck)}”",
@@ -2613,8 +2616,7 @@ GOLDFISH_CSS = """
   margin:0}
 .gf-size .cardsize .lbl{color:var(--text-muted)}
 .gf-size .sizeseg{max-width:100%}
-.gf-size .sizeseg button{flex:0 1 auto;min-width:min(2.75rem,44px)}
-.gf-size .sizeseg button{min-width:var(--ctl)}
+.gf-size .sizeseg button{flex:0 1 auto;min-width:var(--ctl)}
 .gf-controls:is(.even-rows,.fill-lines) .gf-size .sizeseg{flex:1 1 auto}
 .gf-controls:is(.even-rows,.fill-lines) .gf-size .sizeseg button{flex:1 1 0}
 .gf-controls .gf-size{flex:1 1 auto}

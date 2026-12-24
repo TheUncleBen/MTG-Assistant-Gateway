@@ -1659,6 +1659,7 @@ PROFILE_SECTIONS = ("profile", "email", "defaults")
 NOTICE_SECTIONS = {
     "profile": "profile",
     "picture": "profile",
+    "picture_unconfirmed": "profile",
     "unconfirmed": "profile",
     "email": "email",
     "defaults": "defaults",

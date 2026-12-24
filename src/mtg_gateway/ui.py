@@ -821,6 +821,15 @@ def box_opener(
     )
 
 
+def all_panes_without_scripts(box_id: str) -> str:
+    at = f"#{box_id}"
+    return (
+        f"<noscript><style>{at} [role=tablist],{at} [data-copy]{{display:none!important}}"
+        f"{at} [data-pane][hidden]{{display:grid!important;grid-template-columns:minmax(0,1fr)}}"
+        f"{at} [data-pane-btn][hidden]:not([data-copy]){{display:inline-flex!important}}</style></noscript>"
+    )
+
+
 def box_button(
     text: str,
     *,

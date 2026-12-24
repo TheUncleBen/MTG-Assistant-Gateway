@@ -224,6 +224,18 @@ Version numbers are dates now, and four libraries get their security updates.
 - A name that would break inside a word, or be squeezed to a word or two a line beside its
   buttons, takes its row and the buttons go under it: tiles, deck rows, setting rows and card
   search results alike. A page head shows its title, then its purpose line, then its actions.
+- **Two presses at once on a Binder card both count.** Pressing + in two tabs or on two devices, or
+  adding, changing and removing the same card at the same moment, no longer loses one of them.
+- Two tags added to a deck at the same moment get their own places.
+- "Checked on Archidekt" is said only when it was. Default categories, custom cards, a deleted
+  folder's decks, a profile picture and a few account actions say when the read-back didn't confirm
+  the change.
+- A proposal that removes every copy of a sideboard card no longer says that the card stays in the
+  commander zone with 0 copies.
+- The bar above the results on Decks, Binder and Search takes its wide layout again when the window
+  grows. The labels in Binder rows line up with the card's name on a computer, and the shorter deck
+  in the in-chat comparison keeps its own height.
+- With scripts off, Export shows every list and every download, and a custom card shows both faces.
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.

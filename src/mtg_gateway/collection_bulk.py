@@ -338,8 +338,9 @@ class BulkJobs:
         pages = -(-count // collection_tags.WHOLE_PAGE_SIZE)
         if count <= WHOLE_READ_SIZE or pages > len(names) or pages > collection_tags.WHOLE_PAGES:
             return
+        stamp = self.service._writes.get(sub, 0)
         records, _tags, complete = await self.service.whole(sub)
-        found.stamp = self.service._writes.get(sub, 0)
+        found.stamp = stamp
         found.tried_whole = True
         found.take(records)
         found.whole = complete
@@ -514,38 +515,42 @@ async def clear(
     decks: DeckService, sub: str, row: dict[str, Any], progress: dict[str, Any]
 ) -> dict[str, Any]:
     from .binder_prices import BinderStore
+    from .collection import BINDER_TURN
 
     decks._writes_switch()
     changes = row.get("changes") or {}
-    records, tags, complete = await collection_tags.whole_records(decks, sub, slotted=False)
-    if not complete:
-        raise DeckError(
-            "invalid",
-            f"Your binder has more entries than the gateway reads at once ({len(records):,} read), so it "
-            "can't keep a whole copy first. Nothing was cleared.",
-        )
-    if len(records) != int(changes.get("entries") or 0):
-        raise needs_look_error(
-            f"Your binder has {len(records):,} entries now, not the {int(changes.get('entries') or 0):,} "
-            "this was reviewed with."
-        )
-    if not records:
-        raise needs_look_error("Your binder is already empty.")
-    kept = snapshot_rows(records, tags)
-    snapshot = {"name": NAME, "kind": "binder", "cards": kept, "tags": tags}
-    sid = secrets.token_urlsafe(12)
-    if not decks.db.save_snapshot(
-        sid,
-        owner_sub=sub,
-        deck_id=TARGET,
-        proposal_id=row["id"],
-        fingerprint="",
-        deck=snapshot,
-        while_applying=True,
-    ):
-        raise DeckError("unavailable", "The copy of your binder could not be kept, so nothing was cleared.")
-    progress["snapshot_id"] = sid
-    await decks._call_unslotted(sub, lambda token, *_: decks.client.clear_collection(token))
+    async with decks.write_turn(sub, BINDER_TURN):
+        records, tags, complete = await collection_tags.whole_records(decks, sub, slotted=False)
+        if not complete:
+            raise DeckError(
+                "invalid",
+                f"Your binder has more entries than the gateway reads at once ({len(records):,} read), so it "
+                "can't keep a whole copy first. Nothing was cleared.",
+            )
+        if len(records) != int(changes.get("entries") or 0):
+            raise needs_look_error(
+                f"Your binder has {len(records):,} entries now, not the {int(changes.get('entries') or 0):,} "
+                "this was reviewed with."
+            )
+        if not records:
+            raise needs_look_error("Your binder is already empty.")
+        kept = snapshot_rows(records, tags)
+        snapshot = {"name": NAME, "kind": "binder", "cards": kept, "tags": tags}
+        sid = secrets.token_urlsafe(12)
+        if not decks.db.save_snapshot(
+            sid,
+            owner_sub=sub,
+            deck_id=TARGET,
+            proposal_id=row["id"],
+            fingerprint="",
+            deck=snapshot,
+            while_applying=True,
+        ):
+            raise DeckError(
+                "unavailable", "The copy of your binder could not be kept, so nothing was cleared."
+            )
+        progress["snapshot_id"] = sid
+        await decks._call_unslotted(sub, lambda token, *_: decks.client.clear_collection(token))
     copies = sum(int(c["quantity"]) for c in kept)
     try:
         left, _ = await binder_count(decks, sub)

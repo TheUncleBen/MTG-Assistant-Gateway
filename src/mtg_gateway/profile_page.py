@@ -35,8 +35,9 @@ HIST = "A copy of your profile from just before is kept under History."
 SAVED = "Saved on Archidekt."
 NOTHING_CHANGED = "Nothing changed: your Archidekt profile already said that."
 PICTURE_SAVED = "Picture saved on Archidekt and read back."
+PICTURE_UNCONFIRMED = "Picture sent to Archidekt, but the read-back didn't confirm it."
 UNCONFIRMED = "Sent to Archidekt, but the read-back didn't confirm the change. See Result on the review page."
-CARD_NOTICES = frozenset({"profile", "email", "defaults", "picture"})
+CARD_NOTICES = frozenset({"profile", "email", "defaults", "picture", "picture_unconfirmed"})
 ON_ARCHIDEKT_URL = "https://archidekt.com/"
 EMAIL_ROWS = (
     ("contactable", "Other members can contact me", "Lets members message you through Archidekt."),
@@ -413,6 +414,8 @@ def cards(
             else:
                 text = SAVED
             return ui.notice(text, "ok", role="status")
+        if ok == "picture_unconfirmed" and card == "picture":
+            return ui.notice(PICTURE_UNCONFIRMED, "warn", role="status")
         if ok == "unconfirmed" and card == "profile":
             return ui.notice(UNCONFIRMED, "warn", role="status")
         return ""
@@ -729,6 +732,9 @@ def add_profile_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 return JSONResponse({"ok": False, "message": str(exc)}, status_code=400)
             return await account_again(request, sub, sid, error=str(exc), error_in="picture", values={})
         forget(sub)
+        unconfirmed = out.get("verified") is False
+        text = PICTURE_UNCONFIRMED if unconfirmed else PICTURE_SAVED
+        code = "picture_unconfirmed" if unconfirmed else "picture"
         if wants_json(request):
-            return JSONResponse({"ok": True, "notice": PICTURE_SAVED, "verified": out.get("verified")})
-        return RedirectResponse(section_href("profile", "ok=picture"), status_code=303)
+            return JSONResponse({"ok": True, "notice": text, "verified": out.get("verified")})
+        return RedirectResponse(section_href("profile", f"ok={code}"), status_code=303)

@@ -764,7 +764,7 @@ async def apply(
                 token, str(c["url"]), REPORT_KINDS[str(c["report_kind"])], str(c["message"])
             ),
         )
-        result = {"reported": True, "verified": True}
+        result = {"reported": True}
     elif action == "profile":
         from . import profile
 

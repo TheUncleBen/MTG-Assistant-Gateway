@@ -315,9 +315,12 @@ _VALIDATION_HEAD = re.compile(r"^Error executing tool (\w+): \d+ validation erro
 
 
 _REASON = re.compile(
-    r"^(?P<msg>.*?)\s*\[type=(?P<type>\w+)(?:, input_value=(?P<value>.*?))?(?:, input_type=\w+)?\]$"
+    r"^(?P<msg>.*?)(?<!\s)\s*\[type=(?P<type>\w+)(?:, input_value=(?P<value>.*?))?(?:, input_type=\w+)?\]$"
 )
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+MAX_PATH = 500
+MAX_REASON = 2_000
+MAX_PROBLEMS = 200
 _UNION_TAG = re.compile(r"\.(?:[a-z-]+\[[^\]]*\]|[A-Z]\w*)(?=\.|$)")
 
 
@@ -371,12 +374,15 @@ def _schema_problems(text: str) -> str | None:
         if line.startswith("    For further information"):
             continue
         if line.startswith("  ") and field is not None:
-            got = _REASON.match(line.strip())
-            msg, kind = (got.group("msg"), got.group("type")) if got else (line.strip(), "")
+            line = line.strip()
+            got = _REASON.match(line) if len(line) <= MAX_REASON else None
+            msg, kind = (got.group("msg"), got.group("type")) if got else (line[:MAX_REASON], "")
             found.append((field, _plain_reason(field or "the arguments", kind, msg)))
             field = None
+            if len(found) >= MAX_PROBLEMS:
+                break
         elif not line.startswith(" "):
-            path = _UNION_TAG.sub("", re.sub(r"^params\.", "", line.strip()))
+            path = _UNION_TAG.sub("", re.sub(r"^params\.", "", line.strip()[:MAX_PATH]))
             field = re.sub(r"\.(\d+)(?=\.|$)", r"[\1]", path)
     problems = [
         said

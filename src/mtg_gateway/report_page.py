@@ -885,16 +885,21 @@ def testing_section_html(r: dict[str, Any], *, live: bool = True) -> str:
     )
 
 
-def run_again_html(r: dict[str, Any], csrf: str) -> str:
+def run_again_html(r: dict[str, Any], csrf: str, *, main: bool = True) -> str:
     deck_id = str(r.get("deck_id") or "")
     if not csrf or not is_digits(deck_id) or r.get("source"):
         return ""
     return (
         f"<form method='post' action='/decks/{_esc(deck_id)}/report' class='rv-again'>"
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
-        f"<button type='submit' class='btn-primary' data-busy-label='Starting…'>{icon('stats')} Run again"
+        f"<button type='submit' class='{'btn-primary' if main else 'btn'}' data-busy-label='Starting…'>"
+        f"{icon('stats')} Run again"
         "</button></form>"
     )
+
+
+def _solo_not_run(g: dict[str, Any] | None) -> bool:
+    return bool(g and g.get("message") and not g.get("metrics"))
 
 
 def solo_section_html(
@@ -905,6 +910,7 @@ def solo_section_html(
     csrf: str,
     models_opener: str = "",
     models_now: frozenset[str] = frozenset(),
+    main_elsewhere: bool = False,
 ) -> tuple[str, str]:
     g, v = s["goldfish"], s["validation"]
     if r.get("research") == "running":
@@ -922,8 +928,9 @@ def solo_section_html(
             "<p class='ui-sub'>The solo test did not run for this report.</p>",
             flat=True,
         ), ""
-    if g.get("message") and not g.get("metrics"):
-        body = f"<p class='notice warn'>{_esc(g['message'])}</p>" + run_again_html(r, csrf)
+    if _solo_not_run(g):
+        again = run_again_html(r, csrf, main=not main_elsewhere)
+        body = f"<p class='notice warn'>{_esc(g['message'])}</p>" + again
         return _sec(
             "rv-solo", solo_heading(g), body, label=ui.label("Not run", "red", "alert"), flat=True
         ), ""
@@ -1748,11 +1755,12 @@ def report_page_html(
             "report is shown instead of testing it again.</p>"
         )
     rid = str(r.get("report_id") or "")
+    more = more_html(r.get("forge"), csrf, rid)
     forge = forge_section_html(
         r.get("forge"),
         live=True,
         report_id=r.get("report_id"),
-        more=more_html(r.get("forge"), csrf, rid) or again_html(r, csrf),
+        more=more or ("<div id='forge-more'></div>" if _solo_not_run(s["goldfish"]) else again_html(r, csrf)),
         types=card_types,
     )
     solo_forge = forge_solo_section_html(
@@ -1767,6 +1775,7 @@ def report_page_html(
         csrf=csrf,
         models_opener=card_models_view.opener() if my_models else "",
         models_now=models_now,
+        main_elsewhere=bool(more),
     )
     valid = validation_section_html(s)
     stats = (

@@ -1404,7 +1404,8 @@ def face_fields(face: str, v: dict[str, Any], *, editing: bool, has_picture: boo
     types_label = "Types (1 or more)" if req else "Types"
     text = str(v.get(f"{face}Text") or "")
     return (
-        f"<div class='lp-face' id='cc-face-{p}'{'' if req else ' hidden'}>"
+        f"<div class='lp-face' id='cc-face-{p}' data-pane='{p}'{'' if req else ' hidden'}>"
+        f"<noscript><h3>{'Front' if req else 'Back'}</h3></noscript>"
         f"<div class='lp-two'>{fld(name_label, 'n')}{fld('Mana cost', 'm', '{2}{G}')}</div>"
         f"<div class='lp-three lp-types'>{fld(types_label, 't', 'Creature')}"
         f"{fld('Subtypes', 'st', 'Advisor')}{fld('Supertypes', 'su', 'Legendary')}</div>"
@@ -1475,6 +1476,7 @@ def custom_box(csrf: str, st: dict[str, Any]) -> str:
             else ""
         )
         + box_note(st.get("error", ""))
+        + ui.all_panes_without_scripts("cc-box")
     )
     return ui.box(
         "cc-box",

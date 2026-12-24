@@ -256,3 +256,27 @@ def test_one_report_page_parses_its_simulation_text_once(
     assert len(calls) == 1, calls
     assert h.get("/history/reports/rep_once").status_code == 200
     assert len(calls) == 1, "a second view of the same report parses nothing again"
+
+
+def test_a_report_page_offers_one_main_action_and_run_again_once() -> None:
+    import copy
+
+    from .test_reports_browser import FORGE_DONE
+
+    def main_buttons(html: str) -> list[str]:
+        found = re.findall(
+            r"<button[^>]*class='(?:btn )?btn-primary'[^>]*>(?:<svg.*?</svg>)?\s*([^<]+)", html
+        )
+        return [words.strip() for words in found]
+
+    usual = report(forge={**copy.deepcopy(FORGE_DONE), "more_games": 100}, status="complete")
+    usual["deck_id"] = "42"
+    usual.pop("source", None)
+    assert main_buttons(rp.report_page_html(usual, csrf="t")) == ["Play more games"]
+    not_run = {**usual, "goldfish": {"message": "The solo test could not run for this deck."}}
+    html = rp.report_page_html(not_run, csrf="t")
+    assert main_buttons(html) == ["Play more games"] and html.count("</svg> Run again") == 1
+    neither = {**not_run, "forge": {"state": "failed", "error": "Forge couldn't be reached"}}
+    html = rp.report_page_html(neither, csrf="t")
+    assert main_buttons(html) == ["Run again"] and html.count("action='/decks/42/report'") == 1
+    assert html.count("id='forge-more'") == 1

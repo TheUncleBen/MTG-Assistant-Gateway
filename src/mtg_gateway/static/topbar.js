@@ -365,7 +365,7 @@
     if (b.classList.contains("rb") && !b.classList.contains("rb-one")) fill(b);
   }
   function layout(b) {
-    b.classList.remove("rb-one", "rb-two", "rb-three", "rb-four", "rb-five");
+    b.classList.remove("rb-one", "rb-two", "rb-three", "rb-four", "rb-five", "rb-six");
     if (!wide || !wide.matches || !b.getClientRects().length) { b.classList.remove("rb"); return; }
     b.classList.add("rb", "rb-one");
     if (oneLine(pieces(b))) return;
@@ -1738,7 +1738,6 @@
       if (own) b.classList.add("btn-row");
       if (own && b.parentElement) b.parentElement.classList.add("has-btn-row");
       if (ro && seen && !seen.has(b.parentElement)) { seen.add(b.parentElement); ro.observe(b.parentElement); }
-      if (had !== own) {  }
     }
   }
   function later() { if (!q) { q = true; requestAnimationFrame(fit); } }

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import json
 
 import pytest
 
@@ -528,3 +529,29 @@ async def test_the_add_a_package_box_offers_the_decks_tags_and_my_color_tags(sta
         assert "url(x)" not in r.text and "<option value='Odd' selected>Odd</option>" in r.text
     finally:
         await b.aclose()
+
+
+async def test_a_lock_that_was_not_read_back_says_so(stack: Stack, monkeypatch) -> None:
+    from mtg_gateway import account_lists
+
+    _templates(stack.ark)
+    _ramp(stack.ark)
+    read = account_lists.read
+
+    async def never_ends(decks, sub, kind, **kw):
+        got = await read(decks, sub, kind, **kw)
+        return {**got, "items": [], "more": True} if kind == "default_categories" else got
+
+    b, _token = await _member(stack)
+    try:
+        monkeypatch.setattr(account_lists, "read", never_ends)
+        r = await _post(b, "/decks/42/lock", card="Sol Ring")
+        assert r.headers["location"] == "/decks/42?ok=locked_unconfirmed&n=Sol+Ring", r.text
+        page = html.unescape((await b.http.get(r.headers["location"])).text)
+        assert "read-back didn't confirm them" in page and "saved on Archidekt and read back" not in page
+    finally:
+        await b.aclose()
+    row = stack.gw.decks.db._one(
+        "SELECT result_json FROM proposals WHERE state = 'applied' ORDER BY created_at DESC LIMIT 1", ()
+    )
+    assert json.loads(row["result_json"])["verified"] is False

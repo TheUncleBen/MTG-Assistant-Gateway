@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from functools import wraps
 from typing import Any
 from urllib.parse import urlparse
+from weakref import WeakValueDictionary
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -2242,10 +2243,11 @@ def _commanders_before_after(
         for key, cards in rows.items():
             if len(cards) > 1 and any(_in_premier(premier, c.categories) for c in cards):
                 total = sum(c.quantity for c in cards)
-                stay = {"name": cards[0].name, "qty": counts.get(key, total), "zone": zone}
-                if counts.get(key, total) < total:
+                left_now = counts.get(key, total)
+                stay = {"name": cards[0].name, "qty": left_now, "zone": zone}
+                if 0 < left_now < total:
                     unsure.append(stay)
-                elif counts.get(key, total) > total:
+                elif left_now > total:
                     folds.append(stay)
     for ch in changes:
         cats = _all_categories([ch])
@@ -2987,6 +2989,7 @@ class DeckService:
         self.client = client
         self.fernet = Fernet(settings.fernet_key.encode())
         self._deck_locks: dict[str, asyncio.Lock] = {}
+        self._write_turns: WeakValueDictionary[tuple[str, str], asyncio.Lock] = WeakValueDictionary()
         self._being_made: dict[str, tuple[str, dict[str, Any], list[dict[str, Any]]]] = {}
         self._deleting: dict[str, set[int]] = {}
         self._running: dict[str, asyncio.Task[Any]] = {}
@@ -3061,6 +3064,9 @@ class DeckService:
             self.folder_trees.drop(sub)
         for hook in self.write_hooks:
             hook(sub, path)
+
+    def write_turn(self, sub: str, what: str) -> asyncio.Lock:
+        return self._write_turns.setdefault((sub, what), asyncio.Lock())
 
     def forget_member(self, sub: str) -> None:
         self.deck_lists.forget(sub)
@@ -9379,9 +9385,12 @@ class DeckService:
         state["step"] = "Checking that everything is gone"
         try:
             after = await self._waiting_out_limits(state, lambda: self.folders(sub))
-            listed = {
-                str(d.get("id")) for d in await self._waiting_out_limits(state, lambda: self.list_decks(sub))
-            }
+            rows = await self._waiting_out_limits(state, lambda: self.list_decks(sub))
+            listed = {str(d.get("id")) for d in rows}
+            if not rows.complete:
+                listed |= await self._still_readable(
+                    sub, [d["id"] for d in inside["decks"] if d["id"] not in listed], state
+                )
         except DeckError as exc:
             raise DeckError(
                 exc.kind, f"{str(exc).rstrip('.')}. Check the folder on Archidekt to see what was deleted."
@@ -9412,6 +9421,18 @@ class DeckService:
                 + ". Check them on Archidekt. Every deck's snapshot is under History.",
             )
         return {"folder": folder, "counts": now, "snapshots": snapshots}
+
+    async def _still_readable(self, sub: str, deck_ids: list[str], state: dict[str, Any]) -> set[str]:
+        left: set[str] = set()
+        for deck_id in deck_ids:
+            try:
+                await self._waiting_out_limits(state, lambda deck_id=deck_id: self.get_deck(sub, deck_id))
+            except DeckError as exc:
+                if exc.kind not in ("not_found", "forbidden"):
+                    raise
+            else:
+                left.add(deck_id)
+        return left
 
     @staticmethod
     def _tag_name(name: Any) -> str:
@@ -9459,30 +9480,31 @@ class DeckService:
     ) -> dict[str, Any]:
         self._writes_switch()
         name = self._tag_name(name)
-        deck = await self.get_own_deck(sub, deck_id)
-        if any(str(r.get("name") or "").casefold() == name.casefold() for r in deck.tag_relations):
-            raise DeckError("invalid", f"This deck already has the tag “{name}”.")
-        if len(deck.tag_relations) >= self.MAX_TAGS:
-            raise DeckError("invalid", f"A deck has at most {self.MAX_TAGS} tags here.")
-        tag_id, name = await self._archidekt_tag(sub, name)
-        snapshot_id = self._hand_snapshot(sub, deck)
-        position = next_tag_position([r.get("position") for r in deck.tag_relations])
-        await _writing(
-            progress,
-            self._call(sub, lambda token, *_: self.client.add_deck_tag(token, deck.id, tag_id, position)),
-        )
-        verified = await self.get_deck(sub, deck.id)
-        ok = any(str(r.get("name") or "").casefold() == name.casefold() for r in verified.tag_relations)
-        self._audit(
-            "deck_tag_added",
-            sub=sub,
-            detail={"deck_id": deck.id, "tag_id": tag_id, "snapshot_id": snapshot_id, "verified": ok},
-        )
-        if not ok:
-            raise DeckError(
-                "verify_mismatch", "Archidekt accepted the request but the tag is not on the deck."
+        async with self.write_turn(sub, f"tags:{deck_id}"):
+            deck = await self.get_own_deck(sub, deck_id)
+            if any(str(r.get("name") or "").casefold() == name.casefold() for r in deck.tag_relations):
+                raise DeckError("invalid", f"This deck already has the tag “{name}”.")
+            if len(deck.tag_relations) >= self.MAX_TAGS:
+                raise DeckError("invalid", f"A deck has at most {self.MAX_TAGS} tags here.")
+            tag_id, name = await self._archidekt_tag(sub, name)
+            snapshot_id = self._hand_snapshot(sub, deck)
+            position = next_tag_position([r.get("position") for r in deck.tag_relations])
+            await _writing(
+                progress,
+                self._call(sub, lambda token, *_: self.client.add_deck_tag(token, deck.id, tag_id, position)),
             )
-        return {"deck_id": deck.id, "tags": verified.tag_relations, "snapshot_id": snapshot_id}
+            verified = await self.get_deck(sub, deck.id)
+            ok = any(str(r.get("name") or "").casefold() == name.casefold() for r in verified.tag_relations)
+            self._audit(
+                "deck_tag_added",
+                sub=sub,
+                detail={"deck_id": deck.id, "tag_id": tag_id, "snapshot_id": snapshot_id, "verified": ok},
+            )
+            if not ok:
+                raise DeckError(
+                    "verify_mismatch", "Archidekt accepted the request but the tag is not on the deck."
+                )
+            return {"deck_id": deck.id, "tags": verified.tag_relations, "snapshot_id": snapshot_id}
 
     async def remove_tag(
         self, sub: str, deck_id: str, relation_id: int, *, progress: dict[str, Any] | None = None
@@ -10999,6 +11021,11 @@ def formatting_review_only(row: dict[str, Any]) -> str:
     )
 
 
+UNCONFIRMED_TEXT = (
+    "Sent to Archidekt, but the read-back didn't confirm every change. See Result on the review page."
+)
+
+
 def applied_text(
     kind: str, changes: dict[str, Any] | None, result: dict[str, Any] | None, *, backup_gone: bool = False
 ) -> str:
@@ -11006,10 +11033,7 @@ def applied_text(
     r = result if isinstance(result, dict) else {}
     if kind == "collection":
         if r.get("verified") is False:
-            return (
-                "Sent to Archidekt, but the read-back didn't confirm every change. See Result on the "
-                "review page."
-            )
+            return UNCONFIRMED_TEXT
         return "Your binder has these changes now."
     if kind == "lists":
         from .account_lists import applied_text as lists_text
@@ -11083,6 +11107,8 @@ def applied_text(
             "where Restore to my binder puts it back."
         )
     if action == "purge_removed":
+        if r.get("verified") is False:
+            return "Sent to Archidekt, but reading the deck back still showed the removed card's row."
         return "The removed card's row is deleted on Archidekt."
     if action == "collaborator_add":
         return "They can edit your deck on Archidekt now."
@@ -11097,6 +11123,8 @@ def applied_text(
         }.get(str(c.get("help_action")), "Your help request is listed on Archidekt for 7 days.")
     if action == "report":
         return "Your report is sent to Archidekt's moderators."
+    if r.get("verified") is False:
+        return UNCONFIRMED_TEXT
     return ""
 
 
