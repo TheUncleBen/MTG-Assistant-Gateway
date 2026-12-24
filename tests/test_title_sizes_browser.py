@@ -61,11 +61,12 @@ def _title(page, text: int, name: str | None = None) -> dict:
 
 @pytest.mark.parametrize("path", ["/decks", "/decks/42", "/history", "/history/reports/r1", "/account"])
 @pytest.mark.parametrize("key", ["phone", "app", "fold-600", "fold-720", "laptop"])
-def test_a_title_grows_with_the_text(screen, server, key, path):  # noqa: F811
+def test_a_title_grows_with_the_text_up_to_a_tenth_of_the_window(screen, server, key, path):  # noqa: F811
     page = screen(key)
     open_page(page, server.base + path)
     small, large = _title(page, 1), _title(page, 2)
-    assert large["size"] >= small["size"] * 1.75, (small, large)
+    limit = min(small["size"] * 2, page.evaluate("innerWidth") / 10)
+    assert limit * 0.875 <= large["size"] <= limit * 1.02, (small, large, limit)
     assert not large["broken"] and large["wide"] <= 0, large
 
 
@@ -81,6 +82,5 @@ def test_a_deck_name_of_one_long_word_keeps_its_size_and_stays_whole(screen, ser
 def test_the_title_check_sees_a_planted_fault(screen, server):  # noqa: F811
     page = screen("phone")
     open_page(page, server.base + "/decks")
-    page.add_style_tag(content="h1{font-size:min(2rem,10vw)!important}")
-    small, large = _title(page, 1), _title(page, 2)
-    assert large["size"] < small["size"] * 1.75
+    page.add_style_tag(content="h1{font-size:min(2rem,8vw)!important}")
+    assert _title(page, 2)["size"] < page.evaluate("innerWidth") / 10 * 0.875

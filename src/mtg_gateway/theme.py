@@ -327,7 +327,7 @@ details.dd[open] > summary.dd-trigger{border-color:var(--orange)}
 .hyw{display:inline-block;max-width:100%}
 .wrap{width:100%;max-width:52rem;margin:0 auto;padding:0 var(--gutter)}
 main.wrap{flex:1;padding:var(--main-top,1rem) var(--gutter) 3rem;container-type:inline-size}
-h1{font-size:2rem;font-weight:700;line-height:1.2;margin:0 0 .75rem;overflow-wrap:break-word}
+h1{font-size:min(2rem,10vw);font-weight:700;line-height:1.2;margin:0 0 .75rem;overflow-wrap:break-word}
 h2{font-size:min(1.2rem,6vw);font-weight:700;line-height:1.3;margin:0 0 .5rem;overflow-wrap:break-word}
 h2:not(:first-child){margin-top:1.5rem}
 h3{font-size:1.05rem;font-weight:700;margin:.5rem 0 .4rem;overflow-wrap:break-word}

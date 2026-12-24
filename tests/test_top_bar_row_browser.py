@@ -147,3 +147,18 @@ def test_the_bar_never_widens_a_600_px_touch_page_at_the_largest_text(screen, se
     redrawn(page)
     redrawn(page)
     assert page.evaluate("document.documentElement.scrollWidth") == 600
+
+
+def test_the_bar_keeps_its_gaps_on_wide_windows(screen, server):  # noqa: F811
+    page = screen("laptop")
+    open_page(page, server.base + "/history")
+    bad = []
+    for text in (14, 28):
+        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", text)
+        for width in range(1000, 1941, 40):
+            page.set_viewport_size({"width": width, "height": 800})
+            redrawn(page)
+            seen = page.evaluate(BAR)
+            if seen["rows"] > 1 or seen["gap"] < 7.9:
+                bad.append((text, width, seen["rows"], round(seen["gap"], 1)))
+    assert bad == []
