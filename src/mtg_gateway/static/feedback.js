@@ -262,7 +262,12 @@
     var name = img.getAttribute("alt") || img.getAttribute("title") || img.getAttribute("data-name") ||
       (holder ? holder.getAttribute("data-card") : "") || "";
     var decorative = img.hasAttribute("alt") && !img.getAttribute("alt").trim();
-    ph.textContent = name || "Image unavailable";
+    var words = ph;
+    if (img.parentElement && img.parentElement.matches(".deckview .c")) {
+      ph.innerHTML = "<span class='t'><span class='nm'></span></span>";
+      words = ph.querySelector(".nm");
+    }
+    words.textContent = name || "Image unavailable";
     if (decorative) {
       ph.setAttribute("aria-hidden", "true");
     } else {
@@ -583,7 +588,19 @@
     return lines >= 3 && words / lines < 2;
   }
   function tall(box) { return box.scrollHeight > box.clientHeight + 1; }
+  function counted(box) {
+    var count = box.parentElement.querySelector(":scope > .qty");
+    if (!count) return false;
+    var c = count.getBoundingClientRect(), range = document.createRange();
+    return Array.prototype.some.call(box.querySelectorAll(".nm"), function (name) {
+      range.selectNodeContents(name);
+      return Array.prototype.some.call(range.getClientRects(), function (line) {
+        return (line.left - c.left) / c.width + (line.top - c.top) / c.height < 0.95;
+      });
+    });
+  }
   function marked(box) {
+    if (box.matches(".img-fallback") && counted(box)) return true;
     var marks = box.parentElement.querySelectorAll(":scope > :is(.owned, .finish, .tagdot)");
     return Array.prototype.some.call(marks, function (mark) {
       var m = mark.getBoundingClientRect();
@@ -640,7 +657,7 @@
       left.forEach(function (box) { box.classList.add("words-try"); size(box, PLAIN); });
       left.forEach(function (box) { box.least = Math.min(1, shown(box) * root / 14) * 14 / root - 0.01; });
       broken = left;
-      [1, 0.7, 0].forEach(function (clear) {
+      [1, 0.7, 0.4, 0].forEach(function (clear) {
         var open = broken, small = [];
         for (step = 0; step <= last && open.length; step++) {
           open.forEach(function (box) { size(box, step); });

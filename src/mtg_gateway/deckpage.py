@@ -2706,9 +2706,7 @@ html[data-card-size=s] .gf-c .kebab{display:none}
 .gf-steps li.done{color:var(--text-muted)}
 .gf-guide-btns{display:flex;flex-wrap:wrap;gap:.4rem}
 .gf-allsteps{display:none}
-@media (max-width:600px){
-  .gf-allsteps{display:inline-flex}
-  .gf-steps:not(.all):has(li[aria-current=step]) li:not([aria-current=step]){display:none}
+@media (max-width:599.98px){
   .gf-row{gap:4px;grid-template-columns:repeat(4,minmax(0,1fr))}
   html[data-card-size=s] .gf-row{grid-template-columns:repeat(7,minmax(0,1fr))}
   html[data-card-size=l] .gf-row{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -2718,6 +2716,10 @@ html[data-card-size=s] .gf-c .kebab{display:none}
   html[data-card-size=l] .gf-row:has(.ph){
     grid-template-columns:repeat(auto-fill,minmax(calc((100% - 8px) / 3),1fr))}
   .gf-card .ph{padding:3px;font-size:.6rem}
+}
+@media (max-width:600px){
+  .gf-allsteps{display:inline-flex}
+  .gf-steps:not(.all):has(li[aria-current=step]) li:not([aria-current=step]){display:none}
   .gf-size{margin-left:0;flex-basis:100%}
   .gf-size .sizeseg{flex:1 1 auto} .gf-size .sizeseg button{flex:1 1 0}
 }

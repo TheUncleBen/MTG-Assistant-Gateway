@@ -458,3 +458,80 @@ def test_the_pictures_of_my_decks_keep_their_size_in_every_computer_window(scree
         page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), px)
         redrawn(page)
         assert [t["width"] for t in page.evaluate(DECK_TILES)] == pytest.approx(plain, abs=1), px
+
+
+NOT_LOADED = """() => {
+  for (const p of document.querySelectorAll('.deckview .c > .ph')) {
+    const i = document.createElement('img');
+    i.alt = p.parentElement.dataset.card;
+    i.src = 'https://cards.scryfall.io/gone.jpg';
+    p.replaceWith(i);
+  }
+}"""
+ON_THE_COUNT = r"""() => [...document.querySelectorAll('.deckview .c:has(> .ph)')].flatMap((c) => {
+  const p = c.querySelector(':scope > .ph'), a = c.querySelector(':scope > .qty').getBoundingClientRect();
+  const out = [], walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+  for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+    const r = document.createRange();
+    r.selectNodeContents(t);
+    if ([...r.getClientRects()].some((b) => (b.left - a.left) / a.width + (b.top - a.top) / a.height < 0.95))
+      out.push(c.dataset.card + ' on the count');
+    for (const m of t.data.matchAll(/\S+/g)) {
+      r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length);
+      if (new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size > 1) out.push(m[0] + ' in two');
+    }
+  }
+  return out;
+})"""
+
+
+@pytest.mark.parametrize("view", ["stacks", "grid", "scroll"])
+@pytest.mark.parametrize(
+    "width,size", [(w, "m") for w in (320, 360, 390, 600, 834, 1280)] + [(320, "s"), (360, "s")]
+)
+def test_a_deck_picture_that_did_not_load_keeps_its_name_in_view(screen, server, width, view, size):  # noqa: F811
+    server.db.set_pref("user-1", "card.size", size)
+    page = screen("phone")
+    page.context.unroute_all()
+    page.context.route(re.compile(r"https://cards\.scryfall\.io/.*"), lambda r: r.fulfill(status=404))
+    resize(page, {"width": width, "height": 800})
+    _open(page, server.base, f"/decks/42?view={view}")
+    count = page.locator(".deckview .c > .ph").count()
+    page.evaluate(NOT_LOADED)
+    page.wait_for_function(
+        "(n) => document.querySelectorAll('.deckview .c > .img-fallback').length === n", arg=count
+    )
+    bad = {}
+    for px in (14, 28, 32):
+        page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), px)
+        redrawn(page)
+        redrawn(page)
+        bad[px] = page.evaluate(ON_THE_COUNT) + page.evaluate(MARKED)
+    assert not any(bad.values()), {px: (len(v), v[:6]) for px, v in bad.items()}
+
+
+FIRST_CARD = """() => {
+  const r = document.querySelector('.gf-row .gf-card').getBoundingClientRect();
+  return [r.width, r.height];
+}"""
+
+
+@pytest.mark.parametrize("size", ["s", "m", "l"])
+@pytest.mark.parametrize("loaded", [False, True])
+def test_goldfish_cards_keep_their_size_where_the_side_bar_begins(screen, server, loaded, size):  # noqa: F811
+    server.db.set_pref("user-1", "card.size", size)
+    page = screen("phone")
+    bad = []
+    for width in (360, 599, 600, 601, 673):
+        resize(page, {"width": width, "height": 800})
+        _open(page, server.base, "/decks/42/goldfish")
+        if loaded:
+            page.evaluate(ps.LOADED, [PICTURE, 1])
+        got = []
+        for px in (14, 28, 32):
+            page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), px)
+            redrawn(page)
+            got.append(page.evaluate(FIRST_CARD))
+        if any(abs(a - b) > 1 for later in got[1:] for a, b in zip(got[0], later, strict=True)):
+            bad.append((width, got))
+    assert not bad, bad

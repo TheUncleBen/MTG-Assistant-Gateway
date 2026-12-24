@@ -889,7 +889,7 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 .topbar{container:topbar / inline-size}
 @media (min-width:600px) and (max-width:899.98px) and (not ((pointer:coarse) or (hover:none))){
   @container topbar (width < 42.5em){ __NAVROW__ } }
-@media (min-width:900px) and (not ((pointer:coarse) or (hover:none))),(min-width:1280px){
+@media (min-width:900px) and (not ((max-width:1279.98px) and ((pointer:coarse) or (hover:none)))){
   @container topbar (width < 58em){ __NAVROW__ } }
 .home .hero{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 1rem;
   margin:0 0 1rem}
@@ -1202,8 +1202,8 @@ html ul.decklist.grid{--tile-min:max(var(--a),min(300px,var(--big)))}
 html .deckview.stacks{--stack-w:calc(var(--tile-max) / 1.1);columns:max(var(--tile-min),var(--head-w,0px))}
 html .gf-row{column-gap:7px}
 html .gf-zone{padding-inline:14px}
+@media (max-width:599.98px){ html .gf-row{column-gap:4px} }
 @media (max-width:600px){
-  html .gf-row{column-gap:4px}
   html .deckview.grid .cards{grid-template-columns:repeat(2,minmax(0,1fr));--tile-max:187px}
   html .deckview.stacks{column-gap:10.5px;columns:max(100px,6.5em,var(--head-w,0px)) 2}
   html .deckview.stacks .cards{max-width:min(187px,calc(50cqw - 5.25px))} }
@@ -1231,12 +1231,13 @@ html :is(.cardgrid .pic,.deckview .c,.gf-card,.pptile .ppimg,.pppreview .ppbig,.
   html .cardview .pane{--fit:min(100cqi,calc((100dvh - var(--pic-out)) * 5 / 7))}
   html .cardview .pane > img{width:var(--fit)} }
 html .gf-card > .ph{padding:calc(4.9px / var(--shown))}
-@media (max-width:600px){ html .gf-card > .ph{padding:calc(3px / var(--shown))} }
+@media (max-width:599.98px){ html .gf-card > .ph{padding:calc(3px / var(--shown))} }
 .picwrap:has(> .wbtn) > .pic > :is(.ph,.img-fallback){padding-top:calc((var(--ctl) + .6rem) / var(--shown))}
 .words-try.ph,.words-try *{overflow-wrap:normal!important;word-break:normal!important}
 html .deckview .c > .ph{padding-top:max(12%,calc(2.432rem / var(--shown)));
   padding-bottom:max(8%,26px)}
 html .deckview .c > .ph > :is(.t,.ty){flex-shrink:0}
+html .deckview .c > .img-fallback{align-items:stretch}
 html .deckview.stacks .c:has(> .ph){container-type:size;aspect-ratio:5/7}
 html .deckview.stacks .c > .ph{padding-top:3%;padding-bottom:max(8%,26px);
   padding-left:max(42px,calc((2.717rem + 4px) / var(--shown)))}
@@ -2367,9 +2368,11 @@ _TOPSEARCH_CSS = """
   body:not(.app) .topbar .topsearch{margin-left:min(1rem,14px)} }
 @media (min-width:600px){
   body .topbar.named .brand .word{display:inline}
-  body:is(.app,:not(.app)) .topbar.nameless .brand .word{display:none}
+  body .topbar.nameless .brand{max-width:max(44px,1.7857rem)}
   body .topbar.named.named .right{padding-left:max(0px,8px - .25rem)}
   body .topbar.named.named .topsearch{min-width:calc(4.3rem + 32px);margin-left:0} }
+@media (min-width:600px) and (not ((pointer:coarse) or (hover:none))){
+  body .topbar.named .topsearch{contain:inline-size} }
 .suggest-list li.head{padding:.5rem 1rem .2rem;font-size:.78rem;font-weight:700;text-transform:uppercase;
   letter-spacing:.04em;color:var(--menu-head);cursor:default}
 .suggest-list li.head:hover{background:none}

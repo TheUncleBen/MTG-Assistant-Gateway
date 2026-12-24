@@ -115,7 +115,7 @@ def test_a_long_server_name_never_pushes_the_bar_past_the_window(screen, server,
         redrawn(page)
         got = page.evaluate(BAR)
         assert got["wide"] <= 0 and got["rows"] == 1 and got["gap"] >= 7.95, (name, got)
-        assert got["room"] >= got["hint"], (name, got)
+        assert got["whole"] and got["asked"] in ("Cards and decks", "Search"), (name, got)
 
 
 @pytest.mark.parametrize(
@@ -214,3 +214,71 @@ def test_the_server_name_takes_the_place_of_the_long_search_hint(screen, server,
     redrawn(page)
     wide = page.evaluate(BAR)
     assert not wide["name"] and wide["room"] > 500, wide
+
+
+@pytest.mark.parametrize(
+    "ua,width,name", [("app", 600, ""), ("app", 673, ""), ("app", 984, "W" * 40), ("", 834, "")]
+)
+@pytest.mark.parametrize("big", [28, 32])
+def test_the_server_name_comes_back_with_the_smaller_text(screen, server, ua, width, name, big):  # noqa: F811
+    page = screen("fold-673")
+    resize(page, {"width": width, "height": 800})
+    open_page(page, server.base + "/history")
+    if ua:
+        page.evaluate("() => document.body.classList.add('app')")
+    if name:
+        page.evaluate("(n) => { document.querySelector('.topbar .brand .word').textContent = n; }", name)
+    names = []
+    for px in (14, big, 14):
+        page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), px)
+        redrawn(page)
+        redrawn(page)
+        names.append(page.evaluate(BAR)["name"])
+    assert names[2] == names[0], names
+
+
+def test_a_laptop_keeps_the_server_name_at_the_largest_text(screen, server):  # noqa: F811
+    page = screen("laptop")
+    open_page(page, server.base + "/history")
+    page.evaluate(sized("() => { document.documentElement.style.fontSize = '32px' }"))
+    redrawn(page)
+    redrawn(page)
+    got = page.evaluate(BAR)
+    assert got["name"] and got["whole"] and got["rows"] == 1 and got["wide"] <= 0, got
+
+
+LOGO_BOX = "() => document.querySelector('.topbar .brand').getBoundingClientRect().width"
+SHOP = "Kitchen Table Magic"
+LONG = "The Grand Kitchen Table Magic Gathering Gateway"
+
+
+@pytest.mark.parametrize(
+    ("key", "widths", "shows"),
+    [
+        ("tablet", (600, 660, 700, 740, 780, 834, 1100), {SHOP: (14, 600), LONG: (14, 800)}),
+        ("laptop", (900, 920, 1000, 1060, 1100, 1200, 1279), {SHOP: (14, 1200), LONG: (0, 0)}),
+    ],
+)
+def test_a_server_name_that_gives_way_leaves_no_empty_place(screen, server, key, widths, shows):  # noqa: F811
+    page = screen(key)
+    bad = []
+    states = [(name, w, px) for name in (SHOP, LONG) for px in (14, 28) for w in (*widths, *widths[::-1])]
+    open_page(page, server.base + "/history")
+    for name, width, px in states:
+        page.evaluate("(n) => { document.querySelector('.topbar .brand .word').textContent = n }", name)
+        resize(page, {"width": width, "height": 800})
+        page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), px)
+        redrawn(page)
+        got = page.evaluate(BAR)
+        most, least = shows[name]
+        due = px <= most and width >= least
+        fine = got["whole"] and got["rows"] == 1 and got["gap"] >= 7.95 and got["wide"] <= 0
+        if (
+            not fine
+            or (due and not got["name"])
+            or (not got["name"] and page.evaluate(LOGO_BOX) > 5 * px + 10)
+        ):
+            bad.append(
+                (name, width, px, got["name"], round(page.evaluate(LOGO_BOX)), got["asked"], got["gap"])
+            )
+    assert not bad, "\n".join(map(str, bad))

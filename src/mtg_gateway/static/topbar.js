@@ -885,6 +885,7 @@
   function fit() {
     var had = body.classList.contains("navrail");
     if (had) body.classList.remove("navrail");
+    nav.closest(".topbar").classList.remove("named", "nameless");
     var on = wraps();
     if (on !== had || on) body.classList.toggle("navrail", on);
   }
@@ -907,17 +908,17 @@
   }
   function name() {
     bar.classList.remove("named", "nameless");
-    if (window.innerWidth < 600 || !(body.classList.contains("app") || RAIL.matches)) return;
-    if (parseFloat(getComputedStyle(document.documentElement).fontSize) <= 14.5 || seen()) return;
-    bar.classList.add("named");
-    if (!seen()) bar.classList.replace("named", "nameless");
+    if (window.innerWidth < 600 || seen()) return;
+    var size = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    var touch = RAIL.matches || body.classList.contains("app");
+    if (touch ? size > 14.5 : size >= 28 && body.classList.contains("navrail")) bar.classList.add("named");
+    if (!seen()) { bar.classList.remove("named"); bar.classList.add("nameless"); }
   }
   if (!word) return;
   name();
   if (window.ResizeObserver) {
     var sizes = new ResizeObserver(name);
-    sizes.observe(word);
-    if (bar.querySelector(".lbl-em")) sizes.observe(bar.querySelector(".lbl-em"));
+    [word, bar.querySelector(".brand .mark"), bar.querySelector(".lbl-em")].forEach(function (e) { if (e) sizes.observe(e); });
   }
   window.addEventListener("resize", name);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(name);
@@ -1229,7 +1230,8 @@
       }
       return glyphs[key] + (parseFloat(s.letterSpacing) || 0) + (ch === NB ? parseFloat(s.wordSpacing) || 0 : 0);
     }
-    function inner(e) { var c = css(e); return e.getBoundingClientRect().width - c.padL - c.padR; }
+    function shrunk(e) { return e.matches(".ph") && e.offsetWidth ? e.getBoundingClientRect().width / e.offsetWidth : 1; }
+    function inner(e) { var c = css(e); return e.getBoundingClientRect().width - (c.padL + c.padR) * shrunk(e); }
     function beside(e) {
       var c = css(e), out = 0;
       if (!/flex$/.test(c.display) || /^column/.test(c.s.flexDirection) || c.s.flexWrap !== "nowrap") return 0;
@@ -1450,7 +1452,7 @@
         var c = seg.c[r.hi], q = rects(c)[rects(c).length - 1], right = q ? q.right + c.post : 0;
         for (var a = b.el, i = 0; a && a !== document.body && i < 4; a = above(a), i++) {
           if (css(a).clip && /auto|scroll/.test(css(a).s.overflowX)) return false;
-          if (right > a.getBoundingClientRect().right - css(a).padR + SLACK) return true;
+          if (right > a.getBoundingClientRect().right - css(a).padR * shrunk(a) + SLACK) return true;
         }
         return false;
       }
