@@ -35,7 +35,7 @@ Charts and their legends keep their own series colours.
 
 | Role | Element | Look | Where |
 |---|---|---|---|
-| Page title | `h1` inside `ui.page_head` (`.ui-head`) | 2rem (28 px), 700, no top margin | every page, once |
+| Page title | `h1` inside `ui.page_head` (`.ui-head`) | 2rem (28 px) at every text size, 700, no top margin; only a single word wider than its box makes it smaller, so the word stays whole | every page, once |
 | Purpose line | `p.ui-sub` right under the title, before the head's actions on a phone (`ui.page_head` writes it so) | .93rem, muted, two lines at most on a phone | every page that needs one |
 | Section heading | `h2` | 1.2rem (17 px; 6vw on a narrow phone at large text), 700, 1.5rem above (none when first), .5rem below | every section; a list's heading with its count (`ui.list_head`) |
 | Group label | `h2.ui-group` | .8rem, 700, upper case, `--menu-head` | over an inset grouped list (Account, Binder, Install) |

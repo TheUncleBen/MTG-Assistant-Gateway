@@ -552,10 +552,12 @@
   }
   function fitHeading(h) {
     if (h.style.zoom) h.style.removeProperty("zoom");
+    if (h.classList.contains("long-word")) h.classList.remove("long-word");
     if (!h.getClientRects().length || h.querySelector("button, summary, a, input, select")) return;
-    var cs = getComputedStyle(h);
-    var room = h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    var w = widestWord(h);
+    var cs = getComputedStyle(h), w = widestWord(h);
+    function inside() { return h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }
+    var room = inside();
+    if (room > 1 && w > room * 1.5) { h.classList.add("long-word"); room = inside(); }
     if (room > 1 && w > room - 1) h.style.zoom = String(Math.floor((room - 1) / w * 1000) / 1000);
   }
   function lineRights(b) {

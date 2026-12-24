@@ -224,7 +224,7 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .topbar{background:var(--navbar-bg);color:var(--navbar-text);position:sticky;top:0;z-index:7}
 .topbar .wrap{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:50px;
   max-width:none;padding:0 2rem}
-.topbar .left,.topbar .right{display:flex;align-items:center;gap:.25rem;min-width:0}
+.topbar .left,.topbar .right{display:flex;align-items:center;gap:8px;min-width:0}
 .brand{display:inline-flex;align-items:center;gap:.5rem;color:var(--navbar-text);text-decoration:none;
   font-weight:900;font-size:1.15rem;letter-spacing:.01em;white-space:nowrap;margin-right:.75rem}
 .brand:hover{color:var(--orange)}
@@ -233,7 +233,7 @@ svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-l
   align-items:center;justify-content:center;color:var(--orange);flex:none;
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
 .brand .mark svg{width:100%;height:100%;stroke-width:2.4}
-.topbar nav{display:flex;align-items:center;gap:.25rem}
+.topbar nav{display:flex;align-items:center;gap:8px}
 .topbar nav a,.topbar nav summary,.topbar nav button{display:inline-flex;align-items:center;gap:.4rem;
   height:40px;padding:0 .7rem;margin:0;color:var(--navbar-text);background:transparent;border:0;
   border-radius:var(--radius);text-decoration:none;font:inherit;font-weight:700;font-size:1rem;
@@ -327,7 +327,7 @@ details.dd[open] > summary.dd-trigger{border-color:var(--orange)}
 .hyw{display:inline-block;max-width:100%}
 .wrap{width:100%;max-width:52rem;margin:0 auto;padding:0 var(--gutter)}
 main.wrap{flex:1;padding:var(--main-top,1rem) var(--gutter) 3rem;container-type:inline-size}
-h1{font-size:min(2rem,10vw);font-weight:700;line-height:1.2;margin:0 0 .75rem;overflow-wrap:break-word}
+h1{font-size:2rem;font-weight:700;line-height:1.2;margin:0 0 .75rem;overflow-wrap:break-word}
 h2{font-size:min(1.2rem,6vw);font-weight:700;line-height:1.3;margin:0 0 .5rem;overflow-wrap:break-word}
 h2:not(:first-child){margin-top:1.5rem}
 h3{font-size:1.05rem;font-weight:700;margin:.5rem 0 .4rem;overflow-wrap:break-word}
@@ -800,10 +800,10 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 .wide .wrap{max-width:2300px}
 .wide main.wrap{max-width:1200px;padding-left:var(--gutter);padding-right:var(--gutter)}
 @media (max-width:1023.98px){ .topbar nav.site a{padding:0 .4rem;font-size:.93rem}
-  .brand{margin-right:.25rem} }
+  .brand{margin-right:max(.25rem,5px)} }
 @media (width >= 1024px){ @container topbar (58em <= width < 100em){
   body:not(.app) .topbar nav.site a{padding:0 .4rem;font-size:.93rem}
-  body:not(.app) .topbar .brand{margin-right:.25rem} } }
+  body:not(.app) .topbar .brand{margin-right:max(.25rem,5px)} } }
 .banner .social a.soc,.banner .social button.soc{height:auto;min-height:var(--ctl)}
 .soc,.btn.soc,.addbox button.tchip,.chips button{max-width:100%;min-width:0}
 .soc > span{min-width:0;overflow-wrap:break-word}
@@ -1010,8 +1010,11 @@ _RAIL_RULES = """
   body{b} .topbar a.bell{display:none}
   body{b}{--rail-w:max(clamp(80px,5.7143rem,12vw),var(--rail-fit,0px))}
   body{b}.has-tabbar{padding-left:calc(var(--rail-w) + env(safe-area-inset-left))}
-  body{b} .topbar .wrap{padding:0 1.25rem;padding-right:max(1.25rem,env(safe-area-inset-right));
-    min-height:56px}
+  body{b} .topbar .wrap{padding:0 max(17.5px,env(safe-area-inset-right)) 0 17.5px;gap:8px;min-height:56px}
+  body{b} .topbar .brand{margin-right:0}
+  @container topbar (width < 34em){ body{b} .topbar .brand .word{display:none} }
+  body{b} .topbar .topsearch{min-width:0}
+  body{b} .topbar .topsearch .box{grid-template-columns:minmax(0,1fr)}
   html:has(> body{b}){scroll-padding-top:var(--bar-room,66px)}
   body{b} .tabbar{display:flex;flex-direction:column;align-items:stretch;gap:.25rem;position:fixed;left:0;
     top:0;bottom:0;width:calc(var(--rail-w) + env(safe-area-inset-left));z-index:9;
@@ -1039,7 +1042,9 @@ _RAIL_RULES = """
   body{b} .tabbar > a[aria-current=page]::before{background:rgba(255,111,0,.22)}
   body{b} .tabbar details.more{display:none}
   body{b} .tabbar > .rail-sep{display:block;height:1px;flex:none;margin:.4rem 20px;background:var(--border)}
-  body{b} .tabbar > a.foot{margin-top:auto}
+  body{b} .tabbar > a.foot{margin-top:auto;position:sticky;bottom:0;z-index:2;background:var(--toolbar-bg)}
+  body{b} .tabbar.more-end > a.foot::after{content:"";position:absolute;left:0;right:0;bottom:100%;
+    height:2.5rem;pointer-events:none;background:linear-gradient(to bottom,transparent,var(--toolbar-bg))}
   body{b} .tabbar.more-start::before,body{b} .tabbar.more-end::after{content:"";flex:none;
     position:sticky;height:2.5rem;pointer-events:none;z-index:1}
   body{b} .tabbar.more-start::before{top:0;margin-bottom:calc(-2.5rem - .25rem);
@@ -1058,7 +1063,8 @@ CSS = CSS.replace(
     + _RAIL_RULES.replace("{b}", ".app")
     + "}\n"
     + "body.app .topbar{padding-top:env(safe-area-inset-top)}\n"
-    + "@media (min-width:600px){ body.app .topbar .brand .word{display:inline} }\n"
+    + "@media (min-width:600px){ @container topbar (width >= 34em){\n"
+    + "  body.app .topbar .brand .word{display:inline} } }\n"
     + "@media (min-width:600px){"
     + _RAIL_RULES.replace("{b}", ".navrail")
     + "}\n",
@@ -1321,7 +1327,6 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .hubseg a,.hubseg > button{text-align:center;padding:.3rem .6rem;line-height:1.15;white-space:nowrap} }
 .ui-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem 1rem;margin:0 0 .25rem}
 .ui-head h1{margin:0;min-width:0}
-@media (max-width:599.98px){.ui-head h1{font-size:min(2rem,10vw)}}
 .ui-sub{color:var(--text-muted);margin:.1rem 0 1rem;font-size:.93rem}
 .ui-head > .ui-sub{flex:0 0 100%;margin:0 0 .15rem}
 @media (min-width:600px){ .ui-head > .ui-sub{order:1;margin-top:.4rem}
@@ -2199,13 +2204,17 @@ _TOPSEARCH_CSS = """
     max-width:none;margin:0}
   body:not(.app).search-open .topbar .topsearch .suggest-list{left:0;right:0;width:auto}
   body:not(.app).search-open .topbar .searchbtn{color:var(--orange)} }
-body.search-fold .topbar .topsearch{display:none}
-body.search-fold .topbar .searchbtn{display:inline-flex}
-body.search-fold.search-open .topbar .topsearch{display:block;position:absolute;left:0;right:0;top:100%;
-  padding:.5rem 1.25rem .6rem;background:var(--navbar-bg);box-shadow:var(--shadow);flex:none;min-width:0;
-  max-width:none;margin:0}
-body.search-fold.search-open .topbar .topsearch .suggest-list{left:0;right:0;width:auto}
-body.search-fold.search-open .topbar .searchbtn{color:var(--orange)}
+@media (min-width:600px){
+  body.navrail:not(.app) .topbar .searchbtn{display:none}
+  body.navrail:not(.app) .topbar .topsearch{display:block;flex:1 1 auto;max-width:40rem;margin:0 auto}
+  body.navrail:not(.app) .topbar .wrap{flex-wrap:nowrap;padding-bottom:0}
+  body.navrail:not(.app) .topbar .right{flex:1 1 auto;justify-content:flex-end;padding-left:0;min-width:0}
+  body.navrail:not(.app) .topbar a.bell{display:inline-flex}
+  body.navrail:not(.app) .tabbar > a.bell{display:none}
+  body:is(.app,.navrail) .topbar :is(.left,.brand){flex:0 0 auto} }
+@media (min-width:600px) and (max-width:1279.98px) and ((pointer:coarse) or (hover:none)){
+  .topbar :is(.left,.brand){flex:0 0 auto}
+  .topbar .right{flex-basis:0} }
 .suggest-list li.head{padding:.5rem 1rem .2rem;font-size:.78rem;font-weight:700;text-transform:uppercase;
   letter-spacing:.04em;color:var(--menu-head);cursor:default}
 .suggest-list li.head:hover{background:none}
@@ -2456,7 +2465,7 @@ CSS += """
 html.navigating .navprogress{opacity:1;animation:navprogress 8s cubic-bezier(.1,.7,.3,1) forwards}
 @keyframes navprogress{from{transform:scaleX(.08)}to{transform:scaleX(.92)}}
 @media (prefers-reduced-motion:reduce){html.navigating .navprogress{animation:none;transform:scaleX(.6)}}
-@media (max-width:599.98px){h1{font-size:min(2rem,10vw)} h2{font-size:min(1.2rem,6vw)}
+@media (max-width:599.98px){h2{font-size:min(1.2rem,6vw)}
   .mtgbox .bh{--th:min(1.25rem,8vw);margin-right:calc(-1 * min(1.25rem, 18px))}}
 """
 

@@ -177,8 +177,6 @@ RAIL = """() => {
     moreItems: [...document.querySelectorAll('.tabbar details.more .menu a')]
       .map(a => a.getAttribute('href')),
     search: shown(document.querySelector('.topbar .topsearch')),
-    searchFold: document.body.classList.contains('search-fold')
-      && shown(document.querySelector('.topbar .searchbtn')),
     labels, doc: document.documentElement.scrollWidth, win: innerWidth,
     sep: (() => {
       const s = document.querySelector('.tabbar .rail-sep');
@@ -220,7 +218,7 @@ def test_the_open_fold_rail_holds_every_page_without_scrolling(
     else:
         assert got["scrolls"] and got["fadeEnd"] and not got["icons"], got
     assert got["doc"] == got["win"], got
-    assert got["search"] or (zoom != "none" and got["searchFold"]), got
+    assert got["search"], got
     sep = got["sep"]
     assert sep and got["bottoms"][3] < sep["top"] < got["tops"][5] and sep["height"] == 1, got
     assert 20 <= sep["width"] <= max(60, got["railRight"] - 40), got
