@@ -1284,7 +1284,7 @@
           }
           if (!link.el) link.el = p;
           if (cur && glue && cur.c.length && !link.sp.length && !link.nb.length && css(block).s.overflowWrap !== "normal" &&
-              !glue.contains(cur.c[cur.c.length - 1].el) && /\/$/.test(word(cur.c[cur.c.length - 1]))) link.free = true;
+              !glue.contains(cur.c[cur.c.length - 1].el) && /\/$/.test(word(cur.c[cur.c.length - 1]))) { link.free = true; link.slash = glue; }
           var w = m[0], at = 0, i, ch;
           for (i = 1; i <= w.length; i++) {
             ch = w.charAt(i - 1);
@@ -1549,6 +1549,8 @@
         seg.l.forEach(function (l, i) {
           var on = held(l), box = seg.c[i].atom || seg.c[i].opened;
           if (box && opts.boxes && box.matches(opts.boxes) && /^[.,;:!?)\]»”’]/.test(word(seg.c[i + 1]))) stop(box, seg.c[i + 1], segs, out);
+          if (l.slash && !/^WBR$/.test((l.slash.previousSibling || {}).nodeName))
+            out.push(function () { l.slash.parentNode.insertBefore(document.createElement("wbr"), l.slash); });
           if (l.bound) { if (on !== drawn(l)) out.push(function () { l.bound.classList.toggle("apart", !on); }); return; }
           if (l.bond) { bonds.push(l.bond); return; }
           if (l.glue) {
