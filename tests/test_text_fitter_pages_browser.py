@@ -9,7 +9,7 @@ from . import ui_matrix as M
 from .test_layout_checks_browser import pages  # noqa: F401
 from .test_overflow_sweep_browser import server  # noqa: F401
 from .test_text_fitter_browser import LINES
-from .waits import open_page, redrawn
+from .waits import open_page, redrawn, resize
 
 pytest.importorskip("playwright")
 
@@ -52,9 +52,9 @@ def test_the_collection_count_is_never_cut(pages, spacing: float) -> None:  # no
     page = pages("/collection", 320, scale=2)
     page.add_style_tag(content=f"main h1{{letter-spacing:{spacing}px !important}}")
     page.evaluate("() => window.dispatchEvent(new Event('resize'))")
-    page.set_viewport_size({"width": 321, "height": 1000})
+    resize(page, {"width": 321, "height": 1000})
     redrawn(page)
-    page.set_viewport_size({"width": 320, "height": 1000})
+    resize(page, {"width": 320, "height": 1000})
     page.evaluate(G.STILL)
     count = page.locator("main h1 .cn").first.inner_text().strip()
     lines = page.evaluate(LINES, "main h1")
@@ -152,7 +152,7 @@ def test_no_glued_run_breaks_at_any_width(pages, path: str) -> None:  # noqa: F8
     for text in (1, 2):
         page.evaluate(M.TEXT_SCALE, text)
         for width in range(320, 901, 116):
-            page.set_viewport_size({"width": width, "height": 1000})
+            resize(page, {"width": width, "height": 1000})
             page.evaluate(G.STILL)
             found += [(text, width, h) for h in page.evaluate(G.BROKEN)]
     assert found == []
@@ -261,7 +261,7 @@ def test_the_full_stop_stays_with_its_address_at_every_width(pages, path: str) -
     page = pages(path, 412)
     alone = []
     for width in range(400, 319, -1):
-        page.set_viewport_size({"width": width, "height": 900})
+        resize(page, {"width": width, "height": 900})
         page.evaluate(G.STILL)
         stops = page.evaluate(STOPS)
         assert stops
@@ -292,3 +292,37 @@ def test_a_count_keeps_its_ordinary_space(pages, path: str) -> None:  # noqa: F8
     counts = page.evaluate(COUNTS)
     assert counts
     assert [c for c in counts if "\u00a0" in re.sub(r"\u00a0\u00b7", "", c)] == []
+
+
+CHOICE = """(width) => {
+  document.getElementById('probe')?.remove();
+  document.querySelector('main').insertAdjacentHTML('afterbegin', `<div id=probe
+    style="width:${width}px;padding:0;border:0;margin:0"><label
+    style="display:flex;align-items:center;gap:10px;margin:0;font-size:32px"><input type=radio
+    style="width:22px;height:22px;flex:none;margin:0">Apply changes without asking</label></div>`); }"""
+CHOSEN = """() => {
+  const l = document.querySelector('#probe label'), t = l.lastChild, r = document.createRange();
+  const top = {};
+  let right = 0;
+  for (const m of t.data.matchAll(/\\S+/g)) {
+    r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length);
+    for (const w of m[0].split('\u00a0')) (top[Math.round(r.getBoundingClientRect().top)] ||= []).push(w);
+    right = Math.max(right, r.getBoundingClientRect().right); }
+  const lines = Object.entries(top).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  const c = document.createElement('canvas').getContext('2d'), s = getComputedStyle(l);
+  c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+  const room = l.getBoundingClientRect().width - 32, two = c.measureText('without asking').width;
+  return { over: Math.round(right - l.getBoundingClientRect().right),
+    last: lines.at(-1).length, spare: room - two }; }"""
+
+
+def test_words_beside_a_radio_button_keep_to_the_room_they_have(pages) -> None:  # noqa: F811
+    page = pages("/decks", 412)
+    seen = []
+    for width in range(180, 320, 4):
+        page.evaluate(CHOICE, width)
+        page.evaluate(G.STILL)
+        seen.append((width, page.evaluate(CHOSEN)))
+    assert [s for s in seen if s[1]["over"] > 0] == []
+    assert [s for s in seen if s[1]["spare"] > 1 and s[1]["last"] < 2] == []
+    assert seen[0][1]["spare"] < 0 < seen[-1][1]["spare"]

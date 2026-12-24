@@ -87,10 +87,10 @@ WIDTHS = range(320, 901, 4)
 
 
 def open_at(page, base: str, path: str, width: int, text: float) -> None:
-    from .waits import open_page, redrawn
+    from .waits import open_page, redrawn, resize
 
     url, _, state = path.partition("#")
-    page.set_viewport_size({"width": width, "height": 900})
+    resize(page, {"width": width, "height": 900})
     open_page(page, base + url)
     if state:
         page.evaluate(M.STATES[state][0])
@@ -101,12 +101,14 @@ def open_at(page, base: str, path: str, width: int, text: float) -> None:
 
 
 def sweep(page, base: str, paths: list[str], widths=WIDTHS, texts=(1, 2), words: bool = True) -> list[dict]:
+    from .waits import resize
+
     found: list[dict] = []
     for path in paths:
         for text in texts:
             open_at(page, base, path, max(widths), text)
             for width in sorted(widths, reverse=True):
-                page.set_viewport_size({"width": width, "height": 900})
+                resize(page, {"width": width, "height": 900})
                 page.evaluate(STILL)
                 hits = page.evaluate(BROKEN)
                 if words:

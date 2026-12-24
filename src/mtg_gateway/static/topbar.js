@@ -1199,6 +1199,15 @@
       return glyphs[key] + (parseFloat(s.letterSpacing) || 0) + (ch === NB ? parseFloat(s.wordSpacing) || 0 : 0);
     }
     function inner(e) { var c = css(e); return e.getBoundingClientRect().width - c.padL - c.padR; }
+    function beside(e) {
+      var c = css(e), out = 0;
+      if (!/flex$/.test(c.display) || /^column/.test(c.s.flexDirection) || c.s.flexWrap !== "nowrap") return 0;
+      for (var n = e.firstElementChild; n; n = n.nextElementSibling) {
+        if (n.textContent.trim() || css(n).out || !n.getClientRects().length) continue;
+        out += n.getBoundingClientRect().width + px(css(n).s, ["marginLeft", "marginRight"]) + (parseFloat(c.s.columnGap) || 0);
+      }
+      return out;
+    }
     function clipOf(e) {
       if (!e || e === document.body || e === document.documentElement) return document.documentElement.clientWidth;
       if (!clips.has(e)) clips.set(e, Math.min(css(e).clip ? inner(e) : Infinity, clipOf(e.parentElement)));
@@ -1396,7 +1405,7 @@
         var s = css(b.el).s, lh = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2;
         if (b.el.getBoundingClientRect().height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) < lh * 1.6) return [];
       }
-      var segs = flow(b.el), own = Math.min(inner(b.el), clipOf(b.el.parentElement)), wide = -1;
+      var segs = flow(b.el), own = Math.min(inner(b.el) - beside(b.el), clipOf(b.el.parentElement)), wide = -1;
       var key = Math.round(own * 2) + "|" + css(b.el).s.fontSize, lone = b.lone;
       function roomFor(seg, r) {
         if (fits(r.w, own)) return true;
@@ -1587,27 +1596,20 @@
       home.insertBefore(g, first);
       while (g.lastChild !== last) g.appendChild(g.nextSibling);
     }
-    function over(s, by) {
-      s.style.position = by ? "relative" : ""; s.style.left = by; s.style.marginLeft = by && "-" + by;
-    }
     function stop(box, c, segs, out) {
       var end = c.el.closest(".stop") || c.t, whole = end.previousSibling, g = document.createRange();
       if (!whole || whole.nodeType !== 1 || !whole.contains(box) || c.a !== 0) return;
       rects(c);
       g.selectNodeContents(box);
       var w = Array.prototype.reduce.call(g.getClientRects(), function (a, q) { return a + q.width; }, 0);
-      var room = segs.space(), long = !fits(w, room), hang = !long && !fits(w + c.w, room) ? Math.floor(c.w * 64) / 64 + "px" : "";
+      var long = !fits(w + c.w, segs.space());
       if (box.classList.contains("brk") === long) out.push(function () { box.className = long ? "brk-long" : "brk"; });
-      if (end.nodeType === 1) {
-        if (Math.abs((parseFloat(end.style.left) || 0) - (parseFloat(hang) || 0)) > 0.05) out.push(function () { over(end, hang); });
-        return;
-      }
+      if (end.nodeType === 1) return;
       out.push(function () {
         var tie = document.createElement("span"), s = document.createElement("span"), n = c.b - c.a;
         tie.className = "glue";
         s.className = "stop";
         s.textContent = word(c);
-        over(s, hang);
         end.nodeValue = end.nodeValue.slice(n);
         whole.parentNode.insertBefore(tie, whole);
         tie.appendChild(whole);

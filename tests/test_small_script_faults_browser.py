@@ -8,7 +8,7 @@ from . import glued_runs as G
 from . import ui_matrix as M
 from .test_layout_checks_browser import pages  # noqa: F401
 from .test_overflow_sweep_browser import server  # noqa: F401
-from .waits import open_page
+from .waits import open_page, resize
 
 pytest.importorskip("playwright")
 
@@ -49,7 +49,7 @@ def test_a_button_that_grows_back_loses_its_short_name(pages) -> None:  # noqa: 
     page = pages("/decks/42", 360, scale=2)
     page.evaluate(G.STILL)
     assert page.locator(".sw-s").count()
-    page.set_viewport_size({"width": 1920, "height": 1000})
+    resize(page, {"width": 1920, "height": 1000})
     page.wait_for_function("() => !document.querySelector('.sw-s')", timeout=3_000)
     left = page.evaluate("() => document.querySelectorAll('[aria-labelledby^=sw-], [data-sw]').length")
     assert left == 0
@@ -104,6 +104,6 @@ MARKED = """() => [...document.querySelectorAll('.has-btn-row')].map((p) =>
 def test_a_widened_row_drops_the_mark_of_a_button_on_its_own_line(pages) -> None:  # noqa: F811
     page = pages("/collection", 360, scale=2)
     page.evaluate(G.STILL)
-    page.set_viewport_size({"width": 1280, "height": 1000})
+    resize(page, {"width": 1280, "height": 1000})
     page.evaluate(G.STILL)
     assert [name for name, holds in page.evaluate(MARKED) if not holds] == []
