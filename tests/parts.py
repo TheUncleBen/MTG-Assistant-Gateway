@@ -7,10 +7,12 @@ import re
 import sys
 from collections import defaultdict
 from collections.abc import Iterable
+from itertools import combinations
 from pathlib import Path
 
 TIMES = Path(__file__).with_name("test_times.json")
 SLOW = 3.0
+WORKERS = 4
 LINE = re.compile(r"(?:^|\s)(\d+\.\d+)s (setup|call|teardown)\s+(tests/\S+\.py::.+?)\s*$")
 
 
@@ -23,15 +25,20 @@ def seconds(ids: Iterable[str], times: dict[str, float]) -> dict[str, float]:
     return {i: times.get(i, rest) for i in ids}
 
 
-def split(ids: list[str], parts: int, times: dict[str, float]) -> list[list[str]]:
+def split(ids: list[str], parts: int, times: dict[str, float], workers: int = WORKERS) -> list[list[str]]:
     cost = seconds(ids, times)
     at = {i: n for n, i in enumerate(ids)}
-    bins = [(0.0, p) for p in range(parts)]
+    spent = [0.0] * parts
+    free = [(0.0, w, p) for w in range(workers) for p in range(parts)]
     out: list[list[str]] = [[] for _ in range(parts)]
     for i in sorted(ids, key=lambda i: (-cost[i], at[i])):
-        total, p = heapq.heappop(bins)
+        if cost[i] >= SLOW:
+            total, w, p = heapq.heappop(free)
+            heapq.heappush(free, (total + cost[i], w, p))
+        else:
+            p = spent.index(min(spent))
         out[p].append(i)
-        heapq.heappush(bins, (total + cost[i], p))
+        spent[p] += cost[i]
     return [sorted(b, key=at.__getitem__) for b in out]
 
 
@@ -40,10 +47,38 @@ def slowest_first(ids: list[str], times: dict[str, float], workers: int = 1) -> 
     slow = sorted((i for i in ids if cost[i] >= SLOW), key=lambda i: -cost[i])
     held = set(slow)
     rest = [i for i in ids if i not in held]
+    if workers > 1 and workers < len(ids) and len(rest) < 4 * workers:
+        return _shortest_run(slow + rest, cost, workers)
     if workers < 2 or len(rest) < workers or len(slow) < workers:
         return slow + rest
     head = [i for pair in zip(slow[:workers], rest[:workers], strict=True) for i in pair]
     return head + slow[workers:] + rest[workers:]
+
+
+def ends(order: list[str], cost: dict[str, float], workers: int) -> list[float]:
+    if len(order) < 2 * workers:
+        return sorted((sum(cost[i] for i in order[w::workers]) for w in range(workers)), reverse=True)
+    next_one = [cost[order[2 * w + 1]] for w in range(workers)]
+    busy = [(cost[order[2 * w]], w) for w in range(workers)]
+    heapq.heapify(busy)
+    for i in order[2 * workers :]:
+        now, w = heapq.heappop(busy)
+        heapq.heappush(busy, (now + next_one[w], w))
+        next_one[w] = cost[i]
+    return sorted((now + next_one[w] for now, w in busy), reverse=True)
+
+
+def _shortest_run(order: list[str], cost: dict[str, float], workers: int) -> list[str]:
+    best, better = ends(order, cost, workers), True
+    while better:
+        better = False
+        for a, b in combinations(range(len(order)), 2):
+            tried = order.copy()
+            tried[a], tried[b] = tried[b], tried[a]
+            took = ends(tried, cost, workers)
+            if took < best:
+                order, best, better = tried, took, True
+    return order
 
 
 def digest(ids: Iterable[str]) -> str:

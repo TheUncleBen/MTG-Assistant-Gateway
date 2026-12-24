@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import random
 
+import pytest
+
 from . import parts
 
 
@@ -43,6 +45,76 @@ def test_the_slowest_tests_start_first() -> None:
     four = parts.slowest_first(ids, times, 4)
     assert sorted(four) == sorted(ids)
     assert four[0:8:2] == one[:4] and not any(i in times for i in four[1:8:2])
+
+
+LONG = {
+    "tests/test_long.py::test_a": 1337.0,
+    **{f"tests/test_long.py::test_{n}": 1000.0 - 60 * n for n in range(11)},
+    "tests/test_long.py::test_z": 1.0,
+}
+
+
+def test_few_long_tests_end_together() -> None:
+    for names in (list(LONG), list(LONG)[:7], list(LONG)[:8]):
+        cost = {i: LONG[i] for i in names}
+        order = parts.slowest_first(names, {"": 1.0, **cost}, 4)
+        assert sorted(order) == sorted(names)
+        took = parts.ends(order, cost, 4)[0]
+        assert took < 1.12 * max(max(cost.values()), sum(cost.values()) / 4), (len(names), took)
+
+
+def test_the_two_longest_page_checks_do_not_share_a_worker() -> None:
+    page = {i: s for i, s in parts.load().items() if "test_ui_matrix_browser" in i}
+    assert page
+    for ids in parts.split(sorted(page), 8, page):
+        order = parts.slowest_first(ids, page, 4)
+        fair = max(max(page[i] for i in ids), sum(page[i] for i in ids) / 4)
+        assert parts.ends(order, page, 4)[0] < 1.3 * fair
+
+
+class _Node:
+    shutting_down = False
+
+    def __init__(self, name: str) -> None:
+        self.gateway = self
+        self.id = name
+        self.held: list[int] = []
+
+    def send_runtest_some(self, indices: list[int]) -> None:
+        self.held += indices
+
+    def shutdown(self) -> None:
+        self.shutting_down = True
+
+
+def test_the_end_is_the_one_the_runner_reaches() -> None:
+    from xdist.scheduler.load import LoadScheduling
+
+    class Options:
+        maxschedchunk = 1
+
+        def getvalue(self, name: str) -> object:
+            return [f"4*{name}"] if name == "tx" else 1
+
+        def getoption(self, name: str) -> object:
+            return self.getvalue(name)
+
+    names = list(LONG)
+    for ids in (names, names[:7], names[:8]):
+        sched = LoadScheduling(Options(), None)
+        sched.numnodes = 4
+        nodes = [_Node(f"gw{n}") for n in range(4)]
+        for node in nodes:
+            sched.add_node(node)
+            sched.add_node_collection(node, ids)
+        sched.schedule()
+        now = {node: 0.0 for node in nodes}
+        while any(node.held for node in nodes):
+            node = min((n for n in nodes if n.held), key=lambda n: now[n] + LONG[ids[n.held[0]]])
+            i = node.held.pop(0)
+            now[node] += LONG[ids[i]]
+            sched.mark_test_complete(node, i, LONG[ids[i]])
+        assert sorted(now.values(), reverse=True) == pytest.approx(parts.ends(ids, LONG, 4))
 
 
 def test_the_times_come_from_the_logs() -> None:
