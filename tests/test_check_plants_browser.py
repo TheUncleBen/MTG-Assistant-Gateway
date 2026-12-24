@@ -270,6 +270,41 @@ PLANTS: dict[str, Plant] = {
         "<table><tr><th colspan=2>Name</th><th scope=col>Cost</th></tr>"
         "<tr><td>Sol</td><td style='visibility:hidden'>Ring</td><td>1</td></tr></table>",
     ),
+    "a menu button off the arrow's line": Plant(
+        "row-end",
+        "<div class=mm-item style='display:flex;align-items:flex-start'><details><summary style='display:block;height:44px'><i class=chev aria-hidden=true style='display:inline-block;width:20px;height:20px;margin-top:12px'>v</i></summary></details><button class=kebab style='width:44px;height:44px;margin-top:10px'>⋮</button></div>",
+        "<div class=mm-item style='display:flex;align-items:flex-start'><details><summary style='display:block;height:44px'><i class=chev aria-hidden=true style='display:inline-block;width:20px;height:20px;margin-top:12px'>v</i></summary></details><button class=kebab style='width:44px;height:44px;margin-top:0px'>⋮</button></div>",
+    ),
+    "a value beside its label": Plant(
+        "table-cols",
+        "<style>.r{display:grid;grid-template-columns:200px 60px 60px;list-style:none}</style><div class='deckview table'><ul class=rows style='padding:0;width:360px'><li class='th r'><span class=n>Name</span><span class=mv>MV</span><span class=mc>Cost</span></li><li class='row r'><span class=n>Sol Ring</span><span class=mv>1</span><span class=mc style='position:relative;left:20px'>1</span></li></ul></div>",
+        "<style>.r{display:grid;grid-template-columns:200px 60px 60px;list-style:none}</style><div class='deckview table'><ul class=rows style='padding:0;width:360px'><li class='th r'><span class=n>Name</span><span class=mv>MV</span><span class=mc>Cost</span></li><li class='row r'><span class=n>Sol Ring</span><span class=mv>1</span><span class=mc >1</span></li></ul></div>",
+    ),
+    "a value over the next one": Plant(
+        "table-cols",
+        "<style>.r{display:grid;grid-template-columns:200px 60px 60px;list-style:none}</style><div class='deckview table'><ul class=rows style='padding:0;width:360px'><li class='th r'><span class=n>Name</span><span class=mv>MV</span><span class=mc>Cost</span></li><li class='row r'><span class=n>Sol Ring</span><span class=mv>1</span><span class=mc style='margin-left:-60px'>1</span></li></ul></div>",
+        "<style>.r{display:grid;grid-template-columns:200px 60px 60px;list-style:none}</style><div class='deckview table'><ul class=rows style='padding:0;width:360px'><li class='th r'><span class=n>Name</span><span class=mv>MV</span><span class=mc>Cost</span></li><li class='row r'><span class=n>Sol Ring</span><span class=mv>1</span><span class=mc >1</span></li></ul></div>",
+    ),
+    "a badge beside a setting's name": Plant(
+        "badge-beside",
+        "<div class=set-row style='width:360px'><b class=set-label style='display:inline-block'>Watchlists</b> <span class=set-badge style='display:inline-block'>Default</span></div>",
+        "<div class=set-row style='width:360px'><b class=set-label style='display:block'>Watchlists</b> <span class=set-badge style='display:inline-block'>Default</span></div>",
+    ),
+    "an edged box inside an edged panel": Plant(
+        "panel-in-panel",
+        "<div class=panel style='background:#eee;border:1px solid #888;padding:12px'><div style='background:#ddd;border:1px solid #888'><p>Red 4</p></div></div>",
+        "<div class=panel style='background:#eee;border:1px solid #888;padding:12px'><div style='background:#ddd;'><p>Red 4</p></div></div>",
+    ),
+    "a paragraph squeezed to 100 px": Plant(
+        "word-column",
+        "<div style='display:flex;width:380px'><i style='flex:none;width:40px;height:90px;background:#999'>x</i><p style='margin:0;font-size:16px;width:100px'>Legendary Creature enchantment</p></div>",
+        "<div style='display:flex;width:380px'><i style='flex:none;width:40px;height:90px;background:#999'>x</i><p style='margin:0;font-size:16px;width:280px'>Legendary Creature enchantment</p></div>",
+    ),
+    "a count cut by its own box": Plant(
+        "cut-text",
+        "<ul><li><span style='display:inline-block;max-width:1.6em;overflow:hidden;white-space:nowrap'>15 → 14</span> Sol Ring</li></ul>",
+        "<ul><li><span style='display:inline-block;white-space:nowrap'>15 → 14</span> Sol Ring</li></ul>",
+    ),
     "a small link beside a label": Plant(
         "target",
         "<ul><li>Tools <a href='#'>Edit</a></li></ul>",

@@ -2172,9 +2172,10 @@ CHECKS = (
       const rg = document.createRange(); rg.selectNodeContents(t);
       const rr = [...rg.getClientRects()].filter(q => q.width > 0); if (!rr.length) continue;
       const right = Math.max(...rr.map(q => q.right)), left = Math.min(...rr.map(q => q.left));
-      for (let a = el.parentElement, i = 0; a && a !== document.body && i < 8; a = a.parentElement, i++) {
+      for (let a = el, i = 0; a && a !== document.body && i < 8; a = a.parentElement, i++) {
         const cs = getComputedStyle(a);
         if (!/(hidden|clip)/.test(cs.overflowX)) continue;
+        if (a === el && (cs.display === 'inline' || cs.textOverflow === 'ellipsis')) continue;
         const ar = a.getBoundingClientRect();
         if (ar.width <= 2 && ar.height <= 2) break;
         if ((right > ar.right + 1 || left < ar.left - 1) && !faded(a)) { add('cut-text', el, 'words cut at the edge of ' + name(a).split(' "')[0] + ' (' + Math.round(right - ar.right) + 'px past)'); }
@@ -2311,6 +2312,62 @@ CHECKS = (
       if (!cells.length || cells.some(cellDrawn) === cellDrawn(h)) continue;
       add('table-cols', h, 'the column "' + h.textContent.trim() + '" ' + (cellDrawn(h) ? 'has its header and hides its values' : 'shows its values and hides its header'));
     }
+  }
+
+  const seeThrough = (c) => c === 'transparent' || /, 0\)$/.test(c) || /\/ 0\)$/.test(c);
+  const inked = (e) => { const c = getComputedStyle(e); return cellDrawn(e) && parseFloat(c.opacity) > .5 && !seeThrough(c.color); };
+  const wordsBox = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
+  for (const ul of document.querySelectorAll('.deckview.table ul.rows')) {
+    const th = ul.querySelector(':scope > .th');
+    if (!visible(ul) || !th) continue;
+    const told = new Set(), tell = (el, msg) => { if (!told.has(msg)) { told.add(msg); add('table-cols', el, msg); } };
+    for (const h of [...th.children].filter(inked)) {
+      const word = h.textContent.trim(), key = [...h.classList][0], hb = wordsBox(h), tb = th.getBoundingClientRect();
+      if (!word) continue;
+      if (hb.top < tb.top - 1 || hb.bottom > tb.bottom + 1 || hb.right > innerWidth + 1) tell(h, 'the label "' + word + '" is cut');
+      if (!key) continue;
+      for (const v of ul.querySelectorAll(':scope > .row > .' + key)) {
+        if (!inked(v)) continue;
+        const a = h.getBoundingClientRect(), b = v.getBoundingClientRect();
+        if (Math.abs(a.left - b.left) > 1 && Math.abs(a.right - b.right) > 1) { tell(v, 'the value of "' + word + '" is not under its label'); break; }
+      }
+    }
+    for (const line of ul.querySelectorAll(':scope > .th, :scope > .row')) {
+      const parts = [...line.children].filter(e => inked(e) && e.textContent.trim() && getComputedStyle(e).position !== 'absolute').map(e => [e, wordsBox(e)]);
+      parts.forEach(([x, a], i) => parts.slice(i + 1).forEach(([y, b]) => {
+        if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 2 && b.top < a.bottom - 2)
+          tell(x, 'its ' + (x.classList[0] || 'name') + ' lies over its ' + (y.classList[0] || 'name'));
+      }));
+    }
+  }
+
+  for (const row of document.querySelectorAll(':has(> .kebab)')) {
+    const dots = row.querySelector(':scope > .kebab'), dr = dots.getBoundingClientRect();
+    if (!visible(dots)) continue;
+    const chev = [...row.querySelectorAll('.chev')].find(e => { const q = e.getBoundingClientRect();
+      return q.width > 1 && getComputedStyle(e).visibility !== 'hidden' && !dots.contains(e) && e.closest(':has(> .kebab)') === row && q.right <= dr.left + 2 && dr.left - q.right < 48 && q.bottom > dr.top && q.top < dr.bottom; });
+    if (!chev) continue;
+    const mid = (e) => { const q = e.getBoundingClientRect(); return (q.top + q.bottom) / 2; }, off = mid(chev) - mid(dots);
+    if (Math.abs(off) > 1) add('row-end', dots, 'the arrow and the menu button at the end of its row are ' + Math.abs(off).toFixed(1) + 'px off one line');
+  }
+
+  for (const b of document.querySelectorAll('.set-row .set-badge')) {
+    const n = b.closest('.set-row').querySelector('.set-label');
+    if (n && visible(b) && visible(n) && b.getBoundingClientRect().top < n.getBoundingClientRect().bottom - 1) { add('badge-beside', b, 'its badge stands beside the name, not under it'); break; }
+  }
+
+  const edged = (e) => {
+    const c = getComputedStyle(e);
+    if (!visible(e) || seeThrough(c.backgroundColor)) return false;
+    const sides = ['Top', 'Right', 'Bottom', 'Left'].filter(x => parseFloat(c['border' + x + 'Width']) > 0 && c['border' + x + 'Style'] !== 'none' && !seeThrough(c['border' + x + 'Color']));
+    return sides.length > 2 || (c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0) || c.boxShadow !== 'none';
+  };
+  const CONTROL = 'button, a, input, select, textarea, summary, label, [role=button], [role=tablist], [role=group]';
+  for (const p of document.querySelectorAll('.panel, .card, .ui-card')) {
+    if (!edged(p)) continue;
+    const inner = [...p.querySelectorAll('div, section, article, aside, ul, ol, details, fieldset, table')]
+      .find(e => !e.closest(CONTROL) && e.children.length && edged(e));
+    if (inner) { add('panel-in-panel', inner, 'a box with an edge inside ' + name(p)); break; }
   }
 
   for (const e of document.querySelectorAll('[class*=empty]:not(.ui-empty):not(:has(*))')) {

@@ -256,7 +256,10 @@
     return { out, items: items.length, scrollers: boxes.length, steps };
   };
 
-  const fontPx = (el) => px(getComputedStyle(el).fontSize) * (el.currentCSSZoom || 1);
+  const fontPx = (el) => {
+    const size = px(getComputedStyle(el).fontSize), box = el instanceof SVGGraphicsElement && el.ownerSVGElement && el.getScreenCTM();
+    return size * (box ? Math.hypot(box.b, box.d) : el.currentCSSZoom || 1);
+  };
 
   const pathOf = (el, root) => {
     const parts = [];
