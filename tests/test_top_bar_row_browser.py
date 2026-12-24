@@ -5,7 +5,7 @@ import pytest
 from . import ui_matrix as M
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
-from .waits import open_page, redrawn
+from .waits import open_page, redrawn, resize, sized
 
 pytest.importorskip("playwright")
 
@@ -73,8 +73,8 @@ def test_the_top_bar_is_one_row_with_room_between_its_parts_at_every_width(scree
     bad = []
     open_page(page, server.base + "/history")
     for width in range(320, 1001, 10):
-        page.set_viewport_size({"width": width, "height": 800})
-        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", 14 * text)
+        resize(page, {"width": width, "height": 800})
+        page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), 14 * text)
         redrawn(page)
         got = page.evaluate(BAR)
         fits = got["high"] <= 72 and got["rows"] == 1 and got["gap"] >= 7.95 and got["wide"] <= 0
@@ -144,9 +144,9 @@ def test_the_bar_check_sees_a_planted_fault(screen, server, css, sees):  # noqa:
 
 def test_the_bar_never_widens_a_600_px_touch_page_at_the_largest_text(screen, server):  # noqa: F811
     page = screen("tablet")
-    page.set_viewport_size({"width": 600, "height": 900})
+    resize(page, {"width": 600, "height": 900})
     open_page(page, server.base + "/history")
-    page.evaluate("document.documentElement.style.fontSize = '32px'")
+    page.evaluate(sized("document.documentElement.style.fontSize = '32px'"))
     redrawn(page)
     redrawn(page)
     assert page.evaluate("document.documentElement.scrollWidth") == 600
@@ -157,9 +157,9 @@ def test_the_bar_keeps_its_gaps_on_wide_windows(screen, server):  # noqa: F811
     open_page(page, server.base + "/history")
     bad = []
     for text in (14, 28):
-        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", text)
+        page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), text)
         for width in range(1000, 1941, 40):
-            page.set_viewport_size({"width": width, "height": 800})
+            resize(page, {"width": width, "height": 800})
             redrawn(page)
             seen = page.evaluate(BAR)
             if seen["rows"] > 1 or seen["gap"] < 7.9:
@@ -170,12 +170,12 @@ def test_the_bar_keeps_its_gaps_on_wide_windows(screen, server):  # noqa: F811
 @pytest.mark.parametrize("px", [28, 32])
 def test_a_tablet_browser_has_one_bar_row_and_the_name_where_it_fits_at_large_text(screen, server, px):  # noqa: F811
     page = screen("tablet")
-    page.set_viewport_size({"width": 984, "height": 800})
+    resize(page, {"width": 984, "height": 800})
     open_page(page, server.base + "/history")
-    page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
+    page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), px)
     bars = {}
     for width in (900, 984, 1100, 1190, 1279):
-        page.set_viewport_size({"width": width, "height": 800})
+        resize(page, {"width": width, "height": 800})
         redrawn(page)
         bars[width] = page.evaluate(BAR)
     assert [w for w, b in bars.items() if w >= 984 and not b["name"]] == [], bars
@@ -187,28 +187,28 @@ def test_a_tablet_browser_has_one_bar_row_and_the_name_where_it_fits_at_large_te
 @pytest.mark.parametrize("key", ["tablet", "app"])
 def test_the_server_name_takes_the_place_of_the_long_search_hint(screen, server, key):  # noqa: F811
     page = screen(key)
-    page.set_viewport_size({"width": 834, "height": 800})
+    resize(page, {"width": 834, "height": 800})
     open_page(page, server.base + "/history")
     plain = page.evaluate(BAR)
     assert plain["asked"] == "Cards and decks" and plain["name"]
-    page.evaluate("() => { document.documentElement.style.fontSize = '28px' }")
+    page.evaluate(sized("() => { document.documentElement.style.fontSize = '28px' }"))
     redrawn(page)
     seen = {}
     for width in (600, 720, 780, 834, 884, 984):
-        page.set_viewport_size({"width": width, "height": 800})
+        resize(page, {"width": width, "height": 800})
         redrawn(page)
         b = seen[width] = page.evaluate(BAR)
         assert b["rows"] == 1 and b["whole"] and b["gap"] >= 7.5 and b["wide"] <= 0, (width, b)
     assert [w for w, b in seen.items() if b["name"]] == [834, 884, 984]
     assert [w for w, b in seen.items() if b["asked"] == "Search"] == [834, 884]
-    page.set_viewport_size({"width": 834, "height": 800})
+    resize(page, {"width": 834, "height": 800})
     page.evaluate(
         "(t) => { document.querySelector('.brand .word').textContent = t }", "A longer name of a server " * 2
     )
     redrawn(page)
     long = page.evaluate(BAR)
     assert not long["name"] and long["asked"] == "Cards and decks", long
-    page.set_viewport_size({"width": 1100, "height": 800})
+    resize(page, {"width": 1100, "height": 800})
     page.evaluate("() => { document.querySelector('.brand .word').textContent = 'W'.repeat(40) }")
     page.evaluate("() => window.dispatchEvent(new Event('resize'))")
     redrawn(page)

@@ -5,7 +5,7 @@ import pytest
 from . import ui_matrix as M
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
-from .waits import open_page, redrawn
+from .waits import open_page, redrawn, sized
 
 pytest.importorskip("playwright")
 
@@ -50,7 +50,7 @@ def _rings(server, path: str, key: str, text: int, fault: str = "") -> dict:  # 
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
         open_page(page, server.base + path)
-        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", 14 * text)
+        page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), 14 * text)
         if fault:
             page.add_style_tag(content=fault)
         redrawn(page)

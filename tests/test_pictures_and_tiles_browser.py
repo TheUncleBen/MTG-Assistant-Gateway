@@ -9,7 +9,7 @@ from . import picture_sizes as ps
 from . import ui_matrix as M
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
-from .waits import open_page, redrawn, settled
+from .waits import open_page, redrawn, resize, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -258,10 +258,10 @@ def test_the_pictures_of_the_printings_keep_their_size_at_every_width(screen, se
             page.locator(".pptile").first.click()
             page.wait_for_selector(".ppbig")
         for width in widths:
-            page.set_viewport_size({"width": width, "height": 1000})
+            resize(page, {"width": width, "height": 1000})
             got = []
             for px in (14, 28):
-                page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
+                page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), px)
                 redrawn(page)
                 got.append(page.evaluate(PRINTINGS, big))
             if any(abs(a - b) > 1 for a, b in zip(*got, strict=True)):
@@ -287,12 +287,12 @@ PARTED = r"""() => [...document.querySelectorAll('.ph')].flatMap((p) => {
 )
 def test_no_word_parts_inside_an_empty_picture_place_at_large_text(screen, server, path, width):  # noqa: F811
     page = screen("phone")
-    page.set_viewport_size({"width": width, "height": 780})
+    resize(page, {"width": width, "height": 780})
     _open(page, server.base, path)
     assert page.locator(".ph").count()
     parted = []
     for px in (28, 32):
-        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
+        page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), px)
         redrawn(page)
         redrawn(page)
         parted += page.evaluate(PARTED)
@@ -314,10 +314,10 @@ COVERED = r"""() => [...document.querySelectorAll('.deckview .c > .ph')].flatMap
 def test_the_type_line_never_covers_the_name_in_stacks(screen, server, width, size):  # noqa: F811
     server.db.set_pref("user-1", "card.size", size)
     page = screen("phone")
-    page.set_viewport_size({"width": width, "height": 780})
+    resize(page, {"width": width, "height": 780})
     _open(page, server.base, "/decks/42?view=stacks")
     for px in (14, 28):
-        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
+        page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), px)
         redrawn(page)
         redrawn(page)
         assert page.evaluate(COVERED) == [], px
@@ -351,18 +351,18 @@ NAME_SIZES = """() => Object.fromEntries([...document.querySelectorAll('.deckvie
 def test_no_mark_lies_on_the_words_of_a_small_empty_place(screen, server, width, view):  # noqa: F811
     server.db.set_pref("user-1", "card.size", "s")
     page = screen("phone")
-    page.set_viewport_size({"width": width, "height": 780})
+    resize(page, {"width": width, "height": 780})
     _open(page, server.base, f"/decks/42?view={view}")
     assert page.locator(".deckview .c > .owned").count()
     sizes = {}
     for px in (14, 28):
-        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
+        page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), px)
         redrawn(page)
         redrawn(page)
         assert page.evaluate(MARKED) == [], px
         sizes[px] = page.evaluate(NAME_SIZES)
     assert [k for k, v in sizes[28].items() if v < sizes[14][k] * 0.69] == []
-    page.evaluate("() => { document.documentElement.style.fontSize = '32px' }")
+    page.evaluate(sized("() => { document.documentElement.style.fontSize = '32px' }"))
     redrawn(page)
     redrawn(page)
     assert page.evaluate(MARKED) == [], 32
@@ -388,7 +388,7 @@ def test_a_missing_cover_keeps_its_size_and_its_words_double(screen, server, nam
     _open(page, server.base, "/decks/42/settings")
     seen = []
     for px in (14, 28):
-        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
+        page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), px)
         redrawn(page)
         seen.append(page.evaluate(COVER))
     assert seen[0]["pic"] == seen[1]["pic"]
@@ -401,7 +401,7 @@ def test_a_hyphenated_name_stays_whole_in_narrow_text_columns(screen, server):  
     parted = []
     _open(page, server.base, "/decks/42?view=text")
     for width in range(750, 766, 3):
-        page.set_viewport_size({"width": width, "height": 780})
+        resize(page, {"width": width, "height": 780})
         redrawn(page)
         redrawn(page)
         parted += page.evaluate(
@@ -437,7 +437,7 @@ def test_the_pictures_of_my_decks_keep_their_size_and_the_name_moves_below(scree
     plain = page.evaluate(DECK_TILES)
     assert plain and all(t["inside"] for t in plain)
     for px in (28, 32):
-        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
+        page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), px)
         redrawn(page)
         large = page.evaluate(DECK_TILES)
         for was, now in zip(plain, large, strict=True):
@@ -450,11 +450,11 @@ def test_the_pictures_of_my_decks_keep_their_size_and_the_name_moves_below(scree
 @pytest.mark.parametrize("width", [600, 700, 800, 900, 1000, 1100, 1200, 1279, 1440, 1920])
 def test_the_pictures_of_my_decks_keep_their_size_in_every_computer_window(screen, server, width):  # noqa: F811
     page = screen("laptop")
-    page.set_viewport_size({"width": width, "height": 900})
+    resize(page, {"width": width, "height": 900})
     _open(page, server.base, "/")
     page.wait_for_selector(".home .recent .rd a")
     plain = [t["width"] for t in page.evaluate(DECK_TILES)]
     for px in (28, 32):
-        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
+        page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), px)
         redrawn(page)
         assert [t["width"] for t in page.evaluate(DECK_TILES)] == pytest.approx(plain, abs=1), px

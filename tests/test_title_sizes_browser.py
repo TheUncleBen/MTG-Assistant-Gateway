@@ -5,7 +5,7 @@ import pytest
 from . import ui_matrix as M
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
-from .waits import open_page, redrawn
+from .waits import open_page, redrawn, sized, styled
 
 pytest.importorskip("playwright")
 
@@ -47,7 +47,7 @@ def screen(server):  # noqa: F811
 
 
 def _title(page, text: int, name: str | None = None) -> dict:
-    page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", 14 * text)
+    page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), 14 * text)
     if name:
         page.evaluate(
             "(n) => { document.querySelector('h1.deckname > span').textContent = n;"
@@ -84,5 +84,5 @@ def test_a_deck_name_of_one_long_word_keeps_its_size_and_stays_whole(screen, ser
 def test_the_title_check_sees_a_planted_fault(screen, server):  # noqa: F811
     page = screen("phone")
     open_page(page, server.base + "/decks")
-    page.add_style_tag(content="h1{font-size:min(2rem,8vw)!important}")
+    styled(page, "h1{font-size:min(2rem,8vw)!important}")
     assert _title(page, 2)["size"] < page.evaluate("innerWidth") / 10 * 0.875
