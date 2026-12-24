@@ -505,3 +505,32 @@ def test_a_number_has_its_name_where_the_heading_row_is_hidden(server: Server, p
             assert page.locator(f"{cell}:visible").count()
             assert page.evaluate(nameless, cell) == 0, display
             page.context.close()
+
+
+@pytest.mark.parametrize("path", ["/account", "/collection/lists", "/binder"])
+def test_the_parts_of_a_settings_row_stay_whole_and_apart_on_a_narrow_phone(
+    server: Server,  # noqa: F811
+    path: str,
+) -> None:
+    _skip_without_chromium()
+    faults = """() => [...document.querySelectorAll('.ygrp .rows > .yrow:not(details), .ygrp details.yrow > summary')].filter(r => r.checkVisibility()).flatMap(r => {
+      const box = e => { const g = document.createRange(); g.selectNodeContents(e); return [...g.getClientRects()]; };
+      const icon = r.querySelector(':scope > svg.i'), parts = [...r.querySelectorAll(':scope > :is(.lbl,.val)')];
+      const lines = parts.map(box), out = [];
+      const meet = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      if (icon && lines.flat().some(l => meet(l, icon.getBoundingClientRect()))) out.push('icon: ' + r.textContent);
+      if (lines.length > 1 && lines[0].some(a => lines[1].some(b => meet(a, b)))) out.push('value: ' + r.textContent);
+      const name = r.querySelector(':scope > .lbl');
+      if (name && !name.children.length) for (const m of name.textContent.matchAll(/\\S+/g)) {
+        const g = document.createRange(); g.setStart(name.firstChild, m.index); g.setEnd(name.firstChild, m.index + m[0].length);
+        if (g.getClientRects().length > 1 && !/-/.test(m[0])) out.push('split: ' + m[0]);
+      }
+      return out;
+    })"""
+    with _browser(server) as open_at:
+        page = open_at(path, "phone", 1)
+        resize(page, {"width": 320, "height": 640})
+        page.evaluate(BROWSER_TEXT)
+        redrawn(page)
+        assert page.locator(".ygrp .rows > .yrow:visible").count()
+        assert page.evaluate(faults) == []

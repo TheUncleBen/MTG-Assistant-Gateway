@@ -242,6 +242,7 @@ HUB_CSS = """
   .ygrp .rows > .yrow:not(details) .lbl.lbl.lbl.lbl,.ygrp .rows > details.yrow > summary .lbl.lbl.lbl.lbl{
     grid-column:1 / -1;grid-row:3}
   .ygrp .rows > .yrow:not(.fits) .val.val{grid-column:1 / -1;grid-row:4}
+  .ygrp .rows > .yrow.fits .val.val{grid-column:2 / 4;white-space:normal}
 }
 @container (max-width:11em) and (max-width:154.9px){
   .ygrp .rows > .yrow:not(details) > svg.i,.ygrp .rows > details.yrow > summary > svg.i,
