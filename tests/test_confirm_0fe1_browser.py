@@ -384,7 +384,8 @@ def test_the_in_binder_pill_keeps_to_one_line(server: Server, site, width: int) 
         page = ctx.new_page()
         _goto(page, server, "/watchlist")
         lines = page.evaluate(
-            "() => [...document.querySelectorAll('.owned')].filter(e => e.getClientRects().length).map(e => {"
+            "() => [...document.querySelectorAll('.ui-lbl.has-copy')]"
+            ".filter(e => e.getClientRects().length).map(e => {"
             " const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), tops = [];"
             " for (let n = w.nextNode(); n; n = w.nextNode()) { const r = document.createRange();"
             "  r.selectNodeContents(n);"

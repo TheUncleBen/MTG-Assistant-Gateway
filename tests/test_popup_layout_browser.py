@@ -852,3 +852,26 @@ def test_the_custom_card_box_holds_its_rows(go, width: int, mode: str | None) ->
         em: parseFloat(getComputedStyle(document.documentElement).fontSize) }; }""")
     assert got["over"] <= 1 and got["words"] <= 1 and got["wide"] <= 1, got
     assert got["artist"] >= min(10 * got["em"], got["room"] * 0.8), got
+
+
+@pytest.mark.parametrize("width", [412, 600, 1280])
+def test_the_fields_keep_their_width_while_a_picture_is_cropped(go, width: int) -> None:
+    from io import BytesIO
+
+    from PIL import Image
+
+    file = BytesIO()
+    Image.new("RGB", (500, 700), "teal").save(file, "PNG")
+    page = go("/lists/custom", width, 1000)
+    page.evaluate("() => document.querySelector('.lp .tr[data-row] .kebab').click()")
+    page.locator(".ctxmenu [role=menuitem]", has_text="Edit…").click()
+    with page.expect_file_chooser() as chosen:
+        page.locator(".mtgbox .lp-face:not([hidden]) .lp-pick").first.click()
+    chosen.value.set_files({"name": "a.png", "mimeType": "image/png", "buffer": file.getvalue()})
+    page.locator(".mtgbox .lp-cropper:not([hidden])").wait_for()
+    quiet(page)
+    got = page.locator(".mtgbox-scrim .mtgbox .body").evaluate(
+        "(b) => ({ over: b.scrollWidth - b.clientWidth, room: b.clientWidth,"
+        " artist: b.querySelector('#f-a').offsetWidth })"
+    )
+    assert got["over"] <= 1 and got["artist"] >= got["room"] * 0.9, got

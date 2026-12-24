@@ -1659,6 +1659,7 @@ CSS = """
   margin:.25rem 0 .5rem}
 .lp-face{container-type:inline-size}
 @container (max-width:24em){ .lp-img{grid-template-columns:minmax(0,1fr)} }
+.lp-img > .lp-cropper:not([hidden]) + div{grid-column:1 / -1}
 .lp-img .lbl{font-weight:700;margin:0 0 .3rem}
 .lp-img .lp-pichelp{margin:.35rem 0 .5rem}
 .mtgbox .body .lp-img .field,.lp-img .field{margin-top:.75rem}
