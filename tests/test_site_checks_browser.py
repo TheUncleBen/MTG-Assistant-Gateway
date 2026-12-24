@@ -1057,7 +1057,7 @@ CHECKS = r"""async ([o]) => {
   }
   return all;
 }"""
-CHECKS = CHECKS.replace("BACK_PENDING_JS", BACK_PENDING).replace("BOX_RULES_JS", ui_matrix.BOX_RULES)
+CHECKS = CHECKS.replace("BACK_PENDING_JS", BACK_PENDING)
 
 
 def _goto(page, url: str):
@@ -1074,6 +1074,9 @@ def _goto(page, url: str):
             continue
         return r
     return r
+
+
+CHECKS = CHECKS.replace("BOX_RULES_JS", ui_matrix.BOX_RULES)
 
 
 def test_the_shards_hold_every_page_once() -> None:
