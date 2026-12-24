@@ -2167,7 +2167,7 @@
     if (state.items.length) panel.append(whatNext(msg));
   }
 
-  let saving = null, drawSummary = () => {};
+  let saving = null, opening = null, drawSummary = () => {};
   const scanText = () => JSON.stringify([state.sessionName, state.items]);
   function sendScan() {
     const scan = state.scan, name = state.sessionName, sent = scanText();
@@ -2198,7 +2198,7 @@
     if (state.sessionId && !state.dirty) return state.sessionId;
     let out = await saveScan();
     while (state.scan === scan && state.dirty) out = await saveScan();
-    return out.id;
+    return state.scan === scan ? out.id : null;
   }
   function whatNext(msg) {
     const note = (kind, text) => { msg.textContent = ''; msg.append(h('div', { class: 'notice ' + kind, text: text })); };
@@ -2245,7 +2245,7 @@
     const deckSel = h('select', { id: 'deck-pick', 'aria-label': 'Deck to add the cards to' }, h('option', { value: '', text: 'Loading your decks…' }));
     const toDeck = h('button', { class: 'secondary', disabled: true, onclick: async () => {
       if (!deckSel.value) { note('error', 'Pick a deck first.'); return; }
-      try { const id = await ensureSaved(); location.href = '/decks/' + encodeURIComponent(deckSel.value) + '?scan_session=' + encodeURIComponent(id); }
+      try { const id = await ensureSaved(); if (id) location.href = '/decks/' + encodeURIComponent(deckSel.value) + '?scan_session=' + encodeURIComponent(id); }
       catch (err) { note('error', 'Could not save the scan: ' + why(err)); }
     } }, 'Add to deck');
     api('/api/v1/decks').then((out) => {
@@ -2257,7 +2257,7 @@
       toDeck.disabled = false;
     }).catch((err) => { deckSel.textContent = ''; deckSel.append(h('option', { value: '', text: /link/i.test(String(err.message)) ? 'Link Archidekt on the Account page first' : 'Decks unavailable: ' + why(err) })); });
     const newDeck = h('button', { class: 'secondary', onclick: async () => {
-      try { const id = await ensureSaved(); location.href = '/decks/new?scan_session=' + encodeURIComponent(id); }
+      try { const id = await ensureSaved(); if (id) location.href = '/decks/new?scan_session=' + encodeURIComponent(id); }
       catch (err) { note('error', 'Could not save the scan: ' + why(err)); }
     } }, 'New deck from these cards');
     return h('section', { class: 'card next', 'aria-label': 'What next' },
@@ -2276,12 +2276,11 @@
       if (!out.sessions.length) { panel.append(h('div', { class: 'card', text: 'No saved scans yet.' })); return; }
       const ul = h('ul', { class: 'sessions items' });
       const byId = {};
-      let opening = null;
       const load = (full) => { state.scan = {}; state.items = full.items; state.sessionId = full.id; state.sessionName = full.name; state.dirty = false; saveDraft(); renderBadge(); showTab('list'); };
       const open = async (s) => {
-        const mine = opening = {};
+        const mine = opening = {}, before = scanText(), scan = state.scan;
         const full = await api('/scan/api/sessions/' + encodeURIComponent(s.id));
-        if (opening === mine) load(full);
+        if (opening === mine && state.scan === scan && scanText() === before) load(full);
       };
       const del = (s, anchor) => askConfirm(anchor, 'Delete “' + s.name + '” from the gateway?', async () => {
         await api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {});

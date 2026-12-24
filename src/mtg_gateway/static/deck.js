@@ -3584,7 +3584,7 @@
     }
     var changing = Promise.resolve();
     function change(c, over, words, box) {
-      changing = changing.then(function () { return changeNow(fresh(c) || c, over, words, box); });
+      changing = changing.catch(function () {}).then(function () { return changeNow(fresh(c) || c, over, words, box); });
       return changing;
     }
     function changeNow(c, over, words, box) {

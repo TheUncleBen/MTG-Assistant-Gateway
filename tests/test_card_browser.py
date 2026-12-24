@@ -312,6 +312,8 @@ def test_card_without_a_code_only_offers_the_review_page() -> None:
             assert _confirms(page)[0]["params"]["arguments"]["decision"] == "reject"
             assert card.locator("#reject").is_enabled()
             assert card.locator("#why").get_attribute("class") == "why hidden"
+            card.locator("#reject").click()
+            assert card.locator("#reason").input_value() == "keep the Islands"
             card = _open(
                 page, {"structuredContent": {"ok": False, "error": "invalid", "message": "bad change"}}
             )

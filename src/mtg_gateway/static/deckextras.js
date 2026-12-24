@@ -353,7 +353,7 @@
       }
       if (f.id === "dx-lock-f") {
         var b = Box.current();
-        if (b) b.close();
+        if (b && b.panel === box) b.close();
         if (d.verified === false) toast(d.notice || "Sent to Archidekt, but the read-back didn't confirm every change.", { error: true });
         else toast(d.notice || "Default categories saved on Archidekt and read back.", { ok: true, ms: 5000 });
       }

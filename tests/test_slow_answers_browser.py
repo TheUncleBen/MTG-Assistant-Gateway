@@ -170,6 +170,71 @@ def test_a_new_scan_started_during_a_save_is_its_own_scan(scan) -> None:
     assert _saved(scan) == [("Trade", {"Sol Ring": 1}), ("Second", {"Counterspell": 3})]
 
 
+def _saved_scans(page, *names: str) -> None:
+    for name in names:
+        page.evaluate(
+            "(name) => window.__scan.api('/scan/api/sessions', 'POST',"
+            " {name, items: window.__scan.state.items})",
+            name,
+        )
+    page.get_by_role("tab", name="Sessions").click()
+
+
+def test_a_saved_scan_opened_late_does_not_replace_a_new_scan(scan) -> None:
+    _saved_scans(scan, "First")
+    held = Held(scan, "**/scan/api/sessions/*", "GET")
+    scan.locator(".sessions li a", has_text="First").click()
+    held.wait()
+    _list(scan)
+    scan.get_by_role("button", name="New scan").click()
+    scan.get_by_role("button", name="Yes").click()
+    scan.evaluate(CARD, ["Counterspell", 3])
+    held.let_all_go()
+    scan.wait_for_timeout(300)
+    assert scan.evaluate("() => window.__scan.state.items.map(i => i.name)") == ["Counterspell"]
+
+
+def test_a_saved_scan_opened_late_does_not_replace_the_next_one(scan) -> None:
+    _saved_scans(scan, "First", "Second")
+    held = Held(scan, "**/scan/api/sessions/*", "GET")
+    scan.locator(".sessions li a", has_text="First").click()
+    held.wait()
+    _list(scan)
+    scan.get_by_role("tab", name="Sessions").click()
+    scan.locator(".sessions li a", has_text="Second").click()
+    held.wait(2)
+    held.waiting.pop().fallback()
+    expect(scan.locator("#session-name")).to_have_value("Second")
+    held.let_go()
+    scan.wait_for_timeout(300)
+    assert scan.evaluate("() => window.__scan.state.sessionName") == "Second"
+
+
+def test_a_scan_deleted_during_its_save_opens_no_new_deck(scan) -> None:
+    _list(scan, "Trade")
+    scan.click("#save-btn")
+    expect(scan.locator("#list-msg")).to_contain_text("Saved as Trade")
+    scan.locator("#items .plus").click()
+    late = []
+
+    def keep_the_answer(route) -> None:
+        if route.request.method == "PUT":
+            late.append((route, route.fetch()))
+        else:
+            route.fallback()
+
+    scan.route("**/scan/api/sessions/*", keep_the_answer)
+    scan.get_by_role("button", name="New deck from these cards").click()
+    poll(scan, lambda: len(late) == 1)
+    scan.get_by_role("tab", name="Sessions").click()
+    scan.get_by_role("button", name="Delete Trade").click()
+    scan.get_by_role("button", name="Yes").click()
+    poll(scan, lambda: _saved(scan) == [])
+    late[0][0].fulfill(response=late[0][1])
+    scan.wait_for_timeout(300)
+    assert scan.url.endswith("/scan")
+
+
 def test_cards_taken_off_the_list_do_not_go_to_the_binder(scan) -> None:
     scan.evaluate(CARD, ["Counterspell", 3])
     _list(scan)
@@ -212,13 +277,7 @@ def test_other_text_put_in_while_a_list_is_resolved_stays(scan) -> None:
 
 
 def test_the_last_saved_scan_pressed_is_the_one_opened(scan) -> None:
-    for name in ("First", "Second"):
-        scan.evaluate(
-            "(name) => window.__scan.api('/scan/api/sessions', 'POST',"
-            " {name, items: window.__scan.state.items})",
-            name,
-        )
-    scan.get_by_role("tab", name="Sessions").click()
+    _saved_scans(scan, "First", "Second")
     held = Held(scan, "**/scan/api/sessions/*", "GET")
     scan.locator(".sessions li a", has_text="First").click()
     held.wait()
@@ -311,6 +370,7 @@ def test_an_edited_comment_saves_what_the_box_shows(gateway) -> None:
     one.locator("> .who .kebab").click()
     gateway.locator(".ctxmenu [role=menuitem]", has_text="Edit…").click()
     box = one.locator("form.editcomment textarea")
+    cancel = one.locator("form.editcomment button", has_text="Cancel")
     box.fill("Top two")
     one.locator("form.editcomment button", has_text="Save").click()
     box.fill("Top three")
@@ -319,6 +379,7 @@ def test_an_edited_comment_saves_what_the_box_shows(gateway) -> None:
     held.wait()
     assert held.seen[0].post_data_json["text"] == "Top three"
     expect(box).not_to_be_editable()
+    expect(cancel).to_be_disabled()
     held.let_all_go()
     expect(gateway.locator(".cmt", has_text="Top three")).to_have_count(1)
 
@@ -513,8 +574,66 @@ def test_card_details_saved_late_leave_the_next_cards_box_open(gateway) -> None:
     gateway.keyboard.press("Escape")
     expect(box).to_be_hidden()
     second = details(1).locator("h2").inner_text()
+    expect(box.locator("button.primary", has_text="Save")).to_be_enabled()
     held.let_all_go()
     expect(gateway.locator("#col-notes .notice.ok")).to_contain_text("Card details saved")
     gateway.wait_for_timeout(500)
     expect(box).to_be_visible()
     expect(box.locator("h2")).to_have_text(second)
+
+
+def test_card_details_opened_again_stay_open_when_the_first_save_lands(gateway) -> None:
+    from .test_collection_page_browser import _seed as fill
+
+    fill(gateway.gateway, 3)
+    open_page(gateway, f"{gateway.gateway.base}/collection?view=grid")
+    held = Held(gateway, "**/collection/api/rows/*")
+    box = gateway.locator("#col-details")
+    for again in (False, True):
+        gateway.locator("#cards > li[data-id] .kebab").first.click()
+        gateway.locator(".ctxmenu [role=menuitem]", has_text="Details…").click()
+        expect(box).to_be_visible()
+        if not again:
+            box.locator("button.primary", has_text="Save").click()
+            held.wait()
+            gateway.keyboard.press("Escape")
+            expect(box).to_be_hidden()
+    box.locator("select[name=finish]").select_option("foil")
+    held.let_all_go()
+    expect(gateway.locator("#col-notes .notice.ok")).to_contain_text("Card details saved")
+    gateway.wait_for_timeout(500)
+    expect(box).to_be_visible()
+    expect(box.locator("select[name=finish]")).to_have_value("foil")
+
+
+def test_more_rows_that_arrive_after_a_new_search_are_not_added(gateway) -> None:
+    from .test_collection_page_browser import _seed as fill
+
+    fill(gateway.gateway, 60)
+    open_page(gateway, f"{gateway.gateway.base}/collection?view=list")
+    held = Held(gateway, re.compile(r"/collection/api/rows\?.*offset="), "GET")
+    gateway.locator(".loadmore [data-load-more]").click()
+    held.wait()
+    gateway.fill("#col-q", "zzzz")
+    expect(gateway.locator("#col-count")).to_have_text(re.compile(r"^0 "))
+    held.let_all_go()
+    gateway.wait_for_timeout(500)
+    expect(gateway.locator("#cards > li[data-id]")).to_have_count(0)
+
+
+def test_the_last_custom_card_search_is_the_one_shown(gateway) -> None:
+    open_page(gateway, f"{gateway.gateway.base}/lists/custom")
+    rows = gateway.locator(".lp .ui-table .tr[data-row]")
+    word = rows.first.locator(".t").first.inner_text()[:3]
+    held = Held(gateway, re.compile(r"/lists/custom\?q="), "GET")
+    search = gateway.locator(".lp .ui-tools input[type=search]")
+    search.fill(word)
+    held.wait()
+    search.fill("zzzz")
+    held.wait(2)
+    held.waiting.pop().fallback()
+    expect(gateway.locator(".lp-empty")).to_be_visible()
+    held.let_go()
+    gateway.wait_for_timeout(500)
+    expect(rows).to_have_count(0)
+    assert gateway.url.endswith("q=zzzz")

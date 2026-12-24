@@ -304,12 +304,12 @@
             confirmChip(save, "Change your public comment on Archidekt?", "Change", function () {
               text = ta.value.trim();
               if (!text) { note.textContent = "The comment is empty: write it first."; ta.focus(); return; }
-              ta.readOnly = true; save.disabled = true; note.textContent = "Saving…";
+              ta.readOnly = true; save.disabled = true; cancel.disabled = true; note.textContent = "Saving…";
               socialRequest("PATCH", deckUrl + "/" + encodeURIComponent(c.id), { text: text, page: pg }).then(function (d) {
-                if (!d.ok) { ta.readOnly = false; save.disabled = false; note.textContent = ""; note.appendChild(socialProblem(d)); return; }
+                if (!d.ok) { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = ""; note.appendChild(socialProblem(d)); return; }
                 c.text = d.comment.text; p.textContent = c.text; p.hidden = false; f.remove();
                 if (!/edited/.test(who.textContent)) who.appendChild(document.createTextNode(" · edited"));
-              }).catch(function () { ta.readOnly = false; save.disabled = false; note.textContent = "No connection; the comment was not changed."; });
+              }).catch(function () { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = "No connection; the comment was not changed."; });
             });
           });
           p.hidden = true;
