@@ -319,7 +319,10 @@ details.dd .menu button.danger:focus-visible{background:var(--border);color:var(
 .dd-trigger .chev{color:var(--orange);font-size:.8rem}
 .dd-trigger .ic{color:var(--orange);margin-right:.25rem}
 details.dd[open] > summary.dd-trigger{border-color:var(--orange)}
-:root{--gutter:min(1rem,16px)}
+:root{--gutter:14px;--big:clamp(0px,calc((1rem - 14px) * 1000),1000px);
+  --small:clamp(0px,calc((15px - 1rem) * 1000),1000px);--room:min(1172px,calc(100vw - 28px))}
+@media (min-width:600px) and (max-width:1279.98px) and ((pointer:coarse) or (hover:none)){
+  :root{--room:min(1172px,calc(100vw - 108px))} }
 [hidden]{display:none!important}
 .hyw{display:inline-block;max-width:100%}
 .wrap{width:100%;max-width:52rem;margin:0 auto;padding:0 var(--gutter)}
@@ -457,7 +460,7 @@ summary:hover .disc,details > summary.fold-btn:hover{background:var(--surface-3)
 summary:focus-visible .disc,details > summary.fold-btn:focus-visible{outline:2px solid var(--focus);
   outline-offset:-2px}
 details > summary.fold-btn svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
-details > summary.fold-btn{padding-inline:min(14px, max(8px, calc(22px - .5em)))}
+details > summary.fold-btn{padding-inline:1rem}
 .mode-list{border:1px solid var(--card-border);border-radius:var(--radius-panel);margin:.75rem 0}
 .mode-opt{position:relative;border-top:1px solid var(--border);background-clip:padding-box}
 .mode-opt:first-child{border-top:0}
@@ -1134,46 +1137,98 @@ CSS += """
   .listbar .controls:has(.cardsize){
     grid-template-columns:1fr minmax(140px,auto) auto minmax(140px,auto) auto} }
 :is(.cardgrid,ul.decklist.grid,.deckview.grid .cards,.printpick .ppgrid,.gf-row){justify-content:center}
-:is(.cardgrid,ul.decklist.grid,.deckview.grid .cards,.printpick .ppgrid) > *{
+:is(.cardgrid,.deckview.grid .cards,.printpick .ppgrid) > *{
   max-width:var(--tile-max,none);width:100%;justify-self:center}
+ul.decklist.grid > *{width:100%}
+ul.decklist.grid .info .name{text-wrap:balance}
+ul.decklist.grid .info .text{flex-basis:max(8rem,min(100%,var(--big)))}
+ul.decklist.grid .deck.wide-word .info .text{flex-basis:100%}
+ul.decklist.grid .thumb{width:100%;max-width:calc(var(--tile-max,none) - 2px);margin-inline:auto}
+html .cardgrid{--a:168px;--m:185px;--g:12.6px}
+html .deckview.grid .cards{--a:170px;--m:184px;--g:14px}
+html .deckview.stacks{--a:170px;--m:184px;--g:14px}
+html ul.decklist.grid{--a:220px;--m:239px;--g:25px}
+html .printpick .ppgrid{--a:150px;--m:165px;--g:10.5px}
+@media (max-width:700px){ html .printpick .ppgrid{--a:139px;--m:153px;--g:7px} }
+html .cardgrid,html .deckview.grid .cards,html .deckview.stacks,html ul.decklist.grid,html .printpick .ppgrid{
+  --tile-max:var(--m);--tile-min:max(var(--a),min(var(--tile-max),var(--big)));column-gap:var(--g)}
+@supports (width:calc(1px * round(down,tan(atan2(9px,2px)),1))){
+  html .cardgrid,html .deckview.grid .cards,html .deckview.stacks,html ul.decklist.grid{
+    --fits:max(1,round(down,tan(atan2(var(--room) + var(--g),var(--a) + var(--g))),1));
+    --tile-max:min(var(--m),max(calc((var(--room) + var(--g)) / var(--fits) - var(--g)),var(--small)))}
+  html .deckview.stacks{--tile-max:min(var(--m),calc((var(--room) + var(--g)) / var(--fits) - var(--g)))} }
+html .cardgrid,html .deckview.grid .cards,html ul.decklist.grid,html .printpick .ppgrid{
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tile-min)),1fr))}
+html ul.decklist.grid{--tile-min:max(var(--a),min(300px,var(--big)))}
+html .deckview.stacks{--stack-w:calc(var(--tile-max) / 1.1);columns:max(var(--tile-min),var(--head-w,0px))}
+html .gf-row{column-gap:7px}
+html .gf-zone{padding-inline:14px}
+@media (max-width:600px){
+  html .gf-row{column-gap:4px}
+  html .deckview.grid .cards{grid-template-columns:repeat(2,minmax(0,1fr));--tile-max:187px}
+  html .deckview.stacks{column-gap:10.5px;columns:max(100px,6.5em,var(--head-w,0px)) 2}
+  html .deckview.stacks .cards{max-width:min(187px,calc(50cqw - 5.25px))} }
+html :is(.cardgrid .pic,.deckview .c,.gf-card,.pptile .ppimg,.pppreview .ppbig,.cardview .pane,
+  .watch-page .w-t .thumb){
+  container-type:inline-size}
+:where(.cardgrid .pic,.deckview .c,.gf-card,.pptile .ppimg,.pppreview .ppbig,.cardview .pane,
+  .watch-page .w-t .thumb){--draw:10.5em;--fit:100cqi;--tall:calc(var(--fit) * 1.4)}
+:where(.cardgrid .pic,.deckview .c){--tall:calc(100cqi * 1.4 + 1.6px)}
+.deckview .c{--draw:min(13em,calc(12em + var(--big)))}
+.gf-card{--draw:8.4em;--tall:calc(100cqi * 88 / 63 + .794px)}
+.watch-page .w-t .thumb{--draw:7em;--tall:calc(67px * var(--thumb-scale) - 4px)}
+.watch-page .w-t .thumb.deckart{--tall:calc(48px * var(--thumb-scale) - 4px)}
+.watch-page .w-t .thumb > .ph{display:grid;grid-template-columns:minmax(0,1fr);align-content:center}
+html :is(.cardgrid .pic,.deckview .c,.gf-card,.pptile .ppimg,.pppreview .ppbig,.cardview .pane,
+  .watch-page .w-t .thumb)
+  > :is(.ph,.img-fallback){
+  --full:max(var(--fit),calc(var(--draw) * var(--words,1)));--shown:tan(atan2(var(--fit),var(--full)));
+  position:relative;inset:auto;box-sizing:border-box;flex:none;width:var(--full);max-width:none;
+  height:calc(var(--tall) / var(--shown));min-height:0;aspect-ratio:auto;
+  transform:scale(var(--shown));transform-origin:0 0;
+  margin:0 calc(var(--fit) - var(--full)) calc(var(--tall) - var(--tall) / var(--shown))
+    calc((100cqi - var(--fit)) / 2)}
+@media (min-width:701px){
+  html .cardview .pane{--fit:min(100cqi,calc((100dvh - 84px) * 5 / 7))}
+  html .cardview .pane:has(.flip:not([hidden])){--fit:min(100cqi,calc((100dvh - 133px) * 5 / 7))}
+  html .cardview .pane > img{width:var(--fit)} }
+html .gf-card > .ph{padding:calc(4.9px / var(--shown))}
+@media (max-width:600px){ html .gf-card > .ph{padding:calc(3px / var(--shown))} }
+.picwrap:has(> .wbtn) > .pic > :is(.ph,.img-fallback){padding-top:calc((var(--ctl) + .6rem) / var(--shown))}
+.words-try.ph,.words-try *{overflow-wrap:normal!important;word-break:normal!important}
+html .deckview .c > .ph{padding-top:max(12%,calc(2.432rem / var(--shown)));
+  padding-bottom:max(8%,calc(1.864rem / var(--shown)))}
+html .deckview.stacks .c:has(> .ph){container-type:size;aspect-ratio:5/7}
+html .deckview.stacks .c > .ph{padding-top:3%;padding-left:max(42px,calc((2.717rem + 4px) / var(--shown)))}
+html .deckview.stacks .c > .ph:has(> .t.wide-word){padding-left:6%}
+html .deckview.stacks .c > .ph > .t.wide-word::before{
+  height:max(34px,calc((2.717rem - 4px) / var(--shown)))}
 .deckview.stacks > *{max-width:min(100%, max(calc(var(--stack-w,170px) * 1.1), var(--head-w,0px)));
   margin-inline:auto}
 .deckview.stacks .cards{max-width:calc(var(--stack-w,170px) * 1.1);margin-inline:auto}
-html[data-card-size=s] .deckview.stacks{--stack-w:140px} html[data-card-size=l] .deckview.stacks{
-  --stack-w:240px}
-html[data-card-size=s] .deckview.stacks{columns:max(140px, var(--head-w,0px))}
-html[data-card-size=l] .deckview.stacks{columns:max(240px, var(--head-w,0px))}
-html[data-card-size=s] .deckview.grid .cards{--tile-max:141px;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,128px),1fr))}
-html[data-card-size=l] .deckview.grid .cards{--tile-max:253px;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}
+html[data-card-size=s] .deckview.stacks{--a:140px;--m:154px}
+html[data-card-size=l] .deckview.stacks{--a:240px;--m:264px}
+html[data-card-size=s] .deckview.grid .cards{--a:128px;--m:141px}
+html[data-card-size=l] .deckview.grid .cards{--a:230px;--m:253px}
 html[data-card-size=s] .deckview.scroll .c{flex-basis:clamp(105px,16.5vw,150px)}
 html[data-card-size=s] .deckview.stacks .stackhead h2{flex-wrap:wrap;row-gap:0}
 html[data-card-size=s] .deckview.stacks .stackhead .title{
   order:2;flex:1 0 100%;white-space:normal;overflow-wrap:break-word}
 html[data-card-size=l] .deckview.scroll .c{flex-basis:clamp(190px,30vw,270px)}
-html[data-card-size=s] ul.decklist.grid{--tile-max:176px;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr))}
-html[data-card-size=l] ul.decklist.grid{--tile-max:330px;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+html[data-card-size=s] ul.decklist.grid{--a:160px;--m:176px}
+html[data-card-size=l] ul.decklist.grid{--a:300px;--m:330px}
 html[data-card-size=s] ul.decklist{--deck-thumb:140px}
 html[data-card-size=l] ul.decklist{--deck-thumb:220px}
 html[data-card-size=s] ul.folderlist.grid{
   grid-template-columns:repeat(auto-fill,minmax(min(100%,11.25rem),1fr))}
 html[data-card-size=l] ul.folderlist.grid{
   grid-template-columns:repeat(auto-fill,minmax(min(100%,20.25rem),1fr))}
-html[data-card-size=s] .cardgrid{--tile-max:139px;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,126px),1fr))}
-html[data-card-size=l] .cardgrid{--tile-max:250px;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,227px),1fr))}
-html[data-card-size=s] ul.collgrid{--tile-max:141px;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,128px),1fr))}
-html[data-card-size=l] ul.collgrid{--tile-max:253px;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}
-.printpick[data-card-size=s] .ppgrid{--tile-max:123px;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,112px),1fr))}
-.printpick[data-card-size=l] .ppgrid{--tile-max:223px;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,203px),1fr))}
+html[data-card-size=s] .cardgrid{--a:126px;--m:139px}
+html[data-card-size=l] .cardgrid{--a:227px;--m:250px}
+html[data-card-size=s] ul.collgrid{--a:128px;--m:141px}
+html[data-card-size=l] ul.collgrid{--a:230px;--m:253px}
+.printpick[data-card-size=s] .ppgrid{--a:112px;--m:123px}
+.printpick[data-card-size=l] .ppgrid{--a:203px;--m:223px}
 html{--thumb-scale:1}
 html[data-card-size=s] :is(ul.decklist.list .thumb,.cardlist .pic,ul.colllist .thumb,
   .watch-page .w-t .thumb,.erow .thumb,ul.colllist .qc,
@@ -1184,7 +1239,7 @@ html[data-card-size=l] :is(ul.decklist.list .thumb,.cardlist .pic,ul.colllist .t
 html[data-card-size=s] ul.decklist.list .thumb,html[data-card-size=l] ul.decklist.list .thumb{
   width:calc(90px * var(--thumb-scale));height:calc(60px * var(--thumb-scale))}
 html[data-card-size=s] .cardlist .pic,html[data-card-size=l] .cardlist .pic{
-  width:calc(3rem * var(--thumb-scale))}
+  width:calc(42px * var(--thumb-scale))}
 html[data-card-size=s] ul.colllist .thumb,html[data-card-size=l] ul.colllist .thumb{
   width:calc(34px * var(--thumb-scale));height:calc(48px * var(--thumb-scale))}
 html[data-card-size=s] .watch-page .w-t .thumb,html[data-card-size=l] .watch-page .w-t .thumb{
@@ -1201,10 +1256,8 @@ html[data-card-size=s] .erow .thumb,html[data-card-size=l] .erow .thumb{
   html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(3,minmax(0,1fr))}
   html[data-card-size=l] ul.decklist.grid{grid-template-columns:minmax(0,1fr)} }
 @media (max-width:700px){
-  .printpick[data-card-size=s] .ppgrid{--tile-max:114px;
-    grid-template-columns:repeat(auto-fill,minmax(min(100%,104px),1fr))}
-  .printpick[data-card-size=l] .ppgrid{--tile-max:205px;
-    grid-template-columns:repeat(auto-fill,minmax(min(100%,186px),1fr))} }
+  .printpick[data-card-size=s] .ppgrid{--a:104px;--m:114px}
+  .printpick[data-card-size=l] .ppgrid{--a:186px;--m:205px} }
 @media (max-width:600px){
   html[data-card-size=s] .deckview.grid .cards{grid-template-columns:repeat(3,minmax(0,1fr))}
   html[data-card-size=s] .deckview.stacks{columns:max(72px, var(--head-w,0px)) 3}

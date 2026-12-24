@@ -1,20 +1,30 @@
 (function () {
   "use strict";
+  var frames = [];
+  window.MtgFrame = function (read) {
+    frames.push(read);
+    if (frames.length > 1) return;
+    requestAnimationFrame(function () {
+      var them = frames;
+      frames = [];
+      them.map(function (f) { return f(); }).forEach(function (write) { if (write) write(); });
+    });
+  };
   (function () {
-    var root = document.documentElement, link = document.querySelector("link[href^='/static/site.css']");
-    function lift() {
-      void document.body.offsetWidth;
-      root.classList.remove("preload");
+    function probe(parent, css) {
+      var em = document.createElement("span");
+      em.setAttribute("aria-hidden", "true");
+      if (css) { em.setAttribute("data-em", ""); em.style.cssText = css; } else em.className = "lbl-em";
+      parent.appendChild(em);
     }
-    if (!link || link.sheet) lift();
-    else {
-      link.addEventListener("load", lift);
-      link.addEventListener("error", lift);
-    }
+    var nav = document.querySelector(".topbar nav.site"), tabs = document.querySelector(".tabbar");
+    probe(document.body, "position:absolute;left:-9999px;top:0;width:1em;height:1em;visibility:hidden");
+    if (nav && !document.body.classList.contains("app")) probe(document.querySelector(".topbar .wrap") || nav.parentNode);
+    if (tabs) probe(tabs);
   })();
   (function () {
     var HEAD = "h1, h2, h3, h4, legend, summary, dt, th, label, .lab, .ui-group";
-    var HY = /[0-9A-Za-zÀ-ɏ]+(?:-[0-9A-Za-zÀ-ɏ]+)+(?:\.[0-9A-Za-z]+)*/g;
+    var HY = /[0-9A-Za-zÀ-ɏ]+(?:(?:-[0-9A-Za-zÀ-ɏ]+)+(?:\.[0-9A-Za-z]+)*)?/g;
     var PARTS = /([\/_.:?&=|])(?=[0-9A-Za-z])/;
     function texts(el, test) {
       var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), out = [];
@@ -32,19 +42,23 @@
       for (var i = 0; i < all.length; i++) fn(all[i]);
     }
     function prose(root) {
-      if (root.nodeType !== 1) return;
-      texts(root, /\w-\w/).filter(function (t) {
+      if (root.nodeType !== 1) return [];
+      return texts(root, /\w-\w/).filter(function (t) {
         var p = t.parentElement;
         return !(p.closest(HEAD) || p.closest(".glue, .name, .nm, .title, [data-name], [data-card], .ui-seg, .msel-btn, [data-noglue]"));
       }).map(function (t) {
-        return [t, /flex|grid/.test(getComputedStyle(t.parentElement).display)];
-      }).forEach(function (tf) {
+        return [t, /flex|grid/.test(getComputedStyle(t.parentElement).display), "glue"];
+      });
+    }
+    function wrap(found) {
+      found.forEach(function (tf) {
         var t = tf[0], v = t.nodeValue, frag = document.createDocumentFragment(), last = 0, m;
         HY.lastIndex = 0;
         while ((m = HY.exec(v))) {
+          if (m[0].indexOf("-") < 0) continue;
           frag.appendChild(document.createTextNode(v.slice(last, m.index)));
           var s = document.createElement("span");
-          s.className = "glue";
+          s.className = tf[2];
           s.textContent = m[0];
           frag.appendChild(s);
           last = m.index + m[0].length;
@@ -59,22 +73,8 @@
       each(root, HEAD, function (h) {
         texts(h, /\w-\w/).forEach(function (t) { if (all.indexOf(t) < 0) all.push(t); });
       });
-      all.map(function (t) {
-        return [t, /flex|grid/.test(getComputedStyle(t.parentNode).display)];
-      }).forEach(function (tf) {
-        var t = tf[0], v = t.nodeValue, frag = document.createDocumentFragment(), last = 0, m;
-        HY.lastIndex = 0;
-        while ((m = HY.exec(v))) {
-          frag.appendChild(document.createTextNode(v.slice(last, m.index)));
-          var s = document.createElement("span");
-          s.className = "hyw";
-          s.textContent = m[0];
-          frag.appendChild(s);
-          last = m.index + m[0].length;
-        }
-        frag.appendChild(document.createTextNode(v.slice(last)));
-        if (tf[1]) { var run = document.createElement("span"); run.appendChild(frag); frag = run; }
-        t.parentNode.replaceChild(frag, t);
+      return all.map(function (t) {
+        return [t, /flex|grid/.test(getComputedStyle(t.parentNode).display), "hyw"];
       });
     }
     function codes(root) {
@@ -97,8 +97,24 @@
         });
       });
     }
-    function mend(root) { heads(root); codes(root); prose(root); }
+    function mend(root) {
+      var found = heads(root).concat(prose(root));
+      codes(root);
+      wrap(found);
+    }
+    var root = document.documentElement, link = document.querySelector("link[href^='/static/site.css']");
+    function lift() {
+      void document.body.offsetWidth;
+      root.classList.remove("preload");
+    }
+    var ready = !link || link.sheet;
+    if (ready) void document.body.offsetWidth;
     mend(document.body);
+    if (ready) root.classList.remove("preload");
+    else {
+      link.addEventListener("load", lift);
+      link.addEventListener("error", lift);
+    }
     if (window.MutationObserver) new MutationObserver(function (recs) {
       for (var i = 0; i < recs.length; i++)
         for (var j = 0; j < recs[i].addedNodes.length; j++) {
@@ -108,50 +124,6 @@
         }
     }).observe(document.body, {childList: true, subtree: true});
   })();
-  var bar = document.querySelector(".topbar");
-  if (!bar) return;
-  var root = document.documentElement;
-  var feet = document.querySelectorAll(".tabbar, .wbar:not(.inline), .gtop");
-  function footRoom() {
-    var room = 0;
-    for (var i = 0; i < feet.length; i++) {
-      var el = feet[i], hidden = el.classList.contains("gtop") && el.classList.contains("hide");
-      if (hidden) el.classList.remove("hide");
-      var style = getComputedStyle(el), box = el.getBoundingClientRect();
-      if (style.display !== "none" && box.height) {
-        if (style.position === "fixed" && box.top > window.innerHeight / 2)
-          room = Math.max(room, window.innerHeight - box.top);
-        else if (style.position === "sticky")
-          room = Math.max(room, box.height + (parseFloat(style.bottom) || 0));
-      }
-      if (hidden) el.classList.add("hide");
-    }
-    return room;
-  }
-  var tabs = document.querySelector(".tabbar");
-  var last = {};
-  function put(name, value) {
-    if (last[name] === value) return;
-    last[name] = value;
-    if (value === null) root.style.removeProperty(name);
-    else root.style.setProperty(name, value);
-  }
-  function fit() {
-    var high = Math.ceil(bar.getBoundingClientRect().height) + 10 + "px";
-    var tab = tabs && tabs.getBoundingClientRect();
-    var tabRoom = tab && tab.height && tab.top > window.innerHeight / 2
-      ? Math.floor(window.innerHeight - tab.top) + "px" : null;
-    var room = footRoom();
-    put("--bar-room", high);
-    put("--tab-room", tabRoom);
-    put("--foot-room", room ? Math.ceil(room) + 10 + "px" : null);
-  }
-  if (window.ResizeObserver) {
-    var watch = new ResizeObserver(fit);
-    watch.observe(bar);
-    for (var i = 0; i < feet.length; i++) watch.observe(feet[i]);
-  } else if (window.requestAnimationFrame) requestAnimationFrame(fit); else fit();
-  window.addEventListener("resize", fit);
 })();
 (function () {
   "use strict";
@@ -161,6 +133,7 @@
     function (t) { return t.querySelector(".lbl"); });
   if (!tabs.length) return;
   var ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return;
   var last = "";
   function shown(t) { return t.getClientRects().length > 0; }
   function widest(lbl, cs, px) {
@@ -214,13 +187,61 @@
   if (window.ResizeObserver) {
     var ro = new ResizeObserver(fit);
     ro.observe(bar);
-    var em = document.createElement("span");
-    em.className = "lbl-em";
-    em.setAttribute("aria-hidden", "true");
-    bar.appendChild(em);
-    ro.observe(em);
+    ro.observe(bar.querySelector(":scope > .lbl-em"));
   } else fit();
   window.addEventListener("resize", fit);
+})();
+
+(function () {
+  "use strict";
+  var bar = document.querySelector(".topbar");
+  if (!bar) return;
+  var root = document.documentElement;
+  var feet = document.querySelectorAll(".tabbar, .wbar:not(.inline), .gtop");
+  function footRoom() {
+    var room = 0;
+    for (var i = 0; i < feet.length; i++) {
+      var el = feet[i], hidden = el.classList.contains("gtop") && el.classList.contains("hide");
+      if (hidden) el.classList.remove("hide");
+      var style = getComputedStyle(el), box = el.getBoundingClientRect();
+      if (style.display !== "none" && box.height) {
+        if (style.position === "fixed" && box.top > window.innerHeight / 2)
+          room = Math.max(room, window.innerHeight - box.top);
+        else if (style.position === "sticky")
+          room = Math.max(room, box.height + (parseFloat(style.bottom) || 0));
+      }
+      if (hidden) el.classList.add("hide");
+    }
+    return room;
+  }
+  var tabs = document.querySelector(".tabbar");
+  var last = {};
+  function put(name, value) {
+    if (last[name] === value) return;
+    last[name] = value;
+    if (value === null) root.style.removeProperty(name);
+    else root.style.setProperty(name, value);
+  }
+  function fit() {
+    var high = Math.ceil(bar.getBoundingClientRect().height) + 10 + "px";
+    var tab = tabs && tabs.getBoundingClientRect();
+    var tabRoom = tab && tab.height && tab.top > window.innerHeight / 2
+      ? Math.floor(window.innerHeight - tab.top) + "px" : null;
+    var room = footRoom();
+    return function () {
+      put("--bar-room", high);
+      put("--tab-room", tabRoom);
+      put("--foot-room", room ? Math.ceil(room) + 10 + "px" : null);
+    };
+  }
+  function fitNow() { fit()(); }
+  window.MtgFrame(fit);
+  if (window.ResizeObserver) {
+    var watch = new ResizeObserver(fitNow);
+    watch.observe(bar);
+    for (var i = 0; i < feet.length; i++) watch.observe(feet[i]);
+  }
+  window.addEventListener("resize", fitNow);
 })();
 
 (function () {
@@ -235,99 +256,149 @@
   "use strict";
   var SEL = ".hubseg, .ui-chips, .ui-seg, .sizeseg, .spanel .segc, .budget";
   var navs = [];
-  function edges(n) {
-    var over = n.scrollWidth > n.clientWidth;
-    n.classList.toggle("more-start", over && n.scrollLeft > 0.5);
-    n.classList.toggle("more-end", over && n.scrollLeft + n.clientWidth < n.scrollWidth - 0.5);
-  }
-  function balance(n) {
-    if (!n.matches(".hubseg") || !n.getClientRects().length) return;
-    var kids = Array.prototype.filter.call(n.children, function (k) {
-      return k.getClientRects().length && getComputedStyle(k).position !== "absolute";
+  function edges(ns) {
+    ns.map(function (n) {
+      var over = n.scrollWidth > n.clientWidth;
+      return [n, over && n.scrollLeft > 0.5, over && n.scrollLeft + n.clientWidth < n.scrollWidth - 0.5];
+    }).forEach(function (x) {
+      x[0].classList.toggle("more-start", x[1]);
+      x[0].classList.toggle("more-end", x[2]);
     });
-    if (kids.length < 2) return;
-    var cs = getComputedStyle(n), ps = getComputedStyle(n.parentElement), gap = parseFloat(cs.columnGap) || 0;
-    var room = Math.min(n.parentElement.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight),
-      document.documentElement.clientWidth) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) -
-      parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth), w = 0;
-    n.classList.remove("seg-row", "seg-eq", "seg-scroll");
-    n.classList.add("seg-measure");
-    var sum = 0;
-    kids.forEach(function (k) {
-      var kw = k.getBoundingClientRect().width;
-      w = Math.max(w, kw);
-      sum += kw;
-    });
-    n.classList.remove("seg-measure");
-    var len = kids.length;
-    n.style.setProperty("--seg-part", w + "px");
-    if (len * w + (len - 1) * gap <= room + 0.5) n.classList.add("seg-row", "seg-eq");
-    else if (sum + (len - 1) * gap <= room + 0.5) n.classList.add("seg-row");
-    else n.classList.add("seg-scroll");
   }
   var COMPACT = ".ui-seg, .sizeseg, .spanel .segc, .budget, .hubseg.segc[role=tablist]";
-  function stack(n) {
-    if (!n.matches(COMPACT) || !n.getClientRects().length || !n.parentElement) return;
-    var was = n.classList.contains("seg-col");
-    n.classList.remove("seg-col");
-    var ps = getComputedStyle(n.parentElement);
-    var room = Math.min(n.parentElement.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight),
-      document.documentElement.clientWidth);
-    var keep = n.getAttribute("style");
-    n.style.setProperty("flex", "none", "important");
-    n.style.setProperty("width", "max-content", "important");
-    n.style.setProperty("max-width", "none", "important");
-    var need = n.scrollWidth;
-    if (keep === null) n.removeAttribute("style"); else n.setAttribute("style", keep);
-    var on = need > room + (was ? -8 : 0.5) || n.scrollWidth > n.clientWidth + 1;
-    n.classList.toggle("seg-col", on);
-    if (on) n.classList.remove("seg-scroll", "more-start", "more-end");
-    if (n.matches("[role=tablist]")) n.setAttribute("aria-orientation", on ? "vertical" : "horizontal");
+  var asked = [], whys = new WeakMap(), naturals = new WeakMap();
+  function px(v) { return parseFloat(v) || 0; }
+  function sides(cs) {
+    return px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth);
   }
-  function show(n) {
-    balance(n);
-    stack(n);
-    var cur = n.querySelector("[aria-current=page], [aria-selected=true], [aria-pressed=true]") ||
-      n.querySelector("input:checked");
+  function partsOf(n) {
+    return Array.prototype.filter.call(n.children, function (k) {
+      return k.getClientRects().length && getComputedStyle(k).position !== "absolute";
+    });
+  }
+  function natural(k) {
+    var cs = getComputedStyle(k), w = 0, n = 0;
+    Array.prototype.forEach.call(k.childNodes, function (c) {
+      var r = null, m = 0;
+      if (c.nodeType === 3 && c.nodeValue.trim()) {
+        var g = document.createRange();
+        g.selectNodeContents(c);
+        r = g.getBoundingClientRect();
+      } else if (c.nodeType === 1) {
+        var s = getComputedStyle(c);
+        if (s.position === "absolute" || s.display === "none") return;
+        r = c.getBoundingClientRect();
+        m = px(s.marginLeft) + px(s.marginRight);
+      }
+      if (r) { w += r.width + m; n++; }
+    });
+    if (/flex/.test(cs.display) && n > 1) w += (n - 1) * px(cs.columnGap);
+    return Math.max(w + sides(cs), px(cs.minWidth)) + px(cs.marginLeft) + px(cs.marginRight);
+  }
+  function roomOf(n) {
+    var ps = getComputedStyle(n.parentElement);
+    return Math.min(n.parentElement.clientWidth - px(ps.paddingLeft) - px(ps.paddingRight), document.documentElement.clientWidth);
+  }
+  function sizeOf(n) { return getComputedStyle(n).fontSize + "|" + n.textContent; }
+  function balance(n, out) {
+    var ks = partsOf(n), was = naturals.get(n);
+    if (ks.length < 2 || !was) return;
+    var cs = getComputedStyle(n), gaps = (ks.length - 1) * px(cs.columnGap), room = roomOf(n) - sides(cs) + 0.5;
+    var on = ks.length * was.most + gaps <= room ? ["seg-row", "seg-eq"] : was.sum + gaps <= room ? ["seg-row"] : ["seg-scroll"];
+    out.push(function () {
+      ["seg-row", "seg-eq", "seg-scroll"].forEach(function (c) { n.classList.toggle(c, on.indexOf(c) >= 0); });
+      n.style.setProperty("--seg-part", was.most + "px");
+    });
+  }
+  function stack(n, out) {
+    var was = n.classList.contains("seg-col"), cs = getComputedStyle(n), ks = partsOf(n), room = roomOf(n);
+    var need = ks.reduce(function (w, k) { return w + natural(k); }, 0) + (ks.length - 1) * px(cs.columnGap) +
+      px(cs.paddingLeft) + px(cs.paddingRight);
+    var key = Math.round(room) + "|" + sizeOf(n), over = !was && n.scrollWidth > n.clientWidth + 1;
+    var on = need > room + (was ? -8 : 0.5) || over || (was && whys.get(n) === key);
+    if (on && !was) whys.set(n, over ? key : "");
+    out.push(function () {
+      n.classList.toggle("seg-col", on);
+      if (on) n.classList.remove("seg-scroll", "more-start", "more-end");
+      if (n.matches("[role=tablist]")) n.setAttribute("aria-orientation", on ? "vertical" : "horizontal");
+    });
+  }
+  function measure(hubs) {
+    var them = hubs.filter(function (n) {
+      var was = naturals.get(n);
+      return !was || was.key !== sizeOf(n);
+    });
+    if (!them.length) return;
+    them.forEach(function (n) { n.classList.remove("seg-col", "seg-row", "seg-eq", "seg-scroll"); n.classList.add("seg-measure"); });
+    them.forEach(function (n) {
+      var most = 0, sum = 0;
+      partsOf(n).forEach(function (k) { var w = k.getBoundingClientRect().width; most = Math.max(most, w); sum += w; });
+      naturals.set(n, { key: sizeOf(n), most: most, sum: sum });
+    });
+    them.forEach(function (n) { n.classList.remove("seg-measure"); });
+  }
+  function centred(n) {
+    var cur = n.querySelector("[aria-current=page], [aria-selected=true], [aria-pressed=true]") || n.querySelector("input:checked");
     if (cur && cur.matches("input")) cur = cur.closest("label") || cur;
-    if (cur && n.scrollWidth > n.clientWidth + 1) {
-      var r = n.getBoundingClientRect(), c = cur.getBoundingClientRect();
-      var f = 2.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 14);
-      if (c.right > r.right - f) n.scrollLeft += c.right - (r.right - f);
-      else if (c.left < r.left + f) n.scrollLeft -= (r.left + f) - c.left;
-    }
-    edges(n);
+    if (!cur || n.scrollWidth <= n.clientWidth + 1) return 0;
+    var r = n.getBoundingClientRect(), c = cur.getBoundingClientRect();
+    var f = 2.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 14);
+    if (c.right > r.right - f) return c.right - (r.right - f);
+    return c.left < r.left + f ? c.left - (r.left + f) : 0;
+  }
+  function show(ns) {
+    ns = ns.filter(function (n) { return n.isConnected && n.parentElement && n.getClientRects().length; });
+    if (!ns.length) return;
+    var hubs = ns.filter(function (n) { return n.matches(".hubseg"); }), out = [];
+    measure(hubs);
+    hubs.forEach(function (n) { balance(n, out); });
+    ns.forEach(function (n) { if (n.matches(COMPACT)) stack(n, out); });
+    out.forEach(function (f) { f(); });
+    var by = ns.map(centred);
+    ns.forEach(function (n, i) { if (by[i]) n.scrollLeft += by[i]; });
+    edges(ns);
+  }
+  function ask(n) {
+    if (asked.indexOf(n) >= 0) return;
+    asked.push(n);
+    if (asked.length > 1) return;
+    requestAnimationFrame(function () {
+      var them = asked;
+      asked = [];
+      show(them);
+    });
   }
   function watch(n) {
-    if (navs.indexOf(n) >= 0) return;
+    if (navs.indexOf(n) >= 0) return false;
     navs.push(n);
-    n.addEventListener("scroll", function () { edges(n); }, { passive: true });
-    show(n);
+    n.addEventListener("scroll", function () { edges([n]); }, { passive: true });
     if (window.ResizeObserver) {
-      var queued = false;
-      var ro = new ResizeObserver(function () {
-        if (queued) return;
-        queued = true;
-        requestAnimationFrame(function () { queued = false; show(n); });
-      });
+      var ro = new ResizeObserver(function () { ask(n); });
       ro.observe(n);
       Array.prototype.forEach.call(n.children, function (k) { ro.observe(k); });
       if (n.parentElement) ro.observe(n.parentElement);
     }
+    return true;
   }
-  function watchIn(root) {
-    if (!root || root.nodeType !== 1) return;
-    if (root.matches(SEL)) watch(root);
-    Array.prototype.forEach.call(root.querySelectorAll(SEL), watch);
+  function watchIn(roots) {
+    var fresh = [];
+    roots.forEach(function (root) {
+      if (!root || root.nodeType !== 1) return;
+      if (root.matches(SEL) && watch(root)) fresh.push(root);
+      Array.prototype.forEach.call(root.querySelectorAll(SEL), function (n) { if (watch(n)) fresh.push(n); });
+    });
+    show(fresh);
   }
-  watchIn(document.body);
+  watchIn([document.body]);
   if (window.MutationObserver && document.body) {
     new MutationObserver(function (muts) {
-      muts.forEach(function (m) { Array.prototype.forEach.call(m.addedNodes, watchIn); });
+      var roots = [];
+      muts.forEach(function (m) { Array.prototype.push.apply(roots, Array.prototype.slice.call(m.addedNodes)); });
+      watchIn(roots);
     }).observe(document.body, { childList: true, subtree: true });
   }
-  window.addEventListener("resize", function () { navs.forEach(show); });
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { navs.forEach(show); });
+  window.addEventListener("resize", function () { show(navs); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { show(navs); });
 })();
 
 (function () {
@@ -639,16 +710,24 @@
   }
 
   var ctx = document.createElement("canvas").getContext("2d");
+  var rooms = new WeakMap();
   var hintRO = window.ResizeObserver ? new ResizeObserver(function (es) {
-    for (var i = 0; i < es.length; i++) fitHint(es[i].target);
+    es.filter(function (e) { var w = e.contentRect.width; return w > 0 && !(Math.abs(w - rooms.get(e.target)) < 0.5); })
+      .forEach(function (e) { fitHint(e.target); });
   }) : null;
+  function textRoom(el, cs) {
+    return ["borderLeftWidth", "borderRightWidth", "paddingLeft", "paddingRight"].reduce(function (w, k) {
+      return w - (parseFloat(cs[k]) || 0);
+    }, el.offsetWidth);
+  }
   function fitHint(el) {
     if (!el.hasAttribute("data-ph-full")) el.setAttribute("data-ph-full", el.getAttribute("placeholder") || "");
     var hints = [el.getAttribute("data-ph-full")].concat(el.getAttribute("data-ph").split("|"));
     if (!el.getClientRects().length) return;
-    var cs = getComputedStyle(el);
+    if (!ctx) return;
+    var cs = getComputedStyle(el), room = textRoom(el, cs), pick = hints[hints.length - 1];
+    rooms.set(el, room);
     ctx.font = cs.fontStyle + " " + cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
-    var room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), pick = hints[hints.length - 1];
     for (var i = 0; i < hints.length; i++) if (ctx.measureText(hints[i]).width <= room) { pick = hints[i]; break; }
     if (el.getAttribute("placeholder") !== pick) el.setAttribute("placeholder", pick);
   }
@@ -684,7 +763,7 @@
     if (root && !whole) { if (roots.indexOf(root) < 0) roots.push(root); } else whole = true;
     if (queued) return;
     queued = true;
-    requestAnimationFrame(function () {
+    window.MtgFrame(function () {
       var them = whole ? [document.body] : roots;
       queued = false; roots = []; whole = false;
       for (var i = 0; i < them.length; i++) if (them[i].isConnected) fitIn(them[i]);
@@ -701,10 +780,7 @@
   window.addEventListener("resize", function () { later(); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { later(); });
   if (window.ResizeObserver) {
-    var em = document.createElement("span");
-    em.setAttribute("aria-hidden", "true");
-    em.style.cssText = "position:absolute;left:-9999px;top:0;width:1em;height:1em;visibility:hidden";
-    document.body.appendChild(em);
+    var em = document.querySelector("body > [data-em]");
     var first = true;
     new ResizeObserver(function () { if (first) { first = false; return; } later(); }).observe(em);
   }
@@ -717,11 +793,9 @@
           if (n.nodeType !== 1 || !(n.matches(FIT) || n.querySelector(FIT))) continue;
           var at = n.parentElement && n.parentElement !== document.body ? n.parentElement : n;
           if (fitNow.indexOf(at) < 0) fitNow.push(at);
-          var ph = n.matches("input[data-ph]") ? [n] : n.querySelectorAll("input[data-ph]");
-          for (var k = 0; k < ph.length; k++) { fitHint(ph[k]); if (hintRO) hintRO.observe(ph[k]); }
         }
       }
-      for (i = 0; i < fitNow.length; i++) if (fitNow[i].isConnected) fitIn(fitNow[i]);
+      fitNow.forEach(later);
     }).observe(document.body, { childList: true, subtree: true });
   }
 })();
@@ -814,12 +888,7 @@
   fit();
   if (window.ResizeObserver) {
     var ro = new ResizeObserver(fit);
-    var wrap = document.querySelector(".topbar .wrap");
-    var em = document.createElement("span");
-    em.className = "lbl-em";
-    em.setAttribute("aria-hidden", "true");
-    (wrap || nav.parentNode).appendChild(em);
-    ro.observe(em);
+    ro.observe(document.querySelector(".topbar .lbl-em"));
   }
   window.addEventListener("resize", fit);
 })();
@@ -861,6 +930,14 @@
   "use strict";
   var heads = [].slice.call(document.querySelectorAll(".ui-head.phead, .home .hero"));
   if (!heads.length) return;
+  function linesOf(t) {
+    var g = document.createRange(), n = 0, mid = -Infinity;
+    g.selectNodeContents(t);
+    [].filter.call(g.getClientRects(), function (q) { return q.width > 0; })
+      .sort(function (a, b) { return a.top + a.bottom - b.top - b.bottom; })
+      .forEach(function (q) { if ((q.top + q.bottom) / 2 > mid + q.height / 2) { n++; mid = (q.top + q.bottom) / 2; } });
+    return n;
+  }
   var queued = false;
   function fit() {
     queued = false;
@@ -871,8 +948,7 @@
       if (!a.getClientRects().length) return;
       var under = a.getBoundingClientRect().top >= t.getBoundingClientRect().bottom - 2;
       if (!under) {
-        var tcs = getComputedStyle(t), lh = parseFloat(tcs.lineHeight) || parseFloat(tcs.fontSize) * 1.2;
-        var lines = Math.round(t.getBoundingClientRect().height / lh);
+        var lines = linesOf(t);
         var words = (t.textContent || "").trim().split(/\s+/).length;
         under = lines >= 3 && words / lines <= 2;
       }
@@ -890,174 +966,32 @@
 
 (function () {
   "use strict";
-  var LISTS = { ".nm": "ul.collgrid", ".bn-open": ".bn-rows", ".deck": "ul.decklist", ".tr.row": "ul.colllist", "a": "ul.folderlist", ".cardgrid .nm": ".cardgrid" };
-  var NAMES = [["ul.collgrid .nm > .name", ".nm"], ["button.bn-open > .nm", ".bn-open"],
-    [".deckview .c .ph .t > .nm", ".t"], [".stackhead h2 > .title", "h2"],
-    [".ctxmenu .headrow .head > .nm", ".headrow"], [".mm-item .mm-sum > .mm-t > .nm", ".mm-item"],
-    ["ul.decklist.grid .deck .info .name", ".deck"], ["ul.colllist .tr.row .cardc .name", ".tr.row"],
-    ["ul.colllist .tr.row .cardc .tagrow .t", ".tr.row"],
-    ["ul.folderlist .folder > a .text > .name", "a"], ["section.profile .who > .uname", "section.profile"],
-    [".ui-row > .lab > label", ".ui-row", function (r) { return !!r.querySelector(":scope > .ctl > .switch"); }], [".cardgrid:not(.collgrid) .nm > span:first-child", ".cardgrid .nm"],
-    ["ul.rows .row:not(.brew) > .n > .name", "ul.rows .row > .n"], [".set-row.sw > .set-text > .sl > .set-label", ".set-row"]];
-  var found = [];
-  var queued = false;
-  function broken(el) {
-    var t = el.firstChild, re = el.matches(".tagrow .t") ? /\S+/g : /[^\s-]+/g, m, most = 0;
-    if (!t || t.nodeType !== 3) return 0;
-    while ((m = re.exec(t.nodeValue))) {
-      var rg = document.createRange();
-      rg.setStart(t, m.index); rg.setEnd(t, m.index + m[0].length);
-      var rs = Array.prototype.filter.call(rg.getClientRects(), function (q) { return q.width > 0; });
-      if (rs.length > 1 && Math.abs(rs[0].top - rs[rs.length - 1].top) > 2)
-        most = Math.max(most, rs.reduce(function (w, q) { return w + q.width; }, 0));
-    }
-    return most;
-  }
-  function squeezed(n, row, box) {
-    var lh = parseFloat(getComputedStyle(n).lineHeight) || 0, r = n.getBoundingClientRect();
-    if (!lh || !r.width) return false;
-    var lines = Math.round(r.height / lh), words = n.textContent.trim().split(/\s+/).length;
-    if (!(lines >= 3 && words / lines <= 2)) return false;
-    if (Math.ceil(lines * r.width / row - 0.05) < lines) return true;
-    if (!box || box.classList.contains("wide-word")) return false;
-    return { lh: lh, lines: lines };
-  }
-  function overflows(row) {
-    var rr = row.getBoundingClientRect(), cs = getComputedStyle(row);
-    var lo = rr.left + parseFloat(cs.borderLeftWidth), hi = rr.right - parseFloat(cs.borderRightWidth);
-    return Array.prototype.some.call(row.children, function (c) {
-      if (!c.getClientRects().length) return false;
-      var q = c.getBoundingClientRect(), ccs = getComputedStyle(c);
-      var ml = Math.min(0, parseFloat(ccs.marginLeft) || 0), mr = Math.min(0, parseFloat(ccs.marginRight) || 0);
-      return q.right + mr > hi + 1 || q.left - ml < lo - 1;
-    });
-  }
-  var KEBAB = { ".deck": [":scope > .kebab"], "h2": [":scope > .kebab"], ".mm-item": [":scope > .kebab", ".mm-when"],
-    ".cardgrid:not(.collgrid) .nm": [":scope > .kebab", null, function (r) { return !r.querySelector(":scope > .mana"); }] };
-  function trail(f) {
-    var row = f[1], spec = null;
-    Object.keys(KEBAB).forEach(function (k) {
-      if (!spec && row.matches(k) && (!KEBAB[k][2] || KEBAB[k][2](row))) spec = KEBAB[k];
-    });
-    var k = spec && row.querySelector(spec[0]);
-    if (!k) return;
-    var line = spec[1] ? row.querySelector(spec[1]) : f[0].nextElementSibling;
-    if (!spec[1] && (!line || line === k || line.contains(k))) line = row.nextElementSibling;
-    if (!row.classList.contains("wide-word") || !line || !line.getClientRects().length) return;
-    if (!spec[1]) line.classList.add("ww-room");
-    k.classList.add("ww-trail");
-    return [k, line, spec, row];
-  }
-  function place(t) {
-    var k = t[0], line = t[1], spec = t[2], row = t[3];
-    var op = k.offsetParent || document.body, pr = op.getBoundingClientRect();
-    var lr = line.getBoundingClientRect(), kh = k.getBoundingClientRect().height;
-    var lh = parseFloat(getComputedStyle(line).lineHeight) || lr.height;
-    var end = spec[1] ? row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight) : lr.right;
-    return [(lr.top - pr.top + Math.min(lr.height, lh) / 2 - kh / 2).toFixed(1) + "px",
-      Math.max(0, pr.right - end).toFixed(1) + "px"];
-  }
-  function untrail() {
-    Array.prototype.forEach.call(document.querySelectorAll(".ww-trail"), function (k) {
-      k.classList.remove("ww-trail"); k.style.removeProperty("--ww-t"); k.style.removeProperty("--ww-r");
-    });
-    Array.prototype.forEach.call(document.querySelectorAll(".ww-room"), function (r) { r.classList.remove("ww-room"); });
-  }
-  function fit() {
-    queued = false;
-    untrail();
-    var was = found.map(function (f) { return f[1].classList.contains("wide-word"); });
-    var keep = found.map(function (f) {
-      return f[1].classList.contains("wide-word") && f[3] && f[1].clientWidth <= f[3] + 16;
-    });
-    var kept = found.filter(function (f, i) { return keep[i]; }).map(function (f) { return f[1]; });
-    found.forEach(function (f, i) { if (!keep[i] && kept.indexOf(f[1]) < 0) f[1].classList.remove("wide-word"); });
-    var wide = found.map(function (f, i) {
-      if (keep[i] || !f[0].getClientRects().length) return false;
-      var w = broken(f[0]), cs = getComputedStyle(f[1]);
-      var row = f[1].clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      var over = overflows(f[1]);
-      var spill = getComputedStyle(f[0]).overflowX === "visible" && f[0].clientWidth > 0 &&
-        f[0].scrollWidth > f[0].clientWidth + 1 && f[0].scrollWidth <= row;
-      return (w && w <= row) || over || spill || squeezed(f[0], row, f[1]);
-    });
-    var tried = found.filter(function (f, i) { return wide[i] && wide[i] !== true; });
-    tried.forEach(function (f) { f[1].classList.add("wide-word"); });
-    var moved = tried.map(function (f) { return f[0].getBoundingClientRect().height; });
-    tried.forEach(function (f) { f[1].classList.remove("wide-word"); });
-    found.forEach(function (f, i) {
-      var t = wide[i];
-      if (t && t !== true) t = Math.round(moved[tried.indexOf(f)] / t.lh) < t.lines;
-      wide[i] = !!t;
-    });
-    found.forEach(function (f, i) { if (wide[i]) f[1].classList.add("wide-word"); });
-    var grown = found.filter(function (f, i) { return wide[i]; });
-    if (grown.length) requestAnimationFrame(function () { grown.forEach(function (f) { f[3] = f[1].clientWidth; }); });
-    var lists = [];
-    found.forEach(function (f) {
-      var l = f[2] && f[1].classList.contains("wide-word") && f[1].closest(f[2]);
-      if (l && lists.indexOf(l) < 0) lists.push(l);
-    });
-    found.forEach(function (f) {
-      var l = f[2] && f[1].closest(f[2]);
-      if (l && lists.indexOf(l) >= 0) f[1].classList.add("wide-word");
-    });
-    found.map(trail).filter(Boolean).map(function (t) { return [t[0], place(t)]; }).forEach(function (p) {
-      p[0].style.setProperty("--ww-t", p[1][0]);
-      p[0].style.setProperty("--ww-r", p[1][1]);
-    });
-    if (found.some(function (f, i) { return f[1].classList.contains("wide-word") !== was[i]; }))
-      document.dispatchEvent(new Event("mtg:wide-word"));
-  }
-  function later() { if (!queued) { queued = true; requestAnimationFrame(fit); } }
-  var ro = window.ResizeObserver ? new ResizeObserver(later) : null, seen = [];
-  function look() {
-    NAMES.forEach(function (p) {
-      Array.prototype.forEach.call(document.querySelectorAll(p[0]), function (n) {
-        if (found.some(function (f) { return f[0] === n; })) return;
-        var row = n.closest(p[1]);
-        if (!row || (p[2] && !p[2](row))) return;
-        found.push([n, row, LISTS[p[1]] || "", 0]);
-        var b = row.parentElement;
-        if (ro && b && seen.indexOf(b) < 0) { seen.push(b); ro.observe(b); }
-        if (ro) ro.observe(row);
-        if (ro) ro.observe(n);
-      });
-    });
-    found = found.filter(function (f) { return f[0].isConnected; });
-  }
-  look();
-  fit();
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
-  window.addEventListener("resize", later);
-  if (ro) Array.prototype.forEach.call(document.querySelectorAll(".lbl-em"), function (e) { ro.observe(e); });
-  var mq = false;
-  if (window.MutationObserver) new MutationObserver(function () {
-    if (mq) return; mq = true;
-    requestAnimationFrame(function () { mq = false; var n = found.length; look(); if (found.length !== n) fit(); });
-  }).observe(document.body, { childList: true, subtree: true });
-})();
-
-(function () {
-  "use strict";
   var parts = [], q = false;
-  var ro = window.ResizeObserver ? new ResizeObserver(later) : null;
-  function fade(s) {
-    var cs = getComputedStyle(s), on = /(auto|scroll)/.test(cs.overflowY) && s.scrollHeight > s.clientHeight + 1;
-    s.classList.toggle("more-start", on && s.scrollTop > 1);
-    s.classList.toggle("more-end", on && s.scrollTop + s.clientHeight < s.scrollHeight - 1);
+  var ro = window.ResizeObserver ? new ResizeObserver(function (es) { fades(es.map(function (e) { return e.target; })); }) : null;
+  function fades(list) {
+    list.map(function (s) {
+      var on = /(auto|scroll)/.test(getComputedStyle(s).overflowY) && s.scrollHeight > s.clientHeight + 1;
+      return [s, on && s.scrollTop > 1, on && s.scrollTop + s.clientHeight < s.scrollHeight - 1];
+    }).forEach(function (x) {
+      x[0].classList.toggle("more-start", x[1]);
+      x[0].classList.toggle("more-end", x[2]);
+    });
   }
   function bind() {
     Array.prototype.forEach.call(document.querySelectorAll(".cardview .box, .cardview .info, .qtyscroll, .spanel .sp-filters, .tabbar"), function (s) {
       if (parts.indexOf(s) >= 0) return;
       parts.push(s);
-      s.addEventListener("scroll", function () { fade(s); }, { passive: true });
-      if (ro) ro.observe(s);
+      s.addEventListener("scroll", function () { fades([s]); }, { passive: true });
     });
   }
   function later() {
     if (q) return; q = true;
-    requestAnimationFrame(function () { q = false; bind(); parts.forEach(fade); });
+    requestAnimationFrame(function () {
+      q = false;
+      bind();
+      if (!ro) { fades(parts); return; }
+      parts.forEach(function (s) { ro.unobserve(s); ro.observe(s); });
+    });
   }
   later();
   window.addEventListener("resize", later);
@@ -1068,165 +1002,6 @@
           (t.querySelector && ms[i].type === "childList" && t.querySelector(".qtyscroll"))) { later(); return; }
     }
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
-})();
-
-(function () {
-  "use strict";
-  var SEL = "p, li, dd, dt, figcaption, blockquote, .ui-sub, .hint, h1, h2, h3, h4, label, summary, td, th, legend";
-  var SKIP = "pre, code, textarea, .sr-only, .ui-chips, .hubseg, .ui-seg, .copyline, .copyrow, [contenteditable]";
-  var glued = [], q = false, lastW = 0;
-  function texts(el) {
-    var out = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), t;
-    while ((t = w.nextNode())) {
-      if (t.parentElement && !t.parentElement.closest(".sr-only") && t.nodeValue) out.push(t);
-    }
-    return out;
-  }
-  function blockKid(el) {
-    for (var c = el.firstElementChild; c; c = c.nextElementSibling) {
-      if (c.namespaceURI === "http://www.w3.org/2000/svg" || !c.textContent.trim()) continue;
-      if (/^(block|flex|grid|table|list-item|flow-root)$/.test(getComputedStyle(c).display)) return true;
-    }
-    return false;
-  }
-  function rectOf(t, a, b) {
-    var r = document.createRange(); r.setStart(t, a); r.setEnd(t, b);
-    var rs = r.getClientRects();
-    return rs.length ? rs[rs.length - 1] : null;
-  }
-  function tail(el) {
-    var ts = texts(el), i, t, v, m, end = null;
-    for (i = ts.length - 1; i >= 0 && !end; i--) {
-      v = ts[i].nodeValue; m = /(\S+)\s*$/.exec(v);
-      if (m) end = { t: ts[i], a: m.index, b: m.index + m[1].length, i: i };
-    }
-    if (!end) return null;
-    var t0 = end.t, before = t0.nodeValue.slice(0, end.a);
-    if (before && !/\S/.test(before)) {
-      for (i = end.i - 1; i >= 0 && !/\S/.test(ts[i].nodeValue); i--);
-      if (i < 0 || /\s$/.test(ts[i].nodeValue)) return null;
-      m = /\S+$/.exec(ts[i].nodeValue);
-      return { t: t0, at: 0, len: before.length, word: rectOf(end.t, end.a, end.b), wordNode: end.t,
-               prevNode: ts[i], prev: rectOf(ts[i], m.index, m.index + m[0].length) };
-    }
-    if (!/\s$/.test(before)) {
-      if (before) return null;
-      for (i = end.i - 1; i >= 0 && !/\S/.test(ts[i].nodeValue) && !/\s/.test(ts[i].nodeValue); i--);
-      if (i < 0) return null;
-      t0 = ts[i]; before = t0.nodeValue;
-      if (!/\s$/.test(before)) return null;
-    }
-    m = /(\S+)(\s+)$/.exec(before);
-    if (!m) return null;
-    var sp = m.index + m[1].length;
-    return { t: t0, at: sp, len: m[2].length, word: rectOf(end.t, end.a, end.b), wordNode: end.t,
-             prevNode: t0, prev: rectOf(t0, m.index, sp) };
-  }
-  function run() {
-    q = false;
-    glued.forEach(function (g) {
-      if (g.moved) {
-        if (g.moved.parentNode) g.moved.parentNode.removeChild(g.moved);
-        g.t.nodeValue = g.was;
-      } else if (g.t.nodeValue === g.now) g.t.nodeValue = g.was;
-    });
-    glued = [];
-    var found = [];
-    Array.prototype.forEach.call(document.querySelectorAll(SEL), function (el) {
-      if (!el.offsetParent || el.closest(SKIP) || blockKid(el)) return;
-      var tl = tail(el);
-      if (!tl || !tl.word || !tl.prev || tl.word.top < tl.prev.bottom - 2) return;
-      var cs = getComputedStyle(el), r = el.getBoundingClientRect();
-      var room = r.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      if (tl.prev.width + tl.word.width + parseFloat(cs.fontSize) * 0.3 > room) return;
-      var sc = el.parentElement;
-      while (sc && sc !== document.body && !/(auto|scroll|hidden|clip)/.test(getComputedStyle(sc).overflowX)) sc = sc.parentElement;
-      if (!sc || sc === document.body) sc = document.documentElement;
-      found.push({ el: el, tl: tl, sc: sc, scw: sc.scrollWidth, elw: el.scrollWidth });
-    });
-    found.forEach(function (f) {
-      var t = f.tl.t, v = t.nodeValue;
-      var pn = f.tl.prevNode, wt = f.tl.wordNode;
-      var hw = pn && pn.parentElement && pn.parentElement.closest(".hyw");
-      var hl = wt && wt.parentElement && wt.parentElement.closest(".hyw");
-      if (hl && !hw && f.tl.at + f.tl.len === v.length) {
-        var m = /(\S+)(\s+)$/.exec(v);
-        if (!m) return;
-        var moved = document.createTextNode(m[1] + "\u00a0");
-        hl.insertBefore(moved, hl.firstChild);
-        t.nodeValue = v.slice(0, m.index);
-        glued.push({ t: t, was: v, moved: moved, el: f.el, sc: f.sc, scw: f.scw, elw: f.elw });
-        return;
-      }
-      if (hw && wt && !hl) {
-        var w = wt.nodeValue, mm = /^(\s+)(\S+)/.exec(w);
-        if (!mm) return;
-        var moved2 = document.createTextNode("\u00a0" + mm[2]);
-        hw.appendChild(moved2);
-        wt.nodeValue = w.slice(mm[0].length);
-        glued.push({ t: wt, was: w, moved: moved2, el: f.el, sc: f.sc, scw: f.scw, elw: f.elw });
-        return;
-      }
-      var now = v.slice(0, f.tl.at) + " " + v.slice(f.tl.at + f.tl.len);
-      t.nodeValue = now;
-      glued.push({ t: t, was: v, now: now, el: f.el, sc: f.sc, scw: f.scw, elw: f.elw });
-    });
-    function undo(g) {
-      if (g.moved && g.moved.parentNode) g.moved.parentNode.removeChild(g.moved);
-      g.t.nodeValue = g.was;
-      g.gone = true;
-    }
-    glued.forEach(function (g) {
-      if (g.el.scrollWidth > Math.max(g.el.clientWidth, g.elw) + 1 && g.el.clientWidth) undo(g);
-    });
-    glued.forEach(function (g) {
-      if (g.gone || g.moved || !g.t.parentNode) return;
-      var v = g.t.nodeValue, re = /\S+/g, m;
-      while ((m = re.exec(v))) {
-        var rg = document.createRange(); rg.setStart(g.t, m.index); rg.setEnd(g.t, m.index + m[0].length);
-        var rs = Array.prototype.filter.call(rg.getClientRects(), function (q) { return q.width > 0; });
-        if (rs.length > 1 && Math.abs(rs[0].top - rs[rs.length - 1].top) > 2) { undo(g); return; }
-      }
-    });
-    glued.forEach(function (g) {
-      if (g.gone || !g.moved) return;
-      var p = g.el.parentElement;
-      if (!p) return;
-      var ps = getComputedStyle(p), pr = p.getBoundingClientRect();
-      var right = Math.min(pr.right - parseFloat(ps.paddingRight) - parseFloat(ps.borderRightWidth),
-        document.documentElement.clientWidth);
-      if (g.el.getBoundingClientRect().right > right + 0.5) undo(g);
-    });
-    glued.forEach(function (g) {
-      if (g.gone || g.sc.scrollWidth <= g.scw + 0.5) return;
-      var sr = g.sc === document.documentElement ? document.documentElement.clientWidth : g.sc.getBoundingClientRect().right;
-      if (g.el.getBoundingClientRect().right > sr + 0.5) undo(g);
-    });
-    for (var i = glued.length - 1; i >= 0; i--) {
-      var g = glued[i];
-      if (!g.gone && g.sc.scrollWidth > g.scw + 0.5) undo(g);
-    }
-    glued = glued.filter(function (g) { return !g.gone; });
-  }
-  function later() { if (q) return; q = true; requestAnimationFrame(run); }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", later); else later();
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
-  window.addEventListener("resize", function () {
-    if (window.innerWidth !== lastW) { lastW = window.innerWidth; later(); }
-  });
-  if (window.MutationObserver) new MutationObserver(function (ms) {
-    for (var i = 0; i < ms.length; i++) {
-      if (ms[i].type === "childList" && ms[i].target.classList && ms[i].target.classList.contains("hyw")) continue;
-      if (ms[i].type === "attributes" || ms[i].addedNodes.length) { later(); return; }
-    }
-  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "open"] });
-  document.addEventListener("toggle", later, true);
-  var key = "";
-  if (window.ResizeObserver) new ResizeObserver(function () {
-    var k = window.innerWidth + "|" + getComputedStyle(document.body).fontSize;
-    if (k !== key) { key = k; later(); }
-  }).observe(document.body);
-  document.addEventListener("transitionend", later, true);
 })();
 
 (function () {
@@ -1324,200 +1099,9 @@
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"],
     attributeOldValue: true });
   document.addEventListener("mtg:wide-word", later);
+  document.addEventListener("mtg:words-fit", later);
   if (window.MutationObserver) new MutationObserver(later).observe(document.documentElement,
     { attributes: true, attributeFilter: ["data-card-size"] });
-})();
-
-(function () {
-  "use strict";
-  var READ = "p, li, dd, dt, td, th, h1, h2, h3, h4, label, summary, figcaption, blockquote, .ui-sub, .hint, .meta, .det, .sub, .ty";
-  var SKIP = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable], " +
-    ".glue, .name, .nm, .title, [data-name], .msel-btn, .ui-dots, [data-noglue]";
-  var UNITS = "cards?|decks?|cop(?:y|ies)|entries|entry|sets?|days?|hours?|minutes?|weeks?|months?|years?|" +
-    "games?|turns?|words?|lines?|members?|packages?|folders?|lists?|alerts?|changes?|rows?|tags?|" +
-    "categories|category|printings?|reports?|times?|items?|results?|pages?|files?|px|MB|KB|GB|%";
-  var RE = new RegExp("(?<![\\p{L}\\p{N}])\\d[\\d,.]*\\s(?:" + UNITS + ")(?![\\p{L}])|\\S+\\s\\(\\S{1,6}\\)", "gu");
-  var q = false, pending = [document.body];
-  function glue(text) {
-    var s = document.createElement("span"); s.className = "glue"; s.textContent = text; return s;
-  }
-  function textNodes(root) {
-    var out = [], w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), t;
-    while ((t = w.nextNode())) {
-      var p = t.parentElement;
-      if (p && t.nodeValue.length > 2 && p.closest(READ) && !p.closest(SKIP) &&
-          !/(flex|grid)$/.test(getComputedStyle(p).display)) out.push(t);
-    }
-    return out;
-  }
-  var DOT = /[ \t\n]+·[ \t\n]+/g;
-  var dotted = [];
-  function dot(t) {
-    if (DOT.test(t.nodeValue)) {
-      DOT.lastIndex = 0;
-      dotted.push([t, t.nodeValue]);
-      t.nodeValue = t.nodeValue.replace(DOT, "\u00a0· ");
-    }
-    DOT.lastIndex = 0;
-    return t;
-  }
-  var HARD = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
-  function dotsInNames(root) {
-    if (root.nodeType !== 1) return;
-    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), t, todo = [];
-    while ((t = w.nextNode())) {
-      var p = t.parentElement;
-      if (p && t.nodeValue.indexOf("·") >= 0 && /[ \t\n]·/.test(t.nodeValue) && p.closest(READ) && !p.closest(HARD))
-        todo.push(t);
-    }
-    todo.forEach(dot);
-  }
-  function dotStarts(t, i) {
-    var rg = document.createRange();
-    rg.setStart(t, i - 1); rg.setEnd(t, i);
-    var before = rg.getClientRects();
-    rg.setStart(t, i + 1); rg.setEnd(t, i + 2);
-    var dotR = rg.getClientRects();
-    return before.length && dotR.length && dotR[0].top > before[before.length - 1].bottom - 2;
-  }
-  function tailDots(root) {
-    if (root.nodeType !== 1) return;
-    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), t, todo = [];
-    while ((t = w.nextNode())) {
-      var m = /\S{12,}\u00a0· /.exec(t.nodeValue);
-      if (m && t.parentElement && !t.parentElement.closest(HARD) && !t.parentElement.closest("[data-name]")) todo.push(t);
-    }
-    todo.forEach(function (t) {
-      var re = /\S(?=\u00a0· )/g, m;
-      while ((m = re.exec(t.nodeValue))) {
-        if (!/\S{12,}$/.test(t.nodeValue.slice(0, m.index + 1)) || !dotStarts(t, m.index + 1)) continue;
-        var rest = t.splitText(m.index);
-        var after = rest.splitText(3);
-        var g = glue(rest.nodeValue);
-        rest.parentNode.replaceChild(g, rest);
-        dotted = dotted.filter(function (d) { return d[0] !== t; });
-        t = after; re.lastIndex = 0;
-      }
-    });
-  }
-  function split(t) {
-    var v = t.nodeValue, m, last = 0, parts = [];
-    RE.lastIndex = 0;
-    while ((m = RE.exec(v))) {
-      if (m.index > last) parts.push(dot(document.createTextNode(v.slice(last, m.index))));
-      parts.push(glue(m[0]));
-      last = m.index + m[0].length;
-    }
-    if (!parts.length) { dot(t); return; }
-    if (last < v.length) parts.push(dot(document.createTextNode(v.slice(last))));
-    var f = document.createDocumentFragment();
-    parts.forEach(function (p) { f.appendChild(p); });
-    t.parentNode.replaceChild(f, t);
-  }
-  function punct(root) {
-    Array.prototype.forEach.call(root.querySelectorAll ? root.querySelectorAll("a, .ui-cap, button.tlink") : [], function (a) {
-      var n = a.nextSibling;
-      if (!n || n.nodeType !== 3 || !/^[.,;:!?)\]»”’]/.test(n.nodeValue) || a.closest(SKIP) || !a.parentElement.closest(READ) ||
-          !/^inline-/.test(getComputedStyle(a).display) ||
-          a.querySelector(":scope > .glue.stop")) return;
-      var m = /^[.,;:!?)\]»”’]+/.exec(n.nodeValue)[0];
-      var stop = document.createElement("span"); stop.className = "glue stop"; stop.textContent = m;
-      a.appendChild(stop);
-      n.nodeValue = n.nodeValue.slice(m.length);
-    });
-  }
-  function unglue(s) {
-    var p = s.parentNode;
-    if (!p) return;
-    if (p.setAttribute) p.setAttribute("data-noglue", "");
-    while (s.firstChild) p.insertBefore(s.firstChild, s);
-    p.removeChild(s);
-    p.normalize();
-  }
-  function blockOf(s) {
-    var b = s.parentElement;
-    while (b && /^(inline|contents)$/.test(getComputedStyle(b).display)) b = b.parentElement;
-    return b;
-  }
-  var watched = new WeakSet(), boxes = window.ResizeObserver ? new ResizeObserver(function () {
-    if (!q) { q = true; requestAnimationFrame(run); }
-  }) : null;
-  function watch(s) {
-    var b = blockOf(s);
-    if (boxes && b && !watched.has(b)) { watched.add(b); boxes.observe(b); }
-  }
-  function fits(s) {
-    var b = blockOf(s);
-    if (!b) return true;
-    var right = Infinity;
-    for (var a = b, i = 0; a && a !== document.body && i < 4; a = a.parentElement, i++) {
-      var cs = getComputedStyle(a), r = a.getBoundingClientRect();
-      right = Math.min(right, r.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth));
-    }
-    return s.getBoundingClientRect().right <= right + 0.5;
-  }
-  function run() {
-    q = false;
-    var roots = pending; pending = [];
-    roots.forEach(function (r) {
-      if (!r.isConnected) return;
-      textNodes(r).forEach(split);
-      dotsInNames(r);
-      punct(r);
-    });
-    Array.prototype.forEach.call(document.querySelectorAll(".glue"), function (s) {
-      if (s.getClientRects().length && !fits(s)) unglue(s);
-      else if (s.parentNode) watch(s);
-    });
-    roots.forEach(function (r) { if (r.isConnected) tailDots(r); });
-    dotted = dotted.filter(function (d) {
-      var t = d[0];
-      if (!t.parentNode || !t.parentElement) return false;
-      var rg = document.createRange(); rg.selectNodeContents(t);
-      var rs = rg.getClientRects();
-      if (!rs.length) return true;
-      var b = t.parentElement;
-      while (b && /^(inline|contents)$/.test(getComputedStyle(b).display)) b = b.parentElement;
-      if (!b) return false;
-      var cs = getComputedStyle(b), br = b.getBoundingClientRect();
-      var right = br.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
-      var over = Array.prototype.some.call(rs, function (r) { return r.right > right + 0.5; });
-      if (!over) return true;
-      t.nodeValue = d[1];
-      t.parentElement.setAttribute("data-noglue", "");
-      return false;
-    });
-    Array.prototype.forEach.call(document.querySelectorAll(":is(h1, h2) > .cn"), function (c) {
-      var t = c.previousSibling;
-      if (t && t.nodeType === 3 && / $/.test(t.nodeValue) && /\S $/.test(t.nodeValue)) t.nodeValue = t.nodeValue.replace(/ $/, "\u00a0");
-    });
-    Array.prototype.forEach.call(document.querySelectorAll(":is(h1, h2) > :is(.cn, .ui-sub)"), function (c) {
-      var t = c.previousSibling;
-      if (!t || t.nodeType !== 3 || !/\u00a0$/.test(t.nodeValue) || !c.getClientRects().length) return;
-      var box = c.parentElement.parentElement, cs = getComputedStyle(box), br = box.getBoundingClientRect();
-      var right = Math.min(br.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth),
-        document.documentElement.clientWidth);
-      if (c.getBoundingClientRect().right > right + 0.5) t.nodeValue = t.nodeValue.replace(/\u00a0$/, " ");
-    });
-  }
-  function later(root) { pending.push(root); if (q) return; q = true; requestAnimationFrame(run); }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { later(document.body); });
-  else later(document.body);
-  if (window.MutationObserver) new MutationObserver(function (ms) {
-    for (var i = 0; i < ms.length; i++) for (var j = 0; j < ms[i].addedNodes.length; j++) {
-      var n = ms[i].addedNodes[j];
-      if (n.nodeType === 1 && !n.classList.contains("glue")) later(n);
-      else if (n.nodeType === 3 && n.parentElement && !n.parentElement.classList.contains("glue")) later(n.parentElement);
-    }
-  }).observe(document.body, { childList: true, subtree: true });
-  var key = "";
-  function again() { later(document.body); }
-  if (window.ResizeObserver) new ResizeObserver(function () {
-    var k = window.innerWidth + "|" + getComputedStyle(document.body).fontSize;
-    if (k !== key) { key = k; again(); }
-  }).observe(document.body);
-  window.addEventListener("resize", again);
-  document.addEventListener("toggle", again, true);
 })();
 
 (function () {
@@ -1576,132 +1160,781 @@
 
 (function () {
   "use strict";
-  var HY = /(\S)-(?=\S)/g;
-  function nb(s) { return String(s).replace(HY, "$1‑"); }
-  window.MtgNbName = nb;
-  var TAGS = ".tagrow .t";
-  function swap(root) {
-    var holders = [];
-    if (root.nodeType === 1 && (root.hasAttribute("data-card") || root.matches(TAGS))) holders.push(root);
-    if (root.querySelectorAll) holders = holders.concat(Array.prototype.slice.call(root.querySelectorAll("[data-card], " + TAGS)));
-    holders.forEach(function (h) {
-      var name = h.getAttribute("data-card") || (h.matches(TAGS) ? (h.textContent || "").trim() : "");
-      if (name.indexOf("-") < 0) return;
-      var drawn = nb(name);
-      if (drawn === name) return;
-      var w = document.createTreeWalker(h, NodeFilter.SHOW_TEXT), t;
-      while ((t = w.nextNode())) {
-        var p = t.parentNode;
-        if (p && p.closest && p.closest("script, style, textarea, input, option")) continue;
-        if (t.nodeValue.indexOf(name) >= 0) {
-          t.nodeValue = t.nodeValue.split(name).join(drawn);
-          joined.push(t);
-          if (ro && p) ro.observe(p);
-        }
-      }
-    });
-    queue();
-  }
-  var joined = [], queued = false;
-  var ro = window.ResizeObserver ? new ResizeObserver(function () { queue(); }) : null;
-  function queue() {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(function () { queued = false; settle(); });
-  }
-  function settle() {
-    joined = joined.filter(function (t) { return t.isConnected; });
-    joined.forEach(function (t) {
-      var v = t.nodeValue.replace(/\u00ad/g, "");
-      var plain = v.replace(/(\S)-(?=\S)/g, "$1\u2011");
-      if (plain !== t.nodeValue) t.nodeValue = plain;
-      var re = /\S*\u2011\S*/g, m, back = [];
-      while ((m = re.exec(t.nodeValue))) {
-        var r = document.createRange();
-        r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length);
-        var rs = Array.prototype.filter.call(r.getClientRects(), function (q) { return q.width > 0; });
-        if (rs.length > 1 && Math.abs(rs[0].top - rs[rs.length - 1].top) > 2) back.push([m.index, m[0].length]);
-      }
-      if (!back.length) return;
-      var s = t.nodeValue;
-      back.reverse().forEach(function (b) {
-        s = s.slice(0, b[0]) + s.slice(b[0], b[0] + b[1]).replace(/\u2011/g, "-") + s.slice(b[0] + b[1]);
-      });
-      t.nodeValue = s;
-    });
-  }
-  window.addEventListener("resize", queue);
-  function start() {
-    swap(document.body);
-    if (window.MutationObserver) new MutationObserver(function (ms) {
-      ms.forEach(function (m) {
-        Array.prototype.forEach.call(m.addedNodes, function (n) { if (n.nodeType === 1) swap(n); });
-      });
-    }).observe(document.body, { childList: true, subtree: true });
-  }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
-})();
+  var FitText = function (opts) {
+    var SLACK = 0.5, NB = "\u00a0", HY = "\u2011";
+    var BLOCKS = /^(block|flex|grid|table|list-item|flow-root)$/;
+    var kept = new WeakMap(), known = new WeakMap(), states = new WeakMap(), blocks = [], widths = new WeakMap(), glyphs = {};
+    var ctx = document.createElement("canvas").getContext("2d");
+    var dirty = [document.body], due = [], queued = false, seen, clips, sizeKey = "";
+    var rows = opts.rows ? opts.rows({ fits: fits, css: css, inner: inner, watch: watch }) : null;
 
-(function () {
-  "use strict";
-  var items = [].slice.call(document.querySelectorAll("ol.setup > li"));
-  if (!items.length) return;
-  var glued = [];
-  function texts(li) {
-    var out = [], tw = document.createTreeWalker(li, NodeFilter.SHOW_TEXT), t;
-    while ((t = tw.nextNode())) {
-      if (t.parentElement.closest("pre, code, button, .btn, [role=button], .actions, .copyfield, .notice, .ui-actions") !== null) continue;
-      out.push(t);
+    function fits(run, room) { return run <= room - SLACK; }
+    function Look(s) { this.s = s; this.display = s.display; this.kept = {}; }
+    function px(s, names) { return names.reduce(function (w, k) { return w + (parseFloat(s[k]) || 0); }, 0); }
+    var LOOKS = {
+      out: function (s) { return s.position === "absolute" || s.position === "fixed" || s.cssFloat !== "none"; },
+      nowrap: function (s) { return s.whiteSpace === "nowrap" || s.whiteSpace === "pre"; },
+      clip: function (s) { return s.overflowX !== "visible"; },
+      padL: function (s) { return px(s, ["paddingLeft", "borderLeftWidth"]); },
+      padR: function (s) { return px(s, ["paddingRight", "borderRightWidth"]); },
+      left: function (s) { return px(s, ["marginLeft", "paddingLeft", "borderLeftWidth"]); },
+      right: function (s) { return px(s, ["marginRight", "paddingRight", "borderRightWidth"]); },
+      font: function (s) { return s.fontStyle + " " + s.fontWeight + " " + s.fontSize + " " + s.fontFamily; }
+    };
+    Object.keys(LOOKS).forEach(function (k) {
+      Object.defineProperty(Look.prototype, k, { get: function () {
+        return k in this.kept ? this.kept[k] : (this.kept[k] = LOOKS[k](this.s));
+      } });
+    });
+    function css(e) {
+      var c = seen.get(e);
+      if (!c) seen.set(e, c = new Look(getComputedStyle(e)));
+      return c;
     }
-    return out;
-  }
-  function lastSpace(ts, before) {
-    for (var k = before[0]; k >= 0; k--) {
-      var v = ts[k].nodeValue, end = k === before[0] ? before[1] : v.length;
-      for (var i = end - 1; i >= 0; i--) if (/\s/.test(v.charAt(i))) return [k, i];
-    }
-    return null;
-  }
-  function fit() {
-    glued.forEach(function (g) { if (g[0].nodeValue.charAt(g[1]) === "\u00a0") g[0].nodeValue = g[0].nodeValue.slice(0, g[1]) + " " + g[0].nodeValue.slice(g[1] + 1); });
-    glued = [];
-    items.forEach(function (li) {
-      if (!li.getClientRects().length) return;
-      var ts = texts(li);
-      if (!ts.length) return;
-      var last = ts.length - 1, endAt = [last, ts[last].nodeValue.replace(/\s+$/, "").length];
-      var sp = lastSpace(ts, endAt);
-      if (!sp) return;
-      var prev = lastSpace(ts, sp);
-      var width = function (a, b) {
-        var s = 0;
-        for (var k = a[0]; k <= b[0]; k++) {
-          var r = document.createRange();
-          r.setStart(ts[k], k === a[0] ? a[1] : 0);
-          r.setEnd(ts[k], k === b[0] ? b[1] : ts[k].nodeValue.length);
-          [].forEach.call(r.getClientRects(), function (q) { s += q.width; });
-        }
-        return s;
-      };
-      var w = width(prev ? [prev[0], prev[1] + 1] : [0, 0], sp) + width([sp[0], sp[1] + 1], endAt) +
-        0.3 * parseFloat(getComputedStyle(ts[sp[0]].parentElement).fontSize);
-      var cs = getComputedStyle(li);
-      var room = li.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      if (w > 0 && w <= room - 1) {
-        var t = ts[sp[0]];
-        t.nodeValue = t.nodeValue.slice(0, sp[1]) + "\u00a0" + t.nodeValue.slice(sp[1] + 1);
-        glued.push([t, sp[1]]);
+    function glyph(e, ch) {
+      var s = css(e).s, font = css(e).font, key = font + ch;
+      if (!(key in glyphs)) {
+        if (ctx) { ctx.font = font; glyphs[key] = ctx.measureText(ch).width; }
+        else glyphs[key] = parseFloat(s.fontSize) * 0.35;
       }
+      return glyphs[key] + (parseFloat(s.letterSpacing) || 0) + (ch === NB ? parseFloat(s.wordSpacing) || 0 : 0);
+    }
+    function inner(e) { var c = css(e); return e.getBoundingClientRect().width - c.padL - c.padR; }
+    function clipOf(e) {
+      if (!e || e === document.body || e === document.documentElement) return document.documentElement.clientWidth;
+      if (!clips.has(e)) clips.set(e, Math.min(css(e).clip ? inner(e) : Infinity, clipOf(e.parentElement)));
+      return clips.get(e);
+    }
+    function blockOf(e) {
+      while (e && e !== document.body && (/^(inline|contents)$/.test(css(e).display) || e.matches(".hyw, .brk"))) e = e.parentElement;
+      return e;
+    }
+    function above(e) {
+      do e = e.parentElement; while (e && css(e).display === "contents");
+      return e;
+    }
+    function wider(e) {
+      var out = 0, room = 0;
+      for (var i = 0; i < 4 && above(e) && e !== document.body; i++) {
+        var c = css(e), p = above(e), pc = css(p), flex = /flex/.test(pc.display);
+        if (!(flex && !/^column/.test(pc.s.flexDirection)) && !/grid/.test(pc.display) && !/^inline-|^table-cell$/.test(c.display) && !c.out) break;
+        out += c.left + c.right;
+        room = Math.max(room, inner(p) - out);
+        e = p;
+      }
+      return room;
+    }
+    function grows(e) {
+      var pc = css(above(e));
+      return /flex/.test(pc.display) && !/^column/.test(pc.s.flexDirection) && css(e).s.minWidth === "auto" && !css(e).clip;
+    }
+
+    function record(t) {
+      var r = kept.get(t);
+      if (r && r.drawn === t.nodeValue) return r;
+      r = { src: t.nodeValue, drawn: t.nodeValue, marks: {}, no: {} };
+      kept.set(t, r);
+      return r;
+    }
+    function place(r, i) {
+      for (var k in r.marks) if (+k < i) i += r.marks[k].ch.length - r.marks[k].n;
+      return i;
+    }
+    function draw(src, marks, from, to) {
+      var out = "", at = from;
+      Object.keys(marks).map(Number).sort(function (a, b) { return a - b; }).forEach(function (k) {
+        if (k < at || k >= to) return;
+        out += src.slice(at, k) + marks[k].ch;
+        at = k + marks[k].n;
+      });
+      return out + src.slice(at, to);
+    }
+
+    function flow(block) {
+      var segs = [], cur = null, link, pre;
+      function reset() { link = { sp: [], nb: [], hy: null, free: false, fixed: false, box: false, hyw: null, glue: null, el: null }; }
+      function end() { cur = null; pre = 0; reset(); }
+      function chunk(c) {
+        if (!cur) { cur = { c: [], l: [], block: block }; segs.push(cur); }
+        if (cur.c.length) {
+          link.brk = !link.fixed && (link.sp.length > 0 || link.free || link.box || !!link.hy);
+          cur.l.push(link);
+        }
+        c.pre = pre; c.post = 0;
+        cur.c.push(c);
+        pre = 0;
+        reset();
+      }
+      function text(t, hyw) {
+        var p = t.parentElement, r = record(t), re = /[ \t\n\r\f]+|\u00a0|[^ \t\n\r\f\u00a0]+/g, m;
+        var glue = p.closest(".glue"), nowrap = css(glue && glue !== block ? glue.parentElement : p).nowrap || !!hyw;
+        while ((m = re.exec(r.src))) {
+          if (/^[ \t\n\r\f\u00a0]/.test(m[0])) {
+            link.el = p; link.glue = glue; link.fixed = nowrap;
+            if (m[0] === NB) link.nb.push({ t: t, a: m.index, n: 1 });
+            else if (cur) link.sp.push({ t: t, a: m.index, n: m[0].length });
+            continue;
+          }
+          if (!link.el) link.el = p;
+          if (cur && glue && cur.c.length && !link.sp.length && !link.nb.length && css(block).s.overflowWrap !== "normal" &&
+              !glue.contains(cur.c[cur.c.length - 1].el) && /\/$/.test(word(cur.c[cur.c.length - 1]))) link.free = true;
+          var w = m[0], at = 0, i, ch;
+          for (i = 1; i <= w.length; i++) {
+            ch = w.charAt(i - 1);
+            if (i < w.length && !((i > 1 && /[-\u2010\u2013\u2026\u2011\u00ad\u200b]/.test(ch)) || ch === "\u2014" ||
+                (ch === "?" && /[A-Za-z]/.test(w.charAt(i))) || (ch === "}" && w.charAt(i) === "{"))) continue;
+            chunk({ t: t, r: r, a: m.index + at, b: m.index + i, el: p, hyw: hyw });
+            at = i;
+            if (i === w.length) break;
+            link.el = p; link.glue = glue; link.fixed = nowrap;
+            if (ch === "-" || ch === HY) link.hy = { t: t, a: m.index + i - 1, n: 1, ch: ch };
+            else link.free = true;
+          }
+        }
+      }
+      function walk(e, hyw) {
+        for (var n = e.firstChild; n; n = n.nextSibling) {
+          if (n.nodeType === 3) { if (n.nodeValue) text(n, hyw); continue; }
+          if (n.nodeType !== 1) continue;
+          var c = css(n);
+          if (c.display === "none" || c.out) continue;
+          if (n.tagName === "BR") { end(); continue; }
+          if (n.tagName === "WBR") { link.free = true; continue; }
+          if (c.display === "contents") { walk(n, hyw); continue; }
+          if (BLOCKS.test(c.display)) { end(); continue; }
+          if (n.matches(".hyw")) {
+            link.box = c.display !== "inline"; link.hyw = n; walk(n, n);
+            link.box = c.display !== "inline"; link.hyw = n;
+            continue;
+          }
+          if (c.display !== "inline" || /^(IMG|svg|INPUT|SELECT|TEXTAREA|CANVAS|VIDEO)$/i.test(n.tagName)) {
+            var g = n.closest(".glue"), fast = css(g ? g.parentElement : e).nowrap;
+            if (fast) link.fixed = true;
+            link.box = true; chunk({ atom: n, el: n }); link.box = true;
+            link.fixed = fast; link.glue = g;
+            continue;
+          }
+          pre += c.left;
+          walk(n, hyw);
+          var end1 = cur && cur.c[cur.c.length - 1];
+          if (end1 && n.contains(end1.el)) {
+            end1.post += c.right;
+            if (opts.boxes && n.matches(opts.boxes)) end1.opened = n;
+          }
+        }
+      }
+      end();
+      walk(block, null);
+      return segs;
+    }
+    function rects(c) {
+      if (c.rs) return c.rs;
+      if (c.atom) {
+        var q = c.atom.getBoundingClientRect(), s = css(c.atom).s;
+        c.w = q.width + (parseFloat(s.marginLeft) || 0) + (parseFloat(s.marginRight) || 0);
+        return (c.rs = [q]);
+      }
+      var g = document.createRange();
+      g.setStart(c.t, place(c.r, c.a)); g.setEnd(c.t, place(c.r, c.b));
+      c.rs = Array.prototype.filter.call(g.getClientRects(), function (x) { return x.width > 0; });
+      c.w = c.rs.reduce(function (w, x) { return w + x.width; }, 0);
+      return c.rs;
+    }
+    function below(a, b) {
+      return (b.top + b.bottom) / 2 - (a.top + a.bottom) / 2 > Math.min(a.height, b.height) / 2;
+    }
+    function split(seg, lo, hi) {
+      var last = null;
+      for (var i = lo; i <= hi; i++) {
+        var rs = rects(seg.c[i]);
+        for (var k = 0; k < rs.length; k++) { if (last && below(last, rs[k])) return true; last = rs[k]; }
+      }
+      return false;
+    }
+    function held(l) { return l.join === undefined ? !l.brk : l.join; }
+    function linkWidth(l) {
+      if (!held(l)) return 0;
+      var w = (l.nb.length + (l.sp.length ? 1 : 0)) * (l.nb.length || l.sp.length ? glyph(l.el, NB) : 0);
+      if (l.hy) {
+        var now = (l.hy.t && kept.get(l.hy.t).marks[l.hy.a] || l.hy).ch;
+        if (now !== HY && !l.glue) w += glyph(l.el, HY) - glyph(l.el, "-");
+      }
+      return w;
+    }
+    function run(seg, i) {
+      var lo = i, hi = i + 1, w = 0, k;
+      while (lo > 0 && held(seg.l[lo - 1])) lo--;
+      while (hi < seg.l.length && held(seg.l[hi])) hi++;
+      for (k = lo; k <= hi; k++) { rects(seg.c[k]); w += seg.c[k].pre + seg.c[k].w + seg.c[k].post; }
+      for (k = lo; k < hi; k++) w += linkWidth(seg.l[k]);
+      return { lo: lo, hi: hi, w: w };
+    }
+    function drawn(l) {
+      if (l.bound) return !l.bound.classList.contains("apart");
+      if (l.glue) return l.glue.style.whiteSpace !== "normal";
+      var part = l.sp[0] || l.nb[0] || l.hy, m = part && kept.get(part.t).marks[part.a];
+      if (l.hy) return (m || l.hy).ch === HY;
+      if (l.sp.length) return !!m && m.ch === NB;
+      return l.nb.length ? !m : false;
+    }
+    function heldNow(l) { return l.fixed || l.brk || l.nb.length || l.bound || l.glue ? l.fixed || drawn(l) : true; }
+    function settled(seg, r) {
+      for (var i = r.lo; i < r.hi; i++) if (!heldNow(seg.l[i])) return false;
+      return !(r.lo > 0 && heldNow(seg.l[r.lo - 1])) && !(r.hi < seg.l.length && heldNow(seg.l[r.hi]));
+    }
+    function state(e) {
+      if (!states.has(e)) states.set(e, {});
+      return states.get(e);
+    }
+    function idOf(l) {
+      var part = l.sp[0] || l.nb[0] || l.hy;
+      var no = part ? kept.get(part.t).no : l.bound ? state(l.bound) : {}, k = part ? part.a : "bound";
+      return no[k] || (no[k] = { at: "", bad: {} });
+    }
+
+    function plan(b) {
+      if (!b.text) {
+        var s = css(b.el).s, lh = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2;
+        if (b.el.getBoundingClientRect().height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) < lh * 1.6) return Object.assign([], { open: [] });
+      }
+      var segs = flow(b.el), own = Math.min(inner(b.el), clipOf(b.el.parentElement)), wide = -1;
+      var key = Math.round(own * 2) + "|" + css(b.el).s.fontSize, lone = b.lone, open = [];
+      function roomFor(seg, r) {
+        if (fits(r.w, own)) return true;
+        if (wide < 0) wide = Math.min(wider(b.el), clipOf(b.el.parentElement));
+        if (!wide || !fits(r.w, wide)) return false;
+        return !split(seg, r.lo, r.hi) || grows(b.el);
+      }
+      function spills(seg, r) {
+        if (wide < 0) wide = Math.min(wider(b.el), clipOf(b.el.parentElement));
+        if (!wide) return false;
+        var c = seg.c[r.hi], q = rects(c)[rects(c).length - 1], right = q ? q.right + c.post : 0;
+        for (var a = b.el, i = 0; a && a !== document.body && i < 4; a = above(a), i++) {
+          if (css(a).clip && /auto|scroll/.test(css(a).s.overflowX)) return false;
+          if (right > a.getBoundingClientRect().right - css(a).padR + SLACK) return true;
+        }
+        return false;
+      }
+      function join(seg, is, room) {
+        var ls = is.map(function (i) { return seg.l[i]; }), was = ls.map(function (l) { return l.join; });
+        ls.forEach(function (l) { l.want = true; l.join = true; });
+        var r = run(seg, is[0]), ids = ls.map(idOf);
+        var ok = !ids.some(function (x) { return x.bad[key]; }) && (room ? fits(r.w, own) : roomFor(seg, r));
+        if (ok && settled(seg, r) && (split(seg, r.lo, r.hi) || spills(seg, r))) {
+          ok = false;
+          ids.forEach(function (x) { x.bad[key] = x.bad[x.at] = 1; });
+        }
+        if (ok) ids.forEach(function (x, k) { if (!drawn(ls[k])) x.at = key; });
+        if (!ok) ls.forEach(function (l, k) { l.join = was[k] === undefined ? false : was[k]; });
+        return ok;
+      }
+      function free(l) { return l.brk && !l.box && !l.fixed; }
+
+      segs.forEach(function (seg) {
+        var i, k, l, L = seg.l;
+        for (i = 0; i < L.length; i++) {
+          l = L[i];
+          if (l.nb.length && !l.brk && !l.fixed && !l.box && !l.el.closest(opts.hard)) {
+            if (!join(seg, [i]) && /^\u00b7/.test(word(seg.c[i + 1])) && !fits(rects(seg.c[i]) && seg.c[i].w, own)) l.join = true;
+          }
+        }
+        for (i = 0; i < L.length; i = k + 1) {
+          for (k = i; k < L.length && L[k].hy; k++);
+          if (k === i) continue;
+          var is = [];
+          for (var j = i; j < k; j++) if (!L[j].fixed && (L[j].glue || L[j].hy.ch === HY || named(L[j]))) is.push(j);
+          if (is.length) join(seg, is);
+        }
+        for (i = 0; i < L.length; i++) if (L[i].glue && L[i].brk && !L[i].hy) join(seg, [i]);
+        units(b, seg, join);
+        for (i = 0; i < L.length; i++) {
+          l = L[i];
+          if (l.sp.length && free(l) && !l.glue && /^\u00b7/.test(word(seg.c[i + 1])) && l.el.closest(opts.read) && !l.el.closest(opts.hard)) {
+            if (!join(seg, [i])) tail(seg, i);
+          }
+        }
+        for (i = 0; i < L.length; i++) {
+          l = L[i];
+          var to = seg.c[i + 1], h = to.el.closest(opts.counts);
+          if (!h || !b.el.contains(h) || h.contains(seg.c[i].el)) continue;
+          if (!l.sp.length && !l.nb.length && opts.bound) { l.bound = h; join(seg, [i]); }
+          else if (l.sp.length && free(l)) join(seg, [i]);
+        }
+      });
+      lone.forEach(function (e) {
+        if (!e.getClientRects().length || e.closest(opts.loneSkip)) return;
+        var at = null;
+        segs.forEach(function (seg) {
+          for (var i = 0; i < seg.c.length; i++) if (e.contains(seg.c[i].el)) at = [seg, i];
+        });
+        if (!at) return;
+        var seg = at[0], i = at[1], after = seg.l[i];
+        if (after && !after.bound) return;
+        while (i > 0 && !seg.l[i - 1].sp.length && !seg.l[i - 1].nb.length) i--;
+        var l = seg.l[i - 1];
+        if (!l || !l.sp.length || l.nb.length || !l.brk || l.fixed || l.join) return;
+        if (l.box && !l.hyw) return;
+        var a = rects(seg.c[i - 1]), c = rects(seg.c[i]);
+        if (!a.length || !c.length || (!drawn(l) && !below(a[a.length - 1], c[0]))) return;
+        var hs = [];
+        if (l.hyw) {
+          for (var k = i - 2; k >= 0 && seg.l[k].hy; k--) hs.push(k);
+          for (k = i; k < seg.l.length && seg.l[k].hy; k++) hs.push(k);
+        }
+        if (join(seg, [i - 1].concat(hs), true) && l.hyw)
+          [seg.c[i - 1].hyw, seg.c[i].hyw].forEach(function (h) { if (h) open.push(h); });
+      });
+      segs.open = open;
+      segs.key = key;
+      segs.room = own;
+      return segs;
+    }
+    function word(c) { return c.t ? c.r.src.slice(c.a, c.b) : ""; }
+    function named(l) {
+      var h = l.el.closest(opts.holders);
+      if (!h || l.el.closest("script, style, textarea, input, option")) return false;
+      var name = h.getAttribute("data-card") || h.textContent.trim(), src = kept.get(l.hy.t).src;
+      name = name.replace(/\u2011/g, "-");
+      for (var at = src.indexOf(name); at >= 0 && name; at = src.indexOf(name, at + 1)) if (l.hy.a >= at && l.hy.a < at + name.length) return true;
+      return false;
+    }
+    function units(b, seg, join) {
+      var i, t, last = null;
+      for (i = 0; i < seg.l.length; i++) {
+        t = seg.c[i].t;
+        if (!t || t === last || !opts.unitOk(t.parentElement, css)) continue;
+        last = t;
+        var src = seg.c[i].r.src, m;
+        opts.units.lastIndex = 0;
+        while ((m = opts.units.exec(src))) {
+          for (var k = i; k < seg.l.length && seg.c[k].t === t; k++) {
+            var l = seg.l[k], from = m.index, to = from + m[0].length;
+            if (seg.c[k + 1].t !== t || !l.sp.length || l.fixed || l.glue || l.sp[0].a <= from || l.sp[0].a >= to) continue;
+            if (join(seg, [k]) && opts.span) l.wrap = [from, to];
+          }
+        }
+      }
+    }
+    function tail(seg, i) {
+      var c = seg.c[i], l = seg.l[i], d = seg.c[i + 1], own = seg.block;
+      if (!opts.span || !c.t || c.t !== d.t || c.b - c.a < 12 || fits(rects(c) && c.w, Math.min(inner(own), clipOf(own.parentElement)))) return;
+      var a = rects(c), z = rects(d);
+      if (!a.length || !z.length || !below(a[a.length - 1], z[0])) return;
+      l.join = true;
+      l.wrap = [c.b - 1, d.a + 1];
+    }
+
+    function changes(b, segs, out) {
+      var texts = new Map(), glues = new Map();
+      function slot(t) {
+        if (!texts.has(t)) texts.set(t, { t: t, r: kept.get(t), marks: {}, wraps: [] });
+        return texts.get(t);
+      }
+      function mark(part, ch) { slot(part.t).marks[part.a] = { n: part.n, ch: ch }; }
+      function shows(e, want) {
+        if (e.style.display !== want) out.push(function () { e.style.display = want; });
+      }
+      segs.forEach(function (seg) {
+        seg.c.forEach(function (c, i) {
+          if (c.t) slot(c.t);
+          if (c.hyw) shows(c.hyw, segs.open.indexOf(c.hyw) >= 0 ? "inline" : "");
+        });
+        seg.l.forEach(function (l, i) {
+          var on = held(l), box = seg.c[i].atom || seg.c[i].opened;
+          if (box && !l.glue && opts.boxes && box.matches(opts.boxes) && /^[.,;:!?)\]»”’]/.test(word(seg.c[i + 1]))) stop(box, seg.c[i + 1], segs, out);
+          if (l.bound) { if (on !== drawn(l)) out.push(function () { l.bound.classList.toggle("apart", !on); }); return; }
+          if (l.glue) {
+            if (l.want) glues.set(l.glue, on && glues.get(l.glue) !== false);
+            return;
+          }
+          if (l.wrap) { mark(l.sp[0], NB); slot(l.sp[0].t).wraps.push(l.wrap); return; }
+          if (l.fixed && !l.want) return;
+          if (on && l.join) l.sp.forEach(function (p, k) { mark(p, k || l.nb.length ? "" : NB); });
+          if (!on && !l.sp.length) l.nb.forEach(function (p) { mark(p, " "); });
+          if (l.hy && l.want && (on ? HY : "-") !== l.hy.ch) mark(l.hy, on ? HY : "-");
+        });
+      });
+      glues.forEach(function (on, g) {
+        var want = on ? "" : "normal";
+        if (g.style.whiteSpace !== want) out.push(function () { g.style.whiteSpace = want; });
+      });
+      texts.forEach(function (x) {
+        var now = draw(x.r.src, x.marks, 0, x.r.src.length);
+        if (x.wraps.length || now !== x.r.drawn) out.push(function () { write(x, now); });
+      });
+      return out;
+    }
+    function stop(box, c, segs, out) {
+      var st = state(box), q = rects(c)[0], key = segs.key;
+      if (box.style.display === "inline") {
+        if (st.key !== key) out.push(function () { box.style.display = ""; });
+        return;
+      }
+      if (!q || q.top < box.getBoundingClientRect().bottom - 2) return;
+      var end = c.el.matches(".stop") ? c.el : c.t, whole = end.previousSibling, n = c.b - c.a;
+      if (whole && whole.nodeType === 1 && whole.contains(box) && c.a === 0 && fits(box.getBoundingClientRect().width + c.w, segs.room)) {
+        out.push(function () {
+          var g = document.createElement("span"), rest = end.nodeType === 3 ? end.nodeValue.slice(n) : "";
+          g.className = "glue";
+          whole.parentNode.insertBefore(g, whole);
+          g.appendChild(whole);
+          if (end.nodeType === 3) { end.nodeValue = rest; g.appendChild(document.createTextNode(word(c))); }
+          else g.appendChild(end);
+        });
+        return;
+      }
+      st.key = key;
+      out.push(function () { box.style.display = "inline"; });
+    }
+    function write(x, now) {
+      if (!x.wraps.length) { x.r.marks = x.marks; x.r.drawn = now; x.t.nodeValue = now; return; }
+      var f = document.createDocumentFragment(), at = 0, src = x.r.src;
+      function put(from, to, into) {
+        if (from >= to) return;
+        var t = document.createTextNode(draw(src, x.marks, from, to)), marks = {};
+        Object.keys(x.marks).forEach(function (k) { if (+k >= from && +k < to) marks[k - from] = x.marks[k]; });
+        kept.set(t, { src: src.slice(from, to), drawn: t.nodeValue, marks: marks, no: {} });
+        into.appendChild(t);
+      }
+      x.wraps.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (w) {
+        if (w[0] < at) return;
+        put(at, w[0], f);
+        var s = document.createElement("span");
+        s.className = "glue";
+        s.textContent = src.slice(w[0], w[1]).replace(/[ \t\n\r\f]+(?=\u00b7)/, NB);
+        f.appendChild(s);
+        at = w[1];
+      });
+      put(at, src.length, f);
+      x.t.parentNode.replaceChild(f, x.t);
+    }
+
+    function watch(e) {
+      if (widths.has(e)) return;
+      widths.set(e, e.getBoundingClientRect().width);
+      if (sizes) sizes.observe(e);
+    }
+    function block(e, lone) {
+      var el = blockOf(e);
+      if (!el || el.closest("svg, script, style, textarea, select")) return;
+      var b = known.get(el);
+      if (!b) { b = { el: el, lone: [] }; known.set(el, b); blocks.push(b); watch(el); }
+      if (!lone) b.text = true;
+      else if (b.lone.indexOf(lone) < 0) b.lone.push(lone);
+      redo(b);
+    }
+    function redo(b) { if (due.indexOf(b) < 0) due.push(b); }
+    function each(root, sel, fn) {
+      if (root.matches(sel)) fn(root);
+      Array.prototype.forEach.call(root.querySelectorAll(sel), fn);
+    }
+    function blockKid(el) {
+      for (var c = el.firstElementChild; c; c = c.nextElementSibling)
+        if (c.namespaceURI !== "http://www.w3.org/2000/svg" && c.textContent.trim() && BLOCKS.test(css(c).display)) return true;
+      return false;
+    }
+    function sole(e) {
+      while (blockKid(e)) {
+        var kids = Array.prototype.filter.call(e.childNodes, function (n) { return n.textContent.trim(); });
+        if (kids.length !== 1 || kids[0].nodeType !== 1) return e;
+        e = kids[0];
+      }
+      return e;
+    }
+    function find(root, out) {
+      var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), t;
+      while ((t = w.nextNode())) {
+        var v = t.nodeValue, p = t.parentElement;
+        if (!p || v.length < 1 || p.closest(opts.hard)) continue;
+        opts.units.lastIndex = 0;
+        if (/[\u00b7\u00a0\u2011]/.test(v) || p.closest(".glue") || (/\S-\S/.test(v) && p.closest(opts.holders)) ||
+            (/[\d(]/.test(v) && opts.units.test(v) && opts.unitOk(p, css))) block(p);
+      }
+      each(root, opts.counts, function (e) { if (!e.closest(opts.hard)) block(e.parentElement); });
+      each(root, opts.lone, function (e) {
+        if (/^H\d$/.test(e.tagName)) e = sole(e);
+        if (e.closest(opts.loneSkip) || (opts.loneNest && e.querySelector(opts.loneNest)) || (blockKid(e) && !e.matches(opts.loneAlways)) || !/\S\s+\S+\s+\S/.test(e.textContent)) return;
+        block(e, e);
+      });
+      if (opts.boxes) each(root, opts.boxes, function (e) { block(e.parentElement); });
+      if (opts.stops) opts.stops(root, out, css);
+      if (rows) rows.find(root);
+    }
+
+    function step() {
+      if (!queued) return null;
+      queued = false;
+      seen = new Map(); clips = new Map();
+      var roots = dirty, out = [], again = [];
+      dirty = [];
+      roots.forEach(function (r, i) {
+        if (r.isConnected && !roots.some(function (o, k) { return o !== r && (o.contains(r) && (k < i || !r.contains(o))); })) find(r, out);
+      });
+      var them = due;
+      due = [];
+      them.forEach(function (b) {
+        if (!b.el.isConnected || !b.el.getClientRects().length) return;
+        widths.set(b.el, b.el.getBoundingClientRect().width);
+        var n = out.length;
+        changes(b, plan(b), out);
+        if (out.length > n) { again.push(b); if (rows) rows.sized(b.el); }
+      });
+      if (rows) rows.read(out);
+      blocks = blocks.filter(function (b) { return b.el.isConnected; });
+      return out.length ? function () {
+        out.forEach(function (f) { f(); });
+        if (nodes) nodes.takeRecords();
+        again.forEach(redo);
+        later();
+      } : null;
+    }
+    function now() {
+      var write = step();
+      if (write) write();
+    }
+    function later(soon) {
+      if (!queued) {
+        queued = true;
+        if (window.MtgFrame) window.MtgFrame(step); else requestAnimationFrame(now);
+      }
+      if (soon) setTimeout(now, 0);
+    }
+    function wake(root) {
+      if (root && root.nodeType === 3) root = root.parentElement;
+      if (!root || root.nodeType !== 1) return;
+      if (dirty.indexOf(root) < 0) dirty.push(root);
+      later();
+    }
+    function all() {
+      blocks.forEach(redo);
+      if (rows) rows.all();
+      later(true);
+    }
+    var sizes = window.ResizeObserver ? new ResizeObserver(function (es) {
+      var k = window.innerWidth + "|" + getComputedStyle(document.body).fontSize;
+      if (k !== sizeKey) { if (sizeKey) all(); sizeKey = k; }
+      es.forEach(function (e) {
+        var w = e.target.getBoundingClientRect().width, was = widths.get(e.target);
+        widths.set(e.target, w);
+        if (e.target === document.body || Math.abs(w - was) <= SLACK) return;
+        var b = known.get(e.target);
+        if (b && b.el) redo(b);
+        if (rows) rows.sized(e.target);
+        later(true);
+      });
+    }) : null;
+    var nodes = window.MutationObserver ? new MutationObserver(function (ms) {
+      ms.forEach(function (m) { Array.prototype.forEach.call(m.addedNodes, wake); if (m.type === "characterData") wake(m.target); });
+    }) : null;
+    if (sizes) sizes.observe(document.body);
+    if (nodes) nodes.observe(document.body, { childList: true, subtree: true, characterData: !!opts.chars });
+    document.addEventListener("toggle", function (e) { wake(e.target); }, true);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (document.fonts.size) all(); });
+    later();
+    return { wake: wake };
+  };
+  window.MtgNbName = function (s) { return String(s).replace(/(\S)-(?=\S)/g, "$1\u2011"); };
+  var READ = "p, li, dd, dt, td, th, h1, h2, h3, h4, label, summary, figcaption, blockquote, .ui-sub, .hint, .meta, .det, .sub, .ty";
+  var HARD = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
+  var SKIP = HARD + ", .glue, .name, .nm, .title, [data-name], .msel-btn, .ui-dots, [data-noglue]";
+  var UNITS = "cards?|decks?|cop(?:y|ies)|entries|entry|sets?|days?|hours?|minutes?|weeks?|months?|years?|" +
+    "games?|turns?|words?|lines?|members?|packages?|folders?|lists?|alerts?|changes?|rows?|tags?|" +
+    "categories|category|printings?|reports?|times?|items?|results?|pages?|files?|px|MB|KB|GB|%";
+  FitText({
+    read: READ, hard: HARD, span: true, boxes: ".brk", holders: "[data-card], .tagrow .t",
+    units: new RegExp("(?<![\\p{L}\\p{N}])\\d[\\d,.]*\\s(?:" + UNITS + ")(?![\\p{L}])|(?<!\\S)\\S+\\s\\(\\S{1,6}\\)", "gu"),
+    unitOk: function (p, css) { return !!p.closest(READ) && !p.closest(SKIP) && !/(flex|grid)$/.test(css(p).display); },
+    counts: ":is(h1, h2) > :is(.cn, .ui-sub)",
+    lone: "p, li, dd, dt, figcaption, blockquote, .ui-sub, .hint, h1, h2, h3, h4, label, summary, td, th, legend, summary .nm",
+    loneSkip: "pre, code, textarea, .sr-only, .ui-chips, .hubseg, .ui-seg, .copyline, .copyrow, [contenteditable]",
+    loneAlways: "ol.setup > li",
+    stops: stops, rows: rows
+  });
+
+  function stops(root, out, css) {
+    Array.prototype.forEach.call(root.querySelectorAll("a, .ui-cap, button.tlink"), function (a) {
+      var n = a.nextSibling, m = n && n.nodeType === 3 && /^[.,;:!?)\]»”’]+/.exec(n.nodeValue);
+      if (!m || a.closest(SKIP) || !a.parentElement.closest(READ) || !/^inline-/.test(css(a).display) ||
+          a.querySelector(":scope > .glue.stop")) return;
+      out.push(function () {
+        var s = document.createElement("span");
+        s.className = "glue stop";
+        s.textContent = m[0];
+        a.appendChild(s);
+        n.nodeValue = n.nodeValue.slice(m[0].length);
+      });
     });
   }
-  var queued = false;
-  function later() { if (!queued) { queued = true; requestAnimationFrame(function () { queued = false; fit(); }); } }
-  fit();
-  if (window.ResizeObserver) {
-    var ro = new ResizeObserver(later);
-    items.forEach(function (li) { ro.observe(li); });
+
+  function rows(fit) {
+    var LISTS = { ".nm": "ul.collgrid", ".bn-open": ".bn-rows", ".deck": "ul.decklist", ".tr.row": "ul.colllist", "a": "ul.folderlist",
+      ".cardgrid .nm": ".cardgrid" };
+    var NAMES = [["ul.collgrid .nm > .name", ".nm"], ["button.bn-open > .nm", ".bn-open"],
+      [".deckview .c .ph .t > .nm", ".t"], [".stackhead h2 > .title", "h2"],
+      [".ctxmenu .headrow .head > .nm", ".headrow"], [".mm-item .mm-sum > .mm-t > .nm", ".mm-item"],
+      ["ul.decklist.grid .deck .info .name", ".deck"], ["ul.decklist.grid .deck .info .sub", ".deck"], ["ul.colllist .tr.row .cardc .name", ".tr.row"],
+      ["ul.colllist .tr.row .cardc .tagrow .t", ".tr.row"],
+      ["ul.folderlist .folder > a .text > .name", "a"], ["section.profile .who > .uname", "section.profile"],
+      [".ui-row > .lab > label", ".ui-row", function (r) { return !!r.querySelector(":scope > .ctl > .switch"); }],
+      [".cardgrid:not(.collgrid) .nm > span:first-child", ".cardgrid .nm"],
+      ["ul.rows .row:not(.brew) > .n > .name", "ul.rows .row > .n"], [".set-row.sw > .set-text > .sl > .set-label", ".set-row"]];
+    var KEBAB = { ".deck": [":scope > .kebab"], "h2": [":scope > .kebab"], ".mm-item": [":scope > .kebab", ".mm-when"],
+      ".cardgrid:not(.collgrid) .nm": [":scope > .kebab", null, function (r) { return !r.querySelector(":scope > .mana"); }] };
+    function stackRoom(row) {
+      var ph = row.parentElement, c = fit.css(row);
+      if (!row.matches(".deckview.stacks .c > .ph > .t")) return 0;
+      return ph.getBoundingClientRect().width - 0.06 * fit.inner(ph.parentElement) - fit.css(ph).padR - c.padL - c.padR;
+    }
+    var all = [], of = new WeakMap(), names = new WeakMap(), due = [];
+
+    function add(e, r) {
+      if (!of.has(e)) of.set(e, []);
+      if (of.get(e).indexOf(r) < 0) of.get(e).push(r);
+      fit.watch(e);
+    }
+    function redo(r) { if (!r.due) { r.due = true; due.push(r); } }
+    function find(root) {
+      NAMES.forEach(function (p) {
+        var ns = Array.prototype.slice.call(root.querySelectorAll(p[0]));
+        if (root.matches(p[0])) ns.push(root);
+        ns.forEach(function (n) {
+          var row = n.closest(p[1]);
+          if (names.has(n)) { redo(names.get(n)); return; }
+          if (!row || (p[2] && !p[2](row))) return;
+          var r = (of.get(row) || []).filter(function (x) { return x.row === row; })[0];
+          if (!r) {
+            r = { row: row, names: [], list: LISTS[p[1]] ? row.closest(LISTS[p[1]]) : null, on: false, why: "", bad: "", trail: null };
+            all.push(r);
+          }
+          r.names.push(n);
+          names.set(n, r);
+          add(row, r);
+          add(n, r);
+          if (row.parentElement) add(row.parentElement, r);
+          redo(r);
+        });
+      });
+    }
+    function broken(el) {
+      var t = el.firstChild, re = el.matches(".tagrow .t") ? /\S+/g : /[^\s-]+/g, m, most = 0;
+      if (!t || t.nodeType !== 3) return 0;
+      while ((m = re.exec(t.nodeValue))) {
+        var g = document.createRange();
+        g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+        var rs = Array.prototype.filter.call(g.getClientRects(), function (q) { return q.width > 0; });
+        if (rs.length > 1 && Math.abs(rs[0].top - rs[rs.length - 1].top) > 2)
+          most = Math.max(most, rs.reduce(function (w, q) { return w + q.width; }, 0));
+      }
+      return most;
+    }
+    function boxOf(r) {
+      var e = r.row;
+      while (fit.css(e).display === "contents" && e.parentElement) e = e.parentElement;
+      return e;
+    }
+    function lines(n) {
+      var lh = parseFloat(fit.css(n).s.lineHeight) || 0;
+      return lh ? Math.round(n.getBoundingClientRect().height / lh) : 0;
+    }
+    function overflows(row, box) {
+      var q = box.getBoundingClientRect(), s = fit.css(box).s;
+      var lo = q.left + parseFloat(s.borderLeftWidth), hi = q.right - parseFloat(s.borderRightWidth);
+      return Array.prototype.some.call(row.children, function (c) {
+        if (!c.getClientRects().length) return false;
+        var k = c.getBoundingClientRect(), cs = fit.css(c).s;
+        return k.right + Math.min(0, parseFloat(cs.marginRight) || 0) > hi + 1 || k.left - Math.min(0, parseFloat(cs.marginLeft) || 0) < lo - 1;
+      });
+    }
+    function why(r, n, room) {
+      if (!n.getClientRects().length) return "";
+      var w = broken(n);
+      if (w && fit.fits(w, room)) return "word";
+      if (overflows(r.row, boxOf(r))) return "over";
+      if (fit.css(n).s.overflowX === "visible" && n.clientWidth > 0 && n.scrollWidth > n.clientWidth + 1 && fit.fits(n.scrollWidth, room))
+        return "over";
+      var k = lines(n), q = n.getBoundingClientRect();
+      if (!q.width || k < 3 || q.width > room - 1 || n.textContent.trim().split(/\s+/).length / k > 2) return "";
+      return Math.ceil(k * q.width / room - 0.05) < k ? "over" : "lines";
+    }
+    function textOf(r) {
+      return r.names.map(function (n) { return n.textContent.replace(/\u2011/g, "-").replace(/\u00a0/g, " "); }).join("|");
+    }
+    function keyOf(r) {
+      return textOf(r) + "|" + fit.css(r.names[0]).s.fontSize;
+    }
+    function judge(r) {
+      var box = boxOf(r), width = box.clientWidth, size = parseFloat(fit.css(r.names[0]).s.fontSize), key = keyOf(r), room = Math.max(fit.inner(box), stackRoom(r.row));
+      if (r.on) {
+        if (!r.why) return;
+        if (r.width === null) r.width = width;
+        var worse = r.why === "word" ? r.names.every(function (n, i) { return !r.parted[i] || broken(n) > 0; })
+          : r.why === "lines" && lines(r.names[r.at]) >= r.lines;
+        if (worse) { r.bad = r.key; r.why = ""; }
+        else if (width > r.width + 16 || size < r.size - 0.01 || r.text !== textOf(r)) r.why = "";
+        return;
+      }
+      r.why = "";
+      if (r.bad === key + "|" + width) return;
+      for (var i = 0; i < r.names.length && !r.why; i++) { r.why = why(r, r.names[i], room); r.at = i; }
+      if (!r.why) return;
+      r.key = key + "|" + width; r.width = null; r.size = size; r.lines = lines(r.names[r.at]);
+      r.text = textOf(r); r.parted = r.names.map(function (n) { return broken(n) > 0; });
+    }
+    function trailOf(r) {
+      var spec = null, row = r.row;
+      Object.keys(KEBAB).forEach(function (k) {
+        if (!spec && row.matches(k) && (!KEBAB[k][2] || KEBAB[k][2](row))) spec = KEBAB[k];
+      });
+      var k = spec && row.querySelector(spec[0]), line = k && (spec[1] ? row.querySelector(spec[1]) : r.names[0].nextElementSibling);
+      if (!k) return null;
+      if (!spec[1] && (!line || line === k || line.contains(k))) line = row.nextElementSibling;
+      return line && line.getClientRects().length ? { k: k, line: line, own: !!spec[1], top: "", right: "" } : null;
+    }
+    function placeTrail(r, out) {
+      var t = r.trail, box = (t.k.offsetParent || document.body).getBoundingClientRect(), q = t.line.getBoundingClientRect();
+      var lh = parseFloat(fit.css(t.line).s.lineHeight) || q.height;
+      var end = t.own ? r.row.getBoundingClientRect().right - parseFloat(fit.css(r.row).s.paddingRight) : q.right;
+      var top = (q.top - box.top + Math.min(q.height, lh) / 2 - t.k.getBoundingClientRect().height / 2).toFixed(1) + "px";
+      var right = Math.max(0, box.right - end).toFixed(1) + "px";
+      if (top === t.top && right === t.right) return;
+      t.top = top; t.right = right;
+      out.push(function () { t.k.style.setProperty("--ww-t", top); t.k.style.setProperty("--ww-r", right); });
+    }
+    function turn(r, on, out) {
+      var t = on ? trailOf(r) : r.trail;
+      r.on = on;
+      r.trail = on ? t : null;
+      out.push(function () {
+        r.row.classList.toggle("wide-word", on);
+        if (!t) return;
+        if (!t.own) t.line.classList.toggle("ww-room", on);
+        t.k.classList.toggle("ww-trail", on);
+        if (!on) { t.k.style.removeProperty("--ww-t"); t.k.style.removeProperty("--ww-r"); }
+      });
+    }
+    function read(out) {
+      if (!due.length) return;
+      var them = due.filter(function (r) { return r.row.isConnected; }), lists = new Map(), turned = false;
+      all = all.filter(function (r) { return r.row.isConnected; });
+      due = [];
+      them.forEach(function (r) { r.due = false; r.names = r.names.filter(function (n) { return n.isConnected; }); });
+      them = them.filter(function (r) { return r.names.length && boxOf(r).getClientRects().length; });
+      them.forEach(judge);
+      them.forEach(function (r) { if (r.list) lists.set(r.list, false); });
+      all.forEach(function (r) { if (r.why && lists.has(r.list)) lists.set(r.list, true); });
+      all.forEach(function (r) {
+        var on = r.list ? (lists.has(r.list) ? lists.get(r.list) : r.on) : !!r.why;
+        if (on !== r.on) { turn(r, on, out); turned = true; redo(r); }
+        else if (r.trail && them.indexOf(r) >= 0) placeTrail(r, out);
+      });
+      if (turned) out.push(function () { document.dispatchEvent(new Event("mtg:wide-word")); });
+    }
+    return {
+      find: find, read: read,
+      sized: function (e) { (of.get(e) || []).forEach(redo); },
+      all: function () { all.forEach(redo); }
+    };
   }
-  window.addEventListener("resize", later);
 })();
 
 (function () {
@@ -1723,24 +1956,27 @@
   var q = false, seen = typeof WeakSet === "function" ? new WeakSet() : null, ro = null;
   function fit() {
     q = false;
-    var bs = document.querySelectorAll(SEL);
-    for (var i = 0; i < bs.length; i++) {
-      var b = bs[i];
-      if (!b.getClientRects().length || b.closest(SKIP) || !/\S\s+\S/.test(b.textContent.trim())) continue;
-      var had = b.classList.contains("btn-row");
-      if (had) b.classList.remove("btn-row");
-      var own = lines(b) > 1;
-      if (own) {
-        var p = b.parentElement, pr = p.getBoundingClientRect(), cs = getComputedStyle(p);
-        var room = pr.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-        own = b.getBoundingClientRect().width < room - 1;
-      }
-      if (own) b.classList.add("btn-row");
-      if (own && b.parentElement) b.parentElement.classList.add("has-btn-row");
+    var bs = Array.prototype.filter.call(document.querySelectorAll(SEL), function (b) {
+      return /\S\s+\S/.test(b.textContent.trim()) && !b.closest(SKIP) && b.getClientRects().length;
+    });
+    bs.forEach(function (b) { if (b.classList.contains("btn-row")) b.classList.remove("btn-row"); });
+    Array.prototype.forEach.call(document.querySelectorAll(".has-btn-row"), function (p) {
+      if (!p.querySelector(":scope > .btn-row")) p.classList.remove("has-btn-row");
+    });
+    var own = bs.filter(function (b) {
+      if (lines(b) < 2) return false;
+      var p = b.parentElement, cs = getComputedStyle(p);
+      var room = p.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      return b.getBoundingClientRect().width < room - 1;
+    });
+    bs.forEach(function (b) {
       if (ro && seen && !seen.has(b.parentElement)) { seen.add(b.parentElement); ro.observe(b.parentElement); }
-    }
+    });
+    return own.length ? function () {
+      own.forEach(function (b) { b.classList.add("btn-row"); b.parentElement.classList.add("has-btn-row"); });
+    } : null;
   }
-  function later() { if (!q) { q = true; requestAnimationFrame(fit); } }
+  function later() { if (!q) { q = true; window.MtgFrame(fit); } }
   if (window.ResizeObserver) ro = new ResizeObserver(later);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", later); else later();
   window.addEventListener("resize", later);
@@ -1766,8 +2002,19 @@
     var t = ev.target;
     if (ev.key !== "Enter" || ev.isComposing || !t.matches || !t.matches("textarea.oneline")) return;
     ev.preventDefault();
-    var f = t.form;
-    if (f && f.requestSubmit) f.requestSubmit(); else if (f) f.submit();
+    var f = t.form, save = f && Array.prototype.filter.call(f.elements, function (b) { return b.type === "submit"; })[0];
+    t.blur();
+    t.focus();
+    if (save && save.disabled) return;
+    if (f && f.requestSubmit) { if (save) f.requestSubmit(save); else f.requestSubmit(); } else if (f) f.submit();
+  });
+  document.addEventListener("beforeinput", function (ev) {
+    var t = ev.target;
+    if (!ev.cancelable || !t.matches || !t.matches("textarea.oneline") || !/^insertFrom/.test(ev.inputType)) return;
+    var text = ev.data || (ev.dataTransfer && ev.dataTransfer.getData("text/plain")) || "";
+    if (!/[\r\n]/.test(text)) return;
+    ev.preventDefault();
+    document.execCommand("insertText", false, text.replace(/[\r\n]+/g, " "));
   });
   document.addEventListener("input", function (ev) {
     var t = ev.target;
@@ -1939,17 +2186,17 @@
   var mine = SHORT.filter(function (s) { return new RegExp(s[0]).test(s[0].indexOf("\\?") >= 0 ? here : location.pathname); });
   if (!mine.length) return;
   var HARD = "script, style, textarea, option, select, input, .sr-only, [aria-hidden=true], [contenteditable]";
-  var held = [], q = false;
+  var held = [], q = false, ids = 0;
   var ro = window.ResizeObserver ? new ResizeObserver(later) : null;
   function later() { if (!q) { q = true; requestAnimationFrame(fit); } }
-  function look() {
-    var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), t;
-    while ((t = w.nextNode())) {
+  function look(root) {
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), t = root.nodeType === 3 ? root : w.nextNode();
+    for (; t; t = w.nextNode()) {
       var v = t.nodeValue.trim();
-      if (!v || held.some(function (h) { return h.t === t; })) continue;
+      if (!v || !mine.some(function (m) { return m[1] === v; }) || held.some(function (h) { return h.t === t; })) continue;
       for (var i = 0; i < mine.length; i++) {
         if (v !== mine[i][1] || !t.parentElement || t.parentElement.closest(HARD)) continue;
-        var lead = /^\s*/.exec(t.nodeValue)[0], trail = /\s*$/.exec(t.nodeValue)[0];
+        var lead = /^\s*/.exec(t.nodeValue)[0], trail = t.nodeValue.slice(t.nodeValue.trimEnd().length);
         held.push({ t: t, full: mine[i][1], short: mine[i][2], lead: lead, trail: trail, on: false, s: null, f: null });
         if (ro) ro.observe(t.parentElement);
         break;
@@ -1971,6 +2218,8 @@
     h.t.nodeValue = h.lead + h.full + h.trail;
     h.on = false;
     h.t.parentElement.removeAttribute("data-sw");
+    if (h.c && h.c.getAttribute("aria-labelledby") === h.s.id) h.c.removeAttribute("aria-labelledby");
+    if (h.c && h.c.title === h.full) h.c.removeAttribute("title");
   }
   function short(h) {
     if (h.on) return;
@@ -1983,6 +2232,11 @@
     p.insertBefore(h.f, h.s.nextSibling);
     if (h.trail) p.insertBefore(document.createTextNode(h.trail), h.f.nextSibling);
     h.on = true;
+    h.c = p.closest("a, button, summary, label, [role=button]");
+    if (!h.c || h.c.hasAttribute("aria-label") || h.c.hasAttribute("aria-labelledby")) return;
+    h.s.id = "sw-" + (++ids);
+    h.c.setAttribute("aria-labelledby", h.s.id);
+    if (!h.c.title) h.c.title = h.full;
   }
   function fit() {
     q = false;
@@ -1997,15 +2251,25 @@
     });
     document.dispatchEvent(new CustomEvent("mtg:short-words", { detail: held.map(function (h) { return h.t.parentElement; }) }));
   }
-  look();
+  look(document.body);
   fit();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
   window.addEventListener("resize", later);
   if (ro) Array.prototype.forEach.call(document.querySelectorAll(".lbl-em"), function (e) { ro.observe(e); });
-  var mq = false;
+  var added = [];
   if (window.MutationObserver) new MutationObserver(function (recs) {
-    if (mq || recs.every(function (r) { return Array.prototype.every.call(r.addedNodes, function (n) { return n.nodeType === 1 && /\bsw-s\b|\bsr-only\b/.test(n.className); }); })) return;
-    mq = true;
-    requestAnimationFrame(function () { mq = false; var n = held.length; look(); if (held.length !== n) fit(); });
+    var had = added.length;
+    recs.forEach(function (r) {
+      Array.prototype.forEach.call(r.addedNodes, function (n) {
+        if (n.nodeType === 3 || (n.nodeType === 1 && !n.matches(".sw-s, .sr-only"))) added.push(n);
+      });
+    });
+    if (had || !added.length) return;
+    requestAnimationFrame(function () {
+      var n = held.length;
+      added.forEach(function (a) { if (a.isConnected) look(a); });
+      added = [];
+      if (held.length !== n) fit();
+    });
   }).observe(document.body, { childList: true, subtree: true });
 })();

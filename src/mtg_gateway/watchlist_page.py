@@ -366,7 +366,8 @@ def _thumb(name: str, uid: str | None, *, deck: bool = False) -> str:
             "decoding='async' width='48' height='67'></span>"
         )
     return (
-        f"<span class='thumb{' deckart' if deck else ''}' aria-hidden='true'><span>{esc(name)}</span></span>"
+        f"<span class='thumb{' deckart' if deck else ''}' aria-hidden='true'>"
+        f"<span class='ph'>{esc(name)}</span></span>"
     )
 
 

@@ -154,7 +154,7 @@ def test_a_watched_deck_with_no_name_is_an_unnamed_deck() -> None:
 def test_rows_show_picture_finish_changes_and_alerts() -> None:
     page = _page()
     assert "https://cards.scryfall.io/small/front/0/0/" in page
-    assert "<span class='thumb' aria-hidden='true'><span>Mana Crypt</span></span>" in page
+    assert "<span class='thumb' aria-hidden='true'><span class='ph'>Mana Crypt</span></span>" in page
     assert "<span>MH2 12</span><span>Normal</span>" in page
     assert "<span>Cheapest printing</span><span>Foil</span>" in page
     assert "Non-foil" not in page

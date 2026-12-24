@@ -560,3 +560,78 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", closeable);
   else closeable();
 })();
+
+(function () {
+  "use strict";
+  var PLACE = ".cardgrid .pic, .deckview .c, .gf-card, .pptile .ppimg, .pppreview .ppbig, .cardview .pane, .watch-page .w-t .thumb";
+  var STEPS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.2, 1.45, 1.75, 2.1, 2.6, 3.2];
+  var PLAIN = STEPS.indexOf(1);
+  var seen = new Set(), all = new Set(), queued = false;
+  function squeezed(name) {
+    var words = name.textContent.trim().split(/\s+/).length;
+    var lines = Math.round(name.offsetHeight / (parseFloat(getComputedStyle(name).lineHeight) || 1e6));
+    return lines >= 3 && words / lines < 2;
+  }
+  function tall(box) { return box.scrollHeight > box.clientHeight + 1; }
+  function split(box) {
+    var walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), text;
+    while ((text = walk.nextNode())) {
+      if (!text.nodeValue.trim()) continue;
+      var part = text.parentElement;
+      while (part !== box && getComputedStyle(part).display === "inline") part = part.parentElement;
+      var css = getComputedStyle(part), edge = part.getBoundingClientRect(), range = document.createRange();
+      var shown = part.offsetWidth ? edge.width / part.offsetWidth : 1;
+      range.selectNodeContents(text);
+      if (range.getBoundingClientRect().width > edge.width - (parseFloat(css.paddingLeft) + parseFloat(css.paddingRight)) * shown + 0.1) return true;
+    }
+    return Array.prototype.some.call(box.querySelectorAll(".mana ~ .nm, .nm:has(~ .mana)"), squeezed);
+  }
+  function fit() {
+    queued = false;
+    var root = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    var first = root > 14.5 ? 0 : PLAIN, step = first, left = [];
+    (first ? seen : all).forEach(function (box) {
+      if (!box.isConnected) { seen.delete(box); all.delete(box); return; }
+      var key = [root, box.parentElement.clientWidth, box.textContent, box.querySelectorAll(".wide-word").length].join("|");
+      if (box.clientWidth && box.fitKey !== key) { box.fitKey = key; left.push(box); }
+    });
+    if (!left.length) return;
+    if (first < PLAIN) left.forEach(function (box) { box.classList.add("words-try"); });
+    for (; step < STEPS.length && left.length; step++) {
+      left.forEach(function (box) {
+        if (step === PLAIN) box.style.removeProperty("--words"); else box.style.setProperty("--words", STEPS[step]);
+      });
+      if (step === PLAIN) left.forEach(function (box) { box.classList.remove("words-try"); });
+      var more = left.filter(function (box) { return tall(box) || (step < PLAIN && split(box)); });
+      left.forEach(function (box) { if (more.indexOf(box) < 0) box.classList.remove("words-try"); });
+      left = more;
+    }
+    document.dispatchEvent(new Event("mtg:words-fit"));
+  }
+  function later() { if (!queued) { queued = true; requestAnimationFrame(fit); } }
+  if (!window.IntersectionObserver || !window.ResizeObserver) return;
+  var near = new IntersectionObserver(function (list) {
+    list.forEach(function (one) { if (one.isIntersecting) seen.add(one.target); else seen.delete(one.target); });
+    later();
+  }, { rootMargin: "400px" });
+  var sizes = new ResizeObserver(later);
+  function find() {
+    Array.prototype.forEach.call(document.querySelectorAll(".ph"), function (box) {
+      if (all.has(box) || !box.parentElement.matches(PLACE)) return;
+      all.add(box);
+      near.observe(box);
+      sizes.observe(box.parentElement);
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".lbl-em"), function (one) { sizes.observe(one); });
+  find();
+  later();
+  new MutationObserver(function (list) {
+    if (list.some(function (m) { return m.addedNodes.length; })) { find(); later(); }
+  }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("mtg:wide-word", later);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () {
+    all.forEach(function (box) { box.fitKey = ""; });
+    later();
+  });
+})();
