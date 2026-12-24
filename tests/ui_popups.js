@@ -344,14 +344,20 @@
   };
 
   const OFF = 2000;
+  const strip = (el) => {
+    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement)
+      if (/auto|scroll|hidden/.test(getComputedStyle(a).overflowX) && a.scrollWidth > a.clientWidth + 1) return true;
+    return false;
+  };
   const clear = (el) => /^rgba\(.*, 0\)$|^transparent$/.test(getComputedStyle(el).color) && getComputedStyle(el).backgroundClip !== 'text';
+  const keyOf = (el) => 'control ' + el.tagName + (el.matches('input, select, textarea') && (el.id || el.name || el.getAttribute('aria-label')) || label(el).replace(/, \d+ new$/, '')).replace(/\d+/g, '#');
   P.snap = (root) => {
     const rec = { text: new Map(), pics: new Map(), words: '', hid: new Map() };
     const lines = new Map();
     for (const it of collect(root)) {
       if (it.kind !== 'text') continue;
       const r = it.box();
-      if (!r || r.right < -OFF || r.bottom < -OFF || r.left > document.documentElement.scrollWidth + OFF || (!(it.el instanceof SVGElement) && clear(it.el))) continue;
+      if (!r || (r.right < -OFF && !strip(it.el)) || r.bottom < -OFF || (r.left > document.documentElement.scrollWidth + OFF && !strip(it.el)) || (!(it.el instanceof SVGElement) && clear(it.el))) continue;
       let t = lines.get(it.node);
       if (!t) {
         t = { node: it.node, el: it.el, live: !!it.el.closest('[role=status], [aria-live], .toast'), text: it.text, h: fontPx(it.el), head: headOf(it.el) && fontPx(headOf(it.el)), what: name(it.el) + ' "' + it.text.slice(0, 60) + '"' };
@@ -387,17 +393,17 @@
       if (el.parentElement.closest('svg') || (el.tagName === 'IMG' && spots.has(el)) || el.closest('.toast, .msel-native, [data-pp-skip]') || !drawn(el)) continue;
       const r = el.getBoundingClientRect(), field = el.matches('input, select, textarea');
       if (r.width < 6 || r.height < 6 || (!field && el.matches(CTL) && squash(el.innerText))) continue;
-      const art = !el.matches(CTL), key = art ? 'svg ' + (el.innerHTML || el.getAttribute('src') || el.alt) : 'control ' + el.tagName + (field && (el.id || el.name || el.getAttribute('aria-label')) || label(el).replace(/, \d+ new$/, '')).replace(/\d+/g, '#');
+      const art = !el.matches(CTL), key = art ? 'svg ' + (el.innerHTML || el.getAttribute('src') || el.alt) : keyOf(el);
       const mark = field && getComputedStyle(el, '::placeholder'), shown = mark && !/^rgba\(.*, 0\)$|^transparent$/.test(mark.color) && px(mark.opacity) !== 0;
       rec.bare.set(el, { el, inner: inside(el), key, art, full: field && !!el.value, hint: shown && !el.value ? el.placeholder || '' : '', field: field && !el.matches('[type=checkbox], [type=radio], [type=range], [type=file], [type=color]') && fontPx(el),
         what: name(el) + ' "' + label(art ? el.parentElement : el) + '"' + (art ? ' in ' + name(el.parentElement) : '') });
     }
+    rec.plain = new Set([...root.querySelectorAll(CTL)].filter((e) => squash(e.innerText) && drawn(e)));
     rec.flat = new Set();
     P.flat(root, (kind, key) => rec.flat.add(kind + '|' + key), '');
     return rec;
   };
 
-  const inSnap = (rec) => [...rec.text.values(), ...rec.bare.values(), ...rec.pics.values()].map((t) => t.what);
 
   const overlaps = (root) => {
     const list = [];
@@ -537,6 +543,8 @@
       if (was && !base.words.includes(t.text.toLowerCase()) && grew < opts.factor - GROWTH_SLACK && !excused({ ...t, h: fontPx(t.el) }, grew, {}))
         add('text-stays', name(t.el) + '|new' + grew.toFixed(1), t.what, 'words that show only at large text: type of ' + was.toFixed(1) + 'px at 100% and ' + (was * grew).toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
     }
+    let said = null;
+    const worded = () => (said = said || [...root.querySelectorAll(CTL)].filter((e) => squash(e.innerText) && drawn(e)));
     const count = (rec, key) => [...rec.bare.values()].filter((b) => b.key === key).length;
     for (const [el, was] of base.bare) {
       const on = el.isConnected && root.contains(el) && drawn(el);
@@ -550,6 +558,7 @@
       }
       if (on || was.inner) continue;
       if (count(now, was.key) >= count(base, was.key)) continue;
+      if (!was.art && !was.field && worded().some((e) => !base.plain.has(e) && keyOf(e) === was.key)) continue;
       const holder = was.art && el.parentElement && el.parentElement.closest(CTL);
       if (holder && !drawn(holder)) continue;
       add('gone-200', was.what.replace(/\d+/g, '#'), was.what, (was.art ? 'an icon' : 'a control') + ' shown at 100% text, not drawn at ' + opts.pct + '%');
@@ -928,6 +937,15 @@
     };
     const pageTold = new Set();
     const changes = new Map();
+    const stillGone = async (root, found, mode) => {
+      await P.unscale();
+      await P.quiet();
+      const plain = P.snap(root);
+      await P.setScale(mode.name, mode.factor);
+      await P.quiet();
+      const now = new Set(P.compare(root, plain, { ...opts, factor: mode.factor, pct: mode.pct }).filter((f) => f.kind === 'gone-200').map((f) => f.el));
+      return found.filter((f) => f.kind !== 'gone-200' || now.has(f.el));
+    };
     const pageAfter = async (path, way, said, mode) => {
       if (mode.factor === 1) { changes.set(way, P.look(ground())); return; }
       const states = new Set();
@@ -944,12 +962,7 @@
         const got = P.compare(document.body, plain, { ...opts, factor: mode.factor, pct: mode.pct });
         let all = got;
         if (got.some((f) => f.kind === 'gone-200')) {
-          await P.unscale();
-          await P.quiet();
-          const still = new Set(inSnap(P.snap(document.body)));
-          await P.setScale(mode.name, mode.factor);
-          await P.quiet();
-          all = got.filter((f) => f.kind !== 'gone-200' || still.has(f.el));
+          all = await stillGone(document.body, got, mode);
         }
         for (const f of all) {
           if (pageTold.has(mode.key + f.kind + f.el)) continue;
@@ -1024,12 +1037,7 @@
           }
           let out = own ? diff : diff.filter((f) => f.kind !== 'gone-200' && f.kind !== 'pic-grew');
           if (out.some((f) => f.kind === 'gone-200')) {
-            await P.unscale();
-            await P.quiet();
-            const plain = P.snap(root), still = new Set(inSnap(plain)), pics = plain.pics.size;
-            await P.setScale(mode.name, mode.factor);
-            await P.quiet();
-            out = out.filter((f) => f.kind !== 'gone-200' || still.has(f.el) || (/ in /.test(f.el) && pics));
+            out = await stillGone(root, out, mode);
           }
           out.excused = diff.excused;
           return out;

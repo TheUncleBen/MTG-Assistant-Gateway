@@ -368,7 +368,7 @@ CHECKS = r"""async ([o]) => {
         const fs = px(ps.fontSize);
         if (p.closest('.pip, .thumb .ini')) continue;
         if (v.zoom === 'none') {
-          if (!sizes.has(p)) sizes.set(p, fs);
+          for (const e of [p, p.closest('h2')]) if (e && !sizes.has(e)) sizes.set(e, px(cs(e).fontSize));
           continue;
         }
         if (v.zoom === 'text' || !sizes.has(p)) continue;
@@ -377,7 +377,8 @@ CHECKS = r"""async ([o]) => {
         const count = p.closest('.cn');
         const head = p.closest('h2') || (count && count.parentElement.querySelector(':scope > h2'));
         const headPx = head ? px(getComputedStyle(head).fontSize) : 0;
-        const full = head && headPx >= innerWidth * 0.06 - 0.6 && grew >= headPx / (1.2 * o.rootNone) - 0.03;
+        const headWas = (head && sizes.get(head)) || 1.2 * o.rootNone;
+        const full = head && headPx >= innerWidth * 0.06 - 0.6 && grew >= headPx / headWas - 0.03;
         if (grew < want * 0.99 && !bar && !full)
           add('small', nm(p), 'text stays ' + Math.round(was) + ' to ' + Math.round(fs) + 'px at a ' +
             Math.round(rootFs) + 'px root in ' + nm(p) + ' "' + txt(p) + '"');
@@ -1215,6 +1216,8 @@ def test_every_page_holds_its_text_and_controls_at_every_size(server: Server, sh
         ),
         ("<p style='font-size:1rem'>Doubled</p>", False),
         ("<h2 style='font-size:min(1.2rem,6vw)'>At its written limit</h2>", False),
+        ("<h2 style='font-size:min(1.25rem,8vw)'>A box's title over the written limit</h2>", False),
+        ("<h2 style='font-size:min(1.25rem,5vw)'>Under the written limit</h2>", True),
         ("<nav class=tabbar><a style='font-size:min(.8rem,16px)'>Home</a></nav>", False),
     ],
 )

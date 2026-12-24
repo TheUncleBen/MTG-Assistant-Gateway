@@ -246,6 +246,8 @@ XCSS = (
 CROSS = "<button class=bx aria-label=Close><svg width=18 height=18><rect width=18 height=18 /></svg></button>"
 WIDE = "".join(f"<p>Row {i} {'with words that fill the whole line ' * 3}</p>" for i in range(12))
 GROWN = "<style>@container (max-width:20rem){.wide{display:none!important}} main{container-type:inline-size}</style>"
+FAR = "<div style='display:flex;overflow-x:auto;font-size:1rem'><i style='flex:none;width:{}em'></i>{}</div>"
+BELL = "<svg width=20 height=20><rect width=20 height=20 /></svg>"
 STACK = "<div class='ui-seg' style='display:flex;flex-direction:column;width:%s'>%s</div>"
 TWO = "<button style='width:120px'>Grid</button><button style='width:120px'>List</button>"
 LONG = "<button style='width:220px'>Paste a list</button><button style='width:220px'>From a file</button>"
@@ -436,6 +438,19 @@ PLANTED |= {
             "if(parseFloat(getComputedStyle(n).fontSize)>20)n.placeholder='Deck name'}).observe(n)</script>",
         },
     ),
+    "words far along a strip that disappear": (
+        "gone-200",
+        "Far card",
+        {"MAIN": GROWN + FAR.format(180, "<p class=wide>Far card</p><p>Next</p>")},
+    ),
+    "a button that leaves only another button's words": (
+        "gone-200",
+        "Alerts",
+        {
+            "MAIN": GROWN
+            + f"<button class=wide aria-label=Alerts>{BELL}</button><button>{BELL} Alerts off</button>"
+        },
+    ),
     "one of two pictures that disappears": (
         "gone-200",
         "pic",
@@ -446,6 +461,13 @@ PLANTED |= {
     ),
 }
 SOUND = {
+    "words far along a strip": {"MAIN": FAR.format(100, "<p>Far card</p>")},
+    "a button that moves into the side menu with its words": {
+        "MAIN": GROWN
+        + "<style>.side{display:none} @container (max-width:20rem){.side{display:block!important}}</style>"
+        + f"<button class=wide aria-label='Alerts, 2 new'>{BELL}</button>"
+        + f"<button class=side aria-label='Alerts, 2 new'>{BELL} Alerts 2</button>"
+    },
     "a Close button that stays, with a clear corner": {
         "CSS": XCSS,
         "POP": f"<div class=stay>{CROSS}</div><div class=clear>{WIDE}</div>" + LAST,
