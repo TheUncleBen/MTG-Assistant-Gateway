@@ -85,65 +85,79 @@ var Bridge = (function () {
   if (window.ResizeObserver) new ResizeObserver(edges).observe(document.body);
   if (window.MutationObserver) new MutationObserver(edges).observe(document.body, { childList: true, subtree: true });
 
-  var LONE = "h1, h2, h3, p, li, .name, .sub, button, a.link", LONE_TEXT = "h1, h2, h3, p, li, .name, .sub";
-  function lastText(el) {
-    var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, last = null;
-    while ((n = w.nextNode())) if (/\S/.test(n.nodeValue)) last = n;
-    return last;
-  }
-  function noLone() {
-    Array.prototype.forEach.call(document.querySelectorAll(LONE), function (el) {
-      if (!el.getClientRects().length || el.querySelector(LONE_TEXT)) return;
-      if (el.matches(".head > h1") && el.nextElementSibling && el.nextElementSibling.getClientRects().length) return;
-      var t = lastText(el); if (!t) return;
-      var v = t.nodeValue, end = v.replace(/\s+$/, "").length;
-      if (t.__noLone === v) return;
-      var sp = Math.max(v.lastIndexOf(" ", end - 1), v.lastIndexOf("\u00a0", end - 1));
-      if (sp <= 0 || v.charAt(sp) === "\u00a0" || !/\S/.test(v.slice(0, sp))) return;
-      var r1 = document.createRange(), r2 = document.createRange();
-      r1.setStart(t, sp + 1); r1.setEnd(t, end);
-      var st = v.slice(0, sp).replace(/\s+$/, "").length;
-      r2.setStart(t, Math.max(0, st - 1)); r2.setEnd(t, st);
-      var a = r1.getClientRects(), b = r2.getClientRects();
-      if (a.length !== 1 || !b.length || a[0].top < b[b.length - 1].bottom - 2) return;
-      var w0 = el.scrollWidth, from = v.slice(0, sp).search(/\S+\s*$/);
-      t.nodeValue = v.slice(0, sp) + "\u00a0" + v.slice(sp + 1);
-      var pair = document.createRange(); pair.setStart(t, Math.max(0, from)); pair.setEnd(t, end);
-      if (el.scrollWidth > Math.max(el.clientWidth, w0) + 1 || pair.getClientRects().length > 1) { t.nodeValue = v; t.__noLone = v; }
-    });
-  }
-  var loneAt = 0;
-  function forgetLone() {
-    Array.prototype.forEach.call(document.querySelectorAll(LONE), function (el) { var t = lastText(el); if (t) t.__noLone = null; });
-  }
-  function later() { if (!loneAt) loneAt = requestAnimationFrame(function () { loneAt = 0; glueText(); noLone(); }); }
-  var loneKey = "";
-  if (window.ResizeObserver) new ResizeObserver(function () {
-    var k = window.innerWidth + "|" + getComputedStyle(document.body).fontSize;
-    if (k !== loneKey) { loneKey = k; forgetLone(); }
-    later();
-  }).observe(document.body);
-  if (window.MutationObserver) new MutationObserver(later).observe(document.body, { childList: true, subtree: true, characterData: true });
-
+  var LINES = "h1, h2, h3, p, li, .name, .sub", NB = "\u00a0";
   var GLUE_SKIP = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
-  var UNITS = "cards?|decks?|cop(?:y|ies)|entries|entry|sets?|days?|hours?|minutes?|weeks?|months?|years?|" +
-    "games?|turns?|words?|lines?|members?|packages?|folders?|lists?|alerts?|changes?|rows?|tags?|kept|aside|" +
-    "categories|category|printings?|reports?|times?|items?|results?|pages?|files?|symbols?|sources?|warnings?|%";
-  var GLUE_DOT = /[ \t\n]+·[ \t\n]+/g;
-  var GLUE_UNIT = new RegExp("((?:^|[^\\p{L}\\p{N}])\\d[\\d,.]*)[ \\t\\n](" + UNITS + ")(?![\\p{L}])", "gu");
-  function glueText(root) {
-    var w = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT), t;
-    while ((t = w.nextNode())) {
-      var p = t.parentElement, v = t.nodeValue;
-      if (!p || v.length < 3 || p.closest(GLUE_SKIP)) continue;
-      var n = v.replace(GLUE_DOT, "\u00a0· ");
-      if (p.closest(".head > .badge, .head > .badges > .badge")) {
-        n = n.replace(/[ \t\n]+/g, "\u00a0");
-      }
-      if (!p.closest(".name, [data-name]")) n = n.replace(GLUE_UNIT, "$1\u00a0$2");
-      if (n !== v) t.nodeValue = n;
-    }
+  var UNIT = new RegExp("^(?:(?:card|deck|set|day|hour|minute|week|month|year|game|turn|word|line|member|package|folder|list|alert|" +
+    "change|row|tag|printing|report|time|item|result|page|file|symbol|source|warning)s?|cop(?:y|ies)|entr(?:y|ies)|" +
+    "categor(?:y|ies)|kept|aside|%)(?!\\p{L})", "u");
+  var pen = document.createElement("canvas").getContext("2d"), kept = new WeakMap(), rooms, fitAt, seen;
+  function fits(run, room) { return run <= room - 0.5; }
+  function sum(e, ks) {
+    return ks.split(" ").reduce(function (n, k) { return n + (parseFloat(getComputedStyle(e)[k]) || 0); }, 0);
   }
+  function wide(qs) { return qs.reduce(function (n, q) { return n + q.width; }, 0); }
+  function rects(x) { return [].slice.call(x.getClientRects()); }
+  function roomOf(e) {
+    while (/^(inline|contents)$/.test(getComputedStyle(e).display)) e = e.parentElement;
+    if (!rooms.has(e)) rooms.set(e, wide(rects(e)) - sum(e, "paddingLeft paddingRight borderLeftWidth borderRightWidth"));
+    return rooms.get(e);
+  }
+  function plan(t, el, out) {
+    var v = t.nodeValue, r = kept.get(t), p = t.parentElement, s = getComputedStyle(p), on = {}, tail = 0, at = 0, gap = 5, i;
+    if (!r || r.now !== v) kept.set(t, r = { now: v, src: v.split(/([ \t\n]+)/), on: {}, bad: {} });
+    var src = r.src, end = src.length - (src[src.length - 1] ? 1 : 3), room = roomOf(p);
+    if (pen) { pen.font = s.fontWeight + " " + s.fontSize + " " + s.fontFamily; gap = pen.measureText(NB).width; }
+    var words = src.map(function (x, k) {
+      var g = document.createRange();
+      g.setStart(t, at); g.setEnd(t, at += r.on[k] ? 1 : x.length);
+      return k % 2 ? [] : rects(g);
+    });
+    function join(i) {
+      var a = i - 1, z = i + 1, k = [i, Math.round(room), s.fontSize], drawn = true, qs = [];
+      on[i] = 1;
+      while (on[a - 1]) a -= 2;
+      while (on[z + 1]) z += 2;
+      var w = (z === end ? tail : 0) + gap * (z - a) / 2;
+      for (; a <= z; a++) { qs = qs.concat(words[a]); if (a % 2) drawn = drawn && r.on[a]; }
+      var split = (z === end && tail ? qs.concat(rects(tag)) : qs).some(function (q) { return q.top > qs[0].bottom - 2; });
+      if (split && drawn) r.bad[k] = 1;
+      if (r.bad[k] || split && !fits(w + wide(qs), room)) delete on[i];
+    }
+    var tag = el && el.matches(".head > h1") && el.parentElement.querySelector("h1 + .badge, h1 + .badges > .badge");
+    if (tag && words[end] && (tail = wide(rects(tag)))) {
+      tail += sum(tag, "marginLeft") + (tag.matches("h1 + *") ? 0 : sum(tag.parentElement, "marginLeft"));
+      var apart = !fits(wide(words[end]) + tail, room);
+      if (apart) tail = 0;
+      if (apart !== tag.classList.contains("apart")) out.push(function () { tag.classList.toggle("apart"); });
+    }
+    for (i = 1; i < end; i += 2)
+      if (src[i + 1] === "·" || !p.closest(".name, [data-name]") && /^\d[\d,.]*$/.test(src[i - 1].split(/[^\p{L}\p{N},.]/u).pop()) && UNIT.test(src[i + 1])) join(i);
+    i = end - 1;
+    if (el && i > 0 && !on[i] && words[end][0] && words[i - 1][0] && src[end].indexOf(NB) < 0 &&
+        (r.on[i] || words[end][0].top > words[i - 1].slice(-1)[0].bottom - 2)) join(i);
+    var now = src.map(function (x, k) { return on[k] ? NB : x; }).join("");
+    if (now !== v) out.push(function () { t.nodeValue = r.now = now; r.on = on; });
+  }
+  function fit() {
+    var todo = new Map(), out = [];
+    function each(e, f) { var t, w = document.createTreeWalker(e, 4); while ((t = w.nextNode())) f(t); }
+    fitAt = 0; rooms = new Map();
+    each(document.body, function (t) { if (/·|\d|\u00a0/.test(t.nodeValue)) todo.set(t); });
+    document.querySelectorAll(LINES + ", button, a.link").forEach(function (el) {
+      var last;
+      if (el.querySelector(LINES)) return;
+      each(el, function (t) { if (/\S/.test(t.nodeValue)) last = t; });
+      if (last) todo.set(last, el);
+    });
+    todo.forEach(function (el, t) { if (rects(t.parentElement)[0] && !t.parentElement.closest(GLUE_SKIP)) plan(t, el, out); });
+    if (!out[0]) return;
+    out.forEach(function (f) { f(); });
+    if (seen) seen.takeRecords();
+    later();
+  }
+  function later() { if (!fitAt) fitAt = requestAnimationFrame(fit); }
+  if (window.ResizeObserver) new ResizeObserver(later).observe(document.body);
+  if (window.MutationObserver) (seen = new MutationObserver(later)).observe(document.body, { childList: true, subtree: true, characterData: true });
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;

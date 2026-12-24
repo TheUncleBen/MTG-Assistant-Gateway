@@ -594,7 +594,8 @@ CHECKS = r"""async ([o]) => {
       if (!el.placeholder || el.value) continue;
       canvas.font = es.fontStyle + ' ' + es.fontWeight + ' ' + es.fontSize + ' ' + es.fontFamily;
       const need = canvas.measureText(el.placeholder).width;
-      const avail = el.clientWidth - px(es.paddingLeft) - px(es.paddingRight);
+      const avail = el.offsetWidth - px(es.borderLeftWidth) - px(es.borderRightWidth) -
+        px(es.paddingLeft) - px(es.paddingRight);
       if (need > avail + 1)
         add('hint', nm(el) + '|' + el.placeholder, 'the hint "' + el.placeholder + '" of ' + nm(el) +
           ' is cut (' + Math.round(need) + ' of ' + Math.round(avail) + 'px)');

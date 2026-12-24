@@ -1434,7 +1434,7 @@ CHECKS = (
       const rects = [...rg.getClientRects()].filter(x => x.width > 0);
       if (!(rects.length > 1 && Math.abs(rects[0].top - rects[rects.length - 1].top) > 2)) continue;
       const lb = lineBox(el);
-      if (Math.max(runWidth(el, m[0]), rects.reduce((w, q) => w + q.width, 0)) > lb + .5) continue;
+      if (Math.max(runWidth(el, m[0]), rects.reduce((w, q) => w + q.width, 0)) > lb - .5) continue;
       if (m[0].includes('-') && Math.max(runWidth(el, m[0]), rects.reduce((w, q) => w + q.width, 0)) > lb - 1.5) continue;
       const er = el.getBoundingClientRect();
       if (er.width >= lb - 1 && rects[0].left - er.left < 1) continue;

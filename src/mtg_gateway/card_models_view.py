@@ -12,6 +12,7 @@ from .theme import esc, icon
 
 TITLE = "Card models"
 PAGE = "/history/models"
+_SYMBOLS = re.compile(r"(?:&quot;|&#34;|\")\{[^\s<]*")
 REMOVE_ACTION = "/history/models/remove"
 SUB_TEXT = "Notes that teach the solo test, which plays your deck by itself, what a card does."
 EXPLAIN: tuple[tuple[str, str], ...] = (
@@ -66,6 +67,10 @@ REMOVE_TEXT = (
     "The reports that already played it keep their numbers."
 )
 BACK_PREFIXES = ("/history/", "/decks/")
+
+
+def _symbols_whole(saved: str) -> str:
+    return _SYMBOLS.sub(r"<span class='brk'>\g<0></span>", saved)
 
 
 def slug(name: str) -> str:
@@ -129,7 +134,7 @@ def _item(m: dict[str, Any]) -> str:
     )
     raw = (
         f"<details class='mm-raw'><summary class='fold-btn'>{esc(SAVED_HEADING)}</summary>"
-        f"<pre>{esc(json.dumps(model, indent=2))}</pre></details>"
+        f"<pre>{_symbols_whole(esc(json.dumps(model, indent=2)))}</pre></details>"
         if model
         else ""
     )
