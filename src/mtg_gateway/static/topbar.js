@@ -299,7 +299,7 @@
     var ps = getComputedStyle(n.parentElement);
     return Math.min(n.parentElement.clientWidth - px(ps.paddingLeft) - px(ps.paddingRight), document.documentElement.clientWidth);
   }
-  function sizeOf(n) { return getComputedStyle(n).fontSize + "|" + n.textContent; }
+  function sizeOf(n) { return window.innerWidth + "|" + getComputedStyle(n).fontSize + "|" + n.textContent; }
   function balance(n, out) {
     var ks = partsOf(n), was = naturals.get(n);
     if (ks.length < 2 || !was) return;
@@ -343,8 +343,10 @@
     if (!cur || n.scrollWidth <= n.clientWidth + 1) return 0;
     var r = n.getBoundingClientRect(), c = cur.getBoundingClientRect();
     var f = 2.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 14);
-    if (c.right > r.right - f) return c.right - (r.right - f);
-    return c.left < r.left + f ? c.left - (r.left + f) : 0;
+    f = Math.max(0, Math.min(f, (r.width - c.width) / 2));
+    var left = c.left - r.left - f, right = c.right - r.right + f;
+    var by = left < 0 || c.width > r.width ? left : Math.max(0, right);
+    return Math.abs(by) < 1 ? 0 : by;
   }
   function show(ns) {
     ns = ns.filter(function (n) { return n.isConnected && n.parentElement && n.getClientRects().length; });
@@ -1197,6 +1199,15 @@
       return glyphs[key] + (parseFloat(s.letterSpacing) || 0) + (ch === NB ? parseFloat(s.wordSpacing) || 0 : 0);
     }
     function inner(e) { var c = css(e); return e.getBoundingClientRect().width - c.padL - c.padR; }
+    function beside(e) {
+      var c = css(e), out = 0;
+      if (!/flex$/.test(c.display) || /^column/.test(c.s.flexDirection) || c.s.flexWrap !== "nowrap") return 0;
+      for (var n = e.firstElementChild; n; n = n.nextElementSibling) {
+        if (n.textContent.trim() || css(n).out || !n.getClientRects().length) continue;
+        out += n.getBoundingClientRect().width + px(css(n).s, ["marginLeft", "marginRight"]) + (parseFloat(c.s.columnGap) || 0);
+      }
+      return out;
+    }
     function clipOf(e) {
       if (!e || e === document.body || e === document.documentElement) return document.documentElement.clientWidth;
       if (!clips.has(e)) clips.set(e, Math.min(css(e).clip ? inner(e) : Infinity, clipOf(e.parentElement)));
@@ -1394,7 +1405,7 @@
         var s = css(b.el).s, lh = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2;
         if (b.el.getBoundingClientRect().height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) < lh * 1.6) return [];
       }
-      var segs = flow(b.el), own = Math.min(inner(b.el), clipOf(b.el.parentElement)), wide = -1;
+      var segs = flow(b.el), own = Math.min(inner(b.el) - beside(b.el), clipOf(b.el.parentElement)), wide = -1;
       var key = Math.round(own * 2) + "|" + css(b.el).s.fontSize, lone = b.lone;
       function roomFor(seg, r) {
         if (fits(r.w, own)) return true;
@@ -1585,28 +1596,28 @@
       home.insertBefore(g, first);
       while (g.lastChild !== last) g.appendChild(g.nextSibling);
     }
-    function over(s, by) {
-      s.style.position = by ? "relative" : ""; s.style.left = by; s.style.marginLeft = by && "-" + by;
-    }
     function stop(box, c, segs, out) {
       var end = c.el.closest(".stop") || c.t, whole = end.previousSibling, g = document.createRange();
       if (!whole || whole.nodeType !== 1 || !whole.contains(box) || c.a !== 0) return;
       rects(c);
       g.selectNodeContents(box);
       var w = Array.prototype.reduce.call(g.getClientRects(), function (a, q) { return a + q.width; }, 0);
-      var room = segs.space(), long = !fits(w, room), hang = !long && !fits(w + c.w, room) ? Math.floor(c.w * 64) / 64 + "px" : "";
+      var n = box.textContent.length, was = parseFloat(box.style.letterSpacing) || 0, room = segs.space();
+      var plain = state(box), key = css(box).font + n;
+      if (!was) { plain.key = key; plain.w = w; }
+      else if (plain.key !== key) { out.push(function () { box.style.letterSpacing = ""; }); return; }
+      w = plain.w;
+      var long = !fits(w, room), over = w + c.w + SLACK + 0.2 - room;
+      var tight = !long && over > 0.2 ? -Math.ceil(over / n * 1000) / 1000 : 0;
       if (box.classList.contains("brk") === long) out.push(function () { box.className = long ? "brk-long" : "brk"; });
-      if (end.nodeType === 1) {
-        if (Math.abs((parseFloat(end.style.left) || 0) - (parseFloat(hang) || 0)) > 0.05) out.push(function () { over(end, hang); });
-        return;
-      }
+      if (tight !== was) out.push(function () { box.style.letterSpacing = tight ? tight + "px" : ""; });
+      if (end.nodeType === 1) return;
       out.push(function () {
-        var tie = document.createElement("span"), s = document.createElement("span"), n = c.b - c.a;
+        var tie = document.createElement("span"), s = document.createElement("span"), size = c.b - c.a;
         tie.className = "glue";
         s.className = "stop";
         s.textContent = word(c);
-        over(s, hang);
-        end.nodeValue = end.nodeValue.slice(n);
+        end.nodeValue = end.nodeValue.slice(size);
         whole.parentNode.insertBefore(tie, whole);
         tie.appendChild(whole);
         tie.appendChild(s);
