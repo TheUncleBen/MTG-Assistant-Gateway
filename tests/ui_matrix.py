@@ -312,6 +312,7 @@ _COMMON = """
 """
 
 PICTURES = (Path(__file__).parent / "ui_pictures.js").read_text(encoding="utf-8")
+BOX_RULES = (Path(__file__).parent / "ui_box_rules.js").read_text(encoding="utf-8")
 
 GROW_MARK = (
     "() => {"
@@ -432,6 +433,7 @@ HINT_SHORT_WORDS: tuple[tuple[str, str], ...] = (("Filter by set name or code", 
 CHECKS = (
     "(opts) => {"
     + _COMMON
+    + BOX_RULES
     + r"""
   const touch = opts.touch;
   const SHORT_OK = """
@@ -697,6 +699,10 @@ CHECKS = (
         if (ln) add('uneven-lines', ln[0], 'a filled line of buttons ' + ln.map(k => Math.round(k.getBoundingClientRect().width)).join('/') + ' px wide');
       }
     }
+  }
+  for (const host of document.querySelectorAll('body > .card, .mtgbox, [role=dialog]')) {
+    const bad = visible(host) && boxButton(host, visible);
+    if (bad) add('box-button', bad.el, bad.msg);
   }
   const strandRoots = [main, ...document.querySelectorAll('.mtgbox-scrim > .mtgbox')].filter(r => r && visible(r));
   for (const b of strandRoots.flatMap(r => [...r.querySelectorAll('button, a.btn, .btn, details.dd > summary, .segc, .ui-seg, .sizeseg')])) {
@@ -1040,7 +1046,7 @@ CHECKS = (
     if (parts.length < 2) continue;
     const tops = new Set(parts.map(k => Math.round(k.getBoundingClientRect().top / 4)));
     if (tops.size > 1) {
-      const why = sg.classList.contains('seg-col') ? stackFault(sg, parts) : parts.length + ' parts on ' + tops.size + ' lines';
+      const why = stacked(sg) ? stackFault(sg, parts) || lineHolds(sg) : parts.length + ' parts on ' + tops.size + ' lines';
       if (why) { add('seg-wrap', sg, why); continue; }
     }
     for (const k of parts) {
@@ -1488,7 +1494,9 @@ CHECKS = (
     const sub = h1 && [...document.querySelectorAll('.ui-sub')].find(e => visible(e) &&
       (h1.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) &&
       e.getBoundingClientRect().top - h1.getBoundingClientRect().bottom < 160);
-    if (sub && visible(sub) && textLines(sub) > 2) add('purpose-long', sub, 'the purpose line runs to ' + textLines(sub) + ' lines');
+    let run = 0;
+    for (let e = sub; e && e.matches('.ui-sub'); e = e.nextElementSibling) if (visible(e)) run += textLines(e);
+    if (run > 2) add('purpose-long', sub, 'the purpose line runs to ' + run + ' lines');
   }
   const ems = (el) => parseFloat(getComputedStyle(el).fontSize);
   const lineBox = (el) => {

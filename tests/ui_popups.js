@@ -106,7 +106,7 @@
     if (!c || squash(c.innerText)) return null;
     const g = c.querySelector('svg');
     const cs = getComputedStyle(c);
-    if (!g || !/, 0\)$|transparent/.test(cs.backgroundColor) || (px(cs.borderTopWidth) && !/, 0\)$|transparent/.test(cs.borderTopColor))) return null;
+    if (!g || !/^rgba\(.*, 0\)$|transparent/.test(cs.backgroundColor) || (px(cs.borderTopWidth) && !/^rgba\(.*, 0\)$|transparent/.test(cs.borderTopColor))) return null;
     return g.getBoundingClientRect();
   };
   const SPOTS = [
@@ -154,6 +154,43 @@
     return true;
   };
 
+  const CLOSE = '.bx, .close, [aria-label^="Close"]';
+  const paints = (e) => {
+    const cs = getComputedStyle(e);
+    return !/^rgba\(.*, 0\)$|transparent/.test(cs.backgroundColor) || cs.backgroundImage !== 'none' || e.matches('img, video, canvas');
+  };
+  const closeWatch = (root, items, out) => {
+    const all = [...root.querySelectorAll(CLOSE)].filter((e) => drawn(e) && !e.closest('.toast'));
+    const x = all.find((e) => /^Close/.test(e.getAttribute('aria-label') || '')) || all[0];
+    if (!x) return null;
+    const pics = pictures(root).filter(drawn).map((el) => ({ kind: 'picture', el, box: () => el.getBoundingClientRect(), what: name(el) }));
+    const told = new Set();
+    const tell = (kind, el, msg) => { if (!told.has(kind)) out.push({ kind, el, msg }); told.add(kind); };
+    const me = { kind: 'control', el: x, box: () => x.getBoundingClientRect() };
+    return () => {
+      const at = hit(me, 0), q = x.getBoundingClientRect();
+      if (!at.ok) { tell('close-away', name(x), 'the Close button does not stay in view while the pop-up scrolls: ' + at.why); return; }
+      const all = root.getBoundingClientRect(), far = Math.min(all.right, innerWidth) - q.right, low = q.top - Math.max(0, all.top);
+      if (far > Math.max(24, q.width) || low > Math.max(24, q.height * 1.5))
+        tell('close-away', name(x), 'the Close button is not at the pop-up\'s top right: ' + Math.round(far) + 'px from its right side, ' + Math.round(low) + 'px from its top');
+      const cx = q.left + q.width / 2, cy = q.top + q.height / 2, half = 22, tall = 22;
+      const l = cx - half, r = Math.min(cx + half, document.documentElement.clientWidth), t = cy - tall, b = cy + tall;
+      for (const it of [...items, ...pics]) {
+        if (it.el === x || x.contains(it.el) || (it.kind !== 'text' && it.el.contains(x))) continue;
+        const o = it.box();
+        if (!o) continue;
+        const x0 = Math.max(l, o.left), x1 = Math.min(r, o.right), y0 = Math.max(t, o.top), y1 = Math.min(b, o.bottom);
+        if (x1 - x0 <= 1 || y1 - y0 <= 1) continue;
+        const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+        if (clipper(it.el, mx, my, it.kind === 'text')) continue;
+        const over = document.elementsFromPoint(mx, my).filter((e) => e !== x && !x.contains(e));
+        const top = over.findIndex((e) => e === it.el || it.el.contains(e));
+        if (top < 0 ? getComputedStyle(it.el).pointerEvents !== 'none' : over.slice(0, top).some((e) => paints(e) && !e.contains(it.el))) continue;
+        tell('close-covers', it.what, 'lies ' + Math.round(x1 - x0) + 'x' + Math.round(y1 - y0) + 'px under the Close button\'s 44px corner');
+      }
+    };
+  };
+
   P.reach = async (root, opts) => {
     const out = [];
     root.setAttribute('data-pp-root', '');
@@ -173,10 +210,21 @@
       });
     };
     probe();
+    if (root !== document.body) {
+      const lone = root.closest('.mtgbox, [role=dialog]') || root.querySelector('.mtgbox, [role=dialog]');
+      const bad = lone && boxButton(lone, drawn);
+      if (bad) out.push({ kind: 'box-button', el: name(bad.el) + ' "' + label(bad.el) + '"', msg: bad.msg });
+    }
+    for (const sg of root.querySelectorAll(SWITCHES)) {
+      const why = drawn(sg) && stacked(sg) && lineHolds(sg);
+      if (why) out.push({ kind: 'seg-wrap', el: name(sg), msg: why });
+    }
     const boxes = [root, ...root.querySelectorAll('*')].filter((e) => !e.matches('textarea') && scrolls(e, 'y') && drawn(e));
     for (let a = root.parentElement; a && a !== document.body; a = a.parentElement) if (scrolls(a, 'y')) boxes.push(a);
     const start = boxes.map((b) => b.scrollTop);
     let steps = 0;
+    const watch = root === document.body ? null : closeWatch(root, items, out);
+    if (watch && boxes.length) watch();
     for (const b of boxes) {
       for (let k = 0; k < 80 && b.scrollTop + b.clientHeight < b.scrollHeight - 1; k++) {
         const was = b.scrollTop;
@@ -184,6 +232,7 @@
         await frame();
         steps++;
         probe();
+        if (watch) watch();
         if (seeThrough(b) && !out.some((f) => f.kind === 'pop-through'))
           out.push({ kind: 'pop-through', el: name(b), msg: 'its own ground fades out at its edge while it scrolls, so the page or a bar shows through it' });
         if (b.scrollTop === was) break;
@@ -294,18 +343,26 @@
     return null;
   };
 
+  const OFF = 2000;
+  const clear = (el) => /^rgba\(.*, 0\)$|^transparent$/.test(getComputedStyle(el).color) && getComputedStyle(el).backgroundClip !== 'text';
   P.snap = (root) => {
-    const rec = { text: new Map(), pics: new Map(), words: '' };
+    const rec = { text: new Map(), pics: new Map(), words: '', hid: new Map() };
     const lines = new Map();
     for (const it of collect(root)) {
       if (it.kind !== 'text') continue;
       const r = it.box();
-      if (!r) continue;
+      if (!r || r.right < -OFF || r.bottom < -OFF || r.left > document.documentElement.scrollWidth + OFF || (!(it.el instanceof SVGElement) && clear(it.el))) continue;
       let t = lines.get(it.node);
       if (!t) {
         t = { node: it.node, el: it.el, live: !!it.el.closest('[role=status], [aria-live], .toast'), text: it.text, h: fontPx(it.el), what: name(it.el) + ' "' + it.text.slice(0, 60) + '"' };
         lines.set(it.node, t);
       }
+    }
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (lines.has(n) || !n.nodeValue.trim() || !n.parentElement || n.parentElement instanceof SVGElement) continue;
+      const cs = getComputedStyle(n.parentElement);
+      rec.hid.set(n, px(cs.fontSize));
     }
     const nth = new Map();
     for (const t of lines.values()) {
@@ -323,6 +380,17 @@
       if (inside(el)) continue;
       const r = el.getBoundingClientRect();
       rec.pics.set(pathOf(el, root), { el, w: r.width, h: r.height, what: name(el) + ' in ' + name(el.parentElement) });
+    }
+    rec.words = squash([...rec.text.values()].map((t) => t.text).join(' ')).toLowerCase();
+    rec.bare = new Map();
+    for (const el of root.querySelectorAll(CTL + ', svg, img')) {
+      if (el.parentElement.closest('svg') || (el.tagName === 'IMG' && spots.has(el)) || el.closest('.toast, .msel-native, [data-pp-skip]') || !drawn(el)) continue;
+      const r = el.getBoundingClientRect(), field = el.matches('input, select, textarea');
+      if (r.width < 6 || r.height < 6 || inside(el) || (!field && el.matches(CTL) && squash(el.innerText))) continue;
+      const art = !el.matches(CTL), key = art ? 'svg ' + (el.innerHTML || el.getAttribute('src') || el.alt) : 'control ' + el.tagName + (field && (el.id || el.name || el.getAttribute('aria-label')) || label(el)).replace(/\d+/g, '#');
+      const mark = field && getComputedStyle(el, '::placeholder'), shown = mark && !/^rgba\(.*, 0\)$|^transparent$/.test(mark.color) && px(mark.opacity) !== 0;
+      rec.bare.set(el, { el, key, art, full: field && !!el.value, hint: shown && !el.value ? el.placeholder || '' : '', field: field && !el.matches('[type=checkbox], [type=radio], [type=range], [type=file], [type=color]') && fontPx(el),
+        what: name(el) + ' "' + label(art ? el.parentElement : el) + '"' + (art ? ' in ' + name(el.parentElement) : '') });
     }
     rec.flat = new Set();
     P.flat(root, (kind, key) => rec.flat.add(kind + '|' + key), '');
@@ -354,7 +422,7 @@
       if (!layers.has(it.el)) layers.set(it.el, layerOf(it.el));
       const trim = it.kind === 'text' ? Math.min((b - t) * 0.18, 6) : 1;
       const link = it.kind === 'control' && it.el.matches('a:not(.btn)');
-      const tile = link && ((/^inline/.test(getComputedStyle(it.el).display) && /, 0\)$|transparent/.test(getComputedStyle(it.el).backgroundColor)) || [...it.el.children].some((k) => !/^inline/.test(getComputedStyle(k).display)));
+      const tile = link && ((/^inline/.test(getComputedStyle(it.el).display) && /^rgba\(.*, 0\)$|transparent/.test(getComputedStyle(it.el).backgroundColor)) || [...it.el.children].some((k) => !/^inline/.test(getComputedStyle(k).display)));
       list.push({ it, tile, stack: it.el.closest('.stacks .cards > *'), l, t: t + trim, r: rt, b: b - trim, layer: layers.get(it.el) });
     }
     list.sort((x, y) => x.t - y.t);
@@ -392,16 +460,18 @@
     }
     return widest > room * 0.97 - 2;
   };
-  const excused = (t, grew, opts) => {
+  const SECTION_PX = 1.2 * px(getComputedStyle(document.documentElement).fontSize);
+  const excused = (t, grew) => {
     if (t.el.closest('.tabbar') && grew > 1.1) return 'nav-label';
     const h = t.el.closest('h1, h2, h3');
     const count = t.el.closest('.cn');
-    if (((h && h.matches('h2')) || (count && count.parentElement.querySelector('h2'))) && fontPx(h || t.el.closest('.cn').parentElement.querySelector('h2')) >= innerWidth * 0.06 - 0.6) return 'section-heading';
-    if (h && h.style.zoom && grew > 0.99 && wordFills(h)) return 'whole-word';
-    if (!h && grew >= opts.factor * 0.75 - 0.01) return 'body-type';
+    const head = h && h.matches('h2') ? h : count && (count.closest('h2') || count.parentElement.querySelector(':scope > h2'));
+    if (head && fontPx(head) >= innerWidth * 0.06 - 0.6 && grew >= fontPx(head) / SECTION_PX - 0.03) return 'section-heading';
+    if (h && h.style.zoom && grew > 0.99 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5 && wordFills(h)) return 'whole-word';
     return '';
   };
 
+  const GROWTH_SLACK = 0.02;
   const CLOCK = /under a minute|\d+ h \d+ min|\d+ (s|sec|min|h)\b/g;
   P.compare = (root, base, opts) => {
     const out = [];
@@ -415,19 +485,22 @@
     };
     const now = P.snap(root);
     now.nodes = new Map([...now.text.values()].map((t) => [t.node, t]));
-    now.words = new Map([...now.text.values()].map((t) => [t.text, t]));
-    const words = squash([...now.text.values()].map((t) => t.text).join(' ')).toLowerCase();
-    const named = new Set([...root.querySelectorAll('[aria-label], [title], [placeholder]')].filter(drawn)
-      .flatMap((e) => [e.getAttribute('aria-label'), e.getAttribute('title'), e.getAttribute('placeholder')]).filter(Boolean).map((s) => squash(s).toLowerCase()));
+    const words = now.words, times = (all, part) => all.split(part).length;
     const shorts = opts.shorts || [];
     for (const [k, was] of base.text) {
       let t = now.text.get(k);
       if (!t && was.el.isConnected && was.node.isConnected && root.contains(was.el)) t = now.nodes.get(was.node);
-      if (!t) t = now.words.get(was.text);
       if (!t) {
         const low = was.text.toLowerCase();
         if (was.live) continue;
-        if (words.includes(low) || named.has(low)) continue;
+        const like = [...now.text.values()].find((o) => o.text === was.text);
+        if (times(words, low) >= times(base.words, low)) {
+          if (like && like.h / was.h < opts.factor - GROWTH_SLACK) t = like;
+          else continue;
+        }
+      }
+      if (!t) {
+        const low = was.text.toLowerCase();
         if (/ so far\.?$/.test(low) && low.replace(CLOCK, '@') !== low && words.replace(CLOCK, '@').includes(low.replace(CLOCK, '@'))) continue;
         if (shorts.some(([a, b]) => a === was.text && words.includes(b.toLowerCase()))) continue;
         if (was.el instanceof SVGElement && was.el.getAttribute('display') === 'none' && [...was.el.parentElement.querySelectorAll('text')].filter(drawn).length > 1) {
@@ -438,8 +511,8 @@
         continue;
       }
       const grew = t.h / was.h;
-      if (grew < opts.factor - 0.05) {
-        const rule = excused(t, grew, opts);
+      if (grew < opts.factor - GROWTH_SLACK) {
+        const rule = excused(t, grew);
         if (rule) { out.excused.push({ rule, el: t.what, grew: +grew.toFixed(2) }); continue; }
         add('text-stays', name(t.el) + '|' + grew.toFixed(1), t.what, 'type of ' + was.h.toFixed(1) + 'px at 100% and ' + t.h.toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
       }
@@ -447,12 +520,34 @@
     for (const [k, was] of base.pics) {
       const el = was.el.isConnected && root.contains(was.el) ? was.el : (now.pics.get(k) || {}).el;
       if (!el || !drawn(el)) {
-        if (!now.pics.size) add('gone-200', 'pic|' + was.what, was.what, 'a picture shown at 100% text, not drawn at ' + opts.pct + '%');
+        if (now.pics.size < base.pics.size) add('gone-200', 'pic|' + was.what, was.what, 'a picture shown at 100% text, not drawn at ' + opts.pct + '%');
         continue;
       }
       const r = el.getBoundingClientRect();
       if (Math.abs(r.width - was.w) > 1 || Math.abs(r.height - was.h) > 1)
         add('pic-grew', was.what, was.what, 'a picture ' + was.w.toFixed(1) + 'x' + was.h.toFixed(1) + 'px at 100% and ' + r.width.toFixed(1) + 'x' + r.height.toFixed(1) + 'px at ' + opts.pct + '%');
+    }
+    for (const t of now.text.values()) {
+      const was = base.hid.get(t.node), grew = was && px(getComputedStyle(t.el).fontSize) / was;
+      if (was && !base.words.includes(t.text.toLowerCase()) && grew < opts.factor - GROWTH_SLACK && !excused({ ...t, h: fontPx(t.el) }, grew))
+        add('text-stays', name(t.el) + '|new' + grew.toFixed(1), t.what, 'words that show only at large text: type of ' + was.toFixed(1) + 'px at 100% and ' + (was * grew).toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
+    }
+    const count = (rec, key) => [...rec.bare.values()].filter((b) => b.key === key).length;
+    for (const [el, was] of base.bare) {
+      const on = el.isConnected && root.contains(el) && drawn(el);
+      const t = now.bare.get(el) || (!on && [...now.bare.values()].find((b) => b.key === was.key));
+      if (t && was.field && t.field) {
+        const grew = t.field / was.field;
+        if (grew < opts.factor - GROWTH_SLACK)
+          add('text-stays', was.what + '|field', was.what, 'the field\'s type is ' + was.field.toFixed(1) + 'px at 100% and ' + t.field.toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
+        if (was.hint && !t.full && t.hint !== was.hint && !shorts.some(([a, b]) => a === was.hint && b === t.hint))
+          add('gone-200', was.what + '|hint', was.what, 'its hint "' + was.hint + '" at 100% text is ' + (t.hint ? '"' + t.hint + '"' : 'gone') + ' at ' + opts.pct + '%');
+      }
+      if (on) continue;
+      if (count(now, was.key) >= count(base, was.key)) continue;
+      const holder = was.art && el.parentElement && el.parentElement.closest(CTL);
+      if (holder && !drawn(holder)) continue;
+      add('gone-200', was.what.replace(/\d+/g, '#'), was.what, (was.art ? 'an icon' : 'a control') + ' shown at 100% text, not drawn at ' + opts.pct + '%');
     }
     P.flat(root, (kind, key, el, msg) => { if (!base.flat.has(kind + '|' + key)) add(kind, key, el, msg); }, opts.pct + '%');
     return out;
@@ -917,7 +1012,7 @@
           if (out.some((f) => f.kind === 'gone-200')) {
             await P.unscale();
             await P.quiet();
-            const plain = P.snap(root), still = new Set([...plain.text.values()].map((t) => t.what)), pics = plain.pics.size;
+            const plain = P.snap(root), still = new Set([...plain.text.values(), ...plain.bare.values()].map((t) => t.what)), pics = plain.pics.size;
             await P.setScale(mode.name, mode.factor);
             await P.quiet();
             out = out.filter((f) => f.kind !== 'gone-200' || still.has(f.el) || (/ in /.test(f.el) && pics));

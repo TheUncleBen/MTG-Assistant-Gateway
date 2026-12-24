@@ -55,6 +55,16 @@ def _dialog(first: str, last: str) -> str:
     )
 
 
+def _one(row: str, button: str = "", after: str = "") -> str:
+    return (
+        "<div class=mtgbox role=dialog><h2>Delete deck</h2><p>Words</p>"
+        f"<div class=acts style='{row}'><button style='{button}'>Open</button></div>{after}</div>"
+    )
+
+
+SUB = "<p class=ui-sub style='width:150px'>Decks you made here, newest first, with their price</p>"
+
+
 def _table(hide: str) -> str:
     hide = f"<style>{hide}</style>"
     head = "<tr><th scope=col>Name</th><th scope=col>Type</th><th scope=col>Cost</th><th scope=col>Price</th></tr>"
@@ -104,6 +114,64 @@ PLANTS: dict[str, Plant] = {
         "<div style='overflow:hidden'>" + _switch("seg-col", "flex-direction:column;width:130px") + "</div>",
     ),
     "3 a switch on two rows": Plant("seg-wrap", _switch(""), _switch("", part="width:64px;padding:0")),
+    "a stacked switch whose parts fit on one line": Plant(
+        "seg-wrap",
+        _switch("seg-col", "flex-direction:column;width:130px", parts=2),
+        _switch("seg-col", "flex-direction:column;width:130px", parts=3),
+        says="the line holds them",
+    ),
+    "a stacked switch in a box that is only as wide as it": Plant(
+        "seg-wrap",
+        "<div style='display:flex'><div>"
+        + _switch("seg-col", "flex-direction:column;width:130px", parts=2)
+        + "</div></div>",
+        "<div style='width:200px'>"
+        + _switch("seg-col", "flex-direction:column;width:130px", parts=2)
+        + "</div>",
+        says="the line holds them",
+    ),
+    "a box's only button in the middle of its row": Plant(
+        "box-button", _one("justify-content:center"), _one("")
+    ),
+    "a box's only button at the left": Plant(
+        "box-button", _one("justify-content:flex-start"), _one("justify-content:stretch", "flex:1")
+    ),
+    "a box's only button above other content": Plant(
+        "box-button", _one("", after="<p>More words</p>"), _dialog("", "main")
+    ),
+    "a box's only button at the right of a narrow part": Plant(
+        "box-button",
+        "<div class=mtgbox role=dialog><p>Words</p><div style='width:50%;text-align:right'><button>Open</button></div></div>",
+        "<div class=mtgbox role=dialog><p>Words</p><div style='width:100%;text-align:right'><button>Open</button></div></div>",
+    ),
+    "a box's only button across its top": Plant(
+        "box-button",
+        "<div class=mtgbox role=dialog><button style='display:block;width:100%'>Open</button><p>Words</p></div>",
+        "<div class=mtgbox role=dialog><p>Words</p><button style='display:block;width:100%'>Open</button></div>",
+    ),
+    "a box's only button at the left of some words": Plant(
+        "box-button",
+        "<div class=mtgbox role=dialog><p>Words</p><button>Open</button> <span>Keeps it</span></div>",
+        "<div class=mtgbox role=dialog><p>Words</p><div class=acts><span>Keeps it</span><button>Open</button></div></div>",
+    ),
+    "a box's only button above a painted part": Plant(
+        "box-button",
+        "<div class=mtgbox role=dialog><div class=acts><button>Open</button></div>"
+        "<div style='height:120px;background:#999'></div></div>",
+        "<div class=mtgbox role=dialog><div style='height:120px;background:#999'></div>"
+        "<div class=acts><button>Open</button></div></div>",
+    ),
+    "a purpose line in two parts": Plant(
+        "purpose-long",
+        SUB.replace("width:150px", "width:270px") * 2,
+        SUB.replace("width:150px", "width:270px"),
+    ),
+    "a box's only button beside a way back": Plant(
+        "box-button",
+        "<div class=mtgbox role=dialog><button id=back>Back to cards</button><p>Words</p><button>Open</button></div>",
+        "<div class=mtgbox role=dialog><button id=back>Back to cards</button><p>Words</p></div>",
+    ),
+    "a purpose line on three lines": Plant("purpose-long", SUB, SUB.replace("width:150px", "width:330px")),
     "4 a capsule on two lines with room": Plant(
         "two-line-btn",
         "<div style='width:380px'><a class=ui-cap href='#' style='width:90px'>Show the oldest first</a></div>",
@@ -367,6 +435,10 @@ def test_a_planted_fault_is_found_and_the_sound_page_passes(page, name: str) -> 
     plant = PLANTS[name]
     assert _check(page, plant, plant.fault), f"{plant.kind} missed: {name}"
     assert _check(page, plant, plant.sound) == []
+
+
+def test_a_purpose_line_may_run_longer_at_large_text(page) -> None:
+    assert _check(page, Plant("purpose-long", "", "", text=2), SUB) == []
 
 
 @pytest.mark.parametrize("off, broken", [(1.0, True), (-1.0, False)])

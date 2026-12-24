@@ -1,7 +1,7 @@
   const CARD_SIDES = 63 / 88;
   const pictures = (root) => {
     const found = [];
-    const painted = (cs) => /url\(/.test(cs.backgroundImage) || !/, 0\)$|transparent/.test(cs.backgroundColor);
+    const painted = (cs) => /url\(/.test(cs.backgroundImage) || !/^rgba\(.*, 0\)$|transparent/.test(cs.backgroundColor);
     for (const el of root.querySelectorAll('*')) {
       if (el.matches('div.ph') && el.querySelector(':scope > .avatar')) continue;
       const named = el.matches('.pic, .ph, .thumb, .cover, .art, .cardimg, picture, [class*=thumb]');

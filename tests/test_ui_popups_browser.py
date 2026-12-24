@@ -1,3 +1,5 @@
+# ruff: noqa: E501
+
 from __future__ import annotations
 
 import pytest
@@ -23,7 +25,8 @@ MAIN
 </body></html>
 """
 ROWS = "".join(f"<p>Row number {i} of the pop-up</p>" for i in range(20))
-LAST = "<button>Save changes</button>"
+ONLY = "<button>Save changes</button>"
+LAST = f"<div style='text-align:right'>{ONLY}</div>"
 
 GOOD = {
     "CSS": ".pop{bottom:80px}",
@@ -233,7 +236,242 @@ PLANTED |= {
         },
     ),
 }
+XCSS = (
+    ".pop{bottom:80px;padding-top:0} .bx{width:44px;height:44px;padding:0;border:0;min-height:0}"
+    " .head{position:relative} .head .bx{position:absolute;right:0;top:0}"
+    " .stay{position:sticky;top:0;height:0;z-index:2} .stay .bx{position:absolute;right:0;top:0}"
+    " .solid{position:sticky;top:0;height:3rem;min-height:44px;background:#eee;z-index:2}"
+    " .solid .bx{position:absolute;right:0;top:0} .clear p{margin-right:46px}"
+)
+CROSS = "<button class=bx aria-label=Close><svg width=18 height=18><rect width=18 height=18 /></svg></button>"
+WIDE = "".join(f"<p>Row {i} {'with words that fill the whole line ' * 3}</p>" for i in range(12))
+GROWN = "<style>@container (max-width:20rem){.wide{display:none!important}} main{container-type:inline-size}</style>"
+STACK = "<div class='ui-seg' style='display:flex;flex-direction:column;width:%s'>%s</div>"
+TWO = "<button style='width:120px'>Grid</button><button style='width:120px'>List</button>"
+LONG = "<button style='width:220px'>Paste a list</button><button style='width:220px'>From a file</button>"
+PLANTED |= {
+    "a Close button that scrolls away": (
+        "close-away",
+        "bx",
+        {"CSS": XCSS, "POP": f"<div class=head><h2>New deck</h2>{CROSS}</div>" + ROWS + LAST},
+    ),
+    "words under the Close button's corner": (
+        "close-covers",
+        "with words",
+        {"CSS": XCSS, "POP": f"<div class=stay>{CROSS}</div>" + WIDE + LAST},
+    ),
+    "a small Close button with words in its 44 px corner": (
+        "close-covers",
+        "with words",
+        {
+            "CSS": XCSS
+            + " .stay .bx{width:20px;height:20px;right:12px;top:12px} .near p{margin-right:36px;word-break:break-all}",
+            "POP": f"<div class=stay>{CROSS}</div><div class=near>{WIDE}</div>" + LAST,
+        },
+    ),
+    "a long title under the Close button of its own bar": (
+        "close-covers",
+        "New deck",
+        {
+            "CSS": XCSS,
+            "POP": "<div class=solid style='white-space:nowrap'>New deck with a long title that runs right under"
+            f" the corner{CROSS}</div>" + ROWS + LAST,
+        },
+    ),
+    "rows seen through the Close button's clear bar": (
+        "close-covers",
+        "with words",
+        {"CSS": XCSS + " .solid{background:none}", "POP": f"<div class=solid>{CROSS}</div>" + WIDE + LAST},
+    ),
+    "a picture under the Close button's corner": (
+        "close-covers",
+        "pic",
+        {
+            "CSS": XCSS,
+            "POP": f"<div class=stay>{CROSS}</div><span class=pic style='{CARD}auto'></span>" + LAST,
+        },
+    ),
+    "a Close button that stays at the left": (
+        "close-away",
+        "bx",
+        {
+            "CSS": XCSS + " .stay .bx{right:auto;left:0} .clear p{margin:0 0 12px 46px}",
+            "POP": f"<div class=stay>{CROSS}</div><div class=clear>{WIDE}</div>" + LAST,
+        },
+    ),
+    "a Close button behind another round button": (
+        "close-away",
+        "bx",
+        {
+            "CSS": XCSS,
+            "POP": f"<div class=stay>{CROSS.replace('Close', 'Remove')}</div><div class=head>{CROSS}</div>"
+            f"<div class=clear>{WIDE}</div>" + LAST,
+        },
+    ),
+    "a hint that disappears": (
+        "gone-200",
+        "Sample deck",
+        {
+            "MAIN": GROWN + "<style>@container (max-width:20rem){#n::placeholder{color:transparent}}</style>"
+            "<input id=n placeholder='Sample deck' style='font-size:1rem'>",
+        },
+    ),
+    "an icon that disappears with its plain box": (
+        "gone-200",
+        "svg",
+        {
+            "MAIN": GROWN
+            + "<div class=wide><svg width=18 height=18><rect width=18 height=18 /></svg></div><p>Words</p>"
+        },
+    ),
+    "a small picture that disappears": (
+        "gone-200",
+        "img",
+        {
+            "MAIN": GROWN
+            + "<p>Sort <img class=wide alt='' width=20 height=20 src='data:image/gif;base64,R0lGODlhAQABAAAAACw='></p>"
+        },
+    ),
+    "words moved off the screen": (
+        "gone-200",
+        "Price",
+        {
+            "MAIN": GROWN
+            + "<style>@container (max-width:20rem){.off{position:absolute;left:-9999px}}</style>"
+            "<p class=off>Price</p><p>Type</p>",
+        },
+    ),
+    "words that turn transparent": (
+        "gone-200",
+        "Price",
+        {
+            "MAIN": GROWN + "<style>@container (max-width:20rem){.off{color:transparent}}</style>"
+            "<p class=off>Price</p><p>Type</p>",
+        },
+    ),
+    "small words that show only at large text": (
+        "text-stays",
+        "Price: low",
+        {
+            "MAIN": GROWN
+            + "<style>.narrow{display:none} @container (max-width:20rem){.narrow{display:block}}</style>"
+            "<p class=wide>Price</p><p class=narrow style='font-size:14px'>Price: low</p>",
+        },
+    ),
+    "a count far from any heading": (
+        "text-stays",
+        "12 cards",
+        {
+            "MAIN": "<span class=cn style='font-size:min(1rem,5.05vw)'>12 cards in all</span>"
+            "<div><h2 style='font-size:min(1.2rem,6vw)'>Cards</h2></div>",
+        },
+    ),
+    "a box's only button at the left": ("box-button", "Save changes", {"POP": f"<p>Words</p>{ONLY}"}),
+    "a box's only button in the middle": (
+        "box-button",
+        "Save changes",
+        {"POP": f"<p>Words</p><div style='text-align:center'>{ONLY}</div>"},
+    ),
+    "a stacked switch in a pop-up whose line holds it": (
+        "seg-wrap",
+        "ui-seg",
+        {"POP": STACK % ("100%", TWO) + ROWS + LAST},
+    ),
+    "text that grows 1.75 times": (
+        "text-stays",
+        "Nearly doubled",
+        {"MAIN": "<p style='font-size:max(16px,1rem)'>Nearly doubled</p>"},
+    ),
+    "fixed text in a section heading at its limit": (
+        "text-stays",
+        "Fixed",
+        {
+            "MAIN": "<h2 style='font-size:min(1.2rem,6vw)'>Cards <span style='font-size:14px'>Fixed</span></h2>"
+        },
+    ),
+    "text that grows 1.95 times": (
+        "text-stays",
+        "Nearly doubled",
+        {"MAIN": "<p style='font-size:calc(.95rem + .7px)'>Nearly doubled</p>"},
+    ),
+    "a field whose type grows 1.75 times": (
+        "text-stays",
+        "Deck name",
+        {"MAIN": "<input aria-label='Deck name' style='font-size:max(16px,1rem)'>"},
+    ),
+    "one of two like words that disappears": (
+        "gone-200",
+        "Price",
+        {"MAIN": GROWN + "<p class=wide>Price</p><p>Price</p>"},
+    ),
+    "words that leave only their name for screen readers": (
+        "gone-200",
+        "Search",
+        {
+            "MAIN": GROWN
+            + "<button aria-label=Search><span class=wide>Search</span><svg width=20 height=20></svg></button>"
+        },
+    ),
+    "a button without words that disappears": (
+        "gone-200",
+        "Menu",
+        {
+            "MAIN": GROWN
+            + f"<button class=wide aria-label=Menu>{CROSS[CROSS.index('<svg') : CROSS.index('</button')]}</button><p>Words</p>"
+        },
+    ),
+    "an icon that disappears from its button": (
+        "gone-200",
+        "svg",
+        {
+            "MAIN": GROWN
+            + "<button><svg class=wide width=18 height=18><rect width=18 height=18 /></svg> Sort</button>"
+        },
+    ),
+    "a hint that turns into another": (
+        "gone-200",
+        "Sample deck",
+        {
+            "MAIN": "<input id=n placeholder='Sample deck' style='font-size:1rem'><script>new ResizeObserver(()=>{"
+            "if(parseFloat(getComputedStyle(n).fontSize)>20)n.placeholder='Deck name'}).observe(n)</script>",
+        },
+    ),
+    "one of two pictures that disappears": (
+        "gone-200",
+        "pic",
+        {
+            "MAIN": GROWN
+            + f"<span class='pic wide' style='{CARD}92px'></span><span class=pic style='{CARD}92px'></span>"
+        },
+    ),
+}
 SOUND = {
+    "a Close button that stays, with a clear corner": {
+        "CSS": XCSS,
+        "POP": f"<div class=stay>{CROSS}</div><div class=clear>{WIDE}</div>" + LAST,
+    },
+    "a Close button on a solid title bar that stays": {
+        "CSS": XCSS,
+        "POP": f"<div class=solid>New deck{CROSS}</div>" + WIDE + LAST,
+    },
+    "a stacked switch beside words that need the room": {
+        "POP": "<div style='display:flex;gap:8px'><span>Show the cards of this deck as a</span>"
+        + STACK % ("150px;flex:none", TWO.replace("120px", "140px"))
+        + "</div>"
+        + LAST,
+    },
+    "a box's only button at its bottom right": {
+        "POP": f"<p>Words</p><div style='text-align:right'>{LAST}</div>"
+    },
+    "a stacked switch where one line is too narrow": {"POP": STACK % ("100%", LONG) + ROWS + LAST},
+    "a section heading at its written limit": {
+        "MAIN": "<h2 style='font-size:min(1.2rem,6vw)'>Cards</h2>",
+    },
+    "words that move below": {
+        "MAIN": "<style>main{container-type:inline-size} .two{display:flex}"
+        " @container (max-width:20rem){.two{display:block}}</style>"
+        "<div class=two><p>Price</p><p>Type</p></div>",
+    },
     "a picture that keeps its size": {"MAIN": f"<span class=pic style='{CARD}92.4px'></span>"},
     "a table and a post's head of a card's shape": {
         "MAIN": "<div class=ui-table><div class=tr>Added a card</div></div>"
@@ -295,7 +533,7 @@ def test_each_planted_fault_is_found(fault: str) -> None:
 def test_each_sound_page_stays_silent(page: str) -> None:
     got = _run(SOUND[page])
     assert got["found"] == [], got["found"]
-    if "button" in page:
+    if page.startswith("a page that a button"):
         assert [c for c in got["changed"] if "[200% text]" in c], got["changed"]
 
 

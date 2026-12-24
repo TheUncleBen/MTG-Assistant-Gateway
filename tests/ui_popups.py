@@ -15,9 +15,7 @@ from . import ui_matrix as M
 from . import ui_places as PL
 from .waits import open_page
 
-LIB = (
-    f"(() => {{\n{M.PICTURES}\n{(Path(__file__).parent / 'ui_popups.js').read_text(encoding='utf-8')}\n}})();"
-)
+LIB = f"(() => {{\n{M.PICTURES}\n{M.BOX_RULES}\n{(Path(__file__).parent / 'ui_popups.js').read_text(encoding='utf-8')}\n}})();"
 
 MODES = (
     {"key": "100%", "name": "", "factor": 1, "pct": 100},
