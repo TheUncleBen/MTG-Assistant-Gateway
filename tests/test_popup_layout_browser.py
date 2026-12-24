@@ -872,6 +872,8 @@ def test_the_fields_keep_their_width_while_a_picture_is_cropped(go, width: int) 
     quiet(page)
     got = page.locator(".mtgbox-scrim .mtgbox .body").evaluate(
         "(b) => ({ over: b.scrollWidth - b.clientWidth, room: b.clientWidth,"
-        " artist: b.querySelector('#f-a').offsetWidth, crop: b.querySelector('.lp-crop').offsetWidth })"
+        " artist: b.querySelector('#f-a').offsetWidth, crop: b.querySelector('.lp-crop').offsetWidth,"
+        " picture: b.querySelector('.lp-crop img').offsetWidth })"
     )
     assert got["over"] <= 1 and got["artist"] >= got["room"] * 0.9 and got["crop"] >= 160, got
+    assert got["picture"] >= got["crop"] - 4, got
