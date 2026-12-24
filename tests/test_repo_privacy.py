@@ -49,6 +49,7 @@ PUBLIC_DOMAINS = {
     "scryfall.io",
     "semver.org",
     "tcgplayer.com",
+    "ubuntu.com",
     "w3.org",
     "wizards.com",
     "youtu.be",

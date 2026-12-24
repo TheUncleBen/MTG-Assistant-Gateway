@@ -1,13 +1,27 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import platform
+import shutil
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 KNOWN = Path(__file__).with_name("github_machine.json")
+HOME = Path(os.environ.get("MTG_GITHUB_MACHINE", "~/.cache/mtg-github-machine")).expanduser()
+UBUNTU = "http://archive.ubuntu.com/ubuntu/pool/"
+FONT_CONFIG = """<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+<dir>{root}/usr/share/fonts</dir>
+<cachedir>{root}/cache</cachedir>
+{rules}
+</fontconfig>
+"""
 STACKS = {
     "page": "var(--font-sans,system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif)",
     "system-ui": "system-ui",
@@ -92,14 +106,115 @@ def differences(want: dict, got: dict) -> list[str]:
     return out
 
 
+def save(log: str) -> int:
+    line = next((x for x in log.splitlines() if '"chromium"' in x and '"text"' in x), None)
+    if line is None:
+        raise SystemExit("this log has no line from tests.github_machine show")
+    held = json.loads(KNOWN.read_text(encoding="utf-8")) if KNOWN.exists() else {}
+    held |= json.loads(line[line.index("{") :])
+    KNOWN.write_text(json.dumps(held, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    return 0
+
+
+def rule_file(root: Path, entry: Path) -> Path:
+    if entry.is_symlink():
+        target = os.readlink(entry)
+    else:
+        text = entry.read_text(encoding="utf-8")
+        if "<" in text:
+            return entry
+        target = text.strip()
+    found = root / target.lstrip("/") if target.startswith("/") else entry.parent / target
+    return Path(os.path.normpath(found))
+
+
+def fonts(root: Path, wanted: dict[str, str]) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    for path, sha in wanted.items():
+        deb = root / Path(path).name
+        if not deb.exists():
+            with urllib.request.urlopen(UBUNTU + path, timeout=120) as r:
+                raw = r.read()
+            if hashlib.sha256(raw).hexdigest() != sha:
+                raise SystemExit(f"{path} is not the package GitHub has")
+            deb.write_bytes(raw)
+        subprocess.run(["dpkg-deb", "-x", str(deb), str(root)], check=True)
+    rules = root / "rules"
+    for old in (rules, root / "cache"):
+        shutil.rmtree(old, ignore_errors=True)
+    rules.mkdir()
+    for entry in sorted((root / "etc/fonts/conf.d").glob("*.conf")):
+        shutil.copy(rule_file(root, entry), rules / entry.name)
+    conf = root / "fonts.conf"
+    names = sorted(f.name for f in rules.iterdir())
+    listed = "\n".join(f"<include>{rules / name}</include>" for name in names)
+    conf.write_text(FONT_CONFIG.format(root=root, rules=listed), encoding="utf-8")
+    return conf
+
+
+def prepare(home: Path = HOME) -> dict[str, str]:
+    want = json.loads(KNOWN.read_text(encoding="utf-8"))
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PLAYWRIGHT_")}
+    python = shutil.which(f"python{want['python']}")
+    if not python:
+        raise SystemExit(f"Python {want['python']} is not on this machine")
+    venv = home / "venv"
+    if not (venv / "bin/python").exists():
+        subprocess.run([python, "-m", "venv", str(venv)], check=True)
+    pip = [str(venv / "bin/python"), "-m", "pip", "install", "-q", "--disable-pip-version-check"]
+    subprocess.run([*pip, "-c", "constraints.txt", "-e", ".[dev]"], cwd=ROOT, check=True)
+    node = home / "node"
+    subprocess.run(
+        [
+            "npm",
+            "install",
+            "--silent",
+            "--no-save",
+            "--ignore-scripts",
+            "--prefix",
+            str(node),
+            want["node_package"],
+        ],
+        check=True,
+    )
+    program = next(node.glob("node_modules/node-linux-*/bin"))
+    env["PATH"] = os.pathsep.join([str(venv / "bin"), str(program), env["PATH"]])
+    env["PLAYWRIGHT_BROWSERS_PATH"] = str(home / "browsers")
+    env["PYTHONPATH"] = f"{ROOT / 'src'}{os.pathsep}{ROOT}"
+    env["FONTCONFIG_FILE"] = str(fonts(home / "fonts", want["fonts"]))
+    subprocess.run(["python", "scripts/fetch_ocr_assets.py"], cwd=ROOT, env=env, check=True)
+    subprocess.run(["playwright", "install", "chromium"], cwd=ROOT, env=env, check=True)
+    return env
+
+
+def run(tests: list[str]) -> int:
+    env = prepare()
+
+    def step(*cmd: str) -> int:
+        return subprocess.run(["python", "-m", *cmd], cwd=ROOT, env=env).returncode
+
+    if step("tests.github_machine", "check"):
+        return 1
+    pytest = ("pytest", "-q", "-rfEs", "-n", "auto", "--maxschedchunk=1")
+    matrix = "tests/test_ui_matrix_browser.py"
+    first = [t for t in tests if t.startswith(matrix)] or [matrix]
+    rest = [t for t in tests if not t.startswith(matrix)]
+    code = step(*pytest, *first)
+    return code or (step(*pytest, *rest) if rest else 0)
+
+
 def main(argv: list[str] | None = None) -> int:
-    cmd = (argv or sys.argv[1:] or ["check"])[0]
+    args = sys.argv[1:] if argv is None else argv
+    cmd = args[0] if args else "run"
+    if cmd == "run":
+        return run(args[1:])
+    if cmd not in ("show", "save", "check"):
+        raise SystemExit("python3 -m tests.github_machine [run [TEST...] | check | show | save LOG]")
+    if cmd == "save":
+        return save(Path(args[1]).read_text(encoding="utf-8", errors="replace"))
     got = read()
     if cmd == "show":
         print(json.dumps(got, ensure_ascii=False))
-        return 0
-    if cmd == "save":
-        KNOWN.write_text(json.dumps(got, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         return 0
     found = differences(json.loads(KNOWN.read_text(encoding="utf-8")), got)
     for line in found[:40]:

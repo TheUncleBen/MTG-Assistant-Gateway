@@ -68,6 +68,19 @@ class Recorder:
             frame = frame.f_back
         return self.now
 
+    def numbering(self) -> bool:
+        frame = sys._getframe(2)
+        for _ in range(8):
+            if frame is None:
+                break
+            code = frame.f_code
+            if code.co_name in ("static_version", "_asset_version") and code.co_filename.startswith(
+                self.root
+            ):
+                return True
+            frame = frame.f_back
+        return False
+
     def starting(self) -> bool:
         if self.importing:
             return False
@@ -99,6 +112,8 @@ class Recorder:
                 return
             caller = sys._getframe(1).f_code.co_filename
             if caller.startswith("<frozen importlib") or REWRITE in caller:
+                return
+            if self.numbering():
                 return
             self.note("startup" if self.starting() else "read", args[0])
         elif event in ("os.listdir", "os.scandir"):

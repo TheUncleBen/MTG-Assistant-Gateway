@@ -42,7 +42,7 @@ from mtg_gateway.scan import scryfall as scan_scryfall
 
 from . import parts as parts_of_the_suite
 from . import reach
-from .fake_archidekt import FakeArchidekt
+from .fake_archidekt import CARD_DB, FakeArchidekt
 from .fake_mystic_forge import fake_mystic_forge
 from .fake_scryfall import FakeScryfall
 
@@ -424,6 +424,14 @@ def _fixed_today(monkeypatch: pytest.MonkeyPatch) -> None:
 def _reset_theme_globals(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(theme, "PUBLIC_URL", theme.PUBLIC_URL)
     monkeypatch.setattr(theme, "WATCHLISTS", theme.WATCHLISTS)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _cards_a_file_adds_stay_in_it():
+    held = dict(CARD_DB)
+    yield
+    CARD_DB.clear()
+    CARD_DB.update(held)
 
 
 @pytest.fixture(autouse=True)

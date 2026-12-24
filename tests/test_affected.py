@@ -70,38 +70,37 @@ def tests() -> affected.Tests:
     return affected.Tests(SEEN, sources=dict(SOURCES))
 
 
-def _hit(tests: affected.Tests, path: str, line: str = "", old: str | None = "") -> set[str]:
+def _hit(tests: affected.Tests, path: str, line: str = "", to: str = "", old: str | None = "") -> set[str]:
     c = affected.Change(path, old=old, new="")
     if path in SOURCES:
-        c.old = c.new = SOURCES[path]
-        c.new_lines = {n for n, t in enumerate(SOURCES[path].splitlines(), 1) if t.strip() == line}
-        assert c.new_lines
+        c.old, c.new = SOURCES[path], SOURCES[path].replace(line, to)
+        assert c.old != c.new
     why, _ = affected.affected([c], tests)
     assert "tests/test_bash.py" in why, "a test that starts another program is always in"
     return {Path(t).stem.removeprefix("test_") for t in why} - {"bash"}
 
 
 def test_a_function_brings_the_tests_that_ran_it(tests: affected.Tests) -> None:
-    assert _hit(tests, THEME, "return str(n)") == {"badge"}
-    assert _hit(tests, THEME, "return self.pad") == {"box"}
-    assert _hit(tests, APP, "return style()") == {"home"}
+    assert _hit(tests, THEME, "return str(n)", "return n") == {"badge"}
+    assert _hit(tests, THEME, "return self.pad", "pass") == {"box"}
+    assert _hit(tests, APP, "return style()", "pass") == {"home"}
 
 
 def test_a_name_brings_the_tests_of_everything_that_uses_it(tests: affected.Tests) -> None:
-    assert _hit(tests, THEME, 'COLOR = "red"') == {"home"}
-    assert _hit(tests, THEME, "pad = 2") == {"box"}
+    assert _hit(tests, THEME, 'COLOR = "red"', 'COLOR = "blue"') == {"home"}
+    assert _hit(tests, THEME, "pad = 2", "pad = 3") == {"box"}
 
 
 def test_a_function_no_test_ran_brings_the_tests_around_it(tests: affected.Tests) -> None:
-    assert _hit(tests, APP, "return 1") == {"home", "badge"}
+    assert _hit(tests, APP, "return 1", "return 2") == {"home", "badge"}
 
 
 def test_a_file_brings_the_tests_that_read_it(tests: affected.Tests) -> None:
     assert _hit(tests, "src/mtg_gateway/static/topbar.js") == {"home"}
     assert _hit(tests, "docs/USING.md") == {"docs"}
     assert _hit(tests, "tests/fixtures/deck.csv") == {"home"}
-    assert _hit(tests, "tests/helper.py", "from pathlib import Path") == {"home"}
-    assert _hit(tests, "tests/test_box.py", "x = 1") == {"box"}
+    assert _hit(tests, "tests/helper.py", "Path", "PurePath") == {"home"}
+    assert _hit(tests, "tests/test_box.py", "x = 1", "x = 2") == {"box"}
 
 
 def test_a_new_file_brings_the_tests_that_list_its_folder(tests: affected.Tests) -> None:
@@ -111,8 +110,8 @@ def test_a_new_file_brings_the_tests_that_list_its_folder(tests: affected.Tests)
 
 def test_what_it_cannot_tell_brings_every_test(tests: affected.Tests) -> None:
     every = {"home", "badge", "box", "docs"}
-    assert _hit(tests, THEME, "register(badge)") == every
-    assert _hit(tests, "tests/conftest.py", "from mtg_gateway.app import create_app") == every
+    assert _hit(tests, THEME, "register(badge)", "register(style)") == every
+    assert _hit(tests, "tests/conftest.py", "create_app", "app") == every
     assert _hit(tests, "constraints.txt") == every
 
 
@@ -141,9 +140,25 @@ def test_the_changes_come_from_git(tmp_path: Path) -> None:
     (tmp_path / "new b.py").write_text("y = 1\n")
     got = {c.path: c for c in affected.changes("HEAD", root=tmp_path)}
     assert set(got) == {"a.py", "gone.md", "new b.py"}
-    assert affected.touched(got["a.py"].new, got["a.py"].new_lines) == {("f", "function")}
-    assert got["gone.md"].new is None and got["gone.md"].old == ""
-    assert got["new b.py"].old is None and got["new b.py"].new_lines == {1}
+    assert affected.touched(got["a.py"].old, got["a.py"].new) == {("f", "function")}
+    assert got["gone.md"].new is None and got["gone.md"].old == "a\n"
+    assert got["new b.py"].old is None and got["new b.py"].new == "y = 1\n"
+    git("add", ".")
+    git("commit", "-qm", "two")
+    assert affected.changes("HEAD~1", "HEAD", root=tmp_path) == list(got.values())
+
+
+def test_a_comment_changes_nothing() -> None:
+    old = "X = 1  # one\n\n\ndef f():\n    # two\n    return X\n"
+    assert affected.touched(old, "X = 1\n\n\ndef f():\n    return X\n") == set()
+    assert affected.touched(old, old.replace("return X", "return -X")) == {("f", "function")}
+
+
+def test_a_change_inside_a_nested_function_is_only_its_own() -> None:
+    old = "def f():\n    def g():\n        return 1\n\n    return g\n"
+    assert affected.touched(old, old.replace("1", "2")) == {("f.<locals>.g", "function")}
+    named = old.replace("def g", "@late\n    def g")
+    assert affected.touched(old, named) == {("f.<locals>.g", "function"), ("f", "function")}
 
 
 def test_the_record_survives_the_log() -> None:

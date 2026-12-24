@@ -7,7 +7,7 @@ import subprocess
 import sys
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import reach
@@ -22,7 +22,6 @@ CARDS = "src/mtg_gateway/static/cards/"
 CARD_WORDS = re.compile(
     r"resources/read|read_resource|CARD_URI|card_html|ui://|-card\b|ui_cards|static.{1,12}cards"
 )
-SCAN = "src/mtg_gateway/scan/static/"
 Reach = dict[str, dict[str, list[str]]]
 
 
@@ -38,50 +37,35 @@ class Change:
     path: str
     old: str | None = None
     new: str | None = None
-    old_lines: set[int] = field(default_factory=set)
-    new_lines: set[int] = field(default_factory=set)
 
 
 def changes(base: str, head: str | None = None, root: Path = ROOT) -> list[Change]:
     ends = [base, head] if head else [base]
-    out: dict[str, Change] = {}
-    for line in git(root, "diff", "--no-renames", "--name-only", "-z", *ends).split("\0"):
-        if line:
-            out[line] = Change(line)
+    names = set(git(root, "diff", "--no-renames", "--name-only", "-z", *ends).split("\0"))
     if not head:
-        for line in git(root, "ls-files", "--others", "--exclude-standard", "-z").split("\0"):
-            if line:
-                out[line] = Change(line)
-    for c in out.values():
-        if c.path.endswith(".py"):
-            c.old = _at(root, base, c.path)
-            c.new = _at(root, head, c.path) if head else _here(root / c.path)
-            diff = git(root, "diff", "--no-renames", "-U0", *ends, "--", c.path)
-            if not diff and c.new is not None:
-                c.new_lines = set(range(1, len(c.new.splitlines()) + 1))
-            for m in re.finditer(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", diff, re.M):
-                a, n, b, k = int(m[1]), int(m[2] or 1), int(m[3]), int(m[4] or 1)
-                c.old_lines |= set(range(a, a + n))
-                c.new_lines |= set(range(b, b + k))
-        elif not (root / c.path).exists() if not head else _at(root, head, c.path) is None:
-            c.new = None
-        else:
-            c.new = ""
-        if not c.path.endswith(".py"):
-            c.old = "" if _exists(root, base, c.path) else None
-    return list(out.values())
+        names |= set(git(root, "ls-files", "--others", "--exclude-standard", "-z").split("\0"))
+    paths = sorted(names - {""})
+    old = _at(root, base, paths)
+    new = _at(root, head, paths) if head else {f: _here(root / f) for f in paths}
+    return [Change(f, old[f], new[f]) for f in paths]
 
 
-def _exists(root: Path, ref: str, path: str) -> bool:
-    return (
-        subprocess.run(["git", "cat-file", "-e", f"{ref}:{path}"], cwd=root, capture_output=True).returncode
-        == 0
-    )
-
-
-def _at(root: Path, ref: str, path: str) -> str | None:
-    r = subprocess.run(["git", "show", f"{ref}:{path}"], cwd=root, capture_output=True)
-    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+def _at(root: Path, ref: str, paths: list[str]) -> dict[str, str | None]:
+    asked = "".join(f"{ref}:{f}\n" for f in paths).encode()
+    raw = subprocess.run(["git", "cat-file", "--batch"], cwd=root, input=asked, capture_output=True).stdout
+    out: dict[str, str | None] = {}
+    at = 0
+    for f in paths:
+        end = raw.index(b"\n", at)
+        head = raw[at:end].decode()
+        at = end + 1
+        if head.endswith(" missing"):
+            out[f] = None
+            continue
+        size = int(head.rsplit(" ", 1)[1])
+        out[f] = raw[at : at + size].decode("utf-8", "replace")
+        at += size + 1
+    return out
 
 
 def _here(path: Path) -> str | None:
@@ -91,10 +75,9 @@ def _here(path: Path) -> str | None:
 @dataclass
 class Unit:
     name: str
-    first: int
-    last: int
     kind: str
     words: set[str]
+    code: str
 
 
 Function = ast.FunctionDef | ast.AsyncFunctionDef
@@ -113,82 +96,91 @@ def _words(nodes: Iterable[ast.AST]) -> set[str]:
     return out
 
 
+def _read(node: ast.AST, words: set[str]) -> str:
+    def show(n: object) -> str:
+        if isinstance(n, list):
+            return "[" + ",".join(show(x) for x in n) + "]"
+        if not isinstance(n, ast.AST):
+            return repr(n)
+        if n is not node and isinstance(n, Function | ast.ClassDef):
+            outside = [*n.decorator_list]
+            if isinstance(n, Function):
+                outside += [d for d in (*n.args.defaults, *n.args.kw_defaults) if d]
+            return f"<{n.name} {show(outside)}>"
+        if isinstance(n, ast.Name):
+            words.add(n.id)
+        elif isinstance(n, ast.Attribute):
+            words.add(n.attr)
+        elif isinstance(n, ast.ImportFrom | ast.Import):
+            words.update(a.name.rsplit(".", 1)[-1] for a in n.names)
+        return f"{type(n).__name__}({','.join(show(v) for _, v in ast.iter_fields(n))})"
+
+    return show(node)
+
+
 def units(source: str) -> list[Unit]:
     out: list[Unit] = []
 
-    def start(n: ast.AST) -> int:
-        return min([n.lineno, *(d.lineno for d in getattr(n, "decorator_list", []))])
+    def add(name: str, kind: str, n: ast.AST) -> None:
+        words: set[str] = set()
+        code = _read(n, words)
+        out.append(Unit(name, kind, words, code))
 
-    def function(n: Function, name: str) -> None:
-        out.append(Unit(name, start(n), n.end_lineno or n.lineno, "function", _words([n])))
-        inner: list[ast.AST] = list(ast.iter_child_nodes(n))
-        while inner:
-            c = inner.pop()
-            if isinstance(c, Function):
-                function(c, f"{name}.<locals>.{c.name}")
-            elif isinstance(c, ast.ClassDef):
-                klass(c, f"{name}.<locals>.{c.name}")
+    def inside(nodes: Iterable[ast.AST], name: str) -> None:
+        for n in nodes:
+            if isinstance(n, Function | ast.ClassDef):
+                block(n, f"{name}{n.name}")
             else:
-                inner.extend(ast.iter_child_nodes(c))
+                inside(ast.iter_child_nodes(n), name)
 
-    def klass(n: ast.ClassDef, name: str) -> None:
-        body = [b for b in n.body if not isinstance(b, Function)]
-        words = _words([*body, *n.bases, *n.decorator_list, *n.keywords])
-        out.append(Unit(name, start(n), n.end_lineno or n.lineno, "class", words))
-        for b in n.body:
-            if isinstance(b, Function):
-                function(b, f"{name}.{b.name}")
-            elif isinstance(b, ast.ClassDef):
-                klass(b, f"{name}.{b.name}")
+    def block(n: ast.AST, name: str) -> None:
+        method = isinstance(n, Function)
+        add(name, "function" if method else "class", n)
+        inside(n.body, f"{name}.<locals>." if method else f"{name}.")
 
     def top(body: list[ast.stmt]) -> None:
         for n in body:
-            last = n.end_lineno or n.lineno
-            if isinstance(n, Function):
-                function(n, n.name)
-            elif isinstance(n, ast.ClassDef):
-                klass(n, n.name)
+            if isinstance(n, Function | ast.ClassDef):
+                block(n, n.name)
             elif isinstance(n, ast.Import | ast.ImportFrom):
+                where = f"{'.' * n.level}{n.module}" if isinstance(n, ast.ImportFrom) else ""
                 for a in n.names:
-                    out.append(Unit((a.asname or a.name).split(".")[0], n.lineno, last, "import", set()))
+                    name = (a.asname or a.name).split(".")[0]
+                    out.append(Unit(name, "import", set(), f"{where} {a.name}"))
             elif isinstance(n, ast.Assign | ast.AnnAssign | ast.AugAssign):
                 targets = n.targets if isinstance(n, ast.Assign) else [n.target]
-                names = [x.id for t in targets for x in ast.walk(t) if isinstance(x, ast.Name)]
                 plain = all(isinstance(t, ast.Name | ast.Tuple) for t in targets)
+                names = [x.id for t in targets for x in ast.walk(t) if isinstance(x, ast.Name)]
                 for name in names if plain else ["*"]:
-                    out.append(Unit(name, n.lineno, last, "constant", _words([n])))
-            elif isinstance(n, ast.If | ast.Try) and not (
-                isinstance(n, ast.If) and "__main__" in ast.unparse(n.test)
-            ):
-                for part in ("body", "handlers", "orelse", "finalbody"):
-                    for sub in getattr(n, part, []):
-                        top(sub.body if isinstance(sub, ast.ExceptHandler) else [sub])
-            elif isinstance(n, ast.If):
-                out.append(Unit("__main__", n.lineno, last, "main", set()))
+                    add(name, "constant" if plain else "loose", n)
+            elif isinstance(n, ast.If) and "__main__" in ast.unparse(n.test):
+                add("__main__", "main", n)
+            elif isinstance(n, ast.If | ast.Try):
+                if isinstance(n, ast.If):
+                    add("*", "loose", n.test)
+                for part in ("body", "orelse", "finalbody"):
+                    top(getattr(n, part, []))
+                for handler in getattr(n, "handlers", []):
+                    top(handler.body)
             elif not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)):
-                out.append(Unit("*", n.lineno, last, "loose", _words([n])))
+                add("*", "loose", n)
 
     try:
         top(ast.parse(source).body)
     except SyntaxError:
-        return [Unit("*", 1, len(source.splitlines()) + 1, "loose", set())]
+        return [Unit("*", "loose", set(), source)]
     return out
 
 
-def touched(source: str | None, lines: set[int]) -> set[tuple[str, str]]:
-    if source is None:
-        return set()
-    found = units(source)
-    text = source.splitlines()
-    out = set()
-    for line in lines:
-        hit = [u for u in found if u.first <= line <= u.last]
-        if hit:
-            inner = min(u.last - u.first for u in hit)
-            out |= {(u.name, u.kind) for u in hit if u.last - u.first == inner}
-        elif text[line - 1 : line] and text[line - 1].strip():
-            out.add(("*", "loose"))
-    return out
+def touched(old: str | None, new: str | None) -> set[tuple[str, str]]:
+    held: list[dict[tuple[str, str], list[str]]] = []
+    for source in (old, new):
+        by: dict[tuple[str, str], list[str]] = defaultdict(list)
+        for u in units(source or ""):
+            by[u.name, u.kind].append(u.code)
+        held.append(by)
+    before, after = held
+    return {k for k in before.keys() | after.keys() if before.get(k) != after.get(k)}
 
 
 class Tests:
@@ -199,6 +191,7 @@ class Tests:
             sources = {f.relative_to(root).as_posix(): _here(f) or "" for f in files}
         self.text = sources
         self.files = sorted(f for f in sources if re.match(r"tests/test_\w+\.py$", f))
+        self.is_test = set(self.files)
         self.seen = seen
         self.known = {w for w in seen if not w.startswith("import ")}
         self.by: dict[str, dict[str, set[str]]] = {
@@ -221,6 +214,17 @@ class Tests:
                     index[name].add(who)
         self.users = self._users()
         self.units = {f: units(t) for f, t in sources.items() if f.startswith("src/")}
+        self.words: dict[str, set[str]] = defaultdict(set)
+        self.uses: dict[str, set[tuple[str, str, str]]] = defaultdict(set)
+        for f, text in sources.items():
+            if f.startswith("tests/"):
+                for word in set(re.findall(r"\w+", text)):
+                    self.words[word].add(f)
+        for f, found in self.units.items():
+            for u in found:
+                if u.kind != "import":
+                    for word in u.words:
+                        self.uses[word].add((f, u.name, u.kind))
 
     def _users(self) -> dict[str, set[str]]:
         direct: dict[str, set[str]] = defaultdict(set)
@@ -245,15 +249,10 @@ class Tests:
         return out
 
     def of_helper(self, path: str) -> set[str]:
-        return {f for f in {path, *self.users.get(path, ())} if f in self.files}
+        return {f for f in {path, *self.users.get(path, ())} if f in self.is_test}
 
     def naming(self, name: str) -> set[str]:
-        rx = re.compile(rf"\b{re.escape(name)}\b")
-        out = set()
-        for f, text in self.text.items():
-            if f.startswith("tests/") and rx.search(text):
-                out |= self.of_helper(f)
-        return out
+        return {t for f in self.words.get(name, ()) for t in self.of_helper(f)}
 
     def of_unit(self, path: str, name: str, kind: str) -> tuple[set[str], bool]:
         out: set[str] = set()
@@ -291,14 +290,12 @@ class Tests:
                 continue
             if sort != "import" and not (early and ran):
                 out |= self.naming(last)
-            for f, found in self.units.items():
-                if sort == "import" and f != where:
+            for f, name, kind in self.uses.get(last, ()):
+                if (f, name) == (where, unit) or (sort == "import" and f != where):
                     continue
-                for u in found:
-                    if last in u.words and u.kind != "import" and (f, u.name) != (where, unit):
-                        if early and ran and u.kind == "function" and f"{f}:{u.name}" not in self.at_import:
-                            continue
-                        todo.append((f, u.name, u.kind))
+                if early and ran and kind == "function" and f"{f}:{name}" not in self.at_import:
+                    continue
+                todo.append((f, name, kind))
         return out, False
 
     def of_file(self, path: str, new: bool) -> set[str]:
@@ -310,7 +307,7 @@ class Tests:
                 for f, text in self.text.items():
                     if f.startswith("tests/") and f != "tests/conftest.py" and CARD_WORDS.search(text):
                         out |= self.of_helper(f)
-            elif not path.startswith(SCAN):
+            else:
                 out |= self.by["startup"][path]
         if new:
             folder = Path(path).parent.as_posix()
@@ -337,7 +334,7 @@ def affected(found: Iterable[Change], tests: Tests) -> tuple[dict[str, set[str]]
         if c.path.startswith("tests/") and c.path.endswith(".py"):
             hit |= tests.of_helper(c.path)
         if c.path.startswith("src/") and c.path.endswith(".py"):
-            for name, kind in touched(c.old, c.old_lines) | touched(c.new, c.new_lines):
+            for name, kind in touched(c.old, c.new):
                 got, every = tests.of_unit(c.path, name, kind)
                 if every:
                     whole.append(f"{c.path}: a line outside any function or name ({name})")
