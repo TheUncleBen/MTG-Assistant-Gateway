@@ -2376,6 +2376,7 @@ EXPORT_THEME_CSS = """
 .report .names li{border-radius:999px;border-color:var(--control-border);background:transparent;
   padding:.2rem .7rem}
 .report .tiles{min-width:0} .report .chart,.report .chart svg{max-width:100%}
+.report .chart-scroll{overflow:visible}
 
 @media (max-width:480px){ .meta{grid-template-columns:minmax(0,1fr)} .meta dd{margin-bottom:.35rem}
   .meta .ui-lbl{white-space:normal;height:auto;min-height:24px} }

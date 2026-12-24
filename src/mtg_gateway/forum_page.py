@@ -87,6 +87,8 @@ CSS = """
 .fm .ui-table .t .ui-lbl{margin-left:.35rem;vertical-align:middle}
 .fm .ui-table .sub,.fm .ui-table .sub .ui-when{color:var(--text-muted);font-size:.86rem}
 .fm .ui-table .fm-n{font-variant-numeric:tabular-nums}
+@media (max-width:599.98px){ .fm .ui-table .fm-n > .cl{display:inline;margin-right:.35rem} }
+@container (max-width:38em){ .fm .ui-table .fm-n > .cl{display:inline;margin-right:.35rem} }
 .fm .ui-table .fm-last{min-width:0;overflow-wrap:break-word}
 .fm .ui-table .fm-last .fm-by{color:var(--text-muted)}
 .fm .fm-post{border:1px solid var(--card-border);border-radius:var(--radius-panel);background:var(--surface);

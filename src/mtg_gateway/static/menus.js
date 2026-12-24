@@ -238,15 +238,6 @@
         b.type = "button";
         b.setAttribute("role", "tab");
         b.addEventListener("click", function () { show(i); });
-        b.addEventListener("keydown", function (e) {
-          var d = window.MtgTabStep(e);
-          if (d) {
-            e.preventDefault();
-            var k = (i + d + tabs.length) % tabs.length;
-            show(k);
-            buttons[k].focus();
-          }
-        });
         buttons.push(b);
         bar.appendChild(b);
       });

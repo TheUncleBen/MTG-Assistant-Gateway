@@ -5,11 +5,12 @@ import pytest
 
 from mtg_gateway import history_view, report_page
 
+from . import ui_matrix as M
 from .test_fix_round_pages_browser import BROWSER_TEXT, _browser, _skip_without_chromium
 from .test_lists_page import _seed as _seed_lists
 from .test_overflow_sweep_browser import server  # noqa: F401
 from .test_suggest_browser import Server
-from .waits import redrawn, sideways
+from .waits import redrawn, resize, sideways, sized
 
 ALONE = """sel => [...document.querySelectorAll(sel)].filter(b => b.checkVisibility()).map(b => {
   let row = b.parentElement;
@@ -129,8 +130,7 @@ def test_the_export_text_fits_its_box_in_a_narrow_window(server: Server) -> None
     _skip_without_chromium()
     with _browser(server) as open_at:
         page = open_at("/decks/42/export", "laptop", 2)
-        page.set_viewport_size({"width": 940, "height": 800})
-        redrawn(page)
+        resize(page, {"width": 940, "height": 800})
         body, text = page.evaluate("""() => {
           const t = [...document.querySelectorAll('.mtgbox .xpane textarea')].find(e => e.checkVisibility());
           return [t.closest('.body').clientHeight, t.offsetHeight];
@@ -185,10 +185,10 @@ def test_the_rows_of_backup_copies_and_games_fit_at_every_size(server: Server) -
       const b = [...r.querySelectorAll(':scope > :not(.act), :scope .act > *')]
         .filter(e => e.checkVisibility()).map(e => e.getBoundingClientRect());
       return b.some((x, i) => b.slice(i + 1).some(y => x.left < y.right - 2 && y.left < x.right - 2
-        && x.top < y.bottom - 2 && y.top < x.bottom - 2)) || b.some(x => x.right > r.getBoundingClientRect().right + 1);
+        && x.top < y.bottom - .5 && y.top < x.bottom - .5)) || b.some(x => x.right > r.getBoundingClientRect().right + 1);
     })"""
     with _browser(server) as open_at:
-        for display, text in (("phone", 1), ("phone", 2), ("fold-600", 2), ("laptop", 1)):
+        for display, text in (("phone", 1), ("phone", 2), ("fold-600", 2), ("fold-720", 2), ("laptop", 1)):
             for path, to, html in (
                 ("/history", ".wrap main, main", copies),
                 ("/history/reports/r1", ".rv-page", games),
@@ -279,6 +279,14 @@ def test_the_exported_report_shows_each_chart_whole(server: Server) -> None:  # 
                 "c => c.map(e => e.scrollWidth - e.clientWidth)"
             )
             assert len(wide) == 4 and max(wide) <= 1, (display, wide)
+            cut = page.locator(".chart-scroll").evaluate_all("""c => c.flatMap(e => {
+              const b = e.getBoundingClientRect(), open = getComputedStyle(e).overflowX === 'visible';
+              return [...e.querySelectorAll('text')].filter(t => {
+                const r = t.getBoundingClientRect();
+                return r.right > innerWidth || !open && (r.left < b.left - 1 || r.right > b.right + 1);
+              }).map(t => t.textContent);
+            })""")
+            assert cut == [], (display, cut)
             page.context.close()
 
 
@@ -363,4 +371,126 @@ def test_remove_keeps_its_word_in_the_selection_bar(server: Server) -> None:  # 
             page = open_at("/collection", display, 2)
             page.locator(".col-select").click()
             assert page.locator(".ui-bar .btn-outline-danger .lbl").is_visible(), display
+            page.context.close()
+
+
+@pytest.mark.parametrize(
+    "path, bar",
+    [
+        ("/collection?add=1", ".coltabs"),
+        ("/decks/new", ".nd-tabs"),
+        ("/decks/42/export", ".xtabs"),
+        ("/lists/custom?new=1", ".lp-faces"),
+        ("/decks", ".mtgbox .segc:not(.hubseg)"),
+    ],
+)
+def test_an_arrow_key_moves_to_the_next_tab_and_stays_on_it(server: Server, path: str, bar: str) -> None:  # noqa: F811
+    _skip_without_chromium()
+    with _browser(server) as open_at:
+        _seed_lists(server.ark)
+        page = open_at(path, "laptop")
+        if path == "/decks":
+            page.locator(".deck .kebab").first.click()
+            page.locator("[role=menuitem]:visible", has_text="Export").first.click()
+        page.locator(f"{bar} [role=tab]:visible").first.wait_for()
+        if bar == ".lp-faces":
+            page.evaluate("document.querySelector('#cc-back').click()")
+        tabs = page.locator(f"{bar} [role=tab]:enabled")
+        words = [t.strip() for t in tabs.all_inner_texts()]
+        assert len(words) > 1
+        tabs.first.click()
+        tabs.first.focus()
+        for key, want in (("ArrowRight", 1), ("ArrowLeft", 0), ("ArrowLeft", -1), ("ArrowRight", 0)):
+            page.keyboard.press(key)
+            assert (
+                page.evaluate(
+                    """bar => [document.activeElement, document.querySelector(bar + ' [aria-selected=true]')]
+                  .map(e => e.textContent.trim())""",
+                    bar,
+                )
+                == [words[want]] * 2
+            ), (key, words)
+
+
+def test_the_instructions_to_copy_use_the_whole_card_at_large_text(server: Server) -> None:  # noqa: F811
+    _skip_without_chromium()
+    with _browser(server) as open_at:
+        for display in ("phone", "app"):
+            page = open_at("/skill", display, 1)
+            share = """() => [...document.querySelectorAll('.setup .copytext')].map(e => {
+              const c = e.closest('.card'), s = getComputedStyle(c);
+              return e.offsetWidth / (c.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight));
+            })"""
+            assert max(page.evaluate(share)) < 0.97
+            page.evaluate(BROWSER_TEXT)
+            redrawn(page)
+            assert min(page.evaluate(share)) > 0.99, display
+            page.context.close()
+
+
+def test_the_table_view_shows_the_same_columns_at_both_text_sizes(server: Server) -> None:  # noqa: F811
+    _skip_without_chromium()
+    shown = """() => ['ty', 'set', 'price', 'mv', 'mc'].filter(c =>
+      [...document.querySelectorAll('.deckview.table .row .' + c)].some(e => e.checkVisibility()))"""
+    with _browser(server) as open_at:
+        for width in (768, 772, 775, 776):
+            page = open_at("/decks/42?view=table", "tablet", 1)
+            resize(page, {"width": width, "height": 900})
+            usual = page.evaluate(shown)
+            page.evaluate(BROWSER_TEXT)
+            redrawn(page)
+            assert usual == page.evaluate(shown) == ["ty", "set", "price", "mv", "mc"], width
+            page.context.close()
+
+
+@pytest.mark.parametrize("display", ["phone", "fold-600", "tablet", "laptop"])
+def test_the_table_view_headings_fit_their_columns(server: Server, display: str) -> None:  # noqa: F811
+    _skip_without_chromium()
+    wide = """() => [...document.querySelectorAll('.deckview.table .th > *')].filter(e => e.checkVisibility())
+      .filter(e => {
+        const r = document.createRange(); r.selectNodeContents(e);
+        return r.getBoundingClientRect().width > e.getBoundingClientRect().width + .5;
+      }).map(e => e.textContent.trim())"""
+    with _browser(server) as open_at:
+        page = open_at("/decks/42?view=table", display, 1)
+        if display == "tablet":
+            resize(page, {"width": 772, "height": 900})
+        assert page.locator(".deckview.table .th:visible").count()
+        assert page.evaluate(wide) == []
+        page.evaluate(BROWSER_TEXT)
+        redrawn(page)
+        assert page.evaluate(wide) == []
+
+
+def test_home_without_scripts_fits_a_phone_at_large_text(server: Server) -> None:  # noqa: F811
+    _skip_without_chromium()
+    labels = """() => {
+      const b = [...document.querySelectorAll('.tabbar .lbl')].filter(e => e.checkVisibility())
+        .map(e => e.getBoundingClientRect()).sort((x, y) => x.left - y.left);
+      return b.length > 3 && b.every((x, i) => !i || x.left >= b[i - 1].right - .5);
+    }"""
+    with _browser(server) as open_at:
+        for display in ("phone", "app"):
+            page = open_at("/", display, 1, scripts=False)
+            page.evaluate(
+                sized("document.documentElement.style.setProperty('font-size', '28px', 'important')")
+            )
+            assert sideways(page) == 0 and page.evaluate(labels), display
+            page.evaluate("document.documentElement.style.removeProperty('font-size')")
+            page.evaluate(M.TEXT_SCALE, 2)
+            assert sideways(page) == 0, display
+            page.context.close()
+
+
+@pytest.mark.parametrize("path, cell", [("/forum", ".fm-n"), ("/collection?view=list", ".qc")])
+def test_a_number_has_its_name_where_the_heading_row_is_hidden(server: Server, path: str, cell: str) -> None:  # noqa: F811
+    _skip_without_chromium()
+    nameless = """sel => [...document.querySelectorAll('.ui-table')].filter(t => t.querySelector('.tr:not(.th) ' + sel))
+      .filter(t => t.querySelector('.th').checkVisibility() === t.querySelector('.tr:not(.th) ' + sel + ' > .cl').checkVisibility())
+      .length"""
+    with _browser(server) as open_at:
+        for display in ("phone", "fold-600", "laptop"):
+            page = open_at(path, display, 1)
+            assert page.locator(f"{cell}:visible").count()
+            assert page.evaluate(nameless, cell) == 0, display
             page.context.close()

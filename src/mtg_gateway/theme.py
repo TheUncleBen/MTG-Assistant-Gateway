@@ -872,7 +872,7 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 @media (width >= 900px){ @container topbar (width < 58em){ __NAVROW__ } }
 .home .hero{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 1rem;
   margin:0 0 1rem}
-.home .hero h1{margin:0;flex:1000 1 0%;overflow-wrap:break-word}
+.home .hero h1{margin:0;flex:1000 1 0%;max-width:100%;overflow-wrap:break-word}
 .home .hero > .btn{flex:1 1 auto;margin:0;justify-content:center}
 .home .hero.acts-under h1{flex-basis:100%}
 .home .hero .ui-sub{margin:.1rem 0 0;flex:0 0 100%}
@@ -973,7 +973,7 @@ __MOBILE__
 """
 )
 
-CSS += ":root{--tab-label:.786rem}\n"
+CSS += ":root{--tab-label:.786rem} @media (scripting:none){:root{--tab-label:min(.786rem,4.2vw)}}\n"
 
 _MOBILE_RULES = """
   body{b} .topbar nav.site{display:none}
@@ -1905,6 +1905,7 @@ def stack_css(table: str, *ems: float, extra: str = "") -> str:
   {row} > .more-body{{order:3;flex:1 1 100%}}
   {row} .title :is(.sub,.sm-only),{row} .cardc :is(.sub,.smline){{display:none}}
   {row} .act .sm-hide{{display:inline}}
+  {row} .act > .btn.sm-hide{{display:inline-flex}}
   {row} .act .chev{{display:none}}
   {row} .act > a.btn:has(> .chev){{padding:0 1rem;border:1px solid var(--control-border);
     background:var(--surface)}}{extra}
@@ -1920,6 +1921,7 @@ UI_CSS += (
     + f"""@container {enlarged(38, WIDEST_PHONE_EM)}{{
   .ui-table:not(.stk) > .th{{display:grid}}
   .ui-table:not(.stk) .act .sm-hide{{display:inline}}
+  .ui-table:not(.stk) .act > .btn.sm-hide{{display:inline-flex}}
   .ui-table:not(.stk) .act .chev{{display:none}}
   .ui-table:not(.stk) .tr:not(.group) .act > .btn.btn:has(> .chev){{padding:0 1rem;
     margin-right:8px;border:1px solid var(--control-border);background:var(--surface)}} }}

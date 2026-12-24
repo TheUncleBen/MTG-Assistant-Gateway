@@ -320,13 +320,24 @@
     }
   };
   window.MtgNavStart = navStart;
-  window.MtgTabStep = function (e) {
+  function tabStep(e) {
     var bar = e.target.closest("[role=tablist]");
     var column = !!bar && bar.getAttribute("aria-orientation") === "vertical";
     if (e.key === "ArrowRight" || (column && e.key === "ArrowDown")) return 1;
     if (e.key === "ArrowLeft" || (column && e.key === "ArrowUp")) return -1;
     return 0;
-  };
+  }
+  document.addEventListener("keydown", function (e) {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    var t = e.target instanceof Element ? e.target.closest("[role=tablist] [role=tab]") : null;
+    var d = t ? tabStep(e) : 0;
+    if (!d) return;
+    e.preventDefault();
+    var tabs = Array.prototype.filter.call(t.closest("[role=tablist]").querySelectorAll("[role=tab]"), function (o) { return !o.disabled; });
+    var n = tabs[(tabs.indexOf(t) + d + tabs.length) % tabs.length];
+    n.click();
+    n.focus();
+  });
   document.addEventListener("click", function (e) {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     var a = e.target instanceof Element ? e.target.closest("a[href]") : null;

@@ -120,8 +120,10 @@ def test_the_proposal_panels_answer_box_covers_nothing_at_large_text(server: Ser
 
 TEXT_ROWS = """() => [...document.querySelectorAll('ul.rows > li')].filter(li => li.getBoundingClientRect().height > 0)
   .filter(li => { const n = li.querySelector('.name'); if (!n) return false;
-    const r = li.getBoundingClientRect(), nr = n.getBoundingClientRect(), mc = li.querySelector(':scope > .mc');
-    const mh = mc && mc.getBoundingClientRect().top >= nr.bottom - 1 ? mc.getBoundingClientRect().height : 0;
+    const r = li.getBoundingClientRect(), nr = n.getBoundingClientRect();
+    const under = [...li.querySelectorAll(':scope > :is(.mc,.set,.price)')].map(e => e.getBoundingClientRect())
+      .filter(b => b.height && b.top >= nr.bottom - 1);
+    const mh = under.length ? Math.max(...under.map(b => b.bottom)) - Math.min(...under.map(b => b.top)) : 0;
     return r.height - mh > nr.height + parseFloat(getComputedStyle(n).fontSize) * 1.2; })
   .map(li => li.innerText.trim().replace(/\\s+/g, ' ').slice(0, 40))"""
 

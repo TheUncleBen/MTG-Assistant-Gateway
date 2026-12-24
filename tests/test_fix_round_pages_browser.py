@@ -10,7 +10,7 @@ from .test_loop_pass1_browser import _sweep
 from .test_overflow_sweep_browser import LONG_CATS, PRECON_WORDS, _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import open_page, redrawn, settled
+from .waits import open_page, redrawn, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -88,7 +88,7 @@ def test_the_table_keeps_its_labels_on_the_narrowest_screens(server: Server, wid
         assert page.evaluate(HEADERS) == ""
 
 
-BROWSER_TEXT = "() => document.documentElement.style.setProperty('font-size', '200%', 'important')"
+BROWSER_TEXT = sized("() => document.documentElement.style.setProperty('font-size', '200%', 'important')")
 
 
 @pytest.mark.parametrize("display", SCREENS)
@@ -365,9 +365,11 @@ def test_add_a_card_here_never_widens_the_page(server: Server, display: str) -> 
                 settled(page)
                 if text > 1:
                     page.evaluate(
-                        "() => { const c = document.querySelector('.addto');"
-                        " for (const e of [c, ...c.querySelectorAll('*')]) if (!e.style.fontSize)"
-                        " e.style.setProperty('font-size', getComputedStyle(e).fontSize); }"
+                        sized(
+                            "() => { const c = document.querySelector('.addto');"
+                            " for (const e of [c, ...c.querySelectorAll('*')]) if (!e.style.fontSize)"
+                            " e.style.setProperty('font-size', getComputedStyle(e).fontSize); }"
+                        )
                     )
                 redrawn(page)
                 now = page.evaluate("() => [innerWidth, document.documentElement.scrollWidth]")
