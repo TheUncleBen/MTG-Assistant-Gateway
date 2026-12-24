@@ -353,8 +353,8 @@
     return false;
   };
   const clear = (el) => /^rgba\(.*, 0\)$|^transparent$/.test(getComputedStyle(el).color) && getComputedStyle(el).backgroundClip !== 'text';
-  const keyOf = (el) => 'control ' + el.tagName + (el.matches('input, select, textarea') && (el.id || el.name || el.getAttribute('aria-label')) || label(el).replace(/, \d+ new$/, '')).replace(/\d+/g, '#');
-  const worded = (root) => [...root.querySelectorAll(CTL)].filter((e) => squash(e.innerText) && drawn(e));
+  const keyOf = (el) => 'control ' + (el.matches('input, select, textarea') && (el.id || el.name || el.getAttribute('aria-label')) || label(el).replace(/, \d+ new$/, '')).replace(/\d+/g, '#');
+  const worded = (root) => [...root.querySelectorAll(CTL)].filter((e) => squash(e.innerText) && !e.matches(':disabled') && e.offsetWidth > 2 && e.offsetHeight > 2 && drawn(e));
   P.snap = (root) => {
     const rec = { text: new Map(), pics: new Map(), words: '', hid: new Map() };
     const lines = new Map();
@@ -562,7 +562,7 @@
       if (on || was.inner) continue;
       if (count(now, was.key) >= count(base, was.key)) continue;
       if (!was.art && !was.field) {
-        if (el.href && worded(root).some((e) => e.href === el.href)) continue;
+        if (el.href && !/^\s*(#|javascript:)/i.test(el.getAttribute('href')) && worded(root).some((e) => e.href === el.href)) continue;
         const more = worded(root).filter((e) => keyOf(e) === was.key).length - (base.worded.get(was.key) || 0);
         if (count(now, was.key) + Math.max(0, more) >= count(base, was.key)) continue;
       }

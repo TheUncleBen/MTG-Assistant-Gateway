@@ -1,15 +1,15 @@
   const LONE_SKIP = '#back, .backcap, .ui-back, .back-link, .bx, .close, [aria-label^="Close"], .kebab, .menu *, .ctxmenu *, table *, li *, .ui-row *, .yrow *, .tabbar *, .ui-seg *, .sizeseg *, .segc *, .budget *, .hubseg *, [role=tablist] *, .msel-btn, .toast *, .ui-empty *, [role=option], [role^=menuitem]';
   const boxButton = (host, seen) => {
     const moved = [];
-    const back = () => moved.forEach(([e, y]) => { e.scrollTop = y; });
+    const back = () => moved.forEach(([e, y]) => e.scrollTo({ top: y, behavior: 'instant' }));
     try { return boxButtonAt(host, seen, moved); } finally { back(); }
   };
   const boxButtonAt = (host, seen, moved) => {
-    const all = [...host.querySelectorAll('button, a.btn, .btn, input[type=submit], input[type=button], a[role=button]')].filter((b) => !b.matches(LONE_SKIP) && !(b.parentElement.closest('button, .btn') && host.contains(b.parentElement.closest('button, .btn'))) && seen(b) && b.getBoundingClientRect().height > 8);
+    const all = [...host.querySelectorAll('button, a.btn, .btn, input[type=submit], input[type=button], [role=button]')].filter((b) => !b.matches(LONE_SKIP) && !(b.parentElement.closest('button, .btn') && host.contains(b.parentElement.closest('button, .btn'))) && seen(b) && b.getBoundingClientRect().height > 8);
     if (all.length !== 1) return null;
     const b = all[0];
     for (let a = b.parentElement; a && a !== host.parentElement; a = a.parentElement)
-      if (a.scrollHeight > a.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(a).overflowY)) { moved.push([a, a.scrollTop]); a.scrollTop = a.scrollHeight; }
+      if (a.scrollHeight > a.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(a).overflowY)) { moved.push([a, a.scrollTop]); a.scrollTo({ top: a.scrollHeight, behavior: 'instant' }); }
     const r = b.getBoundingClientRect();
     const num = (v) => parseFloat(v) || 0, inner = (e) => {
       const cs = getComputedStyle(e), q = e.getBoundingClientRect();

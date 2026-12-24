@@ -459,6 +459,24 @@ PLANTED |= {
             + f"<button class=wide aria-label=Delete>{BELL}</button><p>Words</p><button>Delete</button>"
         },
     ),
+    "an icon link to nowhere beside another in words": (
+        "gone-200",
+        "Delete",
+        {
+            "MAIN": GROWN
+            + f"<a class='btn wide' href='#' aria-label=Delete>{BELL}</a><a class=btn href='#'>Help</a>"
+        },
+    ),
+    "an icon button that leaves only a like button switched off": (
+        "gone-200",
+        "Delete",
+        {
+            "MAIN": GROWN
+            + "<style>.side{display:none} @container (max-width:20rem){.side{display:block!important}}</style>"
+            + f"<button class=wide aria-label=Delete>{BELL}</button><p>Words</p>"
+            + "<button class=side disabled>Delete</button>"
+        },
+    ),
     "words moved out of reach in a sideways strip": (
         "gone-200",
         "Price",
@@ -486,6 +504,11 @@ PLANTED |= {
     ),
 }
 SOUND = {
+    "a button that becomes a link in the side menu": {
+        "MAIN": GROWN
+        + "<style>.side{display:none} @container (max-width:20rem){.side{display:block!important}}</style>"
+        + f"<button class=wide aria-label=Alerts>{BELL}</button><a class='btn side' href='/n'>{BELL} Alerts</a>"
+    },
     "words far along a strip": {"MAIN": FAR.format(100, "<p>Far card</p>")},
     "a button that moves into the side menu with its words": {
         "MAIN": GROWN
