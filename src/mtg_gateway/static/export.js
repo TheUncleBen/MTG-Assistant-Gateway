@@ -9,6 +9,25 @@
     if (live) live.textContent = text;
     setTimeout(function () { label.textContent = old; btn.disabled = false; if (live) live.textContent = ""; }, 1500);
   }
+  var fits = document.querySelectorAll(".copyline textarea.fit");
+  if (fits.length && !(window.CSS && CSS.supports && CSS.supports("field-sizing", "content"))) {
+    var size = function () {
+      Array.prototype.forEach.call(fits, function (t) {
+        t.style.height = "auto";
+        var cs = getComputedStyle(t);
+        t.style.height = (t.scrollHeight + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth)) + "px";
+      });
+    };
+    size();
+    window.addEventListener("resize", size);
+    if (window.ResizeObserver) {
+      var last = -1;
+      new ResizeObserver(function () {
+        var w = fits[0].clientWidth;
+        if (w !== last) { last = w; size(); }
+      }).observe(fits[0]);
+    }
+  }
   document.addEventListener("click", function (e) {
     var btn = e.target.closest(".copybtn");
     if (!btn) return;
