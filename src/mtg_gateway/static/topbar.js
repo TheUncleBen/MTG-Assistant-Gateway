@@ -299,7 +299,7 @@
     var ps = getComputedStyle(n.parentElement);
     return Math.min(n.parentElement.clientWidth - px(ps.paddingLeft) - px(ps.paddingRight), document.documentElement.clientWidth);
   }
-  function sizeOf(n) { return getComputedStyle(n).fontSize + "|" + n.textContent; }
+  function sizeOf(n) { return window.innerWidth + "|" + getComputedStyle(n).fontSize + "|" + n.textContent; }
   function balance(n, out) {
     var ks = partsOf(n), was = naturals.get(n);
     if (ks.length < 2 || !was) return;

@@ -51,3 +51,21 @@ def test_a_wide_current_tab_keeps_its_place(pages, share: float) -> None:  # noq
         assert places
         seen += [(width, p) for p in _out(places)]
     assert seen == []
+
+
+PARTS = """() => { const n = [...document.querySelectorAll('.hubseg')].find(x => x.getClientRects().length);
+  return [...n.children].filter(k => k.getClientRects().length)
+    .map(k => Math.round(k.getBoundingClientRect().width)); }"""
+
+
+@pytest.mark.parametrize("path", ["/history", "/decks", "/lists/custom"])
+def test_a_switch_looks_the_same_after_the_window_got_narrow(pages, path: str) -> None:  # noqa: F811
+    page = pages(path, 1280)
+    page.evaluate(G.STILL)
+    after = {}
+    for width in (600, 390, 360, 320):
+        resize(page, {"width": width, "height": 900})
+        page.evaluate(G.STILL)
+        after[width] = page.evaluate(PARTS)
+    for width, seen in after.items():
+        assert pages(path, width).evaluate(PARTS) == seen, width
