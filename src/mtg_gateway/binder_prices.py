@@ -109,7 +109,7 @@ class BinderStore:
             is not None
         )
 
-    def put(self, sub: str, row: dict[str, Any] | None) -> None:
+    def put(self, sub: str, row: dict[str, Any] | None, *, named: tuple[str, ...] = ()) -> None:
         if not row or not isinstance(row.get("id"), int):
             return
         with self.db.tx() as c:
@@ -123,7 +123,8 @@ class BinderStore:
             ).fetchone()
             if old is not None:
                 kept = json.loads(old[0])
-                row = {**kept, **{k: v for k, v in row.items() if v not in (None, "", [])}}
+                read = {k: v for k, v in row.items() if v not in (None, "", []) and k != "tags"}
+                row = {**kept, **read, **{k: row[k] for k in named if k in row}}
             c.execute(
                 "INSERT OR REPLACE INTO binder_records (sub, rid, scryfall_id, name, finish, quantity, "
                 "row_json) VALUES (?,?,?,?,?,?,?)",

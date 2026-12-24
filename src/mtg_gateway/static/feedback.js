@@ -311,7 +311,6 @@
   }
   function navEnd() { document.documentElement.classList.remove("navigating"); }
   window.MtgDropdowns = {
-    backPending: function () { return !!(Layers && Layers.inFlight()); },
     backLanding: function () { return !!(Layers && Layers.landing()); },
     close: function (d) {
       if (!d || !d.open) return;

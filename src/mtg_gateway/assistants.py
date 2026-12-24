@@ -475,7 +475,7 @@ def home_notice(db: Any, sub: str, default: str, *, now: float, csrf: str = "") 
         f"<div class='justin' role='status' data-dismissable>{logo(a)}"
         f"<span class='t'><b>“{html.escape(a.name)}” "
         f"connected {html.escape(ui.when_text(a.first_seen) or 'just now')}.</b> {html.escape(uses)}</span>"
-        f"<a class='btn btn-plain' href='{a.href}'>Change for “{html.escape(a.name)}”</a>"
+        f"<a class='btn btn-plain named' href='{a.href}'>{ui.named(f'Change for “{a.name}”')}</a>"
         f"{dismiss_form(csrf, 'assistant', a.key, f'Dismiss the notice about “{a.name}”')}</div>"
     )
 
@@ -516,7 +516,8 @@ CSS = (
 
 .ygrp .yrow.app{padding-top:.55rem;padding-bottom:.55rem;min-height:64px}
 .ygrp .yrow.app .lbl{display:flex;flex-direction:column;gap:.15rem;min-width:0}
-.ygrp .yrow.app .lbl .nm{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;font-weight:600}
+.ygrp .yrow.app .lbl .nm{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;font-weight:600;
+  overflow-wrap:anywhere}
 .ygrp .yrow.app .lbl .sb{font-size:.86rem;color:var(--text-muted);line-height:1.35;overflow-wrap:break-word}
 .ygrp .yrow.app .val{line-height:1.3}
 @media (max-width:599.98px){ .ygrp .yrow.app .val{max-width:38%;font-size:.86rem} }
@@ -555,7 +556,7 @@ HOME_CSS = (
 .justin .alogo,.justin .alogo img{width:24px;height:24px}
 .justin .alogo.oa img{width:36px;height:36px;margin:-6px}
 .justin .alogo.term svg.i{width:max(22px,1.5714em);height:max(22px,1.5714em)}
-.justin .t{flex:1 1 14rem;min-width:0;line-height:1.35}
+.justin .t{flex:1 1 14rem;min-width:0;overflow-wrap:anywhere;line-height:1.35}
 .justin .t b{font-weight:700}
 .justin .btn{min-height:var(--ctl);white-space:normal;text-align:center}
 @media (max-width:599.98px){ .justin .btn{flex:1 1 100%;justify-content:center} }

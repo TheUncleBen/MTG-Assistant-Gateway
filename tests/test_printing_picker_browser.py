@@ -27,7 +27,7 @@ from .test_card_search_filters_browser import CONTRAST
 from .test_deck_menu_browser import PNG
 from .test_overflow_sweep_browser import MEASURE
 from .test_scan_browser import _chromium_path, _free_port, _serve
-from .waits import expect, open_page, quiet, reload_page, settled
+from .waits import expect, open_page, quiet, reload_page, resize, settled
 
 pytest.importorskip("playwright")
 
@@ -665,7 +665,7 @@ def test_card_menu_near_the_bottom_keeps_move_to_usable(server: Server) -> None:
             " return !/Refreshing|Saving/.test(m ? m.innerText : ''); }",
             timeout=8000,
         )
-        page.set_viewport_size({"width": 1366, "height": 420})
+        resize(page, {"width": 1366, "height": 420})
         page.wait_for_function("() => window.innerHeight === 420", timeout=3000)
         page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
         card.evaluate(

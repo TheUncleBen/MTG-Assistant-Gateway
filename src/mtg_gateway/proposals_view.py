@@ -989,9 +989,6 @@ PROPOSALS_CSS = """
 .pr-empty p{margin:0}
 .wdg .det .bar-split{flex:1 1 100%;margin-top:.25rem}
 .ui-table .group > *{min-width:0}
-.ui-table .group .meta{white-space:normal}
-@media (min-width:900px){.ui-table .group .meta a{white-space:nowrap}}
-@media (min-width:600px){.ui-table .group .meta{text-align:right}}
 .pr-table .title .t{overflow-wrap:break-word}
 .wdg .big{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.35rem}
 .wdg .big small{margin-left:0}

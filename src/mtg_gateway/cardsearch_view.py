@@ -157,12 +157,12 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 @container (max-width:30em){
   .cs .rows .row3{grid-template-columns:minmax(0,1fr) auto}
   .cs .rows .row3 > .rm{grid-column:2;grid-row:1}
-  .cs .rows .row3 > select + select{grid-column:1 / -1}
+  .cs .rows .row3 > :is(select + select,.msel-btn ~ .msel-btn){grid-column:1 / -1}
   .cs .rows .row3 > input{grid-column:1;max-width:10em} }
 @container (max-width:26em){
   .cs .rows .row2{grid-template-columns:minmax(0,1fr) auto}
   .cs .rows .row2 > .rm{grid-column:2;grid-row:1}
-  .cs .rows .row2 > select + select{grid-column:1 / -1} }
+  .cs .rows .row2 > :is(select + select,.msel-btn ~ .msel-btn){grid-column:1 / -1} }
 .addsheet{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;
   background:var(--scrim-strong,rgba(0,0,0,.72));padding:1rem}
 .addsheet.open{display:flex}

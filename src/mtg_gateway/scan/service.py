@@ -251,11 +251,11 @@ def parse_text(text: str, unread: list[str] | None = None) -> list[CardInput]:
         raise ScanError("invalid", f"At most {MAX_LINES} lines.")
     for raw in lines:
         line = raw.strip()
-        if _SKIP.match(line) or _FOOTER.match(line):
-            continue
         if len(line) > MAX_LINE:
-            if unread is not None:
+            if unread is not None and not line.startswith(("//", "#")):
                 unread.append(line[:80])
+            continue
+        if _SKIP.match(line) or _FOOTER.match(line):
             continue
         card, finish = _card_part(line)
         m = _LINE.match(card)

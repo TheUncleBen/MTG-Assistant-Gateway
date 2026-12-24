@@ -504,6 +504,7 @@ button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5
   border-radius:var(--radius);border:1px solid var(--control-border);background:var(--surface);
   color:var(--text);text-decoration:none;transition:background-color .2s ease-in-out,filter .2s ease-in-out}
 button[hidden],.btn[hidden]{display:none}
+.btn.named{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 button:has(> svg),.btn:has(> svg){text-align:start}
 button:hover,.btn:hover{background:var(--surface-2);color:var(--text)}
 button:disabled,.btn[aria-disabled=true]{opacity:.5;cursor:default}
@@ -767,9 +768,10 @@ details.raw{margin:.5rem 0 0}
     box-shadow:none}
   .apply form.guarded.tall .choice .btn-plain{display:inline-flex}
   main.wrap:has(.apply form.guarded:not(.tall)){
-    padding-bottom:calc(7.25rem + 5rem + env(safe-area-inset-bottom))}
+    padding-bottom:calc(var(--choice-room,16rem) + 1.5rem + env(safe-area-inset-bottom))}
   .has-tabbar main.wrap:has(.apply form.guarded:not(.tall)){
-    padding-bottom:calc(7.25rem + 9rem + env(safe-area-inset-bottom))} }
+    padding-bottom:calc(var(--choice-room,16rem) + 1.5rem +
+      var(--tab-room,calc(max(56px,4rem) + env(safe-area-inset-bottom))))} }
 .apply form.guarded button[data-guard]:disabled{opacity:1;cursor:wait}
 form.guarded button[data-guard] .lk{display:inline-flex;align-items:center;margin-right:.1rem}
 form.guarded button[data-guard] .lk svg.i{width:max(14px, .9em);height:max(14px, .9em);flex:none}
@@ -1260,7 +1262,6 @@ main.wrap.ui-narrow{max-width:calc(44rem + 2 * var(--gutter))}
 .hubseg.seg-measure{display:flex!important;flex-wrap:nowrap!important}
 .hubseg.seg-measure > *{flex:none!important;white-space:nowrap!important;min-width:auto!important}
 .hubbar{display:flex;justify-content:center;margin:0 0 14px}
-.ui-head.hubhead:not(:has(> .acts)){justify-content:center}
 main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .wide main.wrap:has(> .yhub, > .acc, > .lp-col){max-width:calc(44rem + 2 * var(--gutter))}
 @media (max-width:599.98px){ .hubseg{display:flex;width:100%}
@@ -1300,7 +1301,8 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-lbl.grey{background:var(--surface-2);color:var(--text-muted)}
 .ui-lbl.plain{background:var(--surface-2);color:var(--text)}
 .ui-app{display:inline-flex;align-items:center;gap:.35rem;color:var(--text);font-size:.9rem;
-  white-space:nowrap}
+  white-space:nowrap;max-width:100%}
+.ui-app .nm{min-width:0;white-space:normal;overflow-wrap:anywhere}
 .ui-app svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);color:var(--text-muted);stroke-width:2}
 .ui-app img.logo{width:16px;height:16px;flex:none;display:inline-block;object-fit:contain}
 .ui-app img.on-light{display:none}
@@ -1391,6 +1393,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-search > button.go:focus-visible{outline:2px solid var(--focus);outline-offset:-3px}
 .ui-tools .f{flex:1 1 auto;min-width:min(100%,9rem);display:flex;align-items:center;align-self:stretch}
 .ui-tools .f > :not(.msel-native){width:100%}
+.ui-tools .f > .msel-btn{align-self:stretch}
 .ui-tools .ui-fgrp{display:flex;flex-wrap:nowrap;gap:.5rem;flex:1 1 auto;min-width:min(100%,18.5rem);
   align-self:stretch}
 .ui-tools .ui-fgrp > .f{flex:1 1 9rem}
@@ -1468,7 +1471,6 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-table .act .chev{display:inline-grid;place-items:center;width:var(--ctl-icon);height:var(--ctl);
     font-size:1.7rem;
     line-height:1;color:var(--text);flex-basis:auto}
-  .ui-table .act:is(.ui-cap,.btn){padding:0;border:0;background:none}
   __ROWCHEV__
 }
 .ui-table{container-type:inline-size}
@@ -1488,7 +1490,6 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-table .act .chev{display:inline-grid;place-items:center;width:var(--ctl-icon);height:var(--ctl);
     font-size:1.7rem;
     line-height:1;color:var(--text);flex-basis:auto}
-  .ui-table .act:is(.ui-cap,.btn){padding:0;border:0;background:none}
   __ROWCHEV__
   .ui-table.ui-rows .tr:not(.group) .act > .btn{padding:0;border:0;background:none}
 }
@@ -1730,7 +1731,7 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .adm-nav{display:flex;width:100%;margin:0 0 .75rem}
 .glance-tgl{position:absolute;width:var(--ctl);height:var(--ctl);margin:0;opacity:0;pointer-events:none}
 .glance-lbl{display:none}
-@media (min-width:600px){.glance-tgl{display:none}}
+@media (min-width:600px){input.glance-tgl{display:none}}
 @media (max-width:599.98px){
   .glance-lbl{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);margin:0 0 .75rem;
     padding:0 .75rem;
@@ -1977,7 +1978,7 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox .boxnote{margin:.75rem 0 0}
 .mtgbox .acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;margin-top:1rem}
 .mtgbox .acts:empty{display:none}
-.mtgbox .acts button,.mtgbox .acts .btn{margin:0}
+.mtgbox .acts button,.mtgbox .acts .btn{margin:0;max-width:100%;overflow-wrap:anywhere}
 .mtgbox .acts svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);fill:none;stroke:currentColor;
   stroke-width:2}
 .mtgbox .loading,.mtgbox .progress{display:flex;align-items:center;gap:.6rem}
@@ -2373,6 +2374,7 @@ SEARCH_PANEL_CSS = """
   .spanel .rbar.rb.rb-two > .g.sort :is(.msel-btn,select){width:100%}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) .brk:is(.brk){display:none}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) .brka:is(.brka){display:block;order:4}
+  .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five) > :is(.segc,.g.view,.g.size,.g.cardsize){order:3}
   .spanel .rbar.rb.cards:is(.rb-three,.rb-four,.rb-five,.rb-six) .cnt{order:0;flex-basis:auto}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > :is(.g.sort,.clr){order:5}
   .spanel .rbar.rb.rb-four > .cnt + .btn{order:5}

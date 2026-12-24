@@ -9,7 +9,7 @@ from mtg_gateway.app_signin import RETURN_PATH, challenge_of
 
 from .test_consent_browser import _chromium_or_skip, _launch
 from .test_guide_browser import Server
-from .waits import open_page, poll, redrawn
+from .waits import open_page, poll, redrawn, sized
 
 pytest.importorskip("playwright")
 
@@ -98,13 +98,13 @@ CONTRAST = """() => {
   return [worst, what];
 }"""
 
-TEXT_200 = """() => {
+TEXT_200 = sized("""() => {
   const els = [document.documentElement, ...document.querySelectorAll('body, body *')];
   const sizes = els.map(el => parseFloat(getComputedStyle(el).fontSize));
   els.forEach((el, i) => {
     if (sizes[i]) el.style.setProperty('font-size', (sizes[i] * 2) + 'px', 'important');
   });
-}"""
+}""")
 
 
 @pytest.fixture

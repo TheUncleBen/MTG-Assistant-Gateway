@@ -481,7 +481,7 @@ def _pair_problem(a: DeckCard, b: DeckCard) -> str | None:
     return None
 
 
-_PARTNER_WITH_RE = re.compile(r"Partner with ([^\n(]+?)(?:\s*\(|\n|$)")
+_PARTNER_WITH_RE = re.compile(r"Partner with ([^\n(]+)")
 
 
 def _names(rows: list[Any], limit: int = 10) -> str:
@@ -558,7 +558,7 @@ def _companion_misses(name: str, pool: list[DeckCard], size: dict[str, Any]) -> 
                 or not any(t in _PERMANENT_TYPES for t in c.types)
             ):
                 continue
-            text = re.sub(r'"[^"]+"', "", re.sub(r" *\([^)]*\) *", "", c.oracle_text))
+            text = re.sub(r'"[^"]+"', "", re.sub(r"(?<! ) *\([^()]*\) *", "", c.oracle_text))
             bare = text.replace("Equipment", "").replace("Equipped", "")
             if not (any(w in text for w in _ZIRDA_WORDS) or "Equip" in bare or ":" in text):
                 out.append(c.name)

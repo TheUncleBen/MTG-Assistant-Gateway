@@ -548,7 +548,6 @@
     item: item, link: link, sep: sep, kebab: kebab, icon: icon, el: el,
     toast: toast, dismissToast: dismissToast, placeToast: placeToast, post: post, getJSON: getJSON, fail: fail, csrf: csrf, oweReject: oweReject,
     copyText: copyText, copyAndSay: copyAndSay, collect: collect, pin: pin, enabled: enabled, phone: phone, norm: norm,
-    backPending: function () { return !!(Layers && Layers.inFlight()); },
     backLanding: function () { return !!(Layers && Layers.landing()); },
     whenClosed: whenClosed
   };

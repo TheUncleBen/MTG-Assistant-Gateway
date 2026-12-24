@@ -12,7 +12,7 @@ from .test_card_search_filters_browser import CONTRAST
 from .test_overflow_sweep_browser import MEASURE
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import open_page, page_ready, quiet
+from .waits import open_page, page_ready, quiet, sized
 
 pytest.importorskip("playwright")
 
@@ -260,7 +260,7 @@ def test_on_a_phone_the_box_is_a_sheet_from_the_bottom_and_back_closes_it(kit: B
         page.go_back()
         _gone(page)
         assert page.url.endswith("/box-kit")
-        page.evaluate("() => { document.documentElement.style.fontSize = '28px'; }")
+        page.evaluate(sized("() => { document.documentElement.style.fontSize = '28px'; }"))
         page.locator("[data-box-open=export]").click()
         box = _box(page)
         bb = box.locator(".bx").bounding_box()

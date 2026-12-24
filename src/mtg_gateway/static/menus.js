@@ -683,7 +683,7 @@
     Menu.open({ head: name, label: "List: " + name, items: items, focusBack: $("summary.kebab", head) || head }, x, y);
   }
   function listRowOf(node) {
-    var row = node && node.closest ? node.closest(".lp-hub .yrow.wlrow, .bn-lib .yrow.wlrow") : null;
+    var row = node && node.closest ? node.closest(".bn-lib .yrow.wlrow") : null;
     return row && $("details.rowmenu", row) ? row : null;
   }
   function openListRowMenu(row, x, y) {
@@ -916,11 +916,8 @@
       var kind = historyRowOf(tr) || reportRowOf(tr) || watchRowOf(tr) || proposalRowOf(tr);
       if (!kind) return;
       var t = $(".title .t", tr), act = $(".act", tr);
-      var k = Menu.kebab("Menu for " + (t ? t.textContent.replace(/\s+/g, " ").trim() : "this row"));
-      if (act && act.tagName !== "A") { act.appendChild(k); return; }
-      if (!t) return;
-      k.classList.add("inline");
-      t.parentNode.insertBefore(k, t);
+      if (!act) return;
+      act.appendChild(Menu.kebab("Menu for " + (t ? t.textContent.replace(/\s+/g, " ").trim() : "this row")));
     });
     $$(".home .recent a[data-deck-id]").forEach(function (a) {
       if (a.parentNode.classList.contains("rd")) return;

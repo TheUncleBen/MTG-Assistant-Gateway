@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from .test_deck_menu_browser import EDIT_URL, Server, _cats, _chromium, _edits, _file_under, _overflow, _page
-from .waits import expect, frame, open_page, reload_page, settled
+from .waits import expect, frame, open_page, reload_page, resize, settled
 
 pytest.importorskip("playwright")
 
@@ -591,7 +591,7 @@ def _menu_page(p, server: Server, width: int, height: int, scheme: str, *, clock
     browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
     if clock:
         page.clock.install()
-    page.set_viewport_size({"width": width, "height": height})
+    resize(page, {"width": width, "height": height})
     open_page(page, f"{server.base}/decks/42?view=text")
     return browser, page, errors
 
@@ -817,7 +817,7 @@ def test_mana_value_grouping_restacks_at_once(server: Server, width: int, height
     with sync_playwright() as p:
         sid = server.sign_in_and_link()
         browser, page, errors = _page(p, server, sid, width, color_scheme=scheme)
-        page.set_viewport_size({"width": width, "height": height})
+        resize(page, {"width": width, "height": height})
         open_page(page, f"{server.base}/decks/42?view=table&group=mv")
         row = page.locator(".deckview .row[data-card='Cultivate']").first
         cell = row.locator(".mv")
@@ -963,6 +963,7 @@ def test_two_refused_moves_put_the_card_back_where_archidekt_has_it(
         finally:
             held.set()
         _settle(page)
+        page.locator(".deck-toast.error .msg", has_text="Removal not saved:").wait_for(timeout=8000)
         text = _error(page)
         assert text.startswith("Removal not saved:") and text.endswith("Cultivate is back in the deck."), text
         seen = page.evaluate("() => window.__errs")

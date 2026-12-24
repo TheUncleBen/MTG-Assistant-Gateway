@@ -97,6 +97,7 @@ pytest.importorskip("playwright")
 
 from .test_scan_browser import _chromium_path  # noqa: E402
 from .test_ui_kit_browser import CONTRAST_JS  # noqa: E402
+from .waits import sized  # noqa: E402
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
@@ -120,7 +121,7 @@ def test_the_html_file_reads_in_both_schemes_at_every_width(scheme: str, width: 
             for name, ratio in labels:
                 assert ratio >= 4.5, (name, round(ratio, 2))
             for text in ("100%", "200%"):
-                page.evaluate(f"document.documentElement.style.fontSize = '{text}'")
+                page.evaluate(sized(f"document.documentElement.style.fontSize = '{text}'"))
                 wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
                 assert wide <= 0, (text, wide)
         finally:

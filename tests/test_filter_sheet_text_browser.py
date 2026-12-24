@@ -5,20 +5,20 @@ import pytest
 from .test_cardsearch_browser import _chromium
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_suggest_browser import Server
-from .waits import open_page
+from .waits import open_page, sized
 
 pytest.importorskip("playwright")
 
 PAGES = ["/cards?q=s", "/search?name=a", "/precons", "/decks", "/collection"]
 _SID: dict[int, tuple[Server, str]] = {}
 
-ZOOM = """(zoom) => {
+ZOOM = sized("""(zoom) => {
   const html = document.documentElement;
   if (zoom === 'browser') { html.style.setProperty('font-size', '200%', 'important'); return; }
   const els = [html, ...document.querySelectorAll('body, body *')];
   const fs = els.map(el => parseFloat(getComputedStyle(el).fontSize));
   els.forEach((el, i) => { if (fs[i]) el.style.setProperty('font-size', fs[i] * 2 + 'px', 'important'); });
-}"""
+}""")
 
 MEASURE = """() => {
   const sheet = document.querySelector('#sp-filters');

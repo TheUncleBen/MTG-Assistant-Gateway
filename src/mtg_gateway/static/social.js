@@ -510,7 +510,7 @@
         else askLink();
       });
     });
-    var MARK_RE = /\*\*([^*\n]+?)\*\*|_([^_\n]+?)_|\[([^\]\n]+?)\]\(([^)\s]+?)\)/g;
+    var MARK_RE = /\*\*([^*\n]+?)\*\*|_([^_\n]+?)_|\[([^\[\]\n]+?)\]\(([^)\s]{1,2000}?)\)/g;
     var hasMarks = function (text) {
       MARK_RE.lastIndex = 0;
       var m;

@@ -1,12 +1,5 @@
 (function () {
   "use strict";
-  var curTab = document.querySelector(".lp-tabs a[aria-current]");
-  function showTab() {
-    if (!curTab || !curTab.scrollIntoView) return;
-    try { curTab.scrollIntoView({ inline: "nearest", block: "nearest" }); } catch (e) {  }
-  }
-  showTab();
-  if (curTab && window.ResizeObserver) new ResizeObserver(showTab).observe(curTab);
   var tabBar = document.querySelector(".lp-tabs[data-counts], .lp-hubrows[data-counts]");
   if (tabBar && window.fetch) {
     fetch(tabBar.getAttribute("data-counts"), { credentials: "same-origin", headers: { Accept: "application/json" } })
@@ -23,7 +16,6 @@
           span.textContent = n.toLocaleString("en");
           a.appendChild(span);
         });
-        showTab();
       })
       .catch(function () {  });
   }

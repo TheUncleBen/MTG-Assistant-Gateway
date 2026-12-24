@@ -721,7 +721,7 @@
   function needName(input, need) { window.MtgSuggest.needName(input, need); }
   function fold(name) { return String(name || "").trim().toLowerCase(); }
   function typeCategory(typeLine) {
-    var words = String(typeLine || "").split(" // ")[0].split(/\s+[—-]\s+/)[0].toLowerCase().split(/\s+/);
+    var words = String(typeLine || "").split(" // ")[0].split(/\s[—-]\s/)[0].toLowerCase().split(/\s+/);
     for (var i = 0; i < PRIMARY_TYPES.length; i++) if (words.indexOf(PRIMARY_TYPES[i].toLowerCase()) >= 0) return PRIMARY_TYPES[i];
     return "Other";
   }

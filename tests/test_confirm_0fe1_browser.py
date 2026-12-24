@@ -8,7 +8,7 @@ from .test_cardsearch_browser import _chromium
 from .test_editor_browser import PNG
 from .test_overflow_sweep_browser import CARDS, SHEETS_LOADED, _seed, server  # noqa: F401
 from .test_suggest_browser import Server
-from .test_text_zoom_browser import TEXT_200
+from .test_text_zoom_browser import BROWSER_200, ROOT_200, TEXT_200
 from .test_ui_standard_0746_browser import APP_UA
 from .waits import open_page, quiet, redrawn, settled
 
@@ -66,7 +66,7 @@ def _goto(page, server: Server, path: str, zoom: str | None = None) -> None:  # 
     if zoom == "text":
         page.evaluate(TEXT_200)
     elif zoom == "browser":
-        page.evaluate("() => document.documentElement.style.setProperty('font-size', '200%', 'important')")
+        page.evaluate(BROWSER_200)
     redrawn(page)
 
 
@@ -197,11 +197,10 @@ def test_the_tab_bar_refits_when_the_text_size_changes_in_place(server: Server, 
     exe, sid, _ = site
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
-        root = "() => document.documentElement.style.setProperty('font-size', '28px', 'important')"
         for width in (320, 412):
             ctx = _ctx(browser, server, sid, width)
             page = ctx.new_page()
-            for how, zoom in (("every font doubled", TEXT_200), ("a 28 px root", root)):
+            for how, zoom in (("every font doubled", TEXT_200), ("a 28 px root", ROOT_200)):
                 _goto(page, server, "/account")
                 assert page.evaluate(TAB_LABELS) == []
                 assert not page.evaluate(

@@ -11,7 +11,7 @@ from .test_editor_browser import _link
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import bell_read, expect, form_aged, open_page, settled
+from .waits import bell_read, expect, form_aged, open_page, resize, settled
 
 TEXT = (
     ".acc h2, .acc .ui-row .lab, .acc .ui-row .help, .acc .ui-row label, .acc .btn, .acc button, "
@@ -200,7 +200,7 @@ def test_switches_and_drop_downs_save_in_place_and_the_bell_opens_its_box(server
         bell_read(page)
         assert page.locator("[data-bell-row]").is_hidden()
         page.evaluate("() => sessionStorage.setItem('mtg-bell', JSON.stringify({at: Date.now(), n: 1}))")
-        page.set_viewport_size({"width": 1366, "height": 860})
+        resize(page, {"width": 1366, "height": 860})
         open_page(page, f"{server.base}/")
         page.locator("[data-bell-row]").wait_for(state="visible", timeout=4000)
         assert page.locator("[data-bell-row] .what").inner_text() == "1 new alert"

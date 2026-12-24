@@ -8,6 +8,7 @@ import pytest
 from .deck_add import add_card
 from .test_deck_menu_browser import Server, _chromium
 from .test_deck_views_browser import _error, _menu_page, _open_menu
+from .test_text_zoom_browser import BROWSER_200
 from .waits import sideways
 
 pytest.importorskip("playwright")
@@ -70,7 +71,7 @@ def test_deck_page_notes_after_instant_saves(
     with sync_playwright() as p:
         browser, page, errors = _menu_page(p, server, width, height, scheme)
         if big:
-            page.add_style_tag(content="html{font-size:200% !important}")
+            page.evaluate(BROWSER_200)
         cost = page.locator(".banner .row > span", has=page.locator("span.lg", has_text="Est cost:"))
         assert (
             "Not priced yet" in cost.inner_text()

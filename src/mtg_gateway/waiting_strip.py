@@ -106,9 +106,9 @@ def row_html(line: dict[str, Any], *, now: float | None = None, group: str = "")
     )
 
 
-def action_bar(*, inline: bool = False) -> str:
+def action_bar() -> str:
     return (
-        f"<div class='wbar{' inline' if inline else ''}' role='group' aria-label='Checked changes'>"
+        "<div class='wbar inline' role='group' aria-label='Checked changes'>"
         "<div class='wtop'><span class='count' aria-live='polite'></span>"
         "<button type='button' class='btn clear' hidden>Clear</button></div>"
         "<button type='submit' name='action' value='apply' class='btn-primary' data-label='Apply'>"
@@ -137,7 +137,7 @@ def deck_box_html(lines: list[dict[str, Any]], *, csrf: str | None, deck_id: str
             "<div class='ylist'>"
             f"<label class='pick all'><input type='checkbox' class='all' data-all='{did}'>"
             f"<span>{'The 1' if len(lines) == 1 else f'All {len(lines)}'} waiting</span></label>"
-            f"<ul class='wlist'>{rows}</ul></div>" + action_bar(inline=True) + every + "</form>"
+            f"<ul class='wlist'>{rows}</ul></div>" + action_bar() + every + "</form>"
             f"<script src='{GUARD_SCRIPT}' defer></script><script src='{LIST_SCRIPT}' defer></script>"
         )
     return ui.box("proposals", "Proposals for this deck", body, close_href=f"/decks/{did}", cls="propbox")
@@ -168,7 +168,6 @@ form.guarded button[data-guard][aria-disabled=true],
   font-size:.82rem;font-weight:600;line-height:1.25;background:var(--surface-2);color:var(--text)}
 .wbar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.6rem .75rem;margin:.75rem 0 0;
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel)}
-.wbar:not(.inline){position:sticky;bottom:.5rem;z-index:6;box-shadow:var(--shadow)}
 .wbar .count{flex:1 1 auto;font-weight:700}
 .wbar button{margin:0;width:auto;min-height:var(--ctl)}
 .wbar[data-none] button[name=action]{opacity:.6}
@@ -199,22 +198,8 @@ form.guarded button[data-guard][aria-disabled=true],
 .order .held{display:block;font-size:.9rem;margin-top:.2rem}
 .skips li,.results li{margin:.35rem 0;overflow-wrap:break-word}
 @media (max-width:700px){
-  .wbar:not(.inline){position:fixed;left:0;right:0;bottom:0;margin:0;border-radius:0;border-width:1px 0 0;
-    padding:.5rem .75rem calc(.5rem + env(safe-area-inset-bottom))}
-  .wbar:not(.inline) .wtop{flex-basis:100%}
   .wbar button[name=action]{flex:1 1 7em;min-width:min-content}
   .pick .by{flex-basis:100%;padding-left:1.85rem}
   .wrow .review{padding:0 .4rem}
-}
-@media (max-width:599.98px){
-  .has-tabbar .wbar:not(.inline){bottom:var(--tab-room,calc(max(56px,4rem) + env(safe-area-inset-bottom)));
-    padding-bottom:.5rem}
-  body.has-tabbar:has(.wbar:not(.inline)) main.wrap{padding-bottom:calc(12rem + env(safe-area-inset-bottom))}
-}
-@media (min-width:600px) and (max-width:700px) and ((pointer:coarse) or (hover:none)){
-  .has-tabbar .wbar:not(.inline){left:calc(80px + env(safe-area-inset-left))}
-}
-@media (min-width:600px) and (max-width:700px){
-  body.app.has-tabbar .wbar:not(.inline){left:calc(80px + env(safe-area-inset-left))}
 }
 """

@@ -53,14 +53,14 @@
   }
   function mana(cost) {
     var wrap = el("span", "mana");
-    var re = /\{([^}]+)\}|\/\//g, m;
+    var re = /\{([^{}]+)\}|\/\//g, m;
     while ((m = re.exec(cost || ""))) {
       if (m[0] === "//") wrap.appendChild(el("span", "sep", "//")); else wrap.appendChild(pip(m[1], false));
     }
     return wrap;
   }
   function symbolize(text, target) {
-    var re = /\{([^}]+)\}/g, m, pos = 0;
+    var re = /\{([^{}]+)\}/g, m, pos = 0;
     text = text || "";
     while ((m = re.exec(text))) {
       if (m.index > pos) target.appendChild(document.createTextNode(text.slice(pos, m.index)));

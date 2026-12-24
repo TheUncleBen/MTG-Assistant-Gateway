@@ -11,7 +11,7 @@ from mtg_gateway import theme, ui
 
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import SCROLL_WATCH, open_page, scrolled
+from .waits import SCROLL_WATCH, open_page, resize, scrolled, sized
 
 pytest.importorskip("playwright")
 
@@ -36,7 +36,7 @@ def _row(i: int, now: float) -> str:
         f"<span class='sm-hide'>{status}</span>"
         f"<span class='md-hide'>{ui.app_chip(app)}</span>"
         f"<span class='md-hide'>{ui.when(now - i * 7200)}</span>"
-        + ui.open_link(f"/ui-kit/{i}", "Review")
+        + f"<span class='act'>{ui.row_open(f'/ui-kit/{i}', 'Review')}</span>"
         + "</div>"
     )
 
@@ -273,14 +273,14 @@ def test_components_fit_touch_and_read_at_every_size(kit: KitServer) -> None:
                         assert abs(h - 24) < 0.5, (where, h)
                         for name, tw, th in targets:
                             assert th >= 44 - 0.5 and tw >= 44 - 0.5, (where, name, tw, th)
-                    page.evaluate("document.documentElement.style.fontSize = '28px'")
+                    page.evaluate(sized("document.documentElement.style.fontSize = '28px'"))
                     past = page.evaluate(
                         "[...document.querySelectorAll('main *')].filter(e => e.getClientRects().length"
                         " && e.getBoundingClientRect().right > innerWidth + 0.5 && !e.closest('.ui-chips'))"
                         ".map(e => e.className)"
                     )
                     assert not past, (where, "200%", past)
-                    page.evaluate("document.documentElement.style.fontSize = ''")
+                    page.evaluate(sized("document.documentElement.style.fontSize = ''"))
                 assert not errors, errors
                 ctx.close()
         browser.close()
@@ -316,7 +316,7 @@ def test_table_switches_layout_at_600_and_900(kit: KitServer) -> None:
             (599, 3, False, False, True, True),
             (390, 3, False, False, True, True),
         ):
-            page.set_viewport_size({"width": width, "height": 800})
+            resize(page, {"width": width, "height": 800})
             where = width
             assert _cols(page, row) == cols, where
             assert _shown(page, ".ui-table .th") is head, where
@@ -346,7 +346,7 @@ def test_side_panel_beside_the_list_from_1100_and_its_own_page_below(kit: KitSer
         page = ctx.new_page()
         open_page(page, kit.base + "/ui-kit/3")
         for width in (1100, 1280, 1600):
-            page.set_viewport_size({"width": width, "height": 800})
+            resize(page, {"width": width, "height": 800})
             lst = page.locator(".list-only").bounding_box()
             drawer = page.locator(".ui-drawer").bounding_box()
             assert lst and drawer, width
@@ -364,18 +364,18 @@ def test_side_panel_beside_the_list_from_1100_and_its_own_page_below(kit: KitSer
             assert not _shown(page, ".ui-drawer .page-only") and _shown(page, ".ui-drawer .close")
             assert not _shown(page, ".ui-table .tr:not(.th):not(.group):not(.daygroup) > .md-hide"), width
             assert page.evaluate("document.documentElement.scrollWidth") <= width
-        page.set_viewport_size({"width": 1280, "height": 800})
+        resize(page, {"width": 1280, "height": 800})
         page.evaluate(SCROLL_WATCH)
         page.mouse.wheel(0, 1500)
         scrolled(page)
         top = page.locator(".ui-drawer").bounding_box()["y"]
         assert 0 <= top < 120, top
         for width in (1099, 673, 390):
-            page.set_viewport_size({"width": width, "height": 800})
+            resize(page, {"width": width, "height": 800})
             assert not _shown(page, ".list-only"), width
             assert _shown(page, ".ui-drawer") and _shown(page, ".ui-drawer .page-only")
             assert not _shown(page, ".ui-drawer .close"), width
-        page.set_viewport_size({"width": 1280, "height": 800})
+        resize(page, {"width": 1280, "height": 800})
         page.keyboard.press("Escape")
         page.wait_for_url(kit.base + "/ui-kit")
         assert not _shown(page, ".ui-drawer") if page.locator(".ui-drawer").count() else True
@@ -499,7 +499,7 @@ def test_phone_search_box_heading_and_widgets_at_200_percent_text(kit: KitServer
             assert got["border"] == ["1px"] * 4, (w, got)
             assert got["radius"] == [got["theme"]] * 4 and got["theme"] not in ("", "0px"), (w, got)
             assert got["lines"] == 1 and got["cols"] == 2, (w, got)
-            page.evaluate("document.documentElement.style.fontSize = '32px'")
+            page.evaluate(sized("document.documentElement.style.fontSize = '32px'"))
             got = page.evaluate(PHONE_FIT_JS)
             assert got["lines"] == 1, (w, "200%", got)
             assert got["cols"] == 1 and not got["clipped"], (w, "200%", got)

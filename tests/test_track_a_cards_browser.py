@@ -9,7 +9,7 @@ from mtg_gateway.approve import APPROVAL_META_KEY, APPROVAL_SET_META_KEY, APPROV
 from mtg_gateway.cards import card_html as cards_html
 
 from .test_consent_browser import _chromium_or_skip, _launch
-from .waits import redrawn
+from .waits import redrawn, sized
 
 OPEN_CAP = "#status + .open-row a.link"
 OPEN_WORDS = "Open in the app or browser"
@@ -678,7 +678,7 @@ def test_a_hold_set_after_the_card_was_drawn_is_shown_when_the_card_cannot_check
                 theme,
             )
             frame = page.frames[1]
-            frame.evaluate("(t) => { document.documentElement.style.fontSize = t; }", text)
+            frame.evaluate(sized("(t) => { document.documentElement.style.fontSize = t; }"), text)
             card.locator("#approve:not([disabled])").click()
             card.locator("#status.err").wait_for()
             card.locator("#approve:not([disabled])").click()
@@ -765,7 +765,7 @@ def test_approve_on_the_waiting_card_shows_a_hold_set_after_it_was_drawn(
                 theme,
             )
             frame = page.frames[1]
-            frame.evaluate("(t) => { document.documentElement.style.fontSize = t; }", text)
+            frame.evaluate(sized("(t) => { document.documentElement.style.fontSize = t; }"), text)
             card.locator("#row-p1 button[aria-label^='Apply ']:not([disabled])").click()
             card.locator("#status.err").wait_for()
             assert _tool_calls(page, "confirm_proposal") == [
@@ -834,7 +834,7 @@ def test_apply_all_on_the_proposal_card_lists_what_it_did_not_send_and_why(width
                 theme,
             )
             frame = page.frames[1]
-            frame.evaluate("() => { document.documentElement.style.fontSize = '200%'; }")
+            frame.evaluate(sized("() => { document.documentElement.style.fontSize = '200%'; }"))
             card.locator("#apply-all:not([disabled])").click()
             page.evaluate("(r) => { window.replies.get_proposal = r; }", {**PROPOSAL, "state": "applied"})
             card.locator("#apply-all:not([disabled])", has_text="Apply 2 changes").click()
@@ -1018,7 +1018,7 @@ def test_the_no_press_badge_fits_a_phone_at_any_text_size(width: int, text: str)
             badge = card.locator("#risk")
             badge.wait_for()
             frame = page.frames[1]
-            frame.evaluate("(t) => { document.documentElement.style.fontSize = t; }", text)
+            frame.evaluate(sized("(t) => { document.documentElement.style.fontSize = t; }"), text)
             redrawn(frame)
             assert badge.inner_text().replace("\xa0", " ").lower() == "high"
             assert "high" in (badge.get_attribute("class") or "")

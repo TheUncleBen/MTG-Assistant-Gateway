@@ -224,6 +224,46 @@ Version numbers are dates now, and four libraries get their security updates.
 - A name that would break inside a word, or be squeezed to a word or two a line beside its
   buttons, takes its row and the buttons go under it: tiles, deck rows, setting rows and card
   search results alike. A page head shows its title, then its purpose line, then its actions.
+- **Two presses at once on a Binder card both count.** Pressing + in two tabs or on two devices, or
+  adding, changing and removing the same card at the same moment, no longer loses one of them.
+- Two tags added to a deck at the same moment get their own places.
+- "Checked on Archidekt" is said only when it was. Default categories, custom cards, a deleted
+  folder's decks, a profile picture and a few account actions say when the read-back didn't confirm
+  the change. The notice names Technical details, the part of the review page that has the reason.
+- A proposal that removes every copy of a sideboard card no longer says that the card stays in the
+  commander zone with 0 copies.
+- The bar above the results on Decks, Binder and Search takes its wide layout again when the window
+  grows. The labels in Binder rows line up with the card's name on a computer.
+- With scripts off, Export shows every list and every download, and a custom card shows both faces.
+- **A change that went through is no longer reported as failed** when Archidekt shows it a moment
+  late. The gateway waits a second and a half and reads once more, for decks, folders, tags,
+  categories, comments, the binder, the profile and account lists.
+- **A change of several cards or decks that stops part way says how far it came**: how many went
+  through, which one was being sent, which could not be changed, and Undo for the cards that were
+  removed. The same holds for adding a list of cards, a profile save, deleting removed cards and
+  a contest entry.
+- Tags, condition, finish, language and price that you clear on a binder card also clear in the
+  gateway's own copy, and a tag shows its name there, not a number.
+- The 24-hour row limit of an approval mode also holds for one category change that is bigger
+  than the limit when earlier ones already count toward it.
+- Price alerts, Move to list and Stop watching work for up to 5,000 selected cards, as the page
+  says. More than that gets a plain message, and nothing is changed.
+- A change that only its review page can approve no longer tells you to press on its card.
+- Escape closes an open list in the printings window first, and leaves the window open.
+- The results bar above decks, cards and the collection uses fewer lines at widths where its
+  parts fit side by side.
+- The Lists pages no longer jump back to the top while their counts load.
+- Long member, app, deck and template names stay inside their buttons and tiles.
+- The quantity buttons on a scan result are whole on narrow phones.
+- After a quantity step or Remove in a scanned card's menu, the keyboard position stays at that
+  place in the list.
+- The end of a waiting change's page no longer sits under the Apply and Reject bar on phones.
+- The small charts on Admin: metrics line up when one tile has two buttons, and the 90-day ones
+  stay inside their tile.
+- The Binder list on a phone says each card's printing, finish and condition once, not twice.
+- Tab no longer stops on an invisible tick box on pages with "At a glance" tiles.
+- In card search on a phone, the second list of a filter line is as wide as the line.
+- Filter buttons in one row are equally tall when one holds a long deck name.
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.

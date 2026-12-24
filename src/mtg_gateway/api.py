@@ -14,6 +14,7 @@ from starlette.responses import JSONResponse, Response
 from . import deck_stats, modes, prefs
 from .archidekt import hand_save, page_turn
 from .decks import (
+    EDIT_REREAD_DELAY,
     DeckError,
     changed_anything,
     current_client,
@@ -38,7 +39,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 MAX_JSON = 2_000_000
-EDIT_REREAD_DELAY = 1.5
 STATUS_FOR = {
     "invalid": 400,
     "not_found": 404,

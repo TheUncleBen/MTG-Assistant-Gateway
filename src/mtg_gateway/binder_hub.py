@@ -807,13 +807,12 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
   .bn.picked > .bn-main{grid-column:2;grid-row:2;align-self:start}
   .bn-main{max-width:60rem}
   .bn-row{grid-template-columns:minmax(0,1fr)}
-  .bn-row .meta{padding-left:3.35rem}
 }
 @container bn (min-width:68em){
   .bn-row{grid-template-columns:minmax(0,1fr) minmax(0,.9fr);align-items:center}
   .bn.selecting .bn-row{grid-template-columns:auto minmax(0,1fr) minmax(0,.9fr)}
   .bn-row .tick{grid-row:auto}
-  .bn-row .meta{padding:0}
+  .bn.selecting .bn-row .meta{padding:0}
   .bn-open{grid-template-columns:auto minmax(0,1fr) auto}
   .bn-open .pr{order:3}
 }
@@ -961,10 +960,10 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         q = urlencode({"ok": ok, **{k: v for k, v in more.items() if v}})
         return RedirectResponse(back + ("&" if "?" in back else "?") + q, status_code=303)
 
-    def failed(back: str, message: str, sub: str = "") -> RedirectResponse:
+    def failed(back: str, message: str, sub: str) -> RedirectResponse:
         if not back.startswith(PATH):
             back = PATH
-        q = urlencode({"err": "1", **({"m": _keep_note(sub, message)} if sub else {})})
+        q = urlencode({"err": "1", "m": _keep_note(sub, message)})
         return RedirectResponse(back + ("&" if "?" in back else "?") + q, status_code=303)
 
     def picked(data: dict[str, list[str]], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -983,7 +982,9 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         fields = parse_qs((raw or b"").decode("utf-8", "replace"))
         data = {k: v[0] for k, v in fields.items()}
         back = (data.get("back") or PATH)[:600]
-        if raw is None or not csrf_form_ok(s, sid, data):
+        if raw is None:
+            return failed(back, prices.TOO_MANY_PICKED, sub)
+        if not csrf_form_ok(s, sid, data):
             return failed(back, "This form expired. Reload the page and try again.", sub)
         action = data.get("action", "")
         try:
@@ -1014,6 +1015,8 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             rows = picked(fields, binder_library.all_rows(svc, sub))
             if not rows:
                 return failed(back, "Select at least one card first.", sub)
+            if len(rows) > prices.MAX_BULK:
+                return failed(back, prices.TOO_MANY_PICKED, sub)
             watched = [r["watch_id"] for r in rows if r["watch_id"]]
             if action == "alerts":
                 if not watched:

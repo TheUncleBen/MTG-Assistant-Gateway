@@ -79,8 +79,8 @@ def test_a_page_change_an_item_starts_waits_for_the_menus_back(server: Server) -
         seen = page.evaluate(
             """() => new Promise((done) => {
               MtgMenu.close(false);
-              const now = MtgMenu.backPending();
-              MtgMenu.whenClosed(() => done([now, MtgMenu.backPending(), history.state]));
+              const now = MtgLayers.inFlight();
+              MtgMenu.whenClosed(() => done([now, MtgLayers.inFlight(), history.state]));
             })"""
         )
         assert seen == [True, False, None]

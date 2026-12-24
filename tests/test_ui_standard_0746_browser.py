@@ -9,7 +9,7 @@ from .test_overflow_sweep_browser import FOLDERS, MEASURE, _seed, server  # noqa
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import TEXT_200
-from .waits import expect, open_page, page_ready, redrawn, settled
+from .waits import expect, open_page, page_ready, redrawn, resize, settled
 
 pytest.importorskip("playwright")
 
@@ -332,8 +332,7 @@ def test_every_control_is_a_44_px_target(server: Server, walk, kw: dict) -> None
             page.keyboard.press("Escape")
             page.wait_for_function(
                 "() => !document.querySelector('.ctxmenu, details.dd[open]')"
-                " && !(window.MtgDropdowns && window.MtgDropdowns.backPending())"
-                " && !(window.MtgMenu && window.MtgMenu.backPending && window.MtgMenu.backPending())"
+                " && !(window.MtgLayers && window.MtgLayers.inFlight())"
             )
             page_ready(page, idle=True)
         browser.close()
@@ -363,7 +362,7 @@ def test_the_tab_bar_keeps_its_names_whole_or_shows_icons_alone(server: Server, 
         assert not large["icons"] and large["cut"] == [], large
         assert large["hidden"] == 0, large
         assert large["names"] == normal["names"], large
-        page.set_viewport_size({"width": 717, "height": 800})
+        resize(page, {"width": 717, "height": 800})
         redrawn(page)
         back = page.evaluate(TABBAR)
         assert back["cut"] == [], back

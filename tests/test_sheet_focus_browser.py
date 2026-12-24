@@ -5,7 +5,7 @@ import pytest
 from .test_cardsearch_browser import _chromium, _page
 from .test_overflow_sweep_browser import MEASURE, _seed, server  # noqa: F401
 from .test_suggest_browser import Server
-from .waits import frame, open_page, redrawn
+from .waits import frame, open_page, redrawn, resize
 
 pytest.importorskip("playwright")
 
@@ -181,10 +181,10 @@ def test_a_sheet_open_in_a_window_that_grows_past_phone_width_lets_the_page_go(
     )
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, start, "light", exe)
-        page.set_viewport_size({"width": 360, "height": 860})
+        resize(page, {"width": 360, "height": 860})
         open_page(page, f"{server.base}{path}")
         _open_sheet(page)
-        page.set_viewport_size({"width": 1280, "height": 860})
+        resize(page, {"width": 1280, "height": 860})
         page.wait_for_function("() => !document.querySelector('#sp-filters.open')")
         got = page.evaluate(FREE)
         assert got == {
@@ -201,7 +201,7 @@ def test_a_sheet_open_in_a_window_that_grows_past_phone_width_lets_the_page_go(
         assert where != "body" and not where.startswith("page: a"), (name, start, where)
         page.locator(".spanel .sp-name input").first.click()
         assert page.evaluate(WHERE).startswith("page: input"), (name, start, page.evaluate(WHERE))
-        page.set_viewport_size({"width": 360, "height": 860})
+        resize(page, {"width": 360, "height": 860})
         redrawn(page)
         got = page.evaluate(FREE)
         assert got["open"] is False and got["inert"] == 0 and got["lock"] is False, (name, got)

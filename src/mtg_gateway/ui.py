@@ -403,10 +403,17 @@ BUTTON_KINDS = {
 }
 
 
-def button_link(text: str, href: str, *, kind: str = "plain", cls: str = "", icon_name: str = "") -> str:
-    extra = f" {esc(cls)}" if cls else ""
+def named(text: str) -> str:
+    return f"<span>{whole_tokens(text, '_')}</span>"
+
+
+def button_link(
+    text: str, href: str, *, kind: str = "plain", cls: str = "", icon_name: str = "", holds_name: bool = False
+) -> str:
+    extra = (f" {esc(cls)}" if cls else "") + (" named" if holds_name else "")
     ic = icon(icon_name) if icon_name else ""
-    return f"<a class='btn {BUTTON_KINDS[kind]}{extra}' href='{esc(href)}'>{ic}{esc(text)}</a>"
+    words = named(text) if holds_name else esc(text)
+    return f"<a class='btn {BUTTON_KINDS[kind]}{extra}' href='{esc(href)}'>{ic}{words}</a>"
 
 
 def widget(
@@ -633,13 +640,6 @@ def text_link(text: str, href: str, *, attrs: str = "") -> str:
     return f"<a class='tlink' href='{esc(href)}'{extra}>{esc(text)}</a>"
 
 
-def open_link(href: str, text: str) -> str:
-    return (
-        f"<a class='act btn' href='{esc(href)}' aria-label='{esc(text)}'>"
-        f"<span class='sm-hide'>{esc(text)}</span><span class='sm-only chev' aria-hidden='true'>›</span></a>"
-    )
-
-
 PER_PAGE = 25
 NEWER = "\u2190 Newer"
 OLDER = "Older \u2192"
@@ -818,6 +818,15 @@ def box_opener(
     return (
         f"<a class='btn {BUTTON_KINDS[kind]}{extra}' href='{esc(href)}' {box_open_attr(box_id)}>"
         f"{ic}{esc(text)}</a>"
+    )
+
+
+def all_panes_without_scripts(box_id: str) -> str:
+    at = f"#{box_id}"
+    return (
+        f"<noscript><style>{at} [role=tablist],{at} [data-copy]{{display:none!important}}"
+        f"{at} [data-pane][hidden]{{display:grid!important;grid-template-columns:minmax(0,1fr)}}"
+        f"{at} [data-pane-btn][hidden]:not([data-copy]){{display:inline-flex!important}}</style></noscript>"
     )
 
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import html
 import re
 
-_SYMBOL = re.compile(r"\{([^}]+)\}")
+_SYMBOL = re.compile(r"\{([^{}]+)\}")
 COLOURS = ("W", "U", "B", "R", "G")
 
 _GLYPHS = {

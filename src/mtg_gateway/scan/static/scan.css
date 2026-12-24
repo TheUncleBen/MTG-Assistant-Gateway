@@ -301,11 +301,11 @@ body.picker-open{overflow:hidden}
 
 .scan .stepper{display:inline-flex;align-items:stretch;border:1px solid var(--border);border-radius:var(--radius);
   overflow:hidden;background:var(--bg);max-width:100%}
-.scan .stepper button{min-width:var(--ctl-icon);min-height:var(--ctl);border:0;border-radius:0;background:var(--surface);font-size:1.3rem;
-  font-weight:900;padding:0 .8rem;line-height:1}
+.scan .stepper button{flex:0 1 auto;width:max(var(--ctl-icon), calc(1.6rem + .6em));min-width:44px;min-height:var(--ctl);border:0;border-radius:0;background:var(--surface);font-size:1.3rem;
+  font-weight:900;padding:0;line-height:1}
 .scan .stepper button:hover{background:var(--surface-2)}
 .scan .stepper button.minus{color:var(--danger-text)} .scan .stepper button.plus{color:var(--green-text)}
-.scan .stepper input[type=number]{width:3.6rem;flex:0 1 3.6rem;min-width:2.5em;min-height:var(--ctl);border:0;border-left:1px solid var(--border);
+.scan .stepper input[type=number]{width:3.6rem;flex:0 1 3.6rem;min-width:1.9em;min-height:var(--ctl);border:0;border-left:1px solid var(--border);
   border-right:1px solid var(--border);border-radius:0;background:transparent;color:var(--text);text-align:center;
   font-size:1.1rem;font-weight:700;padding:0;-moz-appearance:textfield}
 .scan .stepper input::-webkit-outer-spin-button,.scan .stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}

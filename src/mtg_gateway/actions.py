@@ -7,7 +7,7 @@ from urllib.parse import quote
 from . import formatting, refusals
 from .archidekt import VOTE_DOWN, VOTE_NONE, VOTE_UP, drops_formatting, words_only_note
 from .decklist import clean_text
-from .decks import DeckError, _clean_deck_id, _row, needs_look_error
+from .decks import DeckError, _clean_deck_id, _row, _writing, needs_look_error, settled
 from .digits import is_digits
 from .social import FOLLOWING_LOOKUP_PAGES
 
@@ -764,13 +764,13 @@ async def apply(
                 token, str(c["url"]), REPORT_KINDS[str(c["report_kind"])], str(c["message"])
             ),
         )
-        result = {"reported": True, "verified": True}
+        result = {"reported": True}
     elif action == "profile":
         from . import profile
 
         result = await profile.send(decks, sub, dict(c["body"]))
     elif action == "contest_enter":
-        result = await _apply_contest_enter(decks, sub, deck_id, c, row["id"])
+        result = await _apply_contest_enter(decks, sub, deck_id, c, row["id"], progress)
     elif action == "contest_withdraw":
         decks._writes_switch()
         thread = int(c["thread_id"])
@@ -780,7 +780,10 @@ async def apply(
         await decks._call_unslotted(
             sub, lambda token, *_: decks.client.contest_withdraw(token, int(c["entry_id"]))
         )
-        result = {"verified": await contest_entry(decks, sub, thread, deck_id) is None}
+        left = await settled(
+            lambda: contest_entry(decks, sub, thread, deck_id), lambda entry: entry is not None
+        )
+        result = {"verified": left is None}
     elif action == "collaborator_add":
         result = await _social(decks).add_collaborator(sub, deck_id, int(c["user_id"]))
     elif action == "collaborator_remove":
@@ -790,7 +793,8 @@ async def apply(
 
         result = await collection_bulk.clear(decks, sub, row, progress)
     elif action == "purge_removed":
-        result = await _apply_purge(decks, sub, deck_id, [int(i) for i in c.get("relation_ids") or []])
+        ids = [int(i) for i in c.get("relation_ids") or []]
+        result = await _apply_purge(decks, sub, deck_id, ids, progress)
     elif action == "create_folder":
         folder = await decks.create_folder(sub, str(c["name"]), int(c["parent"]))
         result = {"folder_id": folder["id"], "name": folder["name"], "verified": True}
@@ -823,14 +827,18 @@ async def _apply_help(decks: DeckService, sub: str, deck_id: str, c: dict[str, A
                 token, current["id"], goals, issues, active=what != "delist"
             ),
         )
-    back = deck_help_of(await decks.get_deck(sub, deck_id))
     want_active = what != "delist"
-    ok = (
-        back is not None
-        and back["active"] == want_active
-        and (not want_active or (back["goals"].strip() == goals and back["issues"].strip() == issues))
-    )
-    return {"help_action": what, "verified": ok}
+
+    def as_asked(now: Any) -> bool:
+        back = deck_help_of(now)
+        return (
+            back is not None
+            and back["active"] == want_active
+            and (not want_active or (back["goals"].strip() == goals and back["issues"].strip() == issues))
+        )
+
+    now = await settled(lambda: decks.get_deck(sub, deck_id), lambda seen: not as_asked(seen))
+    return {"help_action": what, "verified": as_asked(now)}
 
 
 def summary_text(value: Any) -> str:
@@ -846,7 +854,12 @@ def summary_text(value: Any) -> str:
 
 
 async def _apply_contest_enter(
-    decks: DeckService, sub: str, deck_id: str, c: dict[str, Any], proposal_id: str
+    decks: DeckService,
+    sub: str,
+    deck_id: str,
+    c: dict[str, Any],
+    proposal_id: str,
+    progress: dict[str, Any],
 ) -> dict[str, Any]:
     from . import profile
     from .archidekt import rich_text
@@ -858,18 +871,33 @@ async def _apply_contest_enter(
         raise needs_look_error("This deck was entered in that contest on Archidekt since this was reviewed.")
     snapshot_id = decks._hand_snapshot(sub, deck, proposal_id)
     summary = str(c["summary"])
-    await decks._call_unslotted(
-        sub, lambda token, *_: decks.client.update_deck(token, deck.id, {"description": summary})
-    )
     uid = profile.user_id(decks, sub)
-    await decks._call_unslotted(
-        sub, lambda token, *_: decks.client.contest_submit(token, uid, thread, deck.id)
+    progress["snapshot_id"] = snapshot_id
+    await _writing(
+        progress,
+        decks._call_unslotted(
+            sub, lambda token, *_: decks.client.update_deck(token, deck.id, {"description": summary})
+        ),
     )
-    back = await decks.get_deck(sub, deck.id)
-    entered = await contest_entry(decks, sub, thread, deck.id) is not None
+    try:
+        await decks._call_unslotted(
+            sub, lambda token, *_: decks.client.contest_submit(token, uid, thread, deck.id)
+        )
+    except DeckError as exc:
+        exc.args = (
+            f"{refusals.sentence(exc)} The deck's description was already changed to your summary; the "
+            f"snapshot {snapshot_id} holds the old one.",
+        )
+        raise
+
+    async def entered_as_asked() -> bool:
+        back = await decks.get_deck(sub, deck.id)
+        entered = await contest_entry(decks, sub, thread, deck.id) is not None
+        return entered and rich_text(back.description).strip() == summary.strip()
+
     return {
         "snapshot_id": snapshot_id,
-        "verified": entered and rich_text(back.description).strip() == summary.strip(),
+        "verified": await settled(entered_as_asked, lambda ok: not ok),
     }
 
 
@@ -901,7 +929,9 @@ def _purge_rows(deck: Any, params: dict[str, Any]) -> list[dict[str, Any]]:
     return hits
 
 
-async def _apply_purge(decks: DeckService, sub: str, deck_id: str, ids: list[int]) -> dict[str, Any]:
+async def _apply_purge(
+    decks: DeckService, sub: str, deck_id: str, ids: list[int], progress: dict[str, Any]
+) -> dict[str, Any]:
     from .archidekt import removed_rows
 
     decks._writes_switch()
@@ -913,15 +943,24 @@ async def _apply_purge(decks: DeckService, sub: str, deck_id: str, ids: list[int
         )
     still = {r["relation_id"] for r in removed_rows(deck)}
     sent = [i for i in ids if i in still]
-    for i in sent:
-        await decks._call_unslotted(sub, lambda token, *_, i=i: decks.client.delete_deck_relation(token, i))
-    back = await decks.get_own_deck(sub, deck_id)
-    left = {r["relation_id"] for r in removed_rows(back)} | {
-        c.relation_id for c in back.cards if c.relation_id is not None
-    }
+    for n, i in enumerate(sent):
+        work = decks._call_unslotted(sub, lambda token, *_, i=i: decks.client.delete_deck_relation(token, i))
+        try:
+            await _writing(progress, work)
+        except DeckError as exc:
+            if n:
+                exc.args = (f"{refusals.sentence(exc)} {n} of {len(sent)} removed cards were deleted first.",)
+            raise
+
+    def kept_rows(on: Any) -> set[int]:
+        there = {r["relation_id"] for r in removed_rows(on)}
+        there |= {c.relation_id for c in on.cards if c.relation_id is not None}
+        return there & set(ids)
+
+    back = await settled(lambda: decks.get_own_deck(sub, deck_id), kept_rows)
     decks._audit(
         "removed_card_deleted",
         sub=sub,
         detail={"deck_id": deck_id, "rows": len(sent), "already": len(ids) - len(sent)},
     )
-    return {"removed_rows": len(sent), "verified": not any(i in left for i in ids)}
+    return {"removed_rows": len(sent), "verified": not kept_rows(back)}

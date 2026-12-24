@@ -277,8 +277,6 @@ def test_table_pieces() -> None:
         "<div class='tr group'><span></span>"
     )
     assert ui.day_row("Today") == "<div class='tr daygroup'>Today</div>"
-    link = ui.open_link("/proposals/1", "Review")
-    assert "class='act btn'" in link and "aria-label='Review'" in link and "sm-only chev" in link
 
 
 def test_pager_says_where_you_are_and_never_caps_silently() -> None:

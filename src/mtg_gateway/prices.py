@@ -61,6 +61,10 @@ ALERT_COLUMNS = {
 }
 MAX_LISTS = 50
 MAX_BULK = 5000
+TOO_MANY_PICKED = (
+    f"Select changes at most {MAX_BULK:,} cards at a time, so nothing was changed. Select fewer and go on "
+    "with the rest after."
+)
 MAX_LIST_NAME = 40
 NO_LIST = ""
 
