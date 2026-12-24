@@ -48,10 +48,17 @@ HOME_CSS = """
 .home .home-decks > .list-head .btn{margin:0}
 .home .home-decks > .panel{margin:0}
 .home .home-decks .recent .rd{display:flex;flex-direction:column}
-.home .home-decks .recent a{display:flex;flex-direction:column;justify-content:flex-end;min-width:0;
-  overflow:clip}
-.home .home-decks .recent .rd > a{flex:1 0 auto;padding-top:calc(var(--ctl) - .15rem)}
-.home .home-decks .recent a span{position:static}
+.home .home-decks .recent .rd > a{flex:1 0 auto}
+.home .home-decks .recent .rd > a span{margin-top:max(var(--ctl) - .15rem,
+  clamp(0px,(1rem - 16px)*999,min(56.25%,var(--pic,100%)*.5625)))}
+.home .recent{--a:140px;--rail:80px;--room:calc(min(1200px,100vw - var(--rail)) - 58px - var(--side,0px))}
+body:not(.app,.navrail) .home .recent{--rail:0px}
+@media (min-width:600px) and (max-width:1279.98px) and ((pointer:coarse) or (hover:none)){
+  body:not(.app,.navrail) .home .recent{--rail:80px} }
+@media (min-width:1280px){ .home .recent{--a:238px} .home .home-grid.side .recent{--side:350px} }
+@supports (width:calc(1px * round(down,tan(atan2(9px,2px)),1))){ @media (min-width:600px){
+  .home .recent{--fits:max(1,round(down,tan(atan2(var(--room) + 10.5px,var(--a) + 10.5px)),1));
+    --pic:calc((var(--room) + 10.5px) / var(--fits) - 10.5px)} } }
 .home .connect{margin:0 0 1rem}
 .home .connect .det .tx,.home .connect .det .ways{flex:0 0 100%;min-width:0}
 .home .connect .det .ways{display:flex;flex-wrap:wrap;gap:.5rem}
@@ -65,7 +72,7 @@ HOME_CSS = """
   .home .home-grid .recent{grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr))}
 }}
 @media (max-width:599.98px){
-  .home .recent{display:flex;overflow-x:auto;scroll-snap-type:x proximity;gap:.6rem;
+  .home .recent{--pic:min(154px,58vw);display:flex;overflow-x:auto;scroll-snap-type:x proximity;gap:.6rem;
     padding:0 0 .35rem;scrollbar-width:none}
   .home .recent::-webkit-scrollbar{display:none}
   .home .recent>*{flex:0 0 min(11rem,58vw);scroll-snap-align:start}
@@ -286,8 +293,8 @@ def recent_html(decks: list[dict[str, Any]], covers: dict[str, dict[str, Any]]) 
         style = f" style=\"background-image:url('{_esc(art)}')\"" if art else ""
         name = _esc(d.get("name") or "Unnamed deck")
         out.append(
-            f"<a href='/decks/{did}' data-deck-id='{did}' data-deck-name='{name}'{style}>"
-            f"<span title='{name}'>{name}</span></a>"
+            f"<a href='/decks/{did}' data-deck-id='{did}' data-deck-name='{name}'>"
+            f"<i class='cover'{style}></i><span title='{name}'>{name}</span></a>"
         )
     return "<div class='recent'>" + "".join(out) + "</div>"
 

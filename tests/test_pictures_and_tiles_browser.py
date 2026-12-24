@@ -362,6 +362,10 @@ def test_no_mark_lies_on_the_words_of_a_small_empty_place(screen, server, width,
         assert page.evaluate(MARKED) == [], px
         sizes[px] = page.evaluate(NAME_SIZES)
     assert [k for k, v in sizes[28].items() if v < sizes[14][k] * 0.69] == []
+    page.evaluate("() => { document.documentElement.style.fontSize = '32px' }")
+    redrawn(page)
+    redrawn(page)
+    assert page.evaluate(MARKED) == [], 32
     page.add_style_tag(
         content=".deckview .c > .owned{inset:0!important;width:auto!important;height:auto!important}"
     )
@@ -410,3 +414,34 @@ def test_a_hyphenated_name_stays_whole_in_narrow_text_columns(screen, server):  
             width,
         )
     assert parted == []
+
+
+DECK_TILES = """() => [...document.querySelectorAll('.home .recent a')].map((a) => {
+  const pic = a.querySelector('.cover').getBoundingClientRect(), name = a.querySelector('span');
+  const g = document.createRange();
+  g.selectNodeContents(name);
+  const words = g.getBoundingClientRect(), tile = a.getBoundingClientRect();
+  return { width: pic.width, height: pic.height,
+    whole: pic.left >= tile.left - 1 && pic.right <= tile.right + 1,
+    below: words.top >= pic.bottom - 1, over: words.bottom <= pic.bottom + 1,
+    inside: words.bottom <= tile.bottom + 1,
+    size: parseFloat(getComputedStyle(name).fontSize) };
+})"""
+
+
+@pytest.mark.parametrize("key", ["phone", "fold-600", "fold-720", "tablet", "laptop", "desktop", "app"])
+def test_the_pictures_of_my_decks_keep_their_size_and_the_name_moves_below(screen, server, key):  # noqa: F811
+    page = screen(key)
+    _open(page, server.base, "/")
+    page.wait_for_selector(".home .recent .rd a")
+    plain = page.evaluate(DECK_TILES)
+    assert plain and all(t["over"] for t in plain)
+    for px in (28, 32):
+        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
+        redrawn(page)
+        large = page.evaluate(DECK_TILES)
+        for was, now in zip(plain, large, strict=True):
+            assert now["width"] == pytest.approx(was["width"], abs=1), (key, px)
+            assert now["height"] == pytest.approx(was["width"] * 9 / 16, abs=1), (key, px)
+            assert now["whole"] and now["below"] and now["inside"], (key, px, now)
+            assert now["size"] == pytest.approx(was["size"] * px / 14, abs=0.1)

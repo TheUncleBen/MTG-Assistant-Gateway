@@ -866,7 +866,8 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 .topbar{container:topbar / inline-size}
 @media (min-width:600px) and (max-width:899.98px) and (not ((pointer:coarse) or (hover:none))){
   @container topbar (width < 42.5em){ __NAVROW__ } }
-@media (width >= 900px){ @container topbar (width < 58em){ __NAVROW__ } }
+@media (min-width:900px) and (not ((pointer:coarse) or (hover:none))),(min-width:1280px){
+  @container topbar (width < 58em){ __NAVROW__ } }
 .home .hero{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 1rem;
   margin:0 0 1rem}
 .home .hero h1{margin:0;flex:1000 1 0%;overflow-wrap:break-word}
@@ -887,17 +888,21 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 .home .searchbox{display:flex;gap:.5rem;align-items:end;flex-wrap:wrap}
 .home .searchbox .field{flex:1 1 14rem;margin:0}
 .home .searchbox button{margin:0}
-.home .recent{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,10rem),1fr));gap:.75rem}
+.home .recent{--plain:clamp(0px,(16px - 1rem)*999,100%);display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,10rem),1fr));gap:.75rem}
 @media (max-width:419.98px){ .home .recent{grid-template-columns:repeat(2,minmax(0,1fr))} }
-.home .recent a{display:block;position:relative;aspect-ratio:16/9;border-radius:var(--radius);overflow:hidden;
-  background:linear-gradient(135deg,#3a3a3a,#1f1f1f) center/cover no-repeat;color:#fff;text-decoration:none;
+.home .recent a{display:grid;grid-template-columns:minmax(0,1fr);position:relative;border-radius:var(--radius);
+  overflow:clip;background:linear-gradient(135deg,#3a3a3a,#1f1f1f);color:#fff;text-decoration:none;
   font-weight:700}
-.home .recent a[style]{background-color:var(--surface-3)}
-.home .recent a span{position:absolute;left:0;right:0;bottom:0;padding:.4rem .5rem 0;
+.home .recent a > *{grid-area:1/1;min-width:0}
+.home .recent a .cover{justify-self:start;align-self:start;width:min(100%,max(var(--pic,100%),var(--plain)));
+  aspect-ratio:16/9;min-height:var(--plain);background:center/cover no-repeat}
+.home .recent a .cover[style]{background-color:var(--surface-3)}
+.home .recent a span{align-self:end;padding:.4rem .5rem 0;
   border-bottom:.4rem solid transparent;
   background:linear-gradient(to top,rgba(0,0,0,.85),rgba(0,0,0,0)) border-box;
   font-size:.9rem;line-height:1.25;
-  overflow-wrap:break-word}
+  overflow-wrap:break-word;margin-top:clamp(0px,(1rem - 16px)*999,min(56.25%,var(--pic,100%)*.5625))}
 .mtgbox dl.keys{display:flex;flex-direction:column;gap:.4rem;margin:0}
 .mtgbox dl.keys > div{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem 1rem}
 .mtgbox dl.keys dt{margin:0;flex:0 0 auto;min-width:6em}
@@ -1225,6 +1230,9 @@ html .deckview.stacks .c > .ph > .t.wide-word::before{
   html .deckview.stacks .c > .ph > .t::before{content:"";flex:0 0 100%;
     height:max(34px,calc((2.717rem - 4px) / var(--shown)))}
   html .deckview.stacks .c > .ph > .t > .nm{flex-basis:100%} }
+@container (width < 3rem){
+  html .deckview.stacks .c:has(> .ph) > .owned{left:auto;right:8px;bottom:auto;top:8px}
+  html .deckview.stacks .c:has(> .ph):has(> .tagdot) > .owned{top:32px} }
 .deckview.stacks > *{max-width:min(100%, max(calc(var(--stack-w,170px) * 1.1), var(--head-w,0px)));
   margin-inline:auto}
 .deckview.stacks .cards{max-width:calc(var(--stack-w,170px) * 1.1);margin-inline:auto}
@@ -2240,8 +2248,10 @@ _TOPSEARCH_CSS = """
 @media (min-width:600px) and (max-width:1279.98px) and ((pointer:coarse) or (hover:none)){
   .topbar .left{flex:0 1000 auto;min-width:max(var(--ctl-bar,44px),1.7857rem)}
   .topbar .brand{flex:0 1000 auto}
-  .topbar .right{flex-basis:0;min-width:auto}
+  body:not(.app) .topbar .right{flex-basis:0;min-width:auto}
   body .topbar .topsearch{min-width:min(8.1rem + 51px,100cqw - 7.8rem)} }
+@media (min-width:900px) and (max-width:1279.98px) and ((pointer:coarse) or (hover:none)){
+  body:not(.app) .topbar .topsearch{margin-left:min(1rem,14px)} }
 .suggest-list li.head{padding:.5rem 1rem .2rem;font-size:.78rem;font-weight:700;text-transform:uppercase;
   letter-spacing:.04em;color:var(--menu-head);cursor:default}
 .suggest-list li.head:hover{background:none}

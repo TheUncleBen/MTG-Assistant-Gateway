@@ -162,3 +162,21 @@ def test_the_bar_keeps_its_gaps_on_wide_windows(screen, server):  # noqa: F811
             if seen["rows"] > 1 or seen["gap"] < 7.9:
                 bad.append((text, width, seen["rows"], round(seen["gap"], 1)))
     assert bad == []
+
+
+@pytest.mark.parametrize("px", [28, 32])
+def test_a_tablet_browser_has_one_bar_row_and_the_name_where_it_fits_at_large_text(screen, server, px):  # noqa: F811
+    page = screen("tablet")
+    page.set_viewport_size({"width": 984, "height": 800})
+    open_page(page, server.base + "/history")
+    page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
+    bars = {}
+    for width in (900, 984, 1100, 1190, 1279):
+        page.set_viewport_size({"width": width, "height": 800})
+        redrawn(page)
+        bars[width] = page.evaluate(BAR)
+    named = [w for w, b in bars.items() if b["name"]]
+    assert named == ([984, 1100, 1190, 1279] if px == 28 else [1190, 1279]), bars
+    assert [
+        w for w, b in bars.items() if b["rows"] > 1 or b["high"] > px * 3 or b["gap"] < 7.5 or b["wide"] > 0
+    ] == []

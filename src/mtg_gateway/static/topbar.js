@@ -1438,6 +1438,17 @@
         if (!ok) ls.forEach(function (l, k) { l.join = was[k] === undefined ? false : was[k]; });
         return ok;
       }
+      function squeeze(seg, is) {
+        var i = is[0], g = seg.l[i].glue, before = seg.l[i - 1];
+        if (!g || !before || before.slash !== g) return;
+        var was = is.map(function (k) { return seg.l[k].join; });
+        is.forEach(function (k) { seg.l[k].join = true; });
+        var r = run(seg, i), n = g.textContent.length, w = r.w - n * (parseFloat(g.style.letterSpacing) || 0);
+        var over = w + SLACK + 0.2 - own, end = seg.c[r.hi];
+        var tight = over > 0.2 && !g.contains(end.el) && over < end.w ? -Math.ceil(over / n * 1000) / 1000 : 0;
+        if (!tight) is.forEach(function (k, x) { seg.l[k].join = was[x]; });
+        before.tight = tight ? tight + "px" : "";
+      }
       function free(l) { return l.brk && !l.box && !l.fixed; }
 
       segs.forEach(function (seg) {
@@ -1453,7 +1464,7 @@
           if (k === i) continue;
           var is = [];
           for (var j = i; j < k; j++) if (!L[j].fixed && (L[j].glue || L[j].hy.ch === HY || named(L[j]))) is.push(j);
-          if (is.length) join(seg, is);
+          if (is.length) { join(seg, is); squeeze(seg, is); }
         }
         for (i = 0; i < L.length; i++) if (L[i].glue && L[i].brk && !L[i].hy) join(seg, [i]);
         units(b, seg, join);
@@ -1552,6 +1563,8 @@
         seg.l.forEach(function (l, i) {
           var on = held(l), box = seg.c[i].atom || seg.c[i].opened;
           if (box && opts.boxes && box.matches(opts.boxes) && /^[.,;:!?)\]»”’]/.test(word(seg.c[i + 1]))) stop(box, seg.c[i + 1], segs, out);
+          if (l.slash && l.tight !== undefined && l.slash.style.letterSpacing !== l.tight)
+            out.push(function () { l.slash.style.letterSpacing = l.tight; });
           if (l.slash && !/^WBR$/.test((l.slash.previousSibling || {}).nodeName))
             out.push(function () { l.slash.parentNode.insertBefore(document.createElement("wbr"), l.slash); });
           if (l.bound) { if (on !== drawn(l)) out.push(function () { l.bound.classList.toggle("apart", !on); }); return; }

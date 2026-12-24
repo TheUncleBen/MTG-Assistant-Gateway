@@ -221,7 +221,8 @@ var Bridge = (function () {
     img.onerror = function () {
       img.classList.add("none"); img.onerror = null;
       if (img.parentNode && img.getBoundingClientRect().width >= 72) {
-        var ph = el("span", img.className + " ph", "Image unavailable");
+        var ph = el("span", img.className + " ph");
+        ph.appendChild(el("span", "", "Image unavailable"));
         ph.setAttribute("role", "img"); ph.setAttribute("aria-label", "Image unavailable");
         img.parentNode.insertBefore(ph, img); img.style.display = "none";
       }

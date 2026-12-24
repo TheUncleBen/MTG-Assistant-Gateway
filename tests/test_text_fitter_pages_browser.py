@@ -359,7 +359,7 @@ FILE_NAME = """() => {
 def test_a_file_name_after_a_slash_moves_down_whole(pages) -> None:  # noqa: F811
     page = pages("/admin", 412, scale=2)
     split = []
-    for width in range(412, 347, -4):
+    for width in [*range(412, 335, -4), 347, 345, 343, 341, 339, 337, 412]:
         resize(page, {"width": width, "height": 900})
         page.evaluate(G.STILL)
         if page.evaluate(FILE_NAME) > 1:
