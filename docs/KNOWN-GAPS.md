@@ -83,7 +83,7 @@ something built on an assumption, add it here in the same pull request.
 | --- | --- | --- |
 | `tests/e2e/conftest.py`: `authentik_sign_in` | Twice in CI, Authentik refused a correct password it had accepted seconds earlier for the same user. The cause was never found | The password is offered up to three times, and each refusal is recorded with Authentik's own answer |
 | `tests/test_printing_picker_browser.py`: `WHY_CLOSED` | Once in CI (0.7.29), a filter's list closed before its option was clicked. It could not be reproduced | The test records what closed the list and prints it if it happens again |
-| `scripts/ci_measure_forge.sh`: `docker run` | Forge's memory is measured without swap; a machine with swap was not measured | |
+| `scripts/ci_measure_forge.sh`: `docker run` | Forge's memory is measured without swap; a machine with swap was not measured | Nothing |
 
 `tests/fake_archidekt.py` plays Archidekt in the tests. Where Archidekt's own behavior wasn't seen,
 it does what the site's code suggests, so a test that passes there proves the gateway's side only:

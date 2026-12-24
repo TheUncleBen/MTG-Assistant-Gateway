@@ -31,11 +31,11 @@ CHECK_INPUTS = {
     "tests/test_comment_check_plants.py",
     "tests/test_no_code_comments.py",
 }
-CSS_NOTE = re.compile(r"(?:(?<![\w*])/\*|/\*(?![,;.]))(?!\*?/).*?\*/", re.S)
+CSS_NOTE = re.compile(r"(?:(?<![\w*])/\*|/\*(?![,;.\"']))(?!\*?/).*?\*/", re.S)
 HTML_KEEP = re.compile(
     r"<!--(\.\*\??| nav:(start|end) | uploaded-picture-mapping:\.\*\?| /uploaded-picture-mapping )-->"
 )
-IMAGE_FILE = re.compile(r"([\w-]+\.)?Dockerfile([.-][\w-]+)?")
+IMAGE_FILE = re.compile(r"([\w-]+\.)?Dockerfile([.-](?!dockerignore)[\w-]+)?")
 SCRIPT_LINE = re.compile(r"\s*(?:-\s+)?script:\s+([^|>\s].*)")
 JS_LINE = re.compile(r"[;{}),]\s*(\n|$)|=>")
 JS_BEFORE_NOTE = re.compile(r"[;{}),]\s*$")
@@ -136,7 +136,7 @@ def kotlin_comments(src: str) -> list[tuple[int, str]]:
     found = c_comments(src, nested=True, triple=True)
     for m in re.finditer(r'"""(.*?)"""|"((?:\\.|[^"\\\n])*)"', src, re.S):
         line = src.count("\n", 0, m.start()) + 1
-        found.extend((line, t) for t in string_comments(m.group(1) or m.group(2) or ""))
+        found.extend((line, t) for t in string_comments((m.group(1) or m.group(2) or "").replace('\\"', '"')))
     return found
 
 
@@ -202,9 +202,6 @@ def hash_comments(src: str, *, yaml: bool = False) -> list[tuple[int, str]]:
             found.extend((script_from + ln - 1, t) for ln, t in c_comments("\n".join(script), js=True))
 
     for no, line in enumerate(lines, 1):
-        one_line = SCRIPT_LINE.fullmatch(line) if yaml and block_indent is None else None
-        if one_line:
-            found.extend((no, t) for t in string_comments(one_line.group(1).strip("\"'")))
         if term is not None:
             if line.strip() == term:
                 term = None
@@ -226,6 +223,9 @@ def hash_comments(src: str, *, yaml: bool = False) -> list[tuple[int, str]]:
                 continue
             else:
                 continue
+        one_line = SCRIPT_LINE.fullmatch(line) if yaml else None
+        if one_line:
+            found.extend((no, t) for t in string_comments(one_line.group(1).strip("\"'")))
         if no == 1 and line.startswith("#!"):
             continue
         if stripped.startswith("#") and not HASH_KEEP.match(stripped):

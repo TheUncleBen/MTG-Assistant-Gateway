@@ -54,6 +54,11 @@ MISSED = {
     "5 script on one line": (".github/workflows/a.yml", SCRIPT_STEP[:-2] + '"go(); // planted"\n'),
     "6 shrinker rule with a note": ("android/app/a.pro", "-keep class a # planted\n"),
     "7 script in a one-line kotlin string": ("android/A.kt", 'val js = "go(); // planted"\n'),
+    "7 kotlin string with quotes inside": ("android/A.kt", 'val js = "q(\\"a\\").go(); // planted"\n'),
+    "5 one-line script after a block": (
+        ".github/workflows/a.yml",
+        WORKFLOW + '      - run: |\n          echo hi\n        script: "go(); // planted"\n',
+    ),
     "8 image file with a longer name": ("docker/x/Dockerfile.dev", "FROM scratch\n# planted\n"),
     "7 script in a kotlin string": ("android/A.kt", 'val js = """\n  go(); // planted\n"""\n'),
 }
@@ -72,6 +77,8 @@ CLEAN = {
         SCRIPT_STEP + "            await go('https://example.com/a');\n",
     ),
     "build setting with a hash": ("android/gradle.properties", "a.color=#fff\n"),
+    "quoted media types": ("src/a.py", 'PAGE = \'<input accept="image/*"> "*/*"\'\n'),
+    "image ignore file": ("docker/x/Dockerfile.dockerignore", "# planted\n*\n"),
     "app link": ("android/A.kt", 'val u = "intent://example.com/a#Intent;scheme=x;end"\n'),
     "one-line kotlin address": ("android/A.kt", 'val u = "https://example.com/a"\n'),
     "kotlin address": ("android/A.kt", 'val u = """https://example.com/a"""\n'),

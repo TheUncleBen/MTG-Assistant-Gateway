@@ -15,7 +15,9 @@ FRONTEND = re.compile(r"# syntax=\S+@sha256:[0-9a-f]{64}")
 
 def _image_files() -> list[str]:
     out = subprocess.run(["git", "ls-files"], cwd=ROOT, check=True, capture_output=True, text=True).stdout
-    return [p for p in out.split() if re.search(r"(^|/)([\w-]+\.)?Dockerfile([.-][\w-]+)?$", p)]
+    return [
+        p for p in out.split() if re.search(r"(^|/)([\w-]+\.)?Dockerfile([.-](?!dockerignore)[\w-]+)?$", p)
+    ]
 
 
 def test_every_image_file_starts_with_a_pinned_build_frontend() -> None:

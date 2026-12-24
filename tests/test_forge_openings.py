@@ -51,7 +51,7 @@ def test_games_that_reached_the_turn_without_a_play_are_neither() -> None:
 
 
 def test_a_missing_game_fails() -> None:
-    assert _run(A, B, C)[0] == 2
+    assert _run(A, B, C)[0] == 6
 
 
 def test_the_smoke_test_plays_slow_games_again_with_more_time_before_failing() -> None:

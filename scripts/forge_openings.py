@@ -4,13 +4,13 @@ import json
 import sys
 from typing import Any
 
-TOO_SLOW, NOTHING_PLAYED, SAME = 3, 4, 5
+TOO_SLOW, NOTHING_PLAYED, SAME, WRONG_COUNT = 3, 4, 5, 6
 
 
 def judge(games: list[dict[str, Any]], expected: int, turns: int) -> tuple[int, list[str]]:
     lines = [f"GAME {n} OPENING (reached turn {g['turns']}): {g['opening']}" for n, g in enumerate(games, 1)]
     if len(games) != expected:
-        return 2, [*lines, f"WRONG COUNT: {len(games)} games came back, {expected} were asked for"]
+        return WRONG_COUNT, [*lines, f"WRONG COUNT: {len(games)} games came back, {expected} were asked for"]
     slow = [n for n, g in enumerate(games, 1) if g["turns"] < turns]
     whole = [(n, g["opening"]) for n, g in enumerate(games, 1) if g["turns"] >= turns]
     idle = [n for n, opening in whole if len(opening) < 2]
