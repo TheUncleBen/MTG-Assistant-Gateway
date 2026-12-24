@@ -4,57 +4,62 @@ import re
 from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent
-MARKER = re.compile(r"#\s*fixed wait:\s*\S")
 WAIT = re.compile(r"\b(?:wait_for_timeout|time\.sleep)\(")
 
 
-def _comment_above(lines: list[str], i: int) -> str:
-    block = []
-    j = i - 1
-    while j >= 0 and lines[j].lstrip().startswith("#"):
-        block.append(lines[j])
-        j -= 1
-    return "\n".join(reversed(block))
+def unexplained_waits(root: Path = TESTS, allowed: list[tuple[str, str, str]] | None = None) -> list[str]:
+    from tests.fixed_waits import FIXED_WAITS
 
-
-def unexplained_waits(root: Path = TESTS) -> list[str]:
+    pool: dict[tuple[str, str], list[str]] = {}
+    for path, code, reason in FIXED_WAITS if allowed is None else allowed:
+        pool.setdefault((path, code), []).append(reason)
     found = []
     for path in sorted(root.rglob("*.py")):
-        if path.resolve() == Path(__file__).resolve():
+        if path.resolve() == Path(__file__).resolve() or path.name == "fixed_waits.py":
             continue
-        lines = path.read_text(encoding="utf-8").splitlines()
-        for i, line in enumerate(lines):
-            if line.lstrip().startswith("#") or not WAIT.search(line):
+        name = str(path.relative_to(root.parent))
+        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines()):
+            if not WAIT.search(line):
                 continue
-            if MARKER.search(line) or MARKER.search(_comment_above(lines, i)):
+            reasons = pool.get((name, line.strip()))
+            if reasons:
+                reasons.pop(0)
                 continue
-            found.append(f"{path.relative_to(root.parent)}:{i + 1}: {line.strip()}")
+            found.append(f"{name}:{i + 1}: {line.strip()}")
+    found.extend(
+        f"{path}: {code}: no such wait any more" for (path, code), left in pool.items() for _ in left
+    )
     return found
 
 
 def test_no_fixed_wait_without_a_reason() -> None:
     found = unexplained_waits()
     assert not found, (
-        "fixed waits without a '# fixed wait: <reason>' comment; wait on the real condition "
-        "instead:\n" + "\n".join(found)
+        "fixed waits not in tests/fixed_waits.py with the reason the time itself is the point; "
+        "wait on the real condition instead:\n" + "\n".join(found)
     )
 
 
-def test_the_scan_sees_a_wait_and_its_marker(tmp_path: Path) -> None:
-    (tmp_path / "test_x.py").write_text(
-        "page.wait_for_timeout(300)\n"
-        "# fixed wait: proves no request is sent within the debounce window,\n"
-        "# a reason on two lines\n"
-        "page.wait_for_timeout(300)\n"
-        "time.sleep(0.1)  # fixed wait: poll interval of a loop with a deadline\n"
-        "time.sleep(1)  # not a marker\n"
-        "# a comment naming wait_for_timeout( is not a wait\n",
-        encoding="utf-8",
+def test_every_listed_wait_gives_a_reason() -> None:
+    from tests.fixed_waits import FIXED_WAITS
+
+    assert all(len(reason.split()) >= 3 for _path, _code, reason in FIXED_WAITS)
+
+
+def test_the_scan_sees_a_wait_and_its_entry(tmp_path: Path) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_x.py").write_text(
+        "page.wait_for_timeout(300)\npage.wait_for_timeout(300)\ntime.sleep(1)\n", encoding="utf-8"
     )
-    found = unexplained_waits(tmp_path)
+    allowed = [
+        ("tests/test_x.py", "page.wait_for_timeout(300)", "proves no request goes out within the debounce"),
+        ("tests/test_x.py", "time.sleep(2)", "a wait the file no longer has"),
+    ]
+    found = unexplained_waits(tmp_path / "tests", allowed)
     assert [f.split(": ", 1)[1] for f in found] == [
         "page.wait_for_timeout(300)",
-        "time.sleep(1)  # not a marker",
+        "time.sleep(1)",
+        "time.sleep(2): no such wait any more",
     ]
 
 

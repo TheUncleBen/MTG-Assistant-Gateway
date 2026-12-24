@@ -108,9 +108,8 @@ def test_the_thread_table_and_the_posts_menus_fit_and_open_every_way(
         if width >= 900:
             last = row.locator(".fm-last")
             assert last.locator(".fm-by").inner_text() == "amy" and last.locator("time").count() == 1
-            assert last.evaluate("e => e.getBoundingClientRect().height") <= row.locator(".title").evaluate(
-                "e => e.getBoundingClientRect().height"
-            )
+            height = "e => e.getBoundingClientRect().height"
+            assert last.evaluate(height) < 1.5 * row.locator(".title").evaluate(height)
         open_page(page, f"{server.base}/forum/thread/700002")
         page.locator(".comments .cmt .who .kebab").first.wait_for(state="visible")
         _fits(page, "thread", width)

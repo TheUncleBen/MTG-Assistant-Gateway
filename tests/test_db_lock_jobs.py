@@ -28,7 +28,7 @@ HOLD_WHEN_TOLD = textwrap.dedent(
     sys.stdin.readline()
     c.execute("BEGIN IMMEDIATE")
     print("held", flush=True)
-    time.sleep(float(sys.argv[2]))  # fixed wait: holds the write lock for the time the test gives
+    time.sleep(float(sys.argv[2]))
     c.execute("COMMIT")
     """
 )

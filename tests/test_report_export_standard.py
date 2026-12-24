@@ -171,6 +171,8 @@ def test_the_html_files_words_stay_whole_on_a_small_phone_at_large_text() -> Non
             browser.close()
 
 
+BY_ELEMENT = {"fold-btn": "details > summary"}
+
 HOOKS = {
     "coverage",
     "forge",
@@ -188,13 +190,15 @@ HOOKS = {
 
 def test_the_html_file_defines_every_class_it_uses() -> None:
     doc = _html(_report())
-    css = "".join(re.findall(r"<style[^>]*>(.*?)</style>", doc, re.S))
+    css = re.sub(r"/\*.*?\*/", "", "".join(re.findall(r"<style[^>]*>(.*?)</style>", doc, re.S)), flags=re.S)
     body = re.sub(r"<style[^>]*>.*?</style>", "", doc, flags=re.S)
     used: set[str] = set()
     for value in re.findall(r"class=['\"]([^'\"]*)['\"]", body):
         used |= set(value.split())
     defined = set(re.findall(r"\.([A-Za-z_][\w-]*)", css))
-    assert used - defined - HOOKS == set()
+    for name, rule in BY_ELEMENT.items():
+        assert re.search(rf"(?m)^{re.escape(rule)}\{{", css), name
+    assert used - defined - HOOKS - set(BY_ELEMENT) == set()
     site = theme.CSS + theme.UI_CSS
     for hook in HOOKS:
         starts = rf"(?:^|[,}}]\s*)[a-z]*(?:\.[\w-]+)*\.{re.escape(hook)}(?![\w-])"

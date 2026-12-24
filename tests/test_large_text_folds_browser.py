@@ -184,7 +184,10 @@ SETTING_ROWS = """() => [...document.querySelectorAll('.set-row')].filter(r => r
     const hit = document.elementFromPoint(lr.left + Math.min(lr.width, 20), lr.top + lr.height / 2);
     return {label: lab.textContent.trim(), overlap: over,
       covered: !(hit && text.contains(hit)),
-      ems: text.getBoundingClientRect().width / parseFloat(getComputedStyle(text).fontSize),
+      ems: (getComputedStyle(text).display === 'contents'
+        ? (lab.closest('.sl') || lab).getBoundingClientRect().width
+        : text.getBoundingClientRect().width) /
+        parseFloat(getComputedStyle(text).fontSize),
       rowEms: row.getBoundingClientRect().width / parseFloat(getComputedStyle(text).fontSize)};
   })"""
 
@@ -425,7 +428,7 @@ def test_updates_tile_holds_its_longest_version(
             monkeypatch.setitem(update_check.last, "latest", latest)
             for width in (320, 360, 768, 1280):
                 ctx, page = open_at(width)
-                page.goto(f"{srv.base}/admin", wait_until="networkidle")
+                open_page(page, f"{srv.base}/admin")
                 page.wait_for_function(VALUE_TILE, timeout=10_000)
                 _zoom(page, zoom)
                 tiles = [t for t in page.evaluate(TILES) if t["label"].startswith("Updates")]

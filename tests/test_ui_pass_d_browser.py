@@ -73,7 +73,7 @@ def _banner_contrast(page) -> float:
     top, bottom = min(b["t"] for b in boxes) - 2, max(b["b"] for b in boxes) + 2
     left, right = min(b["l"] for b in boxes), max(b["r"] for b in boxes)
     style = page.add_style_tag(
-        content=".banner .row, .banner .row *{color:transparent!important;"
+        content=".banner, .banner *{color:transparent!important;"
         "text-shadow:none!important;border-color:transparent!important}"
     )
     try:

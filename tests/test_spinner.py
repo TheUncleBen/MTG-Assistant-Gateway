@@ -43,8 +43,8 @@ def test_one_spinner_style_with_a_pulse_for_reduced_motion() -> None:
         ".mtgbox .loading::before",
         ".mtgbox .progress::before",
     } <= selectors, selectors
-    reduced = ALL_CSS.split("@media (prefers-reduced-motion:reduce){\n  /* the spinner pulses", 1)
-    assert len(reduced) == 2 and "animation:ui-spin-pulse" in reduced[1].split("}}", 1)[0]
+    blocks = [b.split("}}", 1)[0] for b in css.split("@media (prefers-reduced-motion:reduce){")[1:]]
+    assert any("animation:ui-spin-pulse" in b and "ui-spin" in b for b in blocks)
 
 
 def _section(html: str) -> str:

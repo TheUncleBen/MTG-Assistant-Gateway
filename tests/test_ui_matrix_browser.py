@@ -405,8 +405,8 @@ FIXTURE_P2 = """
 .ui-table .tr{display:grid;grid-template-columns:1fr 6rem} .ui-table .sm-hide{display:none}
 .ygrp .rows .yrow{display:flex;align-items:center;gap:8px;width:360px}
 .ygrp .rows .yrow.big svg{width:30px;height:30px} .ygrp .rows .yrow svg{width:20px;height:20px}
-.ur{display:flex;flex-wrap:wrap;gap:8px;width:330px} .ur button{height:44px;width:150px}
-.ur button.w{width:320px}
+.ur{display:flex;flex-wrap:wrap;gap:8px} .ur button{height:44px;width:calc(50% - 4px)}
+.ur button.w{width:100%}
 </style></head><body><main>
 <div class=tb><div class=f><label>View</label><select><option>Text</option></select></div>
 <div class=f><label>Group</label><select><option>Type</option></select></div>
@@ -460,8 +460,8 @@ select{appearance:none;background-image:url(data:image/gif;base64,R0lGODlhAQABAA
 <main style='margin-left:100px'>
 <div style='display:flex;width:300px;font-size:20px'><span style='flex:0 1 70px;min-width:0;
 overflow-wrap:anywhere'>Cultivating</span><span style='flex:1'></span></div>
-<textarea readonly style='width:120px;overflow-wrap:anywhere;font:14px
-monospace'>http://127.0.0.1:47361/mcp</textarea>
+<textarea readonly style='width:480px;word-break:break-all;font:14px
+monospace'>Paste this http://127.0.0.1:47361/mcp</textarea>
 <p><svg class=i viewBox='0 0 1 1'><rect width=1 height=1></rect></svg>
 <button class=fixed>Go</button> <select><option>Any format</option></select></p>
 <div class=rows><div class=row id=la><span>Sample deck</span><a href='#' class=btn>Open</a></div></div>

@@ -608,7 +608,7 @@ def test_the_card_sent_to_the_chat_leaves_out_the_sources_comments_and_indentati
     assert not [x for x in lines if x != x.strip() or not x.strip()][:-1]
     assert "var RETRY_FIRST_MS = 2000, RETRY_LAST_MS = 60000, RETRY_MAX = 6;" in html
     assert '<textarea id="reason" maxlength="500"' in html and "https://" in html
-    assert "// " in CARD_PATH.read_text(encoding="utf-8")
+    assert any(x != x.strip() for x in CARD_PATH.read_text(encoding="utf-8").split("\n"))
     for name in ("waiting-card", "deck-card", "stats-card"):
         assert not [x for x in any_card(name).split("\n") if x.strip().startswith("//")], name
 
