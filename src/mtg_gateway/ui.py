@@ -565,10 +565,23 @@ def table_open(cols: str, cols_md: str, cols_sm: str, *, cls: str = "", label: s
 
 def table_header(columns: Sequence[Column]) -> str:
     cells = []
+    named = False
     for c in columns:
-        attr = f" class='{esc(c.cls)}'" if c.cls else ""
+        cls = f"{c.cls} cel".strip() if c.text and named else c.cls
+        named = named or bool(c.text)
+        attr = f" class='{esc(cls)}'" if cls else ""
         cells.append(f"<span{attr}>{c.html or esc(c.text)}</span>")
     return f"<div class='tr th'>{''.join(cells)}</div>"
+
+
+def cell(label: str, value_html: str, *, cls: str = "", attrs: str = "") -> str:
+    extra = f" {attrs}" if attrs else ""
+    shown = re.sub(r"<span class='sr-only'>[^<]*</span>", "", value_html)
+    bare = "" if "<svg" in shown or re.sub(r"<[^<>]*>", "", shown).strip() else " bare"
+    return (
+        f"<span class='{esc(f'{cls} cel{bare}'.strip())}'{extra}><span class='cl'>{esc(label)}</span>"
+        f"<span class='cv'>{value_html}</span></span>"
+    )
 
 
 def check_cell(name: str, value: str, label: str, *, checked: bool = False, form: str = "") -> str:

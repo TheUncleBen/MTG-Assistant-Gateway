@@ -316,7 +316,8 @@ class _browser:
         ctx.route(re.compile(r"https://cards\.scryfall\.io/.*"), lambda route: route.abort())
         page = ctx.new_page()
         if not scripts:
-            page.goto(self.server.base + path)
+            page.goto(self.server.base + path, wait_until="domcontentloaded")
+            page.wait_for_load_state("load")
             return page
         open_page(page, self.server.base + path)
         if text > 1:

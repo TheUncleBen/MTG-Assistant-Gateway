@@ -297,7 +297,9 @@ NEW_DECK_CSS = """
 @media (max-width:599.98px){ .nd-top{grid-template-columns:minmax(0,1fr)} }
 .nd-form{container:ndform/inline-size}
 .nd-fields{container:ndfields/inline-size}
-@container ndform (max-width:45em){ .nd-grid{grid-template-columns:minmax(0,1fr)} .nd-prev{display:none} }
+@container ndform (max-width:45em){ .nd-grid{grid-template-columns:minmax(0,1fr)}
+  .nd-prev{padding:1.1rem 0 0;border-left:0;border-top:1px solid var(--border-soft)} }
+@container ndform (max-width:45em) and (max-width:630.9px){ .nd-prev{display:none} }
 @container ndfields (max-width:26em){ .nd-top{grid-template-columns:minmax(0,1fr)} }
 """
 

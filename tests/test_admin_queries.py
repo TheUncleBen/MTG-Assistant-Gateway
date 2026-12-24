@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-import re
 import time
 from pathlib import Path
 from types import SimpleNamespace
 
 from mtg_gateway import activity_view, admin
 from mtg_gateway.db import Database
+
+from .table_cells import cells
 
 
 def _members(db: Database, members: int, apps: int) -> None:
@@ -87,7 +88,7 @@ def test_activity_names_each_app_with_a_fixed_number_of_queries(tmp_path: Path):
 
     small, _ = count("s.sqlite", members=2, apps=2)
     big, page = count("b.sqlite", members=25, apps=3)
-    apps = re.findall(r"<span class='c-app'>(.*?)</span><span class='c-when'>", page)
+    apps = cells(page, "c-app")
     assert any("App " in a for a in apps) and "/admin/activity?sub=m24'" in page
     assert any("An assistant" in a for a in apps) and not any("unknown-app" in a for a in apps)
     assert big == small

@@ -3385,8 +3385,8 @@ ul.rows .hover img{width:100%;height:100%;display:block}
 @media (max-width:600px){ ul.rows .row{grid-template-columns:1.6rem minmax(0,1fr) auto}
   ul.rows .set,ul.rows .price{display:none} }
 ul.rows{container-type:inline-size}
+@container (max-width:22em) and (max-width:308.9px){ ul.rows .set,ul.rows .price{display:none} }
 @container (max-width:22em){
-  ul.rows .set,ul.rows .price{display:none}
   ul.rows .row:not(.brew){grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr)}
   ul.rows .row:not(.brew) > .mc{grid-column:2;grid-row:2;justify-self:start;margin:-.1rem 0 .3rem}
   ul.rows .row:not(.brew) > .mc:empty{display:none}
@@ -3395,6 +3395,13 @@ ul.rows{container-type:inline-size}
   ul.rows .row:not(.brew) > .n.wide-word > .name{flex-basis:100%;max-width:none}
   ul.rows .row:not(.brew) > .n > .tagdot,ul.rows .row:not(.brew) > .n > .owned{order:1}
   ul.rows .row:not(.brew) > .compmark,ul.rows .row:not(.brew) > .custom-badge{grid-row:3} }
+@media (min-width:600.1px){ @container (max-width:22em) and (min-width:309px){
+  ul.rows .row:not(.brew){grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr) auto auto}
+  ul.rows .row:not(.brew) > .n{grid-column:2 / -1}
+  ul.rows .row:not(.brew) > :is(.mc,.set,.price){grid-row:2;align-self:start}
+  ul.rows .row:not(.brew) > .set{grid-column:3}
+  ul.rows .row:not(.brew) > .price{grid-column:4}
+  ul.rows .row:not(.brew) > :is(.set,.price):empty{display:none} } }
 .deckview.carddrag ul.rows .row:hover .hover{display:none}
 .deckview.carddrag.stacks .c:hover ~ .c{transform:none;transition:none}
 .dragghost{position:fixed;left:0;top:0;pointer-events:none;will-change:transform;margin:0;z-index:70;

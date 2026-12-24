@@ -187,6 +187,36 @@ def test_the_stepper_removes_the_last_copy_with_undo_and_the_menu_reaches_the_de
         browser.close()
 
 
+def test_saving_details_updates_the_columns_of_the_list(server: Server) -> None:
+    from playwright.sync_api import sync_playwright
+
+    _chromium()
+    sid = server.sign_in_and_link()
+    _seed(server, 3)
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, server, sid, 1280)
+        open_page(page, f"{server.base}/collection?view=list")
+        first = page.locator("#cards > li[data-id]").first
+        first.locator(".kebab").click()
+        page.locator(".ctxmenu [role=menuitem]", has_text="Details…").click()
+        page.wait_for_function("() => !document.getElementById('col-details').hidden")
+        details = page.locator("#col-details")
+        details.locator("select[name=finish]").select_option("foil")
+        details.locator("select[name=condition]").select_option("LP")
+        details.locator("select[name=language]").select_option("JA")
+        details.locator("button.primary", has_text="Save").click()
+        page.wait_for_function("() => document.getElementById('col-details').hidden")
+        cells = first.locator(":scope > .cel")
+        assert [cells.nth(i).inner_text().strip() for i in (1, 2, 3)] == [
+            "Foil",
+            "Lightly Played",
+            "Japanese",
+        ]
+        assert cells.nth(1).locator(".cl").text_content() == "Finish"
+        assert errors == []
+        browser.close()
+
+
 def test_the_add_box_tabs_the_filter_and_load_more(server: Server) -> None:
     from playwright.sync_api import sync_playwright
 

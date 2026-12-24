@@ -6,6 +6,8 @@ import pytest
 
 from mtg_gateway import collection as C
 
+from .table_cells import cells
+
 pytest.importorskip("playwright")
 
 from .test_responsiveness_browser import MAX_LOAD, RELAYOUT_MS, relayout_over
@@ -38,7 +40,7 @@ def test_a_condition_has_one_name_on_every_line(code: str) -> None:
     row = C.row_html({**ROW, "condition": code}, "t", view="list")
     sub = row.split("<span class='sub'>")[1].split("</span><span class='s smline'>")[0]
     small = row.split("<span class='s smline'>")[1].split("</span></span>")[0]
-    cell = re.findall(r"<span class='md-hide' role='cell'>([^<]*)</span>", row)
+    cell = cells(row, "md-hide")
     for where, html in (("wide line", sub), ("phone line", small), ("columns", " ".join(cell))):
         assert f">{name}<" in html or name in cell, (where, html)
         assert not re.search(rf">\s*{code}\s*<", html), (where, html)

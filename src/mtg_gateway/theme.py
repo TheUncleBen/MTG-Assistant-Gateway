@@ -1785,13 +1785,17 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .glance-lbl{display:none}
 @media (min-width:600px){.glance-tgl{display:none}}
 @media (max-width:599.98px){
-  .glance-lbl{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);margin:0 0 .75rem;
+  .glance-lbl{display:flex;flex-wrap:wrap;align-items:center;align-content:center;gap:.5rem;
+    min-height:var(--ctl);margin:0 0 .75rem;
     padding:0 .75rem;
     border:1px solid var(--card-border);border-radius:var(--radius-panel);background:var(--surface);
     font-weight:700;cursor:pointer}
-  .glance-lbl > span{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
+  .glance-lbl > span{flex:1 1 0;min-width:0;overflow-wrap:break-word}
   .glance-lbl{container-type:inline-size}
-  @container (max-width:16em){ .glance-lbl > svg.i:first-child{display:none} }
+  @container (max-width:16em){
+    .glance-lbl > span{order:1;flex-basis:100%;margin-bottom:.4rem}
+    .glance-lbl > svg.i{margin-top:.4rem}
+    .glance-lbl svg.i:last-child{margin-left:auto} }
   .glance-lbl svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
   .glance-lbl svg.i:last-child{transition:transform .15s}
   .glance-tgl:focus-visible + .glance-lbl{outline:2px solid var(--focus);outline-offset:2px}
@@ -1867,7 +1871,47 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .act-table .evt .en svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);margin-top:.1rem;
   color:var(--text-muted)}
 """
+ROOT_PX = 14
+
+
+WIDEST_PHONE_EM = 30
+
+
+def enlarged(*ems: float) -> str:
+    return " or ".join(f"((max-width:{em:g}em) and (min-width:{em * ROOT_PX + 1:g}px))" for em in ems)
+
+
+def stack_css(table: str, *ems: float, extra: str = "") -> str:
+    row = f"{table}.stk.stk.stk > .tr:not(.group,.wgrp,.daygroup)"
+    return f"""@container {enlarged(*ems, WIDEST_PHONE_EM)}{{
+  {row}{{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .9rem;padding:.55rem 10px}}
+  {row}:not(.th)::before{{content:"";order:1;flex:0 0 100%;height:0;margin-top:-.25rem}}
+  {row}.th > .cel{{display:none}}
+  {row} > :is(.title,.cardc,.c-ev){{flex:1 1 10em;min-width:0}}
+  {row} > .act{{margin-left:auto}}
+  {row}:not(.th) > .cel{{order:2;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .45rem;max-width:100%;
+    text-align:left}}
+  {row} > .cel.bare.bare{{display:none}}
+  {row} > .cel > .cl{{display:inline}}
+  {row} > .cel > .cv{{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .45rem;min-width:0}}
+  {row} > .more-body{{order:3;flex:1 1 100%}}
+  {row} .title :is(.sub,.sm-only),{row} .cardc :is(.sub,.smline){{display:none}}
+  {row} .act .sm-hide{{display:inline}}
+  {row} .act .chev{{display:none}}
+  {row} .act > a.btn:has(> .chev){{padding:0 1rem;border:1px solid var(--control-border);
+    background:var(--surface)}}{extra}
+}}
+"""
+
+
 UI_CSS = UI_CSS.replace("__ROWCHEV__", _ROW_CHEV_RULES)
+UI_CSS += (
+    """.ui-table .cl{display:none;color:var(--text-muted);font-size:.86rem;font-weight:700;
+  text-transform:uppercase;letter-spacing:.03em}
+"""
+    + f"@container {enlarged(38, WIDEST_PHONE_EM)}{{.ui-table:not(.stk) > .th{{display:grid}}}}\n"
+    + stack_css(".ui-table", 46, 38)
+)
 CSS += UI_CSS
 
 
@@ -2022,7 +2066,9 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox .tree label:hover{background:var(--surface-2)}
 .mtgbox .tree label > .nm{min-width:0;overflow-wrap:break-word}
 .mtgbox .tree{container-type:inline-size}
-@container (max-width:12em){ .mtgbox .tree label > svg{display:none} }
+@container (max-width:12em){
+  .mtgbox .tree label{flex-wrap:wrap}
+  .mtgbox .tree label > .nm{flex:1 1 100%} }
 .mtgbox .tree input{margin:0;flex:none}
 .mtgbox .tree svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none;color:var(--orange-text);
   fill:none;stroke:currentColor;

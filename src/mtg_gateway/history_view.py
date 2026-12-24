@@ -693,7 +693,7 @@ def backup_copies_html(
             "minmax(0,1fr) 7rem 12rem",
             "minmax(0,1fr) auto",
             "minmax(0,1fr) 44px",
-            cls="hy-copies",
+            cls="hy-copies stk",
             label="Backup copies",
         ),
         ui.table_header([ui.Column("Copy"), ui.Column("Made", "md-hide"), ui.Column("")]),
@@ -712,8 +712,9 @@ def backup_copies_html(
             f"<div class='tr'><span class='title'><a class='t' href='{url}' target='_blank' "
             f"rel='noopener noreferrer'>{name}</a>"
             f"<span class='deck'>In &ldquo;{_esc(folder)}&rdquo;{of}</span>"
-            f"<span class='sub'>{when}</span></span><span class='md-hide'>{when}</span>"
-            f"<span class='act'><a class='btn btn-plain sm-hide' href='{url}' target='_blank' "
+            f"<span class='sub'>{when}</span></span>"
+            + ui.cell("Made", when, cls="md-hide")
+            + f"<span class='act'><a class='btn btn-plain sm-hide' href='{url}' target='_blank' "
             f"rel='noopener noreferrer'>{icon('external')}Open on Archidekt</a>"
             f"<a class='sm-only chev' href='{url}' target='_blank' rel='noopener noreferrer' "
             f"aria-label='Open on Archidekt'>{icon('external')}</a></span></div>"

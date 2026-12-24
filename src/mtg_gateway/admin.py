@@ -27,7 +27,7 @@ from .pages import (
     login_redirect_here,
     read_limited,
 )
-from .theme import display_name, icon, plural, render
+from .theme import display_name, icon, plural, render, stack_css
 from .timing import SLOW_REQUEST_SECONDS, speed_log
 
 if TYPE_CHECKING:
@@ -713,7 +713,7 @@ ADMIN_CSS = """
 .au .ui-table .tr.mem.on{background:var(--orange-tint)}
 .au .ui-table .tr.mem .title .t{font-weight:700}
 .au .ui-table .title .deck{overflow-wrap:break-word}
-.au .ui-table .labs,.au .ui-table .apps{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center}
+.au .ui-table :is(.labs,.apps) > .cv{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center}
 @media (max-width:899.98px){.au .ui-table .md-hide{display:none}}
 @media (min-width:1100px){.au .with-panel .ui-table .md-hide{display:none}}
 .au .ui-table{container-type:inline-size}
@@ -757,6 +757,7 @@ ADMIN_CSS = """
   .amo .ui-table .tr.model .act{grid-column:2;grid-row:2}
 }
 """
+ADMIN_CSS += stack_css(".au .ui-table", 51, 46, 38)
 ADMIN_HEAD = f"<style>{ADMIN_CSS}</style><script src='/static/admin.js' defer></script>"
 
 
@@ -1525,11 +1526,11 @@ def _users_body(
             f"{email}"
             f"<span class='sub'>{status} {_arch_label(u, caption=True)} {_apps_html(u, caption=True)}</span>"
             f"<span class='sm-only'>Last seen {when}</span></span>"
-            f"<span class='md-hide labs'>{status}</span>"
-            f"<span class='md-hide'>{_arch_label(u)}</span>"
-            f"<span class='md-hide apps'>{_apps_html(u)}</span>"
-            f"<span class='sm-hide'>{when}</span>"
-            f"<span class='act'><a class='kebab' href='{html.escape(open_href(sub))}' "
+            + ui.cell("Status", status, cls="md-hide labs")
+            + ui.cell("Archidekt", _arch_label(u), cls="md-hide")
+            + ui.cell("Apps", _apps_html(u), cls="md-hide apps")
+            + ui.cell("Last seen", when, cls="sm-hide")
+            + f"<span class='act'><a class='kebab' href='{html.escape(open_href(sub))}' "
             f"aria-label='Actions for {html.escape(_member_text(u))}' aria-haspopup='menu' title='Menu'>"
             f"{icon('more')}</a></span></div>"
         )
@@ -1539,6 +1540,7 @@ def _users_body(
                 "minmax(0,1.5fr) 11rem 10rem minmax(0,1fr) 6.5rem 44px",
                 "minmax(0,1fr) 6.5rem 44px",
                 "minmax(0,1fr) 44px",
+                cls="stk",
                 label="All members",
             )
             + ui.table_header(
@@ -1873,9 +1875,10 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
             f"{html.escape(words(k, name))}</a>"
             f"<span class='sub'>{kind_lbl}</span>"
             f"<span class='sm-only'><span class='am-n'>{n:,}</span> {bar}</span></span>"
-            f"<span class='md-hide'>{kind_lbl}</span><span class='sm-hide am-n'>{n:,}</span>"
-            f"<span class='sm-hide'>{bar}</span>"
-            f"<div class='more-body' id='{rid}-more'{'' if is_open else ' hidden'}>{more}</div></div>"
+            + ui.cell("Kind", kind_lbl, cls="md-hide")
+            + ui.cell("Count", f"{n:,}", cls="sm-hide am-n")
+            + ui.cell("Share", f"<span>{bar}</span>", cls="sm-hide")
+            + f"<div class='more-body' id='{rid}-more'{'' if is_open else ' hidden'}>{more}</div></div>"
         )
     if rows:
         table = (
@@ -1883,6 +1886,7 @@ def _metrics_body(state: Any, params: Mapping[str, str]) -> str:
                 "minmax(0,1fr) 9.5rem 5rem 10rem",
                 "minmax(0,1fr) 4.5rem 10rem",
                 "minmax(0,1fr)",
+                cls="stk",
                 label="Everything counted",
             )
             + ui.table_header(
@@ -2159,10 +2163,11 @@ def _models_body(
             f"<span class='title'><span class='t'>{html.escape(name)}</span>"
             f"<span class='sub'>{sub_facts}</span>"
             f"<span class='sm-only'>{'Changed ' + updated if is_changed else NOT_CHANGED}</span></span>"
-            f"<span class='md-hide'>{html.escape(who(adder))}</span><span class='md-hide'>{added}</span>"
-            + f"<span class='sm-hide'>{updated if is_changed else NOT_CHANGED}</span>"
-            f"<span class='md-hide muted'>{size}</span>"
-            f"<span class='act'><a class='kebab' href='{html.escape(remove_href)}' "
+            + ui.cell("Added by", html.escape(who(adder)), cls="md-hide")
+            + ui.cell("Added", added, cls="md-hide")
+            + ui.cell("Changed", updated if is_changed else NOT_CHANGED, cls="sm-hide")
+            + ui.cell("Size", size, cls="md-hide muted")
+            + f"<span class='act'><a class='kebab' href='{html.escape(remove_href)}' "
             f"aria-label='Actions for {html.escape(name)}' "
             f"aria-haspopup='menu' title='Menu'>{icon('more')}</a></span></div>"
         )
@@ -2172,6 +2177,7 @@ def _models_body(
                 "minmax(0,1fr) 11rem 6.5rem 6.5rem 4.5rem 44px",
                 "minmax(0,1fr) 6.5rem 44px",
                 "minmax(0,1fr) 44px",
+                cls="stk",
                 label="All card models",
             )
             + ui.table_header(

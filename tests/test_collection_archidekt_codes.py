@@ -10,6 +10,7 @@ from mtg_gateway.collection import (
     parse_collection_import,
 )
 
+from .table_cells import cells
 from .test_browse_collection import NAV, Stack, import_list, linked, stack_options  # noqa: F401
 
 
@@ -88,7 +89,7 @@ async def test_import_and_export_round_trip_archidekt_codes(stack: Stack) -> Non
         rows = {line.split(",")[1]: line.split(",") for line in exported[1:]}
         assert rows["Sol Ring"][3:5] == ["D", "JP"] and rows["Opt"][3:5] == ["LP", "CS"]
         page = await b.http.get("/collection?view=list", headers=NAV)
-        assert "role='cell'>Damaged</span>" in page.text
+        assert "Damaged" in cells(page.text, label="Condition")
         odd = "Name,Language\nForest,XX\n"
         r = await import_list(b, {"csrf": csrf, "action": "import", "text": odd})
         assert r.headers["location"].startswith("/collection?ok=imported&r=")

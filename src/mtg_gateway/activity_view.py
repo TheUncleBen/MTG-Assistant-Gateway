@@ -14,7 +14,7 @@ from .config import MANAGED_SETTINGS
 from .decks import ADMIN_CLIENT, BROWSER_CLIENT, DECK_LIST_LAST
 from .settings_page import FOLDED, change_line
 from .settings_page import label as setting_label
-from .theme import esc, icon
+from .theme import esc, icon, stack_css
 
 PER_PAGE = ui.PER_PAGE
 
@@ -928,7 +928,8 @@ ACT_CSS = """
 .act-table{container-type:inline-size}
 @container (max-width:61em){.act-table .tr.th{display:none}}
 .act-table .c-who{font-weight:700;min-width:0;overflow-wrap:break-word}
-.act-table .c-det{display:flex;flex-wrap:wrap;gap:.2rem .6rem;font-size:.9rem;align-items:baseline;
+.act-table .c-det > .cv{display:flex;flex-wrap:wrap;gap:.2rem .6rem;align-items:baseline}
+.act-table .c-det{font-size:.9rem;
   overflow-wrap:break-word}
 .act-table .kv{max-width:100%}
 .act-table .kv .k{color:var(--text-muted)}
@@ -948,6 +949,17 @@ ACT_CSS = """
 .act-table .more-body .btn-plain{min-height:var(--ctl)}
 """
 
+ACT_STACKED = stack_css(
+    ".act-table",
+    61,
+    46,
+    38,
+    extra="""
+  .act-table.stk.stk > .tr > :is(.c-ev,.c-btns){order:0}
+  .act-table.stk.stk > .tr > .c-btns{position:static;transform:none;margin:0 0 0 auto}
+  .act-table.stk.stk > .tr > .cel.cel{font-size:1rem;margin:0;flex:0 1 auto}
+  .act-table.stk.stk > .tr > .more-body.more-body{margin-right:0}""",
+)
 ADMIN_CSS = (
     ACT_CSS
     + """
@@ -961,7 +973,7 @@ ADMIN_CSS = (
   .act-admin .act-table .c-app{grid-area:app;justify-self:end} .act-admin .act-table .c-btns{grid-area:more}
   .act-admin .act-table .more-body{grid-area:auto;grid-column:1 / -1}
 }
-@container (max-width:40em){
+@container (max-width:40em) and (max-width:560.9px){
   .act-admin .act-table .tr.ev{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem;
     position:relative;padding-right:92px}
   .act-admin .act-table .c-ev{flex:1 1 12em;min-width:min-content;max-width:100%;order:1}
@@ -974,13 +986,15 @@ ADMIN_CSS = (
   .act-admin .act-table .more-body{order:6;flex:1 1 100%;margin-right:-88px}
 }
 """
+    + ACT_STACKED
 )
 
 MEMBER_CSS = (
     ACT_CSS
     + """
 .act-member .act-table .tr{grid-template-columns:17rem minmax(0,1fr) 8rem 6.5rem}
-.act-member .act-table .c-det{display:block;font-size:.92rem}
+.act-member .act-table .c-det{font-size:.92rem}
+.act-member .act-table .c-det > .cv{display:block}
 @container (max-width:61em){
   .act-member .act-table .tr.ev{grid-template-columns:minmax(0,1fr) auto;
     grid-template-areas:"ev when" "det app";
@@ -988,7 +1002,7 @@ MEMBER_CSS = (
   .act-member .act-table .c-ev{grid-area:ev} .act-member .act-table .c-when{grid-area:when;justify-self:end}
   .act-member .act-table .c-det{grid-area:det} .act-member .act-table .c-app{grid-area:app;justify-self:end}
 }
-@container (max-width:40em){
+@container (max-width:40em) and (max-width:560.9px){
   .act-member .act-table .tr.ev{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem .5rem}
   .act-member .act-table .c-ev{flex:1 1 100%;order:1}
   .act-member .act-table .c-app{order:2;font-size:.86rem;align-self:center}
@@ -996,6 +1010,7 @@ MEMBER_CSS = (
   .act-member .act-table .c-when{order:4;flex:none;margin-left:auto;font-size:.86rem}
 }
 """
+    + ACT_STACKED
 )
 
 HEAD_ADMIN = (
@@ -1138,7 +1153,7 @@ def admin_body(state: Any, params: Mapping[str, str], *, nav: str, now: float | 
                 "15rem 6.5rem minmax(0,1fr) 7rem 6.5rem 44px",
                 "auto minmax(0,1fr) auto 44px",
                 "1fr",
-                cls="act-table",
+                cls="act-table stk",
                 label="All activity",
             )
             + ui.table_header(cols)
@@ -1199,11 +1214,11 @@ def _admin_row(r: dict[str, Any], log: Log, names: Names, query: Query, path: st
     return (
         f"<div class='tr ev{' open' if opened else ''}' id='ev-{rid}'>"
         f"<span class='c-ev'>{event_html(event, cid, d, admin_page=True)}</span>"
-        f"<span class='c-who'>{who}</span>"
-        f"<span class='c-det'>{admin_detail_html(r, names)}</span>"
-        f"<span class='c-app'>{ui.app_chip(app, client_id=cid)}</span>"
-        f"<span class='c-when'>{ui.when(r['at'], now=now)}</span>"
-        f"<span class='c-btns'><a class='kebab' href='{esc(toggle)}' aria-label='Actions for this event' "
+        + ui.cell("Member", who, cls="c-who")
+        + ui.cell("Detail", admin_detail_html(r, names), cls="c-det")
+        + ui.cell("App", ui.app_chip(app, client_id=cid), cls="c-app")
+        + ui.cell("When", ui.when(r["at"], now=now), cls="c-when")
+        + f"<span class='c-btns'><a class='kebab' href='{esc(toggle)}' aria-label='Actions for this event' "
         f"aria-haspopup='menu' title='Menu'>{icon('more')}</a>"
         f"<a class='c-more' href='{esc(toggle)}' role='button' "
         f"aria-expanded='{'true' if opened else 'false'}' "
@@ -1288,16 +1303,17 @@ def member_body(state: Any, sub: str, params: Mapping[str, str], *, now: float |
                 "17rem minmax(0,1fr) 8rem 6.5rem",
                 "minmax(0,1fr) auto",
                 "1fr",
-                cls="act-table",
+                cls="act-table stk",
                 label="All activity",
             )
             + ui.table_header([ui.Column("Event"), ui.Column("Detail"), ui.Column("By"), ui.Column("When")])
             + "".join(
                 f"<div class='tr ev'><span class='c-ev'>"
                 f"{event_html(str(r['event']), r.get('client_id'), _detail(r), admin_page=False)}</span>"
-                f"<span class='c-det'>{member_detail_html(r, names)}</span>"
-                f"<span class='c-app'>{_member_chip(log, r.get('client_id'))}</span>"
-                f"<span class='c-when'>{ui.when(r['at'], now=now)}</span></div>"
+                + ui.cell("Detail", member_detail_html(r, names), cls="c-det")
+                + ui.cell("By", _member_chip(log, r.get("client_id")), cls="c-app")
+                + ui.cell("When", ui.when(r["at"], now=now), cls="c-when")
+                + "</div>"
                 for r in rows
             )
             + "</div>"

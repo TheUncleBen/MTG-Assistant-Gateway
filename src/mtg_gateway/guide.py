@@ -49,11 +49,12 @@ GUIDE_CSS = """
 .gnotice{margin:2rem 0 0;color:var(--text-muted);font-size:.86rem;max-width:60rem}
 .gnotice p{margin:.4rem 0}
 .gtoc{list-style:none;margin:0;padding:0;container-type:inline-size}
-@container (max-width:10em){ .gtoc a svg{display:none} }
 .gtoc li{margin:0}
 .gtoc a{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);padding:.4rem .5rem;
   border-radius:var(--radius);color:var(--text);text-decoration:none;font-weight:700}
 .gtoc a svg{color:var(--orange);width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none}
+@container (max-width:10em){
+  .gtoc a{flex-direction:column;align-items:flex-start;justify-content:center;gap:.15rem} }
 .gtoc a:hover,.gtoc a:focus-visible{background:var(--surface-2)}
 .gcrumbs{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin:0 0 .5rem;color:var(--text-muted)}
 .gmain .ui-head h1{display:block}

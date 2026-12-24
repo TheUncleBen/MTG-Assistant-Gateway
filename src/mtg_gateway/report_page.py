@@ -238,11 +238,15 @@ def _seats_html(res: dict[str, Any], seats: list[dict[str, Any]]) -> str:
             f"<div class='tr{' mine' if mine else ''}'>"
             f"<span class='title'><span class='t'>{_esc(front_face(seat.get('deck')))}{you}</span>"
             f"<span class='sub'>{sub}</span></span>"
-            f"<span class='num md-hide'>{wins}</span>"
-            "<span class='rate'><span class='meter' aria-hidden='true'>"
-            f"<i style='width:{width}%'></i></span><b>{_esc(_pct(rate))}</b></span>"
-            f"<span class='num md-hide'>{_esc(ci)}</span>"
-            + (f"<span class='md-hide'>{_esc(lost or '–')}</span>" if any_losses else "")
+            + ui.cell("Wins", str(wins), cls="num md-hide")
+            + ui.cell(
+                "Win rate",
+                f"<span class='meter' aria-hidden='true'><i style='width:{width}%'></i></span>"
+                f"<b>{_esc(_pct(rate))}</b>",
+                cls="rate",
+            )
+            + ui.cell("95% interval", _esc(ci), cls="num md-hide")
+            + (ui.cell("How it lost", _esc(lost or "–"), cls="md-hide") if any_losses else "")
             + "</div>"
         )
     return (
@@ -250,7 +254,7 @@ def _seats_html(res: dict[str, Any], seats: list[dict[str, Any]]) -> str:
             cols,
             "minmax(0,1fr) 9rem",
             "minmax(0,1fr) 7.5rem",
-            cls="rv-seats",
+            cls="rv-seats stk",
             label="Results for each deck at the table",
         )
         + ui.table_header(head)
@@ -266,10 +270,11 @@ def _games_html(res: dict[str, Any], seats: list[dict[str, Any]]) -> str:
     names = {i + 1: front_face(s.get("deck")) for i, s in enumerate(seats)}
     rows = "".join(
         f"<div class='tr'><span class='num'>Game {_int(g.get('game')) or ''}</span>"
-        f"<span>{_esc(names.get(g.get('winner'), '–'))}</span>"
-        f"<span class='num'>{_esc(_turn(g.get('turn')))}</span>"
-        f"<span class='num'>{_esc(_seconds_text(g.get('seconds')))}</span>"
-        f"<span class='sm-hide'>{_esc(ENDED_TEXT.get(str(g.get('ended')), '–'))}</span></div>"
+        + ui.cell("Winner", _esc(names.get(g.get("winner"), "–")))
+        + ui.cell("Turn", _esc(_turn(g.get("turn"))), cls="num")
+        + ui.cell("Time", _esc(_seconds_text(g.get("seconds"))), cls="num")
+        + ui.cell("Ended", _esc(ENDED_TEXT.get(str(g.get("ended")), "–")), cls="sm-hide")
+        + "</div>"
         for g in listed
     )
     head = ui.table_header(
@@ -285,7 +290,7 @@ def _games_html(res: dict[str, Any], seats: list[dict[str, Any]]) -> str:
         "5.5rem minmax(0,1fr) 4rem 6rem minmax(0,1fr)",
         "5.5rem minmax(0,1fr) 4rem 6rem minmax(0,1fr)",
         "4.5rem minmax(0,1fr) 3rem 5rem",
-        cls="rv-games",
+        cls="rv-games stk",
     )
     return (
         f"<details class='rv-det games'><summary class='fold-btn'>Each game ({len(listed)})</summary>"
@@ -587,8 +592,11 @@ def _turns_table(res: dict[str, Any], turns: int) -> str:
             else "<span class='sf-bc'></span>"
         )
         rows.append(
-            f"<div class='tr'><span class='t'>{i + 1}</span><span class='n'>{_n1(lands[i])}</span>"
-            f"<span class='n'>{_n1(casts[i])}</span><span class='n'>{_n1(d)}</span>{bar}</div>"
+            f"<div class='tr'><span class='t'>{i + 1}</span>"
+            + ui.cell("Lands", _n1(lands[i]), cls="n")
+            + ui.cell("Spells cast", _n1(casts[i]), cls="n")
+            + ui.cell("Damage", _n1(d), cls="n")
+            + f"{bar}</div>"
         )
     head = ui.table_header(
         [
@@ -605,7 +613,7 @@ def _turns_table(res: dict[str, Any], turns: int) -> str:
             "4rem repeat(3,minmax(0,1fr)) minmax(0,2fr)",
             "4rem repeat(3,minmax(0,1fr)) minmax(0,1.4fr)",
             "3rem repeat(3,minmax(0,1fr))",
-            cls="sf-turns",
+            cls="sf-turns stk",
             label="Turn by turn",
         )
         + head
@@ -1893,7 +1901,8 @@ REPORT_PAGE_CSS = (
   .rv-page .rv-seats .th{display:none}
   .rv-page .rv-seats .rate{margin-top:.3rem}
   .rv-page .rv-seats .meter{max-width:10rem} }
-.rv-page .rv-seats .rate{display:flex;align-items:center;gap:.5rem;font-variant-numeric:tabular-nums}
+.rv-page .rv-seats .rate{font-variant-numeric:tabular-nums}
+.rv-page .rv-seats .rate > .cv{display:flex;align-items:center;gap:.5rem}
 .rv-page .rv-seats .meter{flex:1;max-width:5rem;height:8px;border-radius:4px;background:var(--surface-2);
   overflow:hidden}
 .rv-page .rv-seats .meter i{display:block;height:100%;background:var(--orange)}
@@ -2106,6 +2115,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-flat .ui-table .th{background:var(--surface-2);border-bottom:0}
 @media (min-width:900px){.rv-page .solo-forge .ui-widgets{--wdg-min:calc(33.333% - .5rem)}}
 .rv-page .sf-turns .tr{min-height:40px}
+.rv-page .sf-turns .sf-bc{order:2;flex:1 1 8em}
 .rv-page .sf-turns .n{text-align:right;font-variant-numeric:tabular-nums}
 .rv-page .sf-turns .th .n{text-align:right}
 .rv-page .sf-turns .bar{display:block;height:10px;border-radius:2px;background:var(--orange);opacity:.8}

@@ -255,7 +255,8 @@ def sections_html(got: dict[str, Any], q: str = "") -> str:
             rows.append(
                 f"<a class='tr' href='{section_href(g['group'], s['section'])}' data-q='{esc(words)}'>"
                 f"<span class='title'><span class='t'>{esc(s['section'])}</span>{desc}</span>"
-                f"<span class='fm-n'>{s['posts']:,}</span></a>"
+                + ui.cell("Posts", f"{s['posts']:,}", cls="fm-n")
+                + "</a>"
             )
         if not rows:
             continue
@@ -263,7 +264,7 @@ def sections_html(got: dict[str, Any], q: str = "") -> str:
             f"<div class='fm-group' id='{group_anchor(g['group'])}'>"
             + ui.list_head(g["group"])
             + ui.table_open(
-                "minmax(0,1fr) 7rem", "minmax(0,1fr) 6rem", "minmax(0,1fr) auto", label=g["group"]
+                "minmax(0,1fr) 7rem", "minmax(0,1fr) 6rem", "minmax(0,1fr) auto", cls="stk", label=g["group"]
             )
             + ui.table_header([ui.Column("Section"), ui.Column("Posts", "fm-n")])
             + "".join(rows)
@@ -305,9 +306,10 @@ def thread_rows_html(threads: list[dict[str, Any]]) -> str:
             f"<a class='tr' href='{thread_href(t['id'])}' data-id='{t['id']}'>"
             f"<span class='title'><span class='t'>{esc(t['title'])}{label}</span>"
             f"<span class='sub'>{sub}</span></span>"
-            f"<span class='md-hide'>{esc(t['owner'])}</span>"
-            f"<span class='md-hide fm-n'>{t['responses']:,}</span>"
-            f"<span class='fm-last sm-hide'>{last_html}</span></a>"
+            + ui.cell("Started by", esc(t["owner"]), cls="md-hide")
+            + ui.cell("Replies", f"{t['responses']:,}", cls="md-hide fm-n")
+            + ui.cell("Last activity", f"<span>{last_html}</span>", cls="fm-last sm-hide")
+            + "</a>"
         )
     return "".join(rows) or "<div class='tr'><span class='muted'>No threads here yet.</span></div>"
 
@@ -342,7 +344,7 @@ def threads_html(got: dict[str, Any], *, strip: str = "") -> str:
             "minmax(0,2.6fr) 9rem 5rem 11rem",
             "minmax(0,1fr) 11rem",
             "minmax(0,1fr)",
-            cls="fm-threads",
+            cls="fm-threads stk",
             label="Threads",
         )
         + ui.table_header(
