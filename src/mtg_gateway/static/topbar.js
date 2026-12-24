@@ -343,8 +343,10 @@
     if (!cur || n.scrollWidth <= n.clientWidth + 1) return 0;
     var r = n.getBoundingClientRect(), c = cur.getBoundingClientRect();
     var f = 2.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 14);
-    if (c.right > r.right - f) return c.right - (r.right - f);
-    return c.left < r.left + f ? c.left - (r.left + f) : 0;
+    f = Math.max(0, Math.min(f, (r.width - c.width) / 2));
+    var left = c.left - r.left - f, right = c.right - r.right + f;
+    var by = left < 0 || c.width > r.width ? left : Math.max(0, right);
+    return Math.abs(by) < 1 ? 0 : by;
   }
   function show(ns) {
     ns = ns.filter(function (n) { return n.isConnected && n.parentElement && n.getClientRects().length; });
@@ -1599,15 +1601,22 @@
       rects(c);
       g.selectNodeContents(box);
       var w = Array.prototype.reduce.call(g.getClientRects(), function (a, q) { return a + q.width; }, 0);
-      var long = !fits(w + c.w, segs.space());
+      var n = box.textContent.length, was = parseFloat(box.style.letterSpacing) || 0, room = segs.space();
+      var plain = state(box), key = css(box).font + n;
+      if (!was) { plain.key = key; plain.w = w; }
+      else if (plain.key !== key) { out.push(function () { box.style.letterSpacing = ""; }); return; }
+      w = plain.w;
+      var long = !fits(w, room), over = w + c.w + SLACK + 0.2 - room;
+      var tight = !long && over > 0.2 ? -Math.ceil(over / n * 1000) / 1000 : 0;
       if (box.classList.contains("brk") === long) out.push(function () { box.className = long ? "brk-long" : "brk"; });
+      if (tight !== was) out.push(function () { box.style.letterSpacing = tight ? tight + "px" : ""; });
       if (end.nodeType === 1) return;
       out.push(function () {
-        var tie = document.createElement("span"), s = document.createElement("span"), n = c.b - c.a;
+        var tie = document.createElement("span"), s = document.createElement("span"), size = c.b - c.a;
         tie.className = "glue";
         s.className = "stop";
         s.textContent = word(c);
-        end.nodeValue = end.nodeValue.slice(n);
+        end.nodeValue = end.nodeValue.slice(size);
         whole.parentNode.insertBefore(tie, whole);
         tie.appendChild(whole);
         tie.appendChild(s);
