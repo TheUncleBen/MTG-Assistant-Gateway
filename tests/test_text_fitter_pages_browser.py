@@ -154,3 +154,38 @@ def test_no_glued_run_breaks_at_any_width(pages, path: str) -> None:  # noqa: F8
             page.evaluate(G.STILL)
             found += [(text, width, h) for h in page.evaluate(G.BROKEN)]
     assert found == []
+
+
+def test_a_count_filled_in_later_joins_its_heading(pages) -> None:  # noqa: F811
+    page = pages("/decks/42/goldfish", 360)
+    page.evaluate(
+        """() => { const h = document.createElement('h2'); h.id = 'late'; h.style.width = 'max-content';
+          h.innerHTML = 'Command zone <span></span>'; document.querySelector('main').append(h); }"""
+    )
+    page.evaluate(G.STILL)
+    page.evaluate(
+        """() => { const h = document.getElementById('late'); h.style.width = h.offsetWidth + 6 + 'px';
+          h.querySelector('span').textContent = '(1)'; }"""
+    )
+    page.evaluate(G.STILL)
+    assert page.evaluate(LINES, "#late") == ["Command", "zone (1)"]
+
+
+def test_a_menu_button_moves_to_the_next_line_when_that_line_appears(pages) -> None:  # noqa: F811
+    page = pages("/decks/50", 412)
+    page.evaluate(
+        """() => { const s = document.querySelector('.stack[data-group^="Rampand"]');
+          const n = s.cloneNode(true), k = n.querySelector('.kebab');
+          k.parentElement.className = ''; k.className = 'kebab'; k.removeAttribute('style');
+          n.id = 'late'; n.querySelector('.meta').style.display = 'none';
+          n.querySelector('.meta').className = 'meta'; s.after(n); }"""
+    )
+    page.evaluate(G.STILL)
+    marks = "() => [...document.querySelectorAll('#late h2.wide-word, #late .kebab.ww-trail')].length"
+    assert page.evaluate(marks) == 1
+    page.evaluate(
+        """() => { const m = document.querySelector('#late .meta'); m.style.display = '';
+          m.parentElement.append(document.createElement('i')); }"""
+    )
+    page.evaluate(G.STILL)
+    assert page.evaluate(marks) == 2
