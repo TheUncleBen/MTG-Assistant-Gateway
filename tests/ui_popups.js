@@ -3,7 +3,6 @@
   const P = (window.__pp = { base: {}, seen: {}, scale: 0 });
   const CTL =
     'button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=menuitem], [role=menuitemcheckbox], [role=option], [role=tab]';
-  const PICTURE = 'img, .pic, .thumb, .cover, span.ph, picture, .art';
   const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const px = (v) => parseFloat(v) || 0;
@@ -312,11 +311,14 @@
       nth.set(p, n + 1);
       rec.text.set(p + '|' + n, t);
     }
-    for (const el of root.querySelectorAll(PICTURE)) {
-      if (!drawn(el) || el.closest('header.topbar, .tabbar, .avatar, [class*=avatar], .brand')) continue;
+    const spots = new Set(pictures(root).filter(drawn));
+    const inside = (el) => {
+      for (let a = el.parentElement; a && root.contains(a); a = a.parentElement) if (spots.has(a)) return true;
+      return false;
+    };
+    for (const el of spots) {
+      if (inside(el)) continue;
       const r = el.getBoundingClientRect();
-      if (r.width < 30 || r.height < 30) continue;
-      if (el.parentElement.closest(PICTURE) && root.contains(el.parentElement.closest(PICTURE))) continue;
       rec.pics.set(pathOf(el, root), { el, w: r.width, h: r.height, what: name(el) + ' in ' + name(el.parentElement) });
     }
     rec.flat = new Set();
@@ -444,8 +446,8 @@
         continue;
       }
       const r = el.getBoundingClientRect();
-      if (r.width > was.w * 1.03 + 2 || r.height > was.h * 1.03 + 2)
-        add('pic-grew', was.what, was.what, 'a picture ' + Math.round(was.w) + 'x' + Math.round(was.h) + 'px at 100% and ' + Math.round(r.width) + 'x' + Math.round(r.height) + 'px at ' + opts.pct + '%');
+      if (Math.abs(r.width - was.w) > 1 || Math.abs(r.height - was.h) > 1)
+        add('pic-grew', was.what, was.what, 'a picture ' + was.w.toFixed(1) + 'x' + was.h.toFixed(1) + 'px at 100% and ' + r.width.toFixed(1) + 'x' + r.height.toFixed(1) + 'px at ' + opts.pct + '%');
     }
     P.flat(root, (kind, key, el, msg) => { if (!base.flat.has(kind + '|' + key)) add(kind, key, el, msg); }, opts.pct + '%');
     return out;
@@ -515,7 +517,7 @@
     });
   P.quiet = async () => {
     await frame();
-    for (let i = 0; i < 100 && (pending() || document.querySelector('.mtgbox-scrim.out')); i++) await sleep(15);
+    for (let i = 0; i < 400 && (pending() || document.querySelector('.mtgbox-scrim.out')); i++) await sleep(4);
     await frame();
   };
   let sent = 0, open = 0;
@@ -532,11 +534,12 @@
     await P.quiet();
   };
   P.sent = () => sent;
+  P.waiting = () => open;
   P.loaded = async () => {
     await frame();
-    for (let i = 0; i < 60; i++) {
-      if (![...document.querySelectorAll('.loading, .skel, [aria-busy=true]')].some((e) => drawn(e) && e.closest('[role=dialog], .printpick, .cardview, .mtgbox'))) break;
-      await sleep(25);
+    for (let i = 0; i < 150; i++) {
+      if (!open && ![...document.querySelectorAll('.loading, .skel, [aria-busy=true]')].some((e) => drawn(e) && e.closest('[role=dialog], .printpick, .cardview, .mtgbox'))) break;
+      await sleep(10);
     }
   };
 
@@ -592,7 +595,7 @@
       const sig = [el.tagName, [...el.classList].filter((c) => !/^(on|sel|active|mv-|wide-word)/.test(c)).sort().join('.'), el.getAttribute('aria-haspopup') || '', box,
         /…\s*$/.test(squash(el.textContent)) || el.matches('.msel-btn, input') || root !== document.body ? label(el).replace(/“[^”]*”/g, '“”') : '', card ? 'card' : '', up ? up.classList[0] || '' : ''].join('|');
       const n = (count[sig] = (count[sig] || 0) + 1);
-      if (n > (el.matches('.kebab, summary') && root === document.body ? 2 : 1)) continue;
+      if (n > (el.closest('.sizeseg') ? 4 : el.matches('.kebab, summary') && root === document.body ? 2 : 1)) continue;
       const plain = !el.matches(OPEN) && !/…\s*$/.test(squash(el.textContent));
       out.push({ el, plain, sig: sig + '#' + n, what: name(el) + ' "' + label(el).slice(0, 40) + '"' });
     }
@@ -627,6 +630,39 @@
     el.dispatchEvent(new PointerEvent('pointerdown', at));
     el.dispatchEvent(new PointerEvent('pointerup', at));
     el.click();
+  };
+  const until = async (find) => {
+    for (let i = 0; i < 200; i++) {
+      const got = find();
+      if (got) return got;
+      await sleep(20);
+    }
+    return null;
+  };
+  const go = {
+    find: async (what, hidden) => {
+      const one = typeof what === 'function' ? what : () => [...document.querySelectorAll(what)].find((e) => hidden || drawn(e));
+      const el = await until(one);
+      if (!el) throw new Error('not on this page: ' + what);
+      for (let a = el; a; a = a.parentElement) if (a.tagName === 'DETAILS' && !a.open) a.open = true;
+      return el;
+    },
+    row: (fits) => go.find(() => [...document.querySelectorAll('.deckview .row[data-card], .deckview .c[data-card]')].find((c) => drawn(c) && fits(c))),
+    type: (el, words) => {
+      el.focus();
+      el.setAttribute('data-pp-typed', '');
+      el.value = words;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    },
+    menu: (el) => P.press({ el, context: true }),
+    item: async (words) => {
+      const el = await until(() => [...document.querySelectorAll('.ctxmenu [role^=menuitem], .ctxmenu button, .ctxmenu a')].find((e) => drawn(e) && words.test(squash(e.innerText))));
+      if (!el) throw new Error('no menu entry ' + words);
+      const from = el.closest('.ctxmenu');
+      el.click();
+      await until(() => !from || !from.isConnected || !drawn(from));
+      await P.quiet();
+    },
   };
   P.closeAll = async () => {
     for (const i of document.querySelectorAll('input[data-pp-typed]')) {
@@ -701,7 +737,7 @@
   };
 
   P.run = async (opts) => {
-    const res = { found: [], popups: [], stuck: [], excused: [] };
+    const res = { found: [], popups: [], stuck: [], excused: [], changed: [] };
     const seen = new Map(opts.seen || []);
     const deadline = performance.now() + opts.budget;
     const texts = opts.scales;
@@ -726,6 +762,20 @@
       let top = [document.body];
       pressed = [];
       for (const step of path) {
+        if (step.go !== undefined) {
+          const was = new Set(floating());
+          try { await P.places[step.go](go); } catch (e) { res.stuck.push(step.what + ': ' + e.message); return []; }
+          const open = () => (step.root ? [...document.querySelectorAll(step.root)].filter(drawn) : P.fresh(was)).filter((e) => !e.closest('.toast'));
+          await P.quiet();
+          await until(() => open().length);
+          await P.quiet();
+          await P.loaded();
+          pressed.push(step.what);
+          top = open();
+          const over = top.filter((e) => e.closest('[aria-modal=true], .mtgbox-scrim'));
+          if (over.length) top = over;
+          continue;
+        }
         if (step.load) {
           if (!drawn(step.load) && window.MtgBox && window.MtgBox.openElement) { window.MtgBox.openElement(step.load.id); await P.quiet(); }
           if (!drawn(step.load)) return [];
@@ -753,17 +803,36 @@
         else return [];
         await P.quiet();
         await P.loaded();
+        const onlyToasts = () => P.fresh(was).every((e) => e.closest('.toast'));
         const typed = !step.run && op.el.matches('input');
         if (!P.fresh(was).length) { await P.answered(calls); await P.loaded(); }
         for (let i = 0; typed && i < 40 && !P.fresh(was).length; i++) await sleep(20);
-        if (opts.first && step.depth && step.plain && P.fresh(was).every((e) => e.closest('.toast'))) { await sleep(1200); await P.quiet(); }
-        if (step.depth && !P.fresh(was).length && top.every((t) => !drawn(t))) { await sleep(90); await P.quiet(); await P.loaded(); }
+        if (opts.first && step.depth && step.plain && onlyToasts()) { for (let i = 0; i < (P.waiting() ? 60 : 15) && onlyToasts(); i++) await sleep(20); await P.quiet(); }
+        if (step.depth && !P.fresh(was).length && top.every((t) => !drawn(t))) { for (let i = 0; i < 6 && !P.fresh(was).length; i++) await sleep(15); await P.quiet(); await P.loaded(); }
         const news = P.fresh(was);
         const kept = step.depth && !typed ? top.filter((t, i) => t.isConnected && drawn(t) && P.shape(t) !== shapes[i]) : [];
         top = news.length ? news : kept;
         if (!top.length) return top;
       }
       return top;
+    };
+    const pageTold = new Set();
+    const changes = new Set();
+    const pageAfter = async (way, said, mode) => {
+      if (mode.factor === 1) { changes.add(way); return; }
+      await P.unscale();
+      await P.quiet();
+      const plain = P.snap(document.body);
+      await P.setScale(mode.name, mode.factor);
+      await P.quiet();
+      const all = P.compare(document.body, plain, { ...opts, factor: mode.factor, pct: mode.pct });
+      for (const f of all) {
+        if (pageTold.has(mode.key + f.kind + f.el)) continue;
+        pageTold.add(mode.key + f.kind + f.el);
+        res.found.push({ ...f, theme: opts.themes[0], mode: mode.key, at: 'the page after ' + said });
+      }
+      for (const x of all.excused) res.excused.push({ ...x, theme: opts.themes[0], mode: mode.key, at: 'the page after ' + said });
+      res.changed.push(said + ' [' + mode.key + ']');
     };
     const visit = async (path, mode) => {
       if (performance.now() > deadline) { res.stuck.push('out of time at ' + path.map((s) => s.what).join(' > ')); return; }
@@ -785,10 +854,11 @@
         await frame();
       }
       if (!roots.length) {
+        if (path.length === 1 && path[0].plain && !opts.only && !opts.first && (mode.factor === 1 ? behindIt() !== before : changes.has(way))) await pageAfter(way, said, mode);
         (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
         await P.quiet();
         if (mode.factor === 1 && !opened.has(way)) {
-          dead.add(way);
+          if (!changes.has(way)) dead.add(way);
           for (const m of opts.scales) lost.delete(way + '|' + m.key);
         } else if ((opts.only || opened.has(way)) && path.length === 1) {
           lost.set(way + '|' + mode.key, [path[0].sig || path[0].what, path[0].what, mode.key]);
@@ -819,9 +889,11 @@
           const look = () => P.compare(root, own || near, { ...opts, factor: mode.factor, pct: mode.pct });
           let diff = look();
           if (own && diff.some((f) => f.kind === 'gone-200')) {
-            await sleep(700);
-            await P.loaded();
-            diff = look();
+            for (let i = 0; i < 7 && diff.some((f) => f.kind === 'gone-200'); i++) {
+              await sleep(100);
+              await P.loaded();
+              diff = look();
+            }
           }
           let out = own ? diff : diff.filter((f) => f.kind !== 'gone-200' && f.kind !== 'pic-grew');
           if (out.some((f) => f.kind === 'gone-200')) {
@@ -846,10 +918,12 @@
             theme(t);
             const got = await P.reach(root, opts);
             if (got.out.some((f) => !sure.has(f.kind + f.el))) {
-              await sleep(500);
-              await P.quiet();
-              const last = new Set((drawn(root) ? (await P.reach(root, opts)).out : []).map((f) => f.kind + f.el));
-              got.out = got.out.filter((f) => last.has(f.kind + f.el));
+              for (let i = 0; i < 5 && got.out.some((f) => !sure.has(f.kind + f.el)); i++) {
+                await sleep(100);
+                await P.quiet();
+                const last = new Set((drawn(root) ? (await P.reach(root, opts)).out : []).map((f) => f.kind + f.el));
+                got.out = got.out.filter((f) => last.has(f.kind + f.el));
+              }
               got.out.forEach((f) => sure.add(f.kind + f.el));
             }
             row.items = got.items; row.scrollers = got.scrollers; row.steps = got.steps; row.themes.push(t);
@@ -883,7 +957,7 @@
           res.popups.push(row);
         }
         {
-          if (path.length < opts.depth) {
+          if (path.length < opts.depth && !opts.places) {
             const held = path.length === 1 && !path[0].context ? P.contexts(root).map((o) => ({ ...o, plain: true })) : [];
             const kids = [...P.openers(root), ...held].filter((o) => !o.plain || (path.length === 1 && !path[0].load)).map((o) => ({ sig: o.sig, what: o.what, depth: path.length, plain: o.plain, context: !!o.context }));
             for (const k of kids) {
@@ -920,18 +994,18 @@
     const behindIt = () => P.shape(document.querySelector('main') || document.body);
     const boxes = new Set(opts.boxes || []);
     const closed = [];
-    const steps = opts.pops === false || opts.rest ? [] : open.length ? open.map((e) => ({ load: e, what: 'open with the page', depth: 0 })) : [...P.openers(document.body), ...P.contexts()].filter((o) => {
+    const steps = opts.places ? opts.places.map((s) => ({ ...s, sig: s.what, depth: 0 })) : opts.pops === false || opts.rest ? [] : open.length ? open.map((e) => ({ load: e, what: 'open with the page', depth: 0 })) : [...P.openers(document.body), ...P.contexts()].filter((o) => {
       if (opts.first && !new RegExp(opts.first, 'i').test(o.sig + ' ' + o.what)) return false;
       if (dead.has(o.sig) || (opts.only && !opts.only.includes(o.sig))) return false;
       if (!o.el.closest('header.topbar, .tabbar')) return true;
       if (!opts.only && bars.has(o.sig)) return false;
       bars.add(o.sig);
       return true;
-    }).map((o) => ({ el: o.el, sig: o.sig, what: o.what, context: !!o.context, depth: 0 }));
+    }).map((o) => ({ el: o.el, sig: o.sig, what: o.what, plain: o.plain, context: !!o.context, depth: 0 }));
     res.dialogs = [...document.querySelectorAll('.mtgbox[role=dialog][id]')].map((e) => e.id);
-    for (const r of opts.pops === false || opts.rest || opts.first ? [] : opts.recipes || []) if (!bars.has(r.what)) { if (!opts.only) steps.push({ run: r.key, what: r.what, sig: r.what, depth: 0 }); bars.add(r.what); }
+    for (const r of opts.places || opts.pops === false || opts.rest || opts.first ? [] : opts.recipes || []) if (!bars.has(r.what)) { if (!opts.only) steps.push({ run: r.key, what: r.what, sig: r.what, depth: 0 }); bars.add(r.what); }
     let whole = null;
-    for (const mode of opts.only || opts.first || opts.rest ? [] : texts) {
+    for (const mode of opts.places || opts.only || opts.first || opts.rest ? [] : texts) {
       if (mode.name) await P.setScale(mode.name, mode.factor);
       if (mode.factor === 1) {
         whole = P.snap(document.body);
@@ -940,7 +1014,10 @@
         for (const t of opts.themes) {
           theme(t);
           const diff = P.compare(document.body, whole, { ...opts, factor: mode.factor, pct: mode.pct });
-          for (const f of diff) res.found.push({ ...f, theme: t, mode: mode.key, at: 'the page' });
+          for (const f of diff) {
+            pageTold.add(mode.key + f.kind + f.el);
+            res.found.push({ ...f, theme: t, mode: mode.key, at: 'the page' });
+          }
           for (const x of diff.excused) res.excused.push({ ...x, theme: t, mode: mode.key, at: 'the page' });
         }
         theme(opts.themes[0]);
@@ -955,7 +1032,7 @@
         await visit([s], mode);
         if (on === 'false' && s.el.isConnected && s.el.getAttribute('aria-pressed') === 'true') { await P.closeAll(); s.el.click(); await P.quiet(); }
       }
-      if (mode === texts[0] && opts.pops !== false && !opts.only && !opts.first) {
+      if (mode === texts[0] && opts.pops !== false && !opts.places && !opts.only && !opts.first) {
         await P.closeAll();
         for (const e of document.querySelectorAll('.mtgbox[role=dialog][id]')) if (!drawn(e) && !boxes.has(e.id)) closed.push({ load: e, what: '#' + e.id, depth: 0 });
       }

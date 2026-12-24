@@ -16,6 +16,10 @@ FOLD_UA = (
     "Mozilla/5.0 (Linux; Android 15; SM-F966U) AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/130.0 Mobile Safari/537.36 MTGAssistant/0.7.47"
 )
+BROWSER_UA = (
+    "Mozilla/5.0 (Linux; Android 15; SM-S938U) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/130.0 Mobile Safari/537.36"
+)
 IPAD_UA = (
     "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
     "Version/18.0 Mobile/15E148 Safari/604.1"
@@ -51,9 +55,11 @@ DISPLAYS = [
     Display("fold-884", "Fold open, app (884)", 884, 1000, True, FOLD_UA),
     Display("fold-open", "Fold open, app (984)", 984, 1016, True, FOLD_UA),
     Display("tablet", "Tablet (834)", 834, 1194, True, IPAD_UA),
+    Display("between", "Narrow window (940)", 940, 800, False),
     Display("laptop", "Laptop (1280)", 1280, 800, False),
     Display("desktop", "Wide desktop (1920)", 1920, 1080, False),
 ]
+POP_DISPLAYS = [d for d in DISPLAYS if d.key != "between"]
 THEMES = ("light", "dark")
 TEXT = (1, 2)
 
@@ -125,6 +131,40 @@ def pages(pending: str) -> list[str]:
     ]
 
 
+ANDROID = "android:"
+BROKEN = "broken:"
+ANDROID_PAGES = [
+    f"{ANDROID}{path}"
+    for path in ("/install?for=android", "/install?for=skill", "/install", "/app", "/account")
+]
+BROKEN_PAGES = [f"{BROKEN}/collection?view={view}" for view in ("grid", "list")]
+
+
+def every_page(pending: str) -> list[str]:
+    from mtg_gateway import guide
+
+    from .test_overflow_sweep_browser import LONG64, UNBROKEN_2
+
+    listed = pages(pending)
+    more = [
+        *(f"/install?for={client}" for client in ("claude", "claude-code", "codex", "skill")),
+        *(f"/decks/42/{name}" for name in ("registration", "help", "contest", "lock", "delete")),
+        "/decks/42/compare?with=50",
+        "/decks/44",
+        "/decks/45?view=grid",
+        "/decks/46",
+        "/decks/47",
+        "/decks/49",
+        "/cards?q=s",
+        f"/search?q={UNBROKEN_2}",
+        f"/users/{LONG64}",
+        "/guide?q=deck",
+        *(f"/guide/{sid}" for *_, topics in guide.PARTS for sid, _icon, _label in topics),
+        *ANDROID_PAGES,
+    ]
+    return listed + [p for p in more if p not in listed]
+
+
 STATES = {
     "viewer": (
         "(() => { const r = document.querySelector('.deckview .row, .deckview .c');"
@@ -148,7 +188,20 @@ STATES = {
     "pkgbox": (
         "(() => { if (window.MtgDeckExtras) window.MtgDeckExtras.open('package');"
         " else window.MtgBox.openElement('package'); })()",
-        "#package[role=dialog]",
+        "#package[role=dialog] .ui-empty",
+    ),
+    "comments": (
+        "document.querySelector('#comments').scrollIntoView({block: 'center'})",
+        "#comments .thread p.muted",
+        "document.querySelector('#comments').scrollIntoView({block: 'center'})",
+    ),
+    "topsearch": (
+        "(() => { const f = document.querySelector('.topbar .topsearch');"
+        " if (!f.checkVisibility()) document.querySelector('.topbar .searchbtn').click(); })()",
+        ".topbar .topsearch input",
+        "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {"
+        " const f = document.querySelector('.topbar .topsearch');"
+        " if (!f.checkVisibility()) document.querySelector('.topbar .searchbtn').click(); done(); })))",
     ),
     "mmopen": (
         "(() => { const d = document.querySelector('.mm-item details'); d.open = true; })()",
@@ -157,6 +210,8 @@ STATES = {
     ),
 }
 STATE_PAGES = [
+    "/#topsearch",
+    "/decks/42#comments",
     "/decks/42#viewer",
     "/decks/42#cardmenu",
     "/decks/42#pkgbox",
@@ -178,6 +233,17 @@ TEXT_200 = """
   });
 }
 """
+HOLD_SCROLL = """() => {
+  window.__held = new Map([...document.querySelectorAll('body *')].filter((e) => e.scrollLeft || e.scrollTop).map((e) => [e, [e.scrollLeft, e.scrollTop]]));
+}"""
+SET_THEME = """(theme) => {
+  document.documentElement.setAttribute('data-theme', theme);
+  for (const e of document.querySelectorAll('body *')) {
+    const [x, y] = window.__held.get(e) || [0, 0];
+    if (e.scrollLeft !== x) e.scrollLeft = x;
+    if (e.scrollTop !== y) e.scrollTop = y;
+  }
+}"""
 TEXT_SCALE = """
 (f) => {
   const els = [document.documentElement, ...document.querySelectorAll('body, body *')];
@@ -251,18 +317,22 @@ _COMMON = """
     }
     return base;
   };
+  const drawnSize = (el) => parseFloat(getComputedStyle(el).fontSize) * (el.currentCSSZoom || 1);
 """
+
+PICTURES = (Path(__file__).parent / "ui_pictures.js").read_text(encoding="utf-8")
 
 GROW_MARK = (
     "() => {"
     + _COMMON
+    + PICTURES
     + r"""
   const shownSvg = (e) => { const q = e.getBoundingClientRect(); return q.width > 0 && q.height > 0 &&
     getComputedStyle(e).visibility !== 'hidden' && !e.closest('[hidden], .sr-only'); };
   const mark = (el, w, h, kind) => el.setAttribute('data-g0', [w.toFixed(1), h.toFixed(1), kind].join(','));
   const CHART = '.curve, #curve, .chart, [class*=chart], .bars, .colors, #colors, .pic, .cover, .art';
   for (const el of document.querySelectorAll('svg, img')) {
-    if (el.closest(CHART) || (el.parentElement && el.parentElement.closest('svg'))) continue;
+    if (el.closest(CHART) || el.closest('.ph') || (el.parentElement && el.parentElement.closest('svg'))) continue;
     const shown = el instanceof SVGElement ? shownSvg(el) : visible(el);
     if (!shown) continue;
     const r = el.getBoundingClientRect();
@@ -275,12 +345,12 @@ GROW_MARK = (
     if (r.width > 64) continue;
     mark(el, r.width, r.height, 'icon');
   }
-  for (const el of document.querySelectorAll('.pic, .ph, .thumb, picture, img.card, .gf-card img, .cardimg, [class*=thumb] img')) {
-    if (!visible(el) || el.closest('header, .tabbar, .avatar, [class*=avatar], .menu, .ctxmenu')) continue;
+  for (const el of pictures(document.body)) {
     const r = el.getBoundingClientRect();
-    if (r.width < 30 || r.height < 30) continue;
-    el.setAttribute('data-p0', r.width.toFixed(1));
+    el.setAttribute('data-p0', r.width.toFixed(2) + ',' + r.height.toFixed(2));
   }
+  for (const l of document.querySelectorAll('.tabbar .lbl'))
+    if (l.getClientRects().length) l.setAttribute('data-l0', drawnSize(l).toFixed(2));
   for (const el of document.querySelectorAll('select, .msel-btn')) {
     if (!visible(el)) continue;
     const cs = getComputedStyle(el);
@@ -656,7 +726,8 @@ CHECKS = (
           e.getBoundingClientRect().top >= r.bottom - 1)) continue;
     }
     const mid = Math.abs((r.left + r.right) / 2 - (br.left + br.right) / 2) <= 12;
-    if (mid) continue;
+    const gfc = b.closest('.gf-c');
+    if (mid || (gfc && (() => { const q = gfc.getBoundingClientRect(); return Math.abs((r.left + r.right) / 2 - (q.left + q.right) / 2) <= 2; })())) continue;
     const band = (e) => { const q = e.getBoundingClientRect();
       return q.width > 1 && q.height > 1 && Math.min(q.bottom, r.bottom) - Math.max(q.top, r.top) > Math.min(q.height, r.height) * .5 &&
         (q.right <= r.left + 1 || q.left >= r.right - 1); };
@@ -830,7 +901,8 @@ CHECKS = (
     for (const el of document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab]')) {
       if (!visible(el) || el.matches('a.skip')) continue;
       if (el.matches('a') && el.closest('p, li') && !el.matches('.btn, [class*=row]') &&
-          el.closest('p, li').innerText.trim().length > el.innerText.trim().length + 12) continue;
+          (el.closest('p, li').innerText.trim().length > el.innerText.trim().length + 12 ||
+            [...el.parentElement.childNodes].some(n => n.nodeType === 3 && /[a-z]{2}/i.test(n.nodeValue)))) continue;
       let hit = el;
       if (el.matches('input[type=checkbox], input[type=radio], input[type=file]')) {
         const lab = el.closest('label') || (el.id && document.querySelector('label[for="' + CSS.escape(el.id) + '"]'));
@@ -932,12 +1004,30 @@ CHECKS = (
     }
   }
 
-  for (const sg of document.querySelectorAll('.hubseg, .ui-seg, .sizeseg, .segc, [role=tablist]')) {
+  const stackFault = (sg, parts) => {
+    const rs = parts.map(k => k.getBoundingClientRect()), sr = sg.getBoundingClientRect();
+    if (rs.some((r, i) => i && r.top < rs[i - 1].bottom - 1)) return 'a stacked switch with more than one part on a line';
+    for (const [i, r] of rs.entries()) {
+      if (r.left < sr.left - 1 || r.right > sr.right + 1 || r.top < sr.top - 1 || r.bottom > sr.bottom + 1) return 'part ' + (i + 1) + ' of a stacked switch reaches out of it';
+      if (parts[i].scrollWidth > parts[i].clientWidth + 1) return 'part ' + (i + 1) + ' of a stacked switch is cut';
+      if (r.left < -1 || r.right > vw + 1) return 'part ' + (i + 1) + ' of a stacked switch is off the screen';
+      for (let a = sg.parentElement; a && a !== document.body; a = a.parentElement) {
+        const cs = getComputedStyle(a), q = a.getBoundingClientRect();
+        if (/(hidden|clip)/.test(cs.overflowY) && (r.bottom > q.bottom + 1 || r.top < q.top - 1) || /(hidden|clip)/.test(cs.overflowX) && (r.right > q.right + 1 || r.left < q.left - 1))
+          return 'part ' + (i + 1) + ' of a stacked switch is cut off by ' + name(a).split(' "')[0];
+      }
+    }
+    return '';
+  };
+  for (const sg of document.querySelectorAll('.hubseg, .ui-seg, .sizeseg, .segc, .budget, [role=tablist]')) {
     if (!visible(sg) || sg.closest('.menu, .ctxmenu') || inScroller(sg.firstElementChild || sg)) continue;
     const parts = [...sg.children].filter(visible);
     if (parts.length < 2) continue;
     const tops = new Set(parts.map(k => Math.round(k.getBoundingClientRect().top / 4)));
-    if (tops.size > 1 && !sg.classList.contains('seg-col')) { add('seg-wrap', sg, parts.length + ' parts on ' + tops.size + ' lines'); continue; }
+    if (tops.size > 1) {
+      const why = sg.classList.contains('seg-col') ? stackFault(sg, parts) : parts.length + ' parts on ' + tops.size + ' lines';
+      if (why) { add('seg-wrap', sg, why); continue; }
+    }
     for (const k of parts) {
       const rs = [], tw = document.createTreeWalker(k, NodeFilter.SHOW_TEXT);
       for (let t = tw.nextNode(); t; t = tw.nextNode()) {
@@ -1194,10 +1284,11 @@ CHECKS = (
     if (h > room / 3 + 1) add('pinned-box', el, 'pinned over ' + Math.round(h / room * 100) + '% of ' + (pos === 'fixed' ? 'the window' : 'its panel'));
   }
 
-  for (const b of document.querySelectorAll(':is(a.btn, a.btn-plain, a.btn-primary, button, [role=button])')) {
+  const CAPS = '.ui-cap, .fold-btn, .disc';
+  for (const b of document.querySelectorAll(':is(a.btn, a.btn-plain, a.btn-primary, button, [role=button], ' + CAPS + ')')) {
     if (!visible(b) || b.closest('.ui-table, .tile, .c, .menu, .ctxmenu, .tabbar, header.topbar, .msel, nav')) continue;
     if (b.querySelector(':scope > .ph')) continue;
-    if (!/[\p{L}]{2}/u.test(b.textContent) || b.matches('.msel-btn, .kebab, .x, .close, summary, li, .cardlink, .bn-open, .nmb, .ui-row, .yrow')) continue;
+    if (!/[\p{L}]{2}/u.test(b.textContent) || b.matches('.msel-btn, .kebab, .x, .close, summary:not(:is(' + CAPS + ')), li, .cardlink, .bn-open, .nmb, .ui-row, .yrow')) continue;
     if (textLines(b) < 2) continue;
     const keep = [b, ...b.children].map(e => e.getAttribute('style'));
     for (const e of [b, ...b.children]) e.style.setProperty('white-space', 'nowrap', 'important');
@@ -1536,15 +1627,24 @@ CHECKS = (
     const filled = (e) => { const b = getComputedStyle(e).backgroundColor; return b && b !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(b); };
     for (const a of document.querySelectorAll('a:not(.ui-cap):not(.btn):not([class*=btn])')) {
       if (!visible(a) || a.closest(ROWS) || a.closest('pre, button')) continue;
-      if (/(flex|grid)$/.test(getComputedStyle(a.parentElement).display)) continue;
-      const blk = a.parentElement && a.parentElement.closest(BLOCK);
-      if (!blk) continue;
+      if (/(flex|grid)$/.test(getComputedStyle(a.parentElement).display) || !/^inline/.test(getComputedStyle(a).display)) continue;
+      let blk = a.parentElement;
+      while (blk && blk !== document.body && /^(inline|contents)/.test(getComputedStyle(blk).display)) blk = blk.parentElement;
+      if (!blk || blk === document.body) continue;
       const fill = [a, ...a.querySelectorAll('code, kbd, span')].find(filled);
-      if (!fill) continue;
+      const lined = [a, ...a.querySelectorAll('*')].some(e => /underline/.test(getComputedStyle(e).textDecorationLine));
+      if (!fill && lined) continue;
       let words = '';
       const tw = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT);
-      for (let t = tw.nextNode(); t; t = tw.nextNode()) if (!a.contains(t) && !t.parentElement.closest('.btn, button, svg, .sr-only')) words += t.nodeValue;
-      if (/[\p{L}\p{N}]/u.test(words)) add('cap-in-text', a, 'a link on a fill inside a sentence: "' + a.textContent.trim().slice(0, 40) + '"');
+      for (let t = tw.nextNode(); t; t = tw.nextNode()) {
+        if (a.contains(t) || t.parentElement.closest('a, .btn, button, svg, .sr-only') || !visible(t.parentElement)) continue;
+        let o = t.parentElement;
+        while (o !== blk && /^(inline|contents)/.test(getComputedStyle(o).display)) o = o.parentElement;
+        if (o === blk) words += t.nodeValue;
+      }
+      if (!/[\p{L}\p{N}]/u.test(words)) continue;
+      if (fill) add('cap-in-text', a, 'a link on a fill inside a sentence: "' + a.textContent.trim().slice(0, 40) + '"');
+      else add('cap-in-text', a, 'a link inside a sentence has no underline: "' + a.textContent.trim().slice(0, 40) + '"');
     }
   }
 
@@ -1567,6 +1667,16 @@ CHECKS = (
     if (!kids.length) continue;
     const ar = acts.getBoundingClientRect(), last = kids[kids.length - 1].getBoundingClientRect();
     if (last.right < ar.right - 4) add('save-left', acts, 'the box\'s buttons end ' + Math.round(ar.right - last.right) + 'px short of its right');
+  }
+
+  for (const acts of document.querySelectorAll('.mtgbox .acts, [role=dialog] .acts, dialog .acts, .ctxmenu .acts, .spanel .sp-sheet-foot')) {
+    const kids = [...acts.querySelectorAll('button, a.btn, .btn')].filter(b => visible(b) && b.textContent.trim());
+    const lead = kids.find(b => b.matches('.primary, .btn-primary, .danger, .btn-danger'));
+    if (!lead || kids.length < 2) continue;
+    const lr = lead.getBoundingClientRect();
+    const after = kids.find(b => { if (b === lead || b.matches('.primary, .btn-primary, .danger, .btn-danger')) return false; const q = b.getBoundingClientRect();
+      return q.top >= lr.bottom - 1 || q.bottom > lr.top + 1 && q.left >= lr.right - 1; });
+    if (after) add('save-left', lead, 'the box\'s main button is not last: "' + lead.textContent.trim().slice(0, 30) + '" before "' + after.textContent.trim().slice(0, 30) + '"');
   }
 
   {
@@ -1690,19 +1800,37 @@ CHECKS = (
     seenL.add(k); add('lost-action', row, 'its "' + hidden.textContent.trim().slice(0, 20) + '" is hidden and no chevron stands for it');
   }
 
+  const besideLong = (k, width) => {
+    const seen = [], long = [];
+    let words = 0;
+    const tw = document.createTreeWalker(k, NodeFilter.SHOW_TEXT);
+    for (let t = tw.nextNode(); t; t = tw.nextNode()) {
+      if (!t.nodeValue.trim() || !visible(t.parentElement)) continue;
+      for (const m of t.nodeValue.matchAll(/\S+/g)) {
+        const rg = document.createRange(); rg.setStart(t, m.index); rg.setEnd(t, m.index + m[0].length);
+        const rs = [...rg.getClientRects()].filter(q => q.width > 1);
+        if (!rs.length) continue;
+        if (rs.reduce((w, q) => w + q.width, 0) > width * .9 && m[0].length > 16) { long.push(...rs); continue; }
+        words++;
+        seen.push(rs[0]);
+      }
+    }
+    const tops = [];
+    for (const q of seen) if (!tops.some(o => Math.abs(o.top - q.top) < q.height * .5) && !long.some(o => Math.abs(o.top - q.top) < q.height * .5)) tops.push(q);
+    return {words, lines: tops.length};
+  };
   {
     const seenW = new Set();
     for (const k of document.querySelectorAll('main *, [role=dialog] *, .mtgbox *, body > .card *')) {
       if (!visible(k) || k.closest('button, .btn, select, .menu, .ctxmenu, svg, .tabbar, header.topbar, .sr-only')) continue;
       const own = [...k.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ').trim();
       if (own.length < 12) continue;
-      if (/Superlongunbrokendeckname|Thisisanotherveryvery|Rampandlandfallsynergiesunbroken|Asmoranomardicadaistinaculdacar|x{30,}/.test(k.textContent)) continue;
       if (/onerror=/.test(k.textContent) && k.matches('.name')) continue;
       if ([...k.children].some(c => /^(block|flex|grid|list-item|table)/.test(getComputedStyle(c).display) && c.textContent.trim())) continue;
-      const words = k.textContent.trim().split(/\s+/).length, lines = textLines(k);
+      const kr = k.getBoundingClientRect();
+      const {words, lines} = besideLong(k, kr.width);
       if (lines < 3 || words / lines > 2) continue;
       if (words === 1) continue;
-      const kr = k.getBoundingClientRect();
       let a = k, hit = null, rowW = 0;
       for (let up = 0; up < 4 && a.parentElement; up++, a = a.parentElement) {
         const P = a.parentElement;
@@ -1826,6 +1954,15 @@ CHECKS = (
     const tabs = [...navb.querySelectorAll(':scope > a, :scope > details.more > summary')].filter(visible);
     const gone = tabs.filter(t => { const l = t.querySelector('.lbl'); if (!l) return true;
       const q = l.getBoundingClientRect(); return q.width <= 1 || q.height <= 1 || getComputedStyle(l).clip !== 'auto' || getComputedStyle(l).visibility === 'hidden'; });
+    const bottom = getComputedStyle(navb).flexDirection !== 'column';
+    const named = tabs.filter(t => !gone.includes(t)).map(t => [t, t.querySelector('.lbl')]);
+    const full = named.some(([t, l]) => l.getBoundingClientRect().width >= t.getBoundingClientRect().width * .9 - 2);
+    for (const [t, l] of named) {
+      const px = drawnSize(l), own = parseFloat(getComputedStyle(t).fontSize), was = +l.getAttribute('data-l0') || 0;
+      if (opts.text > 1 && was && px < was * .99) { add('nav-label', l, 'its name is ' + px.toFixed(1) + 'px at ' + Math.round(opts.text * 100) + '% text and ' + was.toFixed(1) + 'px at 100%'); break; }
+      if (px < own * .97 && !(bottom && full)) { add('nav-label', l, 'its name is ' + px.toFixed(1) + 'px where its tab has room for more (' + own.toFixed(1) + 'px)'); break; }
+      if (Math.abs(px - drawnSize(named[0][1])) > .3) { add('nav-label', l, 'names of two sizes in one bar: ' + px.toFixed(1) + ' and ' + drawnSize(named[0][1]).toFixed(1) + 'px'); break; }
+    }
     if (gone.length) add('nav-label', navb, gone.length + ' of ' + tabs.length + ' places show no name (' + (getComputedStyle(navb).flexDirection === 'column' ? 'rail' : 'bottom bar') + ')');
   }
 
@@ -1880,22 +2017,31 @@ CHECKS = (
       seenB.add(k);
       add('bar-overflow', e, Math.round(over) + 'px past the top bar\'s edge (bar ' + Math.round(b.height) + 'px tall, it ' + Math.round(q.height) + 'px)');
     }
+    const pieces = [...tbar.querySelectorAll('a, button, summary, input:not([type=hidden]), [role=button]')]
+      .filter(e => visible(e) && !e.closest('.menu, .ctxmenu, .suggest, [role=listbox], [role=dialog]'))
+      .map(e => e.closest('.ui-search, [role=search]') || e)
+      .filter((e, i, all) => all.indexOf(e) === i && !all.some(o => o !== e && o.contains(e)))
+      .map(e => [e, e.getBoundingClientRect()]).filter(([, q]) => q.width > 1 && q.height > 1)
+      .sort((x, y) => x[1].left - y[1].left);
+    for (let i = 0; i < pieces.length; i++) for (let j = i + 1; j < pieces.length; j++) {
+      const [e, p] = pieces[i], [o, q] = pieces[j];
+      if (Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) <= 2) { add('bar-overflow', o, 'the top bar stands on two rows: it is not beside ' + name(e)); i = pieces.length; break; }
+      const gap = q.left - p.right;
+      if (gap < -.5) add('bar-overflow', o, 'overlaps ' + name(e) + ' by ' + (-gap).toFixed(1) + 'px in the top bar');
+      else if (j === i + 1 && gap < 7.5 && innerWidth <= 1000 && !(e.closest('nav.site') && o.closest('nav.site'))) add('bar-overflow', o, 'its tap box is ' + gap.toFixed(1) + 'px from ' + name(e) + ', not 8px');
+    }
   }
 
   if (opts.text > 1) {
     const seenP = new Set();
     for (const el of document.querySelectorAll('[data-p0]')) {
       if (!visible(el)) continue;
-      const w0 = +el.getAttribute('data-p0'), w = el.getBoundingClientRect().width;
-      if (w <= w0 * 1.1 + 2) continue;
-      const stand = el.querySelector(':scope > .ph, :scope > .img-fallback, :scope > picture > .ph');
-      const shown = [...el.querySelectorAll('img')].some(i =>
-        visible(i) && i.complete && i.naturalWidth > 0 && !i.classList.contains('img-broken'));
-      if (el.matches('.ph, .img-fallback') || (stand && stand.getBoundingClientRect().width > 0 && !shown)) continue;
+      const [w0, h0] = el.getAttribute('data-p0').split(',').map(Number), r = el.getBoundingClientRect();
+      if (Math.abs(r.width - w0) <= 1 && Math.abs(r.height - h0) <= 1) continue;
       const k = el.tagName + '.' + [...el.classList].slice(0, 2).join('.') + '<' + (el.parentElement ? [...el.parentElement.classList].slice(0, 1).join('') : '');
       if (seenP.has(k)) continue;
       seenP.add(k);
-      add('pic-grow', el, 'a card picture ' + Math.round(w) + 'px wide at ' + Math.round(opts.text * 100) + '% text (' + Math.round(w0) + 'px at 100%)');
+      add('pic-grow', el, 'a card picture ' + Math.round(r.width) + 'x' + Math.round(r.height) + 'px at ' + Math.round(opts.text * 100) + '% text (' + Math.round(w0) + 'x' + Math.round(h0) + 'px at 100%)');
     }
   }
 
@@ -1956,15 +2102,18 @@ CHECKS = (
     }
   }
 
-  for (const c of document.querySelectorAll(':is(h1, h2, h3) > .cn')) {
-    const t = c.previousSibling;
-    if (!visible(c) || !t || t.nodeType !== 3 || !t.nodeValue.trim()) continue;
+  for (const c of document.querySelectorAll(':is(h1, h2, h3) .cn')) {
+    const wk = document.createTreeWalker(c.closest('h1, h2, h3'), NodeFilter.SHOW_TEXT);
+    wk.currentNode = c;
+    let t = wk.previousNode();
+    while (t && (!t.nodeValue.trim() || !visible(t.parentElement) || t.parentElement.closest('.sr-only'))) t = wk.previousNode();
+    if (!visible(c) || !t) continue;
     const rg = document.createRange(), v = t.nodeValue.replace(/\s+$/, '');
     const k = Math.max(v.lastIndexOf(' '), v.lastIndexOf('\u00a0')) + 1;
     rg.setStart(t, k); rg.setEnd(t, v.length);
     const w = rg.getBoundingClientRect(), cr = c.getBoundingClientRect();
     if (cr.top < w.bottom - 2) continue;
-    const h = c.parentElement, hs = getComputedStyle(h), hr = h.getBoundingClientRect();
+    const h = c.closest('h1, h2, h3'), hs = getComputedStyle(h), hr = h.getBoundingClientRect();
     const line = hr.width - parseFloat(hs.paddingLeft) - parseFloat(hs.paddingRight);
     if (w.width + cr.width + 6 <= line) add('head-count', c, 'the count stands alone under "' + v.slice(k) + '" (' + Math.round(w.width + cr.width) + 'px of ' + Math.round(line) + 'px)');
   }
@@ -2012,6 +2161,7 @@ CHECKS = (
         const cs = getComputedStyle(a);
         if (!/(hidden|clip)/.test(cs.overflowX)) continue;
         const ar = a.getBoundingClientRect();
+        if (ar.width <= 2 && ar.height <= 2) break;
         if ((right > ar.right + 1 || left < ar.left - 1) && !faded(a)) { add('cut-text', el, 'words cut at the edge of ' + name(a).split(' "')[0] + ' (' + Math.round(right - ar.right) + 'px past)'); }
         break;
       }
@@ -2021,16 +2171,33 @@ CHECKS = (
   {
     const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const seenD = new Set();
+    const wordsBefore = (t) => {
+      let b = t.parentElement, flow = null;
+      const inl = (e) => /^(inline|contents)/.test(getComputedStyle(e).display);
+      while (b && b !== document.body) {
+        flow = b;
+        const up = b.parentElement, ucs = getComputedStyle(up);
+        if (!inl(b) && !(ucs.display.includes('flex') && !ucs.flexDirection.startsWith('column'))) break;
+        b = up;
+      }
+      const wk = document.createTreeWalker(flow, NodeFilter.SHOW_TEXT);
+      wk.currentNode = t;
+      for (let n = wk.previousNode(); n; n = wk.previousNode()) {
+        if (!n.nodeValue.trim() || !visible(n.parentElement) || n.parentElement.closest('.sr-only')) continue;
+        const rg = document.createRange(); rg.selectNodeContents(n);
+        return [...rg.getClientRects()].filter(q => q.width > 1).pop() || null;
+      }
+      return null;
+    };
     for (let t = tw.nextNode(); t; t = tw.nextNode()) {
       const v = t.nodeValue, el = t.parentElement;
       if (!el || v.indexOf('·') < 0 || seenD.has(el) || !visible(el) || el.closest('.sr-only, option, select')) continue;
       for (let i = v.indexOf('·'); i >= 0; i = v.indexOf('·', i + 1)) {
         const rg = document.createRange(); rg.setStart(t, i); rg.setEnd(t, i + 1);
         const r = rg.getBoundingClientRect(); if (!r.width) continue;
-        if (i === 0) continue;
         const pr = document.createRange(); pr.setStart(t, 0); pr.setEnd(t, i);
-        const rs = [...pr.getClientRects()].filter(q => q.width > 0); if (!rs.length) continue;
-        const prevLine = rs[rs.length - 1];
+        const prevLine = [...pr.getClientRects()].filter(q => q.width > 0).pop() || wordsBefore(t);
+        if (!prevLine) continue;
         if (prevLine.bottom <= r.top + 2) { seenD.add(el); add('dot-start', el, 'a "·" starts a line: "' + v.slice(i, i + 24).trim() + '"'); break; }
       }
     }
@@ -2098,6 +2265,24 @@ CHECKS = (
     if (ths.length && !ths.some(drawn)) add('table-cols', dv, 'the column header is hidden');
     if (mvs.length && !mvs.some(drawn)) add('table-cols', dv, 'the MV column is hidden');
   }
+  const cellDrawn = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 1;
+  const HEADS = '.deckview.table ul.rows > .th, .ui-table > .th, .ui-table > .tr.th, table tr:has(> th[scope=col]), table thead > tr';
+  for (const hd of new Set(document.querySelectorAll(HEADS))) {
+    if (!hd.getClientRects().length) continue;
+    const heads = [...hd.children].filter(h => h.textContent.trim() && !h.classList.contains('sr-only') && !h.querySelector(':scope > .sr-only:only-child'));
+    if (!heads.some(cellDrawn)) continue;
+    const box = hd.closest('table, .ui-table, ul.rows');
+    const rows = [...box.querySelectorAll('tr, .tr, .row')].filter(r => r !== hd && !r.matches('.th') && !r.querySelector(':scope > th[scope=col]') && r.closest('table, .ui-table, ul.rows') === box && visible(r));
+    const deck = hd.matches('.deckview.table ul.rows > .th');
+    const same = deck ? rows : rows.filter(r => r.children.length === hd.children.length);
+    for (const h of heads) {
+      const key = deck && [...h.classList][0], i = [...hd.children].indexOf(h);
+      if (deck && !key) continue;
+      const cells = same.map(r => key ? r.querySelector('.' + key) : r.children[i]).filter(c => c && (c.textContent.trim() || c.querySelector('svg, img, input')));
+      if (!cells.length || cells.some(cellDrawn) === cellDrawn(h)) continue;
+      add('table-cols', h, 'the column "' + h.textContent.trim() + '" ' + (cellDrawn(h) ? 'has its header and hides its values' : 'shows its values and hides its header'));
+    }
+  }
 
   for (const e of document.querySelectorAll('[class*=empty]:not(.ui-empty):not(:has(*))')) {
     if (!visible(e) || !e.textContent.trim() || e.closest('.ui-empty, .ctxmenu, .mtgmenu, select')) continue;
@@ -2134,6 +2319,12 @@ CHECKS = (
   for (const f of document.querySelectorAll('input:is([type=text], [type=email], [type=url], :not([type])):not([readonly])')) {
     if (!visible(f) || !f.value || f.matches('[type=search], [role=combobox]') || f.closest('.sr-only')) continue;
     if (f.scrollWidth > f.clientWidth + 1) add('value-cut', f, 'shows ' + f.clientWidth + ' of its value\'s ' + f.scrollWidth + ' px');
+  }
+
+  for (const f of document.querySelectorAll('textarea.oneline')) {
+    if (!visible(f) || !f.value || f.closest('.sr-only')) continue;
+    if (f.scrollWidth > f.clientWidth + 1 || f.scrollHeight > f.clientHeight + 2)
+      add('value-cut', f, 'shows ' + f.clientWidth + 'x' + f.clientHeight + ' of its value\'s ' + f.scrollWidth + 'x' + f.scrollHeight + ' px');
   }
 
   const more = document.querySelector('.topbar nav.site .navmore');
@@ -2174,7 +2365,7 @@ CHECKS = (
   }
   for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
     const lay = (e) => e.closest('dialog, [role=dialog], .mtgbox') || main;
-    if (lay(segs[i]) !== lay(segs[j]) || segs[i].matches('.seg-col') || segs[j].matches('.seg-col')) continue;
+    if (lay(segs[i]) !== lay(segs[j])) continue;
     const a = segs[i].getBoundingClientRect(), b = segs[j].getBoundingClientRect();
     if (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.height, b.height) * .5 && Math.abs(a.height - b.height) > 2)
       { add('seg-width', segs[j], 'beside a switch ' + Math.round(a.height) + 'px tall it is ' + Math.round(b.height) + 'px'); i = segs.length; break; }
@@ -2347,9 +2538,34 @@ class Sweep:
     errors: list[str] = field(default_factory=list)
     probes: list[tuple[str, str, str, int, object]] = field(default_factory=list)
 
+    def grouped(self) -> list[str]:
+        same: dict[tuple, list[Finding]] = {}
+        for f in self.findings:
+            same.setdefault((f.kind, f.el, f.msg, f.text), []).append(f)
+        out = []
+        for fs in same.values():
+            more = len({f.page for f in fs}) - 1
+            out.append(fs[0].line() + (f" (and on {more} more pages)" if more else ""))
+        return out
+
 
 def _slug(path: str) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "_", path).strip("_")[:60] or "home"
+
+
+def _tab(browser, server, sid: str, d: Display, variant: str, res: Sweep):
+    from .test_editor_browser import PNG
+
+    ctx = browser.new_context(**d.context() | ({"user_agent": BROWSER_UA} if variant == ANDROID else {}))
+    ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
+    picture = (
+        {"status": 404} if variant == BROKEN else {"status": 200, "content_type": "image/png", "body": PNG}
+    )
+    ctx.route(re.compile(r"https://cards\.scryfall\.io/.*"), lambda route: route.fulfill(**picture))
+    ctx.route(re.compile(r"/decks/[^/]+/check(\?|$)"), lambda route: route.abort())
+    page = ctx.new_page()
+    page.on("pageerror", lambda e: res.errors.append(f"{d.key}: {e}"))
+    return page
 
 
 def sweep(
@@ -2368,7 +2584,6 @@ def sweep(
 ) -> Sweep:
     from playwright.sync_api import sync_playwright
 
-    from .test_editor_browser import PNG
     from .test_scan_browser import _chromium_path
     from .waits import redrawn, settled
 
@@ -2377,46 +2592,49 @@ def sweep(
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         for d in displays:
-            ctx = browser.new_context(**d.context())
-            ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
-            ctx.route(
-                re.compile(r"https://cards\.scryfall\.io/.*"),
-                lambda route: route.fulfill(status=200, content_type="image/png", body=PNG),
-            )
-            ctx.route(re.compile(r"/decks/[^/]+/check(\?|$)"), lambda route: route.abort())
-            page = ctx.new_page()
-            page.on("pageerror", lambda e, d=d: res.errors.append(f"{d.key}: {e}"))
+            tabs: dict[str, object] = {}
             for path in paths:
-                for theme in themes:
-                    for text in texts:
-                        if only is not None and (path, d.key, text) not in only:
-                            continue
-                        ctx.add_cookies([{"name": "mtg_theme", "value": theme, "url": server.base}])
-                        server.db.delete_prefs("user-1", prefixes=("view.",))
-                        url, _, state = path.partition("#")
+                variant = next((v for v in (ANDROID, BROKEN) if path.startswith(v)), "")
+                if variant == ANDROID and not d.touch:
+                    continue
+                if variant not in tabs:
+                    tabs[variant] = _tab(browser, server, sid, d, variant, res)
+                page = tabs[variant]
+                ctx = page.context
+                for text in texts:
+                    if only is not None and (path, d.key, text) not in only:
+                        continue
+                    ctx.add_cookies([{"name": "mtg_theme", "value": themes[0], "url": server.base}])
+                    server.db.delete_prefs("user-1", prefixes=("view.",))
+                    url, _, state = path.removeprefix(variant).partition("#")
+                    try:
+                        r = open_page(page, f"{server.base}{url}", timeout=30_000)
+                    except Exception as exc:
+                        res.errors.append(f"{path} {d.key}: {exc}")
+                        continue
+                    if r is None or r.status != 200:
+                        res.errors.append(f"{path} {d.key}: status {r and r.status}")
+                        continue
+                    if state:
+                        js, opened = STATES[state][:2]
                         try:
-                            r = open_page(page, f"{server.base}{url}", timeout=30_000)
+                            page.evaluate(js)
+                            page.wait_for_selector(opened, state="visible", timeout=5_000)
                         except Exception as exc:
-                            res.errors.append(f"{path} {d.key}: {exc}")
+                            res.errors.append(f"{path} {d.key}: the state did not open ({exc})")
                             continue
-                        if r is None or r.status != 200:
-                            res.errors.append(f"{path} {d.key}: status {r and r.status}")
-                            continue
-                        if state:
-                            js, opened = STATES[state][:2]
-                            try:
-                                page.evaluate(js)
-                                page.wait_for_selector(opened, state="visible", timeout=5_000)
-                            except Exception as exc:
-                                res.errors.append(f"{path} {d.key}: the state did not open ({exc})")
-                                continue
-                            settled(page)
-                        page.evaluate(GROW_MARK)
-                        if text > 1:
-                            page.evaluate(TEXT_SCALE, text)
-                        if state and len(STATES[state]) > 2:
-                            page.evaluate(STATES[state][2])
-                        redrawn(page)
+                        settled(page)
+                    page.evaluate(GROW_MARK)
+                    if text > 1:
+                        page.evaluate(TEXT_SCALE, text)
+                    if state and len(STATES[state]) > 2:
+                        page.evaluate(STATES[state][2])
+                    redrawn(page)
+                    page.evaluate(HOLD_SCROLL)
+                    for theme in themes:
+                        if theme != themes[0]:
+                            page.evaluate(SET_THEME, theme)
+                            redrawn(page)
                         if probe:
                             ans = page.evaluate(probe)
                             res.probes.append((path, d.key, theme, text, ans))
@@ -2424,7 +2642,7 @@ def sweep(
                         copts = {
                             "touch": d.touch,
                             "text": text,
-                            "app": bool(d.ua and "MTGAssistant/" in d.ua),
+                            "app": variant != ANDROID and bool(d.ua and "MTGAssistant/" in d.ua),
                         }
                         seen_f: set[tuple[str, str, str]] = set()
                         for step in range(_STEP_MOST + 1):
@@ -2461,9 +2679,11 @@ def sweep(
                             else:
                                 page.screenshot(path=str(shots_dir / name), full_page=not state)
                             res.shots[(path, d.key, theme, text)] = name
-                        if menus and not state and theme == themes[0]:
-                            _menu_pass(page, path, d, theme, text, res, kinds, shots_dir)
-            ctx.close()
+                    if menus and not state:
+                        page.evaluate(SET_THEME, themes[0])
+                        _menu_pass(page, path, d, themes[0], text, res, kinds, shots_dir)
+            for tab in tabs.values():
+                tab.context.close()
         browser.close()
     return res
 
@@ -2559,8 +2779,10 @@ def _menu_pass(page, path: str, d: Display, theme: str, text: float, res: Sweep,
             page.keyboard.press("Escape")
             page.evaluate(MENU_CLOSE, i)
             page.wait_for_function(
-                "() => !document.querySelector('.ctxmenu, .cs-scrim, .msel-scrim, details.dd[open]')"
-                " && !(window.MtgLayers && (window.MtgLayers.backPending() || window.MtgLayers.isOpen()))",
+                "() => !document.querySelector('.ctxmenu, .cs-scrim, .msel-scrim, .mtgbox-scrim, details.dd[open]')"
+                " && !Object.keys(window).filter(k => k.startsWith('Mtg')).some(k => window[k] && ((window[k].backPending && "
+                "window[k].backPending()) || (window[k].backLanding && window[k].backLanding())))"
+                " && !(window.MtgLayers && window.MtgLayers.isOpen())",
                 timeout=1_000,
             )
         except Exception:
@@ -2669,7 +2891,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         sid, pending = OS._seed(s)
         s.app.state.gateway.decks.archidekt_budget.per_window = 100_000
-        paths = [p.replace("PENDING", pending) for p in a.pages.split(",")] if a.pages else pages(pending)
+        paths = (
+            [p.replace("PENDING", pending) for p in a.pages.split(",")] if a.pages else every_page(pending)
+        )
         only = None
         if a.recheck:
             ledger = json.loads(a.recheck.read_text())

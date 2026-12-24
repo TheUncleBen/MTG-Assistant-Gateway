@@ -10,9 +10,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import ui_matrix as M
+from . import ui_places as PL
 from .waits import open_page
 
-LIB = (Path(__file__).parent / "ui_popups.js").read_text(encoding="utf-8")
+LIB = (
+    f"(() => {{\n{M.PICTURES}\n{(Path(__file__).parent / 'ui_popups.js').read_text(encoding='utf-8')}\n}})();"
+)
 
 MODES = (
     {"key": "100%", "name": "", "factor": 1, "pct": 100},
@@ -45,6 +48,7 @@ ALSO = [
     "/admin/models?remove=weird old card&by=user-1",
 ]
 ASK = "#ask"
+PLACED = "#places"
 TICK = """() => {
   const box = [...document.querySelectorAll('main input[type=checkbox][name]')].find((e) => !e.checked && e.getClientRects().length);
   if (box) box.click();
@@ -65,49 +69,10 @@ QUESTION = {
     "version": 1,
 }
 NOT_OPENED: dict[tuple[str, str], tuple[int, str]] = {
-    ("cardmenu.js", "View.open(base, []);"): (
-        1,
-        "card viewer of a search box's own menu; the same viewer opens from card lists",
-    ),
-    ("deck.js", "window.MtgBox.confirm({"): (
-        2,
-        "asked when the server says how many cards go, or for a card with a note",
-    ),
-    ("deck.js", "Pick.open({"): (
-        2,
-        "printing picker of the quick add box and the card menu; the same picker opens from the card viewer",
-    ),
-    ("deck.js", "box = Box.open({"): (1, "quick add options, for a card picked from live suggestions"),
     ("deck.js", "else if (window.MtgBox) window.MtgBox.openElement("): (
         1,
         "used only if the package script is missing; the same box opens through that script",
     ),
-    ("deck.js", "if (isCustom(card)) { CardView.open(data, acts);"): (
-        1,
-        "viewer of a custom card; the test decks have none",
-    ),
-    ("deck.js", "Box.confirm({"): (1, "asked when the server wants a category change confirmed"),
-    ("decksettings.js", "Box.confirm({"): (1, "asked when the server wants a category change confirmed"),
-    ("lists.js", "Pick.open({"): (1, "printing picker of a pinned card; the test account has none"),
-    ("menus.js", 'var box = Box.open({ title: "Add “'): (
-        1,
-        "adding a package to a deck, from a package's menu; the test account has none",
-    ),
-    (
-        "menus.js",
-        'Menu.open({ head: name, label: "List: " + name, items: items, focusBack: $("summary.kebab", row)',
-    ): (
-        1,
-        "menu of a saved list; the test account has none",
-    ),
-    ("menus.js", 'Menu.open({ head: name2, label: "Deck: '): (1, "long-press menu of a watched deck"),
-    ("menus.js", "var box = Box.open({"): (1, "asked after a name is typed for a deck's collaborator"),
-    ("report.js", "View.open(base, []);"): (
-        1,
-        "card viewer from a report's card table; the test report has no such table",
-    ),
-    ("social.js", "var b = Box.confirm({"): (1, "web address box of the forum editor"),
-    ("undo-box.js", "window.MtgBox.open({"): (1, "the server draws this box for the change to undo"),
 }
 ELSEWHERE: dict[str, dict[tuple[str, str], tuple[int, str]]] = {
     "app": {
@@ -207,10 +172,6 @@ BOX_NAMES = {
     "watchlist_page.py:_box": "w-*",
 }
 BOXES_NOT_OPENED = {
-    "confirm-delete": "drawn only for a waiting deck delete, binder clear or list change; the test data has none",
-    "enter": "drawn only in a contest's thread; the test forum has none",
-    "rm-model-*": "drawn only for a report that played the member's own card models; the test report has none",
-    "rv-stop": "drawn only while a test is running",
     "wl-new": "never drawn: lists_page.py gives the hub no watchlist lists",
 }
 
@@ -338,6 +299,7 @@ def furnish(server) -> None:
     )
     with server.db.tx() as c:
         c.execute("UPDATE watch_cards SET list_name = 'Friday Night Magic wants' WHERE id = 'w1'")
+    PL.stock(server)
 
 
 @dataclass
@@ -353,7 +315,8 @@ class PopSweep:
 
 
 def paths_of(pending: str) -> list[str]:
-    return [p for p in M.pages(pending) if "#" not in p] + ALSO
+    listed = [p for p in M.pages(pending) if "#" not in p] + ALSO
+    return listed + PL.PAGES + [f"{p}{PLACED}" for p in PL.PLACES]
 
 
 def shorts() -> list[list[str]]:
@@ -380,6 +343,7 @@ def options(
     first=None,
     boxes=(),
     rest=False,
+    places=None,
 ) -> dict:
     return {
         "themes": list(themes),
@@ -394,6 +358,7 @@ def options(
         "first": first,
         "boxes": list(boxes),
         "rest": rest,
+        "places": places and [{**at, "go": i} for i, at in enumerate(places)],
         "recipes": list(recipes or RECIPES),
         "shorts": shorts(),
     }
@@ -404,7 +369,7 @@ def sweep(
     sid: str,
     paths: list[str],
     *,
-    displays: list[M.Display] = M.DISPLAYS,
+    displays: list[M.Display] = M.POP_DISPLAYS,
     themes: tuple[str, ...] = M.THEMES,
     modes=MODES,
     pops: bool = True,
@@ -419,12 +384,10 @@ def sweep(
     from .waits import redrawn
 
     res = into or PopSweep()
-    armed = {"on": False, "ask": False}
+    armed: dict = {"on": False, "ask": False, "places": False}
     exe = _chromium_path()
     with sync_playwright() as p:
-        browser = p.chromium.launch(
-            executable_path=exe, args=["--no-sandbox", "--disable-frame-rate-limit", "--disable-gpu-vsync"]
-        )
+        browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         for d in displays:
             ctx = browser.new_context(**d.context(), reduced_motion="reduce", service_workers="block")
             ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
@@ -437,10 +400,13 @@ def sweep(
 
             def leave(route):
                 moves = route.request.is_navigation_request()
-                if armed["on"] and armed["ask"] and not moves and preview(route.request):
+                if armed["places"] and "/decks/api/packages?" in route.request.url:
+                    route.fulfill(status=200, json=PL.PACKAGES)
+                elif armed["on"] and armed["ask"] and not moves and preview(route.request):
                     route.fallback()
                 elif armed["on"] and armed["ask"] and not moves and route.request.method != "GET":
-                    route.fulfill(status=200, json=QUESTION)
+                    cut = armed["places"] and '"remove"' in (route.request.post_data or "")
+                    route.fulfill(status=200, json=PL.REMOVAL if cut else QUESTION)
                 elif armed["on"] and (moves or route.request.method != "GET"):
                     route.fulfill(status=204)
                 elif not route.request.url.startswith((server.base, "https://cards.scryfall.io/", "data:")):
@@ -455,8 +421,10 @@ def sweep(
             boxes: list[str] = []
             asks = [f"{path}{ASK}" for path in paths if pops and not rest and path in ASKS]
             for path in [*paths, *asks]:
-                armed["ask"] = path.endswith(ASK)
-                first = ASKS[path.removesuffix(ASK)] if armed["ask"] else None
+                armed["places"] = path.endswith(PLACED)
+                places = PL.PLACES[path.removesuffix(PLACED)] if armed["places"] else None
+                armed["ask"] = path.endswith(ASK) or armed["places"]
+                first = ASKS[path.removesuffix(ASK)] if path.endswith(ASK) else None
                 known: set[tuple] = set()
                 count = [0, 0]
                 rounds: list[tuple[str | None, list[str] | None]] = [(None, None)]
@@ -473,11 +441,14 @@ def sweep(
                         break
                     redrawn(page)
                     armed["on"] = True
-                    if armed["ask"]:
+                    if first:
                         page.evaluate(TICK)
                     page.evaluate(LIB)
+                    if places:
+                        steps = ", ".join(f"({at['go']})" for at in places)
+                        page.evaluate(f"() => {{ window.__pp.places = [{steps}]; }}")
                     fresh = alone or armed["ask"]
-                    scales = modes[:2] if armed["ask"] else modes
+                    scales = modes[:2] if first else modes
                     if alone:
                         scales = [m for m in modes if m["key"] == alone] + list(modes[:1])
                     o = options(
@@ -493,6 +464,7 @@ def sweep(
                         first,
                         boxes,
                         rest,
+                        places,
                     )
                     try:
                         got = page.evaluate("(o) => window.__pp.run(o)", o)
@@ -584,7 +556,7 @@ def main(argv: list[str] | None = None) -> int:
         furnish(s)
         s.app.state.gateway.decks.archidekt_budget.per_window = 100_000
         paths = [p.replace("PENDING", pending) for p in a.pages.split(",")] if a.pages else paths_of(pending)
-        disp = [d for d in M.DISPLAYS if not a.displays or d.key in a.displays.split(",")]
+        disp = [d for d in M.POP_DISPLAYS if not a.displays or d.key in a.displays.split(",")]
         t0 = time.time()
         res = PopSweep()
 

@@ -138,6 +138,61 @@ PLANTED |= {
 }
 
 
+CARD = "display:block;background:#999;aspect-ratio:63/88;width:"
+PLANTED |= {
+    "a picture 1.5 px wider": (
+        "pic-grew",
+        "pic",
+        {"MAIN": f"<span class=pic style='{CARD}calc(92px + .107rem)'></span>"},
+    ),
+    "a picture that shrinks": (
+        "pic-grew",
+        "pic",
+        {"MAIN": f"<span class=pic style='{CARD}calc(120px - 1rem)'></span>"},
+    ),
+    "a stand-in without a picture class that grows": (
+        "pic-grew",
+        "span.stand",
+        {"POP": f"<span class=stand style='{CARD}5rem'></span>" + LAST},
+    ),
+    "a page that a button changes, with text that doesn't grow": (
+        "text-stays",
+        "Fixed words",
+        {
+            "MAIN": "<button onclick=\"document.getElementById('row').innerHTML="
+            "'<p style=font-size:15px!important>Fixed words</p>'\">Show</button><div id=row></div>"
+        },
+    ),
+    "a page that a button changes, with words that disappear": (
+        "gone-200",
+        "Total price",
+        {
+            "CSS": ".pop{bottom:80px} main{container-type:inline-size}"
+            " @container (max-width:20rem){.wide{display:none}}",
+            "MAIN": "<button onclick=\"document.getElementById('row').innerHTML="
+            "'<p class=wide>Total price</p>'\">Show</button><div id=row></div>",
+        },
+    ),
+    "a picture that grows after a button changes the page": (
+        "pic-grew",
+        "pic",
+        {
+            "MAIN": "<button onclick=\"document.getElementById('row').innerHTML="
+            "'<span class=pic></span>'\">Large</button><div id=row></div>",
+            "CSS": ".pop{bottom:80px} .pic{display:block;background:#999;width:6rem;height:8rem}",
+        },
+    ),
+}
+SOUND = {
+    "a picture that keeps its size": {"MAIN": f"<span class=pic style='{CARD}92.4px'></span>"},
+    "a page that a button changes": {
+        "MAIN": "<button onclick=\"document.getElementById('row').innerHTML="
+        "'<p>Added words</p><span class=pic></span>'\">Show</button><div id=row></div>",
+        "CSS": ".pop{bottom:80px} .pic{display:block;background:#999;width:90px;height:126px}",
+    },
+}
+
+
 def _run(parts: dict[str, str], modes=U.MODES, seen=(), dead=()) -> dict:
     from playwright.sync_api import sync_playwright
 
@@ -173,6 +228,14 @@ def test_each_planted_fault_is_found(fault: str) -> None:
     got = _run(parts)
     hits = [f for f in got["found"] if f["kind"] == kind and words in f["el"]]
     assert hits, (fault, got["found"])
+
+
+@pytest.mark.parametrize("page", list(SOUND))
+def test_each_sound_page_stays_silent(page: str) -> None:
+    got = _run(SOUND[page])
+    assert got["found"] == [], got["found"]
+    if "button" in page:
+        assert [c for c in got["changed"] if "[200% text]" in c], got["changed"]
 
 
 def test_a_pop_up_known_from_an_earlier_page_is_still_compared() -> None:
