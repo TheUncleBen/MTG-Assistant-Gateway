@@ -738,7 +738,6 @@ ADMIN_CSS = """
   .am .ui-table .th{display:none}
   .am .ui-table .sm-hide{display:none}
   .am .ui-table .sm-only{display:inline;flex-basis:100%} } }
-.am .wdg .go > .btn:not(:only-child){padding:0 .7rem}
 @supports (grid-template-rows:subgrid){
   .am .ui-widgets{--col:max(13rem,min(50% - .4rem,(54.25rem - 100%) * 1000));display:grid;
     grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--col)),1fr))}
