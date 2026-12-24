@@ -1733,7 +1733,8 @@
       if (own) {
         var p = b.parentElement, pr = p.getBoundingClientRect(), cs = getComputedStyle(p);
         var room = pr.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-        own = b.getBoundingClientRect().width < room - 1;
+        var column = /flex$/.test(cs.display) && /^column/.test(cs.flexDirection);
+        own = !column && b.getBoundingClientRect().width < room - 1;
       }
       if (own) b.classList.add("btn-row");
       if (own && b.parentElement) b.parentElement.classList.add("has-btn-row");
