@@ -31,6 +31,7 @@ class Plant:
     sound: str
     text: int = 1
     width: int = 412
+    app: bool = False
     says: str = ""
 
 
@@ -246,6 +247,14 @@ PLANTS: dict[str, Plant] = {
         "<p>Paid to: None</p>",
         "<select><option>TCG Land</option><option>None</option></select>",
     ),
+    "the app's Save under the first field": Plant(
+        "stranded",
+        "<form><input aria-label=Name style='display:block'><div style='display:flex;justify-content:flex-end'>"
+        "<button>Save profile</button></div><input aria-label=City style='display:block'></form>",
+        "<form><div style='display:flex;justify-content:flex-end'><button>Save profile</button></div>"
+        "<input aria-label=Name style='display:block'><input aria-label=City style='display:block'></form>",
+        app=True,
+    ),
     "a small link beside a label": Plant(
         "target",
         "<ul><li>Tools <a href='#'>Edit</a></li></ul>",
@@ -274,7 +283,7 @@ def _check(page, plant: Plant, html: str) -> list[str]:
     page.evaluate(M.GROW_MARK)
     if plant.text > 1:
         page.evaluate(M.TEXT_SCALE, plant.text)
-    found = page.evaluate(M.CHECKS, {"touch": True, "text": plant.text, "app": False})
+    found = page.evaluate(M.CHECKS, {"touch": True, "text": plant.text, "app": plant.app})
     return [f"{f['el']} {f['msg']}" for f in found if f["kind"] == plant.kind and plant.says in f["msg"]]
 
 

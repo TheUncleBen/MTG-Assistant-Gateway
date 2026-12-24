@@ -722,7 +722,9 @@ CHECKS = (
     const atEnd = br.right - r.right <= 12, atStart = r.left - br.left <= 12;
     const atFoot = formSave && ![...b.form.querySelectorAll('input:not([type=hidden]), select, textarea')]
         .some((f) => visible(f) && f.getBoundingClientRect().top >= r.bottom - 2);
-    if (formSave && atEnd && atFoot) continue;
+    const atHead = opts.app && formSave && ![...b.form.querySelectorAll('input:not([type=hidden]), select, textarea')]
+        .some((f) => visible(f) && f.getBoundingClientRect().bottom <= r.top + 2);
+    if (formSave && atEnd && (atFoot || atHead)) continue;
     if (atEnd) {
       const host = b.closest('body > .card, .mtgbox, [role=dialog]');
       if (host && b.closest('.actions, .acts, .ui-actions') && ![...host.querySelectorAll('*')].some(e =>
