@@ -12,7 +12,7 @@ from .test_scan_browser import Server as ScanServer
 from .test_scan_browser import _chromium_path
 from .test_scan_browser import server as scan_server  # noqa: F401
 from .test_suggest_browser import Server
-from .waits import expect, open_page, poll, reload_page
+from .waits import expect, open_page, poll, quiet, reload_page
 
 pytest.importorskip("playwright")
 
@@ -233,6 +233,46 @@ def test_a_scan_deleted_during_its_save_opens_no_new_deck(scan) -> None:
     late[0][0].fulfill(response=late[0][1])
     scan.wait_for_timeout(300)
     assert scan.url.endswith("/scan")
+
+
+def test_a_new_scan_deleted_during_its_first_save_opens_no_new_deck(scan) -> None:
+    _list(scan, "Trade")
+    late = []
+
+    def keep_the_answer(route) -> None:
+        if route.request.method == "POST":
+            late.append((route, route.fetch()))
+        else:
+            route.fallback()
+
+    scan.route("**/scan/api/sessions", keep_the_answer)
+    scan.get_by_role("button", name="New deck from these cards").click()
+    poll(scan, lambda: len(late) == 1)
+    scan.get_by_role("tab", name="Sessions").click()
+    scan.get_by_role("button", name="Delete Trade").click()
+    scan.get_by_role("button", name="Yes").click()
+    poll(scan, lambda: _saved(scan) == [])
+    late[0][0].fulfill(response=late[0][1])
+    scan.wait_for_timeout(300)
+    assert scan.url.endswith("/scan")
+    assert scan.evaluate("() => window.__scan.state.sessionId") is None
+    assert scan.evaluate("() => window.__scan.state.dirty") is True
+
+
+def test_a_save_that_names_the_scan_does_not_stop_the_next_one_from_opening(scan) -> None:
+    _saved_scans(scan, "Second")
+    _list(scan)
+    saving = Held(scan, "**/scan/api/sessions")
+    scan.click("#save-btn")
+    saving.wait()
+    opening = Held(scan, "**/scan/api/sessions/*", "GET")
+    scan.get_by_role("tab", name="Sessions").click()
+    scan.locator(".sessions li a", has_text="Second").click()
+    opening.wait()
+    saving.let_all_go()
+    poll(scan, lambda: scan.evaluate("() => !!window.__scan.state.sessionName"))
+    opening.let_all_go()
+    expect(scan.locator("#session-name")).to_have_value("Second")
 
 
 def test_cards_taken_off_the_list_do_not_go_to_the_binder(scan) -> None:
@@ -637,3 +677,104 @@ def test_the_last_custom_card_search_is_the_one_shown(gateway) -> None:
     gateway.wait_for_timeout(500)
     expect(rows).to_have_count(0)
     assert gateway.url.endswith("q=zzzz")
+
+
+def test_more_rows_can_be_asked_for_again_after_a_search_that_failed(gateway) -> None:
+    from .test_collection_page_browser import _seed as fill
+
+    fill(gateway.gateway, 60)
+    open_page(gateway, f"{gateway.gateway.base}/collection?view=list")
+    rows = gateway.locator("#cards > li[data-id]")
+    before = rows.count()
+    held = Held(gateway, re.compile(r"/collection/api/rows\?.*offset="), "GET")
+    more = gateway.locator(".loadmore [data-load-more]")
+    more.click()
+    held.wait()
+    failed = []
+
+    def fail(route) -> None:
+        if "offset=" in route.request.url:
+            route.fallback()
+            return
+        failed.append(route.request.url)
+        route.fulfill(status=500, content_type="application/json", body='{"ok": false}')
+
+    gateway.route(re.compile(r"/collection/api/rows\?"), fail)
+    gateway.fill("#col-q", "Card")
+    poll(gateway, lambda: failed)
+    held.let_all_go()
+    expect(more).not_to_have_attribute("aria-disabled", "true")
+    expect(more).not_to_have_attribute("aria-busy", "true")
+    more.click()
+    poll(gateway, lambda: rows.count() > before)
+
+
+def test_a_custom_card_search_that_failed_does_not_change_the_address(gateway) -> None:
+    open_page(gateway, f"{gateway.gateway.base}/lists/custom")
+    gateway.route(
+        re.compile(r"/lists/custom\?q="),
+        lambda route: route.fulfill(status=500, content_type="application/json", body='{"ok": false}'),
+    )
+    gateway.locator(".lp .ui-tools input[type=search]").fill("zzzz")
+    expect(gateway.locator(".toast")).to_be_visible()
+    assert "q=" not in gateway.url
+
+
+def _lock_box(page, name: str):
+    from .test_deck_extras_browser import _pick_card_item
+
+    page.locator(f".deckview .row[data-card='{name}']").first.click(button="right")
+    _pick_card_item(page, "Lock categories")
+    box = page.locator("#lock")
+    expect(box.locator("h2")).to_contain_text(name)
+    return box
+
+
+def _two_cards(page) -> tuple[str, str]:
+    open_page(page, f"{page.gateway.base}/decks/42?view=text")
+    names = page.locator(".deckview .row[data-card]").evaluate_all(
+        "rows => [...new Set(rows.map(r => r.dataset.card))].filter(n => n !== 'Sol Ring')"
+    )
+    return names[0], "Sol Ring"
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_the_lock_box_of_a_second_card_stays_open_and_clean(gateway, fails: bool) -> None:
+    first, second = _two_cards(gateway)
+    waiting = []
+    gateway.route("**/decks/42/lock", lambda route: waiting.append(route))
+    box = _lock_box(gateway, first)
+    box.locator(".acts button", has_text="Lock").click()
+    poll(gateway, lambda: waiting)
+    gateway.keyboard.press("Escape")
+    expect(box).to_be_hidden()
+    _lock_box(gateway, second)
+    said = "Archidekt refused the first card." if fails else "The first card is saved."
+    waiting[0].fulfill(
+        status=200,
+        content_type="application/json",
+        body=json.dumps({"ok": not fails, "message": said, "notice": said}),
+    )
+    expect(gateway.locator(".toast", has_text=said)).to_be_visible()
+    quiet(gateway)
+    expect(box).to_be_visible()
+    expect(box.locator("h2")).to_contain_text(second)
+    expect(box.locator(".boxnote")).to_be_hidden()
+
+
+def test_the_lock_box_shows_the_card_it_was_opened_for(gateway) -> None:
+    first, second = _two_cards(gateway)
+    held = Held(gateway, "**/decks/api/templates", "GET")
+    box = _lock_box(gateway, first)
+    held.wait()
+    gateway.keyboard.press("Escape")
+    expect(box).to_be_hidden()
+    _lock_box(gateway, second)
+    held.wait(2)
+    held.waiting.pop().fallback()
+    sentence = box.locator("[data-sentence]")
+    expect(sentence).not_to_contain_text("Checking")
+    before = sentence.inner_text()
+    held.let_go()
+    gateway.wait_for_timeout(500)
+    assert sentence.inner_text() == before

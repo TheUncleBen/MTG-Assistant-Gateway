@@ -465,6 +465,7 @@
       if (mine !== rowsSeq) return false;
       if (a) { a.removeAttribute("aria-busy"); a.removeAttribute("aria-disabled"); }
       toast((err && err.answered && err.message) || "No connection; the rows could not be read. Try again.", { error: true });
+      return false;
     });
   }
   document.addEventListener("click", function (e) {

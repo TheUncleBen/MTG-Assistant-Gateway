@@ -2168,6 +2168,7 @@
   }
 
   let saving = null, opening = null, drawSummary = () => {};
+  const deleted = new Set();
   const scanText = () => JSON.stringify([state.sessionName, state.items]);
   function sendScan() {
     const scan = state.scan, name = state.sessionName, sent = scanText();
@@ -2176,9 +2177,12 @@
     run.done = (state.sessionId ? api('/scan/api/sessions/' + encodeURIComponent(state.sessionId), 'PUT', payload)
       : api('/scan/api/sessions', 'POST', payload)).then((out) => {
       if (state.scan !== scan) return out;
+      if (deleted.has(out.id)) { state.scan = {}; state.sessionId = null; state.dirty = true; saveDraft(); drawSummary(); return out; }
+      const untouched = opening && opening.text === scanText();
       state.dirty = scanText() !== sent;
       state.sessionId = out.id;
       if (state.sessionName === name) state.sessionName = out.name;
+      if (untouched) opening.text = scanText();
       saveDraft(); drawSummary();
       return out;
     }).finally(() => { if (saving === run) saving = null; });
@@ -2278,12 +2282,13 @@
       const byId = {};
       const load = (full) => { state.scan = {}; state.items = full.items; state.sessionId = full.id; state.sessionName = full.name; state.dirty = false; saveDraft(); renderBadge(); showTab('list'); };
       const open = async (s) => {
-        const mine = opening = {}, before = scanText(), scan = state.scan;
+        const mine = opening = { text: scanText() }, scan = state.scan;
         const full = await api('/scan/api/sessions/' + encodeURIComponent(s.id));
-        if (opening === mine && state.scan === scan && scanText() === before) load(full);
+        if (opening === mine && state.scan === scan && scanText() === mine.text) load(full);
       };
       const del = (s, anchor) => askConfirm(anchor, 'Delete “' + s.name + '” from the gateway?', async () => {
-        await api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {});
+        deleted.add(s.id);
+        try { await api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {}); } catch (err) { deleted.delete(s.id); throw err; }
         if (state.sessionId === s.id) { state.scan = {}; state.sessionId = null; state.dirty = true; saveDraft(); }
         showTab('sessions');
       });

@@ -505,7 +505,7 @@
     a.setAttribute("aria-busy", "true"); a.setAttribute("aria-disabled", "true");
     var mine = searchSeq;
     Fetch.answer(href).then(function (d) {
-      if (mine !== searchSeq) return;
+      if (mine !== searchSeq) { a.removeAttribute("aria-busy"); a.removeAttribute("aria-disabled"); return; }
       if (!d.ok) throw d;
       var tmp = document.createElement("ul");
       tmp.innerHTML = d.html;
@@ -527,8 +527,8 @@
       if (focus) focus.focus({ preventScroll: true });
       if (window.MtgLoadMore) window.MtgLoadMore.loaded();
     }).catch(function (d) {
-      if (mine !== searchSeq) return;
       a.removeAttribute("aria-busy"); a.removeAttribute("aria-disabled");
+      if (mine !== searchSeq) return;
       var pr = window.MtgLoadMore ? window.MtgLoadMore.failed(d, { inline: true }) : Fetch.problem(d, "nothing more could be loaded");
       strip(pr.text, "error", pr.actions);
     });
