@@ -106,6 +106,9 @@ def _ends_and_text(page, cf, key: str, name: str | None, d, theme: str, kinds, r
                 )
 
 
+LONG_TITLE = "1× Aesi, Tyrant of Gyre Strait and the Great Distortion of a Thousand Faces"
+
+
 def cases() -> list[tuple]:
     from mtg_gateway.approve import APPROVAL_META_KEY, APPROVAL_SET_META_KEY
 
@@ -118,6 +121,10 @@ def cases() -> list[tuple]:
     def open_row(card):
         card.locator(".row.cardrow").first.click()
         card.locator("#dtext", has_text="Add").wait_for()
+
+    def long_name(card):
+        open_row(card)
+        card.locator("#dname").evaluate("(e, n) => { e.textContent = n; }", LONG_TITLE)
 
     def pick(card):
         card.locator(".tile").first.click()
@@ -158,6 +165,7 @@ def cases() -> list[tuple]:
         ),
         ("deck", "deck-card", DECK_RESULT, ".row.cardrow", {"deck": cb.DECK}, None),
         ("deck-detail", "deck-card", DECK_RESULT, ".row.cardrow", {"deck": cb.DECK}, open_row),
+        ("deck-detail-long", "deck-card", DECK_RESULT, ".row.cardrow", {"deck": cb.DECK}, long_name),
         (
             "account",
             "account-card",
@@ -226,6 +234,7 @@ CARDS = [
     "picker-detail",
     "deck",
     "deck-detail",
+    "deck-detail-long",
     "account",
     "compare",
     "stats",

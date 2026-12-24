@@ -225,6 +225,35 @@ def test_every_panel_of_the_chat_cards_is_checked() -> None:
     assert res.panels == ui_cards.panels()
 
 
+UNDER_THE_BUTTON = """(e) => { const s = document.createElement('style');
+s.textContent = '.detail .top.x h1{padding-right:0} .detail .top.x h1::before{display:none}';
+document.head.append(s); }"""
+
+
+@pytest.mark.parametrize("planted", [True, False])
+def test_a_close_button_over_a_cards_long_title_is_found(monkeypatch, planted: bool) -> None:
+    if _chromium_path() == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    from . import ui_cards as C
+
+    *case, opened = next(c for c in C.cases() if c[0] == "deck-detail-long")
+
+    def then(card) -> None:
+        opened(card)
+        if planted:
+            card.locator("#dname").evaluate(UNDER_THE_BUTTON)
+
+    monkeypatch.setattr(C, "cases", lambda: [(*case, then)])
+    res = C.sweep(
+        displays=[d for d in M.DISPLAYS if d.key == "phone"],
+        themes=("light",),
+        texts=(1, 2),
+        kinds={"overlap-200"},
+    )
+    assert res.errors == []
+    assert any("Close" in f.msg for f in res.findings) is planted
+
+
 def test_the_page_shots_reach_the_page_end() -> None:
     assert M.screen_tops(780, 780) == [0]
     assert M.screen_tops(780, 10_000)[-1] == 10_000 - 780

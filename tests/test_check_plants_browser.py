@@ -310,6 +310,13 @@ PLANTS: dict[str, Plant] = {
         "<p style='width:90px;overflow:hidden;white-space:nowrap'>1 <b>x</b> Aesi, Tyrant of Gyre Strait</p>",
         "<p style='overflow:hidden;white-space:nowrap'>1 <b>x</b> Aesi, Tyrant</p>",
     ),
+    "a wide button at no edge of its column": Plant(
+        "loose-button",
+        "<div style='width:380px;padding:0 40px 0 0'><div style='width:320px;margin-left:20px'><p>Your account</p>"
+        "<div style='padding-left:14px'><button style='width:290px'>Link Archidekt on the Account page now</button></div></div></div>",
+        "<div style='width:380px;padding:0 40px 0 0'><div style='width:320px;margin-left:20px'><p>Your account</p>"
+        "<div style='text-align:right'><button style='width:290px'>Link Archidekt on the Account page now</button></div></div></div>",
+    ),
     "a small link beside a label": Plant(
         "target",
         "<ul><li>Tools <a href='#'>Edit</a></li></ul>",

@@ -491,6 +491,13 @@ CHECKS = (
         add('loose-button', b, 'alone on its line and stretched to ' + Math.round(br.width) + 'px: neither its own ' +
           Math.round(natural) + 'px nor its column\'s ' + Math.round(crr - cl) + 'px nor a panel\'s');
     } else if (!near(br.left, cl) && !near(br.right, crr) && !near((br.left + br.right) / 2, (cl + crr) / 2)) {
+      let atEdge = false;
+      for (let a = b.parentElement; a && a !== C && !atEdge; a = a.parentElement) {
+        const q = a.getBoundingClientRect(), qs = getComputedStyle(a);
+        const ql = q.left + parseFloat(qs.paddingLeft) + parseFloat(qs.borderLeftWidth), qr = q.right - parseFloat(qs.paddingRight) - parseFloat(qs.borderRightWidth);
+        atEdge = q.width > innerWidth * .6 && [...a.children].filter(visible).length > 1 && (near(br.left, ql) || near(br.right, qr));
+      }
+      if (atEdge) continue;
       add('loose-button', b, 'alone on its line at neither edge nor the middle of its column (' +
         Math.round(br.left - cl) + 'px from its left)');
     }
