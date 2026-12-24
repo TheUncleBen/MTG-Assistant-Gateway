@@ -22,15 +22,18 @@ from .pattern_timing import (
     unread_calls,
 )
 
+MAX_REASON = 2_000
+MAX_PATH = 500
+
 SRC = Path(mtg_gateway.__file__).parent
 OWN_TEXT = "the gateway's own pages and settings"
 SERVICE_TEXT = "answers of the research service, not what a member typed"
 LINE = "a deck line of at most 300 characters"
 
 SHORT: dict[tuple[str, str], tuple[int, str]] = {
-    ("app.py", r"^(?P<msg>.*?)(?<!\s)\s*\[type="): (app.MAX_REASON, "one argument's reason, cut before"),
+    ("app.py", r"^(?P<msg>.*?)(?<!\s)\s*\[type="): (MAX_REASON, "one argument's reason, cut before"),
     ("app.py", r"\.(?:[a-z-]+\[[^\]]*\]|[A-Z]\w*)(?=\.|$)"): (
-        app.MAX_PATH,
+        MAX_PATH,
         "one argument's path, cut before",
     ),
     ("browse.py", r"^(?P<name>.*?)\s*\((?P<code>"): (300, "the name of a precon product"),
@@ -190,12 +193,12 @@ def test_a_reason_past_its_length_is_kept_short_and_not_taken_apart(monkeypatch)
 
     real, seen = app._REASON, Seen()
     monkeypatch.setattr(app, "_REASON", seen)
-    for size in (50, app.MAX_REASON - 100, app.MAX_REASON + 100, 40_000):
+    for size in (50, MAX_REASON - 100, MAX_REASON + 100, 40_000):
         said = app._schema_problems(
             f"Error executing tool x: 1 validation error for y\na\n  {'b' * size} [type=missing]\n"
         )
         assert said and len(said) <= 1_500
-    assert len(seen.lengths) == 2 and max(seen.lengths) <= app.MAX_REASON
+    assert len(seen.lengths) == 2 and max(seen.lengths) <= MAX_REASON
 
 
 def test_the_page_scripts_use_the_same_patterns() -> None:
