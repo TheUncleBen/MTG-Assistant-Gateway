@@ -133,7 +133,7 @@ var Bridge = (function () {
     for (i = 1; i < end; i += 2)
       if (src[i + 1] === "·" || !p.closest(".name, [data-name]") && /^\d[\d,.]*$/.test(src[i - 1].split(/[^\p{L}\p{N},.]/u).pop()) && UNIT.test(src[i + 1])) join(i);
     i = end - 1;
-    if (el && i > 0 && !on[i] && src[i - 1] && src[end].indexOf(NB) < 0 &&
+    if (el && i > 0 && !on[i] && words[end][0] && words[i - 1][0] && src[end].indexOf(NB) < 0 &&
         (r.on[i] || words[end][0].top > words[i - 1].slice(-1)[0].bottom - 2)) join(i);
     var now = src.map(function (x, k) { return on[k] ? NB : x; }).join("");
     if (now !== v) out.push(function () { t.nodeValue = r.now = now; r.on = on; });

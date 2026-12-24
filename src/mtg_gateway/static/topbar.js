@@ -1584,15 +1584,19 @@
       home.insertBefore(g, first);
       while (g.lastChild !== last) g.appendChild(g.nextSibling);
     }
+    function over(s, by) {
+      s.style.position = by ? "relative" : ""; s.style.left = by; s.style.marginLeft = by && "-" + by;
+    }
     function stop(box, c, segs, out) {
       var end = c.el.closest(".stop") || c.t, whole = end.previousSibling, g = document.createRange();
       if (!whole || whole.nodeType !== 1 || !whole.contains(box) || c.a !== 0) return;
+      rects(c);
       g.selectNodeContents(box);
       var w = Array.prototype.reduce.call(g.getClientRects(), function (a, q) { return a + q.width; }, 0);
-      var room = segs.space(), long = !fits(w, room), hang = !long && !fits(w + c.w, room) ? -Math.ceil(c.w) + "px" : "";
+      var room = segs.space(), long = !fits(w, room), hang = !long && !fits(w + c.w, room) ? Math.ceil(c.w) + "px" : "";
       if (box.classList.contains("brk") === long) out.push(function () { box.className = long ? "brk-long" : "brk"; });
       if (end.nodeType === 1) {
-        if (end.style.marginRight !== hang) out.push(function () { end.style.marginRight = hang; });
+        if (end.style.left !== hang) out.push(function () { over(end, hang); });
         return;
       }
       out.push(function () {
@@ -1600,7 +1604,7 @@
         tie.className = "glue";
         s.className = "stop";
         s.textContent = word(c);
-        s.style.marginRight = hang;
+        over(s, hang);
         end.nodeValue = end.nodeValue.slice(n);
         whole.parentNode.insertBefore(tie, whole);
         tie.appendChild(whole);
@@ -1842,19 +1846,23 @@
         });
       });
     }
-    function broken(el, room) {
+    function broken(el, room, re) {
       var t = el.firstChild, most = 0;
       if (!t || t.nodeType !== 3) return 0;
-      [/\S+/g, /[^\s-]+/g].forEach(function (re) {
-        for (var m; !most && (m = re.exec(t.nodeValue));) {
-          var g = document.createRange();
-          g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
-          var rs = Array.prototype.filter.call(g.getClientRects(), function (q) { return q.width > 0; });
-          var w = rs.reduce(function (n, q) { return n + q.width; }, 0);
-          if (rs.length > 1 && Math.abs(rs[0].top - rs[rs.length - 1].top) > 2 && fit.fits(w, room)) most = w;
-        }
-      });
+      for (var m; !most && (m = re.exec(t.nodeValue));) {
+        var g = document.createRange();
+        g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+        var rs = Array.prototype.filter.call(g.getClientRects(), function (q) { return q.width > 0; });
+        var w = rs.reduce(function (n, q) { return n + q.width; }, 0);
+        if (rs.length > 1 && Math.abs(rs[0].top - rs[rs.length - 1].top) > 2 && fit.fits(w, room)) most = w;
+      }
       return most;
+    }
+    function torn(r, n, room) {
+      if (broken(n, room, /[^\s-]+/g)) return true;
+      if (!broken(n, room, /\S+/g)) return false;
+      if (!r.waited) r.held = true;
+      return r.waited;
     }
     function boxOf(r) {
       var e = r.row;
@@ -1876,7 +1884,7 @@
     }
     function why(r, n, room) {
       if (!n.getClientRects().length) return "";
-      if (broken(n, room)) return "word";
+      if (torn(r, n, room)) return "word";
       if (overflows(r.row, boxOf(r))) return "over";
       if (fit.css(n).s.overflowX === "visible" && n.clientWidth > 0 && n.scrollWidth > n.clientWidth + 1 && fit.fits(n.scrollWidth, room))
         return "over";
@@ -1892,10 +1900,11 @@
     }
     function judge(r) {
       var box = boxOf(r), width = box.clientWidth, size = parseFloat(fit.css(r.names[0]).s.fontSize), key = keyOf(r), room = Math.max(fit.inner(box), stackRoom(r.row));
+      r.waited = !!r.held; r.held = false;
       if (r.on) {
         if (!r.why) return;
         if (r.width === null) r.width = width;
-        var worse = r.why === "word" ? r.names.every(function (n, i) { return !r.parted[i] || broken(n, room) > 0; })
+        var worse = r.why === "word" ? r.names.every(function (n, i) { return !r.parted[i] || torn(r, n, room); })
           : r.why === "lines" && lines(r.names[r.at]) >= r.lines;
         if (worse) { r.bad = r.key; r.why = ""; }
         else if (width > r.width + 16 || size < r.size - 0.01 || r.text !== textOf(r)) r.why = "";
@@ -1906,7 +1915,7 @@
       for (var i = 0; i < r.names.length && !r.why; i++) { r.why = why(r, r.names[i], room); r.at = i; }
       if (!r.why) return;
       r.key = key + "|" + width; r.width = null; r.size = size; r.lines = lines(r.names[r.at]);
-      r.text = textOf(r); r.parted = r.names.map(function (n) { return broken(n, room) > 0; });
+      r.text = textOf(r); r.parted = r.names.map(function (n) { return torn(r, n, room); });
     }
     function trailOf(r) {
       var spec = null, row = r.row;
@@ -1948,6 +1957,7 @@
       them.forEach(function (r) { r.due = false; r.names = r.names.filter(function (n) { return n.isConnected; }); });
       them = them.filter(function (r) { return r.names.length && boxOf(r).getClientRects().length; });
       them.forEach(judge);
+      them.forEach(function (r) { if (r.held) { redo(r); out.push(function () {}); } });
       them.forEach(function (r) { if (r.list) lists.set(r.list, false); });
       all.forEach(function (r) { if (r.why && lists.has(r.list)) lists.set(r.list, true); });
       all.forEach(function (r) {
