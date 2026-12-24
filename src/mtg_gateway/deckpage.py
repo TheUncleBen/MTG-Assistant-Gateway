@@ -3055,7 +3055,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 @media (max-width:599.98px){ .toolbar form.views{
     grid-template-columns:repeat(auto-fit,minmax(min(100%,max(7.5rem,calc(50% - .5rem))),1fr))}
   .toolbar form.views > .field{grid-column:auto!important;grid-row:auto!important}
-  @container (max-width:18em){ .toolbar form.views{grid-template-columns:minmax(0,1fr)} } }
+  @container (max-width:18.2em){ .toolbar form.views{grid-template-columns:minmax(0,1fr)} } }
 .toolbar form.views .field,.toolbar form.views .sel,.toolbar form.views select{min-width:0}
 .comments .thread{margin:.75rem 0 1rem}
 .comments .cmt{border-top:1px solid var(--border);padding:.6rem 0 .4rem}
@@ -3986,14 +3986,14 @@ html.printpick-open{overflow:hidden}
 .printpick .ppasof{margin:0;flex:none;font-size:.93rem;font-weight:400;color:var(--text-muted);
   padding:.5rem .75rem}
 .printpick .ppasof[hidden]{display:none}
-.printpick .ppmain{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 21rem;
+.printpick .ppmain{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) min(21rem,45%);
   grid-template-rows:minmax(0,1fr);gap:1rem;min-height:12rem}
 .printpick .ppscroll{overflow:auto;min-height:0;overscroll-behavior:contain;padding:3px}
 .printpick .ppgrid{--tile-max:165px;list-style:none;margin:0;padding:0;display:grid;
   grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:.75rem}
 .printpick .ppgrid li{min-width:0;display:flex}
 .pptile{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
-  gap:.4rem;width:100%;height:auto;min-width:0;margin:0;padding:.4rem;border:2px solid var(--border-soft);
+  gap:.4rem;width:100%;height:auto;min-width:0;margin:0;padding:5.6px;border:2px solid var(--border-soft);
   border-radius:8px;background:var(--surface-2);color:var(--text);text-align:left;font-weight:400;
   cursor:pointer}
 .pptile:hover{border-color:var(--orange);background:var(--surface-2);color:var(--text)}
@@ -4020,7 +4020,7 @@ html.printpick-open{overflow:hidden}
   background:var(--surface);color:var(--text);font-size:.76rem;line-height:1.45}
 .ppchip.ppflag{border-color:var(--orange);color:var(--orange-text);font-weight:700}
 .ppchip.ppmine{border-color:var(--orange);font-weight:700}
-.pptile.compact{padding:.2rem;gap:.15rem;border-radius:6px;border-color:transparent}
+.pptile.compact{padding:2.8px;gap:.15rem;border-radius:6px;border-color:transparent}
 .pptile.compact.current{border-color:var(--orange)}
 .pptile.compact .ppcode{font-size:.7rem;overflow-wrap:break-word;
   text-align:center}
@@ -4033,7 +4033,7 @@ html.printpick-open{overflow:hidden}
 .printpick .pppreview{min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;
   flex-direction:column;
   gap:.75rem;border-left:1px solid var(--border-soft);padding:0 .25rem 0 1rem}
-.pppreview .ppbig{width:100%;max-width:18rem;align-self:center;flex:none}
+.pppreview .ppbig{width:100%;max-width:252px;align-self:center;flex:none}
 .pppreview .ppbig img,.pppreview .ppbig .ph{display:flex;width:100%;aspect-ratio:5/7;border-radius:4.5%;
   object-fit:cover;background:var(--surface-2)}
 .pppreview .ppinfo{display:flex;flex-direction:column;gap:.4rem;min-width:0}
@@ -4063,7 +4063,7 @@ html.printpick-open{overflow:hidden}
   .printpick .ppbox.previewing .pptools,.printpick .ppbox.previewing .ppstatus,
   .printpick .ppbox.previewing .ppasof{display:none}
   .printpick .pppreview .ppback{display:inline-flex}
-  .pppreview .ppbig{max-width:min(20rem,72%)}
+  .pppreview .ppbig{max-width:min(280px,calc(72vw - 21.6px))}
   .printpick .ppfilters{grid-template-columns:repeat(2,minmax(0,1fr))}
   .printpick .ppall{grid-column:1 / -1} }
 @media (max-width:700px){

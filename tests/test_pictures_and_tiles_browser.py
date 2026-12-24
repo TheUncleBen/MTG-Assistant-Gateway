@@ -235,3 +235,65 @@ def test_the_picture_check_sees_a_planted_fault(screen, server, path, fault):  #
         redrawn(page)
         found = page.evaluate(ps.CHANGED, 1) + page.evaluate(ps.WORDS_OUT)
         assert bool(found) is planted, found
+
+
+PRINTINGS = """(big) => {
+  const seen = document.querySelector(big ? '.ppbig' : '.pptile .ppimg').getBoundingClientRect();
+  return [seen.width, seen.height];
+}"""
+
+
+@pytest.mark.parametrize("key", ["phone", "fold-720", "laptop"])
+def test_the_pictures_of_the_printings_keep_their_size_at_every_width(screen, server, key):  # noqa: F811
+    page = screen(key)
+    _open(page, server.base, "/decks/42")
+    page.evaluate("() => { MtgPrintPick.open({name: 'Sol Ring', onPick() {}}) }")
+    page.wait_for_selector(".pptile .ppimg")
+    widths = {"phone": (320, 360, 480, 640), "fold-720": (701, 720, 760, 884), "laptop": (900, 1000, 1280)}[
+        key
+    ]
+    bad = []
+    for big in (False, True):
+        if big:
+            page.locator(".pptile").first.click()
+            page.wait_for_selector(".ppbig")
+        for width in widths:
+            page.set_viewport_size({"width": width, "height": 1000})
+            got = []
+            for px in (14, 28):
+                page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
+                redrawn(page)
+                got.append(page.evaluate(PRINTINGS, big))
+            if any(abs(a - b) > 1 for a, b in zip(*got, strict=True)):
+                bad.append((width, big, got))
+    assert not bad, bad
+
+
+PARTED = r"""() => [...document.querySelectorAll('.ph')].flatMap((p) => {
+  const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), out = [];
+  for (let t = walk.nextNode(); t; t = walk.nextNode())
+    for (const m of t.data.matchAll(/[^\s-]+/g)) {
+      const r = document.createRange();
+      r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length);
+      if (new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size > 1) out.push(m[0]);
+    }
+  return out;
+})"""
+
+
+@pytest.mark.parametrize("width", [320, 360])
+@pytest.mark.parametrize(
+    "path", ["/decks/42?view=stacks", "/decks/42?view=grid", "/decks/50?view=stacks", "/collection?view=grid"]
+)
+def test_no_word_parts_inside_an_empty_picture_place_at_large_text(screen, server, path, width):  # noqa: F811
+    page = screen("phone")
+    page.set_viewport_size({"width": width, "height": 780})
+    _open(page, server.base, path)
+    assert page.locator(".ph").count()
+    parted = []
+    for px in (28, 32):
+        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
+        redrawn(page)
+        redrawn(page)
+        parted += page.evaluate(PARTED)
+    assert parted == []

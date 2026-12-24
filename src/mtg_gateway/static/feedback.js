@@ -575,29 +575,35 @@
       var css = getComputedStyle(part), edge = part.getBoundingClientRect(), range = document.createRange();
       var shown = part.offsetWidth ? edge.width / part.offsetWidth : 1;
       range.selectNodeContents(text);
-      if (range.getBoundingClientRect().width > edge.width - (parseFloat(css.paddingLeft) + parseFloat(css.paddingRight)) * shown + 0.1) return true;
+      if (range.getBoundingClientRect().width > edge.width - (parseFloat(css.paddingLeft) + parseFloat(css.paddingRight)) * shown + 0.01) return true;
     }
     return Array.prototype.some.call(box.querySelectorAll(".mana ~ .nm, .nm:has(~ .mana)"), squeezed);
   }
   function fit() {
     queued = false;
     var root = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    var first = root > 14.5 ? 0 : PLAIN, step = first, left = [];
+    var first = root > 14.5 ? 0 : PLAIN, last = first ? PLAIN : STEPS.length - 1, step = first, left = [], broken;
     (first ? seen : all).forEach(function (box) {
       if (!box.isConnected) { seen.delete(box); all.delete(box); return; }
       var key = [root, box.parentElement.clientWidth, box.textContent, box.querySelectorAll(".wide-word").length].join("|");
       if (box.clientWidth && box.fitKey !== key) { box.fitKey = key; left.push(box); }
     });
     if (!left.length) return;
-    if (first < PLAIN) left.forEach(function (box) { box.classList.add("words-try"); });
-    for (; step < STEPS.length && left.length; step++) {
-      left.forEach(function (box) {
-        if (step === PLAIN) box.style.removeProperty("--words"); else box.style.setProperty("--words", STEPS[step]);
-      });
-      if (step === PLAIN) left.forEach(function (box) { box.classList.remove("words-try"); });
-      var more = left.filter(function (box) { return tall(box) || (step < PLAIN && split(box)); });
-      left.forEach(function (box) { if (more.indexOf(box) < 0) box.classList.remove("words-try"); });
-      left = more;
+    function size(box, to) {
+      if (to === PLAIN) box.style.removeProperty("--words"); else box.style.setProperty("--words", STEPS[to]);
+    }
+    if (last !== PLAIN) {
+      left.forEach(function (box) { box.classList.add("words-try"); });
+      for (broken = left; step <= last && broken.length; step++) {
+        broken.forEach(function (box) { size(box, step); });
+        broken = broken.filter(function (box) { return tall(box) || split(box); });
+      }
+      left.forEach(function (box) { box.classList.remove("words-try"); });
+      left = broken;
+    }
+    for (step = PLAIN; step < STEPS.length && left.length; step++) {
+      left.forEach(function (box) { size(box, step); });
+      left = left.filter(tall);
     }
     document.dispatchEvent(new Event("mtg:words-fit"));
   }

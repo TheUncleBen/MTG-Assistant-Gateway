@@ -1014,6 +1014,8 @@ _RAIL_RULES = """
   body{b} .topbar .brand{margin-right:0}
   @container topbar (width < 34em){ body{b} .topbar .brand .word{display:none} }
   body{b} .topbar .topsearch{min-width:0}
+  body{b} .topbar .topsearch .suggest-list{
+    width:min(27rem,calc(100cqw - 43px - max(44px,2.2857rem) - var(--bar-bell,0px)))}
   body{b} .topbar .topsearch .box{grid-template-columns:minmax(0,1fr)}
   html:has(> body{b}){scroll-padding-top:var(--bar-room,66px)}
   body{b} .tabbar{display:flex;flex-direction:column;align-items:stretch;gap:.25rem;position:fixed;left:0;
@@ -1042,9 +1044,7 @@ _RAIL_RULES = """
   body{b} .tabbar > a[aria-current=page]::before{background:rgba(255,111,0,.22)}
   body{b} .tabbar details.more{display:none}
   body{b} .tabbar > .rail-sep{display:block;height:1px;flex:none;margin:.4rem 20px;background:var(--border)}
-  body{b} .tabbar > a.foot{margin-top:auto;position:sticky;bottom:0;z-index:2;background:var(--toolbar-bg)}
-  body{b} .tabbar.more-end > a.foot::after{content:"";position:absolute;left:0;right:0;bottom:100%;
-    height:2.5rem;pointer-events:none;background:linear-gradient(to bottom,transparent,var(--toolbar-bg))}
+  body{b} .tabbar > a.foot{margin-top:auto}
   body{b} .tabbar.more-start::before,body{b} .tabbar.more-end::after{content:"";flex:none;
     position:sticky;height:2.5rem;pointer-events:none;z-index:1}
   body{b} .tabbar.more-start::before{top:0;margin-bottom:calc(-2.5rem - .25rem);
@@ -1154,12 +1154,14 @@ html .cardgrid{--a:168px;--m:185px;--g:12.6px}
 html .deckview.grid .cards{--a:170px;--m:184px;--g:14px}
 html .deckview.stacks{--a:170px;--m:184px;--g:14px}
 html ul.decklist.grid{--a:220px;--m:239px;--g:25px}
-html .printpick .ppgrid{--a:150px;--m:165px;--g:10.5px}
-@media (max-width:700px){ html .printpick .ppgrid{--a:139px;--m:153px;--g:7px} }
+html .printpick .ppgrid{--a:150px;--m:165px;--g:10.5px;--room:min(713px,calc(100vw - 393px))}
+@media (max-width:899.98px){ html .printpick .ppgrid{--room:calc(100vw - 85px)} }
+@media (max-width:700px){ html .printpick .ppgrid{--a:139px;--m:153px;--g:7px;--room:calc(100vw - 29px)} }
 html .cardgrid,html .deckview.grid .cards,html .deckview.stacks,html ul.decklist.grid,html .printpick .ppgrid{
   --tile-max:var(--m);--tile-min:max(var(--a),min(var(--tile-max),var(--big)));column-gap:var(--g)}
 @supports (width:calc(1px * round(down,tan(atan2(9px,2px)),1))){
-  html .cardgrid,html .deckview.grid .cards,html .deckview.stacks,html ul.decklist.grid{
+  html .cardgrid,html .deckview.grid .cards,html .deckview.stacks,html ul.decklist.grid,
+  html .printpick .ppgrid{
     --fits:max(1,round(down,tan(atan2(var(--room) + var(--g),var(--a) + var(--g))),1));
     --tile-max:min(var(--m),max(calc((var(--room) + var(--g)) / var(--fits) - var(--g)),var(--small)))}
   html .deckview.stacks{--tile-max:min(var(--m),calc((var(--room) + var(--g)) / var(--fits) - var(--g)))} }
@@ -1205,7 +1207,8 @@ html .gf-card > .ph{padding:calc(4.9px / var(--shown))}
 html .deckview .c > .ph{padding-top:max(12%,calc(2.432rem / var(--shown)));
   padding-bottom:max(8%,calc(1.864rem / var(--shown)))}
 html .deckview.stacks .c:has(> .ph){container-type:size;aspect-ratio:5/7}
-html .deckview.stacks .c > .ph{padding-top:3%;padding-left:max(42px,calc((2.717rem + 4px) / var(--shown)))}
+html .deckview.stacks .c > .ph{padding-top:3%;padding-bottom:max(8%,calc(max(26px,1.864rem) / var(--shown)));
+  padding-left:max(42px,calc((2.717rem + 4px) / var(--shown)))}
 html .deckview.stacks .c > .ph:has(> .t.wide-word){padding-left:6%}
 html .deckview.stacks .c > .ph > .t.wide-word::before{
   height:max(34px,calc((2.717rem - 4px) / var(--shown)))}
@@ -1635,8 +1638,10 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-dots > * + :is(.ui-cap,.ui-chip,.ui-lbl,.btn,.btn-plain,
   :has(> .ui-cap,> .ui-chip,> .ui-lbl,> .btn,> .btn-plain))::before{content:none}
 .ui-dots-w{display:block;min-width:0;overflow-x:clip;overflow-clip-margin:0}
-.ui-dots.balanced{display:block;text-wrap:balance;margin-left:-.85rem;clip-path:inset(0 0 0 .85rem)}
-.ui-dots.balanced > *{display:inline-block;margin-left:.85rem;white-space:normal;vertical-align:top}
+.ui-dots.balanced{--gap:min(.85rem,24px);display:block;text-wrap:balance;margin-left:calc(-1 * var(--gap));
+  clip-path:inset(0 0 0 var(--gap))}
+.ui-dots.balanced > *{display:inline-block;margin-left:var(--gap);white-space:normal;vertical-align:top}
+.ui-dots .ui-cap:focus-visible{outline-offset:calc(-2px - var(--hang))}
 .ui-bar{position:sticky;bottom:.75rem;z-index:20;display:flex;flex-wrap:wrap;
   align-items:center;gap:.5rem;padding:.6rem .75rem;margin:.5rem 0 1rem;background:var(--surface);
   border:1px solid var(--card-border);border-radius:var(--radius-lg);box-shadow:var(--shadow)}
@@ -2207,6 +2212,7 @@ _TOPSEARCH_CSS = """
 @media (min-width:600px){
   body.navrail:not(.app) .topbar .searchbtn{display:none}
   body.navrail:not(.app) .topbar .topsearch{display:block;flex:1 1 auto;max-width:40rem;margin:0 auto}
+  body.navrail:not(.app) .topbar{--bar-bell:calc(8px + max(44px,3rem))}
   body.navrail:not(.app) .topbar .wrap{flex-wrap:nowrap;padding-bottom:0}
   body.navrail:not(.app) .topbar .right{flex:1 1 auto;justify-content:flex-end;padding-left:0;min-width:0}
   body.navrail:not(.app) .topbar a.bell{display:inline-flex}

@@ -19,8 +19,6 @@ BAR = r"""() => {
   const input = bar.querySelector('.topsearch input');
   const pen = document.createElement('canvas').getContext('2d');
   pen.font = getComputedStyle(input).font;
-  const bell = [...document.querySelectorAll('a[href="/notifications"]')].filter(shown)
-    .map((e) => e.getBoundingClientRect());
   return {
     high: bar.getBoundingClientRect().height,
     rows: parts.some((p, i) => i && (p.top >= parts[i - 1].bottom || p.bottom <= parts[i - 1].top)) ? 2 : 1,
@@ -30,7 +28,7 @@ BAR = r"""() => {
     hint: pen.measureText('Cards and decks').width,
     asked: input.placeholder,
     button: shown(bar.querySelector('.searchbtn')),
-    alerts: bell.some((r) => r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth),
+    inBar: shown(bar.querySelector('a.bell')),
     wide: document.documentElement.scrollWidth - innerWidth,
   };
 }"""
@@ -67,26 +65,53 @@ def _bar(page, base: str, text: int) -> dict:
 def test_the_top_bar_is_one_row_with_room_between_its_parts_at_every_width(screen, server, key, text):  # noqa: F811
     page = screen(key)
     bad = []
-    for width in range(320, 1001, 20):
+    open_page(page, server.base + "/history")
+    for width in range(320, 1001, 10):
         page.set_viewport_size({"width": width, "height": 800})
-        got = _bar(page, server.base, text)
+        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", 14 * text)
+        redrawn(page)
+        got = page.evaluate(BAR)
         fits = got["high"] <= 72 and got["rows"] == 1 and got["gap"] >= 7.95 and got["wide"] <= 0
-        if not (fits and (got["field"] or got["button"]) and got["alerts"]):
+        if not (fits and (got["field"] or got["button"])):
             bad.append((width, got))
     assert not bad, "\n".join(map(str, bad[:10]))
 
 
 @pytest.mark.parametrize("text", [1, 2])
 @pytest.mark.parametrize("key", [k for k, d in SCREENS.items() if d.width >= 600])
-def test_the_search_field_shows_its_whole_hint_and_alerts_is_in_view(screen, server, key, text):  # noqa: F811
+def test_the_search_field_shows_its_whole_hint_and_a_computer_keeps_the_bell(screen, server, key, text):  # noqa: F811
     got = _bar(screen(key), server.base, text)
     assert got["field"] and got["room"] >= got["hint"] and got["asked"] == "Cards and decks", got
-    assert got["alerts"], got
+    assert got["inBar"] or not key.startswith(("laptop", "desktop")), got
 
 
-def test_the_bar_check_sees_a_planted_fault(screen, server):  # noqa: F811
-    page = screen("fold-720")
-    assert _bar(page, server.base, 2)["gap"] >= 7.95
-    page.add_style_tag(content=".topbar .topsearch{margin-right:-4px!important}")
+@pytest.mark.parametrize("key", ["fold-600", "tablet", "fold-884", "laptop"])
+def test_the_suggestions_of_the_top_search_are_whole_in_view(screen, server, key):  # noqa: F811
+    page = screen(key)
+    _bar(page, server.base, 2)
+    page.locator(".topbar .topsearch input").fill("sol")
+    page.wait_for_selector(".topbar .suggest-list li")
+    box = page.locator(".topbar .suggest-list").bounding_box()
+    left = page.evaluate("() => document.querySelector('.topbar .wrap').getBoundingClientRect().left")
+    assert box["x"] >= left and box["x"] + box["width"] <= page.viewport_size["width"], (box, left)
+
+
+@pytest.mark.parametrize(
+    ("css", "sees"),
+    [
+        (".topbar .topsearch{margin-right:-4px!important}", lambda got: got["gap"] < 7.95),
+        (
+            ".topbar .wrap{flex-wrap:wrap!important} .topbar .right{flex:0 0 100%!important}",
+            lambda got: got["rows"] == 2,
+        ),
+        (".topbar .topsearch{max-width:9rem!important}", lambda got: got["room"] < got["hint"]),
+        (".topbar a.bell{display:none!important}", lambda got: not got["inBar"]),
+    ],
+    ids=["gap", "rows", "hint", "bell"],
+)
+def test_the_bar_check_sees_a_planted_fault(screen, server, css, sees):  # noqa: F811
+    page = screen("laptop")
+    assert not sees(_bar(page, server.base, 2))
+    page.add_style_tag(content=css)
     redrawn(page)
-    assert page.evaluate(BAR)["gap"] < 7.95
+    assert sees(page.evaluate(BAR))
