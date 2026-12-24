@@ -120,6 +120,8 @@ jobs:
       - run: ruff check src tests scripts docker/forge
       - run: ruff format --check src tests scripts docker/forge
         if: ${{ !cancelled() }}
+      - run: npm ci --ignore-scripts --prefix tests/js && python -m tests.js_check
+        if: ${{ !cancelled() }}
 
   test:
     runs-on: ubuntu-latest
@@ -142,9 +144,10 @@ jobs:
       - run: pip install -c constraints.txt -e ".[dev]"
       - run: python3 scripts/fetch_ocr_assets.py
       - run: playwright install --with-deps chromium
-      - run: pytest -q -rs -n auto --maxschedchunk=1 --durations=0 --durations-min=0.2 --ignore=tests/test_ui_matrix_browser.py
+      - run: pytest -q -rfEs -n auto --maxschedchunk=1 --durations=0 --durations-min=0.2 --ignore=tests/test_ui_matrix_browser.py
         env:
           MTG_ONLY_EXPECTED_SKIPS: "1"
+          MTG_RECORD_REACH: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
           MTG_TEST_PARTS: "8"
           MTG_TEST_PART: ${{ matrix.part }}
 
@@ -166,9 +169,10 @@ jobs:
       - run: python3 scripts/fetch_ocr_assets.py
       - run: playwright install --with-deps chromium
       - run: python -m tests.github_machine show
-      - run: pytest -q -rs -n auto --maxschedchunk=1 --durations=0 --durations-min=0.2 tests/test_ui_matrix_browser.py
+      - run: pytest -q -rfEs -n auto --maxschedchunk=1 --durations=0 --durations-min=0.2 tests/test_ui_matrix_browser.py
         env:
           MTG_ONLY_EXPECTED_SKIPS: "1"
+          MTG_RECORD_REACH: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
 
   click-test:
     needs: [test, page-check]

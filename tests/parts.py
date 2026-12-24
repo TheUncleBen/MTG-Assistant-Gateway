@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 TIMES = Path(__file__).with_name("test_times.json")
-SLOW = 1.0
+SLOW = 3.0
 LINE = re.compile(r"(?:^|\s)(\d+\.\d+)s (setup|call|teardown)\s+(tests/\S+\.py::.+?)\s*$")
 
 
