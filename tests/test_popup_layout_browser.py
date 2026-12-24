@@ -1193,3 +1193,25 @@ def test_a_message_covers_no_row_of_the_wide_top_bars_menu(go) -> None:
     page.evaluate(SAY, LONG_ERROR)
     quiet(page)
     assert page.evaluate(COVERED, "details[open] > .menu") == []
+
+
+def test_a_message_leaves_the_field_when_the_page_scrolls(go) -> None:
+    page = go("/decks/42?view=text", 360, 640)
+    field = page.locator("#quick")
+    page.add_style_tag(content="body{padding-top:700px!important}")
+    field.evaluate("(e) => window.scrollBy(0, e.getBoundingClientRect().top - 100)")
+    field.evaluate("(e) => e.focus({ preventScroll: true })")
+    page.evaluate(SAY, LONG_ERROR)
+    quiet(page)
+    page.wait_for_timeout(500)
+    note = page.locator(".toast")
+    target = note.evaluate(RECT)[1] + 10
+    page.evaluate(
+        "(y) => { const f = document.querySelector('#quick');"
+        " window.scrollBy(0, f.getBoundingClientRect().top - y); }",
+        target,
+    )
+    page.wait_for_timeout(700)
+    at, over = field.evaluate(RECT), note.evaluate(RECT)
+    assert abs(at[1] - target) <= 2, (at, target)
+    assert at[3] <= over[1] or at[1] >= over[3], (at, over)

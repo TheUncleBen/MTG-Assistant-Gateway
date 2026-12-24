@@ -314,6 +314,12 @@
     if (document.querySelector(NOTES) || room || list.some(function (m) { return Array.prototype.some.call(m.removedNodes, function (n) { return n.matches && n.matches(NOTES); }); })) place();
   }).observe(document.body, { childList: true });
   document.addEventListener("focusin", function () { if (document.querySelector(NOTES)) placeSoon(); });
+  window.addEventListener("scroll", function () {
+    var on = document.activeElement;
+    if (!on || !on.matches("input, textarea") || !document.querySelector(NOTES)) return;
+    clearTimeout(late);
+    late = setTimeout(place, 150);
+  }, { passive: true });
   window.addEventListener("resize", function () { if (document.querySelector(NOTES)) placeSoon(); });
   window.MtgLayers = {
     room: function () { return room; },
