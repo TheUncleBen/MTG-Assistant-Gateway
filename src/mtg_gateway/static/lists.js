@@ -413,19 +413,22 @@
     var run = function () {
       var q = searchIn.value.trim();
       var href = "/lists/custom" + (q ? "?q=" + encodeURIComponent(q) : "");
-      loadRows(href, true).then(function () {
-        try { history.replaceState(null, "", href); } catch (e) {  }
+      loadRows(href, true).then(function (drawn) {
+        if (drawn !== false) try { history.replaceState(null, "", href); } catch (e) {  }
       });
     };
     searchIn.addEventListener("input", function () { clearTimeout(searchTimer); searchTimer = setTimeout(run, 400); });
     if (form) form.addEventListener("submit", function (e) { e.preventDefault(); clearTimeout(searchTimer); run(); });
   }
 
+  var rowsSeq = 0;
   function loadRows(href, replace) {
     var table = $(".lp .ui-table"), wrap = $(".lp .loadmore"), a = wrap ? $("[data-load-more]", wrap) : null;
     if (!table) return Promise.resolve();
     if (a) { a.setAttribute("aria-busy", "true"); a.setAttribute("aria-disabled", "true"); }
+    var mine = replace ? ++rowsSeq : rowsSeq;
     return Menu.getJSON(href).then(function (d) {
+      if (mine !== rowsSeq) return false;
       if (!d.ok) { var no = new Error(d.message || ""); no.answered = true; throw no; }
       if (replace) $$(".tr:not(.th)", table).forEach(function (tr) { tr.remove(); });
       var tmp = el("div");
@@ -449,9 +452,12 @@
       var count = $(".lp-head h1 .cn, .list-head .ui-sub");
       if (count && d.total != null) count.textContent = d.total.toLocaleString();
       if (!replace && first) { var k = $(".kebab", first); if (k) k.focus({ preventScroll: true }); }
+      return true;
     }).catch(function (err) {
+      if (mine !== rowsSeq) return false;
       if (a) { a.removeAttribute("aria-busy"); a.removeAttribute("aria-disabled"); }
       toast((err && err.answered && err.message) || "No connection; the rows could not be read. Try again.", { error: true });
+      return false;
     });
   }
   document.addEventListener("click", function (e) {
@@ -506,16 +512,18 @@
   });
   $$(".lp-note textarea[data-saves]").forEach(function (ta) {
     var form = ta.closest("form"), tr = ta.closest(".tr");
-    var saveNote = function () {
+    var saving = Promise.resolve();
+    var saveNote = function () { saving = saving.catch(function () {}).then(sendNote); };
+    var sendNote = function () {
       var was = dataOf(tr).notes || "";
-      if (ta.value === was) return;
+      if (ta.value === was) return null;
       var text = ta.value;
       ta.setAttribute("aria-busy", "true");
-      postForm(form.getAttribute("action"), { action: "edit", pin_id: $("[name=pin_id]", form).value, notes: text }).then(function (d) {
+      return postForm(form.getAttribute("action"), { action: "edit", pin_id: $("[name=pin_id]", form).value, notes: text }).then(function (d) {
         ta.removeAttribute("aria-busy");
         if (!d.ok) { Menu.fail(d, "Archidekt refused the note."); return; }
         pinChanged(tr, { notes: text });
-        if (window.MtgDraft) window.MtgDraft.clear(form.getAttribute("data-draft"));
+        if (window.MtgDraft && ta.value === text) window.MtgDraft.clear(form.getAttribute("data-draft"));
         said(d, "Saved on Archidekt.", form.getAttribute("action"));
       }, function () { ta.removeAttribute("aria-busy"); toast(NO_CONNECTION, { error: true }); });
     };

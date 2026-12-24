@@ -65,7 +65,11 @@ plain `pytest tests/e2e` collects nothing.
 
 What CI runs on a pull request, on a merge to `main` and by hand is described
 under [What each workflow does](#what-each-workflow-does). Pull requests always run lint
-and unit tests; non-draft ones also build and smoke-test the image (unless only
+and unit tests. The unit tests run in eight parts, balanced by the times in
+`tests/test_times.json`, slowest tests first; every part reports, also when
+another fails, and prints how many tests of which list it ran. The page check
+runs beside them in eight parts of its own, and the click test after the unit tests
+on a pull request with the `full-sweep` label. Non-draft ones also build and smoke-test the image (unless only
 docs or `android/` changed), run the end-to-end suite when relevant, and build
 the Android app when `android/` changed. The Android push test
 (`android-push-test.yml`) runs the app's notifications on an emulator for
@@ -196,6 +200,33 @@ down (`python -m tests.shared_parts --lower` after moving a page onto the
 shared part). The click sweep runs on a change's pages with
 `MTG_CHECK_PAGES=/a,/b` and on every page with `MTG_FULL_SWEEP=1` before a
 release.
+
+### Running less, and running what GitHub runs
+
+`python -m tests.affected COMMIT` lists the test files that the changes since
+`COMMIT` can reach, `--why` names the changed file behind each one, and `--run`
+runs them. It goes by a record of what each test file ran, read and listed
+(`tests/test_reach.xz`) and takes a test in whenever it cannot tell. It is for
+the time between two full runs; a full run still comes before a merge.
+
+Starting the CI workflow by hand on a branch records that again. Afterwards
+save the logs of its eight test jobs and eight page check jobs, and run
+`python -m tests.affected --learn LOG...` for the record and
+`python -m tests.parts LOG...` for the times.
+
+`python3 -m tests.github_machine` sets up GitHub's versions of Python packages,
+Node.js, Chromium and fonts in a folder of their own (`MTG_GITHUB_MACHINE`, or
+`~/.cache/mtg-github-machine`), stops if a version or the width of a text
+differs from GitHub's, and runs the page check. `run TEST...` runs other tests
+after it. It needs Python 3.12, npm and `dpkg-deb`, and reaches PyPI, npm,
+`cdn.playwright.dev` and `archive.ubuntu.com`. When GitHub's machine changes,
+`python3 -m tests.github_machine save LOG` takes the new values from the log of
+a page check job.
+
+`npm ci --ignore-scripts --prefix tests/js` and then `python -m tests.js_check`
+check all JavaScript with ESLint, also the scripts inside HTML, Python and
+Kotlin files. `tests/js/eslint.config.mjs` holds the rules and the findings
+that were looked at before.
 
 Never point tests at real Archidekt accounts or decks you don't own.
 `tests/live/` has opt-in live checks; read the safety rules that

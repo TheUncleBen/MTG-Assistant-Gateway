@@ -22,7 +22,7 @@ DOCSTRING_MODULES = {
 SETTINGS_FILES = re.compile(
     r"^deploy/.*\.(yml|yaml|conf|example)$|^deploy/proxy/caddy/Caddyfile$|\.env\.example$"
 )
-NOT_CODE = re.compile(r"\.(md|txt|json|png|jpg|jpeg|svg|webp|ico|woff2?|gz|zip|jar|patch|csv)$")
+NOT_CODE = re.compile(r"\.(md|txt|json|png|jpg|jpeg|svg|webp|ico|woff2?|gz|xz|zip|jar|patch|csv)$")
 SKIP = re.compile(
     r"^(LICENSE|VERSION|android/gradlew(\.bat)?|android/gradle/wrapper/.*|.*\.gitignore|\.dockerignore)$"
 )

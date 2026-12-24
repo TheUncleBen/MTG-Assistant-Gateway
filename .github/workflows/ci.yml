@@ -78,7 +78,7 @@ jobs:
           if-no-files-found: error
 
   claim:
-    needs: [test, page-check, version, py311]
+    needs: [lint, test, page-check, version, py311]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -117,13 +117,34 @@ jobs:
             exit 1
           fi
 
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            constraints.txt
+      - run: pip install -c constraints.txt ruff
+      - run: ruff check src tests scripts docker/forge
+      - run: ruff format --check src tests scripts docker/forge
+        if: ${{ !cancelled() }}
+      - run: npm ci --ignore-scripts --prefix tests/js && python -m tests.js_check
+        if: ${{ !cancelled() }}
+
   test:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3]
-    timeout-minutes: 90
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -136,20 +157,21 @@ jobs:
             pyproject.toml
             constraints.txt
       - run: pip install -c constraints.txt -e ".[dev]"
-      - run: ruff check src tests scripts docker/forge
-        if: matrix.part == 0
-      - run: ruff format --check src tests scripts docker/forge
-        if: matrix.part == 0
       - run: python3 scripts/fetch_ocr_assets.py
       - run: playwright install --with-deps chromium
-      - run: pytest -q -rs -n auto --ignore=tests/test_ui_matrix_browser.py
+      - run: pytest -q -rfEs -n auto --maxschedchunk=1 --durations=0 --durations-min=0.2 --ignore=tests/test_ui_matrix_browser.py
         env:
           MTG_ONLY_EXPECTED_SKIPS: "1"
-          MTG_TEST_PARTS: "4"
+          MTG_RECORD_REACH: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+          MTG_TEST_PARTS: "8"
           MTG_TEST_PART: ${{ matrix.part }}
 
   page-check:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -165,9 +187,21 @@ jobs:
       - run: pip install -c constraints.txt -e ".[dev]"
       - run: python3 scripts/fetch_ocr_assets.py
       - run: playwright install --with-deps chromium
-      - run: pytest -q -rs -n auto tests/test_ui_matrix_browser.py
+      - run: python -m tests.github_machine show
+      - run: pytest -q -rfEs -n auto --maxschedchunk=1 --durations=0 --durations-min=0.2 tests/test_ui_matrix_browser.py
         env:
           MTG_ONLY_EXPECTED_SKIPS: "1"
+          MTG_RECORD_REACH: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+          MTG_TEST_PARTS: "8"
+          MTG_TEST_PART: ${{ matrix.part }}
+
+  click-test:
+    needs: test
+    if: >-
+      !cancelled()
+      && (contains(github.event.pull_request.labels.*.name, 'full-sweep')
+      || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'))
+    uses: ./.github/workflows/full-sweep.yml
 
   py311:
     runs-on: ubuntu-latest

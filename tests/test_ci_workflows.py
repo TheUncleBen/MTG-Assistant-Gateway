@@ -16,7 +16,7 @@ E2E = (ROOT / ".github/workflows/e2e.yml").read_text(encoding="utf-8")
 
 def test_the_test_job_lists_skips_and_fails_on_an_unexpected_one() -> None:
     job = CI.split("\n  test:\n")[1].split("\n  py311:\n")[0]
-    assert "pytest -q -rs -n auto" in job
+    assert "pytest -q -rfEs -n auto" in job
     assert 'MTG_ONLY_EXPECTED_SKIPS: "1"' in job
     assert "python3 scripts/fetch_ocr_assets.py" in job and "playwright install --with-deps chromium" in job
 
@@ -31,7 +31,8 @@ def test_only_the_listed_reasons_pass() -> None:
 def _run(tmp_path: Path, body: str, *args: str) -> subprocess.CompletedProcess[str]:
     (tmp_path / "pytest.ini").write_text("[pytest]\n")
     (tmp_path / "test_x.py").write_text(body)
-    env = {**os.environ, "MTG_ONLY_EXPECTED_SKIPS": "1"}
+    held = ("MTG_TEST_PART", "MTG_TEST_PARTS", "MTG_RECORD_REACH")
+    env = {k: v for k, v in os.environ.items() if k not in held} | {"MTG_ONLY_EXPECTED_SKIPS": "1"}
     return subprocess.run(
         [
             sys.executable,
@@ -111,38 +112,63 @@ def test_the_end_to_end_suite_runs_for_a_scanner_change() -> None:
     assert relevant(["src/mtg_gateway/decks.py"])
 
 
-def test_the_ui_page_check_runs_in_a_job_of_its_own() -> None:
+def _jobs(text: str = CI) -> dict:
     import yaml
 
-    jobs = yaml.safe_load(CI)["jobs"]
-    runs = lambda job: " ".join(st.get("run", "") for st in jobs[job]["steps"])  # noqa: E731
-    assert "--ignore=tests/test_ui_matrix_browser.py" in runs("test")
-    assert "pytest -q -rs -n auto tests/test_ui_matrix_browser.py" in runs("page-check")
+    return yaml.safe_load(text)["jobs"]
+
+
+def _runs(job: dict) -> str:
+    return " ".join(st.get("run", "") for st in job["steps"])
+
+
+def test_the_ui_page_check_runs_in_jobs_of_its_own() -> None:
+    jobs = _jobs()
+    assert "--ignore=tests/test_ui_matrix_browser.py" in _runs(jobs["test"])
+    assert _runs(jobs["page-check"]).endswith(" tests/test_ui_matrix_browser.py")
     assert jobs["page-check"]["timeout-minutes"] <= 90
-    assert "page-check" in jobs["claim"]["needs"] and "test" in jobs["claim"]["needs"]
+    assert {"page-check", "test", "lint"} <= set(jobs["claim"]["needs"])
 
 
-def test_the_unit_tests_run_in_four_parts_that_together_run_each_test_once() -> None:
-    import yaml
-
-    from tests.conftest import part_of
-
-    job = yaml.safe_load(CI)["jobs"]["test"]
+@pytest.mark.parametrize("name", ["test", "page-check"])
+def test_the_tests_run_in_eight_parts_that_each_report(name: str) -> None:
+    job = _jobs()[name]
     parts = job["strategy"]["matrix"]["part"]
+    assert parts == list(range(8))
     assert job["strategy"]["fail-fast"] is False
     step = next(st for st in job["steps"] if "pytest" in st.get("run", ""))
     assert step["env"]["MTG_ONLY_EXPECTED_SKIPS"] == "1"
-    assert step["env"]["MTG_TEST_PARTS"] == str(len(parts)) and parts == list(range(len(parts)))
-    assert step["env"]["MTG_TEST_PART"] == "${{ matrix.part }}"
-    lint = [st for st in job["steps"] if st.get("run", "").startswith("ruff")]
-    assert len(lint) == 2 and all(st["if"] == "matrix.part == 0" for st in lint)
-    assert "test" in yaml.safe_load(CI)["jobs"]["claim"]["needs"]
-    items = list(range(6943))
-    got = [part_of(items, p, len(parts)) for p in parts]
-    kept = sorted(i for k, _left in got for i in k)
-    assert kept == items
-    assert all(sorted(k + left) == items for k, left in got)
-    assert max(len(k) for k, _ in got) - min(len(k) for k, _ in got) <= 1
+    assert step["env"]["MTG_TEST_PARTS"] == "8" and step["env"]["MTG_TEST_PART"] == "${{ matrix.part }}"
+
+
+def test_lint_reports_every_check_on_its_own() -> None:
+    steps = [st for st in _jobs()["lint"]["steps"] if "run" in st and "pip install" not in st["run"]]
+    assert ["ruff check", "ruff format", "npm ci --"] == [
+        st["run"][: len(w)] for st, w in zip(steps, ("ruff check", "ruff format", "npm ci --"), strict=True)
+    ]
+    assert steps[2]["run"].endswith("python -m tests.js_check") and "--ignore-scripts" in steps[2]["run"]
+    assert all(st["if"] == "${{ !cancelled() }}" for st in steps[1:])
+
+
+def test_the_click_test_runs_after_the_tests_even_when_one_fails() -> None:
+    job = _jobs()["click-test"]
+    assert job["needs"] == "test" and "!cancelled()" in job["if"]
+    assert job["uses"] == "./.github/workflows/full-sweep.yml"
+    assert "workflow_call:" in (ROOT / ".github/workflows/full-sweep.yml").read_text(encoding="utf-8")
+
+
+def test_every_workflow_uses_free_machines_and_fixed_add_ons() -> None:
+    import re
+
+    for f in sorted((ROOT / ".github/workflows").glob("*.yml")):
+        text = f.read_text(encoding="utf-8")
+        for name, job in _jobs(text).items():
+            on = str(job.get("runs-on", "ubuntu-latest"))
+            free = {"ubuntu-latest", "ubuntu-24.04-arm"}
+            choices = {on} if "${{" not in on else set(re.findall(r"ubuntu[\w.-]*", str(job["strategy"])))
+            assert choices and choices <= free, (f.name, name, on)
+        for use in re.findall(r"uses: (\S+)", text):
+            assert use.startswith("./") or re.search(r"@[0-9a-f]{40}$", use), (f.name, use)
 
 
 def _job(name: str) -> str:

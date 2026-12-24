@@ -178,6 +178,7 @@
     sel.value = value;
     if (window.MtgSelect && window.MtgSelect.refresh) window.MtgSelect.refresh(sel);
   }
+  var detailsNo = 0;
   function openDetails(item, returnFocus) {
     if (!detailsBox) {
       var href = "/collection?details=" + encodeURIComponent(item.getAttribute("data-id"));
@@ -188,6 +189,8 @@
     var name = nameOf(item);
     var h = $("#col-details-title");
     if (h) h.textContent = "Details: " + name;
+    detailsNo += 1;
+    $$("button", detailsBox).forEach(function (b) { b.disabled = false; });
     form.setAttribute("data-id", item.getAttribute("data-id"));
     form.elements.id.value = item.getAttribute("data-id");
     var sub = $(".dsub", detailsBox);
@@ -322,11 +325,13 @@
       var name = nameOf(item);
       var btns = $$("button", detailsBox);
       btns.forEach(function (b) { b.disabled = true; });
+      var mine = detailsNo;
       request("POST", "/collection/api/rows/" + encodeURIComponent(form.getAttribute("data-id")), body).then(function (d) {
-        btns.forEach(function (b) { b.disabled = false; });
+        if (mine === detailsNo) btns.forEach(function (b) { b.disabled = false; });
         if (!d.ok) { failed(d, name); return; }
         applyRow(item, d.row || {});
-        if (window.MtgBox) window.MtgBox.close();
+        var open = window.MtgBox && window.MtgBox.current();
+        if (open && open.panel === detailsBox && mine === detailsNo) window.MtgBox.close();
         strip("Card details saved to your binder.", "ok");
       });
     });
@@ -498,7 +503,9 @@
     var wrap = a.closest(".loadmore");
     var href = a.getAttribute("href").replace(/^\/collection(\?|$)/, "/collection/api/rows$1");
     a.setAttribute("aria-busy", "true"); a.setAttribute("aria-disabled", "true");
+    var mine = searchSeq;
     Fetch.answer(href).then(function (d) {
+      if (mine !== searchSeq) { a.removeAttribute("aria-busy"); a.removeAttribute("aria-disabled"); return; }
       if (!d.ok) throw d;
       var tmp = document.createElement("ul");
       tmp.innerHTML = d.html;
@@ -521,6 +528,7 @@
       if (window.MtgLoadMore) window.MtgLoadMore.loaded();
     }).catch(function (d) {
       a.removeAttribute("aria-busy"); a.removeAttribute("aria-disabled");
+      if (mine !== searchSeq) return;
       var pr = window.MtgLoadMore ? window.MtgLoadMore.failed(d, { inline: true }) : Fetch.problem(d, "nothing more could be loaded");
       strip(pr.text, "error", pr.actions);
     });

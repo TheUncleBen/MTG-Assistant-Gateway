@@ -302,12 +302,14 @@
             if (!text) { note.textContent = "The comment is empty: write it first."; ta.focus(); return; }
             note.textContent = "";
             confirmChip(save, "Change your public comment on Archidekt?", "Change", function () {
-              save.disabled = true; note.textContent = "Saving…";
+              text = ta.value.trim();
+              if (!text) { note.textContent = "The comment is empty: write it first."; ta.focus(); return; }
+              ta.readOnly = true; save.disabled = true; cancel.disabled = true; note.textContent = "Saving…";
               socialRequest("PATCH", deckUrl + "/" + encodeURIComponent(c.id), { text: text, page: pg }).then(function (d) {
-                if (!d.ok) { save.disabled = false; note.textContent = ""; note.appendChild(socialProblem(d)); return; }
+                if (!d.ok) { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = ""; note.appendChild(socialProblem(d)); return; }
                 c.text = d.comment.text; p.textContent = c.text; p.hidden = false; f.remove();
                 if (!/edited/.test(who.textContent)) who.appendChild(document.createTextNode(" · edited"));
-              }).catch(function () { save.disabled = false; note.textContent = "No connection; the comment was not changed."; });
+              }).catch(function () { ta.readOnly = false; save.disabled = false; cancel.disabled = false; note.textContent = "No connection; the comment was not changed."; });
             });
           });
           p.hidden = true;
@@ -532,15 +534,18 @@
       out.appendChild(document.createTextNode(text.slice(pos)));
       return out;
     };
+    var posting = false;
     var postIt = function (text, after) {
-      var body = { text: text, parent: parentId, page: parentPage };
+      var to = { parent: parentId, page: parentPage };
+      var body = { text: text, parent: to.parent, page: to.page };
       if (isForum && hasMarks(text)) body.marks = true;
-      return socialRequest("POST", "/social/api/decks/" + encodeURIComponent(commentsPanel.getAttribute("data-deck")) + "/comments", body).then(after);
+      return socialRequest("POST", "/social/api/decks/" + encodeURIComponent(commentsPanel.getAttribute("data-deck")) + "/comments", body).then(function (d) { after(d, to, text); });
     };
     window.MtgComments = { replyTo: replyingTo, report: openReport, preview: preview, hasMarks: hasMarks };
 
     if (form) form.addEventListener("submit", function (e) {
       e.preventDefault();
+      if (posting) return;
       var text = textarea.value.trim();
       if (!text) {
         var was = $(".notice", form); if (was) was.remove();
@@ -554,11 +559,11 @@
       if (stale) stale.remove();
       var old = $(".confirmbar", form);
       if (old) old.remove();
-      var landed = function (d) {
+      var landed = function (d, to, sent) {
         var old = $(".notice", form); if (old) old.remove();
         if (!d.ok) { var p = el("p", "notice error"); p.setAttribute("role", "alert"); p.appendChild(socialProblem(d)); form.insertBefore(p, form.firstChild); return; }
-        var node = render(d.comment, parentId ? parentPage : 1);
-        var parentBox = parentId ? $("[data-id='" + parentId + "']", thread) : null;
+        var node = render(d.comment, to.parent ? to.page : 1);
+        var parentBox = to.parent ? $("[data-id='" + to.parent + "']", thread) : null;
         if (parentBox) {
           var kids = $(".replies", parentBox) || parentBox.appendChild(el("div", "replies"));
           kids.appendChild(node);
@@ -566,8 +571,11 @@
           var empty = $("p.muted", thread); if (empty && /No (comments|replies) yet/.test(empty.textContent)) empty.remove();
           thread.insertBefore(node, thread.firstChild);
         }
-        textarea.value = ""; parentId = null; replyTo.hidden = true;
-        if (form.__draft) form.__draft.clear();
+        if (textarea.value.trim() === sent) {
+          textarea.value = "";
+          if (form.__draft) form.__draft.clear();
+          if (parentId === to.parent) { parentId = null; replyTo.hidden = true; }
+        }
         if (countEl && !parentBox) { var n = (parseInt(countEl.textContent, 10) || 0) + 1; countEl.textContent = n === 1 ? "1 comment" : n + " comments"; }
       };
       var lost = function () {
@@ -603,8 +611,10 @@
       yes.focus();
       no.addEventListener("click", function () { bar.remove(); textarea.focus(); });
       yes.addEventListener("click", function () {
-        yes.disabled = true;
-        postIt(text, function (d) { bar.remove(); landed(d); }).catch(function () { bar.remove(); lost(); });
+        var now = textarea.value.trim();
+        if (!now) { bar.remove(); textarea.focus(); return; }
+        yes.disabled = true; no.disabled = true; posting = true;
+        postIt(now, landed).catch(lost).then(function () { posting = false; bar.remove(); });
       });
     });
   }

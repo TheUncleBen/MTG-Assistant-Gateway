@@ -902,10 +902,15 @@ button:disabled{opacity:1;cursor:wait}
       });
   }
 
+  var whyFor = null;
   function askWhy(show) {
     var box = $("why");
     box.className = "why" + (show ? "" : " hidden");
-    if (show) { $("reason").value = ""; $("reason").focus(); }
+    if (show) {
+      if (whyFor !== proposal.proposal_id) $("reason").value = "";
+      whyFor = proposal.proposal_id;
+      $("reason").focus();
+    }
     reportSize();
   }
   $("reject-go").onclick = function () { var why = String($("reason").value || "").trim(); askWhy(false); decide("reject", why); };

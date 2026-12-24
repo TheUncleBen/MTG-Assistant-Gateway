@@ -659,9 +659,11 @@
     }).catch(function () { delete catLoads[id];  });
   }
   var cardPin = null;
+  var sheetNo = 0;
   function openSheet(name, pin) {
     if (!linked || !name) return;
     ensureSheet();
+    sheetNo += 1;
     cardName = name;
     cardPin = pin || null;
     title.textContent = "";
@@ -717,48 +719,47 @@
     saveBtn.disabled = on;
     if (on) saveBtn.setAttribute("aria-busy", "true"); else saveBtn.removeAttribute("aria-busy");
   }
-  function save(body) {
-    var id = deckSel.value;
+  function save(again) {
+    var id = again ? again.id : deckSel.value;
     if (!id) { setMsg("Pick a deck first.", true); return; }
-    busy(true);
-    setMsg("Saving…");
-    var sent = changes();
-    api("POST", "/api/v1/decks/" + enc(id) + "/edit", body || { changes: sent, confirmed: false }).then(function (d) {
+    var mine = again ? again.sheet : sheetNo, sent = again ? again.sent : changes();
+    var here = function () { return mine === sheetNo && sheet.classList.contains("open"); };
+    var done = function (text, bad) {
+      if (here()) { busy(false); setMsg(text, bad); } else if (text) toast(sent[0].card_name + ": " + text, { error: !!bad });
+    };
+    if (here()) { busy(true); setMsg("Saving…"); }
+    api("POST", "/api/v1/decks/" + enc(id) + "/edit", again ? again.body : { changes: sent, confirmed: false }).then(function (d) {
       if (d.ok && d.applied) {
-        busy(false);
-        closeSheet();
+        if (here()) { busy(false); closeSheet(); }
         var open = el("a", "btn", "Open deck");
         open.href = "/decks/" + enc(id);
-        toast("Added " + sent[0].quantity + " × " + cardName + " to " + deckName(id) + ".", { actions: [open] });
+        toast("Added " + sent[0].quantity + " × " + sent[0].card_name + " to " + deckName(id) + ".", { actions: [open] });
         return;
       }
       if (d.ok && d.needs_confirm) {
-        busy(false);
-        setMsg("");
+        done("");
         var answered = false;
         window.MtgBox.confirm({
           title: "Save anyway?", text: d.why, ok: "Save anyway", danger: true, cancel: "Keep it", focus: "cancel",
-          onOk: function () { answered = true; save({ proposal_id: d.proposal_id, version: d.version }); },
+          onOk: function () { answered = true; save({ id: id, sheet: mine, sent: sent, body: { proposal_id: d.proposal_id, version: d.version } }); },
           onClose: function () {
             if (answered) return;
             api("POST", "/api/v1/proposals/" + enc(d.proposal_id) + "/reject", {}).catch(function () {});
-            setMsg("Nothing was changed.");
+            done("Nothing was changed.");
           }
         });
         return;
       }
       if (d.ok && d.status === 202 && d.proposal_id) {
-        busy(false);
-        closeSheet();
+        if (here()) { busy(false); closeSheet(); }
         var see = el("a", "btn", "Review page");
         see.href = "/proposals/" + enc(d.proposal_id);
         toast("Still saving on Archidekt; the review page shows how far it got.", { actions: [see], ms: 15000 });
         return;
       }
       if (d.ok && d.proposal_id) { location.href = "/proposals/" + enc(d.proposal_id); return; }
-      busy(false);
-      setMsg(d.message || "The card could not be added.", true);
-    }).catch(function () { busy(false); setMsg("No connection; nothing was changed.", true); });
+      done(d.message || "The card could not be added.", true);
+    }).catch(function () { done("No connection; nothing was changed.", true); });
   }
   var norm = Menu.norm;
   function setWatched(what, on) {

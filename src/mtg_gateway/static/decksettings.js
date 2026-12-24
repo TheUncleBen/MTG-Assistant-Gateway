@@ -128,16 +128,21 @@
     if (window.MtgSelect && c.tagName === "SELECT" && window.MtgSelect.refresh) window.MtgSelect.refresh(c);
     if (c === fmtSel) syncBracket();
   }
+  function values(root) {
+    var out = {};
+    $$("input[name], select[name], textarea[name]", root).forEach(function (c) { if (mainField(c)) out[c.name] = fieldValue(c); });
+    return out;
+  }
   function mainField(c) { return c && c.name && !/^(csrf|was_|json)/.test(c.name) && c.type !== "hidden"; }
-  var mainSaved = {};
-  $$("input[name], select[name], textarea[name]", main).forEach(function (c) { if (mainField(c)) mainSaved[c.name] = fieldValue(c); });
-  function drawWas(was) {
+  var mainSaved = values(main);
+  function drawWas(was, sent) {
     Object.keys(was).forEach(function (k) {
       var h = $("input[name='was_" + k + "']", main);
       if (h) h.value = was[k];
       var c = $("[name='" + k + "']:not([type=hidden])", main);
       if (!c || k === "description") return;
       if (c.tagName === "SELECT" && !$("option[value='" + was[k] + "']", c)) return;
+      if (fieldValue(c) !== sent[k]) { mainSaved[k] = c.type === "checkbox" ? was[k] === true || was[k] === "1" : was[k]; return; }
       setField(c, was[k]);
       mainSaved[k] = fieldValue(c);
     });
@@ -152,11 +157,12 @@
   function saveMain(c, prev) {
     var now = fieldValue(c);
     queue = queue.then(function () {
+      var sent = values(main);
       return post(main).then(function (d) {
         if (d.ok || nothingToSave(d)) {
-          if (d.was) drawWas(d.was);
+          if (d.was) drawWas(d.was, sent);
           if (d.ok && typeof d.title === "string") drawTitle(d.title);
-          mainSaved[c.name] = now;
+          mainSaved[c.name] = sent[c.name];
           if (window.MtgDraft) {
             window.MtgDraft.clear(main.getAttribute("data-draft"));
             var typing = $$("input[name], select[name], textarea[name]", main).some(function (f) {
@@ -168,7 +174,7 @@
           say(d.message, { ok: true, actions: [button("Undo", function () { setField(c, prev); saveMain(c, now); })] });
           return;
         }
-        setField(c, mainSaved[c.name]);
+        if (fieldValue(c) === sent[c.name]) setField(c, mainSaved[c.name]);
         say(d.message || "The change could not be saved.", { error: true });
       });
     });
@@ -198,17 +204,25 @@
     });
     return out;
   }
-  function drawCat(li, state) {
+  function drawCat(li, state, sent) {
     Object.keys(state).forEach(function (k) {
       var i = $("input[name='" + k + "']", li);
-      if (i) setField(i, state[k]);
+      if (i && (!sent || fieldValue(i) === sent[k])) setField(i, state[k]);
     });
   }
-  function swapCats(html) {
+  function swapCats(html, sent) {
     var box = document.createElement("div");
     box.innerHTML = html;
     var cats = document.getElementById("categories"), fresh = $("#categories", box) || box;
     if (!cats) return;
+    var now = values(cats);
+    if (Object.keys(sent).some(function (k) { return now[k] !== sent[k]; })) {
+      $$("input[name^='was_']", cats).forEach(function (h) {
+        var next = $("input[name='" + h.name + "']", fresh);
+        if (next) h.value = next.value;
+      });
+      return;
+    }
     ["ul.ds-cats", ".acts.ds-unused"].forEach(function (sel) {
       var now = $(sel, cats), next = $(sel, fresh);
       if (now && next) now.replaceWith(next);
@@ -223,19 +237,19 @@
       var form = document.getElementById("catform");
       var li = form && $("li[data-cat='" + cid + "']", form);
       if (!li) return null;
-      var now = catState(li);
+      var now = catState(li), sent = values(form);
       return post(form, extra).then(function (d) {
         if (d.needs_confirm && Box && Box.confirm) {
           var yes = false;
           Box.confirm({
             title: d.title || "", text: d.text || "", ok: "Save categories", icon: "check",
             onOk: function () { yes = true; saveCats(cid, prev, { confirmed: "1" }); },
-            onClose: function () { if (!yes) drawCat(li, prev); }
+            onClose: function () { if (!yes) drawCat(li, prev, now); }
           });
           return;
         }
         if (d.ok || nothingToSave(d)) {
-          if (d.html) swapCats(d.html);
+          if (d.html) swapCats(d.html, sent);
           if (!d.ok) return;
           say(d.message, { ok: true, actions: [button("Undo", function () {
             var again = document.getElementById("catform"), row = again && $("li[data-cat='" + cid + "']", again);
@@ -246,7 +260,7 @@
           })] });
           return;
         }
-        drawCat(li, prev);
+        drawCat(li, prev, now);
         say(d.message || "The change could not be saved.", { error: true });
       });
     });

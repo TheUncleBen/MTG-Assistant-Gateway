@@ -218,6 +218,7 @@
     swatch();
   }
 
+  var lockNo = 0;
   var openers = {
     help: function (box) { $$("[data-words]", box).forEach(countWords); },
     report: function (box) {},
@@ -233,7 +234,8 @@
     withdraw: function (box) {},
     package: function (box) { packageList(box); colorTags(box); },
     lock: function (box, o) {
-      var name = o.card || "", cats = o.cats || [];
+      var name = o.card || "", cats = o.cats || [], mine = ++lockNo;
+      busy(box, false);
       retitle(box, name);
       setValue(box, "card", name);
       var sentence = $("[data-sentence]", box), left = $("[data-left]", box), ok = $$(".acts button[type=submit]", box)[0];
@@ -242,6 +244,7 @@
       left.hidden = true;
       if (ok) { ok.disabled = true; ok.setAttribute("data-gate-off", ""); }
       Menu.getJSON("/decks/api/templates").then(function (d) {
+        if (mine !== lockNo) return;
         sentence.className = "";
         if (!d.ok) { sentence.textContent = d.message || "Your category templates could not be read."; return; }
         var names = (d.templates || []).map(function (t) { return t.name; });
@@ -260,7 +263,7 @@
         sentence.appendChild(document.createTextNode(" (its categories in this deck). Saved to Binder › Lists › Default categories."));
         if (out.length) { left.hidden = false; left.textContent = "Left out, not a template: " + out.join(", ") + "."; }
         if (ok) { ok.removeAttribute("data-gate-off"); ok.disabled = false; }
-      }, function () { sentence.className = ""; sentence.textContent = "No connection; your category templates could not be read."; });
+      }, function () { if (mine !== lockNo) return; sentence.className = ""; sentence.textContent = "No connection; your category templates could not be read."; });
     }
   };
   function open(id, o) {
@@ -336,9 +339,12 @@
     e.stopImmediatePropagation();
     clearNote(box);
     busy(box, true);
+    var opened = Box.current(), mine = box.__sent = (box.__sent || 0) + 1;
+    function settle() { if (box.__sent === mine) busy(box, false); return Box.current() === opened; }
+    function failed(text) { if (settle()) note(box, text); else toast(text, { error: true }); }
     postForm(f).then(function (d) {
-      busy(box, false);
-      if (!d.ok) { note(box, d.message || "Archidekt refused it."); return; }
+      if (!d.ok) { failed(d.message || "Archidekt refused it."); return; }
+      var here = settle();
       if (f.id === "dx-pdf-f") {
         var done = $(".dx-pdf-done", box);
         done.textContent = "Archidekt made the PDF. ";
@@ -348,15 +354,14 @@
         a.appendChild(document.createTextNode(" Open the PDF"));
         done.appendChild(a);
         done.hidden = false;
-        a.focus();
+        if (here) a.focus();
         return;
       }
       if (f.id === "dx-lock-f") {
-        var b = Box.current();
-        if (b) b.close();
+        if (here && opened) opened.close();
         if (d.verified === false) toast(d.notice || "Sent to Archidekt, but the read-back didn't confirm every change.", { error: true });
         else toast(d.notice || "Default categories saved on Archidekt and read back.", { ok: true, ms: 5000 });
       }
-    }, function () { busy(box, false); note(box, NO_CONNECTION); });
+    }, function () { failed(NO_CONNECTION); });
   }, true);
 })();

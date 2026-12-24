@@ -730,4 +730,69 @@ FIXED_WAITS = [
         "time.sleep(float(sys.argv[2]))",
         "holds the write lock for the time the test gives",
     ),
+    (
+        "tests/test_slow_answers_browser.py",
+        "scan.wait_for_timeout(300)",
+        "the late answer has arrived; the test then checks that it changed nothing",
+    ),
+    (
+        "tests/test_slow_answers_browser.py",
+        "scan.wait_for_timeout(300)",
+        "the late answer has arrived; the test then checks that it changed nothing",
+    ),
+    (
+        "tests/test_slow_answers_browser.py",
+        "scan.wait_for_timeout(300)",
+        "the late answer has arrived; the test then checks that it changed nothing",
+    ),
+    (
+        "tests/test_slow_answers_browser.py",
+        "scan.wait_for_timeout(300)",
+        "the late answer has arrived; the test then checks that it changed nothing",
+    ),
+    (
+        "tests/test_slow_answers_browser.py",
+        "scan.wait_for_timeout(300)",
+        "the late answer has arrived; the test then checks that it changed nothing",
+    ),
+    (
+        "tests/test_slow_answers_browser.py",
+        "gateway.wait_for_timeout(500)",
+        "the late answer has arrived; the test then checks that it changed nothing",
+    ),
+    (
+        "tests/test_slow_answers_browser.py",
+        "gateway.wait_for_timeout(300)",
+        "the late answer has arrived; the test then checks that it changed nothing",
+    ),
+    (
+        "tests/test_slow_answers_browser.py",
+        "gateway.wait_for_timeout(500)",
+        "the late answer has arrived; the test then checks that it changed nothing",
+    ),
+    (
+        "tests/test_slow_answers_browser.py",
+        "gateway.wait_for_timeout(500)",
+        "the late answer has arrived; the test then checks that it changed nothing",
+    ),
+    (
+        "tests/test_slow_answers_browser.py",
+        "gateway.wait_for_timeout(500)",
+        "the late answer has arrived; the test then checks that it changed nothing",
+    ),
+    (
+        "tests/test_slow_answers_browser.py",
+        "gateway.wait_for_timeout(500)",
+        "the late answer has arrived; the test then checks that it changed nothing",
+    ),
+    (
+        "tests/test_slow_answers_browser.py",
+        "gateway.wait_for_timeout(500)",
+        "the late answer has arrived; the test then checks that it changed nothing",
+    ),
+    (
+        "tests/test_slow_answers_browser.py",
+        "scan.wait_for_timeout(300)",
+        "the late answer has arrived; the test then checks that it changed nothing",
+    ),
 ]

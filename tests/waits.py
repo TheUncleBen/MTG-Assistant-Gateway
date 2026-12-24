@@ -36,6 +36,50 @@ READY_JS = """() => {
 }"""
 
 PAGE_MS = 30_000
+IDLE_S = 0.5
+
+
+class Calls:
+    def __init__(self, page) -> None:
+        self.page = page
+        self.open: dict = {}
+        self.since = 0.0
+        page.on("request", self._asked)
+        page.on("requestfinished", self._ended)
+        page.on("requestfailed", self._ended)
+
+    def _asked(self, request) -> None:
+        if self._new_document(request):
+            self.open.clear()
+        if request.resource_type != "eventsource":
+            self.open[request] = f"{request.method} {request.url}"
+        self._mark()
+
+    def _new_document(self, request) -> bool:
+        try:
+            return request.is_navigation_request() and request.frame == self.page.main_frame
+        except Exception:
+            return False
+
+    def _ended(self, request) -> None:
+        self.open.pop(request, None)
+        self._mark()
+
+    def _mark(self) -> None:
+        import time
+
+        self.since = time.monotonic()
+
+    def still(self) -> bool:
+        import time
+
+        return not self.open and time.monotonic() - self.since >= IDLE_S
+
+
+def _calls(page) -> Calls:
+    if not hasattr(page, "mtg_calls"):
+        page.mtg_calls = Calls(page)
+    return page.mtg_calls
 
 
 def page_ready(page, *, timeout: float = PAGE_MS, idle: bool = False) -> None:
@@ -61,11 +105,29 @@ def page_ready(page, *, timeout: float = PAGE_MS, idle: bool = False) -> None:
     page.wait_for_load_state("load", timeout=left())
     poll(page, ready, timeout=left())
     if idle:
-        page.wait_for_load_state("networkidle", timeout=left())
+        _wait_idle(page, left)
+
+
+def _wait_idle(page, left) -> None:
+    from playwright.sync_api import TimeoutError as PWTimeout
+
+    calls = getattr(page, "mtg_calls", None)
+    while True:
+        rest = left()
+        try:
+            page.wait_for_load_state("networkidle", timeout=min(rest, 1000) if calls else rest)
+            return
+        except PWTimeout:
+            if calls and calls.still():
+                return
+            if not calls or left() <= 1.0:
+                raise
 
 
 def _final_document(page, go):
-    docs = []
+    from playwright.sync_api import TimeoutError as PWTimeout
+
+    docs, calls = [], _calls(page)
 
     def seen(resp) -> None:
         try:
@@ -77,6 +139,8 @@ def _final_document(page, go):
     page.on("response", seen)
     try:
         first = go()
+    except PWTimeout as exc:
+        raise PWTimeout(f"{exc} Unanswered: {', '.join(calls.open.values()) or 'nothing'}.") from exc
     finally:
         page.remove_listener("response", seen)
     return docs[-1] if docs else first

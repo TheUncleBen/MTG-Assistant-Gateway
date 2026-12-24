@@ -32,6 +32,7 @@
     sessionId: null,
     sessionName: '',
     dirty: false,
+    scan: {},
     tab: ASK_DELETE ? 'sessions' : 'camera',
     stream: null,
     torch: false,
@@ -1914,8 +1915,13 @@
     });
     input.addEventListener('blur', () => setTimeout(() => { names = []; renderList(); }, 150));
     const ta = h('textarea', { id: 'paste-input', placeholder: 'Or paste a list, one card per line:\n2 Sol Ring (CMR) 472\n1 Aesi, Tyrant of Gyre Strait' });
+    const takeOut = (sent) => {
+      const rest = ta.value.startsWith(sent) ? ta.value.slice(sent.length) : null;
+      if (rest !== null && /^\s*(\n|$)/.test(rest)) ta.value = rest.trimStart();
+    };
     const pasteBtn = h('button', { class: 'primary', onclick: async () => {
-      const text = ta.value.trim(); if (!text) return;
+      const sent = ta.value.trimEnd(), text = sent.trim(); if (!text) return;
+      pasteBtn.disabled = true;
       const lines = text.split(/\r?\n/).filter((l) => l.trim());
       const box = $('#type-result'); box.textContent = 'Resolving ' + lines.length + ' lines…';
       try {
@@ -1926,8 +1932,9 @@
         const deferred = out.deferred || 0;
         box.append(h('div', { class: 'notice ' + (deferred ? 'warn' : 'ok'), text: 'Added ' + added + ' line' + (added === 1 ? '' : 's') + ' to the list.' + (review.length ? ' ' + review.length + ' need a decision:' : '') + (deferred ? ' ' + out.message : '') }));
         review.forEach((r) => box.append(resultCard(r, { onAdd: (q) => { addItem(r, q); box.textContent = 'Added.'; }, onOther: () => { input.value = (r.input && r.input.name) || ''; input.focus(); } })));
-        if (added && !review.length) ta.value = '';
+        if (added && !review.length) takeOut(sent);
       } catch (err) { box.textContent = 'Resolve failed: ' + why(err); }
+      pasteBtn.disabled = false;
     } }, 'Resolve list');
     pasteBtn.classList.add('primary');
     panel.append(h('div', { class: 'card' }, h('label', { for: 'type-input', text: 'Type a card name' }), suggest,
@@ -2106,6 +2113,7 @@
     };
     bindRows(ul, (t) => (t && t.closest ? t.closest('ul.items > li[data-index]') : null), (li, x, y) => rowMenu(li, x, y, null));
     const draw = () => {
+      drawSummary();
       ul.textContent = '';
       state.items.forEach((it, idx) => {
         const card = it.card || {};
@@ -2125,6 +2133,8 @@
           kebab(it.name || 'card', (x, y, b) => rowMenu(li, x, y, b)));
         ul.append(li);
       });
+    };
+    drawSummary = () => {
       const unresolved = state.items.filter((it) => !it.card).length;
       const saved = state.sessionId ? ' · saved' + (state.sessionName ? ' as ' + state.sessionName : '') + (state.dirty ? ' (unsaved changes)' : '') : ' · not saved yet';
       const worth = valueText();
@@ -2135,15 +2145,13 @@
       msg.textContent = '';
       if (!state.items.length) { msg.append(h('div', { class: 'notice error', text: 'Scan or type at least one card first.' })); return; }
       try {
-        const payload = { name: state.sessionName, items: state.items };
-        const out = state.sessionId ? await api('/scan/api/sessions/' + encodeURIComponent(state.sessionId), 'PUT', payload)
-          : await api('/scan/api/sessions', 'POST', payload);
-        state.sessionId = out.id; state.sessionName = out.name; state.dirty = false; saveDraft(); draw();
-        name.value = out.name;
+        const out = await saveScan();
+        if (name.value !== state.sessionName) name.value = state.sessionName;
+        msg.textContent = '';
         msg.append(h('div', { class: 'notice ok' }, 'Saved as ', h('strong', { text: out.name }), '. ',
           'In Claude or ChatGPT, say: “get my scan session ', h('em', { text: out.name }), '” to use these cards.'));
         buzz(30);
-      } catch (err) { msg.append(h('div', { class: 'notice error', text: 'Save failed: ' + why(err) })); }
+      } catch (err) { msg.textContent = ''; msg.append(h('div', { class: 'notice error', text: 'Save failed: ' + why(err) })); }
     } }, 'Save scan');
     save.classList.add('primary');
     save.title = 'Keep this list on the gateway; your assistant can pick it up with “get my scan session”.';
@@ -2155,7 +2163,7 @@
     const clear = h('button', { class: 'btn-outline-danger', onclick: () => {
       if (!state.items.length && !state.sessionId) return;
       askConfirm(actions, 'Start a new, empty scan? The saved session (if any) stays on the gateway.', () => {
-        state.items = []; state.sessionId = null; state.sessionName = ''; state.dirty = false; saveDraft(); name.value = ''; draw(); renderBadge(); msg.textContent = '';
+        state.scan = {}; state.items = []; state.sessionId = null; state.sessionName = ''; state.dirty = false; saveDraft(); name.value = ''; draw(); renderBadge(); msg.textContent = '';
       });
     } }, 'New scan');
     const actions = h('div', { class: 'list-actions' }, save, copy, clear);
@@ -2164,18 +2172,48 @@
     if (state.items.length) panel.append(whatNext(msg));
   }
 
+  let saving = null, opening = null, drawSummary = () => {};
+  const deletes = new Map();
+  const scanText = () => JSON.stringify([state.sessionName, state.items]);
+  function sendScan() {
+    const scan = state.scan, name = state.sessionName, sent = scanText();
+    const payload = { name, items: state.items };
+    const run = { scan };
+    run.done = (state.sessionId ? api('/scan/api/sessions/' + encodeURIComponent(state.sessionId), 'PUT', payload)
+      : api('/scan/api/sessions', 'POST', payload)).then(async (out) => {
+      const gone = deletes.has(out.id) && await deletes.get(out.id);
+      if (state.scan !== scan) return out;
+      if (gone) { state.scan = {}; state.sessionId = null; state.dirty = true; saveDraft(); drawSummary(); return out; }
+      const untouched = opening && opening.text === scanText();
+      state.dirty = scanText() !== sent;
+      state.sessionId = out.id;
+      if (state.sessionName === name) state.sessionName = out.name;
+      if (untouched) opening.text = scanText();
+      saveDraft(); drawSummary();
+      return out;
+    }).finally(() => { if (saving === run) saving = null; });
+    saving = run;
+    return run.done;
+  }
+  async function saveScan() {
+    const scan = state.scan;
+    while (saving && saving.scan === scan) {
+      const out = await saving.done;
+      if (state.scan !== scan || !state.dirty) return out;
+    }
+    return sendScan();
+  }
   async function ensureSaved() {
+    const scan = state.scan;
     if (state.sessionId && !state.dirty) return state.sessionId;
-    const payload = { name: state.sessionName, items: state.items };
-    const out = state.sessionId ? await api('/scan/api/sessions/' + encodeURIComponent(state.sessionId), 'PUT', payload)
-      : await api('/scan/api/sessions', 'POST', payload);
-    state.sessionId = out.id; state.sessionName = out.name; state.dirty = false; saveDraft();
-    return out.id;
+    let out = await saveScan();
+    while (state.scan === scan && state.dirty) out = await saveScan();
+    return state.scan === scan ? out.id : null;
   }
   function whatNext(msg) {
-    const resolved = state.items.filter((it) => it.card);
     const note = (kind, text) => { msg.textContent = ''; msg.append(h('div', { class: 'notice ' + kind, text: text })); };
     const toCollection = h('button', { class: 'secondary', onclick: async () => {
+      const scan = state.scan, resolved = state.items.filter((it) => it.card), whole = resolved.length === state.items.length;
       if (!resolved.length) { note('error', 'No card is matched yet; fix the unresolved ones first.'); return; }
       toCollection.disabled = true;
       try {
@@ -2208,8 +2246,8 @@
           }
         } }, 'Undo') : null;
         msg.append(h('div', { class: 'notice ok' }, 'Saved ' + plural(added.length, 'card') + ' (' + n + ' copies) to your binder. ', h('a', { href: '/collection' }, 'Open the binder'),
-          (out.skipped || []).length || resolved.length < state.items.length ? ' Cards Archidekt could not match were left out.' : '', ...(undo ? [' ', undo] : [])));
-        if (state.sessionId) { state.sessionId = null; state.sessionName = ''; state.dirty = false; saveDraft(); renderBadge(); }
+          (out.skipped || []).length || !whole ? ' Cards Archidekt could not match were left out.' : '', ...(undo ? [' ', undo] : [])));
+        if (state.scan === scan && state.sessionId) { state.scan = {}; state.sessionId = null; state.sessionName = ''; state.dirty = false; saveDraft(); renderBadge(); }
         buzz(30);
       } catch (err) { note('error', 'Could not add to the binder: ' + why(err)); }
       toCollection.disabled = false;
@@ -2217,7 +2255,7 @@
     const deckSel = h('select', { id: 'deck-pick', 'aria-label': 'Deck to add the cards to' }, h('option', { value: '', text: 'Loading your decks…' }));
     const toDeck = h('button', { class: 'secondary', disabled: true, onclick: async () => {
       if (!deckSel.value) { note('error', 'Pick a deck first.'); return; }
-      try { const id = await ensureSaved(); location.href = '/decks/' + encodeURIComponent(deckSel.value) + '?scan_session=' + encodeURIComponent(id); }
+      try { const id = await ensureSaved(); if (id) location.href = '/decks/' + encodeURIComponent(deckSel.value) + '?scan_session=' + encodeURIComponent(id); }
       catch (err) { note('error', 'Could not save the scan: ' + why(err)); }
     } }, 'Add to deck');
     api('/api/v1/decks').then((out) => {
@@ -2229,7 +2267,7 @@
       toDeck.disabled = false;
     }).catch((err) => { deckSel.textContent = ''; deckSel.append(h('option', { value: '', text: /link/i.test(String(err.message)) ? 'Link Archidekt on the Account page first' : 'Decks unavailable: ' + why(err) })); });
     const newDeck = h('button', { class: 'secondary', onclick: async () => {
-      try { const id = await ensureSaved(); location.href = '/decks/new?scan_session=' + encodeURIComponent(id); }
+      try { const id = await ensureSaved(); if (id) location.href = '/decks/new?scan_session=' + encodeURIComponent(id); }
       catch (err) { note('error', 'Could not save the scan: ' + why(err)); }
     } }, 'New deck from these cards');
     return h('section', { class: 'card next', 'aria-label': 'What next' },
@@ -2248,10 +2286,25 @@
       if (!out.sessions.length) { panel.append(h('div', { class: 'card', text: 'No saved scans yet.' })); return; }
       const ul = h('ul', { class: 'sessions items' });
       const byId = {};
-      const open = async (s) => { const full = await api('/scan/api/sessions/' + encodeURIComponent(s.id)); state.items = full.items; state.sessionId = full.id; state.sessionName = full.name; state.dirty = false; saveDraft(); renderBadge(); showTab('list'); };
+      const load = (full) => { state.scan = {}; state.items = full.items; state.sessionId = full.id; state.sessionName = full.name; state.dirty = false; saveDraft(); renderBadge(); showTab('list'); };
+      const failed = (text, err) => {
+        if (state.tab !== 'sessions') return;
+        const old = panel.querySelector(':scope > .notice.error');
+        if (old) old.remove();
+        panel.prepend(h('div', { class: 'notice error', role: 'alert', text: text + ': ' + why(err) }));
+      };
+      const open = async (s) => {
+        const mine = opening = { text: scanText() }, scan = state.scan;
+        let full;
+        try { full = await api('/scan/api/sessions/' + encodeURIComponent(s.id)); }
+        catch (err) { if (opening === mine) failed('Could not open “' + s.name + '”', err); return; }
+        if (opening === mine && state.scan === scan && scanText() === mine.text) load(full);
+      };
       const del = (s, anchor) => askConfirm(anchor, 'Delete “' + s.name + '” from the gateway?', async () => {
-        await api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {});
-        if (state.sessionId === s.id) { state.sessionId = null; state.dirty = true; saveDraft(); }
+        const asked = api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {});
+        deletes.set(s.id, asked.then(() => true, () => false));
+        try { await asked; } catch (err) { failed('Could not delete “' + s.name + '”', err); return; }
+        if (state.sessionId === s.id) { state.scan = {}; state.sessionId = null; state.dirty = true; saveDraft(); }
         showTab('sessions');
       });
       const rename = (s, opener) => {
