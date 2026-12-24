@@ -12,15 +12,18 @@ import mtg_gateway
 from mtg_gateway import app, deck_stats, decklist, formatting, mana, mf_proxy
 from mtg_gateway.scan import service
 
-from .pattern_timing import (
+from . import pattern_reading
+from .pattern_reading import (
     Found,
     long_sample,
+    misfit,
+    other_names,
     patterns_in,
     patterns_under,
     sample_parts,
-    slow_text,
     unread_calls,
 )
+from .script_patterns import Script, as_python, built_patterns, scripts_in, scripts_under
 
 MAX_REASON = 2_000
 MAX_PATH = 500
@@ -59,7 +62,7 @@ NOT_TYPED: dict[tuple[str, str], str] = {
     (
         "formatting.py",
         r"\*\*(?P<bold>",
-    ): "one address is at most 2,000 characters; the comment marks test times it",
+    ): "one address is at most 2,000 characters; the comment marks test reads it",
     ("guide.py", r"<[^>]+>"): OWN_TEXT,
     ("guide.py", r"<table><thead>"): OWN_TEXT,
     ("guide.py", r"<tr>(.*?)</tr>"): OWN_TEXT,
@@ -82,41 +85,48 @@ def _starts(found: Found, start: str) -> bool:
     return found.pattern.startswith(start)
 
 
-def _late(found: list[Found]) -> list[str]:
+def _misfits(found: list[Found]) -> list[str]:
     out = []
     for one in found:
         if any(f == one.file and _starts(one, start) for f, start in NOT_TYPED):
             continue
         limit = _short(one)
-        if slow_text(one, (limit,)) if limit else slow_text(one):
+        if misfit(one, (limit,)) if limit else misfit(one):
             out.append(f"{one.file}:{one.line} {one.pattern[:80]}")
     return out
 
 
-def test_every_pattern_keeps_up_with_the_longest_text_it_is_given() -> None:
-    assert _late(patterns_under(SRC)) == []
+def test_every_pattern_fits_the_text_it_reads() -> None:
+    assert _misfits(patterns_under(SRC)) == []
 
 
 def test_the_pattern_check_reads_every_call() -> None:
     unread = [hit for p in sorted(SRC.rglob("*.py")) for hit in unread_calls(p.read_text("utf-8"), p.name)]
     assert {(name, sum(f == name for f, _ in unread)) for name, _ in unread} == UNREAD
     for p in sorted(SRC.rglob("*.py")):
-        text = p.read_text("utf-8")
-        assert "from re import" not in text and "import re as" not in text, p.name
+        assert other_names(p.read_text("utf-8")) == [], p.name
     found = {(one.file, one.pattern) for one in patterns_under(SRC)}
     for name, start in (*SHORT, *NOT_TYPED):
         assert any(f == name and p.startswith(start) for f, p in found), (name, start)
+
+
+def test_a_pattern_call_under_another_name_is_found() -> None:
+    planted = (
+        "import os, re as r2\nfrom re import sub\nimport re\n_c = re.compile\n"
+        "ok = re.compile('a')\nflag = re.I\n__import__('re')\nimportlib.import_module('re')\n"
+    )
+    assert other_names(planted) == [1, 2, 4, 7, 8]
 
 
 def test_the_pattern_check_finds_a_planted_one() -> None:
     planted = (
         "import re\n"
         "GOOD = re.compile(r'^\\s*(\\d+)x? ([^\\n]+)$')\n"
-        "SLOW = re.compile(r'note\\s*:?\\s*$')\n"
+        "BAD = re.compile(r'note\\s*:?\\s*$')\n"
         "def f(t):\n    return re.sub(r'\\s*\\(old\\)', '', t)\n"
     )
-    late = _late(list(patterns_in(planted, "planted.py")))
-    assert [x.split(" ", 1)[0] for x in late] == ["planted.py:3", "planted.py:5"], late
+    misfit_ones = _misfits(list(patterns_in(planted, "planted.py")))
+    assert [x.split(" ", 1)[0] for x in misfit_ones] == ["planted.py:3", "planted.py:5"], misfit_ones
 
 
 def _validation(text: str) -> None:
@@ -148,7 +158,7 @@ ENTRANCES: dict[str, tuple[Callable[[str], object], tuple[str, ...], tuple[str, 
 
 
 @pytest.mark.parametrize("name", sorted(ENTRANCES))
-def test_a_long_text_is_answered_at_once(name: str) -> None:
+def test_each_entrance_reads_its_text(name: str) -> None:
     run, leads, files = ENTRANCES[name]
     parts = {
         p for one in patterns_under(SRC) if one.file in files for p in sample_parts(one.pattern, one.flags)
@@ -164,7 +174,7 @@ def test_a_long_text_is_answered_at_once(name: str) -> None:
             assert min(took) < 0.5, (name, len(text), round(min(took), 2))
 
 
-def test_long_lines_are_left_out_and_the_others_kept() -> None:
+def test_lines_over_the_limit_are_left_out_and_the_others_kept() -> None:
     long = "Deck" + "x" * service.MAX_LINE
     got = service.parse_text(f"2 Sol Ring\n{long}\nDeck:\n1 Opt")
     assert [i.name for i in got] == ["Sol Ring", "Opt"]
@@ -182,7 +192,7 @@ def test_shorter_patterns_read_the_same_words() -> None:
     assert not formatting.has_marks("see [the deck] (1)")
 
 
-def test_a_reason_past_its_length_is_kept_short_and_not_taken_apart(monkeypatch) -> None:
+def test_a_reason_is_kept_within_its_length(monkeypatch) -> None:
     class Seen:
         def __init__(self) -> None:
             self.lengths: list[int] = []
@@ -201,7 +211,96 @@ def test_a_reason_past_its_length_is_kept_short_and_not_taken_apart(monkeypatch)
     assert len(seen.lengths) == 2 and max(seen.lengths) <= MAX_REASON
 
 
-def test_the_page_scripts_use_the_same_patterns() -> None:
+APP_NAME = "an app's name, cut when it connects"
+SCRIPT_SHORT: dict[tuple[str, str], tuple[int, str]] = {
+    ("static/cards/proposal-card.html", r"^app: (.+) \((.+)\)$"): (200, APP_NAME),
+    ("static/cards/waiting-card.html", r"^app: (.+) \((.+)\)$"): (200, APP_NAME),
+}
+SCRIPT_BOUNDED = {("static/social.js", r"\*\*([^*\n]+?)\*\*|"): "one address is at most 2,000 characters"}
+KNOWN_SCRIPT_PATTERNS = {
+    ("static/cards/_bridge.js", r"\s+$"),
+    ("static/cards/_bridge.js", r"[ \t\n]+·[ \t\n]+"),
+    ("static/topbar.js", r"[0-9A-Za-zÀ-ɏ]+(?:-[0-9A-Za-zÀ-ɏ]+)+(?:\.[0-9A-Za-z]+)*"),
+    ("static/topbar.js", r"(\S+)(\s+)$"),
+    ("static/topbar.js", r"[ \t\n]+·[ \t\n]+"),
+    ("static/topbar.js", r"\S{12,}\u00a0· "),
+    ("static/topbar.js", r"\S*\u2011\S*"),
+    ("static/topbar.js", r"\s+$"),
+    ("static/topbar.js", r"\s*$"),
+}
+BUILT = [("scan/static/scan.js", 1), ("static/cards/_bridge.js", 1), ("static/topbar.js", 2)]
+PLANTED_JS = r"""
+var a = 6 / 2 / 1, s = '/\s+$/', t = `/\s+$/`;
+/* s.replace(/\s+$/, '') */
+var ok = /^\s*([^\/]+)$/.test(s);
+var late = s.replace(/note\s*:?\s*$/i, '');
+function last() { return /(\w+)-$/.exec(s); }
+"""
+
+
+def _misfit_scripts(found: list[Script]) -> list[str]:
+    out = []
+    for one in found:
+        if any(f == one.file and one.source.startswith(start) for f, start in SCRIPT_BOUNDED):
+            continue
+        if (one.file, one.source) in KNOWN_SCRIPT_PATTERNS:
+            continue
+        limit = SCRIPT_SHORT.get((one.file, one.source))
+        if misfit(as_python(one), (limit[0],)) if limit else misfit(as_python(one)):
+            out.append(f"{one.file}:{one.line} {one.source}")
+    return out
+
+
+def test_every_pattern_in_a_page_script_fits_the_text_it_reads() -> None:
+    found = scripts_under(SRC)
+    assert len(found) > 200
+    assert _misfit_scripts(found) == []
+    for name, start in (*SCRIPT_SHORT, *SCRIPT_BOUNDED):
+        assert any(one.file == name and one.source.startswith(start) for one in found), (name, start)
+
+
+def test_every_pattern_a_page_script_builds_is_known() -> None:
+    assert [hit for hit in built_patterns(SRC) if hit not in BUILT] == []
+
+
+def test_the_script_check_finds_a_planted_pattern_in_each_kind_of_file() -> None:
+    page = f"<p>x</p>\n<script>{PLANTED_JS}</script>"
+    for name, text in (
+        ("a.js", PLANTED_JS),
+        ("a.html", page),
+        ("a.py", f"SCRIPT = {PLANTED_JS!r}\n"),
+        ("b.py", f"def f(x):\n    return {page!r} + x\n"),
+    ):
+        found = scripts_in(name, text)
+        assert [one.source for one in found] == [r"^\s*([^\/]+)$", r"note\s*:?\s*$", r"(\w+)-$"], name
+        assert [x.split(" ", 1)[1] for x in _misfit_scripts(found)] == [r"note\s*:?\s*$", r"(\w+)-$"], name
+
+
+@pytest.mark.parametrize(
+    "js",
+    [
+        "if (s) /q-$/.test(s);",
+        "`a ${b ? '}' : s.replace(/q-$/, `${1}`)} c`",
+        "// it's `\ns.replace(/q-$/, '')",
+        "x = y / 2; z = (a) / 3; s.split(/q-$/)",
+        "[1].map(function (s) { return /q-$/.test(s); })",
+    ],
+)
+def test_a_pattern_is_read_wherever_it_stands(js: str) -> None:
+    for name, text in (
+        ("a.js", js),
+        ("a.html", f"<SCRIPT data-src='x'>{js}</SCRIPT>"),
+        ("a.py", f"A = {'<script>' + js + '</script>'!r}\n"),
+    ):
+        assert [one.source for one in scripts_in(name, text)] == ["q-$"], name
+
+
+def test_a_pattern_without_an_end_is_named_too(monkeypatch) -> None:
+    monkeypatch.setattr(pattern_reading, "MOST", 0.5)
+    assert misfit(Found("a.py", 1, "search", r"(\w+)+$", 0)) is not None
+
+
+def test_the_page_scripts_read_marks_and_symbols_as_the_gateway_does() -> None:
     social = (SRC / "static" / "social.js").read_text("utf-8")
     pips = (SRC / "static" / "mana.js").read_text("utf-8")
     assert re.sub(r"\?P?<\w+>", "", formatting._MARK.pattern) in re.sub(r"\?<\w+>", "", social)

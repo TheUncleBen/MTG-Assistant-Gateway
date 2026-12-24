@@ -13,7 +13,7 @@ from mtg_gateway.export_formats import EDHPLAY_SIDEBOARD_MAX, EDHPLAY_URL, to_ed
 from .fake_archidekt import FakeArchidekt
 from .test_deck_menu_browser import Server, _chromium, _overflow, _page
 from .test_deck_views_browser import _shot
-from .waits import open_page, page_ready, reload_page
+from .waits import open_page, page_ready, reload_page, resize
 
 
 def _deck():
@@ -740,7 +740,7 @@ def test_the_box_covers_the_bars_and_takes_the_old_note_down(
             has_touch=touch,
             is_mobile=touch,
         )
-        page.set_viewport_size({"width": width, "height": height})
+        resize(page, {"width": width, "height": height})
         page.context.route(re.compile(r"https://edhplay\.com/.*"), lambda route: route.fulfill(status=200))
         open_page(page, f"{server.base}/decks/42")
         _open_dialog(page)

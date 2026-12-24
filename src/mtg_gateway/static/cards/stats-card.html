@@ -161,7 +161,7 @@ ul.facts li b.unpriced{font-weight:400;color:var(--muted)}
       if (st.average_mana_value != null) fact(facts, "Average mana value", String(st.average_mana_value));
       var raw = st.price_total, total = NaN;
       if (typeof raw === "number") total = raw;
-      else if (typeof raw === "string" && /^\s*-?(\d+\.?\d*|\.\d+)\s*$/.test(raw)) total = Number(raw);
+      else if (typeof raw === "string" && /^\s*-?(\d+(?:\.\d*)?|\.\d+)\s*$/.test(raw)) total = Number(raw);
       var noPrice = st.priced_cards === 0 || !isFinite(total) || (st.priced_cards == null && total === 0);
       if (noPrice) fact(facts, "Price", "unknown", "unpriced");
       else fact(facts, "Price", "$" + total.toFixed(2) + (st.priced_cards != null && num(st.priced_cards) < num(st.distinct) ? " (" + num(st.priced_cards) + " of " + num(st.distinct) + " priced)" : ""));

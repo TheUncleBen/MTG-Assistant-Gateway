@@ -8,7 +8,7 @@ import pytest
 from .test_card_search_filters_browser import CONTRAST
 from .test_overflow_sweep_browser import MEASURE
 from .test_printing_picker_browser import Server, _chromium, _page
-from .waits import open_page, page_ready
+from .waits import open_page, page_ready, resize
 
 pytest.importorskip("playwright")
 
@@ -259,7 +259,7 @@ def test_the_first_card_is_on_the_first_phone_screen_and_every_control_still_rea
             tagged += 1
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme=theme, touch=True)
-        page.set_viewport_size({"width": width, "height": height})
+        resize(page, {"width": width, "height": height})
         open_page(page, f"{server.base}/collection?view=list&sort=edition&dir=desc")
         assert page.evaluate(MEASURE) == []
         first = _box(page, "#cards > li[data-id]")

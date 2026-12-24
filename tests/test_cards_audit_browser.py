@@ -10,7 +10,7 @@ from .test_cards_browser import DECK, LINK, ROWS, _calls, _open, _shot, png
 from .test_cards_pickers_browser import RESULT, _long_list, _tiles
 from .test_consent_browser import _chromium_or_skip, _launch
 from .test_track_a_cards_browser import WAITING, WAITING_META
-from .waits import expect, settled
+from .waits import expect, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -576,7 +576,7 @@ def test_a_cards_show_all_chevron_grows_with_the_text(name: str) -> None:
                 == 6
             )
             frame.evaluate(
-                "() => document.documentElement.style.setProperty('font-size', '200%', 'important')"
+                sized("() => document.documentElement.style.setProperty('font-size', '200%', 'important')")
             )
             assert frame.evaluate(CARD_CHEVRONS) == []
         finally:

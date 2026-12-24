@@ -10,7 +10,7 @@ import mtg_gateway
 from . import ui_matrix as M
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
-from .waits import open_page, page_ready, poll, redrawn
+from .waits import open_page, page_ready, poll, redrawn, resize
 
 pytest.importorskip("playwright")
 
@@ -85,7 +85,7 @@ def _same_as_fresh(pages, path: str, narrow: int) -> dict:
     want = fresh.evaluate(MEASURED)
     fresh.context.close()
     page = pages(path, narrow, scale=2)
-    page.set_viewport_size({"width": 1920, "height": 1000})
+    resize(page, {"width": 1920, "height": 1000})
     redrawn(page)
     try:
         poll(page, lambda: page.evaluate(MEASURED) == want, timeout=3_000)
@@ -208,13 +208,13 @@ SIDES = """(css) => { document.head.insertAdjacentHTML('beforeend', '<style>' + 
   return {beside: Math.abs(a.top - b.top) < 1 && a.left < b.left, a: a.height, b: b.height}; }"""
 
 
-def test_a_short_deck_box_keeps_its_own_height(pages) -> None:
+def test_two_deck_boxes_side_by_side_leave_no_empty_space(pages) -> None:
     source = (STATIC / "cards" / "compare-card.html").read_text("utf-8")
     css = re.search(r"<style>(.*?)</style>", source, re.S).group(1)
     page = pages("/guide", 800)
     page.goto("about:blank")
     got = page.evaluate(SIDES, css)
-    assert got["beside"] and got["a"] < got["b"] - 20, got
+    assert got["beside"] and abs(got["a"] - got["b"]) < 1, got
     page.context.close()
 
 

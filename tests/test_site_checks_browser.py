@@ -24,7 +24,7 @@ from .test_overflow_sweep_browser import (
     server,  # noqa: F401
 )
 from .test_suggest_browser import Server
-from .waits import open_page, redrawn
+from .waits import STILL_JS, open_page, redrawn, resize
 
 pytest.importorskip("playwright")
 
@@ -1004,7 +1004,7 @@ CHECKS = r"""async ([o]) => {
     undo();
     undo = zoomOn(zoom);
     const v = { zoom, theme: 'light', app: false };
-    html.setAttribute('data-theme', 'light'); window.dispatchEvent(new Event('resize')); await tick();
+    html.setAttribute('data-theme', 'light'); window.dispatchEvent(new Event('resize')); await (STILL_JS)();
     timed('zoom', t0); t0 = performance.now();
     const fp = fingerprint();
     timed('fp', t0);
@@ -1039,7 +1039,7 @@ CHECKS = r"""async ([o]) => {
   }
   return all;
 }"""
-CHECKS = CHECKS.replace("BACK_PENDING_JS", BACK_PENDING)
+CHECKS = CHECKS.replace("BACK_PENDING_JS", BACK_PENDING).replace("STILL_JS", STILL_JS)
 
 
 def _goto(page, url: str):
@@ -1130,7 +1130,7 @@ def test_every_page_holds_its_text_and_controls_at_every_size(server: Server, sh
                 loaded = time.perf_counter()
                 seen: dict[str, int] = {}
                 for w in widths:
-                    page.set_viewport_size({"width": w, "height": 860})
+                    resize(page, {"width": w, "height": 860})
                     redrawn(page)
                     opts = {
                         "touch": touch,

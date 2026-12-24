@@ -36,7 +36,10 @@ SAVED = "Saved on Archidekt."
 NOTHING_CHANGED = "Nothing changed: your Archidekt profile already said that."
 PICTURE_SAVED = "Picture saved on Archidekt and read back."
 PICTURE_UNCONFIRMED = "Picture sent to Archidekt, but the read-back didn't confirm it."
-UNCONFIRMED = "Sent to Archidekt, but the read-back didn't confirm the change. See Result on the review page."
+UNCONFIRMED = (
+    "Sent to Archidekt, but the read-back didn't confirm the change. "
+    "See Technical details on the review page."
+)
 CARD_NOTICES = frozenset({"profile", "email", "defaults", "picture", "picture_unconfirmed"})
 ON_ARCHIDEKT_URL = "https://archidekt.com/"
 EMAIL_ROWS = (

@@ -6,7 +6,7 @@ from .test_cardsearch_browser import _chromium, _page
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_sheet_focus_browser import FREE, SHEETS, _open_sheet
 from .test_suggest_browser import Server
-from .waits import history_step, open_page, page_ready, quiet, redrawn, reload_page
+from .waits import history_step, open_page, page_ready, quiet, redrawn, reload_page, resize
 
 pytest.importorskip("playwright")
 
@@ -120,7 +120,7 @@ def _close(page, way: str) -> None:
     elif way == "scrim":
         page.locator(".sp-scrim").dispatch_event("click")
     else:
-        page.set_viewport_size({"width": 1280, "height": 860})
+        resize(page, {"width": 1280, "height": 860})
 
 
 def _closed_on(page, here: str, name: str, way: str) -> None:
@@ -271,7 +271,7 @@ def test_forward_after_the_sheet_closed_shows_nothing_new_whichever_way_it_close
         _close(page, way)
         _closed_on(page, here, name, way)
         if way == "widen":
-            page.set_viewport_size({"width": 360, "height": 860})
+            resize(page, {"width": 360, "height": 860})
             redrawn(page)
         _forward_shows_nothing(page, here, (name, way))
         assert page.evaluate(SIG) == before, (name, way, page.evaluate(SIG), before)
@@ -615,7 +615,7 @@ def test_every_layer_leaves_the_history_as_it_was_for_back_forward_reload_show_a
             _settle(page)
             _open_layer(page, how)
             _wait_shown(page, shown, True, (name, "widen"), layer)
-            page.set_viewport_size({"width": 1280, "height": 860})
+            resize(page, {"width": 1280, "height": 860})
             redrawn(page)
             quiet(page)
             if _shown(page, shown):
@@ -627,7 +627,7 @@ def test_every_layer_leaves_the_history_as_it_was_for_back_forward_reload_show_a
             _nothing_open_on(page, here, (name, "widen"))
             page.go_back()
             page.wait_for_url(f"{server.base}{PREV}")
-            page.set_viewport_size({"width": 360, "height": 860})
+            resize(page, {"width": 360, "height": 860})
         here = _arrive(page, server.base, "/cards?q=sol")
         _open_sheet(page)
         asked: list[str] = []
@@ -729,7 +729,7 @@ def test_a_slow_back_over_the_sheet_still_lands_on_the_filtered_address(
         page.evaluate(
             "() => { const back = history.back.bind(history); history.back = () => setTimeout(back, 2500); }"
         )
-        page.set_viewport_size({"width": 1280, "height": 860})
+        resize(page, {"width": 1280, "height": 860})
         page.wait_for_function("() => !document.querySelector('#sp-filters.open')")
         page.wait_for_function(PLAIN, timeout=10_000)
         quiet(page)

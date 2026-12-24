@@ -136,7 +136,8 @@ def test_an_applied_collection_change_says_so_only_when_the_read_back_found_it()
     for result in ({"verified": True}, {}, None):
         assert applied_text("collection", {}, result) == ("Your binder has these changes now.")
     assert applied_text("collection", {}, {"verified": False, "mismatches": [{"name": "Sol Ring"}]}) == (
-        "Sent to Archidekt, but the read-back didn't confirm every change. See Result on the review page."
+        "Sent to Archidekt, but the read-back didn't confirm every change. "
+        "See Technical details on the review page."
     )
 
 

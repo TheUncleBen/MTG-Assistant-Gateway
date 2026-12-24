@@ -13,7 +13,7 @@ from .test_editor_browser import PNG
 from .test_overflow_sweep_browser import FOLDERS, MEASURE, MENUS, _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import open_page, redrawn
+from .waits import open_page, redrawn, resize, sized
 
 pytest.importorskip("playwright")
 
@@ -56,9 +56,9 @@ PAGES = [
     "/forum",
 ]
 
-ROOT_200 = "() => { document.documentElement.style.setProperty('font-size', '28px', 'important'); }"
+ROOT_200 = sized("() => { document.documentElement.style.setProperty('font-size', '28px', 'important'); }")
 
-TEXT_200 = """
+TEXT_200 = sized("""
 () => {
   const els = [document.documentElement, ...document.querySelectorAll('body, body *')];
   const sizes = els.map(el => parseFloat(getComputedStyle(el).fontSize));
@@ -66,7 +66,7 @@ TEXT_200 = """
     if (sizes[i]) el.style.setProperty('font-size', (sizes[i] * 2) + 'px', 'important');
   });
 }
-"""
+""")
 
 
 @pytest.mark.parametrize("zoom", ["root", "text"])
@@ -96,7 +96,7 @@ def test_main_pages_hold_together_at_200_percent_text(server: Server, zoom: str)
             for w in WIDTHS:
                 ctx.clear_cookies(name=re.compile(r"^mtg_view_"))
                 server.db.delete_prefs("user-1", prefixes=("view.",))
-                page.set_viewport_size({"width": w, "height": 800})
+                resize(page, {"width": w, "height": 800})
                 r = open_page(page, f"{server.base}{path}")
                 assert r is not None and r.status == 200, (path, r and r.status)
                 page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
@@ -111,7 +111,7 @@ def test_main_pages_hold_together_at_200_percent_text(server: Server, zoom: str)
     assert problems == [], "\n".join(problems[:80]) + more
 
 
-BROWSER_200 = "() => { document.documentElement.style.setProperty('font-size', '200%', 'important'); }"
+BROWSER_200 = sized("() => { document.documentElement.style.setProperty('font-size', '200%', 'important'); }")
 NARROWEST = 320
 BROWSER_200_PAGES = [
     *PAGES,
@@ -200,7 +200,7 @@ def test_the_scan_preview_keeps_its_shape_and_the_card_guide_inside_it(
         page = ctx.new_page()
         for zoom in ("none", "root", "text"):
             for w in (360, 620, 673, 699, 700, 717, 900, 1280):
-                page.set_viewport_size({"width": w, "height": 800})
+                resize(page, {"width": w, "height": 800})
                 open_page(page, f"{server.base}/scan")
                 if zoom != "none":
                     page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
@@ -294,7 +294,7 @@ def test_names_and_headings_keep_whole_words_at_200_percent_on_narrow_phones(ser
             for w in (320, 360):
                 ctx.clear_cookies(name=re.compile(r"^mtg_view_"))
                 server.db.delete_prefs("user-1", prefixes=("view.",))
-                page.set_viewport_size({"width": w, "height": 800})
+                resize(page, {"width": w, "height": 800})
                 r = open_page(page, f"{server.base}{path}")
                 assert r is not None and r.status == 200, (path, r and r.status)
                 page.evaluate(TEXT_200)

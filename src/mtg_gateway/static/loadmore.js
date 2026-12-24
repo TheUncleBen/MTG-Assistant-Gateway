@@ -72,7 +72,7 @@
         if (!src && !next) throw new Error("no rows");
         var rows = src ? Array.prototype.slice.call(src.children).filter(function (r) { return !r.classList.contains("th"); }) : [];
         var last = lastHeading(table);
-        var plain = function (el) { return el.textContent.replace(/\s*·\s*[\d,]+\s*$/, "").trim(); };
+        var plain = function (el) { return el.textContent.replace(/·\s*[\d,]+\s*$/, "").trim(); };
         if (rows.length && heading(rows[0]) && last && plain(last) === plain(rows[0])) rows.shift();
         var first = null;
         rows.forEach(function (r) { var own = document.importNode(r, true); if (!first) first = own; table.appendChild(own); });

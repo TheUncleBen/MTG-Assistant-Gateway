@@ -11,6 +11,7 @@ from .test_editor_browser import _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_suggest_browser import server as _server
+from .test_text_zoom_browser import ROOT_200
 from .waits import back_page, open_page
 
 pytest.importorskip("playwright")
@@ -186,7 +187,7 @@ def test_the_tab_and_rail_labels_grow_with_the_text_size(chromium, server, width
         open_page(page, f"{server.base}/decks", idle=False)
         size = "() => parseFloat(getComputedStyle(document.querySelector('.tabbar > a')).fontSize)"
         normal = page.evaluate(size)
-        page.evaluate("() => document.documentElement.style.setProperty('font-size', '28px', 'important')")
+        page.evaluate(ROOT_200)
         big = page.evaluate(size)
         assert normal >= 11 and big >= normal * 1.5, (normal, big)
         page.evaluate("() => window.dispatchEvent(new Event('resize'))")

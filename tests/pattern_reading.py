@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import ast
+import contextlib
 import re
 import re._constants as sc
 import re._parser as sre
+import signal
 import time
 import warnings
 from collections.abc import Iterator
@@ -13,8 +15,9 @@ from typing import Any
 
 CALLS = {"compile", "match", "search", "fullmatch", "sub", "subn", "split", "findall", "finditer"}
 SIZES = (1_000, 4_000, 16_000)
-TOO_SLOW = 0.02
+LIMIT = 0.02
 PROBE = 4_000
+MOST = 20.0
 QUICK_PROBE = 0.0004
 END = "\x00"
 CATEGORIES = {
@@ -163,19 +166,42 @@ def _seconds(rx: re.Pattern[str], whole: bool, text: str) -> float:
     return time.process_time() - started
 
 
-def slow_text(found: Found, sizes: tuple[int, ...] = SIZES) -> tuple[str, str] | None:
+class _TimeUp(Exception):
+    pass
+
+
+@contextlib.contextmanager
+def _at_most(seconds: float) -> Iterator[None]:
+    def up(*_: object) -> None:
+        raise _TimeUp
+
+    before = signal.signal(signal.SIGALRM, up)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, before)
+
+
+def misfit(found: Found, sizes: tuple[int, ...] = SIZES) -> tuple[str, str] | None:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         rx = re.compile(found.pattern, found.flags)
     anchored = found.call in ("match", "fullmatch")
     parts = sorted(sample_parts(found.pattern, found.flags))
-    for size in sizes:
-        if size > PROBE:
-            parts = [p for p in parts if _seconds(rx, anchored, long_sample(p, PROBE)) > QUICK_PROBE]
-        for part in parts:
-            text = long_sample(part, size)
-            if _seconds(rx, anchored, text) > TOO_SLOW and _seconds(rx, anchored, text) > TOO_SLOW:
-                return part
+    part = ("", "")
+    try:
+        with _at_most(MOST):
+            for size in sizes:
+                if size > PROBE:
+                    parts = [p for p in parts if _seconds(rx, anchored, long_sample(p, PROBE)) > QUICK_PROBE]
+                for part in parts:
+                    text = long_sample(part, size)
+                    if _seconds(rx, anchored, text) > LIMIT and _seconds(rx, anchored, text) > LIMIT:
+                        return part
+    except _TimeUp:
+        return part
     return None
 
 
@@ -191,3 +217,29 @@ def unread_calls(source: str, file: str) -> list[tuple[str, int]]:
         and node.args
         and _text(node.args[0]) is None
     ]
+
+
+def other_names(source: str) -> list[int]:
+    tree = ast.parse(source)
+    called = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    out = []
+    for node in ast.walk(tree):
+        renamed = isinstance(node, ast.Import) and any(a.name == "re" and a.asname for a in node.names)
+        taken = isinstance(node, ast.ImportFrom) and node.module == "re"
+        held = (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "re"
+            and node.attr in CALLS
+            and id(node) not in called
+        )
+        loaded = (
+            isinstance(node, ast.Call)
+            and bool(node.args)
+            and isinstance(node.args[0], ast.Constant)
+            and node.args[0].value == "re"
+            and ast.unparse(node.func).endswith(("import_module", "__import__"))
+        )
+        if renamed or taken or held or loaded:
+            out.append(node.lineno)
+    return sorted(out)
