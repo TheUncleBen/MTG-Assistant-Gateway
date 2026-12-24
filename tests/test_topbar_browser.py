@@ -586,7 +586,8 @@ PLACEHOLDER_FIT = """() => {
   const c = document.createElement('canvas').getContext('2d');
   c.font = cs.font;
   return {text: c.measureText(i.placeholder).width,
-    room: i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+    room: ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight']
+    .reduce((w, k) => w - parseFloat(cs[k]), i.offsetWidth),
     bar: document.querySelector('.topbar').offsetHeight};
 }"""
 

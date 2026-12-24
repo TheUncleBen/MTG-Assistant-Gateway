@@ -246,6 +246,11 @@ XCSS = (
 CROSS = "<button class=bx aria-label=Close><svg width=18 height=18><rect width=18 height=18 /></svg></button>"
 WIDE = "".join(f"<p>Row {i} {'with words that fill the whole line ' * 3}</p>" for i in range(12))
 GROWN = "<style>@container (max-width:20rem){.wide{display:none!important}} main{container-type:inline-size}</style>"
+STACKED = (
+    GROWN + "<style>.stack{display:none} @container (max-width:20rem){.stack{display:block}}</style>"
+    "<div class='ui-table stk'><div class=tr><b>Topic</b><span class=wide>0 replies</span>"
+    "<span class='cel stack'><span class=cl>Replies</span> <span class=cv>%s</span></span></div></div>"
+)
 FAR = "<div style='display:flex;overflow-x:auto;font-size:1rem'><i style='flex:none;width:{}em'></i>{}</div>"
 BELL = "<svg width=20 height=20><rect width=20 height=20 /></svg>"
 STACK = "<div class='ui-seg' style='display:flex;flex-direction:column;width:%s'>%s</div>"
@@ -489,6 +494,39 @@ PLANTED |= {
         },
     ),
     "a chart label that disappears": ("gone-200", "T2", {"MAIN": CHART.format("class=off")}),
+    "a value lost beside a cell that held its number before": (
+        "gone-200",
+        '"1"',
+        {
+            "MAIN": GROWN + "<div class='ui-table stk'><div class=tr><b>Sol Ring</b><span class=wide>1</span>"
+            "<span class=cel><span class=cl>MV</span> <span class=cv>1</span></span></div></div>"
+        },
+    ),
+    "a value that stands in its cell only as part of another": (
+        "gone-200",
+        "0 replies",
+        {"MAIN": STACKED % "12 · 0 views"},
+    ),
+    "a value that its named cell does not repeat": ("gone-200", "0 replies", {"MAIN": STACKED % "none"}),
+    "a chart label whose group disappears": (
+        "gone-200",
+        "T2",
+        {
+            "MAIN": GROWN
+            + "<div class=chart><svg width=300 height=60><text x=10 y=40 style='font-size:1rem'>T1</text>"
+            "<g class=wide><text x=150 y=40 style='font-size:1rem'>T2</text></g></svg></div>"
+        },
+    ),
+    "a count at its title's own size": (
+        "text-stays",
+        "10",
+        {"MAIN": "<h1 style='font-size:min(2rem,10vw)'>Decks <span class=cn>10</span></h1>"},
+    ),
+    "the printings hint in another field": (
+        "gone-200",
+        "Filter by set",
+        {"MAIN": HINTED.format("other-q", "Filter by set name or code", "Set or code")},
+    ),
     "a title that stops under its limit": (
         "text-stays",
         "Page title",
@@ -542,6 +580,15 @@ SOUND = {
         "MAIN": GROWN
         + "<style>.side{display:none} @container (max-width:20rem){.side{display:block!important}}</style>"
         + f"<button class=wide aria-label=Alerts>{BELL}</button><a class='btn side' href='/n'>{BELL} Alerts</a>"
+    },
+    "a value that moves into its named cell": {"MAIN": STACKED % "0"},
+    "an icon that moves with its words": {
+        "MAIN": GROWN
+        + "<style>.low{display:none} @container (max-width:20rem){.low{display:block}}</style>"
+        + f"<p class=wide><span>{BELL} On</span></p><p class=low><span>{BELL} On</span></p>"
+    },
+    "a title with a name of its own class": {
+        "MAIN": "<h1 style='font-size:min(2rem,10vw)'>Deck <span class=n>Atraxa</span></h1>"
     },
     "a chart that keeps its labels": {"MAIN": CHART.format("")},
     "a title at its written limit": {"MAIN": "<h1 style='font-size:min(2rem,10vw)'>Page title</h1>"},

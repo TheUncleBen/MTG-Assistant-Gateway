@@ -362,7 +362,7 @@ def part_of(paths: list[str], part: int, parts: int) -> list[str]:
 
 
 def shorts() -> list[list[str]]:
-    return [[a, b] for _, a, b in M.SHORT_WORDS] + [list(p) for p in M.HINT_SHORT_WORDS]
+    return [[a, b] for _, a, b in M.SHORT_WORDS]
 
 
 def preview(request) -> bool:

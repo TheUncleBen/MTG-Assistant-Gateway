@@ -86,6 +86,13 @@ def _bar_top(margin: str) -> str:
     )
 
 
+def _bar_places(margin: str) -> str:
+    return (
+        "<header class=topbar><div class=wrap><a class=brand href='/'>MTG</a><nav class=site style='display:flex;gap:8px'>"
+        f"<a href='/decks'>Decks</a><a href='/binder' style='{margin}'>Binder</a></nav></div></header>"
+    )
+
+
 COLUMN = "display:flex;width:380px"
 NARROW = "flex:0 0 {w}px;min-width:0;font-size:16px"
 LONG_NAME = "Asmoranomardicadaistinaculdacar"
@@ -106,10 +113,27 @@ def _stacked(head: str, own: str) -> str:
     )
 
 
-def _hidden_cell(value: str) -> str:
+def _stacked_deck(own: str) -> str:
+    return (
+        "<div class='deckview table'><ul class=rows><li class=th style='display:none'><span class=q>Qty</span>"
+        "<span class=n>Name</span></li>"
+        f"<li class=row><span class='q cel'>{own}<span class=cv>1</span></span><span class=n>Sol Ring</span></li></ul></div>"
+    )
+
+
+def _half_headed(cell: str) -> str:
+    return (
+        "<div class='ui-table stk'><div class='tr th'><span>Topic</span><span class=cel style='display:none'>Replies</span></div>"
+        f"<div class=tr><span>Welcome</span>{cell}</div></div>"
+    )
+
+
+def _hidden_cell(value: str, beside: str = "") -> str:
     return (
         "<div class=ui-table><div class='tr th'><span>Card</span><span>Rarity</span></div><div class=tr><span>Sol Ring</span>"
-        f"<span class='sm-hide cel' style='display:none'><span class=cl>Rarity</span><span class=cv>{value}</span></span></div></div>"
+        f"<span class='sm-hide cel' style='display:none'><span class=cl>Rarity</span><span class=cv>{value}</span></span>"
+        "<span class=cel><span class=cl>Price</span> <span class=cv>$2</span></span>"
+        f"<span>{beside}</span></div></div>"
     )
 
 
@@ -216,6 +240,42 @@ PLANTS: dict[str, Plant] = {
         "<div class=chart><svg width=200 height=40><text x=5 y=20>T1</text><text x=60 y=20 display=none>T2</text></svg></div>",
         "<div class=chart><svg width=200 height=40><text x=5 y=20>T1</text><text x=60 y=20>T2</text></svg></div>",
     ),
+    "a chart label is hidden with its group": Plant(
+        "chart-label",
+        "<div class=chart><svg width=200 height=40><text x=5 y=20>T1</text><g display=none><text x=60 y=20>T2</text></g></svg></div>",
+        "<div class=chart><svg width=200 height=40><text x=5 y=20>T1</text><g><text x=60 y=20>T2</text></g></svg></div>",
+    ),
+    "an empty side says None and 0 in two cells": Plant(
+        "empty-side",
+        "<div class=ui-table><div class='tr th'><span>Card</span></div><div class=tr><span>None</span><span>0</span></div></div>",
+        "<div class=ui-table><div class='tr th'><span>Card</span></div><div class=tr><span>Nothing is only here</span></div></div>",
+    ),
+    "a side of Compare says None in a paragraph, beside a table of zeros": Plant(
+        "empty-side",
+        "<section class=cmp-col><h2>Only here</h2><div><p>None</p></div></section>",
+        "<table><tr><th>Wins</th><th>Losses</th></tr><tr><td>0</td><td>0</td></tr></table>",
+    ),
+    "a deck table whose header cells have no class": Plant(
+        "table-cols",
+        _stacked_deck("").replace("<span class=q>", "<span>").replace("<span class=n>Name", "<span>Name"),
+        _stacked_deck("<span class=cl>Qty</span> ")
+        .replace("<span class=q>", "<span>")
+        .replace("<span class=n>Name", "<span>Name"),
+    ),
+    "a hidden value, beside one shown in two pieces": Plant(
+        "column-lost", _hidden_cell("Commander"), _hidden_cell("Commander", "<mark>Comm</mark>ander")
+    ),
+    "a hidden value that is only another cell's name": Plant(
+        "column-lost", _hidden_cell("Price"), _hidden_cell("Sol")
+    ),
+    "a table that hides one heading of two": Plant(
+        "table-cols",
+        _half_headed("<span class=cel>0</span>"),
+        _half_headed("<span class=cel><span class=cl>Replies</span> <span class=cv>0</span></span>"),
+    ),
+    "a stacked deck table with a number that has no name": Plant(
+        "table-cols", _stacked_deck(""), _stacked_deck("<span class=cl>Qty</span> ")
+    ),
     "an empty side says None": Plant(
         "empty-side",
         "<section class=cmp-col><h2>Only here <span class=n>0</span></h2><div class=ui-table><div class=tr><span>None</span></div></div></section>",
@@ -223,6 +283,9 @@ PLANTS: dict[str, Plant] = {
     ),
     "9 two pieces of a wide top bar stand 7 px apart": Plant(
         "bar-overflow", _bar_top("margin-left:-1px"), _bar_top(""), says="not 8px", width=1280
+    ),
+    "two places in the wide top bar's row stand 7 px apart": Plant(
+        "bar-overflow", _bar_places("margin-left:-1px"), _bar_places(""), says="not 8px", width=1280
     ),
     "a menu button off the middle of its own card column": Plant(
         "stranded",
@@ -397,6 +460,13 @@ PLANTS: dict[str, Plant] = {
         "<b style='flex:1'>Beside it</b></div>",
         f"<div style='{COLUMN}'><span style='{NARROW.format(w=270)}'>Add one more card to this deck now please</span>"
         "<b style='flex:1'>Beside it</b></div>",
+    ),
+    "a title on three lines, beside one on two with a small count": Plant(
+        "word-column",
+        f"<div style='{COLUMN}'><h2 style='{NARROW.format(w=110)};font-size:20px'>Category templates here "
+        "<span class=cn style='font-size:.55em;vertical-align:middle'>0</span></h2><b style='flex:1'>Beside it</b></div>",
+        f"<div style='{COLUMN}'><h2 style='{NARROW.format(w=110)};font-size:20px'>Category templates "
+        "<span class=cn style='font-size:.55em;vertical-align:middle'>0</span></h2><b style='flex:1'>Beside it</b></div>",
     ),
     "a table head cut by its box": Plant(
         "cut-text",

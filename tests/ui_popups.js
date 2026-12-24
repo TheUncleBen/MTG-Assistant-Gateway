@@ -21,6 +21,10 @@
 
   const drawn = (el) => {
     if (!el.checkVisibility({ visibilityProperty: true })) return false;
+    if (el.namespaceURI === 'http://www.w3.org/2000/svg' && el.closest('text')) {
+      const q = el.getBoundingClientRect();
+      if (q.width < 1 || q.height < 1) return false;
+    }
     for (let a = el; a && a !== document.documentElement; a = a.parentElement) {
       const cs = getComputedStyle(a);
       if (px(cs.opacity) === 0) return false;
@@ -393,11 +397,12 @@
     }
     rec.words = squash([...rec.text.values()].map((t) => t.text).join(' ')).toLowerCase();
     rec.bare = new Map();
+    rec.cells = new Set([...root.querySelectorAll('.ui-table.stk .cel')].filter(drawn));
     for (const el of root.querySelectorAll(CTL + ', svg, img')) {
       if (el.parentElement.closest('svg') || (el.tagName === 'IMG' && spots.has(el)) || el.closest('.toast, .msel-native, [data-pp-skip]') || !drawn(el)) continue;
       const r = el.getBoundingClientRect(), field = el.matches('input, select, textarea');
       if (r.width < 6 || r.height < 6 || (!field && el.matches(CTL) && squash(el.innerText))) continue;
-      const art = !el.matches(CTL), key = art ? 'svg ' + (el.innerHTML || el.getAttribute('src') || el.alt) : keyOf(el);
+      const art = !el.matches(CTL), key = art ? 'svg ' + (el.innerHTML.replace(/ style="[^"]*"/g, '') || el.getAttribute('src') || el.alt) : keyOf(el);
       const mark = field && getComputedStyle(el, '::placeholder'), shown = mark && !/^rgba\(.*, 0\)$|^transparent$/.test(mark.color) && px(mark.opacity) !== 0;
       rec.bare.set(el, { el, inner: inside(el), key, art, full: field && !!el.value, hint: shown && !el.value ? el.placeholder || '' : '', field: field && !el.matches('[type=checkbox], [type=radio], [type=range], [type=file], [type=color]') && fontPx(el),
         what: name(el) + ' "' + label(art ? el.parentElement : el) + '"' + (art ? ' in ' + name(el.parentElement) : '') });
@@ -481,12 +486,26 @@
   const excused = (t, grew, was) => {
     if (t.el.closest('.tabbar') && grew > 1.1) return 'nav-label';
     const h = t.el.closest('h1, h2, h3');
-    if (h && h.matches('h1') && fontPx(h) >= innerWidth * 0.1 - 0.6 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5) return 'page-title';
+    if (h && h.matches('h1') && ![...h.querySelectorAll('.cn, .n')].some((c) => c.contains(t.el) && /^\W*\d[\d,.]*\W*$/.test(squash(c.textContent)) && squash(c.textContent) !== squash(h.textContent)) && fontPx(h) >= innerWidth * 0.1 - 0.6 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5) return 'page-title';
     const head = headOf(t.el);
     if (head && fontPx(head) >= innerWidth * 0.06 - 0.6 && (Math.abs(fontPx(t.el) - fontPx(head)) < 0.5 || grew >= Math.max(fontPx(head) / (was.head || SECTION_PX), innerWidth * 0.06 / SECTION_PX) - 0.03)) return 'section-heading';
     if (h && h.style.zoom && grew > 0.99 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5 && wordFills(h)) return 'whole-word';
     return '';
   };
+
+  const namedOnesOf = (el) => {
+    const row = el.closest('.ui-table.stk .tr:not(.th)');
+    if (!row) return [];
+    return [...row.querySelectorAll('.cel')].filter((c) => drawn(c) && [...c.querySelectorAll(':scope > .cl')].some(drawn) && [...c.querySelectorAll(':scope > .cv')].some(drawn));
+  };
+  const tokens = (s) => squash(s).toLowerCase().split(' ').filter((w) => w !== 'in').map((w) => w.replace(/ies$/, 'y').replace(/s$/, ''));
+  const inNewNamedCell = (was, now, base) => namedOnesOf(was.el).some((c) => {
+    if (base.cells.has(c)) return false;
+    const names = tokens(c.querySelector(':scope > .cl').innerText);
+    const lost = tokens(was.text), left = lost.filter((w) => !names.includes(w)).join(' ');
+    if (!left) return false;
+    return [...now.text.values()].some((t) => t.el.closest('.cv') && c.contains(t.el) && t.text.split('·').some((part) => [left, lost.join(' ')].includes(tokens(part).join(' '))));
+  });
 
   const GROWTH_SLACK = 0.02;
   const CLOCK = /under a minute|\d+ h \d+ min|\d+ (s|sec|min|h)\b/g;
@@ -519,6 +538,7 @@
       if (!t) {
         const low = was.text.toLowerCase();
         if (/ so far\.?$/.test(low) && low.replace(CLOCK, '@') !== low && words.replace(CLOCK, '@').includes(low.replace(CLOCK, '@'))) continue;
+        if (inNewNamedCell(was, now, base)) continue;
         if (shorts.some(([a, b]) => a === was.text && words.includes(b.toLowerCase()))) continue;
         add('gone-200', was.what.replace(/\d+/g, '#'), was.what, 'shown at 100% text, not drawn at ' + opts.pct + '%');
         continue;
@@ -563,6 +583,7 @@
         const more = worded(root).filter((e) => keyOf(e) === was.key).length - (base.worded.get(was.key) || 0);
         if (count(now, was.key) + Math.max(0, more) >= count(base, was.key)) continue;
       }
+      if (was.art && namedOnesOf(el).some((c) => [...now.bare.values()].some((b) => b.what === was.what && b.key === was.key && c.contains(b.el) && !base.cells.has(c)))) continue;
       const holder = was.art && el.parentElement && el.parentElement.closest(CTL);
       if (holder && !drawn(holder)) continue;
       add('gone-200', was.what.replace(/\d+/g, '#'), was.what, (was.art ? 'an icon' : 'a control') + ' shown at 100% text, not drawn at ' + opts.pct + '%');
