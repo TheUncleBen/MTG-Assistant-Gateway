@@ -9,7 +9,7 @@ import pytest
 from .test_collection_page_browser import _seed
 from .test_kept_cardview_browser import browser
 from .test_printing_picker_browser import Server
-from .waits import expect, frame, open_page, poll, reload_page
+from .waits import expect, frame, open_page, poll, reload_page, sized
 
 pytest.importorskip("playwright")
 
@@ -196,8 +196,7 @@ def test_no_cards_match_is_not_said_while_cards_are_still_to_be_loaded(binder) -
 
 def test_the_frame_beside_a_binder_notices_words_stays_the_same_at_large_text(binder) -> None:
     page = binder(1, width=360)
-    beside = """(size) => {
-      if (size) document.documentElement.style.setProperty('font-size', size, 'important');
+    beside = """() => {
       const at = document.getElementById('col-notes');
       at.innerHTML = "<div class='notice'><button class='nx'></button>"
         + "<span style='flex:1'>Words</span></div>";
@@ -205,5 +204,6 @@ def test_the_frame_beside_a_binder_notices_words_stays_the_same_at_large_text(bi
       const words = at.querySelector('span').getBoundingClientRect();
       return strip.width - words.width;
     }"""
-    usual = page.evaluate(beside, "")
-    assert page.evaluate(beside, "28px") == pytest.approx(usual, abs=1)
+    usual = page.evaluate(beside)
+    page.evaluate(sized("document.documentElement.style.setProperty('font-size', '28px', 'important')"))
+    assert page.evaluate(beside) == pytest.approx(usual, abs=1)

@@ -10,7 +10,7 @@ from .test_cardview_browser import PNG
 from .test_printing_picker_browser import Server
 from .test_scan_browser import _chromium_path
 from .ui_matrix import FOLD_UA
-from .waits import open_page, settled
+from .waits import open_page, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -96,7 +96,10 @@ def visit(site, chromium) -> Iterator[Callable]:
         open_page(page, server.base + path)
         if root:
             page.evaluate(
-                "px => document.documentElement.style.setProperty('font-size', px + 'px', 'important')", root
+                sized(
+                    "px => document.documentElement.style.setProperty('font-size', px + 'px', 'important')"
+                ),
+                root,
             )
             page.evaluate("() => window.dispatchEvent(new Event('resize'))")
             settled(page)

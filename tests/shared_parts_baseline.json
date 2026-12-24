@@ -145,7 +145,7 @@
   "script:look": 1
  },
  "static/lists.js": {
-  "script:look": 1
+  "script:look": 2
  },
  "static/sitesearch.js": {
   "markup:box": 1

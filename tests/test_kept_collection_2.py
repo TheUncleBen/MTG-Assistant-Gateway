@@ -13,6 +13,7 @@ from .conftest import COLLECTION, Stack, stack_with
 from .test_binder_correctness import _held, _rows, _then_down
 from .test_binder_prices import _record
 from .test_browse_collection import NAV, api, linked
+from .waits import sized
 
 stack_options = stack_with(COLLECTION)
 
@@ -173,7 +174,7 @@ async def test_the_stepper_column_is_only_as_wide_as_the_stepper_at_large_text(s
         browser = await p.chromium.launch(executable_path=await asyncio.to_thread(_chromium_path))
         page = await browser.new_page(viewport={"width": 900, "height": 700})
         await page.set_content(html)
-        await page.add_style_tag(content="html{font-size:200%}")
+        await page.evaluate(sized("document.documentElement.style.fontSize = '200%'"))
         column, stepper = await page.evaluate(measure)
         await browser.close()
     assert column - stepper <= 24, (column, stepper)

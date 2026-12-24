@@ -8,7 +8,7 @@ import pytest
 
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import open_page, redrawn, settled
+from .waits import open_page, redrawn, resize, settled, sized
 
 pytest.importorskip("playwright")
 Image = pytest.importorskip("PIL.Image")
@@ -53,12 +53,14 @@ class Site:
             ctx = self.browser.new_context(color_scheme="light", **KINDS[kind])
             ctx.add_cookies([{"name": "mtg_session", "value": self.sid, "url": self.server.base}])
             page = self.pages[kind] = ctx.new_page()
-        page.set_viewport_size({"width": size[0], "height": size[1]})
+        resize(page, {"width": size[0], "height": size[1]})
         open_page(page, self.server.base + path, idle=False)
         page.evaluate(
-            "([px, html]) => {"
-            " document.documentElement.style.setProperty('font-size', px + 'px', 'important');"
-            " if (html) document.querySelector('main').insertAdjacentHTML('afterbegin', html); }",
+            sized(
+                "([px, html]) => {"
+                " document.documentElement.style.setProperty('font-size', px + 'px', 'important');"
+                " if (html) document.querySelector('main').insertAdjacentHTML('afterbegin', html); }"
+            ),
             [root, html],
         )
         if kind != "plain":

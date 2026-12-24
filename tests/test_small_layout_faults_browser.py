@@ -43,9 +43,9 @@ def test_a_binder_row_says_its_facts_once(chromium, server) -> None:  # noqa: F8
                 _large(page)
             got = page.evaluate(
                 """() => [...document.querySelectorAll('ul.colllist .tr.row')].map(t =>
-                [...t.querySelectorAll('.sub, .smline')].filter(e => e.checkVisibility()).length)"""
+                [...t.querySelectorAll('.sub, .smline, .setc')].filter(e => e.checkVisibility()).length)"""
             )
-            assert got and max(got) == 1 if width < 900 else max(got) <= 1, (width, large, got)
+            assert got and set(got) == {1}, (width, large, got)
     page.context.close()
 
 

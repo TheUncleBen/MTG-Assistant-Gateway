@@ -12,7 +12,7 @@ from .test_cardsearch_browser import CATALOG, _chromium
 from .test_editor_browser import _link
 from .test_history_page import store_report
 from .test_suggest_browser import Server
-from .waits import open_page, settled, sideways
+from .waits import open_page, settled, sideways, sized
 
 pytest.importorskip("playwright")
 
@@ -65,7 +65,9 @@ def reports(chromium: Any, site: tuple[Server, str], width: int, px: float = 14)
     page = ctx.new_page()
     try:
         open_page(page, f"{server.base}/reports")
-        page.evaluate(f"document.documentElement.style.setProperty('font-size', '{px}px', 'important')")
+        page.evaluate(
+            sized(f"document.documentElement.style.setProperty('font-size', '{px}px', 'important')")
+        )
         fold = page.locator("label.glance-lbl")
         if fold.is_visible():
             fold.click()
@@ -91,7 +93,9 @@ def test_a_phone_shows_at_most_two_widgets_a_row_and_one_when_half_is_too_narrow
         page = ctx.new_page()
         try:
             open_page(page, f"{server.base}/history/reports/rep_new")
-            page.evaluate(f"document.documentElement.style.setProperty('font-size', '{px}px', 'important')")
+            page.evaluate(
+                sized(f"document.documentElement.style.setProperty('font-size', '{px}px', 'important')")
+            )
             settled(page)
             return per_row(page.evaluate(WIDGETS.replace(".reports-page", ".rv-page")))
         finally:

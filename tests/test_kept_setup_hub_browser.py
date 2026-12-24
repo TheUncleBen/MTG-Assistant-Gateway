@@ -9,7 +9,7 @@ import pytest
 from .test_cardsearch_browser import CATALOG, _chromium
 from .test_editor_browser import _link
 from .test_suggest_browser import Server
-from .waits import open_page, settled
+from .waits import open_page, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -67,7 +67,9 @@ def install(chromium: Any, site: tuple[Server, str], app: str, width: int, px: i
     page = ctx.new_page()
     try:
         open_page(page, f"{server.base}/install?for={app}")
-        page.evaluate(f"document.documentElement.style.setProperty('font-size', '{px}px', 'important')")
+        page.evaluate(
+            sized(f"document.documentElement.style.setProperty('font-size', '{px}px', 'important')")
+        )
         settled(page)
         yield page
     finally:

@@ -8,7 +8,7 @@ from .kept_browser import borrowed, one_browser  # noqa: F401
 from .test_alerts_center_browser import _alerts, _exe
 from .test_settings_page_browser import _admin
 from .test_suggest_browser import Server, server  # noqa: F401
-from .waits import open_page, settled
+from .waits import open_page, settled, styled
 
 pytest.importorskip("playwright")
 
@@ -169,7 +169,7 @@ def test_at_200_percent_text_the_toasts_check_mark_stays_on_the_messages_first_l
     with borrowed() as p:
         browser, page, errors = _signed_in(p, exe, server, 360)
         open_page(page, f"{server.base}/decks", idle=False)
-        page.add_style_tag(content="html{font-size:200%}")
+        styled(page, "html{font-size:200%}")
         page.evaluate(
             "() => window.MtgMenu.toast('Swiftfoot Boots is now on your watchlist.',"
             " { ok: true, actions: [Object.assign(document.createElement('button'),"

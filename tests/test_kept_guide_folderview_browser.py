@@ -9,7 +9,7 @@ from .test_editor_browser import _link
 from .test_history_page import seed_history
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import open_page, settled, sideways
+from .waits import open_page, settled, sideways, sized
 
 pytest.importorskip("playwright")
 
@@ -86,7 +86,10 @@ def visit(site, chromium) -> Iterator[Callable]:
         open_page(page, server.base + path)
         if root:
             page.evaluate(
-                "px => document.documentElement.style.setProperty('font-size', px + 'px', 'important')", root
+                sized(
+                    "px => document.documentElement.style.setProperty('font-size', px + 'px', 'important')"
+                ),
+                root,
             )
             if scripts:
                 page.evaluate("() => window.dispatchEvent(new Event('resize'))")

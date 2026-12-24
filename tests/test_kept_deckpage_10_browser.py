@@ -6,7 +6,7 @@ import re
 import pytest
 
 from . import test_printing_picker_browser as picker
-from .waits import open_page, settled
+from .waits import open_page, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -49,7 +49,9 @@ def test_a_long_name_on_a_printing_without_a_picture_stays_inside_its_box_at_lar
         browser, page, _ = picker._page(p, server, sid, 360, touch=True, height=800)
         page.route(PRINTS, pictureless)
         open_page(page, f"{server.base}/decks/42?view=text")
-        page.evaluate("() => document.documentElement.style.setProperty('font-size', '28px', 'important')")
+        page.evaluate(
+            sized("() => document.documentElement.style.setProperty('font-size', '28px', 'important')")
+        )
         picker._open_picker(page, page.locator(".deckview .row[data-card='Sol Ring'][data-zone='main']"))
         settled(page)
         face = page.locator(".printpick .pptile .ph").first

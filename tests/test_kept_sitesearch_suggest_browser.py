@@ -7,7 +7,7 @@ import pytest
 from .test_kept_searchpanel_select_browser import BASE, PHONE, WIDE, browser, visit  # noqa: F401
 from .test_settings_page_browser import _admin, server  # noqa: F401
 from .test_suggest_browser import Server
-from .waits import frame, open_page, page_ready, quiet
+from .waits import frame, open_page, page_ready, quiet, resize
 
 pytest.importorskip("playwright")
 
@@ -61,7 +61,7 @@ def test_a_window_widened_past_the_fold_ends_the_unfolded_box_and_its_layer(visi
     page = visit("")
     unfold(page)
     assert page.evaluate("() => window.MtgLayers.top().name") == "topsearch"
-    page.set_viewport_size({"width": 1280, "height": 800})
+    resize(page, {"width": 1280, "height": 800})
     page.wait_for_function("() => !window.MtgLayers.top()", timeout=3000)
     assert not page.evaluate(FOLDED_OPEN)
 

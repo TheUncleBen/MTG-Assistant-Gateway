@@ -6,7 +6,7 @@ import pytest
 
 from .test_kept_collection_2_browser import BOX, FRAMES, _context, box, chromium
 from .test_printing_picker_browser import Server
-from .waits import open_page
+from .waits import open_page, sized
 
 pytest.importorskip("playwright")
 
@@ -36,7 +36,8 @@ def visit(site, chromium) -> Iterator[object]:
         open_page(page, server.base + path)
         if text != 100:
             page.evaluate(
-                "t => document.documentElement.style.setProperty('font-size', t + '%', 'important')", text
+                sized("t => document.documentElement.style.setProperty('font-size', t + '%', 'important')"),
+                text,
             )
         if box_of:
             page.locator(f"[data-box-open={box_of}]:visible").first.click()

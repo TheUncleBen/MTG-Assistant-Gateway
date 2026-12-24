@@ -77,9 +77,9 @@ def test_the_end_turn_labels_grow_inwards_clear_of_the_chart_edge_and_the_0_perc
     root, labels = _labels(_lines_chart(), "x")
     axis = next(line for line in root.iter(f"{SVG}line") if line.get("class") == "axis")
     first, last = labels[0], labels[-1]
-    assert float(first.get("x", "0")) == float(axis.get("x1", "0"))
+    assert float(first.get("x", "0")) >= float(axis.get("x1", "0")) + 14
     assert float(last.get("x", "0")) == float(axis.get("x2", "0"))
-    assert (first.get("text-anchor"), last.get("text-anchor")) == ("start", "end")
+    assert (first.get("text-anchor"), last.get("text-anchor")) == ("middle", "middle")
 
 
 @pytest.mark.parametrize("chart", ["lines", "columns"])

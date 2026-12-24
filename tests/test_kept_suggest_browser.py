@@ -10,7 +10,7 @@ import pytest
 from .kept_browser import borrowed, one_browser  # noqa: F401
 from .test_cardsearch_browser import _chromium, _page
 from .test_suggest_browser import Server
-from .waits import expect, frame, open_page, page_ready
+from .waits import expect, frame, open_page, page_ready, resize
 
 pytest.importorskip("playwright")
 
@@ -318,5 +318,5 @@ def test_a_keyboard_that_opens_after_the_focus_moves_the_box_up_then(server: Ser
         expect(page.locator(ROWS)).to_have_count(12)
         frame(page)
         assert box_top(page) > 180
-        page.set_viewport_size({"width": 390, "height": 380})
+        resize(page, {"width": 390, "height": 380})
         page.wait_for_function("() => document.querySelector('input').getBoundingClientRect().top < 40")

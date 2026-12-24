@@ -16,7 +16,7 @@ from .test_menus_browser import _seed_rows, _server
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import TEXT_200
-from .waits import expect, frame, history_step, open_page, page_ready, poll, settled
+from .waits import expect, frame, history_step, open_page, page_ready, poll, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -123,7 +123,7 @@ def test_a_symbol_drawn_by_the_script_is_cut_to_the_same_text_as_the_servers(vis
 def test_large_text_indents_the_folder_tree_by_a_little_and_a_long_name_stays_inside(visit) -> None:
     page = visit("/decks?folder=503", width=320)
     page.evaluate(TEXT_200)
-    page.evaluate("() => { document.documentElement.style.fontSize = '200%'; }")
+    page.evaluate(sized("() => { document.documentElement.style.fontSize = '200%'; }"))
     box = _deck_box(page, "Move to folder…")
     tree = box.locator(".tree")
     deep = tree.locator("label", has_text=LONG_WORD)

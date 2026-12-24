@@ -14,7 +14,7 @@ from .test_editor_browser import _link
 from .test_history_page import store_report
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import expect, frame, open_page, settled
+from .waits import expect, frame, open_page, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -170,7 +170,7 @@ def test_the_long_apply_label_never_takes_more_lines_than_the_short_one(
     page = new_page(sid, width, has_touch=width < 900)
     open_page(page, f"{server.base}/proposals")
     for root in ("100%", "150%", "200%", "250%", "300%"):
-        page.evaluate("s => { document.documentElement.style.fontSize = s; }", root)
+        page.evaluate(sized("s => { document.documentElement.style.fontSize = s; }"), root)
         for pid in (opt, signet):
             page.locator(f"input[name=pick][value='{pid}']").evaluate("i => { i.checked = false; }")
         for pid in (opt, signet):

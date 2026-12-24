@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import ui_matrix as M
+from .waits import resize
 
 PIC_SLOTS = """() => [...document.querySelectorAll('img, .pic, .thumb, .cover, .art, [class*=picture]')]
   .filter(e => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
@@ -83,7 +84,7 @@ def panels() -> set[str]:
 def _ends_and_text(page, cf, key: str, name: str | None, d, theme: str, kinds, res: CardSweep) -> None:
     from . import ui_popups as U
 
-    page.set_viewport_size({"width": d.width + 16, "height": d.height})
+    resize(page, {"width": d.width + 16, "height": d.height})
     cf.evaluate(U.LIB)
     for mode in U.MODES:
         if mode["name"]:

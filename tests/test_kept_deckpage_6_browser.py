@@ -10,7 +10,7 @@ import pytest
 from .test_cardsearch_browser import _chromium
 from .test_deck_menu_browser import PNG
 from .test_printing_picker_browser import Server
-from .waits import expect, frame, open_page, settled
+from .waits import expect, frame, open_page, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -83,7 +83,7 @@ def opener(chromium: Any, s: Server, sid: str) -> Callable[..., Any]:
         try:
             open_page(page, f"{s.base}{path}")
             if zoom != 100 and not scripts:
-                page.evaluate(f"document.documentElement.style.fontSize = '{zoom * 0.14}px'")
+                page.evaluate(sized(f"document.documentElement.style.fontSize = '{zoom * 0.14}px'"))
             if scripts:
                 settled(page)
                 frame(page)

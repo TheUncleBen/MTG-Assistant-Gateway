@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from .test_alerts_center_browser import _exe
-from .waits import expect, frame, open_page
+from .waits import expect, frame, open_page, resize, sized
 
 pytest.importorskip("playwright")
 
@@ -278,7 +278,7 @@ def test_refitting_a_resized_button_does_not_measure_the_rest_of_the_page(small)
     frames(page)
     assert balanced(page, "#b")
     assert page.evaluate("() => window.__measured") == 0
-    page.set_viewport_size({"width": 700, "height": 600})
+    resize(page, {"width": 700, "height": 600})
     page.wait_for_function("() => window.__measured > 0")
 
 
@@ -296,7 +296,7 @@ def test_something_put_on_the_body_is_fitted_alone_without_moving_the_page_under
 def test_a_text_size_changed_in_place_refits_the_headings(small) -> None:
     page = small("<h2 style='width:300px;font-size:1.25rem'>Preconstructed</h2>")
     assert zoom(page, "h2") == ""
-    page.evaluate("() => { document.documentElement.style.fontSize = '32px'; }")
+    page.evaluate(sized("() => { document.documentElement.style.fontSize = '32px'; }"))
     page.wait_for_function("() => document.querySelector('h2').style.zoom !== ''")
 
 

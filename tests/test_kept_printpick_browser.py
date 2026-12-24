@@ -10,7 +10,7 @@ import pytest
 from .kept_browser import borrowed, one_browser  # noqa: F401
 from .test_deck_menu_browser import _chromium, _page
 from .test_printing_picker_browser import Server, _choose, _tiles
-from .waits import expect, history_step, open_page, poll, settled
+from .waits import expect, history_step, open_page, poll, resize, settled
 
 pytest.importorskip("playwright")
 
@@ -190,7 +190,7 @@ def test_the_list_under_the_phone_preview_is_out_of_reach_until_the_screen_is_wi
         expect(page.locator(".printpick .ppback")).to_be_visible()
         assert not page.evaluate(REACHES_SEARCH)
         assert page.evaluate("() => document.querySelector('.ppscroll').inert")
-        page.set_viewport_size({"width": 1280, "height": 900})
+        resize(page, {"width": 1280, "height": 900})
         poll(page, lambda: page.evaluate(REACHES_SEARCH))
         assert not page.evaluate("() => document.querySelector('.ppscroll').inert")
         assert errors == []

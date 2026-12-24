@@ -11,7 +11,7 @@ from . import test_card_browser as pb
 from . import ui_cards as C
 from . import ui_matrix as M
 from .test_consent_browser import _launch
-from .waits import frame, poll, settled
+from .waits import frame, poll, settled, sized
 
 FONTS = ('Lato, "Liberation Sans"', '"Liberation Sans"')
 WIDE = (
@@ -541,7 +541,7 @@ def test_a_card_keeps_everything_and_doubles_its_text_at_200(browser, display: s
     for key, case in _cases().items():
         ctx, page, inner = _show(browser, key, d, 1, "Lato", case)
         one = inner.evaluate(DRAWN)
-        inner.evaluate(DOUBLE)
+        inner.evaluate(sized(DOUBLE))
         frame(inner)
         settled(inner)
         C._follow(page)
@@ -553,7 +553,7 @@ def test_a_card_keeps_everything_and_doubles_its_text_at_200(browser, display: s
 def test_the_200_check_sees_a_hidden_line_and_text_that_stays_small(browser) -> None:
     ctx, _, inner = _show(browser, "proposal", M.DISPLAYS[0], 1, "Lato")
     one = inner.evaluate(DRAWN)
-    inner.evaluate(DOUBLE)
+    inner.evaluate(sized(DOUBLE))
     inner.evaluate("() => { document.getElementById('foot').style.display = 'none'; }")
     hidden = _lost_or_small(one, inner.evaluate(DRAWN))
     inner.evaluate("() => { document.getElementById('foot').style.cssText = 'font-size:14px'; }")

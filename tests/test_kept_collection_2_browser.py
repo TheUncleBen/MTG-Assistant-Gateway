@@ -11,7 +11,7 @@ from mtg_gateway import ui
 
 from .test_printing_picker_browser import Server, _chromium
 from .test_scan_browser import _chromium_path
-from .waits import open_page, page_ready
+from .waits import open_page, page_ready, sized
 
 pytest.importorskip("playwright")
 
@@ -112,7 +112,8 @@ def visit(site, chromium) -> Iterator[object]:
             page.evaluate("s => { document.documentElement.dataset.cardSize = s; }", size)
         if text != 100:
             page.evaluate(
-                "t => document.documentElement.style.setProperty('font-size', t + '%', 'important')", text
+                sized("t => document.documentElement.style.setProperty('font-size', t + '%', 'important')"),
+                text,
             )
         if scripts:
             page.evaluate("() => window.dispatchEvent(new Event('resize'))")

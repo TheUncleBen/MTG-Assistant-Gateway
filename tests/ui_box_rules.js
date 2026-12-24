@@ -102,10 +102,19 @@
     const count = el.closest('.cn');
     return el.closest('h1') || (count && count.parentElement.querySelector(':scope > h1'));
   };
+  const wordFillsTitle = (h) => {
+    if (!h.style.zoom) return false;
+    const words = document.createRange(), css = getComputedStyle(h);
+    words.selectNodeContents(h);
+    const wide = Math.max(...[...words.getClientRects()].map((r) => r.width));
+    const room = h.clientWidth * (h.currentCSSZoom || 1) - styleNum(css.paddingLeft) - styleNum(css.paddingRight);
+    return wide > room * 0.95 - 2;
+  };
   const atTitleLimit = (el, grew, titleWas) => {
     const h = titleOf(el);
     if (!h) return '';
     const deck = h.matches('.banner h1.deckname'), share = deck ? (innerWidth < 600 ? 0.06 : 0.05) : 0.1;
+    if (wordFillsTitle(h)) return 'title-word';
     if (shownPx(h) < innerWidth * share - 0.6) return '';
     if (h.contains(el) && Math.abs(shownPx(el) - shownPx(h)) < 0.5) return deck ? 'deck-title' : 'page-title';
     const count = el.closest('.cn');

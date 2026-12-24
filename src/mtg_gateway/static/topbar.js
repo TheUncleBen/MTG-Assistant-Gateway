@@ -1579,15 +1579,16 @@
       if (!/^\u00b7/.test(word(seg.c[i + 1]))) return false;
       rects(a);
       rects(c);
-      return !fits(a.w + c.w, room);
+      return /_$/.test(word(a)) || !fits(a.w + c.w, room);
     }
     function tail(seg, i) {
       var c = seg.c[i], l = seg.l[i], d = seg.c[i + 1], own = seg.block;
-      if (!opts.span || !c.t || c.t !== d.t || c.b - c.a < 3 || fits(rects(c) && c.w, Math.min(inner(own), clipOf(own.parentElement)))) return;
-      var a = rects(c), z = rects(d);
-      if (!a.length || !z.length || !below(a[a.length - 1], z[0])) return;
+      if (!opts.span || !c.t || c.t !== d.t || c.b - c.a < 3) return;
+      var a = rects(c), z = rects(d), from = c.b - 1;
+      if (fits(c.w, Math.min(inner(own), clipOf(own.parentElement)))) from = c.a + word(c).slice(0, -1).lastIndexOf("_") + 1;
+      if (from === c.a || !a.length || !z.length || !below(a[a.length - 1], z[0])) return;
       l.join = true;
-      l.wrap = [c.b - 1, d.a + 1];
+      l.wrap = [from, d.a + 1];
     }
 
     function changes(b, segs, out) {

@@ -792,7 +792,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
 .bn-save{display:flex;justify-content:flex-end}
 @media (max-width:599.98px){ .bn-save .primary{flex:1 1 100%} }
 .bn-wrap{container:bn / inline-size}
-@container bn (max-width:63.99em) and (max-width:895.9px){
+@container bn ((max-width:63.99em) and (max-width:739.9px)) or ((min-width:50em) and (max-width:63.99em) and (max-width:895.9px)){
   .bn.picked .bn-lib{display:none}
   .bn:not(.picked) .bn-main{display:none}
 }

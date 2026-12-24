@@ -6,7 +6,7 @@ from .kept_browser import one_browser  # noqa: F401
 from .test_kept_deck_4_browser import deck_page, edit_log
 from .test_kept_deck_5_browser import add_twin, held_edits, menu_of, pick, row, saved, step
 from .test_printing_picker_browser import Server, server
-from .waits import expect, poll, reload_page, settled
+from .waits import expect, poll, reload_page, resize, settled, styled
 
 pytest.importorskip("playwright")
 
@@ -71,7 +71,7 @@ def test_a_printing_picked_over_a_refused_one_is_never_sent(server: Server) -> N
 
 def test_the_viewers_count_steps_wrap_as_one_and_are_never_cut_at_200_percent_text(server: Server) -> None:
     with deck_page(server, width=360) as (page, errors):
-        page.add_style_tag(content="html{font-size:200% !important}")
+        styled(page, "html{font-size:200% !important}")
         pick(menu_of(page, row(page, "Cultivate")), "Open card")
         ctl = page.locator(".cardview .qtyctl")
         ctl.wait_for(timeout=5000)
@@ -84,7 +84,7 @@ def test_the_viewers_count_steps_wrap_as_one_and_are_never_cut_at_200_percent_te
 
 def test_the_scroll_from_closing_one_menu_never_closes_the_next(server: Server) -> None:
     with deck_page(server, clock=True) as (page, errors):
-        page.set_viewport_size({"width": 1280, "height": 400})
+        resize(page, {"width": 1280, "height": 400})
         menu = page.locator(".ctxmenu[role=menu]")
         first, second = row(page, "Cultivate"), row(page, "Sol Ring")
         page.clock.pause_at(page.evaluate("Date.now()") / 1000 + 60)

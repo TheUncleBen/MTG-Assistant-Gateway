@@ -11,7 +11,7 @@ from mtg_gateway.pages import card_summary
 
 from .test_card_browser import PROPOSAL, _calls, _confirms, _open
 from .test_consent_browser import _chromium_or_skip, _launch
-from .waits import expect, poll, settled
+from .waits import expect, poll, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -54,7 +54,7 @@ def _drawn(page: Any, result: dict, **more: Any) -> Any:
 
 def _narrow(page: Any, width: int, text: str = "100%") -> None:
     page.evaluate("w => { document.getElementById('f').style.width = w + 'px'; }", width)
-    page.frames[1].evaluate("s => { document.documentElement.style.fontSize = s; }", text)
+    page.frames[1].evaluate(sized("s => { document.documentElement.style.fontSize = s; }"), text)
     page.frames[1].evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
 
 

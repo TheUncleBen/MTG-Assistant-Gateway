@@ -8,7 +8,7 @@ import pytest
 from .test_deck_extras_browser import _open_from_deck_menu, _seed
 from .test_printing_picker_browser import PNG, Server, _chromium
 from .test_scan_browser import _chromium_path
-from .waits import expect, open_page, redrawn
+from .waits import expect, open_page, redrawn, sized
 
 pytest.importorskip("playwright")
 
@@ -72,7 +72,8 @@ def visit(site, chromium) -> Iterator[object]:
         open_page(page, server.base + path)
         if text != 14:
             page.evaluate(
-                "t => document.documentElement.style.setProperty('font-size', t + 'px', 'important')", text
+                sized("t => document.documentElement.style.setProperty('font-size', t + 'px', 'important')"),
+                text,
             )
             page.evaluate("() => window.dispatchEvent(new Event('resize'))")
             redrawn(page)

@@ -7,7 +7,7 @@ import pytest
 
 from .test_kept_scan_geometry_browser import gateway  # noqa: F401
 from .test_scan_browser import Server, _chromium_path
-from .waits import frame, open_page, poll, settled
+from .waits import frame, open_page, poll, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -58,7 +58,8 @@ def scan_page(
         page.wait_for_function("() => document.querySelector('video') && window.__scan.state.stream")
         if text != 100:
             page.evaluate(
-                "(t) => document.documentElement.style.setProperty('font-size', t + '%', 'important')", text
+                sized("(t) => document.documentElement.style.setProperty('font-size', t + '%', 'important')"),
+                text,
             )
         settled(page)
         yield page

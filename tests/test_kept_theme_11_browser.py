@@ -8,7 +8,7 @@ from mtg_gateway import ui
 
 from .test_kept_theme_1_browser import APP_UA
 from .test_kept_theme_5_browser import DESK, SMALL, big_text, box, browser, lines, show, sideways, style
-from .waits import frame, settled
+from .waits import frame, settled, sized
 
 __all__ = ["browser", "show"]
 
@@ -136,7 +136,7 @@ def test_beside_a_heading_the_save_keeps_its_own_width_and_the_heading_takes_the
 
 def test_a_long_word_in_a_cards_heading_stays_whole_at_200_percent_text(show: Any) -> None:
     page = show("<section class='ui-card'><h2>Acknowledgements</h2></section>", how=SMALL, script_files=False)
-    page.evaluate("() => document.documentElement.style.setProperty('font-size', '32px', 'important')")
+    page.evaluate(sized("() => document.documentElement.style.setProperty('font-size', '32px', 'important')"))
     frame(page)
     assert lines(page, ".ui-card > h2", "Acknowledgements") == 1
     assert sideways(page) <= 0

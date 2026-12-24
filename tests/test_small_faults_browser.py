@@ -15,7 +15,7 @@ from .test_scan_browser import _chromium_path
 from .test_scan_layout_browser import ITEMS
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200
-from .waits import open_page, poll, redrawn, resize
+from .waits import open_page, poll, redrawn, resize, sized
 
 pytest.importorskip("playwright")
 
@@ -101,7 +101,7 @@ def test_the_results_bar_uses_two_lines_wherever_they_fit(chromium, server) -> N
     seen: set[str] = set()
     bad = []
     for path in BARS:
-        page.set_viewport_size({"width": 1280, "height": 860})
+        resize(page, {"width": 1280, "height": 860})
         open_page(page, f"{server.base}{path}")
         if not page.locator(".spanel .rbar").count():
             continue
@@ -196,7 +196,7 @@ def test_a_long_name_stays_inside_its_button(chromium, server, member: str) -> N
     for path in ("/admin/models", "/admin/activity", "/admin/users"):
         for width in (320, 390, 900, 1280):
             for large in (False, True):
-                page.set_viewport_size({"width": width, "height": 860})
+                resize(page, {"width": width, "height": 860})
                 open_page(page, f"{server.base}{path}")
                 if page.locator(".glance-lbl").is_visible():
                     page.locator(".glance-lbl").click()
@@ -220,7 +220,7 @@ def test_a_long_name_stays_inside_the_buttons_of_a_question(chromium, server, la
     server.ark.account.templates["alice"][0]["name"] = LONG_MEMBER
     page = _tab(chromium, server.base, sid, 1280)
     for width in (320, 390, 700, 1280):
-        page.set_viewport_size({"width": width, "height": 860})
+        resize(page, {"width": width, "height": 860})
         open_page(page, f"{server.base}/lists/templates")
         if large:
             _large(page)
@@ -378,7 +378,7 @@ def test_a_long_app_name_stays_inside_its_row(chromium, server, name: str) -> No
     page = _tab(chromium, server.base, sid, 320)
     for width in (320, 390, 800, 1280):
         for large in (False, True):
-            page.set_viewport_size({"width": width, "height": 860})
+            resize(page, {"width": width, "height": 860})
             open_page(page, f"{server.base}/account/assistants")
             if large:
                 _large(page)
@@ -400,7 +400,7 @@ def test_a_long_app_name_stays_inside_the_notice_on_home(chromium, server, name:
     page = _tab(chromium, server.base, sid, 320)
     for width in (320, 390, 800, 1280):
         for large in (False, True):
-            page.set_viewport_size({"width": width, "height": 860})
+            resize(page, {"width": width, "height": 860})
             open_page(page, f"{server.base}/")
             if large:
                 _large(page)
@@ -448,12 +448,12 @@ def test_the_small_charts_in_one_row_stand_on_one_line(chromium, server, size: i
         1280,
         1600,
     ):
-        page.set_viewport_size({"width": width, "height": 860})
+        resize(page, {"width": width, "height": 860})
         open_page(page, f"{server.base}/admin/metrics")
         if width < 600:
             page.locator(".glance-lbl").click()
         page.evaluate(
-            f"() => document.documentElement.style.setProperty('font-size', '{size}px', 'important')"
+            sized(f"() => document.documentElement.style.setProperty('font-size', '{size}px', 'important')")
         )
         redrawn(page)
         rows: dict[int, list[dict]] = {}
@@ -478,12 +478,14 @@ def test_the_90_day_charts_stay_inside_their_tiles(chromium, server) -> None:  #
     page = _tab(chromium, server.base, sid, 390)
     for size in (14, 20, 28):
         for width in (320, 390, 560, 640, 904, 1100, 1160, 1600):
-            page.set_viewport_size({"width": width, "height": 860})
+            resize(page, {"width": width, "height": 860})
             open_page(page, f"{server.base}/admin/metrics?days=90")
             if width < 600:
                 page.locator(".glance-lbl").click()
             page.evaluate(
-                f"() => document.documentElement.style.setProperty('font-size', '{size}px', 'important')"
+                sized(
+                    f"() => document.documentElement.style.setProperty('font-size', '{size}px', 'important')"
+                )
             )
             redrawn(page)
             got = page.evaluate(
@@ -512,7 +514,7 @@ def test_a_common_app_name_takes_one_line_in_activity(chromium, server, name: st
     server.db.audit("card_added", sub="user-1", client_id="long-app", detail={"count": 3})
     page = _tab(chromium, server.base, sid, 1280)
     for width in (900, 1100, 1280, 1440):
-        page.set_viewport_size({"width": width, "height": 860})
+        resize(page, {"width": width, "height": 860})
         open_page(page, f"{server.base}/admin/activity")
         lines = page.evaluate(
             """name => [...document.querySelectorAll('.act-table .ui-app .nm')]

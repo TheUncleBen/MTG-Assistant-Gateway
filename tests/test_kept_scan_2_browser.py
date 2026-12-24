@@ -8,7 +8,7 @@ import pytest
 
 from .test_scan_browser import VENDOR, Server, _chromium_path
 from .test_scan_pictures_browser import _card_camera, card
-from .waits import open_page
+from .waits import open_page, styled
 
 pytest.importorskip("playwright")
 pytestmark = pytest.mark.skipif(
@@ -187,7 +187,7 @@ def test_leaving_and_coming_back_to_the_camera_drops_the_old_document_listeners(
 
 def test_the_hint_stays_under_the_viewfinder_at_large_text(opened: Any) -> None:
     page = opened()
-    page.add_style_tag(content="html{font-size:200%}")
+    styled(page, "html{font-size:200%}")
     cam, hint, status = box(page, "#camera"), box(page, "#cam-hint"), box(page, "#cam-status")
     assert hint["y"] >= cam["y"] + cam["height"] - 1
     assert hint["y"] + hint["height"] <= status["y"] + 1
@@ -408,7 +408,7 @@ def test_a_tapped_printing_takes_the_foil_switchs_setting_and_its_tile_holds_it_
 
 def test_the_cards_facts_never_leave_a_dot_at_a_lines_end_or_scroll_sideways(opened: Any) -> None:
     page = opened(width=344)
-    page.add_style_tag(content="html{font-size:200%}")
+    styled(page, "html{font-size:200%}")
     page.evaluate(SCAN, {})
     page.locator("#result h3").wait_for()
     out = page.evaluate(

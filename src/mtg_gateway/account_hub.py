@@ -238,7 +238,7 @@ HUB_CSS = """
   .ygrp .rows .yrow > .lbl:has(> svg.i:first-child){gap:.45rem}
   .ygrp .rows .yrow > .lbl > svg.i:first-child{width:max(20px,1.4em);height:max(20px,1.4em)}
 }
-@container (max-width:9.2em) and (min-width:155px){
+@container (max-width:11.2em) and (min-width:155px){
   .ygrp .rows > .yrow:not(details) .lbl.lbl.lbl.lbl,.ygrp .rows > details.yrow > summary .lbl.lbl.lbl.lbl{
     grid-column:1 / -1;grid-row:3}
   .ygrp .rows > .yrow:not(.fits) .val.val{grid-column:1 / -1;grid-row:4}

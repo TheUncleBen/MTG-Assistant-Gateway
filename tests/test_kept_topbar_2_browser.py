@@ -6,7 +6,7 @@ from mtg_gateway.theme import hub_switch
 
 from .test_kept_topbar_suggest_browser import chromium, made_page, server
 from .test_suggest_browser import Server
-from .waits import frame, poll
+from .waits import frame, poll, styled
 
 pytest.importorskip("playwright")
 
@@ -162,7 +162,7 @@ def test_a_switch_is_laid_out_again_when_its_parts_text_grows_later(chromium, se
     style = "#box #s{display:flex;width:300px!important;height:60px}"
     with made_page(chromium, server, body, style=style, width=420, phone=True) as page:
         assert not stacked(page)
-        page.add_style_tag(content="#s > button{font-size:90px}")
+        styled(page, "#s > button{font-size:90px}")
         poll(page, lambda: stacked(page))
 
 

@@ -8,7 +8,7 @@ from .kept_browser import borrowed, one_browser  # noqa: F401
 from .test_cardsearch_browser import _chromium, _page
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200
-from .waits import open_page, redrawn
+from .waits import open_page, redrawn, resize
 
 pytest.importorskip("playwright")
 
@@ -62,7 +62,7 @@ def account(server: Server) -> Iterator:
         browser, page, errors = _page(p, server, sid, 1280, "light", exe)
 
         def show(width: int, *, large: bool = False, path: str = "/account"):
-            page.set_viewport_size({"width": width, "height": 860})
+            resize(page, {"width": width, "height": 860})
             open_page(page, f"{server.base}{path}")
             if large:
                 page.evaluate(ROOT_200)

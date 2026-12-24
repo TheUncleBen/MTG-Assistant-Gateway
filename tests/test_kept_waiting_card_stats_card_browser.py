@@ -11,6 +11,7 @@ from .test_cards_browser import _open as _open_sized
 from .test_kept_proposal_card_2_browser import browser, page
 from .test_track_a_cards_browser import DONE, WAITING, WAITING_META
 from .test_track_a_cards_browser import _open as _open_hosted
+from .waits import resize, sized
 
 pytest.importorskip("playwright")
 
@@ -23,7 +24,7 @@ LOOK = """b => { const s = getComputedStyle(b);
 @pytest.fixture
 def stats_page(page) -> Iterator[object]:
     _route(page)
-    page.set_viewport_size({"width": 336, "height": 900})
+    resize(page, {"width": 336, "height": 900})
     yield page
 
 
@@ -52,7 +53,7 @@ def test_the_flagged_rows_pill_is_filled_with_the_cards_own_colour(page) -> None
 
 def test_the_curve_box_grows_around_its_counts_and_labels_at_large_text(stats_page) -> None:
     card = _stats(stats_page, STATS["stats"])
-    card.locator("html").evaluate("e => { e.style.fontSize = '200%'; }")
+    card.locator("html").evaluate(sized("e => { e.style.fontSize = '200%'; }"))
     out = card.locator("#curve").evaluate(
         "box => { const b = box.getBoundingClientRect();"
         " return [...box.querySelectorAll('.n, .mv')].filter(e => { const r = e.getBoundingClientRect();"
@@ -63,7 +64,7 @@ def test_the_curve_box_grows_around_its_counts_and_labels_at_large_text(stats_pa
 
 def test_a_colours_counts_wrap_so_its_bar_never_collapses_or_overflows(stats_page) -> None:
     card = _stats(stats_page, STATS["stats"])
-    card.locator("html").evaluate("e => { e.style.fontSize = '200%'; }")
+    card.locator("html").evaluate(sized("e => { e.style.fontSize = '200%'; }"))
     for row in card.locator("#colours li").all():
         bar = row.locator(".track").bounding_box()
         counts = row.locator(".v").bounding_box()

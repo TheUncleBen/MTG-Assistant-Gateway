@@ -11,7 +11,7 @@ from .test_kept_deck_4_browser import deck_page, edit_log
 from .test_kept_deck_5_browser import add_twin, menu_of, pick, row, saved
 from .test_printing_picker_browser import Server, _chromium, _page, server
 from .test_pull_holds_browser import MAY, STUB
-from .waits import expect, frame, open_page, poll, reload_page, settled
+from .waits import expect, frame, open_page, poll, reload_page, resize, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -71,7 +71,7 @@ def hold_finger(card) -> tuple[float, float]:
 
 def test_an_open_menu_that_grows_moves_up_to_show_it_before_it_scrolls(server: Server) -> None:
     with deck_page(server) as (page, errors):
-        page.set_viewport_size({"width": 1280, "height": 1600})
+        resize(page, {"width": 1280, "height": 1600})
         card = row(page, "Cultivate")
         card.evaluate(
             "c => c.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true,"
@@ -117,7 +117,7 @@ def test_a_press_on_a_toasts_button_leaves_the_card_menu_open(server: Server) ->
 def test_a_list_inside_the_menu_scrolls_without_closing_it(server: Server) -> None:
     with deck_page(server) as (page, errors):
         page.set_default_timeout(5000)
-        page.set_viewport_size({"width": 1280, "height": 300})
+        resize(page, {"width": 1280, "height": 300})
         menu = menu_of(page, row(page, "Cultivate"))
         pick(menu, "Move to")
         assert menu.evaluate("m => m.scrollHeight > m.clientHeight")
@@ -131,7 +131,7 @@ def test_a_list_inside_the_menu_scrolls_without_closing_it(server: Server) -> No
 
 def test_a_scroll_that_ended_just_before_the_menu_opened_does_not_close_it(server: Server) -> None:
     with deck_page(server) as (page, errors):
-        page.set_viewport_size({"width": 1280, "height": 400})
+        resize(page, {"width": 1280, "height": 400})
         row(page, "Cultivate").evaluate(
             "c => { window.scrollBy(0, 60); c.dispatchEvent(new MouseEvent('contextmenu',"
             " {bubbles: true, cancelable: true, clientX: 100, clientY: 100})); }"
@@ -307,10 +307,10 @@ def test_a_finish_undo_is_offered_only_when_all_copies_of_the_name_had_the_same_
 
 def test_the_more_button_never_wraps_onto_a_line_without_view_at_large_text(server: Server) -> None:
     with deck_page(server) as (page, errors):
-        page.evaluate("() => { document.documentElement.style.fontSize = '150%'; }")
+        page.evaluate(sized("() => { document.documentElement.style.fontSize = '150%'; }"))
         apart = []
         for width in range(360, 600, 20):
-            page.set_viewport_size({"width": width, "height": 800})
+            resize(page, {"width": width, "height": 800})
             frame(page)
             view = page.locator(".toolbar .viewbtn").bounding_box()
             more = page.locator(".toolbar .toolmore").bounding_box()

@@ -11,7 +11,7 @@ import pytest
 from mtg_gateway.theme import CSS
 
 from .test_kept_feedback_draft_browser import ORIGIN, browser, small_page
-from .waits import expect, frame, poll, settled
+from .waits import expect, frame, poll, resize, settled
 
 pytest.importorskip("playwright")
 
@@ -39,10 +39,10 @@ def test_a_menu_whose_button_a_resize_hid_closes_and_gives_its_layer_back(browse
     watch = "<script>addEventListener('resize', () => { window.__w = innerWidth; })</script>"
     with small_page(browser, menu("l") + watch, "layers", "feedback", css=css, width=390) as (page, _, _e):
         open_menu(page)
-        page.set_viewport_size({"width": 600, "height": 800})
+        resize(page, {"width": 600, "height": 800})
         page.wait_for_function("() => window.__w === 600")
         assert page.get_attribute("#l", "open") is not None
-        page.set_viewport_size({"width": 900, "height": 800})
+        resize(page, {"width": 900, "height": 800})
         page.wait_for_function("() => !document.getElementById('l').open && !MtgLayers.isOpen()")
 
 

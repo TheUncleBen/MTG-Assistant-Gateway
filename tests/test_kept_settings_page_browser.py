@@ -11,7 +11,7 @@ from mtg_gateway.config import MANAGED_SETTINGS
 from .test_cardsearch_browser import CATALOG, _chromium
 from .test_editor_browser import _link
 from .test_suggest_browser import Server
-from .waits import frame, open_page, settled
+from .waits import frame, open_page, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -97,7 +97,9 @@ def settings(
     page = ctx.new_page()
     try:
         open_page(page, f"{server.base}/admin/settings")
-        page.evaluate(f"document.documentElement.style.setProperty('font-size', '{px}px', 'important')")
+        page.evaluate(
+            sized(f"document.documentElement.style.setProperty('font-size', '{px}px', 'important')")
+        )
         page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
         if scripts:
             frame(page)

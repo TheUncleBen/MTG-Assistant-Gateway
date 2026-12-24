@@ -20,7 +20,7 @@ from .test_deck_categories_page import POST as CATEGORIES_POST
 from .test_deck_categories_page import _form, _ids
 from .test_history_page import store_report
 from .test_page_compression import _raw
-from .waits import open_page
+from .waits import open_page, resize
 
 stack_options = stack_with(COMPANION)
 
@@ -311,7 +311,7 @@ def _check_the_name_and_the_new_category(server: Any) -> None:
         open_page(page, f"{server.base}{SETTINGS}")
         height, below, beside = page.evaluate(NAME_BOX)
         assert height > one_line * 1.3 and below <= 1 and beside <= 1, (one_line, height, below, beside)
-        page.set_viewport_size({"width": 720, "height": 860})
+        resize(page, {"width": 720, "height": 860})
         name = page.locator("#newcat").bounding_box()
         button = page.locator("#catnew button.btn").bounding_box()
         switches = page.locator("#catnew .ds-sw").bounding_box()

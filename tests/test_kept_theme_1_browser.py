@@ -10,7 +10,7 @@ from .test_editor_browser import _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200
-from .waits import open_page, redrawn
+from .waits import open_page, redrawn, sized
 
 pytest.importorskip("playwright")
 
@@ -323,7 +323,7 @@ def test_a_short_window_scrolls_the_card_menu_instead_of_squeezing_its_list(chro
         got = page.evaluate(
             """() => {
               const m = document.createElement('div');
-              m.className = 'ctxmenu cs-menu';
+              m.className = 'menu ctxmenu cs-menu';
               m.innerHTML = '<button>Open</button>'.repeat(8)
                 + '<div style="overflow:auto">' + '<button>Move to</button>'.repeat(8) + '</div>';
               document.body.append(m);
@@ -338,19 +338,18 @@ def test_a_short_window_scrolls_the_card_menu_instead_of_squeezing_its_list(chro
 
 def test_the_search_boxs_own_width_is_20rem_whatever_font_the_input_has(chromium, server: Server) -> None:
     with _page(chromium, server, "/decks") as page:
-        got = page.evaluate(
-            """() => {
-              const box = document.querySelector('.topbar .topsearch .box');
-              const input = box.querySelector('input');
-              const own = () => { box.style.width = 'max-content';
-                const w = box.getBoundingClientRect().width; box.style.width = ''; return w; };
-              const usual = own();
-              input.style.fontSize = '8px';
-              return {usual, small: own(),
-                      rem: parseFloat(getComputedStyle(document.documentElement).fontSize)};
-            }"""
-        )
-    assert abs(got["usual"] - 20 * got["rem"]) <= 1 and abs(got["small"] - got["usual"]) <= 1, got
+        own = """() => {
+          const box = document.querySelector('.topbar .topsearch .box');
+          box.style.width = 'max-content';
+          const w = box.getBoundingClientRect().width;
+          box.style.width = '';
+          return w;
+        }"""
+        rem = page.evaluate("parseFloat(getComputedStyle(document.documentElement).fontSize)")
+        usual = page.evaluate(own)
+        page.evaluate(sized("document.querySelector('.topbar .topsearch .box input').style.fontSize = '8px'"))
+        small = page.evaluate(own)
+    assert abs(usual - 20 * rem) <= 1 and abs(small - usual) <= 1, (usual, small, rem)
 
 
 def test_the_search_hint_never_touches_the_magnifier_at_large_text(chromium, server: Server) -> None:

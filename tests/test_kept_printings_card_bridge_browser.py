@@ -12,7 +12,7 @@ from mtg_gateway.refusals import WRITES_OFF_STATE
 from .test_cards_browser import DECK, HOST, LINK, PNG, PRINTINGS, _calls, _open
 from .test_cards_pickers_browser import DEAF_HOST
 from .test_consent_browser import _chromium_or_skip, _launch
-from .waits import expect, poll, settled
+from .waits import expect, poll, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -95,7 +95,7 @@ def _pictures(page: Any, answer: Any) -> None:
 
 
 def _text_at_200(page: Any) -> None:
-    page.frames[1].evaluate("() => { document.documentElement.style.fontSize = '200%'; }")
+    page.frames[1].evaluate(sized("() => { document.documentElement.style.fontSize = '200%'; }"))
     settled(page.frames[1])
 
 

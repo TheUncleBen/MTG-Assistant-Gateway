@@ -10,7 +10,7 @@ import mtg_gateway
 from mtg_gateway.clickguard import guarded_form
 
 from .test_kept_cardview_browser import _page, browser, site
-from .waits import expect, frame, open_page, poll, settled
+from .waits import expect, frame, open_page, poll, resize, settled
 
 pytest.importorskip("playwright")
 
@@ -179,17 +179,17 @@ def test_buttons_moved_into_the_page_stay_there_after_unlocking_until_the_width_
     expect(_approve(page)).to_be_enabled()
     expect(page.locator(".guard-hint")).to_be_hidden()
     assert _tall(page)
-    page.set_viewport_size({"width": 700, "height": 600})
+    resize(page, {"width": 700, "height": 600})
     poll(page, lambda: not _tall(page))
 
 
 def test_a_phones_address_bar_sliding_away_does_not_move_the_buttons(small) -> None:
     page = small(f"<div class='apply'>{FORM}</div>", PINNED)
     assert _tall(page)
-    page.set_viewport_size({"width": 800, "height": 900})
+    resize(page, {"width": 800, "height": 900})
     page.wait_for_function("() => innerHeight === 900")
     assert _tall(page)
-    page.set_viewport_size({"width": 799, "height": 900})
+    resize(page, {"width": 799, "height": 900})
     poll(page, lambda: not _tall(page))
 
 
@@ -252,7 +252,7 @@ def test_a_page_drawn_during_a_save_loads_again_once_the_save_has_ended(browser)
         _serve(
             ctx,
             "<p class='notice saving' data-busy='/busy'><i></i><span> Saving</span></p>"
-            "<script src='/static/deck.js'></script>",
+            "<script src='/static/box.js'></script><script src='/static/deck.js'></script>",
         )
         answers = [{"busy": True, "changes": 2}, {"busy": False}]
         ctx.route(f"{ORIGIN}/busy", lambda r: r.fulfill(json=answers.pop(0) if answers else {"busy": True}))

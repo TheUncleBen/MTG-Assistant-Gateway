@@ -13,7 +13,7 @@ from mtg_gateway.home import HOME_CSS, recent_html
 
 from .test_cardsearch_browser import _chromium
 from .test_text_zoom_browser import ROOT_200
-from .waits import frame, open_page, settled
+from .waits import frame, open_page, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -115,7 +115,7 @@ def px(page: Any, selector: str, prop: str) -> float:
 
 def text_size(page: Any, size: str) -> None:
     page.evaluate(
-        "s => document.documentElement.style.setProperty('font-size', s, 'important')", size
+        sized("s => document.documentElement.style.setProperty('font-size', s, 'important')"), size
     ) if size else page.evaluate("document.documentElement.style.removeProperty('font-size')")
     frame(page)
     frame(page)
@@ -220,8 +220,10 @@ def test_a_tab_bar_count_holds_its_digits_under_a_text_only_zoom(show: Any) -> N
     page = show("<p>x</p>")
     page.eval_on_selector(
         ".tabbar > a",
-        "a => { const n = document.createElement('span'); n.className = 'nb'; n.textContent = '12';"
-        " n.style.fontSize = '24px'; a.appendChild(n); }",
+        sized(
+            "a => { const n = document.createElement('span'); n.className = 'nb'; n.textContent = '12';"
+            " n.style.fontSize = '24px'; a.appendChild(n); }"
+        ),
     )
     frame(page)
     glyphs = page.eval_on_selector(
@@ -256,7 +258,7 @@ def test_a_switch_too_long_for_its_row_scrolls_in_its_track_and_never_widens_the
 
 def test_when_only_a_switchs_letters_double_they_stay_off_its_pills_edges(show: Any) -> None:
     page = show(SWITCH)
-    page.eval_on_selector_all(".ui-seg > button", "els => els.forEach(e => e.style.fontSize = '28px')")
+    page.eval_on_selector_all(".ui-seg > button", sized("els => els.forEach(e => e.style.fontSize = '28px')"))
     frame(page)
     settled(page)
     room = page.eval_on_selector(

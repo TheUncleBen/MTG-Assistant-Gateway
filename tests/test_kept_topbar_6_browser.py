@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from .test_kept_searchpanel_select_browser import WIDE, browser, visit  # noqa: F401
-from .waits import frame
+from .waits import frame, sized
 
 pytest.importorskip("playwright")
 
@@ -51,7 +51,7 @@ def test_a_name_growing_inside_a_row_that_keeps_its_size_is_looked_at_again(visi
     )
     page.evaluate(FRAMES)
     assert not page.evaluate(WIDE_WORD)
-    page.evaluate("() => { document.querySelector('.uname').style.fontSize = '48px'; }")
+    page.evaluate(sized("() => { document.querySelector('.uname').style.fontSize = '48px'; }"))
     page.wait_for_function(WIDE_WORD, timeout=3000)
 
 
@@ -62,7 +62,7 @@ def test_bigger_text_is_seen_even_where_no_name_box_changes_size(visit) -> None:
     )
     page.evaluate(FRAMES)
     assert not page.evaluate(WIDE_WORD)
-    page.evaluate("() => { document.documentElement.style.fontSize = '200%'; }")
+    page.evaluate(sized("() => { document.documentElement.style.fontSize = '200%'; }"))
     page.wait_for_function(WIDE_WORD, timeout=3000)
 
 
@@ -124,7 +124,7 @@ def stacks_of(count: int) -> str:
 def opened(go: Any, body: str, *, root: str = "") -> Any:
     page = go(body, how={"viewport": {"width": 1280, "height": 900}})
     if root:
-        page.evaluate("size => { document.documentElement.style.fontSize = size; }", root)
+        page.evaluate(sized("size => { document.documentElement.style.fontSize = size; }"), root)
     page.evaluate(FRAMES)
     return page
 

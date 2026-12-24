@@ -3081,7 +3081,8 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
     margin:0;flex:1 1 auto;order:5;align-items:stretch;min-width:0}
   .banner .social > *{flex:1 1 8.5rem;min-width:0}
   .banner .social > .soc:not([data-social=follow]){min-width:min-content}
-  .banner .social > .soc[data-social=follow]{flex-basis:auto}
+  .banner .social > .soc[data-social=follow]{flex-basis:auto;flex-wrap:wrap;padding-inline:min(1rem,6vw)}
+  .banner .social > .soc[data-social=follow] > span{flex:1 1 min-content;max-width:max-content}
   .banner .social .soc{justify-content:center;min-width:0;padding:0 .6rem;gap:.35rem}
   .banner .social .soc > span:not(.nb){overflow-wrap:break-word;min-width:0}
   .banner .social .soc svg{flex:none}

@@ -13,7 +13,7 @@ from .test_lists_page import _seed as seed_lists
 from .test_overflow_sweep_browser import CARDS
 from .test_overflow_sweep_browser import _seed as seed_site
 from .test_suggest_browser import Server
-from .waits import frame, open_page, settled
+from .waits import frame, open_page, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -78,7 +78,7 @@ def at(chromium: Any, site: tuple[Server, str, str]) -> Callable[..., Any]:
         try:
             open_page(page, server.base + path)
             if not js and zoom != 100:
-                page.evaluate("z => document.documentElement.style.fontSize = z + 'px'", zoom * 0.14)
+                page.evaluate(sized("z => document.documentElement.style.fontSize = z + 'px'"), zoom * 0.14)
             settled(page, scripts=js)
             if js:
                 frame(page)

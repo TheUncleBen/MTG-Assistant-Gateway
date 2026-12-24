@@ -9,7 +9,7 @@ import pytest
 
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
-from .waits import expect, frame, open_page, poll, settled
+from .waits import expect, frame, open_page, poll, settled, styled
 
 pytest.importorskip("playwright")
 
@@ -175,7 +175,7 @@ def test_at_large_text_the_printing_wraps_under_its_label_and_the_chevron_stays_
 ) -> None:
     ctx, page = _page(browser, site, width=360, height=780)
     try:
-        page.add_style_tag(content="html{font-size:200% !important}")
+        styled(page, "html{font-size:200% !important}")
         page.evaluate(
             "() => window.MtgCardView.open({name: 'Long Printing', set: 'ABCDEF 1234', rarity: 'mythic',"
             " finish: 'etched', price: '1234.50', onPrintings: () => {}, links: {}}, [])"

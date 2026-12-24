@@ -16,7 +16,7 @@ from .test_kept_deck_1_browser import (  # noqa: F401
     row,
     server,
 )
-from .waits import expect, frame, poll
+from .waits import expect, frame, poll, resize
 
 pytest.importorskip("playwright")
 
@@ -297,7 +297,7 @@ def test_a_hovered_rows_picture_stays_on_the_screen_near_the_bottom(make_deck: C
         re.compile(r"/custom_picture/"),
         lambda route: route.fulfill(status=200, content_type="image/svg+xml", body=CARD_SVG),
     )
-    d.page.set_viewport_size({"width": 1280, "height": 500})
+    resize(d.page, {"width": 1280, "height": 500})
     d.open()
     card = d.card("Grizzled Mentor")
     card.evaluate("(r) => window.scrollBy(0, r.getBoundingClientRect().top - 400)")

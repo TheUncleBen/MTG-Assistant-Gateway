@@ -11,7 +11,7 @@ from .test_large_text_folds_browser import BROKEN
 from .test_settings_page_browser import _admin
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200
-from .waits import open_page, redrawn
+from .waits import open_page, redrawn, resize
 
 pytest.importorskip("playwright")
 
@@ -75,7 +75,7 @@ def admin(server: Server) -> Iterator:
         browser, page, errors = _page(p, server, sid, 1280, "light", exe)
 
         def show(path: str, width: int, *, large: bool = False):
-            page.set_viewport_size({"width": width, "height": 860})
+            resize(page, {"width": width, "height": 860})
             open_page(page, f"{server.base}{path}")
             if large:
                 page.evaluate(ROOT_200)

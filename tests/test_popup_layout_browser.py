@@ -11,7 +11,7 @@ from .test_editor_browser import PNG
 from .test_lists_page import WHO
 from .test_lists_page import _seed as seed_lists
 from .test_scan_browser import _chromium_path
-from .waits import open_page, quiet, redrawn, settled
+from .waits import open_page, quiet, redrawn, resize, settled, sized
 
 LONG_ERROR = "The gateway sent an answer this page could not read. Reload the page and try once more."
 LONG_WORD = "Archiveddecksnolongerplayedbutkeptforreference"
@@ -466,9 +466,9 @@ def test_nothing_on_the_page_is_drawn_over_the_card_suggestions(go, width: int) 
             }""",
             LONG_WORD[:size],
         )
-        page.set_viewport_size({"width": width + 1, "height": 800})
+        resize(page, {"width": width + 1, "height": 800})
         redrawn(page)
-        page.set_viewport_size({"width": width, "height": 800})
+        resize(page, {"width": width, "height": 800})
         settled(page)
         redrawn(page)
         if trail.count():
@@ -919,7 +919,7 @@ def test_the_picture_frame_of_a_custom_card_keeps_its_size(go, width: int, mode:
             cut: e.scrollHeight - e.clientHeight, size: parseFloat(getComputedStyle(e).fontSize) }; }""")
         assert abs(got["w"] - 168) <= 1 and abs(got["h"] - 235.2) <= 1, got
         assert not got["broken"] and got["wide"] <= 1 and got["cut"] <= 1 and got["size"] >= 8, got
-    frame.evaluate("(e) => { document.documentElement.style.fontSize = '28px'; }")
+    frame.evaluate(sized("(e) => { document.documentElement.style.fontSize = '28px'; }"))
     quiet(page)
     got = frame.evaluate("(e) => [e.offsetWidth, e.offsetHeight, e.scrollHeight - e.clientHeight]")
     assert abs(got[0] - 168) <= 1 and abs(got[1] - 235) <= 1 and got[2] <= 1, got
@@ -1026,8 +1026,7 @@ def test_a_message_covers_no_control_of_an_open_pop_up(
     _scale(page, mode)
     page.evaluate(SAY, "Saved before.")
     sel = _over(page, what)
-    quiet(page)
-    page.wait_for_timeout(400)
+    settled(page)
     assert page.evaluate(COVERED, sel) == [], "a message from before"
     for text in ("Saved.", LONG_ERROR):
         page.evaluate(SAY, text)
@@ -1168,8 +1167,7 @@ def test_a_message_covers_neither_the_add_field_nor_its_suggestions(
         page.evaluate(SAY, LONG_ERROR)
     if two:
         page.evaluate(SAY_TOO, "Saving Cultivate: 2 copies…")
-    quiet(page)
-    page.wait_for_timeout(400)
+    settled(page)
     got = page.evaluate(
         "() => { const over = [...document.querySelectorAll('.toast')].map((n) => n.getBoundingClientRect());"
         " return [...document.querySelectorAll('#quick, .suggest-list')]"
@@ -1218,8 +1216,7 @@ def test_a_message_leaves_the_field_when_the_page_scrolls(go) -> None:
     field.evaluate("(e) => window.scrollBy(0, e.getBoundingClientRect().top - 100)")
     field.evaluate("(e) => e.focus({ preventScroll: true })")
     page.evaluate(SAY, LONG_ERROR)
-    quiet(page)
-    page.wait_for_timeout(500)
+    settled(page)
     note = page.locator(".toast")
     target = note.evaluate(RECT)[1] + 10
     page.evaluate(
@@ -1227,7 +1224,8 @@ def test_a_message_leaves_the_field_when_the_page_scrolls(go) -> None:
         " window.scrollBy(0, f.getBoundingClientRect().top - y); }",
         target,
     )
-    page.wait_for_timeout(700)
+    redrawn(page)
+    settled(page)
     at, over = field.evaluate(RECT), note.evaluate(RECT)
     assert abs(at[1] - target) <= 2, (at, target)
     assert at[3] <= over[1] or at[1] >= over[3], (at, over)

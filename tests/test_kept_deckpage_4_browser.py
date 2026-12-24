@@ -16,7 +16,7 @@ from .test_kept_deckpage_3_browser import (
     build,
     opener,
 )
-from .waits import expect, frame, settled
+from .waits import expect, frame, resize, settled
 
 pytest.importorskip("playwright")
 
@@ -241,7 +241,7 @@ def test_a_name_wider_than_its_cell_takes_it_whole_and_the_dot_drops_under_it(
             " return [...r.getClientRects()].reduce((sum, q) => sum + q.width, 0); }"
         )
         around = 390 - box(item.locator(".n"))["w"]
-        page.set_viewport_size({"width": round(word + around + 8), "height": 900})
+        resize(page, {"width": round(word + around + 8), "height": 900})
         expect(item.locator(".n")).to_have_class("n wide-word")
         cell, name, dot = (box(item.locator(s)) for s in (".n", ".name", ".tagdot"))
         assert lines(item.locator(".name")) == 1

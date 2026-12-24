@@ -10,7 +10,7 @@ import pytest
 from mtg_gateway import admin, deckpage, theme
 
 from .test_cardsearch_browser import _chromium
-from .waits import frame, open_page
+from .waits import frame, open_page, resize, sized
 
 pytest.importorskip("playwright")
 
@@ -233,7 +233,7 @@ def test_a_text_size_change_without_a_resize_lays_the_lines_out_again(show: Any)
         "123456 categories</p><p>words that grow with the text</p>"
     )
     assert lines(page, "#p", "123456 categories") == 1
-    page.evaluate("() => { document.body.style.fontSize = '32px'; }")
+    page.evaluate(sized("() => { document.body.style.fontSize = '32px'; }"))
     drawn(page)
     assert past_the_edge(page, "#p") <= 0.5
 
@@ -314,7 +314,7 @@ def test_a_step_is_measured_again_when_the_text_grows_without_a_resize(show: Any
         "overflow-wrap:anywhere;width:230px'>Open the configuration settings.</li></ol>"
     )
     assert top_of(page, "#li", "configuration") == top_of(page, "#li", "settings.")
-    page.evaluate("() => { document.body.style.fontSize = '24px'; }")
+    page.evaluate(sized("() => { document.body.style.fontSize = '24px'; }"))
     drawn(page)
     assert lines(page, "#li", "configuration") == 1
     assert lines(page, "#li", "settings.") == 1
@@ -404,7 +404,7 @@ def test_an_opened_long_text_stays_open_when_it_is_measured_again(show: Any) -> 
     cut = tall + " return f.scrollHeight - f.clientHeight; }"
     assert page.evaluate(cut) > 100
     page.click(".ui-fold-more")
-    page.set_viewport_size({"width": 600, "height": 800})
+    resize(page, {"width": 600, "height": 800})
     drawn(page)
     assert page.evaluate(cut) <= 1
 
@@ -541,7 +541,9 @@ def test_a_text_boxs_sides_give_way_on_a_very_narrow_screen_only(show: Any) -> N
     sides = {}
     for width in (320, 1000):
         page = show("<input type='text' id='i' value='Fliers'>", width=width)
-        page.evaluate("() => document.documentElement.style.setProperty('font-size', '28px', 'important')")
+        page.evaluate(
+            sized("() => document.documentElement.style.setProperty('font-size', '28px', 'important')")
+        )
         drawn(page)
         sides[width] = page.evaluate(
             "() => parseFloat(getComputedStyle(document.getElementById('i')).paddingLeft)"
@@ -565,7 +567,7 @@ def test_the_compare_field_keeps_its_room_and_sends_the_button_under_it_at_large
         "<div class='field fld'><label for='w'>Other deck</label><input id='w' type='text'></div>"
         "<button id='go' type='button'>Compare</button></div></form>"
     )
-    page.evaluate("() => document.documentElement.style.setProperty('font-size', '28px', 'important')")
+    page.evaluate(sized("() => document.documentElement.style.setProperty('font-size', '28px', 'important')"))
     drawn(page)
     field, button = page.locator("#w").bounding_box(), page.locator("#go").bounding_box()
     assert field["width"] >= 290, field
@@ -591,3 +593,30 @@ def test_a_dot_after_a_shorter_word_that_breaks_never_starts_a_line_either(show:
         }"""
     )
     assert starts is False
+
+
+def test_a_dot_after_a_name_that_just_fits_its_line_takes_the_names_last_part_along(show: Any) -> None:
+    page = show(
+        "<p id='p' style='width:122px;overflow-wrap:break-word;font:14px/20px monospace'>"
+        "by Abcdef_Ghi_Klm · Jan 1</p>"
+    )
+    starts = page.locator("#p").evaluate(
+        """e => {
+          const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = document.createRange();
+          let before = null, hit = null;
+          for (let t = w.nextNode(); t; t = w.nextNode()) for (let i = 0; i < t.length; i++) {
+            if (!t.data[i].trim()) continue;
+            r.setStart(t, i); r.setEnd(t, i + 1);
+            const top = r.getBoundingClientRect().top;
+            if (t.data[i] === '·') hit = top > before + 5;
+            before = top;
+          }
+          return hit;
+        }"""
+    )
+    assert starts is False
+    lines = page.locator("#p").evaluate(
+        """e => { const r = document.createRange(); r.selectNodeContents(e.querySelector('.glue'));
+          return [e.querySelector('.glue').textContent, r.getClientRects().length]; }"""
+    )
+    assert lines == ["Klm ·", 1]

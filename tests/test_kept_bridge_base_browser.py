@@ -8,7 +8,7 @@ from .test_card_browser import PROPOSAL
 from .test_card_browser import _open as open_proposal
 from .test_cards_browser import COMPARE, DECK
 from .test_kept_cardmenu_base_browser import BOX, DECK_RESULT, PICKER_RESULT, STYLE, card, chromium
-from .waits import frame, poll, settled
+from .waits import frame, poll, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -149,7 +149,7 @@ def test_the_picture_stands_beside_the_words_only_where_the_card_holds_40em(
     _, fl, inner = card("deck-card", DECK_RESULT, width=width, deck=DECK)
     _detail(fl)
     if text != 1:
-        inner.evaluate("() => { document.getElementById('detail').style.fontSize = '28px'; }")
+        inner.evaluate(sized("() => { document.getElementById('detail').style.fontSize = '28px'; }"))
     picture = fl.locator("#dimg").evaluate(BOX)
     words = fl.locator("#dtext").evaluate(BOX)
     assert (words[0] >= picture[2]) is beside, (picture, words)

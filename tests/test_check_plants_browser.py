@@ -8,6 +8,7 @@ import pytest
 
 from . import ui_matrix as M
 from .test_scan_browser import _chromium_path
+from .waits import resize
 
 pytest.importorskip("playwright")
 
@@ -602,7 +603,7 @@ PLANTS: dict[str, Plant] = {
 
 
 def _check(page, plant: Plant, html: str) -> list[str]:
-    page.set_viewport_size({"width": plant.width, "height": 900})
+    resize(page, {"width": plant.width, "height": 900})
     outside = html if html.startswith("<header") else ""
     page.set_content(
         "<!doctype html><html><head><meta name=viewport content='width=device-width'>"

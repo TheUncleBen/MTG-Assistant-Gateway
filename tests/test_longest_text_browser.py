@@ -25,7 +25,7 @@ KINDS = {"overlap", "cut-short", "clipped", "overflow"}
 
 def test_the_seed_holds_the_longest_real_card_name() -> None:
     assert len(LONGEST_REAL) == 141 and LONGEST_REAL.endswith("Longest Card Name Ever Elemental")
-    assert len(SCREENS) == 10, SCREENS
+    assert len(SCREENS) == 11, SCREENS
 
 
 @pytest.mark.parametrize("screen", SCREENS)

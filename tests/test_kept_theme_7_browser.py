@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from .test_kept_theme_5_browser import box, browser, show, sideways
-from .waits import frame, settled
+from .waits import frame, resize, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -22,7 +22,9 @@ def mouse(width: int) -> dict[str, Any]:
 
 
 def root_size(page: Any, px: int, scripts: bool = True) -> None:
-    page.evaluate(f"() => document.documentElement.style.setProperty('font-size', '{px}px', 'important')")
+    page.evaluate(
+        sized(f"() => document.documentElement.style.setProperty('font-size', '{px}px', 'important')")
+    )
     if scripts:
         frame(page)
         settled(page)
@@ -85,7 +87,7 @@ def test_a_narrow_mouse_window_drops_the_brands_word_and_nothing_runs_under_the_
     account = min(b["x"] for b in boxes(page, ".topbar .icon-btn"))
     assert all(link["right"] <= account for link in boxes(page, LINKS))
     assert sideways(page) <= 0
-    page.set_viewport_size({"width": 820, "height": 700})
+    resize(page, {"width": 820, "height": 700})
     frame(page)
     assert page.is_visible(".topbar .brand .word")
 

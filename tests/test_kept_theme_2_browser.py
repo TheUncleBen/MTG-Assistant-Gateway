@@ -9,7 +9,7 @@ import pytest
 from .test_editor_browser import _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import open_page, redrawn
+from .waits import open_page, redrawn, sized
 
 pytest.importorskip("playwright")
 
@@ -136,7 +136,7 @@ def live(chromium, server: Server):
 
 def _put(page, html: str, *, big: bool = False) -> None:
     page.mouse.move(0, 0)
-    page.evaluate(PUT, [html, big])
+    page.evaluate(sized(PUT), [html, big])
 
 
 def _box(page, sel: str) -> dict[str, float]:

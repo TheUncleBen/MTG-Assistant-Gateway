@@ -6,6 +6,7 @@ import pytest
 
 from .test_kept_searchpanel_select_browser import WIDE, browser, visit  # noqa: F401
 from .test_kept_topbar_6_browser import FRAMES
+from .waits import sized
 
 pytest.importorskip("playwright")
 
@@ -190,8 +191,8 @@ def test_text_in_a_panel_is_laid_out_when_the_panel_is_shown(visit, panel: str, 
 
 def test_a_changed_text_size_lays_the_lines_out_again(visit) -> None:  # noqa: F811
     page = opened(visit, f"<p id='p' style='margin:0;width:220px;font-family:monospace'>{FIT}</p>")
-    page.evaluate("() => { document.body.style.fontSize = '10px'; }")
+    page.evaluate(sized("() => { document.body.style.fontSize = '10px'; }"))
     page.evaluate(FRAMES)
-    page.evaluate("() => { document.body.style.fontSize = '26px'; }")
+    page.evaluate(sized("() => { document.body.style.fontSize = '26px'; }"))
     page.evaluate(FRAMES)
     assert together(page), tops(page, "aaaa", "bbbb")

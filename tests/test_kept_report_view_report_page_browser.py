@@ -19,7 +19,7 @@ from .test_report_view import VALIDATION_ISSUES, report
 from .test_reports_browser import FORGE_DONE
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import open_page, poll
+from .waits import open_page, poll, sized
 
 pytest.importorskip("playwright")
 
@@ -78,7 +78,7 @@ def report_page(chromium: Any, site: tuple[Server, str], width: int, scripts: bo
 
 
 def big_text(page: Any, px: int = 28) -> None:
-    page.evaluate(f"document.documentElement.style.setProperty('font-size', '{px}px', 'important')")
+    page.evaluate(sized(f"document.documentElement.style.setProperty('font-size', '{px}px', 'important')"))
 
 
 def one_column_tiles(page: Any) -> list[dict[str, Any]]:

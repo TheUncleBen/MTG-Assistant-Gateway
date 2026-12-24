@@ -4,7 +4,7 @@ import pytest
 
 from .kept_browser import borrowed, one_browser  # noqa: F401
 from .test_box_browser import BoxServer, _box, _ctx, _exe, _gone, kit  # noqa: F401
-from .waits import open_page, quiet, settled
+from .waits import open_page, quiet, resize, settled
 
 pytest.importorskip("playwright")
 
@@ -35,7 +35,7 @@ def _open_long_box(p, server: BoxServer, exe):
 
 
 def _at_height(page, height: float) -> dict:
-    page.set_viewport_size({"width": 360, "height": round(height)})
+    resize(page, {"width": 360, "height": round(height)})
     page.evaluate(TWO_FRAMES)
     page.evaluate(TWO_FRAMES)
     return page.evaluate(PINNED)
