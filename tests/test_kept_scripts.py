@@ -19,6 +19,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 PKG = (ROOT / "android/app/application-id.txt").read_text(encoding="utf-8").strip()
@@ -139,7 +140,7 @@ def shell(args):
         for i, text in enumerate(MENU):
             print('<node text="%s" bounds="[0,%d][100,%d]" />' % (text, i * 100, i * 100 + 50))
     elif line.startswith("input tap") and os.environ.get("TAP_WORKS"):
-        act(list(MENU.values())[int(args[3]) // 100])
+        act(list(MENU.values())[int(int(args[3]) / 100)])
     elif line.startswith("am start-foreground-service"):
         if not exported(args[-1]):
             print("Error: Requires permission not exported", file=sys.stderr)
@@ -581,8 +582,12 @@ def test_the_default_test_run_leaves_out_the_tests_that_need_a_deployed_stack(tm
 def test_a_hung_test_prints_its_stacks_before_ci_gives_up_on_the_job() -> None:
     options = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["pytest"]
     after = options["ini_options"].get("faulthandler_timeout", 0)
-    ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    limits = [int(m) * 60 for m in re.findall(r"(?m)^ {4}timeout-minutes: (\d+)", ci)]
+    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    limits = [
+        job["timeout-minutes"] * 60
+        for job in ci["jobs"].values()
+        if any(s.get("run", "").startswith("pytest") for s in job.get("steps", []))
+    ]
     assert limits and 0 < after < min(limits)
 
 

@@ -207,7 +207,7 @@ async def test_a_sent_report_is_not_flagged_as_unconfirmed(stack: Stack) -> None
     try:
         r = await _post(b, "/decks/42/report-to-archidekt", message="Stolen list.")
         done = await _apply_review(stack.h, _pid(r))
-        assert done["state"] == "applied" and done["result"]["verified"] is True, done
+        assert done["state"] == "applied" and "verified" not in done["result"], done
     finally:
         await b.aclose()
 

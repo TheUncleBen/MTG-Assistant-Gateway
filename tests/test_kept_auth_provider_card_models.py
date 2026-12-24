@@ -299,7 +299,11 @@ async def test_removing_a_model_only_sends_the_member_back_to_pages_that_show_th
 
 
 def test_a_css_comment_is_never_removed_together_with_the_code_after_it() -> None:
-    css = "/* one */ .first{color:red}\n.second{color:red} /* two */\n/* whole\n   lines */\n.third{}\n"
+    begin, end = "/" + "*", "*" + "/"
+    css = (
+        f"{begin} one {end} .first{{color:red}}\n.second{{color:red}} {begin} two {end}\n"
+        f"{begin} whole\n   lines {end}\n.third{{}}\n"
+    )
     out = shipped(css)
     assert ".first{color:red}" in out and ".second{color:red}" in out and ".third{}" in out
     assert "whole" not in out

@@ -31,7 +31,7 @@ def _jobs() -> list[tuple[str, str, Job]]:
 
 
 def _steps() -> list[tuple[str, str, Step]]:
-    return [(flow, name, step) for flow, name, job in _jobs() for step in job["steps"]]
+    return [(flow, name, step) for flow, name, job in _jobs() for step in job.get("steps", [])]
 
 
 def _step(flow: str, job: str, *words: str) -> Step:
@@ -210,7 +210,7 @@ def test_only_a_newer_push_to_the_same_pull_request_stops_or_queues_behind_a_run
     assert _cancels(flow, second)
     assert _group(flow, first) != _group(flow, _run_ctx("pull_request", 3, pr=8))
     for event in ("push", "workflow_dispatch"):
-        if event not in _triggers(flow):
+        if event not in _triggers(flow) or flow == "release-rehearsal":
             continue
         first, second = (_run_ctx(event, n) for n in (1, 2))
         assert _group(flow, first) != _group(flow, second), event
@@ -265,10 +265,12 @@ def test_a_pull_request_never_runs_an_emulated_build() -> None:
     emulated = [
         (flow, job)
         for flow, _name, job in _jobs()
-        if any("setup-qemu-action" in s.get("uses", "") for s in job["steps"])
+        if any("setup-qemu-action" in s.get("uses", "") for s in job.get("steps", []))
     ]
     assert emulated
     for flow, job in emulated:
+        if "pull_request" not in _triggers(flow):
+            continue
         needs = job.get("needs", [])
         ctx = _run_ctx("pull_request", 1, pr=7)
         ctx.update({f"needs.{n}.result": "success" for n in needs})
@@ -363,7 +365,7 @@ def _on_oldest_python() -> list[str]:
     return [
         name
         for name, job in FLOWS["ci"]["jobs"].items()
-        if any(s.get("with", {}).get("python-version") == oldest.group(1) for s in job["steps"])
+        if any(s.get("with", {}).get("python-version") == oldest.group(1) for s in job.get("steps", []))
     ]
 
 
@@ -472,7 +474,11 @@ def test_the_claim_job_refuses_a_bad_tag_before_it_touches_the_repository(
 
 
 def test_a_hung_browser_test_fails_its_job_within_two_hours() -> None:
-    jobs = [j for _f, _n, j in _jobs() if any("playwright install" in s.get("run", "") for s in j["steps"])]
+    jobs = [
+        j
+        for _f, _n, j in _jobs()
+        if any("playwright install" in s.get("run", "") for s in j.get("steps", []))
+    ]
     assert len(jobs) >= 4
     for job in jobs:
         assert 0 < job.get("timeout-minutes", 360) <= 120
@@ -535,7 +541,12 @@ def test_no_workflow_pulls_an_image_from_docker_hub() -> None:
 
 
 def test_the_suites_that_cost_minutes_never_run_on_a_push() -> None:
-    assert {f for f in FLOWS if "push" in _triggers(f)} == {"ci", "forge-image", "mystic-forge-image"}
+    on_push = {f for f in FLOWS if "push" in _triggers(f)}
+    assert on_push == {"ci", "forge-image", "mystic-forge-image", "release-rehearsal"}
+    assert _triggers("release-rehearsal")["push"] == {
+        "branches-ignore": ["main"],
+        "paths": [".github/workflows/release-rehearsal.yml"],
+    }
 
 
 FAKE_DOCKER_LOGS = """echo "$*" >> "$T/calls"
@@ -657,12 +668,18 @@ def test_a_new_forge_release_gets_one_issue_however_often_the_check_runs(
 
 def test_the_long_click_sweep_starts_only_by_its_label_or_by_hand() -> None:
     job = FLOWS["full-sweep"]["jobs"]["sweep"]
-    assert set(_triggers("full-sweep")) == {"pull_request", "workflow_dispatch"}
+    assert set(_triggers("full-sweep")) == {"pull_request", "workflow_dispatch", "workflow_call"}
     assert _triggers("full-sweep")["pull_request"]["types"] == ["labeled"]
-    ctx = _run_ctx("pull_request", 1, pr=7)
+    ctx = {**_run_ctx("pull_request", 1, pr=7), "github.event.action": "labeled"}
     assert _runs(job, {**ctx, "github.event.label.name": "full-sweep"})
     assert not _runs(job, {**ctx, "github.event.label.name": "bug"})
     assert _runs(job, _run_ctx("workflow_dispatch", 1))
+    called = FLOWS["ci"]["jobs"]["click-test"]
+    assert called["uses"] == "./.github/workflows/full-sweep.yml"
+    when = " ".join(called["if"].split())
+    assert "(contains(github.event.pull_request.labels.*.name, 'full-sweep') || " in when
+    assert when.endswith("(github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'))")
+    assert when.startswith("!cancelled() && (contains(")
 
 
 OWN = "ghcr.io/theuncleben"

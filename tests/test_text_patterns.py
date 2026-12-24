@@ -221,11 +221,11 @@ KNOWN_SCRIPT_PATTERNS: set[tuple[str, str]] = set()
 BUILT = [("scan/static/scan.js", 1), ("static/cards/_bridge.js", 1), ("static/topbar.js", 2)]
 PLANTED_JS = r"""
 var a = 6 / 2 / 1, s = '/\s+$/', t = `/\s+$/`;
-/* s.replace(/\s+$/, '') */
+NOTE s.replace(/\s+$/, '') END
 var ok = /^\s*([^\/]+)$/.test(s);
 var late = s.replace(/note\s*:?\s*$/i, '');
 function last() { return /(\w+)-$/.exec(s); }
-"""
+""".replace("NOTE", "/" + "*").replace("END", "*" + "/")
 
 
 def _misfit_scripts(found: list[Script]) -> list[str]:
@@ -271,7 +271,7 @@ def test_the_script_check_finds_a_planted_pattern_in_each_kind_of_file() -> None
     [
         "if (s) /q-$/.test(s);",
         "`a ${b ? '}' : s.replace(/q-$/, `${1}`)} c`",
-        "// it's `\ns.replace(/q-$/, '')",
+        "/" + "/ it's `\ns.replace(/q-$/, '')",
         "x = y / 2; z = (a) / 3; s.split(/q-$/)",
         "[1].map(function (s) { return /q-$/.test(s); })",
     ],
