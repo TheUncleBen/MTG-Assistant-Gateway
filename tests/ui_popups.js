@@ -232,8 +232,7 @@
     })();
     const locked = /hidden|clip/.test(getComputedStyle(document.documentElement).overflowY) || /hidden|clip/.test(getComputedStyle(document.body).overflowY);
     const y0 = scrollY;
-    items.forEach((it, i) => {
-      if (!left[i].length) return;
+    for (const [i, it] of items.entries()) {
       for (const s of [...left[i]]) {
         for (let a = it.el; a; a = a.parentElement) {
           if (a === document.body || a === document.documentElement) break;
@@ -248,11 +247,12 @@
           const r = it.box();
           if (r) scrollBy(0, SPOTS[s][1](r)[1] - innerHeight / 2);
         }
+        await settleScroll();
         const h = hit(it, s);
         if (h.ok) left[i] = left[i].filter((k) => k !== s);
         else why[i][s] = h.why;
       }
-    });
+    }
     if (!fixed) scrollTo(0, y0);
     boxes.forEach((b, i) => { b.scrollTop = start[i]; });
     const last = items.length - 1;
