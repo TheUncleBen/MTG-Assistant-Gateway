@@ -2,6 +2,7 @@ import js from "@eslint/js";
 import globals from "globals";
 
 const own = ["MtgBox", "MtgLayers", "MtgMenu", "MtgNative", "MtgText"];
+const pages = ["MtgCardMenu", "MtgDropdowns", "MtgPrefs", "MtgPrintPick", "MtgSearchPanel", "ScanGeometry"];
 
 export const judged = {
   "src/mtg_gateway/scan/static/scan.js": [
@@ -29,9 +30,10 @@ export const judged = {
     "no-unused-vars folded"
   ],
   "src/mtg_gateway/static/topbar.js": [
-    "no-unused-vars need",
-    "no-unused-vars t",
-    "no-empty -"
+    "no-unused-vars need"
+  ],
+  "tests/script_patterns.py": [
+    "parse -"
   ],
   "tests/test_android_shell_rules.py": [
     "no-undef w",
@@ -41,6 +43,9 @@ export const judged = {
     "no-undef approve",
     "no-undef reject"
   ],
+  "tests/test_comment_check_plants.py": [
+    "no-undef JS"
+  ],
   "tests/test_deck_views_browser.py": [
     "no-undef __s",
     "no-undef __ev"
@@ -49,6 +54,37 @@ export const judged = {
     "no-undef app",
     "no-undef CM",
     "no-undef items"
+  ],
+  "tests/test_kept_android_notifyservice_mainactivity.py": [
+    "no-undef events",
+    "no-undef tabs"
+  ],
+  "tests/test_kept_decks_folderview.py": [
+    "parse -"
+  ],
+  "tests/test_kept_scan_3_browser.py": [
+    "require-atomic-updates window.fetch"
+  ],
+  "tests/test_kept_scan_geometry_browser.py": [
+    "no-undef __sheet",
+    "no-undef __box"
+  ],
+  "tests/test_kept_searchpanel_select_browser.py": [
+    "no-undef live",
+    "no-undef was",
+    "no-undef q",
+    "no-undef white",
+    "no-undef s",
+    "no-undef b"
+  ],
+  "tests/test_kept_suggest_browser.py": [
+    "parse -"
+  ],
+  "tests/test_kept_theme_5_browser.py": [
+    "no-undef blocked"
+  ],
+  "tests/test_kept_watchlist_page_ui.py": [
+    "parse -"
   ],
   "tests/test_member_words.py": [
     "no-undef s"
@@ -69,7 +105,14 @@ export const judged = {
   ],
   "tests/test_site_checks_browser.py": [
     "no-undef BACK_PENDING_JS",
-    "require-atomic-updates window.name"
+    "require-atomic-updates window.name",
+    "no-undef STILL_JS"
+  ],
+  "tests/test_text_fitter_browser.py": [
+    "no-undef out"
+  ],
+  "tests/test_text_fitter_pages_browser.py": [
+    "no-irregular-whitespace -"
   ],
   "tests/test_watchlist.py": [
     "no-undef card",
@@ -100,8 +143,13 @@ export default [
     },
   },
   {
-    files: ["**/scan-art.js.js", "**/scan_art_harness.js.js", "**/test_owed_reject_js.py.js"],
+    files: ["**/scan-art.js.js", "**/scan_art_harness.js.js", "**/test_owed_reject_js.py.js",
+      "**/test_kept_android_notifyservice_mainactivity.py.js", "**/test_kept_scan_4_browser.py.js"],
     languageOptions: { globals: globals.node },
   },
-  { files: ["*/tests/**"], rules: { "no-unused-vars": "off" } },
+  {
+    files: ["*/tests/**"],
+    languageOptions: { globals: Object.fromEntries(pages.map((name) => [name, "readonly"])) },
+    rules: { "no-unused-vars": "off" },
+  },
 ];
