@@ -1,3 +1,4 @@
+# syntax=mirror.gcr.io/docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 
 ARG MF_REPO=https://github.com/Kautiontape/mystic-forge.git
 ARG MF_COMMIT=dd82cd1449645862a2e309ae70df2fb7c3a2a839

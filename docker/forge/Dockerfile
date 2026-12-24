@@ -1,3 +1,4 @@
+# syntax=mirror.gcr.io/docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 ARG FORGE_VERSION=2.0.16
 ARG FORGE_ASSET=forge-installer-2.0.16.tar.bz2
 ARG FORGE_SHA256=feb1338c2f4a8c62e9289b6270caa7fcc38f2441d5ec4d7cff237c2c1a3b15d0

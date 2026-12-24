@@ -107,6 +107,8 @@ Version numbers are dates now, and four libraries get their security updates.
 - One name for each thing: Clone deck, Decks, Price alert defaults (was Watch settings), Not
   priced yet (was unknown), How scanning works, More filters only under Filters.
 - In the Reports list, a report without Forge games reads "Forge no games" instead of "Won no Forge".
+- With Docker Compose, `make-secrets.sh` says what the encryption key is for when it shows it: save it,
+  because losing it means everyone has to relink Archidekt.
 - Deck stats leave cards in a category marked Not in price out of the price total, and say how
   many were left out.
 - The list of scan sessions says when it shows only the newest 50, and an older session is
