@@ -11,7 +11,7 @@ pytest.importorskip("playwright")
 BUSY = """<!doctype html><title>x</title><body><script>
 document.addEventListener("DOMContentLoaded", () => {
   const end = performance.now() + 700;
-  while (performance.now() < end) {}
+  while (performance.now() < end);
   const i = new Image();
   i.src = "/soon";
   document.body.append(i);

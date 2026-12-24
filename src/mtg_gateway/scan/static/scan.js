@@ -2168,16 +2168,17 @@
   }
 
   let saving = null, opening = null, drawSummary = () => {};
-  const deleted = new Set();
+  const deletes = new Map();
   const scanText = () => JSON.stringify([state.sessionName, state.items]);
   function sendScan() {
     const scan = state.scan, name = state.sessionName, sent = scanText();
     const payload = { name, items: state.items };
     const run = { scan };
     run.done = (state.sessionId ? api('/scan/api/sessions/' + encodeURIComponent(state.sessionId), 'PUT', payload)
-      : api('/scan/api/sessions', 'POST', payload)).then((out) => {
+      : api('/scan/api/sessions', 'POST', payload)).then(async (out) => {
+      const gone = deletes.has(out.id) && await deletes.get(out.id);
       if (state.scan !== scan) return out;
-      if (deleted.has(out.id)) { state.scan = {}; state.sessionId = null; state.dirty = true; saveDraft(); drawSummary(); return out; }
+      if (gone) { state.scan = {}; state.sessionId = null; state.dirty = true; saveDraft(); drawSummary(); return out; }
       const untouched = opening && opening.text === scanText();
       state.dirty = scanText() !== sent;
       state.sessionId = out.id;
@@ -2281,14 +2282,23 @@
       const ul = h('ul', { class: 'sessions items' });
       const byId = {};
       const load = (full) => { state.scan = {}; state.items = full.items; state.sessionId = full.id; state.sessionName = full.name; state.dirty = false; saveDraft(); renderBadge(); showTab('list'); };
+      const failed = (text, err) => {
+        if (state.tab !== 'sessions') return;
+        const old = panel.querySelector(':scope > .notice.error');
+        if (old) old.remove();
+        panel.prepend(h('div', { class: 'notice error', role: 'alert', text: text + ': ' + why(err) }));
+      };
       const open = async (s) => {
         const mine = opening = { text: scanText() }, scan = state.scan;
-        const full = await api('/scan/api/sessions/' + encodeURIComponent(s.id));
+        let full;
+        try { full = await api('/scan/api/sessions/' + encodeURIComponent(s.id)); }
+        catch (err) { if (opening === mine) failed('Could not open “' + s.name + '”', err); return; }
         if (opening === mine && state.scan === scan && scanText() === mine.text) load(full);
       };
       const del = (s, anchor) => askConfirm(anchor, 'Delete “' + s.name + '” from the gateway?', async () => {
-        deleted.add(s.id);
-        try { await api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {}); } catch (err) { deleted.delete(s.id); throw err; }
+        const asked = api('/scan/api/sessions/' + encodeURIComponent(s.id), 'DELETE', {});
+        deletes.set(s.id, asked.then(() => true, () => false));
+        try { await asked; } catch (err) { failed('Could not delete “' + s.name + '”', err); return; }
         if (state.sessionId === s.id) { state.scan = {}; state.sessionId = null; state.dirty = true; saveDraft(); }
         showTab('sessions');
       });

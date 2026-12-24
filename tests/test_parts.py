@@ -63,6 +63,16 @@ def test_few_long_tests_end_together() -> None:
         assert took < 1.12 * max(max(cost.values()), sum(cost.values()) / 4), (len(names), took)
 
 
+def test_many_long_tests_are_ordered_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+    real = parts.ends
+    monkeypatch.setattr(parts, "ends", lambda *a: calls.append(1) or real(*a))
+    ids = [f"tests/test_long.py::test_{n}" for n in range(300)]
+    got = parts.slowest_first(ids, {i: 4.0 + n % 37 for n, i in enumerate(ids)}, 4)
+    assert sorted(got) == sorted(ids)
+    assert len(calls) < 10_000
+
+
 def test_the_two_longest_page_checks_do_not_share_a_worker() -> None:
     page = {i: s for i, s in parts.load().items() if "test_ui_matrix_browser" in i}
     assert page

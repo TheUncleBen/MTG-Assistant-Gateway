@@ -47,7 +47,7 @@ def slowest_first(ids: list[str], times: dict[str, float], workers: int = 1) -> 
     slow = sorted((i for i in ids if cost[i] >= SLOW), key=lambda i: -cost[i])
     held = set(slow)
     rest = [i for i in ids if i not in held]
-    if workers > 1 and workers < len(ids) and len(rest) < 4 * workers:
+    if 1 < workers < len(ids) <= 16 * workers and len(rest) < 4 * workers:
         return _shortest_run(slow + rest, cost, workers)
     if workers < 2 or len(rest) < workers or len(slow) < workers:
         return slow + rest

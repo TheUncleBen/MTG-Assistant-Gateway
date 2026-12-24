@@ -259,6 +259,49 @@ def test_a_new_scan_deleted_during_its_first_save_opens_no_new_deck(scan) -> Non
     assert scan.evaluate("() => window.__scan.state.dirty") is True
 
 
+def test_a_scan_whose_delete_failed_during_its_first_save_is_kept(scan) -> None:
+    _list(scan, "Trade")
+    late, deletes = [], []
+
+    def keep_the_answer(route) -> None:
+        if route.request.method == "POST":
+            late.append((route, route.fetch()))
+        else:
+            route.fallback()
+
+    def hold_the_delete(route) -> None:
+        if route.request.method == "DELETE":
+            deletes.append(route)
+        else:
+            route.fallback()
+
+    scan.route("**/scan/api/sessions", keep_the_answer)
+    scan.route("**/scan/api/sessions/*", hold_the_delete)
+    scan.click("#save-btn")
+    poll(scan, lambda: len(late) == 1)
+    scan.get_by_role("tab", name="Sessions").click()
+    scan.get_by_role("button", name="Delete Trade").click()
+    scan.get_by_role("button", name="Yes").click()
+    poll(scan, lambda: len(deletes) == 1)
+    late[0][0].fulfill(response=late[0][1])
+    scan.wait_for_timeout(300)
+    deletes[0].fulfill(status=500, content_type="application/json", body='{"ok": false}')
+    poll(scan, lambda: scan.evaluate("() => !!window.__scan.state.sessionId"))
+    assert scan.evaluate("() => window.__scan.state.dirty") is False
+    assert _saved(scan) == [("Trade", {"Sol Ring": 1})]
+    expect(scan.locator(".notice.error")).to_contain_text("Could not delete “Trade”")
+
+
+def test_a_saved_scan_that_cannot_be_opened_says_so(scan) -> None:
+    _saved_scans(scan, "First")
+    scan.route(
+        "**/scan/api/sessions/*",
+        lambda route: route.fulfill(status=500, content_type="application/json", body='{"ok": false}'),
+    )
+    scan.locator(".sessions li a", has_text="First").click()
+    expect(scan.locator(".notice.error")).to_contain_text("Could not open “First”")
+
+
 def test_a_save_that_names_the_scan_does_not_stop_the_next_one_from_opening(scan) -> None:
     _saved_scans(scan, "Second")
     _list(scan)
