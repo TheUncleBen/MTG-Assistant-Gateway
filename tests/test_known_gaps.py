@@ -43,3 +43,11 @@ def test_a_renamed_function_is_noticed() -> None:
 def test_the_list_is_linked_from_where_people_look() -> None:
     for name in ("README.md", "CONTRIBUTING.md", "docs/OPERATIONS.md", "tests/e2e/README.md"):
         assert "KNOWN-GAPS.md" in (ROOT / name).read_text(encoding="utf-8"), name
+
+
+def test_the_list_reads_as_public_documentation() -> None:
+    ours = (
+        r"\b(?:[TRP]-?\d{1,3}|GS-\d+|agents?|sessions?|checklist|coordinator|reviewer|cmsg_\w+)\b"
+        r"|/mnt/|SharePoint"
+    )
+    assert not re.findall(ours, DOC, re.I)

@@ -51,6 +51,7 @@ sha = have["refs"][ref]
 print("commit " + sha if ".object.type" in " ".join(args) else sha)
 """
 DOCKER = '#!/bin/sh\necho "docker $*" >> "$STAND_IN/calls"\n'
+DATE = '#!/bin/sh\n[ "$*" = "-u +%Y.%m.%d" ] || exit 9\necho "$TODAY"\n'
 
 
 def _jobs(flow: str) -> dict[str, Any]:
@@ -71,7 +72,11 @@ class StandIn:
         self.runner = folder / "runner"
         for d in (self.bin, self.runner):
             d.mkdir()
-        for name, text in (("gh", GH.replace("{python}", sys.executable)), ("docker", DOCKER)):
+        for name, text in (
+            ("gh", GH.replace("{python}", sys.executable)),
+            ("docker", DOCKER),
+            ("date", DATE),
+        ):
             (self.bin / name).write_text(text)
             (self.bin / name).chmod(0o755)
 
@@ -140,14 +145,36 @@ def test_the_rehearsal_uses_the_same_helpers_and_publishes_nothing() -> None:
 def test_the_gateway_tag_is_claimed_once(stand_in: StandIn) -> None:
     script = _script("ci.yml", "claim", "Create tag")
     tag = "refs/tags/v2026.12.24"
-    done, calls, _ = stand_in.run(script, {}, VERSION="2026.12.24")
+    env = {"VERSION": "2026.12.24", "TODAY": "2026.12.24"}
+    done, calls, _ = stand_in.run(script, {}, **env)
     assert done.returncode == 0, done.stderr
-    assert calls == [f"gh api repos/example/gateway/git/refs -f ref={tag} -f sha={HEAD}"]
-    done, _, _ = stand_in.run(script, {tag: HEAD}, VERSION="2026.12.24")
-    assert done.returncode == 0 and "a re-run" in done.stdout
-    done, _, _ = stand_in.run(script, {tag: OTHER}, VERSION="2026.12.24")
+    assert calls[-1] == f"gh api repos/example/gateway/git/refs -f ref={tag} -f sha={HEAD}"
+    done, calls, _ = stand_in.run(script, {tag: HEAD}, **env)
+    assert done.returncode == 0 and "a re-run" in done.stdout and not _writes(calls)
+    done, _, _ = stand_in.run(script, {tag: OTHER}, **env)
     assert done.returncode == 1 and "belongs to another commit" in done.stdout
-    assert stand_in.run(script, {}, VERSION="0.7.48")[0].returncode == 1
+    assert stand_in.run(script, {}, VERSION="0.7.48", TODAY="2026.12.24")[0].returncode == 1
+
+
+def _writes(calls: list[str]) -> list[str]:
+    return [c for c in calls if " -f " in c]
+
+
+@pytest.mark.parametrize("version", ["2026.12.24", "2026.12.24.1"])
+def test_failed_jobs_run_again_after_midnight_release_nothing(stand_in: StandIn, version: str) -> None:
+    script = _script("ci.yml", "claim", "Create tag")
+    done, calls, _ = stand_in.run(script, {}, VERSION=version, TODAY="2026.12.25")
+    assert done.returncode == 1 and "is not today (2026.12.25 UTC)" in done.stdout
+    assert not _writes(calls)
+    done, calls, _ = stand_in.run(script, {}, VERSION=version, TODAY="2026.12.24")
+    assert done.returncode == 0 and len(_writes(calls)) == 1
+
+
+def test_a_claimed_release_is_finished_on_a_later_day(stand_in: StandIn) -> None:
+    script = _script("ci.yml", "claim", "Create tag")
+    refs = {"refs/tags/v2026.12.24": HEAD}
+    done, calls, _ = stand_in.run(script, refs, VERSION="2026.12.24", TODAY="2026.12.25")
+    assert done.returncode == 0 and "a re-run" in done.stdout and not _writes(calls)
 
 
 @pytest.mark.parametrize(

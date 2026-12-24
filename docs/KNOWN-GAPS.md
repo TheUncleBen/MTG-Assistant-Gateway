@@ -1,10 +1,12 @@
 # Known gaps: what is built but not proven
 
-This list is for contributors and for whoever tests a release. It names each part of the gateway
-that rests on something read from another site's code, inferred, or left unexplained, with the file
-and function it lives in. Nothing here is known to be broken. Most entries are covered by
-tests against a stand-in, and the last column says what catches a wrong assumption, or that nothing
-does.
+Some parts of the gateway rest on something read from another site's code, inferred, or left
+unexplained. This list names each one. Nothing here is known to be broken.
+
+- **If you use or run the gateway:** these features are built, and most are tested against a
+  stand-in for the other site, but they haven't been tried on the site itself. The last column says
+  what you would see if an assumption is wrong. If you see it, please open an issue.
+- **If you work on the code:** the first column is the file and function each one lives in.
 
 "Read back" means the gateway reads the deck, list or record from Archidekt again after the change
 and reports any difference as a mismatch, so a wrong assumption shows as an error and never as a
@@ -38,7 +40,7 @@ something built on an assumption, add it here in the same pull request.
 | Where | Not tried, or not known | What catches it |
 | --- | --- | --- |
 | `src/mtg_gateway/decks.py`: `move_folder`, `delete_folder` | Moving and deleting a folder | Read back |
-| `src/mtg_gateway/archidekt.py`: `delete_deck`, `mass_update`, `add_deck_tag`, `remove_deck_tag` | Deleting a deck, moving one to a folder, and a deck's tags were read from Archidekt's site code; the sessions that wrote them never sent them | Read back |
+| `src/mtg_gateway/archidekt.py`: `delete_deck`, `mass_update`, `add_deck_tag`, `remove_deck_tag` | Deleting a deck, moving one to a folder, and a deck's tags were read from Archidekt's site code | Read back |
 | `src/mtg_gateway/archidekt.py`: `vote_deck`, `vote_comment`, `bookmark_deck`, `follow_user`, `comment_create`, `comment_update`, `comment_delete` | Likes, votes, bookmarks, follows and comments, read from the site's code | The member sees Archidekt's answer; comments are read back |
 
 ## Archidekt: the Binder and the account's lists
@@ -107,8 +109,8 @@ guesses Archidekt's answer for a new package.
 
 ## Settled
 
-Tried on Archidekt itself with test decks. Entries 1 to 3 were read back and compared in live test
-runs. Entries 4 and 5 are passes on the manual test checklist, with the day each was recorded:
+Tried on Archidekt itself with test decks. Entries 1 to 3 were read back and compared by a test
+run; entries 4 and 5 were tried by hand, and the date is the day the result was written down:
 
 1. **2026-10-05:** adding, removing and changing the quantity of a card, one card per request
    (`src/mtg_gateway/archidekt.py`: `modify_card`; `src/mtg_gateway/decks.py`: `build_payload`),
