@@ -6,13 +6,12 @@ from pathlib import Path
 import pytest
 
 from .screen_changes import raw_changes, size_names
-from .test_cardsearch_browser import _chromium, _page
 from .test_editor_browser import _link
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server, server  # noqa: F401
 from .test_text_zoom_browser import TEXT_200
 from .test_topbar_browser import chromium  # noqa: F401
-from .waits import open_page, resize, sized
+from .waits import open_page, resize, sized, styled
 
 pytest.importorskip("playwright")
 
@@ -83,6 +82,9 @@ def test_the_wait_ends_after_the_last_change(chromium) -> None:  # noqa: F811
         page.evaluate(sized(GROW.replace("40px", "50px")))
         assert (early != "30", page.evaluate(STEPS)) == (True, "30")
         page.evaluate("() => { document.getElementById('a').dataset.n = ''; }")
+        styled(page, "html{font-size:60px !important}")
+        assert page.evaluate(STEPS) == "30"
+        page.evaluate("() => { document.getElementById('a').dataset.n = ''; }")
         resize(page, {"width": 500, "height": 400})
         assert page.evaluate(STEPS) == "30"
     finally:
@@ -110,15 +112,12 @@ def test_the_wait_needs_no_scripts_and_says_when_a_page_never_rests(chromium) ->
         ctx.close()
 
 
-def test_the_custom_cards_page_is_measured_only_when_it_is_still(server: Server) -> None:  # noqa: F811
-    from playwright.sync_api import sync_playwright
-
-    sid = _link(server)
-    exe = _chromium()
-    with sync_playwright() as p:
-        browser, page, _ = _page(p, server, sid, 344, "dark", exe)
-        try:
-            open_page(page, f"{server.base}/lists/custom")
-            assert page.evaluate(f"async () => {{ await ({TEXT_200})(); return ({MEASURE})(); }}") == []
-        finally:
-            browser.close()
+def test_the_custom_cards_page_is_measured_only_when_it_is_still(chromium, server: Server) -> None:  # noqa: F811
+    ctx = chromium.new_context(viewport={"width": 344, "height": 900}, color_scheme="dark")
+    ctx.add_cookies([{"name": "mtg_session", "value": _link(server), "url": server.base}])
+    try:
+        page = ctx.new_page()
+        open_page(page, f"{server.base}/lists/custom")
+        assert page.evaluate(f"async () => {{ await ({TEXT_200})(); return ({MEASURE})(); }}") == []
+    finally:
+        ctx.close()
