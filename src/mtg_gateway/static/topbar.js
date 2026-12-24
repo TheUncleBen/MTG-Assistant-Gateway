@@ -1842,16 +1842,18 @@
         });
       });
     }
-    function broken(el) {
-      var t = el.firstChild, re = el.matches(".tagrow .t") ? /\S+/g : /[^\s-]+/g, m, most = 0;
+    function broken(el, room) {
+      var t = el.firstChild, most = 0;
       if (!t || t.nodeType !== 3) return 0;
-      while ((m = re.exec(t.nodeValue))) {
-        var g = document.createRange();
-        g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
-        var rs = Array.prototype.filter.call(g.getClientRects(), function (q) { return q.width > 0; });
-        if (rs.length > 1 && Math.abs(rs[0].top - rs[rs.length - 1].top) > 2)
-          most = Math.max(most, rs.reduce(function (w, q) { return w + q.width; }, 0));
-      }
+      [/\S+/g, /[^\s-]+/g].forEach(function (re) {
+        for (var m; !most && (m = re.exec(t.nodeValue));) {
+          var g = document.createRange();
+          g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+          var rs = Array.prototype.filter.call(g.getClientRects(), function (q) { return q.width > 0; });
+          var w = rs.reduce(function (n, q) { return n + q.width; }, 0);
+          if (rs.length > 1 && Math.abs(rs[0].top - rs[rs.length - 1].top) > 2 && fit.fits(w, room)) most = w;
+        }
+      });
       return most;
     }
     function boxOf(r) {
@@ -1874,8 +1876,7 @@
     }
     function why(r, n, room) {
       if (!n.getClientRects().length) return "";
-      var w = broken(n);
-      if (w && fit.fits(w, room)) return "word";
+      if (broken(n, room)) return "word";
       if (overflows(r.row, boxOf(r))) return "over";
       if (fit.css(n).s.overflowX === "visible" && n.clientWidth > 0 && n.scrollWidth > n.clientWidth + 1 && fit.fits(n.scrollWidth, room))
         return "over";
@@ -1894,7 +1895,7 @@
       if (r.on) {
         if (!r.why) return;
         if (r.width === null) r.width = width;
-        var worse = r.why === "word" ? r.names.every(function (n, i) { return !r.parted[i] || broken(n) > 0; })
+        var worse = r.why === "word" ? r.names.every(function (n, i) { return !r.parted[i] || broken(n, room) > 0; })
           : r.why === "lines" && lines(r.names[r.at]) >= r.lines;
         if (worse) { r.bad = r.key; r.why = ""; }
         else if (width > r.width + 16 || size < r.size - 0.01 || r.text !== textOf(r)) r.why = "";
@@ -1905,7 +1906,7 @@
       for (var i = 0; i < r.names.length && !r.why; i++) { r.why = why(r, r.names[i], room); r.at = i; }
       if (!r.why) return;
       r.key = key + "|" + width; r.width = null; r.size = size; r.lines = lines(r.names[r.at]);
-      r.text = textOf(r); r.parted = r.names.map(function (n) { return broken(n) > 0; });
+      r.text = textOf(r); r.parted = r.names.map(function (n) { return broken(n, room) > 0; });
     }
     function trailOf(r) {
       var spec = null, row = r.row;
@@ -1995,6 +1996,7 @@
     var own = bs.filter(function (b) {
       if (lines(b) < 2) return false;
       var p = b.parentElement, cs = getComputedStyle(p);
+      if (/flex$/.test(cs.display) && /^column/.test(cs.flexDirection)) return false;
       var room = p.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       return b.getBoundingClientRect().width < room - 1;
     });

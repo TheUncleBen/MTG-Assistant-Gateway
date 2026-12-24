@@ -84,15 +84,29 @@ def _core(path: Path) -> str:
     return text[start : text.index("\n  };\n", start)]
 
 
-def test_pages_and_cards_carry_one_text_fitter() -> None:
-    assert _core(SCRIPTS["page"]) == _core(SCRIPTS["card"])
+def test_pages_and_cards_compare_a_run_with_its_line_in_the_same_way() -> None:
+    rule = "function fits(run, room) { return run <= room - "
+    page, card = (SCRIPTS[k].read_text(encoding="utf-8") for k in ("page", "card"))
+    assert card.count(rule + "0.5; }") == 1
+    assert page.count(rule + "SLACK; }") == 1
+    assert "var SLACK = 0.5," in page
 
 
-def test_the_text_fitter_reads_first_and_writes_last() -> None:
+READS = r"getBoundingClientRect|getClientRects|offsetWidth|clientWidth|getComputedStyle"
+
+
+def test_the_page_fitter_reads_first_and_writes_last() -> None:
     core = _core(SCRIPTS["page"])
     step = core[core.index("    function step() {") : core.index("    function now() {")]
     writes = "out.forEach(function (f) { f(); });"
     assert step.count(writes) == 1
     assert step.index("return out.length ? function () {") < step.index(writes)
-    reads = r"getBoundingClientRect|getClientRects|offsetWidth|clientWidth|getComputedStyle"
-    assert not re.search(reads, step[step.index(writes) :])
+    assert not re.search(READS, step[step.index(writes) :])
+
+
+def test_the_card_fitter_reads_first_and_writes_last() -> None:
+    text = SCRIPTS["card"].read_text(encoding="utf-8")
+    fit = text[text.index("  function fit() {\n    var todo") : text.index("  function later() {")]
+    writes = "out.forEach(function (f) { f(); });"
+    assert fit.index("plan(t, el, out)") < fit.index(writes)
+    assert not re.search(READS, fit[fit.index(writes) :])
