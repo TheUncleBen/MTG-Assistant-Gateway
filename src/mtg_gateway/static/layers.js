@@ -183,7 +183,8 @@
     if (r.bottom <= edge) return;
     moved = { el: p, was: {}, set: {} };
     var give = function (k, v) { moved.was[k] = p.style[k]; p.style[k] = v; moved.set[k] = p.style[k]; };
-    give("maxHeight", Math.max(edge - Math.max(GAP, r.top), Math.min(p.scrollHeight, 240)) + "px");
+    var least = p.matches(".suggest-list") ? 0 : Math.min(p.scrollHeight, 240, edge - GAP);
+    give("maxHeight", Math.max(edge - Math.max(GAP, r.top), least) + "px");
     give("overflowY", "auto");
     var over = p.getBoundingClientRect().bottom - edge;
     if (over > 0) give("translate", "0 " + -over + "px");
@@ -244,15 +245,19 @@
       }
       return spots;
     }
-    var typed = document.activeElement, field = [];
+    var typed = document.activeElement, field = [], under = 0;
     if (typed && typed.matches("input, textarea") && drawn(typed) && !(p && p.contains(typed))) field = [typed.getBoundingClientRect()];
     var spots = freeOf(field.concat(box ? [box] : []));
     if (!spots && p) spots = freeOf(field.concat(holders(p, HOLDS + PICTURES))) || freeOf(field.concat(holders(p, HOLDS)));
     if (!spots && field.length) {
       var small = window.innerHeight / 2 / notes.length - GAP;
-      [field.concat(box ? [box] : []), field].forEach(function (taken) {
-        for (var cap = small; !spots && cap >= LEAST; cap -= GAP) spots = freeOf(taken, cap);
-      });
+      var fit = function (taken) { for (var cap = small; !spots && cap >= LEAST; cap -= GAP) spots = freeOf(taken, cap); };
+      fit(field.concat(box ? [box] : []));
+      if (!spots && p && p.matches(".suggest-list") && box.top >= field[0].bottom - GAP) {
+        under = sizes[0].bottom - box.top - 120;
+        if (under < notes.length * (LEAST + GAP)) under = 0;
+      }
+      if (!under) fit(field);
     }
     if (p) notes.forEach(function (n, i) { n.style.width = sizes[i].width + "px"; });
     if (spots) {
@@ -261,8 +266,8 @@
         if (spots[i].left !== sizes[i].left || spots[i].top !== sizes[i].top) at(n, spots[i]);
       });
     } else {
-      var foot = p ? edge : sizes[0].bottom;
-      var share = p ? Math.min(window.innerHeight / 2, Math.max(window.innerHeight - 248, window.innerHeight / 3)) : foot;
+      var foot = p && !under ? edge : sizes[0].bottom;
+      var share = under ? under : p ? Math.min(window.innerHeight / 2, Math.max(window.innerHeight - 248, window.innerHeight / 3)) : foot;
       var most = Math.max(LEAST, (share - GAP * notes.length) / notes.length);
       notes.forEach(function (n, i) {
         var h = Math.min(sizes[i].height, most);

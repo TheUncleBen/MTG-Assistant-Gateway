@@ -1134,38 +1134,53 @@ def test_a_message_never_covers_the_field_someone_types_in(go, mode: str | None)
         assert hit == [True, True, True], text
 
 
+@pytest.mark.parametrize("two", [False, True])
 @pytest.mark.parametrize("late", [False, True])
-@pytest.mark.parametrize("view", ["text", "stacks"])
-def test_a_message_covers_neither_the_add_field_nor_its_suggestions(go, view: str, late: bool) -> None:
+@pytest.mark.parametrize(("view", "top"), [("text", 116), ("text", 286), ("stacks", 286)])
+def test_a_message_covers_neither_the_add_field_nor_its_suggestions(
+    go, view: str, top: int, late: bool, two: bool
+) -> None:
     page = go(f"/decks/42?view={view}", 360, 640)
     _scale(page, "text")
     field = page.locator("#quick")
-    field.evaluate("(e) => window.scrollBy(0, e.getBoundingClientRect().top - 286)")
+    field.evaluate("(e, top) => window.scrollBy(0, e.getBoundingClientRect().top - top)", top)
     if late:
         page.evaluate(SAY, LONG_ERROR)
     field.press_sequentially("so")
     page.locator(".suggest-list li").first.wait_for()
     if not late:
         page.evaluate(SAY, LONG_ERROR)
+    if two:
+        page.evaluate(SAY_TOO, "Saving Cultivate: 2 copies…")
     quiet(page)
     page.wait_for_timeout(400)
     got = page.evaluate(
-        "() => { const n = document.querySelector('.toast').getBoundingClientRect();"
-        " return [...document.querySelectorAll('#quick, .suggest-list li')]"
+        "() => { const over = [...document.querySelectorAll('.toast')].map((n) => n.getBoundingClientRect());"
+        " return [...document.querySelectorAll('#quick, .suggest-list')]"
         ".filter((e) => e.getClientRects().length).filter((e) => { const r = e.getBoundingClientRect();"
-        " return r.top < n.bottom && n.top < r.bottom; }).map((e) => e.id || e.textContent); }"
+        " return over.some((n) => r.top < n.bottom && n.top < r.bottom); }).map((e) => e.id || 'list'); }"
     )
+    clear = page.evaluate(
+        "() => { const f = document.querySelector('#quick').getBoundingClientRect();"
+        " const s = [...document.querySelectorAll('.suggest-list')]"
+        ".filter((e) => e.getClientRects().length)[0].getBoundingClientRect();"
+        " return s.height >= 60 && (s.top >= f.bottom - 1 || s.bottom <= f.top + 1); }"
+    )
+    assert clear
     assert got == []
 
 
-def test_three_messages_stay_apart_in_a_low_window(go) -> None:
+@pytest.mark.parametrize("what", ["card viewer", "card menu", "deck menu"])
+def test_three_messages_stay_apart_in_a_low_window(go, what: str) -> None:
     page = go("/decks/42?view=text", 740, 360)
     _scale(page, "text")
-    _over(page, "card viewer")
+    sel = _over(page, what)
     page.evaluate(SAY, LONG_ERROR)
     page.evaluate(SAY_TOO, "Saving Cultivate: 2 copies…")
     page.evaluate(SAY_TOO, "The connection is lost.")
     quiet(page)
+    assert page.evaluate(COVERED, sel) == []
+    assert page.locator(sel).last.evaluate("(e) => e.getBoundingClientRect().top") >= 0
     rects = sorted((n.evaluate(RECT) for n in page.locator(".toast").all()), key=lambda r: r[1])
     assert rects[-1][3] <= 360, rects
     assert all(a[3] <= b[1] for a, b in zip(rects, rects[1:], strict=False)), rects
