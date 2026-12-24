@@ -181,11 +181,34 @@
       for (let a = e; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).position === 'fixed') return true;
       return false;
     };
-    const shut = !floats(root) ? null : [...root.querySelectorAll('button, a')].find((e) => drawn(e) && !e.closest('.toast') &&
-      /^close\b/i.test(e.getAttribute('aria-label') || e.title || ''));
-    const shutSeen = () => hit({ el: shut, kind: 'control', box: () => shut.getBoundingClientRect() }, 0);
+    const said = (e) => squash(e.getAttribute('aria-label') || e.title || e.innerText);
+    const high = (e) => {
+      const r = e.getBoundingClientRect(), q = root.getBoundingClientRect();
+      return (r.top + r.bottom) / 2 < (q.top + q.bottom) / 2;
+    };
+    const shuts = !floats(root) ? [] : [...root.querySelectorAll('button, a')].filter((e) => drawn(e) && !e.closest('.toast') &&
+      /^(close|dismiss|×)(?![-\w])/i.test(said(e)));
+    const shutSeen = (e) => hit({ el: e, kind: 'control', box: () => e.getBoundingClientRect() }, 0);
+    const staysShut = async (b) => {
+      const was = b.scrollTop;
+      b.scrollTop = 0;
+      await frame();
+      const mine = shuts.filter((e) => b.contains(e) && high(e) && shutSeen(e).ok);
+      for (const part of mine.length ? [0.25, 0.5, 1] : []) {
+        b.scrollTop = (b.scrollHeight - b.clientHeight) * part;
+        await frame();
+        for (const e of mine) {
+          const h = shutSeen(e), el = name(e) + ' "Close"';
+          if (!h.ok && !out.some((f) => f.kind === 'close-gone' && f.el === el))
+            out.push({ kind: 'close-gone', el, msg: 'the close button leaves the view while ' + name(b) + ' scrolls: ' + h.why });
+        }
+      }
+      b.scrollTop = was;
+      await frame();
+    };
     let steps = 0;
     for (const b of boxes) {
+      if (shuts.length) await staysShut(b);
       for (let k = 0; k < 80 && b.scrollTop + b.clientHeight < b.scrollHeight - 1; k++) {
         const was = b.scrollTop;
         b.scrollTop = was + Math.max(24, b.clientHeight * 0.7);
@@ -194,10 +217,6 @@
         probe();
         if (seeThrough(b) && !out.some((f) => f.kind === 'pop-through'))
           out.push({ kind: 'pop-through', el: name(b), msg: 'its own ground fades out at its edge while it scrolls, so the page or a bar shows through it' });
-        if (shut && b.contains(shut) && b.scrollTop !== was && !out.some((f) => f.kind === 'close-gone')) {
-          const h = shutSeen();
-          if (!h.ok) out.push({ kind: 'close-gone', el: name(shut) + ' "Close"', msg: 'the close button leaves the view while ' + name(b) + ' scrolls: ' + h.why });
-        }
         if (b.scrollTop === was) break;
       }
       await settleScroll();
