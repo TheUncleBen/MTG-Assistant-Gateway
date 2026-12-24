@@ -1,0 +1,976 @@
+(() => {
+  if (window.__pp) return;
+  const P = (window.__pp = { base: {}, seen: {}, scale: 0 });
+  const CTL =
+    'button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=menuitem], [role=menuitemcheckbox], [role=option], [role=tab]';
+  const PICTURE = 'img, .pic, .thumb, .cover, span.ph, picture, .art';
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const px = (v) => parseFloat(v) || 0;
+  const squash = (s) => (s || '').replace(/\s+/g, ' ').trim();
+  const name = (el) => {
+    if (!el) return 'nothing';
+    let s = el.tagName.toLowerCase();
+    const cls = typeof el.className === 'string' ? el.className : (el.className && el.className.baseVal) || '';
+    if (el.id) s += '#' + el.id;
+    else if (cls.trim()) s += '.' + cls.trim().split(/\s+/).slice(0, 3).join('.');
+    return s;
+  };
+  const label = (el) =>
+    squash(el.getAttribute('aria-label') || el.innerText || el.value || el.placeholder || el.title || '').slice(0, 60);
+  P.name = name;
+
+  const drawn = (el) => {
+    if (!el.checkVisibility({ visibilityProperty: true })) return false;
+    for (let a = el; a && a !== document.documentElement; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      if (px(cs.opacity) === 0) return false;
+      if (cs.clip !== 'auto' && cs.position === 'absolute') return false;
+      if (cs.clipPath === 'inset(50%)' || cs.clipPath === 'inset(100%)') return false;
+      if (a === el) continue;
+      if (/hidden|clip/.test(cs.overflowX + cs.overflowY) && (a.clientWidth <= 2 || a.clientHeight <= 2)) return false;
+    }
+    return true;
+  };
+  P.drawn = drawn;
+
+  const collect = (root) => {
+    const out = [];
+    const known = new Map();
+    const shown = (el) => {
+      if (!known.has(el)) known.set(el, drawn(el));
+      return known.get(el);
+    };
+    for (const el of root.querySelectorAll(CTL)) {
+      if (el.matches('.msel-native, [data-pp-skip]') || !shown(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      out.push({ kind: 'control', el, box: () => el.getBoundingClientRect(), what: name(el) + ' "' + label(el) + '"' });
+    }
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const el = n.parentElement;
+      if (!el || !n.nodeValue.trim() || el.closest('script, style, noscript, textarea, option, svg title, .msel-native, header.topbar .brand, .pip, .thumb .ini')) continue;
+      if (!shown(el)) continue;
+      const rg = document.createRange();
+      rg.selectNodeContents(n);
+      const count = [...rg.getClientRects()].filter((q) => q.width > 1 && q.height > 1).length;
+      const text = squash(n.nodeValue);
+      for (let i = 0; i < count; i++) {
+        out.push({
+          kind: 'text',
+          el,
+          node: n,
+          line: i,
+          text,
+          box: () => [...rg.getClientRects()].filter((q) => q.width > 1 && q.height > 1)[i],
+          what: name(el) + ' "' + text.slice(0, 60) + '"' + (count > 1 ? ' line ' + (i + 1) + ' of ' + count : ''),
+        });
+      }
+    }
+    return out;
+  };
+  P.collect = collect;
+
+  const clipper = (el, x, y, own) => {
+    let skipTo = null;
+    for (let a = el; a && a !== document.documentElement; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      if ((a !== el || own) && !(skipTo === 'fixed') && !(skipTo === 'absolute' && cs.position === 'static')) {
+        if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+          if (a !== document.body) {
+            const r = a.getBoundingClientRect();
+            const l = r.left + a.clientLeft, t = r.top + a.clientTop;
+            const outX = cs.overflowX !== 'visible' && (x < l - 0.5 || x > l + a.clientWidth + 0.5);
+            const outY = cs.overflowY !== 'visible' && (y < t - 0.5 || y > t + a.clientHeight + 0.5);
+            if (outX || outY) return a;
+          }
+        }
+        if (skipTo === 'absolute' && cs.position !== 'static') skipTo = null;
+      }
+      if (cs.position === 'fixed') skipTo = 'fixed';
+      else if (cs.position === 'absolute' && a !== el.parentElement) skipTo = 'absolute';
+      else if (cs.position === 'absolute') skipTo = 'absolute';
+    }
+    return null;
+  };
+
+  const scrolls = (el, axis) => {
+    const cs = getComputedStyle(el);
+    return axis === 'y'
+      ? /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1
+      : /(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
+  };
+
+  const icon = (el) => {
+    const c = el.closest('button, a, summary');
+    if (!c || squash(c.innerText)) return null;
+    const g = c.querySelector('svg');
+    const cs = getComputedStyle(c);
+    if (!g || !/, 0\)$|transparent/.test(cs.backgroundColor) || (px(cs.borderTopWidth) && !/, 0\)$|transparent/.test(cs.borderTopColor))) return null;
+    return g.getBoundingClientRect();
+  };
+  const SPOTS = [
+    ['its middle', (r) => [r.left + r.width / 2, r.top + r.height / 2]],
+    ['its top edge', (r) => [r.left + r.width / 2, r.top + Math.min(3, r.height / 4)]],
+    ['its bottom edge', (r) => [r.left + r.width / 2, r.bottom - Math.min(3, r.height / 4)]],
+    ['its left edge', (r) => [r.left + Math.min(5, r.width / 4), r.top + r.height / 2]],
+    ['its right edge', (r) => [r.right - Math.min(5, r.width / 4), r.top + r.height / 2]],
+  ];
+
+  const hit = (it, spot) => {
+    const r = it.box();
+    if (!r) return { ok: true };
+    const [x, y] = SPOTS[spot][1](r);
+    const vw = document.documentElement.clientWidth, vh = innerHeight;
+    if (y < 0 || y > vh) return { why: Math.round(y < 0 ? -y : y - vh) + 'px ' + (y < 0 ? 'above' : 'below') + ' the window' };
+    if (x < 0 || x > vw) return { why: Math.round(x < 0 ? -x : x - vw) + 'px past the window\'s side' };
+    const cut = clipper(it.el, x, y, it.kind === 'text');
+    if (cut) return { why: 'cut off by ' + name(cut) };
+    const at = document.elementFromPoint(x, y);
+    if (!at) return { why: 'nothing drawn there' };
+    if (at === it.el || it.el.contains(at) || at.contains(it.el)) return { ok: true };
+    const lab = it.el.closest('label');
+    if (lab && lab.contains(at)) return { ok: true };
+    if (at.closest('.toast') && !it.el.closest('.toast')) return { ok: true };
+    const own = at.getBoundingClientRect();
+    if (at.matches(CTL) && getComputedStyle(at).display !== 'inline' && (x < own.left || x > own.right || y < own.top || y > own.bottom)) return { ok: true };
+    const g = it.kind === 'text' && icon(at);
+    if (g && (x < g.left - 1 || x > g.right + 1 || y < g.top - 1 || y > g.bottom + 1)) return { ok: true };
+    return { why: 'under ' + name(at) + (at.closest('.tabbar') ? ' (the bottom menu)' : at.closest('header.topbar') ? ' (the top bar)' : '') };
+  };
+
+  const settleScroll = async () => { await frame(); await frame(); };
+
+  const seeThrough = (b) => {
+    const cs = getComputedStyle(b);
+    if (!cs.maskImage || cs.maskImage === 'none' || !/transparent|, 0\)/.test(cs.maskImage)) return false;
+    const solid = (e, part) => {
+      const c = getComputedStyle(e, part);
+      return !(part && (c.content === 'none' || c.display === 'none')) && !/, 0(\.\d+)?\)$|transparent/.test(c.backgroundColor);
+    };
+    if (!solid(b)) return false;
+    for (let a = b.parentElement; a && a !== document.body; a = a.parentElement)
+      if (solid(a) || solid(a, '::before') || solid(a, '::after')) return false;
+    return true;
+  };
+
+  P.reach = async (root, opts) => {
+    const out = [];
+    root.setAttribute('data-pp-root', '');
+    const items = collect(root);
+    const left = items.map(() => [0, 1, 2, 3, 4]);
+    const why = items.map(() => ({}));
+    const probe = (only) => {
+      items.forEach((it, i) => {
+        if (only !== undefined && i !== only) return;
+        if (!left[i].length) return;
+        left[i] = left[i].filter((s) => {
+          const h = hit(it, s);
+          if (h.ok) return false;
+          why[i][s] = h.why;
+          return true;
+        });
+      });
+    };
+    probe();
+    const boxes = [root, ...root.querySelectorAll('*')].filter((e) => !e.matches('textarea') && scrolls(e, 'y') && drawn(e));
+    for (let a = root.parentElement; a && a !== document.body; a = a.parentElement) if (scrolls(a, 'y')) boxes.push(a);
+    const start = boxes.map((b) => b.scrollTop);
+    let steps = 0;
+    for (const b of boxes) {
+      for (let k = 0; k < 80 && b.scrollTop + b.clientHeight < b.scrollHeight - 1; k++) {
+        const was = b.scrollTop;
+        b.scrollTop = was + Math.max(24, b.clientHeight * 0.7);
+        await frame();
+        steps++;
+        probe();
+        if (seeThrough(b) && !out.some((f) => f.kind === 'pop-through'))
+          out.push({ kind: 'pop-through', el: name(b), msg: 'its own ground fades out at its edge while it scrolls, so the page or a bar shows through it' });
+        if (b.scrollTop === was) break;
+      }
+      await settleScroll();
+      probe();
+      const cs = getComputedStyle(b);
+      const mask = cs.maskImage && cs.maskImage !== 'none' ? cs.maskImage : '';
+      if (mask && /transparent\)?\s*(100%)?\)?$|rgba\(0, 0, 0, 0\)( 100%)?\)$/.test(mask) && b.scrollTop + b.clientHeight >= b.scrollHeight - 2)
+        out.push({ kind: 'pop-end', el: name(b), msg: 'its end is still faded out when it is scrolled to its end' });
+    }
+    const fixed = (() => {
+      for (let a = root; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).position === 'fixed') return true;
+      return false;
+    })();
+    const locked = /hidden|clip/.test(getComputedStyle(document.documentElement).overflowY) || /hidden|clip/.test(getComputedStyle(document.body).overflowY);
+    const y0 = scrollY;
+    items.forEach((it, i) => {
+      if (!left[i].length) return;
+      for (const s of [...left[i]]) {
+        for (let a = it.el; a; a = a.parentElement) {
+          if (a === document.body || a === document.documentElement) break;
+          const r = it.box();
+          if (!r) break;
+          const [x, y] = SPOTS[s][1](r);
+          const q = a.getBoundingClientRect();
+          if (scrolls(a, 'y')) a.scrollTop += y - (q.top + a.clientHeight / 2);
+          if (scrolls(a, 'x')) a.scrollLeft += x - (q.left + a.clientWidth / 2);
+        }
+        if (!fixed && !locked) {
+          const r = it.box();
+          if (r) scrollBy(0, SPOTS[s][1](r)[1] - innerHeight / 2);
+        }
+        const h = hit(it, s);
+        if (h.ok) left[i] = left[i].filter((k) => k !== s);
+        else why[i][s] = h.why;
+      }
+    });
+    if (!fixed) scrollTo(0, y0);
+    boxes.forEach((b, i) => { b.scrollTop = start[i]; });
+    const last = items.length - 1;
+    const told = new Set();
+    items.forEach((it, i) => {
+      if (!left[i].length) return;
+      const s = left[i][0], reason = why[i][s];
+      const key = it.what.replace(/\d+/g, '#') + reason.replace(/\d+/g, '#');
+      if (told.has(key)) return;
+      told.add(key);
+      out.push({
+        kind: 'pop-end',
+        el: it.what,
+        msg: (left[i].length === 5 ? 'it' : SPOTS[s][0]) + ' can\'t be brought into view: ' + reason + (i >= last - 1 ? ' (the last thing in the pop-up)' : ''),
+      });
+    });
+    for (const i of root.querySelectorAll('input[placeholder], textarea[placeholder]')) {
+      if (!drawn(i) || !i.placeholder) continue;
+      const cs = getComputedStyle(i), q = i.getBoundingClientRect();
+      const pen = document.createElement('canvas').getContext('2d');
+      pen.font = cs.font;
+      const x0 = q.left + px(cs.borderLeftWidth) + px(cs.paddingLeft), x1 = Math.min(q.right, x0 + pen.measureText(i.placeholder).width);
+      for (const g of i.parentElement.querySelectorAll('svg')) {
+        const b = g.getBoundingClientRect();
+        const w = Math.min(b.right, x1) - Math.max(b.left, x0);
+        if (drawn(g) && w > 3 && b.top < q.bottom && b.bottom > q.top)
+          out.push({ kind: 'hint-covered', el: name(i) + ' "' + i.placeholder + '"', msg: 'an icon covers ' + Math.round(w) + 'px of its hint' });
+      }
+    }
+    await frame();
+    root.removeAttribute('data-pp-root');
+    return { out, items: items.length, scrollers: boxes.length, steps };
+  };
+
+  const fontPx = (el) => px(getComputedStyle(el).fontSize) * (el.currentCSSZoom || 1);
+
+  const pathOf = (el, root) => {
+    const parts = [];
+    for (let a = el; a && a !== root; a = a.parentElement) {
+      let i = 0;
+      for (let b = a.previousElementSibling; b; b = b.previousElementSibling) if (b.tagName === a.tagName) i++;
+      parts.push(a.tagName + i);
+    }
+    return parts.reverse().join('>');
+  };
+
+  const seenBox = (it) => {
+    const r = it.box();
+    if (!r) return null;
+    const cut = [
+      ['left', r.left + Math.min(1.5, r.width / 4), r.top + r.height / 2],
+      ['right', r.right - Math.min(1.5, r.width / 4), r.top + r.height / 2],
+      ['top', r.left + r.width / 2, r.top + Math.min(3, r.height / 4)],
+      ['bottom', r.left + r.width / 2, r.bottom - Math.min(3, r.height / 4)],
+    ].map(([side, x, y]) => {
+      const by = clipper(it.el, x, y, it.kind === 'text');
+      if (by && !scrolls(by, 'y') && !scrolls(by, 'x')) return side + ' by ' + name(by);
+      return '';
+    }).filter(Boolean);
+    return { r: { l: r.left, t: r.top + scrollY, w: r.width, h: r.height }, cut };
+  };
+  const layerOf = (el) => {
+    for (let a = el; a && a !== document.body; a = a.parentElement) {
+      const p = getComputedStyle(a).position;
+      if (p === 'fixed' || p === 'sticky') return a;
+    }
+    return null;
+  };
+
+  P.snap = (root) => {
+    const rec = { text: new Map(), pics: new Map(), words: '' };
+    const lines = new Map();
+    for (const it of collect(root)) {
+      if (it.kind !== 'text') continue;
+      const r = it.box();
+      if (!r) continue;
+      let t = lines.get(it.node);
+      if (!t) {
+        t = { node: it.node, el: it.el, live: !!it.el.closest('[role=status], [aria-live], .toast'), text: it.text, h: fontPx(it.el), what: name(it.el) + ' "' + it.text.slice(0, 60) + '"' };
+        lines.set(it.node, t);
+      }
+    }
+    const nth = new Map();
+    for (const t of lines.values()) {
+      const p = pathOf(t.el, root) + '|' + t.text;
+      const n = nth.get(p) || 0;
+      nth.set(p, n + 1);
+      rec.text.set(p + '|' + n, t);
+    }
+    for (const el of root.querySelectorAll(PICTURE)) {
+      if (!drawn(el) || el.closest('header.topbar, .tabbar, .avatar, [class*=avatar], .brand')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 30 || r.height < 30) continue;
+      if (el.parentElement.closest(PICTURE) && root.contains(el.parentElement.closest(PICTURE))) continue;
+      rec.pics.set(pathOf(el, root), { el, w: r.width, h: r.height, what: name(el) + ' in ' + name(el.parentElement) });
+    }
+    rec.flat = new Set();
+    P.flat(root, (kind, key) => rec.flat.add(kind + '|' + key), '');
+    return rec;
+  };
+
+  const overlaps = (root) => {
+    const list = [];
+    const layers = new Map();
+    for (const it of collect(root)) {
+      const r = it.box();
+      if (!r || r.width < 3 || r.height < 3) continue;
+      let l = r.left, t = r.top, rt = r.right, b = r.bottom;
+      const g = it.kind === 'control' && icon(it.el);
+      if (g) { l = g.left; t = g.top; rt = g.right; b = g.bottom; }
+      let gone = false;
+      for (let a = it.el; a && a !== root && a !== document.body; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        if (a !== it.el || it.kind === 'text') {
+          if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+            const q = a.getBoundingClientRect();
+            l = Math.max(l, q.left); t = Math.max(t, q.top); rt = Math.min(rt, q.right); b = Math.min(b, q.bottom);
+          }
+        }
+        if (cs.position === 'fixed') break;
+      }
+      if (rt - l < 3 || b - t < 3) gone = true;
+      if (gone) continue;
+      if (!layers.has(it.el)) layers.set(it.el, layerOf(it.el));
+      const trim = it.kind === 'text' ? Math.min((b - t) * 0.18, 6) : 1;
+      const link = it.kind === 'control' && it.el.matches('a:not(.btn)');
+      const tile = link && ((/^inline/.test(getComputedStyle(it.el).display) && /, 0\)$|transparent/.test(getComputedStyle(it.el).backgroundColor)) || [...it.el.children].some((k) => !/^inline/.test(getComputedStyle(k).display)));
+      list.push({ it, tile, stack: it.el.closest('.stacks .cards > *'), l, t: t + trim, r: rt, b: b - trim, layer: layers.get(it.el) });
+    }
+    list.sort((x, y) => x.t - y.t);
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      for (let j = i + 1; j < list.length; j++) {
+        const c = list[j];
+        if (c.t >= a.b - 1) break;
+        if (a.layer !== c.layer || a.it.el === c.it.el) continue;
+        if (a.it.el.contains(c.it.el) || c.it.el.contains(a.it.el)) continue;
+        if (a.tile || c.tile) continue;
+        if (a.stack && c.stack && a.stack !== c.stack) continue;
+        const w = Math.min(a.r, c.r) - Math.max(a.l, c.l), h = Math.min(a.b, c.b) - Math.max(a.t, c.t);
+        if (w <= 2 || h <= 2) continue;
+        out.push({ a: a.it, b: c.it, w: Math.round(w), h: Math.round(h) });
+      }
+    }
+    return out;
+  };
+  P.overlaps = overlaps;
+
+  const wordFills = (h) => {
+    const cs = getComputedStyle(h);
+    const room = (h.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight)) * (h.currentCSSZoom || 1);
+    let widest = 0;
+    const walk = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      for (const m of n.nodeValue.matchAll(/\S+/g)) {
+        const rg = document.createRange();
+        rg.setStart(n, m.index);
+        rg.setEnd(n, m.index + m[0].length);
+        widest = Math.max(widest, [...rg.getClientRects()].reduce((s, q) => s + q.width, 0));
+      }
+    }
+    return widest > room * 0.97 - 2;
+  };
+  const excused = (t, grew, opts) => {
+    if (t.el.closest('.tabbar') && grew > 1.1) return 'nav-label';
+    const h = t.el.closest('h1, h2, h3');
+    const count = t.el.closest('.cn');
+    if (((h && h.matches('h2')) || (count && count.parentElement.querySelector('h2'))) && fontPx(h || t.el.closest('.cn').parentElement.querySelector('h2')) >= innerWidth * 0.06 - 0.6) return 'section-heading';
+    if (h && h.style.zoom && grew > 0.99 && wordFills(h)) return 'whole-word';
+    if (!h && grew >= opts.factor * 0.75 - 0.01) return 'body-type';
+    return '';
+  };
+
+  P.compare = (root, base, opts) => {
+    const out = [];
+    out.excused = [];
+    const told = new Set();
+    const add = (kind, key, el, msg) => {
+      const k = kind + '|' + key;
+      if (told.has(k)) return;
+      told.add(k);
+      out.push({ kind, el, msg });
+    };
+    const now = P.snap(root);
+    now.nodes = new Map([...now.text.values()].map((t) => [t.node, t]));
+    now.words = new Map([...now.text.values()].map((t) => [t.text, t]));
+    const words = squash([...now.text.values()].map((t) => t.text).join(' ')).toLowerCase();
+    const named = new Set([...root.querySelectorAll('[aria-label], [title], [placeholder]')].filter(drawn)
+      .flatMap((e) => [e.getAttribute('aria-label'), e.getAttribute('title'), e.getAttribute('placeholder')]).filter(Boolean).map((s) => squash(s).toLowerCase()));
+    const shorts = opts.shorts || [];
+    for (const [k, was] of base.text) {
+      let t = now.text.get(k);
+      if (!t && was.el.isConnected && was.node.isConnected && root.contains(was.el)) t = now.nodes.get(was.node);
+      if (!t) t = now.words.get(was.text);
+      if (!t) {
+        const low = was.text.toLowerCase();
+        if (was.live) continue;
+        if (words.includes(low) || named.has(low)) continue;
+        if (shorts.some(([a, b]) => a === was.text && words.includes(b.toLowerCase()))) continue;
+        if (was.el instanceof SVGElement && was.el.getAttribute('display') === 'none' && [...was.el.parentElement.querySelectorAll('text')].filter(drawn).length > 1) {
+          out.excused.push({ rule: 'axis-label', el: was.what, grew: 0 });
+          continue;
+        }
+        add('gone-200', was.what.replace(/\d+/g, '#'), was.what, 'shown at 100% text, not drawn at ' + opts.pct + '%');
+        continue;
+      }
+      const grew = t.h / was.h;
+      if (grew < opts.factor - 0.05) {
+        const rule = excused(t, grew, opts);
+        if (rule) { out.excused.push({ rule, el: t.what, grew: +grew.toFixed(2) }); continue; }
+        add('text-stays', name(t.el) + '|' + grew.toFixed(1), t.what, 'type of ' + was.h.toFixed(1) + 'px at 100% and ' + t.h.toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
+      }
+    }
+    for (const [k, was] of base.pics) {
+      const el = was.el.isConnected && root.contains(was.el) ? was.el : (now.pics.get(k) || {}).el;
+      if (!el || !drawn(el)) {
+        if (!now.pics.size) add('gone-200', 'pic|' + was.what, was.what, 'a picture shown at 100% text, not drawn at ' + opts.pct + '%');
+        continue;
+      }
+      const r = el.getBoundingClientRect();
+      if (r.width > was.w * 1.03 + 2 || r.height > was.h * 1.03 + 2)
+        add('pic-grew', was.what, was.what, 'a picture ' + Math.round(was.w) + 'x' + Math.round(was.h) + 'px at 100% and ' + Math.round(r.width) + 'x' + Math.round(r.height) + 'px at ' + opts.pct + '%');
+    }
+    P.flat(root, (kind, key, el, msg) => { if (!base.flat.has(kind + '|' + key)) add(kind, key, el, msg); }, opts.pct + '%');
+    return out;
+  };
+
+  P.flat = (root, add, at) => {
+    for (const it of collect(root)) {
+      const s = seenBox(it);
+      if (s && s.cut.length) add('cut-200', it.what.replace(/\d+/g, '#') + s.cut[0], it.what, 'cut off at ' + at + ' text: its ' + s.cut.join(', its '));
+    }
+    for (const o of overlaps(root))
+      add('overlap-200', name(o.a.el) + '|' + name(o.b.el), o.a.what, 'overlaps ' + o.b.what + ' by ' + o.w + 'x' + o.h + 'px at ' + at + ' text');
+  };
+
+  const scaleRules = (rules, f, undo) => {
+    for (const rule of rules) {
+      if (rule.cssRules && rule.cssRules.length) scaleRules(rule.cssRules, f, undo);
+      if (!rule.style) continue;
+      const was = rule.style.getPropertyValue('font-size');
+      if (!was || !/\d(\.\d+)?px/.test(was)) continue;
+      if (/^(html|:root)\b[^ ,]*$/.test(rule.selectorText || '')) continue;
+      const pr = rule.style.getPropertyPriority('font-size');
+      rule.style.setProperty('font-size', was.replace(/(\d*\.?\d+)px/g, (m, n) => +n * f + 'px'), pr);
+      undo.push(() => rule.style.setProperty('font-size', was, pr));
+    }
+  };
+  let undo = [];
+  P.unscale = async () => {
+    undo.reverse().forEach((go) => go());
+    undo = [];
+    window.dispatchEvent(new Event('resize'));
+    await settleScroll();
+  };
+  P.setScale = async (mode, f) => {
+    if (undo.length) await P.unscale();
+    const html = document.documentElement;
+    const hold = (el) => {
+      const v = el.style.getPropertyValue('font-size'), pr = el.style.getPropertyPriority('font-size');
+      undo.push(() => (v ? el.style.setProperty('font-size', v, pr) : el.style.removeProperty('font-size')));
+    };
+    if (mode === 'browser') {
+      hold(html);
+      html.style.setProperty('font-size', px(getComputedStyle(html).fontSize) * f + 'px', 'important');
+    } else if (mode === 'text') {
+      const els = [html, ...document.querySelectorAll('body, body *')];
+      const sizes = els.map((el) => px(getComputedStyle(el).fontSize));
+      els.forEach((el, i) => {
+        if (!sizes[i] || !el.style) return;
+        hold(el);
+        el.style.setProperty('font-size', sizes[i] * f + 'px', 'important');
+      });
+      for (const sheet of document.styleSheets) {
+        let rules = null;
+        try { rules = sheet.cssRules; } catch (e) { rules = null; }
+        if (rules) scaleRules(rules, f, undo);
+      }
+    }
+    window.dispatchEvent(new Event('resize'));
+    await settleScroll();
+    await settleScroll();
+  };
+
+  const pending = () =>
+    Object.keys(window).filter((k) => k.startsWith('Mtg')).some((k) => {
+      const o = window[k];
+      return !!(o && ((o.backPending && o.backPending()) || (o.backLanding && o.backLanding())));
+    });
+  P.quiet = async () => {
+    await frame();
+    for (let i = 0; i < 100 && (pending() || document.querySelector('.mtgbox-scrim.out')); i++) await sleep(15);
+    await frame();
+  };
+  let sent = 0, open = 0;
+  const ask = window.fetch;
+  window.fetch = (...a) => {
+    sent++;
+    open++;
+    return ask.apply(window, a).finally(() => { open--; });
+  };
+  P.answered = async (before) => {
+    if (sent === before) return;
+    for (let i = 0; i < 100 && open; i++) await sleep(20);
+    await sleep(60);
+    await P.quiet();
+  };
+  P.sent = () => sent;
+  P.loaded = async () => {
+    await frame();
+    for (let i = 0; i < 60; i++) {
+      if (![...document.querySelectorAll('.loading, .skel, [aria-busy=true]')].some((e) => drawn(e) && e.closest('[role=dialog], .printpick, .cardview, .mtgbox'))) break;
+      await sleep(25);
+    }
+  };
+
+  const floating = () => {
+    const out = [];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT, (el) => {
+      if (el instanceof SVGElement) return NodeFilter.FILTER_REJECT;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none') return NodeFilter.FILTER_REJECT;
+      return cs.position === 'fixed' || cs.position === 'absolute' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+    });
+    for (let el = walk.nextNode(); el; el = walk.nextNode()) {
+      if (!el.checkVisibility({ visibilityProperty: true })) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 40 || r.height < 20 || el.tagName === 'LABEL') continue;
+      out.push(el);
+    }
+    return out;
+  };
+  P.mark = () => { P.before = new Set(floating()); };
+  P.fresh = (than) => {
+    const old = than || P.before;
+    let news = floating().filter((e) => !old.has(e) && drawn(e));
+    news = news.filter((e) => !news.some((o) => o !== e && o.contains(e)));
+    const roots = [];
+    for (let e of news) {
+      if (!e.querySelector(CTL) && squash(e.innerText).length < 3) continue;
+      for (;;) {
+        const r = e.getBoundingClientRect();
+        const full = r.width >= innerWidth - 1 && r.height >= innerHeight - 1;
+        const kids = [...e.children].filter((k) => drawn(k) && k.getBoundingClientRect().height > 1);
+        if (full && kids.length === 1 && !squash([...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue).join(''))) { e = kids[0]; continue; }
+        break;
+      }
+      roots.push(e);
+    }
+    return roots;
+  };
+
+  const OPEN = 'details.dd > summary, details.pickm > summary, [aria-haspopup]:not([aria-haspopup=false]), .kebab, [data-box-open], .sp-open, .msel-btn, input[role=combobox], input[list], ' +
+    '.cardlink, button[data-card], a[data-card], .deckview .row, .deckview .c, .bn-open, [data-bell], [data-bell-open]';
+  P.openers = (root) => {
+    const out = [], count = {};
+    const all = [...new Set([...root.querySelectorAll(OPEN), ...[...root.querySelectorAll('button, a.btn')].filter((b) => /…\s*$/.test(squash(b.textContent))),
+      ...[...root.querySelectorAll('button:not([role=option], [role=menuitemcheckbox], [role=tab], [role=switch], .bx, .close), [role=button]' + (root === document.body ? ', main a[href][class]' : ', a[href][role=menuitem], .menu a[href]'))]])];
+    for (const el of all) {
+      if (!drawn(el) || el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
+      if (el.tagName === 'SUMMARY' && el.parentElement.open) continue;
+      if (root === document.body && el.closest('.menu:not(.navmenu), .ctxmenu, .mtgbox-scrim, .sp-filters.open')) continue;
+      const card = el.matches('.cardlink, [data-card], .deckview .row, .deckview .c');
+      const up = el.parentElement && el.parentElement.closest('[class]');
+      const box = el.getAttribute('data-box-open') || '';
+      const sig = [el.tagName, [...el.classList].filter((c) => !/^(on|sel|active|mv-|wide-word)/.test(c)).sort().join('.'), el.getAttribute('aria-haspopup') || '', box,
+        /…\s*$/.test(squash(el.textContent)) || el.matches('.msel-btn, input') || root !== document.body ? label(el).replace(/“[^”]*”/g, '“”') : '', card ? 'card' : '', up ? up.classList[0] || '' : ''].join('|');
+      const n = (count[sig] = (count[sig] || 0) + 1);
+      if (n > (el.matches('.kebab, summary') && root === document.body ? 2 : 1)) continue;
+      const plain = !el.matches(OPEN) && !/…\s*$/.test(squash(el.textContent));
+      out.push({ el, plain, sig: sig + '#' + n, what: name(el) + ' "' + label(el).slice(0, 40) + '"' });
+    }
+    return out;
+  };
+  const CONTEXT = 'main li, main tr, main .tr, main .row, main .c, main .rd, main article, main [data-card], main [data-deck-id], main .tile, main .post, main [class*=row], main [data-list], main [class*=cmt], .mtgbox li, .mtgbox [class*=row]';
+  P.contexts = (root) => {
+    const out = [], count = {};
+    for (const el of document.querySelectorAll(CONTEXT)) {
+      if (!drawn(el) || el.closest('.menu, .ctxmenu') || (root ? !root.contains(el) : el.closest('.mtgbox'))) continue;
+      const sig = 'context|' + el.tagName + '|' + [...el.classList].filter((c) => !/^(on|sel|wide-word)/.test(c)).sort().join('.');
+      if (count[sig]) continue;
+      count[sig] = 1;
+      out.push({ el, sig, what: name(el) + ' (long press)', context: true });
+    }
+    return out;
+  };
+  P.press = (op) => {
+    const el = op.el;
+    el.scrollIntoView({ block: 'center' });
+    const r = el.getBoundingClientRect();
+    const at = { bubbles: true, cancelable: true, clientX: r.left + Math.min(20, r.width / 2), clientY: r.top + Math.min(12, r.height / 2) };
+    if (op.context) { el.dispatchEvent(new MouseEvent('contextmenu', at)); return; }
+    if (el.matches('input')) {
+      el.focus();
+      el.setAttribute('data-pp-typed', el.value);
+      el.value = 'so';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    if (el.focus) el.focus({ preventScroll: true });
+    el.dispatchEvent(new PointerEvent('pointerdown', at));
+    el.dispatchEvent(new PointerEvent('pointerup', at));
+    el.click();
+  };
+  P.closeAll = async () => {
+    for (const i of document.querySelectorAll('input[data-pp-typed]')) {
+      i.value = i.getAttribute('data-pp-typed');
+      i.removeAttribute('data-pp-typed');
+      i.dispatchEvent(new Event('input', { bubbles: true }));
+      i.blur();
+    }
+    for (let i = 0; i < 8; i++) {
+      if (!P.fresh().length) break;
+      const at = document.activeElement && document.activeElement !== document.body ? document.activeElement : document;
+      if (at.matches && at.matches('input')) at.blur();
+      at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await P.quiet();
+      if (i > 1) {
+        const call = (o, f, ...a) => { try { if (window[o] && window[o][f]) window[o][f](...a); } catch (e) { return; } };
+        call('MtgMenu', 'close', false); call('MtgBox', 'close'); call('MtgCardView', 'close'); call('MtgPrintPick', 'close');
+        call('MtgSearchPanel', 'closeSheet');
+        document.querySelectorAll('details.dd[open], details.pickm[open]').forEach((d) => { d.open = false; });
+        document.querySelectorAll('.toast').forEach((t) => { const x = t.querySelector('.close'); if (x) x.click(); else t.remove(); });
+        const scrim = document.querySelector('.msel-scrim, .cs-scrim, .pickm-scrim, .scan-box-scrim');
+        if (scrim) scrim.click();
+        await P.quiet();
+      }
+    }
+    return P.fresh().map(name);
+  };
+  const hash = (s) => {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(36) + '.' + s.length.toString(36);
+  };
+  P.shape = (root) => hash([...root.querySelectorAll('*')].map((e) => e.tagName + '.' + (typeof e.className === 'string' ? e.className : '')).join(' ') +
+    squash(root.innerText));
+
+  P.fixedOver = () => {
+    const out = [];
+    const each = (rules) => {
+      for (const r of rules) {
+        if (r.cssRules && r.cssRules.length) each(r.cssRules);
+        if (r.style && r.style.position === 'fixed') out.push(r.selectorText);
+      }
+    };
+    for (const s of document.styleSheets) { try { each(s.cssRules); } catch (e) { continue; } }
+    return [...new Set(out)];
+  };
+  const chainMatches = (root) => {
+    const found = [];
+    for (const sel of P.fixedOver()) {
+      try {
+        if (root.closest(sel) || root.querySelector(sel)) found.push(sel);
+      } catch (e) { continue; }
+    }
+    return found;
+  };
+
+  P.card = async (opts) => {
+    const res = { found: [], excused: [], panels: [] };
+    const roots = opts.ids.map((i) => document.getElementById(i)).filter((e) => e && drawn(e));
+    for (const root of [document.body, ...roots]) {
+      const at = root === document.body ? 'the card' : '#' + root.id;
+      if (root.id) res.panels.push(root.id);
+      const got = await P.reach(root, opts);
+      const over = [...document.querySelectorAll('[role=dialog][aria-modal=true]')].some(drawn);
+      if (root !== document.body || !over) for (const f of got.out) res.found.push({ ...f, el: f.el + ' in ' + at });
+      if (opts.factor === 1) { P.base[at] = P.snap(root); continue; }
+      const diff = P.compare(root, P.base[at], opts);
+      for (const f of diff) res.found.push({ ...f, el: f.el + ' in ' + at });
+      res.excused.push(...diff.excused);
+    }
+    return res;
+  };
+
+  P.run = async (opts) => {
+    const res = { found: [], popups: [], stuck: [], excused: [] };
+    const seen = new Map(opts.seen || []);
+    const deadline = performance.now() + opts.budget;
+    const texts = opts.scales;
+    for (let i = 0; i < 4; i++) history.pushState(history.state, '');
+    const theme0 = document.documentElement.getAttribute('data-theme');
+    const theme = (t) => document.documentElement.setAttribute('data-theme', t);
+    let pressed = [];
+    const opened = new Set(), lost = new Map(), sure = new Set();
+    const wide0 = innerWidth;
+    let before = '', wide1 = wide0;
+    const widest = new Map();
+    const pageWide = () => {
+      if (!document.getElementById('pp-clip')) return document.documentElement.scrollWidth;
+      const main = document.querySelector('main') || document.body;
+      return Math.max(wide0, main.getBoundingClientRect().left + main.scrollWidth);
+    };
+    const again = async (path) => {
+      await P.closeAll();
+      if (path[path.length - 1].plain) before = behindIt();
+      wide1 = pageWide();
+      P.mark();
+      let top = [document.body];
+      pressed = [];
+      for (const step of path) {
+        if (step.load) {
+          if (!drawn(step.load) && window.MtgBox && window.MtgBox.openElement) { window.MtgBox.openElement(step.load.id); await P.quiet(); }
+          if (!drawn(step.load)) return [];
+          top = [step.load];
+          pressed.push(step.what);
+          continue;
+        }
+        const scope = step.depth ? top : [document.body];
+        let op = null;
+        for (const sc of scope) {
+          if (step.el && step.el.isConnected && drawn(step.el) && !step.el.disabled) op = { ...step };
+          else {
+            const all = step.context ? P.contexts(step.depth ? sc : null) : P.openers(sc);
+            const word = step.el && label(step.el);
+            op = all.find((o) => o.sig === step.sig) || (word && all.find((o) => label(o.el).replace(/\d+/g, '#') === word.replace(/\d+/g, '#')));
+          }
+          if (op) break;
+        }
+        pressed.push(step.sig + (op ? label(op.el) : ''));
+        const was = new Set(floating());
+        const shapes = top.map((t) => P.shape(t));
+        const calls = P.sent();
+        if (step.run) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: step.run, bubbles: true, cancelable: true }));
+        else if (op) P.press(op);
+        else return [];
+        await P.quiet();
+        await P.loaded();
+        const typed = !step.run && op.el.matches('input');
+        if (!P.fresh(was).length) { await P.answered(calls); await P.loaded(); }
+        for (let i = 0; typed && i < 40 && !P.fresh(was).length; i++) await sleep(20);
+        if (opts.first && step.depth && step.plain && P.fresh(was).every((e) => e.closest('.toast'))) { await sleep(1200); await P.quiet(); }
+        if (step.depth && !P.fresh(was).length && top.every((t) => !drawn(t))) { await sleep(90); await P.quiet(); await P.loaded(); }
+        const news = P.fresh(was);
+        const kept = step.depth && !typed ? top.filter((t, i) => t.isConnected && drawn(t) && P.shape(t) !== shapes[i]) : [];
+        top = news.length ? news : kept;
+        if (!top.length) return top;
+      }
+      return top;
+    };
+    const visit = async (path, mode) => {
+      if (performance.now() > deadline) { res.stuck.push('out of time at ' + path.map((s) => s.what).join(' > ')); return; }
+      const way = path.map((s) => s.sig || s.what).join(' > ');
+      if (dead.has(way)) return;
+      const roots = await again(path);
+      const wide = pageWide(), said = path.map((s) => s.what).join(' > ');
+      if (wide > (widest.get(mode.key) || wide0) + 1) {
+        const late = wide1 > wide0 + 1 ? ' or an earlier press' : '';
+        res.found.push({ kind: 'page-wide', el: said.slice(0, 120), msg: 'the page is ' + Math.round(wide - wide0) + 'px wider than the screen after this' + late, theme: opts.themes[0], mode: mode.key, at: said });
+        widest.set(mode.key, wide);
+      }
+      if (wide > wide0 + 1 && !document.getElementById('pp-clip')) {
+        const st = document.createElement('style');
+        st.id = 'pp-clip';
+        st.textContent = 'html,body{overflow-x:clip!important}';
+        document.head.appendChild(st);
+        await frame();
+        await frame();
+      }
+      if (!roots.length) {
+        (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        await P.quiet();
+        if (mode.factor === 1 && !opened.has(way)) {
+          dead.add(way);
+          for (const m of opts.scales) lost.delete(way + '|' + m.key);
+        } else if ((opts.only || opened.has(way)) && path.length === 1) {
+          lost.set(way + '|' + mode.key, [path[0].sig || path[0].what, path[0].what, mode.key]);
+        }
+        return;
+      }
+      if (mode.factor === 1) opened.add(way);
+      if (mode.factor === 1 && opts.only) return;
+      const title = path.map((s) => s.what).join(' > ');
+      const ways = pressed.join('>');
+      const behind = roots.some((e) => e.closest('[aria-modal=true], .mtgbox-scrim'));
+      for (const root of roots) for (const e of [root, ...root.querySelectorAll('[role=dialog][id]')]) if (e.id) boxes.add(e.id);
+      for (const root of roots) {
+        if ((behind || opts.first) && root.closest('.toast')) continue;
+        const at = ways + '|' + roots.indexOf(root), alike = way + '|' + roots.indexOf(root);
+        const keep = (tail) => { P.base[at + tail] = P.snap(root); P.base['alike ' + alike + tail] = P.base[at + tail]; };
+        const versus = async (tail) => {
+          const near = P.base['alike ' + alike + tail];
+          let own = P.base[at + tail];
+          if (!own && !near) {
+            await P.unscale();
+            await P.quiet();
+            own = P.snap(root);
+            P.base[at + tail] = own;
+            await P.setScale(mode.name, mode.factor);
+            await P.quiet();
+          }
+          const look = () => P.compare(root, own || near, { ...opts, factor: mode.factor, pct: mode.pct });
+          let diff = look();
+          if (own && diff.some((f) => f.kind === 'gone-200')) {
+            await sleep(700);
+            await P.loaded();
+            diff = look();
+          }
+          let out = own ? diff : diff.filter((f) => f.kind !== 'gone-200' && f.kind !== 'pic-grew');
+          if (out.some((f) => f.kind === 'gone-200')) {
+            await P.unscale();
+            await P.quiet();
+            const plain = P.snap(root), still = new Set([...plain.text.values()].map((t) => t.what)), pics = plain.pics.size;
+            await P.setScale(mode.name, mode.factor);
+            await P.quiet();
+            out = out.filter((f) => f.kind !== 'gone-200' || still.has(f.el) || (/ in /.test(f.el) && pics));
+          }
+          out.excused = diff.excused;
+          return out;
+        };
+        const shape = mode.key + '|' + P.shape(root);
+        const known = seen.has(shape);
+        if (known && mode.factor === 1) keep('');
+        if (!known || seen.get(shape) > path.length) seen.set(shape, path.length);
+        else continue;
+        if (!known) {
+          const row = { path: title, root: name(root), mode: mode.key, fixed: chainMatches(root), id: root.id, themes: [] };
+          for (const t of opts.themes) {
+            theme(t);
+            const got = await P.reach(root, opts);
+            if (got.out.some((f) => !sure.has(f.kind + f.el))) {
+              await sleep(500);
+              await P.quiet();
+              const last = new Set((drawn(root) ? (await P.reach(root, opts)).out : []).map((f) => f.kind + f.el));
+              got.out = got.out.filter((f) => last.has(f.kind + f.el));
+              got.out.forEach((f) => sure.add(f.kind + f.el));
+            }
+            row.items = got.items; row.scrollers = got.scrollers; row.steps = got.steps; row.themes.push(t);
+            for (const f of got.out) res.found.push({ ...f, theme: t, mode: mode.key, at: title });
+            if (mode.factor === 1) {
+              if (t === opts.themes[0]) keep('');
+            } else {
+              const diff = (await versus('')) || [];
+              row.compared = !!P.base[at] || !!P.base['alike ' + alike];
+              for (const f of diff) res.found.push({ ...f, theme: t, mode: mode.key, at: title });
+              for (const x of diff.excused || []) res.excused.push({ ...x, theme: t, mode: mode.key, at: title });
+            }
+          }
+          theme(opts.themes[0]);
+          const folds = [...root.querySelectorAll('details:not([open]):not(.dd):not(.pickm), button[aria-expanded=false]:not([aria-haspopup]):not(.msel-btn)')].filter(drawn);
+          if (folds.length) {
+            folds.forEach((d) => { if (d.matches('details')) d.open = true; else d.click(); });
+            await P.quiet();
+            await P.loaded();
+            row.folds = folds.length;
+            const told = new Set(res.found.filter((g) => g.at === title && g.mode === mode.key).map((g) => g.theme + g.kind + g.el + g.msg));
+            const add = (f, t) => { if (!told.has(t + f.kind + f.el + f.msg)) res.found.push({ ...f, theme: t, mode: mode.key, at: title + ' (its folds open)' }); };
+            for (const t of drawn(root) ? opts.themes : []) {
+              theme(t);
+              (await P.reach(root, opts)).out.forEach((f) => add(f, t));
+              if (mode.factor === 1) { if (t === opts.themes[0]) keep('|folds'); continue; }
+              ((await versus('|folds')) || []).forEach((f) => add(f, t));
+            }
+            theme(opts.themes[0]);
+          }
+          res.popups.push(row);
+        }
+        {
+          if (path.length < opts.depth) {
+            const held = path.length === 1 && !path[0].context ? P.contexts(root).map((o) => ({ ...o, plain: true })) : [];
+            const kids = [...P.openers(root), ...held].filter((o) => !o.plain || (path.length === 1 && !path[0].load)).map((o) => ({ sig: o.sig, what: o.what, depth: path.length, plain: o.plain, context: !!o.context }));
+            for (const k of kids) {
+              const key = 'plain|' + name(root).replace(/\d+/g, '#') + '|' + k.sig;
+              if (k.plain && dead.has(key) && (!acts.has(key) || acts.get(key).has(mode.key))) continue;
+              const was = res.popups.length;
+              await visit([...path, k], mode);
+              if (k.plain && res.popups.length === was) {
+                dead.add(key);
+                await P.closeAll();
+                if (behindIt() !== before && !acts.has(key)) acts.set(key, new Set());
+                if (acts.has(key)) acts.get(key).add(mode.key);
+              }
+            }
+            if (roots.length > 1 && kids.length) return;
+          }
+        }
+      }
+    };
+    for (let y = 0; y < document.body.scrollHeight && !opts.only; y += innerHeight) { scrollTo(0, y); await frame(); }
+    for (let i = 0; i < 80 && [...document.querySelectorAll('main [role=status]')].some((e) => drawn(e) && /^(Loading|Reading)/.test(squash(e.textContent))); i++) await sleep(25);
+    scrollTo(0, 0);
+    await P.quiet();
+    addEventListener('click', (e) => { if (e.target.closest && e.target.closest('a[href]')) e.preventDefault(); });
+    P.mark();
+    const open = [...document.querySelectorAll('[role=dialog]')].filter((e) => {
+      if (!drawn(e) || e.getAttribute('aria-modal') !== 'true') return false;
+      for (let a = e; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).position === 'fixed') return true;
+      return false;
+    });
+    const bars = new Set(opts.bars || []);
+    const dead = new Set(opts.dead || []);
+    const acts = new Map();
+    const behindIt = () => P.shape(document.querySelector('main') || document.body);
+    const boxes = new Set(opts.boxes || []);
+    const closed = [];
+    const steps = opts.pops === false || opts.rest ? [] : open.length ? open.map((e) => ({ load: e, what: 'open with the page', depth: 0 })) : [...P.openers(document.body), ...P.contexts()].filter((o) => {
+      if (opts.first && !new RegExp(opts.first, 'i').test(o.sig + ' ' + o.what)) return false;
+      if (dead.has(o.sig) || (opts.only && !opts.only.includes(o.sig))) return false;
+      if (!o.el.closest('header.topbar, .tabbar')) return true;
+      if (!opts.only && bars.has(o.sig)) return false;
+      bars.add(o.sig);
+      return true;
+    }).map((o) => ({ el: o.el, sig: o.sig, what: o.what, context: !!o.context, depth: 0 }));
+    res.dialogs = [...document.querySelectorAll('.mtgbox[role=dialog][id]')].map((e) => e.id);
+    for (const r of opts.pops === false || opts.rest || opts.first ? [] : opts.recipes || []) if (!bars.has(r.what)) { if (!opts.only) steps.push({ run: r.key, what: r.what, sig: r.what, depth: 0 }); bars.add(r.what); }
+    let whole = null;
+    for (const mode of opts.only || opts.first || opts.rest ? [] : texts) {
+      if (mode.name) await P.setScale(mode.name, mode.factor);
+      if (mode.factor === 1) {
+        whole = P.snap(document.body);
+        res.page = whole.text.size;
+      } else {
+        for (const t of opts.themes) {
+          theme(t);
+          const diff = P.compare(document.body, whole, { ...opts, factor: mode.factor, pct: mode.pct });
+          for (const f of diff) res.found.push({ ...f, theme: t, mode: mode.key, at: 'the page' });
+          for (const x of diff.excused) res.excused.push({ ...x, theme: t, mode: mode.key, at: 'the page' });
+        }
+        theme(opts.themes[0]);
+      }
+      if (mode.name) await P.unscale();
+    }
+    for (const mode of texts) {
+      if (mode.name) await P.setScale(mode.name, mode.factor);
+      P.mark();
+      for (const s of steps) {
+        const on = s.el && s.el.getAttribute('aria-pressed');
+        await visit([s], mode);
+        if (on === 'false' && s.el.isConnected && s.el.getAttribute('aria-pressed') === 'true') { await P.closeAll(); s.el.click(); await P.quiet(); }
+      }
+      if (mode === texts[0] && opts.pops !== false && !opts.only && !opts.first) {
+        await P.closeAll();
+        for (const e of document.querySelectorAll('.mtgbox[role=dialog][id]')) if (!drawn(e) && !boxes.has(e.id)) closed.push({ load: e, what: '#' + e.id, depth: 0 });
+      }
+      for (const s of closed) await visit([s], mode);
+      const left = await P.closeAll();
+      if (left.length) res.stuck.push('stays open: ' + left.join(', '));
+      if (mode.name) await P.unscale();
+    }
+    if (theme0 === null) document.documentElement.removeAttribute('data-theme');
+    else theme(theme0);
+    res.seen = [...seen];
+    res.lost = [...lost.values()];
+    res.bars = [...bars];
+    res.boxes = [...boxes];
+    res.dead = [...dead].filter((k) => k.startsWith('plain|') && !acts.has(k));
+    return res;
+  };
+})();
