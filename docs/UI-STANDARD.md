@@ -100,7 +100,7 @@ Guide.
 ## Large text (200%)
 
 - Nothing disappears. Every word, picture, icon and control shown at normal text size is still there
-  at 200%, and what no longer fits moves below. Two exceptions: the approved short words and hints
+  at 200%, and what no longer fits moves below. Two exceptions: the approved short texts and hints
   (see Text), and the gateway's name in the top bar (see Top bar).
 - On a narrow screen, at any text size, a chart scrolls sideways inside its panel, so no label
   disappears.
@@ -270,8 +270,8 @@ apart at every width.
 
 At 200% text on a touch screen 600 to 884 px wide, the gateway's name may not fit beside the logo.
 Where the short hint "Search" makes room for it, the search field shows that hint, even if the full
-hint would fit, and the name stays. That starts at about 800 to 830 px. Where it makes no room, the bar
-shows only the logo. The name is always shown on Account details, under "This gateway".
+hint would fit, and the name stays. That is from about 800 to 830 px upward; the exact width depends on
+the font and the name. Below that, the bar shows only the logo. The name is always shown on Account details, under "This gateway".
 
 ## Page column
 
