@@ -5,6 +5,7 @@ import re
 import pytest
 
 from . import test_overflow_sweep_browser as over
+from . import test_site_checks_browser as site
 from . import ui_popups as U
 from .test_editor_browser import PNG
 from .test_lists_page import WHO
@@ -494,3 +495,43 @@ def test_nothing_on_the_page_is_drawn_over_the_card_suggestions(go, width: int) 
         }"""
     )
     assert over_it == []
+
+
+def test_the_site_check_measures_the_real_room_for_a_hint(go) -> None:
+    page = go("/lists")
+    page.evaluate(
+        """() => { document.querySelector('main').innerHTML =
+          '<input type=search placeholder="Filter by set" '
+          + 'style="box-sizing:border-box;border:1px solid;">'; }"""
+    )
+    field = page.locator("main input")
+    need = field.evaluate(
+        """(e) => { const c = getComputedStyle(e), d = document.createElement('canvas').getContext('2d');
+          d.font = `${c.fontStyle} ${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;
+          return d.measureText(e.placeholder).width; }"""
+    )
+    opts = {
+        "touch": True,
+        "app": False,
+        "boxSel": site.BOXES,
+        "hostile": site.HOSTILE,
+        "allowCut": site.ALLOW_CUT,
+        "allowLong": site.ALLOW_LONG,
+        "allowHide": site.ALLOW_HIDE,
+        "allowFull": site.ALLOW_FULL,
+        "allowOver": site.ALLOW_OVER,
+        "zooms": ["none"],
+        "layers": [],
+        "rootNone": False,
+        "state": "test",
+        "layerSeen": [],
+        "profile": False,
+    }
+    for spare, cut in ((3, False), (-3, True)):
+        field.evaluate(
+            """(e, w) => { e.style.cssText += `;width:${w + 62}px !important;min-width:0 !important;
+              max-width:none !important;padding:0 10px 0 50px !important`; }""",
+            need + spare,
+        )
+        found = page.evaluate(site.CHECKS, [opts])
+        assert any("the hint" in f for f in found) is cut, (spare, found)
