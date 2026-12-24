@@ -1812,6 +1812,7 @@ async def details_html(
     ]
     assistant.append(row("notifications", _notifications_value(state, sub)))
     gateway = [
+        _yrow("Gateway name", "brand", value=state.settings.server_name),
         _yfold("What your sign-in shares", "account", _identity_details(user), rid="identity"),
         _yfold(
             "Archidekt writes",
@@ -1892,9 +1893,11 @@ async def details_html(
 
 
 def _yrow(
-    label: str, ic: str, *, href: str, value: str = "", attrs: str = "", cls: str = "", chev: bool = True
+    label: str, ic: str, *, href: str = "", value: str = "", attrs: str = "", cls: str = "", chev: bool = True
 ) -> str:
     val = ui.row_value(value)
+    if not href:
+        return f"<div class='yrow'>{icon(ic)}<span class='lbl'>{html.escape(label)}</span>{val}</div>"
     ch = f"<span class='ch'>{icon('chev')}</span>" if chev else ""
     a = f" {attrs}" if attrs else ""
     c = f" {cls}" if cls else ""

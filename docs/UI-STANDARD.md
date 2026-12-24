@@ -35,7 +35,8 @@ Charts and their legends keep their own series colours.
 
 | Role | Element | Look | Where |
 |---|---|---|---|
-| Page title | `h1` inside `ui.page_head` (`.ui-head`) | 2rem (28 px; 10vw at most, so on a phone it grows with large text only up to that limit; a single word wider than its box makes the title smaller, so the word stays whole), 700, no top margin | every page, once |
+| Page title | `h1` inside `ui.page_head` (`.ui-head`) | 2rem (28 px; 10vw at most, so on a phone it grows with large text only up to that limit; a single word wider than its box makes the title smaller, so the word stays whole), 700, no top margin; a count beside the title keeps the same limit | every page, once |
+| Deck name on the deck's banner | `.banner h1.deckname` | 2rem, 5vw at most; below 600 px 1.357rem (19 px), 6vw at most; 700 | the deck page |
 | Purpose line | `p.ui-sub` right under the title, before the head's actions on a phone (`ui.page_head` writes it so) | .93rem, muted, two lines at most on a phone at normal text size; at 200% it takes the lines it needs | every page that needs one |
 | Section heading | `h2` | 1.2rem (17 px; 6vw on a narrow phone at large text), 700, 1.5rem above (none when first), .5rem below | every section; a list's heading with its count (`ui.list_head`) |
 | Group label | `h2.ui-group` | .8rem, 700, upper case, `--menu-head` | over an inset grouped list (Account, Binder, Install) |
@@ -57,15 +58,29 @@ package" (a phone too).
 Names and reading text always show in full and wrap: never "…", never a line clamp, never cut. A
 select's chosen value and every small label wrap whole too.
 A small label may be shortened only to a word from the owner's approved list of short words (`SHORT`
-in static/topbar.js), and a field's hint only as in this table, at 200% text:
+in static/topbar.js).
 
-| Full hint | Shorter hint | Where |
+A search or form field shows its full hint. Only where that doesn't fit does it show the longest
+shorter hint of this table that fits. No other hint has a shorter form.
+
+| Full hint | Shorter hints | Where |
 |---|---|---|
 | Cards and decks | Search | top search |
 | Search your binder | Search | Binder |
-| Creature, Goblin, Equipment… | Goblin… | Cards, filters |
-| the deck's name | Deck name | "Delete deck" box |
-| an example contest address | Contest link | "Contests" and "Withdraw" boxes |
+| Creature, Goblin, Equipment… | Goblin, Equipment…, then Goblin… | card search, Type |
+| Set name or code | Set or code, then Set | card search, Set |
+| destroy target | destroy | card search, Rules text |
+| Block name | Block | card search, Block or group |
+| Foil, Full Art, Reprint… | Foil, Reprint…, then Foil… | card search, Criteria |
+| o:draw t:creature | o:draw | card search, Scryfall syntax |
+| Filter by set name or code | Set or code | in-chat Printings card |
+| Name or link | Name | deck search |
+| Deck name, Package name | Name | the filter on Decks; "Delete deck" page |
+| the deck's name | Deck name, then Name | "Delete deck" box |
+| the folder's name | Folder name, then Name | "Delete folder" box |
+| Archidekt link or deck ID | Link or deck ID, then Link or ID | "Compare" box |
+| e.g. Removal | Removal | New category |
+| an example contest address | Contest link, then Link | "Contests" and "Withdraw" boxes |
 
 Text wraps normally between words. A word breaks inside itself only when it is longer than its
 whole line (`overflow-wrap:break-word`, never `anywhere` or `break-all`, which split "the_" off a
@@ -82,11 +97,13 @@ Guide.
 ## Large text (200%)
 
 - Nothing disappears. Every word, picture, icon and control shown at normal text size is still there
-  at 200%, and what no longer fits moves below. The approved short words and
-  hints (see Text) are the one exception.
+  at 200%, and what no longer fits moves below. Two exceptions: the approved short words and hints
+  (see Text), and the gateway's name in the top bar (see Top bar).
 - On a narrow screen a chart scrolls sideways inside its panel, so no label disappears.
-- Ordinary text really doubles. Only two kinds of text have a limit: headings (their sizes are in
-  the table under Type) and the labels of the bottom menu, which grow as far as their tab has room.
+- Ordinary text really doubles. Three kinds of text have a limit: headings (their sizes are in the
+  table under Type), the labels of the bottom menu, which grow as far as their tab has room, and a
+  card's name in an empty picture place, which takes the largest size that keeps every word whole,
+  even if that is less than double.
 
 ## Cards, marks and prices
 
@@ -245,6 +262,11 @@ narrow window) the side rail takes their place (`body.navrail`, static/topbar.js
 
 The logo, the row of places, the search field, the bell and the account button stand at least 8 px
 apart at every width.
+
+At 200% text on a touch screen 600 to 884 px wide, the gateway's name may not fit beside the logo.
+Where the short hint "Search" makes room for it (from about 800 to 830 px), the search field shows
+that hint and the name stays. On narrower ones the bar shows only the logo. The name always stands on
+the Account page, on Account details under "This gateway".
 
 ## Page column
 

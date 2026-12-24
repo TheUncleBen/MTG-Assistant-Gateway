@@ -208,3 +208,38 @@ def test_the_rows_open_their_pages_and_the_boxes_ask_first(server: Server) -> No
         assert h.get("/account/details").status_code in (302, 303)
         browser.close()
     assert errors == []
+
+
+NAME_ROW = """name => { const row = [...document.querySelectorAll('.ygrp .yrow')]
+    .find(r => r.querySelector('.lbl')?.textContent === 'Gateway name'), val = row.querySelector('.val');
+  if (name) { val.textContent = name; dispatchEvent(new Event('resize')); return null; }
+  const g = document.createRange(), box = row.getBoundingClientRect(); g.selectNodeContents(val);
+  const off = q => q.left < box.left - 1 || q.right > box.right + 1 || q.bottom > box.bottom + 1;
+  return {tag: row.tagName, out: [...g.getClientRects()].filter(off).map(q => q.toJSON()),
+    cut: val.scrollWidth > val.clientWidth + 1, words: val.textContent,
+    side: document.documentElement.scrollWidth - document.documentElement.clientWidth}; }"""
+
+
+@pytest.mark.parametrize("width", [320, 360, 600, 840, 1280])
+def test_the_gateways_name_stands_whole_in_its_row(server: Server, width: int) -> None:
+    from playwright.sync_api import sync_playwright
+
+    sid = _link(server)
+    exe = _chromium()
+    names = ("The Thursday Commander Night Pod Crew and Its Many Cards", "Kartenspielervereinsgateway")
+    with sync_playwright() as p:
+        browser, page, errors = _open(p, server, sid, width, "light", exe)
+        for text in (1, 2):
+            open_page(page, f"{server.base}/account/details")
+            if text == 2:
+                page.evaluate(TEXT_200)
+                redrawn(page)
+            for name in ("", *names):
+                if name:
+                    page.evaluate(NAME_ROW, name)
+                    redrawn(page)
+                got = page.evaluate(NAME_ROW, "")
+                assert got["tag"] == "DIV" and got["words"] == (name or got["words"]), (width, text, got)
+                assert (got["out"], got["cut"], got["side"]) == ([], False, 0), (width, text, got)
+        assert errors == []
+        browser.close()
