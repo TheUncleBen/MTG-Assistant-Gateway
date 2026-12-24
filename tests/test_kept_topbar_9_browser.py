@@ -570,3 +570,24 @@ def test_the_compare_field_keeps_its_room_and_sends_the_button_under_it_at_large
     field, button = page.locator("#w").bounding_box(), page.locator("#go").bounding_box()
     assert field["width"] >= 290, field
     assert button["y"] >= field["y"] + field["height"], (field, button)
+
+
+def test_a_dot_after_a_shorter_word_that_breaks_never_starts_a_line_either(show: Any) -> None:
+    page = show(
+        "<p id='p' style='width:50px;overflow-wrap:anywhere;font:14px/20px monospace'>Abcdefghij · Jan 1</p>"
+    )
+    starts = page.locator("#p").evaluate(
+        """e => {
+          const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = document.createRange();
+          let before = null, hit = null;
+          for (let t = w.nextNode(); t; t = w.nextNode()) for (let i = 0; i < t.length; i++) {
+            if (!t.data[i].trim()) continue;
+            r.setStart(t, i); r.setEnd(t, i + 1);
+            const top = r.getBoundingClientRect().top;
+            if (t.data[i] === '·') hit = top > before + 5;
+            before = top;
+          }
+          return hit;
+        }"""
+    )
+    assert starts is False
