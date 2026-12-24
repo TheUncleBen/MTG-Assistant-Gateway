@@ -7,10 +7,12 @@
 <title>Recognized cards</title>
 <style>
 /*@BASE@*/
+/*@ROOMY_CSS@*/
 
 .row{grid-template-columns:auto auto minmax(0,1fr) auto}
 .row .sugg{display:flex;gap:6px;overflow-x:auto;padding:6px 0 2px;grid-column:1 / -1}
-.row .sugg button{flex:0 0 auto;width:124px;padding:3px;min-height:0}
+.row .sugg button{flex:0 0 auto;width:max-content;min-width:124px;max-width:max(124px,8.8em);padding:3px;min-height:0}
+.row .sugg button > :is(img,.ph){width:114px;align-self:center}
 .row .sugg .cap{font-size:.75rem}
 .row.ask{grid-template-rows:auto auto}
 
@@ -31,7 +33,7 @@ button.picbtn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
   <p class="sum" id="summary">Loading…</p>
   <div class="scroll"><div id="rows" role="list"></div></div>
   <div class="detail flow hidden" id="detail" role="region" aria-label="One card">
-    <div class="top back"><button type="button" class="backcap" id="back" aria-label="Back to Recognized cards">Recognized cards</button></div>
+    <div class="top back"><button type="button" class="backcap" id="back" aria-label="Back to Recognized cards">Recognized <wbr>cards</button></div>
     <p class="cap" id="dcap"></p>
     <div class="body"><div id="dpic"></div></div>
   </div>

@@ -45,6 +45,7 @@ LINK_PATH = "/cards/data/"
 SCRYFALL_API = "https://api.scryfall.com"
 STATIC = Path(__file__).parent / "static" / "cards"
 LINK_KINDS = ("printings",)
+ROOMY = {"/*@ROOMY_CSS@*/": "_roomy.css", "/*@ROOMY_JS@*/": "_roomy.js"}
 
 
 def tool_meta(uri: str) -> dict[str, Any]:
@@ -53,6 +54,8 @@ def tool_meta(uri: str) -> dict[str, Any]:
 
 def card_html(name: str, public_url: str = "") -> str:
     html = (STATIC / f"{name}.html").read_text(encoding="utf-8")
+    for mark, part in ROOMY.items():
+        html = html.replace(mark, (STATIC / part).read_text(encoding="utf-8"))
     bridge = (STATIC / "_bridge.js").read_text(encoding="utf-8")
     base = used_rules((STATIC / "_base.css").read_text(encoding="utf-8"), html + bridge)
     gateway = json.dumps(public_url.rstrip("/")).replace("<", "\\u003c")

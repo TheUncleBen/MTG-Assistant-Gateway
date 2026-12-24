@@ -416,18 +416,25 @@ def test_rows_read_on_a_phone_with_no_empty_column_and_the_footer_names_the_app(
             page.frames[1].wait_for_function("() => document.querySelectorAll('li.nopic').length === 4")
             geo = page.frames[1].evaluate(
                 """() => [...document.querySelectorAll('ul.changes li:not(.group)')].map(li => {
-  const r = li.getBoundingClientRect(), box = s => li.querySelector(s).getBoundingClientRect();
+  const r = li.getBoundingClientRect(), box = s => li.querySelector(s)?.getBoundingClientRect().toJSON();
   return {cls: li.className, h: r.height, left: r.left, act: box('.act'), name: box('.name'),
           qty: box('.qty'), pics: li.querySelectorAll('.pic').length};
 })"""
             )
             for row in geo:
-                assert row["pics"] == 0 and row["act"]["left"] - row["left"] < 30, row
-                assert row["name"]["top"] >= row["act"]["bottom"] - 1, row
+                count = "add" in row["cls"] or "remove" in row["cls"]
+                first = row["name"] if count else row["act"]
+                assert row["pics"] == 0 and first["left"] - row["left"] < 30, row
+                assert bool(row["act"]) is not count, row
+                if not count:
+                    assert row["name"]["top"] >= row["act"]["bottom"] - 1, row
                 if row["qty"]["width"]:
-                    assert abs(row["qty"]["top"] - row["act"]["top"]) < 6, row
+                    assert row["qty"]["top"] >= row["name"]["bottom"] - 1, row
+                    assert abs(row["qty"]["left"] - row["name"]["left"]) < 1, row
                 assert "detail" in row["cls"] or row["h"] < 60, row
             rows = card.locator("ul.changes li:not(.group)")
+            assert rows.nth(0).inner_text() == "Add 1 Arcane Signet"
+            assert " ".join(rows.nth(1).inner_text().split()) == "Remove 2 Forest 15 → 13"
             tags = rows.nth(2).locator(".name")
             assert tags.inner_text() == "budget → ramp, landfall\nAdds ramp, landfall; removes budget"
             assert tags.locator(".sub").count() == 1

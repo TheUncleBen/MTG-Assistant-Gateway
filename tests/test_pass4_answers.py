@@ -22,7 +22,8 @@ def test_a_count_change_reads_add_or_remove_never_change():
 def test_the_chat_card_reads_add_or_remove_for_a_count_change():
     src = (Path(pages.__file__).parent / "static/cards/proposal-card.html").read_text()
     assert 'case "change": return ["Change"' not in src
-    assert '[dq >= 0 ? "Add" : "Remove", Math.abs(dq) + " " + label(r)' in src
+    assert 'countRow(dq >= 0 ? "Add" : "Remove", Math.abs(dq), r, arrow(r.before, r.after))' in src
+    assert '"+" + r.qty' not in src and '"−" + r.qty' not in src
 
 
 def test_an_unpriced_tile_shows_a_big_dash_with_its_caption():

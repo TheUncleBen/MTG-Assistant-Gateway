@@ -1,0 +1,343 @@
+# ruff: noqa: E501
+from __future__ import annotations
+
+import copy
+
+import pytest
+
+from . import test_card_browser as pb
+from . import ui_cards as C
+from . import ui_matrix as M
+from .test_consent_browser import _launch
+from .waits import frame, poll, settled
+
+FONTS = ('Lato, "Liberation Sans"', '"Liberation Sans"')
+WIDE = (
+    "fold-600",
+    "fold-673",
+    "fold-720",
+    "fold-800",
+    "fold-884",
+    "fold-open",
+    "tablet",
+    "laptop",
+    "desktop",
+)
+ROWS = [
+    {"kind": "add", "name": "Arcane Signet", "qty": 1},
+    {"kind": "add", "name": "Island", "qty": 12, "category": "Lands", "printing": "(cmr 507)"},
+    {"kind": "remove", "name": "Forest", "qty": 1},
+    {"kind": "add", "name": "Islend", "qty": 1, "guessed_from": "Islnd"},
+    {"kind": "remove", "name": "Mox Nothing", "qty": 2, "missing": True},
+    {"kind": "add", "name": "Opt", "qty": 1, "unchecked": True},
+    {"kind": "change", "name": "Sol Ring", "before": 1, "after": 3},
+    {
+        "kind": "change",
+        "name": "Aesi, Tyrant of Gyre Strait",
+        "printing": "(cmr 365, Foil)",
+        "before": 15,
+        "after": 14,
+    },
+    {"kind": "add", "name": "Swamp", "qty": 2, "zone": "side"},
+    {"kind": "remove", "name": "Lurrus", "qty": 1, "companion_card": True},
+    {
+        "kind": "add",
+        "name": "Bolt",
+        "qty": 1,
+        "tag": "Combo (#00ff00)",
+        "breaks": ["not legal", "one copy only"],
+    },
+    {"kind": "change", "name": "Sakashima of a Thousand Faces", "before": 1, "after": 2, "zone": "side"},
+    {
+        "kind": "change",
+        "name": "Kozilek, the Great Distortion",
+        "before": 15,
+        "after": 14,
+        "zone": "side",
+        "companion_card": True,
+    },
+    {"kind": "category", "name": "Counterspell", "before": "Main", "after": "Maybeboard", "leaves": 1},
+]
+
+SQUEEZED = r"""() => { const out = [];
+  const vis = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+  const lines = k => { const g = document.createRange(), t = []; g.selectNodeContents(k);
+    for (const q of g.getClientRects()) { const m = (q.top + q.bottom) / 2;
+      if (q.width >= 1 && !t.some(x => Math.abs(x - m) < q.height * .6)) t.push(m); }
+    return t.length; };
+  for (const k of document.querySelectorAll('body *')) {
+    if (!vis(k) || k.closest('button:not(.tile), svg, .badge, .pill')) continue;
+    const cs = getComputedStyle(k), t = (k.innerText || '').trim();
+    if (t.length < 8 || /^(inline|contents)$/.test(cs.display) || /onerror=|x{30}/.test(t)) continue;
+    if ([...k.children].some(c => vis(c) && c.textContent && /^(block|flex|grid)/.test(getComputedStyle(c).display))) continue;
+    const words = t.split(/\s+/).length, n = lines(k), kr = k.getBoundingClientRect();
+    if (n < 3 || words / n > 2) continue;
+    let hit = null, row = 0;
+    for (let a = k, up = 0; !hit && up < 4 && a.parentElement; up++, a = a.parentElement)
+      hit = [...a.parentElement.children].find(o => { if (o === a || !vis(o)) return false;
+        const q = o.getBoundingClientRect();
+        return q.width > 8 && Math.min(q.bottom, kr.bottom) - Math.max(q.top, kr.top) > (o.matches('.tile') ? -1e5 : 8) &&
+          (q.right <= kr.left + 1 || q.left >= kr.right - 1); });
+    if (hit) { const p = k.closest('li, .row, .tile, .card') || k.parentElement, c = getComputedStyle(p);
+      row = p.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); }
+    if (hit && (!k.closest('.name') || Math.ceil(n * kr.width / row - .05) < n)) out.push(words + ' words on ' + n + ' lines in ' + Math.round(kr.width) + ' px: ' + t.slice(0, 50));
+  }
+  return out; }"""
+CUT = r"""() => { const out = [];
+  for (const li of document.querySelectorAll('ul.changes li:not(.group), .row')) { const box = li.getBoundingClientRect();
+    for (const e of li.querySelectorAll('*')) if (e.clientWidth && getComputedStyle(e).overflowX !== 'visible' &&
+      e.scrollWidth > e.clientWidth + 1 && !e.closest('.sugg, svg')) out.push('clipped: ' + e.textContent);
+    const w = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
+    for (let t = w.nextNode(); t; t = w.nextNode()) {
+      if (/onerror=|x{30}/.test(t.nodeValue) || t.parentElement.closest('.sugg, svg')) continue;
+      const room = li.clientWidth - 20;
+      for (const m of t.nodeValue.matchAll(/[^ \u00a0]+/g)) { const g = document.createRange();
+        g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+        const rs = [...g.getClientRects()].filter(q => q.width > 0);
+        if (rs.some(q => q.right > box.right - 1)) out.push('past the row: ' + m[0]);
+        if (rs.length > 1 && rs.reduce((a, q) => a + q.width, 0) < room) out.push('broken inside: ' + m[0]); } } }
+  return out; }"""
+COUNT_SPLIT = r"""() => [...document.querySelectorAll('ul.changes li')].flatMap(li => { const out = [];
+  const w = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
+  for (let t = w.nextNode(); t; t = w.nextNode()) { const m = t.nodeValue.match(/\d+\s→\s\d+/); if (!m) continue;
+    const g = document.createRange(); g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+    if (new Set([...g.getClientRects()].map(q => Math.round(q.top))).size > 1) out.push('count on two lines: ' + m[0]); }
+  return out; })"""
+PICTURES = """() => [...document.querySelectorAll('.tile img, .tile .ph')].map(e => {
+  const r = e.getBoundingClientRect(); return [r.width, r.height]; })"""
+BUTTONS = """() => { const a = document.getElementById('actions'), box = a.getBoundingClientRect();
+  return {left: box.left, right: box.right, kids: [...a.children].map(e => { const r = e.getBoundingClientRect(),
+    g = document.createRange(), s = getComputedStyle(e); g.selectNodeContents(e);
+    return {text: e.innerText.replace(/\\s+/g, ' '), left: r.left, right: r.right, top: r.top, bottom: r.bottom,
+      need: g.getBoundingClientRect().width + 2 * (parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth))}; })}; }"""
+
+
+@pytest.fixture(scope="module")
+def browser():
+    from playwright.sync_api import sync_playwright
+
+    exe = pb._chromium_or_skip()
+    with sync_playwright() as p:
+        b = _launch(p, exe)
+        yield b
+        b.close()
+
+
+def _cases() -> dict[str, tuple]:
+    out = {c[0]: c for c in C.cases()}
+
+    def pictures(card):
+        card.locator("#viewbtn").click()
+        card.locator(".tile").first.wait_for()
+
+    def every_row(card):
+        card.locator("#more").click()
+        card.locator("#more").wait_for(state="detached")
+
+    def picked(card):
+        card.locator(".picbtn").first.click()
+        card.locator("#detail:not(.hidden)").wait_for()
+
+    real = copy.deepcopy(out["proposal"])
+    real[2]["structuredContent"]["rows"] = copy.deepcopy(ROWS)
+    back = copy.deepcopy(real)
+    back[2]["structuredContent"]["rows"] = [r for r in ROWS if r["kind"] != "add"][::-1]
+    long = copy.deepcopy(out["picker"])
+    for row in long[2]["_meta"]["mtg/card"]["rows"]:
+        row["suggestions"] = ["Aesi, Tyrant of Gyre Strait" for _ in row["suggestions"]]
+    out["proposal-rows"] = (*real[:5], every_row)
+    out["proposal-rows-back"] = (*back[:5], every_row)
+    out["deck-pictures"] = (*out["deck"][:5], pictures)
+    out["picker-long"] = long
+    out["picker-detail"] = (*out["picker"][:5], picked)
+    return out
+
+
+def _show(browser, key: str, display: M.Display, text: int, font: str, case: tuple | None = None):
+    kw = display.context()
+    kw["viewport"] = {"width": display.width + 16, "height": display.height}
+    ctx = browser.new_context(**kw)
+    page = ctx.new_page()
+    _, name, result, ready, routes, then = case or _cases()[key]
+    card = C._open(page, "", name, result, routes, display.width, "light")
+    card.locator(ready).first.wait_for(timeout=15_000)
+    inner = page.frames[1]
+    settled(inner)
+    if then:
+        then(card)
+    if font:
+        inner.evaluate("f => document.documentElement.style.setProperty('--font-sans', f)", font)
+    if text != 1:
+        inner.evaluate(M.TEXT_SCALE, text)
+    frame(inner)
+    settled(inner)
+    C._follow(page)
+    frame(inner)
+    return ctx, page, inner
+
+
+def _reads(inner) -> list[str]:
+    got = inner.evaluate(
+        "() => [...document.querySelectorAll('ul.changes li:not(.group):not(.more-row)')].map(l => l.innerText)"
+    )
+    return [" ".join(t.replace("\xa0", " ").split()) for t in got]
+
+
+def test_a_count_change_reads_as_the_pages_row_line_does(browser) -> None:
+    from mtg_gateway.decks import row_line
+
+    case = (*_cases()["proposal-rows"][:5], None)
+    counts = [r for r in ROWS if r["kind"] != "category"]
+    for at in range(0, len(counts), 3):
+        some = copy.deepcopy(case)
+        some[2]["structuredContent"]["rows"] = counts[at : at + 3]
+        ctx, _, inner = _show(browser, "", M.DISPLAYS[0], 1, "", some)
+        want = [
+            row_line(r).replace(
+                f" ({r.get('before')} -> {r.get('after')})", f" {r.get('before')} → {r.get('after')}"
+            )
+            for r in counts[at : at + 3]
+        ]
+        assert sorted(_reads(inner)) == sorted(want)
+        ctx.close()
+
+
+def _row_faults(got: dict, display: str, text: int) -> list[str]:
+    link = next((k for k in got["kids"] if k["text"] == "Open in the app or browser"), None)
+    if link is None or [k["text"] for k in got["kids"]][1:] != ["Reject", "Apply"]:
+        return ["the link is not first in the row of Reject and Apply"]
+    _, no, ok = got["kids"]
+    bad = []
+    fits = sum(k["need"] for k in got["kids"]) + 16 <= got["right"] - got["left"]
+    full = abs(link["left"] - got["left"]) <= 1 and abs(link["right"] - got["right"]) <= 1
+    one = abs(link["top"] - no["top"]) <= 1 and abs(link["top"] - ok["top"]) <= 1
+    if abs(ok["right"] - got["right"]) > 1:
+        bad.append("Apply does not end at the right")
+    if display in WIDE and (fits or text == 1) and not one:
+        bad.append("the three do not share one row")
+    if not one and not (full and link["bottom"] <= no["top"]):
+        bad.append("the link is alone on its row and does not fill it")
+    return bad
+
+
+def test_the_row_check_sees_a_link_planted_on_a_row_of_its_own(browser) -> None:
+    ctx, _, inner = _show(browser, "proposal", next(d for d in M.DISPLAYS if d.key == "laptop"), 1, "")
+    assert _row_faults(inner.evaluate(BUTTONS), "laptop", 1) == []
+    inner.evaluate(
+        "() => { document.querySelector('#actions .open').style.marginLeft = "
+        "(document.getElementById('actions').clientWidth - 260) + 'px'; }"
+    )
+    assert _row_faults(inner.evaluate(BUTTONS), "laptop", 1) == [
+        "the three do not share one row",
+        "the link is alone on its row and does not fill it",
+    ]
+    ctx.close()
+
+
+@pytest.mark.parametrize("font", FONTS)
+def test_the_open_link_shares_the_row_of_reject_and_apply(browser, font: str) -> None:
+    bad = []
+    for d in M.DISPLAYS:
+        for text in (1, 2):
+            ctx, _, inner = _show(browser, "proposal", d, text, font)
+            got = inner.evaluate(BUTTONS)
+            ctx.close()
+            bad += [((d.key, text), why) for why in _row_faults(got, d.key, text)]
+    assert bad == []
+
+
+def test_the_open_link_stays_when_the_card_has_nothing_left_to_decide(browser) -> None:
+    ctx, page, inner = _show(browser, "proposal", M.DISPLAYS[0], 1, "")
+    for state in ("rejected", "expired", "applied"):
+        gone = copy.deepcopy(_cases()["proposal"][2])
+        gone["structuredContent"]["state"] = state
+        gone.pop("_meta")
+        page.evaluate(
+            "r => document.getElementById('f').contentWindow.postMessage("
+            "{jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: r}, '*')",
+            gone,
+        )
+        poll(page, lambda: inner.locator("#approve").count() == 0)
+        assert inner.locator("a.link:visible", has_text="Open in the app or browser").count() == 1, state
+    ctx.close()
+
+
+@pytest.mark.parametrize("font", FONTS)
+def test_no_text_of_a_card_is_squeezed_and_pictures_keep_their_size(browser, font: str) -> None:
+    bad = []
+    keys = (
+        "printings",
+        "deck",
+        "deck-pictures",
+        "picker",
+        "picker-long",
+        "decklist",
+        "search",
+        "scan",
+        "compare",
+        "waiting",
+        "stats",
+        "proposal-rows",
+        "proposal-rows-back",
+    )
+    cases = _cases()
+    for d in [d for d in M.DISPLAYS if d.key in ("phone", "app", "fold-600", "fold-884", "laptop")]:
+        for key in keys:
+            sizes = {}
+            for text in (1, 2):
+                ctx, _, inner = _show(browser, key, d, text, font, cases[key])
+                bad += [
+                    (key, d.key, text, hit)
+                    for hit in inner.evaluate(SQUEEZED) + inner.evaluate(CUT) + inner.evaluate(COUNT_SPLIT)
+                ]
+                sizes[text] = inner.evaluate(PICTURES)
+                ctx.close()
+            assert len(sizes[1]) == len(sizes[2])
+            for a, b in zip(sizes[1], sizes[2], strict=True):
+                if abs(a[0] - b[0]) > 1 or abs(a[1] - b[1]) > 1:
+                    bad.append((key, d.key, "picture", a, b))
+    assert bad == []
+
+
+def test_the_squeezed_check_sees_a_planted_column_and_not_its_control(browser) -> None:
+    ctx, _, inner = _show(browser, "scan", M.DISPLAYS[0], 1, "")
+    plant = """w => { document.body.innerHTML = '<div style="display:flex;font:16px/1.4 sans-serif">' +
+      '<i style="flex:none;width:40px;height:90px"></i><p style="margin:0;width:' + w + 'px">Legendary Creature enchantment</p></div>'; }"""
+    inner.evaluate(plant, 100)
+    assert len(inner.evaluate(SQUEEZED)) == 1
+    inner.evaluate(plant, 280)
+    assert inner.evaluate(SQUEEZED) == []
+    ctx.close()
+
+
+def test_the_cut_check_sees_a_clipped_count_and_not_its_control(browser) -> None:
+    ctx, _, inner = _show(browser, "proposal-rows", next(d for d in M.DISPLAYS if d.key == "laptop"), 1, "")
+    assert inner.evaluate(CUT) == []
+    inner.evaluate(
+        "() => { const q = [...document.querySelectorAll('ul.changes .qty')].find(e => e.textContent.includes('→'));"
+        " q.style.cssText = 'white-space:nowrap;max-width:1.6em;overflow:hidden'; }"
+    )
+    assert any(hit.startswith("clipped: ") for hit in inner.evaluate(CUT))
+    ctx.close()
+
+
+@pytest.mark.parametrize("font", (*FONTS, ""))
+def test_an_opened_cards_picture_keeps_its_size_and_its_way_back_stays_inside(browser, font: str) -> None:
+    look = """() => { const d = document.getElementById('detail'), b = document.getElementById('back');
+      const q = d.querySelector('img.big').getBoundingClientRect(), r = b && b.getBoundingClientRect();
+      const box = b && b.parentElement.getBoundingClientRect(), page = document.documentElement;
+      return {picture: [q.width, q.height], out: !!b && r.right > box.right + .5, wide: page.scrollWidth - page.clientWidth}; }"""
+    bad = []
+    cases = _cases()
+    for d in M.DISPLAYS:
+        for key in ("picker-detail", "printings-chosen", "deck-detail"):
+            seen = {}
+            for text in (1, 2):
+                ctx, _, inner = _show(browser, key, d, text, font, cases[key])
+                seen[text] = inner.evaluate(look)
+                ctx.close()
+                if seen[text]["out"] or seen[text]["wide"] > 1:
+                    bad.append((key, d.key, text, "past the side", seen[text]))
+            if any(abs(a - b) > 1 for a, b in zip(seen[1]["picture"], seen[2]["picture"], strict=True)):
+                bad.append((key, d.key, "picture", seen[1]["picture"], seen[2]["picture"]))
+    assert bad == []

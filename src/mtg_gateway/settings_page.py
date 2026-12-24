@@ -353,7 +353,7 @@ p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
 @container (max-width:17em){ .set-row.sw,.set-row.sw.ui-row{display:flow-root}
   .set-row.sw .set-ctl{float:right;margin:0 0 .25rem 1rem}
   .set-row.sw .set-ctl:not(:has(.reset)){margin-top:calc((1.2em - var(--ctl)) / 2);margin-bottom:0}
-  .set-row.sw .sl{display:block}.set-row.sw .sl > .ui-lbl{margin-top:.3rem;width:fit-content}
+  .set-row.sw .sl{display:block}.set-row.sw .sl > .ui-lbl{display:flex;margin-top:.3rem;width:fit-content}
   .set-row.sw.wide-word,.set-row.sw.ui-row.wide-word{display:grid;
     grid-template-columns:auto minmax(0,1fr) !important;column-gap:.75rem;align-items:start}
   .set-row.sw.wide-word > .set-text{display:contents}
