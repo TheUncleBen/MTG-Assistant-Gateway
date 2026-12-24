@@ -3865,6 +3865,10 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 @media (max-width:1000px){ .stats .grid{grid-template-columns:minmax(0,1fr)} }
 @container stats (max-width:48em){ .stats .grid{grid-template-columns:minmax(0,1fr)} }
 .description{font-size:1.143rem} .description .empty{color:var(--text-muted)}
+.description .ui-fold{line-height:1.5;overflow-wrap:break-word}
+.description .ui-fold > p{margin:0 0 1.5em}
+.description .ui-fold > p:last-child{margin-bottom:0}
+.description button.ui-fold-more:not([hidden]){display:flex;width:fit-content;margin:.75rem auto 0}
 .listbar .controls{display:grid;grid-template-columns:1fr repeat(2,minmax(140px,auto)) auto;gap:1rem;
   align-items:end}
 .listbar .field.grow{min-width:12rem}

@@ -40,7 +40,9 @@ def test_a_card_models_chevron_and_menu_sit_on_one_line(server: Server, display:
 
 
 HEADERS = """() => {
-  const drawn = e => e && e.getClientRects().length > 0 && getComputedStyle(e).visibility === 'visible';
+  const clear = c => c === 'transparent' || /, 0\\)$/.test(c);
+  const drawn = e => { const c = e && getComputedStyle(e);
+    return e && e.getClientRects().length > 0 && c.visibility === 'visible' && parseFloat(c.opacity) > .5 && !clear(c.color); };
   const box = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
   const bad = new Set();
   const lists = [...document.querySelectorAll('.deckview.table ul.rows')].filter(drawn);
@@ -86,8 +88,9 @@ PANELS = """() => {
   const clear = c => c === 'transparent' || /, 0\\)$/.test(c) || /\\/ 0\\)$/.test(c);
   const box = e => { const c = getComputedStyle(e);
     if (!e.getClientRects().length || c.visibility !== 'visible' || clear(c.backgroundColor)) return false;
-    return ['Top', 'Right', 'Bottom', 'Left'].every(s => parseFloat(c['border' + s + 'Width']) > 0
-      && c['border' + s + 'Style'] !== 'none' && !clear(c['border' + s + 'Color'])); };
+    const edges = ['Top', 'Right', 'Bottom', 'Left'].filter(s => parseFloat(c['border' + s + 'Width']) > 0
+      && c['border' + s + 'Style'] !== 'none' && !clear(c['border' + s + 'Color']));
+    return edges.length > 2 || (c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0) || c.boxShadow !== 'none'; };
   const control = 'button, a, input, select, textarea, summary, label, [role=button], [role=tablist], [role=group]';
   const panels = [...document.querySelectorAll('.panel, .card, .ui-card')].filter(box);
   const bad = new Set();
@@ -99,10 +102,12 @@ PANELS = """() => {
 }"""
 
 
+@pytest.mark.parametrize("part", (0, 1, 2))
 @pytest.mark.parametrize("display", ("app", "laptop"))
-def test_the_deck_page_has_no_panel_inside_a_panels_edge(server: Server, display: str) -> None:  # noqa: F811
-    pages = ["/decks/42", "/decks/44", "/decks/50"]
-    assert _wrong(_sweep(server, pages, [display], (1, 2), kinds=set(), probe=PANELS)) == []
+def test_no_page_has_a_panel_inside_a_panels_edge(server: Server, display: str, part: int) -> None:  # noqa: F811
+    pages = [p for p in M.pages("PENDING") if "#" not in p] + ["/decks/44"]
+    texts = (1, 2) if part == 0 else (1,)
+    assert _wrong(_sweep(server, pages[part::3], [display], texts, kinds=set(), probe=PANELS)) == []
 
 
 FOLD = """() => {
@@ -110,14 +115,36 @@ FOLD = """() => {
   if (!f || !b) return 'no description';
   const bad = [];
   if (!f.classList.contains('folded') || b.hidden) bad.push('not folded');
+  if (!b.getClientRects().length) bad.push('no Show more to press');
   const shut = f.getBoundingClientRect().height;
   b.click();
   if (b.textContent !== 'Show less' || f.scrollHeight > f.clientHeight + 1 || f.getBoundingClientRect().height <= shut) bad.push('Show more left it cut');
   const last = f.querySelector('p:last-child');
   if (!last || !last.textContent.replace(/\\s+/g, ' ').endsWith('That is the end of the description.')) bad.push('not the whole text');
+  if ([...f.children].some(p => !p.getClientRects().length)) bad.push('a paragraph is not drawn');
   if (last && last.getBoundingClientRect().bottom > f.getBoundingClientRect().bottom + 1) bad.push('the last line is cut');
   return bad.join(' | ');
 }"""
+
+
+@pytest.mark.parametrize("display", SCREENS)
+def test_a_folded_description_cuts_no_line_and_leaves_its_button_in_the_middle(
+    server: Server,  # noqa: F811
+    display: str,
+) -> None:
+    res = _sweep(server, ["/decks/42"], [display], (1, 2), kinds={"clipped", "stranded"})
+    assert res.errors == []
+    assert [f.line() for f in res.findings] == []
+
+
+WIDTH = """() => { const over = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+  return over > 0 ? over + ' px too wide' : ''; }"""
+
+
+def test_a_long_link_in_a_description_does_not_widen_the_page(server: Server) -> None:  # noqa: F811
+    server.ark.decks[42]["description"] = "The list: https://example.test/" + "longwords" * 14
+    res = _sweep(server, ["/decks/42"], ["phone", "laptop"], (1, 2), kinds=set(), probe=WIDTH)
+    assert _wrong(res) == []
 
 
 @pytest.mark.parametrize("display", SCREENS)
@@ -178,7 +205,7 @@ class _browser:
 
 
 CHIP = """(want) => {
-  const chip = document.querySelector('.quickrow .addto'), words = chip.querySelector('.t'), row = chip.closest('.quickrow');
+  const chip = document.querySelector('.quickrow .addto'), cross = getComputedStyle(chip.querySelector('svg')), words = chip.querySelector('.t'), row = chip.closest('.quickrow');
   const bad = [];
   if (words.textContent !== want) bad.push('not the whole name');
   if (document.documentElement.scrollWidth > document.documentElement.clientWidth)
@@ -189,7 +216,9 @@ CHIP = """(want) => {
     if (t.left < c.left || t.right > c.right || t.top < c.top || t.bottom > c.bottom) bad.push('a line leaves the chip');
     if (t.right > x.left) bad.push('a line runs under the x');
   }
+  if (x.width < 10 || x.left < c.left || x.right > c.right || x.top < c.top || x.bottom > c.bottom) bad.push('the x is not in the chip');
   if (c.left < r.left - 1 || c.right > r.right + 1) bad.push('the chip leaves its row');
+  if (cross.visibility !== 'visible' || parseFloat(cross.opacity) < .5) bad.push('the x is hidden');
   if (c.height < 44) bad.push('the chip is ' + c.height + ' px tall');
   return [...new Set(bad)].join(' | ');
 }"""
