@@ -27,6 +27,7 @@ BAR = r"""() => {
     room: shown(input) ? input.clientWidth : 0,
     hint: pen.measureText('Cards and decks').width,
     asked: input.placeholder,
+    whole: input.clientWidth >= pen.measureText(input.placeholder).width,
     button: shown(bar.querySelector('.searchbtn')),
     name: (() => {
       const word = bar.querySelector('.brand .word');
@@ -86,7 +87,9 @@ def test_the_top_bar_is_one_row_with_room_between_its_parts_at_every_width(scree
 @pytest.mark.parametrize("key", [k for k, d in SCREENS.items() if d.width >= 600])
 def test_the_search_field_shows_its_whole_hint_and_a_computer_keeps_the_bell(screen, server, key, text):  # noqa: F811
     got = _bar(screen(key), server.base, text)
-    assert got["field"] and got["room"] >= got["hint"] and got["asked"] == "Cards and decks", got
+    assert got["field"] and got["whole"], got
+    beside = text == 2 and got["name"] and key in ("fold-800", "fold-884", "tablet")
+    assert got["asked"] == ("Search" if beside else "Cards and decks"), got
     assert got["name"] or text == 2 and key not in ("fold-open", "laptop", "desktop"), got
     assert got["inBar"] or not key.startswith(("laptop", "desktop")), got
 
@@ -195,7 +198,7 @@ def test_the_server_name_takes_the_place_of_the_long_search_hint(screen, server,
         page.set_viewport_size({"width": width, "height": 800})
         redrawn(page)
         b = seen[width] = page.evaluate(BAR)
-        assert b["rows"] == 1 and b["gap"] >= 7.5 and b["wide"] <= 0, (width, b)
+        assert b["rows"] == 1 and b["whole"] and b["gap"] >= 7.5 and b["wide"] <= 0, (width, b)
     assert [w for w, b in seen.items() if b["name"]] == [834, 884, 984]
     assert [w for w, b in seen.items() if b["asked"] == "Search"] == [834, 884]
     page.set_viewport_size({"width": 834, "height": 800})
@@ -205,3 +208,9 @@ def test_the_server_name_takes_the_place_of_the_long_search_hint(screen, server,
     redrawn(page)
     long = page.evaluate(BAR)
     assert not long["name"] and long["asked"] == "Cards and decks", long
+    page.set_viewport_size({"width": 1100, "height": 800})
+    page.evaluate("() => { document.querySelector('.brand .word').textContent = 'W'.repeat(40) }")
+    page.evaluate("() => window.dispatchEvent(new Event('resize'))")
+    redrawn(page)
+    wide = page.evaluate(BAR)
+    assert not wide["name"] and wide["room"] > 500, wide

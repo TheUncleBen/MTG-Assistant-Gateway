@@ -2326,6 +2326,7 @@ _TOPSEARCH_CSS = """
   body:not(.app) .topbar .topsearch{margin-left:min(1rem,14px)} }
 @media (min-width:600px){
   body .topbar.named .brand .word{display:inline}
+  body:is(.app,:not(.app)) .topbar.nameless .brand .word{display:none}
   body .topbar.named.named .right{padding-left:max(0px,8px - .25rem)}
   body .topbar.named.named .topsearch{min-width:calc(4.3rem + 32px);margin-left:0} }
 .suggest-list li.head{padding:.5rem 1rem .2rem;font-size:.78rem;font-weight:700;text-transform:uppercase;

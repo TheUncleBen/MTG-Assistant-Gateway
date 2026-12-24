@@ -904,11 +904,11 @@
     return r.width > 0 && r.bottom <= word.parentElement.getBoundingClientRect().bottom + 1;
   }
   function name() {
-    bar.classList.remove("named");
+    bar.classList.remove("named", "nameless");
     if (window.innerWidth < 600 || !(body.classList.contains("app") || RAIL.matches)) return;
     if (parseFloat(getComputedStyle(document.documentElement).fontSize) <= 14.5 || seen()) return;
     bar.classList.add("named");
-    if (!seen()) bar.classList.remove("named");
+    if (!seen()) bar.classList.replace("named", "nameless");
   }
   if (!word) return;
   name();
