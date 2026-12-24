@@ -896,6 +896,33 @@
 
 (function () {
   "use strict";
+  var body = document.body;
+  var bar = document.querySelector(".topbar"), word = bar && bar.querySelector(".brand .word");
+  var RAIL = window.matchMedia("(min-width:600px) and (max-width:1279.98px) and ((pointer:coarse) or (hover:none))");
+  function seen() {
+    var r = word.getBoundingClientRect();
+    return r.width > 0 && r.bottom <= word.parentElement.getBoundingClientRect().bottom + 1;
+  }
+  function name() {
+    bar.classList.remove("named");
+    if (window.innerWidth < 600 || !(body.classList.contains("app") || RAIL.matches)) return;
+    if (parseFloat(getComputedStyle(document.documentElement).fontSize) <= 14.5 || seen()) return;
+    bar.classList.add("named");
+    if (!seen()) bar.classList.remove("named");
+  }
+  if (!word) return;
+  name();
+  if (window.ResizeObserver) {
+    var sizes = new ResizeObserver(name);
+    sizes.observe(word);
+    if (bar.querySelector(".lbl-em")) sizes.observe(bar.querySelector(".lbl-em"));
+  }
+  window.addEventListener("resize", name);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(name);
+})();
+
+(function () {
+  "use strict";
   if (!document.body.classList.contains("app")) return;
   var n = 0;
   [].forEach.call(document.querySelectorAll("form"), function (f) {

@@ -2324,6 +2324,10 @@ _TOPSEARCH_CSS = """
   body .topbar .topsearch{min-width:min(8.1rem + 51px,100cqw - 7.8rem)} }
 @media (min-width:900px) and (max-width:1279.98px) and ((pointer:coarse) or (hover:none)){
   body:not(.app) .topbar .topsearch{margin-left:min(1rem,14px)} }
+@media (min-width:600px){
+  body .topbar.named .brand .word{display:inline}
+  body .topbar.named.named .right{padding-left:max(0px,8px - .25rem)}
+  body .topbar.named.named .topsearch{min-width:calc(4.3rem + 32px);margin-left:0} }
 .suggest-list li.head{padding:.5rem 1rem .2rem;font-size:.78rem;font-weight:700;text-transform:uppercase;
   letter-spacing:.04em;color:var(--menu-head);cursor:default}
 .suggest-list li.head:hover{background:none}

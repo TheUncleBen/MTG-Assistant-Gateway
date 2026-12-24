@@ -175,8 +175,33 @@ def test_a_tablet_browser_has_one_bar_row_and_the_name_where_it_fits_at_large_te
         page.set_viewport_size({"width": width, "height": 800})
         redrawn(page)
         bars[width] = page.evaluate(BAR)
-    named = [w for w, b in bars.items() if b["name"]]
-    assert named == ([984, 1100, 1190, 1279] if px == 28 else [1190, 1279]), bars
+    assert [w for w, b in bars.items() if w >= 984 and not b["name"]] == [], bars
     assert [
         w for w, b in bars.items() if b["rows"] > 1 or b["high"] > px * 3 or b["gap"] < 7.5 or b["wide"] > 0
     ] == []
+
+
+@pytest.mark.parametrize("key", ["tablet", "app"])
+def test_the_server_name_takes_the_place_of_the_long_search_hint(screen, server, key):  # noqa: F811
+    page = screen(key)
+    page.set_viewport_size({"width": 834, "height": 800})
+    open_page(page, server.base + "/history")
+    plain = page.evaluate(BAR)
+    assert plain["asked"] == "Cards and decks" and plain["name"]
+    page.evaluate("() => { document.documentElement.style.fontSize = '28px' }")
+    redrawn(page)
+    seen = {}
+    for width in (600, 720, 780, 834, 884, 984):
+        page.set_viewport_size({"width": width, "height": 800})
+        redrawn(page)
+        b = seen[width] = page.evaluate(BAR)
+        assert b["rows"] == 1 and b["gap"] >= 7.5 and b["wide"] <= 0, (width, b)
+    assert [w for w, b in seen.items() if b["name"]] == [834, 884, 984]
+    assert [w for w, b in seen.items() if b["asked"] == "Search"] == [834, 884]
+    page.set_viewport_size({"width": 834, "height": 800})
+    page.evaluate(
+        "(t) => { document.querySelector('.brand .word').textContent = t }", "A longer name of a server " * 2
+    )
+    redrawn(page)
+    long = page.evaluate(BAR)
+    assert not long["name"] and long["asked"] == "Cards and decks", long
