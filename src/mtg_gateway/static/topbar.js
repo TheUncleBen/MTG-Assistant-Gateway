@@ -905,7 +905,7 @@
   }
   function name() {
     bar.classList.remove("named", "nameless");
-    if (window.innerWidth < 600 || !(body.classList.contains("app") || RAIL.matches)) return;
+    if (window.innerWidth < 600 || !(body.matches(".app, .navrail") || RAIL.matches)) return;
     if (parseFloat(getComputedStyle(document.documentElement).fontSize) <= 14.5 || seen()) return;
     bar.classList.add("named");
     if (!seen()) bar.classList.replace("named", "nameless");
@@ -914,8 +914,7 @@
   name();
   if (window.ResizeObserver) {
     var sizes = new ResizeObserver(name);
-    sizes.observe(word);
-    if (bar.querySelector(".lbl-em")) sizes.observe(bar.querySelector(".lbl-em"));
+    [word, bar.querySelector(".brand .mark"), bar.querySelector(".lbl-em")].forEach(function (e) { if (e) sizes.observe(e); });
   }
   window.addEventListener("resize", name);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(name);

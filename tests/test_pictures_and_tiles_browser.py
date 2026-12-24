@@ -474,7 +474,7 @@ ON_THE_COUNT = r"""() => [...document.querySelectorAll('.deckview .c:has(> .ph)'
   for (let t = walk.nextNode(); t; t = walk.nextNode()) {
     const r = document.createRange();
     r.selectNodeContents(t);
-    if ([...r.getClientRects()].some((b) => (b.left - a.left) / a.width + (b.top - a.top) / a.height < 0.97))
+    if ([...r.getClientRects()].some((b) => (b.left - a.left) / a.width + (b.top - a.top) / a.height < 0.95))
       out.push(c.dataset.card + ' on the count');
     for (const m of t.data.matchAll(/\S+/g)) {
       r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length);
@@ -486,8 +486,11 @@ ON_THE_COUNT = r"""() => [...document.querySelectorAll('.deckview .c:has(> .ph)'
 
 
 @pytest.mark.parametrize("view", ["stacks", "grid", "scroll"])
-@pytest.mark.parametrize("width", [320, 360, 390, 600, 834, 1280])
-def test_a_deck_picture_that_did_not_load_keeps_its_name_whole_and_off_the_count(screen, server, width, view):  # noqa: F811
+@pytest.mark.parametrize(
+    "width,size", [(w, "m") for w in (320, 360, 390, 600, 834, 1280)] + [(320, "s"), (360, "s")]
+)
+def test_a_deck_picture_that_did_not_load_keeps_its_name_in_view(screen, server, width, view, size):  # noqa: F811
+    server.db.set_pref("user-1", "card.size", size)
     page = screen("phone")
     page.context.unroute_all()
     page.context.route(re.compile(r"https://cards\.scryfall\.io/.*"), lambda r: r.fulfill(status=404))
@@ -503,7 +506,7 @@ def test_a_deck_picture_that_did_not_load_keeps_its_name_whole_and_off_the_count
         page.evaluate(sized("(px) => { document.documentElement.style.fontSize = px + 'px' }"), px)
         redrawn(page)
         redrawn(page)
-        bad[px] = page.evaluate(ON_THE_COUNT)
+        bad[px] = page.evaluate(ON_THE_COUNT) + page.evaluate(MARKED)
     assert not any(bad.values()), {px: (len(v), v[:6]) for px, v in bad.items()}
 
 

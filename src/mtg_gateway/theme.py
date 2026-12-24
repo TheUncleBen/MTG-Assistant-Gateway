@@ -879,7 +879,7 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 .topbar{container:topbar / inline-size}
 @media (min-width:600px) and (max-width:899.98px) and (not ((pointer:coarse) or (hover:none))){
   @container topbar (width < 42.5em){ __NAVROW__ } }
-@media (min-width:900px) and (not ((pointer:coarse) or (hover:none))),(min-width:1280px){
+@media (min-width:900px) and (not ((max-width:1279.98px) and ((pointer:coarse) or (hover:none)))){
   @container topbar (width < 58em){ __NAVROW__ } }
 .home .hero{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 1rem;
   margin:0 0 1rem}
@@ -2329,7 +2329,8 @@ _TOPSEARCH_CSS = """
   body .topbar.named .brand .word{display:inline}
   body:is(.app,:not(.app)) .topbar.nameless .brand .word{display:none}
   body .topbar.named.named .right{padding-left:max(0px,8px - .25rem)}
-  body .topbar.named.named .topsearch{min-width:calc(4.3rem + 32px);margin-left:0} }
+  body .topbar.named.named .topsearch{min-width:calc(4.3rem + 32px);margin-left:0}
+  body.navrail .topbar.named .topsearch{contain:inline-size} }
 .suggest-list li.head{padding:.5rem 1rem .2rem;font-size:.78rem;font-weight:700;text-transform:uppercase;
   letter-spacing:.04em;color:var(--menu-head);cursor:default}
 .suggest-list li.head:hover{background:none}
