@@ -162,7 +162,6 @@
       document.body.classList.contains("app");
   };
   var enc = encodeURIComponent;
-  var MORE_FOLDED_ON_PHONE = false;
   function readJson(attr, fallback) { try { return JSON.parse(cards.getAttribute(attr)) || fallback; } catch (e) { return fallback; } }
   var deckCats = readJson("data-cats", []);
   var sideCat = cards.getAttribute("data-side") || "Maybeboard";
@@ -561,7 +560,7 @@
     m.appendChild(menuItem("Color tag…", "tag", function () { customTagForm(card, m); }));
     var more = [menuItem("Mana value…", "edit", function () { manaValueForm(card, m); })];
     if (window.MtgMenu) more.push(menuItem("Copy name", "copy", function () { closeMenu(); window.MtgMenu.copyAndSay(name, "Name copied."); }));
-    appendGroup(m, "More", more, MORE_FOLDED_ON_PHONE && narrow());
+    appendGroup(m, "More", more, narrow());
     m.appendChild(el("div", "sep"));
     m.appendChild(menuItem(removeLabel(card), "x", function () { customRemove(card); }, "danger"));
   }
@@ -2777,7 +2776,7 @@
       more.push(scry);
       var report = reportItem(card, name);
       if (report) more.push(report);
-      appendGroup(m, "More", more, MORE_FOLDED_ON_PHONE && narrow());
+      appendGroup(m, "More", more, narrow());
       if (edits) {
         m.appendChild(el("div", "sep"));
         m.appendChild(menuItem(removeLabel(card), "x", function () { removeCard(card); }, "danger"));
