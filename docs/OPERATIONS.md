@@ -889,7 +889,8 @@ request decides); a token refresh it needs is stored and logged as the deck
 sync's. The Updated and Needs a look marks are kept with the proposal, so a
 restart keeps them. Not yet confirmed live: whether Archidekt moves a deck's "updated" time on
 every card change. If it doesn't, a change can go unmarked, and Apply still
-checks the change against the deck as it is now before sending anything.
+checks the change against the deck as it is now before sending anything. [KNOWN-GAPS.md](KNOWN-GAPS.md)
+lists everything else that has not been tried on Archidekt itself.
 
 Each member also has their own limits, so one looping assistant can't keep
 Archidekt busy for everyone:
