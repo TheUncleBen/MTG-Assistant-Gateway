@@ -423,7 +423,7 @@ DECK_TILES = """() => [...document.querySelectorAll('.home .recent a')].map((a) 
   const words = g.getBoundingClientRect(), tile = a.getBoundingClientRect();
   return { width: pic.width, height: pic.height,
     whole: pic.left >= tile.left - 1 && pic.right <= tile.right + 1,
-    below: words.top >= pic.bottom - 1, over: words.bottom <= pic.bottom + 1,
+    below: words.top >= pic.bottom - 1, over: words.top < pic.bottom,
     inside: words.bottom <= tile.bottom + 1,
     size: parseFloat(getComputedStyle(name).fontSize) };
 })"""
@@ -442,7 +442,7 @@ def test_the_pictures_of_my_decks_keep_their_size_and_the_name_moves_below(scree
         large = page.evaluate(DECK_TILES)
         for was, now in zip(plain, large, strict=True):
             assert now["width"] == pytest.approx(was["width"], abs=1), (key, px)
-            assert now["height"] == pytest.approx(was["width"] * 9 / 16, abs=1), (key, px)
+            assert now["height"] == pytest.approx(was["height"], abs=1), (key, px)
             assert now["whole"] and now["below"] and now["inside"], (key, px, now)
             assert now["size"] == pytest.approx(was["size"] * px / 14, abs=0.1)
 

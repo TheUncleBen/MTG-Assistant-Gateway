@@ -909,7 +909,7 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
   font-weight:700}
 .home .recent a > *{grid-area:1/1;min-width:0}
 .home .recent a .cover{justify-self:start;align-self:start;width:min(100%,max(var(--pic,100%),var(--plain)));
-  aspect-ratio:16/9;min-height:var(--plain);background:center/cover no-repeat}
+  aspect-ratio:16/9;background:center/cover no-repeat}
 .home .recent a .cover[style]{background-color:var(--surface-3)}
 .home .recent a span{align-self:end;padding:.4rem min(.5rem,8px) 0;
   border-bottom:.4rem solid transparent;
