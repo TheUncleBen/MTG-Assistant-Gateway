@@ -471,3 +471,55 @@ def test_the_small_charts_in_one_row_stand_on_one_line(chromium, server, size: i
                 bad[width] = row
     assert not bad, bad
     page.context.close()
+
+
+def test_the_90_day_charts_stay_inside_their_tiles(chromium, server) -> None:  # noqa: F811
+    sid, _ = _seed(server)
+    page = _tab(chromium, server.base, sid, 390)
+    for size in (14, 20, 28):
+        for width in (320, 390, 560, 640, 904, 1100, 1160, 1600):
+            page.set_viewport_size({"width": width, "height": 860})
+            open_page(page, f"{server.base}/admin/metrics?days=90")
+            if width < 600:
+                page.locator(".glance-lbl").click()
+            page.evaluate(
+                f"() => document.documentElement.style.setProperty('font-size', '{size}px', 'important')"
+            )
+            redrawn(page)
+            got = page.evaluate(
+                """() => [...document.querySelectorAll('.adm .wdg .spark')].map(s => [s.children.length,
+                  s.lastElementChild.getBoundingClientRect().right -
+                  s.closest('.wdg').getBoundingClientRect().right,
+                  s.lastElementChild.getBoundingClientRect().width])"""
+            )
+            over = page.evaluate("() => document.documentElement.scrollWidth - innerWidth")
+            assert len(got) == 4 and all(n == 90 and past < 0 and w > 0.7 for n, past, w in got), (
+                size,
+                width,
+                got,
+            )
+            assert over <= 0, (size, width, over)
+    page.context.close()
+
+
+@pytest.mark.parametrize("name", ["Claude Desktop", "GitHub Copilot"])
+def test_a_common_app_name_takes_one_line_in_activity(chromium, server, name: str) -> None:  # noqa: F811
+    sid, _ = _seed(server)
+    server.db.upsert_user(
+        "user-1", email="a@example.test", name=None, preferred_username="alice", groups=["mtg-admins"]
+    )
+    _connect(server, name)
+    server.db.audit("card_added", sub="user-1", client_id="long-app", detail={"count": 3})
+    page = _tab(chromium, server.base, sid, 1280)
+    for width in (900, 1100, 1280, 1440):
+        page.set_viewport_size({"width": width, "height": 860})
+        open_page(page, f"{server.base}/admin/activity")
+        lines = page.evaluate(
+            """name => [...document.querySelectorAll('.act-table .ui-app .nm')]
+            .filter(e => e.textContent === name).map(e => {
+              const r = document.createRange(); r.selectNodeContents(e);
+              return r.getClientRects().length; })""",
+            name,
+        )
+        assert lines and set(lines) == {1}, (width, lines)
+    page.context.close()

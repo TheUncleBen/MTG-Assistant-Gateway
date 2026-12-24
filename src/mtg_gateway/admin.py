@@ -660,6 +660,7 @@ ADMIN_CSS = """
 .adm .wdg .det .tx{flex:1 1 100%}
 .adm .spark{flex:1 1 100%;display:flex;align-items:flex-end;gap:3px;height:36px;margin:.1rem 0 0;
   border-bottom:1px solid var(--border)}
+.adm .spark:has(> i:nth-child(32)){gap:.25%}
 .adm .spark i{flex:1;display:block;min-height:0;background:var(--text-muted);border-radius:2px 2px 0 0}
 .adm .wdg .det:has(> .spark){flex:1 1 auto;align-content:space-between}
 .adm .wdg .lbls{container-type:inline-size;flex:1 1 100%;min-width:0}

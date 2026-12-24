@@ -258,7 +258,8 @@ Version numbers are dates now, and four libraries get their security updates.
 - After a quantity step or Remove in a scanned card's menu, the keyboard position stays at that
   place in the list.
 - The end of a waiting change's page no longer sits under the Apply and Reject bar on phones.
-- The small charts on Admin: metrics line up when one tile has two buttons.
+- The small charts on Admin: metrics line up when one tile has two buttons, and the 90-day ones
+  stay inside their tile.
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.

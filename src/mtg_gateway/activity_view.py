@@ -951,7 +951,7 @@ ACT_CSS = """
 ADMIN_CSS = (
     ACT_CSS
     + """
-.act-admin .act-table .tr{grid-template-columns:15rem 6.5rem minmax(0,1fr) 7rem 6.5rem 88px}
+.act-admin .act-table .tr{grid-template-columns:15rem 6.5rem minmax(0,1fr) 8rem 6.5rem 88px}
 .act-admin .act-table .tr.th > span:last-child{text-align:right}
 @container (max-width:61em){
   .act-admin .act-table .tr.ev{grid-template-columns:auto minmax(0,1fr) auto 88px;
