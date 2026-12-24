@@ -234,6 +234,18 @@ PLANTS: dict[str, Plant] = {
         "<div style='width:60px;overflow:hidden;white-space:nowrap'><b>What happens in it</b></div>",
         "<div style='position:absolute;width:1px;height:1px;overflow:hidden;white-space:nowrap'><b>What happens in it</b></div>",
     ),
+    "a name twice in one row": Plant(
+        "label-twice",
+        "<div class=ui-table><div class='tr th'><b>Thread</b><b>By</b></div><div class=tr><span>Old news "
+        "<i class=sub>amy</i></span><span class=md-hide>amy</span></div></div>",
+        "<div class=ui-table><div class='tr th'><b>Thread</b><b>By</b><b>Last</b></div><div class=tr>"
+        "<span>Old news</span><span class=md-hide>amy</span><span><i class=sub>amy</i> · 2 h ago</span></div></div>",
+    ),
+    "an empty value on the page": Plant(
+        "raw-value",
+        "<p>Paid to: None</p>",
+        "<select><option>TCG Land</option><option>None</option></select>",
+    ),
     "a small link beside a label": Plant(
         "target",
         "<ul><li>Tools <a href='#'>Edit</a></li></ul>",

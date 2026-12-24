@@ -91,6 +91,9 @@ def stock(server) -> None:
     ark.decks[45].setdefault("customCards", []).append(
         {"id": 3101, "quantity": 2, "categories": ["Artifact"], "card": mentor}
     )
+    ark.decks[47].setdefault("customCards", []).append(
+        {"id": 3102, "quantity": 1, "categories": ["Creature"], "card": _custom(42, "Quiet Archivist", 79)}
+    )
     ark.decks[45]["cards"][0]["notes"] = "Keep this one: it is signed."
     ark.account.pins["alice"] = [
         {"id": 31, "card": ark.account._card(9003), "notes": "for Meren", "modifier": "Normal", "quantity": 1}
@@ -164,6 +167,12 @@ PLACES: dict[str, list[dict]] = {
             "go": """async (go) => {
               go.menu(await go.find(() => [...document.querySelectorAll('.tr[id^=wr-]')].find((r) => !r.querySelector('.wcard[data-card]'))));
             }""",
+        },
+    ],
+    "/decks/47": [
+        {
+            "what": "a custom card in someone else's deck",
+            "go": """async (go) => { (await go.row((c) => c.dataset.customId)).click(); }""",
         },
     ],
     "/decks/45": [

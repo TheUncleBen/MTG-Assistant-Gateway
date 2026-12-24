@@ -124,11 +124,8 @@ def test_the_matrix_lists_every_page_and_screen() -> None:
 
     listed = M.every_page("PENDING")
     topics = [f"/guide/{sid}" for *_, secs in guide.PARTS for sid, _icon, _label in secs]
-    assert [
-        p
-        for p in [*HANDOVER_PAGES, *topics, *sites.PUBLIC, *sites.ADMIN, *M.pages("PENDING")]
-        if p not in listed
-    ] == []
+    wanted = [*HANDOVER_PAGES, *topics, *sites.PUBLIC, *sites.ADMIN, *M.pages("PENDING")]
+    assert {p for p in wanted if p not in listed} == set(M.NOT_PAGES)
     assert len(listed) == len(set(listed))
     assert list(SCREENS) == [d.key for d in M.DISPLAYS]
     assert {d.width for d in M.DISPLAYS} >= {360, 412, 600, 673, 720, 800, 834, 884, 940, 984, 1280, 1920}

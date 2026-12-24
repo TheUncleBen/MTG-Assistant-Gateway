@@ -137,6 +137,11 @@ ANDROID_PAGES = [
     f"{ANDROID}{path}"
     for path in ("/install?for=android", "/install?for=skill", "/install", "/app", "/account")
 ]
+NOT_PAGES = {
+    "/decks/42/made": "an answer in JSON for a script",
+    "/history/running": "an answer in JSON for a script",
+    "/history/reports/r1/changes": "a piece of a page that a script puts in",
+}
 BROKEN_PAGES = [f"{BROKEN}/collection?view={view}" for view in ("grid", "list")]
 
 
@@ -151,7 +156,7 @@ def every_page(pending: str) -> list[str]:
         *sites.ADMIN,
         *ANDROID_PAGES,
     ]
-    return list(dict.fromkeys(pages(pending) + more))
+    return [p for p in dict.fromkeys(pages(pending) + more) if p not in NOT_PAGES]
 
 
 STATES = {
@@ -867,7 +872,8 @@ CHECKS = (
       add('unstyled', el, 'an opened card viewer drawn without its styles, in the page instead of over it');
   }
 
-  const text = document.body.innerText;
+  let text = document.body.innerText;
+  for (const sel of document.querySelectorAll('select')) if (sel.innerText.trim()) text = text.replace(sel.innerText, [...sel.selectedOptions].map(o => o.text).join(' '));
   const raws = [
     [/\b(undefined|NaN)\b/, 'a program value'], [/\[object \w+\]/, 'a program value'],
     [/(^|[\s:(])(null|None)([\s).,]|$)/m, 'an empty value'],
@@ -1339,6 +1345,12 @@ CHECKS = (
     }
   }
 
+  const ownFact = (tr, n) => {
+    const i = [...tr.children].findIndex(c => c.contains(n));
+    const box = tr.closest('table, .ui-table'), hd = box.querySelector(':scope > .th, :scope > .tr.th, :scope > thead > tr') || box.querySelector('tr');
+    const head = hd && hd.children.length === tr.children.length ? hd.children[i] : null;
+    return i > 0 && !!head && visible(head) && !!head.textContent.trim() && tr.children[i].textContent.trim() !== n.textContent.trim();
+  };
   for (const tr of main.querySelectorAll('.ui-table .tr, table tr')) {
     if (!visible(tr)) continue;
     const seen = new Map();
@@ -1348,7 +1360,7 @@ CHECKS = (
       const t = n.textContent.trim();
       if (t.length < 3 || /^[\d.,$%:\s\/-]+$/.test(t) || !visible(n.parentElement)) continue;
       const variant = !!n.parentElement.closest('.sub, .sm-only, .md-hide, .sm-hide, .lg-only, .md-only');
-      if (seen.has(t) && variant && seen.get(t)) { dup = n.parentElement; break; }
+      if (seen.has(t) && variant && seen.get(t) && !ownFact(tr, n)) { dup = n.parentElement; break; }
       if (!seen.has(t)) seen.set(t, variant);
     }
     if (dup) { add('label-twice', dup, 'the same label twice in one row'); break; }
@@ -2458,8 +2470,7 @@ MENU_CHECK = (
   const vh = window.innerHeight;
   const POPS = '.ctxmenu,.menu,[role=menu],[role=listbox],[role=dialog],dialog[open],.sheet';
   let pop = null;
-  if (t.tagName === 'SUMMARY') {
-    if (!t.parentElement.open) return null;
+  if (t.tagName === 'SUMMARY' && t.parentElement.open) {
     pop = [...t.parentElement.children].find(c => c !== t && visible(c)) || null;
   } else {
     let best = 0;
