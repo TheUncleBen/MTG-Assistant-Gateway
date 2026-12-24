@@ -541,7 +541,9 @@
     x.setAttribute("aria-label", "Close");
     x.appendChild(el("span", "x", "×"));
     x.addEventListener("click", closeSheet);
-    head.appendChild(x);
+    var hold = el("div", "xhold");
+    hold.appendChild(x);
+    box.appendChild(hold);
     box.appendChild(head);
 
     var f1 = el("div", "field");

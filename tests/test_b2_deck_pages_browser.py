@@ -747,6 +747,8 @@ def test_the_toasts_cross_stays_on_its_first_line(server: Server, width: int) ->
         card.click(button="right")
         menu = page.locator(".ctxmenu[role=menu]")
         menu.wait_for(timeout=3000)
+        if menu.locator("button.ghead.fold").count():
+            menu.locator("button.ghead.fold").click()
         menu.locator("[role=menuitemcheckbox]", has_text="Companion").click()
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
         settled(page)

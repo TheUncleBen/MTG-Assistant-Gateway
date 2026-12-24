@@ -750,7 +750,6 @@ def test_undo_of_a_remove_restores_every_category_and_a_note_is_warned_about(ser
         dialog.locator("button", has_text="Keep it").click()
         quiet(page)
         assert sent == [] and server.quantity("Cultivate") == 1
-        page.keyboard.press("Escape")
         card.click(button="right")
         menu.wait_for(timeout=3000)
         menu.locator("[role=menuitem]", has_text="Remove from deck").click()
@@ -974,6 +973,7 @@ def test_every_card_menu_row_and_step_is_finger_sized_on_a_phone(server: Server)
         menu = page.locator(".ctxmenu[role=menu]")
         menu.wait_for(timeout=3000)
         menu.locator("button.more", has_text="Move to").click()
+        menu.locator("button.ghead.fold").click()
         settled(page)
         rows = page.evaluate(MENU_ROWS)
         texts = [r["text"] for r in rows]

@@ -85,19 +85,13 @@
   }
 
   function fill(text, name) { return (text || "").replace("{name}", name); }
-  function setButtonText(btn, text) {
-    if (!btn) return;
-    var last = btn.lastChild;
-    if (last && last.nodeType === 3) last.textContent = (btn.firstChild !== last ? " " : "") + text;
-    else btn.appendChild(document.createTextNode(text));
-  }
   function retitle(box, mode, name) {
     var t = box.getAttribute(mode === "edit" ? "data-t-edit" : mode === "new" ? "data-t-new" : "data-t");
     var h = $(".bh h2", box);
     if (t && h) h.textContent = fill(t, name);
     var ok = box.getAttribute(mode === "edit" ? "data-ok-edit" : mode === "new" ? "data-ok-new" : "data-ok");
     var btns = $$(".acts button[type=submit]", box);
-    if (ok) setButtonText(btns[btns.length - 1], fill(ok, name));
+    if (ok) Box.setText(btns[btns.length - 1], fill(ok, name));
   }
   function setValue(box, name, value) {
     var i = $("[name='" + name + "']", box);

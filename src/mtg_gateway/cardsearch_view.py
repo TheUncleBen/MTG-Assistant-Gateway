@@ -169,8 +169,10 @@ details.cs-more > .cs-grid{margin:.5rem 0 0}
 .addsheet .box{width:min(100%,27rem);max-height:100%;overflow:auto;overscroll-behavior:contain;
   background:var(--surface);color:var(--text);border:1px solid var(--border);
   border-radius:var(--radius-panel);padding:1.25rem;box-shadow:0 12px 40px rgba(0,0,0,.5);
-  display:flex;flex-direction:column;gap:.9rem}
-.addsheet .head{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;min-width:0}
+  display:flex;flex-direction:column;gap:.9rem;
+  --xg:.9rem;--xw:max(2.4rem,44px);--xh:var(--ctl);--xp:1.25rem;--xi:1.25rem}
+.addsheet .box > *{flex-shrink:0}
+.addsheet .head{display:flex;align-items:flex-start;min-width:0;padding-right:calc(var(--xw) + .75rem)}
 .addsheet h3{margin:0;font-size:1.25rem;line-height:1.25;overflow-wrap:break-word;min-width:0;display:flex;
   flex-wrap:wrap;align-items:center;gap:.4rem .5rem}
 .addsheet .close{flex:none;margin:0;width:max(2.4rem,44px);min-height:var(--ctl);height:max(2.4rem,44px);

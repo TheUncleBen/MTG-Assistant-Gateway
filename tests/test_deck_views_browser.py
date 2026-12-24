@@ -501,7 +501,7 @@ def test_brewer_view_and_custom_mana_value(server: Server, width: int, scheme: s
         _shot(page, f"deck-brewer-{width}-{scheme}")
         row.scroll_into_view_if_needed()
         row.click(button="right")
-        page.locator(".ctxmenu [role=menuitem]", has_text="Mana value").click()
+        _more(page).locator("[role=menuitem]", has_text="Mana value").click()
         assert page.locator(".ctxmenu .mvform button", has_text="Clear").count() == 0
         page.locator(".ctxmenu .mvform input").fill("25")
         page.locator(".ctxmenu .mvform button", has_text="Save").click()
@@ -544,7 +544,7 @@ def test_mana_value_saves_in_the_background(server: Server, width: int, scheme: 
 
         def save(value: str) -> None:
             row.click(button="right")
-            page.locator(".ctxmenu [role=menuitem]", has_text="Mana value").click()
+            _more(page).locator("[role=menuitem]", has_text="Mana value").click()
             page.locator(".ctxmenu .mvform input").fill(value)
             page.locator(".ctxmenu .mvform button", has_text="Save").click()
 
@@ -576,7 +576,7 @@ def test_mana_value_saves_in_the_background(server: Server, width: int, scheme: 
         assert row.get_attribute("data-mv") == "3"
         assert _rows(server, "Cultivate")[0]["customCmc"] == 3
         row.click(button="right")
-        page.locator(".ctxmenu [role=menuitem]", has_text="Mana value").click()
+        _more(page).locator("[role=menuitem]", has_text="Mana value").click()
         assert page.locator(".ctxmenu .mvform input").input_value() == "3"
         assert errors == []
         browser.close()
@@ -619,6 +619,15 @@ def _select_cards(page) -> None:
     if on:
         sheet.locator(".acts button", has_text="Done").click()
     page.locator(".mtgbox-scrim").wait_for(state="detached")
+
+
+def _more(page):
+    menu = page.locator(".ctxmenu[role=menu]")
+    menu.wait_for(timeout=3000)
+    fold = menu.locator("button.ghead.fold")
+    if fold.count():
+        fold.click()
+    return menu
 
 
 def _open_menu(page, row):
@@ -824,7 +833,7 @@ def test_mana_value_grouping_restacks_at_once(server: Server, width: int, height
 
         def save(value: str) -> None:
             _open_menu(page, row)
-            page.locator(".ctxmenu [role=menuitem]", has_text="Mana value").click()
+            _more(page).locator("[role=menuitem]", has_text="Mana value").click()
             page.locator(".ctxmenu .mvform input").fill(value)
             page.locator(".ctxmenu .mvform button", has_text="Save").click()
 
@@ -863,7 +872,7 @@ def test_mana_value_grouping_restacks_at_once(server: Server, width: int, height
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
         assert "Cultivate" in page.evaluate(stacks)["5 mana value"]
         _open_menu(page, row)
-        page.locator(".ctxmenu [role=menuitem]", has_text="Mana value").click()
+        _more(page).locator("[role=menuitem]", has_text="Mana value").click()
         page.locator(".ctxmenu .mvform button", has_text="Clear").click()
         assert "Cultivate" in page.evaluate(stacks)["3 mana value"] and cell.inner_text() == "3"
         page.locator(".deck-toast .msg", has_text="Saved").wait_for(timeout=8000)
@@ -994,7 +1003,7 @@ def test_two_refused_mana_values_put_back_the_value_archidekt_has(
 
         def save(value: str) -> None:
             row.click(button="right")
-            page.locator(".ctxmenu [role=menuitem]", has_text="Mana value").click()
+            _more(page).locator("[role=menuitem]", has_text="Mana value").click()
             page.locator(".ctxmenu .mvform input").fill(value)
             page.locator(".ctxmenu .mvform button", has_text="Save").click()
 

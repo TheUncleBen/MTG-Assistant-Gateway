@@ -210,7 +210,9 @@
     closeBtn.setAttribute("title", "Close");
     closeBtn.appendChild(el("span", "x", "×"));
     closeBtn.addEventListener("click", function () { close(false); });
-    head.appendChild(closeBtn);
+    var shut = el("div", "shut"), hold = el("div", "hold");
+    hold.appendChild(closeBtn);
+    shut.appendChild(hold);
     var faces = card.faces && card.faces.length > 1 ? card.faces : [{ type: card.type, text: card.text, pt: card.pt, loyalty: card.loyalty, flavor: card.flavor }];
     if (card.ctx) side.appendChild(ctxBlock(card));
     side.appendChild(marksBlock(card));
@@ -278,8 +280,10 @@
       }
       box.appendChild(pane);
       box.appendChild(head);
+      box.appendChild(shut);
       box.appendChild(side);
       v.appendChild(box);
+      keepShut(box, shut);
       return closeBtn;
     }
     var rbtn = el("button", "btn small cv-disc", "Rulings");
@@ -361,9 +365,22 @@
     }
     box.appendChild(pane);
     box.appendChild(head);
+    box.appendChild(shut);
     box.appendChild(side);
     v.appendChild(box);
+    keepShut(box, shut);
     return closeBtn;
+  }
+  function keepShut(box, shut) {
+    function run() {
+      shut.style.height = "0px";
+      shut.style.height = Math.max(0, box.scrollHeight - 1) + "px";
+    }
+    run();
+    if (!window.ResizeObserver) return;
+    var ro = new ResizeObserver(run);
+    ro.observe(box);
+    [].forEach.call(box.querySelectorAll(".pane, .head, .info, .info > *"), function (n) { ro.observe(n); });
   }
   function ctxBlock(card) {
     var box = el("div", "cv-ctx");

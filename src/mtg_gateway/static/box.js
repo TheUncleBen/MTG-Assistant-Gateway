@@ -85,7 +85,7 @@
     var pinned = body ? Math.min(panel.getBoundingClientRect().height, window.innerHeight) - body.clientHeight
       : (head ? head.offsetHeight : 0) + (acts ? acts.offsetHeight : 0);
     var scrolls = body && body.scrollHeight > body.clientHeight + 1;
-    if (scrolls && pinned > window.innerHeight / 3) panel.classList.add("flow");
+    if (scrolls && pinned > (window.innerHeight - (Layers ? Layers.room() : 0)) / 3) panel.classList.add("flow");
     fade(b);
   }
   function watchFit(b) {
@@ -171,6 +171,12 @@
     x.appendChild(icon("x"));
     return x;
   }
+  function keepClose(panel, x) {
+    if (x.parentNode && x.parentNode.classList.contains("bxhold")) return;
+    var hold = el("div", "bxhold");
+    hold.appendChild(x);
+    panel.insertBefore(hold, panel.firstChild);
+  }
   var titles = 0;
   function openBox(o) {
     o = o || {};
@@ -184,8 +190,8 @@
     panel.setAttribute("aria-labelledby", h.id);
     if (o.label) panel.setAttribute("aria-label", o.label);
     head.appendChild(h);
-    head.appendChild(closeButton());
     panel.appendChild(head);
+    keepClose(panel, closeButton());
     var body = el("div", "body");
     panel.appendChild(body);
     var note = el("p", "notice error boxnote");
@@ -214,8 +220,9 @@
     if (!bx) {
       var head = node.querySelector(".bh");
       if (!head) { head = el("div", "bh"); if (h) head.appendChild(h); node.insertBefore(head, node.firstChild); }
-      head.appendChild(closeButton());
+      bx = closeButton();
     }
+    keepClose(node, bx);
     var body = node.querySelector(".body"), acts = node.querySelector(".acts");
     if (!acts) { acts = el("div", "acts"); node.appendChild(acts); }
     var note = node.querySelector(".boxnote");
@@ -245,6 +252,13 @@
     if (o.cancel) b.setAttribute("data-cancel", "");
     if (onClick) b.addEventListener("click", onClick);
     return b;
+  }
+  function setText(node, text) {
+    if (!node) return;
+    Array.prototype.slice.call(node.childNodes).forEach(function (n) {
+      if (n.nodeType !== 1 || !n.matches("svg, img, [aria-hidden]")) node.removeChild(n);
+    });
+    node.appendChild(document.createTextNode((node.firstChild ? " " : "") + text));
   }
   function confirm(o) {
     o = o || {};
@@ -291,7 +305,7 @@
   else openAddressed();
 
   window.MtgBox = {
-    open: openBox, openElement: openElement, confirm: confirm, button: boxButton,
+    open: openBox, openElement: openElement, confirm: confirm, button: boxButton, setText: setText,
     close: function () { closeBox(true); }, isOpen: function () { return !!box; },
     current: function () { return box; }
   };

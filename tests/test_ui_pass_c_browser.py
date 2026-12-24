@@ -423,6 +423,8 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
         assert row()["label"] == "Have,#37d67a" and row()["quantity"] == 2
         card.click(button="right")
         menu.wait_for(state="visible")
+        if menu.locator("button.ghead.fold").count():
+            menu.locator("button.ghead.fold").click()
         menu.locator("[role=menuitem]", has_text="Mana value…").click()
         form = menu.locator("form.mvform")
         form.wait_for(state="visible")
@@ -436,6 +438,8 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
         assert row()["label"] == "Have,#37d67a"
         card.click(button="right")
         menu.wait_for(state="visible")
+        if menu.locator("button.ghead.fold").count():
+            menu.locator("button.ghead.fold").click()
         menu.locator("[role=menuitem]", has_text="Mana value…").click()
         menu.locator("form.mvform .acts .btn", has_text="Clear").click()
         page.locator(".deck-toast", has_text="Grizzled Mentor uses its own mana value again.").wait_for(

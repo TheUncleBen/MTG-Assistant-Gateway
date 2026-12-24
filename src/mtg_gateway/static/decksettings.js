@@ -18,9 +18,7 @@
   function count() {
     var n = $$("input[name=template]:checked", box).length;
     if (!go) return;
-    var last = go.lastChild;
-    var text = n === 0 ? " Add categories" : " Add " + n + (n === 1 ? " category" : " categories");
-    if (last && last.nodeType === 3) last.textContent = text; else go.appendChild(document.createTextNode(text));
+    window.MtgBox.setText(go, n === 0 ? "Add categories" : "Add " + n + (n === 1 ? " category" : " categories"));
     go.disabled = !$$("input[name=template]", box).length || n === 0;
   }
   function p(cls, text) { var e = document.createElement("p"); e.className = cls; e.textContent = text; return e; }

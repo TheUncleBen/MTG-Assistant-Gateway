@@ -16,7 +16,7 @@ from . import prefs, prices
 from .decks import DeckError
 from .digits import is_digits
 from .pages import _csrf, browser_session, csrf_form_ok, csrf_header_ok, login_redirect_here, read_limited
-from .theme import render
+from .theme import render, stylesheet_link
 from .watchlist_page import WATCH_PAGE_CSS, Query, alert_text, watchlist_fragment_html, watchlist_page_html
 
 if TYPE_CHECKING:
@@ -106,7 +106,8 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
             current="/watchlist",
             heading=False,
             main_class="ui-wide",
-            head_extra=f"<style>{WATCH_PAGE_CSS}</style><script src='/static/cardview.js' defer></script>"
+            head_extra=f"{stylesheet_link('deck.css')}<style>{WATCH_PAGE_CSS}</style>"
+            "<script src='/static/cardview.js' defer></script>"
             "<script src='/static/watchlist.js' defer></script>",
             sub=sub,
         )

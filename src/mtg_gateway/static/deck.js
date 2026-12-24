@@ -29,7 +29,7 @@
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (d) {
             if (d && d.busy === false) { location.reload(); return; }
-            if (d && d.changes) busy.lastChild.textContent = " Saving " + (d.changes === 1 ? "1 change" : d.changes + " changes") + "…";
+            if (d && d.changes) window.MtgBox.setText(busy, "Saving " + (d.changes === 1 ? "1 change" : d.changes + " changes") + "…");
             ask();
           })
           .catch(ask);
@@ -162,7 +162,6 @@
       document.body.classList.contains("app");
   };
   var enc = encodeURIComponent;
-  var MORE_FOLDED_ON_PHONE = false;
   function readJson(attr, fallback) { try { return JSON.parse(cards.getAttribute(attr)) || fallback; } catch (e) { return fallback; } }
   var deckCats = readJson("data-cats", []);
   var sideCat = cards.getAttribute("data-side") || "Maybeboard";
@@ -203,7 +202,6 @@
     x.addEventListener("click", function () { dismissToast(); if (opts.onDismiss) opts.onDismiss(); });
     toastEl.appendChild(x);
     document.body.appendChild(toastEl);
-    if (window.MtgMenu && window.MtgMenu.placeToast) window.MtgMenu.placeToast(toastEl);
     if (!opts.error && !opts.sticky) toastTimer = setTimeout(dismissToast, opts.ms || 9000);
     return toastEl;
   }
@@ -228,6 +226,10 @@
     try { fetch("/api/v1/proposals/" + enc(pid) + "/reject", o).catch(function () {  }); } catch (e) {  }
   }
   window.addEventListener("pagehide", function () { if (asking) { rejectProposal(asking, true); asking = null; } });
+  function ask(question) {
+    closeMenu();
+    window.MtgBox.confirm(question);
+  }
   function askConfirm(why, pid, about) {
     asking = pid;
     var declined = false;
@@ -246,7 +248,7 @@
         body.appendChild(el("p", "", about && about.cat ? "They come out of “" + about.cat + "”." : "They come out of the deck."));
         if (about && about.custom) body.appendChild(el("p", "muted small", "Restoring a snapshot doesn't put custom cards back."));
         var answered = false;
-        window.MtgBox.confirm({
+        ask({
           title: about && about.name ? "Remove " + copies + " of “" + about.name + "”?" : "Remove " + what + "?",
           body: body, ok: "Remove " + what, danger: true, cancel: "Keep them",
           onOk: function () { answered = true; asking = null; resolve(true); },
@@ -256,7 +258,7 @@
     }
     return new Promise(function (resolve) {
       var answered = false;
-      window.MtgBox.confirm({
+      ask({
         title: "Save anyway?", text: why, ok: "Save anyway", danger: true, cancel: "Keep it", focus: "cancel",
         onOk: function () { answered = true; asking = null; resolve(true); },
         onClose: function () { if (!answered) { decline(); resolve(false); } }
@@ -561,7 +563,7 @@
     m.appendChild(menuItem("Color tag…", "tag", function () { customTagForm(card, m); }));
     var more = [menuItem("Mana value…", "edit", function () { manaValueForm(card, m); })];
     if (window.MtgMenu) more.push(menuItem("Copy name", "copy", function () { closeMenu(); window.MtgMenu.copyAndSay(name, "Name copied."); }));
-    appendGroup(m, "More", more, MORE_FOLDED_ON_PHONE && narrow());
+    appendGroup(m, "More", more, narrow());
     m.appendChild(el("div", "sep"));
     m.appendChild(menuItem(removeLabel(card), "x", function () { customRemove(card); }, "danger"));
   }
@@ -2148,7 +2150,7 @@
     return new Promise(function (resolve) {
       var one = noted.length === 1, answered = false;
       var who = one ? "“" + noted[0].getAttribute("data-card") + "” has a card note" : noted.length + " of these cards have card notes";
-      window.MtgBox.confirm({
+      ask({
         title: one ? "Remove the card and its note?" : "Remove the cards and their notes?",
         text: who + " on Archidekt. Removing deletes the note for good: Undo puts the card back without it (the gateway cannot write notes).",
         ok: "Remove anyway", danger: true, cancel: one ? "Keep it" : "Keep them", focus: "cancel",
@@ -2508,7 +2510,6 @@
     menu = null; menuCard = null; menuStack = null; menuFocusBack = false; menuLayer = null;
     m.remove();
     if (menuScrim) { menuScrim.remove(); menuScrim = null; }
-    $$(".deck-toast.under-menu").forEach(function (t) { t.classList.remove("under-menu"); });
     if (layer && !fromBack && Layers) {
       scrollGrace = Date.now() + 400;
       Layers.release(layer);
@@ -2559,7 +2560,7 @@
     btn.setAttribute("role", "menuitem");
     btn.setAttribute("aria-haspopup", "true");
     btn.setAttribute("aria-expanded", "false");
-    btn.appendChild(iconSlot());
+    btn.appendChild(icon("more"));
     btn.appendChild(document.createTextNode(name));
     btn.appendChild(el("span", "chev", "›"));
     var grp = el("div", "grp");
@@ -2791,7 +2792,7 @@
       more.push(scry);
       var report = reportItem(card, name);
       if (report) more.push(report);
-      appendGroup(m, "More", more, MORE_FOLDED_ON_PHONE && narrow());
+      appendGroup(m, "More", more, narrow());
       if (edits) {
         m.appendChild(el("div", "sep"));
         m.appendChild(menuItem(removeLabel(card), "x", function () { removeCard(card); }, "danger"));
@@ -2819,7 +2820,6 @@
       document.body.appendChild(menuScrim);
     }
     document.body.appendChild(m);
-    $$(".deck-toast").forEach(function (t) { t.classList.add("under-menu"); });
     m.style.left = x + "px";
     m.style.top = y + "px";
     fit(m);
@@ -3727,7 +3727,7 @@
       var picked = function () { return $$("input[name=template]:checked", form).map(function (i) { return i.value; }); };
       var count = function () {
         var n = picked().length;
-        ok.lastChild.textContent = n === 0 ? " Add categories" : " Add " + n + (n === 1 ? " category" : " categories");
+        Box.setText(ok, n === 0 ? "Add categories" : "Add " + n + (n === 1 ? " category" : " categories"));
         ok.disabled = n === 0;
       };
       Menu.getJSON("/decks/api/templates").then(function (d) {
@@ -3998,7 +3998,10 @@
     x.setAttribute("aria-label", "Close");
     x.title = "Close";
     x.addEventListener("click", close);
-    head.appendChild(h); head.appendChild(x);
+    var hold = make("div", "xhold");
+    hold.appendChild(x);
+    head.appendChild(h);
+    box.appendChild(hold);
     box.appendChild(head);
     var how = make("details", "disclosure edhplay-steps");
     how.open = !stepsSeen();

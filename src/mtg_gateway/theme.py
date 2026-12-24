@@ -285,6 +285,7 @@ details.dd:not([open]) > .menu{display:none}
 .menu{z-index:30;min-width:200px;
   background:var(--surface-2);border-radius:var(--radius-panel);box-shadow:var(--shadow);padding:.25rem 0;
   display:flex;flex-direction:column}
+.menu > *,.ctxmenu :is(.grp,.sub,.finsub) > *{flex-shrink:0}
 details.dd .menu{position:absolute;top:calc(100% + .25rem);right:0;width:max-content;
   max-width:min(30rem,calc(100vw - 16px))}
 details.dd .menu.left{left:0;right:auto}
@@ -295,8 +296,8 @@ details.dd .menu.acct{max-height:calc(100vh - var(--bar-room,60px) - var(--tab-r
   display:flex;align-items:center;gap:.6rem;
   min-height:35px;padding:0 1rem;margin:0;width:100%;background:transparent;border:0;border-radius:0;
   color:var(--text);text-decoration:none;font:inherit;font-weight:400;font-size:1rem;cursor:pointer;
-  text-align:left;white-space:nowrap;justify-content:flex-start;height:auto}
-details.dd .menu a,details.dd .menu button{white-space:normal;overflow-wrap:break-word;min-width:0}
+  text-align:left;white-space:nowrap;overflow-wrap:anywhere;justify-content:flex-start;height:auto}
+details.dd .menu a,details.dd .menu button{white-space:normal;min-width:0}
 .menu a:hover,.menu button:hover,.menu a:focus-visible,.menu button:focus-visible,
 details.dd .menu a:hover,details.dd .menu button:hover,details.dd .menu a:focus-visible,
 details.dd .menu button:focus-visible{background:var(--border);color:var(--text)}
@@ -410,7 +411,7 @@ details.dd .menu .actions button.primary:hover,details.dd .menu .actions button.
 .msel-btn .msel-txt{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:break-word;line-height:1.25}
 .msel-list{position:fixed;z-index:200;max-width:calc(100vw - 1rem);overflow:auto;overscroll-behavior:contain;
   border:1px solid var(--border)}
-.msel-list [role=option]{min-height:40px;white-space:normal;overflow-wrap:break-word;padding:.3rem 1rem}
+.msel-list [role=option]{min-height:40px;white-space:normal;padding:.3rem 1rem}
 .msel-list [role=option][aria-selected=true]{background:var(--border-soft);
   box-shadow:inset 3px 0 0 var(--orange)}
 .msel-list .head.title{padding:.6rem 1rem .4rem;font-size:.9rem}
@@ -561,7 +562,7 @@ button.disc:hover{background:var(--surface-3) padding-box;color:var(--text)}
 button.disc[aria-expanded=true]::after{transform:translateY(2px) rotate(-135deg)}
 button.disc:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .ww-trail{position:absolute !important;top:var(--ww-t,0px) !important;right:var(--ww-r,0px) !important;
-  left:auto !important;bottom:auto !important;margin:0 !important;transform:none !important;z-index:1}
+  left:auto !important;bottom:auto !important;margin:0 !important;transform:none !important}
 .ww-room{padding-right:calc(var(--ctl-icon,44px) + .25rem) !important;box-sizing:border-box}
 :has(> .ww-trail){position:relative}
 .ui-fold.folded{max-height:calc(var(--fold-lines,8) * 1.5em);overflow:hidden;
@@ -703,6 +704,20 @@ details.disclosure-detail{margin:.6rem 0 0;border-top:1px solid var(--border);pa
   4rem) + env(safe-area-inset-bottom))) + .5rem)} }
 .toast:has(> .close){padding-right:calc(1rem + var(--ctl-icon))}
 .toast > .close{position:absolute;top:.75rem;right:.75rem;margin:0}
+.toast:is(.deck-toast,.cards-toast){overflow-y:auto}
+html.toast-room :is(.mtgbox-scrim,.cardview,.printpick,.picker,.addsheet){
+  --over:min(var(--bar-room,60px),max(8px,100vh - var(--toast-room) - 300px));
+  padding-top:var(--over)!important;padding-bottom:var(--toast-room)!important}
+html.toast-room :is(.mtgbox-scrim > .mtgbox,.cardview .box,.printpick .ppbox,.picker .pickbox,.addsheet .box){
+  max-height:calc(100vh - var(--toast-room) - var(--over))!important;
+  max-height:calc(100dvh - var(--toast-room) - var(--over))!important}
+html.toast-room :is(.msel-list,.pickm-pop,.sp-filters.open,.sp-sheet-foot){bottom:var(--toast-room)!important}
+html.toast-room :is(.msel-list.sheet,.pickm.sheet .pickm-pop){
+  max-height:calc(70vh - var(--toast-room))!important}
+html.toast-room .sp-filters.lite{max-height:calc(80vh - var(--toast-room))!important}
+@media (max-width:599.98px){
+  html.toast-room .ctxmenu.cs-menu{bottom:var(--toast-room);
+    max-height:calc(85vh - var(--toast-room))!important} }
 .meta{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1rem;margin:0 0 1rem;font-size:.93rem}
 .meta dt{color:var(--text-muted);font-weight:700;margin:0} .meta dd{margin:0;overflow-wrap:break-word}
 @media (max-width:420px){ .meta{grid-template-columns:1fr;gap:.1rem} .meta dd{margin-bottom:.4rem} }
@@ -1221,8 +1236,7 @@ html :is(.cardgrid .pic,.deckview .c,.gf-card,.pptile .ppimg,.pppreview .ppbig,.
   margin:0 calc(var(--fit) - var(--full)) calc(var(--tall) - var(--tall) / var(--shown))
     calc((100cqi - var(--fit)) / 2)}
 @media (min-width:701px){
-  html .cardview .pane{--fit:min(100cqi,calc((100dvh - 84px) * 5 / 7))}
-  html .cardview .pane:has(.flip:not([hidden])){--fit:min(100cqi,calc((100dvh - 133px) * 5 / 7))}
+  html .cardview .pane{--fit:min(100cqi,calc((100dvh - var(--pic-out)) * 5 / 7))}
   html .cardview .pane > img{width:var(--fit)} }
 html .gf-card > .ph{padding:calc(4.9px / var(--shown))}
 @media (max-width:600px){ html .gf-card > .ph{padding:calc(3px / var(--shown))} }
@@ -1978,14 +1992,12 @@ CSS += UI_CSS
 CARD_MENU_CSS = """
 .ctxmenu{position:fixed;z-index:58;min-width:220px;max-width:min(20rem,calc(100vw - 1rem));overflow:auto;
   overscroll-behavior:contain;border:1px solid var(--border)}
-.ctxmenu.more-end{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent);
-  mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent)}
-.ctxmenu.more-start.more-end{
-  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),
-    transparent);
-  mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent)}
-.ctxmenu.more-start:not(.more-end){-webkit-mask-image:linear-gradient(to bottom,transparent,#000 2.5rem);
-  mask-image:linear-gradient(to bottom,transparent,#000 2.5rem)}
+.ctxmenu.more-start::before,.ctxmenu.more-end::after{content:"";flex:none;position:sticky;z-index:1;
+  height:2.5rem;pointer-events:none}
+.ctxmenu.more-start::before{top:0;margin-bottom:-2.5rem;
+  background:linear-gradient(to top,transparent,var(--surface-2))}
+.ctxmenu.more-end::after{bottom:0;margin-top:-2.5rem;
+  background:linear-gradient(to bottom,transparent,var(--surface-2))}
 .ctxmenu .head{text-transform:none;letter-spacing:0;font-size:.9rem;color:var(--text);white-space:normal;
   overflow-wrap:break-word;padding-bottom:.35rem;border-bottom:1px solid var(--border);margin-bottom:.25rem}
 .ctxmenu .ghead{padding:.55rem 1rem .15rem;font-size:.75rem;font-weight:700;text-transform:uppercase;
@@ -1994,8 +2006,8 @@ CARD_MENU_CSS = """
   min-width:0;min-height:0;flex:none;
   color:var(--orange-text);fill:none;
   stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ctxmenu button.ghead.fold > svg.i{width:max(18px,1.7143em);height:max(18px,1.7143em)}
 .ctxmenu a,.ctxmenu button,.ctxmenu .item{white-space:normal;min-height:38px}
-.ctxmenu > *{flex-shrink:0}
 .ctxmenu.cs-menu{display:flex;flex-direction:column;max-height:calc(100vh - 16px)}
 .cs-scrim{display:none}
 @media (max-width:599.98px){
@@ -2028,7 +2040,7 @@ CARD_MENU_CSS = """
   .menu a,.menu button,.menu .item,details.dd .menu a,details.dd .menu button,details.dd .menu .item{
     min-height:var(--ctl)}
 .ctxmenu .ic-slot{display:inline-block;width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
-.toast.cards-toast{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;z-index:95}
+.toast.cards-toast{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;z-index:201}
 .toast.cards-toast .msg{flex:1 1 12rem;min-width:0;overflow-wrap:break-word}
 .toast.cards-toast .btn,.toast.cards-toast button{margin:0}
 .toast.cards-toast .close{width:2rem;min-height:2rem;height:2rem;padding:0;border-radius:50%;font-size:1.2rem}
@@ -2056,12 +2068,19 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
   transition:transform .22s cubic-bezier(.2,.8,.3,1)}
 .mtgbox-scrim.in > .mtgbox{transform:none}
 .mtgbox.wide{width:min(100%,56rem)}
-.mtgbox .bh{--th:1.25rem;--tp:max(.45rem, calc((44px - 1.3 * var(--th)) / 2));position:relative;
+.mtgbox{--th:1.25rem;--tp:max(.45rem, calc((44px - 1.3 * var(--th)) / 2));
+  --xt:max(0px, calc(var(--tp) + .65 * var(--th) - var(--ctl) / 2));
+  --shut-w:max(var(--ctl-icon), var(--ctl));--shut-h:var(--ctl);--shut-top:calc(.75rem + var(--xt));
+  --shut-in:calc(min(1.25rem, 18px) - .5rem)}
+.mtgbox .bh{position:relative;
   min-height:var(--ctl);margin:0 -.5rem .5rem 0;flex:none}
 .mtgbox .bh h2{margin:0;font-size:var(--th);line-height:1.3;overflow-wrap:break-word;
   padding:var(--tp) 0 .45rem}
-.mtgbox .bh h2::before{content:"";float:right;width:calc(var(--ctl-icon) + .5rem);height:1.3em}
-.mtgbox .bh > .bx{position:absolute;top:max(0px, calc(var(--tp) + .65 * var(--th) - 22px));right:0}
+.mtgbox .bh::before{content:"";float:right;width:max(var(--ctl-icon) + .5rem, 2.4375em);
+  height:max(var(--ctl), var(--tp) + .65 * var(--th) + var(--ctl) / 2)}
+.mtgbox .bxhold{position:sticky;top:0;z-index:3;height:0;margin-right:-.5rem;flex:none;
+  background:var(--surface)}
+.mtgbox :is(.bh,.bxhold) > .bx{position:absolute;top:var(--xt);right:0}
 .mtgbox .bx,.mtgbox a.bx{display:inline-flex;align-items:center;justify-content:center;flex:none;
   width:var(--ctl-icon);
   height:var(--ctl);min-height:var(--ctl);min-width:var(--ctl);padding:0;margin:0;border:0;border-radius:50%;
@@ -2092,6 +2111,31 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
   -webkit-mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),
     transparent);
   mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent)}
+.mtgbox.flow,.cardview .box{scroll-padding-top:calc(var(--shut-top) + var(--shut-h) + 1.25rem)}
+.mtgbox.flow.more-start,.cardview .box.more-start{--shut:linear-gradient(#000,#000);
+  -webkit-mask-position:right top,center;mask-position:right top,center;
+  --shut-size:calc(var(--shut-w) + var(--shut-in) + .25rem) calc(var(--shut-top) + var(--shut-h) + .25rem);
+  -webkit-mask-size:var(--shut-size),auto;mask-size:var(--shut-size),auto;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+.mtgbox.flow.more-start:not(.more-end),.cardview .box.more-start:not(.more-end){
+  -webkit-mask-image:var(--shut),linear-gradient(to bottom,transparent,#000 2.5rem);
+  mask-image:var(--shut),linear-gradient(to bottom,transparent,#000 2.5rem)}
+.mtgbox.flow.more-start.more-end,.cardview .box.more-start.more-end{
+  -webkit-mask-image:var(--shut),linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),
+    transparent);
+  mask-image:var(--shut),linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),
+    transparent)}
+.mtgbox.flow.more-start .bxhold::before,.cardview .box.more-start .hold::before{content:"";position:absolute;
+  z-index:-1;top:calc(var(--xt,0px) - var(--shut-top));right:calc(-1 * var(--shut-in));
+  width:calc(var(--shut-w) + var(--shut-in) + .25rem);
+  height:calc(var(--shut-top) + var(--shut-h) + .25rem);background:inherit}
+.xhold{position:sticky;top:0;z-index:3;height:0;margin-bottom:calc(-1 * var(--xg));flex:none;display:flex;
+  align-items:flex-start;justify-content:flex-end;background:var(--surface)}
+.xhold::before{content:"";position:absolute;z-index:-1;top:calc(-1 * var(--xp));right:calc(-1 * var(--xi));
+  width:calc(var(--xw) + var(--xi) + .25rem);height:calc(var(--xp) + var(--xh) + .25rem);
+  background:inherit}
+:has(> .xhold){scroll-padding-top:calc(var(--xp) + var(--xh) + 1.25rem)}
+.xhold + *{flex:none;min-height:var(--xh)}
 .mtgbox-scrim::before,.cardview::before{content:"";position:absolute;z-index:-1;display:none;
   pointer-events:none;left:var(--ux,0);top:var(--uy,0);width:var(--uw,0);height:var(--uh,0);
   border-radius:var(--ur,0);background:var(--ubg,var(--surface))}
@@ -2587,7 +2631,8 @@ html.navigating .navprogress{opacity:1;animation:navprogress 8s cubic-bezier(.1,
 @keyframes navprogress{from{transform:scaleX(.08)}to{transform:scaleX(.92)}}
 @media (prefers-reduced-motion:reduce){html.navigating .navprogress{animation:none;transform:scaleX(.6)}}
 @media (max-width:599.98px){h2{font-size:min(1.2rem,6vw)}
-  .mtgbox .bh{--th:min(1.25rem,8vw);margin-right:calc(-1 * min(1.25rem, 18px))}}
+  .mtgbox{--th:min(1.25rem,8vw);--shut-in:0px}
+  .mtgbox :is(.bh,.bxhold){margin-right:calc(-1 * min(1.25rem, 18px))}}
 """
 
 

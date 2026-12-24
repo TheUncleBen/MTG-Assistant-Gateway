@@ -557,7 +557,8 @@
     if (h.classList.contains("long-word")) h.classList.remove("long-word");
     if (!h.getClientRects().length || h.querySelector("button, summary, a, input, select")) return;
     var cs = getComputedStyle(h), w = widestWord(h);
-    function inside() { return h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }
+    var beside = getComputedStyle(h.parentElement, "::before"), taken = beside.cssFloat === "right" ? parseFloat(beside.width) || 0 : 0;
+    function inside() { return h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - taken; }
     var room = inside();
     if (room > 1 && w > room * (parseFloat(getComputedStyle(document.documentElement).fontSize) > 14.5 ? 1.15 : 1.5)) { h.classList.add("long-word"); room = inside(); }
     if (room > 1 && w > room - 1) h.style.zoom = String(Math.floor((room - 1) / w * 1000) / 1000);
@@ -2171,7 +2172,7 @@
     for (var i = 0; i < ms.length; i++) {
       var t = ms[i].target;
       if (t.nodeType === 1 && (t.matches(".mtgbox, .mtgbox-scrim, .cardview, .cardview > .box") ||
-          ms[i].type === "childList" && t === document.body)) { later(); return; }
+          ms[i].type === "childList" && t === document.body)) { lay(); return; }
     }
   }).observe(document.body, { attributes: true, attributeFilter: ["class", "open", "hidden"], childList: true, subtree: true });
   window.addEventListener("resize", later);

@@ -262,7 +262,7 @@ def owned_label(v: dict[str, Any]) -> str:
     if n <= 0:
         return ""
     tip = f"In your Binder: {n} cop{'y' if n == 1 else 'ies'}"
-    return ui.label(f"You own\u00a0{n}", "green", "collection", cls="owned", title=tip)
+    return ui.label(f"You own\u00a0{n}", "green", "collection", cls="has-copy", title=tip)
 
 
 def where_text(v: dict[str, Any]) -> str:

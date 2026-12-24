@@ -1324,6 +1324,7 @@ def cards_html(
                 "collection",
                 "layers",
                 "user",
+                "more",
             )
         )
         + "</template>"
@@ -3456,7 +3457,7 @@ ul.rows{container-type:inline-size}
 .bulkbar .msel-btn{max-width:100%;min-width:0}
 .bulkbar .count{font-weight:600}
 .bulkbar .histtools{display:inline-flex;gap:.5rem}
-.bulkbar .tagform{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;flex-basis:100%}
+.bulkbar .tagform{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;flex-basis:100%;min-width:0}
 .bulkbar .tagform[hidden]{display:none}
 .bulkbar .tagform input[type=text]{width:auto;flex:1 1 10rem;min-width:0;max-width:18rem}
 .bulkbar .tagform input[type=color]{width:var(--ctl);min-width:var(--ctl);height:36px;padding:2px;
@@ -3587,7 +3588,12 @@ html.cardview-open{overflow:hidden}
   grid-template-rows:auto minmax(0,1fr);grid-template-areas:'pic head' 'pic info';gap:.75rem 1.25rem;
   width:min(100%,58rem);max-height:100%;background:var(--surface);color:var(--text);
   border:1px solid var(--border);border-radius:var(--radius-panel);padding:1.25rem;
-  box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:hidden;animation:cardin .16s ease-out}
+  box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:hidden;animation:cardin .16s ease-out;position:relative;
+  --shut-w:2.4rem;--shut-h:2.4rem;--shut-top:1.25rem;--shut-in:1.25rem;
+  --shut-gap:.75rem}
+.cardview .shut{position:absolute;z-index:3;top:0;right:var(--shut-in);padding-top:var(--shut-top);
+  pointer-events:none}
+.cardview .hold{position:sticky;top:0;pointer-events:auto;background:var(--surface)}
 @keyframes cardin{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){ .cardview .box{animation:none} }
 .cardview .pane{grid-area:pic;min-width:0;align-self:start}
@@ -3600,12 +3606,12 @@ html.cardview-open{overflow:hidden}
 .cardview .info{grid-area:info;min-width:0;display:flex;flex-direction:column;gap:.75rem;min-height:0;
   overflow:auto;overscroll-behavior:contain}
 .cardview .info > *{flex:none}
-.cardview .head{grid-area:head;display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;
-  min-width:0}
+.cardview .head{grid-area:head;min-width:0;min-height:var(--shut-h);
+  padding-right:calc(var(--shut-w) + var(--shut-gap))}
 .cardview h3{margin:0;font-size:1.35rem;line-height:1.25;display:flex;align-items:center;gap:.6rem;
   flex-wrap:wrap;overflow-wrap:break-word;min-width:0}
-.cardview .close{flex:none;margin:0;width:2.4rem;min-height:2.4rem;height:2.4rem;font-size:1.5rem;
-  line-height:1;font-weight:400;border-radius:50%}
+.cardview .close{display:flex;margin:0;width:var(--shut-w);min-height:var(--shut-h);height:var(--shut-h);
+  font-size:1.5rem;line-height:1;font-weight:400;border-radius:50%}
 .cardview .cv-ctx{border:1px solid var(--border-soft);border-left:3px solid var(--orange);
   border-radius:var(--radius);background:var(--surface-2);padding:.6rem .8rem;margin:0 0 .75rem}
 .cardview .cv-ctx p{margin:0;overflow-wrap:break-word}
@@ -3672,17 +3678,22 @@ html.cardview-open{overflow:hidden}
     max-height:calc(100vh - var(--tab-room,0px) - var(--bar-room,60px));
     max-height:calc(100dvh - var(--tab-room,0px) - var(--bar-room,60px));
     border-radius:var(--radius-panel) var(--radius-panel) 0 0;border-bottom:0;
-    padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom));overflow:auto;animation-name:cardup}
+    padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom));overflow:auto;animation-name:cardup;
+    --shut-top:.75rem;--shut-in:.75rem;--shut-gap:.5rem}
   @keyframes cardup{from{transform:translateY(12px)}to{transform:none}}
-  .cardview .head{flex-direction:column-reverse;align-items:flex-end;justify-content:flex-end;gap:.5rem}
-  .cardview .head h3{align-self:stretch;font-size:1.2rem}
+  .cardview .head{padding:calc(var(--shut-h) + .5rem) 0 0}
+  .cardview .head h3{font-size:1.2rem}
   .cardview .info{overflow:visible}
   .cardview .acts .btn,.cardview .acts button{min-height:var(--ctl)}
   .cardview .more .btn{min-height:var(--ctl)} }
 @media (min-width:1400px){
   .cardview .box{width:min(100%,66rem);grid-template-columns:minmax(224px,378px) minmax(0,1fr)} }
 @media (min-width:701px){
-  .cardview .pane > img{width:min(100%,calc((100vh - 84px) * 5 / 7));margin-inline:auto} }
+  .cardview{--pic-out:calc(max(1.5rem,var(--bar-room,60px)) + 4rem + 2px + var(--toast-room,0px))}
+  .cardview .pane:has(.flip:not([hidden])){--pic-out:calc(max(1.5rem,var(--bar-room,60px)) + 4.5rem + 2px
+    + max(44px,var(--ctl)) + var(--toast-room,0px))}
+  .cardview .pane > img,.cardview .pane > .ph{width:min(100%,calc((100vh - var(--pic-out)) * 5 / 7));
+    width:min(100%,calc((100dvh - var(--pic-out)) * 5 / 7));margin-inline:auto} }
 .ctxmenu .headrow{display:flex;align-items:center;gap:.5rem;padding:0 .5rem .35rem 0;margin-bottom:.25rem;
   border-bottom:1px solid var(--border)}
 .ctxmenu .headrow .head{flex:1 1 auto;min-width:0;overflow-wrap:break-word;font-weight:700;border-bottom:0;
@@ -3709,7 +3720,7 @@ html.cardview-open{overflow:hidden}
   font-weight:700;line-height:1}
 .ctxmenu .qtyrow .step:hover:not(:disabled){background:var(--border)}
 .ctxmenu .qtyrow .n{min-width:1.6rem;text-align:center;font-variant-numeric:tabular-nums}
-.ctxmenu button.ghead.fold{display:flex;align-items:center;gap:.5rem;width:100%;padding:.35rem 1rem;
+.ctxmenu button.ghead.fold{display:flex;align-items:center;gap:.6rem;width:100%;padding:.35rem 1rem;
   font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--menu-head);
   min-height:var(--ctl)}
 .ctxmenu .grp{display:flex;flex-direction:column}
@@ -3729,14 +3740,12 @@ html.cardview-open{overflow:hidden}
   .ctxmenu .qtyrow .step{width:var(--ctl);min-width:var(--ctl);height:var(--ctl);min-height:var(--ctl)}
   .ctxmenu .sub button,.ctxmenu .finsub button{min-height:var(--ctl)}
   .ctxmenu .mvform input,.ctxmenu .mvform .acts .btn{min-height:var(--ctl)}
-  .cardview .close{width:max(44px,2.4rem);height:max(44px,2.4rem);min-height:var(--ctl)}
+  .cardview .box{--shut-w:max(44px,2.4rem);--shut-h:max(44px,2.5rem)}
   .cardview .acts .qtyctl button{width:var(--ctl);min-width:var(--ctl);min-height:var(--ctl)}
 .deckview .c.held,.deckview .row.held{outline:3px solid var(--orange);outline-offset:2px}
-.deck-toast{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.75rem 1rem;z-index:59;
+.deck-toast{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.75rem 1rem;z-index:201;
   border-left:4px solid var(--text-muted);color:var(--text)}
 .deck-toast.error{border-left-color:var(--red)} .deck-toast.warn{border-left-color:var(--orange)}
-.deck-toast[role=alertdialog],.deck-toast.error{z-index:66}
-.deck-toast.under-menu{z-index:57}
 .deck-toast .msg{flex:1 1 10rem;min-width:0;overflow-wrap:break-word}
 .deck-toast .acts{display:inline-flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 .deck-toast .acts button,.deck-toast .acts .btn{margin:0;min-height:34px;padding:0 .75rem}
@@ -3751,7 +3760,10 @@ html.cardview-open{overflow:hidden}
 .edhplay-dialog details.disclosure{margin:0;padding-top:.15rem}
 .edhplay-dialog details.disclosure > summary{min-height:var(--ctl)}
 .picker.edhplay-dialog .pickbox .close{width:max(44px,2.4rem);min-height:var(--ctl);height:max(44px,2.4rem);
-  margin:-.2rem -.35rem 0 0}
+  margin:-.2rem -.35rem 0 0;flex:none}
+.picker.edhplay-dialog .pickbox{--xg:.5rem;--xw:max(44px,2.4rem);--xh:calc(var(--ctl) - .2rem);--xp:1rem;
+  --xi:1.15rem}
+.picker.edhplay-dialog .pickbox .head{padding-right:calc(var(--xw) + .65rem)}
 .edhplay-dialog .steps{margin:.15rem 0 .2rem;padding-left:1.4rem;display:flex;flex-direction:column;gap:.4rem}
 .edhplay-dialog p{margin:0}
 .edhplay-dialog .edhplay-state{display:flex;flex-direction:column;gap:.5rem}
@@ -3761,9 +3773,7 @@ html.cardview-open{overflow:hidden}
 .edhplay-dialog .notice.error{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .75rem;margin:0}
 .edhplay-dialog .notice.error span{flex:1 1 12rem}
 .edhplay-dialog .notice.error .btn{margin:0}
-@media (max-width:600px){ .deck-toast{right:.5rem;left:.5rem;bottom:.5rem;width:auto;max-width:none}
-  body:has(.ctxmenu.cs-menu) .deck-toast{bottom:auto!important;
-    top:calc(50px + .5rem + env(safe-area-inset-top))} }
+@media (max-width:600px){ .deck-toast{right:.5rem;left:.5rem;bottom:.5rem;width:auto;max-width:none} }
 @media (max-width:900px){ .has-tabbar .deck-toast{bottom:calc(64px + env(safe-area-inset-bottom))} }
 .cardview .acts .qtyctl{display:inline-flex;align-items:center;gap:.4rem;flex:0 0 auto}
 .cardview .acts .qtyctl button{flex:0 0 auto;width:2.6rem;padding:0;font-size:1.2rem;font-weight:700}
@@ -4027,16 +4037,17 @@ html.printpick-open{overflow:hidden}
 .printpick .ppbox{position:relative;width:min(100%,76rem);height:min(100%,56rem);display:flex;
   flex-direction:column;gap:.6rem;background:var(--surface);color:var(--text);border:1px solid var(--border);
   border-radius:var(--radius-panel);padding:1.25rem;box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:auto;
-  animation:cardin .16s ease-out;container-type:inline-size}
+  animation:cardin .16s ease-out;container-type:inline-size;
+  --xg:.6rem;--xw:2.4rem;--xh:2.4rem;--xp:1.25rem;--xi:1.25rem}
 @media (prefers-reduced-motion:reduce){ .printpick .ppbox{animation:none} }
 .printpick .pphead{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;min-width:0;
-  flex:none}
+  flex:none;padding-right:calc(var(--xw) + 1rem)}
 .printpick .pphead h2{margin:0;font-size:min(1.3rem,max(1rem,8cqi));line-height:1.25;overflow-wrap:break-word;
   min-width:0}
-.printpick .close{flex:none;margin:0;width:2.4rem;min-height:2.4rem;height:2.4rem;font-size:1.5rem;
+.printpick .close{flex:none;margin:0;width:var(--xw);min-height:var(--xh);height:var(--xh);font-size:1.5rem;
   line-height:1;font-weight:400;border-radius:50%}
 .printpick .pptools{display:flex;flex-direction:column;gap:.5rem;flex:none;min-width:0}
-.printpick .pptools #pp-q{padding-left:.5em;padding-right:.5em}
+.printpick .pptools #pp-q{padding-right:.5em}
 .printpick .ppsearch{display:flex;gap:.5rem;min-width:0}
 .printpick .ppsearch input{flex:1 1 auto;min-width:0;width:auto;margin:0}
 .printpick .ppq{position:relative;display:flex;flex:1 1 10rem;min-width:0}
@@ -4082,6 +4093,9 @@ html.printpick-open{overflow:hidden}
   padding:.5rem;text-align:center;font-weight:700;color:var(--text-muted);overflow-wrap:break-word}
 .pptile .ph,.pppreview .ph{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;
   box-sizing:border-box}
+.pptile:has(> .ppmark) .ph{padding-block:0;align-content:stretch;
+  grid-template-rows:minmax(calc(1.6rem / var(--shown,1)),1fr) auto minmax(0,1fr)}
+.pptile:has(> .ppmark) .ph::before{content:""}
 .pptile .ppcap{display:flex;flex-direction:column;gap:.2rem;min-width:0}
 .pptile .ppsetname{font-weight:700;font-size:.9rem;line-height:1.25;overflow-wrap:break-word}
 .pptile .ppcode{font-size:.82rem;color:var(--text-muted);font-variant-numeric:tabular-nums;
@@ -4145,7 +4159,7 @@ html.printpick-open{overflow:hidden}
   .printpick{padding:0;align-items:flex-end;-webkit-backdrop-filter:none;backdrop-filter:none}
   .printpick .ppbox{width:100%;height:94vh;height:94dvh;
     border-radius:var(--radius-panel) var(--radius-panel) 0 0;
-    border-bottom:0;padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom))}
+    border-bottom:0;padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom));--xp:.75rem;--xi:.75rem}
   .printpick .ppgrid{--tile-max:153px;grid-template-columns:repeat(auto-fill,minmax(min(100%,139px),1fr));
     gap:.5rem} }
 @media (max-width:599.98px){
@@ -4157,7 +4171,7 @@ html.printpick-open{overflow:hidden}
   .curveaxis .mv{min-width:var(--ctl)}
   .deck-toast .acts button,.deck-toast .acts .btn{min-height:var(--ctl)}
   .deck-toast .close{width:var(--ctl-icon);height:var(--ctl);min-height:var(--ctl)}
-  .printpick .close{width:max(44px,2.4rem);min-height:var(--ctl);height:max(44px,2.4rem)}
+  .printpick .ppbox{--xw:max(44px,2.4rem);--xh:max(44px,2.5rem)}
   .printpick input[type=search],.printpick select{height:auto;min-height:var(--ctl)}
   .printpick .msel-btn{min-height:var(--ctl)}
   .printpick .ppfiltbtn,.printpick .ppacts button,.printpick .ppmore .btn,.printpick .ppempty .btn,
@@ -4203,11 +4217,11 @@ html.printpick-open{overflow:hidden}
     grid-template-areas:'head' 'pic' 'info';overflow:auto;overscroll-behavior:contain}
   .cardview .info{overflow:visible}
   .cardview .facts dd.legal{grid-column:1 / -1}
-  .cardview .pane{width:min(100%,336px);justify-self:center}
+  .cardview .pane{--pic-out:6rem;width:min(100%,336px);justify-self:center}
+  .cardview .pane:has(.flip:not([hidden])){--pic-out:9.5rem}
   @media (min-width:1400px){ .cardview .pane{width:min(100%,378px)} }
   @media (max-width:700px){ .cardview .pane{width:min(100%,calc((100vw - 23px) * .44))} }
-  .cardview .head{flex-direction:row;align-items:flex-start;justify-content:space-between}
-  .cardview .head h3{flex:1 1 auto;align-self:auto} }
+  .cardview .head{padding:0 calc(var(--shut-w) + var(--shut-gap)) 0 0} }
 .deckview.grid{container-type:inline-size}
 .cardview .info > .acts{order:1}.cardview .info > .more,.cardview .info > .rulings,
 .cardview .info > .prices{order:2}

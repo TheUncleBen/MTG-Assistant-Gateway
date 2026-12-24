@@ -141,22 +141,7 @@
     x.addEventListener("click", dismissToast);
     toastEl.appendChild(x);
     document.body.appendChild(toastEl);
-    placeToast(toastEl);
     if (!opts.error) toastTimer = setTimeout(dismissToast, opts.ms || 9000);
-  }
-  function placeToast(t) {
-    var others = Array.prototype.filter.call(document.querySelectorAll(".toast"), function (o) {
-      return o !== t && o.getClientRects().length > 0;
-    });
-    if (!others.length) return;
-    var top = Math.min.apply(null, others.map(function (o) { return o.getBoundingClientRect().top; }));
-    var r = t.getBoundingClientRect();
-    var clear = others.every(function (o) {
-      var b = o.getBoundingClientRect();
-      return r.right <= b.left || b.right <= r.left || r.bottom <= b.top || b.bottom <= r.top;
-    });
-    if (clear) return;
-    t.style.bottom = Math.max(0, window.innerHeight - top + 8) + "px";
   }
   function copyText(text) {
     var temp = el("textarea");
@@ -546,7 +531,7 @@
   window.MtgMenu = {
     open: openMenu, close: close, isOpen: function () { return !!menu; }, bind: bind,
     item: item, link: link, sep: sep, kebab: kebab, icon: icon, el: el,
-    toast: toast, dismissToast: dismissToast, placeToast: placeToast, post: post, getJSON: getJSON, fail: fail, csrf: csrf, oweReject: oweReject,
+    toast: toast, dismissToast: dismissToast, post: post, getJSON: getJSON, fail: fail, csrf: csrf, oweReject: oweReject,
     copyText: copyText, copyAndSay: copyAndSay, collect: collect, pin: pin, enabled: enabled, phone: phone, norm: norm,
     backLanding: function () { return !!(Layers && Layers.landing()); },
     whenClosed: whenClosed

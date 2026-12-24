@@ -163,10 +163,18 @@ def test_on_a_phone_the_card_menu_is_a_sheet_that_scrolls(server: Server) -> Non
         box = menu.bounding_box()
         assert box["height"] <= 812 - 8, box
         assert abs(box["y"] + box["height"] - 812) < 2, box
-        assert menu.locator("button.ghead.fold").count() == 0
-        assert _heads(page) == ["Elsewhere", "More"]
+        fold = menu.locator("button.ghead.fold")
+        assert fold.count() == 1 and fold.get_attribute("aria-expanded") == "false"
+        assert menu.evaluate("m => m.scrollHeight <= m.clientHeight + 1"), "the closed menu fits one screen"
         shown = _visible_items(page)
-        assert "Lock categories" in shown and shown[-1] == "Remove from deck", shown
+        assert "Lock categories" not in shown and shown[-1] == "Remove from deck", shown
+        fold.click()
+        assert fold.get_attribute("aria-expanded") == "true"
+        assert [h.rstrip("›") for h in _heads(page)] == ["Elsewhere", "More"]
+        settled(page)
+        shown = _visible_items(page)
+        assert "Lock categories" in shown and "Report card…" in shown, shown
+        assert shown[-1] == "Remove from deck", shown
         remove = menu.locator("[role=menuitem]", has_text="Remove from deck")
         remove.scroll_into_view_if_needed()
         rb = remove.bounding_box()
