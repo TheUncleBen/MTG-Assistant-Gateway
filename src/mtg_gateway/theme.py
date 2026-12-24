@@ -1012,7 +1012,7 @@ _RAIL_RULES = """
   body{b}.has-tabbar{padding-left:calc(var(--rail-w) + env(safe-area-inset-left))}
   body{b} .topbar .wrap{padding:0 max(17.5px,env(safe-area-inset-right)) 0 17.5px;gap:8px;min-height:56px}
   body{b} .topbar .brand{margin-right:0}
-  @container topbar (width < 34em){ body{b} .topbar .brand .word{display:none} }
+  @container topbar (width < 30.6em){ body{b} .topbar .brand .word{display:none} }
   body{b} .topbar .topsearch{min-width:0}
   body{b} .topbar .topsearch .suggest-list{
     width:min(27rem,calc(100cqw - 43px - max(44px,2.2857rem) - var(--bar-bell,0px)))}
@@ -1063,7 +1063,7 @@ CSS = CSS.replace(
     + _RAIL_RULES.replace("{b}", ".app")
     + "}\n"
     + "body.app .topbar{padding-top:env(safe-area-inset-top)}\n"
-    + "@media (min-width:600px){ @container topbar (width >= 34em){\n"
+    + "@media (min-width:600px){ @container topbar (width >= 30.6em){\n"
     + "  body.app .topbar .brand .word{display:inline} } }\n"
     + "@media (min-width:600px){"
     + _RAIL_RULES.replace("{b}", ".navrail")
@@ -1205,12 +1205,12 @@ html .gf-card > .ph{padding:calc(4.9px / var(--shown))}
 .picwrap:has(> .wbtn) > .pic > :is(.ph,.img-fallback){padding-top:calc((var(--ctl) + .6rem) / var(--shown))}
 .words-try.ph,.words-try *{overflow-wrap:normal!important;word-break:normal!important}
 html .deckview .c > .ph{padding-top:max(12%,calc(2.432rem / var(--shown)));
-  padding-bottom:max(8%,calc(1.864rem / var(--shown)))}
+  padding-bottom:max(8%,26px)}
 html .deckview .c > .ph > :is(.t,.ty){flex-shrink:0}
 html .deckview.stacks .c:has(> .ph){container-type:size;aspect-ratio:5/7}
 html .deckview.stacks .c > .ph{padding-top:3%;padding-bottom:max(8%,26px);
   padding-left:max(42px,calc((2.717rem + 4px) / var(--shown)))}
-html .deckview.stacks .c:has(> :is(.finish,.owned,.tagdot)) > .ph{
+html .deckview .c:has(> :is(.finish,.owned,.tagdot)) > .ph{
   padding-bottom:max(8%,calc(max(26px,1.3rem) / var(--shown)))}
 html .deckview.stacks .c > .ph:has(> .t.wide-word){padding-left:6%}
 html .deckview.stacks .c > .ph > .t.wide-word::before{
@@ -2222,10 +2222,16 @@ _TOPSEARCH_CSS = """
   body.navrail:not(.app) .topbar .right{flex:1 1 auto;justify-content:flex-end;padding-left:0;min-width:0}
   body.navrail:not(.app) .topbar a.bell{display:inline-flex}
   body.navrail:not(.app) .tabbar > a.bell{display:none}
-  body:is(.app,.navrail) .topbar :is(.left,.brand){flex:0 0 auto} }
+  @container topbar (width >= 30.6em){ body.navrail:not(.app) .topbar .brand .word{display:inline} }
+  body:is(.app,.navrail) .topbar .left{flex:0 1000 auto;min-width:min-content}
+  body:is(.app,.navrail) .topbar .brand{flex:0 1000 auto}
+  body:is(.app,.navrail) .topbar .right{flex-basis:0;min-width:auto}
+  body:is(.app,.navrail) .topbar .topsearch{min-width:min(8.1rem + 51px,100cqw - 7.8rem)} }
 @media (min-width:600px) and (max-width:1279.98px) and ((pointer:coarse) or (hover:none)){
-  .topbar :is(.left,.brand){flex:0 0 auto}
-  .topbar .right{flex-basis:0} }
+  .topbar .left{flex:0 1000 auto;min-width:min-content}
+  .topbar .brand{flex:0 1000 auto}
+  .topbar .right{flex-basis:0;min-width:auto}
+  .topbar .topsearch{min-width:calc(8.1rem + 51px)} }
 .suggest-list li.head{padding:.5rem 1rem .2rem;font-size:.78rem;font-weight:700;text-transform:uppercase;
   letter-spacing:.04em;color:var(--menu-head);cursor:default}
 .suggest-list li.head:hover{background:none}

@@ -28,6 +28,10 @@ BAR = r"""() => {
     hint: pen.measureText('Cards and decks').width,
     asked: input.placeholder,
     button: shown(bar.querySelector('.searchbtn')),
+    name: (() => {
+      const word = bar.querySelector('.brand .word'), box = bar.querySelector('.brand').getBoundingClientRect();
+      return shown(word) && word.getBoundingClientRect().bottom <= box.bottom + 1;
+    })(),
     inBar: shown(bar.querySelector('a.bell')),
     wide: document.documentElement.scrollWidth - innerWidth,
   };
@@ -82,6 +86,7 @@ def test_the_top_bar_is_one_row_with_room_between_its_parts_at_every_width(scree
 def test_the_search_field_shows_its_whole_hint_and_a_computer_keeps_the_bell(screen, server, key, text):  # noqa: F811
     got = _bar(screen(key), server.base, text)
     assert got["field"] and got["room"] >= got["hint"] and got["asked"] == "Cards and decks", got
+    assert got["name"] or text == 2 and key not in ("fold-open", "laptop", "desktop"), got
     assert got["inBar"] or not key.startswith(("laptop", "desktop")), got
 
 
@@ -104,7 +109,10 @@ def test_the_suggestions_of_the_top_search_are_whole_in_view(screen, server, key
             ".topbar .wrap{flex-wrap:wrap!important} .topbar .right{flex:0 0 100%!important}",
             lambda got: got["rows"] == 2,
         ),
-        (".topbar .topsearch{max-width:9rem!important}", lambda got: got["room"] < got["hint"]),
+        (
+            ".topbar .topsearch{min-width:0!important;max-width:9rem!important}",
+            lambda got: got["room"] < got["hint"],
+        ),
         (".topbar a.bell{display:none!important}", lambda got: not got["inBar"]),
     ],
     ids=["gap", "rows", "hint", "bell"],
