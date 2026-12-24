@@ -233,26 +233,35 @@
     var box = p && p.getBoundingClientRect(), edge = window.innerHeight - GAP;
     notes.forEach(plain);
     var sizes = notes.map(function (n) { return n.getBoundingClientRect(); });
-    function freeOf(taken) {
+    function freeOf(taken, cap) {
       var done = [], spots = [];
       for (var i = 0; i < notes.length; i++) {
-        var r = sizes[i], spot = free(r.width, r.height, r, done.concat(taken));
+        var r = sizes[i], h = Math.min(r.height, cap || r.height), spot = free(r.width, h, { left: r.left, top: r.bottom - h }, done.concat(taken));
         if (!spot) return null;
+        spot.max = h < r.height ? h + "px" : "";
         spots.push(spot);
-        done.push({ left: spot.left, top: spot.top, right: spot.left + r.width, bottom: spot.top + r.height });
+        done.push({ left: spot.left, top: spot.top, right: spot.left + r.width, bottom: spot.top + h });
       }
       return spots;
     }
-    var spots = freeOf(box ? [box] : []);
-    if (!spots && p) spots = freeOf(holders(p, HOLDS + PICTURES)) || freeOf(holders(p, HOLDS));
+    var typed = document.activeElement, field = [];
+    if (typed && typed.matches("input, textarea") && drawn(typed) && !(p && p.contains(typed))) field = [typed.getBoundingClientRect()];
+    var spots = freeOf(field.concat(box ? [box] : []));
+    if (!spots && p) spots = freeOf(field.concat(holders(p, HOLDS + PICTURES))) || freeOf(field.concat(holders(p, HOLDS)));
+    if (!spots && field.length) {
+      var small = window.innerHeight / 2 / notes.length - GAP;
+      spots = freeOf(field.concat(box ? [box] : []), small) || freeOf(field, small);
+    }
     if (p) notes.forEach(function (n, i) { n.style.width = sizes[i].width + "px"; });
     if (spots) {
       notes.forEach(function (n, i) {
+        n.style.maxHeight = spots[i].max;
         if (spots[i].left !== sizes[i].left || spots[i].top !== sizes[i].top) at(n, spots[i]);
       });
     } else {
       var foot = p ? edge : sizes[0].bottom;
-      var most = ((p ? window.innerHeight / 2 : foot) - GAP * notes.length) / notes.length;
+      var share = p ? Math.min(window.innerHeight / 2, Math.max(window.innerHeight - 248, window.innerHeight / 3)) : foot;
+      var most = (share - GAP * notes.length) / notes.length;
       notes.forEach(function (n, i) {
         var h = Math.min(sizes[i].height, most);
         if (h < sizes[i].height) n.style.maxHeight = h + "px";

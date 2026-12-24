@@ -1097,3 +1097,54 @@ def test_a_pop_up_takes_its_place_again_once_the_message_is_gone(go) -> None:
     page.locator(".toast .close").evaluate("(e) => e.click()")
     quiet(page)
     assert body.evaluate(look) == before
+
+
+@pytest.mark.parametrize("texts", [[LONG_ERROR], [LONG_ERROR, "Saving Cultivate: 2 copies…"]])
+def test_every_button_of_the_viewer_can_be_reached_in_a_low_window_with_a_message(go, texts) -> None:
+    page = go("/decks/42?view=text", 740, 360)
+    _scale(page, "text")
+    _over(page, "card viewer")
+    for text, how in zip(texts, (SAY, SAY_TOO), strict=False):
+        page.evaluate(how, text)
+    quiet(page)
+    got = page.evaluate(
+        "() => [...document.querySelectorAll('.cardview.open button, .cardview.open a[href]')]"
+        ".filter((b) => b.getClientRects().length).filter((b) => {"
+        " b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect();"
+        " const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);"
+        " return !hit || !b.contains(hit); }).map((b) => b.textContent.trim() || b.ariaLabel)"
+    )
+    assert got == []
+
+
+@pytest.mark.parametrize("mode", [None, "text"])
+def test_a_message_never_covers_the_field_someone_types_in(go, mode: str | None) -> None:
+    page = go("/decks/42?view=text", 360, 640)
+    _scale(page, mode)
+    field = page.locator("#quick")
+    field.evaluate("(e) => e.scrollIntoView({ block: 'end' })")
+    field.press_sequentially("so")
+    for how, text in ((SAY, LONG_ERROR), (SAY_TOO, "Saved.")):
+        page.evaluate(how, text)
+        quiet(page)
+        hit = field.evaluate(
+            "(e) => { const r = e.getBoundingClientRect(); return [.1, .5, .9].map((x) =>"
+            " document.elementFromPoint(r.left + r.width * x, r.top + r.height / 2) === e); }"
+        )
+        assert hit == [True, True, True], text
+
+
+@pytest.mark.parametrize("width", [673, 1280])
+def test_a_message_covers_no_row_of_a_menu_on_the_page(go, width: int) -> None:
+    page = go("/decks/42?view=text", width, 800)
+    _scale(page, "text")
+    for i in range(page.locator("header details.dd > summary, .tabbar details.dd > summary").count()):
+        head = page.locator("header details.dd > summary, .tabbar details.dd > summary").nth(i)
+        if not head.is_visible():
+            continue
+        head.click()
+        page.evaluate(SAY, LONG_ERROR)
+        quiet(page)
+        assert page.evaluate(COVERED, "details[open] > .menu") == [], i
+        page.keyboard.press("Escape")
+        page.locator(".toast .close").evaluate("(e) => e.click()")

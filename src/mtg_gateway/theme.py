@@ -688,10 +688,11 @@ details.disclosure-detail{margin:.6rem 0 0;border-top:1px solid var(--border);pa
 .toast > .close{position:absolute;top:.75rem;right:.75rem;margin:0}
 .toast:is(.deck-toast,.cards-toast){overflow-y:auto}
 html.toast-room :is(.mtgbox-scrim,.cardview,.printpick,.picker,.addsheet){
-  padding-bottom:var(--toast-room)!important}
+  --over:min(var(--bar-room,60px),max(8px,100vh - var(--toast-room) - 300px));
+  padding-top:var(--over)!important;padding-bottom:var(--toast-room)!important}
 html.toast-room :is(.mtgbox-scrim > .mtgbox,.cardview .box,.printpick .ppbox,.picker .pickbox,.addsheet .box){
-  max-height:calc(100vh - var(--toast-room) - var(--bar-room,60px))!important;
-  max-height:calc(100dvh - var(--toast-room) - var(--bar-room,60px))!important}
+  max-height:calc(100vh - var(--toast-room) - var(--over))!important;
+  max-height:calc(100dvh - var(--toast-room) - var(--over))!important}
 html.toast-room :is(.msel-list,.pickm-pop,.sp-filters.open,.sp-sheet-foot){bottom:var(--toast-room)!important}
 html.toast-room :is(.msel-list.sheet,.pickm.sheet .pickm-pop){
   max-height:calc(70vh - var(--toast-room))!important}
