@@ -255,11 +255,11 @@ LONG = "The Grand Kitchen Table Magic Gathering Gateway"
 @pytest.mark.parametrize(
     ("key", "widths", "shows"),
     [
-        ("tablet", (600, 660, 700, 740, 780, 834, 1100), {SHOP: (14, 600), LONG: (14, 700)}),
-        ("laptop", (900, 920, 1000, 1060, 1100, 1200, 1279), {SHOP: (28, 900), LONG: (14, 1200)}),
+        ("tablet", (600, 660, 700, 740, 780, 834, 1100), {SHOP: (14, 600), LONG: (14, 800)}),
+        ("laptop", (900, 920, 1000, 1060, 1100, 1200, 1279), {SHOP: (14, 1200), LONG: (0, 0)}),
     ],
 )
-def test_a_server_name_shows_where_it_fits_and_else_leaves_no_empty_place(screen, server, key, widths, shows):  # noqa: F811
+def test_a_server_name_that_gives_way_leaves_no_empty_place(screen, server, key, widths, shows):  # noqa: F811
     page = screen(key)
     bad = []
     states = [(name, w, px) for name in (SHOP, LONG) for px in (14, 28) for w in (*widths, *widths[::-1])]

@@ -2327,7 +2327,7 @@ _TOPSEARCH_CSS = """
   body:not(.app) .topbar .topsearch{margin-left:min(1rem,14px)} }
 @media (min-width:600px){
   body .topbar.named .brand .word{display:inline}
-  body:is(.app,:not(.app)) .topbar.nameless .brand .word{display:none}
+  body .topbar.nameless .brand{max-width:max(44px,1.7857rem)}
   body .topbar.named.named .right{padding-left:max(0px,8px - .25rem)}
   body .topbar.named.named .topsearch{min-width:calc(4.3rem + 32px);margin-left:0} }
 @media (min-width:600px) and (not ((pointer:coarse) or (hover:none))){

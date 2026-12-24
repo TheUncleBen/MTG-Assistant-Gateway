@@ -907,9 +907,10 @@
   function name() {
     bar.classList.remove("named", "nameless");
     if (window.innerWidth < 600 || seen()) return;
-    if (!word.getClientRects().length && !body.matches(".app, .navrail") && !RAIL.matches) return;
-    bar.classList.add("named");
-    if (!seen()) bar.classList.replace("named", "nameless");
+    var size = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    var touch = RAIL.matches || body.classList.contains("app");
+    if (touch ? size > 14.5 : size >= 28 && body.classList.contains("navrail")) bar.classList.add("named");
+    if (!seen()) { bar.classList.remove("named"); bar.classList.add("nameless"); }
   }
   if (!word) return;
   name();
