@@ -32,20 +32,24 @@ PAGES = (
     "/binder?show=all",
     "/decks/new",
     "/decks/42",
+    "/history",
+    "/history/reports/r1",
 )
 
 SEEN = """() => {
+  const rows = [...document.querySelectorAll('.tr:not(.th), ul.rows > li')];
   const out = {}, w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let n;
   while ((n = w.nextNode())) {
     const e = n.parentElement;
-    if (!n.data.trim() || !e.closest('.ui-table, .bn, .nd-form, ul.rows') || e.closest('.sr-only, option, select, textarea, script, h1, h2')) continue;
+    if (!n.data.trim() || !e.closest('.ui-table, .bn, .nd-form, .tiles, .wdg, table, ul.rows') || e.closest('.sr-only, option, select, textarea, script, h1, h2')) continue;
     const r = document.createRange(); r.selectNodeContents(n);
     const b = r.getBoundingClientRect(), c = getComputedStyle(e);
     if (b.width < 2 || b.height < 2 || c.visibility !== 'visible' || !e.checkVisibility()) continue;
     const said = n.data.trim().replace(/[\\u00ad\\u200b\\u2060]/g, '').replace(/\\u2011/g, '-').replace(/\\s+/g, ' ').replace(/\\d+ (s|min|h) ago|just now/, 'when').toUpperCase();
     const zoom = b.height / 2 > 0 ? parseFloat(c.fontSize) * (e.currentCSSZoom || 1) : 0;
-    out[said] = Math.max(out[said] || 0, zoom);
+    const at = rows.indexOf(e.closest('.tr:not(.th), ul.rows > li')) + '|' + said;
+    out[at] = Math.max(out[at] || 0, zoom);
   }
   return out;
 }"""
@@ -71,7 +75,7 @@ def _fill(s: Server) -> None:
         s.db.metrics_increment(day, "user-1", kind, name, n)
 
 
-SAME = {"›": "DETAILS", "NO APPS": "NONE"}
+SAME = {"NO APPS": "NONE"}
 
 
 def _words(said: str) -> set[str]:
@@ -82,12 +86,19 @@ def _words(said: str) -> set[str]:
 
 def _lost(before: dict[str, float], after: dict[str, float]) -> list[str]:
     out = []
-    kept = set().union(*(_words(said) for said in after))
-    for said, size in before.items():
-        if said in after:
-            if after[said] < size * 1.93:
-                out.append(f"{said!r} grows {after[said] / size:.2f} times")
-        elif not _words(said) <= kept:
+    kept: dict[str, set[str]] = {}
+    for at in after:
+        row, said = at.split("|", 1)
+        kept.setdefault(row, set()).update(_words(said))
+    everywhere = set().union(*kept.values())
+    for at, size in before.items():
+        row, said = at.split("|", 1)
+        if at in after:
+            if after[at] < size * 1.93:
+                out.append(f"{said!r} grows {after[at] / size:.2f} times")
+        elif said == "›" and kept.get(row, set()) & {"DETAILS", "REVIEW", "OPEN"}:
+            continue
+        elif not _words(said) <= (everywhere if row == "-1" else kept.get(row, set())):
             out.append(f"{said!r} is gone")
     return out
 

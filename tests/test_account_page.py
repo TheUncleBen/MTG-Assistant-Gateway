@@ -231,8 +231,8 @@ async def test_linked_archidekt_card_has_the_active_label_dates_and_the_unlink_b
         arch = card(page, "archidekt")
         assert "<h1>Archidekt account</h1>" in page and "<h2>Archidekt</h2>" not in page
         assert (
-            "<p>Linked to <strong>alice</strong> <span class='ui-lbl green'>" in arch
-            and "Active</span></p>" in arch
+            "<p>Linked to <span class='as-one'><strong>alice</strong> <span class='ui-lbl green'>" in arch
+            and "Active</span></span></p>" in arch
         )
         assert "<span class='badge ok'>active</span>" not in arch
         assert "<p class='muted small'>Linked <time class='ui-when' datetime=" in arch

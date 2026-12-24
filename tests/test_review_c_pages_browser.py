@@ -120,7 +120,7 @@ def test_the_goldfish_way_back_is_the_grey_capsule(server: Server) -> None:
                     " getComputedStyle(document.documentElement).getPropertyValue('--link').trim()]"
                 )
                 assert colours[0] == colours[1], (scheme, colours)
-                assert "Sample Commander Deck" in page.locator(".gf-intro .gf-deck").inner_text()
+                assert "Sample Commander Deck" in page.locator("p.gf-deck").inner_text()
                 ctx.close()
         finally:
             browser.close()

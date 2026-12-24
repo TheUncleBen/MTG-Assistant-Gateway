@@ -407,13 +407,10 @@ def pdf_box_html(
         + field("dx-pc", "location", "Location", v.get("location", ""), limit=registration.TEXT_MAX)
         + field("dx-pt", "date", "Date", v.get("date", today), limit=registration.DATE_MAX)
         + "</div><div class='dx-two'>"
-        + field(
-            "dx-pn",
-            "deck_name",
-            "Deck name",
-            v.get("deck_name", deck_title(deck)[: registration.TEXT_MAX]),
-            limit=registration.TEXT_MAX,
-        )
+        + "<div class='field'><label for='dx-pn'>Deck name</label>"
+        "<textarea id='dx-pn' name='deck_name' class='oneline' rows='1' autocomplete='off' "
+        f"maxlength='{registration.TEXT_MAX}'>"
+        f"{esc(v.get('deck_name', deck_title(deck)[: registration.TEXT_MAX]))}</textarea></div>"
         + field(
             "dx-pg",
             "designer",
@@ -884,7 +881,9 @@ CSS = """
 .mtgbox.dx-wide{width:min(100%,44rem)}
 .dx-box .body .field label{display:block;font-weight:700;margin:0 0 .25rem}
 .dx-box .body .field input[type=text],.dx-box .body .field select,.dx-box .body .field textarea{width:100%}
-.dx-box .body textarea{min-height:5rem;font-family:inherit;font-size:.95rem;line-height:1.4}
+.dx-box .body textarea.oneline{font-size:inherit;padding-inline:min(1rem,4vw)}
+.dx-box .body textarea:where(:not(.oneline)){min-height:5rem;font-family:inherit;
+  font-size:.95rem;line-height:1.4}
 .dx-box .body .dx-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));
   gap:.5rem .75rem}
 .dx-box .body .dx-two .field + .field{margin-top:0}

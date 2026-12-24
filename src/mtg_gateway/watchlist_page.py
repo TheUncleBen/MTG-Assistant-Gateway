@@ -304,11 +304,12 @@ def chart_html(hist: list[dict[str, Any]], currency: str, label: str, today: str
     picks = sorted({round(i * (n - 1) / 4) for i in range(5)}) if n >= 5 else list(range(n))
     xs = "".join(f"<span>{esc(day_text(pts[i]['day'], today))}</span>" for i in picks)
     return (
+        f"<div class='chart-scroll' role='region' aria-label='{esc(label)}, chart' tabindex='0'>"
         "<div class='pc'><div class='pc-y' aria-hidden='true'>"
         + "".join(f"<span>{esc(money(y, currency))}</span>" for y in ys)
         + f"</div><svg class='pcl' viewBox='0 0 {w} {h}' preserveAspectRatio='none' role='img' "
         f"aria-label='{esc(said)}'><polyline points='{coords}' vector-effect='non-scaling-stroke'/></svg>"
-        f"<div class='pc-x' aria-hidden='true'>{xs}</div></div>"
+        f"<div class='pc-x' aria-hidden='true'>{xs}</div></div></div>"
     )
 
 
@@ -1377,17 +1378,16 @@ WATCH_PAGE_CSS = (
 .watch-page .wx-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
   gap:.4rem .75rem;
   margin:0 0 .5rem}
-.watch-page .pc{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:10rem auto;
+.watch-page .pc{display:grid;grid-template-columns:auto minmax(max-content,1fr);grid-template-rows:10rem auto;
   gap:.2rem .5rem}
 .watch-page .pc-y{display:flex;flex-direction:column;justify-content:space-between;font-size:.8rem;
   color:var(--text-muted);text-align:right;font-variant-numeric:tabular-nums}
-.watch-page .pcl{width:100%;height:100%;color:var(--orange-text);border-left:1px solid var(--border-soft);
+.watch-page .pcl{width:0;min-width:100%;height:100%;color:var(--orange-text);
+  border-left:1px solid var(--border-soft);
   border-bottom:1px solid var(--border-soft)}
 .watch-page .pc-x{grid-column:2;display:flex;justify-content:space-between;font-size:.8rem;
   color:var(--text-muted)}
-.watch-page .pc-x{flex-wrap:wrap;gap:0 .5rem;min-width:0}
-@media (max-width:599.98px){.watch-page .pc-x span:nth-child(2),
-  .watch-page .pc-x span:nth-child(4){display:none}}
+.watch-page .pc-x{gap:0 .75rem;white-space:nowrap}
 .watch-page .wx .tbl{overflow:auto;max-height:16rem;max-width:100%}
 .watch-page .wx table{border-collapse:collapse;font-size:.86rem;font-variant-numeric:tabular-nums}
 .watch-page .wx th,.watch-page .wx td{padding:.25rem .6rem;border-bottom:1px solid var(--border-soft);

@@ -41,11 +41,17 @@ KEPT_NOTE = "<p class='ui-hint lp-kept'>A copy from before each change is kept u
 PURPOSE = {
     "templates": "Categories you can add to any deck in one press. Once added, the deck's copy and the "
     "template are not linked.",
-    "defaults": "When you add one of these cards to a deck, it goes into these categories; ★ is the main "
-    "one. Set them from a card's menu on a deck (Lock personal categories) or here. Choices come from "
-    "your category templates.",
+    "defaults": "When you add one of these cards to a deck, it goes into these categories; "
+    "★ is the main one.",
     "pins": WANTS_SUB,
     "custom": "Cards you made on Archidekt. Deleting one blanks it in every deck that has it.",
+}
+MORE = {
+    "defaults": "Set them from a card's menu on a deck (Lock personal categories) or here. Choices come from "
+    "your category templates.",
+    "tags": "A card keeps the name and color it was tagged with, so changes here don't reach cards already "
+    "tagged.",
+    "btags": "Tick them in a card's Details, and filter your binder by one.",
 }
 LISTS_CSP = DECK_CSP.replace("img-src 'self'", "img-src 'self' blob:")
 PICTURE_BODY_LIMIT = account_lists.PICTURE_MAX_BYTES + 64_000
@@ -883,8 +889,7 @@ TAG_WORDS = {
         "title": "Color tags",
         "one": "color tag",
         "empty": ("No color tags yet", "Make one with New color tag, then tag cards with it in a deck."),
-        "purpose": "Tags you can put on cards in any deck. A card keeps the name and color it was "
-        "tagged with, so changes here don't reach cards already tagged.",
+        "purpose": "Tags you can put on cards in any deck.",
         "edit_warn": "Cards already tagged keep their old name and color. Archidekt doesn't link a card's "
         "tag to this list.",
         "delete": "Cards already tagged keep their color and name; the tag only leaves this list and the "
@@ -898,8 +903,7 @@ TAG_WORDS = {
             "No binder tags yet",
             "Make one here, then tick it in a card's Details in your binder.",
         ),
-        "purpose": "Tags on the cards in your binder, as Archidekt's collection has them: tick them in a "
-        "card's Details, and filter your binder by one.",
+        "purpose": "Tags on the cards in your binder, as Archidekt's collection has them.",
         "edit_warn": "Every entry with this tag shows the new name and color.",
         "delete": "Every entry in your binder with this tag loses it; the entries themselves stay. A copy "
         "of the list from just before is kept under History.",
@@ -1587,7 +1591,7 @@ CSS = """
   flex:none;
   vertical-align:middle}
 .lp-tagc{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
-.lp-tagc .t{display:inline}
+.lp-tagc .t{display:inline;max-width:calc(100% - 22px - .6rem)}
 .lp .ui-table code{font-size:.9rem}
 .lp .act{justify-self:end;align-self:center}
 .lp .act .lp-dd > summary.kebab{display:inline-flex; align-items:center; justify-content:center;
@@ -1920,7 +1924,8 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             inner = pins_tab(got, csrf, box, after)
         else:
             inner = custom_tab(got, csrf, box, q, after)
-        return f"<div class='lp lp-{tab.slug}' data-tab='{tab.slug}'>{inner}{KEPT_NOTE}</div>"
+        more = f"<p class='ui-hint lp-kept'>{esc(MORE[tab.slug])}</p>" if tab.slug in MORE else ""
+        return f"<div class='lp lp-{tab.slug}' data-tab='{tab.slug}'>{inner}{more}{KEPT_NOTE}</div>"
 
     def page_body(
         tab: Tab, got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, sub: str, notice: str = ""

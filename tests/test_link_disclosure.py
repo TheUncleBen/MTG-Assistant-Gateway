@@ -136,7 +136,7 @@ async def test_disclosure_stays_readable_on_the_account_page_after_linking(stack
     await b.login()
     assert (await b.link("alice", "pw-alice")).status_code == 303
     page = (await b.http.get(A)).text
-    assert "Linked to <strong>alice</strong>" in page
+    assert "Linked to <span class='as-one'><strong>alice</strong>" in page
     assert "<details class='disclosure' id='archidekt-disclosure'>" in page
     assert html.escape(link_disclosure.SECTIONS[3][1][0]) in page
     assert html.escape(link_disclosure.SUMMARY[1]) in page

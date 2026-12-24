@@ -65,7 +65,7 @@ def test_report_and_history_pages_fit(server: Server, width: int, scheme: str) -
                 tileRule: cs ? cs.borderBottomStyle : null,
                 tileDisplay: cs ? cs.display : null,
                 charts: document.querySelectorAll('.chart svg').length,
-                svgWidth: svg ? svg.getBoundingClientRect().width : 0,
+                svgWidth: svg ? svg.parentElement.getBoundingClientRect().width : 0,
                 lineStroke: line ? getComputedStyle(line).stroke : null,
                 copy: !!document.querySelector('.copybtn[data-copy=rep-md]'),
                 actionsRow: getComputedStyle(document.querySelector('.rv-head .rv-acts')).display,

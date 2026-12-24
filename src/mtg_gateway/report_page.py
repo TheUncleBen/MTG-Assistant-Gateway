@@ -62,7 +62,7 @@ from .report_view import (
     validation_html,
 )
 from .reports_page import PHONE_WIDGETS_CSS, STATUS_LABEL, source_label_html, status_label
-from .theme import SPINNER, UNPRICED_HTML, icon
+from .theme import SPINNER, UNPRICED_HTML, icon, stack_css
 
 COVERAGE_WARN = 70
 VALIDATION_LABEL = {
@@ -2072,8 +2072,7 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-chart{margin:0}
 .rv-page .rv-chart h3{margin-top:.5rem}
 .rv-page .rv-chart .ui-hint{margin:0 0 .35rem}
-.rv-page .rv-chart svg{max-height:15rem}
-@media (max-width:599.98px){.rv-page .rv-chart svg{font-size:1.286rem;padding-left:1.25rem}}
+@media (max-width:599.98px){.rv-page .rv-chart svg{font-size:1.286rem}}
 .rv-page .ask{margin:.5rem 0 .75rem;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 .rv-page .ask button{display:inline-flex;align-items:center;gap:.4rem;margin:0}
 .rv-page .kept .names button{min-height:var(--ctl);margin:0}
@@ -2177,4 +2176,5 @@ REPORT_PAGE_CSS = (
 .rv-page .rv-acts2{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
 .rv-page .rv-acts2 button{display:inline-flex;align-items:center;gap:.4rem;margin:0;min-height:var(--ctl)}
 """
+    + stack_css(".rv-page :is(.rv-games,.sf-turns)", 19, 13)
 )

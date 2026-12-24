@@ -365,7 +365,8 @@ def test_the_button_opens_a_dialog_then_copies_and_launches(server: Server, widt
 
         dialog = _open_dialog(page)
         assert opened == [] and len(page.context.pages) == 1
-        assert dialog.get_attribute("role") == "dialog" and dialog.get_attribute("aria-modal") == "true"
+        box = dialog.locator(".pickbox")
+        assert box.get_attribute("role") == "dialog" and box.get_attribute("aria-modal") == "true"
         assert dialog.locator("h2").inner_text() == "Play on EDHPlay"
         how = dialog.locator("details.edhplay-steps")
         assert how.get_attribute("open") is not None
@@ -378,7 +379,9 @@ def test_the_button_opens_a_dialog_then_copies_and_launches(server: Server, widt
         go = dialog.locator("a", has_text=GO)
         assert go.get_attribute("href") == EDHPLAY_URL and go.get_attribute("target") == "_blank"
         row = dialog.locator(".acts").bounding_box()
-        assert abs(go.bounding_box()["width"] - row["width"]) <= 1
+        at = go.bounding_box()
+        assert abs(at["x"] + at["width"] - row["x"] - row["width"]) <= 1
+        assert (abs(at["width"] - row["width"]) <= 1) == (page.viewport_size["width"] < 600)
         assert page.evaluate("() => document.activeElement.textContent") == GO
         box = dialog.locator(".pickbox").bounding_box()
         vw = page.viewport_size["width"]

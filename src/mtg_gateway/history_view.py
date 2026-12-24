@@ -874,7 +874,7 @@ HISTORY_CSS = (
 .hy-table .title .sub{min-width:0}
 .ui-tools.n3 .msel-btn .msel-txt{line-height:1.15}
 .ui-tools .search input{padding-right:.4rem}
-.hy-copies .act .btn{display:inline-flex;align-items:center;gap:.35rem;margin:0}
+.hy-copies .act .btn{align-items:center;gap:.35rem;margin:0}
 .hy-copies .act .chev svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
 .ui-table .group > *{min-width:0}
 .ui-table .group .meta{white-space:normal}

@@ -68,7 +68,9 @@ CSS = """
 .fm .fm-group[hidden],.fm .tr[hidden]{display:none}
 .fm .fm-count{margin:-.25rem 0 .5rem}.fm .fm-count:empty{display:none}
 .fm .crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin:0 0 .5rem;
-  color:var(--text-muted);font-size:.9rem}
+  color:var(--text-muted);font-size:.9rem;container-type:inline-size}
+@container (max-width:20em) and (min-width:281px){
+  .fm .crumbs > a:last-child{flex:1 1 auto;justify-content:center} }
 .fm .fm-link{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 1rem;
   padding:.75rem 1rem;border-radius:var(--radius);background:var(--orange-tint)}
 .fm .fm-link p{flex:1 1 16rem;margin:0}
@@ -104,7 +106,7 @@ CSS = """
 .fm form.fm-open .field label{display:block;font-weight:700;margin:0 0 .25rem}
 .fm form.fm-open .field input{width:100%;min-height:var(--ctl)}
 .fm form.fm-open .btn{margin:0;min-height:var(--ctl)}
-.fm .fm-links{margin:.5rem 0 1rem}
+.fm .fm-links{display:flex;justify-content:center;margin:.5rem 0 1rem}
 .fm .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
 .fm .fm-post .ph .kebab{display:inline-flex;align-items:center;justify-content:center;width:var(--ctl-icon);
   height:var(--ctl);
@@ -126,7 +128,7 @@ CSS = """
 .comments form.newcomment .racts .pub{flex:1 1 16rem;color:var(--text-muted);font-size:.9rem;
   display:inline-flex;gap:.35rem;align-items:center}
 .comments form.newcomment .racts .pub svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
-.comments form.newcomment .racts button{margin:0;align-self:auto}
+.comments form.newcomment .racts button{margin:0 0 0 auto;align-self:auto}
 .fm .dx-strip .t .muted a{color:inherit}
 .fm details.entries{margin:0 0 .75rem}
 .fm .entries-list{list-style:none;margin:0;padding:0}
