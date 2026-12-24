@@ -97,6 +97,25 @@ def _check(page, where: str, *, touch: bool = True) -> None:
     assert page.evaluate(TAPS, touch) == [], where
 
 
+@pytest.mark.parametrize("width", [360, 412])
+def test_a_long_mode_never_squeezes_the_assistants_name(server: Server, width: int) -> None:
+    from playwright.sync_api import sync_playwright
+
+    exe = _chromium()
+    sid = _seed(server)
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, server, sid, width, "light", exe)
+        open_page(page, f"{server.base}/account/assistants")
+        settled(page)
+        shares = page.evaluate(
+            "() => [...document.querySelectorAll('.yrow.app')].map(r => "
+            "r.querySelector('.lbl').getBoundingClientRect().width / r.getBoundingClientRect().width)"
+        )
+        assert len(shares) == 3 and min(shares) > 0.5, shares
+        assert errors == []
+        browser.close()
+
+
 @pytest.mark.parametrize("width,theme", SIZES)
 def test_the_assistant_pages_fit_and_read_everywhere(server: Server, width: int, theme: str) -> None:
     from playwright.sync_api import sync_playwright

@@ -57,11 +57,12 @@ package" (a phone too).
 
 Names and reading text always show in full and wrap: never "…", never a line clamp, never cut. A
 select's chosen value and every small label wrap whole too.
-A small label may be shortened only to a word from the owner's approved list of short words (`SHORT`
-in static/topbar.js).
+On a narrow screen, where a small label's full text doesn't fit, it may be shortened, but only to its
+entry in the owner's approved list of short texts (`SHORT` in static/topbar.js).
 
-A search or form field shows its full hint. Only where that doesn't fit does it show the longest
-shorter hint of this table that fits. No other hint has a shorter form.
+A search or form field shows its full hint. Only where that doesn't fit, at any text size, does it show
+the longest shorter hint of this table that fits; where none fits, it shows the last one. No other hint
+has a shorter form. The top search has one more case, to make room for the gateway's name (see Top bar).
 
 | Full hint | Shorter hints | Where |
 |---|---|---|
@@ -75,16 +76,18 @@ shorter hint of this table that fits. No other hint has a shorter form.
 | o:draw t:creature | o:draw | card search, Scryfall syntax |
 | Filter by set name or code | Set or code | in-chat Printings card |
 | Name or link | Name | deck search |
-| Deck name, Package name | Name | the filter on Decks; "Delete deck" page |
-| the deck's name | Deck name, then Name | "Delete deck" box |
-| the folder's name | Folder name, then Name | "Delete folder" box |
+| Deck name | Name | the filter on Decks; "Delete deck" page |
+| Package name | Name | the filter on Decks, Packages |
+| (the deck's own name) | Deck name | "Delete deck" box |
+| (the folder's own name) | Folder name, then Name | "Delete folder" box |
 | Archidekt link or deck ID | Link or deck ID, then Link or ID | "Compare" box |
 | e.g. Removal | Removal | New category |
-| an example contest address | Contest link, then Link | "Contests" and "Withdraw" boxes |
+| (an example contest address) | Contest link, then Link | "Contests" and "Withdraw" boxes |
 
 Text wraps normally between words. A word breaks inside itself only when it is longer than its
 whole line (`overflow-wrap:break-word`, never `anywhere` or `break-all`, which split "the_" off a
-name). No phrase is set to `nowrap` (WCAG 1.4.10 Reflow at 320 px and 200%); the only glue is
+name); in a heading such a word makes the heading smaller first (see Page title). No phrase is set
+to `nowrap` (WCAG 1.4.10 Reflow at 320 px and 200%); the only glue is
 targeted, by static/topbar.js: a number with its unit ("60 cards"), "(2)" with its label, "·" with
 its neighbour, a link or a capsule with the full stop after it, and U+2011 (the non-breaking hyphen)
 inside a hyphenated card name. A run of text never ends with one
@@ -99,9 +102,10 @@ Guide.
 - Nothing disappears. Every word, picture, icon and control shown at normal text size is still there
   at 200%, and what no longer fits moves below. Two exceptions: the approved short words and hints
   (see Text), and the gateway's name in the top bar (see Top bar).
-- On a narrow screen a chart scrolls sideways inside its panel, so no label disappears.
-- Ordinary text really doubles. Three kinds of text have a limit: headings (their sizes are in the
-  table under Type), the labels of the bottom menu, which grow as far as their tab has room, and a
+- On a narrow screen, at any text size, a chart scrolls sideways inside its panel, so no label
+  disappears.
+- Ordinary text really doubles. Three kinds of text have a limit: the headings that have one in the
+  table under Type, the labels of the bottom menu, which grow as far as their tab has room, and a
   card's name in an empty picture place, which takes the largest size that keeps every word whole,
   even if that is less than double.
 
@@ -240,7 +244,8 @@ Two exceptions:
 
 - The only button of a box (a dialog, a pop-up, an in-chat card) sits alone at the box's
   bottom right, at its own width, on every screen. In an in-chat card `.actions` does this.
-- "Pictures" on the in-chat deck card stays above the list it changes.
+- "Pictures" on the in-chat deck card stays above the list it changes, even when it is the card's only
+  button.
 
 ## Pop-ups
 
@@ -264,9 +269,9 @@ The logo, the row of places, the search field, the bell and the account button s
 apart at every width.
 
 At 200% text on a touch screen 600 to 884 px wide, the gateway's name may not fit beside the logo.
-Where the short hint "Search" makes room for it (from about 800 to 830 px), the search field shows
-that hint and the name stays. On narrower ones the bar shows only the logo. The name always stands on
-the Account page, on Account details under "This gateway".
+Where the short hint "Search" makes room for it, the search field shows that hint, even if the full
+hint would fit, and the name stays. That starts at about 800 to 830 px. Where it makes no room, the bar
+shows only the logo. The name is always shown on Account details, under "This gateway".
 
 ## Page column
 
