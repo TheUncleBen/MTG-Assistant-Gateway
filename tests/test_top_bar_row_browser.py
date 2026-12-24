@@ -137,3 +137,13 @@ def test_the_bar_check_sees_a_planted_fault(screen, server, css, sees):  # noqa:
     page.add_style_tag(content=css)
     redrawn(page)
     assert sees(page.evaluate(BAR))
+
+
+def test_the_bar_never_widens_a_600_px_touch_page_at_the_largest_text(screen, server):  # noqa: F811
+    page = screen("tablet")
+    page.set_viewport_size({"width": 600, "height": 900})
+    open_page(page, server.base + "/history")
+    page.evaluate("document.documentElement.style.fontSize = '32px'")
+    redrawn(page)
+    redrawn(page)
+    assert page.evaluate("document.documentElement.scrollWidth") == 600

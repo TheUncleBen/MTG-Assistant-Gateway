@@ -558,7 +558,7 @@
   "use strict";
   var PLACE = ".cardgrid .pic, .deckview .c, .gf-card, .pptile .ppimg, .pppreview .ppbig, .cardview .pane, .watch-page .w-t .thumb";
   var STEPS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.2, 1.45, 1.75, 2.1, 2.6, 3.2];
-  var PLAIN = STEPS.indexOf(1), CLEAR = STEPS.indexOf(2.1);
+  var PLAIN = STEPS.indexOf(1);
   var seen = new Set(), all = new Set(), queued = false;
   function squeezed(name) {
     var words = name.textContent.trim().split(/\s+/).length;
@@ -578,6 +578,17 @@
       });
     });
   }
+  function shown(box) { return box.getBoundingClientRect().width / box.offsetWidth; }
+  function parted(text, room) {
+    var words = /[^\s-]+(?:[-\u2011][^\s-]+)+/g, word, range = document.createRange();
+    function wide(sum, line) { return sum + line.width; }
+    while ((word = words.exec(text.data))) {
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      if (Array.prototype.reduce.call(range.getClientRects(), wide, 0) > room * 0.95) return true;
+    }
+    return false;
+  }
   function split(box) {
     var walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), text;
     while ((text = walk.nextNode())) {
@@ -587,7 +598,8 @@
       var css = getComputedStyle(part), edge = part.getBoundingClientRect(), range = document.createRange();
       var shown = part.offsetWidth ? edge.width / part.offsetWidth : 1;
       range.selectNodeContents(text);
-      if (range.getBoundingClientRect().width > edge.width - (parseFloat(css.paddingLeft) + parseFloat(css.paddingRight)) * shown + 0.01) return true;
+      var room = edge.width - (parseFloat(css.paddingLeft) + parseFloat(css.paddingRight)) * shown;
+      if (range.getBoundingClientRect().width > room + 0.01 || parted(text, room)) return true;
     }
     return Array.prototype.some.call(box.querySelectorAll(".mana ~ .nm, .nm:has(~ .mana)"), squeezed);
   }
@@ -605,13 +617,17 @@
       if (to === PLAIN) box.style.removeProperty("--words"); else box.style.setProperty("--words", STEPS[to]);
     }
     if (last !== PLAIN) {
-      left.forEach(function (box) { box.classList.add("words-try"); });
+      left.forEach(function (box) { box.classList.add("words-try"); size(box, PLAIN); });
+      left.forEach(function (box) { box.least = Math.min(1, shown(box) * root / 14) * 14 / root - 0.01; });
       broken = left;
-      [CLEAR, last].forEach(function (end) {
-        for (step = 0; step <= end && broken.length; step++) {
-          broken.forEach(function (box) { size(box, step); });
-          broken = broken.filter(function (box) { return tall(box) || split(box) || (end === CLEAR && marked(box)); });
+      [1, 0.7, 0].forEach(function (clear) {
+        var open = broken, small = [];
+        for (step = 0; step <= last && open.length; step++) {
+          open.forEach(function (box) { size(box, step); });
+          if (clear) open = open.filter(function (box) { return shown(box) >= box.least * clear || !small.push(box); });
+          open = open.filter(function (box) { return tall(box) || split(box) || (clear && marked(box)); });
         }
+        broken = small.concat(open);
       });
       left.forEach(function (box) { box.classList.remove("words-try"); });
       left = broken;

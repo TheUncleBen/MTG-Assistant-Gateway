@@ -1213,9 +1213,18 @@ html .deckview.stacks .c > .ph{padding-top:3%;padding-bottom:max(8%,26px);
   padding-left:max(42px,calc((2.717rem + 4px) / var(--shown)))}
 html .deckview .c:has(> :is(.finish,.owned,.tagdot)) > .ph{
   padding-bottom:max(8%,calc(max(26px,1.3rem) / var(--shown)))}
+html .deckview .c:has(> .ph) > .owned{--dot:min(max(12px,.857rem),max(12px,15cqi));
+  width:var(--dot);height:var(--dot)}
+html .deckview .c:has(> .owned):not(:has(> :is(.finish,.tagdot))) > .ph{
+  padding-bottom:max(8%,calc(max(26px,min(.857rem,15cqi) + 11px) / var(--shown)))}
 html .deckview.stacks .c > .ph:has(> .t.wide-word){padding-left:6%}
 html .deckview.stacks .c > .ph > .t.wide-word::before{
   height:max(34px,calc((2.717rem - 4px) / var(--shown)))}
+@container (width < 5.9rem){
+  html .deckview.stacks .c > .ph{padding-left:6%}
+  html .deckview.stacks .c > .ph > .t::before{content:"";flex:0 0 100%;
+    height:max(34px,calc((2.717rem - 4px) / var(--shown)))}
+  html .deckview.stacks .c > .ph > .t > .nm{flex-basis:100%} }
 .deckview.stacks > *{max-width:min(100%, max(calc(var(--stack-w,170px) * 1.1), var(--head-w,0px)));
   margin-inline:auto}
 .deckview.stacks .cards{max-width:calc(var(--stack-w,170px) * 1.1);margin-inline:auto}
@@ -2232,7 +2241,7 @@ _TOPSEARCH_CSS = """
   .topbar .left{flex:0 1000 auto;min-width:max(var(--ctl-bar,44px),1.7857rem)}
   .topbar .brand{flex:0 1000 auto}
   .topbar .right{flex-basis:0;min-width:auto}
-  body .topbar .topsearch{min-width:calc(8.1rem + 51px)} }
+  body .topbar .topsearch{min-width:min(8.1rem + 51px,100cqw - 7.8rem)} }
 .suggest-list li.head{padding:.5rem 1rem .2rem;font-size:.78rem;font-weight:700;text-transform:uppercase;
   letter-spacing:.04em;color:var(--menu-head);cursor:default}
 .suggest-list li.head:hover{background:none}

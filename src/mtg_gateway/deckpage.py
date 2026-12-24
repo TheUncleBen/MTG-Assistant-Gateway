@@ -3378,6 +3378,14 @@ ul.rows .hover img{width:100%;height:100%;display:block}
 @media (max-width:600px){ ul.rows .row{grid-template-columns:1.6rem minmax(0,1fr) auto}
   ul.rows .set,ul.rows .price{display:none} }
 ul.rows{container-type:inline-size}
+@container (22em < width <= 22.6em){
+  .deckview:not(.table) ul.rows .row:not(.brew) > .n{grid-column:2 / span 2}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .mc{grid-column:2 / span 2;grid-row:2;justify-self:start;
+    margin:-.1rem 0 .3rem}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .mc:empty{display:none}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .set{grid-column:4}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .price{grid-column:5}
+  ul.rows .row:not(.brew) > .compmark,ul.rows .row:not(.brew) > .custom-badge{grid-row:3} }
 @container (max-width:22em){
   ul.rows .set,ul.rows .price{display:none}
   ul.rows .row:not(.brew){grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr)}

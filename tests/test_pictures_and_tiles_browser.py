@@ -341,6 +341,11 @@ MARKED = r"""() => [...document.querySelectorAll('.deckview .c:has(> .ph)')].fla
 })"""
 
 
+NAME_SIZES = """() => Object.fromEntries([...document.querySelectorAll('.deckview .c > .ph')].map((p) =>
+  [p.parentElement.dataset.card, parseFloat(getComputedStyle(p.querySelector('.nm')).fontSize) *
+    p.getBoundingClientRect().width / p.offsetWidth]))"""
+
+
 @pytest.mark.parametrize("view", ["stacks", "grid", "scroll"])
 @pytest.mark.parametrize("width", [320, 360, 720])
 def test_no_mark_lies_on_the_words_of_a_small_empty_place(screen, server, width, view):  # noqa: F811
@@ -349,12 +354,59 @@ def test_no_mark_lies_on_the_words_of_a_small_empty_place(screen, server, width,
     page.set_viewport_size({"width": width, "height": 780})
     _open(page, server.base, f"/decks/42?view={view}")
     assert page.locator(".deckview .c > .owned").count()
+    sizes = {}
     for px in (14, 28):
         page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
         redrawn(page)
         redrawn(page)
         assert page.evaluate(MARKED) == [], px
+        sizes[px] = page.evaluate(NAME_SIZES)
+    assert [k for k, v in sizes[28].items() if v < sizes[14][k] * 0.69] == []
     page.add_style_tag(
         content=".deckview .c > .owned{inset:0!important;width:auto!important;height:auto!important}"
     )
     assert page.evaluate(MARKED)
+
+
+COVER = """() => {
+  const pic = document.querySelector('.coverart').getBoundingClientRect();
+  const words = document.querySelector('.coverart').closest('.ds-cover').querySelector('.small');
+  const r = document.createRange(); r.selectNodeContents(words);
+  const q = r.getBoundingClientRect(), size = parseFloat(getComputedStyle(words).fontSize);
+  return { pic: [Math.round(pic.width), Math.round(pic.height)], size,
+    inside: q.top >= pic.top && q.bottom <= pic.bottom + 1, below: q.top >= pic.bottom - 1 };
+}"""
+
+
+@pytest.mark.parametrize("name", ["phone", "fold-600", "laptop"])
+def test_a_missing_cover_keeps_its_size_and_its_words_double(screen, server, name):  # noqa: F811
+    page = screen(name)
+    _open(page, server.base, "/decks/42/settings")
+    seen = []
+    for px in (14, 28):
+        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
+        redrawn(page)
+        seen.append(page.evaluate(COVER))
+    assert seen[0]["pic"] == seen[1]["pic"]
+    assert seen[0]["inside"] and seen[1]["below"], seen
+    assert seen[1]["size"] == pytest.approx(2 * seen[0]["size"], abs=0.1)
+
+
+def test_a_hyphenated_name_stays_whole_in_narrow_text_columns(screen, server):  # noqa: F811
+    page = screen("tablet")
+    parted = []
+    _open(page, server.base, "/decks/42?view=text")
+    for width in range(750, 766, 3):
+        page.set_viewport_size({"width": width, "height": 780})
+        redrawn(page)
+        redrawn(page)
+        parted += page.evaluate(
+            """(w) => [...document.querySelectorAll('.deckview ul.rows .name')].filter((n) => {
+              const t = n.firstChild, m = /\\S+[-\\u2011]\\S+/.exec(t.data || '');
+              if (!m) return false;
+              const g = document.createRange(); g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+              return new Set([...g.getClientRects()].map((q) => Math.round(q.top))).size > 1;
+            }).map((n) => w + ' ' + n.textContent)""",
+            width,
+        )
+    assert parted == []
