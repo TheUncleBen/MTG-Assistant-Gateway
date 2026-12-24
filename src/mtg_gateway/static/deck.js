@@ -227,6 +227,10 @@
     try { fetch("/api/v1/proposals/" + enc(pid) + "/reject", o).catch(function () {  }); } catch (e) {  }
   }
   window.addEventListener("pagehide", function () { if (asking) { rejectProposal(asking, true); asking = null; } });
+  function ask(question) {
+    closeMenu();
+    window.MtgBox.confirm(question);
+  }
   function askConfirm(why, pid, about) {
     asking = pid;
     var declined = false;
@@ -245,7 +249,7 @@
         body.appendChild(el("p", "", about && about.cat ? "They come out of “" + about.cat + "”." : "They come out of the deck."));
         if (about && about.custom) body.appendChild(el("p", "muted small", "Restoring a snapshot doesn't put custom cards back."));
         var answered = false;
-        window.MtgBox.confirm({
+        ask({
           title: about && about.name ? "Remove " + copies + " of “" + about.name + "”?" : "Remove " + what + "?",
           body: body, ok: "Remove " + what, danger: true, cancel: "Keep them",
           onOk: function () { answered = true; asking = null; resolve(true); },
@@ -255,7 +259,7 @@
     }
     return new Promise(function (resolve) {
       var answered = false;
-      window.MtgBox.confirm({
+      ask({
         title: "Save anyway?", text: why, ok: "Save anyway", danger: true, cancel: "Keep it", focus: "cancel",
         onOk: function () { answered = true; asking = null; resolve(true); },
         onClose: function () { if (!answered) { decline(); resolve(false); } }
@@ -2133,7 +2137,7 @@
     return new Promise(function (resolve) {
       var one = noted.length === 1, answered = false;
       var who = one ? "“" + noted[0].getAttribute("data-card") + "” has a card note" : noted.length + " of these cards have card notes";
-      window.MtgBox.confirm({
+      ask({
         title: one ? "Remove the card and its note?" : "Remove the cards and their notes?",
         text: who + " on Archidekt. Removing deletes the note for good: Undo puts the card back without it (the gateway cannot write notes).",
         ok: "Remove anyway", danger: true, cancel: one ? "Keep it" : "Keep them", focus: "cancel",
@@ -2544,7 +2548,7 @@
     btn.setAttribute("role", "menuitem");
     btn.setAttribute("aria-haspopup", "true");
     btn.setAttribute("aria-expanded", "false");
-    btn.appendChild(iconSlot());
+    btn.appendChild(icon("more"));
     btn.appendChild(document.createTextNode(name));
     btn.appendChild(el("span", "chev", "›"));
     var grp = el("div", "grp");

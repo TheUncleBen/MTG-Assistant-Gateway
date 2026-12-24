@@ -750,7 +750,6 @@ def test_undo_of_a_remove_restores_every_category_and_a_note_is_warned_about(ser
         dialog.locator("button", has_text="Keep it").click()
         quiet(page)
         assert sent == [] and server.quantity("Cultivate") == 1
-        page.keyboard.press("Escape")
         card.click(button="right")
         menu.wait_for(timeout=3000)
         menu.locator("[role=menuitem]", has_text="Remove from deck").click()

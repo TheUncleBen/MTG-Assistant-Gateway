@@ -1320,6 +1320,7 @@ def cards_html(
                 "collection",
                 "layers",
                 "user",
+                "more",
             )
         )
         + "</template>"
@@ -3521,7 +3522,7 @@ html.cardview-open{overflow:hidden}
   --shut-gap:.75rem}
 .cardview .shut{position:absolute;z-index:3;top:0;right:var(--shut-in);padding-top:var(--shut-top);
   pointer-events:none}
-.cardview .hold{position:sticky;top:0;pointer-events:auto}
+.cardview .hold{position:sticky;top:0;pointer-events:auto;background:var(--surface)}
 @keyframes cardin{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){ .cardview .box{animation:none} }
 .cardview .pane{grid-area:pic;min-width:0;align-self:start}
@@ -3647,9 +3648,10 @@ html.cardview-open{overflow:hidden}
   font-weight:700;line-height:1}
 .ctxmenu .qtyrow .step:hover:not(:disabled){background:var(--border)}
 .ctxmenu .qtyrow .n{min-width:1.6rem;text-align:center;font-variant-numeric:tabular-nums}
-.ctxmenu button.ghead.fold{display:flex;align-items:center;gap:.5rem;width:100%;padding:.35rem 1rem;
+.ctxmenu button.ghead.fold{display:flex;align-items:center;gap:.6rem;width:100%;padding:.35rem 1rem;
   font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--menu-head);
   min-height:var(--ctl)}
+.ctxmenu button.ghead.fold > svg.i{width:max(18px,1.7143em);height:max(18px,1.7143em)}
 .ctxmenu .grp{display:flex;flex-direction:column}
 .ctxmenu .grp[hidden]{display:none}
 .ctxmenu .fold .chev,.ctxmenu .more .chev,.ctxmenu .finbtn .chev{margin-left:auto;color:var(--text-muted);
@@ -3670,10 +3672,9 @@ html.cardview-open{overflow:hidden}
   .cardview .box{--shut-w:max(44px,2.4rem);--shut-h:max(44px,2.5rem)}
   .cardview .acts .qtyctl button{width:var(--ctl);min-width:var(--ctl);min-height:var(--ctl)}
 .deckview .c.held,.deckview .row.held{outline:3px solid var(--orange);outline-offset:2px}
-.deck-toast{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.75rem 1rem;z-index:59;
+.deck-toast{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.75rem 1rem;z-index:66;
   border-left:4px solid var(--text-muted);color:var(--text)}
 .deck-toast.error{border-left-color:var(--red)} .deck-toast.warn{border-left-color:var(--orange)}
-.deck-toast[role=alertdialog],.deck-toast.error{z-index:66}
 .deck-toast.under-menu{z-index:57}
 .deck-toast .msg{flex:1 1 10rem;min-width:0;overflow-wrap:break-word}
 .deck-toast .acts{display:inline-flex;align-items:center;gap:.5rem;flex-wrap:wrap}

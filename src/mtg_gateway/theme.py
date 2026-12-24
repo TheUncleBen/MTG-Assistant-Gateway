@@ -1907,7 +1907,8 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
   padding:var(--tp) 0 .45rem}
 .mtgbox .bh::before{content:"";float:right;width:max(var(--ctl-icon) + .5rem, 2.4375em);
   height:max(var(--ctl), var(--tp) + .65 * var(--th) + var(--ctl) / 2)}
-.mtgbox .bxhold{position:sticky;top:0;z-index:3;height:0;margin-right:-.5rem;flex:none}
+.mtgbox .bxhold{position:sticky;top:0;z-index:3;height:0;margin-right:-.5rem;flex:none;
+  background:var(--surface)}
 .mtgbox :is(.bh,.bxhold) > .bx{position:absolute;top:var(--xt);right:0}
 .mtgbox .bx,.mtgbox a.bx{display:inline-flex;align-items:center;justify-content:center;flex:none;
   width:var(--ctl-icon);
@@ -1956,12 +1957,12 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox.flow.more-start .bxhold::before,.cardview .box.more-start .hold::before{content:"";position:absolute;
   z-index:-1;top:calc(var(--xt,0px) - var(--shut-top));right:calc(-1 * var(--shut-in));
   width:calc(var(--shut-w) + var(--shut-in) + .25rem);
-  height:calc(var(--shut-top) + var(--shut-h) + .25rem);background:var(--surface)}
+  height:calc(var(--shut-top) + var(--shut-h) + .25rem);background:inherit}
 .xhold{position:sticky;top:0;z-index:3;height:0;margin-bottom:calc(-1 * var(--xg));flex:none;display:flex;
-  align-items:flex-start;justify-content:flex-end}
+  align-items:flex-start;justify-content:flex-end;background:var(--surface)}
 .xhold::before{content:"";position:absolute;z-index:-1;top:calc(-1 * var(--xp));right:calc(-1 * var(--xi));
   width:calc(var(--xw) + var(--xi) + .25rem);height:calc(var(--xp) + var(--xh) + .25rem);
-  background:var(--surface)}
+  background:inherit}
 :has(> .xhold){scroll-padding-top:calc(var(--xp) + var(--xh) + 1.25rem)}
 .xhold + *{flex:none;min-height:var(--xh)}
 .mtgbox-scrim::before,.cardview::before{content:"";position:absolute;z-index:-1;display:none;

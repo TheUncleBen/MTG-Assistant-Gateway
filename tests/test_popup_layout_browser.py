@@ -663,3 +663,108 @@ def test_the_close_cross_of_a_tall_sheet_stays_in_view(go, which: str) -> None:
         assert now["top"] > 0 and now["at"] == pytest.approx(first["at"], abs=1) and all(now["marks"]), now
     page.locator(f"{root} .close").click()
     page.locator(f"{root} .close").wait_for(state="hidden")
+
+
+NOTED = """() => {
+  const row = document.querySelector(".deckview .row[data-card='Cultivate']");
+  row.setAttribute('data-notes', '1'); row.scrollIntoView({ block: 'center' });
+}"""
+REFUSED = {
+    "ok": True,
+    "applied": False,
+    "needs_confirm": True,
+    "why": "This card is not legal in the format.",
+    "proposal_id": "p1",
+}
+
+
+def _menu_of(page, name: str):
+    page.locator(f".deckview .row[data-card='{name}']").first.click(button="right")
+    menu = page.locator(".ctxmenu[role=menu]")
+    menu.wait_for()
+    return menu
+
+
+@pytest.mark.parametrize("width", [360, 1280])
+def test_a_question_closes_the_card_menu_it_was_asked_from(go, width: int) -> None:
+    page = go("/decks/42?view=text", width, 800)
+    page.evaluate(NOTED)
+    _menu_of(page, "Cultivate").locator("[role=menuitem]", has_text="Remove from deck").click()
+    box = page.locator(".mtgbox-scrim .mtgbox")
+    box.wait_for()
+    assert page.locator(".ctxmenu").count() == 0
+    box.locator("button", has_text="Keep it").click()
+    box.wait_for(state="detached")
+    quiet(page)
+    assert page.evaluate("() => document.activeElement.getAttribute('data-card')") == "Cultivate"
+    assert page.locator(".ctxmenu, .cs-scrim").count() == 0
+
+
+def test_a_question_after_a_step_in_the_card_menu_closes_the_menu(go) -> None:
+    page = go("/decks/42?view=text", 1280, 800)
+    page.route("**/api/v1/decks/42/edit", lambda r: r.fulfill(status=200, json=REFUSED))
+    page.route("**/api/v1/proposals/*/reject", lambda r: r.fulfill(status=200, json={"ok": True}))
+    _menu_of(page, "Cultivate").locator(".step").last.click()
+    box = page.locator(".mtgbox-scrim .mtgbox", has_text="Save anyway?")
+    box.wait_for()
+    assert page.locator(".ctxmenu").count() == 0
+    box.locator("button", has_text="Keep it").click()
+    box.wait_for(state="detached")
+
+
+@pytest.mark.parametrize("mode", [None, "text"])
+@pytest.mark.parametrize("width", [360, 412, 1280])
+def test_a_message_is_drawn_over_the_open_card_viewer(go, width: int, mode: str | None) -> None:
+    page = go("/decks/42?view=text", width, 800)
+    _scale(page, mode)
+    held = []
+    page.route("**/api/v1/decks/42/edit", lambda r: held.append(r))
+    page.evaluate("() => document.querySelector('.deckview li.row').click()")
+    page.locator(".cardview .acts").wait_for()
+    quiet(page)
+    page.locator(".cardview .qtyctl button").last.click()
+    note = page.locator(".deck-toast", has_text="Saving")
+    note.wait_for()
+    quiet(page)
+    assert page.locator(".cardview.open").count() == 1
+    seen = note.locator(".msg").evaluate(
+        "(e) => { const r = e.getBoundingClientRect(); return [[2, 2], [r.width / 2, r.height / 2],"
+        " [r.width - 2, r.height - 2]].map(([x, y]) => !!document.elementFromPoint(r.left + x, r.top + y)"
+        ".closest('.deck-toast')); }"
+    )
+    assert seen == [True, True, True]
+    for r in held:
+        r.abort()
+
+
+@pytest.mark.parametrize("mode", [None, "browser", "text"])
+def test_the_color_tag_form_keeps_the_page_as_wide_as_the_screen(go, mode: str | None) -> None:
+    page = go("/decks/42?view=table", 360, 800)
+    _scale(page, mode)
+    page.evaluate("() => window.MtgDeckTag(document.querySelector('.deckview [data-card]'))")
+    page.locator(".bulkbar .tagform").wait_for()
+    quiet(page)
+    assert page.evaluate("() => document.documentElement.scrollWidth - innerWidth") <= 0
+
+
+VIEWER_PAGES = [
+    "/decks/42",
+    "/decks/42/compare?with=50",
+    "/decks/42/goldfish",
+    "/cards?q=sol",
+    "/collection",
+    "/binder",
+    "/watchlist",
+    "/history/reports/r1",
+]
+
+
+@pytest.mark.parametrize("path", VIEWER_PAGES)
+def test_every_page_with_the_card_viewer_draws_it_as_a_pop_up(go, path: str) -> None:
+    page = go(path, 412, 915)
+    page.evaluate("() => window.MtgCardView.open({ name: 'Sol Ring', type: 'Artifact' }, [])")
+    quiet(page)
+    got = page.locator(".cardview").evaluate(
+        "(e) => [getComputedStyle(e).position, getComputedStyle(e.querySelector('.box')).display]"
+    )
+    assert got == ["fixed", "grid"]
