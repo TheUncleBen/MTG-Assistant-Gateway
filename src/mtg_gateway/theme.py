@@ -1836,6 +1836,7 @@ CARD_MENU_CSS = """
   min-width:0;min-height:0;flex:none;
   color:var(--orange-text);fill:none;
   stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ctxmenu button.ghead.fold > svg.i{width:max(18px,1.7143em);height:max(18px,1.7143em)}
 .ctxmenu a,.ctxmenu button,.ctxmenu .item{white-space:normal;min-height:38px}
 .ctxmenu.cs-menu{display:flex;flex-direction:column;max-height:calc(100vh - 16px)}
 .cs-scrim{display:none}

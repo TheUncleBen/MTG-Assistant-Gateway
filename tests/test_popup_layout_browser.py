@@ -798,3 +798,33 @@ def test_the_viewers_picture_stands_whole_in_a_low_window(go, width: int, height
         ".map((c) => c.getBoundingClientRect().bottom))"
     )
     assert foot <= end + 1, (foot, end)
+
+
+@pytest.mark.parametrize(("two", "least"), [(False, 170), (True, 100)])
+def test_the_viewers_picture_keeps_its_size_where_the_viewer_scrolls(go, two: bool, least: int) -> None:
+    page = go("/decks/42?view=text", 915, 412)
+    _scale(page, "text")
+    page.evaluate(FLIPS, two)
+    page.locator(".cardview.open .pane").wait_for()
+    quiet(page)
+    box = page.locator(".cardview .box")
+    assert box.evaluate("(e) => e.scrollHeight > e.clientHeight && getComputedStyle(e).overflowY") == "auto"
+    wide = page.locator(".cardview .pane").evaluate(
+        "(e) => Math.max(...[...e.querySelectorAll(':scope > :is(img, .ph)')]"
+        ".map((c) => c.getBoundingClientRect().width))"
+    )
+    assert wide >= least, wide
+
+
+@pytest.mark.parametrize("mode", [None, "text"])
+def test_more_in_the_card_menu_lines_up_with_the_other_rows(go, mode: str | None) -> None:
+    page = go("/decks/42?view=text", 360, 800)
+    _scale(page, mode)
+    _menu_of(page, "Cultivate")
+    quiet(page)
+    rows = page.evaluate("""() => [...document.querySelectorAll('.ctxmenu button')]
+      .filter((b) => /Pin card|^More/.test(b.textContent)).map((b) => {
+        const i = b.querySelector('svg').getBoundingClientRect(), r = document.createRange();
+        r.selectNodeContents([...b.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()));
+        return [i.left, i.width, r.getBoundingClientRect().left]; })""")
+    assert len(rows) == 2 and all(abs(a - b) <= 0.5 for a, b in zip(*rows, strict=True)), rows

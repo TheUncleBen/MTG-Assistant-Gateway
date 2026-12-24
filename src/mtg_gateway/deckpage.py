@@ -3652,7 +3652,6 @@ html.cardview-open{overflow:hidden}
 .ctxmenu button.ghead.fold{display:flex;align-items:center;gap:.6rem;width:100%;padding:.35rem 1rem;
   font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--menu-head);
   min-height:var(--ctl)}
-.ctxmenu button.ghead.fold > svg.i{width:max(18px,1.7143em);height:max(18px,1.7143em)}
 .ctxmenu .grp{display:flex;flex-direction:column}
 .ctxmenu .grp[hidden]{display:none}
 .ctxmenu .fold .chev,.ctxmenu .more .chev,.ctxmenu .finbtn .chev{margin-left:auto;color:var(--text-muted);
@@ -4144,7 +4143,8 @@ html.printpick-open{overflow:hidden}
     grid-template-areas:'head' 'pic' 'info';overflow:auto;overscroll-behavior:contain}
   .cardview .info{overflow:visible}
   .cardview .facts dd.legal{grid-column:1 / -1}
-  .cardview .pane{width:min(100%,224px);justify-self:center}
+  .cardview .pane{--pic-out:6rem;width:min(100%,224px);justify-self:center}
+  .cardview .pane:has(.flip:not([hidden])){--pic-out:9.5rem}
   @media (max-width:700px){ .cardview .pane{width:min(100%,calc((100vw - 21px) * .44))} }
   .cardview .head{padding:0 calc(var(--shut-w) + var(--shut-gap)) 0 0} }
 .deckview.grid{container-type:inline-size}
