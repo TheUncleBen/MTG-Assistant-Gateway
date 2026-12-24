@@ -7,7 +7,7 @@ import pytest
 from .test_editor_browser import PNG
 from .test_layout_checks_browser import pages  # noqa: F401
 from .test_overflow_sweep_browser import server  # noqa: F401
-from .waits import open_page
+from .waits import open_page, still
 
 pytest.importorskip("playwright")
 
@@ -37,7 +37,7 @@ def _layouts(first, times: int) -> int:
     cdp = ctx.new_cdp_session(page)
     cdp.send("Performance.enable")
     open_page(page, base + "/collection", idle=False)
-    page.wait_for_timeout(700)
+    still(page)
     metrics = {m["name"]: m["value"] for m in cdp.send("Performance.getMetrics")["metrics"]}
     ctx.close()
     return int(metrics["LayoutCount"])
