@@ -2173,7 +2173,7 @@
 
 (function () {
   "use strict";
-  var SEL = ".home .recent, .deckview.scroll .cards";
+  var SEL = ".home .recent, .deckview.scroll .cards, .chart-scroll";
   function edges(n) {
     var over = n.scrollWidth > n.clientWidth + 0.5 && /(auto|scroll)/.test(getComputedStyle(n).overflowX);
     n.classList.toggle("strip-fade", over);

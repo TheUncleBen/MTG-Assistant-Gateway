@@ -109,6 +109,17 @@ VIZ_CSS = """
 .chart{min-width:0} .chart h3{margin:0 0 .4rem}
 
 .chart svg{display:block;width:100%;height:auto;color:var(--text-muted);font-size:.786rem;overflow:visible}
+.chart-scroll{overflow-x:auto;overscroll-behavior-x:contain}
+.chart > .chart-scroll{--need:calc(var(--labels,13)*(1.65rem + 9px) + 4rem);padding:1px 0}
+.chart-scroll[data-labels='1']{--labels:1} .chart-scroll[data-labels='2']{--labels:2}
+.chart-scroll[data-labels='3']{--labels:3} .chart-scroll[data-labels='4']{--labels:4}
+.chart-scroll[data-labels='5']{--labels:5} .chart-scroll[data-labels='6']{--labels:6}
+.chart-scroll[data-labels='7']{--labels:7} .chart-scroll[data-labels='8']{--labels:8}
+.chart-scroll[data-labels='9']{--labels:9} .chart-scroll[data-labels='10']{--labels:10}
+.chart-scroll[data-labels='11']{--labels:11} .chart-scroll[data-labels='12']{--labels:12}
+.chart > .chart-scroll > svg{min-width:var(--need);max-height:max(15rem,calc(var(--need)*.62))}
+@media print{ .chart > .chart-scroll{overflow:visible}
+  .chart > .chart-scroll > svg{min-width:0;max-width:100%} }
 .chart text{fill:currentColor} .chart .grid{stroke:var(--border-soft);stroke-width:1}
 .chart .axis{stroke:var(--border)} .chart .col{fill:var(--orange)}
 .chart .s1{stroke:var(--orange)} .chart .s2{stroke:var(--blue)} .chart .s3{stroke:var(--green)}
@@ -598,6 +609,8 @@ button.thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .pip b{font-size:calc(var(--pip) * .625);font-weight:900;line-height:1.25}
 .pip.big b{font-size:calc(var(--pip) * .5)}
 .pip.sm{--pip:max(14px,1em);margin:0 1px}
+.pip-run{white-space:nowrap}
+.as-one{display:inline-block;max-width:100%}
 .pip.sm b{font-size:calc(var(--pip) * .643)}
 .pip-W{background:#f8f6d8} .pip-U{background:#c1d7e9} .pip-B{background:#bab1ab} .pip-R{background:#e49977}
 .pip-G{background:#a3c095} .pip-C{background:#cbc2bf} .pip-g{background:#cbc2bf}
@@ -902,7 +915,8 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
   border-bottom:.4rem solid transparent;
   background:linear-gradient(to top,rgba(0,0,0,.85),rgba(0,0,0,0)) border-box;
   font-size:.9rem;line-height:1.25;
-  overflow-wrap:break-word;margin-top:clamp(0px,(1rem - 16px)*999,min(56.25%,var(--pic,100%)*.5625))}
+  overflow-wrap:break-word;
+  margin-top:clamp(0px,(1rem - 16px)*999,min(56.25%,var(--pic,100%)*.5625))}
 .mtgbox dl.keys{display:flex;flex-direction:column;gap:.4rem;margin:0}
 .mtgbox dl.keys > div{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem 1rem}
 .mtgbox dl.keys dt{margin:0;flex:0 0 auto;min-width:6em}
@@ -1595,9 +1609,12 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-table.ui-rows .tr.group .m{flex:1 1 min(8em,calc(100% - 52px))}
   .ui-table.ui-rows .tr.group .act:is(.act){flex:1 1 100%;display:flex;margin:0}
   .ui-table.ui-rows .tr.group .act > :is(.btn,.ui-cap){flex:1 1 auto;justify-content:center}
-  .ui-table.ui-rows .tr .sub .ui-lbl > svg{display:none}
   .ui-table.ui-rows .tr:not(.group) .act:has(> .kebab){flex-direction:column;align-items:flex-end;gap:0}
   .ui-table.ui-rows .tr:not(.group) .act > .kebab{align-self:flex-end} }
+@container (max-width:20em) and (min-width:421px){
+  .ui-table.ui-rows .tr:not(.group) .act:has(> .kebab){flex-direction:row;align-items:center;
+    grid-column:1 / -1;justify-self:end;margin-top:.35rem} }
+@container (max-width:20em) and (max-width:280.9px){ .ui-table.ui-rows .tr .sub .ui-lbl > svg{display:none} }
 .ui-table.ui-rows .act .acts[hidden]{display:none}
 .ui-table.ui-rows .tr.group{grid-template-columns:var(--chk-col) minmax(0,1fr) auto;min-height:52px}
 .ui-table.ui-rows .tr.group.nochk{grid-template-columns:minmax(0,1fr) auto}
@@ -1680,8 +1697,9 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-bar.slim details.dd .menu{top:auto;bottom:calc(100% + .25rem);right:0;min-width:12rem}
 .ui-bar.slim details.dd .menu a,.ui-bar.slim details.dd .menu button{min-height:var(--ctl)}
 .ui-bar.slim > .btn{min-width:var(--ctl)}
-@container (max-width:29em){ .ui-bar.slim > .btn .lbl{display:none} }
-@container (max-width:23.5em){ .ui-bar.slim .count .lbl{display:inline-block;width:1px;height:1px;
+@container (max-width:29em) and (max-width:406.9px){ .ui-bar.slim > .btn .lbl{display:none} }
+@container (max-width:23.5em) and (max-width:329.9px){
+  .ui-bar.slim .count .lbl{display:inline-block;width:1px;height:1px;
   padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;vertical-align:top} }
 .has-tabbar .ui-bar{bottom:calc(var(--tab-room,0px) + .75rem)}
 @media (max-width:599.98px){
@@ -1818,13 +1836,17 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .glance-lbl{display:none}
 @media (min-width:600px){.glance-tgl{display:none}}
 @media (max-width:599.98px){
-  .glance-lbl{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);margin:0 0 .75rem;
+  .glance-lbl{display:flex;flex-wrap:wrap;align-items:center;align-content:center;gap:.5rem;
+    min-height:var(--ctl);margin:0 0 .75rem;
     padding:0 .75rem;
     border:1px solid var(--card-border);border-radius:var(--radius-panel);background:var(--surface);
     font-weight:700;cursor:pointer}
-  .glance-lbl > span{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
+  .glance-lbl > span{flex:1 1 0;min-width:0;overflow-wrap:break-word}
   .glance-lbl{container-type:inline-size}
-  @container (max-width:16em){ .glance-lbl > svg.i:first-child{display:none} }
+  @container (max-width:16em){
+    .glance-lbl > span{order:1;flex-basis:100%;margin-bottom:.4rem}
+    .glance-lbl > svg.i{margin-top:.4rem}
+    .glance-lbl svg.i:last-child{margin-left:auto} }
   .glance-lbl svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
   .glance-lbl svg.i:last-child{transition:transform .15s}
   .glance-tgl:focus-visible + .glance-lbl{outline:2px solid var(--focus);outline-offset:2px}
@@ -1900,7 +1922,53 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .act-table .evt .en svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);margin-top:.1rem;
   color:var(--text-muted)}
 """
+ROOT_PX = 14
+
+
+WIDEST_PHONE_EM = 30
+
+
+def enlarged(*ems: float) -> str:
+    return " or ".join(f"((max-width:{em:g}em) and (min-width:{em * ROOT_PX + 1:g}px))" for em in ems)
+
+
+def stack_css(table: str, *ems: float, extra: str = "") -> str:
+    row = f"{table}.stk.stk.stk > .tr:not(.group,.wgrp,.daygroup)"
+    return f"""@container {enlarged(*ems, WIDEST_PHONE_EM)}{{
+  {row}{{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .9rem;padding:.55rem 10px}}
+  {row}:not(.th)::before{{content:"";order:1;flex:0 0 100%;height:0;margin-top:-.25rem}}
+  {row}.th > .cel{{display:none}}
+  {row} > :is(.title,.cardc,.c-ev){{flex:1 1 10em;min-width:0}}
+  {row} > .act{{margin-left:auto}}
+  {row}:not(.th) > .cel{{order:2;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .45rem;max-width:100%;
+    text-align:left}}
+  {row} > .cel.bare.bare{{display:none}}
+  {row} > .cel > .cl{{display:inline}}
+  {row} > .cel > .cv{{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .45rem;min-width:0}}
+  {row} > .more-body{{order:3;flex:1 1 100%}}
+  {row} .title :is(.sub,.sm-only),{row} .cardc :is(.sub,.smline){{display:none}}
+  {row} .act .sm-hide{{display:inline}}
+  {row} .act .chev{{display:none}}
+  {row} .act > a.btn:has(> .chev){{padding:0 1rem;border:1px solid var(--control-border);
+    background:var(--surface)}}{extra}
+}}
+"""
+
+
 UI_CSS = UI_CSS.replace("__ROWCHEV__", _ROW_CHEV_RULES)
+UI_CSS += (
+    """.ui-table .cl{display:none;color:var(--text-muted);font-size:.86rem;font-weight:700;
+  text-transform:uppercase;letter-spacing:.03em}
+"""
+    + f"""@container {enlarged(38, WIDEST_PHONE_EM)}{{
+  .ui-table:not(.stk) > .th{{display:grid}}
+  .ui-table:not(.stk) .act .sm-hide{{display:inline}}
+  .ui-table:not(.stk) .act .chev{{display:none}}
+  .ui-table:not(.stk) .tr:not(.group) .act > .btn.btn:has(> .chev){{padding:0 1rem;
+    margin-right:8px;border:1px solid var(--control-border);background:var(--surface)}} }}
+"""
+    + stack_css(".ui-table", 46, 38)
+)
 CSS += UI_CSS
 
 
@@ -2028,6 +2096,8 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox.flow{overflow-y:auto;overscroll-behavior:contain}
 .mtgbox.flow .body{flex:none;overflow:visible;background:none}
 .mtgbox .body textarea{max-height:min(50vh,50dvh)}
+@media (min-width:600px){ .mtgbox .body .xpane textarea{min-height:min(12rem,max(9rem,100vh - 19rem));
+  max-height:min(50vh,max(9rem,100vh - 19rem))} }
 .mtgbox .body > .stack{display:flex;flex-direction:column;gap:.75rem}
 .mtgbox .body p{margin:0}
 .mtgbox .body p + p{margin-top:.5rem}
@@ -2038,7 +2108,7 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox .body label.reason textarea{width:100%;margin:0;font-weight:400;resize:vertical}
 .mtgbox .body .field + .field{margin-top:.75rem}
 .mtgbox .body p + .field{margin-top:.75rem}
-.mtgbox .body textarea{width:100%;min-height:min(16rem,40vh);resize:vertical;
+.mtgbox .body textarea:where(:not(.oneline)){width:100%;min-height:min(16rem,40vh);resize:vertical;
   font-family:ui-monospace,SFMono-Regular,
   Menlo,Consolas,monospace;font-size:.9rem;line-height:1.4}
 .mtgbox .body .files{display:flex;flex-wrap:wrap;gap:.5rem;margin:0}
@@ -2055,7 +2125,9 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
 .mtgbox .tree label:hover{background:var(--surface-2)}
 .mtgbox .tree label > .nm{min-width:0;overflow-wrap:break-word}
 .mtgbox .tree{container-type:inline-size}
-@container (max-width:12em){ .mtgbox .tree label > svg{display:none} }
+@container (max-width:12em){
+  .mtgbox .tree label{flex-wrap:wrap}
+  .mtgbox .tree label > .nm{flex:1 1 100%} }
 .mtgbox .tree input{margin:0;flex:none}
 .mtgbox .tree svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none;color:var(--orange-text);
   fill:none;stroke:currentColor;
@@ -2481,6 +2553,9 @@ SEARCH_PANEL_CSS = """
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort > span{flex:1 1 auto}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort :is(.msel-btn,select){width:100%}
   .spanel .rbar.rb.rb-six > .g.sort{flex:1 1 100%}
+  .spanel .rbar.rb:is(.rb-two,.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort{flex-grow:1000}
+  .spanel .rbar.rb:is(.rb-two,.rb-three,.rb-four,.rb-five,.rb-six) > .clr{flex:1 0 auto;
+    justify-content:center}
   .spanel .rbar.rb.rb-six > :is(.segc,.g.view,.g.size,.g.cardsize){order:4}
   .spanel .rbar.rb.rb-fill > :is(.segc,.g.view,.g.size,.g.cardsize){flex:none;margin-inline:auto}
   .spanel .rbar.rb.rb-fill > :is(.segc,.g.view,.g.size,.g.cardsize):has(

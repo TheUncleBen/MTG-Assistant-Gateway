@@ -4,6 +4,7 @@ import html
 import re
 
 _SYMBOL = re.compile(r"\{([^{}]+)\}")
+_RUN = re.compile(r"(?:\{[^{}]+\})+")
 COLOURS = ("W", "U", "B", "R", "G")
 
 _GLYPHS = {
@@ -111,9 +112,10 @@ def mana_html(cost: str, *, cls: str = "mana") -> str:
 def rules_html(text: str) -> str:
     out: list[str] = []
     pos = 0
-    for m in _SYMBOL.finditer(text):
+    for m in _RUN.finditer(text):
         out.append(html.escape(text[pos : m.start()]))
-        out.append(pip_html(m.group(1), cls="pip sm"))
+        pips = [pip_html(sym, cls="pip sm") for sym in _SYMBOL.findall(m.group())]
+        out.append(pips[0] if len(pips) == 1 else f"<span class='pip-run'>{''.join(pips)}</span>")
         pos = m.end()
     out.append(html.escape(text[pos:]))
     return "".join(out)

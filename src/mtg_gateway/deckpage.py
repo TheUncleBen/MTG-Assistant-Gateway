@@ -40,6 +40,7 @@ from .deck_stats import (
 from .decks import DELETE_KEPT_NOTE, category_keys, mana_value_text, split_label
 from .export_formats import EDHPLAY_URL
 from .mana import mana_html as _mana_html
+from .mana import rules_html
 from .theme import SPINNER, UNPRICED_TILE_HTML, card_size_control, esc, icon, plural
 from .views import cards_by_category
 
@@ -719,7 +720,8 @@ def social_html(deck: Deck, *, own: bool, writes_enabled: bool = True, waiting: 
         f"<button type='button' class='soc' data-social='follow' data-user='{esc(deck.owner_id)}' "
         f"data-name='{esc(deck.owner)}' data-state='unknown'"
         f"{title('Follow ' + esc(deck.owner) + ' on Archidekt')}>"
-        f"{icon('follow')}<span>Follow {esc(deck.owner)}</span></button>"
+        f"{icon('follow')}<span>Follow "
+        f"<span class='as-one'>{esc(deck.owner).replace('_', '_<wbr>')}</span></span></button>"
         if deck.owner_id and not own
         else ""
     )
@@ -781,6 +783,7 @@ DECK_CSS_A = (
 .banner .social .confirm button:focus,.comments .confirm button:focus,.comments .confirmbar button:focus{
   outline:2px solid var(--focus);outline-offset:2px}
 .banner .social .soc span{min-width:0;overflow-wrap:break-word;line-height:1.2;padding:.35rem 0}
+.banner .social .soc .as-one{padding:0;text-wrap:balance}
 .banner .social[data-writes=off] .soc[disabled]{cursor:not-allowed}
 .banner .social-off{display:inline-block;margin:.5rem 0 0;padding:.3rem .65rem;border-radius:6px;
   background:rgba(0,0,0,.72);color:#fff;font-size:.85rem;overflow-wrap:break-word}
@@ -979,7 +982,7 @@ def card_row(card: DeckCard, *, deck: Deck, view: str = "text", owned: dict[str,
         body = (
             f"{pic}<span class='bd'><span class='n'>{qty}{marks}{name}{cost}</span>{_companion_mark(card)}"
             f"<span class='ty'>{esc(card.type_line)}</span>"
-            + (f"<span class='tx'>{esc(card.oracle_text)}</span>" if card.oracle_text else "")
+            + (f"<span class='tx'>{rules_html(card.oracle_text)}</span>" if card.oracle_text else "")
             + f"{price}</span>"
         )
     elif view == "table":
@@ -2071,12 +2074,12 @@ def precon_by_label(precons: dict[str, list[dict[str, Any]]], text: str) -> int 
     return by_name[0] if len(by_name) == 1 else None
 
 
-def _compare_table(title: str, n: int, rows: str) -> str:
-    empty = "<div class='tr'><span class='muted'>None</span></div>"
-    return (
-        f"<section class='cmp-col'><h2 class='cmp-h'>{title} <span class='n'>{n}</span></h2>"
-        f"<div class='ui-table cmp-t' role='list'>{rows or empty}</div></section>"
+def _compare_table(title: str, n: int, rows: str, empty: str) -> str:
+    count = f" <span class='n'>{n}</span>" if rows else ""
+    body = (
+        f"<div class='ui-table cmp-t' role='list'>{rows}</div>" if rows else f"<p class='muted'>{empty}</p>"
     )
+    return f"<h2 class='cmp-h'>{title}{count}</h2>{body}"
 
 
 def compare_page_html(
@@ -2176,18 +2179,45 @@ def compare_page_html(
     basics = "".join(
         _compare_row(b["name"], f"{b['before']}→{b['after']}", cards) for b in sm["basic_land_changes"]
     )
-    empty = "<div class='tr'><span class='muted'>None</span></div>"
-    lists = (
-        "<div class='cmp-cols'>"
-        + _compare_table(f"Taken out of {oname}", sum(r["quantity"] for r in removed_rows), removed)
-        + _compare_table(f"Put into “{name}”", sum(r["quantity"] for r in added_rows), added)
-        + "<section class='cmp-col'><h2 class='cmp-h'>Changed counts "
-        f"<span class='n'>{len(result['changed'])}</span></h2>"
-        f"<div class='ui-table cmp-t' role='list'>{changed or empty}</div>"
-        f"<h3 class='cmp-sub'>Basic lands</h3><div class='ui-table cmp-t' role='list'>{basics or empty}</div>"
-        "</section>"
-        "</div>"
+    counts = (
+        _compare_table(
+            "Changed counts",
+            len(result["changed"]),
+            changed,
+            "No card has a different count.",
+        )
+        + "<h3 class='cmp-sub'>Basic lands</h3>"
     )
+    counts += (
+        f"<div class='ui-table cmp-t' role='list'>{basics}</div>"
+        if basics
+        else "<p class='muted'>No difference in basic lands.</p>"
+    )
+    sides = [
+        (
+            removed,
+            _compare_table(
+                f"Taken out of {oname}",
+                sum(r["quantity"] for r in removed_rows),
+                removed,
+                f"Nothing is only in {oname}.",
+            ),
+        ),
+        (
+            added,
+            _compare_table(
+                f"Put into “{name}”",
+                sum(r["quantity"] for r in added_rows),
+                added,
+                "Nothing is only in this deck.",
+            ),
+        ),
+        (changed or basics, counts),
+    ]
+    lists = "".join(f"<section class='cmp-none'>{body}</section>" for rows, body in sides if not rows)
+    filled = "".join(f"<section class='cmp-col'>{body}</section>" for rows, body in sides if rows)
+    if filled:
+        lists += f"<div class='cmp-cols'>{filled}</div>"
     delta_html = ""
     delta = result.get("stats_delta")
     if delta:
@@ -2374,7 +2404,7 @@ COMPARE_CSS = """
   align-items:start;margin:0 0 1rem}
 .cmp-h{display:flex;align-items:baseline;gap:.35rem;margin:0 0 .5rem;overflow-wrap:break-word}
 .cmp-h .n{color:var(--text-muted);font-weight:400}
-.cmp-sub{margin-top:1rem}
+.cmp-sub{margin-top:1rem} .cmp-none{margin:0 0 1rem} .cmp-none p{margin:0}
 .cmp-t{--cols:4rem minmax(0,1fr) var(--ctl-icon);--cols-md:4rem minmax(0,1fr) var(--ctl-icon);
   --cols-sm:3.6rem minmax(0,1fr) var(--ctl-icon)}
 .cmp-t .tr{min-height:var(--ctl);align-items:center}
@@ -2567,7 +2597,7 @@ def goldfish_page_html(
     return (
         ui.back_link("Deck", f"/decks/{did}", cls="gf-crumbs")
         + "<div class='ui-head'><h1>Goldfish</h1></div>"
-        f"<p class='ui-sub gf-intro ui-dots'><span class='gf-deck'>{name}</span>"
+        f"<p class='gf-deck'>{name}</p><p class='ui-sub gf-intro ui-dots'>"
         + "".join(f"<span>{esc(x)}</span>" for x in goldfish_intro(size, commander=commander).split(" · "))
         + "</p>"
         "<section class='panel gf-head'>"
@@ -2604,7 +2634,7 @@ def goldfish_page_html(
 
 
 GOLDFISH_CSS = """
-.gf-intro .gf-deck{font-weight:700;color:var(--text);overflow-wrap:break-word}
+.gf-deck{margin:0 0 .15rem;font-weight:700;overflow-wrap:break-word}
 .gf-solo{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0}
 .gf-solo form.inline{display:contents} .gf-solo button{margin:0}
 .gf-solo > span{flex:1000 1 auto;min-width:0}
@@ -3032,6 +3062,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
     margin:0;flex:1 1 auto;order:5;align-items:stretch;min-width:0}
   .banner .social > *{flex:1 1 8.5rem;min-width:0}
   .banner .social > .soc:not([data-social=follow]){min-width:min-content}
+  .banner .social > .soc[data-social=follow]{flex-basis:auto}
   .banner .social .soc{justify-content:center;min-width:0;padding:0 .6rem;gap:.35rem}
   .banner .social .soc > span:not(.nb){overflow-wrap:break-word;min-width:0}
   .banner .social .soc svg{flex:none}
@@ -3222,7 +3253,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
     .toolbar.compact form.quick{flex-basis:100%}
     .toolbar.compact .viewbtn{flex:1 0 auto}
   }
-  .toolbar.compact .controls > .viewbtn:first-child{flex:1 1 auto;justify-content:center}
+  .toolbar.compact .controls > .viewbtn{margin-inline:auto}
   .toolbar.compact .toolmore{display:inline-flex;flex:0 0 auto;margin:0;width:var(--ctl);min-width:var(--ctl);
     min-height:var(--ctl);padding:0;justify-content:center}
   .toolbar.compact .vgrp{display:inline-flex;flex-wrap:wrap;gap:.5rem;flex:1 1 auto;min-width:0;
@@ -3395,8 +3426,8 @@ ul.rows{container-type:inline-size}
   .deckview:not(.table) ul.rows .row:not(.brew) > .set{grid-column:4}
   .deckview:not(.table) ul.rows .row:not(.brew) > .price{grid-column:5}
   ul.rows .row:not(.brew) > .compmark,ul.rows .row:not(.brew) > .custom-badge{grid-row:3} }
+@container (max-width:22em) and (max-width:308.9px){ ul.rows .set,ul.rows .price{display:none} }
 @container (max-width:22em){
-  ul.rows .set,ul.rows .price{display:none}
   ul.rows .row:not(.brew){grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr)}
   ul.rows .row:not(.brew) > .mc{grid-column:2;grid-row:2;justify-self:start;margin:-.1rem 0 .3rem}
   ul.rows .row:not(.brew) > .mc:empty{display:none}
@@ -3405,6 +3436,14 @@ ul.rows{container-type:inline-size}
   ul.rows .row:not(.brew) > .n.wide-word > .name{flex-basis:100%;max-width:none}
   ul.rows .row:not(.brew) > .n > .tagdot,ul.rows .row:not(.brew) > .n > .owned{order:1}
   ul.rows .row:not(.brew) > .compmark,ul.rows .row:not(.brew) > .custom-badge{grid-row:3} }
+@media (min-width:600.1px){ @container (max-width:22em) and (min-width:309px){
+  .deckview:not(.table) ul.rows .row:not(.brew){grid-template-columns:
+    minmax(1.6rem,max-content) minmax(0,1fr) auto auto}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .n{grid-column:2 / -1}
+  .deckview:not(.table) ul.rows .row:not(.brew) > :is(.mc,.set,.price){grid-row:2;align-self:start}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .set{grid-column:3}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .price{grid-column:4}
+  .deckview:not(.table) ul.rows .row:not(.brew) > :is(.set,.price):empty{display:none} } }
 .deckview.carddrag ul.rows .row:hover .hover{display:none}
 .deckview.carddrag.stacks .c:hover ~ .c{transform:none;transition:none}
 .dragghost{position:fixed;left:0;top:0;pointer-events:none;will-change:transform;margin:0;z-index:70;
@@ -3533,6 +3572,8 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padd
 @media (hover:hover){ .deckview.stacks .c:hover ~ .c{transform:translateY(90%)} }
 .deckview.stacks .cards.fanned .c + .c{margin-top:-108%}
 .deckview.stacks .cards.fanned .c{transform:none}
+.deckview.stacks .cards.cards > .c:nth-child(1 of :not([style*="display: none"])):is(.c,:has(> .ph) + .c){
+  margin-top:0}
 .deckview .c.dragging{opacity:.4}
 .deckview .row.dragging{outline:2px dashed var(--orange);outline-offset:-2px;background:var(--surface-2)}
 .deckview .stack.dropping{outline:3px dashed var(--orange);outline-offset:4px;border-radius:5px}
@@ -3714,8 +3755,9 @@ html.cardview-open{overflow:hidden}
 .edhplay-dialog .steps{margin:.15rem 0 .2rem;padding-left:1.4rem;display:flex;flex-direction:column;gap:.4rem}
 .edhplay-dialog p{margin:0}
 .edhplay-dialog .edhplay-state{display:flex;flex-direction:column;gap:.5rem}
-.edhplay-dialog .acts{display:flex;margin-top:.25rem}
-.edhplay-dialog .acts .btn{margin:0;flex:1;justify-content:center}
+.edhplay-dialog .acts{display:flex;justify-content:flex-end;margin-top:.25rem}
+.edhplay-dialog .acts .btn{margin:0;justify-content:center}
+@media (max-width:599.98px){.edhplay-dialog .acts .btn{flex:1}}
 .edhplay-dialog .notice.error{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .75rem;margin:0}
 .edhplay-dialog .notice.error span{flex:1 1 12rem}
 .edhplay-dialog .notice.error .btn{margin:0}

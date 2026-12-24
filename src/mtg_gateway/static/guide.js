@@ -87,6 +87,22 @@
     if (wide.addEventListener) wide.addEventListener("change", fit);
   }
 
+  var side = document.querySelector(".gside");
+  if (side) {
+    function edges() {
+      var over = side.scrollHeight > side.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(side).overflowY);
+      side.classList.toggle("more-start", over && side.scrollTop > 0.5);
+      side.classList.toggle("more-end", over && side.scrollTop + side.clientHeight < side.scrollHeight - 1);
+    }
+    side.addEventListener("scroll", edges, { passive: true });
+    window.addEventListener("resize", edges);
+    if (window.ResizeObserver) {
+      var sizes = new ResizeObserver(edges);
+      sizes.observe(side);
+      Array.prototype.forEach.call(side.children, function (c) { sizes.observe(c); });
+    } else edges();
+  }
+
   var totop = document.querySelector(".gtop");
   if (totop) {
     var seen = false;

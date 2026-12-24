@@ -49,11 +49,12 @@ GUIDE_CSS = """
 .gnotice{margin:2rem 0 0;color:var(--text-muted);font-size:.86rem;max-width:60rem}
 .gnotice p{margin:.4rem 0}
 .gtoc{list-style:none;margin:0;padding:0;container-type:inline-size}
-@container (max-width:10em){ .gtoc a svg{display:none} }
 .gtoc li{margin:0}
 .gtoc a{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);padding:.4rem .5rem;
   border-radius:var(--radius);color:var(--text);text-decoration:none;font-weight:700}
 .gtoc a svg{color:var(--orange);width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none}
+@container (max-width:10em){
+  .gtoc a{flex-direction:column;align-items:flex-start;justify-content:center;gap:.15rem} }
 .gtoc a:hover,.gtoc a:focus-visible{background:var(--surface-2)}
 .gcrumbs{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin:0 0 .5rem;color:var(--text-muted)}
 .gmain .ui-head h1{display:block}
@@ -130,6 +131,7 @@ details.gnav > summary::-webkit-details-marker{display:none}
 .guide th,.guide td{text-align:left;vertical-align:top;padding:.4rem .5rem;overflow-wrap:break-word;
   border-bottom:1px solid var(--border-soft)}
 .guide th{background:var(--surface-2);font-weight:700}
+@container (min-width:40.01em){ .guide :is(th,td){min-width:9.5em} }
 @container (max-width:40em){
   .guide table,.guide tbody,.guide tr,.guide td{display:block;width:auto}
   .guide thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
@@ -153,6 +155,13 @@ details.gnav > summary::-webkit-details-marker{display:none}
 @media (min-width:900px){
   .guide{grid-template-columns:minmax(9rem,min(16rem,30%)) minmax(0,44rem);gap:1.5rem;justify-content:center}
   .guide .gside{position:sticky;top:4rem;max-height:calc(100vh - 5rem);overflow:auto;padding-right:.25rem}
+  .guide .gside.more-end{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent);
+    mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent)}
+  .guide .gside.more-start:not(.more-end){-webkit-mask-image:linear-gradient(to bottom,transparent,
+    #000 2.5rem);mask-image:linear-gradient(to bottom,transparent,#000 2.5rem)}
+  .guide .gside.more-start.more-end{-webkit-mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,
+    #000 calc(100% - 2.5rem),transparent);mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,
+    #000 calc(100% - 2.5rem),transparent)}
   .gside .ui-search{--glass:.45rem}
   .gside .ui-search > input{padding-right:.4rem}
   details.gnav > summary{display:none}

@@ -269,9 +269,9 @@
       else if (f) f.remove();
     }
     var cells = $$(".md-hide", item);
-    if (cells.length === 4) {
-      cells[1].textContent = fin; cells[2].textContent = COND[cond] || cond || "Not set";
-      cells[3].textContent = row.lang_name || lang;
+    if (cells.length > 3) {
+      $(".cv", cells[1]).textContent = fin; $(".cv", cells[2]).textContent = COND[cond] || cond || "Not set";
+      $(".cv", cells[3]).textContent = row.lang_name || lang;
     }
     function facts(el, parts) {
       var pr = $(":scope > .pr", el) || $(".ui-dots > span > .pr", el), line = document.createElement("span");

@@ -59,7 +59,7 @@ from .pages import (
 from .profile_page import COLLECTION_CSS as VISIBILITY_CSS
 from .profile_page import collection_visibility, profile_or_none
 from .schemas import CollectionAdd, CollectionRemove, card_aliases, dumped
-from .theme import UNPRICED_TILE_HTML, icon, render, stylesheet_link
+from .theme import UNPRICED_TILE_HTML, icon, render, stack_css, stylesheet_link
 from .theme import esc as _esc
 
 if TYPE_CHECKING:
@@ -1670,26 +1670,30 @@ def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, s
         + f"<span class='sub'>{sub_md}</span><span class='s smline'>{sub_sm}</span>"
         + tag_chips([str(t) for t in (r.get("tags") or [])], tag_colors)
         + "</span></span>"
-        f"<span class='md-hide setc' role='cell'>{set_line}"
-        + (f"<span class='s'>{set_name}</span>" if set_name else "")
-        + f"</span><span class='md-hide' role='cell'>{fin_word}</span>"
-        f"<span class='md-hide' role='cell'>{cond_word}</span>"
-        f"<span class='md-hide' role='cell'>{lang_word}</span>"
-        f"<span class='md-hide prc' role='cell'>{price_cell(r)}</span>"
-        f"<span class='qc' role='cell'>{stepper}</span><span class='act' role='cell'>{_kebab(r['name'], rid)}"
-        f"</span>{shims}</li>"
+        + ui.cell(
+            "Set",
+            set_line + (f"<span class='s'>{set_name}</span>" if set_name else ""),
+            cls="md-hide setc",
+            attrs="role='cell'",
+        )
+        + ui.cell("Finish", fin_word, cls="md-hide", attrs="role='cell'")
+        + ui.cell("Condition", cond_word, cls="md-hide", attrs="role='cell'")
+        + ui.cell("Language", lang_word, cls="md-hide", attrs="role='cell'")
+        + ui.cell("Price", price_cell(r), cls="md-hide prc", attrs="role='cell'")
+        + ui.cell("Copies", stepper, cls="qc", attrs="role='cell'")
+        + f"<span class='act' role='cell'>{_kebab(r['name'], rid)}</span>{shims}</li>"
     )
 
 
 def table_head_html() -> str:
     cells = (
         ("Card", ""),
-        ("Set", "md-hide"),
-        ("Finish", "md-hide"),
-        ("Condition", "md-hide"),
-        ("Language", "md-hide"),
-        ("Price", "md-hide prc"),
-        ("Copies", "qc"),
+        ("Set", "md-hide cel"),
+        ("Finish", "md-hide cel"),
+        ("Condition", "md-hide cel"),
+        ("Language", "md-hide cel"),
+        ("Price", "md-hide prc cel"),
+        ("Copies", "qc cel"),
         ("", "act"),
     )
     spans = "".join(
@@ -1713,7 +1717,7 @@ def list_html(
         cols = TABLE_COLS if priced else TABLE_COLS_NO_PRICE
         style = _esc(f"--cols:{cols};--cols-md:{TABLE_MD};--cols-sm:{TABLE_SM}")
         return (
-            f"<ul class='ui-table colllist{'' if priced else ' noprice'}' id='cards' role='table' "
+            f"<ul class='ui-table stk colllist{'' if priced else ' noprice'}' id='cards' role='table' "
             f"aria-label='Your binder' style='{style}'{colors}>{table_head_html()}{items}</ul>"
         )
     return f"<ul class='cardgrid collgrid' id='cards'{colors}>{items}</ul>"
@@ -2281,6 +2285,13 @@ def panel_html(
     )
 
 
+COLLLIST_STACKED = """
+  ul.colllist.stk > .tr.row:not(.wide-word) > .cardc{flex-wrap:nowrap}
+  ul.colllist.stk > .tr.row:not(.wide-word) > .cardc > .tx{flex-basis:auto}
+  ul.colllist.stk.stk.stk.stk > .tr.row.wide-word > .cardc{flex-basis:100%}
+  ul.colllist.stk > .tr.row.wide-word > .act{order:2}
+  ul.colllist.stk > .tr.row > .qc.qc{margin:0;padding:0;align-items:center}
+  ul.colllist.stk > .tr.row > .cardc .lg{display:block}"""
 COLLECTION_CSS = """
 .collection .ui-head.bnhead .acts > .btn,.collection .ui-head.bnhead .acts details.colmore > summary.btn,
 .collection .ui-widgets .wdg .go .btn{padding:0 1rem;font-size:1rem}
@@ -2560,6 +2571,9 @@ ul.colllist .th .qc{justify-self:start}
 .csvhelp thead th{background:var(--surface-2)}
 .csvhelp tbody th{font-weight:700}
 """
+COLLECTION_CSS += stack_css("ul.colllist:not(.noprice)", 77.75, 46, 38, extra=COLLLIST_STACKED) + stack_css(
+    "ul.colllist.noprice", 69.5, 46, 38, extra=COLLLIST_STACKED
+)
 
 
 def _price_clock() -> float:

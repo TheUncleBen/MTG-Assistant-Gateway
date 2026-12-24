@@ -55,10 +55,7 @@ def test_goldfish_and_compare_use_the_sites_page_head_and_plain_section_headings
     from mtg_gateway import deckpage
 
     page = goldfish_page_html(parse_deck(_deck()))
-    assert (
-        "<div class='ui-head'><h1>Goldfish</h1></div>"
-        "<p class='ui-sub gf-intro ui-dots'><span class='gf-deck'>" in page
-    )
+    assert "<div class='ui-head'><h1>Goldfish</h1></div><p class='gf-deck'>" in page
     assert page.index("gf-intro") < page.index("class='panel gf-head'")
     back = "<p class='ui-back-line gf-crumbs'><a class='ui-cap ui-back' href='/decks/"
     assert back in page and page.index(back) < page.index("<h1>Goldfish</h1>")

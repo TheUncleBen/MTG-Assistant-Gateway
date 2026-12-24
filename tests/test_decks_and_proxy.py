@@ -198,7 +198,7 @@ async def test_browser_login_link_status_unlink(stack: Stack) -> None:
     page = await b.http.get("/account/details?ok=linked")
     assert "<span class='val' title='alice · linked'>alice\u00a0· linked</span>" in page.text
     page = await b.http.get("/account/details/archidekt")
-    assert "Linked to <strong>alice</strong>" in page.text
+    assert "Linked to <span class='as-one'><strong>alice</strong>" in page.text
 
     token = await mcp_token(h)
     status = structured(await call(h, token, "account_status"))

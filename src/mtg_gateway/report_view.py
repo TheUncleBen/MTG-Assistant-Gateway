@@ -706,6 +706,17 @@ def _tile(t: dict[str, Any]) -> str:
     return f"<div class='tile'><b>{_esc(t['value'])}</b><span>{_esc(t['label'])}</span>{ci}{note}</div>"
 
 
+MOST_CHART_LABELS = 12
+
+
+def chart_scroll_html(svg: str, *, label: str, labels: int) -> str:
+    return (
+        f"<div class='chart-scroll' data-labels='{labels}' role='region'"
+        f" aria-label='{_esc(label)}, chart' "
+        f"tabindex='0'>{svg}</div>"
+    )
+
+
 def svg_lines(series: list[tuple[str, list[float | None]]], *, turns: int, label: str) -> str:
     series = [(name, pts) for name, pts in series if any(isinstance(p, (int, float)) for p in pts)]
     if not series or turns < 1:
@@ -731,12 +742,11 @@ def svg_lines(series: list[tuple[str, list[float | None]]], *, turns: int, label
             f"{int(frac * 100)}%</text>"
         )
     parts.append(f"<line class='axis' x1='{left}' y1='{y(0):.1f}' x2='{w - right}' y2='{y(0):.1f}'/>")
-    every = 1 if turns <= 12 else 2
+    every = -(-turns // MOST_CHART_LABELS)
     for i in range(turns):
         if (i + 1) % every == 0 or i == 0:
-            anchor = "end" if i == turns - 1 and turns > 1 else "start" if i == 0 else "middle"
             parts.append(
-                f"<text class='x' x='{x(i):.1f}' y='{y(0) + 4:.1f}' text-anchor='{anchor}' "
+                f"<text class='x' x='{x(i):.1f}' y='{y(0) + 4:.1f}' text-anchor='middle' "
                 f"dominant-baseline='text-before-edge'>T{i + 1}</text>"
             )
     for n, (name, pts) in enumerate(series[:4], start=1):
@@ -753,7 +763,9 @@ def svg_lines(series: list[tuple[str, list[float | None]]], *, turns: int, label
     legend = "".join(
         f"<li><i class='s{n}'></i>{_esc(name)}</li>" for n, (name, _pts) in enumerate(series[:4], start=1)
     )
-    return "".join(parts) + f"<ul class='legend'>{legend}</ul>"
+    return chart_scroll_html("".join(parts), label=label, labels=min(turns, MOST_CHART_LABELS)) + (
+        f"<ul class='legend'>{legend}</ul>"
+    )
 
 
 def svg_columns(
@@ -772,7 +784,7 @@ def svg_columns(
         f"<svg viewBox='0 0 {w} {h}' role='img' aria-label='{_esc(label)}' xmlns='http://www.w3.org/2000/svg'>",
         f"<line class='axis' x1='{left}' y1='{top + ph}' x2='{w - right}' y2='{top + ph}'/>",
     ]
-    every = 1 if n <= 12 else 2
+    every = -(-n // MOST_CHART_LABELS)
     for i, (k, v) in enumerate(vals):
         cx = left + slot * i + slot / 2
         if v is not None:
@@ -781,19 +793,19 @@ def svg_columns(
                 f"<rect class='col' x='{cx - bar_w / 2:.1f}' y='{top + ph - bh:.1f}' width='{bar_w:.1f}' "
                 f"height='{bh:.1f}' rx='2'><title>{_esc(k)}: {_num(v, digits)}{_esc(unit)}</title></rect>"
             )
-            if n <= 12 or i % every == 0:
+            if (i + 1) % every == 0 or i == 0:
                 parts.append(
                     f"<text class='v' x='{cx:.1f}' y='{top + ph - bh - 3:.1f}' text-anchor='middle' "
                     "dominant-baseline='text-after-edge'>"
                     f"{_num(v, digits)}</text>"
                 )
-        if (i + 1) % every == 0 or i == 0 or n <= 12:
+        if (i + 1) % every == 0 or i == 0:
             parts.append(
                 f"<text class='x' x='{cx:.1f}' y='{top + ph + 4:.1f}' text-anchor='middle' "
                 f"dominant-baseline='text-before-edge'>{_esc(k)}</text>"
             )
     parts.append("</svg>")
-    return "".join(parts)
+    return chart_scroll_html("".join(parts), label=label, labels=min(n, MOST_CHART_LABELS))
 
 
 def charts_for(g: dict[str, Any]) -> list[tuple[str, str, str]]:

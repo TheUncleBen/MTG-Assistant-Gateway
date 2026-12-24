@@ -808,7 +808,9 @@ async def test_compare_page_shows_what_a_build_changed(stack: Stack) -> None:
         same = await b.http.get("/decks/42/compare?with=https://archidekt.com/decks/42/sample", headers=NAV)
         assert same.status_code == 200 and "Taken out of “Sample Commander Deck”" in same.text
         assert (
-            "<div class='tr'><span class='muted'>None</span></div>" in same.text
+            "<p class='muted'>Nothing is only in “Sample Commander Deck”.</p>" in same.text
+            and "<p class='muted'>Nothing is only in this deck.</p>" in same.text
+            and "<p class='muted'>No card has a different count.</p>" in same.text
             and "No difference" in same.text
         )
         paste = "1 Sol Ring\n4 Lightning Bolt\n3 Island\n"

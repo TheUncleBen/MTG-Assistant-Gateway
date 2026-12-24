@@ -127,7 +127,18 @@
       btn.classList.toggle("on", following);
       btn.setAttribute("aria-pressed", following ? "true" : "false");
       var sp = btn.querySelector("span"), word = following ? "Following" : "Follow";
-      if (sp) sp.textContent = short ? word : word + " " + name;
+      if (sp) {
+        sp.textContent = short ? word : word + " ";
+        if (!short) {
+          var who = document.createElement("span");
+          who.className = "as-one";
+          name.split("_").forEach(function (part, i) {
+            if (i) who.append("_", document.createElement("wbr"));
+            who.append(part);
+          });
+          sp.appendChild(who);
+        }
+      }
       if (short) btn.setAttribute("aria-label", word + " " + name);
     };
     var extra = null;

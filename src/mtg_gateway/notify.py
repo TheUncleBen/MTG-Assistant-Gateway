@@ -1019,11 +1019,11 @@ ACCOUNT_CSS = """<style>
 .nf-card .nf-kind{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem 1rem;padding:.6rem 0;
   border-top:1px solid var(--border-soft)}
 .nf-card .nf-kind:first-of-type{border-top:0}
-.nf-card .nf-kind .w{flex:1 1 16rem;min-width:0}
+.nf-card .nf-kind .w{flex:1000 1 16rem;min-width:0}
 .nf-card .nf-kind .w label{display:block;font-weight:700;overflow-wrap:break-word}
 .nf-card .nf-kind .w small{display:block;color:var(--text-muted);font-size:.86rem;line-height:1.4;
   overflow-wrap:break-word}
-.nf-card .nf-kind select:not(.msel-native),.nf-card .nf-kind .msel-btn{flex:0 1 13rem;min-width:0;
+.nf-card .nf-kind select:not(.msel-native),.nf-card .nf-kind .msel-btn{flex:1 1 13rem;min-width:0;
   min-height:var(--ctl)}
 
 .nf-card .sum-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.5rem}

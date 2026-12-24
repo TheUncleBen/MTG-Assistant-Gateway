@@ -11,6 +11,7 @@ from mtg_gateway.config import MANAGED_SETTINGS, LiveSettings, SettingError, wit
 from mtg_gateway.db import Database
 
 from .conftest import FakeIdP, Harness, make_settings, running
+from .table_cells import cells
 from .test_admin import ADMIN, NAVIGATE, _with_admin, admin_browser
 from .test_decks_and_proxy import Browser
 
@@ -384,8 +385,8 @@ async def test_the_activity_logs_say_a_setting_change_in_words(gw: Harness) -> N
             page = (await b.http.get(path, headers=NAVIGATE)).text
             text = _words(page)
             assert "Days a change waits for approval: 7 days → 14 days" in text, path
-            cells = "".join(re.findall(r"<span class='c-det'>(.*?)</span><span class='c-app'>", page))
-            assert "Days a change waits" in _words(cells) and '"previous"' not in _words(cells), path
+            said = "".join(cells(page, "c-det"))
+            assert "Days a change waits" in _words(said) and '"previous"' not in _words(said), path
             if path == "/activity":
                 assert '"previous"' not in text
         assert "Gateway setting changed" in _words((await b.http.get("/activity", headers=NAVIGATE)).text)

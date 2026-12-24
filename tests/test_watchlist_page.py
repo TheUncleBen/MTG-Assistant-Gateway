@@ -274,7 +274,7 @@ async def test_the_page_reads_a_year_and_shows_the_new_layout(stack: Stack, monk
         assert (await _watch(b, name="sol ring", set_code="FRC", collector_number="21")).status_code == 303
         page = (await b.http.get("/watchlist")).text
         assert "class='wrap ui-wide'" in page and "/static/watchlist.js" in page
-        assert "class='ui-table w-t'" in page and "<span>FRC 21</span><span>Normal</span>" in page
+        assert "class='ui-table w-t stk'" in page and "<span>FRC 21</span><span>Normal</span>" in page
         assert "<h2>Cards&nbsp;<span class='ui-sub'>1</span></h2>" in page
         assert "$1.28<small>today</small>" in page and clock.day
         assert prices.money(1.28) == "$1.28"
