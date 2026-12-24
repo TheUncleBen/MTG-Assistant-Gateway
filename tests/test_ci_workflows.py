@@ -152,7 +152,7 @@ def test_lint_reports_every_check_on_its_own() -> None:
 
 def test_the_click_test_runs_after_the_tests_even_when_one_fails() -> None:
     job = _jobs()["click-test"]
-    assert job["needs"] == ["test", "page-check"] and "!cancelled()" in job["if"]
+    assert job["needs"] == "test" and "!cancelled()" in job["if"]
     assert job["uses"] == "./.github/workflows/full-sweep.yml"
     assert "workflow_call:" in (ROOT / ".github/workflows/full-sweep.yml").read_text(encoding="utf-8")
 

@@ -68,8 +68,8 @@ in the files in `.github/workflows/`. Pull requests always run lint
 and unit tests. The unit tests run in eight parts, balanced by the times in
 `tests/test_times.json`, slowest tests first; every part reports, also when
 another fails, and prints how many tests of which list it ran. The page check
-runs beside them in eight parts of its own, and the click test after both on a
-pull request with the `full-sweep` label. Non-draft ones also build and smoke-test the image (unless only
+runs beside them in eight parts of its own, and the click test after the unit tests
+on a pull request with the `full-sweep` label. Non-draft ones also build and smoke-test the image (unless only
 docs or `android/` changed), run the end-to-end suite when relevant, and build
 the Android app when `android/` changed. The Android push test
 (`android-push-test.yml`) runs the app's notifications on an emulator for

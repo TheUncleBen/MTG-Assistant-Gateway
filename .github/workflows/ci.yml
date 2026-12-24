@@ -181,7 +181,7 @@ jobs:
           MTG_TEST_PART: ${{ matrix.part }}
 
   click-test:
-    needs: [test, page-check]
+    needs: test
     if: >-
       !cancelled()
       && (contains(github.event.pull_request.labels.*.name, 'full-sweep')
