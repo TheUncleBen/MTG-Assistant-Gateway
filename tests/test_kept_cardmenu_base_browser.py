@@ -247,15 +247,17 @@ def test_a_kebab_menu_never_covers_its_button(cards_page, y: int, items: int, ab
 
 def test_a_menu_that_scrolls_fades_the_end_where_more_items_lie(cards_page) -> None:
     page = cards_page
-    mask = "() => getComputedStyle(document.querySelector('.ctxmenu')).maskImage"
+    mask = (
+        "() => { const m = document.querySelector('.ctxmenu');"
+        " return ['::before', '::after'].map(k => getComputedStyle(m, k).content !== 'none'); }"
+    )
     page.evaluate(AT_BUTTON, [600, 100, 3])
-    assert page.evaluate(mask) == "none"
+    assert page.evaluate(mask) == [False, False]
     page.evaluate(AT_BUTTON, [600, 100, 40])
-    top = page.evaluate(mask)
-    assert top != "none"
+    assert page.evaluate(mask) == [False, True]
     page.evaluate("() => { const m = document.querySelector('.ctxmenu'); m.scrollTop = m.scrollHeight; }")
     frame(page)
-    assert page.evaluate(mask) != top
+    assert page.evaluate(mask) == [True, False]
     page.evaluate("() => MtgMenu.close(false)")
 
 

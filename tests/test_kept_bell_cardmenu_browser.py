@@ -188,7 +188,7 @@ def test_a_new_toast_is_lifted_above_the_one_already_showing(server: Server) -> 
         browser, page, errors = _signed_in(p, exe, server, 390)
         open_page(page, f"{server.base}/decks", idle=False)
         page.evaluate(
-            "() => { const t = document.createElement('div'); t.className = 'toast first';"
+            "() => { const t = document.createElement('div'); t.className = 'toast deck-toast first';"
             " t.textContent = 'Saving Sol Ring'; document.body.appendChild(t);"
             " window.MtgMenu.toast('Name copied.', { ok: true }); }"
         )
