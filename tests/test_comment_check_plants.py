@@ -50,6 +50,7 @@ MISSED = {
     "6 build settings": ("android/gradle.properties", "# planted\na.b=c\n"),
     "6 shrinker rules": ("android/app/proguard-rules.pro", "# planted\n-keep class a\n"),
     "4 note that opens with a comma": ("src/a.py", 'CSS = "/*, planted */"\n'),
+    "4 note that opens with a quoted word": ("src/a.py", "CSS = \"a/*'planted' */\"\n"),
     "4 marker with words added": ("tests/a.py", 'PAGE = "<!-- uploaded-picture-mapping planted -->"\n'),
     "5 script on one line": (".github/workflows/a.yml", SCRIPT_STEP[:-2] + '"go(); // planted"\n'),
     "6 shrinker rule with a note": ("android/app/a.pro", "-keep class a # planted\n"),

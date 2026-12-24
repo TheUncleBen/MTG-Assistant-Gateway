@@ -31,7 +31,7 @@ CHECK_INPUTS = {
     "tests/test_comment_check_plants.py",
     "tests/test_no_code_comments.py",
 }
-CSS_NOTE = re.compile(r"(?:(?<![\w*])/\*|/\*(?![,;.\"']))(?!\*?/).*?\*/", re.S)
+CSS_NOTE = re.compile(r"(?:(?<![\w*])/\*|/\*(?![,;.]|[\"'](?!\w)))(?!\*?/).*?\*/", re.S)
 HTML_KEEP = re.compile(
     r"<!--(\.\*\??| nav:(start|end) | uploaded-picture-mapping:\.\*\?| /uploaded-picture-mapping )-->"
 )
