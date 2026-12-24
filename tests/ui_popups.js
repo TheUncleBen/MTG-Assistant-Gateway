@@ -146,7 +146,7 @@
     if (!cs.maskImage || cs.maskImage === 'none' || !/transparent|, 0\)/.test(cs.maskImage)) return false;
     const solid = (e, part) => {
       const c = getComputedStyle(e, part);
-      return !(part && (c.content === 'none' || c.display === 'none')) && !/, 0(\.\d+)?\)$|transparent/.test(c.backgroundColor);
+      return !(part && (c.content === 'none' || c.display === 'none')) && !/^rgba\(.*, 0(\.\d+)?\)$|transparent/.test(c.backgroundColor);
     };
     if (!solid(b)) return false;
     for (let a = b.parentElement; a && a !== document.body; a = a.parentElement)
@@ -354,7 +354,7 @@
       if (!r || r.right < -OFF || r.bottom < -OFF || r.left > document.documentElement.scrollWidth + OFF || (!(it.el instanceof SVGElement) && clear(it.el))) continue;
       let t = lines.get(it.node);
       if (!t) {
-        t = { node: it.node, el: it.el, live: !!it.el.closest('[role=status], [aria-live], .toast'), text: it.text, h: fontPx(it.el), what: name(it.el) + ' "' + it.text.slice(0, 60) + '"' };
+        t = { node: it.node, el: it.el, live: !!it.el.closest('[role=status], [aria-live], .toast'), text: it.text, h: fontPx(it.el), head: headOf(it.el) && fontPx(headOf(it.el)), what: name(it.el) + ' "' + it.text.slice(0, 60) + '"' };
         lines.set(it.node, t);
       }
     }
@@ -386,16 +386,18 @@
     for (const el of root.querySelectorAll(CTL + ', svg, img')) {
       if (el.parentElement.closest('svg') || (el.tagName === 'IMG' && spots.has(el)) || el.closest('.toast, .msel-native, [data-pp-skip]') || !drawn(el)) continue;
       const r = el.getBoundingClientRect(), field = el.matches('input, select, textarea');
-      if (r.width < 6 || r.height < 6 || inside(el) || (!field && el.matches(CTL) && squash(el.innerText))) continue;
+      if (r.width < 6 || r.height < 6 || (!field && el.matches(CTL) && squash(el.innerText))) continue;
       const art = !el.matches(CTL), key = art ? 'svg ' + (el.innerHTML || el.getAttribute('src') || el.alt) : 'control ' + el.tagName + (field && (el.id || el.name || el.getAttribute('aria-label')) || label(el)).replace(/\d+/g, '#');
       const mark = field && getComputedStyle(el, '::placeholder'), shown = mark && !/^rgba\(.*, 0\)$|^transparent$/.test(mark.color) && px(mark.opacity) !== 0;
-      rec.bare.set(el, { el, key, art, full: field && !!el.value, hint: shown && !el.value ? el.placeholder || '' : '', field: field && !el.matches('[type=checkbox], [type=radio], [type=range], [type=file], [type=color]') && fontPx(el),
+      rec.bare.set(el, { el, inner: inside(el), key, art, full: field && !!el.value, hint: shown && !el.value ? el.placeholder || '' : '', field: field && !el.matches('[type=checkbox], [type=radio], [type=range], [type=file], [type=color]') && fontPx(el),
         what: name(el) + ' "' + label(art ? el.parentElement : el) + '"' + (art ? ' in ' + name(el.parentElement) : '') });
     }
     rec.flat = new Set();
     P.flat(root, (kind, key) => rec.flat.add(kind + '|' + key), '');
     return rec;
   };
+
+  const inSnap = (rec) => [...rec.text.values(), ...rec.bare.values(), ...rec.pics.values()].map((t) => t.what);
 
   const overlaps = (root) => {
     const list = [];
@@ -460,13 +462,16 @@
     }
     return widest > room * 0.97 - 2;
   };
+  const headOf = (el) => {
+    const h = el.closest('h1, h2, h3'), count = el.closest('.cn');
+    return h && h.matches('h2') ? h : count && (count.closest('h2') || count.parentElement.querySelector(':scope > h2'));
+  };
   const SECTION_PX = 1.2 * px(getComputedStyle(document.documentElement).fontSize);
-  const excused = (t, grew) => {
+  const excused = (t, grew, was) => {
     if (t.el.closest('.tabbar') && grew > 1.1) return 'nav-label';
     const h = t.el.closest('h1, h2, h3');
-    const count = t.el.closest('.cn');
-    const head = h && h.matches('h2') ? h : count && (count.closest('h2') || count.parentElement.querySelector(':scope > h2'));
-    if (head && fontPx(head) >= innerWidth * 0.06 - 0.6 && grew >= fontPx(head) / SECTION_PX - 0.03) return 'section-heading';
+    const head = headOf(t.el);
+    if (head && fontPx(head) >= innerWidth * 0.06 - 0.6 && grew >= fontPx(head) / (was.head || SECTION_PX) - 0.03) return 'section-heading';
     if (h && h.style.zoom && grew > 0.99 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5 && wordFills(h)) return 'whole-word';
     return '';
   };
@@ -512,7 +517,7 @@
       }
       const grew = t.h / was.h;
       if (grew < opts.factor - GROWTH_SLACK) {
-        const rule = excused(t, grew);
+        const rule = excused(t, grew, was);
         if (rule) { out.excused.push({ rule, el: t.what, grew: +grew.toFixed(2) }); continue; }
         add('text-stays', name(t.el) + '|' + grew.toFixed(1), t.what, 'type of ' + was.h.toFixed(1) + 'px at 100% and ' + t.h.toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
       }
@@ -529,7 +534,7 @@
     }
     for (const t of now.text.values()) {
       const was = base.hid.get(t.node), grew = was && px(getComputedStyle(t.el).fontSize) / was;
-      if (was && !base.words.includes(t.text.toLowerCase()) && grew < opts.factor - GROWTH_SLACK && !excused({ ...t, h: fontPx(t.el) }, grew))
+      if (was && !base.words.includes(t.text.toLowerCase()) && grew < opts.factor - GROWTH_SLACK && !excused({ ...t, h: fontPx(t.el) }, grew, {}))
         add('text-stays', name(t.el) + '|new' + grew.toFixed(1), t.what, 'words that show only at large text: type of ' + was.toFixed(1) + 'px at 100% and ' + (was * grew).toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
     }
     const count = (rec, key) => [...rec.bare.values()].filter((b) => b.key === key).length;
@@ -543,7 +548,7 @@
         if (was.hint && !t.full && t.hint !== was.hint && !shorts.some(([a, b]) => a === was.hint && b === t.hint))
           add('gone-200', was.what + '|hint', was.what, 'its hint "' + was.hint + '" at 100% text is ' + (t.hint ? '"' + t.hint + '"' : 'gone') + ' at ' + opts.pct + '%');
       }
-      if (on) continue;
+      if (on || was.inner) continue;
       if (count(now, was.key) >= count(base, was.key)) continue;
       const holder = was.art && el.parentElement && el.parentElement.closest(CTL);
       if (holder && !drawn(holder)) continue;
@@ -936,13 +941,22 @@
         if (states.has(state)) break;
         states.add(state);
         if (known) continue;
-        const all = P.compare(document.body, plain, { ...opts, factor: mode.factor, pct: mode.pct });
+        const got = P.compare(document.body, plain, { ...opts, factor: mode.factor, pct: mode.pct });
+        let all = got;
+        if (got.some((f) => f.kind === 'gone-200')) {
+          await P.unscale();
+          await P.quiet();
+          const still = new Set(inSnap(P.snap(document.body)));
+          await P.setScale(mode.name, mode.factor);
+          await P.quiet();
+          all = got.filter((f) => f.kind !== 'gone-200' || still.has(f.el));
+        }
         for (const f of all) {
           if (pageTold.has(mode.key + f.kind + f.el)) continue;
           pageTold.add(mode.key + f.kind + f.el);
           res.found.push({ ...f, theme: opts.themes[0], mode: mode.key, at: 'the page after ' + said });
         }
-        for (const x of all.excused) res.excused.push({ ...x, theme: opts.themes[0], mode: mode.key, at: 'the page after ' + said });
+        for (const x of got.excused) res.excused.push({ ...x, theme: opts.themes[0], mode: mode.key, at: 'the page after ' + said });
         if (state === changes.get(way)) break;
       }
       res.changed.push(said + ' [' + mode.key + ']');
@@ -1012,7 +1026,7 @@
           if (out.some((f) => f.kind === 'gone-200')) {
             await P.unscale();
             await P.quiet();
-            const plain = P.snap(root), still = new Set([...plain.text.values(), ...plain.bare.values()].map((t) => t.what)), pics = plain.pics.size;
+            const plain = P.snap(root), still = new Set(inSnap(plain)), pics = plain.pics.size;
             await P.setScale(mode.name, mode.factor);
             await P.quiet();
             out = out.filter((f) => f.kind !== 'gone-200' || still.has(f.el) || (/ in /.test(f.el) && pics));

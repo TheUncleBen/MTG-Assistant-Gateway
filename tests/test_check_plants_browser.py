@@ -62,6 +62,14 @@ def _one(row: str, button: str = "", after: str = "") -> str:
     )
 
 
+def _long(foot: str) -> str:
+    return (
+        "<div class=mtgbox role=dialog style='height:300px;overflow-y:auto'>"
+        + "<p>Words</p>" * 20
+        + f"<div class=acts style='{foot}'><button>Open</button></div>"
+    )
+
+
 SUB = "<p class=ui-sub style='width:150px'>Decks you made here, newest first, with their price</p>"
 
 
@@ -160,6 +168,11 @@ PLANTS: dict[str, Plant] = {
         "<div style='height:120px;background:#999'></div></div>",
         "<div class=mtgbox role=dialog><div style='height:120px;background:#999'></div>"
         "<div class=acts><button>Open</button></div></div>",
+    ),
+    "a box's only button on a foot that stays": Plant(
+        "box-button",
+        _long("") + "<p>More words</p></div>",
+        _long("position:sticky;bottom:0;") + "</div>",
     ),
     "a purpose line in two parts": Plant(
         "purpose-long",

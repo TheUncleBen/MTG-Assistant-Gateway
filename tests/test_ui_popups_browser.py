@@ -454,6 +454,10 @@ SOUND = {
         "CSS": XCSS,
         "POP": f"<div class=solid>New deck{CROSS}</div>" + WIDE + LAST,
     },
+    "a page that a button changes, with a word that shows for a moment": {
+        "MAIN": "<button onclick=\"row.innerHTML='<p>Copied</p>';setTimeout(()=>{row.innerHTML='<p>Copy</p>'},"
+        'row.dataset.n?0:120);row.dataset.n=1">Copy it</button><div id=row></div>',
+    },
     "a stacked switch beside words that need the room": {
         "POP": "<div style='display:flex;gap:8px'><span>Show the cards of this deck as a</span>"
         + STACK % ("150px;flex:none", TWO.replace("120px", "140px"))

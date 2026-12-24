@@ -1,8 +1,16 @@
   const LONE_SKIP = '#back, .backcap, .ui-back, .back-link, .bx, .close, [aria-label^="Close"], .kebab, .menu *, .ctxmenu *, table *, li *, .ui-row *, .yrow *, .tabbar *, .ui-seg *, .sizeseg *, .segc *, .budget *, .hubseg *, [role=tablist] *, .msel-btn, .toast *, .ui-empty *, [role=option], [role^=menuitem]';
   const boxButton = (host, seen) => {
+    const moved = [];
+    const back = () => moved.forEach(([e, y]) => { e.scrollTop = y; });
+    try { return boxButtonAt(host, seen, moved); } finally { back(); }
+  };
+  const boxButtonAt = (host, seen, moved) => {
     const all = [...host.querySelectorAll('button, a.btn, .btn, input[type=submit]')].filter((b) => !b.matches(LONE_SKIP) && !(b.parentElement.closest('button, .btn') && host.contains(b.parentElement.closest('button, .btn'))) && seen(b) && b.getBoundingClientRect().height > 8);
     if (all.length !== 1) return null;
-    const b = all[0], r = b.getBoundingClientRect();
+    const b = all[0];
+    for (let a = b.parentElement; a && a !== host.parentElement; a = a.parentElement)
+      if (a.scrollHeight > a.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(a).overflowY)) { moved.push([a, a.scrollTop]); a.scrollTop = a.scrollHeight; }
+    const r = b.getBoundingClientRect();
     const num = (v) => parseFloat(v) || 0, inner = (e) => {
       const cs = getComputedStyle(e), q = e.getBoundingClientRect();
       return { left: q.left + num(cs.borderLeftWidth) + num(cs.paddingLeft), right: q.right - num(cs.borderRightWidth) - num(cs.paddingRight), bottom: q.bottom - num(cs.borderBottomWidth) - num(cs.paddingBottom) };
@@ -24,7 +32,10 @@
       const rg = document.createRange();
       if (n.nodeType === 3) rg.selectNodeContents(n);
       const drawnAt = (n.nodeType === 3 ? [...rg.getClientRects()] : [el.getBoundingClientRect()]).filter((x) => x.width > 1 && x.height > 1);
-      rects.push(...drawnAt);
+      let frame = el;
+      while (frame !== host && !(frame.scrollHeight > frame.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(frame).overflowY))) frame = frame.parentElement;
+      const foot = frame.contains(b) ? Infinity : frame.getBoundingClientRect().bottom;
+      rects.push(...drawnAt.filter((x) => x.top < foot - 1));
       if (n.nodeType === 1 && el.matches('input, select, textarea, button, a')) rows.push(...drawnAt);
     }
     if (rows.some((x) => Math.min(x.bottom, r.bottom) - Math.max(x.top, r.top) > Math.min(x.height, r.height) * 0.5)) return null;
