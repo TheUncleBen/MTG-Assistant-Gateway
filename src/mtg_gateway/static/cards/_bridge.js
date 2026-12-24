@@ -89,7 +89,7 @@ var Bridge = (function () {
   var GLUE_SKIP = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
   var UNIT = new RegExp("^(?:(?:card|deck|set|day|hour|minute|week|month|year|game|turn|word|line|member|package|folder|list|alert|" +
     "change|row|tag|printing|report|time|item|result|page|file|symbol|source|warning)s?|cop(?:y|ies)|entr(?:y|ies)|" +
-    "categor(?:y|ies)|kept|aside|%)(?!\\p{L})", "u"), COUNT = /(^|[^\p{L}\p{N}])\d[\d,.]*$/u;
+    "categor(?:y|ies)|kept|aside|%)(?!\\p{L})", "u");
   var pen = document.createElement("canvas").getContext("2d"), kept = new WeakMap(), rooms, fitAt, seen;
   function fits(run, room) { return run <= room - 0.5; }
   function sum(e, ks) {
@@ -131,7 +131,7 @@ var Bridge = (function () {
       if (apart !== tag.classList.contains("apart")) out.push(function () { tag.classList.toggle("apart"); });
     }
     for (i = 1; i < end; i += 2)
-      if (src[i + 1] === "·" || !p.closest(".name, [data-name]") && COUNT.test(src[i - 1]) && UNIT.test(src[i + 1])) join(i);
+      if (src[i + 1] === "·" || !p.closest(".name, [data-name]") && /^\d[\d,.]*$/.test(src[i - 1].split(/[^\p{L}\p{N},.]/u).pop()) && UNIT.test(src[i + 1])) join(i);
     i = end - 1;
     if (el && i > 0 && !on[i] && src[i - 1] && src[end].indexOf(NB) < 0 &&
         (r.on[i] || words[end][0].top > words[i - 1].slice(-1)[0].bottom - 2)) join(i);

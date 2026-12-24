@@ -217,17 +217,7 @@ SCRIPT_SHORT: dict[tuple[str, str], tuple[int, str]] = {
     ("static/cards/waiting-card.html", r"^app: (.+) \((.+)\)$"): (200, APP_NAME),
 }
 SCRIPT_BOUNDED = {("static/social.js", r"\*\*([^*\n]+?)\*\*|"): "one address is at most 2,000 characters"}
-KNOWN_SCRIPT_PATTERNS = {
-    ("static/cards/_bridge.js", r"\s+$"),
-    ("static/cards/_bridge.js", r"[ \t\n]+·[ \t\n]+"),
-    ("static/topbar.js", r"[0-9A-Za-zÀ-ɏ]+(?:-[0-9A-Za-zÀ-ɏ]+)+(?:\.[0-9A-Za-z]+)*"),
-    ("static/topbar.js", r"(\S+)(\s+)$"),
-    ("static/topbar.js", r"[ \t\n]+·[ \t\n]+"),
-    ("static/topbar.js", r"\S{12,}\u00a0· "),
-    ("static/topbar.js", r"\S*\u2011\S*"),
-    ("static/topbar.js", r"\s+$"),
-    ("static/topbar.js", r"\s*$"),
-}
+KNOWN_SCRIPT_PATTERNS: set[tuple[str, str]] = set()
 BUILT = [("scan/static/scan.js", 1), ("static/cards/_bridge.js", 1), ("static/topbar.js", 2)]
 PLANTED_JS = r"""
 var a = 6 / 2 / 1, s = '/\s+$/', t = `/\s+$/`;

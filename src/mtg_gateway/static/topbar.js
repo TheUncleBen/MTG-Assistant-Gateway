@@ -1622,7 +1622,7 @@
         put(at, w[0], f);
         var s = document.createElement("span");
         s.className = "glue";
-        s.textContent = src.slice(w[0], w[1]).replace(/[ \t\n\r\f]+(?=\u00b7)/, NB);
+        s.textContent = src.slice(w[0], w[1]).replace(/[ \t\n\r\f]+/, NB);
         f.appendChild(s);
         at = w[1];
       });
