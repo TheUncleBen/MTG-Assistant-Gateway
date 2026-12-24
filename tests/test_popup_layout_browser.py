@@ -1,0 +1,412 @@
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from . import test_overflow_sweep_browser as over
+from . import ui_popups as U
+from .test_editor_browser import PNG
+from .test_lists_page import WHO
+from .test_lists_page import _seed as seed_lists
+from .test_scan_browser import _chromium_path
+from .waits import open_page, quiet, redrawn, settled
+
+LONG_ERROR = "The gateway sent an answer this page could not read. Reload the page and try once more."
+LONG_WORD = "Archiveddecksnolongerplayedbutkeptforreference"
+SCALES = (None, "text", "browser")
+
+LINES = """(e) => { const r = document.createRange(); r.selectNodeContents(e);
+  return [...r.getClientRects()].filter((q) => q.width > 2)
+    .map((q) => [q.left, q.top, q.right, q.bottom]); }"""
+RECT = "(e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }"
+CUT = """(sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length)
+  .filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)
+  .map((e) => [e.textContent.trim().slice(0, 40), e.clientWidth, e.scrollWidth, e.clientHeight,
+    e.scrollHeight])"""
+
+
+@pytest.fixture(scope="module")
+def pages(tmp_path_factory):
+    from playwright.sync_api import sync_playwright
+
+    fx = over.server
+    make = fx._get_wrapped_function() if hasattr(fx, "_get_wrapped_function") else fx.__wrapped__
+    gen = make(tmp_path_factory.mktemp("popups"))
+    s = next(gen)
+    try:
+        with U.pictured(s):
+            sid, _ = over._seed(s)
+            U.furnish(s)
+            seed_lists(s.ark)
+            a = s.ark.account
+            a.templates[WHO][0]["name"] = "Card-draw 2 for 1"
+            a.templates[WHO][1]["name"] = "Two-drop creatures"
+            a.tags[WHO] = [
+                {"id": 21, "name": "Must-cut", "color": "#ff4d4f"},
+                {"id": 22, "name": "Win-more", "color": "#40a9ff"},
+            ]
+            a.customs[WHO][0]["frontName"] = "Grizzled-Mentor of 3 Bears"
+            s.app.state.gateway.decks.archidekt_budget.per_window = 100000
+            exe = _chromium_path()
+            with sync_playwright() as p:
+                browser = p.chromium.launch(
+                    args=["--no-sandbox"], **({"executable_path": exe} if exe else {})
+                )
+                opened = []
+
+                def go(path: str, width: int = 360, height: int = 800):
+                    ctx = browser.new_context(
+                        viewport={"width": width, "height": height},
+                        has_touch=width < 900,
+                        reduced_motion="reduce",
+                        service_workers="block",
+                    )
+                    opened.append(ctx)
+                    ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": s.base}])
+                    ctx.route(
+                        re.compile(r"https://cards\.scryfall\.io/.*"),
+                        lambda r: r.fulfill(status=200, content_type="image/png", body=PNG),
+                    )
+                    page = ctx.new_page()
+                    page.set_default_timeout(10_000)
+                    open_page(page, s.base + path)
+                    redrawn(page)
+                    page.evaluate(U.LIB)
+                    return page
+
+                go.opened = opened
+                yield go
+                browser.close()
+    finally:
+        next(gen, None)
+
+
+@pytest.fixture
+def go(pages):
+    yield pages
+    while pages.opened:
+        pages.opened.pop().close()
+
+
+def _scale(page, mode: str | None) -> None:
+    if mode:
+        page.evaluate("(m) => window.__pp.setScale(m, 2)", mode)
+    redrawn(page)
+    settled(page)
+
+
+def _inside(inner: list[float], outer: list[float]) -> bool:
+    return inner[1] >= outer[1] - 1 and inner[3] <= outer[3] + 1
+
+
+OK_TEXTS = """() => {
+  const box = document.querySelector('.mtgbox.in-scrim');
+  if (!box) return null;
+  const said = [...box.attributes].filter((a) => /^data-ok(-edit|-new)?$/.test(a.name)).map((a) => a.value);
+  const btn = [...box.querySelectorAll('.acts button[type=submit]')].pop();
+  return { said, title: box.querySelector('h2').textContent.replace(/\\s+/g, ' ').trim(),
+    button: btn ? btn.textContent.replace(/\\s+/g, ' ').trim() : '' };
+}"""
+
+
+@pytest.mark.parametrize(
+    "path", ["/lists/btags", "/lists/tags", "/lists/templates", "/lists/defaults", "/lists/custom"]
+)
+def test_every_dialog_of_a_list_names_only_the_row_it_was_opened_from(go, path: str) -> None:
+    page = go(path, 412)
+    rows = page.locator(".lp .tr[data-row]")
+    names = [
+        rows.nth(i).locator(".title, .t").first.inner_text().strip() for i in range(min(2, rows.count()))
+    ]
+    assert names
+    seen = 0
+    for _ in range(2):
+        for i in range(len(names)):
+            page.evaluate("(i) => document.querySelectorAll('.lp .tr[data-row] .kebab')[i].click()", i)
+            words = page.locator(".ctxmenu [role=menuitem]").all_inner_texts()
+            page.keyboard.press("Escape")
+            quiet(page)
+            for word in [w.strip() for w in words if "…" in w]:
+                page.evaluate("(i) => document.querySelectorAll('.lp .tr[data-row] .kebab')[i].click()", i)
+                page.locator(".ctxmenu [role=menuitem]").filter(has_text=word).first.click()
+                quiet(page)
+                redrawn(page)
+                got = page.evaluate(OK_TEXTS)
+                if got and got["said"]:
+                    seen += 1
+                    named = re.findall("“([^”]*)”", got["title"])
+                    fits = {t.replace("{name}", named[0] if named else "") for t in got["said"]}
+                    assert got["button"] in fits, (path, word, got)
+                page.keyboard.press("Escape")
+                page.locator(".mtgbox-scrim").wait_for(state="detached")
+    assert seen
+
+
+def test_a_count_on_a_button_replaces_the_count_before_it(go) -> None:
+    page = go("/lists")
+    got = page.evaluate(
+        """async () => {
+          const b = window.MtgBox.button('Add categories', 'primary');
+          b.insertAdjacentHTML('afterbegin', '<svg></svg>');
+          document.querySelector('main').appendChild(b);
+          const out = [];
+          for (const n of [2, 13, 4]) {
+            window.MtgBox.setText(b, 'Add ' + n + ' two-drop cards');
+            await new Promise((r) => setTimeout(r, 120));
+            out.push(b.textContent.replace(/\\s+/g, ' ').trim());
+          }
+          return [out, b.querySelectorAll('svg').length];
+        }"""
+    )
+    assert got == [[f"Add {n} two-drop cards" for n in (2, 13, 4)], 1]
+
+
+@pytest.mark.parametrize("side", [False, True])
+@pytest.mark.parametrize("mode", SCALES)
+def test_every_button_of_the_card_viewer_can_be_reached(go, mode: str | None, side: bool) -> None:
+    page = go("/decks/42")
+    _scale(page, mode)
+    page.evaluate(
+        "(side) => document.querySelector(side ? '.deckview li.row.side' : '.deckview li.row').click()", side
+    )
+    page.locator(".cardview .acts").wait_for()
+    page.locator(".cardview .acts button", has_text="Add to binder").evaluate("(b) => b.click()")
+    page.locator(".cardview .acts .btn-outline-danger").wait_for()
+    quiet(page)
+    redrawn(page)
+    page.evaluate(
+        "() => document.querySelectorAll('.cardview, .cardview *').forEach((e) => { e.scrollTop = 99999; })"
+    )
+    redrawn(page)
+    acts = page.locator(".cardview .acts")
+    box = acts.evaluate(RECT)
+    ctl = 88 if mode == "browser" else 44
+    for b in acts.locator("> .btn:visible").all():
+        r = b.evaluate(RECT)
+        assert _inside(r, box), (b.inner_text(), r, box)
+        lines = len({round(q[1]) for q in b.evaluate(LINES)})
+        assert r[3] - r[1] <= max(ctl, 48 * lines + 24), (b.inner_text(), r)
+
+
+@pytest.mark.parametrize("mode", SCALES)
+def test_the_answer_in_the_add_sheet_is_not_squeezed_under_its_buttons(go, mode: str | None) -> None:
+    page = go("/cards?q=s")
+    page.evaluate("() => document.querySelector('button.add').click()")
+    page.locator(".addsheet .box").wait_for()
+    page.evaluate(
+        """(t) => { const m = document.querySelector('.addsheet .msg');
+          m.className = 'msg err'; m.textContent = t; }""",
+        LONG_ERROR,
+    )
+    _scale(page, mode)
+    page.evaluate("() => { const b = document.querySelector('.addsheet .box'); b.scrollTop = 99999; }")
+    msg = page.locator(".addsheet .msg")
+    top = page.locator(".addsheet .acts").evaluate(RECT)[1]
+    assert max(q[3] for q in msg.evaluate(LINES)) <= top
+    assert page.evaluate(CUT, ".addsheet .box > .msg") == []
+
+
+@pytest.mark.parametrize("mode", SCALES)
+def test_a_long_name_in_a_menu_or_picker_keeps_all_its_words(go, mode: str | None) -> None:
+    page = go("/cards?q=s")
+    page.evaluate("() => document.querySelector('button.add').click()")
+    page.locator(".addsheet .msel-btn").first.wait_for()
+    _scale(page, mode)
+    page.evaluate("() => document.querySelector('.addsheet .msel-btn').click()")
+    page.locator(".msel-list [role=option]").first.wait_for()
+    page.evaluate(
+        """(w) => { document.querySelector('.msel-list [role=option]').textContent =
+          w + ' ' + w + ' and more words'; }""",
+        LONG_WORD,
+    )
+    _scale(page, None)
+    assert page.evaluate(CUT, ".msel-list [role=option]") == []
+    wide = page.evaluate(
+        "() => { const l = document.querySelector('.msel-list'); return l.scrollWidth - l.clientWidth; }"
+    )
+    assert wide <= 1
+
+
+@pytest.mark.parametrize("group", ["", "grp", "sub", "finsub"])
+def test_a_long_menu_never_squeezes_its_rows(go, group: str) -> None:
+    page = go("/decks/42")
+    _scale(page, "text")
+    page.evaluate("() => document.querySelector('.deckview .kebab, .kebab').click()")
+    page.locator(".ctxmenu").wait_for()
+    page.evaluate(
+        """([group, w]) => {
+          const menu = document.querySelector('.ctxmenu');
+          let into = menu;
+          if (group) {
+            into = document.createElement('div');
+            into.className = group;
+            into.style.cssText = 'display:flex;flex-direction:column;max-height:300px';
+            menu.appendChild(into);
+          }
+          for (let i = 0; i < 24; i++) {
+            const b = document.createElement('button');
+            b.className = 'long';
+            b.setAttribute('role', 'menuitem');
+            b.textContent = 'Move to ' + w + ' number ' + i;
+            into.appendChild(b);
+          }
+        }""",
+        [group, LONG_WORD],
+    )
+    redrawn(page)
+    assert page.locator(".ctxmenu .long:visible").count() == 24
+    assert page.evaluate(CUT, ".ctxmenu .long") == []
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_a_scrolled_menu_stays_on_solid_ground(go, theme: str) -> None:
+    page = go("/decks/42", 673, 420)
+    page.evaluate("(t) => document.documentElement.setAttribute('data-theme', t)", theme)
+    page.evaluate(
+        """() => { const e = document.querySelector('.deckview .kebab');
+          e.scrollIntoView({ block: 'center' }); e.click(); }"""
+    )
+    menu = page.locator(".ctxmenu")
+    menu.wait_for()
+    for top in (0, 30, 99999):
+        menu.evaluate("(m, y) => { m.scrollTop = y; }", top)
+        redrawn(page)
+        look = menu.evaluate(
+            """(m) => { const c = getComputedStyle(m);
+              return [m.scrollHeight > m.clientHeight, c.maskImage, c.webkitMaskImage, c.opacity,
+                c.backgroundColor]; }"""
+        )
+        assert look[0] and look[1] == "none" and look[2] == "none" and look[3] == "1", look
+        assert "rgba" not in look[4], look
+        cues = menu.evaluate(
+            "(m) => ['::before', '::after'].map((p) => getComputedStyle(m, p).content !== 'none')"
+        )
+        assert cues == [top > 0, top < 99999], (top, cues)
+
+
+TITLES = [
+    f"Move the folder “{LONG_WORD}”",
+    "Compare “Aesi, Tyrant of Gyre Strait: Lands Matter Big Ramp (v3)”",
+    "Export",
+]
+
+
+@pytest.mark.parametrize("width", [360, 412, 673, 1280])
+def test_the_title_of_a_box_runs_clear_of_its_close_cross(go, width: int) -> None:
+    page = go("/lists", width)
+    for mode in SCALES:
+        for title in TITLES:
+            page.evaluate(
+                """(t) => { const p = document.createElement('p'); p.textContent = 'Words';
+                  window.MtgBox.open({ title: t, body: p }); }""",
+                title,
+            )
+            quiet(page)
+            _scale(page, mode)
+            cross = page.locator(".mtgbox .bx svg").first.evaluate(RECT)
+            for q in page.locator(".mtgbox .bh h2").evaluate(LINES):
+                trim = (q[3] - q[1]) * 0.18
+                apart = (
+                    q[2] <= cross[0] or q[0] >= cross[2] or q[3] - trim <= cross[1] or q[1] + trim >= cross[3]
+                )
+                assert apart, (mode, title, q, cross)
+            page.evaluate("() => window.MtgBox.close()")
+            page.locator(".mtgbox-scrim").wait_for(state="detached")
+            page.evaluate("() => window.__pp.setScale('text', 1)")
+            page.evaluate("() => window.__pp.setScale('browser', 1)")
+
+
+PICK = """() => window.MtgPrintPick.open({ name: 'Aesi, Tyrant of Gyre Strait',
+  current: { set: 'cmr', number: '365' }, onPick: () => {} })"""
+
+
+@pytest.mark.parametrize("width", [360, 673, 1280])
+@pytest.mark.parametrize("mode", SCALES)
+def test_the_search_icon_of_the_printing_picker_stands_clear_of_the_words(
+    go, width: int, mode: str | None
+) -> None:
+    page = go("/decks/42", width, 1000)
+    page.evaluate(PICK)
+    page.locator(".pptile").first.wait_for()
+    quiet(page)
+    _scale(page, mode)
+    icon = page.locator(".ppq svg").first.evaluate(RECT)
+    room = page.locator("#pp-q").evaluate(
+        "(e) => e.getBoundingClientRect().left + parseFloat(getComputedStyle(e).paddingLeft)"
+    )
+    assert icon[2] <= room, (icon, room)
+
+
+@pytest.mark.parametrize("width", [360, 673, 1280])
+@pytest.mark.parametrize("mode", SCALES)
+def test_the_mark_of_the_chosen_printing_stands_clear_of_the_name(go, width: int, mode: str | None) -> None:
+    page = go("/decks/42", width, 1000)
+    page.evaluate(PICK)
+    page.locator(".pptile").first.wait_for()
+    quiet(page)
+    _scale(page, mode)
+    page.evaluate(
+        """() => { const t = document.querySelector('.pptile:has(.ppmark)');
+          const i = t.querySelector('.ppimg img');
+          if (i) i.dispatchEvent(new Event('error')); }"""
+    )
+    redrawn(page)
+    words = page.locator(".pptile:has(.ppmark) .ph")
+    assert words.count() == 1
+    mark = page.locator(".ppmark").first.evaluate(RECT)
+    first = min(q[1] + (q[3] - q[1]) * 0.12 for q in words.evaluate(LINES))
+    assert first >= mark[3], (mark, words.evaluate(LINES))
+
+
+@pytest.mark.parametrize("mode", SCALES)
+def test_the_color_tag_form_of_a_selection_fits_the_page(go, mode: str | None) -> None:
+    page = go("/decks/42")
+    page.evaluate("() => document.querySelector('.pickstart').click()")
+    page.evaluate("() => document.querySelector('.deckview .c, .deckview .row').click()")
+    page.evaluate(
+        """() => [...document.querySelectorAll('.bulkbar button')]
+          .find((b) => /Color tag/.test(b.textContent)).click()"""
+    )
+    page.locator(".bulkbar .tagform").wait_for()
+    _scale(page, mode)
+    assert page.evaluate("() => document.documentElement.scrollWidth - innerWidth") <= 0
+    bar = page.locator(".bulkbar").evaluate(RECT)
+    for e in page.locator(".bulkbar .tagform > *:visible").all():
+        r = e.evaluate(RECT)
+        assert r[0] >= bar[0] - 1 and r[2] <= bar[2] + 1, (e.inner_text(), r, bar)
+
+
+@pytest.mark.parametrize("width", [360, 673])
+def test_nothing_on_the_page_is_drawn_over_the_card_suggestions(go, width: int) -> None:
+    page = go("/decks/42?view=stacks", width)
+    page.evaluate(
+        """() => window.scrollTo(0,
+          document.querySelector('#quick').getBoundingClientRect().top + scrollY - 120)"""
+    )
+    page.locator("#quick").click()
+    page.keyboard.type("so")
+    page.locator("#quick-list li").first.wait_for()
+    quiet(page)
+    for mark in ("", "ww-trail"):
+        over_it = page.evaluate(
+            """(mark) => {
+              const l = document.querySelector('#quick-list'), q = l.getBoundingClientRect();
+              const hits = new Set();
+              const kebabs = [...document.querySelectorAll('.deckview .stackhead .kebab')];
+              if (mark && kebabs[0]) {
+                const k = kebabs[0]; k.classList.add(mark);
+                k.style.cssText = 'position:absolute;top:0;right:0;left:auto';
+                const b = k.getBoundingClientRect();
+                k.style.transform = `translate(${q.left + 20 - b.left}px, ${q.top + 20 - b.top}px)`;
+              }
+              for (let y = q.top + 12; y < Math.min(q.bottom - 12, innerHeight - 90); y += 4)
+                for (let x = q.left + 12; x < q.right - 12; x += 4) {
+                  const e = document.elementFromPoint(x, y);
+                  if (e && !l.contains(e)) hits.add((e.closest('button, a') || e).className);
+                }
+              return [...hits].map(String);
+            }""",
+            mark,
+        )
+        assert over_it == [], (mark, over_it)
