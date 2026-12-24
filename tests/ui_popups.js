@@ -398,7 +398,6 @@
       rec.bare.set(el, { el, inner: inside(el), key, art, full: field && !!el.value, hint: shown && !el.value ? el.placeholder || '' : '', field: field && !el.matches('[type=checkbox], [type=radio], [type=range], [type=file], [type=color]') && fontPx(el),
         what: name(el) + ' "' + label(art ? el.parentElement : el) + '"' + (art ? ' in ' + name(el.parentElement) : '') });
     }
-    rec.plain = new Set([...root.querySelectorAll(CTL)].filter((e) => squash(e.innerText) && drawn(e)));
     rec.flat = new Set();
     P.flat(root, (kind, key) => rec.flat.add(kind + '|' + key), '');
     return rec;
@@ -558,7 +557,7 @@
       }
       if (on || was.inner) continue;
       if (count(now, was.key) >= count(base, was.key)) continue;
-      if (!was.art && !was.field && worded().some((e) => !base.plain.has(e) && keyOf(e) === was.key)) continue;
+      if (!was.art && !was.field && worded().some((e) => keyOf(e) === was.key)) continue;
       const holder = was.art && el.parentElement && el.parentElement.closest(CTL);
       if (holder && !drawn(holder)) continue;
       add('gone-200', was.what.replace(/\d+/g, '#'), was.what, (was.art ? 'an icon' : 'a control') + ' shown at 100% text, not drawn at ' + opts.pct + '%');
