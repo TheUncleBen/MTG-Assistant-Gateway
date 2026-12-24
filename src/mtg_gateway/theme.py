@@ -1901,8 +1901,10 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
   min-height:var(--ctl);margin:0 -.5rem .5rem 0;flex:none}
 .mtgbox .bh h2{margin:0;font-size:var(--th);line-height:1.3;overflow-wrap:break-word;
   padding:var(--tp) 0 .45rem}
-.mtgbox .bh::before{content:"";float:right;width:calc(var(--ctl-icon) + .5rem);
+.mtgbox .bh::before{content:"";float:right;width:max(var(--ctl-icon) + .5rem, 2.4375em);
   height:calc(max(var(--ctl) / 2, var(--tp) + .65 * var(--th)) + max(10px, .7143rem))}
+.mtgbox .bh:has(> h2[style*=zoom])::before{
+  height:max(var(--ctl), var(--tp) + .65 * var(--th) + var(--ctl) / 2)}
 .mtgbox .bh > .bx{position:absolute;top:max(0px, calc(var(--tp) + .65 * var(--th) - var(--ctl) / 2));right:0}
 .mtgbox .bx,.mtgbox a.bx{display:inline-flex;align-items:center;justify-content:center;flex:none;
   width:var(--ctl-icon);

@@ -349,13 +349,15 @@ def test_the_title_of_a_box_runs_clear_of_its_close_cross(go, width: int) -> Non
             )
             quiet(page)
             _scale(page, mode)
-            cross = page.locator(".mtgbox .bx svg").first.evaluate(RECT)
+            cross = page.locator(".mtgbox .bx").first.evaluate(RECT)
+            radius = (cross[3] - cross[1]) / 2
+            mid = ((cross[0] + cross[2]) / 2, (cross[1] + cross[3]) / 2)
             for q in page.locator(".mtgbox .bh h2").evaluate(LINES):
                 trim = (q[3] - q[1]) * 0.18
-                apart = (
-                    q[2] <= cross[0] or q[0] >= cross[2] or q[3] - trim <= cross[1] or q[1] + trim >= cross[3]
-                )
-                assert apart, (mode, title, q, cross)
+                near = min(max(mid[1], q[1] + trim), q[3] - trim)
+                away = max(q[0] - mid[0], mid[0] - q[2], 0)
+                apart = (away**2 + (near - mid[1]) ** 2) ** 0.5
+                assert apart >= radius - 4, (mode, title, q, cross, apart)
             page.evaluate("() => window.MtgBox.close()")
             page.locator(".mtgbox-scrim").wait_for(state="detached")
             page.evaluate("() => window.__pp.setScale('text', 1)")
