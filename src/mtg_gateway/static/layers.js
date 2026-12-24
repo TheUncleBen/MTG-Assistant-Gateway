@@ -115,7 +115,8 @@
     ".printpick.open .ppbox", ".addsheet.open .box", ".picker .pickbox", ".sp-filters.open", ".cardview.open .box",
     "details[open] > .menu"];
   var HOLDS = "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=menuitem], [role=option]";
-  var GAP = 8, room = 0, moved = null, soon = false, late = null, held = null;
+  var PICTURES = ", img, .ph";
+  var GAP = 8, room = 0, moved = null, soon = false, late = null, held = null, nudged = [];
   function drawn(e) { return e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden"; }
   function panel() {
     for (var i = 0; i < PANELS.length; i++) {
@@ -130,10 +131,10 @@
   function scrolls(e) {
     return e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY);
   }
-  function holders(p) {
+  function holders(p, what) {
     var out = new Set();
     Array.prototype.forEach.call(p.querySelectorAll("*"), function (c) {
-      if (!(c.matches(HOLDS) || says(c)) || !drawn(c)) return;
+      if (!(c.matches(what) || says(c)) || !drawn(c)) return;
       var at = c;
       for (var e = c.parentElement; e; e = e.parentElement) {
         if (scrolls(e)) at = e;
@@ -172,23 +173,39 @@
       document.documentElement.style.removeProperty("--toast-room");
     }
     if (moved) {
-      if (moved.el.style.top === moved.setTop) moved.el.style.top = moved.top;
-      if (moved.el.style.maxHeight === moved.setMax) moved.el.style.maxHeight = moved.max;
+      Object.keys(moved.set).forEach(function (k) { if (moved.el.style[k] === moved.set[k]) moved.el.style[k] = moved.was[k]; });
       moved = null;
     }
+  }
+  function lift(p, edge) {
+    if (!p.matches(".ctxmenu, details[open] > .menu, .suggest-list, .msel-list, .pickm-pop")) return;
+    var r = p.getBoundingClientRect();
+    if (r.bottom <= edge) return;
+    moved = { el: p, was: {}, set: {} };
+    var give = function (k, v) { moved.was[k] = p.style[k]; p.style[k] = v; moved.set[k] = p.style[k]; };
+    give("maxHeight", Math.max(edge - Math.max(GAP, r.top), Math.min(p.scrollHeight, 240)) + "px");
+    give("overflowY", "auto");
+    var over = p.getBoundingClientRect().bottom - edge;
+    if (over > 0) give("translate", "0 " + -over + "px");
   }
   function makeRoom(p, edge) {
     room = Math.ceil(window.innerHeight - edge);
     document.documentElement.style.setProperty("--toast-room", room + "px");
     document.documentElement.classList.add("toast-room");
-    if (!p.classList.contains("ctxmenu")) return;
-    var r = p.getBoundingClientRect();
-    if (r.bottom <= edge) return;
-    moved = { el: p, top: p.style.top, max: p.style.maxHeight };
-    p.style.top = Math.max(GAP, Math.min(r.top, edge - Math.min(p.scrollHeight, 240))) + "px";
-    p.style.maxHeight = (edge - parseFloat(p.style.top)) + "px";
-    moved.setTop = p.style.top;
-    moved.setMax = p.style.maxHeight;
+    lift(p, edge);
+  }
+  function keepSeen(on, p) {
+    var was = [];
+    for (var e = on.parentElement; e; e = e.parentElement) {
+      was.push([e, e.scrollTop]);
+      if (e === p) break;
+    }
+    on.scrollIntoView({ block: "nearest" });
+    was.forEach(function (w) {
+      if (w[0].scrollTop === w[1]) return;
+      var known = nudged.filter(function (n) { return n.el === w[0] && n.to === w[1]; })[0];
+      if (known) known.to = w[0].scrollTop; else nudged.push({ el: w[0], from: w[1], to: w[0].scrollTop });
+    });
   }
   function at(n, spot) {
     n.style.right = "auto";
@@ -202,34 +219,48 @@
     var notes = Array.prototype.filter.call(document.querySelectorAll(NOTES), drawn);
     var p = notes.length ? panel() : null;
     watch(notes, p);
-    if (!notes.length) { putBack(); return; }
+    if (!notes.length) {
+      putBack();
+      nudged.forEach(function (n) { if (n.el.scrollTop === n.to) n.el.scrollTop = n.from; });
+      nudged = [];
+      return;
+    }
     var kept = [];
     if (p) {
       [p].concat(Array.prototype.slice.call(p.querySelectorAll("*"))).forEach(function (e) { if (e.scrollTop > 0) kept.push([e, e.scrollTop]); });
     }
     putBack();
-    var done = [], box = p && p.getBoundingClientRect(), controls = null, edge = window.innerHeight - GAP;
-    notes.forEach(function (n) {
-      plain(n);
-      var r = n.getBoundingClientRect();
-      if (p && r.width) n.style.width = r.width + "px";
-      var spot = free(r.width, r.height, r, done.concat(box ? [box] : []));
-      if (!spot && p) {
-        controls = controls || holders(p);
-        spot = free(r.width, r.height, r, done.concat(controls));
+    var box = p && p.getBoundingClientRect(), edge = window.innerHeight - GAP;
+    notes.forEach(plain);
+    var sizes = notes.map(function (n) { return n.getBoundingClientRect(); });
+    function freeOf(taken) {
+      var done = [], spots = [];
+      for (var i = 0; i < notes.length; i++) {
+        var r = sizes[i], spot = free(r.width, r.height, r, done.concat(taken));
+        if (!spot) return null;
+        spots.push(spot);
+        done.push({ left: spot.left, top: spot.top, right: spot.left + r.width, bottom: spot.top + r.height });
       }
-      if (spot) {
-        if (spot.left !== r.left || spot.top !== r.top) at(n, spot);
-        done.push(n.getBoundingClientRect());
-        return;
-      }
-      if (!p) return;
-      var h = Math.min(r.height, window.innerHeight / 2 - GAP);
-      if (h < r.height) n.style.maxHeight = h + "px";
-      at(n, { left: r.left, top: edge - h });
-      edge -= h + GAP;
-      done.push(n.getBoundingClientRect());
-    });
+      return spots;
+    }
+    var spots = freeOf(box ? [box] : []);
+    if (!spots && p) spots = freeOf(holders(p, HOLDS + PICTURES)) || freeOf(holders(p, HOLDS));
+    if (p) notes.forEach(function (n, i) { n.style.width = sizes[i].width + "px"; });
+    if (spots) {
+      notes.forEach(function (n, i) {
+        if (spots[i].left !== sizes[i].left || spots[i].top !== sizes[i].top) at(n, spots[i]);
+      });
+    } else {
+      var foot = p ? edge : sizes[0].bottom;
+      var most = ((p ? window.innerHeight / 2 : foot) - GAP * notes.length) / notes.length;
+      notes.forEach(function (n, i) {
+        var h = Math.min(sizes[i].height, most);
+        if (h < sizes[i].height) n.style.maxHeight = h + "px";
+        at(n, { left: sizes[i].left, top: foot - h });
+        foot -= h + GAP;
+      });
+      if (p) edge = foot;
+    }
     var on = document.activeElement, seen = false;
     if (p && on && on !== p && p.contains(on)) {
       kept.forEach(function (k) { if (k[0].scrollTop !== k[1]) k[0].scrollTop = k[1]; });
@@ -238,7 +269,7 @@
     }
     if (edge < window.innerHeight - GAP) makeRoom(p, edge);
     kept.forEach(function (k) { if (k[0].scrollTop !== k[1]) k[0].scrollTop = k[1]; });
-    if (room && seen) on.scrollIntoView({ block: "nearest" });
+    if (room && seen) keepSeen(on, p);
   }
   function placeSoon() {
     if (!soon) { soon = true; requestAnimationFrame(place); }

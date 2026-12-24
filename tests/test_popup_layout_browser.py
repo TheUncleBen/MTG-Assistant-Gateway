@@ -944,6 +944,7 @@ COVERED = """(sel) => {
   look('at the end');
   moves.forEach((e) => { e.scrollTop = 0; });
   for (const c of note.querySelectorAll('button,.msg')) {
+    c.scrollIntoView({ block: 'center' });
     const r = c.getBoundingClientRect(), hit = at(r.left + r.width / 2, r.top + r.height / 2);
     if (!hit || !hit.closest('.toast')) out.push('of the message: ' + c.textContent);
   }
@@ -1036,3 +1037,63 @@ def test_a_step_in_the_card_menu_leaves_the_menu_free_and_in_place(go, width: in
     assert menu.locator(".step").last.evaluate(RECT) == before
     for r in held:
         r.abort()
+
+
+SAY_TOO = """(text) => { const n = document.createElement('div'); n.className = 'toast cards-toast error';
+  const m = document.createElement('span'); m.className = 'msg'; m.textContent = text;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'btn';
+  b.textContent = 'Try again'; n.append(m, b); document.body.append(n); }"""
+
+
+@pytest.mark.parametrize(
+    ("path", "what", "width", "height", "mode"),
+    [
+        ("/decks/42?view=text", "deck menu", 360, 800, None),
+        ("/decks/42?view=text", "card viewer", 740, 360, "text"),
+        ("/cards?q=s", "result menu", 412, 915, "text"),
+        ("/lists/custom", "custom card box", 1280, 800, None),
+    ],
+)
+def test_two_messages_cover_no_control_of_an_open_pop_up(
+    go, path: str, what: str, width: int, height: int, mode: str | None
+) -> None:
+    page = go(path, width, height)
+    _scale(page, mode)
+    sel = _over(page, what)
+    page.evaluate(SAY, LONG_ERROR)
+    page.evaluate(SAY_TOO, "Saving Cultivate: 2 copies…")
+    quiet(page)
+    assert page.evaluate(COVERED, sel) == []
+
+
+def test_a_message_covers_no_row_of_a_menu_in_the_top_bar(go) -> None:
+    page = go("/decks/42?view=text", 412, 915)
+    _scale(page, "text")
+    page.locator(".tabbar details.more > summary, header details > summary").last.click()
+    page.wait_for_function("() => document.querySelector('details[open] > .menu')")
+    page.evaluate(SAY, LONG_ERROR)
+    quiet(page)
+    assert page.evaluate(COVERED, "details[open] > .menu") == []
+
+
+def test_a_pop_up_takes_its_place_again_once_the_message_is_gone(go) -> None:
+    page = go("/lists/custom", 360, 640)
+    _scale(page, "text")
+    _over(page, "custom card box")
+    quiet(page)
+    body = page.locator(".mtgbox-scrim .mtgbox")
+    look = (
+        "(e) => [e.offsetHeight, ...[e, ...e.querySelectorAll('*')].map((x) => x.scrollTop)"
+        ".filter((y) => y > 0)]"
+    )
+    body.evaluate(
+        "(e) => { const a = e.querySelector('#f-su'); a.focus({ preventScroll: true });"
+        " a.scrollIntoView({ block: 'end' }); }"
+    )
+    before = body.evaluate(look)
+    page.evaluate(SAY, LONG_ERROR)
+    quiet(page)
+    assert body.evaluate("(e) => e.offsetHeight") < before[0]
+    page.locator(".toast .close").evaluate("(e) => e.click()")
+    quiet(page)
+    assert body.evaluate(look) == before
