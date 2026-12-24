@@ -2674,19 +2674,37 @@ def sweep(
     probe: str = "",
     menus: bool = True,
     only: set[tuple[str, str, int]] | None = None,
+    patience: float = 300,
 ) -> Sweep:
+    from . import stuck_browser
+
+    res = Sweep()
+    how = (displays, themes, texts, kinds, shots_dir, probe, menus, only)
+    stuck_browser.with_a_new_browser(
+        lambda watch, skip: _sweep(server, sid, paths, *how, res, watch, skip), res.errors, patience
+    )
+    return res
+
+
+def _sweep(
+    server, sid, paths, displays, themes, texts, kinds, shots_dir, probe, menus, only, res, watch, skip
+) -> None:
     from playwright.sync_api import sync_playwright
 
     from .test_scan_browser import _chromium_path
     from .waits import redrawn, settled
 
-    res = Sweep()
+    turn = -1
     exe = _chromium_path()
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         for d in displays:
             tabs: dict[str, object] = {}
             for path in paths:
+                turn += 1
+                if turn < skip:
+                    continue
+                watch.page(turn, f"{path} {d.key}", res.findings, res.errors, res.probes)
                 variant = next((v for v in (ANDROID, BROKEN) if path.startswith(v)), "")
                 if variant == ANDROID and not d.touch:
                     continue
@@ -2703,6 +2721,8 @@ def sweep(
                     try:
                         r = open_page(page, f"{server.base}{url}", timeout=30_000)
                     except Exception as exc:
+                        if watch.hit:
+                            raise
                         res.errors.append(f"{path} {d.key}: {exc}")
                         continue
                     if r is None or r.status != 200:
@@ -2778,7 +2798,6 @@ def sweep(
             for tab in tabs.values():
                 tab.context.close()
         browser.close()
-    return res
 
 
 def screen_tops(h: int, total: int, most: int = 400) -> list[int]:

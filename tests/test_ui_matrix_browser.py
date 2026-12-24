@@ -254,6 +254,34 @@ def test_a_close_button_over_a_cards_long_title_is_found(monkeypatch, planted: b
     assert any("Close" in f.msg for f in res.findings) is planted
 
 
+@pytest.mark.parametrize("again", [False, True])
+def test_a_browser_that_stops_answering_is_replaced(
+    server: Server,  # noqa: F811
+    monkeypatch,
+    again: bool,
+) -> None:
+    import threading
+
+    sid, _ = _seed(server)
+    sound = M.HOLD_SCROLL
+    monkeypatch.setattr(M, "HOLD_SCROLL", "() => new Promise(() => {})")
+    if not again:
+        threading.Timer(5, lambda: setattr(M, "HOLD_SCROLL", sound)).start()
+    res = M.sweep(
+        server,
+        sid,
+        ["/guide"],
+        displays=[d for d in M.DISPLAYS if d.key == "app"],
+        themes=("light",),
+        texts=(1,),
+        menus=False,
+        probe="1",
+        patience=6,
+    )
+    assert res.errors == (["/guide app: the browser stopped answering twice"] if again else [])
+    assert len(res.probes) == (0 if again else 1)
+
+
 def test_the_page_shots_reach_the_page_end() -> None:
     assert M.screen_tops(780, 780) == [0]
     assert M.screen_tops(780, 10_000)[-1] == 10_000 - 780

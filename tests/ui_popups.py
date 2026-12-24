@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import stuck_browser
 from . import ui_matrix as M
 from . import ui_places as PL
 from .waits import open_page
@@ -419,14 +420,27 @@ def sweep(
     rest: bool = False,
     log=None,
     into: PopSweep | None = None,
+    patience: float = 600,
 ) -> PopSweep:
+    res = into or PopSweep()
+    stuck_browser.with_a_new_browser(
+        lambda watch, skip: _sweep(
+            server, sid, paths, displays, themes, modes, pops, rest, log, res, watch, skip
+        ),
+        res.errors,
+        patience,
+    )
+    return res
+
+
+def _sweep(server, sid, paths, displays, themes, modes, pops, rest, log, res, watch, skip) -> None:
     from playwright.sync_api import sync_playwright
 
     from .test_editor_browser import PNG
     from .test_scan_browser import _chromium_path
     from .waits import redrawn
 
-    res = into or PopSweep()
+    turn = -1
     armed: dict = {"on": False, "ask": False, "places": False}
     exe = _chromium_path()
     with sync_playwright() as p:
@@ -464,6 +478,10 @@ def sweep(
             boxes: list[str] = []
             asks = [f"{path}{ASK}" for path in paths if pops and not rest and path in ASKS]
             for path in [*paths, *asks]:
+                turn += 1
+                if turn < skip:
+                    continue
+                watch.page(turn, f"{path} {d.key}", res.findings, res.errors, res.popups, res.excused)
                 armed["places"] = path.endswith(PLACED)
                 places = PL.PLACES[path.removesuffix(PLACED)] if armed["places"] else None
                 armed["ask"] = path.endswith(ASK) or armed["places"]
@@ -512,6 +530,8 @@ def sweep(
                     try:
                         got = page.evaluate("(o) => window.__pp.run(o)", o)
                     except Exception as exc:
+                        if watch.hit:
+                            raise
                         res.errors.append(f"{path} {d.key}: {str(exc)[:300]}")
                         break
                     if not fresh:
@@ -554,7 +574,6 @@ def sweep(
                     log(f"{d.key} {path}: {count[0]} pop-ups, {count[1]} findings")
             ctx.close()
         browser.close()
-    return res
 
 
 def _save(out: Path, res: PopSweep) -> None:
