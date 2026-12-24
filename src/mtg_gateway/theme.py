@@ -274,6 +274,7 @@ details.dd:not([open]) > .menu{display:none}
 .menu{z-index:30;min-width:200px;
   background:var(--surface-2);border-radius:var(--radius-panel);box-shadow:var(--shadow);padding:.25rem 0;
   display:flex;flex-direction:column}
+.menu > *,.ctxmenu :is(.grp,.sub,.finsub) > *{flex-shrink:0}
 details.dd .menu{position:absolute;top:calc(100% + .25rem);right:0;width:max-content;
   max-width:min(30rem,calc(100vw - 16px))}
 details.dd .menu.left{left:0;right:auto}
@@ -284,8 +285,8 @@ details.dd .menu.acct{max-height:calc(100vh - var(--bar-room,60px) - var(--tab-r
   display:flex;align-items:center;gap:.6rem;
   min-height:35px;padding:0 1rem;margin:0;width:100%;background:transparent;border:0;border-radius:0;
   color:var(--text);text-decoration:none;font:inherit;font-weight:400;font-size:1rem;cursor:pointer;
-  text-align:left;white-space:nowrap;justify-content:flex-start;height:auto}
-details.dd .menu a,details.dd .menu button{white-space:normal;overflow-wrap:break-word;min-width:0}
+  text-align:left;white-space:nowrap;overflow-wrap:anywhere;justify-content:flex-start;height:auto}
+details.dd .menu a,details.dd .menu button{white-space:normal;min-width:0}
 .menu a:hover,.menu button:hover,.menu a:focus-visible,.menu button:focus-visible,
 details.dd .menu a:hover,details.dd .menu button:hover,details.dd .menu a:focus-visible,
 details.dd .menu button:focus-visible{background:var(--border);color:var(--text)}
@@ -396,7 +397,7 @@ details.dd .menu .actions button.primary:hover,details.dd .menu .actions button.
 .msel-btn .msel-txt{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:break-word;line-height:1.25}
 .msel-list{position:fixed;z-index:200;max-width:calc(100vw - 1rem);overflow:auto;overscroll-behavior:contain;
   border:1px solid var(--border)}
-.msel-list [role=option]{min-height:40px;white-space:normal;overflow-wrap:break-word;padding:.3rem 1rem}
+.msel-list [role=option]{min-height:40px;white-space:normal;padding:.3rem 1rem}
 .msel-list [role=option][aria-selected=true]{background:var(--border-soft);
   box-shadow:inset 3px 0 0 var(--orange)}
 .msel-list .head.title{padding:.6rem 1rem .4rem;font-size:.9rem}
@@ -1821,14 +1822,12 @@ CSS += UI_CSS
 CARD_MENU_CSS = """
 .ctxmenu{position:fixed;z-index:58;min-width:220px;max-width:min(20rem,calc(100vw - 1rem));overflow:auto;
   overscroll-behavior:contain;border:1px solid var(--border)}
-.ctxmenu.more-end{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent);
-  mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent)}
-.ctxmenu.more-start.more-end{
-  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),
-    transparent);
-  mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent)}
-.ctxmenu.more-start:not(.more-end){-webkit-mask-image:linear-gradient(to bottom,transparent,#000 2.5rem);
-  mask-image:linear-gradient(to bottom,transparent,#000 2.5rem)}
+.ctxmenu.more-start::before,.ctxmenu.more-end::after{content:"";flex:none;position:sticky;z-index:1;
+  height:2.5rem;pointer-events:none}
+.ctxmenu.more-start::before{top:0;margin-bottom:-2.5rem;
+  background:linear-gradient(to top,transparent,var(--surface-2))}
+.ctxmenu.more-end::after{bottom:0;margin-top:-2.5rem;
+  background:linear-gradient(to bottom,transparent,var(--surface-2))}
 .ctxmenu .head{text-transform:none;letter-spacing:0;font-size:.9rem;color:var(--text);white-space:normal;
   overflow-wrap:break-word;padding-bottom:.35rem;border-bottom:1px solid var(--border);margin-bottom:.25rem}
 .ctxmenu .ghead{padding:.55rem 1rem .15rem;font-size:.75rem;font-weight:700;text-transform:uppercase;
@@ -1838,7 +1837,6 @@ CARD_MENU_CSS = """
   color:var(--orange-text);fill:none;
   stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .ctxmenu a,.ctxmenu button,.ctxmenu .item{white-space:normal;min-height:38px}
-.ctxmenu > *{flex-shrink:0}
 .ctxmenu.cs-menu{display:flex;flex-direction:column;max-height:calc(100vh - 16px)}
 .cs-scrim{display:none}
 @media (max-width:599.98px){
@@ -1903,8 +1901,9 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
   min-height:var(--ctl);margin:0 -.5rem .5rem 0;flex:none}
 .mtgbox .bh h2{margin:0;font-size:var(--th);line-height:1.3;overflow-wrap:break-word;
   padding:var(--tp) 0 .45rem}
-.mtgbox .bh h2::before{content:"";float:right;width:calc(var(--ctl-icon) + .5rem);height:1.3em}
-.mtgbox .bh > .bx{position:absolute;top:max(0px, calc(var(--tp) + .65 * var(--th) - 22px));right:0}
+.mtgbox .bh::before{content:"";float:right;width:calc(var(--ctl-icon) + .5rem);
+  height:calc(max(var(--ctl) / 2, var(--tp) + .65 * var(--th)) + max(10px, .7143rem))}
+.mtgbox .bh > .bx{position:absolute;top:max(0px, calc(var(--tp) + .65 * var(--th) - var(--ctl) / 2));right:0}
 .mtgbox .bx,.mtgbox a.bx{display:inline-flex;align-items:center;justify-content:center;flex:none;
   width:var(--ctl-icon);
   height:var(--ctl);min-height:var(--ctl);min-width:var(--ctl);padding:0;margin:0;border:0;border-radius:50%;

@@ -3145,7 +3145,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .banner .controls details.dd > summary.btn{width:100%}
   .banner .social-off{flex-basis:100%;margin:0;order:7}
 }
-.toolbar{padding:.5rem 1rem 1rem;position:relative;z-index:1}
+.toolbar{padding:.5rem 1rem 1rem;position:relative;z-index:2}
 .toolbar .controls{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:end}
 .toolbar .controls > form.views:first-child{grid-column:1 / -1}
 .toolbar form.quick{margin:0} .toolbar .quickrow{display:flex;gap:.5rem}
@@ -3398,7 +3398,7 @@ ul.rows{container-type:inline-size}
 .bulkbar .msel-btn{max-width:100%;min-width:0}
 .bulkbar .count{font-weight:600}
 .bulkbar .histtools{display:inline-flex;gap:.5rem}
-.bulkbar .tagform{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;flex-basis:100%}
+.bulkbar .tagform{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;flex-basis:100%;min-width:0}
 .bulkbar .tagform[hidden]{display:none}
 .bulkbar .tagform input[type=text]{width:auto;flex:1 1 10rem;min-width:0;max-width:18rem}
 .bulkbar .tagform input[type=color]{width:var(--ctl);min-width:var(--ctl);height:36px;padding:2px;
@@ -3962,7 +3962,7 @@ html.printpick-open{overflow:hidden}
 .printpick .close{flex:none;margin:0;width:2.4rem;min-height:2.4rem;height:2.4rem;font-size:1.5rem;
   line-height:1;font-weight:400;border-radius:50%}
 .printpick .pptools{display:flex;flex-direction:column;gap:.5rem;flex:none;min-width:0}
-.printpick .pptools #pp-q{padding-left:.5em;padding-right:.5em}
+.printpick .pptools #pp-q{padding-right:.5em}
 .printpick .ppsearch{display:flex;gap:.5rem;min-width:0}
 .printpick .ppsearch input{flex:1 1 auto;min-width:0;width:auto;margin:0}
 .printpick .ppq{position:relative;display:flex;flex:1 1 10rem;min-width:0}
@@ -4008,6 +4008,9 @@ html.printpick-open{overflow:hidden}
   padding:.5rem;text-align:center;font-weight:700;color:var(--text-muted);overflow-wrap:break-word}
 .pptile .ph,.pppreview .ph{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;
   box-sizing:border-box}
+.pptile:has(> .ppmark) .ph{padding-block:0;align-content:stretch;
+  grid-template-rows:minmax(1.6rem,1fr) auto minmax(0,1fr)}
+.pptile:has(> .ppmark) .ph::before{content:""}
 .pptile .ppcap{display:flex;flex-direction:column;gap:.2rem;min-width:0}
 .pptile .ppsetname{font-weight:700;font-size:.9rem;line-height:1.25;overflow-wrap:break-word}
 .pptile .ppcode{font-size:.82rem;color:var(--text-muted);font-variant-numeric:tabular-nums;
