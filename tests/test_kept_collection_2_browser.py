@@ -282,8 +282,9 @@ def test_with_one_tile_a_row_the_picture_keeps_the_width_it_has_two_a_row(visit)
     first, pic = box(page, tile("Sol Ring")), box(page, tile("Sol Ring") + " > .pic")
     assert page.locator(tile("Sol Ring") + " .pic .ph").count() == 0
     assert first["w"] == pytest.approx(grid["w"], abs=1), (grid, first)
-    gap = 0.45 * page.evaluate("() => parseFloat(getComputedStyle(document.documentElement).fontSize)")
-    assert pic["w"] == pytest.approx(first["w"] / 2 - gap, abs=2), (first, pic)
+    small = visit("/collection?view=grid", 320)
+    assert box(small, tile("Sol Ring"))["w"] < box(small, "ul.collgrid")["w"] / 2
+    assert pic["w"] == pytest.approx(box(small, tile("Sol Ring") + " > .pic")["w"], abs=2), (first, pic)
 
 
 def test_beside_the_hidden_tick_box_a_name_starts_in_line_with_the_lines_under_it(visit) -> None:

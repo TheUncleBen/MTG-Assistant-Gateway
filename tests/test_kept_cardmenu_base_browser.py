@@ -648,5 +648,6 @@ def test_on_a_phone_at_200_percent_text_a_rows_count_goes_under_the_name(card) -
     sub = row.locator(".sub").evaluate(BOX)
     qty = row.locator(".qty").evaluate(BOX)
     whole = row.evaluate(BOX)
-    assert qty[1] >= sub[3] - 1 and abs(qty[0] - name[0]) <= 1, (name, sub, qty)
+    assert qty[1] >= name[3] - 1 and abs(qty[0] - name[0]) <= 1, (name, sub, qty)
+    assert sub[1] >= qty[3] - 1 and sub[2] >= whole[2] - 12, (sub, qty, whole)
     assert name[2] >= whole[2] - 12, (name, whole)

@@ -30,7 +30,7 @@ def test_a_live_answer_shows_no_as_of_note(server: picker.Server) -> None:
         browser.close()
 
 
-def test_a_long_name_on_a_printing_without_a_picture_breaks_inside_its_box_at_large_text(
+def test_a_long_name_on_a_printing_without_a_picture_stays_inside_its_box_at_large_text(
     server: picker.Server,
 ) -> None:
     from playwright.sync_api import sync_playwright
@@ -61,5 +61,5 @@ def test_a_long_name_on_a_printing_without_a_picture_breaks_inside_its_box_at_la
             " right: own.right - Math.max(...all.map(x => x.right)), text: e.textContent}; }"
         )
         assert seen["text"] == WORD
-        assert seen["lines"] >= 2 and seen["left"] >= -1 and seen["right"] >= -1, seen
+        assert seen["left"] >= -1 and seen["right"] >= -1, seen
         browser.close()

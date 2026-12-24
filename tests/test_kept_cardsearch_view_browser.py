@@ -134,7 +134,7 @@ def test_a_long_name_breaks_inside_its_pictures_stand_in(at: Callable[..., Any])
         assert all(a >= picture["x"] and b <= picture["r"] for a, b in inside), (inside, picture)
 
 
-def test_a_stand_in_that_needs_more_room_makes_its_picture_taller_and_keeps_the_name(
+def test_a_stand_in_at_large_text_keeps_the_pictures_size_and_its_words_inside(
     at: Callable[..., Any],
 ) -> None:
     with at("/cards?q=zed", 1440, zoom=200) as page:
@@ -146,7 +146,7 @@ def test_a_stand_in_that_needs_more_room_makes_its_picture_taller_and_keeps_the_
             " const q = r.getBoundingClientRect(); return [q.top, q.bottom]; }",
         )
         plain = box(page, f"{_tile('Zed Plain')} .pic")
-        assert picture["h"] > plain["h"] + 5
+        assert (picture["w"], picture["h"]) == pytest.approx((plain["w"], plain["h"]), abs=1)
         assert words[0] >= picture["y"] and words[1] <= picture["b"], (words, picture)
 
 

@@ -21,7 +21,8 @@ BOX = """e => { const r = e.getBoundingClientRect();
   return {x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom}; }"""
 
 LINES = """e => { const r = document.createRange(); r.selectNodeContents(e);
-  return new Set([...r.getClientRects()].filter(x => x.width).map(x => Math.round(x.top))).size; }"""
+  const tops = [...r.getClientRects()].filter(x => x.width).map(x => x.top).sort((a, b) => a - b);
+  return tops.filter((t, i) => !i || t - tops[i - 1] > 8).length; }"""
 
 BROKEN_WORDS = """e => { const out = [];
   const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
@@ -141,12 +142,12 @@ def test_folder_rows_wear_the_same_face_as_the_deck_rows_under_them(visit) -> No
     assert row == deck, (row, deck)
 
 
-def test_a_folder_tile_too_narrow_at_large_text_drops_its_icon_before_any_script_runs(visit) -> None:
+def test_a_folder_tile_at_large_text_keeps_its_icon_and_breaks_no_word_before_any_script_runs(visit) -> None:
     wide = visit("/decks?view=grid", 1280, scripts=False)
     assert wide.locator(folder("Commander") + " .ic").is_visible()
     page = visit("/decks?view=grid", 360, root=28, scripts=False)
     name = page.locator(folder("Commander") + " .name")
-    assert not page.locator(folder("Commander") + " .ic").is_visible()
+    assert page.locator(folder("Commander") + " .ic").is_visible()
     assert name.evaluate(BROKEN_WORDS) == []
 
 
@@ -233,7 +234,7 @@ def test_previous_and_next_take_a_row_each_on_a_phone_so_titles_are_not_squeezed
 
 
 def test_a_very_narrow_turn_button_puts_its_arrow_on_a_row_apart_from_the_words(visit) -> None:
-    for width, root, apart in ((1280, 0, False), (320, 28, True)):
+    for width, root, apart in ((1280, 0, False), (280, 32, True)):
         page = visit("/guide/how-organise", width, root=root)
         for button in page.locator(".gturn .btn").all():
             arrow = button.locator("svg").evaluate(BOX)

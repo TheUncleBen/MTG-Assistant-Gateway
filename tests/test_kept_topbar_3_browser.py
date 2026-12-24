@@ -49,7 +49,7 @@ def test_at_its_narrowest_the_count_keeps_select_and_the_two_switches_stay_toget
 ) -> None:
     with made_page(chromium, server, results_bar()) as page:
         page.evaluate(
-            "() => { document.querySelector('.spanel').style.width = '390px';"
+            "() => { document.querySelector('.spanel').style.width = '300px';"
             " window.dispatchEvent(new Event('resize')); }"
         )
         frame(page)

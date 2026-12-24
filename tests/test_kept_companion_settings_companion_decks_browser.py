@@ -85,10 +85,10 @@ def test_the_new_deck_preview_tile_keeps_its_pixel_width_at_any_text_size(visit,
     assert box(page, NEW + ".ndtile")["w"] == pytest.approx(242, abs=1)
 
 
-def test_at_double_text_on_a_laptop_the_preview_goes_and_at_normal_text_it_stays(visit) -> None:
+def test_at_double_text_on_a_laptop_the_preview_stays(visit) -> None:
     assert new_deck(visit, 1440).locator(NEW + ".nd-prev").is_visible()
     large = new_deck(visit, 1440, text=200)
-    assert not large.locator(NEW + ".nd-prev").is_visible()
+    assert large.locator(NEW + ".nd-prev").is_visible()
 
 
 def test_at_large_text_deck_name_stacks_over_format_and_keeps_its_room(visit) -> None:

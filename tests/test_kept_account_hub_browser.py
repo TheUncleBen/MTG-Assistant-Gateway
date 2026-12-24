@@ -169,16 +169,14 @@ def test_a_narrow_rows_icon_is_as_large_as_a_wide_rows_and_the_chevron_smaller(a
 
 
 @pytest.mark.parametrize(
-    "width,shown",
-    [(360, True), (320, False)],
-    ids=["360px-at-200-percent-keeps-the-chevron", "320px-at-200-percent-gives-its-room-to-the-label"],
+    "width",
+    [360, 320],
+    ids=["360px-at-200-percent", "320px-at-200-percent"],
 )
-def test_only_rows_narrower_than_a_360px_phone_at_200_percent_drop_the_chevron(
-    account, width: int, shown: bool
-) -> None:
+def test_every_link_row_keeps_its_chevron_at_200_percent(account, width: int) -> None:
     links = [r for r in rows_of(account(width, large=True)) if r["link"]]
     assert links
-    assert all(bool(r["chevron"]) is shown for r in links), links
+    assert all(r["chevron"] for r in links), links
 
 
 def test_a_narrow_column_on_a_wide_screen_stacks_its_rows_as_a_phone_does(account) -> None:

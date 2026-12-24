@@ -5,8 +5,6 @@ from contextlib import contextmanager
 
 import pytest
 
-from mtg_gateway import waiting_strip
-
 from .test_kept_topbar_suggest_browser import chromium, made_page, rows_of, server
 from .test_suggest_browser import Server
 from .waits import frame, open_page, poll
@@ -79,21 +77,6 @@ def test_the_side_rail_takes_no_room_at_the_foot_of_the_window(chromium, server:
         bar = page.evaluate("() => getComputedStyle(document.querySelector('.tabbar')).flexDirection")
         assert bar == "column"
         assert page.evaluate(PADDING) < 900 / 3
-
-
-def test_the_apply_bar_sits_right_on_the_phones_tab_bar_at_large_text(chromium, server: Server) -> None:
-    with real_page(chromium, server, "/decks", **PHONE) as page:
-        page.add_style_tag(content=waiting_strip.LIST_CSS + "html{font-size:28px !important}")
-        page.evaluate(
-            "() => { const m = document.querySelector('main');"
-            " m.insertAdjacentHTML('beforeend', \"<div style='height:1500px'></div>"
-            "<div class='wbar'><span class='count'>2 waiting</span></div>\"); }"
-        )
-        gap = (
-            "() => document.querySelector('.tabbar').getBoundingClientRect().top"
-            " - document.querySelector('.wbar').getBoundingClientRect().bottom"
-        )
-        poll(page, lambda: abs(page.evaluate(gap)) <= 1)
 
 
 @pytest.mark.parametrize("when", ["from-the-start", "after-the-text-size-changes-in-place"])

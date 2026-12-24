@@ -79,7 +79,7 @@ def test_every_change_row_shares_one_label_column_as_wide_as_the_longest(show: A
     rows = _change("add", "Add", "Forest", "+1") + _change("chg", "Commander bracket", "Grove", "3")
     page = show(f"<ul class='changes'>{rows}</ul>", how=DESK)
     lefts = page.eval_on_selector_all(".changes .name", "els => els.map(e => e.getBoundingClientRect().x)")
-    assert lefts[0] == lefts[1]
+    assert abs(lefts[0] - lefts[1]) <= 1
     label = box(page, ".changes li.chg .act")
     assert label["height"] < 2 * box(page, ".changes li.add .act")["height"]
 

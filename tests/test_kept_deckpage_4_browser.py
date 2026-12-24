@@ -217,7 +217,7 @@ def test_in_a_narrow_list_the_mana_cost_goes_under_the_name_which_keeps_its_widt
         assert name["w"] >= 0.75 * whole["w"], (name, whole)
 
 
-def test_a_list_narrow_in_its_own_text_drops_set_and_price_to_leave_the_names_line(
+def test_a_list_narrow_in_its_own_text_keeps_set_and_price_and_the_name_whole(
     at: Callable[..., Any],
 ) -> None:
     with at("?view=text", 1280) as page:
@@ -225,8 +225,10 @@ def test_a_list_narrow_in_its_own_text_drops_set_and_price_to_leave_the_names_li
         expect(row(page, "Forest").locator(".price")).to_have_count(1)
     with at("?view=text", 620, zoom=200) as page:
         expect(row(page, "Forest").locator(".name")).to_be_visible()
-        expect(row(page, "Forest").locator(".set")).to_be_hidden()
-        expect(row(page, "Forest").locator(".price")).to_be_hidden()
+        expect(row(page, "Forest").locator(".set")).to_be_visible()
+        expect(row(page, "Forest").locator(".price")).to_have_count(1)
+        name = row(page, "Forest").locator(".name")
+        assert name.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
 
 
 def test_a_name_wider_than_its_cell_takes_it_whole_and_the_dot_drops_under_it(
@@ -315,7 +317,7 @@ def test_the_table_folds_by_its_own_width_in_text_so_large_text_never_crushes_th
     with at("?view=table", 1200, zoom=200) as page:
         item = row(page, "Forest")
         assert box(item.locator(".n"))["w"] >= 0.5 * box(item)["w"]
-        expect(item.locator(".ty")).to_be_hidden()
+        expect(item.locator(".ty")).to_be_visible()
 
 
 def test_a_narrow_table_keeps_its_header_and_mana_value_and_moves_only_the_cost(

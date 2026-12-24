@@ -149,7 +149,7 @@ def test_a_card_without_a_picture_keeps_all_its_words_inside_it_at_200_percent_t
     card = page.locator(".gf-card", has=page.locator(".ph .nm", has_text=LONG_CARD)).first
     seen = card.evaluate(INSIDE)
     assert seen["out"] == [], seen
-    assert seen["h"] > seen["w"] * 88 / 63 + 4, seen
+    assert abs(seen["h"] - seen["w"] * 88 / 63) <= 1, seen
     assert seen["right"] <= 320, seen
 
 

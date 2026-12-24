@@ -252,7 +252,7 @@ def test_rows_stack_by_the_forms_own_text_size_so_large_text_never_crowds_the_wo
 
 def narrow_switches(chromium: Any, site: tuple[Server, str]) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
-    for width in (420, 480):
+    for width in (420, 440, 480):
         with settings(chromium, site, width, 28) as page:
             found += [r for r in page.evaluate(ROWS) if r["sw"] and not r["reset"]]
     return found

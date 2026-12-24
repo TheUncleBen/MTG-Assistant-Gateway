@@ -733,7 +733,8 @@
     if (el.getAttribute("placeholder") !== pick) el.setAttribute("placeholder", pick);
   }
   function fitIn(root) {
-    var ph = root.querySelectorAll("input[data-ph]"), k;
+    var ph = Array.prototype.slice.call(root.querySelectorAll("input[data-ph]")), k;
+    if (root.matches("input[data-ph]")) ph.push(root);
     for (k = 0; k < ph.length; k++) {
       fitHint(ph[k]);
       if (hintRO) hintRO.observe(ph[k]);
@@ -1493,7 +1494,9 @@
           for (var j = i; j < k; j++) if (!L[j].fixed && (L[j].glue || L[j].hy.ch === HY || named(L[j]))) is.push(j);
           if (is.length) { join(seg, is); squeeze(seg, is); }
         }
-        for (i = 0; i < L.length; i++) if (L[i].glue && L[i].brk && !L[i].hy) join(seg, [i]);
+        for (i = 0; i < L.length; i++) {
+          if (L[i].glue && L[i].brk && !L[i].hy && !join(seg, [i]) && tailed(seg, i, own)) L[i].join = true;
+        }
         units(b, seg, join);
         for (i = 0; i < L.length; i++) {
           l = L[i];
@@ -1568,6 +1571,14 @@
           }
         }
       }
+    }
+    function tailed(seg, i, room) {
+      var g = seg.l[i].glue, a = seg.c[i - 1], c = seg.c[i];
+      if (!a || !a.t || !c.t || seg.l[i - 1].brk || g.contains(a.el) || !g.contains(c.el) || !g.contains(seg.c[i + 1].el)) return false;
+      if (!/^\u00b7/.test(word(seg.c[i + 1]))) return false;
+      rects(a);
+      rects(c);
+      return !fits(a.w + c.w, room);
     }
     function tail(seg, i) {
       var c = seg.c[i], l = seg.l[i], d = seg.c[i + 1], own = seg.block;

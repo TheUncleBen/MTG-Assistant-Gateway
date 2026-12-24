@@ -299,20 +299,23 @@ def test_without_scripts_wrapped_links_stay_between_the_brand_and_the_account_in
     assert got["lastRight"] <= got["accountLeft"] + 1, got
 
 
-def test_the_desktop_900_px_layout_never_keys_off_a_touch_screen(chromium, server: Server) -> None:
+def test_only_the_top_bar_of_the_900_px_layout_keys_off_a_touch_screen(chromium, server: Server) -> None:
     with _page(chromium, server) as page:
         got = page.evaluate(
             """() => {
               const out = [];
+              const styles = r => r.selectorText ? [r.selectorText] : [...(r.cssRules || [])].flatMap(styles);
               const walk = rules => [...rules].forEach(r => {
-                if (r.media) out.push(r.media.mediaText);
+                if (r.media) out.push([r.media.mediaText, styles(r)]);
                 if (r.cssRules) walk(r.cssRules);
               });
               [...document.styleSheets].forEach(s => walk(s.cssRules));
-              return out.filter(m => /(min-width: 900px|width >= 900px)/.test(m));
+              return out.filter(([m]) => /(min-width: 900px|width >= 900px)/.test(m));
             }"""
         )
-    assert got and not [m for m in got if "pointer" in m or "hover" in m], got
+    touch = [(m, sel) for m, sel in got if "pointer" in m or "hover" in m]
+    assert [m for m, _ in got if "pointer" not in m and "hover" not in m], got
+    assert [(m, s) for m, sel in touch for s in sel if "topbar" not in s and "tabbar" not in s] == []
 
 
 def test_a_short_window_scrolls_the_card_menu_instead_of_squeezing_its_list(chromium, server: Server) -> None:

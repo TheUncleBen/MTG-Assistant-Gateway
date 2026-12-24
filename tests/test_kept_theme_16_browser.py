@@ -38,7 +38,7 @@ def test_in_two_rows_sort_grows_to_fill_what_the_switches_leave(chromium, server
 
 
 def test_in_the_tallest_layout_the_switches_still_come_before_sort(chromium, server: Server) -> None:
-    with shown(chromium, server, panel(bar(select=True), width=350), width=1000) as page:
+    with shown(chromium, server, panel(bar(select=True), width=300), width=1000) as page:
         assert page.locator(".rbar.rb-six").count() == 1
         assert under(box(page, ".rbar .g.sort"), box(page, ".rbar .view"))
 

@@ -91,7 +91,7 @@ def test_a_cards_detail_takes_the_cards_place_and_the_frame_grows_to_hold_all_of
     assert detail.evaluate("e => e.scrollHeight - e.clientHeight") <= 1
 
 
-def test_a_long_title_runs_under_the_close_button_after_its_first_line(card) -> None:
+def test_no_line_of_a_long_title_runs_under_the_close_button(card) -> None:
     _, fl, inner = card("deck-card", DECK_RESULT, width=360, deck=DECK)
     _detail(fl)
     inner.evaluate(
@@ -104,9 +104,8 @@ def test_a_long_title_runs_under_the_close_button_after_its_first_line(card) -> 
         " return [...r.getClientRects()].map(x => [x.top, x.right]); }"
     )
     button = fl.locator("#close").evaluate(BOX)
-    first = [right for top, right in lines if top < lines[0][0] + 5]
-    later = [right for top, right in lines if top > button[3]]
-    assert max(first) <= button[0] + 1 and later and max(later) > button[0] + 10, (lines, button)
+    assert len({top for top, _ in lines}) > 2, lines
+    assert max(right for _, right in lines) <= button[0] + 1, (lines, button)
 
 
 def test_the_way_back_stands_alone_at_the_start_above_the_detail(card) -> None:
@@ -319,7 +318,7 @@ def _proposal(chromium, **over):
 
 def test_the_words_of_a_head_pill_never_part(chromium) -> None:
     page, fl, inner = _proposal(chromium, risk="takes your own press to apply")
-    inner.evaluate("() => { document.querySelector('.head').style.width = '120px'; }")
+    inner.evaluate("() => { document.querySelector('.head').style.width = '240px'; }")
     _redraw(inner)
     tops = fl.locator("#risk").evaluate(
         "e => { const r = document.createRange(); r.selectNodeContents(e.lastChild);"

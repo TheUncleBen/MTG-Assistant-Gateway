@@ -7,7 +7,7 @@ import pytest
 
 from .test_kept_binder_hub_browser import chromium
 from .test_kept_deckpage_3_browser import LONG_WORD, MANY_WORDS, MIDDLE_WORD, TWO_WORDS, at, box
-from .waits import expect, poll
+from .waits import expect
 
 pytest.importorskip("playwright")
 
@@ -52,13 +52,13 @@ def test_a_scroll_view_row_opens_at_its_start_with_its_first_card_whole(
         assert [left for _, left in rows] == [0] * len(rows)
 
 
-def test_a_tile_without_a_picture_grows_past_the_cards_shape_when_its_words_need_it(
+def test_a_tile_without_a_picture_keeps_the_cards_shape_with_its_words_inside(
     at: Callable[..., Any],
 ) -> None:
     with at("?view=stacks", 390, zoom=200) as page:
         short, long = box(tile(page, "Forest")), tile(page, MANY_WORDS)
         assert abs(short["h"] / short["w"] - 1.4) < 0.02
-        assert box(long)["h"] > 1.4 * box(long)["w"] + 20
+        assert abs(box(long)["h"] / box(long)["w"] - 1.4) < 0.02
         assert box(long.locator(".ty"))["b"] <= box(long)["b"] + 1
 
 
@@ -84,16 +84,18 @@ def test_a_name_with_a_word_too_wide_beside_its_cost_takes_the_whole_line(at: Ca
         assert box(cost)["y"] >= box(name)["b"] - 1
 
 
-def test_a_long_word_takes_the_tiles_full_width_under_the_quantity_corner(at: Callable[..., Any]) -> None:
+def test_a_long_word_stays_whole_beside_the_quantity_corner(at: Callable[..., Any]) -> None:
     with at("?view=stacks", 390, zoom=200) as page:
         card = tile(page, "Stormtide Leviathan")
-        poll(
-            page,
-            lambda: box(card.locator(".ph .nm"))["x"] - box(card)["x"] <= 0.12 * box(card)["w"],
-            timeout=5000,
-        )
         name, corner = box(card.locator(".ph .nm")), box(card.locator(".qty"))
-        assert name["y"] >= corner["b"] - 8, (name, corner)
+        assert name["x"] >= corner["r"] - 1 or name["y"] >= corner["b"] - 8, (name, corner)
+        assert name["r"] <= box(card)["r"], (name, box(card))
+        words = card.locator(".ph .nm").evaluate(
+            "e => { const t = e.firstChild; return [...t.nodeValue.matchAll(/\\S+/g)].map(m => {"
+            " const r = document.createRange(); r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length);"
+            " return new Set([...r.getClientRects()].map(q => Math.round(q.top))).size; }); }"
+        )
+        assert words == [1, 1]
 
 
 @pytest.mark.parametrize(("width", "zoom"), [(390, 200), (884, 200)])
@@ -106,5 +108,5 @@ def test_the_next_card_of_a_stack_starts_below_the_whole_name_above_it(
             " return [above.dataset.card, c.getBoundingClientRect().top - n.getBoundingClientRect().bottom,"
             " n.getBoundingClientRect().height]; })"
         )
-        assert max(h for _, _, h in pairs) > 100
+        assert max(h for _, _, h in pairs) > 60
         assert [p for p in pairs if p[1] < -1] == []

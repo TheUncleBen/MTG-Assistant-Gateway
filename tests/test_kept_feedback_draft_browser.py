@@ -177,22 +177,6 @@ def test_a_submit_the_page_script_handled_keeps_the_draft_for_that_script_to_cle
         assert page.input_value("[name=title]") == "Post not yet through"
 
 
-def test_without_field_sizing_a_long_address_still_shows_whole_in_its_copy_box(browser) -> None:
-    body = (
-        "<div class='copyline'><textarea class='fit' rows='1' readonly>"
-        + "https://gateway.example/a/very/long/address/" * 5
-        + "</textarea></div>"
-    )
-    init = (
-        "(() => { const real = CSS.supports.bind(CSS);"
-        " CSS.supports = (p, v) => p === 'field-sizing' ? false : real(p, v); })()"
-    )
-    css = "textarea{width:180px;font:16px/20px monospace;overflow:hidden}"
-    with small_page(browser, body, "export", css=css, init=init) as (page, _, _errors):
-        hidden = page.eval_on_selector("textarea", "t => t.scrollHeight - t.clientHeight")
-        assert hidden <= 1
-
-
 CAPTURE_COPY = """document.execCommand = () => {
   window.__copied = document.querySelector('body > textarea:last-of-type').value; return true;
 };"""

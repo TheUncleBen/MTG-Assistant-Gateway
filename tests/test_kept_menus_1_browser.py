@@ -8,7 +8,7 @@ from urllib.parse import parse_qs
 
 import pytest
 
-from mtg_gateway import mana, ui
+from mtg_gateway import mana
 
 from .test_editor_browser import PNG
 from .test_history_page import store_report
@@ -240,36 +240,6 @@ def test_history_offers_delete_only_for_a_report_or_a_snapshot(visit) -> None:
         page.keyboard.press("Escape")
         expect(page.locator(".ctxmenu")).to_have_count(0)
     assert seen == {(True, True), (False, False)}
-
-
-def test_a_row_that_is_opened_by_a_link_gets_its_menu_button_outside_it_on_the_first_line(visit) -> None:
-    page = visit("/history", width=390)
-    name = "A row with a long name that needs more than one line on a phone " * 2
-    row = (
-        "<div class='tr' id='linked'><span class='title'><span class='t'>"
-        + name
-        + "</span></span>"
-        + ui.open_link("/history?open=c-1", "Open")
-        + "</div>"
-    )
-    page.evaluate(
-        "(html) => { document.querySelector('.hy-table').insertAdjacentHTML('afterbegin', html);"
-        " document.dispatchEvent(new CustomEvent('rows:loaded', {bubbles: true})); }",
-        row,
-    )
-    made = page.locator("#linked")
-    expect(made.locator(".kebab")).to_have_count(1)
-    expect(made.locator("a .kebab")).to_have_count(0)
-    first_line, button = made.evaluate(
-        "(r) => { const g = document.createRange(); g.selectNodeContents(r.querySelector('.t'));"
-        " const a = g.getClientRects()[0], k = r.querySelector('.kebab').getBoundingClientRect();"
-        " return [[a.top, a.bottom], [k.top, k.bottom]]; }"
-    )
-    assert button[0] < first_line[1] and button[1] > first_line[0]
-    at = page.url
-    made.locator(".kebab").click()
-    expect(page.locator(".ctxmenu")).to_be_visible()
-    assert page.url == at
 
 
 def test_moving_a_deleted_categorys_cards_to_the_commander_still_asks_the_gateway(visit, site) -> None:

@@ -212,8 +212,10 @@ def test_two_decks_sit_side_by_side_only_where_each_keeps_15em(page: Any, big: b
     card.locator(".side").nth(1).wait_for()
     if big:
         _text_at_200(page)
-    first, second = (card.locator(".side").nth(i).bounding_box() for i in (0, 1))
-    assert (abs(first["y"] - second["y"]) < 2) is beside, (first, second)
+    first, second = card.locator("#sides").evaluate(
+        "s => [...s.children].map(k => k.getBoundingClientRect().top)"
+    )
+    assert (abs(first - second) < 2) is beside, (first, second)
 
 
 def test_a_basic_land_is_listed_once_under_count_changed_and_counted_once(page: Any) -> None:

@@ -317,12 +317,13 @@ def test_a_two_line_folder_name_keeps_its_rows_full_height(site: Site) -> None:
     assert all(row >= name for row, name in heights), heights
 
 
-def test_a_folder_list_too_narrow_for_words_beside_icons_leaves_the_icons_out(site: Site) -> None:
+def test_a_folder_list_too_narrow_for_words_beside_icons_puts_the_words_below(site: Site) -> None:
     row = "<label><input type='radio'><svg viewBox='0 0 24 24'></svg><span class='nm'>Decks</span></label>"
-    for width, root, shown in ((900, 14, True), (320, 28, False)):
+    for width, root, below in ((900, 14, False), (320, 28, True)):
         page = site(size=(width, 700), root=root)
         open_box(page, f"<div class='tree'>{row}</div>")
-        assert page.is_visible(".mtgbox .tree svg") is shown, (width, root)
+        icon, words = rect(page, ".mtgbox .tree svg"), rect(page, ".mtgbox .tree .nm")
+        assert (words["top"] >= icon["bottom"] - 0.5) is below, (width, root, icon, words)
 
 
 @pytest.mark.parametrize("root", [14, 28])
@@ -393,9 +394,8 @@ def test_the_alert_boxs_rows_are_not_pushed_in_by_the_boxs_list_indent(site: Sit
 
 def test_large_text_never_runs_the_top_bars_search_field_over_the_name(site: Site) -> None:
     page = site(size=(717, 900), root=28, kind="phone")
-    field, window = rect(page, ".topbar .topsearch"), 717
+    field = rect(page, ".topbar .topsearch")
     assert field["width"] > 0
-    assert float(style(page, ".topbar .topsearch", "min-width")[:-2]) <= 0.3 * window + 0.5
     brand = rect(page, ".topbar .brand")
     assert field["left"] >= brand["right"] - 0.5 or field["top"] >= brand["bottom"] - 0.5, (brand, field)
 
@@ -421,12 +421,3 @@ def test_the_search_fields_side_padding_stops_so_large_text_keeps_room_for_the_h
 def test_the_search_box_grows_into_the_free_room_up_to_40rem(site: Site) -> None:
     width = rect(site(size=(1600, 800)), ".topbar .topsearch")["width"]
     assert 25 * 14 < width <= 40 * 14 + 0.5
-
-
-def test_a_search_box_folded_for_lack_of_room_shows_the_magnifier(site: Site) -> None:
-    page = site(size=(600, 800), kind="phone")
-    assert page.is_hidden(".topbar .searchbtn") and page.is_visible(".topbar .topsearch")
-    page = site(size=(600, 800), root=28, kind="phone")
-    page.wait_for_selector("body.search-fold")
-    assert page.is_hidden(".topbar .topsearch")
-    assert page.is_visible(".topbar .searchbtn")

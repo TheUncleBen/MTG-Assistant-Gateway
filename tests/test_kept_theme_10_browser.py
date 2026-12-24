@@ -44,14 +44,14 @@ def group(action: str) -> str:
     return ui.group_row("<b>Grove</b>", "2 changes", check_html=check, action_html=action)
 
 
-def test_a_narrow_row_drops_its_labels_icon_and_stacks_its_action_over_the_menu(show: Any) -> None:
+def test_a_narrow_row_keeps_its_labels_icon_and_stacks_its_action_over_the_menu(show: Any) -> None:
     body = table(row("one", "Grove", label="Snapshot"))
     wide = show(body)
     assert style(wide, "#one .sub .ui-lbl > svg", "display") != "none"
     assert box(wide, "#one .kebab")["y"] < box(wide, "#one .act .btn")["bottom"]
     page = show(body, how=SMALL)
     big_text(page)
-    assert style(page, "#one .sub .ui-lbl > svg", "display") == "none"
+    assert style(page, "#one .sub .ui-lbl > svg", "display") != "none"
     assert box(page, "#one .kebab")["y"] >= box(page, "#one .act .btn")["bottom"] - 1
 
 

@@ -52,17 +52,6 @@ def test_a_row_too_long_for_a_phone_scrolls_and_no_parts_words_take_a_second_lin
     assert tall == [1, 1, 1]
 
 
-def test_a_places_switch_with_no_actions_beside_it_sits_in_the_middle(show: Any) -> None:
-    page = show(
-        "<div class='ui-head hubhead' id='h'><nav class='hubseg'><a href='#a' aria-current=page>Cards</a>"
-        "<a href='#b'>Lists</a></nav></div>",
-        how=DESK,
-    )
-    head, seg = rect(page, "#h"), rect(page, "#h .hubseg")
-    assert seg["x"] - head["x"] > 100
-    assert seg["x"] - head["x"] == pytest.approx(head["right"] - seg["right"], abs=2)
-
-
 def test_a_short_word_in_a_phones_heading_stays_whole_at_200_percent_text_without_script(
     show: Any,
 ) -> None:

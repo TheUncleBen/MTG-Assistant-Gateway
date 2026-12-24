@@ -245,7 +245,7 @@ def test_a_field_added_straight_to_the_page_has_its_fitting_hint_before_the_firs
     hint = page.evaluate(
         """async html => {
           document.body.insertAdjacentHTML('beforeend', html);
-          await null;
+          await new Promise(done => queueMicrotask(() => requestAnimationFrame(done)));
           return document.querySelector('input').getAttribute('placeholder');
         }""",
         HINT.replace("width:300px", "width:50px"),
@@ -258,7 +258,7 @@ def test_a_box_drawn_later_is_centred_before_it_can_be_shown_off_centre(small) -
     left = page.evaluate(
         """async html => {
           document.getElementById('host').insertAdjacentHTML('beforeend', html);
-          await null;
+          await new Promise(done => queueMicrotask(() => requestAnimationFrame(done)));
           return document.getElementById('b').style.paddingLeft;
         }""",
         f"<div>{icon_button(WRAPPED)}</div>",

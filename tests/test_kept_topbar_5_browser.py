@@ -211,7 +211,12 @@ DECK = (
     "<div id='line' style='font:16px/20px monospace'>Commander</div></div>"
     f"{KEBAB}</li></ul>"
 )
-TRAIL_CSS = theme.CSS + ROW + ANYWHERE + ".deck.wide-word .name{width:auto !important}"
+TRAIL_CSS = (
+    theme.CSS
+    + ROW
+    + ANYWHERE
+    + ".deck.wide-word .name{width:auto !important}.cardgrid .nm{max-width:none !important}"
+)
 
 AT_END = """k => {
   const line = document.getElementById('line'), l = line.getBoundingClientRect();

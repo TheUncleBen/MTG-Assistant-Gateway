@@ -137,7 +137,7 @@ def test_a_steps_only_action_takes_the_whole_row_on_every_screen(
         assert [b for b in only if b["w"] < b["pw"] - 1] == [], (width, only)
 
 
-def test_a_step_too_narrow_for_the_icon_and_the_word_drops_the_icon_and_keeps_the_word_inside(
+def test_a_narrow_step_keeps_its_icon_and_keeps_the_word_inside(
     chromium: Any, site: tuple[Server, str]
 ) -> None:
     buttons = """() => [...document.querySelectorAll('.inst li .actions .btn')]
@@ -156,7 +156,7 @@ def test_a_step_too_narrow_for_the_icon_and_the_word_drops_the_icon_and_keeps_th
     with install(chromium, site, "chatgpt", 320, 31) as page:
         narrow = page.evaluate(buttons)
     assert roomy and all(b["icon"] for b in roomy)
-    assert narrow and [b for b in narrow if b["icon"] or b["out"] > 0.5] == []
+    assert narrow and [b for b in narrow if not b["icon"] or b["out"] > 0.5] == []
 
 
 def test_copy_drops_under_its_box_when_the_two_no_longer_share_the_row(

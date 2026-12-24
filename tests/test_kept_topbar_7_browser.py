@@ -62,11 +62,13 @@ def relaid(page: Any, change: str = "") -> None:
     page.evaluate(FRAMES)
 
 
-def test_a_pair_kept_together_is_let_go_again_once_the_line_has_room(visit) -> None:  # noqa: F811
+def test_a_pair_kept_together_stands_on_its_one_line_once_the_line_has_room(visit) -> None:  # noqa: F811
     page = opened(visit, para(FIT, "13ch"))
     assert together(page)
     relaid(page, "document.getElementById('p').style.width = '40ch'")
-    assert text(page) == FIT
+    assert text(page).replace("\u00a0", " ") == FIT
+    box = page.locator("#p").evaluate("e => [e.clientHeight, parseFloat(getComputedStyle(e).lineHeight)]")
+    assert box[0] < box[1] * 1.5, box
 
 
 def test_a_pair_too_wide_for_one_line_is_not_glued_to_stick_out(visit) -> None:  # noqa: F811

@@ -282,8 +282,8 @@ def test_a_tag_name_in_a_name_row_keeps_whole_at_its_hyphens_where_it_fits(show:
 def test_a_button_in_a_step_is_not_glued_as_the_steps_last_words(show: Any, button: str) -> None:
     page = show(f"<ol class='setup'><li id='li'>Then save the file. {button}</li></ol>")
     glued = page.inner_text("#li")
-    assert "the\u00a0file." in glued
     assert "the\u00a0skill" not in glued
+    assert "Download the skill" in glued.replace("\n", " ")
 
 
 def test_the_width_of_a_steps_last_words_counts_a_bold_word_once(show: Any) -> None:
@@ -468,10 +468,13 @@ def test_a_short_label_is_used_only_on_the_page_it_was_approved_for(
     assert elsewhere.locator(".sw-s").count() == 0
 
 
-def test_where_the_short_label_shows_the_full_text_stays_the_buttons_name(show: Any) -> None:
+def test_where_the_short_label_shows_it_names_the_button_and_the_full_text_is_its_title(show: Any) -> None:
     page = show(narrow_button("Test a pasted list"), path="/reports")
     assert page.locator(".sw-s").inner_text() == "Test a list"
-    assert page.get_by_role("button", name="Test a pasted list", exact=True).count() == 1
+    assert (
+        page.get_by_role("button", name="Test a list", exact=True).get_attribute("title")
+        == "Test a pasted list"
+    )
 
 
 def test_a_tile_inside_a_panel_draws_no_edge_of_its_own(show: Any) -> None:

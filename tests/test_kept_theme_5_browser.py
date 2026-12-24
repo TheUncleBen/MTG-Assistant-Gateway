@@ -237,7 +237,7 @@ def test_a_show_all_capsules_chevron_turns_over_once_the_list_is_open(show: Any)
     assert (button.evaluate(TURN) - shut) % 360 == 180
 
 
-def test_at_large_text_a_capsules_sides_give_way_so_a_long_word_keeps_its_line(show: Any) -> None:
+def test_at_large_text_a_capsule_keeps_its_1rem_sides_and_its_long_word_whole(show: Any) -> None:
     words = "Importing the CSV on archidekt.com: column types"
     page = show(
         f"<details class='csvhelp'><summary class='fold-btn'><span class='t'>{words}</span></summary>"
@@ -247,7 +247,7 @@ def test_at_large_text_a_capsules_sides_give_way_so_a_long_word_keeps_its_line(s
     assert style(page, "summary.fold-btn", "padding-left") == "14px"
     big_text(page)
     assert lines(page, "summary.fold-btn", "archidekt.com:") == 1
-    assert 8 <= float(style(page, "summary.fold-btn", "padding-left")[:-2]) <= 10
+    assert style(page, "summary.fold-btn", "padding-left") == "28px"
 
 
 def test_the_switchs_track_and_thumb_grow_with_the_text(show: Any) -> None:
@@ -328,7 +328,7 @@ def test_a_deck_tiles_tag_wraps_at_its_spaces_with_the_deck_pages_own_sheet(show
 
 
 def test_the_line_a_tiles_menu_button_moves_to_keeps_room_so_no_word_is_under_it(show: Any) -> None:
-    decks = [{"id": 7, "name": "Brineswallowtidecallers", "format_name": "standard brawl with rivals"}]
+    decks = [{"id": 7, "name": "Brineswallowtid", "format_name": "standard brawl with rivals"}]
     page = show(deckpage.deck_list_html(decks), how=SMALL, deck=True)
     big_text(page)
     page.wait_for_selector(".ww-trail")

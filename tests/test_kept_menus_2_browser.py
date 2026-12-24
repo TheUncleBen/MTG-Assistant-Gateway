@@ -131,6 +131,9 @@ def test_a_tile_whose_longest_word_needs_the_menus_room_gives_the_name_the_whole
 ) -> None:
     with at("/decks?view=grid", 390, zoom=200) as page:
         tile = "ul.decklist.grid .deck.wide-word"
+        page.eval_on_selector(
+            "ul.decklist.grid .deck .info .name", "e => { e.textContent = 'Brineswallowtidecal deck'; }"
+        )
         page.locator(tile).first.wait_for()
         name = box(page, f"{tile} .info .name")
         left, right = inner(page, f"{tile} .info")

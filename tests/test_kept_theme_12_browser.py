@@ -87,14 +87,14 @@ def test_the_phones_fold_is_reachable_by_keyboard_and_opens_with_it(show: Any) -
     assert style(page, ".ui-widgets", "display") != "none"
 
 
-def test_at_large_text_the_fold_gives_its_icon_and_frame_room_to_the_words(show: Any) -> None:
+def test_at_large_text_the_fold_keeps_its_icon_above_the_words_and_its_frame_stays_slim(show: Any) -> None:
     body = glance(ui.widget("Decks", "stats", 3))
     wide = show(body)
     assert style(wide, ".glance-lbl > svg", "display") != "none"
     page = show(body, how=SMALL)
     page.click(".glance-lbl")
     big_text(page)
-    assert style(page, ".glance-lbl > svg", "display") == "none"
+    assert box(page, ".glance-lbl > span")["y"] >= box(page, ".glance-lbl > svg")["bottom"] - 1
     assert style(page, ".ui-widgets", "padding-left") == "11px"
 
 

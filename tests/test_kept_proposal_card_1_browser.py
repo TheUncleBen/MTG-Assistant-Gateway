@@ -7,6 +7,7 @@ import pytest
 
 from mtg_gateway import decks
 from mtg_gateway.approve import APPROVAL_META_KEY
+from mtg_gateway.pages import card_summary
 
 from .test_card_browser import PROPOSAL, _calls, _confirms, _open
 from .test_consent_browser import _chromium_or_skip, _launch
@@ -93,22 +94,29 @@ def test_a_long_change_text_wraps_and_stays_inside_the_narrow_row(page: Any) -> 
     assert text["right"] <= inside and card.locator(".qty").bounding_box()["height"] > 24, (row, text)
 
 
-def test_a_long_count_change_wraps_beside_the_action_word_without_covering_it(page: Any) -> None:
+def test_a_long_count_change_wraps_beside_the_name_without_covering_it(page: Any) -> None:
     rows = [{"kind": "change", "name": "Snow-Covered Forest", "before": 1, "after": 100}]
     _drawn(page, _given(rows=rows))
     _narrow(page, 320, "200%")
-    act = _text_box(page, "ul.changes li.add .act")
+    name = _text_box(page, "ul.changes li.add .name")
     qty = _text_box(page, "ul.changes li.add .qty")
-    assert act["right"] <= qty["left"] or act["bottom"] <= qty["top"], (act, qty)
+    assert name["right"] <= qty["left"] or name["bottom"] <= qty["top"] + 1, (name, qty)
 
 
 def test_the_open_link_sits_at_the_right_of_its_row_as_the_buttons_do(page: Any) -> None:
-    card = _drawn(page, _given())
+    card = _drawn(page, {"structuredContent": APPLIED})
     row = card.locator("#open-row").bounding_box()
     link = card.locator("#open-row a.link").bounding_box()
-    apply = card.locator("#approve").bounding_box()
     assert abs(link["x"] + link["width"] - row["x"] - row["width"]) < 2, (link, row)
-    assert abs(link["x"] + link["width"] - apply["x"] - apply["width"]) < 2, (link, apply)
+
+
+def test_while_the_change_waits_the_open_link_shares_the_buttons_row(page: Any) -> None:
+    card = _drawn(page, _given())
+    row = card.locator("#actions").bounding_box()
+    link = card.locator("#actions a.link").bounding_box()
+    apply = card.locator("#approve").bounding_box()
+    assert abs(link["y"] - apply["y"]) < 2 and link["x"] + link["width"] < apply["x"], (link, apply)
+    assert abs(apply["x"] + apply["width"] - row["x"] - row["width"]) < 2, (apply, row)
 
 
 @pytest.mark.parametrize("kind", decks.UNDO_KINDS)
@@ -121,11 +129,12 @@ def test_undo_is_offered_on_the_card_for_every_kind_the_gateway_can_undo(page: A
 
 
 @pytest.mark.parametrize("kind", ["category", "finish", "printing", "label", "mana_value", "commander"])
-def test_changes_of_one_kind_are_counted_in_the_words_of_their_group_heading(page: Any, kind: str) -> None:
+def test_changes_of_one_kind_are_counted_in_the_review_pages_words(page: Any, kind: str) -> None:
     rows = [{"kind": kind, "name": f"Card {i}", "before": "a", "after": "b"} for i in range(2)]
-    card = _drawn(page, _given(rows=rows))
-    heading = card.locator("li.group").inner_text().split(" (")[0].lower().rstrip("d")
-    assert heading in card.locator("#summary").inner_text().replace("\xa0", " ").lower()
+    words = card_summary({**PROPOSAL, "rows": rows})
+    card = _drawn(page, _given(rows=rows, card_summary=words))
+    assert words and card.locator("#summary").inner_text().replace("\xa0", " ") == words
+    assert card.locator("li.group").count() == 1
 
 
 @pytest.mark.parametrize("mark", [{"formatting_lost": True}, {"after_doc": {"ops": []}}])
@@ -253,5 +262,5 @@ def test_a_card_name_with_markup_is_shown_as_written_and_never_drawn(page: Any) 
     name = "<img src=x> <b>Bolt</b>"
     card = _drawn(page, _given(rows=[{"kind": "add", "name": name, "qty": 1}]))
     shown = card.locator("ul.changes .name")
-    assert shown.inner_text().replace("\xa0", " ") == name
+    assert shown.inner_text().replace("\xa0", " ") == f"Add 1 {name}"
     assert shown.locator("img, b").count() == 0

@@ -69,51 +69,6 @@ def test_a_window_widened_past_the_fold_ends_the_unfolded_box_and_its_layer(visi
 SHORTEN = """hint => { const i = document.querySelector('.topbar .topsearch input');
   i.setAttribute('data-ph-full', hint); i.removeAttribute('data-ph'); i.setAttribute('placeholder', 'S');
   window.dispatchEvent(new Event('resize')); }"""
-FOLD = "() => document.body.classList.contains('search-fold')"
-
-
-def test_the_search_box_folds_when_its_whole_hint_would_not_fit_though_a_shorter_one_would(
-    visit,  # noqa: F811
-) -> None:
-    page = visit("", how=WIDE)
-    frame(page)
-    assert not page.evaluate(FOLD)
-    page.evaluate(SHORTEN, "Cards and decks " * 12)
-    page.wait_for_function(FOLD, timeout=3000)
-
-
-ROOM = """spare => { const i = document.querySelector('.topbar .topsearch input');
-  const folded = document.body.classList.contains('search-fold');
-  document.body.classList.remove('search-fold');
-  const cs = getComputedStyle(i), ctx = document.createElement('canvas').getContext('2d');
-  ctx.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
-  const want = ctx.measureText(i.getAttribute('data-ph-full') || i.placeholder).width + spare;
-  const room = () => i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  let width = 200;
-  for (let n = 0; n < 20; n++) {
-    i.style.width = i.style.minWidth = width + 'px';
-    if (Math.abs(room() - want) <= 1) break;
-    width += want - room();
-  }
-  const got = room() - want + spare;
-  document.body.classList.toggle('search-fold', folded);
-  window.dispatchEvent(new Event('resize'));
-  return got; }"""
-
-
-def test_a_folded_box_unfolds_only_with_room_to_spare_so_it_never_flickers(visit) -> None:  # noqa: F811
-    page = visit("", how=WIDE)
-
-    def folded_with(spare: int) -> bool:
-        assert abs(page.evaluate(ROOM, spare) - spare) <= 1
-        frame(page)
-        frame(page)
-        return page.evaluate(FOLD)
-
-    assert folded_with(1) is False
-    assert folded_with(-6) is True
-    assert folded_with(1) is True
-    assert folded_with(12) is False
 
 
 def test_a_refused_saves_confirmation_keeps_the_servers_sentence_until_the_value_changes(

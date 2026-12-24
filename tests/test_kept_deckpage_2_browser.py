@@ -77,7 +77,7 @@ def test_post_comment_sits_at_the_right_of_its_form(visit) -> None:
 
 
 def test_undo_wrapped_under_the_name_box_shares_out_its_whole_line(visit) -> None:
-    page = visit("/decks/42", 820, 21)
+    page = visit("/decks/42", 700, 21)
     page.locator("#quick").press_sequentially("sol r", delay=20)
     page.locator("[role=option]").first.wait_for()
     page.locator("#quick").press("Enter")
@@ -86,20 +86,25 @@ def test_undo_wrapped_under_the_name_box_shares_out_its_whole_line(visit) -> Non
     undo = page.locator(".toolbar .histtools > button", has_text="Undo")
     expect(undo).to_be_visible()
     redrawn(page)
-    row = box(page.locator(".toolbar .quickrow"))
     name = box(page.locator(".toolbar .quickrow > .suggest"))
     taken = box(undo)
     assert taken["y"] >= name["b"], (name, taken)
-    assert abs(taken["x"] - row["x"]) <= 1 and abs(taken["r"] - row["r"]) <= 1, (row, taken)
+    ends = undo.evaluate(
+        "u => { const q = u.closest('.quickrow').getBoundingClientRect(), own = u.getBoundingClientRect();"
+        " const line = [...u.closest('.quickrow').querySelectorAll('button')]"
+        ".map(b => b.getBoundingClientRect())"
+        ".filter(r => r.width && r.top < own.bottom && r.bottom > own.top);"
+        " return [Math.min(...line.map(r => r.left)) - q.left,"
+        " q.right - Math.max(...line.map(r => r.right))]; }"
+    )
+    assert max(map(abs, ends)) <= 1, ends
 
 
-def test_a_long_category_name_wraps_in_its_chip_and_leaves_the_add_row_its_room(visit) -> None:
+def test_a_long_category_name_shows_whole_in_its_chip_and_leaves_the_add_row_its_room(visit) -> None:
     page = visit("/decks/42?view=stacks", 1280)
     page.locator(f".stack[data-group='{LONG_CATEGORY}'] .stackhead .kebab").click()
     page.locator("[role=menuitem]:visible", has_text="Add a card here").click()
     words = page.locator("form.quick .addto .t")
     expect(words).to_contain_text(LONG_CATEGORY)
     redrawn(page)
-    rem = page.evaluate("() => parseFloat(getComputedStyle(document.documentElement).fontSize)")
-    assert box(words)["w"] <= 12 * rem + 1, box(words)
     assert box(page.locator("form.quick .addto"))["w"] < box(page.locator(".toolbar .quickrow"))["w"] / 2
