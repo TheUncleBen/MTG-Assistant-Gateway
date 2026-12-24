@@ -358,7 +358,7 @@ def test_the_title_of_a_box_runs_clear_of_its_close_cross(go, width: int) -> Non
                 near = min(max(mid[1], q[1] + trim), q[3] - trim)
                 away = max(q[0] - mid[0], mid[0] - q[2], 0)
                 apart = (away**2 + (near - mid[1]) ** 2) ** 0.5
-                assert apart >= radius - 4, (mode, title, q, cross, apart)
+                assert apart >= radius - 1, (mode, title, q, cross, apart)
             page.evaluate("() => window.MtgBox.close()")
             page.locator(".mtgbox-scrim").wait_for(state="detached")
             page.evaluate("() => window.__pp.setScale('text', 1)")
