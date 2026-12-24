@@ -18,7 +18,8 @@ COVERED = """(title) => {
   const r = document.createRange(); r.selectNodeContents(h);
   const rows = [...r.getClientRects()];
   return [new Set(rows.map(q => Math.round(q.top))).size, rows.filter(q => q.right > b.left &&
-    q.left < b.right && q.bottom > b.top && q.top < b.bottom).length, h.parentElement.getBoundingClientRect().height,
+    q.left < b.right && q.bottom > b.top && q.top < b.bottom).length,
+    h.parentElement.getBoundingClientRect().height,
     parseFloat(getComputedStyle(h).lineHeight)]; }"""
 
 
