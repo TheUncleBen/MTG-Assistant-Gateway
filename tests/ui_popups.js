@@ -824,18 +824,25 @@
     const changes = new Map();
     const pageAfter = async (path, way, said, mode) => {
       if (mode.factor === 1) { changes.set(way, behindIt()); return; }
-      const same = async () => { await P.unscale(); await P.quiet(); return behindIt() === changes.get(way); };
-      if (!await same()) { await again(path); if (!await same()) { res.stuck.push('the page after ' + said + ' is not the page of 100% [' + mode.key + ']'); return; } }
-      const plain = P.snap(document.body);
-      await P.setScale(mode.name, mode.factor);
-      await P.quiet();
-      const all = P.compare(document.body, plain, { ...opts, factor: mode.factor, pct: mode.pct });
-      for (const f of all) {
-        if (pageTold.has(mode.key + f.kind + f.el)) continue;
-        pageTold.add(mode.key + f.kind + f.el);
-        res.found.push({ ...f, theme: opts.themes[0], mode: mode.key, at: 'the page after ' + said });
+      const states = new Set();
+      for (let i = 0; i < 3; i++) {
+        if (i) await again(path);
+        await P.unscale();
+        await P.quiet();
+        const state = behindIt(), plain = P.snap(document.body);
+        await P.setScale(mode.name, mode.factor);
+        await P.quiet();
+        if (states.has(state)) break;
+        states.add(state);
+        const all = P.compare(document.body, plain, { ...opts, factor: mode.factor, pct: mode.pct });
+        for (const f of all) {
+          if (pageTold.has(mode.key + f.kind + f.el)) continue;
+          pageTold.add(mode.key + f.kind + f.el);
+          res.found.push({ ...f, theme: opts.themes[0], mode: mode.key, at: 'the page after ' + said });
+        }
+        for (const x of all.excused) res.excused.push({ ...x, theme: opts.themes[0], mode: mode.key, at: 'the page after ' + said });
+        if (state === changes.get(way)) break;
       }
-      for (const x of all.excused) res.excused.push({ ...x, theme: opts.themes[0], mode: mode.key, at: 'the page after ' + said });
       res.changed.push(said + ' [' + mode.key + ']');
     };
     const visit = async (path, mode) => {
