@@ -1,0 +1,199 @@
+from __future__ import annotations
+
+import io
+import re
+
+import pytest
+
+from . import picture_sizes as ps
+from . import ui_matrix as M
+from .test_overflow_sweep_browser import _seed, server  # noqa: F401
+from .test_scan_browser import _chromium_path
+from .waits import open_page, redrawn, settled
+
+pytest.importorskip("playwright")
+
+PICTURE = "https://cards.scryfall.io/normal/front/a/b/ab.jpg"
+SCREENS = {d.key: d for d in M.DISPLAYS}
+LONG_NAMES = [
+    "Asmoranomardicadaistinaculdacar",
+    "Okiri, Belligerent Bannerkeeper of the Greatest Grand Army",
+    "The Ultimate Nightmare of Wizards of the Coast Customer Service",
+    "Barkchannel Pathway // Tidechannel Pathway",
+]
+CAPSULES = [
+    ("/admin", "How to update", ("desktop", "fold-673", "fold-720")),
+    ("/history/models#mmopen", "Exact saved data", ("desktop", "laptop", "fold-720", "tablet")),
+    ("/collection", "Importing the CSV", ("tablet", "fold-800", "fold-884", "fold-open", "laptop")),
+]
+TILES = [
+    ("/decks", "phone", 284, 2),
+    ("/decks", "app", 336, 2),
+    ("/decks", "fold-600", 404, 1),
+    ("/users/alice", "app", 336, 2),
+]
+
+SIDES = r"""(words) => {
+  const out = [];
+  for (const e of document.querySelectorAll('summary, .ui-cap, .fold-btn, .disc')) {
+    if (!e.innerText.replace(/\s+/g, ' ').includes(words)) continue;
+    for (let d = e.parentElement; d; d = d.parentElement)
+      if (d.tagName === 'DETAILS' && !d.firstElementChild.contains(e)) d.open = true;
+    if (!e.getClientRects().length) continue;
+    const c = getComputedStyle(e);
+    if (c.backgroundColor !== 'rgba(0, 0, 0, 0)')
+      out.push([parseFloat(c.paddingLeft), parseFloat(c.paddingRight)]);
+  }
+  return out;
+}"""
+
+NAME = r"""(words) => {
+  for (const n of document.querySelectorAll('ul.decklist .deck .name')) {
+    if (n.textContent.trim() !== words) continue;
+    const g = document.createRange();
+    g.selectNodeContents(n);
+    const lines = new Set([...g.getClientRects()].map((r) => Math.round(r.top)));
+    const text = n.closest('.info').querySelector('.text').getBoundingClientRect();
+    const room = n.clientWidth - parseFloat(getComputedStyle(n).paddingRight);
+    n.style.whiteSpace = 'nowrap';
+    const whole = g.getBoundingClientRect().width;
+    n.style.whiteSpace = '';
+    return {column: text.width, lines: lines.size, fewest: Math.ceil(whole / room)};
+  }
+  return null;
+}"""
+
+
+@pytest.fixture
+def screen(server):  # noqa: F811
+    from PIL import Image
+    from playwright.sync_api import sync_playwright
+
+    sid, _ = _seed(server)
+    server.app.state.gateway.decks.archidekt_budget.per_window = 100_000
+    body = io.BytesIO()
+    Image.new("RGB", (488, 680), (90, 120, 160)).save(body, "PNG")
+    exe = _chromium_path()
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+
+        def make(key: str):
+            ctx = browser.new_context(**SCREENS[key].context())
+            ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
+            ctx.route(
+                re.compile(r"https://cards\.scryfall\.io/.*"),
+                lambda r: r.fulfill(status=200, content_type="image/png", body=body.getvalue()),
+            )
+            return ctx.new_page()
+
+        yield make
+        browser.close()
+
+
+def _open(page, base: str, path: str) -> None:
+    url, _, state = path.partition("#")
+    assert open_page(page, base + url).status == 200
+    if state:
+        page.evaluate(M.STATES[state][0])
+        page.wait_for_selector(M.STATES[state][1], state="visible")
+        settled(page)
+
+
+@pytest.mark.parametrize("key", list(SCREENS))
+def test_a_picture_and_its_empty_place_keep_their_size_at_large_text(screen, server, key):  # noqa: F811
+    page = screen(key)
+    bad = []
+    for path in (
+        "/collection?view=grid",
+        "/collection?view=list",
+        "/cards?q=sol",
+        "/precons",
+        "/decks",
+        "/decks/42?view=grid",
+        "/decks/42?view=stacks",
+        "/decks/42?view=scroll",
+        "/decks/42?view=grid#viewer",
+    ):
+        _open(page, server.base, path)
+        page.evaluate(ps.LOADED, [PICTURE, 2])
+        page.wait_for_function("() => [...document.images].every((i) => i.complete || i.loading === 'lazy')")
+        redrawn(page)
+        assert page.evaluate(ps.MARK), path
+        page.evaluate(M.TEXT_SCALE, 2)
+        redrawn(page)
+        bad += [(path, x) for x in page.evaluate(ps.CHANGED, 1.05)]
+        bad += [(path, x) for x in page.evaluate(ps.WORDS_OUT)]
+    assert not bad, "\n".join(map(str, bad[:30]))
+
+
+@pytest.mark.parametrize("path", ["/collection?view=grid", "/decks/42?view=grid", "/decks/42?view=scroll"])
+def test_a_long_name_stays_inside_a_picture_that_did_not_load(screen, server, path):  # noqa: F811
+    page = screen("phone")
+    for text in (1, 2):
+        _open(page, server.base, path)
+        page.evaluate(
+            "(names) => document.querySelectorAll(':is(.cards,.cardgrid) .ph').forEach((p, i) => {"
+            " (p.querySelector('.nm') || p).textContent = names[i % names.length]; })",
+            LONG_NAMES,
+        )
+        if text > 1:
+            page.evaluate(M.TEXT_SCALE, text)
+        redrawn(page)
+        ratios = page.evaluate(
+            "() => [...document.querySelectorAll(':is(.cards,.cardgrid) .ph')].map((p) => { const r ="
+            " p.parentElement.getBoundingClientRect(); return r.height / r.width; })"
+        )
+        assert ratios and max(ratios) < 1.42, (text, max(ratios))
+        assert not page.evaluate(ps.WORDS_OUT), text
+
+
+@pytest.mark.parametrize(("path", "words", "keys"), CAPSULES)
+def test_a_capsule_keeps_its_side_padding_at_large_text(screen, server, path, words, keys):  # noqa: F811
+    for key in keys:
+        page = screen(key)
+        _open(page, server.base, path)
+        before = page.evaluate(SIDES, words)
+        assert before, (key, words)
+        page.evaluate(M.TEXT_SCALE, 2)
+        redrawn(page)
+        after = page.evaluate(SIDES, words)
+        assert len(after) == len(before), key
+        for a, b in zip(after, before, strict=True):
+            assert min(a) >= max(14, max(b)), (key, words, b, a)
+
+
+@pytest.mark.parametrize(("path", "key", "least", "most"), TILES)
+def test_a_deck_tile_gives_its_name_the_whole_column(screen, server, path, key, least, most):  # noqa: F811
+    page = screen(key)
+    _open(page, server.base, path)
+    page.evaluate(M.TEXT_SCALE, 2)
+    redrawn(page)
+    got = page.evaluate(NAME, "Sample Commander Deck")
+    assert got and got["column"] >= least and got["lines"] <= max(most, got["fewest"]), got
+    assert got["fewest"] <= 2, got
+
+
+@pytest.mark.parametrize(
+    ("path", "fault"),
+    [
+        (
+            "/collection?view=grid",
+            ".cardgrid .cc:first-child .pic{margin-right:3px;width:calc(100% - 3px)!important}",
+        ),
+        ("/decks", "ul.decklist.grid .thumb{height:12.7rem!important}"),
+        ("/decks/42?view=scroll", ".deckview .c > .ph .nm{position:relative;left:-40px}"),
+    ],
+)
+def test_the_picture_check_sees_a_planted_fault(screen, server, path, fault):  # noqa: F811
+    page = screen("phone")
+    for planted in (False, True):
+        _open(page, server.base, path)
+        page.evaluate(ps.LOADED, [PICTURE, 2])
+        redrawn(page)
+        page.evaluate(ps.MARK)
+        page.evaluate(M.TEXT_SCALE, 2)
+        if planted:
+            page.add_style_tag(content=fault)
+        redrawn(page)
+        found = page.evaluate(ps.CHANGED, 1.05) + page.evaluate(ps.WORDS_OUT)
+        assert bool(found) is planted, found

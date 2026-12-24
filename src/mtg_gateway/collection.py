@@ -2370,10 +2370,9 @@ ul.collgrid > li.cc > .act{margin-top:auto}
   html:not([data-card-size=l]) ul.collgrid{
     grid-template-columns:repeat(auto-fill,minmax(min(100%,128px),1fr))}
   @container (max-width:20em){
-    html:not([data-card-size=l]) ul.collgrid{grid-template-columns:minmax(0,1fr);--pic-w:calc(50% - .45rem);
+    html:not([data-card-size=l]) ul.collgrid{grid-template-columns:minmax(0,1fr);--pic-w:calc(50% - 6.3px);
       --tile-max:none} }
   html:not([data-card-size=l]) ul.collgrid > li.cc > .pic{width:var(--pic-w,100%)}
-  html:not([data-card-size=l]) ul.collgrid > li.cc > .pic:has(> .ph){width:100%}
   ul.collgrid .cc .kebab{width:var(--ctl-icon)}
 }
 .collection .col-bulkform{display:none}
@@ -2468,7 +2467,7 @@ ul.colllist .cardc .name{font-weight:700;overflow-wrap:break-word}
 ul.colllist .s{display:block;color:var(--text-muted);font-size:.84rem;overflow-wrap:break-word}
 ul.colllist .smline{display:none}
 ul.colllist .thumbbtn{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:center;
-  flex:none;min-width:var(--ctl);min-height:48px}
+  flex:none;min-width:44px;min-height:48px}
 ul.colllist .thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 ul.collgrid .meta .pr{display:block;font-size:.86rem;font-weight:700;font-variant-numeric:tabular-nums;
   color:var(--text);overflow-wrap:break-word}

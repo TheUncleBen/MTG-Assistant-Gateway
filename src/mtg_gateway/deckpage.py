@@ -3611,10 +3611,7 @@ html.cardview-open{overflow:hidden}
 @media (min-width:1400px){
   .cardview .box{width:min(100%,66rem);grid-template-columns:minmax(224px,378px) minmax(0,1fr)} }
 @media (min-width:701px){
-  .cardview .pane > img,.cardview .pane > .ph{width:min(100%,calc((100vh - 6rem) * 5 / 7));
-    width:min(100%,calc((100dvh - 6rem) * 5 / 7));margin-inline:auto}
-  .cardview .pane:has(.flip:not([hidden])) > :is(img,.ph){
-    width:min(100%,calc((100dvh - 9.5rem) * 5 / 7))} }
+  .cardview .pane > img{width:min(100%,calc((100vh - 84px) * 5 / 7));margin-inline:auto} }
 .ctxmenu .headrow{display:flex;align-items:center;gap:.5rem;padding:0 .5rem .35rem 0;margin-bottom:.25rem;
   border-bottom:1px solid var(--border)}
 .ctxmenu .headrow .head{flex:1 1 auto;min-width:0;overflow-wrap:break-word;font-weight:700;border-bottom:0;
@@ -4129,8 +4126,9 @@ html.printpick-open{overflow:hidden}
     grid-template-areas:'head' 'pic' 'info';overflow:auto;overscroll-behavior:contain}
   .cardview .info{overflow:visible}
   .cardview .facts dd.legal{grid-column:1 / -1}
-  .cardview .pane{width:min(100%,224px);justify-self:center}
-  @media (max-width:700px){ .cardview .pane{width:min(100%,calc((100vw - 21px) * .44))} }
+  .cardview .pane{width:min(100%,336px);justify-self:center}
+  @media (min-width:1400px){ .cardview .pane{width:min(100%,378px)} }
+  @media (max-width:700px){ .cardview .pane{width:min(100%,calc((100vw - 23px) * .44))} }
   .cardview .head{flex-direction:row;align-items:flex-start;justify-content:space-between}
   .cardview .head h3{flex:1 1 auto;align-self:auto} }
 .deckview.grid{container-type:inline-size}
