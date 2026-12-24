@@ -43,32 +43,6 @@
   });
   window.addEventListener("resize", function () { if (isOpen() && layer && !btn.getClientRects().length) close(false); });
 
-  var hctx = document.createElement("canvas").getContext("2d"), fitting = false;
-  function fold() {
-    if (fitting) return;
-    fitting = true;
-    var was = body.classList.contains("search-fold");
-    body.classList.remove("search-fold");
-    var need = 0, room = 0;
-    if (window.innerWidth >= 600 && form.getClientRects().length && !isOpen()) {
-      var cs = getComputedStyle(input);
-      hctx.font = cs.fontStyle + " " + cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
-      need = hctx.measureText(input.getAttribute("data-ph-full") || input.getAttribute("placeholder") || "").width;
-      room = input.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    }
-    var on = need > 0 && room < need + (was ? 8 : 0);
-    if (!on && was && isOpen()) on = true;
-    body.classList.toggle("search-fold", on);
-    if (!on && isOpen() && layer && !btn.getClientRects().length) close(false);
-    fitting = false;
-  }
-  fold();
-  var fq = false;
-  function later() { if (fq) return; fq = true; requestAnimationFrame(function () { fq = false; fold(); }); }
-  window.addEventListener("resize", later);
-  if (window.ResizeObserver) new ResizeObserver(later).observe(document.querySelector(".topbar") || body);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
-
   function typing(t) {
     if (!t || !t.tagName) return false;
     var tag = t.tagName.toLowerCase();
