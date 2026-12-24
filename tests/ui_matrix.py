@@ -227,19 +227,6 @@ TEXT_200 = """
   });
 }
 """
-HOLD_SCROLL = """() => {
-  window.__held = new Map([...document.querySelectorAll('body *')].filter((e) => e.scrollLeft || e.scrollTop).map((e) => [e, [e.scrollLeft, e.scrollTop]]));
-}"""
-SET_THEME = """(theme) => {
-  document.documentElement.setAttribute('data-theme', theme);
-  const native = document.querySelector('meta[name=color-scheme]');
-  if (native) native.content = theme;
-  for (const e of document.querySelectorAll('body *')) {
-    const [x, y] = window.__held.get(e) || [0, 0];
-    if (e.scrollLeft !== x) e.scrollLeft = x;
-    if (e.scrollTop !== y) e.scrollTop = y;
-  }
-}"""
 TEXT_SCALE = """
 (f) => {
   const els = [document.documentElement, ...document.querySelectorAll('body, body *')];
@@ -386,6 +373,19 @@ GROW_MARK = (
 )
 
 _STEP_MOST = 12
+HOLD_SCROLL = """() => {
+  window.__held = new Map([...document.querySelectorAll('body *')].filter((e) => e.scrollLeft || e.scrollTop).map((e) => [e, [e.scrollLeft, e.scrollTop]]));
+}"""
+SET_THEME = """(theme) => {
+  document.documentElement.setAttribute('data-theme', theme);
+  const native = document.querySelector('meta[name=color-scheme]');
+  if (native) native.content = theme;
+  for (const e of document.querySelectorAll('body *')) {
+    const [x, y] = window.__held.get(e) || [0, 0];
+    if (e.scrollLeft !== x) e.scrollLeft = x;
+    if (e.scrollTop !== y) e.scrollTop = y;
+  }
+}"""
 SHEET_STEP = r"""() => {
   const roots = [...document.querySelectorAll('.mtgbox-scrim > .mtgbox, .cardview.open > .box, .printpick.open > *, .spanel.open, .ctxmenu, .mtgmenu')]
     .filter(e => e.getClientRects().length);
