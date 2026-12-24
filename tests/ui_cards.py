@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -33,8 +34,6 @@ def _flat(png: bytes) -> tuple[int, int, int] | None:
 
 
 def _rgb(css: str | None) -> tuple[int, int, int] | None:
-    import re
-
     if not css:
         return None
     n = [float(x) for x in re.findall(r"[\d.]+", css)]
@@ -65,24 +64,85 @@ class CardSweep:
     findings: list[CardFinding] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     shots: dict[tuple, str] = field(default_factory=dict)
+    excused: list[dict] = field(default_factory=list)
+    panels: set[str] = field(default_factory=set)
+
+
+PANEL = re.compile(r"<div class=\"[^\"]*\bhidden\b[^\"]*\" id=\"([\w-]+)\" role=\"(?:dialog|region|group)\"")
+
+
+def panels() -> set[str]:
+    from mtg_gateway import theme
+
+    found = set()
+    for f in sorted((Path(theme.__file__).parent / "static" / "cards").glob("*.html")):
+        found |= {f"{f.stem}#{i}" for i in PANEL.findall(f.read_text(encoding="utf-8"))}
+    return found
+
+
+def _ends_and_text(page, cf, key: str, name: str | None, d, theme: str, kinds, res: CardSweep) -> None:
+    from . import ui_popups as U
+
+    page.set_viewport_size({"width": d.width + 16, "height": d.height})
+    cf.evaluate(U.LIB)
+    for mode in U.MODES:
+        if mode["name"]:
+            cf.evaluate("([m, f]) => window.__pp.setScale(m, f)", [mode["name"], mode["factor"]])
+            _follow(page)
+        got = cf.evaluate(
+            "(o) => window.__pp.card(o)",
+            {**mode, "shorts": U.shorts(), "ids": [p.split("#")[1] for p in sorted(panels())]},
+        )
+        res.panels |= {f"{name or 'proposal-card'}#{i}" for i in got["panels"]}
+        res.excused += [
+            {"page": key, "display": d.key, "theme": theme, "mode": mode["key"], **x} for x in got["excused"]
+        ]
+        for f in got["found"]:
+            if kinds is None or f["kind"] in kinds:
+                res.findings.append(
+                    CardFinding(
+                        key, d.key, theme, mode["factor"], f["kind"], f["el"], f"{f['msg']} [{mode['key']}]"
+                    )
+                )
+
+
+LONG_TITLE = "1× Aesi, Tyrant of Gyre Strait and the Great Distortion of a Thousand Faces"
 
 
 def cases() -> list[tuple]:
-    from mtg_gateway.approve import APPROVAL_META_KEY
+    from mtg_gateway.approve import APPROVAL_META_KEY, APPROVAL_SET_META_KEY
 
     from . import test_card_browser as pb
     from . import test_cards_browser as cb
     from .test_cards_audit_browser import DECK_RESULT
     from .test_cards_pickers_browser import RESULT as PRINT_RESULT
-    from .test_track_a_cards_browser import WAITING, WAITING_META
+    from .test_track_a_cards_browser import PROPOSAL, SET_LINES, WAITING, WAITING_META
 
     def open_row(card):
         card.locator(".row.cardrow").first.click()
         card.locator("#dtext", has_text="Add").wait_for()
 
+    def long_name(card):
+        open_row(card)
+        card.locator("#dname").evaluate("(e, n) => { e.textContent = n; }", LONG_TITLE)
+
     def pick(card):
         card.locator(".tile").first.click()
         card.locator("#detail:not(.hidden)").wait_for(timeout=5_000)
+
+    def row(card):
+        card.locator(".picbtn").first.click()
+        card.locator("#detail:not(.hidden)").wait_for(timeout=5_000)
+
+    def ask(card):
+        card.locator("#apply-all:not(:disabled)").click()
+        card.locator("#confirm:not(.hidden)").wait_for(timeout=5_000)
+        card.locator("#go:not(:disabled)").wait_for(timeout=5_000)
+
+    def ask_all(card):
+        card.locator("#also:not(.hidden)").wait_for(timeout=5_000)
+        card.locator("#apply-all:not([disabled])").click()
+        card.locator("#also-list:not(.hidden)").wait_for(timeout=5_000)
 
     return [
         ("printings", "printings-card", PRINT_RESULT, ".tile", {"printings": cb.PRINTINGS}, None),
@@ -95,8 +155,17 @@ def cases() -> list[tuple]:
             {},
             None,
         ),
+        (
+            "picker-detail",
+            "picker-card",
+            {"structuredContent": {"ok": True}, "_meta": {"mtg/card": {"rows": cb.ROWS}}},
+            ".row",
+            {},
+            row,
+        ),
         ("deck", "deck-card", DECK_RESULT, ".row.cardrow", {"deck": cb.DECK}, None),
         ("deck-detail", "deck-card", DECK_RESULT, ".row.cardrow", {"deck": cb.DECK}, open_row),
+        ("deck-detail-long", "deck-card", DECK_RESULT, ".row.cardrow", {"deck": cb.DECK}, long_name),
         (
             "account",
             "account-card",
@@ -133,6 +202,28 @@ def cases() -> list[tuple]:
             {},
             None,
         ),
+        (
+            "waiting-confirm",
+            "waiting-card",
+            {"structuredContent": WAITING, "_meta": WAITING_META},
+            "#apply-all:not(:disabled)",
+            {},
+            ask,
+        ),
+        (
+            "proposal-also",
+            None,
+            {
+                "structuredContent": PROPOSAL,
+                "_meta": {
+                    APPROVAL_META_KEY: "code-2",
+                    APPROVAL_SET_META_KEY: {"ids": ["p1", "p2"], "code": "set-code", "lines": SET_LINES},
+                },
+            },
+            "#title",
+            {},
+            ask_all,
+        ),
     ]
 
 
@@ -140,8 +231,10 @@ CARDS = [
     "printings",
     "printings-chosen",
     "picker",
+    "picker-detail",
     "deck",
     "deck-detail",
+    "deck-detail-long",
     "account",
     "compare",
     "stats",
@@ -150,6 +243,8 @@ CARDS = [
     "scan",
     "waiting",
     "proposal",
+    "waiting-confirm",
+    "proposal-also",
 ]
 
 
@@ -203,6 +298,7 @@ def sweep(
     texts: tuple[float, ...] = M.TEXT,
     kinds: set[str] | None = None,
     shots_dir: Path | None = None,
+    ends: bool = True,
 ) -> CardSweep:
     from playwright.sync_api import sync_playwright
 
@@ -309,6 +405,8 @@ def sweep(
                                     shot = f"card_{key}__{d.key}__{theme}__{M.pct(text)}.png"
                                     fr.screenshot(path=str(shots_dir / shot))
                                     res.shots[(key, d.key, theme, text)] = shot
+                                if text == 1 and ends:
+                                    _ends_and_text(page, cf, key, name, d, theme, kinds, res)
                             except Exception as exc:
                                 res.errors.append(f"{where}: {type(exc).__name__}: {str(exc)[:200]}")
                             finally:
@@ -346,6 +444,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / "findings.json").write_text(json.dumps([f.__dict__ for f in res.findings], indent=1))
+    (a.out / "excused.json").write_text(json.dumps(res.excused, indent=1))
     (a.out / "errors.txt").write_text("\n".join(res.errors))
     kinds: dict[str, int] = {}
     for f in res.findings:
