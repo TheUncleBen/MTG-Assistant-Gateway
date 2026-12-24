@@ -104,6 +104,35 @@ def test_the_table_keeps_its_columns_when_the_browser_enlarges_text(server: Serv
             page.context.close()
 
 
+SHOWN = "() => [...document.querySelectorAll('.deckview.table ul.rows > .th > .ty')].filter(e => e.getClientRects().length).length"
+MARKED = """() => { const bad = [];
+  for (const row of document.querySelectorAll('.deckview.table ul.rows > .row')) {
+    const m = document.createElement('span'); m.className = 'compmark'; m.textContent = 'Companion'; row.append(m);
+    const g = m.getBoundingClientRect().top - row.querySelector('.ty').getBoundingClientRect().bottom;
+    if (g < 2) bad.push(g);
+  }
+  return bad; }"""
+
+
+@pytest.mark.parametrize("width", (776, 790, 800))
+@pytest.mark.parametrize("text", ("200%", "browser"))
+def test_columns_shown_at_normal_size_stay_when_text_is_enlarged(
+    server: Server,  # noqa: F811
+    width: int,
+    text: str,
+) -> None:
+    _skip_without_chromium()
+    with _browser(server) as open_at:
+        page = open_at("/decks/42?view=table", "fold-800", width=width)
+        before = page.evaluate(SHOWN)
+        assert before
+        page.evaluate(BROWSER_TEXT) if text == "browser" else page.evaluate(M.TEXT_SCALE, 2)
+        redrawn(page)
+        assert page.evaluate(SHOWN) == before
+        assert page.evaluate(HEADERS.replace("innerWidth < 800 ||", "")) == ""
+        assert page.evaluate(MARKED) == []
+
+
 NAMES = """([rows, name, button, box]) => {
   const bad = [], all = [...document.querySelectorAll(rows)].filter(r => r.querySelector(name) && r.getClientRects().length);
   if (!all.length) return ['no rows'];
