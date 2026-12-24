@@ -1667,10 +1667,11 @@ CSS = """
 .lp-crop .lp-nm{display:block;font-weight:700;color:var(--text)}
 .lp-crop .lp-ty,.lp-crop .lp-why{display:block}
 .lp-crop .lp-why{margin-top:.5rem}
-.lp-crop{aspect-ratio:5/7; width:min(12rem,100cqi); border:2px dashed var(--control-border);
+.lp-crop{aspect-ratio:5/7; width:min(168px,100cqi); border:2px dashed var(--control-border);
   border-radius:4.5%/3.2%;
   display:grid;place-items:center;text-align:center;color:var(--text-muted);font-size:.86rem;padding:.5rem;
-  background:linear-gradient(160deg,var(--surface-3),var(--surface-2));overflow:hidden;position:relative}
+  background:linear-gradient(160deg,var(--surface-3),var(--surface-2));overflow:clip;overflow-wrap:anywhere;
+  position:relative}
 .lp-crop img{position:absolute; left:0; top:0; max-width:none; user-select:none; -webkit-user-drag:none;
   touch-action:none}
 .lp-crop.has{border-style:solid;cursor:grab}

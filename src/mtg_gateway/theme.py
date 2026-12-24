@@ -686,6 +686,19 @@ details.disclosure-detail{margin:.6rem 0 0;border-top:1px solid var(--border);pa
   4rem) + env(safe-area-inset-bottom))) + .5rem)} }
 .toast:has(> .close){padding-right:calc(1rem + var(--ctl-icon))}
 .toast > .close{position:absolute;top:.75rem;right:.75rem;margin:0}
+.toast:is(.deck-toast,.cards-toast){overflow-y:auto}
+html.toast-room :is(.mtgbox-scrim,.cardview,.printpick,.picker,.addsheet){
+  padding-bottom:var(--toast-room)!important}
+html.toast-room :is(.mtgbox-scrim > .mtgbox,.cardview .box,.printpick .ppbox,.picker .pickbox,.addsheet .box){
+  max-height:calc(100vh - var(--toast-room) - var(--bar-room,60px))!important;
+  max-height:calc(100dvh - var(--toast-room) - var(--bar-room,60px))!important}
+html.toast-room :is(.msel-list,.pickm-pop,.sp-filters.open,.sp-sheet-foot){bottom:var(--toast-room)!important}
+html.toast-room :is(.msel-list.sheet,.pickm.sheet .pickm-pop){
+  max-height:calc(70vh - var(--toast-room))!important}
+html.toast-room .sp-filters.lite{max-height:calc(80vh - var(--toast-room))!important}
+@media (max-width:599.98px){
+  html.toast-room .ctxmenu.cs-menu{bottom:var(--toast-room);
+    max-height:calc(85vh - var(--toast-room))!important} }
 .meta{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1rem;margin:0 0 1rem;font-size:.93rem}
 .meta dt{color:var(--text-muted);font-weight:700;margin:0} .meta dd{margin:0;overflow-wrap:break-word}
 @media (max-width:420px){ .meta{grid-template-columns:1fr;gap:.1rem} .meta dd{margin-bottom:.4rem} }
@@ -1870,7 +1883,7 @@ CARD_MENU_CSS = """
   .menu a,.menu button,.menu .item,details.dd .menu a,details.dd .menu button,details.dd .menu .item{
     min-height:var(--ctl)}
 .ctxmenu .ic-slot{display:inline-block;width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none}
-.toast.cards-toast{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;z-index:95}
+.toast.cards-toast{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;z-index:201}
 .toast.cards-toast .msg{flex:1 1 12rem;min-width:0;overflow-wrap:break-word}
 .toast.cards-toast .btn,.toast.cards-toast button{margin:0}
 .toast.cards-toast .close{width:2rem;min-height:2rem;height:2rem;padding:0;border-radius:50%;font-size:1.2rem}

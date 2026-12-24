@@ -877,3 +877,162 @@ def test_the_fields_keep_their_width_while_a_picture_is_cropped(go, width: int) 
     )
     assert got["over"] <= 1 and got["artist"] >= got["room"] * 0.9 and got["crop"] >= 160, got
     assert got["picture"] >= got["crop"] - 4, got
+
+
+@pytest.mark.parametrize("mode", [None, "browser", "text"])
+@pytest.mark.parametrize("width", [320, 412, 600, 1280])
+def test_the_picture_frame_of_a_custom_card_keeps_its_size(go, width: int, mode: str | None) -> None:
+    page = go("/lists/custom", width, 1000)
+    _scale(page, mode)
+    page.evaluate("() => document.querySelector('.lp .tr[data-row] .kebab').click()")
+    page.locator(".ctxmenu [role=menuitem]", has_text="Edit…").click()
+    frame = page.locator(".mtgbox-scrim .lp-crop").first
+    frame.wait_for()
+    for words in ("No picture yet", "Picture set"):
+        frame.evaluate("(e, t) => { e.textContent = t; }", words)
+        quiet(page)
+        got = frame.evaluate(
+            "(e) => { const r = e.getBoundingClientRect();"
+            " return [r.width, r.height, e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]; }"
+        )
+        assert abs(got[0] - 168) <= 1 and abs(got[1] - 235.2) <= 1 and got[2] <= 1 and got[3] <= 1, got
+    frame.evaluate(
+        "(e) => { e.textContent = ''; for (const t of ['A long name of a custom card',"
+        ' "Picture set, but it can\'t be shown right now"]) {'
+        " const s = document.createElement('span'); s.className = 'lp-why'; s.textContent = t;"
+        " e.append(s); } }"
+    )
+    quiet(page)
+    got = frame.evaluate(
+        "(e) => [e.offsetWidth, e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]"
+    )
+    assert abs(got[0] - 168) <= 1 and got[1] <= 1 and got[2] <= 1, got
+
+
+SAY = """(text) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn';
+  b.textContent = 'Try again'; window.MtgMenu.toast(text, { error: true, actions: [b] }); }"""
+COVERED = """(sel) => {
+  const note = document.querySelector('.toast');
+  const over = [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).pop();
+  const at = (x, y) => document.elementFromPoint(x, y);
+  const shown = (c, x, y) => {
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false;
+    for (let e = c.parentElement; e; e = e.parentElement) {
+      const q = e.getBoundingClientRect();
+      if (getComputedStyle(e).overflowY !== 'visible'
+        && (y < q.top || y > q.bottom || x < q.left || x > q.right)) return false;
+      if (e === over) return true;
+    }
+    return true;
+  };
+  const out = [];
+  const look = (when) => {
+    for (const c of over.querySelectorAll('a[href],button,input,select,textarea,[role=menuitem]')) {
+      if (!c.getClientRects().length) continue;
+      const r = c.getBoundingClientRect();
+      for (const fx of [.05, .5, .95]) for (const fy of [.1, .5, .9]) {
+        const x = r.left + r.width * fx, y = r.top + r.height * fy;
+        const hit = shown(c, x, y) && at(x, y);
+        if (hit && hit.closest('.toast')) out.push(when + ': ' + (c.textContent.trim() || c.id || c.tagName));
+      }
+    }
+  };
+  look('at first');
+  const moves = [over, ...over.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 1
+    && /auto|scroll/.test(getComputedStyle(e).overflowY));
+  moves.forEach((e) => { e.scrollTop = e.scrollHeight; });
+  look('at the end');
+  moves.forEach((e) => { e.scrollTop = 0; });
+  for (const c of note.querySelectorAll('button,.msg')) {
+    const r = c.getBoundingClientRect(), hit = at(r.left + r.width / 2, r.top + r.height / 2);
+    if (!hit || !hit.closest('.toast')) out.push('of the message: ' + c.textContent);
+  }
+  return [...new Set(out)];
+}"""
+
+
+def _over(page, what: str) -> str:
+    if what in ("card menu", "printing picker"):
+        menu = _menu_of(page, "Cultivate")
+        if what == "card menu":
+            return ".ctxmenu"
+        menu.locator("[role=menuitem]", has_text="Printings…").evaluate("(e) => e.click()")
+        page.locator(".printpick.open .ppbox").wait_for()
+        return ".printpick.open"
+    if what == "deck menu":
+        page.locator(".btn.deckmenu").first.click()
+        page.locator(".ctxmenu").wait_for()
+        return ".ctxmenu"
+    if what == "card viewer":
+        page.evaluate("() => document.querySelector('.deckview li.row').click()")
+        page.locator(".cardview.open .acts").wait_for()
+        return ".cardview.open"
+    if what == "question":
+        page.evaluate(
+            "() => { window.MtgBox.confirm({ title: 'Remove 2 copies?', text: 'Really?', ok: 'Go' }); }"
+        )
+        return ".mtgbox-scrim .mtgbox"
+    if what == "custom card box":
+        page.evaluate("() => document.querySelector('.lp .tr[data-row] .kebab').click()")
+        page.locator(".ctxmenu [role=menuitem]", has_text="Edit…").click()
+        return ".mtgbox-scrim .mtgbox"
+    if what == "result menu":
+        page.locator(".cardgrid .nm .kebab").first.click()
+        page.locator(".ctxmenu").wait_for()
+        return ".ctxmenu"
+    page.locator("[aria-controls=sp-filters]").first.click()
+    page.locator("#sp-filters.open").wait_for()
+    return "#sp-filters.open"
+
+
+@pytest.mark.parametrize("mode", [None, "text"])
+@pytest.mark.parametrize("width", [360, 412, 673, 1280])
+@pytest.mark.parametrize(
+    ("path", "what"),
+    [
+        ("/decks/42?view=text", "card menu"),
+        ("/decks/42?view=text", "deck menu"),
+        ("/decks/42?view=text", "card viewer"),
+        ("/decks/42?view=text", "printing picker"),
+        ("/decks/42?view=text", "question"),
+        ("/lists/custom", "custom card box"),
+        ("/cards?q=s", "result menu"),
+        ("/cards?q=s", "filter sheet"),
+    ],
+)
+def test_a_message_covers_no_control_of_an_open_pop_up(
+    go, path: str, what: str, width: int, mode: str | None
+) -> None:
+    if what == "filter sheet" and width >= 600:
+        pytest.skip("the filters are no pop-up here")
+    page = go(path, width, 800)
+    _scale(page, mode)
+    page.evaluate(SAY, "Saved before.")
+    sel = _over(page, what)
+    quiet(page)
+    page.wait_for_timeout(400)
+    assert page.evaluate(COVERED, sel) == [], "a message from before"
+    for text in ("Saved.", LONG_ERROR):
+        page.evaluate(SAY, text)
+        quiet(page)
+        assert page.evaluate(COVERED, sel) == [], text
+    page.locator(".toast .close").last.evaluate("(e) => e.click()")
+    quiet(page)
+    assert page.locator(".toast").count() == 0
+    assert not page.evaluate("() => document.documentElement.classList.contains('toast-room')")
+
+
+@pytest.mark.parametrize("width", [360, 1280])
+def test_a_step_in_the_card_menu_leaves_the_menu_free_and_in_place(go, width: int) -> None:
+    page = go("/decks/42?view=text", width, 800)
+    held = []
+    page.route("**/api/v1/decks/42/edit", lambda r: held.append(r))
+    menu = _menu_of(page, "Cultivate")
+    before = menu.locator(".step").last.evaluate(RECT)
+    menu.locator(".step").last.click()
+    page.locator(".deck-toast", has_text="Saving").wait_for()
+    quiet(page)
+    assert page.evaluate(COVERED, ".ctxmenu") == []
+    assert menu.locator(".step").last.evaluate(RECT) == before
+    for r in held:
+        r.abort()

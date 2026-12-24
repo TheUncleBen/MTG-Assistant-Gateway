@@ -202,7 +202,6 @@
     x.addEventListener("click", function () { dismissToast(); if (opts.onDismiss) opts.onDismiss(); });
     toastEl.appendChild(x);
     document.body.appendChild(toastEl);
-    if (window.MtgMenu && window.MtgMenu.placeToast) window.MtgMenu.placeToast(toastEl);
     if (!opts.error && !opts.sticky) toastTimer = setTimeout(dismissToast, opts.ms || 9000);
     return toastEl;
   }
@@ -2497,7 +2496,6 @@
     menu = null; menuCard = null; menuStack = null; menuFocusBack = false; menuLayer = null;
     m.remove();
     if (menuScrim) { menuScrim.remove(); menuScrim = null; }
-    $$(".deck-toast.under-menu").forEach(function (t) { t.classList.remove("under-menu"); });
     if (layer && !fromBack && Layers) {
       scrollGrace = Date.now() + 400;
       Layers.release(layer);
@@ -2808,7 +2806,6 @@
       document.body.appendChild(menuScrim);
     }
     document.body.appendChild(m);
-    $$(".deck-toast").forEach(function (t) { t.classList.add("under-menu"); });
     m.style.left = x + "px";
     m.style.top = y + "px";
     fit(m);

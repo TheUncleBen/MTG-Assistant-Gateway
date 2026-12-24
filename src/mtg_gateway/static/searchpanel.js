@@ -131,7 +131,7 @@
       var kids = node.parentNode.children;
       for (var i = 0; i < kids.length; i++) {
         var k = kids[i];
-        if (k === node || k === sheetScrim || k.tagName === "SCRIPT" || k.tagName === "STYLE" || k.inert) continue;
+        if (k === node || k === sheetScrim || k.tagName === "SCRIPT" || k.tagName === "STYLE" || k.classList.contains("toast") || k.inert) continue;
         k.inert = true;
         madeInert.push(k);
       }

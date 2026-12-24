@@ -85,7 +85,7 @@
     var pinned = body ? Math.min(panel.getBoundingClientRect().height, window.innerHeight) - body.clientHeight
       : (head ? head.offsetHeight : 0) + (acts ? acts.offsetHeight : 0);
     var scrolls = body && body.scrollHeight > body.clientHeight + 1;
-    if (scrolls && pinned > window.innerHeight / 3) panel.classList.add("flow");
+    if (scrolls && pinned > (window.innerHeight - (Layers ? Layers.room() : 0)) / 3) panel.classList.add("flow");
     fade(b);
   }
   function watchFit(b) {
