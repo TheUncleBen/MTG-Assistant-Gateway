@@ -43,6 +43,11 @@ export const judged = {
     "no-undef approve",
     "no-undef reject"
   ],
+  "tests/test_check_plants_browser.py": [
+    "no-undef placeHolds",
+    "no-undef wordsWidth",
+    "no-undef hintFault"
+  ],
   "tests/test_comment_check_plants.py": [
     "no-undef JS"
   ],
@@ -106,7 +111,11 @@ export const judged = {
   "tests/test_site_checks_browser.py": [
     "no-undef BACK_PENDING_JS",
     "require-atomic-updates window.name",
-    "no-undef STILL_JS"
+    "no-undef STILL_JS",
+    "no-undef BOX_RULES_JS",
+    "no-undef atTitleLimit",
+    "no-undef placeNameFault",
+    "no-undef titleOf"
   ],
   "tests/test_text_fitter_browser.py": [
     "no-undef out"
@@ -114,12 +123,48 @@ export const judged = {
   "tests/test_text_fitter_pages_browser.py": [
     "no-irregular-whitespace -"
   ],
+  "tests/test_ui_popups_browser.py": [
+    "no-undef n",
+    "no-undef row"
+  ],
   "tests/test_watchlist.py": [
     "no-undef card",
     "no-undef priceButton"
   ],
   "tests/test_word_list.py": [
     "parse -"
+  ],
+  "tests/ui_box_rules.js": [
+    "no-undef FIELD_HINTS"
+  ],
+  "tests/ui_matrix.py": [
+    "no-undef pictures",
+    "no-undef boxButton",
+    "no-undef lineHolds",
+    "no-undef stacked",
+    "no-undef hintFault"
+  ],
+  "tests/ui_popups.js": [
+    "no-undef pictures",
+    "no-undef boxButton",
+    "no-undef SWITCHES",
+    "no-undef lineHolds",
+    "no-undef stacked",
+    "require-atomic-updates b.scrollTop",
+    "no-undef titleOf",
+    "no-undef barName",
+    "no-undef nameInPlace",
+    "no-undef wordsWhole",
+    "no-undef atTitleLimit",
+    "no-undef placeNameFault",
+    "no-undef hintFault",
+    "no-undef barNameFaults",
+    "require-atomic-updates own",
+    "require-atomic-updates res.seen",
+    "require-atomic-updates res.lost",
+    "require-atomic-updates res.bars",
+    "require-atomic-updates res.boxes",
+    "require-atomic-updates res.dead"
   ]
 };
 export const toFix = {};
