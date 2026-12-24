@@ -1192,6 +1192,8 @@ html :is(.cardgrid .pic,.deckview .c,.gf-card,.pptile .ppimg,.pppreview .ppbig,.
   html .cardview .pane{--fit:min(100cqi,calc((100dvh - 84px) * 5 / 7))}
   html .cardview .pane:has(.flip:not([hidden])){--fit:min(100cqi,calc((100dvh - 133px) * 5 / 7))}
   html .cardview .pane > img{width:var(--fit)} }
+html .gf-card > .ph{padding:calc(4.9px / var(--shown))}
+@media (max-width:600px){ html .gf-card > .ph{padding:calc(3px / var(--shown))} }
 .picwrap:has(> .wbtn) > .pic > :is(.ph,.img-fallback){padding-top:calc((var(--ctl) + .6rem) / var(--shown))}
 .words-try.ph,.words-try *{overflow-wrap:normal!important;word-break:normal!important}
 html .deckview .c > .ph{padding-top:max(12%,calc(2.432rem / var(--shown)));
