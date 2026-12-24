@@ -235,6 +235,11 @@ PLANTED |= {
 }
 SOUND = {
     "a picture that keeps its size": {"MAIN": f"<span class=pic style='{CARD}92.4px'></span>"},
+    "a table and a post's head of a card's shape": {
+        "MAIN": "<div class=ui-table><div class=tr>Added a card</div></div>"
+        "<div class=ph><span class=avatar>A</span> alice</div>",
+        "CSS": ".pop{bottom:80px} .ui-table,.ph{background:#eee;font-size:1rem;width:6.3em;height:8.8em}",
+    },
     "a running time that moves on": {
         "MAIN": "<p id=n>10 min so far.</p><script>new ResizeObserver(()=>{let k=parseFloat("
         "getComputedStyle(n).fontSize)>20;n.textContent=k?'11 min so far.':n.textContent})"
