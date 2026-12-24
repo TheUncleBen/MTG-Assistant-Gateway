@@ -3302,7 +3302,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 @media (max-width:600px){ .toolbar{padding:.5rem .75rem .75rem}
   .toolbar .quickrow .addways{flex:1 1 100%;justify-content:center;min-width:0;white-space:normal;
     text-align:center;height:auto;min-height:var(--ctl)} }
-.addpreview{display:grid;grid-template-columns:minmax(0,15rem) minmax(0,1fr);gap:1rem;align-items:start}
+.addpreview{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr);gap:1rem;align-items:start}
 .addpreview .appic img{display:block;width:100%;height:auto;aspect-ratio:63 / 88;object-fit:cover;
   border-radius:4.75% / 3.5%;background:var(--surface-2)}
 .addpreview .appic .img-fallback{width:100%;height:auto;aspect-ratio:63 / 88;border-radius:4.75% / 3.5%}
@@ -3331,9 +3331,9 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .newcat .btn{flex:none;width:var(--ctl);min-width:var(--ctl);min-height:var(--ctl);padding:0;
   justify-content:center;margin:0}
 @container (max-width:34em){ .addpreview{grid-template-columns:1fr}
-  .addpreview .appic{width:min(100%,11rem,50vw);margin:0 auto} }
+  .addpreview .appic{width:min(100%,154px,50vw);margin:0 auto} }
 @media (max-width:599.98px){ .addpreview{grid-template-columns:1fr}
-  .addpreview .appic{width:min(100%,11rem,50vw);margin:0 auto} }
+  .addpreview .appic{width:min(100%,154px,50vw);margin:0 auto} }
 @media (max-width:420px){ .addpreview .afrow{grid-template-columns:1fr} }
 .batch textarea{width:100%;min-height:6rem;height:8rem;margin:.25rem 0 .75rem;font-family:inherit}
 .batch.checked textarea{min-height:0;height:4.5em}
