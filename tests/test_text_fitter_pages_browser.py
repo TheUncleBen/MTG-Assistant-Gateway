@@ -80,7 +80,8 @@ STOPS = """() => [...document.querySelectorAll('main .mdaddr')]
       if (/\\s/.test(t.data[i])) { if (on && !ours) return null; continue; }
       const q = box(t, i);
       if (/[.]/.test(t.data[i]) && on && (!ours || t.parentElement.closest('.stop')))
-        return [Math.round(q.left), Math.abs((q.top + q.bottom) - (last.top + last.bottom)) < q.height];
+        return [Math.round(q.left), Math.abs(q.left - last.right) < 2
+          && Math.abs((q.top + q.bottom) - (last.top + last.bottom)) < q.height];
       if (ours) { on = true; last = q; }
     }
   }
@@ -266,3 +267,12 @@ def test_the_full_stop_stays_with_its_address_at_every_width(pages, path: str) -
         assert stops
         alone += [width for _, near in stops if not near]
     assert alone == []
+
+
+@pytest.mark.parametrize("width", [340, 345, 350, 351, 352, 353, 354, 356])
+def test_the_full_stop_stays_with_its_address_on_a_new_page(pages, width: int) -> None:  # noqa: F811
+    page = pages("/install?for=claude", width)
+    page.evaluate(G.STILL)
+    stops = page.evaluate(STOPS)
+    assert stops
+    assert [s for s in stops if not s[1]] == []

@@ -1593,10 +1593,10 @@
       rects(c);
       g.selectNodeContents(box);
       var w = Array.prototype.reduce.call(g.getClientRects(), function (a, q) { return a + q.width; }, 0);
-      var room = segs.space(), long = !fits(w, room), hang = !long && !fits(w + c.w, room) ? Math.ceil(c.w) + "px" : "";
+      var room = segs.space(), long = !fits(w, room), hang = !long && !fits(w + c.w, room) ? Math.floor(c.w * 64) / 64 + "px" : "";
       if (box.classList.contains("brk") === long) out.push(function () { box.className = long ? "brk-long" : "brk"; });
       if (end.nodeType === 1) {
-        if (end.style.left !== hang) out.push(function () { over(end, hang); });
+        if (Math.abs((parseFloat(end.style.left) || 0) - (parseFloat(hang) || 0)) > 0.05) out.push(function () { over(end, hang); });
         return;
       }
       out.push(function () {
@@ -1685,7 +1685,7 @@
         block(e, e);
       }
       if (opts.boxes) each(root, opts.boxes, function (e) { block(e.parentElement); });
-      if (opts.stops) opts.stops(root, out, css);
+      if (opts.stops) opts.stops(root, out, css, wake);
       if (rows) rows.find(root);
     }
 
@@ -1781,7 +1781,7 @@
     stops: stops, rows: rows
   });
 
-  function stops(root, out, css) {
+  function stops(root, out, css, wake) {
     Array.prototype.forEach.call(root.querySelectorAll("a, .ui-cap, button.tlink"), function (a) {
       var n = a.nextSibling, m = n && n.nodeType === 3 && /^[.,;:!?)\]»”’]+/.exec(n.nodeValue);
       if (!m || a.closest(SKIP) || !a.parentElement.closest(READ) || !/^inline-/.test(css(a).display) ||
@@ -1792,6 +1792,7 @@
         s.textContent = m[0];
         a.appendChild(s);
         n.nodeValue = n.nodeValue.slice(m[0].length);
+        wake(a);
       });
     });
   }
