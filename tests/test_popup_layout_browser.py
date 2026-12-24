@@ -543,7 +543,7 @@ SHUT = """(sel) => { const x = document.querySelector(sel), r = x.getBoundingCli
     p = p.parentElement;
   const marks = [[.5, .5], [.1, .1], [.9, .1], [.1, .9], [.9, .9]].map(([a, b]) => {
     const e = document.elementFromPoint(r.left + r.width * a, r.top + r.height * b);
-    return !!e && !!e.closest('.bxhold, .hold'); });
+    return !!e && (x.contains(e) || !!e.closest('.bxhold, .hold, .xhold')); });
   return { at: [r.left, r.top], tall: !!p, top: p ? p.scrollTop : 0, marks,
     faded: p ? getComputedStyle(p).maskImage : '' }; }"""
 ROLL = """([sel, by]) => { let p = document.querySelector(sel).parentElement;
@@ -619,17 +619,47 @@ def test_the_close_cross_of_the_card_viewer_stays_in_view(
     page.locator(".cardview.open").wait_for(state="detached")
 
 
-def test_the_close_cross_of_the_edhplay_box_stays_in_view(go) -> None:
-    page = go("/decks/42", 360, 780)
+def test_a_field_reached_by_the_keyboard_stands_clear_of_the_close_cross(go) -> None:
+    page = go("/decks/42", 412, 915)
     _scale(page, "text")
-    page.evaluate("() => document.querySelector('[data-edhplay]').click()")
-    page.locator(".edhplay-dialog .pickbox").wait_for()
+    page.evaluate("() => { window.MtgBox.openElement('help'); }")
     quiet(page)
-    title, steps = (page.locator(f".edhplay-dialog {s}").evaluate(RECT) for s in ("h2", ".disclosure"))
-    first = page.evaluate(SHUT, ".edhplay-dialog .close")
-    assert first["tall"] and title[2] <= first["at"][0] and title[3] <= steps[1], (first, title, steps)
-    for by in (90, 99999):
-        page.evaluate(ROLL, [".edhplay-dialog .close", by])
+    page.locator("#help .acts button").last.focus()
+    for _ in range(12):
+        page.keyboard.press("Shift+Tab")
         redrawn(page)
-        now = page.evaluate(SHUT, ".edhplay-dialog .close")
+        quiet(page)
+        if page.evaluate("() => document.activeElement.name") == "goals":
+            break
+    field = page.locator("#help [name=goals]").evaluate(RECT)
+    assert page.evaluate("() => document.querySelector('#help').scrollTop") > 0
+    assert field[1] >= page.locator("#help .bx").evaluate(RECT)[3], field
+
+
+SHEETS = {
+    "edhplay": ("/decks/42", "() => document.querySelector('[data-edhplay]').click()", ".edhplay-dialog"),
+    "printings": ("/decks/42", PICK, ".printpick"),
+    "add": ("/cards?q=sol", "() => document.querySelector('button[data-add]').click()", ".addsheet"),
+}
+
+
+@pytest.mark.parametrize("which", list(SHEETS))
+def test_the_close_cross_of_a_tall_sheet_stays_in_view(go, which: str) -> None:
+    path, opening, root = SHEETS[which]
+    page = go(path, 360, 780)
+    _scale(page, "text")
+    page.evaluate(opening)
+    page.locator(f"{root} .close").wait_for()
+    quiet(page)
+    page.evaluate(ROLL, [f"{root} .close", 0])
+    redrawn(page)
+    first = page.evaluate(SHUT, f"{root} .close")
+    title = page.locator(f"{root} :is(h2, h3)").first.evaluate(RECT)
+    assert first["tall"] and first["marks"][0] and title[2] <= first["at"][0], (first, title)
+    for by in (90, 99999):
+        page.evaluate(ROLL, [f"{root} .close", by])
+        redrawn(page)
+        now = page.evaluate(SHUT, f"{root} .close")
         assert now["top"] > 0 and now["at"] == pytest.approx(first["at"], abs=1) and all(now["marks"]), now
+    page.locator(f"{root} .close").click()
+    page.locator(f"{root} .close").wait_for(state="hidden")

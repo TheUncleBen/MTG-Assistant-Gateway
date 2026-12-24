@@ -170,6 +170,7 @@ def test_on_a_phone_the_card_menu_is_a_sheet_that_scrolls(server: Server) -> Non
         assert "Lock categories" not in shown and shown[-1] == "Remove from deck", shown
         fold.click()
         assert fold.get_attribute("aria-expanded") == "true"
+        assert _heads(page) == ["Elsewhere", "More"]
         settled(page)
         shown = _visible_items(page)
         assert "Lock categories" in shown and "Report card…" in shown, shown

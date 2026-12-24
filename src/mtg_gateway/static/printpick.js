@@ -282,7 +282,9 @@
     closeBtn.title = "Close";
     closeBtn.addEventListener("click", function () { close(false); });
     head.appendChild(h2);
-    head.appendChild(closeBtn);
+    var hold = el("div", "xhold");
+    hold.appendChild(closeBtn);
+    box.appendChild(hold);
     box.appendChild(head);
     var tools = el("div", "pptools");
     var search = el("input");

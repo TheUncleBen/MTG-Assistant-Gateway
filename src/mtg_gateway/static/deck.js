@@ -3978,7 +3978,7 @@
     x.setAttribute("aria-label", "Close");
     x.title = "Close";
     x.addEventListener("click", close);
-    var hold = make("div", "hold");
+    var hold = make("div", "xhold");
     hold.appendChild(x);
     head.appendChild(h);
     box.appendChild(hold);
