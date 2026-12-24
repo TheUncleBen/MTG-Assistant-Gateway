@@ -688,6 +688,8 @@ def test_category_boxes_and_the_companion_switch_respond_at_once(server: Server)
                 was = card.get_attribute("data-companion")
                 card.click(button="right", position={"x": 10, "y": 10}, no_wait_after=True)
                 d.menu().wait_for()
+                if d.menu().locator("button.ghead.fold").count():
+                    d.menu().locator("button.ghead.fold").click()
                 item = d.menu().locator("[role=menuitemcheckbox]", has_text="Companion").first
                 ms = d.measure(partial(item.click, no_wait_after=True), tries=1)
                 assert card.get_attribute("data-companion") == (None if was else "1"), was
