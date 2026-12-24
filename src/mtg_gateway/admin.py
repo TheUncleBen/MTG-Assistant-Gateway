@@ -1328,9 +1328,9 @@ def _arch_label(u: Mapping[str, Any], *, name: bool = True, caption: bool = Fals
     return f"<span class='arch'>{ui.label('Not linked', 'grey', 'x')}</span>"
 
 
-def _apps_html(u: Mapping[str, Any], *, caption: bool = False) -> str:
+def _apps_html(u: Mapping[str, Any]) -> str:
     if not u["clients"]:
-        return f"<span class='muted'>{'No apps' if caption else 'none'}</span>"
+        return "<span class='muted'>No apps</span>"
     return "".join(ui.app_chip(c["name"], unnamed=True, client_id=c["client_id"]) for c in u["clients"])
 
 
@@ -1536,7 +1536,7 @@ def _users_body(
             f"data-activity='/admin/activity?sub={quote(sub, safe='')}'>"
             f"<span class='title'><a class='t' href='{html.escape(open_href(sub))}'>{_member_html(u)}</a>"
             f"{email}"
-            f"<span class='sub'>{status} {_arch_label(u, caption=True)} {_apps_html(u, caption=True)}</span>"
+            f"<span class='sub'>{status} {_arch_label(u, caption=True)} {_apps_html(u)}</span>"
             f"<span class='sm-only'>Last seen {when}</span></span>"
             + ui.cell("Status", status, cls="md-hide labs")
             + ui.cell("Archidekt", _arch_label(u), cls="md-hide")

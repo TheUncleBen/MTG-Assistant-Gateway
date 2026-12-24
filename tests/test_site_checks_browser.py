@@ -744,7 +744,10 @@ CHECKS = r"""async ([o]) => {
       Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
     for (const sv of q('.chart svg', root)) {
       if (!shown(sv)) continue;
-      const ch = sv.closest('.chart'), cr = rect(ch), sr = rect(sv), body = px(cs(ch).fontSize);
+      const ch = sv.closest('.chart'), sr = rect(sv), body = px(cs(ch).fontSize);
+      const box = sv.closest('.chart-scroll'), slides = box && ['auto', 'scroll'].includes(cs(box).overflowX);
+      const from = slides ? rect(box).left - box.scrollLeft : 0;
+      const cr = slides ? {left: from, right: from + box.scrollWidth} : rect(ch);
       const title = txt(ch.querySelector('h3') || ch);
       const ts = q('text', sv).filter(t => getComputedStyle(t).display !== 'none' &&
         t.getClientRects().length);

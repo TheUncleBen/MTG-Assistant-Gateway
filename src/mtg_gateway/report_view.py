@@ -712,8 +712,7 @@ MOST_CHART_LABELS = 12
 def chart_scroll_html(svg: str, *, label: str, labels: int) -> str:
     return (
         f"<div class='chart-scroll' data-labels='{labels}' role='region'"
-        f" aria-label='{_esc(label)}, chart' "
-        f"tabindex='0'>{svg}</div>"
+        f" aria-label='{_esc(label)}, chart'>{svg}</div>"
     )
 
 
@@ -723,10 +722,11 @@ def svg_lines(series: list[tuple[str, list[float | None]]], *, turns: int, label
         return ""
     w, h, left, top, right, bottom = 320, 170, 34, 8, 8, 24
     pw, ph = w - left - right, h - top - bottom
-    step = pw / max(1, turns - 1)
+    inset = 14
+    step = (pw - inset) / max(1, turns - 1)
 
     def x(i: int) -> float:
-        return left + i * step
+        return left + inset + i * step
 
     def y(v: float) -> float:
         return top + ph - min(1.0, max(0.0, v)) * ph
@@ -2376,6 +2376,10 @@ EXPORT_THEME_CSS = """
 .report .names li{border-radius:999px;border-color:var(--control-border);background:transparent;
   padding:.2rem .7rem}
 .report .tiles{min-width:0} .report .chart,.report .chart svg{max-width:100%}
+.report .chart-scroll{overflow-x:auto;padding:1px 3px}
+.report .chart-scroll > svg{min-width:calc(24rem - 84px);max-width:none;font-size:11px}
+@media print{ .report .chart-scroll{overflow:visible}
+  .report .chart-scroll > svg{min-width:0;max-width:100%} }
 
 @media (max-width:480px){ .meta{grid-template-columns:minmax(0,1fr)} .meta dd{margin-bottom:.35rem}
   .meta .ui-lbl{white-space:normal;height:auto;min-height:24px} }
@@ -2404,6 +2408,7 @@ def report_export_html(
     r: dict[str, Any], *, stats_html: str = "", theme_css: str = "", report_url: str = ""
 ) -> str:
     body = report_body_html(r, stats_html=stats_html, standalone=True, report_url=report_url)
+    body = body.replace("<div class='chart-scroll'", "<div class='chart-scroll' tabindex='0'")
     title = _esc(f"Deck report: {r.get('deck_name') or r.get('deck_id')}")
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"

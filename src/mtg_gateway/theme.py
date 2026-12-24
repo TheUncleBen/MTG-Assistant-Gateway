@@ -110,16 +110,7 @@ VIZ_CSS = """
 
 .chart svg{display:block;width:100%;height:auto;color:var(--text-muted);font-size:.786rem;overflow:visible}
 .chart-scroll{overflow-x:auto;overscroll-behavior-x:contain}
-.chart > .chart-scroll{--need:calc(var(--labels,13)*(1.65rem + 9px) + 4rem);padding:1px 0}
-.chart-scroll[data-labels='1']{--labels:1} .chart-scroll[data-labels='2']{--labels:2}
-.chart-scroll[data-labels='3']{--labels:3} .chart-scroll[data-labels='4']{--labels:4}
-.chart-scroll[data-labels='5']{--labels:5} .chart-scroll[data-labels='6']{--labels:6}
-.chart-scroll[data-labels='7']{--labels:7} .chart-scroll[data-labels='8']{--labels:8}
-.chart-scroll[data-labels='9']{--labels:9} .chart-scroll[data-labels='10']{--labels:10}
-.chart-scroll[data-labels='11']{--labels:11} .chart-scroll[data-labels='12']{--labels:12}
-.chart > .chart-scroll > svg{min-width:var(--need);max-height:max(15rem,calc(var(--need)*.62))}
-@media print{ .chart > .chart-scroll{overflow:visible}
-  .chart > .chart-scroll > svg{min-width:0;max-width:100%} }
+.chart-scroll:focus-visible{outline-offset:-2px}
 .chart text{fill:currentColor} .chart .grid{stroke:var(--border-soft);stroke-width:1}
 .chart .axis{stroke:var(--border)} .chart .col{fill:var(--orange)}
 .chart .s1{stroke:var(--orange)} .chart .s2{stroke:var(--blue)} .chart .s3{stroke:var(--green)}
@@ -512,7 +503,7 @@ details.mode-info > summary:focus-visible{outline:0}
 .switch input:checked + .track::after{transform:translateX(calc(var(--tw) - var(--th)))}
 .switch input:focus-visible + .track{outline:2px solid var(--focus);outline-offset:2px}
 ol,ul:not([class]){padding-left:1.4rem} ol li,ul:not([class]) li{margin:.25rem 0}
-ol:has(> li:nth-child(10)){padding-left:2em}
+ol{--indent:1.4rem} ol:has(> li:nth-child(10)){--indent:2em;padding-left:2em}
 button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:var(--ctl);
   margin:0;padding:.35rem 1rem;font:inherit;font-size:1rem;font-weight:700;text-align:center;cursor:pointer;
   -webkit-tap-highlight-color:transparent;touch-action:manipulation;
@@ -905,6 +896,7 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 .home .hero h1{margin:0;flex:1000 1 0%;overflow-wrap:break-word}
 .home .hero > .btn{flex:1 1 auto;margin:0;justify-content:center}
 .home .hero.acts-under h1{flex-basis:100%}
+@media (scripting:none){ .home .hero h1{max-width:100%} }
 .home .hero .ui-sub{margin:.1rem 0 0;flex:0 0 100%}
 .home .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,14rem),1fr));gap:1rem;
   margin:0 0 1rem}
@@ -1008,7 +1000,7 @@ __MOBILE__
 """
 )
 
-CSS += ":root{--tab-label:.786rem}\n"
+CSS += ":root{--tab-label:.786rem} @media (scripting:none){:root{--tab-label:min(.786rem,4.2vw)}}\n"
 
 _MOBILE_RULES = """
   body{b} .topbar nav.site{display:none}
@@ -1965,6 +1957,7 @@ def stack_css(table: str, *ems: float, extra: str = "") -> str:
   {row} > .more-body{{order:3;flex:1 1 100%}}
   {row} .title :is(.sub,.sm-only),{row} .cardc :is(.sub,.smline){{display:none}}
   {row} .act .sm-hide{{display:inline}}
+  {row} .act > .btn.sm-hide{{display:inline-flex}}
   {row} .act .chev{{display:none}}
   {row} .act > a.btn:has(> .chev){{padding:0 1rem;border:1px solid var(--control-border);
     background:var(--surface)}}{extra}
@@ -1980,6 +1973,7 @@ UI_CSS += (
     + f"""@container {enlarged(38, WIDEST_PHONE_EM)}{{
   .ui-table:not(.stk) > .th{{display:grid}}
   .ui-table:not(.stk) .act .sm-hide{{display:inline}}
+  .ui-table:not(.stk) .act > .btn.sm-hide{{display:inline-flex}}
   .ui-table:not(.stk) .act .chev{{display:none}}
   .ui-table:not(.stk) .tr:not(.group) .act > .btn.btn:has(> .chev){{padding:0 1rem;
     margin-right:8px;border:1px solid var(--control-border);background:var(--surface)}} }}
@@ -2606,9 +2600,6 @@ SEARCH_PANEL_CSS = """
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort > span{flex:1 1 auto}
   .spanel .rbar.rb:is(.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort :is(.msel-btn,select){width:100%}
   .spanel .rbar.rb.rb-six > .g.sort{flex:1 1 100%}
-  .spanel .rbar.rb:is(.rb-two,.rb-three,.rb-four,.rb-five,.rb-six) > .g.sort{flex-grow:1000}
-  .spanel .rbar.rb:is(.rb-two,.rb-three,.rb-four,.rb-five,.rb-six) > .clr{flex:1 0 auto;
-    justify-content:center}
   .spanel .rbar.rb.rb-six > :is(.segc,.g.view,.g.size,.g.cardsize){order:4}
   .spanel .rbar.rb.rb-fill > :is(.segc,.g.view,.g.size,.g.cardsize){flex:none;margin-inline:auto}
   .spanel .rbar.rb.rb-fill > :is(.segc,.g.view,.g.size,.g.cardsize):has(
@@ -2621,6 +2612,10 @@ html.sp-sheet-open,html.sp-sheet-open body{overflow:hidden}
 .loadmore .muted{font-size:.9rem;margin:0}
 .loadmore button{margin:0;min-width:min(12rem,calc(100vw - 2rem));max-width:100%;white-space:normal;
   height:auto;min-height:var(--ctl)}
+"""
+SEARCH_PANEL_CSS += f"""@media (min-width:600px){{ @container sp {enlarged(40, WIDEST_PHONE_EM, 20)}{{
+  .spanel .rbar.rb > .g.sort{{flex-grow:1000}}
+  .spanel .rbar.rb > .clr{{flex:1 0 auto;justify-content:center}} }} }}
 """
 CSS += SEARCH_PANEL_CSS
 

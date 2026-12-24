@@ -18,7 +18,14 @@ CHART_LABELS = """() => {
   for (const s of document.querySelectorAll('.chart svg')) {
     if (!s.getClientRects().length) continue;
     n++;
-    const ch = s.closest('.chart'), cr = ch.getBoundingClientRect(), sr = s.getBoundingClientRect();
+    const ch = s.closest('.chart'), box = s.closest('.chart-scroll'), sr = s.getBoundingClientRect();
+    const br = box.getBoundingClientRect(), from = br.left - box.scrollLeft;
+    const cr = {left: from, right: from + box.scrollWidth}, pr = ch.getBoundingClientRect();
+    const way = getComputedStyle(box).overflowX;
+    if (box.scrollWidth > box.clientWidth + 1 && way !== 'auto' && way !== 'scroll')
+      out.push('a wide chart does not scroll');
+    if (br.left < pr.left - 1 || br.right > pr.right + 1 || br.right > innerWidth + 1)
+      out.push('the box of a chart leaves its panel');
     const title = ch.querySelector('h3').textContent.trim();
     const ts = [...s.querySelectorAll('text')].filter(t => getComputedStyle(t).display !== 'none' &&
       t.getClientRects().length);

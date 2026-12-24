@@ -33,6 +33,8 @@ PAGES = (
     "/decks/new",
     "/decks/42",
     "/history",
+    "/proposals",
+    "/reports",
     "/history/reports/r1",
 )
 
@@ -122,6 +124,8 @@ def test_large_text_hides_nothing_and_doubles_every_word(server: Server, display
             page.context.close()
             page = open_at(path, display, 2)
             wrong += [(path, "text", said) for said in _lost(before, page.evaluate(SEEN))]
+            if sideways(page) > 0:
+                wrong.append((path, "text", "wider than the screen"))
             page.context.close()
     assert wrong == [], "\n".join(" ".join(w) for w in wrong)
 
@@ -136,16 +140,25 @@ def test_the_chosen_list_comes_first_when_the_binder_is_stacked(server: Server) 
         assert lib < main
 
 
-ICONS = """() => [...document.querySelectorAll('.glance-lbl, .folderlist a, .gtoc a, .inst .btn, .mtgbox .tree label')]
+ICONS = """() => [...document.querySelectorAll('.glance-lbl, .folderlist a, .gtoc a, .inst .btn, .mtgbox .tree label, .ygrp .yrow, .ui-table .ui-lbl')]
   .filter(e => e.getClientRects().length && e.querySelector('svg'))
   .map(e => [e.textContent.trim().slice(0, 40), [...e.querySelectorAll('svg')].filter(s => s.getClientRects().length).length])"""
 
 
-@pytest.mark.parametrize("display", ["phone", "fold-cover", "laptop"])
+@pytest.mark.parametrize("display", ["phone", "fold-cover", "fold-600", "laptop"])
 def test_large_text_keeps_every_icon(server: Server, display: str) -> None:  # noqa: F811
     _skip_without_chromium()
     with _browser(server) as open_at:
-        for path in ("/decks", "/collection", "/guide", "/install", "/admin/users"):
+        for path in (
+            "/decks",
+            "/collection",
+            "/guide",
+            "/install",
+            "/admin/users",
+            "/account",
+            "/history",
+            "/reports",
+        ):
             page = open_at(path, display, 1)
             if path == "/decks":
                 page.locator("button.kebab[aria-label^='Menu for Commander decks']").first.click()
@@ -154,7 +167,8 @@ def test_large_text_keeps_every_icon(server: Server, display: str) -> None:  # n
             before = page.evaluate(ICONS)
             page.evaluate(BROWSER_TEXT)
             redrawn(page)
-            assert page.evaluate(ICONS) == before, path
+            after = page.evaluate(ICONS)
+            assert [x for x in before if not any(y[0] == x[0] and y[1] >= x[1] for y in after)] == [], path
             assert sideways(page) == 0, path
             page.context.close()
             if display == "phone":

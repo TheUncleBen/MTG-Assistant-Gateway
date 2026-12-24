@@ -255,7 +255,8 @@ def test_the_list_view_holds_together_at_200_percent_text_on_a_desktop(server: S
         assert page.evaluate(MEASURE) == []
         name = page.locator("#cards .tr.row .name").first.bounding_box()
         assert name["width"] >= 200, name
-        assert not page.locator("#cards .tr.row .setc").first.is_visible()
+        below = page.locator("#cards .tr.row .setc").first.bounding_box()
+        assert below and below["y"] >= name["y"] + name["height"] - 1, (name, below)
         _shot(page, f"list-200-{theme}")
         assert errors == []
         browser.close()

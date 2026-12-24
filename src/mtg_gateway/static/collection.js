@@ -351,15 +351,6 @@
       var t = e.target.closest("[data-coltab]");
       if (t) showTab(t.getAttribute("data-coltab"));
     });
-    addBox.addEventListener("keydown", function (e) {
-      var t = e.target.closest("[data-coltab]");
-      var d = t ? window.MtgTabStep(e) : 0;
-      if (!d) return;
-      e.preventDefault();
-      var tabs = $$("[data-coltab]", addBox), i = tabs.indexOf(t);
-      var n = tabs[(i + d + tabs.length) % tabs.length];
-      n.focus(); showTab(n.getAttribute("data-coltab"));
-    });
     document.addEventListener("click", function (e) {
       var o = e.target.closest ? e.target.closest("[data-box-open='col-add']") : null;
       if (!o) return;

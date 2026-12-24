@@ -70,7 +70,7 @@ CSS = """
 .fm .crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin:0 0 .5rem;
   color:var(--text-muted);font-size:.9rem;container-type:inline-size}
 @container (max-width:20em) and (min-width:281px){
-  .fm .crumbs > a:last-child{flex:1 1 auto;justify-content:center} }
+  .fm .crumbs > a:last-child:not(:first-child){flex:1 1 auto;justify-content:center} }
 .fm .fm-link{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 1rem;
   padding:.75rem 1rem;border-radius:var(--radius);background:var(--orange-tint)}
 .fm .fm-link p{flex:1 1 16rem;margin:0}
@@ -87,6 +87,10 @@ CSS = """
 .fm .ui-table .t .ui-lbl{margin-left:.35rem;vertical-align:middle}
 .fm .ui-table .sub,.fm .ui-table .sub .ui-when{color:var(--text-muted);font-size:.86rem}
 .fm .ui-table .fm-n{font-variant-numeric:tabular-nums}
+@media (max-width:599.98px){ .fm .ui-table .fm-n > .cl{display:inline;margin-right:.35rem} }
+@container (max-width:38em){ .fm .ui-table .fm-n > .cl{display:inline;margin-right:.35rem} }
+@container (max-width:16em){ .fm .ui-table .tr:has(> .fm-n:last-child){grid-template-columns:minmax(0,1fr)}
+  .fm .ui-table .fm-n:last-child{justify-self:start} }
 .fm .ui-table .fm-last{min-width:0;overflow-wrap:break-word}
 .fm .ui-table .fm-last .fm-by{color:var(--text-muted)}
 .fm .fm-post{border:1px solid var(--card-border);border-radius:var(--radius-panel);background:var(--surface);
@@ -141,8 +145,10 @@ CSS = """
   padding-left:.6rem;margin:0 0 .5rem}
 .fm .post-preview a{word-break:break-all}
 .fm .loadmore .btn[aria-busy=true]{cursor:progress;opacity:.7}
+.fm .ui-table .sub .fm-when.fm-when{display:none}
+@container (max-width:38em){ .fm .ui-table .sub .fm-when.fm-when.fm-when{display:inline-block} }
 @media (max-width:599.98px){
-  .fm .ui-table .sub .fm-when{flex:0 1 auto}
+  .fm .ui-table .sub .fm-when.fm-when.fm-when{display:inline-block;flex:0 1 auto}
   .fm .fm-why .btn{flex:1 1 100%}
   .fm .ui-head.phead .acts{flex:1 1 100%}
   .fm .ui-head.phead .acts .btn{width:100%}

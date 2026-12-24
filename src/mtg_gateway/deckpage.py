@@ -3016,6 +3016,24 @@ def deck_list_controls_html(
     )
 
 
+TABLE_BETWEEN = "(max-width:667.7px) and (min-width:42.85em) and (max-width:47.7em)"
+
+TABLE_NARROW = """
+  .deckview.table ul.rows{grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr) 2rem auto}
+  .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none}"""
+
+TABLE_STACKED = """
+  .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto auto}
+  .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
+  .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
+  .deckview.table ul.rows .ty{grid-column:2;grid-row:2}
+  .deckview.table ul.rows .mv{grid-column:3;grid-row:1}
+  .deckview.table ul.rows .mc{grid-column:4;grid-row:1}
+  .deckview.table ul.rows .set{grid-column:3;grid-row:2}
+  .deckview.table ul.rows .price{grid-column:4;grid-row:2}
+  .deckview.table ul.rows :is(.row,.th) > :is(.set,.price){display:block}
+  .deckview.table ul.rows .row > :is(.compmark,.custom-badge){grid-row:3;margin-top:.15rem}"""
+
 DECK_CSS = (
     """
 .banner{position:relative;margin:0 calc(-1 * var(--gutter)) 1rem;color:#fff;isolation:isolate;z-index:2}
@@ -3427,7 +3445,9 @@ ul.rows{container-type:inline-size}
   .deckview:not(.table) ul.rows .row:not(.brew) > .set{grid-column:4}
   .deckview:not(.table) ul.rows .row:not(.brew) > .price{grid-column:5}
   ul.rows .row:not(.brew) > .compmark,ul.rows .row:not(.brew) > .custom-badge{grid-row:3} }
-@container (max-width:22em) and (max-width:308.9px){ ul.rows .set,ul.rows .price{display:none} }
+@container (max-width:22em) and (max-width:308.9px){
+  ul.rows .row:not(.brew) .set,ul.rows .row:not(.brew) .price{display:none} }
+@container (min-width:11.1em) and (max-width:308.9px){ ul.rows .row.brew .price{display:none} }
 @container (max-width:22em){
   ul.rows .row:not(.brew){grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr)}
   ul.rows .row:not(.brew) > .mc{grid-column:2;grid-row:2;justify-self:start;margin:-.1rem 0 .3rem}
@@ -3473,7 +3493,8 @@ ul.rows{container-type:inline-size}
 .deckview.picking .row.picked .name{font-weight:700}
 .deckview.table .stack{margin-bottom:1rem}
 .deckview.table ul.rows{display:grid;column-gap:.4rem;
-  grid-template-columns:2rem minmax(0,2fr) minmax(0,1.6fr) 2.5rem minmax(4rem,auto) 5.5rem 4.5rem}
+  grid-template-columns:minmax(2rem,max-content) minmax(0,2fr) minmax(0,1.6fr) 2.5rem
+  minmax(4rem,auto) 5.5rem 4.5rem}
 .deckview.table ul.rows > :is(.row,.th){grid-column:1 / -1;grid-template-columns:subgrid}
 .deckview.table ul.rows .th{display:grid;align-items:center;gap:.4rem;height:28px;font-size:.78rem;
   font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted)}
@@ -3481,25 +3502,16 @@ ul.rows{container-type:inline-size}
 .deckview.table ul.rows .mv{text-align:center;font-variant-numeric:tabular-nums}
 .deckview.table ul.rows .set{text-align:left;overflow-wrap:break-word;min-width:0}
 @media (max-width:700px){
-  .deckview.table ul.rows{grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
+  .deckview.table ul.rows{grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr) 2rem auto}
   .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none} }
-@container (max-width:599.9px) or (max-width:16em) or ((max-width:667.7px)
-  and (min-width:42.85em) and (max-width:47.7em)){
-  .deckview.table ul.rows{grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
-  .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none} }
+"""
+    + f"""@container (max-width:599.9px) or (max-width:16em){{{TABLE_NARROW} }}
+@media (max-width:767.98px){{ @container {TABLE_BETWEEN}{{{TABLE_NARROW} }} }}
 @container (min-width:600px) and (min-width:16.01em) and (max-width:47.7em)
-  and ((min-width:667.8px) or (max-width:42.84em)){
-  .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto auto}
-  .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
-  .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
-  .deckview.table ul.rows .ty{grid-column:2;grid-row:2}
-  .deckview.table ul.rows .mv{grid-column:3;grid-row:1}
-  .deckview.table ul.rows .mc{grid-column:4;grid-row:1}
-  .deckview.table ul.rows .set{grid-column:3;grid-row:2}
-  .deckview.table ul.rows .price{grid-column:4;grid-row:2}
-  .deckview.table ul.rows :is(.row,.th) > :is(.set,.price){display:block}
-  .deckview.table ul.rows .row > :is(.compmark,.custom-badge){grid-row:3;margin-top:.15rem} }
-@container (max-width:22em) and ((max-width:599.9px) or (max-width:16em)){
+  and ((min-width:667.8px) or (max-width:42.84em)){{{TABLE_STACKED} }}
+@media (min-width:768px){{ @container (min-width:600px) and {TABLE_BETWEEN}{{{TABLE_STACKED} }} }}
+"""
+    + """@container (max-width:22em) and ((max-width:599.9px) or (max-width:16em)){
   .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto}
   .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
   .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}

@@ -692,7 +692,7 @@ def backup_copies_html(
         ui.table_open(
             "minmax(0,1fr) 7rem 12rem",
             "minmax(0,1fr) auto",
-            "minmax(0,1fr) 44px",
+            "minmax(0,1fr) auto",
             cls="hy-copies stk",
             label="Backup copies",
         ),
