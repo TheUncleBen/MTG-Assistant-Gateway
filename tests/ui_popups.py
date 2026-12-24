@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import fnmatch
+import heapq
 import json
 import re
 from contextlib import contextmanager
@@ -319,6 +320,44 @@ def paths_of(pending: str) -> list[str]:
     return listed + PL.PAGES + [f"{p}{PLACED}" for p in PL.PLACES]
 
 
+COST = {
+    "/decks/42": 300,
+    "/decks/50": 113,
+    "/decks/42?view=table": 96,
+    "/cards?q=s": 62,
+    "/decks/47": 59,
+    "/collection?view=grid": 51,
+    "/decks/42?view=stacks": 50,
+    "/decks/42?view=grid": 38,
+    "/decks/42?view=scroll": 37,
+    "/watchlist": 32,
+    "/decks": 30,
+    "/history/reports/r1": 29,
+    "/history/reports/r2": 29,
+    "/": 28,
+    "/decks/45#places": 28,
+    "/decks/42/goldfish": 27,
+    "/binder": 26,
+    "/binder?show=all": 21,
+    "/cards": 20,
+    "/collection?view=grid&restore=bindercopy1": 20,
+    "/collection/wants": 18,
+    "/account/details": 18,
+}
+OTHER_COST = 5
+
+
+def part_of(paths: list[str], part: int, parts: int) -> list[str]:
+    bins = [(0, n) for n in range(parts)]
+    mine = set()
+    for path in sorted(paths, key=lambda p: -COST.get(p, OTHER_COST)):
+        spent, n = heapq.heappop(bins)
+        if n == part:
+            mine.add(path)
+        heapq.heappush(bins, (spent + COST.get(path, OTHER_COST), n))
+    return [p for p in paths if p in mine]
+
+
 def shorts() -> list[list[str]]:
     return [[a, b] for _, a, b in M.SHORT_WORDS] + [list(p) for p in M.HINT_SHORT_WORDS]
 
@@ -537,6 +576,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("out", type=Path)
     ap.add_argument("--pages", default="")
     ap.add_argument("--displays", default="")
+    ap.add_argument("--part", default="", help="only one part of the pages, such as 0/3")
     ap.add_argument("--no-pops", action="store_true")
     ap.add_argument("--open-only", action="store_true")
     ap.add_argument("--boxes-only", action="store_true")
@@ -556,6 +596,8 @@ def main(argv: list[str] | None = None) -> int:
         furnish(s)
         s.app.state.gateway.decks.archidekt_budget.per_window = 100_000
         paths = [p.replace("PENDING", pending) for p in a.pages.split(",")] if a.pages else paths_of(pending)
+        if a.part:
+            paths = part_of(paths, *(int(n) for n in a.part.split("/")))
         disp = [d for d in M.POP_DISPLAYS if not a.displays or d.key in a.displays.split(",")]
         t0 = time.time()
         res = PopSweep()

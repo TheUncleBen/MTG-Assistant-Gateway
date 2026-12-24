@@ -43,11 +43,10 @@ def test_every_card_meets_the_ui_standard(screen: str) -> None:
     assert lines == [], "\n".join(lines[:60]) + more
 
 
-@pytest.mark.parametrize("screen", [d.key for d in M.POP_DISPLAYS])
-def test_every_pop_up_is_read_to_its_end_and_large_text_keeps_everything(
-    server: Server,  # noqa: F811
-    screen: str,
-) -> None:
+POP_PARTS = 3
+
+
+def _pops(server: Server, screen: str, part: int | None, **only):  # noqa: F811
     if _chromium_path() == "missing":
         pytest.skip("no Chromium available for Playwright")
     from . import ui_popups as U
@@ -57,14 +56,46 @@ def test_every_pop_up_is_read_to_its_end_and_large_text_keeps_everything(
         sid, pending = _seed(server)
         U.furnish(server)
         server.app.state.gateway.decks.archidekt_budget.per_window = 100_000
-        res = U.sweep(server, sid, U.paths_of(pending), displays=[d for d in M.DISPLAYS if d.key == screen])
+        paths = U.paths_of(pending)
+        if part is not None:
+            paths = U.part_of(paths, part, POP_PARTS)
+        return U.sweep(server, sid, paths, displays=[d for d in M.DISPLAYS if d.key == screen], **only)
+
+
+@pytest.mark.parametrize("part", range(POP_PARTS))
+@pytest.mark.parametrize("screen", [d.key for d in M.POP_DISPLAYS])
+def test_every_pop_up_is_read_to_its_end_and_large_text_keeps_everything(
+    server: Server,  # noqa: F811
+    screen: str,
+    part: int,
+) -> None:
+    res = _pops(server, screen, part)
     lines = [f.line() for f in res.findings]
     more = f"\n… {len(lines)} in all" if len(lines) > 60 else ""
     assert res.errors == [], "\n".join(res.errors[:20])
-    if screen in U.ELSEWHERE:
-        assert U.missed(res.sites, U.call_sites(), U.NOT_OPENED | U.ELSEWHERE[screen]) == []
-        assert U.unopened(res.ids, res.drawn, U.drawn_boxes(), U.BOXES_NOT_OPENED) == []
     assert lines == [], "\n".join(lines[:60]) + more
+
+
+@pytest.mark.parametrize("screen", ["app", "laptop"])
+def test_every_pop_up_in_the_code_is_opened(server: Server, screen: str) -> None:  # noqa: F811
+    from . import ui_popups as U
+
+    res = _pops(server, screen, None, themes=("light",), modes=U.MODES[:1])
+    assert res.errors == [], "\n".join(res.errors[:20])
+    assert set(U.ELSEWHERE) == {"app", "laptop"}
+    assert U.missed(res.sites, U.call_sites(), U.NOT_OPENED | U.ELSEWHERE[screen]) == []
+    assert U.unopened(res.ids, res.drawn, U.drawn_boxes(), U.BOXES_NOT_OPENED) == []
+
+
+def test_the_parts_of_the_pop_up_check_hold_every_page_once() -> None:
+    from . import ui_popups as U
+
+    paths = U.paths_of("PENDING")
+    parts = [U.part_of(paths, n, POP_PARTS) for n in range(POP_PARTS)]
+    assert sorted(p for part in parts for p in part) == sorted(paths)
+    spent = [sum(U.COST.get(p, U.OTHER_COST) for p in part) for part in parts]
+    assert max(spent) - min(spent) < 60
+    assert set(U.COST) <= set(paths)
 
 
 HANDOVER_PAGES = [
@@ -79,7 +110,7 @@ HANDOVER_PAGES = [
     "android:/app",
     "android:/account",
     "/cards?q=s",
-    "/guide?q=deck",
+    "/guide/search?q=deck",
     "/#topsearch",
     "/decks/42#pkgbox",
     "/decks/42#comments",
@@ -89,9 +120,15 @@ HANDOVER_PAGES = [
 def test_the_matrix_lists_every_page_and_screen() -> None:
     from mtg_gateway import guide
 
+    from . import test_site_checks_browser as sites
+
     listed = M.every_page("PENDING")
     topics = [f"/guide/{sid}" for *_, secs in guide.PARTS for sid, _icon, _label in secs]
-    assert [p for p in [*HANDOVER_PAGES, *topics, *M.pages("PENDING")] if p not in listed] == []
+    assert [
+        p
+        for p in [*HANDOVER_PAGES, *topics, *sites.PUBLIC, *sites.ADMIN, *M.pages("PENDING")]
+        if p not in listed
+    ] == []
     assert len(listed) == len(set(listed))
     assert list(SCREENS) == [d.key for d in M.DISPLAYS]
     assert {d.width for d in M.DISPLAYS} >= {360, 412, 600, 673, 720, 800, 834, 884, 940, 984, 1280, 1920}

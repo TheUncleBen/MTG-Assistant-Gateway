@@ -582,7 +582,7 @@
   const OPEN = 'details.dd > summary, details.pickm > summary, [aria-haspopup]:not([aria-haspopup=false]), .kebab, [data-box-open], .sp-open, .msel-btn, input[role=combobox], input[list], ' +
     '.cardlink, button[data-card], a[data-card], .deckview .row, .deckview .c, .bn-open, [data-bell], [data-bell-open]';
   P.openers = (root) => {
-    const out = [], count = {};
+    const out = [], count = {}, group = {};
     const all = [...new Set([...root.querySelectorAll(OPEN), ...[...root.querySelectorAll('button, a.btn')].filter((b) => /…\s*$/.test(squash(b.textContent))),
       ...[...root.querySelectorAll('button:not([role=option], [role=menuitemcheckbox], [role=tab], [role=switch], .bx, .close), [role=button]' + (root === document.body ? ', main a[href][class]' : ', a[href][role=menuitem], .menu a[href]'))]])];
     for (const el of all) {
@@ -595,8 +595,10 @@
       const sig = [el.tagName, [...el.classList].filter((c) => !/^(on|sel|active|mv-|wide-word)/.test(c)).sort().join('.'), el.getAttribute('aria-haspopup') || '', box,
         /…\s*$/.test(squash(el.textContent)) || el.matches('.msel-btn, input') || root !== document.body ? label(el).replace(/“[^”]*”/g, '“”') : '', card ? 'card' : '', up ? up.classList[0] || '' : ''].join('|');
       const n = (count[sig] = (count[sig] || 0) + 1);
-      if (n > (el.closest('.sizeseg') ? 4 : el.matches('.kebab, summary') && root === document.body ? 2 : 1)) continue;
       const plain = !el.matches(OPEN) && !/…\s*$/.test(squash(el.textContent));
+      if (n === 1) group[sig] = el.parentElement;
+      const beside = plain && root === document.body && el.parentElement === group[sig];
+      if (n > (beside ? 4 : el.matches('.kebab, summary') && root === document.body ? 2 : 1)) continue;
       out.push({ el, plain, sig: sig + '#' + n, what: name(el) + ' "' + label(el).slice(0, 40) + '"' });
     }
     return out;
@@ -817,9 +819,10 @@
       return top;
     };
     const pageTold = new Set();
-    const changes = new Set();
-    const pageAfter = async (way, said, mode) => {
-      if (mode.factor === 1) { changes.add(way); return; }
+    const changes = new Map();
+    const pageAfter = async (path, way, said, mode) => {
+      if (mode.factor === 1) { changes.set(way, behindIt()); return; }
+      if (behindIt() !== changes.get(way) && behindIt() !== before) await again(path);
       await P.unscale();
       await P.quiet();
       const plain = P.snap(document.body);
@@ -854,7 +857,7 @@
         await frame();
       }
       if (!roots.length) {
-        if (path.length === 1 && path[0].plain && !opts.only && !opts.first && (mode.factor === 1 ? behindIt() !== before : changes.has(way))) await pageAfter(way, said, mode);
+        if (path.length === 1 && path[0].plain && !opts.only && !opts.first && (mode.factor === 1 ? behindIt() !== before : changes.has(way))) await pageAfter(path, way, said, mode);
         (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
         await P.quiet();
         if (mode.factor === 1 && !opened.has(way)) {
@@ -918,12 +921,14 @@
             theme(t);
             const got = await P.reach(root, opts);
             if (got.out.some((f) => !sure.has(f.kind + f.el))) {
-              for (let i = 0; i < 5 && got.out.some((f) => !sure.has(f.kind + f.el)); i++) {
+              let last = null;
+              for (let i = 0; i < 5; i++) {
                 await sleep(100);
                 await P.quiet();
-                const last = new Set((drawn(root) ? (await P.reach(root, opts)).out : []).map((f) => f.kind + f.el));
-                got.out = got.out.filter((f) => last.has(f.kind + f.el));
+                last = new Set((drawn(root) ? (await P.reach(root, opts)).out : []).map((f) => f.kind + f.el));
+                if (!got.out.some((f) => last.has(f.kind + f.el) && !sure.has(f.kind + f.el))) break;
               }
+              got.out = got.out.filter((f) => last.has(f.kind + f.el));
               got.out.forEach((f) => sure.add(f.kind + f.el));
             }
             row.items = got.items; row.scrollers = got.scrollers; row.steps = got.steps; row.themes.push(t);

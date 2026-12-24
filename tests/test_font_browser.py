@@ -67,8 +67,8 @@ def test_the_browser_draws_the_apps_first_font() -> None:
     wrong = differs(drawn(family), font)
     assert not wrong, (
         f"This browser does not draw {font}, so every measured size here can differ from GitHub's. "
-        f"Install it (Ubuntu: fonts-lato), or name a run in another font on purpose with {NAMED_RUN}. "
-        + "; ".join(wrong)
+        "Install it (Ubuntu: fonts-lato, fonts-liberation), "
+        f"or name a run in another font on purpose with {NAMED_RUN}. " + "; ".join(wrong)
     )
 
 

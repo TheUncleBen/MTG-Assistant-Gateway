@@ -141,28 +141,17 @@ BROKEN_PAGES = [f"{BROKEN}/collection?view={view}" for view in ("grid", "list")]
 
 
 def every_page(pending: str) -> list[str]:
-    from mtg_gateway import guide
+    from . import test_site_checks_browser as sites
 
-    from .test_overflow_sweep_browser import LONG64, UNBROKEN_2
-
-    listed = pages(pending)
     more = [
-        *(f"/install?for={client}" for client in ("claude", "claude-code", "codex", "skill")),
-        *(f"/decks/42/{name}" for name in ("registration", "help", "contest", "lock", "delete")),
+        "/install?for=skill",
         "/decks/42/compare?with=50",
-        "/decks/44",
-        "/decks/45?view=grid",
-        "/decks/46",
-        "/decks/47",
-        "/decks/49",
         "/cards?q=s",
-        f"/search?q={UNBROKEN_2}",
-        f"/users/{LONG64}",
-        "/guide?q=deck",
-        *(f"/guide/{sid}" for *_, topics in guide.PARTS for sid, _icon, _label in topics),
+        *sites.PUBLIC,
+        *sites.ADMIN,
         *ANDROID_PAGES,
     ]
-    return listed + [p for p in more if p not in listed]
+    return list(dict.fromkeys(pages(pending) + more))
 
 
 STATES = {
@@ -238,6 +227,8 @@ HOLD_SCROLL = """() => {
 }"""
 SET_THEME = """(theme) => {
   document.documentElement.setAttribute('data-theme', theme);
+  const native = document.querySelector('meta[name=color-scheme]');
+  if (native) native.content = theme;
   for (const e of document.querySelectorAll('body *')) {
     const [x, y] = window.__held.get(e) || [0, 0];
     if (e.scrollLeft !== x) e.scrollLeft = x;
@@ -317,7 +308,15 @@ _COMMON = """
     }
     return base;
   };
-  const drawnSize = (el) => parseFloat(getComputedStyle(el).fontSize) * (el.currentCSSZoom || 1);
+  const drawnSize = (el) => {
+    let px = parseFloat(getComputedStyle(el).fontSize) * (el.currentCSSZoom || 1);
+    for (let a = el; a && a !== document.documentElement; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      if (cs.transform !== 'none') { const m = new DOMMatrix(cs.transform); px *= Math.hypot(m.c, m.d); }
+      if (cs.scale !== 'none') px *= parseFloat(cs.scale.split(' ').pop());
+    }
+    return px;
+  };
 """
 
 PICTURES = (Path(__file__).parent / "ui_pictures.js").read_text(encoding="utf-8")
@@ -902,7 +901,7 @@ CHECKS = (
       if (!visible(el) || el.matches('a.skip')) continue;
       if (el.matches('a') && el.closest('p, li') && !el.matches('.btn, [class*=row]') &&
           (el.closest('p, li').innerText.trim().length > el.innerText.trim().length + 12 ||
-            [...el.parentElement.childNodes].some(n => n.nodeType === 3 && /[a-z]{2}/i.test(n.nodeValue)))) continue;
+            /[a-z]{2}\s*$/i.test((el.previousSibling || {}).nodeValue || '') && /^\s*[.,;:)]/.test((el.nextSibling || {}).nodeValue || ''))) continue;
       let hit = el;
       if (el.matches('input[type=checkbox], input[type=radio], input[type=file]')) {
         const lab = el.closest('label') || (el.id && document.querySelector('label[for="' + CSS.escape(el.id) + '"]'));
@@ -2028,7 +2027,7 @@ CHECKS = (
       if (Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) <= 2) { add('bar-overflow', o, 'the top bar stands on two rows: it is not beside ' + name(e)); i = pieces.length; break; }
       const gap = q.left - p.right;
       if (gap < -.5) add('bar-overflow', o, 'overlaps ' + name(e) + ' by ' + (-gap).toFixed(1) + 'px in the top bar');
-      else if (j === i + 1 && gap < 7.5 && innerWidth <= 1000 && !(e.closest('nav.site') && o.closest('nav.site'))) add('bar-overflow', o, 'its tap box is ' + gap.toFixed(1) + 'px from ' + name(e) + ', not 8px');
+      else if (j === i + 1 && gap < 7.95 && !(e.closest('nav.site') && o.closest('nav.site'))) add('bar-overflow', o, 'its tap box is ' + gap.toFixed(1) + 'px from ' + name(e) + ', not 8px');
     }
   }
 
@@ -2111,7 +2110,8 @@ CHECKS = (
     const rg = document.createRange(), v = t.nodeValue.replace(/\s+$/, '');
     const k = Math.max(v.lastIndexOf(' '), v.lastIndexOf('\u00a0')) + 1;
     rg.setStart(t, k); rg.setEnd(t, v.length);
-    const w = rg.getBoundingClientRect(), cr = c.getBoundingClientRect();
+    const cg = document.createRange(); cg.selectNodeContents(c);
+    const w = rg.getBoundingClientRect(), cr = cg.getBoundingClientRect();
     if (cr.top < w.bottom - 2) continue;
     const h = c.closest('h1, h2, h3'), hs = getComputedStyle(h), hr = h.getBoundingClientRect();
     const line = hr.width - parseFloat(hs.paddingLeft) - parseFloat(hs.paddingRight);
@@ -2265,20 +2265,29 @@ CHECKS = (
     if (ths.length && !ths.some(drawn)) add('table-cols', dv, 'the column header is hidden');
     if (mvs.length && !mvs.some(drawn)) add('table-cols', dv, 'the MV column is hidden');
   }
-  const cellDrawn = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 1;
-  const HEADS = '.deckview.table ul.rows > .th, .ui-table > .th, .ui-table > .tr.th, table tr:has(> th[scope=col]), table thead > tr';
+  const cellDrawn = (e) => {
+    if (!e || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden' || e.getBoundingClientRect().width <= 1) return false;
+    if (e.querySelector('svg, img, input')) return true;
+    const rg = document.createRange(); rg.selectNodeContents(e);
+    return rg.getBoundingClientRect().height > 1 && rg.getBoundingClientRect().width > 1;
+  };
+  const cellAt = (row, at) => {
+    let i = 0;
+    for (const c of row.children) { if (at < i + (c.colSpan || 1)) return i === at && (c.colSpan || 1) === 1 ? c : null; i += c.colSpan || 1; }
+    return null;
+  };
+  const HEADS = '.deckview.table ul.rows > .th, .ui-table > .th, .ui-table > .tr.th, table tr:has(> th[scope=col]), table thead > tr, table tr:has(> th + th):not(:has(> td))';
   for (const hd of new Set(document.querySelectorAll(HEADS))) {
     if (!hd.getClientRects().length) continue;
     const heads = [...hd.children].filter(h => h.textContent.trim() && !h.classList.contains('sr-only') && !h.querySelector(':scope > .sr-only:only-child'));
     if (!heads.some(cellDrawn)) continue;
     const box = hd.closest('table, .ui-table, ul.rows');
-    const rows = [...box.querySelectorAll('tr, .tr, .row')].filter(r => r !== hd && !r.matches('.th') && !r.querySelector(':scope > th[scope=col]') && r.closest('table, .ui-table, ul.rows') === box && visible(r));
+    const rows = [...box.querySelectorAll('tr, .tr, .row')].filter(r => r !== hd && !r.matches('.th') && !r.querySelector(':scope > th[scope=col], :scope > th + th') && r.closest('table, .ui-table, ul.rows') === box && visible(r));
     const deck = hd.matches('.deckview.table ul.rows > .th');
-    const same = deck ? rows : rows.filter(r => r.children.length === hd.children.length);
     for (const h of heads) {
       const key = deck && [...h.classList][0], i = [...hd.children].indexOf(h);
       if (deck && !key) continue;
-      const cells = same.map(r => key ? r.querySelector('.' + key) : r.children[i]).filter(c => c && (c.textContent.trim() || c.querySelector('svg, img, input')));
+      const cells = rows.map(r => key ? r.querySelector('.' + key) : cellAt(r, i)).filter(c => c && (c.textContent.trim() || c.querySelector('svg, img, input')));
       if (!cells.length || cells.some(cellDrawn) === cellDrawn(h)) continue;
       add('table-cols', h, 'the column "' + h.textContent.trim() + '" ' + (cellDrawn(h) ? 'has its header and hides its values' : 'shows its values and hides its header'));
     }

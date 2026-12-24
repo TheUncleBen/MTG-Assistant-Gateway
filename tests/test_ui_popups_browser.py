@@ -182,6 +182,26 @@ PLANTED |= {
             "CSS": ".pop{bottom:80px} .pic{display:block;background:#999;width:6rem;height:8rem}",
         },
     ),
+    "a picture that grows behind a button that shows and hides it": (
+        "pic-grew",
+        "pic",
+        {
+            "MAIN": "<button onclick=\"const r=document.getElementById('row');r.innerHTML="
+            "r.innerHTML?'':'<span class=pic></span>'\">Details</button><div id=row></div>",
+            "CSS": ".pop{bottom:80px}"
+            " .pic{display:block;background:#999;font-size:16px;width:6em;height:8em}",
+        },
+    ),
+    "a picture that grows after the second of two like buttons": (
+        "pic-grew",
+        "pic",
+        {
+            "MAIN": "<div><button onclick=\"row.innerHTML='<p>Added words</p>'\">List"
+            "</button><button onclick=\"row.innerHTML='<span class=pic></span>'\">Grid"
+            "</button></div><div id=row></div>",
+            "CSS": ".pop{bottom:80px} .pic{display:block;background:#999;width:6rem;height:8rem}",
+        },
+    ),
 }
 SOUND = {
     "a picture that keeps its size": {"MAIN": f"<span class=pic style='{CARD}92.4px'></span>"},

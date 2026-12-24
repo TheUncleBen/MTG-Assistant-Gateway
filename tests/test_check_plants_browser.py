@@ -77,6 +77,11 @@ PLANTS: dict[str, Plant] = {
     "1 every name at 30% of its size": Plant(
         "nav-label", "<style>.lbl{zoom:.3}</style>" + _bar(), "<style>.lbl{zoom:.95}</style>" + _bar(), text=2
     ),
+    "1 a tab's name drawn at 30% by a transform": Plant(
+        "nav-label",
+        _bar(" style='display:block;transform:scale(.3)'"),
+        _bar(" style='display:block;transform:translateY(1px)'"),
+    ),
     "2 a dot at a line start in its own element": Plant(
         "dot-start",
         "<div style='width:76px'>Rare card <span>· $19.99</span></div>",
@@ -124,6 +129,17 @@ PLANTS: dict[str, Plant] = {
     "6 a table that hides one column's values": Plant(
         "table-cols", _table("td:nth-child(3){visibility:hidden}"), _table("")
     ),
+    "6 a table with plain headers and one left": Plant(
+        "table-cols",
+        _table("tr:first-child th:nth-child(n+2){display:none}").replace(" scope=col", ""),
+        _table("").replace(" scope=col", ""),
+    ),
+    "6 a table whose rows end in one more cell": Plant(
+        "table-cols",
+        _table("td:nth-child(2){display:none}").replace("</td></tr>", "</td><td>x</td></tr>"),
+        _table("").replace("</td></tr>", "</td><td>x</td></tr>"),
+    ),
+    "6 a header with no size": Plant("table-cols", _table("th:nth-child(3){font-size:0}"), _table("")),
     "7 a dialog's main button first": Plant(
         "save-left", _dialog("primary", ""), _dialog("", "primary"), width=1280, says="not last"
     ),
@@ -176,6 +192,11 @@ PLANTS: dict[str, Plant] = {
         "<h2 style='width:300px'>Cards in my collection<span class=cn style='display:table'>10</span></h2>",
         "<h2 style='width:300px'>Cards in my collection <span class=cn>10</span></h2>",
     ),
+    "10 a count that takes the whole line": Plant(
+        "head-count",
+        "<h2 style='width:300px'><em>Decks</em> <span class=cn style='display:block'>10</span></h2>",
+        "<h2 style='width:300px'><em>Decks</em> <span class=cn>10</span></h2>",
+    ),
     "11 a filled link in a sentence in a div": Plant(
         "cap-in-text",
         "<div>Read the <a href='#' style='background:#ddd'>guide</a> before you start.</div>",
@@ -212,6 +233,16 @@ PLANTS: dict[str, Plant] = {
         "cut-text",
         "<div style='width:60px;overflow:hidden;white-space:nowrap'><b>What happens in it</b></div>",
         "<div style='position:absolute;width:1px;height:1px;overflow:hidden;white-space:nowrap'><b>What happens in it</b></div>",
+    ),
+    "a small link beside a label": Plant(
+        "target",
+        "<ul><li>Tools <a href='#'>Edit</a></li></ul>",
+        "<ul><li>Open <a href='#'>Tools</a>, then save.</li></ul>",
+    ),
+    "a small link beside another link": Plant(
+        "target",
+        "<p>Sort: <a href='#'>A</a> <a href='#'>B</a></p>",
+        "<p>Open <a href='#'>Home</a> or <a href='#'>Decks</a>: your decks are there.</p>",
     ),
     "a small link alone in a list row": Plant(
         "target",
