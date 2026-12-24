@@ -153,6 +153,10 @@ jobs:
 
   page-check:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -173,6 +177,8 @@ jobs:
         env:
           MTG_ONLY_EXPECTED_SKIPS: "1"
           MTG_RECORD_REACH: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+          MTG_TEST_PARTS: "8"
+          MTG_TEST_PART: ${{ matrix.part }}
 
   click-test:
     needs: [test, page-check]

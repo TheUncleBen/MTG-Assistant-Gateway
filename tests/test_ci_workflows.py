@@ -122,7 +122,7 @@ def _runs(job: dict) -> str:
     return " ".join(st.get("run", "") for st in job["steps"])
 
 
-def test_the_ui_page_check_runs_in_a_job_of_its_own() -> None:
+def test_the_ui_page_check_runs_in_jobs_of_its_own() -> None:
     jobs = _jobs()
     assert "--ignore=tests/test_ui_matrix_browser.py" in _runs(jobs["test"])
     assert _runs(jobs["page-check"]).endswith(" tests/test_ui_matrix_browser.py")
@@ -130,8 +130,9 @@ def test_the_ui_page_check_runs_in_a_job_of_its_own() -> None:
     assert {"page-check", "test", "lint"} <= set(jobs["claim"]["needs"])
 
 
-def test_the_unit_tests_run_in_eight_parts_that_each_report() -> None:
-    job = _jobs()["test"]
+@pytest.mark.parametrize("name", ["test", "page-check"])
+def test_the_tests_run_in_eight_parts_that_each_report(name: str) -> None:
+    job = _jobs()[name]
     parts = job["strategy"]["matrix"]["part"]
     assert parts == list(range(8))
     assert job["strategy"]["fail-fast"] is False

@@ -65,7 +65,9 @@ def page_ready(page, *, timeout: float = PAGE_MS, idle: bool = False) -> None:
 
 
 def _final_document(page, go):
-    docs = []
+    from playwright.sync_api import TimeoutError as PWTimeout
+
+    docs, unanswered = [], {}
 
     def seen(resp) -> None:
         try:
@@ -74,11 +76,24 @@ def _final_document(page, go):
         except Exception:
             pass
 
-    page.on("response", seen)
+    def ended(request) -> None:
+        unanswered.pop(request, None)
+
+    watch = {
+        "response": seen,
+        "request": lambda request: unanswered.update({request: f"{request.method} {request.url}"}),
+        "requestfinished": ended,
+        "requestfailed": ended,
+    }
+    for event, tell in watch.items():
+        page.on(event, tell)
     try:
         first = go()
+    except PWTimeout as exc:
+        raise PWTimeout(f"{exc} Unanswered: {', '.join(unanswered.values()) or 'nothing'}.") from exc
     finally:
-        page.remove_listener("response", seen)
+        for event, tell in watch.items():
+            page.remove_listener(event, tell)
     return docs[-1] if docs else first
 
 
