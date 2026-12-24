@@ -323,3 +323,38 @@ def test_the_type_line_never_covers_the_name_in_stacks(screen, server, width, si
         assert page.evaluate(COVERED) == [], px
     page.add_style_tag(content=".deckview .c > .ph > .ty{position:relative;top:-80px!important}")
     assert page.evaluate(COVERED)
+
+
+MARKED = r"""() => [...document.querySelectorAll('.deckview .c:has(> .ph)')].flatMap((c) => {
+  const box = (e) => {
+    if (e.matches('.pip')) return e.getBoundingClientRect();
+    const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect();
+  };
+  return [...c.querySelectorAll(':scope > .owned, :scope > .finish')].flatMap((m) => {
+    const a = m.getBoundingClientRect();
+    return [...c.querySelectorAll('.nm, .ty, .pip')].filter((e) => {
+      const b = box(e);
+      return b.width && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+        Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+    }).map((e) => c.dataset.card + ' ' + e.className);
+  });
+})"""
+
+
+@pytest.mark.parametrize("view", ["stacks", "grid", "scroll"])
+@pytest.mark.parametrize("width", [320, 360, 720])
+def test_no_mark_lies_on_the_words_of_a_small_empty_place(screen, server, width, view):  # noqa: F811
+    server.db.set_pref("user-1", "card.size", "s")
+    page = screen("phone")
+    page.set_viewport_size({"width": width, "height": 780})
+    _open(page, server.base, f"/decks/42?view={view}")
+    assert page.locator(".deckview .c > .owned").count()
+    for px in (14, 28):
+        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
+        redrawn(page)
+        redrawn(page)
+        assert page.evaluate(MARKED) == [], px
+    page.add_style_tag(
+        content=".deckview .c > .owned{inset:0!important;width:auto!important;height:auto!important}"
+    )
+    assert page.evaluate(MARKED)

@@ -460,7 +460,7 @@ summary:hover .disc,details > summary.fold-btn:hover{background:var(--surface-3)
 summary:focus-visible .disc,details > summary.fold-btn:focus-visible{outline:2px solid var(--focus);
   outline-offset:-2px}
 details > summary.fold-btn svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
-details > summary.fold-btn{padding-inline:1rem}
+details > summary.fold-btn{padding-inline:min(1rem,9vw)}
 .mode-list{border:1px solid var(--card-border);border-radius:var(--radius-panel);margin:.75rem 0}
 .mode-opt{position:relative;border-top:1px solid var(--border);background-clip:padding-box}
 .mode-opt:first-child{border-top:0}
@@ -609,6 +609,7 @@ button.thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .pip.hy[data-b=R]{--h2:#e49977} .pip.hy[data-b=G]{--h2:#a3c095}
 .suggest{position:relative;display:block;min-width:0}
 .suggest > input{width:100%}
+input[type=search]:placeholder-shown::-webkit-search-cancel-button{display:none}
 .suggest-list{position:absolute;top:calc(100% + 3px);left:0;right:0;z-index:70;margin:0;
   padding:.3rem 0;list-style:none;max-height:min(19rem,55vh);overflow:auto;overscroll-behavior:contain;
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
@@ -2231,7 +2232,7 @@ _TOPSEARCH_CSS = """
   .topbar .left{flex:0 1000 auto;min-width:max(var(--ctl-bar,44px),1.7857rem)}
   .topbar .brand{flex:0 1000 auto}
   .topbar .right{flex-basis:0;min-width:auto}
-  .topbar .topsearch{min-width:calc(8.1rem + 51px)} }
+  body .topbar .topsearch{min-width:calc(8.1rem + 51px)} }
 .suggest-list li.head{padding:.5rem 1rem .2rem;font-size:.78rem;font-weight:700;text-transform:uppercase;
   letter-spacing:.04em;color:var(--menu-head);cursor:default}
 .suggest-list li.head:hover{background:none}

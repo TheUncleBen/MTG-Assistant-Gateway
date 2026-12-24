@@ -558,7 +558,7 @@
   "use strict";
   var PLACE = ".cardgrid .pic, .deckview .c, .gf-card, .pptile .ppimg, .pppreview .ppbig, .cardview .pane, .watch-page .w-t .thumb";
   var STEPS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.2, 1.45, 1.75, 2.1, 2.6, 3.2];
-  var PLAIN = STEPS.indexOf(1);
+  var PLAIN = STEPS.indexOf(1), CLEAR = STEPS.indexOf(2.1);
   var seen = new Set(), all = new Set(), queued = false;
   function squeezed(name) {
     var words = name.textContent.trim().split(/\s+/).length;
@@ -566,6 +566,18 @@
     return lines >= 3 && words / lines < 2;
   }
   function tall(box) { return box.scrollHeight > box.clientHeight + 1; }
+  function marked(box) {
+    var marks = box.parentElement.querySelectorAll(":scope > :is(.owned, .finish, .tagdot)");
+    return Array.prototype.some.call(marks, function (mark) {
+      var m = mark.getBoundingClientRect();
+      return Array.prototype.some.call(box.querySelectorAll(".nm, .ty, .pip"), function (part) {
+        var range = document.createRange();
+        range.selectNodeContents(part);
+        var t = part.matches(".pip") ? part.getBoundingClientRect() : range.getBoundingClientRect();
+        return t.width && m.width && t.left < m.right && m.left < t.right && t.top < m.bottom && m.top < t.bottom;
+      });
+    });
+  }
   function split(box) {
     var walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), text;
     while ((text = walk.nextNode())) {
@@ -594,10 +606,13 @@
     }
     if (last !== PLAIN) {
       left.forEach(function (box) { box.classList.add("words-try"); });
-      for (broken = left; step <= last && broken.length; step++) {
-        broken.forEach(function (box) { size(box, step); });
-        broken = broken.filter(function (box) { return tall(box) || split(box); });
-      }
+      broken = left;
+      [CLEAR, last].forEach(function (end) {
+        for (step = 0; step <= end && broken.length; step++) {
+          broken.forEach(function (box) { size(box, step); });
+          broken = broken.filter(function (box) { return tall(box) || split(box) || (end === CLEAR && marked(box)); });
+        }
+      });
       left.forEach(function (box) { box.classList.remove("words-try"); });
       left = broken;
     }

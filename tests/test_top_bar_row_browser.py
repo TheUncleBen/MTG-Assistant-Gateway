@@ -103,7 +103,7 @@ def test_the_suggestions_of_the_top_search_are_whole_in_view(screen, server, key
 
 
 @pytest.mark.parametrize("text", [1, 2])
-@pytest.mark.parametrize("key", ["fold-600", "fold-open", "laptop"])
+@pytest.mark.parametrize("key", ["fold-600", "tablet", "fold-open", "laptop"])
 def test_a_long_server_name_never_pushes_the_bar_past_the_window(screen, server, key, text):  # noqa: F811
     page = screen(key)
     _bar(page, server.base, text)
