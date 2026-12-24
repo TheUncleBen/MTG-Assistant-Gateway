@@ -276,3 +276,19 @@ def test_the_full_stop_stays_with_its_address_on_a_new_page(pages, width: int) -
     stops = page.evaluate(STOPS)
     assert stops
     assert [s for s in stops if not s[1]] == []
+
+
+COUNTS = """() => [...document.querySelectorAll('main *, header *')].flatMap(e => [...e.childNodes])
+  .filter(t => t.nodeType === 3 && t.parentElement.getClientRects().length
+    && !t.parentElement.closest('script, style'))
+  .map(t => t.data).filter(v => /\\d (cards?|decks?|entries|entry|printings?)\\b/.test(v)
+    || /\\d\u00a0(cards?|decks?|entries|entry|printings?)\\b/.test(v))"""
+
+
+@pytest.mark.parametrize("path", ["/collection", "/decks", "/decks/42"])
+def test_a_count_keeps_its_ordinary_space(pages, path: str) -> None:  # noqa: F811
+    page = pages(path, 412)
+    page.evaluate(G.STILL)
+    counts = page.evaluate(COUNTS)
+    assert counts
+    assert [c for c in counts if "\u00a0" in re.sub(r"\u00a0\u00b7", "", c)] == []
