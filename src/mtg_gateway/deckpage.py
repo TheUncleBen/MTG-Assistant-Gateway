@@ -3618,10 +3618,11 @@ html.cardview-open{overflow:hidden}
 @media (min-width:1400px){
   .cardview .box{width:min(100%,66rem);grid-template-columns:minmax(224px,378px) minmax(0,1fr)} }
 @media (min-width:701px){
-  .cardview .pane > img,.cardview .pane > .ph{width:min(100%,calc((100vh - 6rem) * 5 / 7));
-    width:min(100%,calc((100dvh - 6rem) * 5 / 7));margin-inline:auto}
-  .cardview .pane:has(.flip:not([hidden])) > :is(img,.ph){
-    width:min(100%,calc((100dvh - 9.5rem) * 5 / 7))} }
+  .cardview{--pic-out:calc(max(1.5rem,var(--bar-room,60px)) + 4rem + 2px)}
+  .cardview .pane:has(.flip:not([hidden])){--pic-out:calc(max(1.5rem,var(--bar-room,60px)) + 4.5rem + 2px
+    + max(44px,var(--ctl)))}
+  .cardview .pane > img,.cardview .pane > .ph{width:min(100%,calc((100vh - var(--pic-out)) * 5 / 7));
+    width:min(100%,calc((100dvh - var(--pic-out)) * 5 / 7));margin-inline:auto} }
 .ctxmenu .headrow{display:flex;align-items:center;gap:.5rem;padding:0 .5rem .35rem 0;margin-bottom:.25rem;
   border-bottom:1px solid var(--border)}
 .ctxmenu .headrow .head{flex:1 1 auto;min-width:0;overflow-wrap:break-word;font-weight:700;border-bottom:0;

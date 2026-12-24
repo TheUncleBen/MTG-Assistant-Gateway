@@ -768,3 +768,33 @@ def test_every_page_with_the_card_viewer_draws_it_as_a_pop_up(go, path: str) -> 
         "(e) => [getComputedStyle(e).position, getComputedStyle(e.querySelector('.box')).display]"
     )
     assert got == ["fixed", "grid"]
+
+
+FLIPS = """(two) => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="70"/>';
+  const pic = 'data:image/svg+xml,' + encodeURIComponent(svg);
+  const card = { name: 'Delver', type: 'Creature', img: pic };
+  if (two) card.back = pic;
+  window.MtgCardView.open(card, []);
+}"""
+
+
+@pytest.mark.parametrize("two", [False, True])
+@pytest.mark.parametrize(
+    ("width", "height"),
+    [(740, 360), (844, 390), (915, 412), (720, 480), (911, 512), (1366, 560), (1366, 768)],
+)
+def test_the_viewers_picture_stands_whole_in_a_low_window(go, width: int, height: int, two: bool) -> None:
+    page = go("/decks/42?view=text", width, height)
+    page.evaluate(FLIPS, two)
+    page.locator(".cardview.open .pane").wait_for()
+    quiet(page)
+    assert page.locator(".cardview .flip").is_visible() == two
+    end = page.locator(".cardview .box").evaluate(
+        "(e) => e.getBoundingClientRect().bottom - parseFloat(getComputedStyle(e).paddingBottom)"
+    )
+    foot = page.locator(".cardview .pane").evaluate(
+        "(e) => Math.max(...[...e.children].filter((c) => c.getClientRects().length)"
+        ".map((c) => c.getBoundingClientRect().bottom))"
+    )
+    assert foot <= end + 1, (foot, end)
