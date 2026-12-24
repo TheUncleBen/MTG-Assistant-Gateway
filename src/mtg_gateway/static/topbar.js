@@ -1815,7 +1815,7 @@
     for (var i = 0; i < ms.length; i++) {
       var t = ms[i].target;
       if (t.nodeType === 1 && (t.matches(".mtgbox, .mtgbox-scrim, .cardview, .cardview > .box") ||
-          ms[i].type === "childList" && t === document.body)) { later(); return; }
+          ms[i].type === "childList" && t === document.body)) { lay(); return; }
     }
   }).observe(document.body, { attributes: true, attributeFilter: ["class", "open", "hidden"], childList: true, subtree: true });
   window.addEventListener("resize", later);
