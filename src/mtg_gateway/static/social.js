@@ -334,7 +334,7 @@
             socialRequest("DELETE", deckUrl + "/" + encodeURIComponent(c.id) + "?page=" + pg).then(function (d) {
               if (!d.ok) { yes.disabled = false; bar.textContent = ""; bar.appendChild(socialProblem(d)); bar.appendChild(no); return; }
               box.remove();
-              if (countEl) countEl.textContent = d.count === 1 ? "1 comment" : d.count + " comments";
+              if (countEl) countEl.textContent = String(d.count);
               if (!$(".cmt", thread)) thread.appendChild(el("p", "muted", noneYet));
             }).catch(function () { yes.disabled = false; bar.textContent = "No connection; the comment was not deleted."; });
           });
@@ -382,7 +382,7 @@
       }
       thread.textContent = "";
       me = typeof d.me === "number" ? d.me : null;
-      if (countEl) countEl.textContent = d.count === 1 ? "1 comment" : d.count + " comments";
+      if (countEl) countEl.textContent = String(d.count);
       if (!d.comments.length) { thread.appendChild(el("p", "muted", noneYet)); return; }
       d.comments.forEach(function (c) { thread.appendChild(render(c, 1)); });
       if (d.has_more) showMore(2);
@@ -568,7 +568,7 @@
         }
         textarea.value = ""; parentId = null; replyTo.hidden = true;
         if (form.__draft) form.__draft.clear();
-        if (countEl && !parentBox) { var n = (parseInt(countEl.textContent, 10) || 0) + 1; countEl.textContent = n === 1 ? "1 comment" : n + " comments"; }
+        if (countEl && !parentBox) countEl.textContent = String((parseInt(countEl.textContent, 10) || 0) + 1);
       };
       var lost = function () {
         var old = $(".notice", form); if (old) old.remove();

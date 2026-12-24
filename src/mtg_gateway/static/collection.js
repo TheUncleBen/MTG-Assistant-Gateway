@@ -348,9 +348,11 @@
     });
     addBox.addEventListener("keydown", function (e) {
       var t = e.target.closest("[data-coltab]");
-      if (!t || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+      var d = t ? window.MtgTabStep(e) : 0;
+      if (!d) return;
+      e.preventDefault();
       var tabs = $$("[data-coltab]", addBox), i = tabs.indexOf(t);
-      var n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+      var n = tabs[(i + d + tabs.length) % tabs.length];
       n.focus(); showTab(n.getAttribute("data-coltab"));
     });
     document.addEventListener("click", function (e) {

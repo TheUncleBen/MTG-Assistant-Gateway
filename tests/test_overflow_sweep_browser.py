@@ -49,6 +49,20 @@ FOLDERS = [
 ]
 LONG_TAGS = ["landfall-and-ramp-synergies-with-an-extra-long-tag-name", "budget under 100 (paper only)"]
 LONG64 = "Planeswalker_Archivist_of_the_Multiverse_and_Keeper_of_Every_Dk1"
+PRECON_WORDS = "\n\n".join(
+    [
+        "Command the seas and the wild places between them. Every land you play feeds the next wave, and "
+        "every creature that comes ashore is larger than the one before it.",
+        "How it plays: spend the first turns on mana and extra land drops, keep a hand full with the "
+        "commander's card draw, then turn the lands you have gathered into serpents, krakens and hydras.",
+        "What to look for: Avenger of Zendikar with a land still to play, Scute Swarm on an empty table, and "
+        "any board wipe that leaves your own lands alone.",
+        "First changes: trade the tapped lands for faster ones, add one more way to play lands from the "
+        "graveyard, and keep at least ten sources of ramp.",
+        "The deck comes ready to play with one hundred cards, two double-sided tokens for every token it "
+        "makes, a life tracker and a deck box. That is the end of the description.",
+    ]
+)
 LONG_CATS = [
     "Rampandlandfallsynergiesunbrokencategorynamenospace",
     "Card draw and card advantage engines for the long game ahead",
@@ -162,6 +176,8 @@ def server(tmp_path: Path):
         return r
 
     s.ark._listing_row = row
+    for deck_id in (42, 44):
+        s.ark.decks[deck_id]["description"] = PRECON_WORDS
     for deck_id in (42, 44, 45, 46, 47, 48, 49, 50):
         _as_live(s.ark.decks[deck_id], cards)
     s.ark.add_side_row(42, "Sol Ring")

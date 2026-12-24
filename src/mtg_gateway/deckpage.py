@@ -765,7 +765,8 @@ def comments_html(deck: Deck, *, writes_enabled: bool = True) -> str:
         f"data-root='{esc(deck.comment_root or '')}'>"
         f"<div class='panel-head'><h2>Comments <span class='cn' data-count></span></h2></div>"
         f"<div class='thread' data-src='/social/api/decks/{did}/comments'><p class='muted' role='status'>"
-        "Loading comments…</p></div>"
+        "Loading comments…</p><noscript><style>.comments .thread > [role=status]{display:none}</style>"
+        "<p class='muted'>Comments from Archidekt appear here.</p></noscript></div>"
         f"<div class='ui-actions center'><a class='btn btn-plain' href='https://archidekt.com/decks/{did}' "
         f"target='_blank' rel='noreferrer noopener'>{icon('external')}Read the thread on Archidekt</a></div>"
         f"{form}</section>"
@@ -1931,7 +1932,7 @@ def description_html(deck: Deck) -> str:
     if not text:
         body = "<p class='muted empty'><i>This deck has no description</i></p>"
     else:
-        paras = [p.strip() for p in re.split(r"\n\s*\n", text[:8000]) if p.strip()]
+        paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
         body = (
             "<div class='ui-fold' id='desc-body' data-fold>"
             + "".join(f"<p>{esc(p).replace(chr(10), '<br>')}</p>" for p in paras)
@@ -2374,18 +2375,24 @@ COMPARE_CSS = """
 .cmp-h{display:flex;align-items:baseline;gap:.35rem;margin:0 0 .5rem;overflow-wrap:break-word}
 .cmp-h .n{color:var(--text-muted);font-weight:400}
 .cmp-sub{margin-top:1rem}
-.cmp-t{--cols:4rem minmax(0,1fr) 44px;--cols-md:4rem minmax(0,1fr) 44px;--cols-sm:3.6rem minmax(0,1fr) 44px}
+.cmp-t{--cols:4rem minmax(0,1fr) var(--ctl-icon);--cols-md:4rem minmax(0,1fr) var(--ctl-icon);
+  --cols-sm:3.6rem minmax(0,1fr) var(--ctl-icon)}
 .cmp-t .tr{min-height:var(--ctl);align-items:center}
+@container (max-width:16em){
+  .cmp-t .tr:has(> .kebab){grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
+  .cmp-t .tr > .cardlink{grid-column:1;grid-row:2}
+  .cmp-t .tr > .kebab{grid-column:2;grid-row:1 / span 2} }
 .cmp-t .q{font-weight:900;color:var(--text-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .cmp-t .cardlink{display:flex;flex-direction:column;align-items:flex-start;min-height:var(--ctl);
   justify-content:center;
   width:100%;color:var(--text);text-align:left;cursor:pointer;user-select:none;-webkit-touch-callout:none}
 .cmp-t .cardlink .nm{color:var(--link);font-weight:700;overflow-wrap:break-word}
+.cmp-t .cardlink > :is(.nm,.s){max-width:100%}
 .cmp-t .cardlink .s{display:block;font-size:.86rem;color:var(--text-muted)}
 .cmp-t .cardlink:hover .nm{text-decoration:underline}
 .cmp-stats{margin:0 0 1rem}
 .cmp-st2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1rem;align-items:start}
-.cmp-st{--cols:minmax(0,1fr) 8rem;--cols-md:minmax(0,1fr) 8rem;--cols-sm:minmax(0,1fr) 7rem}
+.cmp-st{--cols:minmax(0,1fr) 8rem;--cols-md:minmax(0,1fr) 8rem;--cols-sm:minmax(0,1fr) fit-content(7rem)}
 .cmp-st .v{text-align:right;font-weight:900;font-variant-numeric:tabular-nums}
 .cmp-forge button.btn-primary{white-space:normal;text-align:left;line-height:1.2;margin:0}
 .cmp-forge > p{margin:0 0 .75rem}
@@ -3165,8 +3172,10 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .toolbar .quickrow > .histtools:not(:has(> :not([hidden]))){display:none}
 .bulkbar:not(.on):not(:has(> .pickstart)):not(:has(> .status:not(:empty))){display:none}
 @media (max-width:599.98px){ .toolbar .quickrow > :is(.pickstart,.histtools){display:none} }
-.toolbar .quickrow .addto{flex:1 0 auto;max-width:100%;min-height:var(--ctl);margin:0;justify-content:center}
-.toolbar .quickrow .addto .t{overflow-wrap:break-word;min-width:0;max-width:12rem}
+.toolbar .quickrow .addto{flex:1 1 auto;max-width:100%;min-height:var(--ctl);margin:0;justify-content:center;
+  padding-block:.35rem;border-radius:calc(var(--ctl) / 2);white-space:normal}
+.toolbar .quickrow .addto .t{overflow-wrap:break-word;min-width:0;text-wrap:balance}
+.toolbar .quickrow .addto svg.i{flex:none}
 .toolbar form.quick.looking input{cursor:progress}
 .toolbar .views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:.5rem 1rem;
   margin:0}
@@ -3434,19 +3443,30 @@ ul.rows{container-type:inline-size}
 @media (max-width:700px){
   .deckview.table ul.rows{grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
   .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none} }
-@container (max-width:47.7em){
+@container (max-width:599.9px) or (max-width:16em) or ((max-width:667.7px)
+  and (min-width:42.85em) and (max-width:47.7em)){
   .deckview.table ul.rows{grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
   .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none} }
-@container (max-width:22em){
+@container (min-width:600px) and (min-width:16.01em) and (max-width:47.7em)
+  and ((min-width:667.8px) or (max-width:42.84em)){
+  .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto auto}
+  .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
+  .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
+  .deckview.table ul.rows .ty{grid-column:2;grid-row:2}
+  .deckview.table ul.rows .mv{grid-column:3;grid-row:1}
+  .deckview.table ul.rows .mc{grid-column:4;grid-row:1}
+  .deckview.table ul.rows .set{grid-column:3;grid-row:2}
+  .deckview.table ul.rows .price{grid-column:4;grid-row:2}
+  .deckview.table ul.rows :is(.row,.th) > :is(.set,.price){display:block}
+  .deckview.table ul.rows .row > :is(.compmark,.custom-badge){grid-row:3;margin-top:.15rem} }
+@container (max-width:22em) and ((max-width:599.9px) or (max-width:16em)){
   .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto}
-  .deckview.table ul.rows .th .mc{display:none}
-  .deckview.table ul.rows > .row{grid-template-rows:auto auto;row-gap:0}
-  .deckview.table ul.rows > .row .mc{grid-column:2;grid-row:2;justify-self:start} }
+  .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
+  .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
+  .deckview.table ul.rows > :is(.row,.th) .mc{grid-column:2;grid-row:2;justify-self:start} }
 @container (max-width:10em){
   .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr)}
-  .deckview.table ul.rows .th .mv{display:none}
-  .deckview.table ul.rows > .row .mv{grid-column:2;grid-row:2;justify-self:end}
-  .deckview.table ul.rows > .row .mv:not(:empty)::before{content:"MV\\00a0"} }
+  .deckview.table ul.rows > :is(.row,.th) .mv{grid-column:2;grid-row:2;justify-self:end} }
 .deckview.brewer{columns:340px;column-gap:1.5rem}
 .deckview.brewer .stack{break-inside:avoid;page-break-inside:avoid;margin-bottom:1rem}
 ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padding:.4rem 0}
@@ -3728,7 +3748,8 @@ html.cardview-open{overflow:hidden}
 .seg-W{background:#f8f6d8} .seg-U{background:#92c5de} .seg-B{background:#8a8a8a} .seg-R{background:#e6948a}
 .seg-G{background:#a6d8a0} .seg-C{background:#cbc2bf}
 .ccards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:1rem;margin-top:1rem}
-.ccard{border:1px solid var(--border);border-radius:3px;padding:.75rem;background:var(--bg)}
+.ccard{border-radius:3px;padding:.75rem;
+  background:color-mix(in srgb,var(--surface-2) 35%,var(--surface))}
 .ccard .cname{font-weight:700;display:flex;align-items:center;gap:.4rem;margin-bottom:.25rem}
 .ccard .lbl{margin:.5rem 0 .25rem;font-size:.93rem}
 .pbar{position:relative;height:max(26px,calc(.8rem * 1.35 + 4px));border-radius:3px;
@@ -3870,6 +3891,10 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 @media (max-width:1000px){ .stats .grid{grid-template-columns:minmax(0,1fr)} }
 @container stats (max-width:48em){ .stats .grid{grid-template-columns:minmax(0,1fr)} }
 .description{font-size:1.143rem} .description .empty{color:var(--text-muted)}
+.description .ui-fold{line-height:1.5;overflow-wrap:break-word}
+.description .ui-fold > p{margin:0 0 1.5em}
+.description .ui-fold > p:last-child{margin-bottom:0}
+.description button.ui-fold-more:not([hidden]){display:flex;width:fit-content;margin:.75rem auto 0}
 .listbar .controls{display:grid;grid-template-columns:1fr repeat(2,minmax(140px,auto)) auto;gap:1rem;
   align-items:end}
 .listbar .field.grow{min-width:12rem}
