@@ -102,6 +102,19 @@ def test_the_suggestions_of_the_top_search_are_whole_in_view(screen, server, key
     assert box["x"] >= left and box["x"] + box["width"] <= page.viewport_size["width"], (box, left)
 
 
+@pytest.mark.parametrize("text", [1, 2])
+@pytest.mark.parametrize("key", ["fold-600", "fold-open", "laptop"])
+def test_a_long_server_name_never_pushes_the_bar_past_the_window(screen, server, key, text):  # noqa: F811
+    page = screen(key)
+    _bar(page, server.base, text)
+    for name in ("The Friday Night Magic Library of Our Town", "W" * 40):
+        page.evaluate("(n) => { document.querySelector('.topbar .brand .word').textContent = n }", name)
+        redrawn(page)
+        got = page.evaluate(BAR)
+        assert got["wide"] <= 0 and got["rows"] == 1 and got["gap"] >= 7.95, (name, got)
+        assert got["room"] >= got["hint"], (name, got)
+
+
 @pytest.mark.parametrize(
     ("css", "sees"),
     [

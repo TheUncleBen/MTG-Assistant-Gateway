@@ -2223,12 +2223,12 @@ _TOPSEARCH_CSS = """
   body.navrail:not(.app) .topbar a.bell{display:inline-flex}
   body.navrail:not(.app) .tabbar > a.bell{display:none}
   @container topbar (width >= 30.6em){ body.navrail:not(.app) .topbar .brand .word{display:inline} }
-  body:is(.app,.navrail) .topbar .left{flex:0 1000 auto;min-width:min-content}
+  body:is(.app,.navrail) .topbar .left{flex:0 1000 auto;min-width:max(var(--ctl-bar,44px),1.7857rem)}
   body:is(.app,.navrail) .topbar .brand{flex:0 1000 auto}
   body:is(.app,.navrail) .topbar .right{flex-basis:0;min-width:auto}
   body:is(.app,.navrail) .topbar .topsearch{min-width:min(8.1rem + 51px,100cqw - 7.8rem)} }
 @media (min-width:600px) and (max-width:1279.98px) and ((pointer:coarse) or (hover:none)){
-  .topbar .left{flex:0 1000 auto;min-width:min-content}
+  .topbar .left{flex:0 1000 auto;min-width:max(var(--ctl-bar,44px),1.7857rem)}
   .topbar .brand{flex:0 1000 auto}
   .topbar .right{flex-basis:0;min-width:auto}
   .topbar .topsearch{min-width:calc(8.1rem + 51px)} }
