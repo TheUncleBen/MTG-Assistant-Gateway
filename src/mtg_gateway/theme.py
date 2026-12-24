@@ -713,45 +713,47 @@ details.disclosure-detail{margin:.6rem 0 0;border-top:1px solid var(--border);pa
 .summary .del{color:var(--red-text);border-color:var(--red);background:var(--red-tint)}
 .summary .chg{color:var(--orange-text);border-color:var(--orange);background:var(--orange-tint)}
 ul.changes{list-style:none;margin:0 0 .75rem;padding:0;border:1px solid var(--border);
-  border-radius:var(--radius-panel);overflow:hidden;container-type:inline-size;display:grid;
-  grid-template-columns:minmax(6.8rem,max-content) minmax(0,1fr) auto}
-.changes li{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center;gap:.6rem;
+  border-radius:var(--radius-panel);overflow:hidden;container-type:inline-size}
+.changes li{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .6rem;
   padding:.5rem .75rem;border-bottom:1px solid var(--border-soft);border-left:5px solid var(--border)}
 .changes li:last-child{border-bottom:0}
 .changes .act{font-size:.78rem;font-weight:900;text-align:center;padding:.2rem .3rem;border-radius:3px;
-  border:1px solid;min-width:0;overflow-wrap:break-word}
-.changes .name{font-weight:700;font-size:1.05rem;overflow-wrap:break-word}
+  border:1px solid;flex:none;min-width:min(7.8rem,22cqi);max-width:100%;overflow-wrap:break-word}
+.changes .name{font-weight:700;font-size:1.05rem;overflow-wrap:break-word;
+  flex:1 1 min-content;min-width:0;max-width:100%}
 .changes .qty{font-weight:700;text-align:right;font-variant-numeric:tabular-nums;max-width:45cqi;
-  overflow-wrap:break-word}
-.changes .qty .was{color:var(--text-muted);font-weight:400;text-decoration:line-through}
+  margin-left:auto;min-width:0;overflow-wrap:break-word}
+.changes .qty .was,
+.changes li.count .was{color:var(--text-muted);font-weight:400;text-decoration:line-through}
 .changes li.add{border-left-color:var(--green);background:var(--green-tint)}
 .changes li.add .act,.changes li.add .qty{color:var(--green-text);border-color:var(--green)}
 .changes li.del{border-left-color:var(--red);background:var(--red-tint)}
 .changes li.del .act,.changes li.del .qty{color:var(--red-text);border-color:var(--red)}
 .changes li.del .name{text-decoration:line-through;text-decoration-thickness:2px;
   text-decoration-color:var(--red)}
-.changes li.del.qtychg .name{text-decoration:none}
+.changes li.count .name{text-decoration:none}
 .changes li.chg{border-left-color:var(--orange);background:var(--orange-tint)}
 .changes li.chg .act,.changes li.chg .qty{color:var(--orange-text);border-color:var(--orange)}
 .changes li.action .name{text-decoration:none;font-weight:700;display:flex;flex-direction:column;gap:.25rem}
 .changes li.action .qty{white-space:normal;max-width:9rem}
 .changes blockquote.said{margin:0;padding:.4rem .6rem;border-left:3px solid var(--border);
   background:var(--surface);color:var(--text);font-weight:400;white-space:pre-wrap;overflow-wrap:break-word}
-@media (max-width:420px){
-  ul.changes{grid-template-columns:minmax(6.8rem,max-content) minmax(0,1fr)}
-  .changes li{gap:.35rem .6rem}
-  .changes .qty{grid-column:2;text-align:left}
-  .changes li.add,.changes li.del:not(.action){
-    grid-template-columns:minmax(6.8rem,max-content) minmax(0,1fr) auto}
-  .changes li.add .qty,.changes li.del:not(.action) .qty{grid-column:auto;text-align:right}
+@container (max-width:44em){
+  .changes .qty,.changes li.action .qty{flex:1 1 100%;max-width:none;text-align:left;
+    padding-left:calc(min(7.8rem,22cqi) + .6rem)}
 }
-@container (max-width:22em){
-  .changes li,.changes li.add,.changes li.del:not(.action){grid-template-columns:minmax(0,1fr) auto}
-  .changes .act{grid-column:1/-1;justify-self:start}
-  .changes .name{grid-column:1}
-  .changes .qty{grid-column:2;text-align:right}
-  .changes li.action .qty,.changes li.chg .qty{grid-column:1/-1;text-align:left}
+@container (max-width:24em){
+  .changes .qty,.changes li.action .qty{padding-left:0}
 }
+@container (max-width:20em){
+  .changes .act{min-width:3.2rem}
+  .changes li:not(.count) .name{flex-basis:100%}
+}
+@container (max-width:14em){
+  .changes li.count .name{flex-basis:100%}
+}
+.changes li.count .qty:empty{display:none}
+.changes li.count .small{white-space:nowrap}
 details.raw{margin:.5rem 0 0}
 .apply{margin-top:1rem;padding:1rem;border:2px solid var(--orange);border-radius:var(--radius-panel);
   background:var(--orange-tint)}

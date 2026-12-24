@@ -1,22 +1,33 @@
 from __future__ import annotations
 
+import html
 import re
 from pathlib import Path
 
 from mtg_gateway import pages
 
 
-def test_a_count_change_reads_add_or_remove_never_change():
+def test_a_review_row_reads_add_or_remove_with_its_count_first():
+    from mtg_gateway.decks import row_line
+
     rows = [
+        {"kind": "add", "name": "Arcane Signet", "qty": 1},
+        {"kind": "remove", "name": "Forest", "qty": 2},
+        {"kind": "add", "name": "Swamp", "qty": 1, "zone": "side"},
         {"kind": "change", "name": "Sol Ring", "before": 1, "after": 2},
-        {"kind": "change", "name": "Island", "before": 30, "after": 28},
+        {"kind": "change", "name": "Island", "before": 30, "after": 28, "zone": "side"},
+        {"kind": "remove", "name": "Lurrus", "qty": 1, "companion_card": True},
+        {"kind": "change", "name": "Kozilek", "before": 15, "after": 14, "companion_card": True},
     ]
+    for r in rows:
+        out, _counts, _net = pages._change_rows([r], "")
+        read = re.sub(r"<span class='sr-only'>.*?</span>", "", out).replace("</span><span", "</span> <span")
+        read = " ".join(html.unescape(re.sub(r"<[^>]+>", "", read)).split())
+        want = re.sub(r"\((\d+) -> (\d+)\)", r"\1 → \2", row_line(r))
+        assert read == want, out
     out, counts, net = pages._change_rows(rows, "")
-    assert ">Change</span>" not in out, out
-    assert "<li class='add qtychg'><span class='act'>Add</span><span class='name'>1 Sol Ring</span>" in out
-    assert "<li class='del qtychg'><span class='act'>Remove</span><span class='name'>2 Island</span>" in out
-    assert "&rarr; 2)" in out and "&rarr; 28)" in out
-    assert counts["chg"] == 2 and net == -1
+    assert ">Change</span>" not in out and "+1" not in out and "-2" not in out, out
+    assert counts["add"] == 2 and counts["del"] == 2 and counts["chg"] == 3 and net == -3
 
 
 def test_the_chat_card_reads_add_or_remove_for_a_count_change():

@@ -2267,6 +2267,18 @@ def _was_now(was: Any, now: Any) -> str:
     return f"<span class='was'>{html.escape(str(was))}</span> &rarr; {html.escape(str(now))}"
 
 
+def _count_row(word: str, qty: int, r: dict[str, Any], was: str = "") -> str:
+    name = f"{qty} {html.escape(row_label(r))}"
+    if r.get("zone") == "side":
+        name += " (maybeboard/<wbr>sideboard)"
+    if r.get("companion_card"):
+        name += (f" {was}" if was else "") + html.escape(" (the deck's companion)")
+        was = ""
+    if isinstance(r.get("fold"), dict):
+        was += ". " + html.escape(commander_stays_text(r["fold"]))
+    return _li("add count" if word == "Add" else "del count", word, name, was.removeprefix(". "))
+
+
 def _restore_count(r: dict[str, Any]) -> str:
     if "changes" in r:
         n = int(r.get("changes") or 0)
@@ -2286,7 +2298,7 @@ def _change_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, dic
                 counts["add" if grow else "del"] += 1
                 net += int(m.group(2)) if grow else -int(m.group(2))
                 text = html.escape(f"{m.group(2)} {m.group(3)}")
-                out.append(_li("add" if grow else "del", "Add" if grow else "Remove", text))
+                out.append(_li("add count" if grow else "del count", "Add" if grow else "Remove", text))
                 continue
             counts["chg"] += 1
             out.append(_li("chg", "Change", html.escape(line)))
@@ -2298,33 +2310,22 @@ def _change_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, dic
             qty = int(r.get("qty") or 0)
             counts["add"] += 1
             net += qty
-            out.append(_li("add", "Add", name, f"+{qty}"))
+            out.append(_count_row("Add", qty, r))
         elif kind == "remove":
             qty = int(r.get("qty") or 0)
             counts["del"] += 1
             net -= qty
-            out.append(_li("del", "Remove", name, f"-{qty}"))
+            out.append(_count_row("Remove", qty, r))
         elif kind == "change":
             before, after = int(r.get("before") or 0), int(r.get("after") or 0)
             delta = after - before
             counts["chg"] += 1
             net += delta
-            grow = delta >= 0
-            out.append(
-                _li(
-                    "add qtychg" if grow else "del qtychg",
-                    "Add" if grow else "Remove",
-                    f"{abs(delta)} {name}",
-                    f"{'+' if grow else '-'}{abs(delta)} "
-                    f"<span class='small'>(<span class='sr-only'>copies </span>"
-                    f"<span class='was'>{before}</span> &rarr; {after})</span>"
-                    + (
-                        " " + html.escape(commander_stays_text(r["fold"]))
-                        if isinstance(r.get("fold"), dict)
-                        else ""
-                    ),
-                )
+            was = (
+                "<span class='small'><span class='sr-only'>copies </span>"
+                f"<span class='was'>{before}</span> &rarr; {after}</span>"
             )
+            out.append(_count_row("Add" if delta >= 0 else "Remove", abs(delta), r, was))
         elif kind == "category" and r.get("leaves"):
             qty = int(r.get("leaves") or 0)
             counts["del"] += 1

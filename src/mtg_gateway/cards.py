@@ -65,9 +65,15 @@ def card_html(name: str, public_url: str = "") -> str:
 
 _CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 _CSS_NAME = re.compile(r"[.#]([A-Za-z][\w-]*)")
+_CSS_NOT = re.compile(r":not\([^()]*\)")
+_WORD = re.compile(r"(?<![\w.-])[A-Za-z][\w-]*")
 
 
 def used_rules(css: str, page: str) -> str:
+    return _used(css, {*_WORD.findall(page), *(c for c in set(page) if c.isalpha())})
+
+
+def _used(css: str, words: set[str]) -> str:
     out: list[str] = []
     i, n = 0, len(css)
     while i < n:
@@ -82,8 +88,13 @@ def used_rules(css: str, page: str) -> str:
                 break
             end += 1
         head = _CSS_COMMENT.sub("", css[i:start]).strip()
-        groups = [_CSS_NAME.findall(g) for g in head.split(",")]
-        if head.startswith("@") or any(all(name in page for name in g) for g in groups):
+        if head.startswith(("@media", "@container")):
+            inner = _used(css[start + 1 : end], words)
+            if inner.strip():
+                out.append(css[i : start + 1] + inner + "}")
+        elif head.startswith("@") or any(
+            words.issuperset(_CSS_NAME.findall(_CSS_NOT.sub("", group))) for group in head.split(",")
+        ):
             out.append(css[i : end + 1])
         i = end + 1
     return "".join(out)
@@ -92,10 +103,15 @@ def used_rules(css: str, page: str) -> str:
 _COMMENT_LINES = re.compile(r"^[ \t]*/\*(?:(?!\*/).)*\*/[ \t]*\n", re.MULTILINE | re.DOTALL)
 
 
+_STYLE = re.compile(r"<style>.*?</style>", re.DOTALL)
+_CSS_LINE_END = re.compile(r"(?<=[{};,])\n|\n(?=\})")
+
+
 def shipped(html: str) -> str:
     html = _COMMENT_LINES.sub("", html)
     kept = (line.strip() for line in html.split("\n"))
-    return "\n".join(line for line in kept if line and not line.startswith("//")) + "\n"
+    html = "\n".join(line for line in kept if line and not line.startswith("//")) + "\n"
+    return _STYLE.sub(lambda m: _CSS_LINE_END.sub("", m[0]).replace(";}", "}"), html)
 
 
 def _add_card(

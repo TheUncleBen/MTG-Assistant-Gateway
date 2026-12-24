@@ -32,7 +32,7 @@ ul.changes li.nopic{grid-template-columns:minmax(0,1fr) auto}
 
 ul.changes li .qty{white-space:normal;text-align:right;overflow-wrap:break-word;max-width:min(20em,32vw)}
 
-@media (max-width:420px){
+@container (max-width:28em){
 
   ul.changes li:is(.add,.remove){grid-template-columns:auto minmax(0,1fr);
     grid-template-areas:"pic name" "pic sub" "pic qty";row-gap:2px;column-gap:10px}

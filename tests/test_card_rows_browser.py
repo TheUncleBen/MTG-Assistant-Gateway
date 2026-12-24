@@ -86,11 +86,11 @@ SQUEEZED = r"""() => { const out = [];
 CUT = r"""() => { const out = [];
   for (const li of document.querySelectorAll('ul.changes li:not(.group), .row')) { const box = li.getBoundingClientRect();
     for (const e of li.querySelectorAll('*')) if (e.clientWidth && getComputedStyle(e).overflowX !== 'visible' &&
-      e.scrollWidth > e.clientWidth + 1 && !e.closest('.sugg, svg')) out.push('clipped: ' + e.textContent);
+      e.scrollWidth > e.clientWidth + 1 && !e.closest('.sugg, svg, .sr-only')) out.push('clipped: ' + e.textContent);
     const w = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
     for (let t = w.nextNode(); t; t = w.nextNode()) {
-      if (/onerror=|x{30}/.test(t.nodeValue) || t.parentElement.closest('.sugg, svg')) continue;
-      const room = li.clientWidth - 20;
+      if (/onerror=|x{30}/.test(t.nodeValue) || t.parentElement.closest('.sugg, svg, .sr-only')) continue;
+      const own = getComputedStyle(li), room = li.clientWidth - Math.max(20, parseFloat(own.paddingLeft) + parseFloat(own.paddingRight));
       for (const m of t.nodeValue.matchAll(/[^ \u00a0]+/g)) { const g = document.createRange();
         g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
         const rs = [...g.getClientRects()].filter(q => q.width > 0);
@@ -340,4 +340,63 @@ def test_an_opened_cards_picture_keeps_its_size_and_its_way_back_stays_inside(br
                     bad.append((key, d.key, text, "past the side", seen[text]))
             if any(abs(a - b) > 1 for a, b in zip(seen[1]["picture"], seen[2]["picture"], strict=True)):
                 bad.append((key, d.key, "picture", seen[1]["picture"], seen[2]["picture"]))
+    assert bad == []
+
+
+@pytest.mark.parametrize("font", FONTS)
+def test_a_one_word_name_is_never_broken_while_its_row_has_room(browser, font: str) -> None:
+    long = "Asmoranomardicadaistinaculdacar"
+    cases = _cases()
+    plain = copy.deepcopy(cases["proposal"])
+    plain[2]["structuredContent"]["rows"] = [
+        {"kind": "add", "name": long, "qty": 1},
+        {"kind": "change", "name": long, "before": 15, "after": 14},
+    ]
+    cases["proposal-long"] = plain
+    bad = []
+    for d in M.DISPLAYS:
+        for key in ("picker", "scan", "decklist", "deck", "proposal-long"):
+            for text in (1, 2):
+                ctx, _, inner = _show(browser, key, d, text, font, cases[key])
+                if key != "proposal-long":
+                    inner.evaluate(
+                        "n => { document.querySelector('.row > * > .name').textContent = n; }", long
+                    )
+                    frame(inner)
+                    settled(inner)
+                bad += [(key, d.key, text, hit) for hit in inner.evaluate(CUT)]
+                ctx.close()
+    assert bad == []
+
+
+def test_the_review_pages_rows_give_their_words_the_room(browser) -> None:
+    from mtg_gateway import pages, theme
+
+    rows = [*ROWS, {"kind": "finish", "name": "Opt", "before": "Normal", "after": "Foil"}]
+    long = "Asmoranomardicadaistinaculdacar"
+    rows += [
+        {"kind": "add", "name": long, "qty": 1},
+        {"kind": "change", "name": long, "before": 15, "after": 14},
+    ]
+    rows += [{"kind": "commander", "before": "Opt", "after": long, "stays": long}]
+    rows += [{"kind": "commander", "before": long, "after": long}]
+    rows += [{"kind": "finish", "name": long, "before": "Normal", "after": "Foil"}]
+    items = pages._change_rows(rows, "")[0]
+    bad = []
+    for d in M.DISPLAYS:
+        for text in (1, 2):
+            page = browser.new_page(viewport={"width": d.width, "height": d.height})
+            page.set_content(
+                "<!doctype html><html lang='en' data-theme='light'>"
+                "<meta name='viewport' content='width=device-width'>"
+                f"<style>{theme.CSS}</style><body><main><section class='panel'>"
+                f"<ul class='changes'>{items}</ul></section></main>"
+            )
+            if text != 1:
+                page.evaluate(M.TEXT_SCALE, text)
+            frame(page)
+            bad += [(d.key, text, hit) for hit in page.evaluate(SQUEEZED) + page.evaluate(CUT)]
+            if page.evaluate("document.documentElement.scrollWidth - innerWidth") > 0:
+                bad.append((d.key, text, "scrolls sideways"))
+            page.close()
     assert bad == []
