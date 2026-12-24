@@ -604,7 +604,7 @@ def test_the_close_cross_of_a_tall_box_stays_in_view(go, width: int, height: int
 def test_the_close_cross_of_the_card_viewer_stays_in_view(
     go, width: int, height: int, mode: str | None
 ) -> None:
-    page = go("/decks/42", width, height)
+    page = go("/decks/42?view=text", width, height)
     _scale(page, mode)
     page.evaluate("() => document.querySelector('.deckview li.row').click()")
     page.locator(".cardview .acts").wait_for()
