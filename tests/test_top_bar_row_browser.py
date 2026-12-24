@@ -29,7 +29,8 @@ BAR = r"""() => {
     asked: input.placeholder,
     button: shown(bar.querySelector('.searchbtn')),
     name: (() => {
-      const word = bar.querySelector('.brand .word'), box = bar.querySelector('.brand').getBoundingClientRect();
+      const word = bar.querySelector('.brand .word');
+      const box = bar.querySelector('.brand').getBoundingClientRect();
       return shown(word) && word.getBoundingClientRect().bottom <= box.bottom + 1;
     })(),
     inBar: shown(bar.querySelector('a.bell')),
