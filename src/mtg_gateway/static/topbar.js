@@ -1583,7 +1583,7 @@
     }
     function tail(seg, i) {
       var c = seg.c[i], l = seg.l[i], d = seg.c[i + 1], own = seg.block;
-      if (!opts.span || !c.t || c.t !== d.t || c.b - c.a < 12 || fits(rects(c) && c.w, Math.min(inner(own), clipOf(own.parentElement)))) return;
+      if (!opts.span || !c.t || c.t !== d.t || c.b - c.a < 3 || fits(rects(c) && c.w, Math.min(inner(own), clipOf(own.parentElement)))) return;
       var a = rects(c), z = rects(d);
       if (!a.length || !z.length || !below(a[a.length - 1], z[0])) return;
       l.join = true;
