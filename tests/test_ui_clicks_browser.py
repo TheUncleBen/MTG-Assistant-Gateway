@@ -38,3 +38,15 @@ def test_no_control_is_dead_or_broken(server: Server, screen: str, tmp_path: Pat
         f"{r['verdict']}: {r['page']} {r.get('via') or ''} {r.get('kind', '')} {r.get('text', '')!r} {r.get('detail', '')}"
         for r in bad
     )
+
+
+def test_putting_the_site_back_keeps_every_category_number(server: Server) -> None:  # noqa: F811
+    ark = server.ark
+    fresh = C.Fresh(server)
+
+    def numbers(order: list[int]) -> dict[int, list[int]]:
+        return {n: [c["id"] for c in ark._deck_for(ark.decks[n], "alice")["categories"]] for n in order}
+
+    first = numbers(sorted(ark.decks))
+    fresh.restore()
+    assert numbers(sorted(ark.decks, reverse=True)) == first

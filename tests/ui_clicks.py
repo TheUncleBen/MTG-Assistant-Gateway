@@ -164,6 +164,8 @@ class Fresh:
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
             )
         ]
+        for deck in server.ark.decks.values():
+            server.ark._category_ids(deck)
         self.ark = {
             k: copy.deepcopy(v)
             for k, v in vars(server.ark).items()
