@@ -192,6 +192,36 @@ PLANTED |= {
             " .pic{display:block;background:#999;font-size:16px;width:6em;height:8em}",
         },
     ),
+    "a picture that grows behind a button that Escape closes": (
+        "pic-grew",
+        "pic",
+        {
+            "MAIN": "<script>onkeydown=e=>{if(e.key==='Escape')row.innerHTML=''}</script>"
+            "<button onclick=\"row.innerHTML=row.innerHTML?'':'<span class=pic></span>'\">Details"
+            "</button><p id=n>0</p><div id=row></div><script>setInterval(()=>{"
+            "n.textContent=Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize))},5)</script>",
+            "CSS": ".pop{bottom:80px} .pic{display:block;background:#999;width:6rem;height:8rem}",
+        },
+    ),
+    "a running time that is gone at large text": (
+        "gone-200",
+        "10 min so far",
+        {
+            "MAIN": "<p id=n>10 min so far.</p><script>new ResizeObserver(()=>{let k=parseFloat("
+            "getComputedStyle(n).fontSize)>20;n.textContent=k?'':n.textContent}).observe(n)</script>",
+            "CSS": ".pop{bottom:80px} #n{font-size:1rem;width:max-content}",
+        },
+    ),
+    "a picture that grows after a like button in a list": (
+        "pic-grew",
+        "pic",
+        {
+            "MAIN": "<ul><li><button onclick=\"row.innerHTML='<p>Added words</p>'\">List</button></li>"
+            "<li><button onclick=\"row.innerHTML='<span class=pic></span>'\">Grid</button></li></ul>"
+            "<div id=row></div>",
+            "CSS": ".pop{bottom:80px} .pic{display:block;background:#999;width:6rem;height:8rem}",
+        },
+    ),
     "a picture that grows after the second of two like buttons": (
         "pic-grew",
         "pic",
@@ -205,6 +235,12 @@ PLANTED |= {
 }
 SOUND = {
     "a picture that keeps its size": {"MAIN": f"<span class=pic style='{CARD}92.4px'></span>"},
+    "a running time that moves on": {
+        "MAIN": "<p id=n>10 min so far.</p><script>new ResizeObserver(()=>{let k=parseFloat("
+        "getComputedStyle(n).fontSize)>20;n.textContent=k?'11 min so far.':n.textContent})"
+        ".observe(n)</script>",
+        "CSS": ".pop{bottom:80px} #n{font-size:1rem;width:max-content}",
+    },
     "a page that a button changes": {
         "MAIN": "<button onclick=\"document.getElementById('row').innerHTML="
         "'<p>Added words</p><span class=pic></span>'\">Show</button><div id=row></div>",

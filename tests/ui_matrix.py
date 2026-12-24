@@ -722,7 +722,7 @@ CHECKS = (
     const atEnd = br.right - r.right <= 12, atStart = r.left - br.left <= 12;
     const atFoot = formSave && ![...b.form.querySelectorAll('input:not([type=hidden]), select, textarea')]
         .some((f) => visible(f) && f.getBoundingClientRect().top >= r.bottom - 2);
-    const atHead = opts.app && formSave && ![...b.form.querySelectorAll('input:not([type=hidden]), select, textarea')]
+    const atHead = opts.app && formSave && !!b.closest('.form-save') && ![...b.form.querySelectorAll('input:not([type=hidden]), select, textarea')]
         .some((f) => visible(f) && f.getBoundingClientRect().bottom <= r.top + 2);
     if (formSave && atEnd && (atFoot || atHead)) continue;
     if (atEnd) {
@@ -874,8 +874,9 @@ CHECKS = (
       add('unstyled', el, 'an opened card viewer drawn without its styles, in the page instead of over it');
   }
 
-  let text = document.body.innerText;
-  for (const sel of document.querySelectorAll('select')) if (sel.innerText.trim()) text = text.replace(sel.innerText, [...sel.selectedOptions].map(o => o.text).join(' '));
+  const whole = document.body.innerText;
+  let text = whole;
+  for (const sel of document.querySelectorAll('select')) if (!sel.multiple && sel.size < 2 && sel.innerText.trim()) text = text.replace(sel.innerText, [...sel.selectedOptions].map(o => o.text).join(' '));
   const raws = [
     [/\b(undefined|NaN)\b/, 'a program value'], [/\[object \w+\]/, 'a program value'],
     [/(^|[\s:(])(null|None)([\s).,]|$)/m, 'an empty value'],
@@ -883,8 +884,8 @@ CHECKS = (
     [/[$€£]\d[\d,]*\.\d(?!\d)/, 'a price with one decimal'],
     [/\b\d+\.\d{4,}\b/, 'a number with four or more decimals'],
   ];
-  for (const [re, what] of raws) { const m = text.match(re);
-    if (m) add('raw-value', null, what + ' shown: "' + text.substr(Math.max(0, m.index - 20), 60).replace(/\s+/g, ' ') + '"'); }
+  for (const [re, what] of raws) { const from = what === 'an empty value' ? text : whole, m = from.match(re);
+    if (m) add('raw-value', null, what + ' shown: "' + from.substr(Math.max(0, m.index - 20), 60).replace(/\s+/g, ' ') + '"'); }
   const wEnv = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let t = wEnv.nextNode(); t; t = wEnv.nextNode()) {
     const envm = t.nodeValue.match(/\bMTG_[A-Z0-9_]{3,}\b/);
@@ -1973,7 +1974,7 @@ CHECKS = (
     for (const [t, l] of named) {
       const px = drawnSize(l), own = parseFloat(getComputedStyle(t).fontSize), was = +l.getAttribute('data-l0') || 0;
       if (opts.text > 1 && was && px < was * .99) { add('nav-label', l, 'its name is ' + px.toFixed(1) + 'px at ' + Math.round(opts.text * 100) + '% text and ' + was.toFixed(1) + 'px at 100%'); break; }
-      if (px < own * .97 && !(bottom && full)) { add('nav-label', l, 'its name is ' + px.toFixed(1) + 'px where its tab has room for more (' + own.toFixed(1) + 'px)'); break; }
+      if (px < own * .97 && !(bottom && full && opts.text > 1)) { add('nav-label', l, 'its name is ' + px.toFixed(1) + 'px where its tab has room for more (' + own.toFixed(1) + 'px)'); break; }
       if (Math.abs(px - drawnSize(named[0][1])) > .3) { add('nav-label', l, 'names of two sizes in one bar: ' + px.toFixed(1) + ' and ' + drawnSize(named[0][1]).toFixed(1) + 'px'); break; }
     }
     if (gone.length) add('nav-label', navb, gone.length + ' of ' + tabs.length + ' places show no name (' + (getComputedStyle(navb).flexDirection === 'column' ? 'rail' : 'bottom bar') + ')');
@@ -2281,9 +2282,14 @@ CHECKS = (
   }
   const cellDrawn = (e) => {
     if (!e || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden' || e.getBoundingClientRect().width <= 1) return false;
-    if (e.querySelector('svg, img, input')) return true;
-    const rg = document.createRange(); rg.selectNodeContents(e);
-    return rg.getBoundingClientRect().height > 1 && rg.getBoundingClientRect().width > 1;
+    if ([...e.querySelectorAll('svg, img, input:not([type=hidden])')].some(visible)) return true;
+    const wk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), rg = document.createRange();
+    for (let t = wk.nextNode(); t; t = wk.nextNode()) {
+      if (!t.nodeValue.trim() || getComputedStyle(t.parentElement).visibility === 'hidden') continue;
+      rg.selectNodeContents(t);
+      if (rg.getBoundingClientRect().height > 1 && rg.getBoundingClientRect().width > 1) return true;
+    }
+    return false;
   };
   const cellAt = (row, at) => {
     let i = 0;
@@ -2299,9 +2305,9 @@ CHECKS = (
     const rows = [...box.querySelectorAll('tr, .tr, .row')].filter(r => r !== hd && !r.matches('.th') && !r.querySelector(':scope > th[scope=col], :scope > th + th') && r.closest('table, .ui-table, ul.rows') === box && visible(r));
     const deck = hd.matches('.deckview.table ul.rows > .th');
     for (const h of heads) {
-      const key = deck && [...h.classList][0], i = [...hd.children].indexOf(h);
-      if (deck && !key) continue;
-      const cells = rows.map(r => key ? r.querySelector('.' + key) : cellAt(r, i)).filter(c => c && (c.textContent.trim() || c.querySelector('svg, img, input')));
+      const key = deck && [...h.classList][0], i = [...hd.children].slice(0, [...hd.children].indexOf(h)).reduce((n, c) => n + (c.colSpan || 1), 0);
+      if ((deck && !key) || h.colSpan > 1) continue;
+      const cells = rows.map(r => key ? r.querySelector('.' + key) : cellAt(r, i)).filter(c => c && (c.textContent.trim() || c.querySelector('svg, img, input:not([type=hidden])')));
       if (!cells.length || cells.some(cellDrawn) === cellDrawn(h)) continue;
       add('table-cols', h, 'the column "' + h.textContent.trim() + '" ' + (cellDrawn(h) ? 'has its header and hides its values' : 'shows its values and hides its header'));
     }

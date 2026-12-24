@@ -424,6 +424,7 @@
         const low = was.text.toLowerCase();
         if (was.live) continue;
         if (words.includes(low) || named.has(low)) continue;
+        if (/^\d+ (s|sec|min|h)\b.* so far\.?$/.test(low) && words.replace(/\d+/g, '#').includes(low.replace(/\d+/g, '#'))) continue;
         if (shorts.some(([a, b]) => a === was.text && words.includes(b.toLowerCase()))) continue;
         if (was.el instanceof SVGElement && was.el.getAttribute('display') === 'none' && [...was.el.parentElement.querySelectorAll('text')].filter(drawn).length > 1) {
           out.excused.push({ rule: 'axis-label', el: was.what, grew: 0 });
@@ -582,7 +583,7 @@
   const OPEN = 'details.dd > summary, details.pickm > summary, [aria-haspopup]:not([aria-haspopup=false]), .kebab, [data-box-open], .sp-open, .msel-btn, input[role=combobox], input[list], ' +
     '.cardlink, button[data-card], a[data-card], .deckview .row, .deckview .c, .bn-open, [data-bell], [data-bell-open]';
   P.openers = (root) => {
-    const out = [], count = {}, group = {};
+    const out = [], count = {}, words = {};
     const all = [...new Set([...root.querySelectorAll(OPEN), ...[...root.querySelectorAll('button, a.btn')].filter((b) => /…\s*$/.test(squash(b.textContent))),
       ...[...root.querySelectorAll('button:not([role=option], [role=menuitemcheckbox], [role=tab], [role=switch], .bx, .close), [role=button]' + (root === document.body ? ', main a[href][class]' : ', a[href][role=menuitem], .menu a[href]'))]])];
     for (const el of all) {
@@ -594,11 +595,12 @@
       const box = el.getAttribute('data-box-open') || '';
       const sig = [el.tagName, [...el.classList].filter((c) => !/^(on|sel|active|mv-|wide-word)/.test(c)).sort().join('.'), el.getAttribute('aria-haspopup') || '', box,
         /…\s*$/.test(squash(el.textContent)) || el.matches('.msel-btn, input') || root !== document.body ? label(el).replace(/“[^”]*”/g, '“”') : '', card ? 'card' : '', up ? up.classList[0] || '' : ''].join('|');
-      const n = (count[sig] = (count[sig] || 0) + 1);
       const plain = !el.matches(OPEN) && !/…\s*$/.test(squash(el.textContent));
-      if (n === 1) group[sig] = el.parentElement;
-      const beside = plain && root === document.body && el.parentElement === group[sig];
-      if (n > (beside ? 4 : el.matches('.kebab, summary') && root === document.body ? 2 : 1)) continue;
+      const many = plain && root === document.body, word = label(el).replace(/“[^”]*”/g, '“”').replace(/\d+/g, '#');
+      if (many && (words[sig] = words[sig] || new Set()).has(word)) continue;
+      if (many) words[sig].add(word);
+      const n = (count[sig] = (count[sig] || 0) + 1);
+      if (n > (many ? 4 : el.matches('.kebab, summary') && root === document.body ? 2 : 1)) continue;
       out.push({ el, plain, sig: sig + '#' + n, what: name(el) + ' "' + label(el).slice(0, 40) + '"' });
     }
     return out;
@@ -822,9 +824,8 @@
     const changes = new Map();
     const pageAfter = async (path, way, said, mode) => {
       if (mode.factor === 1) { changes.set(way, behindIt()); return; }
-      if (behindIt() !== changes.get(way) && behindIt() !== before) await again(path);
-      await P.unscale();
-      await P.quiet();
+      const same = async () => { await P.unscale(); await P.quiet(); return behindIt() === changes.get(way); };
+      if (!await same()) { await again(path); if (!await same()) { res.stuck.push('the page after ' + said + ' is not the page of 100% [' + mode.key + ']'); return; } }
       const plain = P.snap(document.body);
       await P.setScale(mode.name, mode.factor);
       await P.quiet();
@@ -926,7 +927,8 @@
                 await sleep(100);
                 await P.quiet();
                 last = new Set((drawn(root) ? (await P.reach(root, opts)).out : []).map((f) => f.kind + f.el));
-                if (!got.out.some((f) => last.has(f.kind + f.el) && !sure.has(f.kind + f.el))) break;
+                const open = got.out.filter((f) => !sure.has(f.kind + f.el)), again = open.filter((f) => last.has(f.kind + f.el));
+                if (!again.length || (i && again.length === open.length)) break;
               }
               got.out = got.out.filter((f) => last.has(f.kind + f.el));
               got.out.forEach((f) => sure.add(f.kind + f.el));

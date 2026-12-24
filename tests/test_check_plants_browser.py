@@ -249,11 +249,26 @@ PLANTS: dict[str, Plant] = {
     ),
     "the app's Save under the first field": Plant(
         "stranded",
-        "<form><input aria-label=Name style='display:block'><div style='display:flex;justify-content:flex-end'>"
+        "<form><input aria-label=Name style='display:block'><div class=form-save style='display:flex;justify-content:flex-end'>"
         "<button>Save profile</button></div><input aria-label=City style='display:block'></form>",
-        "<form><div style='display:flex;justify-content:flex-end'><button>Save profile</button></div>"
+        "<form><div class=form-save style='display:flex;justify-content:flex-end'><button>Save profile</button></div>"
         "<input aria-label=Name style='display:block'><input aria-label=City style='display:block'></form>",
         app=True,
+    ),
+    "a program value as a choice of a list": Plant(
+        "raw-value",
+        "<select aria-label=Format><option>Commander</option><option>undefined</option></select>",
+        "<select aria-label=Format><option>Commander</option><option>Modern</option></select>",
+    ),
+    "every name of the bottom bar tiny at normal text": Plant(
+        "nav-label", "<style>.lbl{zoom:.3}</style>" + _bar(), "<style>.lbl{zoom:1}</style>" + _bar()
+    ),
+    "a hidden column after a cell over two columns": Plant(
+        "table-cols",
+        "<table><tr><th colspan=2>Name</th><th scope=col>Cost</th></tr>"
+        "<tr><td>Sol</td><td>Ring</td><td style='visibility:hidden'>1</td></tr></table>",
+        "<table><tr><th colspan=2>Name</th><th scope=col>Cost</th></tr>"
+        "<tr><td>Sol</td><td style='visibility:hidden'>Ring</td><td>1</td></tr></table>",
     ),
     "a small link beside a label": Plant(
         "target",
