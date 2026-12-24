@@ -116,7 +116,7 @@
     "details[open] > .menu"];
   var HOLDS = "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=menuitem], [role=option]";
   var PICTURES = ", img, .ph";
-  var GAP = 8, room = 0, moved = null, soon = false, late = null, held = null, nudged = [];
+  var LEAST = 72, GAP = 8, room = 0, moved = null, soon = false, late = null, held = null, nudged = [];
   function drawn(e) { return e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden"; }
   function panel() {
     for (var i = 0; i < PANELS.length; i++) {
@@ -250,7 +250,9 @@
     if (!spots && p) spots = freeOf(field.concat(holders(p, HOLDS + PICTURES))) || freeOf(field.concat(holders(p, HOLDS)));
     if (!spots && field.length) {
       var small = window.innerHeight / 2 / notes.length - GAP;
-      spots = freeOf(field.concat(box ? [box] : []), small) || freeOf(field, small);
+      [field.concat(box ? [box] : []), field].forEach(function (taken) {
+        for (var cap = small; !spots && cap >= LEAST; cap -= GAP) spots = freeOf(taken, cap);
+      });
     }
     if (p) notes.forEach(function (n, i) { n.style.width = sizes[i].width + "px"; });
     if (spots) {
@@ -261,7 +263,7 @@
     } else {
       var foot = p ? edge : sizes[0].bottom;
       var share = p ? Math.min(window.innerHeight / 2, Math.max(window.innerHeight - 248, window.innerHeight / 3)) : foot;
-      var most = (share - GAP * notes.length) / notes.length;
+      var most = Math.max(LEAST, (share - GAP * notes.length) / notes.length);
       notes.forEach(function (n, i) {
         var h = Math.min(sizes[i].height, most);
         if (h < sizes[i].height) n.style.maxHeight = h + "px";
@@ -287,7 +289,8 @@
   }
   function watch(notes, p) {
     if (!window.ResizeObserver || !window.MutationObserver) return;
-    var now = notes.length ? notes.concat(p ? [p] : []) : [];
+    var typing = notes.length && document.activeElement && document.activeElement.closest(".suggest");
+    var now = notes.length ? notes.concat(p ? [p] : [], typing ? [typing] : []) : [];
     if (held && held.list.length === now.length && held.list.every(function (e, i) { return e === now[i]; })) return;
     if (held) { held.seen.disconnect(); held.grown.disconnect(); }
     held = null;
@@ -300,10 +303,12 @@
     };
     now.forEach(function (e) { held.seen.observe(e); });
     if (p) held.grown.observe(p, { childList: true, subtree: true });
+    if (typing) held.grown.observe(typing, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"] });
   }
   if (window.MutationObserver) new MutationObserver(function (list) {
     if (document.querySelector(NOTES) || room || list.some(function (m) { return Array.prototype.some.call(m.removedNodes, function (n) { return n.matches && n.matches(NOTES); }); })) place();
   }).observe(document.body, { childList: true });
+  document.addEventListener("focusin", function () { if (document.querySelector(NOTES)) placeSoon(); });
   window.addEventListener("resize", function () { if (document.querySelector(NOTES)) placeSoon(); });
   window.MtgLayers = {
     room: function () { return room; },

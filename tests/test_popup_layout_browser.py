@@ -1134,17 +1134,47 @@ def test_a_message_never_covers_the_field_someone_types_in(go, mode: str | None)
         assert hit == [True, True, True], text
 
 
-@pytest.mark.parametrize("width", [673, 1280])
-def test_a_message_covers_no_row_of_a_menu_on_the_page(go, width: int) -> None:
-    page = go("/decks/42?view=text", width, 800)
+@pytest.mark.parametrize("late", [False, True])
+@pytest.mark.parametrize("view", ["text", "stacks"])
+def test_a_message_covers_neither_the_add_field_nor_its_suggestions(go, view: str, late: bool) -> None:
+    page = go(f"/decks/42?view={view}", 360, 640)
     _scale(page, "text")
-    for i in range(page.locator("header details.dd > summary, .tabbar details.dd > summary").count()):
-        head = page.locator("header details.dd > summary, .tabbar details.dd > summary").nth(i)
-        if not head.is_visible():
-            continue
-        head.click()
+    field = page.locator("#quick")
+    field.evaluate("(e) => window.scrollBy(0, e.getBoundingClientRect().top - 286)")
+    if late:
         page.evaluate(SAY, LONG_ERROR)
-        quiet(page)
-        assert page.evaluate(COVERED, "details[open] > .menu") == [], i
-        page.keyboard.press("Escape")
-        page.locator(".toast .close").evaluate("(e) => e.click()")
+    field.press_sequentially("so")
+    page.locator(".suggest-list li").first.wait_for()
+    if not late:
+        page.evaluate(SAY, LONG_ERROR)
+    quiet(page)
+    page.wait_for_timeout(400)
+    got = page.evaluate(
+        "() => { const n = document.querySelector('.toast').getBoundingClientRect();"
+        " return [...document.querySelectorAll('#quick, .suggest-list li')]"
+        ".filter((e) => e.getClientRects().length).filter((e) => { const r = e.getBoundingClientRect();"
+        " return r.top < n.bottom && n.top < r.bottom; }).map((e) => e.id || e.textContent); }"
+    )
+    assert got == []
+
+
+def test_three_messages_stay_apart_in_a_low_window(go) -> None:
+    page = go("/decks/42?view=text", 740, 360)
+    _scale(page, "text")
+    _over(page, "card viewer")
+    page.evaluate(SAY, LONG_ERROR)
+    page.evaluate(SAY_TOO, "Saving Cultivate: 2 copies…")
+    page.evaluate(SAY_TOO, "The connection is lost.")
+    quiet(page)
+    rects = sorted((n.evaluate(RECT) for n in page.locator(".toast").all()), key=lambda r: r[1])
+    assert rects[-1][3] <= 360, rects
+    assert all(a[3] <= b[1] for a, b in zip(rects, rects[1:], strict=False)), rects
+
+
+def test_a_message_covers_no_row_of_the_wide_top_bars_menu(go) -> None:
+    page = go("/decks/42?view=text", 900, 420)
+    page.locator("details.navmore > summary").click()
+    page.locator("details.navmore[open] > .menu").wait_for()
+    page.evaluate(SAY, LONG_ERROR)
+    quiet(page)
+    assert page.evaluate(COVERED, "details[open] > .menu") == []
