@@ -9,7 +9,7 @@ from . import ui_matrix as M
 from .test_layout_checks_browser import pages  # noqa: F401
 from .test_overflow_sweep_browser import server  # noqa: F401
 from .test_text_fitter_browser import LINES
-from .waits import open_page, redrawn
+from .waits import open_page, redrawn, resize
 
 pytest.importorskip("playwright")
 
@@ -52,9 +52,9 @@ def test_the_collection_count_is_never_cut(pages, spacing: float) -> None:  # no
     page = pages("/collection", 320, scale=2)
     page.add_style_tag(content=f"main h1{{letter-spacing:{spacing}px !important}}")
     page.evaluate("() => window.dispatchEvent(new Event('resize'))")
-    page.set_viewport_size({"width": 321, "height": 1000})
+    resize(page, {"width": 321, "height": 1000})
     redrawn(page)
-    page.set_viewport_size({"width": 320, "height": 1000})
+    resize(page, {"width": 320, "height": 1000})
     page.evaluate(G.STILL)
     count = page.locator("main h1 .cn").first.inner_text().strip()
     lines = page.evaluate(LINES, "main h1")
@@ -152,7 +152,7 @@ def test_no_glued_run_breaks_at_any_width(pages, path: str) -> None:  # noqa: F8
     for text in (1, 2):
         page.evaluate(M.TEXT_SCALE, text)
         for width in range(320, 901, 116):
-            page.set_viewport_size({"width": width, "height": 1000})
+            resize(page, {"width": width, "height": 1000})
             page.evaluate(G.STILL)
             found += [(text, width, h) for h in page.evaluate(G.BROKEN)]
     assert found == []
@@ -261,7 +261,7 @@ def test_the_full_stop_stays_with_its_address_at_every_width(pages, path: str) -
     page = pages(path, 412)
     alone = []
     for width in range(400, 319, -1):
-        page.set_viewport_size({"width": width, "height": 900})
+        resize(page, {"width": width, "height": 900})
         page.evaluate(G.STILL)
         stops = page.evaluate(STOPS)
         assert stops

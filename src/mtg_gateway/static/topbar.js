@@ -1584,27 +1584,20 @@
       home.insertBefore(g, first);
       while (g.lastChild !== last) g.appendChild(g.nextSibling);
     }
-    function over(s, by) {
-      s.style.position = by ? "relative" : ""; s.style.left = by; s.style.marginLeft = by && "-" + by;
-    }
     function stop(box, c, segs, out) {
       var end = c.el.closest(".stop") || c.t, whole = end.previousSibling, g = document.createRange();
       if (!whole || whole.nodeType !== 1 || !whole.contains(box) || c.a !== 0) return;
       rects(c);
       g.selectNodeContents(box);
       var w = Array.prototype.reduce.call(g.getClientRects(), function (a, q) { return a + q.width; }, 0);
-      var room = segs.space(), long = !fits(w, room), hang = !long && !fits(w + c.w, room) ? Math.floor(c.w * 64) / 64 + "px" : "";
+      var long = !fits(w + c.w, segs.space());
       if (box.classList.contains("brk") === long) out.push(function () { box.className = long ? "brk-long" : "brk"; });
-      if (end.nodeType === 1) {
-        if (Math.abs((parseFloat(end.style.left) || 0) - (parseFloat(hang) || 0)) > 0.05) out.push(function () { over(end, hang); });
-        return;
-      }
+      if (end.nodeType === 1) return;
       out.push(function () {
         var tie = document.createElement("span"), s = document.createElement("span"), n = c.b - c.a;
         tie.className = "glue";
         s.className = "stop";
         s.textContent = word(c);
-        over(s, hang);
         end.nodeValue = end.nodeValue.slice(n);
         whole.parentNode.insertBefore(tie, whole);
         tie.appendChild(whole);
