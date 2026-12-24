@@ -1897,13 +1897,18 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
   transition:transform .22s cubic-bezier(.2,.8,.3,1)}
 .mtgbox-scrim.in > .mtgbox{transform:none}
 .mtgbox.wide{width:min(100%,56rem)}
-.mtgbox .bh{--th:1.25rem;--tp:max(.45rem, calc((44px - 1.3 * var(--th)) / 2));position:relative;
+.mtgbox{--th:1.25rem;--tp:max(.45rem, calc((44px - 1.3 * var(--th)) / 2));
+  --xt:max(0px, calc(var(--tp) + .65 * var(--th) - var(--ctl) / 2));
+  --shut-w:max(var(--ctl-icon), var(--ctl));--shut-h:var(--ctl);--shut-top:calc(.75rem + var(--xt));
+  --shut-in:calc(min(1.25rem, 18px) - .5rem)}
+.mtgbox .bh{position:relative;
   min-height:var(--ctl);margin:0 -.5rem .5rem 0;flex:none}
 .mtgbox .bh h2{margin:0;font-size:var(--th);line-height:1.3;overflow-wrap:break-word;
   padding:var(--tp) 0 .45rem}
 .mtgbox .bh::before{content:"";float:right;width:max(var(--ctl-icon) + .5rem, 2.4375em);
   height:max(var(--ctl), var(--tp) + .65 * var(--th) + var(--ctl) / 2)}
-.mtgbox .bh > .bx{position:absolute;top:max(0px, calc(var(--tp) + .65 * var(--th) - var(--ctl) / 2));right:0}
+.mtgbox .bxhold{position:sticky;top:0;z-index:3;height:0;margin-right:-.5rem;flex:none}
+.mtgbox :is(.bh,.bxhold) > .bx{position:absolute;top:var(--xt);right:0}
 .mtgbox .bx,.mtgbox a.bx{display:inline-flex;align-items:center;justify-content:center;flex:none;
   width:var(--ctl-icon);
   height:var(--ctl);min-height:var(--ctl);min-width:var(--ctl);padding:0;margin:0;border:0;border-radius:50%;
@@ -1934,6 +1939,24 @@ html.mtgbox-open,html.mtgbox-open body{overflow:hidden}
   -webkit-mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),
     transparent);
   mask-image:linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent)}
+.mtgbox.flow,.cardview .box{scroll-padding-top:calc(var(--shut-top) + var(--shut-h) + .5rem)}
+.mtgbox.flow.more-start,.cardview .box.more-start{--shut:linear-gradient(#000,#000);
+  -webkit-mask-position:right top,center;mask-position:right top,center;
+  --shut-size:calc(var(--shut-w) + var(--shut-in) + .25rem) calc(var(--shut-top) + var(--shut-h) + .25rem);
+  -webkit-mask-size:var(--shut-size),auto;mask-size:var(--shut-size),auto;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+.mtgbox.flow.more-start:not(.more-end),.cardview .box.more-start:not(.more-end){
+  -webkit-mask-image:var(--shut),linear-gradient(to bottom,transparent,#000 2.5rem);
+  mask-image:var(--shut),linear-gradient(to bottom,transparent,#000 2.5rem)}
+.mtgbox.flow.more-start.more-end,.cardview .box.more-start.more-end{
+  -webkit-mask-image:var(--shut),linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),
+    transparent);
+  mask-image:var(--shut),linear-gradient(to bottom,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),
+    transparent)}
+.mtgbox.flow.more-start .bxhold::before,.cardview .box.more-start .hold::before{content:"";position:absolute;
+  z-index:-1;top:calc(var(--xt,0px) - var(--shut-top));right:calc(-1 * var(--shut-in));
+  width:calc(var(--shut-w) + var(--shut-in) + .25rem);
+  height:calc(var(--shut-top) + var(--shut-h) + .25rem);background:var(--surface)}
 .mtgbox-scrim::before,.cardview::before{content:"";position:absolute;z-index:-1;display:none;
   pointer-events:none;left:var(--ux,0);top:var(--uy,0);width:var(--uw,0);height:var(--uh,0);
   border-radius:var(--ur,0);background:var(--ubg,var(--surface))}
@@ -2403,7 +2426,8 @@ html.navigating .navprogress{opacity:1;animation:navprogress 8s cubic-bezier(.1,
 @keyframes navprogress{from{transform:scaleX(.08)}to{transform:scaleX(.92)}}
 @media (prefers-reduced-motion:reduce){html.navigating .navprogress{animation:none;transform:scaleX(.6)}}
 @media (max-width:599.98px){h1{font-size:min(2rem,10vw)} h2{font-size:min(1.2rem,6vw)}
-  .mtgbox .bh{--th:min(1.25rem,8vw);margin-right:calc(-1 * min(1.25rem, 18px))}}
+  .mtgbox{--th:min(1.25rem,8vw);--shut-in:0px}
+  .mtgbox :is(.bh,.bxhold){margin-right:calc(-1 * min(1.25rem, 18px))}}
 """
 
 

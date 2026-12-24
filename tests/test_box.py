@@ -89,12 +89,11 @@ def test_the_box_look_is_rounder_and_softer_than_the_panels_in_both_themes() -> 
         "@media (prefers-reduced-motion:reduce){\n  .mtgbox-scrim,.mtgbox-scrim > .mtgbox{transition:none}"
         in css
     )
-    assert re.search(r"\.mtgbox \.bh\{--th:1\.25rem;[^}]*position:relative;\s*min-height:var\(--ctl\)", css)
-    centred = (
-        ".mtgbox .bh > .bx{position:absolute;"
-        "top:max(0px, calc(var(--tp) + .65 * var(--th) - var(--ctl) / 2));right:0}"
-    )
-    assert centred in css
+    assert re.search(r"\.mtgbox\{--th:1\.25rem;", css)
+    assert re.search(r"\.mtgbox \.bh\{position:relative;\s*min-height:var\(--ctl\)", css)
+    assert "--xt:max(0px, calc(var(--tp) + .65 * var(--th) - var(--ctl) / 2))" in css
+    assert ".mtgbox :is(.bh,.bxhold) > .bx{position:absolute;top:var(--xt);right:0}" in css
+    assert re.search(r"\.mtgbox \.bxhold\{position:sticky;top:0;[^}]*height:0", css)
     assert re.search(
         r'\.mtgbox \.bh::before\{content:"";float:right;width:max\(var\(--ctl-icon\) \+ \.5rem, 2\.4375em\);'
         r"\s*height:max\(var\(--ctl\), var\(--tp\) \+ \.65 \* var\(--th\) \+ var\(--ctl\) / 2\)\}",

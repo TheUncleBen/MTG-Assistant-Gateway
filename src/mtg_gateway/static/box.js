@@ -171,6 +171,12 @@
     x.appendChild(icon("x"));
     return x;
   }
+  function keepClose(panel, x) {
+    if (x.parentNode && x.parentNode.classList.contains("bxhold")) return;
+    var hold = el("div", "bxhold");
+    hold.appendChild(x);
+    panel.insertBefore(hold, panel.firstChild);
+  }
   var titles = 0;
   function openBox(o) {
     o = o || {};
@@ -184,8 +190,8 @@
     panel.setAttribute("aria-labelledby", h.id);
     if (o.label) panel.setAttribute("aria-label", o.label);
     head.appendChild(h);
-    head.appendChild(closeButton());
     panel.appendChild(head);
+    keepClose(panel, closeButton());
     var body = el("div", "body");
     panel.appendChild(body);
     var note = el("p", "notice error boxnote");
@@ -214,8 +220,9 @@
     if (!bx) {
       var head = node.querySelector(".bh");
       if (!head) { head = el("div", "bh"); if (h) head.appendChild(h); node.insertBefore(head, node.firstChild); }
-      head.appendChild(closeButton());
+      bx = closeButton();
     }
+    keepClose(node, bx);
     var body = node.querySelector(".body"), acts = node.querySelector(".acts");
     if (!acts) { acts = el("div", "acts"); node.appendChild(acts); }
     var note = node.querySelector(".boxnote");

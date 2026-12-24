@@ -535,3 +535,101 @@ def test_the_site_check_measures_the_real_room_for_a_hint(go) -> None:
         )
         found = page.evaluate(site.CHECKS, [opts])
         assert any("the hint" in f for f in found) is cut, (spare, found)
+
+
+SHUT = """(sel) => { const x = document.querySelector(sel), r = x.getBoundingClientRect();
+  let p = x.parentElement;
+  while (p && !(/(auto|scroll)/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1))
+    p = p.parentElement;
+  const marks = [[.5, .5], [.1, .1], [.9, .1], [.1, .9], [.9, .9]].map(([a, b]) => {
+    const e = document.elementFromPoint(r.left + r.width * a, r.top + r.height * b);
+    return !!e && !!e.closest('.bxhold, .hold'); });
+  return { at: [r.left, r.top], tall: !!p, top: p ? p.scrollTop : 0, marks,
+    faded: p ? getComputedStyle(p).maskImage : '' }; }"""
+ROLL = """([sel, by]) => { let p = document.querySelector(sel).parentElement;
+  while (p && !(/(auto|scroll)/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1))
+    p = p.parentElement;
+  if (p) p.scrollTop = by; }"""
+
+
+def _stays(page, sel: str) -> None:
+    first = page.evaluate(SHUT, sel)
+    assert first["tall"] and first["marks"][0], first
+    for by in (90, 333, 99999):
+        page.evaluate(ROLL, [sel, by])
+        redrawn(page)
+        quiet(page)
+        now = page.evaluate(SHUT, sel)
+        assert now["top"] > 0, now
+        assert now["at"] == pytest.approx(first["at"], abs=1), (by, first, now)
+        assert all(now["marks"]), (by, now)
+        assert "linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0))" in now["faded"], (by, now)
+
+
+@pytest.mark.parametrize(
+    "width,height,mode",
+    [(360, 800, "text"), (412, 915, "browser"), (673, 560, "text"), (844, 390, None)],
+)
+def test_the_close_cross_of_a_tall_box_stays_in_view(go, width: int, height: int, mode: str | None) -> None:
+    page = go("/lists", width, height)
+    _scale(page, mode)
+    page.evaluate(
+        """() => { const d = document.createElement('div');
+          for (let i = 0; i < 30; i++) { const l = document.createElement('label');
+            l.append('A line of words that fills the box from side to side ' + i,
+              document.createElement('input'));
+            d.append(l); }
+          const b = window.MtgBox.button;
+          window.MtgBox.open({ title: 'Compare Aesi with the deck saved on Monday', body: d,
+            actions: [b('Cancel', 'btn'), b('Save changes', 'primary')] }); }"""
+    )
+    quiet(page)
+    assert page.locator(".mtgbox.flow").count() == 1
+    _stays(page, ".mtgbox .bx")
+    page.locator(".mtgbox input").last.focus()
+    for _ in range(12):
+        page.keyboard.press("Shift+Tab")
+    quiet(page)
+    cross = page.locator(".mtgbox .bx").evaluate(RECT)
+    field = page.locator(".mtgbox input:focus").evaluate(RECT)
+    assert field[1] >= cross[3] - 1 or field[2] <= cross[0] + 1, (field, cross)
+    page.locator(".mtgbox .bx").click()
+    page.locator(".mtgbox-scrim").wait_for(state="detached")
+
+
+@pytest.mark.parametrize(
+    "width,height,mode",
+    [(360, 700, None), (412, 800, "text"), (520, 600, None), (673, 800, None), (844, 390, "browser")],
+)
+def test_the_close_cross_of_the_card_viewer_stays_in_view(
+    go, width: int, height: int, mode: str | None
+) -> None:
+    page = go("/decks/42", width, height)
+    _scale(page, mode)
+    page.evaluate("() => document.querySelector('.deckview li.row').click()")
+    page.locator(".cardview .acts").wait_for()
+    quiet(page)
+    page.locator(".cardview .more > button").first.click()
+    page.locator(".cardview .rulings p").first.wait_for()
+    quiet(page)
+    page.evaluate(ROLL, [".cardview .close", 0])
+    quiet(page)
+    _stays(page, ".cardview .close")
+    page.locator(".cardview .close").click()
+    page.locator(".cardview.open").wait_for(state="detached")
+
+
+def test_the_close_cross_of_the_edhplay_box_stays_in_view(go) -> None:
+    page = go("/decks/42", 360, 780)
+    _scale(page, "text")
+    page.evaluate("() => document.querySelector('[data-edhplay]').click()")
+    page.locator(".edhplay-dialog .pickbox").wait_for()
+    quiet(page)
+    title, steps = (page.locator(f".edhplay-dialog {s}").evaluate(RECT) for s in ("h2", ".disclosure"))
+    first = page.evaluate(SHUT, ".edhplay-dialog .close")
+    assert first["tall"] and title[2] <= first["at"][0] and title[3] <= steps[1], (first, title, steps)
+    for by in (90, 99999):
+        page.evaluate(ROLL, [".edhplay-dialog .close", by])
+        redrawn(page)
+        now = page.evaluate(SHUT, ".edhplay-dialog .close")
+        assert now["top"] > 0 and now["at"] == pytest.approx(first["at"], abs=1) and all(now["marks"]), now

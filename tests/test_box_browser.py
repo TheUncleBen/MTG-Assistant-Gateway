@@ -153,7 +153,7 @@ def test_the_box_opens_from_its_button_and_closes_with_escape_focus_back_on_the_
             box.get_attribute("aria-modal") == "true"
             and box.get_attribute("aria-labelledby") == "export-title"
         )
-        x = box.locator(".bh .bx")
+        x = box.locator(".bx")
         bb = x.bounding_box()
         assert bb["width"] >= 44 and bb["height"] >= 44
         radius = page.evaluate(STYLE, [".mtgbox-scrim .mtgbox", "borderRadius"])
@@ -328,7 +328,7 @@ def test_the_menus_rename_box_wears_the_same_header(tmp_path: Path) -> None:
             _pick(page, "Rename…")
             box = _box(page)
             assert box.locator(".bh h2").inner_text() == "Rename deck"
-            bb = box.locator(".bh .bx").bounding_box()
+            bb = box.locator(".bx").bounding_box()
             assert bb["width"] >= 44 and bb["height"] >= 44
             assert page.evaluate(STYLE, [".mtgbox-scrim .mtgbox", "borderRadius"]) == "14px"
             assert page.evaluate("() => document.activeElement.id") == "mb-name"

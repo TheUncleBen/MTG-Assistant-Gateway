@@ -3979,7 +3979,10 @@
     x.setAttribute("aria-label", "Close");
     x.title = "Close";
     x.addEventListener("click", close);
-    head.appendChild(h); head.appendChild(x);
+    var hold = make("div", "hold");
+    hold.appendChild(x);
+    head.appendChild(h);
+    box.appendChild(hold);
     box.appendChild(head);
     var how = make("details", "disclosure edhplay-steps");
     how.open = !stepsSeen();
