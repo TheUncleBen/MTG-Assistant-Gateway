@@ -330,6 +330,28 @@ def test_a_scrolled_menu_stays_on_solid_ground(go, theme: str) -> None:
         assert cues == [top > 0, top < 99999], (top, cues)
 
 
+def test_the_card_viewer_never_shows_the_page_through_its_edge_for_a_moment(go) -> None:
+    page = go("/decks/42", 600, 1800)
+    page.evaluate("() => document.querySelector('.deckview li.row').click()")
+    page.locator(".cardview .acts").wait_for()
+    quiet(page)
+    seen = page.evaluate(
+        """() => new Promise((done) => {
+          const view = document.querySelector('.cardview'), box = view.querySelector('.box');
+          const look = () => [getComputedStyle(box).maskImage !== 'none',
+            getComputedStyle(view, '::before').display !== 'none'];
+          const before = look();
+          box.addEventListener('scroll', () => done([before, look()]), { once: true });
+          const more = document.createElement('div');
+          more.style.cssText = 'height:2000px;flex:none';
+          box.appendChild(more);
+          box.style.overflow = 'auto';
+          box.scrollTop = 60;
+        })"""
+    )
+    assert seen == [[False, False], [True, True]]
+
+
 TITLES = [
     f"Move the folder “{LONG_WORD}”",
     LONG_WORD,
