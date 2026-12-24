@@ -2408,6 +2408,7 @@ def report_export_html(
     r: dict[str, Any], *, stats_html: str = "", theme_css: str = "", report_url: str = ""
 ) -> str:
     body = report_body_html(r, stats_html=stats_html, standalone=True, report_url=report_url)
+    body = body.replace("<div class='chart-scroll'", "<div class='chart-scroll' tabindex='0'")
     title = _esc(f"Deck report: {r.get('deck_name') or r.get('deck_id')}")
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"

@@ -89,6 +89,8 @@ CSS = """
 .fm .ui-table .fm-n{font-variant-numeric:tabular-nums}
 @media (max-width:599.98px){ .fm .ui-table .fm-n > .cl{display:inline;margin-right:.35rem} }
 @container (max-width:38em){ .fm .ui-table .fm-n > .cl{display:inline;margin-right:.35rem} }
+@container (max-width:16em){ .fm .ui-table .tr:has(> .fm-n:last-child){grid-template-columns:minmax(0,1fr)}
+  .fm .ui-table .fm-n:last-child{justify-self:start} }
 .fm .ui-table .fm-last{min-width:0;overflow-wrap:break-word}
 .fm .ui-table .fm-last .fm-by{color:var(--text-muted)}
 .fm .fm-post{border:1px solid var(--card-border);border-radius:var(--radius-panel);background:var(--surface);

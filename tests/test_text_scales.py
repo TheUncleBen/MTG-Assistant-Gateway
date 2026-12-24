@@ -7,6 +7,7 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "mtg_gateway"
 SUFFIXES = {".py", ".css", ".js", ".html"}
 
 KEEP_PX = {
+    ("report_view.py", "min-width:calc(24rem - 84px);max-width:none;font-size:11px"),
     ("theme.py", "html{font-size:14px"),
     ("report_view.py", "html{font-size:14px"),
     ("theme.py", "font-size:min(.72rem, 12px)"),

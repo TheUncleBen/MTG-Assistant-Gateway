@@ -10,7 +10,7 @@ from .test_fix_round_pages_browser import BROWSER_TEXT, _browser, _skip_without_
 from .test_lists_page import _seed as _seed_lists
 from .test_overflow_sweep_browser import server  # noqa: F401
 from .test_suggest_browser import Server
-from .waits import redrawn, resize, sideways, sized
+from .waits import open_page, redrawn, resize, sideways, sized
 
 ALONE = """sel => [...document.querySelectorAll(sel)].filter(b => b.checkVisibility()).map(b => {
   let row = b.parentElement;
@@ -274,6 +274,8 @@ def test_the_exported_report_shows_each_chart_whole(server: Server, tmp_path) ->
     faults = """() => [...document.querySelectorAll('.chart-scroll')].flatMap(e => {
       const b = e.getBoundingClientRect(), from = b.left - e.scrollLeft, end = from + e.scrollWidth;
       const t = [...e.querySelectorAll('text')].map(x => [x.textContent, x.getBoundingClientRect()]);
+      if (e.scrollWidth > e.clientWidth + 1 && !['auto', 'scroll'].includes(getComputedStyle(e).overflowX)) return ['stuck'];
+      if (e.tabIndex !== 0 || b.left < 0 || b.right > innerWidth) return ['no key or no room'];
       return t.filter(([, r]) => r.left < from - .5 || r.right > end + .5 || r.bottom > b.bottom + 1 || r.top < b.top - 1)
         .map(([w]) => w + ' is cut').concat(t.flatMap(([w, r], i) => t.slice(i + 1).filter(([, q]) =>
           r.left < q.right - .5 && q.left < r.right - .5 && r.top < q.bottom - .5 && q.top < r.bottom - .5)
@@ -284,7 +286,7 @@ def test_the_exported_report_shows_each_chart_whole(server: Server, tmp_path) ->
         for display in ("phone", "fold-600", "laptop"):
             page = open_at("/history/reports/r1", display, 1)
             saved.write_bytes(page.request.get(f"{server.base}/history/reports/r1/export.html").body())
-            page.goto(saved.as_uri())
+            open_page(page, saved.as_uri())
             for size in (1, 2):
                 if size == 2:
                     page.evaluate(
