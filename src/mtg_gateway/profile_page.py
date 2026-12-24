@@ -652,10 +652,10 @@ def add_profile_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         shown = data.get("shown")
         back = "/collection" if data.get("next") == "/collection" else section_href("profile")
         card = {"profile": "profile", "email": "email", "preference": "defaults"}.get(action, "")
+        saved: list[str] = []
         try:
             if action == "profile":
                 me = profile.summary(await read_profile(decks, sub))
-                saved = []
                 unconfirmed = False
                 username = (data.get("username") or "").strip()
                 bio = data.get("bio") or ""
@@ -685,6 +685,8 @@ def add_profile_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             else:
                 raise DeckError("invalid", "That is not something this page can do.")
         except DeckError as exc:
+            if saved:
+                exc.args = (f"Your {' and '.join(saved)} went to Archidekt, then it stopped: {exc}",)
             if wants_json(request):
                 return busy_json_response(exc) or JSONResponse(
                     {"ok": False, "message": str(exc)}, status_code=400

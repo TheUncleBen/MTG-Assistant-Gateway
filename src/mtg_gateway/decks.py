@@ -24,7 +24,7 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import wraps
-from typing import Any
+from typing import Any, TypeVar
 from urllib.parse import urlparse
 from weakref import WeakValueDictionary
 
@@ -121,6 +121,8 @@ CATEGORY_ACTIONS = ("set_category", "set_commander")
 PRINTING_ACTIONS = ("set_finish", "set_printing", "set_label", "set_mana_value", *SWITCH_ACTIONS)
 ROW_TAG_ACTIONS = ("set_label", "set_mana_value", *SWITCH_ACTIONS)
 ROW_TARGET_ACTIONS = ("remove", "set_quantity", "set_category", "set_printing", "set_finish")
+T = TypeVar("T")
+
 MAX_MANA_VALUE = 15
 LABEL_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 MAX_LABEL = 40
@@ -171,6 +173,7 @@ SEEN_AT_PROPOSE = (
 MAX_CHANGES = 40
 MAX_PACKAGE_PAGES = 4
 APPLY_WAIT_SECONDS = 20.0
+EDIT_REREAD_DELAY = 1.5
 BROWSER_APPLY_WAIT_SECONDS = 3.0
 JOURNAL_KEYS = ("writes_started", "sent_entries", "of_entries", "snapshot_id", "deck_id", "categories_saved")
 RECORD_WAIT_SECONDS = 600.0
@@ -3799,8 +3802,6 @@ class DeckService:
             return None
         limit = int(self.live.get("auto_big_edit_rows" if mode == "auto" else "auto_apply_max_rows"))
         own = len([r for r in rows if isinstance(r, dict) and r.get("kind") != "package"])
-        if own > limit:
-            return None
         earlier = self.db.assistant_applied_rows(
             sub, str(row.get("deck_id") or ""), int(time.time()) - AUTO_WINDOW_SECONDS
         )
@@ -4873,7 +4874,7 @@ class DeckService:
                         clone=kind == "clone",
                     )
                     if stopped
-                    else TRY_AGAIN_STEP
+                    else try_again_step(on_card=self.card_may_approve(row))
                     if try_again
                     else ""
                 ),
@@ -5392,6 +5393,8 @@ class DeckService:
         risk, why, mode, allowed = self._assistant_policy(sub, row)
         if allowed:
             return
+        if not self.card_may_approve(row):
+            raise self._review_page_only(sub, row)
         press = self.press_reason(sub, row) if risk not in modes.MEMBER_ONLY else None
         self._audit(
             "apply_needs_user",
@@ -5975,16 +5978,24 @@ class DeckService:
                 await self._call(
                     sub, lambda token, *_, i=str(r["package_id"]): self.client.package_cards(token, i)
                 )
+
+        def not_as_proposed(now: Deck) -> list[str]:
+            return [
+                *edit_mismatches(deck, changes, now, specs),
+                *label_mismatches(changes, deck, now),
+                *commander_surprise(row, deck, now),
+            ]
+
         async with times.step("write"):
             unanswered = await _unless_unanswered(self._send(sub, deck.id, payload, progress))
         async with times.step("read_back"):
-            verified = await _read_after(self.get_deck(sub, deck.id), unanswered)
+            verified = await _read_after(
+                settled(lambda: self.get_deck(sub, deck.id), not_as_proposed), unanswered
+            )
         if (kept := one_click.get()) is not None:
             kept["verified"] = pickle.loads(pickle.dumps(verified))
         self.recheck_waiting(sub, verified)
-        mismatches = edit_mismatches(deck, changes, verified, specs)
-        mismatches += label_mismatches(changes, deck, verified)
-        mismatches += commander_surprise(row, deck, verified)
+        mismatches = not_as_proposed(verified)
         if unanswered is not None and mismatches:
             if not progress.get("sent_entries") and verified.rows_fingerprint() == progress["read_rows"]:
                 progress["deck_written"] = False
@@ -7028,8 +7039,12 @@ class DeckService:
             sub, lambda token, *_: self.client.copy_deck(token, deck, name=name, folder_id=folder)
         )
         progress["deck_id"] = str(copy["id"])
-        verified = await self.get_deck(sub, str(copy["id"]))
         want = deck.counts_by_name()
+        verified = await settled(
+            lambda: self.get_deck(sub, str(copy["id"])),
+            lambda now: _mismatches(now.counts_by_name(), want),
+            new=True,
+        )
         mismatches = _mismatches(verified.counts_by_name(), want)
         result = {
             "deck_id": str(copy["id"]),
@@ -7068,7 +7083,15 @@ class DeckService:
             await self._send_categories(
                 sub, deck.id, [b for b in bodies if not b.get("after_cards")], progress
             )
-            after = await self.get_own_deck(sub, deck.id)
+
+            def unfit(now: Deck) -> bool:
+                try:
+                    restore_steps(wanted, now)
+                except DeckError:
+                    return True
+                return False
+
+            after = await settled(lambda: self.get_own_deck(sub, deck.id), unfit)
             try:
                 payload, _lines = restore_steps(wanted, after)
             except DeckError as exc:
@@ -7087,23 +7110,32 @@ class DeckService:
             await _writing(
                 progress, self._call(sub, self.client.update_deck, deck.id, details_payload(details))
             )
-        verified = await self.get_deck(sub, deck.id)
+
+        def not_restored(now: Deck) -> list[str]:
+            try:
+                _left, left = restore_steps(wanted, now)
+            except DeckError as exc:
+                left = [_sentence(exc).rstrip(".")]
+            try:
+                left_rows = category_restore_plan(wanted, now)[1]
+            except DeckError:
+                left_rows = []
+            unreviewed = {row_line(r) for r in left_rows if r.get("delete") and r.get("id") not in reviewed}
+            still, _lines = details_rows(now, snapshot_details(wanted)) if details else ({}, [])
+            return [
+                *(m for m in left if m not in stuck and m not in unreviewed),
+                *(f"{k} (deck detail)" for k in sorted(still)),
+            ]
+
+        verified = await settled(lambda: self.get_deck(sub, deck.id), not_restored)
         self.recheck_waiting(
             sub, verified, renamed=_renames([b for b in bodies if "op" not in b], category_states(deck))
         )
-        try:
-            _left, mismatches = restore_steps(wanted, verified)
-        except DeckError as exc:
-            mismatches = [_sentence(exc).rstrip(".")]
-        try:
-            left_rows = category_restore_plan(wanted, verified)[1]
-        except DeckError:
-            left_rows = []
-        unreviewed = {row_line(r) for r in left_rows if r.get("delete") and r.get("id") not in reviewed}
-        mismatches = stuck + [m for m in mismatches if m not in stuck and m not in unreviewed]
-        mismatches += [f"“{b['name']}” (category still has cards, so it was kept)" for b in kept]
-        still, _lines = details_rows(verified, snapshot_details(wanted)) if details else ({}, [])
-        mismatches += [f"{k} (deck detail)" for k in sorted(still)]
+        mismatches = [
+            *stuck,
+            *(f"“{b['name']}” (category still has cards, so it was kept)" for b in kept),
+            *not_restored(verified),
+        ]
         result = {
             "snapshot_id": snapshot_id,
             **backup,
@@ -7301,45 +7333,59 @@ class DeckService:
         finally:
             self._being_made.pop(str(created.id), None)
             lock.release()
-        async with times.step("read_back"):
-            verified = await self.get_deck(sub, created.id)
         want_folder = spec.get("folder_id")
-        if want_folder is not None and verified.parent_folder != want_folder:
+        want: dict[str, int] = {}
+        for c in cards:
+            want[c["name"]] = want.get(c["name"], 0) + int(c["quantity"])
+
+        def not_as_asked(now: Deck) -> list[str]:
+            got: dict[str, int] = {}
+            for vc in now.cards:
+                got[vc.name] = got.get(vc.name, 0) + vc.quantity
+            out = _mismatches(got, want) + _new_deck_printing_mismatches(now, cards, entries)
+            states = {x["name"]: x for x in category_states(now)}
+            for f in spec.get("category_flags") or []:
+                got_cat = states.get(f["name"])
+                if got_cat is None or any(got_cat[k] != f[k] for k in ("includedInDeck", "includedInPrice")):
+                    out.append(f"category “{f['name']}” (its switches)")
+            return out
+
+        def elsewhere(now: Deck) -> bool:
+            return want_folder is not None and now.parent_folder != want_folder
+
+        def package_differs(now: Deck) -> list[str]:
+            from . import packages
+
+            return (
+                packages.differences(packages.block_of(now), spec["package"]) if spec.get("package") else []
+            )
+
+        async with times.step("read_back"):
+            verified = await settled(
+                lambda: self.get_deck(sub, created.id),
+                lambda now: not_as_asked(now) or package_differs(now),
+                new=True,
+            )
+        if elsewhere(verified):
             await self._call(
                 sub,
                 lambda token, *_: self.client.mass_update(
                     token, [{"type": "deck", "id": int(created.id), "patch": {"parentFolder": want_folder}}]
                 ),
             )
-            verified = await self.get_deck(sub, created.id)
-        want: dict[str, int] = {}
-        for c in cards:
-            want[c["name"]] = want.get(c["name"], 0) + int(c["quantity"])
-        got: dict[str, int] = {}
-        for vc in verified.cards:
-            got[vc.name] = got.get(vc.name, 0) + vc.quantity
-        mismatches = _mismatches(got, want) + _new_deck_printing_mismatches(verified, cards, entries)
-        states = {x["name"]: x for x in category_states(verified)}
-        for f in spec.get("category_flags") or []:
-            got_cat = states.get(f["name"])
-            if got_cat is None or any(got_cat[k] != f[k] for k in ("includedInDeck", "includedInPrice")):
-                mismatches.append(f"category “{f['name']}” (its switches)")
-        if want_folder is not None and verified.parent_folder != want_folder:
-            mismatches.append("the folder")
-        saved_otherwise: list[str] = []
+            verified = await settled(
+                lambda: self.get_deck(sub, created.id), lambda now: elsewhere(now) or not_as_asked(now)
+            )
+        mismatches = not_as_asked(verified) + (["the folder"] if elsewhere(verified) else [])
+        saved_otherwise = package_differs(verified)
         package_read: dict[str, Any] = {}
-        if spec.get("package"):
+        if saved_otherwise:
             from . import packages
 
-            block = packages.block_of(verified)
-            if block is None:
-                block = packages.block_of(await self.get_deck(sub, created.id))
-            saved_otherwise = packages.differences(block, spec["package"])
-            if saved_otherwise:
-                package_read = {
-                    "package_saved_as": saved_otherwise,
-                    "package_block": json.loads(json.dumps(block, default=str)),
-                }
+            package_read = {
+                "package_saved_as": saved_otherwise,
+                "package_block": json.loads(json.dumps(packages.block_of(verified), default=str)),
+            }
         result = {
             "deck_id": created.id,
             "deck_url": f"https://archidekt.com/decks/{created.id}",
@@ -8423,7 +8469,9 @@ class DeckService:
                     progress, self._call(sub, self.client.update_deck, deck.id, details_payload(changes))
                 )
             )
-        verified = await _read_after(self.get_deck(sub, deck.id), unanswered)
+        verified = await _read_after(
+            settled(lambda: self.get_deck(sub, deck.id), lambda now: details_diff(now, wanted)[0]), unanswered
+        )
         if not organise:
             self.recheck_waiting(sub, verified)
         still, _lines = details_diff(verified, wanted)
@@ -8577,9 +8625,10 @@ class DeckService:
     ) -> list[dict[str, Any]]:
         full = []
         for b in bodies:
-            fresh = await self.get_own_deck(sub, deck_id)
-            names = {s["id"]: s["name"] for s in category_states(fresh) if s["id"] is not None}
-            name = names.get(b["id"])
+            fresh = await settled(
+                lambda: self.get_own_deck(sub, deck_id), lambda now, b=b: _category_in_use(now, b["id"])
+            )
+            name = _name_of_category(fresh, b["id"])
             if name is None:
                 continue
             if any(name in c.categories for c in fresh.cards):
@@ -8624,7 +8673,16 @@ class DeckService:
         progress["of_categories"] = len(plan)
         await self._send_categories(sub, deck.id, first, progress)
         if later:
-            made = {x["name"]: x["id"] for x in category_states(await self.get_own_deck(sub, deck.id))}
+
+            def ids_by_name(on: Deck) -> dict[str, Any]:
+                return {x["name"]: x["id"] for x in category_states(on)}
+
+            made = ids_by_name(
+                await settled(
+                    lambda: self.get_own_deck(sub, deck.id),
+                    lambda on: any(ids_by_name(on).get(p["was"]["name"]) is None for p in later),
+                )
+            )
             plan = [dict(p) for p in plan]
             for p in plan:
                 if p.get("op", "update") == "update" and p["id"] is None:
@@ -8659,15 +8717,21 @@ class DeckService:
             [{"op": "delete", "id": p["id"], "name": p["was"]["name"]} for p in deletes],
             progress,
         )
-        verified = await self.get_deck(sub, deck.id)
+
+        def still_there(m: str) -> bool:
+            return any(m.startswith(f"“{b['name']}” (still there") for b in kept)
+
+        def not_as_planned(on: Deck) -> list[str]:
+            return [m for m in category_mismatches(deck, plan, on) if not still_there(m)]
+
+        verified = await settled(lambda: self.get_deck(sub, deck.id), not_as_planned)
         if (kept_click := one_click.get()) is not None:
             kept_click["verified"] = pickle.loads(pickle.dumps(verified))
         updates = [b for b in first if b.get("op", "update") == "update"]
         self.recheck_waiting(sub, verified, renamed=_renames(updates, category_states(deck)))
-        mismatches = category_mismatches(deck, plan, verified)
-        for b in kept:
-            note = f"“{b['name']}” (still has cards on Archidekt, so it was not deleted)"
-            mismatches = [m for m in mismatches if not m.startswith(f"“{b['name']}” (still there")] + [note]
+        mismatches = not_as_planned(verified) + [
+            f"“{b['name']}” (still has cards on Archidekt, so it was not deleted)" for b in kept
+        ]
         result = {
             "snapshot_id": snapshot_id,
             **backup,
@@ -8767,7 +8831,9 @@ class DeckService:
         rows_by_id = {c.custom_card_id: c for c in now.custom_cards if c.custom_card_id is not None}
         payload = [custom_card_entry(p, rows_by_id.get(p["custom_card_id"])) for p in plan]
         await self._send(sub, deck.id, payload, progress)
-        verified = await self.get_deck(sub, deck.id)
+        verified = await settled(
+            lambda: self.get_deck(sub, deck.id), lambda now: custom_card_mismatches(plan, names, now)
+        )
         if (kept := one_click.get()) is not None:
             kept["verified"] = pickle.loads(pickle.dumps(verified))
         self.recheck_waiting(sub, verified)
@@ -8862,12 +8928,16 @@ class DeckService:
         if progress is not None:
             progress["snapshot_id"] = snapshot_id
         await self._call(sub, self.client.delete_deck, deck.id)
-        gone, unread = False, None
-        try:
-            await self.get_deck(sub, deck.id)
-        except DeckError as exc:
-            gone = exc.kind in ("not_found", "forbidden")
-            unread = None if gone else exc
+
+        async def gone_or_unread() -> tuple[bool, DeckError | None]:
+            try:
+                await self.get_deck(sub, deck.id)
+            except DeckError as exc:
+                gone = exc.kind in ("not_found", "forbidden")
+                return gone, None if gone else exc
+            return False, None
+
+        gone, unread = await settled(gone_or_unread, lambda seen: not seen[0])
         self._audit(
             "deck_deleted",
             sub=sub,
@@ -8901,7 +8971,10 @@ class DeckService:
         await _writing(
             progress, self._call(sub, lambda token, *_: self.client.update_package(token, pid, want))
         )
-        verified = await self.get_deck(sub, deck.id)
+        verified = await settled(
+            lambda: self.get_deck(sub, deck.id),
+            lambda now: packages.differences(packages.block_of(now), want),
+        )
         differ = packages.differences(packages.block_of(verified), want)
         if differ:
             raise DeckError(
@@ -8930,7 +9003,7 @@ class DeckService:
             return {"deck_id": deck.id, "featured": deck.featured, "changed": False, "card_name": card_name}
         snapshot_id = self._hand_snapshot(sub, deck)
         await _writing(progress, self._call(sub, self.client.update_deck, deck.id, {"customFeatured": url}))
-        verified = await self.get_deck(sub, deck.id)
+        verified = await settled(lambda: self.get_deck(sub, deck.id), lambda now: not _cover_is(now, uid))
         ok = _cover_is(verified, uid)
         self._audit(
             "deck_cover_changed",
@@ -9058,7 +9131,9 @@ class DeckService:
         name, found = await self.check_new_folder(sub, name, parent_id)
         parent = int(found["id"])
         made = await self._call(sub, lambda token, *_: self.client.create_folder(token, name, parent))
-        after, folder = await self._folder_in(sub, int(made["id"]))
+        _after, folder = await settled(
+            lambda: self._folder_in(sub, int(made["id"])), lambda seen: False, new=True
+        )
         self._audit("folder_created", sub=sub, detail={"folder_id": folder["id"], "parent": parent})
         return folder
 
@@ -9079,7 +9154,9 @@ class DeckService:
                 token, [{"id": folder["id"], "type": "folder", "patch": {"name": name}}]
             ),
         )
-        _after, now = await self._folder_in(sub, folder["id"])
+        _after, now = await settled(
+            lambda: self._folder_in(sub, folder["id"]), lambda seen: seen[1]["name"] != name
+        )
         self._audit(
             "folder_renamed", sub=sub, detail={"folder_id": folder["id"], "verified": now["name"] == name}
         )
@@ -9115,8 +9192,13 @@ class DeckService:
                 ),
             ),
         )
-        verified = await self.get_deck(sub, deck.id)
-        now = verified.parent_folder if verified.parent_folder is not None else root
+
+        def folder_of(on: Deck) -> int:
+            return on.parent_folder if on.parent_folder is not None else root
+
+        now = folder_of(
+            await settled(lambda: self.get_deck(sub, deck.id), lambda on: folder_of(on) != target)
+        )
         self._audit(
             "deck_moved", sub=sub, detail={"deck_id": deck.id, "folder_id": target, "verified": now == target}
         )
@@ -9188,7 +9270,9 @@ class DeckService:
                 token, [{"type": "folder", "id": folder["id"], "patch": {"parentFolder": target_id}}]
             ),
         )
-        _after, now = await self._folder_in(sub, folder["id"])
+        _after, now = await settled(
+            lambda: self._folder_in(sub, folder["id"]), lambda seen: seen[1]["parent"] != target_id
+        )
         ok = now["parent"] == target_id
         self._audit(
             "folder_moved", sub=sub, detail={"folder_id": folder["id"], "parent": target_id, "verified": ok}
@@ -9383,7 +9467,8 @@ class DeckService:
                 "deck's snapshot is under History.",
             ) from exc
         state["step"] = "Checking that everything is gone"
-        try:
+
+        async def still_there() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
             after = await self._waiting_out_limits(state, lambda: self.folders(sub))
             rows = await self._waiting_out_limits(state, lambda: self.list_decks(sub))
             listed = {str(d.get("id")) for d in rows}
@@ -9391,14 +9476,18 @@ class DeckService:
                 listed |= await self._still_readable(
                     sub, [d["id"] for d in inside["decks"] if d["id"] not in listed], state
                 )
+            ids = {g["id"] for g in after["folders"]}
+            return (
+                [f for f in [folder, *inside["folders"]] if f["id"] in ids],
+                [d for d in inside["decks"] if d["id"] in listed],
+            )
+
+        try:
+            left_folders, left_decks = await settled(still_there, any)
         except DeckError as exc:
             raise DeckError(
                 exc.kind, f"{str(exc).rstrip('.')}. Check the folder on Archidekt to see what was deleted."
             ) from exc
-        left_folders = [
-            f for f in [folder, *inside["folders"]] if any(g["id"] == f["id"] for g in after["folders"])
-        ]
-        left_decks = [d for d in inside["decks"] if d["id"] in listed]
         ok = not left_folders and not left_decks
         self._audit(
             "folder_deleted",
@@ -9493,8 +9582,12 @@ class DeckService:
                 progress,
                 self._call(sub, lambda token, *_: self.client.add_deck_tag(token, deck.id, tag_id, position)),
             )
-            verified = await self.get_deck(sub, deck.id)
-            ok = any(str(r.get("name") or "").casefold() == name.casefold() for r in verified.tag_relations)
+
+            def tagged(on: Deck) -> bool:
+                return any(str(r.get("name") or "").casefold() == name.casefold() for r in on.tag_relations)
+
+            verified = await settled(lambda: self.get_deck(sub, deck.id), lambda on: not tagged(on))
+            ok = tagged(verified)
             self._audit(
                 "deck_tag_added",
                 sub=sub,
@@ -9518,8 +9611,12 @@ class DeckService:
         await _writing(
             progress, self._call(sub, lambda token, *_: self.client.remove_deck_tag(token, int(relation_id)))
         )
-        verified = await self.get_deck(sub, deck.id)
-        ok = all(r.get("id") != int(relation_id) for r in verified.tag_relations)
+
+        def untagged(on: Deck) -> bool:
+            return all(r.get("id") != int(relation_id) for r in on.tag_relations)
+
+        verified = await settled(lambda: self.get_deck(sub, deck.id), lambda on: not untagged(on))
+        ok = untagged(verified)
         self._audit(
             "deck_tag_removed",
             sub=sub,
@@ -10316,6 +10413,15 @@ def deck_with_categories(deck: Deck, bodies: list[dict[str, Any]]) -> Deck:
     return parse_deck(raw)
 
 
+def _name_of_category(deck: Deck, category_id: Any) -> str | None:
+    return next((s["name"] for s in category_states(deck) if s["id"] == category_id), None)
+
+
+def _category_in_use(deck: Deck, category_id: Any) -> bool:
+    name = _name_of_category(deck, category_id)
+    return name is not None and any(name in c.categories for c in deck.cards)
+
+
 def category_mismatches(before: Deck, plan: list[dict[str, Any]], after: Deck) -> list[str]:
     now = {s["id"]: s for s in category_states(after) if s["id"] is not None}
     named = {s["name"]: s for s in category_states(after)}
@@ -10534,10 +10640,16 @@ def _sent(progress: dict[str, Any]) -> dict[str, Any]:
 
 TRY_AGAIN_KINDS = frozenset({"unavailable", "unreachable", "temporarily_unavailable", "busy", "owner_budget"})
 TRY_AGAIN_NOTE = "Nothing was changed on Archidekt. The change is waiting again, so you can press Try again."
-TRY_AGAIN_STEP = (
-    f"Applying stopped: {outage('stopped')} The change is waiting again: tell the user they can press "
-    "Try again on its card or review page. Don't retry it yourself."
-)
+
+
+def try_again_step(*, on_card: bool) -> str:
+    where = "its card or review page" if on_card else "its review page"
+    return (
+        f"Applying stopped: {outage('stopped')} The change is waiting again: tell the user they can press "
+        f"Try again on {where}. Don't retry it yourself."
+    )
+
+
 NOTHING_WRITTEN = frozenset(
     {"invalid", "forbidden", "not_found", "not_linked", "writes_disabled", "rate_limited", "stale"}
 )
@@ -10564,6 +10676,24 @@ class _StepTimes:
             "total": round(time.monotonic() - self.started, 1),
             "waiting_for_a_turn": round(self.waited, 1),
         }
+
+
+async def settled(read: Callable[[], Awaitable[T]], wrong: Callable[[T], Any], *, new: bool = False) -> T:
+    first: list[T] = []
+    try:
+        first.append(await read())
+    except DeckError as exc:
+        if not new or exc.kind != "not_found":
+            raise
+    if first and not wrong(first[0]):
+        return first[0]
+    await asyncio.sleep(EDIT_REREAD_DELAY)
+    try:
+        return await read()
+    except DeckError:
+        if not first:
+            raise
+        return first[0]
 
 
 async def _writing(progress: dict[str, Any] | None, work: Awaitable[Any]) -> Any:

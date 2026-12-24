@@ -982,7 +982,9 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
         fields = parse_qs((raw or b"").decode("utf-8", "replace"))
         data = {k: v[0] for k, v in fields.items()}
         back = (data.get("back") or PATH)[:600]
-        if raw is None or not csrf_form_ok(s, sid, data):
+        if raw is None:
+            return failed(back, prices.TOO_MANY_PICKED, sub)
+        if not csrf_form_ok(s, sid, data):
             return failed(back, "This form expired. Reload the page and try again.", sub)
         action = data.get("action", "")
         try:
@@ -1013,6 +1015,8 @@ def add_binder_routes(server: MCPServer, state: AppState) -> None:
             rows = picked(fields, binder_library.all_rows(svc, sub))
             if not rows:
                 return failed(back, "Select at least one card first.", sub)
+            if len(rows) > prices.MAX_BULK:
+                return failed(back, prices.TOO_MANY_PICKED, sub)
             watched = [r["watch_id"] for r in rows if r["watch_id"]]
             if action == "alerts":
                 if not watched:

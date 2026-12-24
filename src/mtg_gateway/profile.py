@@ -211,6 +211,8 @@ async def read(decks: DeckService, sub: str) -> dict[str, Any]:
 
 
 async def send(decks: DeckService, sub: str, body: dict[str, Any]) -> dict[str, Any]:
+    from .decks import settled
+
     decks._writes_switch()
     uid = user_id(decks, sub)
     client = decks.client
@@ -224,7 +226,10 @@ async def send(decks: DeckService, sub: str, body: dict[str, Any]) -> dict[str, 
             username=body.get("username"),
         ),
     )
-    back = await decks._call_unslotted(sub, lambda token, *_: client.user_private(token, uid))
+    back = await settled(
+        lambda: decks._call_unslotted(sub, lambda token, *_: client.user_private(token, uid)),
+        lambda now: not landed(body, now),
+    )
     ok = landed(body, back)
     if ok and "username" in body:
         decks.db.set_link_username(sub, str(body["username"]))
@@ -358,12 +363,17 @@ def _clean_avatar(raw: bytes) -> tuple[bytes, str]:
 
 
 async def set_avatar(decks: DeckService, sub: str, raw: bytes) -> dict[str, Any]:
+    from .decks import settled
+
     data, name = await clean_avatar_async(raw)
     decks._writes_switch()
     uid = user_id(decks, sub)
     client = decks.client
     url = await decks._call(sub, lambda token, *_: client.upload_avatar(token, uid, data, name))
     decks._audit("profile_picture_uploaded", sub=sub)
-    back = await read(decks, sub)
-    got = (back.get("profile") or {}).get("avatar")
+
+    async def shown() -> Any:
+        return ((await read(decks, sub)).get("profile") or {}).get("avatar")
+
+    got = await settled(shown, lambda now: isinstance(url, str) and now != url)
     return {"avatar": got, "verified": isinstance(url, str) and got == url}

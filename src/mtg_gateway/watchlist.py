@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 
 NO_STORE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 MAX_FORM = 8192
+BULK_FORM_BYTES = MAX_FORM * 8 + prices.MAX_BULK * 64
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
@@ -187,11 +188,14 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, "/watchlist")
-        raw = await read_limited(request, MAX_FORM * 8)
+        raw = await read_limited(request, BULK_FORM_BYTES)
         fields = parse_qs((raw or b"").decode("utf-8", "replace"))
         data = {k: v[0] for k, v in fields.items()}
         csrf = _csrf(s, sid) or ""
-        if raw is None or not csrf_form_ok(s, sid, data):
+        if raw is None:
+            body = watchlist_body(state, sub, csrf, err=prices.TOO_MANY_PICKED)
+            return page(body, sub=sub, sid=sid, status=413)
+        if not csrf_form_ok(s, sid, data):
             return page(
                 watchlist_body(state, sub, csrf, err="This form expired. Reload the page and try again."),
                 sub=sub,
@@ -260,6 +264,8 @@ def add_watchlist_routes(server: MCPServer, state: AppState) -> None:
                 do = data.get("do", "")
                 if not ids and not decks:
                     raise DeckError("invalid", "Select at least one card first.")
+                if len(ids) + len(decks) > prices.MAX_BULK:
+                    raise DeckError("invalid", prices.TOO_MANY_PICKED)
                 if do in ("alerts", "move") and not ids:
                     raise DeckError("invalid", "Price alerts and lists are for cards: tick a card.")
                 if do == "alerts":

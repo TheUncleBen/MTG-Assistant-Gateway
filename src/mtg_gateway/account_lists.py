@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 from . import refusals
 from .archidekt_account import CUSTOM_CARD_FIELDS, HEX_COLOR_RE
 from .decklist import clean_text
-from .decks import DeckError, _row, needs_look_error
+from .decks import DeckError, _row, needs_look_error, settled
 from .digits import is_digits
 
 if TYPE_CHECKING:
@@ -903,7 +903,10 @@ async def apply(
                 ) from exc
             raise
         progress["done"] = n + 1
-    mismatches = await _check(decks, sub, kind, ops, made)
+    mismatches = await settled(
+        lambda: _check(decks, sub, kind, ops, made),
+        lambda found: any(NOT_CHECKED not in m for m in found),
+    )
     result = {
         "list": kind,
         "done": len(ops),
@@ -929,8 +932,11 @@ def _owner(decks: DeckService, sub: str) -> int:
 CHECK_PAGES = 10
 
 
+NOT_CHECKED = "” was not checked: your "
+
+
 def _not_reached(name: str, what: str) -> str:
-    return f"“{name}” was not checked: your {what} list is too long to read back whole"
+    return f"“{name}{NOT_CHECKED}{what} list is too long to read back whole"
 
 
 async def _custom_card_now(

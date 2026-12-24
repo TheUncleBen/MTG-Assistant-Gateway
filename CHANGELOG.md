@@ -235,6 +235,20 @@ Version numbers are dates now, and four libraries get their security updates.
 - The bar above the results on Decks, Binder and Search takes its wide layout again when the window
   grows. The labels in Binder rows line up with the card's name on a computer.
 - With scripts off, Export shows every list and every download, and a custom card shows both faces.
+- **A change that went through is no longer reported as failed** when Archidekt shows it a moment
+  late. The gateway waits a second and a half and reads once more, for decks, folders, tags,
+  categories, comments, the binder, the profile and account lists.
+- **A change of several cards or decks that stops part way says how far it came**: how many went
+  through, which one was being sent, which could not be changed, and Undo for the cards that were
+  removed. The same holds for adding a list of cards, a profile save, deleting removed cards and
+  a contest entry.
+- Tags, condition, finish, language and price that you clear on a binder card also clear in the
+  gateway's own copy, and a tag shows its name there, not a number.
+- The 24-hour row limit of an approval mode also holds for one category change that is bigger
+  than the limit when earlier ones already count toward it.
+- Price alerts, Move to list and Stop watching work for up to 5,000 selected cards, as the page
+  says. More than that gets a plain message, and nothing is changed.
+- A change that only its review page can approve no longer tells you to press on its card.
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.

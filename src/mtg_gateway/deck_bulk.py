@@ -10,7 +10,7 @@ from urllib.parse import parse_qs
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
-from . import ui
+from . import refusals, ui
 from .deckpage import folder_options_html
 from .decks import DeckError, current_client
 from .digits import is_digits
@@ -221,17 +221,17 @@ def add_bulk_routes(server: MCPServer, state: AppState) -> None:
                     failed.append(f"{deck_id} ({exc})")
         except DeckError as exc:
             text = str(exc)
-            if done:
-                text = f"{_decks(done)} changed before Archidekt stopped answering: {text}"
+            if done or failed:
+                text = (
+                    f"{_decks(done)} changed, then it stopped: {refusals.sentence(text)}"
+                    f"{refusals.could_not_change(failed)}"
+                )
+                decks.reread_deck_list(sub)
             return RedirectResponse(f"{back}{sep}{keep(sub, 'error', text)}", status_code=303)
         if doing == "move":
             text = f"{_decks(done)} moved to {folder_name}."
         else:
             text = f"Visibility set on {_decks(done)}."
-        if failed:
-            text += f" {len(failed)} could not be changed: " + "; ".join(failed[:5])
-            if len(failed) > 5:
-                text += f"; and {len(failed) - 5} more"
-            text += "."
+        text += refusals.could_not_change(failed)
         decks.reread_deck_list(sub)
         return RedirectResponse(f"{back}{sep}{keep(sub, 'ok' if done else 'error', text)}", status_code=303)

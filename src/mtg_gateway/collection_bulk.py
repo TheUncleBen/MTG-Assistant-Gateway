@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import collection_tags
 from .busy import outage
-from .decks import DeckError, needs_look_error
+from .decks import DeckError, needs_look_error, settled
 
 if TYPE_CHECKING:
     from .collection import CollectionError, CollectionService
@@ -553,7 +553,7 @@ async def clear(
         await decks._call_unslotted(sub, lambda token, *_: decks.client.clear_collection(token))
     copies = sum(int(c["quantity"]) for c in kept)
     try:
-        left, _ = await binder_count(decks, sub)
+        left, _ = await settled(lambda: binder_count(decks, sub), lambda seen: seen[0] != 0)
     except DeckError:
         left = -1
     store = BinderStore(decks.db)

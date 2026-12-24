@@ -42,6 +42,7 @@ from .decks import (
     may_have_landed,
     no_card_called,
     reloading,
+    settled,
 )
 from .digits import is_digits
 from .pages import (
@@ -111,6 +112,7 @@ class CollectionError(Exception):
         super().__init__(message)
         self.kind = kind
         self.retry_after = retry_after
+        self.in_flight: dict[str, Any] | None = None
 
 
 def _clean(value: Any, limit: int) -> str:
@@ -198,6 +200,7 @@ def normalise_items(
             if isinstance(cid, int) and not isinstance(cid, bool) and cid > 0:
                 spec["card_id"] = cid
             spec["tag_ids"] = [t for t in raw.get("tag_ids") or [] if isinstance(t, int) and t > 0]
+            spec["tag_names"] = [str(t) for t in raw.get("tags") or []] if spec["tag_ids"] else []
             price = raw.get("purchase_price")
             if isinstance(price, (int, float)) and not isinstance(price, bool):
                 spec["purchase_price"] = float(price)
@@ -473,7 +476,7 @@ class CollectionService:
         if row is None:
             self.binder.drop(sub, rid)
         else:
-            self.binder.put(sub, row)
+            self.binder.put(sub, row, named=fields)
         if not isinstance(rid, int):
             return
         changed = {k: row[k] for k in fields if k in row} if row is not None else None
@@ -613,6 +616,7 @@ class CollectionService:
     async def read_whole(self, sub: str) -> tuple[list[dict[str, Any]], bool]:
         uid = self._user_id(sub)
         rows: list[dict[str, Any]] = []
+        tags: list[dict[str, Any]] = []
         for page in range(1, BINDER_READ_PAGES + 1):
             body = await self._run(
                 sub,
@@ -620,7 +624,12 @@ class CollectionService:
                     token, uid, page=page, page_size=BINDER_PAGE_SIZE
                 ),
             )
-            rows += [row_out(r) for r in body["results"] if isinstance(r, dict)]
+            if page == 1:
+                tags = collection_tags.tag_list(body)
+            records = [r for r in body["results"] if isinstance(r, dict)]
+            read = [row_out(r) for r in records]
+            collection_tags.name_rows(read, records, tags)
+            rows += read
             if not body.get("next"):
                 return rows, True
         return rows, False
@@ -863,6 +872,8 @@ class CollectionService:
             found.stamp = (found.stamp or 0) + len(own)
         found.existing[record_key(rec)] = rec
         row = row_out(rec)
+        if have is None:
+            row["tags"] = list(spec.get("tag_names") or [])
         row["previous_quantity"] = before
         row["added_quantity"] = int(row["quantity"]) - before
         row["went_to"] = "existing" if have is not None else "new"
@@ -1108,8 +1119,8 @@ class CollectionService:
         if rec.get("tags"):
             try:
                 collection_tags.name_rows([row], [rec], await self.tags(sub))
-            except DeckError:
-                pass
+            except (CollectionError, DeckError):
+                row["tags"] = []
         return row
 
     async def export_csv(self, sub: str) -> str:
@@ -2623,7 +2634,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
 
         raw = await read_limited(request, IMPORT_FORM_BYTES)
         if raw is None:
-            return {}
+            return {"too_long": "1"}
         fields = parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True)
         return {k: ("\n".join(v) if k in ("sel", "tags") else v[0]) for k, v in fields.items()}
 
@@ -2746,18 +2757,17 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         done = 0
         failed: list[str] = []
         kept: list[dict[str, Any]] = []
-        tags: list[dict[str, Any]] | None = None
+        tags: list[dict[str, Any]] = await service.tags(sub) if doing == "remove" else []
+
+        def undo_token() -> str:
+            return _keep_undo(sub, kept) if kept else ""
+
         for rid, name in rows:
             try:
                 if doing == "remove":
                     out = await service.remove(sub, rid, name=name)
                     row = out["removed"]
-                    if row.get("tags"):
-                        if tags is None:
-                            tags = await service.tags(sub)
-                        ids, _missing = collection_tags.ids_for([str(t) for t in row["tags"]], tags)
-                    else:
-                        ids = []
+                    ids, _missing = collection_tags.ids_for([str(t) for t in row.get("tags") or []], tags)
                     kept.append(
                         {
                             "name": row["name"],
@@ -2770,6 +2780,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                             "condition": row.get("condition") or "",
                             "language": row.get("lang") or "EN",
                             "tag_ids": ids,
+                            "tags": list(row.get("tags") or []),
                             "purchase_price": row.get("purchase_price"),
                         }
                     )
@@ -2778,28 +2789,65 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 done += 1
             except CollectionError as exc:
                 if exc.kind in STOP_KINDS:
-                    if done or failed:
-                        exc.args = (f"{_cards(done)} changed before Archidekt stopped answering: {exc}",)
-                    raise
+                    unsure = _may_have_landed(exc)
+                    if not (done or failed or unsure):
+                        raise
+                    text = (
+                        f"{_cards(done)} {'removed' if doing == 'remove' else 'changed'}, then it stopped: "
+                    )
+                    text += refusals.sentence(exc)
+                    if unsure:
+                        text += (
+                            f" “{name or rid}” was being sent when it stopped, so it may have gone "
+                            "through too."
+                        )
+                    return bulk_notice(
+                        sub, "error", text + refusals.could_not_change(failed), undo=undo_token()
+                    )
                 failed.append(f"{name or rid} ({exc})")
         if doing == "remove":
             text = f"{_cards(done)} removed from your binder."
-            undo = _keep_undo(sub, kept) if kept else ""
+            undo = undo_token()
         else:
             text = f"{BULK_SAID[doing]} on {_cards(done)}."
             undo = ""
-        if failed:
-            text += f" {len(failed)} could not be changed: " + "; ".join(failed[:5])
-            if len(failed) > 5:
-                text += f"; and {len(failed) - 5} more"
-            text += "."
+        text += refusals.could_not_change(failed)
         return bulk_notice(sub, "ok" if done else "error", text, undo=undo)
 
     async def bulk_restore(sub: str, token: str | None) -> str:
         hit = bulk_undos.pop(token or "", None)
         if hit is None or hit[0] != sub or time.monotonic() - hit[1] > BULK_UNDO_TTL:
             return bulk_notice(sub, "error", "That Undo is no longer available.")
-        out = await service.add(sub, hit[2], source="manual", trusted=True, limit=MAX_BULK_ROWS)
+        out: dict[str, Any] = {}
+        gone = 0
+
+        def count(n: int) -> None:
+            nonlocal gone
+            gone = n
+
+        try:
+            await service.add(
+                sub,
+                hit[2],
+                source="manual",
+                trusted=True,
+                limit=MAX_BULK_ROWS,
+                result=out,
+                on_item=count,
+            )
+        except CollectionError as exc:
+            n = len(out.get("added") or [])
+            unsure = exc.in_flight is not None
+            rest = hit[2][gone + unsure :]
+            text = f"{_cards(n)} put back in your binder, then it stopped: {refusals.sentence(exc)}"
+            if unsure:
+                text += (
+                    f" “{hit[2][gone]['name']}” was being sent when it stopped, so it may be back already; "
+                    "check your binder for it."
+                )
+            if rest:
+                text += f" Undo puts back the {'last one' if len(rest) == 1 else f'other {len(rest)}'}."
+            return bulk_notice(sub, "error", text, undo=_keep_undo(sub, rest) if rest else "")
         n = len(out["added"])
         text = f"{_cards(n)} are back in your binder." if n != 1 else "1 card is back in your binder."
         if out["skipped"]:
@@ -3501,6 +3549,8 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         back = _safe_next(data.get("next") or "/collection")
         if not back.startswith(("/collection", "/binder")):
             back = "/collection"
+        if data.get("too_long"):
+            return RedirectResponse("/collection?err=toomany", status_code=303)
         if not check_csrf(sid, data):
             return RedirectResponse(f"{back}{'&' if '?' in back else '?'}err=expired", status_code=303)
         action = data.get("action", "")
@@ -3718,15 +3768,18 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         if isinstance(data, Response):
             return data
         source = data.get("source") if data.get("source") in ("scan", "manual", "assistant") else "manual"
+        out: dict[str, Any] = {}
         try:
             items = data.get("items") or data.get("cards")
             if source == "manual":
                 items = with_defaults(who[0], items)
-            out = await service.add(who[0], items, source=source)
+            await service.add(who[0], items, source=source, result=out)
             out["message"] = added_text(out.get("added") or [])
             if source == "scan" and service.scan is not None and isinstance(data.get("scan_session"), str):
                 service.scan.store.delete(data["scan_session"][:60], who[0])
         except CollectionError as exc:
+            if out.get("added"):
+                exc.args = (f"{added_text(out['added'])} Then it stopped: {refusals.sentence(exc)}",)
             return _fail(exc)
         return JSONResponse({"ok": True, **out}, headers=NO_STORE)
 
@@ -4080,11 +4133,15 @@ def add_collection_tools(server: MCPServer, service: CollectionService) -> None:
                 tag_wrong = await _apply_tags(sub, tag_entries, progress, result)
         except CollectionError as exc:
             raise DeckError(exc.kind, str(exc), retry_after=archidekt_wait(exc)) from exc
-        result["verified"], result["mismatches"] = await _read_back(sub, expected)
+        result["verified"], result["mismatches"] = await settled(
+            lambda: _read_back(sub, expected), lambda seen: any(OTHER_COUNT in m for m in seen[1])
+        )
         if tag_wrong:
             result["verified"] = False
             result["mismatches"] = list(result["mismatches"]) + tag_wrong
         return result
+
+    OTHER_COUNT = ": expected "
 
     async def _read_back(sub: str, expected: dict[Any, int | None]) -> tuple[bool, list[str]]:
         if not expected:
@@ -4105,7 +4162,7 @@ def add_collection_tools(server: MCPServer, service: CollectionService) -> None:
             if got != want:
                 name = row_out(rec)["name"] if rec is not None else f"record {rid}"
                 wrong.append(
-                    f"{name}: expected {want if want is not None else 'gone'}, found {got or 'none'}"
+                    f"{name}{OTHER_COUNT}{want if want is not None else 'gone'}, found {got or 'none'}"
                 )
         return not wrong, wrong
 

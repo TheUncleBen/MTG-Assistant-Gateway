@@ -3,7 +3,7 @@ from __future__ import annotations
 import html
 from typing import TYPE_CHECKING, Any
 
-from .decks import DeckError
+from .decks import DeckError, settled
 from .digits import is_digits
 
 if TYPE_CHECKING:
@@ -83,7 +83,9 @@ async def move_to_top(decks: DeckService, sub: str, folder_id: int) -> dict[str,
             token, [{"type": "folder", "id": folder["id"], "patch": {"parentFolder": root}}]
         ),
     )
-    _after, now = await decks._folder_in(sub, folder["id"])
+    _after, now = await settled(
+        lambda: decks._folder_in(sub, folder["id"]), lambda seen: seen[1]["parent"] != root
+    )
     ok = now["parent"] == root
     decks._audit("folder_moved", sub=sub, detail={"folder_id": folder["id"], "backup": True, "verified": ok})
     if not ok:
@@ -113,7 +115,9 @@ async def rename(decks: DeckService, sub: str, folder_id: int, name: Any) -> dic
             token, [{"type": "folder", "id": folder["id"], "patch": {"name": clean}}]
         ),
     )
-    _after, now = await decks._folder_in(sub, folder["id"])
+    _after, now = await settled(
+        lambda: decks._folder_in(sub, folder["id"]), lambda seen: seen[1]["name"] != clean
+    )
     ok = now["name"] == clean
     decks._audit(
         "folder_renamed", sub=sub, detail={"folder_id": folder["id"], "backup": True, "verified": ok}

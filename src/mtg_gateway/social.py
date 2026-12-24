@@ -13,7 +13,7 @@ from starlette.responses import JSONResponse, Response
 from . import formatting, prefs, refusals
 from .archidekt import VOTE_DOWN, VOTE_NONE, VOTE_UP, ArchidektError, Deck, QuillDoc, plain_text, rich_text
 from .decklist import clean_text
-from .decks import DeckError, _clean_deck_id
+from .decks import DeckError, _clean_deck_id, settled
 from .digits import is_digits
 from .pages import NO_STORE, browser_session, csrf_header_ok, read_limited
 
@@ -306,6 +306,12 @@ class SocialService:
             )
         return out
 
+    async def _shares_with(self, sub: str, deck_id: str, user_id: int, *, want: bool) -> bool:
+        async def shared() -> bool:
+            return any(c["user_id"] == user_id for c in await self.collaborators(sub, deck_id, owned=True))
+
+        return await settled(shared, lambda now: now != want)
+
     async def add_collaborator(self, sub: str, deck_id: str, user_id: int) -> dict[str, Any]:
         self.decks._writes_switch()
         uid, _name = self._me(sub)
@@ -315,7 +321,7 @@ class SocialService:
             return {"added": False, "already": True, "verified": True}
         await self.decks._call(sub, lambda t: self.client.add_deck_editor(t, deck_id, user_id))
         self.state.db.audit("collaborator_added", sub=sub, detail={"deck_id": deck_id, "user_id": user_id})
-        if not any(c["user_id"] == user_id for c in await self.collaborators(sub, deck_id, owned=True)):
+        if not await self._shares_with(sub, deck_id, user_id, want=True):
             raise DeckError(
                 "verify_mismatch", "Archidekt accepted the request but the deck does not list them."
             )
@@ -328,7 +334,7 @@ class SocialService:
             return {"removed": False, "already": True, "verified": True}
         await self.decks._call(sub, lambda t: self.client.remove_deck_editor(t, row["editor_id"]))
         self.state.db.audit("collaborator_removed", sub=sub, detail={"deck_id": deck_id, "user_id": user_id})
-        if any(c["user_id"] == user_id for c in await self.collaborators(sub, deck_id, owned=True)):
+        if await self._shares_with(sub, deck_id, user_id, want=False):
             raise DeckError(
                 "verify_mismatch", "Archidekt accepted the request but the deck still lists them."
             )
@@ -461,10 +467,16 @@ class SocialService:
             )
         write: str = QuillDoc(kept[0]) if kept else text
         await self.decks._call(sub, lambda t: self.client.comment_update(t, comment_id, write))
-        after = _find(
-            (await self.comments(sub, deck_id, thread["page"], reuse_root=True))["comments"], comment_id
-        )
-        ok = after is not None and after["text"] == text
+
+        async def comment_now() -> dict[str, Any] | None:
+            now = await self.comments(sub, deck_id, thread["page"], reuse_root=True)
+            return _find(now["comments"], comment_id)
+
+        def shows(seen: dict[str, Any] | None) -> bool:
+            return seen is not None and seen["text"] == text
+
+        after = await settled(comment_now, lambda seen: not shows(seen))
+        ok = shows(after)
         self.state.db.audit(
             "deck_comment_edited", sub=sub, detail={"deck_id": deck_id, "comment": comment_id, "verified": ok}
         )
@@ -479,7 +491,10 @@ class SocialService:
         found, thread = await self.find_comment(sub, deck_id, comment_id, page)
         self._own_comment(sub, found)
         await self.decks._call(sub, lambda t: self.client.comment_delete(t, comment_id))
-        after = await self.comments(sub, deck_id, thread["page"], reuse_root=True)
+        after = await settled(
+            lambda: self.comments(sub, deck_id, thread["page"], reuse_root=True),
+            lambda now: _find(now["comments"], comment_id) is not None,
+        )
         gone = _find(after["comments"], comment_id) is None
         self.state.db.audit(
             "deck_comment_deleted",
