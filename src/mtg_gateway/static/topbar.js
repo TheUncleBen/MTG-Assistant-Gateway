@@ -712,10 +712,8 @@
   }
 
   var ctx = document.createElement("canvas").getContext("2d");
-  var rooms = new WeakMap();
   var hintRO = window.ResizeObserver ? new ResizeObserver(function (es) {
-    es.filter(function (e) { var w = e.contentRect.width; return w > 0 && !(Math.abs(w - rooms.get(e.target)) < 0.5); })
-      .forEach(function (e) { fitHint(e.target); });
+    for (var i = 0; i < es.length; i++) fitHint(es[i].target);
   }) : null;
   function textRoom(el, cs) {
     return ["borderLeftWidth", "borderRightWidth", "paddingLeft", "paddingRight"].reduce(function (w, k) {
@@ -728,7 +726,6 @@
     if (!el.getClientRects().length) return;
     if (!ctx) return;
     var cs = getComputedStyle(el), room = textRoom(el, cs), pick = hints[hints.length - 1];
-    rooms.set(el, room);
     ctx.font = cs.fontStyle + " " + cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
     for (var i = 0; i < hints.length; i++) if (ctx.measureText(hints[i]).width <= room) { pick = hints[i]; break; }
     if (el.getAttribute("placeholder") !== pick) el.setAttribute("placeholder", pick);
