@@ -292,3 +292,37 @@ def test_a_count_keeps_its_ordinary_space(pages, path: str) -> None:  # noqa: F8
     counts = page.evaluate(COUNTS)
     assert counts
     assert [c for c in counts if "\u00a0" in re.sub(r"\u00a0\u00b7", "", c)] == []
+
+
+CHOICE = """(width) => {
+  document.getElementById('probe')?.remove();
+  document.querySelector('main').insertAdjacentHTML('afterbegin', `<div id=probe
+    style="width:${width}px;padding:0;border:0;margin:0"><label
+    style="display:flex;align-items:center;gap:10px;margin:0;font-size:32px"><input type=radio
+    style="width:22px;height:22px;flex:none;margin:0">Apply changes without asking</label></div>`); }"""
+CHOSEN = """() => {
+  const l = document.querySelector('#probe label'), t = l.lastChild, r = document.createRange();
+  const top = {};
+  let right = 0;
+  for (const m of t.data.matchAll(/\\S+/g)) {
+    r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length);
+    for (const w of m[0].split('\u00a0')) (top[Math.round(r.getBoundingClientRect().top)] ||= []).push(w);
+    right = Math.max(right, r.getBoundingClientRect().right); }
+  const lines = Object.entries(top).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  const c = document.createElement('canvas').getContext('2d'), s = getComputedStyle(l);
+  c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+  const room = l.getBoundingClientRect().width - 32, two = c.measureText('without asking').width;
+  return { over: Math.round(right - l.getBoundingClientRect().right),
+    last: lines.at(-1).length, spare: room - two }; }"""
+
+
+def test_words_beside_a_radio_button_keep_to_the_room_they_have(pages) -> None:  # noqa: F811
+    page = pages("/decks", 412)
+    seen = []
+    for width in range(180, 320, 4):
+        page.evaluate(CHOICE, width)
+        page.evaluate(G.STILL)
+        seen.append((width, page.evaluate(CHOSEN)))
+    assert [s for s in seen if s[1]["over"] > 0] == []
+    assert [s for s in seen if s[1]["spare"] > 1 and s[1]["last"] < 2] == []
+    assert seen[0][1]["spare"] < 0 < seen[-1][1]["spare"]

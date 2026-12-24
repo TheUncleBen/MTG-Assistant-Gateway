@@ -1196,6 +1196,15 @@
       return glyphs[key] + (parseFloat(s.letterSpacing) || 0) + (ch === NB ? parseFloat(s.wordSpacing) || 0 : 0);
     }
     function inner(e) { var c = css(e); return e.getBoundingClientRect().width - c.padL - c.padR; }
+    function beside(e) {
+      var c = css(e), out = 0;
+      if (!/flex$/.test(c.display) || /^column/.test(c.s.flexDirection) || c.s.flexWrap !== "nowrap") return 0;
+      for (var n = e.firstElementChild; n; n = n.nextElementSibling) {
+        if (n.textContent.trim() || css(n).out || !n.getClientRects().length) continue;
+        out += n.getBoundingClientRect().width + px(css(n).s, ["marginLeft", "marginRight"]) + (parseFloat(c.s.columnGap) || 0);
+      }
+      return out;
+    }
     function clipOf(e) {
       if (!e || e === document.body || e === document.documentElement) return document.documentElement.clientWidth;
       if (!clips.has(e)) clips.set(e, Math.min(css(e).clip ? inner(e) : Infinity, clipOf(e.parentElement)));
@@ -1393,7 +1402,7 @@
         var s = css(b.el).s, lh = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2;
         if (b.el.getBoundingClientRect().height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) < lh * 1.6) return [];
       }
-      var segs = flow(b.el), own = Math.min(inner(b.el), clipOf(b.el.parentElement)), wide = -1;
+      var segs = flow(b.el), own = Math.min(inner(b.el) - beside(b.el), clipOf(b.el.parentElement)), wide = -1;
       var key = Math.round(own * 2) + "|" + css(b.el).s.fontSize, lone = b.lone;
       function roomFor(seg, r) {
         if (fits(r.w, own)) return true;
