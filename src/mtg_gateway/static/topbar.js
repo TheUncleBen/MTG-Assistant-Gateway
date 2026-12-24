@@ -883,6 +883,7 @@
   function fit() {
     var had = body.classList.contains("navrail");
     if (had) body.classList.remove("navrail");
+    nav.closest(".topbar").classList.remove("named", "nameless");
     var on = wraps();
     if (on !== had || on) body.classList.toggle("navrail", on);
   }
@@ -905,8 +906,8 @@
   }
   function name() {
     bar.classList.remove("named", "nameless");
-    if (window.innerWidth < 600 || !(body.matches(".app, .navrail") || RAIL.matches)) return;
-    if (parseFloat(getComputedStyle(document.documentElement).fontSize) <= 14.5 || seen()) return;
+    if (window.innerWidth < 600 || seen()) return;
+    if (!word.getClientRects().length && !body.matches(".app, .navrail") && !RAIL.matches) return;
     bar.classList.add("named");
     if (!seen()) bar.classList.replace("named", "nameless");
   }

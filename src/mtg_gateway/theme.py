@@ -2329,8 +2329,9 @@ _TOPSEARCH_CSS = """
   body .topbar.named .brand .word{display:inline}
   body:is(.app,:not(.app)) .topbar.nameless .brand .word{display:none}
   body .topbar.named.named .right{padding-left:max(0px,8px - .25rem)}
-  body .topbar.named.named .topsearch{min-width:calc(4.3rem + 32px);margin-left:0}
-  body.navrail .topbar.named .topsearch{contain:inline-size} }
+  body .topbar.named.named .topsearch{min-width:calc(4.3rem + 32px);margin-left:0} }
+@media (min-width:600px) and (not ((pointer:coarse) or (hover:none))){
+  body .topbar.named .topsearch{contain:inline-size} }
 .suggest-list li.head{padding:.5rem 1rem .2rem;font-size:.78rem;font-weight:700;text-transform:uppercase;
   letter-spacing:.04em;color:var(--menu-head);cursor:default}
 .suggest-list li.head:hover{background:none}
