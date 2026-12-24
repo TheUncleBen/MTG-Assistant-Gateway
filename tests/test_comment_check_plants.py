@@ -49,6 +49,12 @@ MISSED = {
     ),
     "6 build settings": ("android/gradle.properties", "# planted\na.b=c\n"),
     "6 shrinker rules": ("android/app/proguard-rules.pro", "# planted\n-keep class a\n"),
+    "4 note that opens with a comma": ("src/a.py", 'CSS = "/*, planted */"\n'),
+    "4 marker with words added": ("tests/a.py", 'PAGE = "<!-- uploaded-picture-mapping planted -->"\n'),
+    "5 script on one line": (".github/workflows/a.yml", SCRIPT_STEP[:-2] + '"go(); // planted"\n'),
+    "6 shrinker rule with a note": ("android/app/a.pro", "-keep class a # planted\n"),
+    "7 script in a one-line kotlin string": ("android/A.kt", 'val js = "go(); // planted"\n'),
+    "8 image file with a longer name": ("docker/x/Dockerfile.dev", "FROM scratch\n# planted\n"),
     "7 script in a kotlin string": ("android/A.kt", 'val js = """\n  go(); // planted\n"""\n'),
 }
 
@@ -58,6 +64,7 @@ CLEAN = {
     "address in an f-string": ("src/a.py", 'URL = f"{base}//cdn.example.com/a"\n'),
     "media types": ("src/a.py", 'ACCEPT = "image/*, text/*;q=0.8, */*"\n'),
     "file patterns": ("tests/a.py", 'GLOB = "src/**/*.py"\n'),
+    "two file patterns": ("tests/a.py", 'GLOB = "src/*.py and docs/*/"\n'),
     "integer division in words": ("scripts/a.py", 'TEXT = "a // b is the whole part"\n'),
     "card with two faces": ("src/a.py", 'NAME = "Fire // Ice"\n'),
     "workflow script": (
@@ -65,6 +72,8 @@ CLEAN = {
         SCRIPT_STEP + "            await go('https://example.com/a');\n",
     ),
     "build setting with a hash": ("android/gradle.properties", "a.color=#fff\n"),
+    "app link": ("android/A.kt", 'val u = "intent://example.com/a#Intent;scheme=x;end"\n'),
+    "one-line kotlin address": ("android/A.kt", 'val u = "https://example.com/a"\n'),
     "kotlin address": ("android/A.kt", 'val u = """https://example.com/a"""\n'),
 }
 

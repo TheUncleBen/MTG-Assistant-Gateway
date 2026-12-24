@@ -4,7 +4,7 @@ import json
 import sys
 from typing import Any
 
-SAME, TOO_SLOW, NOTHING_PLAYED = 1, 3, 4
+TOO_SLOW, NOTHING_PLAYED, SAME = 3, 4, 5
 
 
 def judge(games: list[dict[str, Any]], expected: int, turns: int) -> tuple[int, list[str]]:

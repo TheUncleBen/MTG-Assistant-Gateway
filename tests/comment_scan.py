@@ -31,8 +31,12 @@ CHECK_INPUTS = {
     "tests/test_comment_check_plants.py",
     "tests/test_no_code_comments.py",
 }
-CSS_NOTE = re.compile(r"/\*(?![,;]|\*?/).*?\*/", re.S)
-HTML_KEEP = re.compile(r"^<!--(\.\*| nav:(start|end) -->| /?uploaded-picture-mapping)")
+CSS_NOTE = re.compile(r"(?:(?<![\w*])/\*|/\*(?![,;.]))(?!\*?/).*?\*/", re.S)
+HTML_KEEP = re.compile(
+    r"<!--(\.\*\??| nav:(start|end) | uploaded-picture-mapping:\.\*\?| /uploaded-picture-mapping )-->"
+)
+IMAGE_FILE = re.compile(r"([\w-]+\.)?Dockerfile([.-][\w-]+)?")
+SCRIPT_LINE = re.compile(r"\s*(?:-\s+)?script:\s+([^|>\s].*)")
 JS_LINE = re.compile(r"[;{}),]\s*(\n|$)|=>")
 JS_BEFORE_NOTE = re.compile(r"[;{}),]\s*$")
 JS_WORDS = re.compile(r"\b(const|let|var|function|return|document|window|querySelector)\b|=>")
@@ -130,9 +134,9 @@ def c_comments(
 
 def kotlin_comments(src: str) -> list[tuple[int, str]]:
     found = c_comments(src, nested=True, triple=True)
-    for m in re.finditer(r'"""(.*?)"""', src, re.S):
+    for m in re.finditer(r'"""(.*?)"""|"((?:\\.|[^"\\\n])*)"', src, re.S):
         line = src.count("\n", 0, m.start()) + 1
-        found.extend((line, t) for t in string_comments(m.group(1)))
+        found.extend((line, t) for t in string_comments(m.group(1) or m.group(2) or ""))
     return found
 
 
@@ -198,6 +202,9 @@ def hash_comments(src: str, *, yaml: bool = False) -> list[tuple[int, str]]:
             found.extend((script_from + ln - 1, t) for ln, t in c_comments("\n".join(script), js=True))
 
     for no, line in enumerate(lines, 1):
+        one_line = SCRIPT_LINE.fullmatch(line) if yaml and block_indent is None else None
+        if one_line:
+            found.extend((no, t) for t in string_comments(one_line.group(1).strip("\"'")))
         if term is not None:
             if line.strip() == term:
                 term = None
@@ -240,10 +247,9 @@ def hash_comments(src: str, *, yaml: bool = False) -> list[tuple[int, str]]:
     return found
 
 
-def property_comments(src: str) -> list[tuple[int, str]]:
-    return [
-        (no, ln.strip()) for no, ln in enumerate(src.split("\n"), 1) if ln.lstrip().startswith(("#", "!"))
-    ]
+def property_comments(src: str, *, shrinker: bool = False) -> list[tuple[int, str]]:
+    note = re.compile(r"\s*[#!].*|.*\s#.*" if shrinker else r"\s*[#!].*")
+    return [(no, ln.strip()) for no, ln in enumerate(src.split("\n"), 1) if note.fullmatch(ln)]
 
 
 def _docstring_ok(path: str, node: ast.AST) -> bool:
@@ -273,8 +279,7 @@ def _strings(tree: ast.AST) -> list[tuple[int, str]]:
 
 def string_comments(text: str) -> list[str]:
     found = []
-    if CSS_NOTE.search(text):
-        found.extend(t for _, t in css_comments(text) if CSS_NOTE.match(t))
+    found.extend(m.group(0) for m in CSS_NOTE.finditer(text) if not C_KEEP.match(m.group(0)))
     if "//" in text:
         lines = text.split("\n")
         script = bool(JS_WORDS.search(text))
@@ -282,10 +287,12 @@ def string_comments(text: str) -> list[str]:
             if not t.startswith("//"):
                 continue
             before = lines[no - 1][: lines[no - 1].rindex(t)]
+            if re.search(r"\w:$", before):
+                continue
             if script or JS_BEFORE_NOTE.search(before) or (not before.strip() and JS_LINE.search(text)):
                 found.append(t)
     if "<!--" in text:
-        found.extend(t for t in re.findall(r"<!--.*?-->", text, re.S) if not HTML_KEEP.match(t))
+        found.extend(t for t in re.findall(r"<!--.*?-->", text, re.S) if not HTML_KEEP.fullmatch(t))
     return found
 
 
@@ -338,7 +345,7 @@ def comments_in(path: str) -> list[tuple[int, str]]:
     if path.endswith((".yml", ".yaml")):
         return hash_comments(src, yaml=True)
     if path.endswith((".properties", ".pro")):
-        return property_comments(src)
-    if path.endswith((".sh", ".toml", ".conf", ".cfg", ".ini")) or name == "Dockerfile":
+        return property_comments(src, shrinker=path.endswith(".pro"))
+    if path.endswith((".sh", ".toml", ".conf", ".cfg", ".ini")) or IMAGE_FILE.fullmatch(name):
         return hash_comments(src)
     return []

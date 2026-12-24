@@ -33,7 +33,7 @@ def test_four_different_openings_pass() -> None:
 
 def test_a_repeated_shuffle_is_called_the_same_game() -> None:
     code, out = _run(A, B, C, A)
-    assert code == 1 and "SAME GAME: games [(1, 4)]" in out and "TOO SLOW" not in out
+    assert code == 5 and "SAME GAME: games [(1, 4)]" in out and "TOO SLOW" not in out
 
 
 def test_two_games_cut_short_are_too_slow_and_not_the_same_game() -> None:
@@ -42,7 +42,7 @@ def test_two_games_cut_short_are_too_slow_and_not_the_same_game() -> None:
 
 
 def test_a_repeated_shuffle_is_not_hidden_by_a_slow_game() -> None:
-    assert _run(A, A, B, (0, []))[0] == 1
+    assert _run(A, A, B, (0, []))[0] == 5
 
 
 def test_games_that_reached_the_turn_without_a_play_are_neither() -> None:

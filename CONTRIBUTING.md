@@ -99,13 +99,13 @@ cancelled, because each commit there is its own version.
 
 The `claim`, `android`, `image` and `release` jobs, and the `claim` and `image` jobs of the two
 other image workflows, run on `main` only, so a pull request can't show whether they still work.
-`release-rehearsal.yml` runs their add-ons with the same inputs on a branch: it starts when a
+`release-rehearsal.yml` runs the same versions of their add-ons on a branch: it starts when a
 branch push changes that file, and by hand. It builds all three images for arm64 and amd64
 without pushing them, signs in to the registry, and hands a file from one job to the next as the
 release does. When an add-on in a release job moves to a newer version, move it in the rehearsal
 too (a test compares them) and wait for a green run before merging. What it can't rehearse,
 because doing it is the release: creating the tag, the branch and the GitHub release, pushing an
-image, moving `latest`, and signing the app with the release key (`android-check` builds and
+image (and so whether the registry accepts the write), moving `latest`, and signing the app with the release key (`android-check` builds and
 signs it with a throwaway one).
 
 ### Pinned images and how to move them
@@ -137,10 +137,12 @@ pulls.
 3. **Mystic Forge** (`docker/mystic-forge/Dockerfile`): the `MF_` lines are the only place the
    upstream commit is pinned, and the build refuses any other commit. The patches in
    `docker/mystic-forge/patches/` are applied in order; each says why it exists. Drop one when
-   upstream carries the fix, and raise `MF_LOCAL` with every change.
+   upstream carries the fix; one that no longer applies fails the build. Raise `MF_LOCAL` with
+   every change.
 
 All three build from the repository's root, for example
-`docker build -f docker/mystic-forge/Dockerfile .`.
+`docker build -f docker/mystic-forge/Dockerfile .`. They need the network: they download the text
+recognition files, the Forge archive or the upstream code.
 
 ### Checking that a change reached everywhere, and nowhere else
 

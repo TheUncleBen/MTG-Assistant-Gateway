@@ -104,6 +104,7 @@ jobs:
         include:
           - image: mtg-assistant-gateway
             file: Dockerfile
+            cache: type=gha,scope=release-rehearsal
           - image: mtg-assistant-forge
             file: docker/forge/Dockerfile
           - image: mtg-assistant-mysticforge
@@ -166,4 +167,9 @@ jobs:
           platforms: linux/arm64,linux/amd64
           push: false
           tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.version=rehearsal
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: ${{ matrix.cache }}
+          cache-to: ${{ matrix.cache && format('{0},mode=max', matrix.cache) || '' }}
           build-args: ${{ steps.forge.outputs.url && format('FORGE_URL={0}', steps.forge.outputs.url) || '' }}

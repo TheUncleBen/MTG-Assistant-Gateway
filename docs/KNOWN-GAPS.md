@@ -2,8 +2,9 @@
 
 This list is for contributors and for whoever tests a release. It names each part of the gateway
 that rests on something read from another site's code, inferred, or left unexplained, with the file
-and function it lives in. Nothing here is known to be broken: each entry is covered by tests
-against a stand-in, and the last column says what catches it if the assumption is wrong.
+and function it lives in. Nothing here is known to be broken. Most entries are covered by
+tests against a stand-in, and the last column says what catches a wrong assumption, or that nothing
+does.
 
 "Read back" means the gateway reads the deck, list or record from Archidekt again after the change
 and reports any difference as a mismatch, so a wrong assumption shows as an error and never as a
@@ -106,13 +107,14 @@ guesses Archidekt's answer for a new package.
 
 ## Settled
 
-Tried on Archidekt itself with test decks, and confirmed:
+Tried on Archidekt itself with test decks. Entries 1 to 3 were read back and compared in live test
+runs. Entries 4 and 5 are passes on the manual test checklist, with the day each was recorded:
 
 1. **2026-10-05:** adding, removing and changing the quantity of a card, one card per request
    (`src/mtg_gateway/archidekt.py`: `modify_card`; `src/mtg_gateway/decks.py`: `build_payload`),
    creating a private deck, and copying the member's own deck into the backups folder.
 2. **2026-10-05:** changing only a card's category, and choosing another commander.
 3. **2026-10-05:** changing a deck's name and description, and setting and clearing its bracket.
-4. **2026-10-12:** adding and removing a deck's collaborator, and making a new folder
+4. **2026-10-13:** adding and removing a deck's collaborator, and making a new folder
    (`src/mtg_gateway/archidekt.py`: `add_deck_editor`, `remove_deck_editor`, `create_folder`).
-5. **2026-10-18:** setting a custom mana value.
+5. **2026-10-19:** setting a custom mana value.
