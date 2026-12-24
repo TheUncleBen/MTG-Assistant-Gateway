@@ -322,11 +322,13 @@
       var name = nameOf(item);
       var btns = $$("button", detailsBox);
       btns.forEach(function (b) { b.disabled = true; });
-      request("POST", "/collection/api/rows/" + encodeURIComponent(form.getAttribute("data-id")), body).then(function (d) {
+      var id = form.getAttribute("data-id");
+      request("POST", "/collection/api/rows/" + encodeURIComponent(id), body).then(function (d) {
         btns.forEach(function (b) { b.disabled = false; });
         if (!d.ok) { failed(d, name); return; }
         applyRow(item, d.row || {});
-        if (window.MtgBox) window.MtgBox.close();
+        var open = window.MtgBox && window.MtgBox.current();
+        if (open && open.panel === detailsBox && form.getAttribute("data-id") === id) window.MtgBox.close();
         strip("Card details saved to your binder.", "ok");
       });
     });

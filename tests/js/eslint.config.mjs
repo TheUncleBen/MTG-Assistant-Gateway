@@ -16,9 +16,6 @@ export const judged = {
     "no-unused-vars phone",
     "no-unused-vars CUSTOM_LOCK"
   ],
-  "src/mtg_gateway/static/decksettings.js": [
-    "no-unused-vars now"
-  ],
   "src/mtg_gateway/static/feedback.js": [
     "no-unused-vars overlaps"
   ],
@@ -82,14 +79,7 @@ export const judged = {
     "parse -"
   ]
 };
-export const toFix = {
-  "src/mtg_gateway/scan/static/scan.js": [
-    "require-atomic-updates ta.value",
-    "require-atomic-updates state.dirty",
-    "require-atomic-updates state.sessionId",
-    "require-atomic-updates state.sessionName"
-  ]
-};
+export const toFix = {};
 
 export default [
   { linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: "off" } },

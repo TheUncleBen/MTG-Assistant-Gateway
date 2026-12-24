@@ -1349,6 +1349,8 @@
     check.addEventListener("click", lookUp);
     if (area) area.addEventListener("input", function () {
       body.classList.remove("checked");
+      checkSeq += 1;
+      box.busy(false);
       if (found.length) { review.textContent = ""; found = []; add.hidden = true; check.hidden = false; }
     });
     var sent = false;
@@ -1371,12 +1373,24 @@
       });
       var withBackup = !!(backup && backup.checked);
       box.close();
-      var paste = kind === "paste";
+      var paste = kind === "paste", pasted = paste ? area.value : "";
+      var typedSince = function () {
+        var now = sessionStorage.getItem(PASTE_KEY) || "";
+        var more = now.indexOf(pasted) === 0 ? now.slice(pasted.length) : now;
+        return more === now || /\n$/.test(pasted) || /^\s*(\n|$)/.test(more) ? more.replace(/^\s+/, "") : now;
+      };
       addMany(changes, withBackup, paste ? function () {
-        try { sessionStorage.removeItem(PASTE_KEY); } catch (e) {  }
+        try {
+          var more = typedSince();
+          if (more) sessionStorage.setItem(PASTE_KEY, more); else sessionStorage.removeItem(PASTE_KEY);
+        } catch (e) {  }
       } : null, paste ? function (left) {
         var lines = left.map(function (ch) { return (ch.quantity || 1) + " " + ch.card_name; });
-        try { sessionStorage.setItem(PASTE_KEY, lines.join("\n") + "\n"); } catch (e) {  }
+        try {
+          var more = typedSince();
+          pasted = lines.join("\n") + "\n";
+          sessionStorage.setItem(PASTE_KEY, pasted + more);
+        } catch (e) {  }
       } : null);
     });
     if (kind === "scan") {
@@ -3568,7 +3582,12 @@
         return d;
       });
     }
+    var changing = Promise.resolve();
     function change(c, over, words, box) {
+      changing = changing.then(function () { return changeNow(fresh(c) || c, over, words, box); });
+      return changing;
+    }
+    function changeNow(c, over, words, box) {
       var fields = fieldsFor(c, over);
       fields.action = "save";
       return send(fields, { ok: "Save" }).then(function (d) {

@@ -514,16 +514,18 @@
   });
   $$(".lp-note textarea[data-saves]").forEach(function (ta) {
     var form = ta.closest("form"), tr = ta.closest(".tr");
-    var saveNote = function () {
+    var saving = Promise.resolve();
+    var saveNote = function () { saving = saving.then(sendNote); };
+    var sendNote = function () {
       var was = dataOf(tr).notes || "";
-      if (ta.value === was) return;
+      if (ta.value === was) return null;
       var text = ta.value;
       ta.setAttribute("aria-busy", "true");
-      postForm(form.getAttribute("action"), { action: "edit", pin_id: $("[name=pin_id]", form).value, notes: text }).then(function (d) {
+      return postForm(form.getAttribute("action"), { action: "edit", pin_id: $("[name=pin_id]", form).value, notes: text }).then(function (d) {
         ta.removeAttribute("aria-busy");
         if (!d.ok) { Menu.fail(d, "Archidekt refused the note."); return; }
         pinChanged(tr, { notes: text });
-        if (window.MtgDraft) window.MtgDraft.clear(form.getAttribute("data-draft"));
+        if (window.MtgDraft && ta.value === text) window.MtgDraft.clear(form.getAttribute("data-draft"));
         said(d, "Saved on Archidekt.", form.getAttribute("action"));
       }, function () { ta.removeAttribute("aria-busy"); toast(NO_CONNECTION, { error: true }); });
     };
