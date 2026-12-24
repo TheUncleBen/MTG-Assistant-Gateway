@@ -400,3 +400,21 @@ def test_the_review_pages_rows_give_their_words_the_room(browser) -> None:
                 bad.append((d.key, text, "scrolls sideways"))
             page.close()
     assert bad == []
+
+
+@pytest.mark.parametrize("font", FONTS)
+def test_the_close_button_of_an_opened_card_covers_no_word_of_its_title(browser, font: str) -> None:
+    look = """n => { const h = document.getElementById('dname'); if (n) h.textContent = n;
+      const b = document.getElementById('close').getBoundingClientRect(), g = document.createRange();
+      g.selectNodeContents(h);
+      return [...g.getClientRects()].filter(q => q.width > 1 && Math.min(q.right, b.right) - Math.max(q.left, b.left) > 1 &&
+        Math.min(q.bottom, b.bottom) - Math.max(q.top, b.top) > 1).map(q => Math.round(q.right - b.left)); }"""
+    bad = []
+    case = _cases()["deck-detail"]
+    for d in M.DISPLAYS:
+        for text in (1, 2):
+            ctx, _, inner = _show(browser, "deck-detail", d, text, font, case)
+            for name in ("", "1× Aesi, Tyrant of Gyre Strait and the Great Distortion of a Thousand Faces"):
+                bad += [(d.key, text, name, hit) for hit in inner.evaluate(look, name)]
+            ctx.close()
+    assert bad == []

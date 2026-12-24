@@ -164,8 +164,7 @@ body:has(> .detail:not(.hidden)) > :not(.detail):not(script){display:none!import
 .detail .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .detail .top button{flex:none;white-space:nowrap}
 .detail .top.x{display:block;position:relative}
-.detail .top.x h1{margin:0}
-.detail .top.x h1::before{content:"";float:right;width:calc(max(44px, 2.75rem) + 2px);height:1.3em}
+.detail .top.x h1{margin:0;padding-right:calc(max(44px, 2.75rem) + 2px)}
 .detail .top.x > .bx{position:absolute;top:max(0px, calc(.65em - max(22px, 1.375rem)));right:-6px;display:inline-flex;align-items:center;
   justify-content:center;width:max(44px, 2.75rem);height:max(44px, 2.75rem);min-height:0;padding:0;border:0;border-radius:50%;
   background:transparent;color:var(--muted);font-size:inherit}
