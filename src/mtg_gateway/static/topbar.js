@@ -1162,7 +1162,7 @@
 (function () {
   "use strict";
   var FitText = function (opts) {
-    var SLACK = 0.5, NB = "\u00a0", HY = "\u2011";
+    var SLACK = 0.5, SLICE = 40, NB = "\u00a0", HY = "\u2011";
     var BLOCKS = /^(block|flex|grid|table|list-item|flow-root)$/;
     var kept = new WeakMap(), known = new WeakMap(), states = new WeakMap(), blocks = [], widths = new WeakMap(), glyphs = {};
     var ctx = document.createElement("canvas").getContext("2d");
@@ -1287,7 +1287,7 @@
           }
           if (!link.el) link.el = p;
           if (cur && glue && cur.c.length && !link.sp.length && !link.nb.length && css(block).s.overflowWrap !== "normal" &&
-              !glue.contains(cur.c[cur.c.length - 1].el) && /\/$/.test(word(cur.c[cur.c.length - 1]))) link.free = true;
+              !glue.contains(cur.c[cur.c.length - 1].el) && /\/$/.test(word(cur.c[cur.c.length - 1]))) { link.free = true; link.slash = glue; }
           var w = m[0], at = 0, i, ch;
           for (i = 1; i <= w.length; i++) {
             ch = w.charAt(i - 1);
@@ -1552,6 +1552,8 @@
         seg.l.forEach(function (l, i) {
           var on = held(l), box = seg.c[i].atom || seg.c[i].opened;
           if (box && opts.boxes && box.matches(opts.boxes) && /^[.,;:!?)\]»”’]/.test(word(seg.c[i + 1]))) stop(box, seg.c[i + 1], segs, out);
+          if (l.slash && !/^WBR$/.test((l.slash.previousSibling || {}).nodeName))
+            out.push(function () { l.slash.parentNode.insertBefore(document.createElement("wbr"), l.slash); });
           if (l.bound) { if (on !== drawn(l)) out.push(function () { l.bound.classList.toggle("apart", !on); }); return; }
           if (l.bond) { bonds.push(l.bond); return; }
           if (l.glue) {
@@ -1710,21 +1712,24 @@
       if (!queued) return null;
       queued = false;
       seen = new Map(); clips = new Map();
-      var roots = dirty, out = [], again = [];
+      var roots = dirty, out = [], again = [], from = performance.now(), rest = false;
       dirty = [];
       roots.forEach(function (r, i) {
         if (r.isConnected && !roots.some(function (o, k) { return o !== r && (o.contains(r) && (k < i || !r.contains(o))); })) find(r, out);
       });
       var them = due;
       due = [];
-      them.forEach(function (b) {
+      them.forEach(function (b, i) {
+        rest = rest || (i > 0 && performance.now() - from > SLICE);
+        if (rest) { due.push(b); return; }
         if (!b.el.isConnected || !b.el.getClientRects().length) return;
         widths.set(b.el, b.el.getBoundingClientRect().width);
         var n = out.length;
         changes(b, plan(b), out);
         if (out.length > n) { again.push(b); if (rows) rows.sized(b.el); }
       });
-      if (rows) rows.read(out);
+      if (rows && !rest) rows.read(out);
+      if (rest) later();
       blocks = blocks.filter(function (b) { return b.el.isConnected; });
       return out.length ? function () {
         if (nodes) changed(nodes.takeRecords());

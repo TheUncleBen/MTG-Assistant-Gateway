@@ -348,3 +348,20 @@ def test_an_address_that_fits_stays_whole_with_its_stop_inside(pages, path: str)
         seen += [(width, f["msg"]) for f in found if f["kind"] == "id-break"]
         seen += [(width, p) for p in page.evaluate(PAIR) if p["past"] > 0.5]
     assert seen == []
+
+
+FILE_NAME = """() => {
+  const g = [...document.querySelectorAll('.glue')].find(e => /IDP-/.test(e.textContent));
+  const r = document.createRange(); r.selectNodeContents(g);
+  return new Set([...r.getClientRects()].map(q => Math.round(q.top))).size; }"""
+
+
+def test_a_file_name_after_a_slash_moves_down_whole(pages) -> None:  # noqa: F811
+    page = pages("/admin", 412, scale=2)
+    split = []
+    for width in range(412, 347, -4):
+        resize(page, {"width": width, "height": 900})
+        page.evaluate(G.STILL)
+        if page.evaluate(FILE_NAME) > 1:
+            split.append(width)
+    assert split == []
