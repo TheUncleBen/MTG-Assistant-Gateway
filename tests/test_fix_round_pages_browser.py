@@ -50,7 +50,7 @@ HEADERS = """() => {
   for (const ul of lists) {
     const th = ul.querySelector(':scope > .th');
     for (const [css, word] of [['.q', 'Qty'], [':nth-child(2)', 'Name'], ['.mv', 'MV'], ['.mc', 'Cost'],
-      ...(ul.clientWidth < 640 ? [] : [['.ty', 'Type'], ['.set', 'Set'], ['.price', 'Price']])]) {
+      ...((innerWidth < 800 || ul.clientWidth < 16 * parseFloat(getComputedStyle(ul).fontSize)) ? [] : [['.ty', 'Type'], ['.set', 'Set'], ['.price', 'Price']])]) {
       const h = th.querySelector(css);
       if (!drawn(h) || h.textContent !== word) { bad.add(word + ' has no label'); continue; }
       const hb = box(h), tb = th.getBoundingClientRect();
@@ -63,10 +63,12 @@ HEADERS = """() => {
         if (Math.abs(a.left - b.left) > 1 && Math.abs(a.right - b.right) > 1) bad.add(word + ' value is not under its label');
       }
     }
-    const labels = [...th.children].filter(drawn).map(box);
-    labels.forEach((a, i) => labels.slice(i + 1).forEach(b => {
-      if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) bad.add('labels overlap');
-    }));
+    for (const line of ul.querySelectorAll(':scope > .th, :scope > .row')) {
+      const parts = [...line.children].filter(e => drawn(e) && e.textContent.trim() && getComputedStyle(e).position !== 'absolute').map(e => [e, box(e)]);
+      parts.forEach(([p, a], i) => parts.slice(i + 1).forEach(([q, b]) => {
+        if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 2 && b.top < a.bottom - 2) bad.add(p.className + ' overlaps ' + q.className);
+      }));
+    }
   }
   return [...bad].join(' | ');
 }"""
@@ -144,6 +146,38 @@ def test_names_are_whole_beside_their_menu_button(
             wrong += [(text, said) for said in page.evaluate(NAMES, parts)]
             page.context.close()
     assert wrong == []
+
+
+TILES = """() => [...document.querySelectorAll('.home .recent a')].map(a => { const r = a.getBoundingClientRect(), s = a.querySelector('span').getBoundingClientRect();
+  return [Math.round(r.width), Math.round(r.height), s.top >= r.top - 1 && s.bottom <= r.bottom + 1 && s.right <= r.right + 1]; })"""
+
+
+@pytest.mark.parametrize("display", SCREENS)
+def test_the_deck_tiles_of_home_keep_their_size_without_scripts(server: Server, display: str) -> None:  # noqa: F811
+    _skip_without_chromium()
+    server.ark.decks[42]["name"] = "Asmoranomardicadaistinaculdacar and friends"
+    with _browser(server) as open_at:
+        with_scripts = open_at("/", display).evaluate(TILES)
+        page = open_at("/", display, scripts=False)
+        without = page.evaluate(TILES)
+        if without:
+            assert [t[0] for t in without] == [t[0] for t in with_scripts]
+            assert all(whole and high <= wide for wide, high, whole in without), without
+        else:
+            assert page.locator("noscript a[href='/']").count()
+
+
+def test_one_long_word_stays_beside_the_menu_button_on_compare(server: Server) -> None:  # noqa: F811
+    _skip_without_chromium()
+    with _browser(server) as open_at:
+        for display, text in (("phone", 1), ("phone", 2), ("app", 2), ("laptop", 2)):
+            page = open_at("/decks/42/compare?with=50", display, text)
+            page.evaluate(
+                "() => { for (const n of document.querySelectorAll('.cmp-t .nm')) n.textContent = 'Asmoranomardicadaistinaculdacar'; }"
+            )
+            redrawn(page)
+            assert page.evaluate(NAMES, [".cmp-t .tr", ".nm", ".kebab", ""]) == []
+            assert page.evaluate(WIDTH) == ""
 
 
 PANELS = """() => {

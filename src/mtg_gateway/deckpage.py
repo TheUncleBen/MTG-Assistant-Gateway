@@ -2387,11 +2387,12 @@ COMPARE_CSS = """
   justify-content:center;
   width:100%;color:var(--text);text-align:left;cursor:pointer;user-select:none;-webkit-touch-callout:none}
 .cmp-t .cardlink .nm{color:var(--link);font-weight:700;overflow-wrap:break-word}
+.cmp-t .cardlink > :is(.nm,.s){max-width:100%}
 .cmp-t .cardlink .s{display:block;font-size:.86rem;color:var(--text-muted)}
 .cmp-t .cardlink:hover .nm{text-decoration:underline}
 .cmp-stats{margin:0 0 1rem}
 .cmp-st2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1rem;align-items:start}
-.cmp-st{--cols:minmax(0,1fr) 8rem;--cols-md:minmax(0,1fr) 8rem;--cols-sm:minmax(0,1fr) 7rem}
+.cmp-st{--cols:minmax(0,1fr) 8rem;--cols-md:minmax(0,1fr) 8rem;--cols-sm:minmax(0,1fr) fit-content(7rem)}
 .cmp-st .v{text-align:right;font-weight:900;font-variant-numeric:tabular-nums}
 .cmp-forge button.btn-primary{white-space:normal;text-align:left;line-height:1.2;margin:0}
 .cmp-forge > p{margin:0 0 .75rem}
@@ -3432,12 +3433,12 @@ ul.rows{container-type:inline-size}
 @media (max-width:700px){
   .deckview.table ul.rows{grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
   .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none} }
-@container (max-width:639.9px) or (max-width:16em) or ((max-width:667.7px)
-  and (min-width:45em) and (max-width:47.7em)){
+@container (max-width:599.9px) or (max-width:16em) or ((max-width:667.7px)
+  and (min-width:42.85em) and (max-width:47.7em)){
   .deckview.table ul.rows{grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
   .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none} }
-@container (min-width:640px) and (min-width:16.01em) and (max-width:47.7em)
-  and ((min-width:667.8px) or (max-width:44.99em)){
+@container (min-width:600px) and (min-width:16.01em) and (max-width:47.7em)
+  and ((min-width:667.8px) or (max-width:42.84em)){
   .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto auto}
   .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
   .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
@@ -3447,8 +3448,8 @@ ul.rows{container-type:inline-size}
   .deckview.table ul.rows .set{grid-column:3;grid-row:2}
   .deckview.table ul.rows .price{grid-column:4;grid-row:2}
   .deckview.table ul.rows :is(.row,.th) > :is(.set,.price){display:block}
-  .deckview.table ul.rows .row > :is(.compmark,.custom-badge){grid-row:3} }
-@container (max-width:22em) and ((max-width:639.9px) or (max-width:16em)){
+  .deckview.table ul.rows .row > :is(.compmark,.custom-badge){grid-row:3;margin-top:.15rem} }
+@container (max-width:22em) and ((max-width:599.9px) or (max-width:16em)){
   .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto}
   .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
   .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
