@@ -106,7 +106,8 @@ PLACEHOLDERS = (
     const cs = getComputedStyle(el);
     canvas.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
     const need = canvas.measureText(el.placeholder).width;
-    const avail = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const avail = ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight']
+      .reduce((w, k) => w - parseFloat(cs[k]), el.offsetWidth);
     if (need > avail + 1) out.push(name(el) + ' needs ' + Math.round(need) + 'px, has ' + Math.round(avail));
   }
   return out;
