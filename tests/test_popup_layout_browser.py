@@ -332,7 +332,8 @@ def test_a_scrolled_menu_stays_on_solid_ground(go, theme: str) -> None:
 
 TITLES = [
     f"Move the folder “{LONG_WORD}”",
-    "Compare “Aesi, Tyrant of Gyre Strait: Lands Matter Big Ramp (v3)”",
+    LONG_WORD,
+    "Compare “Aesi, Tyrant of Gyre Strait: Lands Matter Big Ramp Value Pile (Budget Upgrade, v3)”",
     "Export",
 ]
 
