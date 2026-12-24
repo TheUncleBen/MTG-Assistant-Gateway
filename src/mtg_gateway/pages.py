@@ -1813,6 +1813,7 @@ async def details_html(
     ]
     assistant.append(row("notifications", _notifications_value(state, sub)))
     gateway = [
+        _yrow("Gateway name", "brand", value=state.settings.server_name),
         _yfold("What your sign-in shares", "account", _identity_details(user), rid="identity"),
         _yfold(
             "Archidekt writes",
@@ -1893,9 +1894,11 @@ async def details_html(
 
 
 def _yrow(
-    label: str, ic: str, *, href: str, value: str = "", attrs: str = "", cls: str = "", chev: bool = True
+    label: str, ic: str, *, href: str = "", value: str = "", attrs: str = "", cls: str = "", chev: bool = True
 ) -> str:
     val = ui.row_value(value)
+    if not href:
+        return f"<div class='yrow'>{icon(ic)}<span class='lbl'>{html.escape(label)}</span>{val}</div>"
     ch = f"<span class='ch'>{icon('chev')}</span>" if chev else ""
     a = f" {attrs}" if attrs else ""
     c = f" {cls}" if cls else ""
@@ -2269,6 +2272,18 @@ def _was_now(was: Any, now: Any) -> str:
     return f"<span class='was'>{html.escape(str(was))}</span> &rarr; {html.escape(str(now))}"
 
 
+def _count_row(word: str, qty: int, r: dict[str, Any], was: str = "") -> str:
+    name = f"{qty} {html.escape(row_label(r))}"
+    if r.get("zone") == "side":
+        name += " (maybeboard/<wbr>sideboard)"
+    if r.get("companion_card"):
+        name += (f" {was}" if was else "") + html.escape(" (the deck's companion)")
+        was = ""
+    if isinstance(r.get("fold"), dict):
+        was += ". " + html.escape(commander_stays_text(r["fold"]))
+    return _li("add count" if word == "Add" else "del count", word, name, was.removeprefix(". "))
+
+
 def _restore_count(r: dict[str, Any]) -> str:
     if "changes" in r:
         n = int(r.get("changes") or 0)
@@ -2288,7 +2303,7 @@ def _change_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, dic
                 counts["add" if grow else "del"] += 1
                 net += int(m.group(2)) if grow else -int(m.group(2))
                 text = html.escape(f"{m.group(2)} {m.group(3)}")
-                out.append(_li("add" if grow else "del", "Add" if grow else "Remove", text))
+                out.append(_li("add count" if grow else "del count", "Add" if grow else "Remove", text))
                 continue
             counts["chg"] += 1
             out.append(_li("chg", "Change", html.escape(line)))
@@ -2300,33 +2315,22 @@ def _change_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, dic
             qty = int(r.get("qty") or 0)
             counts["add"] += 1
             net += qty
-            out.append(_li("add", "Add", name, f"+{qty}"))
+            out.append(_count_row("Add", qty, r))
         elif kind == "remove":
             qty = int(r.get("qty") or 0)
             counts["del"] += 1
             net -= qty
-            out.append(_li("del", "Remove", name, f"-{qty}"))
+            out.append(_count_row("Remove", qty, r))
         elif kind == "change":
             before, after = int(r.get("before") or 0), int(r.get("after") or 0)
             delta = after - before
             counts["chg"] += 1
             net += delta
-            grow = delta >= 0
-            out.append(
-                _li(
-                    "add qtychg" if grow else "del qtychg",
-                    "Add" if grow else "Remove",
-                    f"{abs(delta)} {name}",
-                    f"{'+' if grow else '-'}{abs(delta)} "
-                    f"<span class='small'>(<span class='sr-only'>copies </span>"
-                    f"<span class='was'>{before}</span> &rarr; {after})</span>"
-                    + (
-                        " " + html.escape(commander_stays_text(r["fold"]))
-                        if isinstance(r.get("fold"), dict)
-                        else ""
-                    ),
-                )
+            was = (
+                "<span class='small'><span class='sr-only'>copies </span>"
+                f"<span class='was'>{before}</span> &rarr; {after}</span>"
             )
+            out.append(_count_row("Add" if delta >= 0 else "Remove", abs(delta), r, was))
         elif kind == "category" and r.get("leaves"):
             qty = int(r.get("leaves") or 0)
             counts["del"] += 1
@@ -3102,6 +3106,53 @@ def _proposal_paired(p: dict[str, Any]) -> str:
     return ""
 
 
+def _proposal_parts(p: dict[str, Any]) -> tuple[str, list[tuple[str, str]], str, str]:
+    if p.get("kind") == "details":
+        rows, total = _detail_rows(p.get("rows"), p["diff"])
+        labels = [("plain", f"{plural(total, 'deck detail')} changed; no cards change")]
+        return rows, labels, "Deck details that will change", "Deck details"
+    if p.get("kind") == "categories":
+        rows, total = _category_rows(p.get("rows"), p["diff"])
+        labels = [("plain", f"{plural(total, 'category change')}; no cards change")]
+        return rows, labels, "Categories that will change", "Category changes"
+    rows, counts, net = _change_rows(p.get("rows"), p["diff"])
+    changes = plural(sum(counts.values()), "change")
+    if p.get("kind") == "lists":
+        labels = [("plain", f"{changes} to your Archidekt lists; no deck changes")]
+        return rows, labels, "What will change", "List changes"
+    if p.get("kind") == "action":
+        labels = [("plain", f"{plural(sum(counts.values()), 'Archidekt action')}; no cards change")]
+        return rows, labels, "What will happen", "Archidekt action"
+    labels = [("plain", changes), *_count_labels(counts), ("plain", f"Net {_net_cards(net)}")]
+    return rows, labels, "What will change", "Card changes"
+
+
+def _count_labels(counts: dict[str, int]) -> list[tuple[str, str]]:
+    words = {
+        "add": ("green", f"{counts['add']} added"),
+        "del": ("red", f"{counts['del']} removed"),
+        "chg": ("orange", f"{plural(counts['chg'], 'count')} changed"),
+        "cat": ("orange", f"{counts['cat']} recategorized"),
+    }
+    return [label for key, label in words.items() if counts[key]]
+
+
+def _net_cards(net: int) -> str:
+    return f"{'+' if net > 0 else ''}{net} card{'s' if abs(net) != 1 else ''}"
+
+
+def card_summary(p: dict[str, Any]) -> str:
+    if p.get("kind") in ("details", "categories", "lists", "action"):
+        return _proposal_parts(p)[1][0][1]
+    _, counts, net = _change_rows(p.get("rows"), p["diff"])
+    total, kinds = sum(counts.values()), [words for _, words in _count_labels(counts)]
+    if not total:
+        return ""
+    if net != counts["add"] - counts["del"]:
+        kinds.append(f"net {_net_cards(net)}")
+    return (f"{plural(total, 'change')}: " if total > 1 else "") + ", ".join(kinds)
+
+
 def _proposal_body(
     p: dict[str, Any],
     csrf: str | None,
@@ -3110,49 +3161,8 @@ def _proposal_body(
     step: bool = True,
     others: list[dict[str, Any]] | None = None,
 ) -> str:
-    if p.get("kind") == "details":
-        rows, total = _detail_rows(p.get("rows"), p["diff"])
-        summary = [
-            f"<span class='ui-lbl plain'>{total} deck detail{'s' if total != 1 else ''} changed; "
-            "no cards change</span>"
-        ]
-        heading, aria = "Deck details that will change", "Deck details"
-    elif p.get("kind") == "categories":
-        rows, total = _category_rows(p.get("rows"), p["diff"])
-        summary = [
-            f"<span class='ui-lbl plain'>{total} category change{'s' if total != 1 else ''}; "
-            "no cards change</span>"
-        ]
-        heading, aria = "Categories that will change", "Category changes"
-    else:
-        rows, counts, net = _change_rows(p.get("rows"), p["diff"])
-        total = sum(counts.values())
-        summary = [f"<span class='ui-lbl plain'>{total} change{'s' if total != 1 else ''}</span>"]
-        if counts["add"]:
-            summary.append(f"<span class='ui-lbl green'>{counts['add']} added</span>")
-        if counts["del"]:
-            summary.append(f"<span class='ui-lbl red'>{counts['del']} removed</span>")
-        if counts["chg"]:
-            summary.append(f"<span class='ui-lbl orange'>{plural(counts['chg'], 'count')} changed</span>")
-        if counts["cat"]:
-            summary.append(f"<span class='ui-lbl orange'>{counts['cat']} recategorized</span>")
-        summary.append(
-            f"<span class='ui-lbl plain'>Net {'+' if net > 0 else ''}{net} "
-            f"card{'s' if abs(net) != 1 else ''}</span>"
-        )
-        heading, aria = "What will change", "Card changes"
-        if p.get("kind") == "lists":
-            summary = [
-                f"<span class='ui-lbl plain'>{total} change{'s' if total != 1 else ''} to your Archidekt "
-                "lists; no deck changes</span>"
-            ]
-            heading, aria = "What will change", "List changes"
-        if p.get("kind") == "action":
-            summary = [
-                f"<span class='ui-lbl plain'>{total} Archidekt action{'s' if total != 1 else ''}; "
-                "no cards change</span>"
-            ]
-            heading, aria = "What will happen", "Archidekt action"
+    rows, labels, heading, aria = _proposal_parts(p)
+    summary = [f"<span class='ui-lbl {tone}'>{html.escape(words)}</span>" for tone, words in labels]
     raw = "<pre class='diff'>" + html.escape(p["diff"]) + "</pre>"
     import time as _time
 

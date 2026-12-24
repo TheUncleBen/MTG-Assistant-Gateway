@@ -122,14 +122,14 @@ def test_review_page_reads_in_both_themes_on_desktop_and_phone(server: Server) -
                     open_page(page, f"{server.base}/proposals/{edit}")
                     for kind in ("add", "del"):
                         li = page.locator(f"ul.changes li.{kind}").first
-                        box, qty = li.bounding_box(), li.locator(".qty").bounding_box()
+                        box, act = li.bounding_box(), li.locator(".act").bounding_box()
                         name = li.locator(".name").bounding_box()
-                        assert abs(qty["y"] - name["y"]) < 8 and box["height"] < 60, (
+                        assert abs(act["y"] - name["y"]) < 8 and box["height"] < 60, (
                             theme,
                             vw,
                             kind,
                             box,
-                            qty,
+                            act,
                         )
                     ctx.close()
         finally:

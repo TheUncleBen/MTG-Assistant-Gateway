@@ -6,6 +6,7 @@ import time
 import pytest
 
 from mtg_gateway.approve import APPROVAL_META_KEY, card_html
+from mtg_gateway.pages import card_summary
 
 from .test_cards_audit_browser import _frame_follows
 from .test_cards_browser import HOST as SIZED_HOST
@@ -13,7 +14,7 @@ from .test_cards_browser import PNG
 from .test_consent_browser import _chromium_or_skip, _launch
 from .waits import expect
 
-OPEN_CAP = "#status + .open-row a.link"
+OPEN_CAP = "#status ~ .open-row a.link"
 OPEN_WORDS = "Open in the app or browser"
 
 pytest.importorskip("playwright")
@@ -38,6 +39,7 @@ PROPOSAL = {
     "next_step": "...",
     "result": None,
 }
+PROPOSAL["card_summary"] = card_summary(PROPOSAL)
 
 HOST = """<!DOCTYPE html><html><body>
 <iframe id="f" sandbox="allow-scripts" style="width:600px;height:10px;border:0"></iframe>
@@ -171,7 +173,7 @@ def test_card_renders_and_approve_calls_confirm_with_the_code() -> None:
             assert card.locator("ul.changes img.pic").count() == 3
             assert "leaves the deck" in rows.nth(2).inner_text()
             summary = card.locator("#summary").inner_text().replace("\xa0", " ")
-            assert "+1 card" in summary and "1 card" in summary
+            assert summary == "3 changes: 1 added, 2 removed"
             assert page.frame_locator("#f").locator("html").get_attribute("data-theme") == "dark"
             assert card.locator("#title").evaluate("e => getComputedStyle(e).color") == "rgb(1, 2, 3)"
             card.locator("#approve:enabled").wait_for(timeout=10_000)
@@ -223,6 +225,7 @@ def test_big_edit_shows_a_summary_first_and_the_auto_modes_hide_the_buttons() ->
     big = {
         **PROPOSAL,
         "rows": rows,
+        "card_summary": card_summary({**PROPOSAL, "rows": rows}),
         "risk": "high",
         "risk_reason": "changes 12 rows",
         "approval_mode": "semi",
@@ -235,7 +238,9 @@ def test_big_edit_shows_a_summary_first_and_the_auto_modes_hide_the_buttons() ->
             page.on("pageerror", lambda e: errors.append(str(e)))
             card = _open(page, {"structuredContent": big, "_meta": {APPROVAL_META_KEY: "code-123"}})
             card.locator("#title").wait_for()
-            assert "12 rows" in card.locator("#summary").inner_text().replace("\xa0", " ")
+            assert "12 changes: 9 added, 3 removed" in card.locator("#summary").inner_text().replace(
+                "\xa0", " "
+            )
             assert card.locator("#risk").inner_text().lower() == "high"
             assert "needs your approval" in card.locator("#note").inner_text()
             assert card.locator("ul.changes li:not(.group):not(.more-row)").count() == 6
@@ -411,18 +416,25 @@ def test_rows_read_on_a_phone_with_no_empty_column_and_the_footer_names_the_app(
             page.frames[1].wait_for_function("() => document.querySelectorAll('li.nopic').length === 4")
             geo = page.frames[1].evaluate(
                 """() => [...document.querySelectorAll('ul.changes li:not(.group)')].map(li => {
-  const r = li.getBoundingClientRect(), box = s => li.querySelector(s).getBoundingClientRect();
+  const r = li.getBoundingClientRect(), box = s => li.querySelector(s)?.getBoundingClientRect().toJSON();
   return {cls: li.className, h: r.height, left: r.left, act: box('.act'), name: box('.name'),
           qty: box('.qty'), pics: li.querySelectorAll('.pic').length};
 })"""
             )
             for row in geo:
-                assert row["pics"] == 0 and row["act"]["left"] - row["left"] < 30, row
-                assert row["name"]["top"] >= row["act"]["bottom"] - 1, row
+                count = "add" in row["cls"] or "remove" in row["cls"]
+                first = row["name"] if count else row["act"]
+                assert row["pics"] == 0 and first["left"] - row["left"] < 30, row
+                assert bool(row["act"]) is not count, row
+                if not count:
+                    assert row["name"]["top"] >= row["act"]["bottom"] - 1, row
                 if row["qty"]["width"]:
-                    assert abs(row["qty"]["top"] - row["act"]["top"]) < 6, row
+                    assert row["qty"]["top"] >= row["name"]["bottom"] - 1, row
+                    assert abs(row["qty"]["left"] - row["name"]["left"]) < 1, row
                 assert "detail" in row["cls"] or row["h"] < 60, row
             rows = card.locator("ul.changes li:not(.group)")
+            assert rows.nth(0).inner_text() == "Add 1 Arcane Signet"
+            assert " ".join(rows.nth(1).inner_text().split()) == "Remove 2 Forest 15 → 13"
             tags = rows.nth(2).locator(".name")
             assert tags.inner_text() == "budget → ramp, landfall\nAdds ramp, landfall; removes budget"
             assert tags.locator(".sub").count() == 1

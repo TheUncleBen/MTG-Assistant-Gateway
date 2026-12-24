@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import html
 import re
+from pathlib import Path
+
+import pytest
 
 from mtg_gateway import pages
 
-from .conftest import Harness, Stack
+from .conftest import FakeIdP, Harness, Stack, make_settings, running
 from .test_companion import linked_browser
 from .test_decks_and_proxy import Browser
 
@@ -353,3 +356,21 @@ async def test_assistants_way_back_names_where_the_member_came_from(gw: Harness)
         )
     finally:
         await b.aclose()
+
+
+@pytest.mark.parametrize("name", ["Kitchen Table Magic", "<b>Deck</b> & 'Helper'"])
+async def test_every_member_reads_the_gateways_name_under_this_gateway(
+    tmp_path: Path, idp: FakeIdP, name: str
+) -> None:
+    async with running(Harness(make_settings(tmp_path, server_name=name), idp)) as h:
+        b = Browser(h)
+        try:
+            await b.login()
+            page = (await b.http.get("/account/details")).text
+        finally:
+            await b.aclose()
+    group = page.split("<h2 class='ui-group'>This gateway</h2>", 1)[1].split("</section>", 1)[0]
+    first = re.search(r"<div class='yrow'>(?:(?!</div>).)*</div>", group, re.S).group(0)
+    said = html.escape(name)
+    assert group.index(first) < 40 and "<a " not in first and "class='ch'" not in first
+    assert f"<span class='lbl'>Gateway name</span><span class='val' title='{said}'>{said}</span>" in first

@@ -89,6 +89,7 @@ def proposal_tool_result(
     from mcp_types import CallToolResult, TextContent
 
     from .decks import current_client
+    from .pages import card_summary
 
     seq = 0
     if data.get("proposal_id") and (data.get("ok") or data.get("error") == "browser_required"):
@@ -110,10 +111,11 @@ def proposal_tool_result(
             data = {**data, "deck_waiting": info}
         if apply_all and approval:
             meta = {**(meta or {}), APPROVAL_SET_META_KEY: apply_all}
+    words = card_summary(data) if isinstance(data.get("diff"), str) else ""
     data = bounded(with_words_note(data), rows_limit)
     return CallToolResult(
         content=[TextContent(type="text", text=proposal_text(data))],
-        structured_content=data,
+        structured_content={**data, "card_summary": words} if words else data,
         _meta=meta,
     )
 

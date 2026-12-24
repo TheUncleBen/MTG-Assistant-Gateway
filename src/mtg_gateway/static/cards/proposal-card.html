@@ -25,21 +25,22 @@ ul.changes li.detail,ul.changes li.description{border-left-color:var(--muted)}
 
 ul.changes li.nopic{grid-template-columns:minmax(0,1fr) auto}
 .act{font-size:.6875rem;font-weight:700;color:var(--muted);display:block}
-li.add .act{color:var(--green)} li.remove .act{color:var(--red)}
+.verb{font-weight:700} li.add .verb{color:var(--green)} li.remove .verb{color:var(--red)}
 .name{display:block;overflow-wrap:break-word}
-.name .sub{display:block;font-size:.75rem;color:var(--muted);margin-top:1px}
+.txt .sub{display:block;font-size:.75rem;color:var(--muted);margin-top:1px}
 .qty{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;font-size:.8125rem;color:var(--muted)}
 
 ul.changes li .qty{white-space:normal;text-align:right;overflow-wrap:break-word;max-width:min(20em,32vw)}
 
-@media (max-width:420px){
+@container (max-width:28em){
 
-  ul.changes li:not(.group):not(.more-row){grid-template-columns:auto max-content minmax(0,1fr);
-    grid-template-areas:"pic act qty" "pic name name";row-gap:2px;column-gap:10px}
-  ul.changes li.nopic{grid-template-columns:max-content minmax(0,1fr);grid-template-areas:"act qty" "name name"}
-  ul.changes li .txt{display:contents}
-  ul.changes li .pic{grid-area:pic} ul.changes li .act{grid-area:act;align-self:end}
-  ul.changes li .name{grid-area:name} ul.changes li .qty{grid-area:qty;align-self:end;max-width:none;justify-self:end}
+  ul.changes li:is(.add,.remove){grid-template-columns:auto minmax(0,1fr);
+    grid-template-areas:"pic name" "pic sub" "pic qty";row-gap:2px;column-gap:10px}
+  ul.changes li:is(.add,.remove).nopic{grid-template-columns:minmax(0,1fr);grid-template-areas:"name" "sub" "qty"}
+  ul.changes li .txt{display:contents} ul.changes li .txt>.sub{grid-area:sub}
+  ul.changes li :is(.act,.qty){align-self:end}
+  ul.changes li .pic{grid-area:pic} ul.changes li .name{grid-area:name}
+  ul.changes li .qty{grid-area:qty;justify-self:start;text-align:left;max-width:none} ul.changes li .qty:empty{display:none}
 }
 
 ul.changes li:not(.group):not(.more-row):not(.add):not(.remove){grid-template-columns:auto minmax(0,1fr);
@@ -50,6 +51,11 @@ ul.changes li:not(.add):not(.remove) .txt{display:contents}
 ul.changes li:not(.add):not(.remove) .pic{grid-area:pic} ul.changes li:not(.add):not(.remove) .act{grid-area:act}
 ul.changes li:not(.add):not(.remove) .name{grid-area:name}
 ul.changes li:not(.group):not(.more-row):not(.add):not(.remove) .qty{grid-area:qty;justify-self:start;text-align:left;max-width:none}
+ul.changes{container-type:inline-size}
+@container (max-width:18em){
+  ul.changes li:not(.group):not(.more-row):not(.add):not(.remove):not(.nopic){grid-template-areas:"pic act" "pic name" "qty qty"}
+  ul.changes li:is(.add,.remove):not(.nopic){grid-template-areas:"pic name" "sub sub" "qty qty"}
+}
 li.add .qty{color:var(--green)} li.remove .qty{color:var(--red)}
 ul.changes li.group{display:block;padding:5px 10px;font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
   color:var(--muted);background:var(--bg2);border-left-color:var(--border)}
@@ -81,6 +87,10 @@ button:disabled{opacity:1;cursor:wait}
 .card.stub .status{margin-top:6px}
 
 .open-row{margin-top:10px}
+#actions.stacked>a.link{flex:1 1 100%}
+@media (max-width:599.98px){
+  #actions:has(~ #open-row:not(.hidden))>*,#actions:has(>:is(a,button)) ~ #open-row>*{flex:1 1 auto}
+}
 .card.stub .head h1{font-size:1rem}
 </style>
 </head>
@@ -103,8 +113,8 @@ button:disabled{opacity:1;cursor:wait}
     <div class="actions"><button type="button" id="reject-cancel">Keep it open</button><button type="button" class="danger" id="reject-go">Reject this proposal</button></div>
   </div>
   <div class="status hidden" id="status" role="status" aria-live="polite" tabindex="-1"></div>
-  <div class="open-row hidden" id="open-row"></div>
   <ul class="notsent hidden" id="not-sent" aria-label="Not sent"></ul>
+  <div class="open-row hidden" id="open-row"></div>
 </div>
 <script>
 /*@BRIDGE@*/
@@ -141,6 +151,8 @@ button:disabled{opacity:1;cursor:wait}
     if (r.printing) l += " " + r.printing;
     if (r.category) l += " [" + r.category + "]";
     if (r.guessed_from) l += " (name guessed from “" + r.guessed_from + "”; check it)";
+    if (r.tag) l += ", color tag " + r.tag;
+    if (r.breaks) l += " (breaks the deck's rules: " + r.breaks.join("; ") + ")";
     if (r.missing) l += " (Archidekt doesn't have this card)";
     else if (r.unchecked) l += " (not checked)";
     return l;
@@ -172,12 +184,18 @@ button:disabled{opacity:1;cursor:wait}
     if (s.indexOf("app: ") === 0) return "an assistant";
     return s === "browser" ? "you, in your browser" : s;
   }
+  function countRow(verb, n, r, was) {
+    var line = new DocumentFragment();
+    line.append(el("span", "verb", verb), " " + n + " " + label(r));
+    var own = r.companion_card ? (was ? was.replace(/ /g, "\xa0") + " " : "") + "(the deck's companion)" : "";
+    return ["", line, own ? "" : was, ((r.zone === "side" ? "(maybeboard/sideboard) " : "") + own).trim()];
+  }
   function describeRow(r) {
     switch (r.kind) {
-      case "add": return ["Add", label(r), "+" + r.qty];
-      case "remove": return ["Remove", label(r), "−" + r.qty];
+      case "add": return countRow("Add", r.qty, r);
+      case "remove": return countRow("Remove", r.qty, r);
       case "change": var dq = Number(r.after) - Number(r.before);
-        return [dq >= 0 ? "Add" : "Remove", Math.abs(dq) + " " + label(r), (dq >= 0 ? "+" : "−") + Math.abs(dq) + " (" + arrow(r.before, r.after) + ")"];
+        return countRow(dq >= 0 ? "Add" : "Remove", Math.abs(dq), r, arrow(r.before, r.after));
       case "category": return ["Category", r.name, arrow(r.before, r.after) + (r.leaves ? " (leaves the deck, −" + r.leaves + ")" : "")];
       case "finish": return ["Finish", r.name, arrow(r.before, r.after)];
       case "printing": return ["Printing", r.name, arrow(r.before, r.after)];
@@ -218,8 +236,6 @@ button:disabled{opacity:1;cursor:wait}
     ["finish", "Finish"], ["printing", "Printing"], ["label", "Color tag"], ["mana_value", "Mana value"],
     ["companion", "Companion"], ["back_face", "Show back face"], ["commander", "Commander"]
   ];
-  var OTHER_NOUN = { change: "quantity change", category: "move", finish: "finish change", printing: "printing change",
-    label: "color tag change", mana_value: "mana value change", commander: "commander change" };
   function groupOf(kind) {
     for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i][0] === kind) return i;
     return GROUPS.length;
@@ -233,25 +249,8 @@ button:disabled{opacity:1;cursor:wait}
       return what.charAt(0).toUpperCase() + what.slice(1) + ", " + Number(nd.cards || 0) + " cards" +
         (nd.side_cards ? " (+" + Number(nd.side_cards) + " sideboard)" : "") + ", " + (nd.private ? "private" : "public") + warnText;
     }
-    var adds = 0, removes = 0, others = 0, total = rows.length;
-    var sum = p.rows_summary;
-    if (sum && typeof sum.rows === "number") {
-      adds = Number(sum.adds) || 0; removes = Number(sum.removes) || 0; others = Number(sum.others) || 0; total = sum.rows;
-    } else rows.forEach(function (r) {
-      if (r.kind === "add") adds += Number(r.qty) || 0;
-      else if (r.kind === "remove") removes += Number(r.qty) || 0;
-      else others += 1;
-    });
-    var bits = [];
-    if (adds) bits.push("+" + adds + " card" + (adds === 1 ? "" : "s"));
-    if (removes) bits.push("−" + removes + " card" + (removes === 1 ? "" : "s"));
-    var kinds = Object.keys((sum && sum.groups) || rows.reduce(function (o, r) { o[r.kind] = 1; return o; }, {}))
-      .filter(function (k) { return k !== "add" && k !== "remove"; });
-    var noun = kinds.length === 1 ? (OTHER_NOUN[kinds[0]] || "other change") : "other change";
-    if (others) bits.push(others + " " + noun + (others === 1 ? "" : "s"));
-    var head = bits.length ? bits.join(", ") : (total + " change" + (total === 1 ? "" : "s"));
-    if (total > 1) head = total + " rows: " + head;
-    return head + warnText;
+    var total = Math.max(rows.length, Number(p.rows_total) || 0);
+    return (p.card_summary || total + " change" + (total === 1 ? "" : "s")) + warnText;
   }
   function statusNote(p) {
     if (p.state !== "pending" || !p.status) return "";
@@ -315,7 +314,7 @@ button:disabled{opacity:1;cursor:wait}
       $("title").textContent = "No proposal";
       $("state").textContent = ""; $("state").className = "badge hidden";
       $("summary").textContent = "";
-      $("rows").replaceChildren(); $("foot").textContent = ""; $("actions").replaceChildren();
+      $("rows").replaceChildren(); $("foot").textContent = ""; emptyActions();
       var text = sc.message || (result.content && result.content[0] && result.content[0].text) || "The proposal could not be made.";
       setStatus(String(text), "err");
       return;
@@ -371,7 +370,7 @@ button:disabled{opacity:1;cursor:wait}
       foot.push("expires in " + (mins >= 2880 ? days + " days" : mins >= 120 ? Math.round(mins / 60) + " h" : mins + " min"));
     }
     $("foot").textContent = compact || hold ? "" : foot.join(" · ");
-    if (hold) { $("actions").replaceChildren(); $("also").className = "also hidden"; setStatus("Checking this is the newest version…", ""); reportSize(); return; }
+    if (hold) { emptyActions(); $("also").className = "also hidden"; setStatus("Checking this is the newest version…", ""); reportSize(); return; }
     renderActions();
     renderAlso();
     if (sc.state === "applying") { setStatus(progressText(sc), ""); pollApplying(sc.proposal_id); }
@@ -387,7 +386,7 @@ button:disabled{opacity:1;cursor:wait}
     askWhy(false);
     proposal = null; confirming = false;
     $("card").className = "card stub";
-    $("rows").replaceChildren(); $("actions").replaceChildren();
+    $("rows").replaceChildren(); emptyActions();
     $("also").className = "also hidden"; clearNotSent(); release();
     var st = $("state");
     B.label(st, newer(sc0, sc) ? "Older card" : "Shown below", "replaced", "arrows");
@@ -649,8 +648,9 @@ button:disabled{opacity:1;cursor:wait}
       var li = el("li", r.kind === "change" ? (Number(r.after) >= Number(r.before) ? "add" : "remove") : String(r.kind || "change"));
       if (CARD_KINDS[r.kind] && r.name && images < MAX_IMAGES) { li.appendChild(cardImage(String(r.name))); images++; }
       else li.classList.add("nopic");
-      var n = el("span", "txt"); n.appendChild(el("span", "act", d[0]));
-      var nm = el("span", "name", d[1]); if (d[3]) nm.appendChild(el("span", "sub", d[3])); n.appendChild(nm);
+      var n = el("span", "txt"), nm = el("span", "name");
+      if (d[0]) n.appendChild(el("span", "act", d[0]));
+      nm.append(d[1] || ""); n.appendChild(nm); if (d[3]) (d[0] ? nm : n).appendChild(el("span", "sub", d[3]));
       li.appendChild(n); li.appendChild(el("span", "qty", d[2])); list.appendChild(li);
       shown++;
     }
@@ -687,11 +687,33 @@ button:disabled{opacity:1;cursor:wait}
       });
   }
 
+  function emptyActions() {
+    var a = $("actions"), link = a.querySelector(".open");
+    if (link) { $("open-row").replaceChildren(link); $("open-row").className = "open-row actions"; }
+    a.replaceChildren(); a.className = "actions";
+  }
+  function stackActions() {
+    var a = $("actions"), gap = parseFloat(getComputedStyle(a).columnGap) || 0, need = -gap;
+    if (!a.classList.contains("deciding") || !a.clientWidth) return;
+    [].forEach.call(a.children, function (b) {
+      var words = document.createRange(), look = getComputedStyle(b); words.selectNodeContents(b);
+      need += gap + words.getBoundingClientRect().width + 2 * (parseFloat(look.paddingLeft) + parseFloat(look.borderLeftWidth));
+    });
+    a.classList.toggle("stacked", need > a.clientWidth);
+  }
+  if (window.ResizeObserver) new ResizeObserver(stackActions).observe($("actions"));
   function renderActions() {
-    var a = $("actions"); a.replaceChildren();
+    var a = $("actions"); emptyActions();
     if (!proposal) return;
-    var p = proposal;
-    if (p.state === "pending" && p.writes_enabled && approval) {
+    var p = proposal, openRow = $("open-row"), deciding = p.state === "pending" && p.writes_enabled && approval;
+    openRow.replaceChildren(); openRow.className = "open-row actions hidden";
+    if (p.review_url) {
+      var rv = el("a", "link open", "Open in the app or browser"); rv.href = "#";
+      rv.onclick = function (e) { e.preventDefault(); openLink(p.review_url); };
+      if (deciding) { a.appendChild(rv); a.className = "actions deciding"; }
+      else { openRow.appendChild(rv); openRow.className = "open-row actions"; }
+    }
+    if (deciding) {
       var ok = el("button", "primary", p.try_again ? "Try again" : p.assistant_may_apply ? "Apply now" : "Apply");
       ok.type = "button"; ok.id = "approve";
       var no = el("button", "danger", "Reject"); no.type = "button"; no.id = "reject";
@@ -707,6 +729,7 @@ button:disabled{opacity:1;cursor:wait}
     } else if (p.state === "pending" && !p.writes_enabled) {
       a.appendChild(el("span", "foot", "Archidekt writes are switched off on this gateway; this is a preview only."));
     }
+    stackActions();
     if (p.state === "failed" && p.rest_offered) {
       var rest = el("button", "primary", "Propose the rest"); rest.type = "button"; rest.id = "rest";
       rest.onclick = function () { proposeRest(rest); };
@@ -728,13 +751,6 @@ button:disabled{opacity:1;cursor:wait}
         a.appendChild(undo);
       }
     }
-    var openRow = $("open-row"); openRow.replaceChildren();
-    if (p.review_url) {
-      var rv = el("a", "link", "Open in the app or browser"); rv.href = "#";
-      rv.onclick = function (e) { e.preventDefault(); openLink(p.review_url); };
-      openRow.appendChild(rv);
-    }
-    openRow.className = "open-row actions" + (p.review_url ? "" : " hidden");
     reportSize();
   }
 

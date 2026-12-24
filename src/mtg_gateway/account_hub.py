@@ -227,9 +227,10 @@ HUB_CSS = """
   .ygrp .rows .yrow:not(details):not(:has(> .val:not(:empty))) .lbl,
   .ygrp .rows details.yrow > summary:not(:has(> .val:not(:empty))) .lbl{grid-row:1 / span 2}
   .ygrp .rows .yrow .val{grid-column:2;grid-row:2;justify-self:start;
-    text-align:left;margin:0;max-width:none;white-space:normal}
+    text-align:left;margin:0;max-width:100%;white-space:normal}
   .ygrp .rows .yrow.fits .val{grid-column:3;grid-row:1 / span 2;justify-self:end;text-align:right;
     margin-left:.45rem;white-space:nowrap}
+  .ygrp .rows .yrow.fits:not(.app) .val{max-width:none}
   .ygrp .rows .yrow .ch,.ygrp .rows .yrow > details.dd{grid-column:4;grid-row:1 / span 2;
     margin-left:.45rem}
   .ygrp .rows .yrow .ch{margin-right:-.2rem}

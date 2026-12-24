@@ -11,7 +11,7 @@ from mtg_gateway.cards import card_html as cards_html
 from .test_consent_browser import _chromium_or_skip, _launch
 from .waits import redrawn, sized
 
-OPEN_CAP = "#status + .open-row a.link"
+OPEN_CAP = "#status ~ .open-row a.link"
 OPEN_WORDS = "Open in the app or browser"
 
 pytest.importorskip("playwright")
@@ -75,15 +75,15 @@ WAITING = {
     "deck_id": "42",
     "deck_name": "Sample Deck",
     "waiting": [
-        _line("p1", 1, "+1 Opt"),
+        _line("p1", 1, "Add 1 Opt"),
         _line(
             "p2",
             2,
-            "-1 Island <img src=x onerror=alert(1)>",
+            "Remove 1 Island <img src=x onerror=alert(1)>",
             status="needs_look",
             status_reason="Island is at 13 now.",
         ),
-        _line("p3", 3, "+1 Swamp", own=False),
+        _line("p3", 3, "Add 1 Swamp", own=False),
     ],
     "count": 3,
     "own_count": 2,
@@ -100,8 +100,8 @@ DONE = {
     "batch_id": "b1",
     "state": "done",
     "summary": "Applied 1. 1 not sent.",
-    "applied": [{"proposal_id": "p1", "board_no": 1, "summary": "+1 Opt"}],
-    "not_sent": [{"proposal_id": "p2", "board_no": 2, "summary": "-1 Island", "why": "Needs a look."}],
+    "applied": [{"proposal_id": "p1", "board_no": 1, "summary": "Add 1 Opt"}],
+    "not_sent": [{"proposal_id": "p2", "board_no": 2, "summary": "Remove 1 Island", "why": "Needs a look."}],
     "failed": [],
     "result_url": "https://gateway.example.com/proposals/applied/b1",
 }
@@ -222,9 +222,9 @@ def test_apply_all_on_the_waiting_card_lists_the_order_then_sends_the_set() -> N
             assert "Apply 2 changes in this order" in card.locator("#confirm-text").inner_text().replace(
                 "\xa0", " "
             )
-            assert card.locator("#order li").all_inner_texts() == [
-                "#1 +1 Opt\nChanged by ChatGPT. Last change: Opt instead of Ponder.",
-                "#2 -1 Island <img src=x onerror=alert(1)>",
+            assert [text.replace("\xa0", " ") for text in card.locator("#order li").all_inner_texts()] == [
+                "#1 Add 1 Opt\nChanged by ChatGPT. Last change: Opt instead of Ponder.",
+                "#2 Remove 1 Island <img src=x onerror=alert(1)>",
             ]
             assert not _tool_calls(page, "confirm_waiting")
             _shot(page, "waiting-card-confirm-390")
@@ -240,8 +240,8 @@ def test_apply_all_on_the_waiting_card_lists_the_order_then_sends_the_set() -> N
             assert card.locator("#status:focus").count() == 1
             assert card.locator("#status").inner_text().replace("\xa0", " ") == "Applied 1. 1 not sent."
             assert card.locator("#res-list li").all_inner_texts() == [
-                "Applied: #1 +1 Opt Undo",
-                "Not sent: #2 -1 Island. Needs a look.",
+                "Applied: #1 Add 1 Opt Undo",
+                "Not sent: #2 Remove 1 Island. Needs a look.",
             ]
             assert card.locator("#row-p1 .done").inner_text().replace("\xa0", " ") == "Applied"
             assert card.locator("#actions a.link", has_text="Undo or see the details").count() == 1
@@ -254,7 +254,7 @@ def test_apply_all_on_the_waiting_card_lists_the_order_then_sends_the_set() -> N
             undo.click()
             card.locator("#status.ok", has_text="Undone.").wait_for()
             assert _tool_calls(page, "undo_proposal") == [{"proposal_id": "p1", "approval": "code-1"}]
-            assert card.locator("#res-list li").all_inner_texts()[0] == "Undone: #1 +1 Opt"
+            assert card.locator("#res-list li").all_inner_texts()[0] == "Undone: #1 Add 1 Opt"
             assert card.locator("#row-p1 .done").inner_text().replace("\xa0", " ") == "Undone"
             _shot(page, "waiting-card-result-390")
         finally:
@@ -270,7 +270,7 @@ PROPOSAL = {
     "deck_id": "42",
     "deck_name": "Sample Deck",
     "state": "pending",
-    "diff": "+1 Delver of Secrets",
+    "diff": "Add 1 Delver of Secrets",
     "rows": [{"kind": "add", "name": "Delver of Secrets", "qty": 1}],
     "created_by": "app: Claude (c1)",
     "expires_at": NOW + 3600,
@@ -292,14 +292,14 @@ SET_LINES = [
     {
         "proposal_id": "p1",
         "board_no": 1,
-        "summary": "+1 Opt",
+        "summary": "Add 1 Opt",
         "status": "held",
         "status_reason": "#3 it depends on was rejected.",
         "version": 2,
         "changed_by": "app: ChatGPT (c2)",
         "what_changed": "Opt instead of Ponder",
     },
-    {"proposal_id": "p2", "board_no": 2, "summary": "+1 Delver of Secrets", "version": 1},
+    {"proposal_id": "p2", "board_no": 2, "summary": "Add 1 Delver of Secrets", "version": 1},
 ]
 
 
@@ -347,9 +347,9 @@ def test_the_proposal_card_names_the_others_and_applies_all(width: int, theme: s
                 .startswith("Apply these 2 changes to this deck, oldest first?")
             )
             assert card.locator("#also-list li").all_inner_texts() == [
-                "#1 +1 Opt\nHeld: #3 it depends on was rejected.\n"
+                "#1 Add 1 Opt\nHeld: #3 it depends on was rejected.\n"
                 "Changed by ChatGPT. Last change: Opt instead of Ponder.",
-                "#2 +1 Delver of Secrets",
+                "#2 Add 1 Delver of Secrets",
             ]
             _shot(page, f"proposal-card-confirm-{width}-{theme}")
             assert not _tool_calls(page, "confirm_waiting")
@@ -475,7 +475,11 @@ def test_a_change_decided_on_the_waiting_card_is_not_reported_as_not_sent() -> N
     exe = _chromium_or_skip()
     three = {
         **WAITING,
-        "waiting": [_line("p1", 1, "+1 Opt"), _line("p2", 2, "+1 Ponder"), _line("p4", 4, "+1 Brainstorm")],
+        "waiting": [
+            _line("p1", 1, "Add 1 Opt"),
+            _line("p2", 2, "Add 1 Ponder"),
+            _line("p4", 4, "Add 1 Brainstorm"),
+        ],
         "count": 3,
         "own_count": 3,
         "other_apps": [],
@@ -488,11 +492,11 @@ def test_a_change_decided_on_the_waiting_card_is_not_reported_as_not_sent() -> N
         **DONE,
         "summary": "Applied 2. 1 not sent.",
         "applied": [
-            {"proposal_id": "p2", "board_no": 2, "summary": "+1 Ponder"},
-            {"proposal_id": "p4", "board_no": 4, "summary": "+1 Brainstorm"},
+            {"proposal_id": "p2", "board_no": 2, "summary": "Add 1 Ponder"},
+            {"proposal_id": "p4", "board_no": 4, "summary": "Add 1 Brainstorm"},
         ],
         "not_sent": [
-            {"proposal_id": "p1", "board_no": 1, "summary": "+1 Opt", "why": "It is no longer waiting."}
+            {"proposal_id": "p1", "board_no": 1, "summary": "Add 1 Opt", "why": "It is no longer waiting."}
         ],
     }
     with sync_playwright() as p:
@@ -511,12 +515,12 @@ def test_a_change_decided_on_the_waiting_card_is_not_reported_as_not_sent() -> N
             card.locator("#row-p1 button.danger:not([disabled])").click()
             card.locator("#row-p1 .done").wait_for()
             card.locator("#apply-all:not([disabled])").click()
-            assert card.locator("#order li").all_inner_texts() == ["#2 +1 Ponder", "#4 +1 Brainstorm"]
+            assert card.locator("#order li").all_inner_texts() == ["#2 Add 1 Ponder", "#4 Add 1 Brainstorm"]
             card.locator("#go:not([disabled])").click()
             card.locator("#result:not(.hidden)").wait_for()
             assert card.locator("#res-list li").all_inner_texts() == [
-                "Applied: #2 +1 Ponder Undo",
-                "Applied: #4 +1 Brainstorm Undo",
+                "Applied: #2 Add 1 Ponder Undo",
+                "Applied: #4 Add 1 Brainstorm Undo",
             ]
         finally:
             browser.close()
@@ -812,8 +816,8 @@ def test_apply_all_on_the_proposal_card_lists_what_it_did_not_send_and_why(width
     result = {
         **DONE,
         "summary": "Applied 1. 1 not sent.",
-        "applied": [{"proposal_id": "p2", "board_no": 2, "summary": "+1 Delver of Secrets"}],
-        "not_sent": [{"proposal_id": "p1", "board_no": 1, "summary": "+1 Opt", "why": why}],
+        "applied": [{"proposal_id": "p2", "board_no": 2, "summary": "Add 1 Delver of Secrets"}],
+        "not_sent": [{"proposal_id": "p1", "board_no": 1, "summary": "Add 1 Opt", "why": why}],
     }
     with sync_playwright() as p:
         browser = _launch(p, exe)
@@ -841,7 +845,7 @@ def test_apply_all_on_the_proposal_card_lists_what_it_did_not_send_and_why(width
             card.locator("#status.ok").wait_for()
             assert card.locator("#status").inner_text().replace("\xa0", " ") == "Applied 1. 1 not sent."
             sent = [t.replace("\xa0", " ") for t in card.locator("#not-sent li").all_inner_texts()]
-            assert sent == ["#1 +1 Opt: " + why]
+            assert sent == ["#1 Add 1 Opt: " + why]
             assert card.locator("#not-sent").is_visible()
             box = frame.evaluate(
                 "() => ({page: document.documentElement.clientWidth,"
@@ -866,8 +870,8 @@ def test_the_proposal_cards_not_sent_list_goes_when_its_own_change_is_decided(de
     result = {
         **DONE,
         "summary": "Applied 1. 1 not sent.",
-        "applied": [{"proposal_id": "p1", "board_no": 1, "summary": "+1 Opt"}],
-        "not_sent": [{"proposal_id": "p2", "board_no": 2, "summary": "+1 Delver of Secrets", "why": why}],
+        "applied": [{"proposal_id": "p1", "board_no": 1, "summary": "Add 1 Opt"}],
+        "not_sent": [{"proposal_id": "p2", "board_no": 2, "summary": "Add 1 Delver of Secrets", "why": why}],
     }
     state = {
         "approve": "applied",
@@ -900,7 +904,7 @@ def test_the_proposal_cards_not_sent_list_goes_when_its_own_change_is_decided(de
             )
             card.locator("#apply-all:not([disabled])", has_text="Apply 2 changes").click()
             card.locator("#status.ok").wait_for()
-            assert card.locator("#not-sent li").all_inner_texts() == ["#2 +1 Delver of Secrets: " + why]
+            assert card.locator("#not-sent li").all_inner_texts() == ["#2 Add 1 Delver of Secrets: " + why]
             reply = {**PROPOSAL, "deck_waiting": None, "ok": True, "state": state}
             if decision in ("failed", "expired"):
                 reply = {"ok": False, "error": decision, "message": "Not applied.", "state": state}
@@ -936,7 +940,10 @@ def test_the_waiting_cards_result_says_not_sent_once() -> None:
         "Not sent: it is held for a reason that came up after you saw it. It would replace #3, "
         "which was applied. It is still waiting."
     )
-    result = {**DONE, "not_sent": [{"proposal_id": "p2", "board_no": 2, "summary": "-1 Island", "why": why}]}
+    result = {
+        **DONE,
+        "not_sent": [{"proposal_id": "p2", "board_no": 2, "summary": "Remove 1 Island", "why": why}],
+    }
     with sync_playwright() as p:
         browser = _launch(p, exe)
         try:
@@ -953,8 +960,8 @@ def test_the_waiting_cards_result_says_not_sent_once() -> None:
             card.locator("#go:not([disabled])").click()
             card.locator("#result:not(.hidden)").wait_for()
             assert card.locator("#res-list li").all_inner_texts()[-1] == (
-                "Not sent: #2 -1 Island. It is held for a reason that came up after you saw it. It would "
-                "replace #3, which was applied. It is still waiting."
+                "Not sent: #2 Remove 1 Island. It is held for a reason that came up after you saw it. It "
+                "would replace #3, which was applied. It is still waiting."
             )
         finally:
             browser.close()
@@ -968,8 +975,8 @@ def test_the_waiting_cards_apply_all_confirm_warns_of_a_held_change() -> None:
     held = {
         **WAITING,
         "waiting": [
-            _line("p1", 1, "+1 Opt"),
-            _line("p2", 2, "+1 Ponder", status="held", status_reason="It depends on #3, which failed."),
+            _line("p1", 1, "Add 1 Opt"),
+            _line("p2", 2, "Add 1 Ponder", status="held", status_reason="It depends on #3, which failed."),
         ],
         "count": 2,
         "own_count": 2,
@@ -986,8 +993,8 @@ def test_the_waiting_cards_apply_all_confirm_warns_of_a_held_change() -> None:
             )
             card.locator("#apply-all:not([disabled])").click()
             assert card.locator("#order li").all_inner_texts() == [
-                "#1 +1 Opt",
-                "#2 +1 Ponder\nHeld: it depends on #3, which failed.",
+                "#1 Add 1 Opt",
+                "#2 Add 1 Ponder\nHeld: it depends on #3, which failed.",
             ]
             assert not _tool_calls(page, "confirm_waiting")
         finally:
@@ -1174,7 +1181,7 @@ def test_the_waiting_cards_rows_show_their_outcome_after_an_apply() -> None:
                 "what_changed": "Opt: 1 → 2",
             },
             {**WAITING["waiting"][1], "risk": "high"},
-            _line("p4", 4, "+1 Ponder", risk="low"),
+            _line("p4", 4, "Add 1 Ponder", risk="low"),
         ],
         "count": 3,
         "own_count": 3,
@@ -1185,7 +1192,7 @@ def test_the_waiting_cards_rows_show_their_outcome_after_an_apply() -> None:
         APPROVAL_SET_META_KEY: {"ids": ["p1", "p2"], "code": "set-code"},
     }
     why = "Archidekt refused the change."
-    failed = {"proposal_id": "p2", "board_no": 2, "summary": "-1 Island", "why": why}
+    failed = {"proposal_id": "p2", "board_no": 2, "summary": "Remove 1 Island", "why": why}
     result = {**DONE, "summary": "Applied 1. 1 failed.", "not_sent": [], "failed": [failed]}
     with sync_playwright() as p:
         browser = _launch(p, exe)

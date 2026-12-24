@@ -37,7 +37,7 @@ async def test_category_of_an_add_is_in_the_diff_and_capped(stack: Stack) -> Non
     b = Browser(h)
     await b.login()
     r = await b.http.get(f"/proposals/{p['proposal_id']}")
-    assert "Arcane Signet [Commander]" in _review_rows(r.text)
+    assert "1 Arcane Signet [Commander]" in _review_rows(r.text)
     await b.aclose()
     big = await _propose(h, token, [{"action": "add", "card_name": "Sol Ring", "category": "X" * 300_000}])
     assert big["ok"] is False and big["error"] == "invalid" and "category" in big["message"]

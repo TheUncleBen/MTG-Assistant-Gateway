@@ -437,6 +437,7 @@ async def test_a_big_proposals_result_carries_a_few_rows_and_says_how_to_get_the
         "rows": 61,
         "groups": {"new_deck": 1, "add": 60},
     }
+    assert p["card_summary"] == "60 changes: 60 added"
     assert len(p["changes"]["cards"]) == CARD_ROWS and p["changes"]["cards_total"] == 60
     assert len(p["diff"].splitlines()) == 40 and p["diff_lines_total"] == 61
     assert "proposal_status with full true" in p["more"]
@@ -632,3 +633,18 @@ async def test_a_change_the_assistant_may_apply_still_has_apply_now_on_its_card(
         own = structured(await _adds(h, token, 1))
         out = structured(await call(h, token, "apply_proposal", {"proposal_id": own["proposal_id"]}))
         assert out["ok"] and out["state"] == "applied", out
+
+
+def test_a_card_is_sent_only_the_shared_rules_it_can_use() -> None:
+    from mtg_gateway.cards import used_rules
+
+    css = (
+        ".row{a:1}.row .qty,b .none{a:2}.pips .W{a:3}.a:not(.gone){a:4}:root{a:5}"
+        "@media (x){.row{a:6}}@media (y){.gone{a:7}.a{a:8}}@supports (z){.gone{a:9}}"
+    )
+    page = '<i class="rows a"></i>var c = "pips " + "WUBRG"[0]; e.closest(".row, .none");'
+    assert (
+        used_rules(css, page)
+        == ".pips .W{a:3}.a:not(.gone){a:4}:root{a:5}@media (y){.a{a:8}}@supports (z){.gone{a:9}}"
+    )
+    assert used_rules(css, page + '"row"').count("a:1") == 1
