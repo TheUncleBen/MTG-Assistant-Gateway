@@ -5066,7 +5066,7 @@ class DeckService:
         return DeckError(
             "browser_required",
             "This is an action on the user's Archidekt account (a like, vote, bookmark, follow, "
-            "comment, folder, collaborator change or deck deletion). Each one needs the user's "
+            "comment, folder, collaborator change or a deletion). Each one needs the user's "
             f"own approval {where}, in every approval mode. Nothing was sent to Archidekt; do not retry.",
             review_url=f"{self.settings.public_url}/proposals/{row['id']}",
             state=row["state"],
@@ -6252,18 +6252,25 @@ class DeckService:
         def key(card_id: Any, categories: Any) -> tuple[Any, str]:
             return card_id, str((list(categories or []) or [""])[0]).casefold()
 
-        deck = await self.get_deck(sub, deck_id)
-        have = Counter(key(c.card_id, c.categories) for c in deck.cards)
-        for entry in before:
-            have[key(entry.get("cardid"), entry.get("categories"))] -= 1
-        missing = []
-        for entry in batch:
-            k = key(entry.get("cardid"), entry.get("categories"))
-            if have[k] > 0:
-                have[k] -= 1
-            else:
-                missing.append(entry)
-        return missing
+        async def missing() -> list[dict[str, Any]]:
+            deck = await self.get_deck(sub, deck_id)
+            have = Counter(key(c.card_id, c.categories) for c in deck.cards)
+            for entry in before:
+                have[key(entry.get("cardid"), entry.get("categories"))] -= 1
+            out = []
+            for entry in batch:
+                k = key(entry.get("cardid"), entry.get("categories"))
+                if have[k] > 0:
+                    have[k] -= 1
+                else:
+                    out.append(entry)
+            return out
+
+        first = await missing()
+        if not first:
+            return first
+        await asyncio.sleep(EDIT_REREAD_DELAY)
+        return await missing()
 
     async def _send(
         self, sub: str, deck_id: str, payload: list[dict[str, Any]], progress: dict[str, Any]
@@ -11331,7 +11338,7 @@ def _next_step(
     if state == "pending" and risk in modes.MEMBER_ONLY:
         if not card_may_approve:
             return (
-                f"Show the user {what} and the review link: deleting a deck is approved only on its "
+                f"Show the user {what} and the review link: it is approved only on its "
                 "review page, in every approval mode (the in-chat card only opens that page). Do "
                 "not call apply_proposal."
             )

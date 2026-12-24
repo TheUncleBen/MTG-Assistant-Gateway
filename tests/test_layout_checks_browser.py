@@ -10,7 +10,7 @@ import mtg_gateway
 from . import ui_matrix as M
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
-from .waits import open_page, page_ready, poll, redrawn, resize
+from .waits import open_page, poll, redrawn, reload_page, resize
 
 pytest.importorskip("playwright")
 
@@ -68,7 +68,7 @@ def pages(server):  # noqa: F811
             ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
             page = ctx.new_page()
             if not scripts:
-                assert page.goto(server.base + path).status == 200
+                assert page.goto(server.base + path, wait_until="domcontentloaded").status == 200
                 return page
             open_page(page, server.base + path, timeout=30_000)
             if scale != 1:
@@ -235,10 +235,9 @@ FIRST = """() => { const x = document.querySelector('.mtgbox:not([hidden])');
 def test_a_box_opens_on_one_pane_before_its_script_runs(pages, path: str, want: list[int]) -> None:
     page = pages("/guide", 360)
     page.route(re.compile(r"/static/(deck|collection|lists)\.js"), lambda r: r.abort())
-    page.goto(page.url.split("/guide")[0] + path)
+    page.goto(page.url.split("/guide")[0] + path, wait_until="domcontentloaded")
     assert page.evaluate(FIRST) == want
     page.unroute_all()
-    page.reload()
-    page_ready(page)
+    reload_page(page)
     assert page.evaluate(FIRST) == want
     page.context.close()

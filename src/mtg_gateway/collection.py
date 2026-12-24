@@ -886,6 +886,9 @@ class CollectionService:
         out["added"].append(row)
 
     async def read_back(self, sub: str, card: dict[str, Any]) -> dict[str, Any] | None:
+        return await settled(lambda: self._landed(sub, card), lambda rec: rec is None)
+
+    async def _landed(self, sub: str, card: dict[str, Any]) -> dict[str, Any] | None:
         found = _Found()
         found.tried_whole = True
         await self._records_for(sub, str(card["name"]), found)
@@ -3778,8 +3781,17 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             if source == "scan" and service.scan is not None and isinstance(data.get("scan_session"), str):
                 service.scan.store.delete(data["scan_session"][:60], who[0])
         except CollectionError as exc:
-            if out.get("added"):
-                exc.args = (f"{added_text(out['added'])} Then it stopped: {refusals.sentence(exc)}",)
+            unsure = exc.in_flight
+            if out.get("added") or unsure is not None:
+                said = refusals.sentence(exc)
+                if out.get("added"):
+                    said = f"{added_text(out['added'])} Then it stopped: {said}"
+                if unsure is not None:
+                    said += (
+                        f" “{unsure['name']}” was being sent when it stopped, so it may be in your binder "
+                        "already; check before you add it again."
+                    )
+                exc.args = (said,)
             return _fail(exc)
         return JSONResponse({"ok": True, **out}, headers=NO_STORE)
 

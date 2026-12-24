@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import json
 import time
 
+import httpx
 import pytest
 
 from mtg_gateway.archidekt import rich_text
-from mtg_gateway.decks import try_again_step
+from mtg_gateway.decks import REVIEW_PAGE, DeckError, _next_step, try_again_step
 
 from .conftest import AUTO, Stack, stack_with
 from .test_approval_modes import _set_mode
@@ -105,3 +107,30 @@ async def test_a_change_its_card_can_approve_still_names_the_card(stack: Stack) 
 def test_try_again_names_the_card_only_where_it_can_approve() -> None:
     assert "its card or review page" in try_again_step(on_card=True)
     assert "card" not in try_again_step(on_card=False)
+
+
+@pytest.mark.parametrize("formatted", [True, False])
+async def test_a_waiting_change_names_the_card_only_where_it_can_approve(
+    stack: Stack, formatted: bool
+) -> None:
+    h, ark = stack.h, stack.ark
+    token = await linked_user(stack)
+    await _set_mode(h, "manual")
+    ark.decks[42]["description"] = FORMATTED
+    details = {"description": rich_text(FORMATTED).replace("Great", "Fun")} if formatted else {"name": "New"}
+    p = structured(await call(h, token, "propose_deck_details", {"deck_id": "42", "details": details}))
+    inner = ark.transport.handler
+    ark.transport.handler = lambda r: (
+        httpx.Response(503, json={"detail": "down"}) if r.method in ("PUT", "PATCH") else inner(r)
+    )
+    with pytest.raises(DeckError):
+        await stack.gw.decks.apply("user-1", p["proposal_id"], via=REVIEW_PAGE)
+    said = json.dumps(stack.gw.decks.describe("user-1", p["proposal_id"]), default=str)
+    assert "press Try again on" in said, said
+    assert ("Try again on its card or review page" in said) is not formatted
+
+
+async def test_clearing_the_binder_is_not_called_deleting_a_deck(stack: Stack) -> None:
+    await linked_user(stack)
+    step = _next_step("pending", True, risk="destructive", kind="clear_collection", card_may_approve=False)
+    assert "approved only on its review page" in step and "deck is" not in step, step

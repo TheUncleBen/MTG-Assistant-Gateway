@@ -12,7 +12,7 @@ from .conftest import AUTO, Stack, stack_with
 from .test_browse_collection import api
 from .test_collection_page import _seed, linked
 from .test_folder_move_delete import SUB
-from .test_part_way import _bulk, _tag, _ticked
+from .test_part_way import _bulk, _tag, _ticked, _undone
 
 stack_options = stack_with(AUTO.but(scryfall=True))
 
@@ -76,5 +76,10 @@ async def test_removed_tags_leave_the_kept_copy_and_a_count_change_keeps_their_n
         assert "Tags set" in page
         assert stack.ark.collections["alice"][rid]["tags"] == []
         assert _copy(stack, rid)["tags"] == []
+        stack.ark.collections["alice"][rid]["tags"] = [tid]
+        page = await _bulk(b, do="remove", sel=_ticked(stack))
+        assert "1 card is back" in await _undone(b, page)
+        (back,) = stack.ark.collections["alice"]
+        assert _copy(stack, back)["tags"] == ["trade"]
     finally:
         await b.aclose()

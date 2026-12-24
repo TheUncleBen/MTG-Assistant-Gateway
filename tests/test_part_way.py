@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 import re
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,7 @@ import pytest
 
 import mtg_gateway
 from mtg_gateway import decks as decks_mod
+from mtg_gateway.collection import CollectionError
 from mtg_gateway.decks import BROWSER_CLIENT, DeckError, current_client
 
 from .conftest import AUTO, Stack, stack_with
@@ -133,8 +135,6 @@ async def test_the_card_that_was_being_sent_is_named(stack: Stack) -> None:
 
 
 async def test_a_remove_starts_only_when_the_tags_can_be_kept(stack: Stack, monkeypatch) -> None:
-    from mtg_gateway.collection import CollectionError
-
     b = await linked(stack)
     try:
         _seed(stack, 2)
@@ -264,6 +264,104 @@ async def test_the_first_write_refused_still_says_nothing_changed(stack: Stack) 
     assert "deleted first" not in said, said
 
 
+class LandsLate:
+    def __init__(self, stack: Stack, n: int, late: int):
+        self.ark, self.inner = stack.ark, stack.ark.transport.handler
+        self.n, self.late, self.sent, self.old = n, late, 0, {}
+        stack.ark.transport.handler = self
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.method != "GET" and "/rest-auth/" not in request.url.path:
+            self.sent += 1
+            if self.sent == self.n:
+                self.old = copy.deepcopy(self.ark.collections.get("alice", {}))
+                self.inner(request)
+                raise httpx.ReadTimeout("no answer", request=request)
+        elif self.sent >= self.n and self.late and "/collection" in request.url.path:
+            self.late -= 1
+            now, self.ark.collections["alice"] = self.ark.collections["alice"], self.old
+            try:
+                return self.inner(request)
+            finally:
+                self.ark.collections["alice"] = now
+        return self.inner(request)
+
+
+async def _undone(b: Any, page: str) -> str:
+    token = re.search(r"name='token' value='([A-Za-z0-9_-]+)'", page)
+    assert token, page
+    data = {"csrf": await b.csrf("/collection"), "action": "bulk_restore", "token": token.group(1)}
+    r = await b.http.post("/collection", data=data)
+    return (await b.http.get(r.headers["location"], headers=NAV)).text
+
+
+async def test_a_card_that_went_back_unanswered_is_never_added_twice(stack: Stack) -> None:
+    b = await linked(stack)
+    try:
+        _seed(stack, 3)
+        rows = stack.ark.collections["alice"]
+        was = sorted((r["card"]["id"], r["quantity"]) for r in rows.values())
+        page = await _bulk(b, do="remove", sel=_ticked(stack))
+        LandsLate(stack, 2, 1)
+        page = await _undone(b, page)
+        assert "3 cards are back in your binder." in page
+        rows = stack.ark.collections["alice"]
+        assert sorted((r["card"]["id"], r["quantity"]) for r in rows.values()) == was
+    finally:
+        await b.aclose()
+
+
+async def test_adding_a_list_names_the_card_that_was_being_sent(stack: Stack, monkeypatch) -> None:
+    b = await linked(stack)
+    try:
+        csrf = await b.csrf("/collection")
+
+        async def down(*_: Any) -> None:
+            raise CollectionError("unavailable", "Down.")
+
+        monkeypatch.setattr(stack.gw.collection, "read_back", down)
+        LandsLate(stack, 2, 0)
+        items = [{"name": n, "quantity": 1} for n in ("Sol Ring", "Cultivate", "Counterspell")]
+        r = await api(b, "POST", "/collection/api/add", {"items": items, "source": "manual"}, csrf=csrf)
+        said = r.json()["message"]
+        assert "Added “Sol Ring”" in said, said
+        assert "“Cultivate” was being sent when it stopped, so it may be in your binder already" in said, said
+    finally:
+        await b.aclose()
+
+
+@pytest.mark.parametrize("late", [0, 1])
+async def test_a_new_deck_whose_answer_was_unreadable_gets_each_card_once(stack: Stack, late: int) -> None:
+    await linked_user(stack)
+    current_client.set(BROWSER_CLIENT)
+    cards = [{"name": "Sol Ring", "quantity": 1}, {"name": "Cultivate", "quantity": 2}]
+    made = await stack.gw.decks.propose_new_deck(SUB, name="New one", deck_format="commander", cards=cards)
+    inner = stack.ark.transport.handler
+    left = {"answer": 1, "late": late}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        out = inner(request)
+        if request.method == "PATCH" and path.endswith("/modifyCards/v2/") and left["answer"]:
+            left["answer"] = 0
+            return httpx.Response(200, content=b"<html>ok</html>")
+        if (
+            request.method == "GET"
+            and not left["answer"]
+            and left["late"]
+            and re.search(r"/decks/\d+/$", path)
+        ):
+            left["late"] -= 1
+            return httpx.Response(200, json={**out.json(), "cards": []})
+        return out
+
+    stack.ark.transport.handler = handler
+    await stack.gw.decks.apply(SUB, made["proposal_id"], via=decks_mod.REVIEW_PAGE)
+    (deck,) = [d for d in stack.ark.decks.values() if d.get("name") == "New one"]
+    got = sorted((c["card"]["oracleCard"]["name"], c["quantity"]) for c in deck["cards"])
+    assert got == [("Cultivate", 2), ("Sol Ring", 1)]
+
+
 def _writes() -> set[str]:
     out: set[str] = set()
     for name in ("archidekt.py", "archidekt_account.py"):
@@ -276,6 +374,12 @@ def _writes() -> set[str]:
 
 
 OWN_WRITES = {"set_visibility", "move_deck", "add_tag", "remove_tag", "press", "_send_categories", "_add_one"}
+DECK_WRITES = {
+    fn.name
+    for fn in ast.walk(ast.parse((SRC / "decks.py").read_text("utf-8")))
+    if isinstance(fn, ast.AsyncFunctionDef) and re.search(r"self\.client\.\w+", ast.unparse(fn))
+    if {m for m in re.findall(r"self\.client\.(\w+)", ast.unparse(fn))} & _writes()
+}
 ON_SERVICE = {"add", "update", "remove", "set_quantity", "bulk_change"}
 IN_PARTS = {
     ("collection.py", "bulk_change"): "says how many went and offers Undo",
@@ -294,17 +398,24 @@ IN_PARTS = {
 }
 
 
+LOOPS = (ast.For, ast.AsyncFor, ast.While, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
 def _loops(source: str, name: str, writes: set[str]) -> set[tuple[str, str]]:
     out: set[tuple[str, str]] = set()
 
     def walk(node: ast.AST, fn: str, loop: bool) -> None:
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             fn, loop = node.name, False
-        loop = loop or isinstance(node, ast.For | ast.AsyncFor | ast.While)
+        loop = loop or isinstance(node, LOOPS)
         if loop and isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute | ast.Name):
             called = node.func.attr if isinstance(node.func, ast.Attribute) else node.func.id
             on = ast.unparse(node.func.value) if isinstance(node.func, ast.Attribute) else ""
-            if called in writes or (called in ON_SERVICE and on.rpartition(".")[2] in ("self", "service")):
+            if (
+                called in writes
+                or (called in ON_SERVICE and on.rpartition(".")[2] in ("self", "service"))
+                or (called in DECK_WRITES and on.rpartition(".")[2] == "decks")
+            ):
                 out.add((name, fn))
         for child in ast.iter_child_nodes(node):
             walk(child, fn, loop)
@@ -328,5 +439,9 @@ def test_the_parts_check_finds_a_planted_one() -> None:
         "        await self._call(lambda t: self.client.delete_deck(t, i))\n"
     )
     assert _loops(planted, "planted.py", _writes()) == {("planted.py", "many")}
+    helper = "async def many(self, ids):\n    for i in ids:\n        await self.decks.rename_folder(i)\n"
+    short = "async def many(self, ids):\n    return [await self.decks.rename_folder(i) for i in ids]\n"
+    for text in (helper, short):
+        assert _loops(text, "planted.py", _writes()) == {("planted.py", "many")}, text
     once = planted.replace("    for i in ids:\n    ", "")
     assert _loops(once, "planted.py", _writes()) == set()
