@@ -260,6 +260,10 @@ Version numbers are dates now, and four libraries get their security updates.
 - The end of a waiting change's page no longer sits under the Apply and Reject bar on phones.
 - The small charts on Admin: metrics line up when one tile has two buttons, and the 90-day ones
   stay inside their tile.
+- The Binder list on a phone says each card's printing, finish and condition once, not twice.
+- Tab no longer stops on an invisible tick box on pages with "At a glance" tiles.
+- In card search on a phone, the second list of a filter line is as wide as the line.
+- Filter buttons in one row are equally tall when one holds a long deck name.
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.

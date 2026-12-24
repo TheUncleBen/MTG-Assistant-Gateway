@@ -1262,7 +1262,6 @@ main.wrap.ui-narrow{max-width:calc(44rem + 2 * var(--gutter))}
 .hubseg.seg-measure{display:flex!important;flex-wrap:nowrap!important}
 .hubseg.seg-measure > *{flex:none!important;white-space:nowrap!important;min-width:auto!important}
 .hubbar{display:flex;justify-content:center;margin:0 0 14px}
-.ui-head.hubhead:not(:has(> .acts)){justify-content:center}
 main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .wide main.wrap:has(> .yhub, > .acc, > .lp-col){max-width:calc(44rem + 2 * var(--gutter))}
 @media (max-width:599.98px){ .hubseg{display:flex;width:100%}
@@ -1394,6 +1393,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-search > button.go:focus-visible{outline:2px solid var(--focus);outline-offset:-3px}
 .ui-tools .f{flex:1 1 auto;min-width:min(100%,9rem);display:flex;align-items:center;align-self:stretch}
 .ui-tools .f > :not(.msel-native){width:100%}
+.ui-tools .f > .msel-btn{align-self:stretch}
 .ui-tools .ui-fgrp{display:flex;flex-wrap:nowrap;gap:.5rem;flex:1 1 auto;min-width:min(100%,18.5rem);
   align-self:stretch}
 .ui-tools .ui-fgrp > .f{flex:1 1 9rem}
@@ -1471,7 +1471,6 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-table .act .chev{display:inline-grid;place-items:center;width:var(--ctl-icon);height:var(--ctl);
     font-size:1.7rem;
     line-height:1;color:var(--text);flex-basis:auto}
-  .ui-table .act:is(.ui-cap,.btn){padding:0;border:0;background:none}
   __ROWCHEV__
 }
 .ui-table{container-type:inline-size}
@@ -1491,7 +1490,6 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   .ui-table .act .chev{display:inline-grid;place-items:center;width:var(--ctl-icon);height:var(--ctl);
     font-size:1.7rem;
     line-height:1;color:var(--text);flex-basis:auto}
-  .ui-table .act:is(.ui-cap,.btn){padding:0;border:0;background:none}
   __ROWCHEV__
   .ui-table.ui-rows .tr:not(.group) .act > .btn{padding:0;border:0;background:none}
 }
@@ -1733,7 +1731,7 @@ html body.app .save-head > .set-save > .ui-hint:not(:empty){margin-right:1rem}
 .adm-nav{display:flex;width:100%;margin:0 0 .75rem}
 .glance-tgl{position:absolute;width:var(--ctl);height:var(--ctl);margin:0;opacity:0;pointer-events:none}
 .glance-lbl{display:none}
-@media (min-width:600px){.glance-tgl{display:none}}
+@media (min-width:600px){input.glance-tgl{display:none}}
 @media (max-width:599.98px){
   .glance-lbl{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);margin:0 0 .75rem;
     padding:0 .75rem;
