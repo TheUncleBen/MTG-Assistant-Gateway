@@ -333,7 +333,7 @@ async def test_a_watched_card_the_member_owns_says_so(stack: Stack, monkeypatch)
         await _watch(b, name="Sol Ring", set_code="frc", collector_number="21")
         await _watch(b, name="Sol Talisman")
         page = (await b.http.get("/watchlist")).text
-        assert "ui-lbl green owned" not in page
+        assert "ui-lbl green has-copy" not in page
         svc.binder.replace(
             SUB,
             [
@@ -355,11 +355,11 @@ async def test_a_watched_card_the_member_owns_says_so(stack: Stack, monkeypatch)
         assert (
             "You own\u00a03</span>" in sol
             and "title='In your Binder: 3 copies'" in sol
-            and "class='ui-lbl green owned'" in sol
+            and "class='ui-lbl green has-copy'" in sol
         )
         assert (
-            page.count("ui-lbl green owned") == 2
-            and "ui-lbl green owned" not in page.split(f"id='wr-{ids['Sol Talisman']}'")[1]
+            page.count("ui-lbl green has-copy") == 2
+            and "ui-lbl green has-copy" not in page.split(f"id='wr-{ids['Sol Talisman']}'")[1]
         )
         cards = svc.card_summaries(SUB)
         assert {c["name"]: c["owned"] for c in cards} == {"Sol Ring": 3, "Sol Talisman": 0}

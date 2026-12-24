@@ -114,9 +114,9 @@ def test_on_a_phone_the_first_card_is_on_the_first_screen_and_select_works(serve
         assert first.get_attribute("id") == "wr-w_one"
         heads = page.locator(".w-t .tr.group.wgrp b").all_inner_texts()
         assert heads == ["Meren wants", "Not in a list"]
-        owned = page.locator("#wr-w_one .ui-lbl.owned").first.inner_text()
+        owned = page.locator("#wr-w_one .ui-lbl.has-copy").first.inner_text()
         assert owned == "You own\u00a02"
-        assert page.locator("#wr-w_two .ui-lbl.owned").count() == 0
+        assert page.locator("#wr-w_two .ui-lbl.has-copy").count() == 0
         head = page.locator(".wgrp[data-list='Meren wants']")
         head.locator("summary.kebab").click()
         _menu(page)
