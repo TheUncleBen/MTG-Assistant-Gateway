@@ -604,7 +604,7 @@
       if (many) words[sig].add(word);
       const n = (count[sig] = (count[sig] || 0) + 1);
       if (n > (many ? 4 : el.matches('.kebab, summary') && root === document.body ? 2 : 1)) continue;
-      out.push({ el, plain, sig: sig + '#' + n, what: name(el) + ' "' + label(el).slice(0, 40) + '"' });
+      out.push({ el, plain, more: many && n > 1 ? 'more|' + sig + word : '', sig: sig + '#' + n, what: name(el) + ' "' + label(el).slice(0, 40) + '"' });
     }
     return out;
   };
@@ -704,6 +704,8 @@
   };
   P.shape = (root) => hash([...root.querySelectorAll('*')].map((e) => e.tagName + '.' + (typeof e.className === 'string' ? e.className : '')).join(' ') +
     squash(root.innerText));
+  P.look = (root) => hash([...root.querySelectorAll('*')].map((e) => e.tagName + '.' + (typeof e.className === 'string' ? e.className : '')).join(' ') +
+    squash(root.innerText).replace(/\d+/g, '#'));
 
   P.fixedOver = () => {
     const out = [];
@@ -826,17 +828,18 @@
     const pageTold = new Set();
     const changes = new Map();
     const pageAfter = async (path, way, said, mode) => {
-      if (mode.factor === 1) { changes.set(way, behindIt()); return; }
+      if (mode.factor === 1) { changes.set(way, P.look(ground())); return; }
       const states = new Set();
       for (let i = 0; i < 3; i++) {
         if (i) await again(path);
         await P.unscale();
         await P.quiet();
-        const state = behindIt(), plain = P.snap(document.body);
+        const state = P.look(ground()), known = states.has(state) || state === asOpened, plain = known ? null : P.snap(document.body);
         await P.setScale(mode.name, mode.factor);
         await P.quiet();
         if (states.has(state)) break;
         states.add(state);
+        if (known) continue;
         const all = P.compare(document.body, plain, { ...opts, factor: mode.factor, pct: mode.pct });
         for (const f of all) {
           if (pageTold.has(mode.key + f.kind + f.el)) continue;
@@ -1008,12 +1011,13 @@
     const bars = new Set(opts.bars || []);
     const dead = new Set(opts.dead || []);
     const acts = new Map();
-    const behindIt = () => P.shape(document.querySelector('main') || document.body);
+    const ground = () => document.querySelector('main') || document.body, behindIt = () => P.shape(ground()), asOpened = P.look(ground());
     const boxes = new Set(opts.boxes || []);
     const closed = [];
     const steps = opts.places ? opts.places.map((s) => ({ ...s, sig: s.what, depth: 0 })) : opts.pops === false || opts.rest ? [] : open.length ? open.map((e) => ({ load: e, what: 'open with the page', depth: 0 })) : [...P.openers(document.body), ...P.contexts()].filter((o) => {
       if (opts.first && !new RegExp(opts.first, 'i').test(o.sig + ' ' + o.what)) return false;
       if (dead.has(o.sig) || (opts.only && !opts.only.includes(o.sig))) return false;
+      if (o.more && !opts.only) { if (bars.has(o.more)) return false; bars.add(o.more); }
       if (!o.el.closest('header.topbar, .tabbar')) return true;
       if (!opts.only && bars.has(o.sig)) return false;
       bars.add(o.sig);
