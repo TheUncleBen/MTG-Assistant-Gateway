@@ -378,7 +378,9 @@ CHECKS = r"""async ([o]) => {
         const head = p.closest('h2') || (count && count.parentElement.querySelector(':scope > h2'));
         const headPx = head ? px(getComputedStyle(head).fontSize) : 0;
         const headWas = (head && sizes.get(head)) || 1.2 * o.rootNone;
-        const full = head && headPx >= innerWidth * 0.06 - 0.6 && grew >= headPx / headWas - 0.03;
+        const own = head && Math.abs(fs - headPx) < 0.5;
+        const least = Math.max(headPx / headWas, innerWidth * 0.06 / (1.2 * o.rootNone)) - 0.03;
+        const full = head && headPx >= innerWidth * 0.06 - 0.6 && (own || grew >= least);
         if (grew < want * 0.99 && !bar && !full)
           add('small', nm(p), 'text stays ' + Math.round(was) + ' to ' + Math.round(fs) + 'px at a ' +
             Math.round(rootFs) + 'px root in ' + nm(p) + ' "' + txt(p) + '"');
@@ -1218,6 +1220,10 @@ def test_every_page_holds_its_text_and_controls_at_every_size(server: Server, sh
         ("<h2 style='font-size:min(1.2rem,6vw)'>At its written limit</h2>", False),
         ("<h2 style='font-size:min(1.25rem,8vw)'>A box's title over the written limit</h2>", False),
         ("<h2 style='font-size:min(1.25rem,5vw)'>Under the written limit</h2>", True),
+        (
+            "<h2 style='font-size:22px'>Deck <span class=cn style='font-size:11px'>12 cards</span></h2>",
+            True,
+        ),
         ("<nav class=tabbar><a style='font-size:min(.8rem,16px)'>Home</a></nav>", False),
     ],
 )

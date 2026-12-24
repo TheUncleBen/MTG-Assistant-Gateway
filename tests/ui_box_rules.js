@@ -5,7 +5,7 @@
     try { return boxButtonAt(host, seen, moved); } finally { back(); }
   };
   const boxButtonAt = (host, seen, moved) => {
-    const all = [...host.querySelectorAll('button, a.btn, .btn, input[type=submit]')].filter((b) => !b.matches(LONE_SKIP) && !(b.parentElement.closest('button, .btn') && host.contains(b.parentElement.closest('button, .btn'))) && seen(b) && b.getBoundingClientRect().height > 8);
+    const all = [...host.querySelectorAll('button, a.btn, .btn, input[type=submit], input[type=button], a[role=button]')].filter((b) => !b.matches(LONE_SKIP) && !(b.parentElement.closest('button, .btn') && host.contains(b.parentElement.closest('button, .btn'))) && seen(b) && b.getBoundingClientRect().height > 8);
     if (all.length !== 1) return null;
     const b = all[0];
     for (let a = b.parentElement; a && a !== host.parentElement; a = a.parentElement)
@@ -43,7 +43,7 @@
     const under = rects.filter((x) => x.top >= r.bottom - 1);
     if (under.length) return { el: b, msg: 'a box\'s only button has ' + Math.round(Math.max(...under.map((x) => x.bottom)) - r.bottom) + 'px of the box\'s content under it, so it is not at the box\'s bottom' };
     const foot = inner(host).bottom - r.bottom;
-    return foot > 48 && host.scrollHeight <= host.clientHeight + 1 ? { el: b, msg: 'a box\'s only button stands ' + Math.round(foot) + 'px above the box\'s bottom' } : null;
+    return foot > 48 ? { el: b, msg: 'a box\'s only button stands ' + Math.round(foot) + 'px above the box\'s bottom' } : null;
   };
   const SWITCHES = '.hubseg, .ui-seg, .sizeseg, .segc, .budget, [role=tablist]';
   const stacked = (sg) => {

@@ -451,6 +451,31 @@ PLANTED |= {
             + f"<button class=wide aria-label=Alerts>{BELL}</button><button>{BELL} Alerts off</button>"
         },
     ),
+    "an icon button that leaves only a like button in words": (
+        "gone-200",
+        "Delete",
+        {
+            "MAIN": GROWN
+            + f"<button class=wide aria-label=Delete>{BELL}</button><p>Words</p><button>Delete</button>"
+        },
+    ),
+    "words moved out of reach in a sideways strip": (
+        "gone-200",
+        "Price",
+        {
+            "MAIN": "<style>main{container-type:inline-size}"
+            " @container (max-width:20rem){.off{position:absolute;left:-9999px}}</style>"
+            "<div style='overflow-x:auto;position:relative'><div style='width:800px'>"
+            "<p class=off>Price</p><p>Words</p></div></div>"
+        },
+    ),
+    "a fixed count in a heading at its limit": (
+        "text-stays",
+        "12 cards",
+        {
+            "MAIN": "<h2 style='font-size:22px'>Deck <span class=cn style='font-size:11px'>12 cards</span></h2>"
+        },
+    ),
     "one of two pictures that disappears": (
         "gone-200",
         "pic",

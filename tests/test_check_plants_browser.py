@@ -162,6 +162,13 @@ PLANTS: dict[str, Plant] = {
         "<div class=mtgbox role=dialog><p>Words</p><button>Open</button> <span>Keeps it</span></div>",
         "<div class=mtgbox role=dialog><p>Words</p><div class=acts><span>Keeps it</span><button>Open</button></div></div>",
     ),
+    "a box's only button above a painted part of a box that scrolls": Plant(
+        "box-button",
+        "<div class=mtgbox role=dialog style='height:200px;overflow:auto'><div style='height:300px'>Words</div>"
+        "<div class=acts><button>Open</button></div><div style='height:120px;background:#999'></div></div>",
+        "<div class=mtgbox role=dialog style='height:200px;overflow:auto'><div style='height:300px'>Words</div>"
+        "<div class=acts><button>Open</button></div></div>",
+    ),
     "a box's only button above a painted part": Plant(
         "box-button",
         "<div class=mtgbox role=dialog><div class=acts><button>Open</button></div>"

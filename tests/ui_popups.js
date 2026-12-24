@@ -344,20 +344,24 @@
   };
 
   const OFF = 2000;
-  const strip = (el) => {
-    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement)
-      if (/auto|scroll|hidden/.test(getComputedStyle(a).overflowX) && a.scrollWidth > a.clientWidth + 1) return true;
+  const strip = (el, r) => {
+    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+      if (!/auto|scroll/.test(getComputedStyle(a).overflowX) || a.scrollWidth <= a.clientWidth + 1) continue;
+      const left = a.getBoundingClientRect().left - a.scrollLeft;
+      return r.right > left && r.left < left + a.scrollWidth;
+    }
     return false;
   };
   const clear = (el) => /^rgba\(.*, 0\)$|^transparent$/.test(getComputedStyle(el).color) && getComputedStyle(el).backgroundClip !== 'text';
   const keyOf = (el) => 'control ' + el.tagName + (el.matches('input, select, textarea') && (el.id || el.name || el.getAttribute('aria-label')) || label(el).replace(/, \d+ new$/, '')).replace(/\d+/g, '#');
+  const worded = (root) => [...root.querySelectorAll(CTL)].filter((e) => squash(e.innerText) && drawn(e));
   P.snap = (root) => {
     const rec = { text: new Map(), pics: new Map(), words: '', hid: new Map() };
     const lines = new Map();
     for (const it of collect(root)) {
       if (it.kind !== 'text') continue;
       const r = it.box();
-      if (!r || (r.right < -OFF && !strip(it.el)) || r.bottom < -OFF || (r.left > document.documentElement.scrollWidth + OFF && !strip(it.el)) || (!(it.el instanceof SVGElement) && clear(it.el))) continue;
+      if (!r || (r.right < -OFF && !strip(it.el, r)) || r.bottom < -OFF || (r.left > document.documentElement.scrollWidth + OFF && !strip(it.el, r)) || (!(it.el instanceof SVGElement) && clear(it.el))) continue;
       let t = lines.get(it.node);
       if (!t) {
         t = { node: it.node, el: it.el, live: !!it.el.closest('[role=status], [aria-live], .toast'), text: it.text, h: fontPx(it.el), head: headOf(it.el) && fontPx(headOf(it.el)), what: name(it.el) + ' "' + it.text.slice(0, 60) + '"' };
@@ -398,6 +402,8 @@
       rec.bare.set(el, { el, inner: inside(el), key, art, full: field && !!el.value, hint: shown && !el.value ? el.placeholder || '' : '', field: field && !el.matches('[type=checkbox], [type=radio], [type=range], [type=file], [type=color]') && fontPx(el),
         what: name(el) + ' "' + label(art ? el.parentElement : el) + '"' + (art ? ' in ' + name(el.parentElement) : '') });
     }
+    rec.worded = new Map();
+    for (const e of worded(root)) rec.worded.set(keyOf(e), (rec.worded.get(keyOf(e)) || 0) + 1);
     rec.flat = new Set();
     P.flat(root, (kind, key) => rec.flat.add(kind + '|' + key), '');
     return rec;
@@ -476,7 +482,7 @@
     if (t.el.closest('.tabbar') && grew > 1.1) return 'nav-label';
     const h = t.el.closest('h1, h2, h3');
     const head = headOf(t.el);
-    if (head && fontPx(head) >= innerWidth * 0.06 - 0.6 && grew >= fontPx(head) / (was.head || SECTION_PX) - 0.03) return 'section-heading';
+    if (head && fontPx(head) >= innerWidth * 0.06 - 0.6 && (Math.abs(fontPx(t.el) - fontPx(head)) < 0.5 || grew >= Math.max(fontPx(head) / (was.head || SECTION_PX), innerWidth * 0.06 / SECTION_PX) - 0.03)) return 'section-heading';
     if (h && h.style.zoom && grew > 0.99 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5 && wordFills(h)) return 'whole-word';
     return '';
   };
@@ -542,8 +548,6 @@
       if (was && !base.words.includes(t.text.toLowerCase()) && grew < opts.factor - GROWTH_SLACK && !excused({ ...t, h: fontPx(t.el) }, grew, {}))
         add('text-stays', name(t.el) + '|new' + grew.toFixed(1), t.what, 'words that show only at large text: type of ' + was.toFixed(1) + 'px at 100% and ' + (was * grew).toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
     }
-    let said = null;
-    const worded = () => (said = said || [...root.querySelectorAll(CTL)].filter((e) => squash(e.innerText) && drawn(e)));
     const count = (rec, key) => [...rec.bare.values()].filter((b) => b.key === key).length;
     for (const [el, was] of base.bare) {
       const on = el.isConnected && root.contains(el) && drawn(el);
@@ -557,7 +561,11 @@
       }
       if (on || was.inner) continue;
       if (count(now, was.key) >= count(base, was.key)) continue;
-      if (!was.art && !was.field && worded().some((e) => keyOf(e) === was.key)) continue;
+      if (!was.art && !was.field) {
+        if (el.href && worded(root).some((e) => e.href === el.href)) continue;
+        const more = worded(root).filter((e) => keyOf(e) === was.key).length - (base.worded.get(was.key) || 0);
+        if (count(now, was.key) + Math.max(0, more) >= count(base, was.key)) continue;
+      }
       const holder = was.art && el.parentElement && el.parentElement.closest(CTL);
       if (holder && !drawn(holder)) continue;
       add('gone-200', was.what.replace(/\d+/g, '#'), was.what, (was.art ? 'an icon' : 'a control') + ' shown at 100% text, not drawn at ' + opts.pct + '%');
