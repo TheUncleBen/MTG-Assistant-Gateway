@@ -896,17 +896,33 @@ def test_the_picture_frame_of_a_custom_card_keeps_its_size(go, width: int, mode:
             " return [r.width, r.height, e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]; }"
         )
         assert abs(got[0] - 168) <= 1 and abs(got[1] - 235.2) <= 1 and got[2] <= 1 and got[3] <= 1, got
-    frame.evaluate(
-        "(e) => { e.textContent = ''; for (const t of ['A long name of a custom card',"
-        ' "Picture set, but it can\'t be shown right now"]) {'
-        " const s = document.createElement('span'); s.className = 'lp-why'; s.textContent = t;"
-        " e.append(s); } }"
-    )
+    for name in (
+        "Grizzled Mentor",
+        "Asmoranomardicadaistinaculdacar",
+        "The Long Name of a Custom Card, Keeper of Words",
+    ):
+        frame.evaluate(
+            """(e, name) => { document.querySelector('.mtgbox #f-n').value = name;
+              const i = document.createElement('img'); i.className = 'lp-cur'; i.src = '/static/none.png';
+              e.replaceChildren('Picture set', i); }""",
+            name,
+        )
+        frame.locator(".lp-nm", has_text=name).wait_for()
+        quiet(page)
+        got = frame.evaluate("""(e) => { const r = e.getBoundingClientRect(), broken = [];
+          const all = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+          for (let t; (t = all.nextNode());) for (const m of t.data.matchAll(/[^\\s-]+/g)) {
+            const q = document.createRange(); q.setStart(t, m.index); q.setEnd(t, m.index + m[0].length);
+            if (new Set([...q.getClientRects()].map((b) => Math.round(b.top))).size > 1) broken.push(m[0]);
+          }
+          return { w: r.width, h: r.height, broken, wide: e.scrollWidth - e.clientWidth,
+            cut: e.scrollHeight - e.clientHeight, size: parseFloat(getComputedStyle(e).fontSize) }; }""")
+        assert abs(got["w"] - 168) <= 1 and abs(got["h"] - 235.2) <= 1, got
+        assert not got["broken"] and got["wide"] <= 1 and got["cut"] <= 1 and got["size"] >= 8, got
+    frame.evaluate("(e) => { document.documentElement.style.fontSize = '28px'; }")
     quiet(page)
-    got = frame.evaluate(
-        "(e) => [e.offsetWidth, e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]"
-    )
-    assert abs(got[0] - 168) <= 1 and got[1] <= 1 and got[2] <= 1, got
+    got = frame.evaluate("(e) => [e.offsetWidth, e.offsetHeight, e.scrollHeight - e.clientHeight]")
+    assert abs(got[0] - 168) <= 1 and abs(got[1] - 235) <= 1 and got[2] <= 1, got
 
 
 SAY = """(text) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn';
