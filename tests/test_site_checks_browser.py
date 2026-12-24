@@ -383,7 +383,8 @@ CHECKS = r"""async ([o]) => {
         const top = p.closest('h1'), topPx = top ? px(cs(top).fontSize) : 0;
         const words = (e) => e.textContent.replace(/\s+/g, ' ').trim();
         const count2 = top && [...top.querySelectorAll('.cn, .n')]
-          .some((c) => c.contains(p) && /^\W*\d[\d,.]*\W*$/.test(words(c)) && words(c) !== words(top));
+          .some((c) => c.contains(p) && words(c) !== words(top) &&
+            (c.matches('.cn') ? /\d/ : /^\W*\d[\d,.]*\W*$/).test(words(c)));
         const title = top && !count2 && topPx >= innerWidth * 0.1 - 0.6 && Math.abs(fs - topPx) < 0.5;
         const full = title || head && headPx >= innerWidth * 0.06 - 0.6 && (own || grew >= least);
         if (grew < want * 0.99 && !bar && !full)

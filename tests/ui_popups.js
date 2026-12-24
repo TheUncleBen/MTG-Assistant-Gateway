@@ -396,6 +396,7 @@
       rec.pics.set(pathOf(el, root), { el, w: r.width, h: r.height, what: name(el) + ' in ' + name(el.parentElement) });
     }
     rec.words = squash([...rec.text.values()].map((t) => t.text).join(' ')).toLowerCase();
+    rec.beside = wordsBesideNames(rec);
     rec.bare = new Map();
     rec.cells = new Set([...root.querySelectorAll('.ui-table.stk .cel')].filter(drawn));
     for (const el of root.querySelectorAll(CTL + ', svg, img')) {
@@ -486,7 +487,7 @@
   const excused = (t, grew, was) => {
     if (t.el.closest('.tabbar') && grew > 1.1) return 'nav-label';
     const h = t.el.closest('h1, h2, h3');
-    if (h && h.matches('h1') && ![...h.querySelectorAll('.cn, .n')].some((c) => c.contains(t.el) && /^\W*\d[\d,.]*\W*$/.test(squash(c.textContent)) && squash(c.textContent) !== squash(h.textContent)) && fontPx(h) >= innerWidth * 0.1 - 0.6 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5) return 'page-title';
+    if (h && h.matches('h1') && ![...h.querySelectorAll('.cn, .n')].some((c) => c.contains(t.el) && (c.matches('.cn') ? /\d/ : /^\W*\d[\d,.]*\W*$/).test(squash(c.textContent)) && squash(c.textContent) !== squash(h.textContent)) && fontPx(h) >= innerWidth * 0.1 - 0.6 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5) return 'page-title';
     const head = headOf(t.el);
     if (head && fontPx(head) >= innerWidth * 0.06 - 0.6 && (Math.abs(fontPx(t.el) - fontPx(head)) < 0.5 || grew >= Math.max(fontPx(head) / (was.head || SECTION_PX), innerWidth * 0.06 / SECTION_PX) - 0.03)) return 'section-heading';
     if (h && h.style.zoom && grew > 0.99 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5 && wordFills(h)) return 'whole-word';
@@ -496,16 +497,51 @@
   const namedOnesOf = (el) => {
     const row = el.closest('.ui-table.stk .tr:not(.th)');
     if (!row) return [];
-    return [...row.querySelectorAll('.cel')].filter((c) => drawn(c) && [...c.querySelectorAll(':scope > .cl')].some(drawn) && [...c.querySelectorAll(':scope > .cv')].some(drawn));
+    return [...row.querySelectorAll(':scope > .cel')].filter((c) => drawn(c) && [...c.querySelectorAll(':scope > .cl')].some(drawn) && [...c.querySelectorAll(':scope > .cv')].some(drawn));
   };
-  const tokens = (s) => squash(s).toLowerCase().split(' ').filter((w) => w !== 'in').map((w) => w.replace(/ies$/, 'y').replace(/s$/, ''));
-  const inNewNamedCell = (was, now, base) => namedOnesOf(was.el).some((c) => {
-    if (base.cells.has(c)) return false;
-    const names = tokens(c.querySelector(':scope > .cl').innerText);
-    const lost = tokens(was.text), left = lost.filter((w) => !names.includes(w)).join(' ');
-    if (!left) return false;
-    return [...now.text.values()].some((t) => t.el.closest('.cv') && c.contains(t.el) && t.text.split('·').some((part) => [left, lost.join(' ')].includes(tokens(part).join(' '))));
-  });
+  const toWords = (s) => squash(s).toLowerCase().split(' ').filter(Boolean);
+  const stem = (w) => w.replace(/:$/, '').replace(/ies$/, 'y').replace(/(ss|sh|ch|x)es$/, '$1').replace(/([^s])s$/, '$1');
+  const newNamedCells = (el, now, base) => namedOnesOf(el).filter((c) => !base.cells.has(c)).map((c) => {
+    const shown = [...now.text.values()].filter((t) => c.contains(t.el));
+    return { c, names: shown.filter((t) => t.el.closest('.cl')).flatMap((t) => toWords(t.text).map(stem)), values: shown.filter((t) => t.el.closest('.cv')) };
+  }).filter((c) => c.names.length && c.values.length);
+  const movedToNamedCell = (was, now, base, used) => {
+    const cells = newNamedCells(was.el, now, base), parts = was.text.split('·').map(squash).filter(Boolean);
+    const taken = [...used];
+    const bare = (t) => toWords(t.text.replace(/^\s*·|·\s*$/g, '')).join(' ');
+    const free = (unit) => !taken.some((u) => u.nodes.some((node) => unit.nodes.includes(node)) && (u.piece < 0 || unit.piece < 0 || u.piece === unit.piece));
+    const all = parts.length > 0 && parts.every((part) => {
+      const said = toWords(part), words = said.length > 1 && said[0] === 'in' ? said.slice(1) : said;
+      return cells.some((c) => {
+        const wanted = [said, words, words.filter((w) => !c.names.includes(stem(w)))].map((w) => w.join(' ')).filter(Boolean);
+        const units = c.values.map((t) => ({ said: bare(t), nodes: [t.node], piece: -1 }));
+        units.push({ said: toWords(c.values.map((t) => t.text).join(' ')).join(' '), nodes: c.values.map((t) => t.node), piece: -1 });
+        if (parts.length > 1)
+          for (const t of c.values) t.text.split('·').forEach((piece, n) => units.push({ said: toWords(piece).join(' '), nodes: [t.node], piece: n }));
+        const hit = units.find((u) => u.said && wanted.includes(u.said) && free(u));
+        if (hit) taken.push(hit);
+        return !!hit;
+      });
+    });
+    if (all) used.splice(0, used.length, ...taken);
+    return all;
+  };
+  const captionOfNewCell = (was, now, base) => {
+    const row = was.el.closest('.ui-table.stk .tr:not(.th)'), caption = toWords(was.text).map(stem).join(' ');
+    if (!row) return false;
+    let whole = was.el;
+    while (whole !== row && toWords(whole.textContent).map(stem).join(' ') === caption) whole = whole.parentElement;
+    if (whole === row || !toWords(whole.textContent).map(stem).join(' ').startsWith(caption + ' ')) return false;
+    const value = toWords(whole.textContent).slice(toWords(was.text).length).join(' ');
+    return newNamedCells(was.el, now, base).some((c) => c.names.join(' ') === caption && (' ' + toWords(c.values.map((t) => t.text).join(' ')).join(' ') + ' ').includes(' ' + value + ' '));
+  };
+  const signOfWords = (was, now, base) => {
+    const link = was.el.closest(CTL), before = new Set([...base.text.values()].map((t) => t.node));
+    if (!link || link === was.el || /[\p{L}\p{N}]/u.test(was.text)) return false;
+    return [...now.text.values()].some((t) => link.contains(t.el) && !before.has(t.node) && /\p{L}/u.test(t.text));
+  };
+  const inStackedRow = (el) => !!el.closest('.ui-table.stk .tr:not(.th)');
+  const wordsBesideNames = (rec) => squash([...rec.text.values()].filter((t) => !t.el.closest('.ui-table.stk .cel > .cl')).map((t) => t.text).join(' ')).toLowerCase();
 
   const GROWTH_SLACK = 0.02;
   const CLOCK = /under a minute|\d+ h \d+ min|\d+ (s|sec|min|h)\b/g;
@@ -522,7 +558,7 @@
     const now = P.snap(root);
     now.nodes = new Map([...now.text.values()].map((t) => [t.node, t]));
     const words = now.words, times = (all, part) => all.split(part).length;
-    const shorts = opts.shorts || [];
+    const shorts = opts.shorts || [], used = [], besideNow = wordsBesideNames(now), besideWas = base.beside;
     for (const [k, was] of base.text) {
       let t = now.text.get(k);
       if (!t && was.el.isConnected && was.node.isConnected && root.contains(was.el)) t = now.nodes.get(was.node);
@@ -530,7 +566,8 @@
         const low = was.text.toLowerCase();
         if (was.live) continue;
         const like = [...now.text.values()].find((o) => o.text === was.text);
-        if (times(words, low) >= times(base.words, low)) {
+        const inRow = inStackedRow(was.el);
+        if (inRow ? times(besideNow, low) >= times(besideWas, low) : times(words, low) >= times(base.words, low)) {
           if (like && like.h / was.h < opts.factor - GROWTH_SLACK) t = like;
           else continue;
         }
@@ -538,7 +575,7 @@
       if (!t) {
         const low = was.text.toLowerCase();
         if (/ so far\.?$/.test(low) && low.replace(CLOCK, '@') !== low && words.replace(CLOCK, '@').includes(low.replace(CLOCK, '@'))) continue;
-        if (inNewNamedCell(was, now, base)) continue;
+        if (movedToNamedCell(was, now, base, used) || captionOfNewCell(was, now, base) || signOfWords(was, now, base)) continue;
         if (shorts.some(([a, b]) => a === was.text && words.includes(b.toLowerCase()))) continue;
         add('gone-200', was.what.replace(/\d+/g, '#'), was.what, 'shown at 100% text, not drawn at ' + opts.pct + '%');
         continue;

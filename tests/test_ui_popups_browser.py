@@ -246,11 +246,24 @@ XCSS = (
 CROSS = "<button class=bx aria-label=Close><svg width=18 height=18><rect width=18 height=18 /></svg></button>"
 WIDE = "".join(f"<p>Row {i} {'with words that fill the whole line ' * 3}</p>" for i in range(12))
 GROWN = "<style>@container (max-width:20rem){.wide{display:none!important}} main{container-type:inline-size}</style>"
-STACKED = (
+STACK_STYLE = (
     GROWN + "<style>.stack{display:none} @container (max-width:20rem){.stack{display:block}}</style>"
-    "<div class='ui-table stk'><div class=tr><b>Topic</b><span class=wide>0 replies</span>"
+)
+STACKED = (
+    STACK_STYLE + "<div class='ui-table stk'><div class=tr><b>Topic</b><span class=wide>0 replies</span>"
     "<span class='cel stack'><span class=cl>Replies</span> <span class=cv>%s</span></span></div></div>"
 )
+
+
+def _stacked(lost: tuple[str, ...], *cells: tuple[str, str]) -> str:
+    gone = "".join(f"<p class=wide>{text}</p>" for text in lost)
+    new = "".join(
+        f"<span class='cel stack'><span class=cl>{name}</span> <span class=cv>{value}</span></span>"
+        for name, value in cells
+    )
+    return STACK_STYLE + f"<div class='ui-table stk'><div class=tr><b>Topic</b>{gone}{new}</div></div>"
+
+
 FAR = "<div style='display:flex;overflow-x:auto;font-size:1rem'><i style='flex:none;width:{}em'></i>{}</div>"
 BELL = "<svg width=20 height=20><rect width=20 height=20 /></svg>"
 STACK = "<div class='ui-seg' style='display:flex;flex-direction:column;width:%s'>%s</div>"
@@ -507,6 +520,44 @@ PLANTED |= {
         "0 replies",
         {"MAIN": STACKED % "12 · 0 views"},
     ),
+    "two values lost and one new cell": (
+        "gone-200",
+        "2 days ago",
+        {"MAIN": _stacked(("2 days ago", "Changed 2 days ago"), ("Changed", "2 days ago"))},
+    ),
+    "a lost value that is only the name of a new cell": (
+        "gone-200",
+        "Commander",
+        {"MAIN": _stacked(("Commander",), ("Commander", "Not set"))},
+    ),
+    "a lost value whose new cell holds a like word": (
+        "gone-200",
+        "Plains",
+        {"MAIN": _stacked(("Plains",), ("Land", "Plain"))},
+    ),
+    "one of three lost parts has no cell": (
+        "gone-200",
+        "ABC",
+        {"MAIN": _stacked(("Creature — Elf · ABC · 12",), ("Type", "Creature — Elf"), ("Number", "12"))},
+    ),
+    "a caption whose new cell has another value": (
+        "gone-200",
+        "Archidekt",
+        {"MAIN": _stacked(("<i>Archidekt</i> alice",), ("Archidekt", "not linked"))},
+    ),
+    "an arrow whose link shows no words": (
+        "gone-200",
+        "›",
+        {
+            "MAIN": GROWN
+            + "<p>Row <a href='/n' aria-label=Details>&nbsp;<b class=wide>›</b><svg width=20 height=20></svg></a></p>"
+        },
+    ),
+    "a sign lost beside words that stood there before": (
+        "gone-200",
+        "↑",
+        {"MAIN": GROWN + "<p>Row <a href='/n'><b class=wide>↑</b> <span>Price</span></a></p>"},
+    ),
     "a value that its named cell does not repeat": ("gone-200", "0 replies", {"MAIN": STACKED % "none"}),
     "a chart label whose group disappears": (
         "gone-200",
@@ -582,6 +633,35 @@ SOUND = {
         + f"<button class=wide aria-label=Alerts>{BELL}</button><a class='btn side' href='/n'>{BELL} Alerts</a>"
     },
     "a value that moves into its named cell": {"MAIN": STACKED % "0"},
+    "one line whose parts move into two named cells": {
+        "MAIN": _stacked(
+            ("Creature — Elf 2/2 · ABC · 12",),
+            ("Type", "<span>Creature — Elf <span class=muted>2/2</span></span>"),
+            ("Set · number", "ABC · 12"),
+        )
+    },
+    "one line whose parts move into labels of one cell": {
+        "MAIN": _stacked(("In deck · In price",), ("Flags", "<i>In deck</i> <i>In price</i>"))
+    },
+    "two like rows whose values each have a new cell": {
+        "MAIN": _stacked(("0 replies",), ("Replies", "0")) + _stacked(("0 replies",), ("Replies", "0"))
+    },
+    "values that move into cells named in the plural": {
+        "MAIN": _stacked(
+            ("1 match", "1 loss", "in 7 days"), ("Matches", "1"), ("Losses:", "1"), ("Change", "7 days")
+        )
+    },
+    "a caption that becomes the name of its value's cell": {
+        "MAIN": _stacked(
+            ("<i>Archidekt</i> alice", "Last seen <time>today</time>"),
+            ("Archidekt", "<b>Linked</b> alice"),
+            ("Last seen", "today"),
+        )
+    },
+    "an arrow that becomes words in its link": {
+        "MAIN": STACK_STYLE
+        + "<p>Row <a href='/n' aria-label=Details><b class=wide>›</b><span class=stack>Details</span></a></p>"
+    },
     "an icon that moves with its words": {
         "MAIN": GROWN
         + "<style>.low{display:none} @container (max-width:20rem){.low{display:block}}</style>"
