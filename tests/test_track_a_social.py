@@ -215,13 +215,13 @@ def test_post_reply_edit_and_delete_a_comment_in_the_browser(tmp_path) -> None:
             page.click("#comments form.newcomment button[type=submit]")
             page.locator("#comments .confirmbar button.btn-primary").click()
             page.wait_for_function("() => document.querySelectorAll('#comments .thread > .cmt').length === 2")
-            assert count.inner_text() == "2 comments"
+            assert count.inner_text() == "2"
             page.locator("#comments .cmt[data-id='555001'] button", has_text="Reply").click()
             page.fill("#comments form.newcomment textarea", "Thanks!")
             page.click("#comments form.newcomment button[type=submit]")
             page.locator("#comments .confirmbar button.btn-primary").click()
             page.wait_for_selector("#comments .cmt[data-id='555001'] .replies .cmt", timeout=10000)
-            assert count.inner_text() == "2 comments"
+            assert count.inner_text() == "2"
             mine = page.locator("#comments .thread > .cmt").first
             assert mine.locator("button.vote").count() == 0
             mine.locator("> .who .kebab").click()
@@ -247,7 +247,7 @@ def test_post_reply_edit_and_delete_a_comment_in_the_browser(tmp_path) -> None:
             page.locator(".ctxmenu [role=menuitem]", has_text="Delete…").click()
             mine.locator(".confirmbar button.btn-danger").click()
             page.wait_for_function("() => document.querySelectorAll('#comments .thread > .cmt').length === 1")
-            assert count.inner_text() == "1 comment"
+            assert count.inner_text() == "1"
             width = page.evaluate("document.documentElement.scrollWidth")
             assert width <= 412, width
             assert errors == [], errors

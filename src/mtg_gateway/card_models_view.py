@@ -256,7 +256,7 @@ CSS = """
 .mm-sum .nm{overflow-wrap:break-word}
 .mm-when{color:var(--text-muted);font-weight:400;font-size:.85rem;overflow-wrap:break-word}
 .mm-item>.kebab{margin:2px 4px 0 0}
-.mm-sum > .chev{align-self:flex-start;margin-top:calc(16px - .5em)}
+.mm-sum > .chev{align-self:flex-start;margin-top:calc(var(--ctl,44px) / 2 - 6px - .5em)}
 .mm-item.wide-word > details{grid-column:1 / -1;grid-row:1}
 .mm-item.wide-word .mm-sum{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;
   align-items:center;margin-right:calc(var(--ctl-icon,44px) + 8px)}
@@ -264,7 +264,7 @@ CSS = """
 .mm-item.wide-word .mm-sum .nm{grid-column:1 / -1;grid-row:1;margin-right:calc(-1 * (var(--ctl-icon,
   44px) + 8px))}
 .mm-item.wide-word .mm-sum .mm-when{grid-column:1;grid-row:2}
-.mm-item.wide-word .mm-sum > .chev{grid-column:2;grid-row:2;margin-top:0}
+.mm-item.wide-word .mm-sum > .chev{grid-column:2;grid-row:2;margin-top:calc(.6rem - .5em)}
 .mm-item.wide-word .mm-body{margin-right:0}
 .mm-body{padding:0 12px 12px;margin-right:-48px}
 .mm-body h3{margin-top:.25rem}

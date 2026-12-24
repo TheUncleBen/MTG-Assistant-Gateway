@@ -1,0 +1,297 @@
+# ruff: noqa: E501
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from . import ui_matrix as M
+from .test_loop_pass1_browser import _sweep
+from .test_overflow_sweep_browser import LONG_CATS, PRECON_WORDS, _seed, server  # noqa: F401
+from .test_scan_browser import _chromium_path
+from .test_suggest_browser import Server
+from .waits import open_page, redrawn, settled
+
+pytest.importorskip("playwright")
+
+SCREENS = [d.key for d in M.DISPLAYS]
+BY_KEY = {d.key: d for d in M.DISPLAYS}
+
+
+def _wrong(res) -> list:
+    assert res.errors == []
+    assert res.probes
+    return [p for p in res.probes if p[4]]
+
+
+TRAIL = """() => {
+  const mid = e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
+  const rows = [...document.querySelectorAll('.mm-item')].filter(r => r.getClientRects().length);
+  if (!rows.length) return 'no rows';
+  return rows.map(r => [r.dataset.card, mid(r.querySelector('.mm-sum > .chev')) - mid(r.querySelector(':scope > .kebab'))])
+    .filter(x => Math.abs(x[1]) > 1).map(x => x[0] + ' ' + x[1].toFixed(1)).join(' | ');
+}"""
+
+
+@pytest.mark.parametrize("display", SCREENS)
+def test_a_card_models_chevron_and_menu_sit_on_one_line(server: Server, display: str) -> None:  # noqa: F811
+    pages = ["/history/models", "/history/models#mmopen"]
+    assert _wrong(_sweep(server, pages, [display], (1, 2), kinds=set(), probe=TRAIL)) == []
+
+
+HEADERS = """() => {
+  const drawn = e => e && e.getClientRects().length > 0 && getComputedStyle(e).visibility === 'visible';
+  const box = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
+  const bad = new Set();
+  const lists = [...document.querySelectorAll('.deckview.table ul.rows')].filter(drawn);
+  if (!lists.length) return 'no table';
+  for (const ul of lists) {
+    const th = ul.querySelector(':scope > .th');
+    for (const [css, word] of [['.q', 'Qty'], [':nth-child(2)', 'Name'], ['.mv', 'MV'], ['.mc', 'Cost']]) {
+      const h = th.querySelector(css);
+      if (!drawn(h) || h.textContent !== word) { bad.add(word + ' has no label'); continue; }
+      const hb = box(h), tb = th.getBoundingClientRect();
+      if (hb.top < tb.top - 1 || hb.bottom > tb.bottom + 1 || hb.right > innerWidth) bad.add(word + ' label cut');
+      for (const row of ul.querySelectorAll(':scope > .row')) {
+        const v = row.querySelector(css === ':nth-child(2)' ? '.n' : css);
+        if (!v.textContent.trim() && !v.children.length) continue;
+        const a = h.getBoundingClientRect(), b = v.getBoundingClientRect();
+        if (Math.abs(a.left - b.left) > 1 && Math.abs(a.right - b.right) > 1) bad.add(word + ' value is not under its label');
+      }
+    }
+    const labels = [...th.children].filter(drawn).map(box);
+    labels.forEach((a, i) => labels.slice(i + 1).forEach(b => {
+      if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) bad.add('labels overlap');
+    }));
+  }
+  return [...bad].join(' | ');
+}"""
+
+
+@pytest.mark.parametrize("display", SCREENS)
+def test_every_value_of_the_table_view_has_its_label(server: Server, display: str) -> None:  # noqa: F811
+    pages = ["/decks/42?view=table", "/decks/50?view=table"]
+    assert _wrong(_sweep(server, pages, [display], (1, 2), kinds=set(), probe=HEADERS)) == []
+
+
+@pytest.mark.parametrize("width", (300, 320, 340))
+def test_the_table_keeps_its_labels_on_the_narrowest_screens(server: Server, width: int) -> None:  # noqa: F811
+    _skip_without_chromium()
+    with _browser(server) as open_at:
+        page = open_at("/decks/42?view=table", "phone", 2, width=width)
+        assert page.evaluate(HEADERS) == ""
+
+
+PANELS = """() => {
+  const clear = c => c === 'transparent' || /, 0\\)$/.test(c) || /\\/ 0\\)$/.test(c);
+  const box = e => { const c = getComputedStyle(e);
+    if (!e.getClientRects().length || c.visibility !== 'visible' || clear(c.backgroundColor)) return false;
+    return ['Top', 'Right', 'Bottom', 'Left'].every(s => parseFloat(c['border' + s + 'Width']) > 0
+      && c['border' + s + 'Style'] !== 'none' && !clear(c['border' + s + 'Color'])); };
+  const control = 'button, a, input, select, textarea, summary, label, [role=button], [role=tablist], [role=group]';
+  const panels = [...document.querySelectorAll('.panel, .card, .ui-card')].filter(box);
+  const bad = new Set();
+  for (const p of panels) for (const e of p.querySelectorAll('div, section, article, aside, ul, ol, details, fieldset, table')) {
+    if (e.matches(control) || e.closest(control) || !e.children.length || !box(e)) continue;
+    bad.add(e.tagName.toLowerCase() + '.' + e.className + ' in ' + (p.id || p.className));
+  }
+  return [...bad].join(' | ');
+}"""
+
+
+@pytest.mark.parametrize("display", ("app", "laptop"))
+def test_the_deck_page_has_no_panel_inside_a_panels_edge(server: Server, display: str) -> None:  # noqa: F811
+    pages = ["/decks/42", "/decks/44", "/decks/50"]
+    assert _wrong(_sweep(server, pages, [display], (1, 2), kinds=set(), probe=PANELS)) == []
+
+
+FOLD = """() => {
+  const f = document.querySelector('.description .ui-fold'), b = document.querySelector('.description .ui-fold-more');
+  if (!f || !b) return 'no description';
+  const bad = [];
+  if (!f.classList.contains('folded') || b.hidden) bad.push('not folded');
+  const shut = f.getBoundingClientRect().height;
+  b.click();
+  if (b.textContent !== 'Show less' || f.scrollHeight > f.clientHeight + 1 || f.getBoundingClientRect().height <= shut) bad.push('Show more left it cut');
+  const last = f.querySelector('p:last-child');
+  if (!last || !last.textContent.replace(/\\s+/g, ' ').endsWith('That is the end of the description.')) bad.push('not the whole text');
+  if (last && last.getBoundingClientRect().bottom > f.getBoundingClientRect().bottom + 1) bad.push('the last line is cut');
+  return bad.join(' | ');
+}"""
+
+
+@pytest.mark.parametrize("display", SCREENS)
+def test_a_precon_shows_its_whole_description_under_show_more(server: Server, display: str) -> None:  # noqa: F811
+    assert (
+        _wrong(_sweep(server, ["/decks/42", "/decks/44"], [display], (1, 2), kinds=set(), probe=FOLD)) == []
+    )
+
+
+def test_a_description_of_twelve_thousand_characters_is_shown_whole(server: Server) -> None:  # noqa: F811
+    end = "That is the end of the description."
+    long = (PRECON_WORDS.removesuffix(end) + "\n\n") * 20
+    server.ark.decks[42]["description"] = long[: 12_000 - len(end)] + end
+    assert len(server.ark.decks[42]["description"]) == 12_000
+    res = _sweep(server, ["/decks/42"], ["phone", "laptop"], (1, 2), kinds=set(), probe=FOLD)
+    assert _wrong(res) == []
+
+
+def _skip_without_chromium() -> None:
+    if _chromium_path() == "missing":
+        pytest.skip("no Chromium available for Playwright")
+
+
+class _browser:
+    def __init__(self, server: Server) -> None:  # noqa: F811
+        self.server = server
+
+    def __enter__(self):
+        from playwright.sync_api import sync_playwright
+
+        self.sid, _ = _seed(self.server)
+        self.server.app.state.gateway.decks.archidekt_budget.per_window = 100_000
+        exe = _chromium_path()
+        self.play = sync_playwright().start()
+        self.browser = self.play.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+        return self.open
+
+    def open(self, path: str, display: str, text: int = 1, *, width: int = 0, scripts: bool = True):
+        kw = BY_KEY[display].context()
+        if width:
+            kw["viewport"] = {**kw["viewport"], "width": width}
+        ctx = self.browser.new_context(**kw, java_script_enabled=scripts)
+        ctx.add_cookies([{"name": "mtg_session", "value": self.sid, "url": self.server.base}])
+        ctx.route(re.compile(r"https://cards\.scryfall\.io/.*"), lambda route: route.abort())
+        page = ctx.new_page()
+        if not scripts:
+            page.goto(self.server.base + path)
+            return page
+        open_page(page, self.server.base + path)
+        if text > 1:
+            page.evaluate(M.TEXT_SCALE, text)
+        redrawn(page)
+        return page
+
+    def __exit__(self, *exc) -> None:
+        self.browser.close()
+        self.play.stop()
+
+
+CHIP = """(want) => {
+  const chip = document.querySelector('.quickrow .addto'), words = chip.querySelector('.t'), row = chip.closest('.quickrow');
+  const bad = [];
+  if (words.textContent !== want) bad.push('not the whole name');
+  if (document.documentElement.scrollWidth > document.documentElement.clientWidth)
+    bad.push('the page is ' + document.documentElement.scrollWidth + ' px wide');
+  const rg = document.createRange(); rg.selectNodeContents(words);
+  const c = chip.getBoundingClientRect(), x = chip.querySelector('svg').getBoundingClientRect(), r = row.getBoundingClientRect();
+  for (const t of rg.getClientRects()) {
+    if (t.left < c.left || t.right > c.right || t.top < c.top || t.bottom > c.bottom) bad.push('a line leaves the chip');
+    if (t.right > x.left) bad.push('a line runs under the x');
+  }
+  if (c.left < r.left - 1 || c.right > r.right + 1) bad.push('the chip leaves its row');
+  if (c.height < 44) bad.push('the chip is ' + c.height + ' px tall');
+  return [...new Set(bad)].join(' | ');
+}"""
+
+
+@pytest.mark.parametrize("display", SCREENS)
+def test_add_a_card_here_never_widens_the_page(server: Server, display: str) -> None:  # noqa: F811
+    _skip_without_chromium()
+    wrong = []
+    with _browser(server) as open_at:
+        for text in (1, 2):
+            for name in LONG_CATS:
+                page = open_at("/decks/50", display, text)
+                was = page.evaluate("() => [innerWidth, document.documentElement.scrollWidth]")
+                page.locator(".stackhead", has_text=name).locator(".kebab").click()
+                page.locator("[role=menuitem]:visible", has_text="Add a card here").click()
+                page.locator(".quickrow .addto").wait_for(timeout=5000)
+                settled(page)
+                if text > 1:
+                    page.evaluate(
+                        "() => { const c = document.querySelector('.addto');"
+                        " for (const e of [c, ...c.querySelectorAll('*')]) if (!e.style.fontSize)"
+                        " e.style.setProperty('font-size', getComputedStyle(e).fontSize); }"
+                    )
+                redrawn(page)
+                now = page.evaluate("() => [innerWidth, document.documentElement.scrollWidth]")
+                said = page.evaluate(CHIP, name)
+                if said or now != was:
+                    wrong.append((text, name[:12], was, now, said))
+                page.context.close()
+    assert wrong == []
+
+
+PRESS = """([sel, way, key]) => {
+  const bar = document.querySelector(sel), on = () => bar.querySelector('[role=tab][aria-selected=true]');
+  bar.setAttribute('aria-orientation', way);
+  on().focus();
+  on().dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));
+  return on().innerText.trim();
+}"""
+
+
+@pytest.mark.parametrize(
+    ("path", "bar"),
+    (("/decks/new", ".nd-tabs"), ("/collection?add=card", ".coltabs")),
+)
+def test_the_arrow_keys_follow_a_tab_list_that_stands_in_a_column(
+    server: Server,  # noqa: F811
+    path: str,
+    bar: str,
+) -> None:
+    _skip_without_chromium()
+    with _browser(server) as open_at:
+        page = open_at(path, "phone", 2)
+        tabs = page.locator(f"{bar} [role=tab]")
+        words = [tabs.nth(i).inner_text().strip() for i in range(tabs.count())]
+        tabs.first.click()
+        for way, key, want in (
+            ("vertical", "ArrowDown", 1),
+            ("vertical", "ArrowUp", 0),
+            ("vertical", "ArrowRight", 1),
+            ("vertical", "ArrowLeft", 0),
+            ("horizontal", "ArrowRight", 1),
+            ("horizontal", "ArrowUp", 1),
+            ("horizontal", "ArrowDown", 1),
+        ):
+            assert page.evaluate(PRESS, [bar, way, key]) == words[want], (way, key)
+
+
+def test_the_export_menus_tabs_follow_the_arrow_keys(server: Server) -> None:  # noqa: F811
+    _skip_without_chromium()
+    with _browser(server) as open_at:
+        page = open_at("/decks", "laptop")
+        page.locator(".deck .kebab").first.click()
+        page.locator("[role=menuitem]:visible", has_text="Export").first.click()
+        bar = page.locator(".mtgbox [role=tablist]:visible")
+        bar.wait_for(timeout=5000)
+        bar.evaluate("(b) => b.setAttribute('aria-orientation', 'vertical')")
+        assert bar.get_attribute("aria-orientation") == "vertical"
+        chosen = bar.locator("[aria-selected=true]")
+        first = chosen.inner_text()
+        chosen.focus()
+        page.keyboard.press("ArrowDown")
+        assert chosen.inner_text() != first
+        page.keyboard.press("ArrowUp")
+        assert chosen.inner_text() == first
+
+
+def test_comments_without_scripts_do_not_say_they_are_loading(server: Server) -> None:  # noqa: F811
+    _skip_without_chromium()
+    with _browser(server) as open_at:
+        said = open_at("/decks/42", "laptop", scripts=False).locator("#comments .thread").inner_text()
+        assert said.strip() == "Comments from Archidekt appear here."
+
+
+def test_the_comments_heading_names_the_comments_once(server: Server) -> None:  # noqa: F811
+    _skip_without_chromium()
+    with _browser(server) as open_at:
+        page = open_at("/decks/42", "laptop")
+        assert "appear here" not in page.locator("#comments .thread").inner_text()
+        page.locator("#comments").scroll_into_view_if_needed()
+        page.wait_for_function("() => document.querySelector('#comments [data-count]').textContent !== ''")
+        name = page.locator("#comments h2").inner_text()
+        assert re.fullmatch(r"Comments\s+\d+", name), name
+        page.get_by_role("heading", name=re.compile(r"^Comments \d+$")).wait_for(timeout=2000)

@@ -765,7 +765,8 @@ def comments_html(deck: Deck, *, writes_enabled: bool = True) -> str:
         f"data-root='{esc(deck.comment_root or '')}'>"
         f"<div class='panel-head'><h2>Comments <span class='cn' data-count></span></h2></div>"
         f"<div class='thread' data-src='/social/api/decks/{did}/comments'><p class='muted' role='status'>"
-        "Loading comments…</p></div>"
+        "Loading comments…</p><noscript><style>.comments .thread > [role=status]{display:none}</style>"
+        "<p class='muted'>Comments from Archidekt appear here.</p></noscript></div>"
         f"<div class='ui-actions center'><a class='btn btn-plain' href='https://archidekt.com/decks/{did}' "
         f"target='_blank' rel='noreferrer noopener'>{icon('external')}Read the thread on Archidekt</a></div>"
         f"{form}</section>"
@@ -1931,7 +1932,7 @@ def description_html(deck: Deck) -> str:
     if not text:
         body = "<p class='muted empty'><i>This deck has no description</i></p>"
     else:
-        paras = [p.strip() for p in re.split(r"\n\s*\n", text[:8000]) if p.strip()]
+        paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
         body = (
             "<div class='ui-fold' id='desc-body' data-fold>"
             + "".join(f"<p>{esc(p).replace(chr(10), '<br>')}</p>" for p in paras)
@@ -3163,8 +3164,10 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .toolbar .quickrow > .histtools:not(:has(> :not([hidden]))){display:none}
 .bulkbar:not(.on):not(:has(> .pickstart)):not(:has(> .status:not(:empty))){display:none}
 @media (max-width:599.98px){ .toolbar .quickrow > :is(.pickstart,.histtools){display:none} }
-.toolbar .quickrow .addto{flex:1 0 auto;max-width:100%;min-height:var(--ctl);margin:0;justify-content:center}
-.toolbar .quickrow .addto .t{overflow-wrap:break-word;min-width:0;max-width:12rem}
+.toolbar .quickrow .addto{flex:1 1 auto;max-width:100%;min-height:var(--ctl);margin:0;justify-content:center;
+  padding-block:.35rem;border-radius:calc(var(--ctl) / 2);white-space:normal}
+.toolbar .quickrow .addto .t{overflow-wrap:break-word;min-width:0;text-wrap:balance}
+.toolbar .quickrow .addto svg.i{flex:none}
 .toolbar form.quick.looking input{cursor:progress}
 .toolbar .views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:.5rem 1rem;
   margin:0}
@@ -3429,14 +3432,12 @@ ul.rows{container-type:inline-size}
   .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none} }
 @container (max-width:22em){
   .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto}
-  .deckview.table ul.rows .th .mc{display:none}
-  .deckview.table ul.rows > .row{grid-template-rows:auto auto;row-gap:0}
-  .deckview.table ul.rows > .row .mc{grid-column:2;grid-row:2;justify-self:start} }
+  .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
+  .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
+  .deckview.table ul.rows > :is(.row,.th) .mc{grid-column:2;grid-row:2;justify-self:start} }
 @container (max-width:10em){
   .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr)}
-  .deckview.table ul.rows .th .mv{display:none}
-  .deckview.table ul.rows > .row .mv{grid-column:2;grid-row:2;justify-self:end}
-  .deckview.table ul.rows > .row .mv:not(:empty)::before{content:"MV\\00a0"} }
+  .deckview.table ul.rows > :is(.row,.th) .mv{grid-column:2;grid-row:2;justify-self:end} }
 .deckview.brewer{columns:340px;column-gap:1.5rem}
 .deckview.brewer .stack{break-inside:avoid;page-break-inside:avoid;margin-bottom:1rem}
 ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padding:.4rem 0}
@@ -3721,7 +3722,8 @@ html.cardview-open{overflow:hidden}
 .seg-W{background:#f8f6d8} .seg-U{background:#92c5de} .seg-B{background:#8a8a8a} .seg-R{background:#e6948a}
 .seg-G{background:#a6d8a0} .seg-C{background:#cbc2bf}
 .ccards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:1rem;margin-top:1rem}
-.ccard{border:1px solid var(--border);border-radius:3px;padding:.75rem;background:var(--bg)}
+.ccard{border-radius:3px;padding:.75rem;
+  background:color-mix(in srgb,var(--surface-2) 35%,var(--surface))}
 .ccard .cname{font-weight:700;display:flex;align-items:center;gap:.4rem;margin-bottom:.25rem}
 .ccard .lbl{margin:.5rem 0 .25rem;font-size:.93rem}
 .pbar{position:relative;height:max(26px,calc(.8rem * 1.35 + 4px));border-radius:3px;

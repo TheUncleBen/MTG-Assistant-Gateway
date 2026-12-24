@@ -239,9 +239,10 @@
         b.setAttribute("role", "tab");
         b.addEventListener("click", function () { show(i); });
         b.addEventListener("keydown", function (e) {
-          if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          var d = window.MtgTabStep(e);
+          if (d) {
             e.preventDefault();
-            var k = (i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+            var k = (i + d + tabs.length) % tabs.length;
             show(k);
             buttons[k].focus();
           }

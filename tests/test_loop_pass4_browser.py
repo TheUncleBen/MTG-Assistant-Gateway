@@ -695,10 +695,11 @@ FOLD = """() => { const f = document.querySelector('.description .ui-fold'), b =
 
 def test_a_long_deck_description_shows_whole_under_show_more(server: Server) -> None:  # noqa: F811
     para = "Countless historic figures have passed through these halls; bring them under your command. "
+    was = server.ark.decks[42]["description"]
     server.ark.decks[42]["description"] = "\n\n".join([para * 3] * 6 + ["And the last line of it."])
     try:
         res = _sweep(server, ["/decks/42"], ["phone", "laptop"], (1, 2), kinds=set(), probe=FOLD)
     finally:
-        server.ark.decks[42]["description"] = ""
+        server.ark.decks[42]["description"] = was
     assert res.errors == []
     assert res.probes and [(p[0], p[1], p[4]) for p in res.probes if p[4]] == []
