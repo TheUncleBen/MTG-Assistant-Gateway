@@ -49,7 +49,8 @@ HEADERS = """() => {
   if (!lists.length) return 'no table';
   for (const ul of lists) {
     const th = ul.querySelector(':scope > .th');
-    for (const [css, word] of [['.q', 'Qty'], [':nth-child(2)', 'Name'], ['.mv', 'MV'], ['.mc', 'Cost']]) {
+    for (const [css, word] of [['.q', 'Qty'], [':nth-child(2)', 'Name'], ['.mv', 'MV'], ['.mc', 'Cost'],
+      ...(ul.clientWidth < 640 ? [] : [['.ty', 'Type'], ['.set', 'Set'], ['.price', 'Price']])]) {
       const h = th.querySelector(css);
       if (!drawn(h) || h.textContent !== word) { bad.add(word + ' has no label'); continue; }
       const hb = box(h), tb = th.getBoundingClientRect();
@@ -57,6 +58,7 @@ HEADERS = """() => {
       for (const row of ul.querySelectorAll(':scope > .row')) {
         const v = row.querySelector(css === ':nth-child(2)' ? '.n' : css);
         if (!v.textContent.trim() && !v.children.length) continue;
+        if (!drawn(v)) { bad.add(word + ' value is not drawn'); continue; }
         const a = h.getBoundingClientRect(), b = v.getBoundingClientRect();
         if (Math.abs(a.left - b.left) > 1 && Math.abs(a.right - b.right) > 1) bad.add(word + ' value is not under its label');
       }
@@ -82,6 +84,66 @@ def test_the_table_keeps_its_labels_on_the_narrowest_screens(server: Server, wid
     with _browser(server) as open_at:
         page = open_at("/decks/42?view=table", "phone", 2, width=width)
         assert page.evaluate(HEADERS) == ""
+
+
+BROWSER_TEXT = "() => document.documentElement.style.setProperty('font-size', '200%', 'important')"
+
+
+@pytest.mark.parametrize("display", SCREENS)
+def test_the_table_keeps_its_columns_when_the_browser_enlarges_text(server: Server, display: str) -> None:  # noqa: F811
+    _skip_without_chromium()
+    with _browser(server) as open_at:
+        for path in ("/decks/42?view=table", "/decks/50?view=table"):
+            page = open_at(path, display)
+            page.evaluate(BROWSER_TEXT)
+            redrawn(page)
+            assert page.evaluate(HEADERS) == ""
+            assert page.evaluate(WIDTH) == ""
+            page.context.close()
+
+
+NAMES = """([rows, name, button, box]) => {
+  const bad = [], all = [...document.querySelectorAll(rows)].filter(r => r.querySelector(name) && r.getClientRects().length);
+  if (!all.length) return ['no rows'];
+  for (const r of all) {
+    const rg = document.createRange(), n = r.querySelector(name); rg.selectNodeContents(n);
+    const k = r.querySelector(button).getBoundingClientRect(), b = (box ? r.querySelector(box) : r).getBoundingClientRect();
+    const said = n.textContent.slice(0, 30);
+    if (k.right > r.getBoundingClientRect().right + 1) bad.push(said + ': the menu button leaves its row');
+    for (const t of rg.getClientRects()) {
+      if (t.top < b.top || t.bottom > b.bottom + 1 || t.left < b.left || t.right > b.right + 1) bad.push(said + ': cut');
+      if (t.left < k.right - 1 && k.left < t.right - 1 && t.top < k.bottom - 1 && k.top < t.bottom - 1) bad.push(said + ': under the menu button');
+    }
+  }
+  return [...new Set(bad)];
+}"""
+
+
+@pytest.mark.parametrize("display", SCREENS)
+@pytest.mark.parametrize(
+    ("path", "parts"),
+    (
+        ("/", [".home .recent .rd", "a span", ".kebab", "a"]),
+        ("/decks/42/compare?with=50", [".cmp-t .tr", ".nm", ".kebab", ""]),
+    ),
+)
+def test_names_are_whole_beside_their_menu_button(
+    server: Server,  # noqa: F811
+    path: str,
+    parts: list[str],
+    display: str,
+) -> None:
+    _skip_without_chromium()
+    wrong = []
+    with _browser(server) as open_at:
+        for text in ("100%", "200%", "browser"):
+            page = open_at(path, display, 2 if text == "200%" else 1)
+            if text == "browser":
+                page.evaluate(BROWSER_TEXT)
+                redrawn(page)
+            wrong += [(text, said) for said in page.evaluate(NAMES, parts)]
+            page.context.close()
+    assert wrong == []
 
 
 PANELS = """() => {

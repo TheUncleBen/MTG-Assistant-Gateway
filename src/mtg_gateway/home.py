@@ -47,6 +47,11 @@ HOME_CSS = """
 .home .home-decks > .list-head{align-items:center;margin:0 0 .5rem}
 .home .home-decks > .list-head .btn{margin:0}
 .home .home-decks > .panel{margin:0}
+.home .home-decks .recent .rd{display:flex;flex-direction:column}
+.home .home-decks .recent a{display:flex;flex-direction:column;justify-content:flex-end;flex:1 0 auto;
+  overflow:clip}
+.home .home-decks .recent .rd > a{padding-top:calc(var(--ctl) - .15rem)}
+.home .home-decks .recent a span{position:static}
 .home .connect{margin:0 0 1rem}
 .home .connect .det .tx,.home .connect .det .ways{flex:0 0 100%;min-width:0}
 .home .connect .det .ways{display:flex;flex-wrap:wrap;gap:.5rem}

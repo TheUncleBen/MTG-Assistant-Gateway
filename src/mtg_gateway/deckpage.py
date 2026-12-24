@@ -2375,8 +2375,13 @@ COMPARE_CSS = """
 .cmp-h{display:flex;align-items:baseline;gap:.35rem;margin:0 0 .5rem;overflow-wrap:break-word}
 .cmp-h .n{color:var(--text-muted);font-weight:400}
 .cmp-sub{margin-top:1rem}
-.cmp-t{--cols:4rem minmax(0,1fr) 44px;--cols-md:4rem minmax(0,1fr) 44px;--cols-sm:3.6rem minmax(0,1fr) 44px}
+.cmp-t{--cols:4rem minmax(0,1fr) var(--ctl-icon);--cols-md:4rem minmax(0,1fr) var(--ctl-icon);
+  --cols-sm:3.6rem minmax(0,1fr) var(--ctl-icon)}
 .cmp-t .tr{min-height:var(--ctl);align-items:center}
+@container (max-width:16em){
+  .cmp-t .tr:has(> .kebab){grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
+  .cmp-t .tr > .cardlink{grid-column:1;grid-row:2}
+  .cmp-t .tr > .kebab{grid-column:2;grid-row:1 / span 2} }
 .cmp-t .q{font-weight:900;color:var(--text-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .cmp-t .cardlink{display:flex;flex-direction:column;align-items:flex-start;min-height:var(--ctl);
   justify-content:center;
@@ -3427,10 +3432,23 @@ ul.rows{container-type:inline-size}
 @media (max-width:700px){
   .deckview.table ul.rows{grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
   .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none} }
-@container (max-width:47.7em){
+@container (max-width:639.9px) or (max-width:16em) or ((max-width:667.7px)
+  and (min-width:45em) and (max-width:47.7em)){
   .deckview.table ul.rows{grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
   .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none} }
-@container (max-width:22em){
+@container (min-width:640px) and (min-width:16.01em) and (max-width:47.7em)
+  and ((min-width:667.8px) or (max-width:44.99em)){
+  .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto auto}
+  .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
+  .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
+  .deckview.table ul.rows .ty{grid-column:2;grid-row:2}
+  .deckview.table ul.rows .mv{grid-column:3;grid-row:1}
+  .deckview.table ul.rows .mc{grid-column:4;grid-row:1}
+  .deckview.table ul.rows .set{grid-column:3;grid-row:2}
+  .deckview.table ul.rows .price{grid-column:4;grid-row:2}
+  .deckview.table ul.rows :is(.row,.th) > :is(.set,.price){display:block}
+  .deckview.table ul.rows .row > :is(.compmark,.custom-badge){grid-row:3} }
+@container (max-width:22em) and ((max-width:639.9px) or (max-width:16em)){
   .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto}
   .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
   .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
