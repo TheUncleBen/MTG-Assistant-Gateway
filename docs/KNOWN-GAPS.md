@@ -26,7 +26,7 @@ something built on an assumption, add it here in the same pull request.
 | `src/mtg_gateway/decks.py`: `_printing_entries` | Putting a color tag on a card and taking it off (sent as an empty tag, `NO_LABEL`) | Read back |
 | `src/mtg_gateway/decks.py`: `_apply_create` | Whether a new deck lands in the chosen folder from the create request alone (`parentFolder`) | The gateway moves the deck there itself when it isn't |
 | `src/mtg_gateway/decks.py`: `propose_deck_details`; `src/mtg_gateway/archidekt.py`: `update_deck` | Changing the format to one other than Commander, and turning private and unlisted on and off. Name, description and bracket are settled | Read back, field by field |
-| `src/mtg_gateway/decks.py`: `visibility`; `tests/test_track_a_formatting.py`: `test_full_auto_waits_for_a_move_to_unlisted_or_public` | A deck marked both private and unlisted is taken as private | Nothing; if Archidekt lets unlisted win, the gateway names such a deck wrongly |
+| `src/mtg_gateway/decks.py`: `visibility` | A deck marked both private and unlisted is taken as private | Nothing; if Archidekt lets unlisted win, the gateway names such a deck wrongly |
 | `src/mtg_gateway/decks.py`: `propose_clone` | Copying another person's public deck or a precon. Copying the member's own deck is settled, with the same request | Read back |
 | `src/mtg_gateway/archidekt.py`: `update_category`; `src/mtg_gateway/decks.py`: `_apply_restore`; `tests/test_deck_categories.py`: `test_cards_that_do_not_follow_a_rename_are_reported` | A renamed category keeps its place and its cards follow the new name. What Archidekt does with a name the deck already has is not known, so the gateway never sends one | Read back; a restore moves the cards itself when they didn't follow |
 | `src/mtg_gateway/decks.py`: `category_mismatches` | Giving a default category without a record (such as Maybeboard) its first record: Archidekt may add a second category of that name | Reported as a mismatch |
@@ -101,7 +101,7 @@ it does what the site's code suggests, so a test that passes there proves the ga
 | `_bad_record_tags`, `_bad_collection_enum` | A Binder entry's tags, condition and language are sent as numbers, and text is refused |
 | `_site_page` | The layout of a profile page |
 | `deck_logs` | The layout of a deck's change log |
-| `tag_creates`, `customFeatured` | A member can't create a deck tag or set Archidekt's automatic cover (answered with 403) |
+| `tag_creates`, `featured` | A member can't create a deck tag or set Archidekt's automatic cover (answered with 403) |
 | `add_rows_lose_label` | A card added with a color tag and a mana value keeps them |
 
 `tests/test_packages.py`: `test_a_new_package_saved_in_other_words_or_read_late_is_applied` also

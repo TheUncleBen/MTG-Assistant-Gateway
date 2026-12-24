@@ -44,11 +44,18 @@ if fields:
 if "matching-refs" in path:
     print("\\n".join(r for r in have["refs"] if r.startswith("refs/tags/v")))
     sys.exit(0)
+if have["down"] and have["down"] in path:
+    sys.exit("error connecting to api.github.com")
+if "/git/tags/" in path:
+    print(path.rsplit("/", 1)[1].removeprefix("tag-"))
+    sys.exit(0)
 ref = "refs/" + path.split("/git/ref/")[1]
 if ref not in have["refs"]:
-    sys.exit("Not Found")
+    print('{"message":"Not Found","status":"404"}')
+    sys.exit("gh: Not Found (HTTP 404)")
 sha = have["refs"][ref]
-print("commit " + sha if ".object.type" in " ".join(args) else sha)
+kind = "tag" if sha.startswith("tag-") else "commit"
+print(kind + " " + sha if ".object.type" in " ".join(args) else sha)
 """
 DOCKER = '#!/bin/sh\necho "docker $*" >> "$STAND_IN/calls"\n'
 DATE = '#!/bin/sh\n[ "$*" = "-u +%Y.%m.%d" ] || exit 9\necho "$TODAY"\n'
@@ -80,8 +87,11 @@ class StandIn:
             (self.bin / name).write_text(text)
             (self.bin / name).chmod(0o755)
 
-    def run(self, script: str, refs: dict[str, str], releases: tuple[str, ...] = (), **env: str):
-        (self.folder / "have.json").write_text(json.dumps({"refs": refs, "releases": releases}))
+    def run(
+        self, script: str, refs: dict[str, str], releases: tuple[str, ...] = (), down: str = "", **env: str
+    ):
+        have = {"refs": refs, "releases": releases, "down": down}
+        (self.folder / "have.json").write_text(json.dumps(have))
         for name in ("calls", "out", "summary"):
             (self.folder / name).write_text("")
         done = subprocess.run(
@@ -172,9 +182,23 @@ def test_failed_jobs_run_again_after_midnight_release_nothing(stand_in: StandIn,
 
 def test_a_claimed_release_is_finished_on_a_later_day(stand_in: StandIn) -> None:
     script = _script("ci.yml", "claim", "Create tag")
-    refs = {"refs/tags/v2026.12.24": HEAD}
-    done, calls, _ = stand_in.run(script, refs, VERSION="2026.12.24", TODAY="2026.12.25")
-    assert done.returncode == 0 and "a re-run" in done.stdout and not _writes(calls)
+    env = {"VERSION": "2026.12.24", "TODAY": "2026.12.25"}
+    for at in (HEAD, f"tag-{HEAD}"):
+        done, calls, _ = stand_in.run(script, {"refs/tags/v2026.12.24": at}, **env)
+        assert done.returncode == 0 and "a re-run" in done.stdout and not _writes(calls)
+    done, calls, _ = stand_in.run(script, {"refs/tags/v2026.12.24": f"tag-{OTHER}"}, **env)
+    assert done.returncode == 1 and "is not today" in done.stdout and not _writes(calls)
+
+
+@pytest.mark.parametrize("down", ["/git/ref/", "/git/tags/"])
+def test_a_tag_that_cannot_be_read_asks_for_another_run(stand_in: StandIn, down: str) -> None:
+    script = _script("ci.yml", "claim", "Create tag")
+    refs = {"refs/tags/v2026.12.24": f"tag-{HEAD}"}
+    for today in ("2026.12.24", "2026.12.25"):
+        done, calls, _ = stand_in.run(script, refs, down=down, VERSION="2026.12.24", TODAY=today)
+        assert done.returncode == 1 and "run the failed jobs again" in done.stdout
+        assert "error connecting" in done.stdout and "is not today" not in done.stdout
+        assert not _writes(calls)
 
 
 @pytest.mark.parametrize(
