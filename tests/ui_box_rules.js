@@ -4,10 +4,15 @@
     const back = () => moved.forEach(([e, y]) => e.scrollTo({ top: y, behavior: 'instant' }));
     try { return boxButtonAt(host, seen, moved); } finally { back(); }
   };
+  const viewOfList = (b, host) => {
+    const list = host.querySelector(':scope > #scroll');
+    return host.id === 'card' && b.id === 'viewbtn' && b.textContent.trim() === 'Pictures' && !!list && b.getBoundingClientRect().bottom <= list.getBoundingClientRect().top + 1;
+  };
   const boxButtonAt = (host, seen, moved) => {
     const all = [...host.querySelectorAll('button, a.btn, .btn, input[type=submit], input[type=button], [role=button]')].filter((b) => !b.matches(LONE_SKIP) && !(b.parentElement.closest('button, .btn') && host.contains(b.parentElement.closest('button, .btn'))) && seen(b) && b.getBoundingClientRect().height > 8);
     if (all.length !== 1) return null;
     const b = all[0];
+    if (viewOfList(b, host)) return null;
     for (let a = b.parentElement; a && a !== host.parentElement; a = a.parentElement)
       if (a.scrollHeight > a.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(a).overflowY)) { moved.push([a, a.scrollTop]); a.scrollTo({ top: a.scrollHeight, behavior: 'instant' }); }
     const r = b.getBoundingClientRect();

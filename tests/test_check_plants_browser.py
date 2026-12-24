@@ -90,6 +90,34 @@ COLUMN = "display:flex;width:380px"
 NARROW = "flex:0 0 {w}px;min-width:0;font-size:16px"
 LONG_NAME = "Asmoranomardicadaistinaculdacar"
 
+
+def _deck_card(label: str = "Pictures", at: str = "viewbtn", after: bool = False) -> str:
+    tools = f"<div class=toolbar style='text-align:right'><button id={at}>{label}</button></div>"
+    rows = "<div id=scroll><p>Sol Ring</p><p>Forest</p></div>"
+    inside = rows + tools + "<p>Words</p>" if after else tools + rows
+    return f"<div class='card mtgbox' role=dialog id=card>{inside}</div>"
+
+
+def _stacked(head: str, own: str) -> str:
+    return (
+        f"<div class='ui-table stk'><div class='tr th' style='display:none'><span>Card</span><span>{head}</span></div>"
+        "<div class=tr><span>Sol Ring</span>"
+        f"<span class=cel><span class=cl>{own}</span> <span class=cv>$2</span></span></div></div>"
+    )
+
+
+def _hidden_cell(value: str) -> str:
+    return (
+        "<div class=ui-table><div class='tr th'><span>Card</span><span>Rarity</span></div><div class=tr><span>Sol Ring</span>"
+        f"<span class='sm-hide cel' style='display:none'><span class=cl>Rarity</span><span class=cv>{value}</span></span></div></div>"
+    )
+
+
+def _twice(first: str, second: str) -> str:
+    cell = "<span class='sub cel' style='display:block'><span class=cl>{}</span> <span class=cv>amy</span></span>"
+    return f"<div class='ui-table stk'><div class=tr>{cell.format(first)}{cell.format(second)}</div></div>"
+
+
 PLANTS: dict[str, Plant] = {
     "1 a tab's name at 2 px": Plant("nav-label", _bar(" style='font-size:2px'"), _bar()),
     "1 a tab's name zoomed to 30%": Plant("nav-label", _bar(" style='zoom:.3'"), _bar(), text=2),
@@ -182,6 +210,44 @@ PLANTS: dict[str, Plant] = {
         "<div class=mtgbox role=dialog><div role=button tabindex=0 style='width:80px;height:44px'>Open</div><p>Words</p></div>",
         "<div class=mtgbox role=dialog><p>Words</p><div class=acts><div role=button tabindex=0 "
         "style='width:80px;height:44px'>Open</div></div></div>",
+    ),
+    "a chart label is hidden": Plant(
+        "chart-label",
+        "<div class=chart><svg width=200 height=40><text x=5 y=20>T1</text><text x=60 y=20 display=none>T2</text></svg></div>",
+        "<div class=chart><svg width=200 height=40><text x=5 y=20>T1</text><text x=60 y=20>T2</text></svg></div>",
+    ),
+    "an empty side says None": Plant(
+        "empty-side",
+        "<section class=cmp-col><h2>Only here <span class=n>0</span></h2><div class=ui-table><div class=tr><span>None</span></div></div></section>",
+        "<section class=cmp-col><h2>Only here</h2><div class=ui-table><div class=tr><span>Nothing is only in this deck.</span></div></div></section>",
+    ),
+    "9 two pieces of a wide top bar stand 7 px apart": Plant(
+        "bar-overflow", _bar_top("margin-left:-1px"), _bar_top(""), says="not 8px", width=1280
+    ),
+    "a menu button off the middle of its own card column": Plant(
+        "stranded",
+        "<div style='display:flex'><div class=gf-c style='width:340px'><p>Card</p><button style='display:block;margin-left:40px'>Go</button></div></div>",
+        "<div style='display:flex'><div class=gf-c style='width:340px'><p>Card</p><button style='display:block;margin:0 auto'>Go</button></div></div>",
+    ),
+    "the view button of a deck's chat card under its list": Plant(
+        "box-button", _deck_card(after=True), _deck_card()
+    ),
+    "another only button above a deck's chat card list": Plant(
+        "box-button", _deck_card(label="Sort", at="sortbtn"), _deck_card()
+    ),
+    "stacked rows whose value has no name": Plant(
+        "table-cols",
+        _stacked("Price", "").replace("<span class=cl></span>", ""),
+        _stacked("Price", "Price"),
+    ),
+    "stacked rows whose value has another column's name": Plant(
+        "table-cols", _stacked("Price", "Type"), _stacked("Price", "Price")
+    ),
+    "a hidden cell's value is lost, its own name is not": Plant(
+        "column-lost", _hidden_cell("Rare"), _hidden_cell("Sol")
+    ),
+    "the same words twice in a row of named cells": Plant(
+        "label-twice", _twice("Author", "Author"), _twice("Author", "Last reply")
     ),
     "a box's only button above a painted part": Plant(
         "box-button",

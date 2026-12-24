@@ -429,6 +429,15 @@ SHORT_WORDS: tuple[tuple[str, str, str], ...] = (
     ("^/admin/settings$", "Set in your stack", "In your stack"),
 )
 HINT_SHORT_WORDS: tuple[tuple[str, str], ...] = (("Filter by set name or code", "Set or code"),)
+CONTEST_HINT = "https://archidekt.com/contest/discussion/\u2026"
+FIELD_SHORT_HINTS: tuple[tuple[str, str, str], ...] = (
+    ("site-q", "Cards and decks", "Search"),
+    ("mb-typed", "", "Deck name"),
+    ("dx-ec", CONTEST_HINT, "Contest link"),
+    ("dx-wc", CONTEST_HINT, "Contest link"),
+    ("p-t", "Creature, Goblin, Equipment\u2026", "Goblin\u2026"),
+    ("bn-q", "Search your binder", "Search"),
+)
 
 CHECKS = (
     "(opts) => {"
@@ -440,6 +449,8 @@ CHECKS = (
     + json.dumps(SHORT_WORDS)
     + r""", PH_OK = """
     + json.dumps(HINT_SHORT_WORDS)
+    + r""", FIELD_OK = """
+    + json.dumps(FIELD_SHORT_HINTS)
     + r""";
   const main = document.querySelector('main') || document.body;
   if (document.documentElement.scrollWidth > vw + 1)
@@ -1361,6 +1372,11 @@ CHECKS = (
     }
   }
 
+  const cellName = (n) => {
+    const cel = n.parentElement.closest('.cel'), cl = cel && cel.querySelector(':scope > .cl');
+    return cl && !cl.contains(n) && visible(cl) ? cl.textContent.trim().toLowerCase() : '';
+  };
+  const ownCells = (a, b) => !!cellName(a) && !!cellName(b) && cellName(a) !== cellName(b);
   const ownFact = (tr, n) => {
     const i = [...tr.children].findIndex(c => c.contains(n));
     const box = tr.closest('table, .ui-table'), hd = box.querySelector(':scope > .th, :scope > .tr.th, :scope > thead > tr') || box.querySelector('tr');
@@ -1376,8 +1392,8 @@ CHECKS = (
       const t = n.textContent.trim();
       if (t.length < 3 || /^[\d.,$%:\s\/-]+$/.test(t) || !visible(n.parentElement)) continue;
       const variant = !!n.parentElement.closest('.sub, .sm-only, .md-hide, .sm-hide, .lg-only, .md-only');
-      if (seen.has(t) && variant && seen.get(t) && !ownFact(tr, n)) { dup = n.parentElement; break; }
-      if (!seen.has(t)) seen.set(t, variant);
+      if (seen.has(t) && variant && seen.get(t)[0] && !ownFact(tr, n) && !ownCells(n, seen.get(t)[1])) { dup = n.parentElement; break; }
+      if (!seen.has(t)) seen.set(t, [variant, n]);
     }
     if (dup) { add('label-twice', dup, 'the same label twice in one row'); break; }
   }
@@ -1443,7 +1459,7 @@ CHECKS = (
       if (visible(cell)) continue;
       const words = [];
       const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
-      for (let t = tw.nextNode(); t; t = tw.nextNode()) words.push(...t.textContent.replace(/\s+/g, ' ').trim().toLowerCase().split(' ').filter(w => /[a-z0-9]/.test(w)));
+      for (let t = tw.nextNode(); t; t = tw.nextNode()) if (!t.parentElement.closest('.cel > .cl')) words.push(...t.textContent.replace(/\s+/g, ' ').trim().toLowerCase().split(' ').filter(w => /[a-z0-9]/.test(w)));
       const gone = words.filter(w => !shown.includes(w.replace(/[.,;:]$/, '')) && !(w === 'none' && /\bno\b/.test(shown)));
       if (gone.length) { add('column-lost', cell, 'its "' + words.join(' ').slice(0, 40) + '" is shown nowhere else in the row'); break; }
     }
@@ -1554,7 +1570,7 @@ CHECKS = (
       const rects = [...rg.getClientRects()].filter(x => x.width > 0);
       if (!(rects.length > 1 && Math.abs(rects[0].top - rects[rects.length - 1].top) > 2)) continue;
       const lb = lineBox(el);
-      if (Math.max(runWidth(el, m[0]), rects.reduce((w, q) => w + q.width, 0)) > lb + .5) continue;
+      if (Math.max(runWidth(el, m[0]), rects.reduce((w, q) => w + q.width, 0)) > lb + .05) continue;
       if (m[0].includes('-') && Math.max(runWidth(el, m[0]), rects.reduce((w, q) => w + q.width, 0)) > lb - 1.5) continue;
       const er = el.getBoundingClientRect();
       if (er.width >= lb - 1 && rects[0].left - er.left < 1) continue;
@@ -2020,14 +2036,14 @@ CHECKS = (
       else if (!(+host.getAttribute('data-sw') > 1)) add('short-word', host, '"' + el.textContent + '" shows where "' + full + '" holds one line');
       if (el.getAttribute('aria-hidden') !== 'true') add('short-word', host, 'the short text is read out beside the full one');
     }
-    for (const fld of document.querySelectorAll('input[data-full-ph]')) {
-      const whole = fld.getAttribute('data-full-ph');
-      if (fld.placeholder === whole) continue;
-      if (!PH_OK.some(([a, b]) => a === whole && b === fld.placeholder)) { add('short-word', fld, 'hint "' + fld.placeholder + '" for "' + whole + '" is not an approved pair'); continue; }
+    for (const fld of document.querySelectorAll('input[data-full-ph], input[data-ph-full]:not([data-ph=""])')) {
+      const whole = fld.getAttribute('data-full-ph') || fld.getAttribute('data-ph-full');
+      if (fld.placeholder === whole || !visible(fld)) continue;
+      if (!PH_OK.some(([a, b]) => a === whole && b === fld.placeholder) && !FIELD_OK.some(([id, a, b]) => id === fld.id && (!a || a === whole) && b === fld.placeholder)) { add('short-word', fld, 'hint "' + fld.placeholder + '" for "' + whole + '" is not an approved pair'); continue; }
       const cs = getComputedStyle(fld), ps = getComputedStyle(fld, '::placeholder');
       meas.style.font = ps.font || cs.font; meas.textContent = whole;
       const room = fld.getBoundingClientRect().width - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      if (meas.getBoundingClientRect().width <= room) add('short-word', fld, 'hint "' + fld.placeholder + '" shows where "' + whole + '" fits');
+      if (meas.getBoundingClientRect().width <= room) add('short-word', fld, 'hint "' + fld.placeholder + '" shows where "' + whole + '" fits: ' + Math.round(meas.getBoundingClientRect().width) + ' of ' + Math.round(room) + 'px');
     }
   }
 
@@ -2289,13 +2305,6 @@ CHECKS = (
     if (d !== want) add('glue-inline', g, 'a kept-together run drawn as ' + d + ': "' + g.textContent.slice(0, 24) + '"');
   }
 
-  for (const dv of document.querySelectorAll('.deckview.table')) {
-    if (!visible(dv)) continue;
-    const ths = [...dv.querySelectorAll('ul.rows > .th')], mvs = [...dv.querySelectorAll('ul.rows > .row .mv')];
-    const drawn = (e) => e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
-    if (ths.length && !ths.some(drawn)) add('table-cols', dv, 'the column header is hidden');
-    if (mvs.length && !mvs.some(drawn)) add('table-cols', dv, 'the MV column is hidden');
-  }
   const cellDrawn = (e) => {
     if (!e || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden' || e.getBoundingClientRect().width <= 1) return false;
     if ([...e.querySelectorAll('svg, img, input:not([type=hidden])')].some(visible)) return true;
@@ -2307,6 +2316,39 @@ CHECKS = (
     }
     return false;
   };
+  const namedCells = (hd, rows, deck) => {
+    const heads = [...hd.children].filter((h) => h.textContent.trim() && !h.matches('.sr-only') && !h.querySelector(':scope > .sr-only:only-child'));
+    const own = (h, i) => (deck ? [...h.classList][0] || (i === 1 ? 'n' : '') : '');
+    return rows.filter(visible).every((r) => heads.every((h, n) => {
+      const at = [...hd.children].indexOf(h), key = own(h, at), c = deck ? key && r.querySelector('.' + key) : r.children[at];
+      if (!c || !cellDrawn(c)) return true;
+      const cel = c.matches('.cel') ? c : c.closest('.cel') || c.querySelector(':scope > .cel'), cl = cel && cel.querySelector(':scope > .cl');
+      if (!cel) return n === 0;
+      return !!cl && cellDrawn(cl) && cl.textContent.trim().toLowerCase() === h.textContent.trim().toLowerCase();
+    }));
+  };
+  for (const box of document.querySelectorAll('.ui-table.stk')) {
+    const hd = box.querySelector(':scope > .th, :scope > .tr.th');
+    if (!visible(box) || !hd || cellDrawn(hd)) continue;
+    if (!namedCells(hd, [...box.querySelectorAll(':scope > .tr, :scope > * > .tr')].filter((r) => r !== hd && !r.matches('.th')), false)) add('table-cols', box, 'the column header is hidden and a value has no name of its own');
+  }
+  for (const svg of document.querySelectorAll('.chart svg')) {
+    if (!svg.getClientRects().length) continue;
+    const gone = [...svg.querySelectorAll('text')].filter((t) => t.textContent.trim() && (getComputedStyle(t).display === 'none' || getComputedStyle(t).visibility === 'hidden'));
+    if (gone.length) add('chart-label', svg, gone.length + ' of its labels are hidden: ' + gone.map((t) => t.textContent.trim()).slice(0, 6).join(', '));
+  }
+  for (const t of main.querySelectorAll('.ui-table, [role=list], ul, ol')) {
+    if (!visible(t) || !/^(none|nothing|0|-|–|—)$/i.test(t.innerText.trim())) continue;
+    add('empty-side', t, 'an empty list says only "' + t.innerText.trim() + '", not in words what is empty');
+  }
+
+  for (const dv of document.querySelectorAll('.deckview.table')) {
+    if (!visible(dv)) continue;
+    const ths = [...dv.querySelectorAll('ul.rows > .th')], mvs = [...dv.querySelectorAll('ul.rows > .row .mv')];
+    const drawn = (e) => e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
+    if (ths.length && !ths.some(drawn) && !ths.every((th) => namedCells(th, [...th.parentElement.querySelectorAll(':scope > .row')], true))) add('table-cols', dv, 'the column header is hidden');
+    if (mvs.length && !mvs.some(drawn)) add('table-cols', dv, 'the MV column is hidden');
+  }
   const cellAt = (row, at) => {
     let i = 0;
     for (const c of row.children) { if (at < i + (c.colSpan || 1)) return i === at && (c.colSpan || 1) === 1 ? c : null; i += c.colSpan || 1; }

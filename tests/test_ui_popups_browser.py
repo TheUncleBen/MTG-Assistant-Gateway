@@ -251,6 +251,17 @@ BELL = "<svg width=20 height=20><rect width=20 height=20 /></svg>"
 STACK = "<div class='ui-seg' style='display:flex;flex-direction:column;width:%s'>%s</div>"
 TWO = "<button style='width:120px'>Grid</button><button style='width:120px'>List</button>"
 LONG = "<button style='width:220px'>Paste a list</button><button style='width:220px'>From a file</button>"
+HINTED = (
+    "<input id={} placeholder='{}' style='font-size:1rem;width:80%'><script>new ResizeObserver(()=>{{const f=document.querySelector('input');"
+    "if(parseFloat(getComputedStyle(f).fontSize)>20)f.placeholder='{}'}}).observe(document.querySelector('input'))</script>"
+)
+CHART = (
+    "<style>.x2{{}} @container (max-width:20rem){{.off{{display:none}}}} main{{container-type:inline-size}}</style>"
+    "<div class=chart><svg width=300 height=60 style='font-size:1rem'><text x=10 y=40 style='font-size:1rem'>T1</text>"
+    "<text x=150 y=40 {} style='font-size:1rem'>T2</text></svg></div>"
+)
+
+
 PLANTED |= {
     "a Close button that scrolls away": (
         "close-away",
@@ -477,6 +488,29 @@ PLANTED |= {
             + "<button class=side disabled>Delete</button>"
         },
     ),
+    "a chart label that disappears": ("gone-200", "T2", {"MAIN": CHART.format("class=off")}),
+    "a title that stops under its limit": (
+        "text-stays",
+        "Page title",
+        {"MAIN": "<h1 style='font-size:min(1.4rem,8vw)'>Page title</h1>"},
+    ),
+    "a count beside a title at its limit": (
+        "text-stays",
+        "10",
+        {
+            "MAIN": "<h1 style='font-size:min(2rem,10vw)'>Decks <span class=cn style='font-size:min(1rem,5vw)'>10</span></h1>"
+        },
+    ),
+    "an approved hint in another field": (
+        "gone-200",
+        "Cards and decks",
+        {"MAIN": HINTED.format("other-q", "Cards and decks", "Search")},
+    ),
+    "another hint in an approved field": (
+        "gone-200",
+        "Cards and decks",
+        {"MAIN": HINTED.format("site-q", "Cards and decks", "Find")},
+    ),
     "words moved out of reach in a sideways strip": (
         "gone-200",
         "Price",
@@ -509,6 +543,13 @@ SOUND = {
         + "<style>.side{display:none} @container (max-width:20rem){.side{display:block!important}}</style>"
         + f"<button class=wide aria-label=Alerts>{BELL}</button><a class='btn side' href='/n'>{BELL} Alerts</a>"
     },
+    "a chart that keeps its labels": {"MAIN": CHART.format("")},
+    "a title at its written limit": {"MAIN": "<h1 style='font-size:min(2rem,10vw)'>Page title</h1>"},
+    "the search field's approved short hint": {"MAIN": HINTED.format("site-q", "Cards and decks", "Search")},
+    "the contest field's approved short hint": {
+        "MAIN": HINTED.format("dx-ec", U.M.CONTEST_HINT, "Contest link")
+    },
+    "the delete box's approved short hint": {"MAIN": HINTED.format("mb-typed", "Sample deck", "Deck name")},
     "words far along a strip": {"MAIN": FAR.format(100, "<p>Far card</p>")},
     "a button that moves into the side menu with its words": {
         "MAIN": GROWN

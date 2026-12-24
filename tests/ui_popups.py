@@ -403,6 +403,7 @@ def options(
         "places": places and [{**at, "go": i} for i, at in enumerate(places)],
         "recipes": list(recipes or RECIPES),
         "shorts": shorts(),
+        "hints": [list(h) for h in M.FIELD_SHORT_HINTS],
     }
 
 

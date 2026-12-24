@@ -481,6 +481,7 @@
   const excused = (t, grew, was) => {
     if (t.el.closest('.tabbar') && grew > 1.1) return 'nav-label';
     const h = t.el.closest('h1, h2, h3');
+    if (h && h.matches('h1') && fontPx(h) >= innerWidth * 0.1 - 0.6 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5) return 'page-title';
     const head = headOf(t.el);
     if (head && fontPx(head) >= innerWidth * 0.06 - 0.6 && (Math.abs(fontPx(t.el) - fontPx(head)) < 0.5 || grew >= Math.max(fontPx(head) / (was.head || SECTION_PX), innerWidth * 0.06 / SECTION_PX) - 0.03)) return 'section-heading';
     if (h && h.style.zoom && grew > 0.99 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5 && wordFills(h)) return 'whole-word';
@@ -519,10 +520,6 @@
         const low = was.text.toLowerCase();
         if (/ so far\.?$/.test(low) && low.replace(CLOCK, '@') !== low && words.replace(CLOCK, '@').includes(low.replace(CLOCK, '@'))) continue;
         if (shorts.some(([a, b]) => a === was.text && words.includes(b.toLowerCase()))) continue;
-        if (was.el instanceof SVGElement && was.el.getAttribute('display') === 'none' && [...was.el.parentElement.querySelectorAll('text')].filter(drawn).length > 1) {
-          out.excused.push({ rule: 'axis-label', el: was.what, grew: 0 });
-          continue;
-        }
         add('gone-200', was.what.replace(/\d+/g, '#'), was.what, 'shown at 100% text, not drawn at ' + opts.pct + '%');
         continue;
       }
@@ -556,7 +553,7 @@
         const grew = t.field / was.field;
         if (grew < opts.factor - GROWTH_SLACK)
           add('text-stays', was.what + '|field', was.what, 'the field\'s type is ' + was.field.toFixed(1) + 'px at 100% and ' + t.field.toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
-        if (was.hint && !t.full && t.hint !== was.hint && !shorts.some(([a, b]) => a === was.hint && b === t.hint))
+        if (was.hint && !t.full && t.hint !== was.hint && !shorts.some(([a, b]) => a === was.hint && b === t.hint) && !(opts.hints || []).some(([id, a, b]) => id === el.id && (!a || a === was.hint) && b === t.hint))
           add('gone-200', was.what + '|hint', was.what, 'its hint "' + was.hint + '" at 100% text is ' + (t.hint ? '"' + t.hint + '"' : 'gone') + ' at ' + opts.pct + '%');
       }
       if (on || was.inner) continue;
