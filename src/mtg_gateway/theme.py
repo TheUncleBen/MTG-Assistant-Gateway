@@ -768,9 +768,9 @@ details.raw{margin:.5rem 0 0}
     box-shadow:none}
   .apply form.guarded.tall .choice .btn-plain{display:inline-flex}
   main.wrap:has(.apply form.guarded:not(.tall)){
-    padding-bottom:calc(var(--choice-room,9.75rem) + 1.5rem + env(safe-area-inset-bottom))}
+    padding-bottom:calc(var(--choice-room,16rem) + 1.5rem + env(safe-area-inset-bottom))}
   .has-tabbar main.wrap:has(.apply form.guarded:not(.tall)){
-    padding-bottom:calc(var(--choice-room,9.75rem) + 1.5rem +
+    padding-bottom:calc(var(--choice-room,16rem) + 1.5rem +
       var(--tab-room,calc(max(56px,4rem) + env(safe-area-inset-bottom))))} }
 .apply form.guarded button[data-guard]:disabled{opacity:1;cursor:wait}
 form.guarded button[data-guard] .lk{display:inline-flex;align-items:center;margin-right:.1rem}
@@ -1302,7 +1302,8 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-lbl.grey{background:var(--surface-2);color:var(--text-muted)}
 .ui-lbl.plain{background:var(--surface-2);color:var(--text)}
 .ui-app{display:inline-flex;align-items:center;gap:.35rem;color:var(--text);font-size:.9rem;
-  white-space:nowrap}
+  white-space:nowrap;max-width:100%}
+.ui-app .nm{min-width:0;white-space:normal;overflow-wrap:anywhere}
 .ui-app svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);color:var(--text-muted);stroke-width:2}
 .ui-app img.logo{width:16px;height:16px;flex:none;display:inline-block;object-fit:contain}
 .ui-app img.on-light{display:none}

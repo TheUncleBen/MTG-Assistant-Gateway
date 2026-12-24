@@ -368,7 +368,7 @@ async def test_home_says_once_that_an_assistant_connected(stack: Stack) -> None:
     home = (await b.http.get("/")).text
     notice = home[home.index("class='justin'") :]
     assert "“ChatGPT” connected just now.</b> It uses your default: Ask me every time." in notice
-    assert "href='/account/assistants/chatgpt'>Change for “ChatGPT”</a>" in notice
+    assert "href='/account/assistants/chatgpt'><span>Change for “ChatGPT”</span></a>" in notice
     (await b.http.get("/account/assistants/chatgpt")).raise_for_status()
     assert "class='justin'" not in (await b.http.get("/")).text
     assert ">New<" not in (await b.http.get("/account/assistants")).text

@@ -738,6 +738,12 @@ ADMIN_CSS = """
   .am .ui-table .sm-hide{display:none}
   .am .ui-table .sm-only{display:inline;flex-basis:100%} } }
 .am .wdg .go > .btn:not(:only-child){padding:0 .7rem}
+@container (min-width:25.75em) and (max-width:29.5em){ .am .wdg:nth-child(-n+2) .go{
+  min-height:calc(2 * var(--ctl) + .75rem);align-content:flex-start} }
+@container (min-width:54.25em) and (max-width:59.75em){ .am .wdg .go{
+  min-height:calc(2 * var(--ctl) + .75rem);align-content:flex-start} }
+@media (max-width:599.98px){ @container (min-width:17.5em){ .am .wdg:nth-child(-n+2) .go{
+  min-height:calc(2 * var(--ctl) + .75rem);align-content:flex-start} } }
 .am .ui-table .tr.mrow{cursor:pointer}
 .am .ui-table .tr.mrow:hover{background:var(--surface-2)}
 .am .ui-table .tr.mrow .title .t{display:block;text-decoration:none;color:var(--text);font-weight:700}

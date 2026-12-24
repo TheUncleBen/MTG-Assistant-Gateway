@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
@@ -152,6 +153,21 @@ def test_the_lists_page_stays_where_it_was_scrolled_to(chromium, server, path: s
     page.context.close()
 
 
+def _connect(s, name: str) -> None:
+    s.db.save_client("long-app", {"client_name": name, "redirect_uris": ["https://example.test/cb"]})
+    s.db.note_assistant("user-1", "app:long-app", "long-app")
+    s.db.save_token(
+        "tok-long",
+        kind="access",
+        client_id="long-app",
+        sub="user-1",
+        scopes=["mtg"],
+        resource=None,
+        family="f-long",
+        expires_at=int(time.time()) + 3600,
+    )
+
+
 NAMED = """name => [...document.querySelectorAll('.btn, button')]
  .filter(b => b.textContent.includes(name) && b.checkVisibility())
  .map(b => {
@@ -174,7 +190,7 @@ def test_a_long_name_stays_inside_its_button(chromium, server, member: str) -> N
         server.db.put_card_model(name.lower(), name, MODEL, "user-4", 300)
     for _ in range(60):
         server.db.audit("card_added", sub="user-4", detail={"count": 3})
-    server.db.save_client("long-app", {"client_name": member})
+    _connect(server, member)
     page = _tab(chromium, server.base, sid, 1280)
     seen = set()
     for path in ("/admin/models", "/admin/activity", "/admin/users"):
@@ -182,13 +198,18 @@ def test_a_long_name_stays_inside_its_button(chromium, server, member: str) -> N
             for large in (False, True):
                 page.set_viewport_size({"width": width, "height": 860})
                 open_page(page, f"{server.base}{path}")
+                if page.locator(".glance-lbl").is_visible():
+                    page.locator(".glance-lbl").click()
                 if large:
                     _large(page)
                 got = page.evaluate(NAMED, member)
-                seen |= {path for _ in got}
+                over = page.evaluate("() => document.documentElement.scrollWidth - innerWidth")
+                assert over <= 0, (path, width, large, over)
+                seen |= {(path, width) for _ in got}
                 bad = [g for g in got if g["out"] or g["tall"] or g["over"] > 0]
                 assert not bad, (path, width, large, bad)
-    assert {"/admin/models", "/admin/activity"} <= seen, seen
+    assert {("/admin/models", w) for w in (320, 390, 900, 1280)} <= seen, seen
+    assert "/admin/activity" in {p for p, _ in seen}, seen
     page.context.close()
 
 
@@ -210,6 +231,24 @@ def test_a_long_name_stays_inside_the_buttons_of_a_question(chromium, server, la
         got = [g for g in page.evaluate(NAMED, LONG_MEMBER) if g["text"].startswith("Delete")]
         assert got, width
         assert not [g for g in got if g["out"] or g["tall"] or g["over"] > 0], (width, got)
+    page.context.close()
+
+
+def test_a_long_deck_name_stays_inside_the_undo_button(chromium, server) -> None:  # noqa: F811
+    from mtg_gateway import pages
+
+    sid, _ = _seed(server)
+    undo = {"snapshot_id": "s1", "applied": ["a"], "after_at": 1, "deck_name": LONG_MEMBER}
+    run = {"state": "applied", "applied": [], "failed": [], "not_sent": [], "undo": [undo]}
+    body = pages._result_body(run, "x")
+    page = _tab(chromium, server.base, sid, 320)
+    open_page(page, f"{server.base}/proposals")
+    page.evaluate("b => { document.querySelector('main').innerHTML = b; }", body)
+    for large in (False, True):
+        if large:
+            _large(page)
+        got = page.evaluate(NAMED, LONG_MEMBER)
+        assert len(got) == 1 and not (got[0]["out"] or got[0]["tall"] or got[0]["over"] > 0), (large, got)
     page.context.close()
 
 
@@ -274,17 +313,130 @@ def test_focus_comes_back_to_the_row_after_a_quantity_step(chromium, tmp_path: P
         s.stop()
 
 
+def test_focus_stays_in_the_list_after_a_scanned_card_is_removed(chromium, tmp_path: Path) -> None:
+    s = Server(tmp_path)
+    s.start()
+    try:
+        page = _tab(chromium, s.base, s.sign_in(), 1280)
+        open_page(page, f"{s.base}/scan", idle=False)
+        page.wait_for_function("() => window.__scan && window.__scan.showTab")
+        page.evaluate(ITEMS)
+        left = page.locator("ul.items > li .kebab").count()
+        assert left > 1
+        while left:
+            page.locator("ul.items > li .kebab").first.focus()
+            page.keyboard.press("Enter")
+            page.locator(".ctxmenu.scan-menu button", has_text="Remove").click()
+            page.locator(".ctxmenu.scan-menu").wait_for(state="detached")
+            left -= 1
+            assert page.locator("ul.items > li .kebab").count() == left
+            where = "ul.items > li .kebab" if left else "#save-btn"
+            assert page.evaluate("sel => document.activeElement === document.querySelector(sel)", where), left
+        page.context.close()
+    finally:
+        s.stop()
+
+
+def test_focus_comes_back_to_a_saved_scan_after_its_new_name(chromium, tmp_path: Path) -> None:
+    s = Server(tmp_path)
+    s.start()
+    try:
+        page = _tab(chromium, s.base, s.sign_in(), 1280)
+        open_page(page, f"{s.base}/scan", idle=False)
+        page.wait_for_function("() => window.__scan && window.__scan.showTab")
+        page.evaluate(ITEMS)
+        page.evaluate(
+            """async () => { for (const name of ['Box one', 'Box two'])
+            await window.__scan.api('/scan/api/sessions', 'POST', {name, items: window.__scan.state.items});
+            window.__scan.showTab('sessions'); }"""
+        )
+        row = page.locator("li[data-id]").last
+        row.locator(".kebab").focus()
+        page.keyboard.press("Enter")
+        page.locator(".ctxmenu.scan-menu button", has_text="Rename").click()
+        page.locator("#rename-input").fill("New name")
+        page.locator(".scan-box .primary").click()
+        page.locator(".scan-box").wait_for(state="detached")
+        page.locator("li[data-id] strong", has_text="New name").wait_for()
+        poll(
+            page,
+            lambda: page.evaluate(
+                "() => { const r = document.activeElement.closest('li[data-id]');"
+                " return !!r && r.textContent.includes('New name')"
+                " && document.activeElement.matches('.kebab'); }"
+            ),
+        )
+        page.context.close()
+    finally:
+        s.stop()
+
+
+@pytest.mark.parametrize("name", [MEMBER, LONG_MEMBER])
+def test_a_long_app_name_stays_inside_the_notice_on_home(chromium, server, name: str) -> None:  # noqa: F811
+    sid, _ = _seed(server)
+    _connect(server, name)
+    page = _tab(chromium, server.base, sid, 320)
+    for width in (320, 390, 800, 1280):
+        for large in (False, True):
+            page.set_viewport_size({"width": width, "height": 860})
+            open_page(page, f"{server.base}/")
+            if large:
+                _large(page)
+            got = page.evaluate(
+                """() => { const n = document.querySelector('.justin').getBoundingClientRect();
+                return [...document.querySelectorAll('.justin .t, .justin .t b, .justin .btn')].map(e => {
+                  const r = document.createRange(); r.selectNodeContents(e);
+                  const t = r.getBoundingClientRect();
+                  return [e.textContent.trim(), t.left >= n.left && t.right <= n.right]; }); }"""
+            )
+            assert len(got) == 3 and all(ok for _, ok in got), (width, large, got)
+            assert name in got[2][0]
+    page.context.close()
+
+
 SPARKS = """() => [...document.querySelectorAll('.adm .spark')].map(s => [
   Math.round(s.closest('.wdg').getBoundingClientRect().top), Math.round(s.getBoundingClientRect().bottom)])"""
 
 
-@pytest.mark.parametrize("width", [800, 850, 900, 950, 1000, 1280])
-def test_the_small_charts_in_one_row_stand_on_one_line(chromium, server, width: int) -> None:  # noqa: F811
+@pytest.mark.parametrize("size", [14, 17, 21, 28])
+def test_the_small_charts_in_one_row_stand_on_one_line(chromium, server, size: int) -> None:  # noqa: F811
     sid, _ = _seed(server)
-    page = _tab(chromium, server.base, sid, width)
-    open_page(page, f"{server.base}/admin/metrics")
-    rows: dict[int, set[int]] = {}
-    for top, bottom in page.evaluate(SPARKS):
-        rows.setdefault(top, set()).add(bottom)
-    assert rows and all(len(v) == 1 for v in rows.values()), rows
+    page = _tab(chromium, server.base, sid, 390)
+    bad = {}
+    for width in (
+        320,
+        360,
+        390,
+        412,
+        480,
+        580,
+        620,
+        700,
+        800,
+        850,
+        870,
+        900,
+        940,
+        1000,
+        1100,
+        1200,
+        1280,
+        1600,
+    ):
+        page.set_viewport_size({"width": width, "height": 860})
+        open_page(page, f"{server.base}/admin/metrics")
+        if width < 600:
+            page.locator(".glance-lbl").click()
+        page.evaluate(
+            f"() => document.documentElement.style.setProperty('font-size', '{size}px', 'important')"
+        )
+        redrawn(page)
+        rows: dict[int, set[int]] = {}
+        got = page.evaluate(SPARKS)
+        assert len(got) == 4, (width, got)
+        for top, bottom in got:
+            rows.setdefault(top, set()).add(bottom)
+        if any(max(v) - min(v) > 1 for v in rows.values()):
+            bad[width] = rows
+    assert not bad, bad
     page.context.close()

@@ -555,7 +555,7 @@ HOME_CSS = (
 .justin .alogo,.justin .alogo img{width:24px;height:24px}
 .justin .alogo.oa img{width:36px;height:36px;margin:-6px}
 .justin .alogo.term svg.i{width:max(22px,1.5714em);height:max(22px,1.5714em)}
-.justin .t{flex:1 1 14rem;min-width:0;line-height:1.35}
+.justin .t{flex:1 1 14rem;min-width:0;overflow-wrap:anywhere;line-height:1.35}
 .justin .t b{font-weight:700}
 .justin .btn{min-height:var(--ctl);white-space:normal;text-align:center}
 @media (max-width:599.98px){ .justin .btn{flex:1 1 100%;justify-content:center} }

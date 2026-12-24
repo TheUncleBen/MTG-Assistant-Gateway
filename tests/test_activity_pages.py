@@ -120,7 +120,10 @@ async def test_admin_activity_names_labels_apps_and_members(gw: Harness) -> None
         assert "A reused assistant token was refused" in reuse
         assert "<span class='k'>family</span> f-3" in reuse
         assert "<span class='c-who'>bram</span>" in reuse
-        assert "<a class='btn btn-plain' href='/admin/activity?sub=user-2'>Show bram only</a>" in reuse
+        assert (
+            "<a class='btn btn-plain named' href='/admin/activity?sub=user-2'><span>Show bram only</span></a>"
+            in reuse
+        )
         assert "<span class='nm'>Claude</span></span>" in reuse
         failed = _row(page, "proposal_failed")
         assert (

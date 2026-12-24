@@ -2078,6 +2078,10 @@
       } }, 'Undo');
       told(msg, 'Removed ' + (it.name || '?') + '.', [undo]);
     };
+    const nearRow = (i) => {
+      const k = ul.querySelectorAll('li[data-index] .kebab'), el = k[Math.min(i, k.length - 1)] || save;
+      if (el) el.focus({ preventScroll: true });
+    };
     const rowMenu = (li, x, y, back) => {
       const it = state.items[Number(li.dataset.index)]; if (!it) return;
       const name = it.name || '?';
@@ -2096,7 +2100,7 @@
         } },
         { text: 'Open on Scryfall', icon: 'external', href: scryfallLink(it), ext: true },
         'sep',
-        { text: 'Remove', icon: 'x', danger: true, onClick: () => remove(it) });
+        { text: 'Remove', icon: 'x', danger: true, onClick: () => { const i = state.items.indexOf(it); remove(it); nearRow(i); } });
       const backTo = () => { const i = state.items.indexOf(it); return i < 0 ? null : ul.querySelector('li[data-index="' + i + '"] .kebab'); };
       openMenu({ name, label: 'Card: ' + name, items, focusBack: () => backTo() || back }, x, y);
     };
@@ -2256,6 +2260,7 @@
           const name = input.value.trim(); if (!name) throw new Error('Give the scan a name.');
           const out = await api('/scan/api/sessions/' + encodeURIComponent(s.id), 'PUT', { name });
           if (state.sessionId === s.id) { state.sessionName = out.name; saveDraft(); }
+          state.backTo = s.id;
           showTab('sessions');
         } }, opener);
       };
@@ -2280,6 +2285,9 @@
         ul.append(li);
       });
       panel.append(h('div', { class: 'card' }, ul));
+      const again = state.backTo && ul.querySelector('li[data-id="' + CSS.escape(state.backTo) + '"] .kebab');
+      state.backTo = null;
+      if (again) again.focus();
       const asked = ASK_DELETE && byId[ASK_DELETE] && ul.querySelector('li[data-id="' + CSS.escape(ASK_DELETE) + '"] .btn-outline-danger');
       if (asked && !state.askedDelete) { state.askedDelete = true; del(byId[ASK_DELETE], asked); }
     } catch (err) {
