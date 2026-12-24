@@ -23,9 +23,7 @@ ul.folderlist .folder > .kebab{position:absolute;right:.4rem;top:50%;transform:t
 .home .recent .rd > .kebab:hover,.home .recent .rd > .kebab:focus-visible{background:rgba(0,0,0,.75)}
 .cardgrid .nm .kebab.inline,.cardlist .nmc .kebab.inline{width:34px;height:34px;margin-left:auto}
 .cardgrid .nm .kebab.inline,.cardlist .nmc .kebab.inline{width:var(--ctl-icon);height:var(--ctl)}
-.ui-table .tr .act + .kebab,.ui-table .tr .kebab{flex:none;align-self:center}
-.ui-table .title > .kebab.inline{float:right;margin:-6px 0 0 .25rem;width:34px;height:34px}
-.ui-table .title .kebab.inline{width:var(--ctl-icon);height:var(--ctl)}
+.ui-table .tr .kebab{flex:none;align-self:center}
 .ui-head.phead{align-items:center;justify-content:space-between;margin:0 0 12px}
 .ui-head.phead .acts{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .ui-head.phead .acts .btn,.ui-head.phead .acts button{margin:0}
@@ -33,16 +31,9 @@ ul.folderlist .folder > .kebab{position:absolute;right:.4rem;top:50%;transform:t
 .ui-head.phead > h1{flex-grow:1000}
 .ui-head.phead > .acts{flex:1 1 auto;justify-content:flex-end}
 .ui-head.phead .acts > details > summary{width:100%;box-sizing:border-box;justify-content:center}
-.ui-head.hubhead{gap:12px}
 @media (max-width:599.98px){
-  .ui-head.hubhead,.ui-head.bnhead{display:grid;grid-template-columns:1fr}
-  .ui-head.bnhead.phead:has(> .acts > :only-child){display:flex}
-  .ui-head:is(.hubhead,.bnhead) .acts{display:flex;flex-wrap:wrap;gap:8px}
-  .ui-head:is(.hubhead,.bnhead) .acts > .btn,.ui-head:is(.hubhead,.bnhead) .acts > button,
-  .ui-head:is(.hubhead,.bnhead) .acts > form,
-  .ui-head:is(.hubhead,.bnhead) .acts > details{flex:1 1 5.5em;min-width:min(100%,5.5em)}
-  .ui-head:is(.hubhead,.bnhead) .acts > form > button,
-  .ui-head:is(.hubhead,.bnhead) .acts > details > summary{width:100%} }
+  .ui-head.bnhead{display:grid;grid-template-columns:1fr}
+  .ui-head.bnhead.phead:has(> .acts > :only-child){display:flex} }
 .ctxmenu .mqty{display:flex;align-items:center;gap:.25rem;padding:.15rem .5rem .15rem 1rem;min-height:38px}
 .ctxmenu .mqty .lbl{flex:1;color:var(--text-muted);padding-left:calc(max(18px, 1.2857em) + .6rem)}
 .ctxmenu .mqty .n{min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}

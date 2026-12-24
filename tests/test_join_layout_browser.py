@@ -20,7 +20,7 @@ FOCUS_AT_FOOT = """() => {
   if (!el || el === document.body || el.closest('.topbar')) return null;
   const r = el.getBoundingClientRect();
   if (!r.width && !r.height) return null;
-  const feet = [...document.querySelectorAll('.tabbar, .wbar:not(.inline), .gtop')].filter(f => {
+  const feet = [...document.querySelectorAll('.tabbar, .gtop')].filter(f => {
     const s = getComputedStyle(f), b = f.getBoundingClientRect();
     const pinned = s.position === 'fixed'
       || (s.position === 'sticky' && b.bottom >= innerHeight - (parseFloat(s.bottom) || 0) - 2);

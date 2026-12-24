@@ -40,7 +40,6 @@ def test_a_side_panel_takes_its_page_title_and_can_merge_its_heading() -> None:
 
 def test_a_rows_main_action_is_the_standard_button() -> None:
     assert ui.row_open("/x", "Open").startswith("<a class='btn' href='/x' aria-label='Open'>")
-    assert ui.open_link("/x", "Review").startswith("<a class='act btn' href='/x'")
     assert "<summary class='btn'>Test a pasted list</summary>" in reports_page.paste_test_html("t")
 
 

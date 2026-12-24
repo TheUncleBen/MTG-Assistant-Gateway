@@ -640,13 +640,6 @@ def text_link(text: str, href: str, *, attrs: str = "") -> str:
     return f"<a class='tlink' href='{esc(href)}'{extra}>{esc(text)}</a>"
 
 
-def open_link(href: str, text: str) -> str:
-    return (
-        f"<a class='act btn' href='{esc(href)}' aria-label='{esc(text)}'>"
-        f"<span class='sm-hide'>{esc(text)}</span><span class='sm-only chev' aria-hidden='true'>›</span></a>"
-    )
-
-
 PER_PAGE = 25
 NEWER = "\u2190 Newer"
 OLDER = "Older \u2192"

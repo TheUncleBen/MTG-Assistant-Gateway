@@ -332,8 +332,7 @@ def test_every_control_is_a_44_px_target(server: Server, walk, kw: dict) -> None
             page.keyboard.press("Escape")
             page.wait_for_function(
                 "() => !document.querySelector('.ctxmenu, details.dd[open]')"
-                " && !(window.MtgDropdowns && window.MtgDropdowns.backPending())"
-                " && !(window.MtgMenu && window.MtgMenu.backPending && window.MtgMenu.backPending())"
+                " && !(window.MtgLayers && window.MtgLayers.inFlight())"
             )
             page_ready(page, idle=True)
         browser.close()

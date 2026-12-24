@@ -36,7 +36,7 @@ def _row(i: int, now: float) -> str:
         f"<span class='sm-hide'>{status}</span>"
         f"<span class='md-hide'>{ui.app_chip(app)}</span>"
         f"<span class='md-hide'>{ui.when(now - i * 7200)}</span>"
-        + ui.open_link(f"/ui-kit/{i}", "Review")
+        + f"<span class='act'>{ui.row_open(f'/ui-kit/{i}', 'Review')}</span>"
         + "</div>"
     )
 

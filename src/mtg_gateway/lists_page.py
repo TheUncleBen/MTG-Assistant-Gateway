@@ -353,11 +353,7 @@ def crumbs_html(tab: Tab) -> str:
 
 def hub_html(
     counts: dict[str, int],
-    watch_lists: list[dict[str, Any]] | None,
     *,
-    ungrouped: int = 0,
-    csrf: str = "",
-    open_box: str = "",
     q: str = "",
 ) -> str:
     needle = q.strip().casefold()
@@ -381,69 +377,9 @@ def hub_html(
         f"<section class='ygrp'{' hidden' if not rows else ''}><h2 class='ui-group'>Your Archidekt lists</h2>"
         f"<div class='rows lp-hubrows'{fill}>{''.join(rows)}</div></section>"
     )
-    if watch_lists is None:
-        return (
-            f"<div class='lp-col'>{tools}<div class='yhub lp-hub'><div class='ycols'><div class='ycol'>{arch}"
-            "</div></div></div></div>"
-        )
-    wrows = []
-    for wl in watch_lists:
-        name = wl["name"]
-        if needle and needle not in name.casefold():
-            continue
-        href = f"/watchlist?{urlencode({'list': name})}"
-        items = "".join(
-            f"<a href='/watchlist?{esc(urlencode({'box': box, 'list': name}))}' data-icon='{ic}'{extra}>"
-            f"{icon(ic)}{text}</a>"
-            for text, ic, box, extra in (
-                ("Rename list…", "edit", "rename", ""),
-                ("Delete list…", "trash", "delete", " class='danger'"),
-            )
-        )
-        wrows.append(
-            f"<div class='yrow wlrow' data-q='{esc(name.casefold())}'><a class='lbl' href='{esc(href)}'>"
-            f"{icon('folder')}"
-            f"<span>{esc(name)}</span></a>"
-            f"<span class='val'>{wl['count']:,}</span>"
-            "<details class='dd rowmenu lp-dd'><summary class='kebab' "
-            f"aria-label='Menu for the list {esc(name)}' "
-            f"title='Menu' aria-haspopup='menu'>{icon('more')}</summary>"
-            f"<div class='menu'><div class='head'>{esc(name)}</div>{items}</div></details></div>"
-        )
-    if ungrouped and (not needle or needle in "not in a list"):
-        wrows.append(
-            "<a class='yrow' href='/watchlist?list=-' data-q='not in a list'>"
-            f"{icon('folder')}<span class='lbl'>Not in a list</span><span class='val'>{ungrouped:,}</span>"
-            f"<span class='ch'>{icon('chev')}</span></a>"
-        )
-    wrows.append(
-        f"<a class='yrow' href='/watchlist?box=newlist' {ui.box_open_attr('wl-new')}>{icon('plus')}"
-        "<span class='lbl'>New list…</span></a>"
-    )
-    watch = (
-        f"<section class='ygrp'><h2 class='ui-group'>Watchlist lists</h2>"
-        f"<div class='rows'>{''.join(wrows)}</div></section>"
-    )
-    box = ui.box(
-        "wl-new",
-        "New list",
-        "<form method='post' action='/watchlist' id='wl-new-f'>"
-        f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
-        f"<input type='hidden' name='action' value='list_new'><input type='hidden' name='back' value='{HUB}'>"
-        "<label for='wl-newname'>Name<input id='wl-newname' name='name' maxlength='40' autocomplete='off' "
-        "required></label><p class='ui-hint'>A list groups the cards you watch: wants for one deck, cards to "
-        "trade for, anything you like. Move cards into it from their ⋮ on the Watchlist, or with "
-        "Select.</p></form>",
-        actions=[
-            ui.box_button("Cancel", cancel=True),
-            ui.box_button("Create list", kind="primary", form="wl-new-f"),
-        ],
-        open=open_box == "newlist",
-        close_href=HUB,
-    )
     return (
         f"<div class='lp-col'>{tools}<div class='yhub lp-hub'><div class='ycols'><div class='ycol'>{arch}"
-        f"{watch}</div></div></div></div>{box}"
+        "</div></div></div></div>"
     )
 
 
@@ -454,21 +390,6 @@ HUB_CSS = """
 .lp-hub .ygrp[hidden],.lp-hub .yrow[hidden]{display:none}
 .lp-count{margin:-.25rem 0 .5rem}.lp-count:empty{display:none}
 .lp-hub .ygrp .yrow .val:empty{display:none}
-.lp-hub .yrow.wlrow{padding-right:.25rem}
-.lp-hub .yrow.wlrow a.lbl{display:inline-flex;align-items:center;gap:.8rem;flex:1 1 auto;
-  min-height:var(--ctl);
-  color:var(--text);text-decoration:none;font-weight:400}
-.lp-hub .yrow.wlrow a.lbl svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);color:var(--orange-text)}
-.lp-hub .yrow.wlrow a.lbl:hover span{text-decoration:underline}
-.lp-hub .yrow.wlrow .lp-dd > summary.kebab{display:inline-grid;place-items:center;width:var(--ctl-icon);
-  height:var(--ctl);
-  border-radius:var(--radius);color:var(--text)}
-.lp-hub .yrow.wlrow .lp-dd > summary.kebab:hover{background:var(--surface-2)}
-.lp-hub .yrow.wlrow .lp-dd .menu{min-width:12rem}
-
-@container (max-width:20em){ .lp-hub .yrow.wlrow a.lbl{grid-column:1 / span 2;grid-row:1} }
-.lp-hub .ui-hint{margin:.5rem 0 0}
-.lp-hub + .ui-box form label{display:flex;flex-direction:column;gap:.25rem;font-weight:700}
 """
 
 
@@ -1955,22 +1876,15 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             return login_redirect_here(request, HUB)
         if reloading(("lists-hub", sub)):
             account_lists.read_counts_again(sub)
-        watch_lists: list[dict[str, Any]] | None = None
-        ungrouped = 0
         badges: dict[str, int] = {}
         q = request.query_params
         ok = q.get("ok") or ""
         notice = ui.notice(OK_NOTES[ok], "ok", role="status") if ok in OK_NOTES else ""
-        box = q.get("box") or ""
         body = (
             ui.binder_head(HUB, TITLE, HUB_SUB, badges=badges)
             + notice
             + hub_html(
                 account_lists.counts(sub),
-                watch_lists,
-                ungrouped=ungrouped,
-                csrf=_csrf(s, sid) or "",
-                open_box=box if box in ("newlist",) else "",
                 q=(q.get("q") or "")[:80],
             )
         )
