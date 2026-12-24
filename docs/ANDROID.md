@@ -661,6 +661,14 @@ secrets and a read-only token, so build-script and Kotlin changes are exercised 
 are merged rather than first in the signing job. Pull requests that don't touch
 `android/` skip it.
 
+Two build settings have a history. `android/gradle.properties` gives the
+Gradle daemon a 3 GB heap and a 1 GB metaspace ceiling: `android-check` once
+lost its daemon to a JVM crash as lint started, with a 2 GB heap and no
+ceiling, and the job keeps the crash log if it happens again.
+`android/app/proguard-rules.pro` keeps the methods the scan page calls through
+the WebView bridge; Android's default rules already keep them, so the rule only
+states the intent.
+
 One optional repository **variable** (not secret), `ANDROID_APP_LINKS_HOST`,
 set to your gateway's hostname, makes the release build the App Links flavor
 ([section 12](#12-app-links-opening-gateway-links-in-the-app)).

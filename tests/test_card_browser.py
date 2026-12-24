@@ -43,9 +43,7 @@ HOST = """<!DOCTYPE html><html><body>
 <iframe id="f" sandbox="allow-scripts" style="width:600px;height:10px;border:0"></iframe>
 <script>
 window.log = [];
-window.confirmReply = null;  // set by the test: the structuredContent confirm_proposal answers with
-// get_proposal's structuredContent; null: the gateway answers with what the card drew (the change
-// is as shown); "refuse": the host refuses the call, as a host may refuse a card's tools/call
+window.confirmReply = null;
 window.getReply = null;
 var frame = document.getElementById("f");
 window.addEventListener("message", (ev) => {
@@ -62,11 +60,8 @@ window.addEventListener("message", (ev) => {
   } else if (m.method === "ui/notifications/initialized") {
     send({jsonrpc: "2.0", method: "ui/notifications/tool-result", params: window.toolResult});
   } else if (m.method === "ui/notifications/size-changed") {
-    // the frame takes the height the card asks for, as a chat does (loop pass 4, IR-96: held at
-    // 10 px, every picture of this card the review read was blank)
     frame.style.height = Math.min(30000, m.params.height) + "px";
   } else if (m.method === "tools/call" && m.params.name === "get_proposal") {
-    // "hold": the host keeps the read unanswered until the test calls answerHeld(reply)
     if (window.getReply === "hold") { window.held.push(m); return; }
     answerGet(m, window.getReply);
   } else if (m.method === "tools/call") {
@@ -85,7 +80,6 @@ window.held = [];
 function answerGet(m, reply) {
   const send = (x) => frame.contentWindow.postMessage(x, "*");
   let sc = reply === null ? (window.toolResult || {}).structuredContent : reply;
-  // a reply's "__meta" is the read's _meta (the card number, a code), not structured content
   const meta = (sc && sc.__meta) || {};
   if (sc && sc.__meta) { sc = Object.assign({}, sc); delete sc.__meta; }
   if (sc === "refuse") send({jsonrpc: "2.0", id: m.id, error: {code: -32000, message: "blocked"}});
@@ -95,7 +89,6 @@ function answerGet(m, reply) {
 }
 window.answerHeld = (reply) => {
   const h = window.held; window.held = []; h.forEach((m) => answerGet(m, reply)); };
-// A request the host makes of the card; the card must answer it.
 window.teardown = () => { frame.contentWindow.postMessage(
   {jsonrpc: "2.0", id: 999, method: "ui/resource-teardown", params: {reason: "test"}}, "*"); };
 </script></body></html>"""

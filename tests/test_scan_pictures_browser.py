@@ -34,7 +34,6 @@ navigator.mediaDevices.getUserMedia = async () => {
         + """';
   await img.decode();
   const c = document.createElement('canvas'); c.width = 640; c.height = 480;
-  // headless Chromium's video of a canvas stream is black: the page's frame grab reads this canvas
   window.__scanFrameOverride = () => c;
   const x = c.getContext('2d');
   const draw = () => {
