@@ -7,7 +7,7 @@ import re
 import pytest
 
 from .test_scan_browser import Server, _chromium_path, server  # noqa: F401
-from .waits import open_page, reload_page, settled
+from .waits import open_page, reload_page, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -392,7 +392,7 @@ def test_the_camera_fills_the_screen_and_everything_fits(
         browser, page, errors, calls = _page(
             p, exe, server, answers=[answer(SOL_C21, same=same, sure=False)], width=width, height=height
         )
-        page.evaluate(f"() => {{ document.documentElement.style.fontSize = '{text}'; }}")
+        page.evaluate(sized(f"() => {{ document.documentElement.style.fontSize = '{text}'; }}"))
         page.wait_for_function("() => window.__scan.state.items.length === 1", timeout=15000)
         page.evaluate("() => window.dispatchEvent(new Event('resize'))")
         shots = os.environ.get("SCAN_SHOTS")
@@ -441,7 +441,7 @@ def test_the_chosen_scanner_tab_is_clear_of_the_fade_at_200_percent(
         browser, page, errors, calls = _page(
             p, exe, server, answers=[answer(SOL_C21)], width=width, height=height
         )
-        page.evaluate("() => { document.documentElement.style.fontSize = '200%'; }")
+        page.evaluate(sized("() => { document.documentElement.style.fontSize = '200%'; }"))
         page.evaluate("() => window.dispatchEvent(new Event('resize'))")
         seen = page.evaluate(
             """async () => {

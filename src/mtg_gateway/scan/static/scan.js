@@ -789,9 +789,10 @@
 
   function cleanOcr(text) {
     let t = (text || '').replace(/[^A-Za-z0-9 ,'\-\/.]/g, ' ').replace(/\s+/g, ' ').trim();
-    t = t.replace(/^[^A-Za-z]+/, '').replace(/[\s,\-\/.']+$/, '');
+    t = t.replace(/^[^A-Za-z]+/, '');
+    t = t.replace(/[\s,\-\/.']+/g, (m, at) => (at + m.length === t.length ? '' : m));
     t = t.replace(/^[a-z]\s+(?=[A-Z0-9])/, '').replace(/^[a-z](?=[A-Z])/, '');
-    t = t.replace(/(\s+[0-9A-Za-z]){1,3}$/, (m) => (/^(\s+[A-Z])+$/.test(m) || /\d/.test(m) ? '' : m));
+    t = t.replace(/(\s[0-9A-Za-z]){1,3}$/, (m) => (/^(\s+[A-Z])+$/.test(m) || /\d/.test(m) ? '' : m));
     return t.trim();
   }
 

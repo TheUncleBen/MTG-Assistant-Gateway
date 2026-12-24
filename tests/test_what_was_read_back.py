@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import ast
+import re
+import time
 from pathlib import Path
 
 import pytest
@@ -11,8 +13,10 @@ from mtg_gateway.decks import DeckError, DeckList, applied_text
 
 from .conftest import Stack, stack_with
 from .test_approval_modes import SHIPPED, _set_mode
+from .test_companion import NAV, linked_browser
 from .test_decks_and_proxy import call, linked_user, structured
 from .test_folder_move_delete import SUB, _setup
+from .test_history_page import seed_history
 
 stack_options = stack_with(SHIPPED)
 
@@ -205,3 +209,36 @@ async def test_a_card_whose_copies_all_go_is_not_said_to_stay(stack: Stack, zone
         assert p["ok"], p
         said = "stays in the commander zone" in p["diff"]
         assert said is (left > 0) and "with 0 copies" not in p["diff"], (change, p["diff"])
+
+
+POINTS = re.compile(r"[Ss]ee ([A-Z][^.()\"']*?) on the review page")
+
+
+def _pointed_at(source: str) -> list[str]:
+    texts = [
+        n.value
+        for n in ast.walk(ast.parse(source))
+        if isinstance(n, ast.Constant) and isinstance(n.value, str)
+    ]
+    return [name for text in texts for name in POINTS.findall(text)]
+
+
+async def test_a_message_names_a_part_that_the_review_page_shows(stack: Stack) -> None:
+    named = [name for p in sorted(SRC.glob("*.py")) for name in _pointed_at(p.read_text("utf-8"))]
+    assert len(named) == 4
+    b = await linked_browser(stack)
+    try:
+        db = stack.h.app.state.gateway.db
+        seed_history(db, db._one("SELECT sub FROM users", ())["sub"], now=int(time.time()))
+        db.finish_proposal("p00", state="applied", result={"verified": False, "mismatches": ["Sol Ring"]})
+        page = (await b.http.get("/proposals/p00?full=1", headers=NAV)).text.split("<main")[1]
+    finally:
+        await b.aclose()
+    parts = re.findall(r"<(h[1-4]|summary)\b[^>]*>(.*?)</\1>(.*?)(?=<h[1-4]|</details>|$)", page, re.S)
+    held = {re.sub(r"<[^>]+>", "", head).strip(): body for _, head, body in parts}
+    for name in named:
+        assert "mismatches" in held.get(name, "") and "Sol Ring" in held[name], (name, sorted(held))
+
+
+def test_a_planted_name_is_read_from_a_message() -> None:
+    assert _pointed_at('X = "Sent. See Result on the review page."') == ["Result"]

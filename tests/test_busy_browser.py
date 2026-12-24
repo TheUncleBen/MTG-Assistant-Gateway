@@ -14,7 +14,7 @@ from .test_box_browser import _ctx, _exe
 from .test_card_search_filters_browser import CONTRAST
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
-from .waits import open_page
+from .waits import open_page, sized
 
 pytest.importorskip("playwright")
 
@@ -241,7 +241,7 @@ def test_the_busy_page_at_200_percent_text_has_no_sideways_scroll(kit: BusyServe
         kit.busy = True
         page.click("#send")
         page.locator("h1", has_text="The gateway is busy").wait_for(timeout=5000)
-        page.evaluate("() => { document.documentElement.style.fontSize = '200%'; }")
+        page.evaluate(sized("() => { document.documentElement.style.fontSize = '200%'; }"))
         assert page.evaluate(MEASURE) == []
         root = "document.documentElement"
         assert page.evaluate(f"() => {root}.scrollWidth <= {root}.clientWidth")

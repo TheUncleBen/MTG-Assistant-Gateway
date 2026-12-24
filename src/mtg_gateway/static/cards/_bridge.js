@@ -85,592 +85,79 @@ var Bridge = (function () {
   if (window.ResizeObserver) new ResizeObserver(edges).observe(document.body);
   if (window.MutationObserver) new MutationObserver(edges).observe(document.body, { childList: true, subtree: true });
 
-  var FitText = function (opts) {
-    var SLACK = 0.5, NB = "\u00a0", HY = "\u2011";
-    var BLOCKS = /^(block|flex|grid|table|list-item|flow-root)$/;
-    var kept = new WeakMap(), known = new WeakMap(), states = new WeakMap(), blocks = [], widths = new WeakMap(), glyphs = {};
-    var ctx = document.createElement("canvas").getContext("2d");
-    var dirty = [document.body], due = [], queued = false, seen, clips, sizeKey = "";
-    var rows = opts.rows ? opts.rows({ fits: fits, css: css, inner: inner, watch: watch }) : null;
-
-    function fits(run, room) { return run <= room - SLACK; }
-    function Look(s) { this.s = s; this.display = s.display; this.kept = {}; }
-    function px(s, names) { return names.reduce(function (w, k) { return w + (parseFloat(s[k]) || 0); }, 0); }
-    var LOOKS = {
-      out: function (s) { return s.position === "absolute" || s.position === "fixed" || s.cssFloat !== "none"; },
-      nowrap: function (s) { return s.whiteSpace === "nowrap" || s.whiteSpace === "pre"; },
-      clip: function (s) { return s.overflowX !== "visible"; },
-      padL: function (s) { return px(s, ["paddingLeft", "borderLeftWidth"]); },
-      padR: function (s) { return px(s, ["paddingRight", "borderRightWidth"]); },
-      left: function (s) { return px(s, ["marginLeft", "paddingLeft", "borderLeftWidth"]); },
-      right: function (s) { return px(s, ["marginRight", "paddingRight", "borderRightWidth"]); },
-      font: function (s) { return s.fontStyle + " " + s.fontWeight + " " + s.fontSize + " " + s.fontFamily; }
-    };
-    Object.keys(LOOKS).forEach(function (k) {
-      Object.defineProperty(Look.prototype, k, { get: function () {
-        return k in this.kept ? this.kept[k] : (this.kept[k] = LOOKS[k](this.s));
-      } });
-    });
-    function css(e) {
-      var c = seen.get(e);
-      if (!c) seen.set(e, c = new Look(getComputedStyle(e)));
-      return c;
-    }
-    function glyph(e, ch) {
-      var s = css(e).s, font = css(e).font, key = font + ch;
-      if (!(key in glyphs)) {
-        if (ctx) { ctx.font = font; glyphs[key] = ctx.measureText(ch).width; }
-        else glyphs[key] = parseFloat(s.fontSize) * 0.35;
-      }
-      return glyphs[key] + (parseFloat(s.letterSpacing) || 0) + (ch === NB ? parseFloat(s.wordSpacing) || 0 : 0);
-    }
-    function inner(e) { var c = css(e); return e.getBoundingClientRect().width - c.padL - c.padR; }
-    function clipOf(e) {
-      if (!e || e === document.body || e === document.documentElement) return document.documentElement.clientWidth;
-      if (!clips.has(e)) clips.set(e, Math.min(css(e).clip ? inner(e) : Infinity, clipOf(e.parentElement)));
-      return clips.get(e);
-    }
-    function blockOf(e) {
-      while (e && e !== document.body && (/^(inline|contents)$/.test(css(e).display) || e.matches(".hyw, .brk"))) e = e.parentElement;
-      return e;
-    }
-    function above(e) {
-      do e = e.parentElement; while (e && css(e).display === "contents");
-      return e;
-    }
-    function wider(e) {
-      var out = 0, room = 0;
-      for (var i = 0; i < 4 && above(e) && e !== document.body; i++) {
-        var c = css(e), p = above(e), pc = css(p), flex = /flex/.test(pc.display);
-        if (!(flex && !/^column/.test(pc.s.flexDirection)) && !/grid/.test(pc.display) && !/^inline-|^table-cell$/.test(c.display) && !c.out) break;
-        out += c.left + c.right;
-        room = Math.max(room, inner(p) - out);
-        e = p;
-      }
-      return room;
-    }
-    function grows(e) {
-      var pc = css(above(e));
-      return /flex/.test(pc.display) && !/^column/.test(pc.s.flexDirection) && css(e).s.minWidth === "auto" && !css(e).clip;
-    }
-
-    function record(t) {
-      var r = kept.get(t);
-      if (r && r.drawn === t.nodeValue) return r;
-      r = { src: t.nodeValue, drawn: t.nodeValue, marks: {}, no: {} };
-      kept.set(t, r);
-      return r;
-    }
-    function place(r, i) {
-      for (var k in r.marks) if (+k < i) i += r.marks[k].ch.length - r.marks[k].n;
-      return i;
-    }
-    function draw(src, marks, from, to) {
-      var out = "", at = from;
-      Object.keys(marks).map(Number).sort(function (a, b) { return a - b; }).forEach(function (k) {
-        if (k < at || k >= to) return;
-        out += src.slice(at, k) + marks[k].ch;
-        at = k + marks[k].n;
-      });
-      return out + src.slice(at, to);
-    }
-
-    function flow(block) {
-      var segs = [], cur = null, link, pre;
-      function reset() { link = { sp: [], nb: [], hy: null, free: false, fixed: false, box: false, hyw: null, glue: null, el: null }; }
-      function end() { cur = null; pre = 0; reset(); }
-      function chunk(c) {
-        if (!cur) { cur = { c: [], l: [], block: block }; segs.push(cur); }
-        if (cur.c.length) {
-          link.brk = !link.fixed && (link.sp.length > 0 || link.free || link.box || !!link.hy);
-          cur.l.push(link);
-        }
-        c.pre = pre; c.post = 0;
-        cur.c.push(c);
-        pre = 0;
-        reset();
-      }
-      function text(t, hyw) {
-        var p = t.parentElement, r = record(t), re = /[ \t\n\r\f]+|\u00a0|[^ \t\n\r\f\u00a0]+/g, m;
-        var glue = p.closest(".glue"), nowrap = css(glue && glue !== block ? glue.parentElement : p).nowrap || !!hyw;
-        while ((m = re.exec(r.src))) {
-          if (/^[ \t\n\r\f\u00a0]/.test(m[0])) {
-            link.el = p; link.glue = glue; link.fixed = nowrap;
-            if (m[0] === NB) link.nb.push({ t: t, a: m.index, n: 1 });
-            else if (cur) link.sp.push({ t: t, a: m.index, n: m[0].length });
-            continue;
-          }
-          if (!link.el) link.el = p;
-          if (cur && glue && cur.c.length && !link.sp.length && !link.nb.length && css(block).s.overflowWrap !== "normal" &&
-              !glue.contains(cur.c[cur.c.length - 1].el) && /\/$/.test(word(cur.c[cur.c.length - 1]))) link.free = true;
-          var w = m[0], at = 0, i, ch;
-          for (i = 1; i <= w.length; i++) {
-            ch = w.charAt(i - 1);
-            if (i < w.length && !((i > 1 && /[-\u2010\u2013\u2026\u2011\u00ad\u200b]/.test(ch)) || ch === "\u2014" ||
-                (ch === "?" && /[A-Za-z]/.test(w.charAt(i))) || (ch === "}" && w.charAt(i) === "{"))) continue;
-            chunk({ t: t, r: r, a: m.index + at, b: m.index + i, el: p, hyw: hyw });
-            at = i;
-            if (i === w.length) break;
-            link.el = p; link.glue = glue; link.fixed = nowrap;
-            if (ch === "-" || ch === HY) link.hy = { t: t, a: m.index + i - 1, n: 1, ch: ch };
-            else link.free = true;
-          }
-        }
-      }
-      function walk(e, hyw) {
-        for (var n = e.firstChild; n; n = n.nextSibling) {
-          if (n.nodeType === 3) { if (n.nodeValue) text(n, hyw); continue; }
-          if (n.nodeType !== 1) continue;
-          var c = css(n);
-          if (c.display === "none" || c.out) continue;
-          if (n.tagName === "BR") { end(); continue; }
-          if (n.tagName === "WBR") { link.free = true; continue; }
-          if (c.display === "contents") { walk(n, hyw); continue; }
-          if (BLOCKS.test(c.display)) { end(); continue; }
-          if (n.matches(".hyw")) {
-            link.box = c.display !== "inline"; link.hyw = n; walk(n, n);
-            link.box = c.display !== "inline"; link.hyw = n;
-            continue;
-          }
-          if (c.display !== "inline" || /^(IMG|svg|INPUT|SELECT|TEXTAREA|CANVAS|VIDEO)$/i.test(n.tagName)) {
-            var g = n.closest(".glue"), fast = css(g ? g.parentElement : e).nowrap;
-            if (fast) link.fixed = true;
-            link.box = true; chunk({ atom: n, el: n }); link.box = true;
-            link.fixed = fast; link.glue = g;
-            continue;
-          }
-          pre += c.left;
-          walk(n, hyw);
-          var end1 = cur && cur.c[cur.c.length - 1];
-          if (end1 && n.contains(end1.el)) {
-            end1.post += c.right;
-            if (opts.boxes && n.matches(opts.boxes)) end1.opened = n;
-          }
-        }
-      }
-      end();
-      walk(block, null);
-      return segs;
-    }
-    function rects(c) {
-      if (c.rs) return c.rs;
-      if (c.atom) {
-        var q = c.atom.getBoundingClientRect(), s = css(c.atom).s;
-        c.w = q.width + (parseFloat(s.marginLeft) || 0) + (parseFloat(s.marginRight) || 0);
-        return (c.rs = [q]);
-      }
+  var LINES = "h1, h2, h3, p, li, .name, .sub", NB = "\u00a0";
+  var GLUE_SKIP = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
+  var UNIT = new RegExp("^(?:(?:card|deck|set|day|hour|minute|week|month|year|game|turn|word|line|member|package|folder|list|alert|" +
+    "change|row|tag|printing|report|time|item|result|page|file|symbol|source|warning)s?|cop(?:y|ies)|entr(?:y|ies)|" +
+    "categor(?:y|ies)|kept|aside|%)(?!\\p{L})", "u");
+  var pen = document.createElement("canvas").getContext("2d"), kept = new WeakMap(), rooms, fitAt, seen;
+  function fits(run, room) { return run <= room - 0.5; }
+  function sum(e, ks) {
+    return ks.split(" ").reduce(function (n, k) { return n + (parseFloat(getComputedStyle(e)[k]) || 0); }, 0);
+  }
+  function wide(qs) { return qs.reduce(function (n, q) { return n + q.width; }, 0); }
+  function rects(x) { return [].slice.call(x.getClientRects()); }
+  function roomOf(e) {
+    while (/^(inline|contents)$/.test(getComputedStyle(e).display)) e = e.parentElement;
+    if (!rooms.has(e)) rooms.set(e, wide(rects(e)) - sum(e, "paddingLeft paddingRight borderLeftWidth borderRightWidth"));
+    return rooms.get(e);
+  }
+  function plan(t, el, out) {
+    var v = t.nodeValue, r = kept.get(t), p = t.parentElement, s = getComputedStyle(p), on = {}, tail = 0, at = 0, gap = 5, i;
+    if (!r || r.now !== v) kept.set(t, r = { now: v, src: v.split(/([ \t\n]+)/), on: {}, bad: {} });
+    var src = r.src, end = src.length - (src[src.length - 1] ? 1 : 3), room = roomOf(p);
+    if (pen) { pen.font = s.fontWeight + " " + s.fontSize + " " + s.fontFamily; gap = pen.measureText(NB).width; }
+    var words = src.map(function (x, k) {
       var g = document.createRange();
-      g.setStart(c.t, place(c.r, c.a)); g.setEnd(c.t, place(c.r, c.b));
-      c.rs = Array.prototype.filter.call(g.getClientRects(), function (x) { return x.width > 0; });
-      c.w = c.rs.reduce(function (w, x) { return w + x.width; }, 0);
-      return c.rs;
+      g.setStart(t, at); g.setEnd(t, at += r.on[k] ? 1 : x.length);
+      return k % 2 ? [] : rects(g);
+    });
+    function join(i) {
+      var a = i - 1, z = i + 1, k = [i, Math.round(room), s.fontSize], drawn = true, qs = [];
+      on[i] = 1;
+      while (on[a - 1]) a -= 2;
+      while (on[z + 1]) z += 2;
+      var w = (z === end ? tail : 0) + gap * (z - a) / 2;
+      for (; a <= z; a++) { qs = qs.concat(words[a]); if (a % 2) drawn = drawn && r.on[a]; }
+      var split = (z === end && tail ? qs.concat(rects(tag)) : qs).some(function (q) { return q.top > qs[0].bottom - 2; });
+      if (split && drawn) r.bad[k] = 1;
+      if (r.bad[k] || split && !fits(w + wide(qs), room)) delete on[i];
     }
-    function below(a, b) {
-      return (b.top + b.bottom) / 2 - (a.top + a.bottom) / 2 > Math.min(a.height, b.height) / 2;
+    var tag = el && el.matches(".head > h1") && el.parentElement.querySelector("h1 + .badge, h1 + .badges > .badge");
+    if (tag && words[end] && (tail = wide(rects(tag)))) {
+      tail += sum(tag, "marginLeft") + (tag.matches("h1 + *") ? 0 : sum(tag.parentElement, "marginLeft"));
+      var apart = !fits(wide(words[end]) + tail, room);
+      if (apart) tail = 0;
+      if (apart !== tag.classList.contains("apart")) out.push(function () { tag.classList.toggle("apart"); });
     }
-    function split(seg, lo, hi) {
-      var last = null;
-      for (var i = lo; i <= hi; i++) {
-        var rs = rects(seg.c[i]);
-        for (var k = 0; k < rs.length; k++) { if (last && below(last, rs[k])) return true; last = rs[k]; }
-      }
-      return false;
-    }
-    function held(l) { return l.join === undefined ? !l.brk : l.join; }
-    function linkWidth(l) {
-      if (!held(l)) return 0;
-      var w = (l.nb.length + (l.sp.length ? 1 : 0)) * (l.nb.length || l.sp.length ? glyph(l.el, NB) : 0);
-      if (l.hy) {
-        var now = (l.hy.t && kept.get(l.hy.t).marks[l.hy.a] || l.hy).ch;
-        if (now !== HY && !l.glue) w += glyph(l.el, HY) - glyph(l.el, "-");
-      }
-      return w;
-    }
-    function run(seg, i) {
-      var lo = i, hi = i + 1, w = 0, k;
-      while (lo > 0 && held(seg.l[lo - 1])) lo--;
-      while (hi < seg.l.length && held(seg.l[hi])) hi++;
-      for (k = lo; k <= hi; k++) { rects(seg.c[k]); w += seg.c[k].pre + seg.c[k].w + seg.c[k].post; }
-      for (k = lo; k < hi; k++) w += linkWidth(seg.l[k]);
-      return { lo: lo, hi: hi, w: w };
-    }
-    function drawn(l) {
-      if (l.bound) return !l.bound.classList.contains("apart");
-      if (l.glue) return l.glue.style.whiteSpace !== "normal";
-      var part = l.sp[0] || l.nb[0] || l.hy, m = part && kept.get(part.t).marks[part.a];
-      if (l.hy) return (m || l.hy).ch === HY;
-      if (l.sp.length) return !!m && m.ch === NB;
-      return l.nb.length ? !m : false;
-    }
-    function heldNow(l) { return l.fixed || l.brk || l.nb.length || l.bound || l.glue ? l.fixed || drawn(l) : true; }
-    function settled(seg, r) {
-      for (var i = r.lo; i < r.hi; i++) if (!heldNow(seg.l[i])) return false;
-      return !(r.lo > 0 && heldNow(seg.l[r.lo - 1])) && !(r.hi < seg.l.length && heldNow(seg.l[r.hi]));
-    }
-    function state(e) {
-      if (!states.has(e)) states.set(e, {});
-      return states.get(e);
-    }
-    function idOf(l) {
-      var part = l.sp[0] || l.nb[0] || l.hy;
-      var no = part ? kept.get(part.t).no : l.bound ? state(l.bound) : {}, k = part ? part.a : "bound";
-      return no[k] || (no[k] = { at: "", bad: {} });
-    }
-
-    function plan(b) {
-      if (!b.text) {
-        var s = css(b.el).s, lh = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2;
-        if (b.el.getBoundingClientRect().height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) < lh * 1.6) return Object.assign([], { open: [] });
-      }
-      var segs = flow(b.el), own = Math.min(inner(b.el), clipOf(b.el.parentElement)), wide = -1;
-      var key = Math.round(own * 2) + "|" + css(b.el).s.fontSize, lone = b.lone, open = [];
-      function roomFor(seg, r) {
-        if (fits(r.w, own)) return true;
-        if (wide < 0) wide = Math.min(wider(b.el), clipOf(b.el.parentElement));
-        if (!wide || !fits(r.w, wide)) return false;
-        return !split(seg, r.lo, r.hi) || grows(b.el);
-      }
-      function spills(seg, r) {
-        if (wide < 0) wide = Math.min(wider(b.el), clipOf(b.el.parentElement));
-        if (!wide) return false;
-        var c = seg.c[r.hi], q = rects(c)[rects(c).length - 1], right = q ? q.right + c.post : 0;
-        for (var a = b.el, i = 0; a && a !== document.body && i < 4; a = above(a), i++) {
-          if (css(a).clip && /auto|scroll/.test(css(a).s.overflowX)) return false;
-          if (right > a.getBoundingClientRect().right - css(a).padR + SLACK) return true;
-        }
-        return false;
-      }
-      function join(seg, is, room) {
-        var ls = is.map(function (i) { return seg.l[i]; }), was = ls.map(function (l) { return l.join; });
-        ls.forEach(function (l) { l.want = true; l.join = true; });
-        var r = run(seg, is[0]), ids = ls.map(idOf);
-        var ok = !ids.some(function (x) { return x.bad[key]; }) && (room ? fits(r.w, own) : roomFor(seg, r));
-        if (ok && settled(seg, r) && (split(seg, r.lo, r.hi) || spills(seg, r))) {
-          ok = false;
-          ids.forEach(function (x) { x.bad[key] = x.bad[x.at] = 1; });
-        }
-        if (ok) ids.forEach(function (x, k) { if (!drawn(ls[k])) x.at = key; });
-        if (!ok) ls.forEach(function (l, k) { l.join = was[k] === undefined ? false : was[k]; });
-        return ok;
-      }
-      function free(l) { return l.brk && !l.box && !l.fixed; }
-
-      segs.forEach(function (seg) {
-        var i, k, l, L = seg.l;
-        for (i = 0; i < L.length; i++) {
-          l = L[i];
-          if (l.nb.length && !l.brk && !l.fixed && !l.box && !l.el.closest(opts.hard)) {
-            if (!join(seg, [i]) && /^\u00b7/.test(word(seg.c[i + 1])) && !fits(rects(seg.c[i]) && seg.c[i].w, own)) l.join = true;
-          }
-        }
-        for (i = 0; i < L.length; i = k + 1) {
-          for (k = i; k < L.length && L[k].hy; k++);
-          if (k === i) continue;
-          var is = [];
-          for (var j = i; j < k; j++) if (!L[j].fixed && (L[j].glue || L[j].hy.ch === HY || named(L[j]))) is.push(j);
-          if (is.length) join(seg, is);
-        }
-        for (i = 0; i < L.length; i++) if (L[i].glue && L[i].brk && !L[i].hy) join(seg, [i]);
-        units(b, seg, join);
-        for (i = 0; i < L.length; i++) {
-          l = L[i];
-          if (l.sp.length && free(l) && !l.glue && /^\u00b7/.test(word(seg.c[i + 1])) && l.el.closest(opts.read) && !l.el.closest(opts.hard)) {
-            if (!join(seg, [i])) tail(seg, i);
-          }
-        }
-        for (i = 0; i < L.length; i++) {
-          l = L[i];
-          var to = seg.c[i + 1], h = to.el.closest(opts.counts);
-          if (!h || !b.el.contains(h) || h.contains(seg.c[i].el)) continue;
-          if (!l.sp.length && !l.nb.length && opts.bound) { l.bound = h; join(seg, [i]); }
-          else if (l.sp.length && free(l)) join(seg, [i]);
-        }
-      });
-      lone.forEach(function (e) {
-        if (!e.getClientRects().length || e.closest(opts.loneSkip)) return;
-        var at = null;
-        segs.forEach(function (seg) {
-          for (var i = 0; i < seg.c.length; i++) if (e.contains(seg.c[i].el)) at = [seg, i];
-        });
-        if (!at) return;
-        var seg = at[0], i = at[1], after = seg.l[i];
-        if (after && !after.bound) return;
-        while (i > 0 && !seg.l[i - 1].sp.length && !seg.l[i - 1].nb.length) i--;
-        var l = seg.l[i - 1];
-        if (!l || !l.sp.length || l.nb.length || !l.brk || l.fixed || l.join) return;
-        if (l.box && !l.hyw) return;
-        var a = rects(seg.c[i - 1]), c = rects(seg.c[i]);
-        if (!a.length || !c.length || (!drawn(l) && !below(a[a.length - 1], c[0]))) return;
-        var hs = [];
-        if (l.hyw) {
-          for (var k = i - 2; k >= 0 && seg.l[k].hy; k--) hs.push(k);
-          for (k = i; k < seg.l.length && seg.l[k].hy; k++) hs.push(k);
-        }
-        if (join(seg, [i - 1].concat(hs), true) && l.hyw)
-          [seg.c[i - 1].hyw, seg.c[i].hyw].forEach(function (h) { if (h) open.push(h); });
-      });
-      segs.open = open;
-      segs.key = key;
-      segs.room = own;
-      return segs;
-    }
-    function word(c) { return c.t ? c.r.src.slice(c.a, c.b) : ""; }
-    function named(l) {
-      var h = l.el.closest(opts.holders);
-      if (!h || l.el.closest("script, style, textarea, input, option")) return false;
-      var name = h.getAttribute("data-card") || h.textContent.trim(), src = kept.get(l.hy.t).src;
-      name = name.replace(/\u2011/g, "-");
-      for (var at = src.indexOf(name); at >= 0 && name; at = src.indexOf(name, at + 1)) if (l.hy.a >= at && l.hy.a < at + name.length) return true;
-      return false;
-    }
-    function units(b, seg, join) {
-      var i, t, last = null;
-      for (i = 0; i < seg.l.length; i++) {
-        t = seg.c[i].t;
-        if (!t || t === last || !opts.unitOk(t.parentElement, css)) continue;
-        last = t;
-        var src = seg.c[i].r.src, m;
-        opts.units.lastIndex = 0;
-        while ((m = opts.units.exec(src))) {
-          for (var k = i; k < seg.l.length && seg.c[k].t === t; k++) {
-            var l = seg.l[k], from = m.index, to = from + m[0].length;
-            if (seg.c[k + 1].t !== t || !l.sp.length || l.fixed || l.glue || l.sp[0].a <= from || l.sp[0].a >= to) continue;
-            if (join(seg, [k]) && opts.span) l.wrap = [from, to];
-          }
-        }
-      }
-    }
-    function tail(seg, i) {
-      var c = seg.c[i], l = seg.l[i], d = seg.c[i + 1], own = seg.block;
-      if (!opts.span || !c.t || c.t !== d.t || c.b - c.a < 12 || fits(rects(c) && c.w, Math.min(inner(own), clipOf(own.parentElement)))) return;
-      var a = rects(c), z = rects(d);
-      if (!a.length || !z.length || !below(a[a.length - 1], z[0])) return;
-      l.join = true;
-      l.wrap = [c.b - 1, d.a + 1];
-    }
-
-    function changes(b, segs, out) {
-      var texts = new Map(), glues = new Map();
-      function slot(t) {
-        if (!texts.has(t)) texts.set(t, { t: t, r: kept.get(t), marks: {}, wraps: [] });
-        return texts.get(t);
-      }
-      function mark(part, ch) { slot(part.t).marks[part.a] = { n: part.n, ch: ch }; }
-      function shows(e, want) {
-        if (e.style.display !== want) out.push(function () { e.style.display = want; });
-      }
-      segs.forEach(function (seg) {
-        seg.c.forEach(function (c, i) {
-          if (c.t) slot(c.t);
-          if (c.hyw) shows(c.hyw, segs.open.indexOf(c.hyw) >= 0 ? "inline" : "");
-        });
-        seg.l.forEach(function (l, i) {
-          var on = held(l), box = seg.c[i].atom || seg.c[i].opened;
-          if (box && !l.glue && opts.boxes && box.matches(opts.boxes) && /^[.,;:!?)\]»”’]/.test(word(seg.c[i + 1]))) stop(box, seg.c[i + 1], segs, out);
-          if (l.bound) { if (on !== drawn(l)) out.push(function () { l.bound.classList.toggle("apart", !on); }); return; }
-          if (l.glue) {
-            if (l.want) glues.set(l.glue, on && glues.get(l.glue) !== false);
-            return;
-          }
-          if (l.wrap) { mark(l.sp[0], NB); slot(l.sp[0].t).wraps.push(l.wrap); return; }
-          if (l.fixed && !l.want) return;
-          if (on && l.join) l.sp.forEach(function (p, k) { mark(p, k || l.nb.length ? "" : NB); });
-          if (!on && !l.sp.length) l.nb.forEach(function (p) { mark(p, " "); });
-          if (l.hy && l.want && (on ? HY : "-") !== l.hy.ch) mark(l.hy, on ? HY : "-");
-        });
-      });
-      glues.forEach(function (on, g) {
-        var want = on ? "" : "normal";
-        if (g.style.whiteSpace !== want) out.push(function () { g.style.whiteSpace = want; });
-      });
-      texts.forEach(function (x) {
-        var now = draw(x.r.src, x.marks, 0, x.r.src.length);
-        if (x.wraps.length || now !== x.r.drawn) out.push(function () { write(x, now); });
-      });
-      return out;
-    }
-    function stop(box, c, segs, out) {
-      var st = state(box), q = rects(c)[0], key = segs.key;
-      if (box.style.display === "inline") {
-        if (st.key !== key) out.push(function () { box.style.display = ""; });
-        return;
-      }
-      if (!q || q.top < box.getBoundingClientRect().bottom - 2) return;
-      var end = c.el.matches(".stop") ? c.el : c.t, whole = end.previousSibling, n = c.b - c.a;
-      if (whole && whole.nodeType === 1 && whole.contains(box) && c.a === 0 && fits(box.getBoundingClientRect().width + c.w, segs.room)) {
-        out.push(function () {
-          var g = document.createElement("span"), rest = end.nodeType === 3 ? end.nodeValue.slice(n) : "";
-          g.className = "glue";
-          whole.parentNode.insertBefore(g, whole);
-          g.appendChild(whole);
-          if (end.nodeType === 3) { end.nodeValue = rest; g.appendChild(document.createTextNode(word(c))); }
-          else g.appendChild(end);
-        });
-        return;
-      }
-      st.key = key;
-      out.push(function () { box.style.display = "inline"; });
-    }
-    function write(x, now) {
-      if (!x.wraps.length) { x.r.marks = x.marks; x.r.drawn = now; x.t.nodeValue = now; return; }
-      var f = document.createDocumentFragment(), at = 0, src = x.r.src;
-      function put(from, to, into) {
-        if (from >= to) return;
-        var t = document.createTextNode(draw(src, x.marks, from, to)), marks = {};
-        Object.keys(x.marks).forEach(function (k) { if (+k >= from && +k < to) marks[k - from] = x.marks[k]; });
-        kept.set(t, { src: src.slice(from, to), drawn: t.nodeValue, marks: marks, no: {} });
-        into.appendChild(t);
-      }
-      x.wraps.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (w) {
-        if (w[0] < at) return;
-        put(at, w[0], f);
-        var s = document.createElement("span");
-        s.className = "glue";
-        s.textContent = src.slice(w[0], w[1]).replace(/[ \t\n\r\f]+(?=\u00b7)/, NB);
-        f.appendChild(s);
-        at = w[1];
-      });
-      put(at, src.length, f);
-      x.t.parentNode.replaceChild(f, x.t);
-    }
-
-    function watch(e) {
-      if (widths.has(e)) return;
-      widths.set(e, e.getBoundingClientRect().width);
-      if (sizes) sizes.observe(e);
-    }
-    function block(e, lone) {
-      var el = blockOf(e);
-      if (!el || el.closest("svg, script, style, textarea, select")) return;
-      var b = known.get(el);
-      if (!b) { b = { el: el, lone: [] }; known.set(el, b); blocks.push(b); watch(el); }
-      if (!lone) b.text = true;
-      else if (b.lone.indexOf(lone) < 0) b.lone.push(lone);
-      redo(b);
-    }
-    function redo(b) { if (due.indexOf(b) < 0) due.push(b); }
-    function each(root, sel, fn) {
-      if (root.matches(sel)) fn(root);
-      Array.prototype.forEach.call(root.querySelectorAll(sel), fn);
-    }
-    function blockKid(el) {
-      for (var c = el.firstElementChild; c; c = c.nextElementSibling)
-        if (c.namespaceURI !== "http://www.w3.org/2000/svg" && c.textContent.trim() && BLOCKS.test(css(c).display)) return true;
-      return false;
-    }
-    function sole(e) {
-      while (blockKid(e)) {
-        var kids = Array.prototype.filter.call(e.childNodes, function (n) { return n.textContent.trim(); });
-        if (kids.length !== 1 || kids[0].nodeType !== 1) return e;
-        e = kids[0];
-      }
-      return e;
-    }
-    function find(root, out) {
-      var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), t;
-      while ((t = w.nextNode())) {
-        var v = t.nodeValue, p = t.parentElement;
-        if (!p || v.length < 1 || p.closest(opts.hard)) continue;
-        opts.units.lastIndex = 0;
-        if (/[\u00b7\u00a0\u2011]/.test(v) || p.closest(".glue") || (/\S-\S/.test(v) && p.closest(opts.holders)) ||
-            (/[\d(]/.test(v) && opts.units.test(v) && opts.unitOk(p, css))) block(p);
-      }
-      each(root, opts.counts, function (e) { if (!e.closest(opts.hard)) block(e.parentElement); });
-      each(root, opts.lone, function (e) {
-        if (/^H\d$/.test(e.tagName)) e = sole(e);
-        if (e.closest(opts.loneSkip) || (opts.loneNest && e.querySelector(opts.loneNest)) || (blockKid(e) && !e.matches(opts.loneAlways)) || !/\S\s+\S+\s+\S/.test(e.textContent)) return;
-        block(e, e);
-      });
-      if (opts.boxes) each(root, opts.boxes, function (e) { block(e.parentElement); });
-      if (opts.stops) opts.stops(root, out, css);
-      if (rows) rows.find(root);
-    }
-
-    function step() {
-      if (!queued) return null;
-      queued = false;
-      seen = new Map(); clips = new Map();
-      var roots = dirty, out = [], again = [];
-      dirty = [];
-      roots.forEach(function (r, i) {
-        if (r.isConnected && !roots.some(function (o, k) { return o !== r && (o.contains(r) && (k < i || !r.contains(o))); })) find(r, out);
-      });
-      var them = due;
-      due = [];
-      them.forEach(function (b) {
-        if (!b.el.isConnected || !b.el.getClientRects().length) return;
-        widths.set(b.el, b.el.getBoundingClientRect().width);
-        var n = out.length;
-        changes(b, plan(b), out);
-        if (out.length > n) { again.push(b); if (rows) rows.sized(b.el); }
-      });
-      if (rows) rows.read(out);
-      blocks = blocks.filter(function (b) { return b.el.isConnected; });
-      return out.length ? function () {
-        out.forEach(function (f) { f(); });
-        if (nodes) nodes.takeRecords();
-        again.forEach(redo);
-        later();
-      } : null;
-    }
-    function now() {
-      var write = step();
-      if (write) write();
-    }
-    function later(soon) {
-      if (!queued) {
-        queued = true;
-        if (window.MtgFrame) window.MtgFrame(step); else requestAnimationFrame(now);
-      }
-      if (soon) setTimeout(now, 0);
-    }
-    function wake(root) {
-      if (root && root.nodeType === 3) root = root.parentElement;
-      if (!root || root.nodeType !== 1) return;
-      if (dirty.indexOf(root) < 0) dirty.push(root);
-      later();
-    }
-    function all() {
-      blocks.forEach(redo);
-      if (rows) rows.all();
-      later(true);
-    }
-    var sizes = window.ResizeObserver ? new ResizeObserver(function (es) {
-      var k = window.innerWidth + "|" + getComputedStyle(document.body).fontSize;
-      if (k !== sizeKey) { if (sizeKey) all(); sizeKey = k; }
-      es.forEach(function (e) {
-        var w = e.target.getBoundingClientRect().width, was = widths.get(e.target);
-        widths.set(e.target, w);
-        if (e.target === document.body || Math.abs(w - was) <= SLACK) return;
-        var b = known.get(e.target);
-        if (b && b.el) redo(b);
-        if (rows) rows.sized(e.target);
-        later(true);
-      });
-    }) : null;
-    var nodes = window.MutationObserver ? new MutationObserver(function (ms) {
-      ms.forEach(function (m) { Array.prototype.forEach.call(m.addedNodes, wake); if (m.type === "characterData") wake(m.target); });
-    }) : null;
-    if (sizes) sizes.observe(document.body);
-    if (nodes) nodes.observe(document.body, { childList: true, subtree: true, characterData: !!opts.chars });
-    document.addEventListener("toggle", function (e) { wake(e.target); }, true);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (document.fonts.size) all(); });
+    for (i = 1; i < end; i += 2)
+      if (src[i + 1] === "·" || !p.closest(".name, [data-name]") && /^\d[\d,.]*$/.test(src[i - 1].split(/[^\p{L}\p{N},.]/u).pop()) && UNIT.test(src[i + 1])) join(i);
+    i = end - 1;
+    if (el && i > 0 && !on[i] && src[i - 1] && src[end].indexOf(NB) < 0 &&
+        (r.on[i] || words[end][0].top > words[i - 1].slice(-1)[0].bottom - 2)) join(i);
+    var now = src.map(function (x, k) { return on[k] ? NB : x; }).join("");
+    if (now !== v) out.push(function () { t.nodeValue = r.now = now; r.on = on; });
+  }
+  function fit() {
+    var todo = new Map(), out = [];
+    function each(e, f) { var t, w = document.createTreeWalker(e, 4); while ((t = w.nextNode())) f(t); }
+    fitAt = 0; rooms = new Map();
+    each(document.body, function (t) { if (/·|\d|\u00a0/.test(t.nodeValue)) todo.set(t); });
+    document.querySelectorAll(LINES + ", button, a.link").forEach(function (el) {
+      var last;
+      if (el.querySelector(LINES)) return;
+      each(el, function (t) { if (/\S/.test(t.nodeValue)) last = t; });
+      if (last) todo.set(last, el);
+    });
+    todo.forEach(function (el, t) { if (rects(t.parentElement)[0] && !t.parentElement.closest(GLUE_SKIP)) plan(t, el, out); });
+    if (!out[0]) return;
+    out.forEach(function (f) { f(); });
+    if (seen) seen.takeRecords();
     later();
-    return { wake: wake };
-  };
-  var HARD = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
-  var UNITS = "cards?|decks?|cop(?:y|ies)|entries|entry|sets?|days?|hours?|minutes?|weeks?|months?|years?|" +
-    "games?|turns?|words?|lines?|members?|packages?|folders?|lists?|alerts?|changes?|rows?|tags?|kept|aside|" +
-    "categories|category|printings?|reports?|times?|items?|results?|pages?|files?|symbols?|sources?|warnings?|%";
-  FitText({
-    read: "body", hard: HARD, span: false, bound: true, chars: true, holders: "[data-card]",
-    units: new RegExp("(?<![\\p{L}\\p{N}])\\d[\\d,.]*\\s(?:" + UNITS + ")(?![\\p{L}])", "gu"),
-    unitOk: function (p) { return !p.closest(HARD + ", .name, [data-name]"); },
-    counts: ".head > .badge, .head > .badges > .badge",
-    lone: "h1, h2, h3, p, li, .name, .sub, button, a.link",
-    loneSkip: ".sr-only", loneNest: "h1, h2, h3, p, li, .name, .sub", loneAlways: "button"
-  });
-
+  }
+  function later() { if (!fitAt) fitAt = requestAnimationFrame(fit); }
+  if (window.ResizeObserver) new ResizeObserver(later).observe(document.body);
+  if (window.MutationObserver) (seen = new MutationObserver(later)).observe(document.body, { childList: true, subtree: true, characterData: true });
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;

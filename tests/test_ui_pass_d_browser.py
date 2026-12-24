@@ -15,7 +15,7 @@ from .test_editor_browser import _link
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_ui_pass_c_browser import _close_menu, _items, _seed, _targets
-from .waits import expect, frame, open_page, redrawn, settled
+from .waits import expect, frame, open_page, redrawn, settled, sized
 
 SIZES = [(344, "dark"), (390, "light"), (1280, "dark"), (1280, "light")]
 LIST_DATE = re.compile(r"^(just now|\d+ min ago|\d+ h ago|\d+ days? ago|[A-Z][a-z]{2} \d{1,2}(, \d{4})?)$")
@@ -370,7 +370,7 @@ def test_every_approval_mode_name_keeps_one_row(server: Server, width: int, them
             assert heights and min(heights) >= 43.5, (sel, heights)
         assert page.evaluate(MEASURE) == []
         assert page.evaluate(CONTRAST, "#mode .mode-pick > span, #mode .mode-body") == []
-        page.evaluate("() => { document.documentElement.style.fontSize = '28px'; }")
+        page.evaluate(sized("() => { document.documentElement.style.fontSize = '28px'; }"))
         redrawn(page)
         assert page.evaluate(MEASURE) == []
         browser.close()

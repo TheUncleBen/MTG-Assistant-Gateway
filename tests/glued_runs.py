@@ -26,7 +26,7 @@ BROKEN = r"""
     if (!two(rs)) return;
     const s = css(c.block), room = Math.min(c.block.getBoundingClientRect().width - ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
       .reduce((n, k) => n + (parseFloat(s[k]) || 0), 0), document.documentElement.clientWidth);
-    const wide = Math.max(...c.words.map(w => w.rs.reduce((n, r) => n + r.width, 0)));
+    const wide = Math.max(...c.words.map(w => w.wide));
     const what = c.words.map(w => w.s).join('~');
     if (c.glued) { if (wide <= room - .5) out.push({kind: 'glued-run', text: what.slice(0, 90), room: Math.round(room * 10) / 10}); }
     else if (wide <= room - .5) out.push({kind: 'broken-word', text: what.slice(0, 90), room: Math.round(room * 10) / 10});
@@ -42,6 +42,8 @@ BROKEN = r"""
       const r = document.createRange(); r.setStartAfter(last); r.setEndBefore(t);
       if (r.cloneContents().querySelector('br, wbr, svg, img, input, button')) close();
     }
+    for (let e = p; e && e !== b && !(last && e.contains(last)); e = e.parentElement)
+      if (/\u200b/.test(getComputedStyle(e, '::before').content)) close();
     last = t; lastBlock = b; lastAtom = a;
     const glue = p.closest('.glue'), nowrap = css(p).whiteSpace === 'nowrap';
     const re = /[ \t\n\r\f\u200b]+|[\u00a0\u2060]+|[^ \t\n\r\f\u200b\u00a0\u2060]+/g;
@@ -58,7 +60,11 @@ BROKEN = r"""
         if (!rs.length) return;
         if (!cur) cur = {block: b, words: [], glued: false};
         if (/\u2011/.test(s) || (glue && nowrap)) cur.glued = true;
-        cur.words.push({s, rs});
+        let from = at - s.length;
+        const widths = s.split(/(?<=\u2011)/).map(x => {
+          const g = document.createRange(); g.setStart(t, from); g.setEnd(t, from += x.length);
+          return [...g.getClientRects()].reduce((n, q) => n + q.width, 0); });
+        cur.words.push({s, rs, wide: Math.max(...widths)});
       });
     }
   }
@@ -113,12 +119,55 @@ def sweep(page, base: str, paths: list[str], widths=WIDTHS, texts=(1, 2), words:
     return found
 
 
+def sweep_cards(browser, cards: list[tuple], widths=WIDTHS, texts=(1, 2)) -> list[dict]:
+    from . import ui_cards as C
+    from .waits import frame, settled
+
+    found: list[dict] = []
+    for key, tool, result, ready, routes, then in cards:
+        for text in texts:
+            ctx = browser.new_context(has_touch=True, viewport={"width": max(widths) + 16, "height": 900})
+            page = ctx.new_page()
+            card = C._open(page, key, tool, result, routes, max(widths), "light")
+            card.locator(ready).first.wait_for(timeout=15_000)
+            inner = page.frames[1]
+            settled(inner)
+            if then:
+                then(card)
+                settled(inner)
+            if text != 1:
+                inner.evaluate(M.TEXT_SCALE, text)
+            for width in sorted(widths, reverse=True):
+                page.evaluate("w => { document.getElementById('f').style.width = w + 'px'; }", width)
+                frame(inner)
+                inner.evaluate(STILL)
+                hits = inner.evaluate(BROKEN) + [
+                    {"kind": f["kind"], "text": f["el"] + " " + f["msg"], "room": 0}
+                    for f in inner.evaluate(M.CHECKS, {"touch": True, "text": text, "app": False})
+                    if f["kind"] == "mid-word"
+                ]
+                found += [{"page": f"card {key}", "width": width, "text_size": text, **h} for h in hits]
+            ctx.close()
+    return found
+
+
 def main() -> int:
     from playwright.sync_api import sync_playwright
 
     from .test_editor_browser import PNG
     from .test_scan_browser import _chromium_path
 
+    if sys.argv[1] == "cards":
+        from .ui_cards import cases
+
+        exe = _chromium_path()
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+            found = sweep_cards(browser, cases()[int(sys.argv[2]) :: int(sys.argv[3])])
+            browser.close()
+        Path(sys.argv[4]).write_text(json.dumps(found, indent=1))
+        print(f"{len(found)} findings")
+        return 0
     info = json.loads(Path(sys.argv[1]).read_text())
     part, parts, out = int(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4])
     step = int(sys.argv[5]) if len(sys.argv) > 5 else 4

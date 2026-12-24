@@ -144,7 +144,7 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "watch_max_cards": (
         "Cards one member may watch",
-        "0 means no limit. To switch watching off, use the Watchlists switch.",
+        "0 means no limit. To switch watching off, use the Watchlist and price features switch.",
     ),
     "watch_max_decks": (
         "Decks one member may watch",

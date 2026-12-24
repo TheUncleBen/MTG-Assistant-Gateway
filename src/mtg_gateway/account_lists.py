@@ -1027,7 +1027,8 @@ async def _check(
 def applied_text(changes: dict[str, Any], result: dict[str, Any]) -> str:
     if result.get("verified") is False:
         return (
-            "Sent to Archidekt, but the read-back didn't confirm every change. See Result on the review page."
+            "Sent to Archidekt, but the read-back didn't confirm every change. "
+            "See Technical details on the review page."
         )
     return f"Your {NOUNS.get(str(changes.get('list')), 'lists')} on Archidekt have these changes now."
 

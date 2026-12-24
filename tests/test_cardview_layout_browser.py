@@ -9,7 +9,7 @@ import pytest
 from .test_cardview_browser import PNG
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
-from .ui_matrix import FOLD_UA, TEXT_200
+from .ui_matrix import FOLD_UA, TEXT_SCALE
 from .waits import open_page, settled
 
 pytest.importorskip("playwright")
@@ -75,12 +75,10 @@ def _open_long_card(p, exe: str, server: Server, sid: str, width: int, height: i
     page.wait_for_selector(".cardview.open", timeout=3000)
     settled(page)
     if text > 1:
-        page.evaluate(SCALE, text)
+        page.evaluate(TEXT_SCALE, text)
         settled(page)
     return browser, page
 
-
-SCALE = TEXT_200.replace("() =>", "(k) =>").replace("sizes[i] * 2", "sizes[i] * k")
 
 MEASURE = """
 () => {

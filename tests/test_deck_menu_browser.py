@@ -20,7 +20,7 @@ from mtg_gateway.oidc import OIDCClient
 from .conftest import CLIENT_ID, CLIENT_SECRET, IDP, make_settings
 from .fake_archidekt import FakeArchidekt
 from .test_scan_browser import _chromium_path, _free_port, _serve
-from .waits import expect, frame, open_page, quiet, reload_page, settled, sideways
+from .waits import expect, frame, open_page, quiet, reload_page, resize, settled, sideways
 
 pytest.importorskip("playwright")
 
@@ -385,7 +385,7 @@ def test_drag_between_stacks_saves_set_category_with_the_zone(server: Server) ->
     sid = server.sign_in_and_link()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366)
-        page.set_viewport_size({"width": 1366, "height": 1400})
+        resize(page, {"width": 1366, "height": 1400})
         open_page(page, f"{server.base}/decks/42?view=text")
         url = page.url
         source = ".deckview .row[data-card='Sol Ring'][data-zone='side']"

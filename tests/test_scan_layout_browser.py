@@ -9,7 +9,7 @@ from .test_cardsearch_browser import _chromium
 from .test_cardview_browser import PNG
 from .test_editor_browser import _link
 from .test_suggest_browser import Server, server  # noqa: F401
-from .waits import open_page, redrawn, reload_page, sideways
+from .waits import open_page, redrawn, reload_page, sideways, sized
 
 pytest.importorskip("playwright")
 
@@ -555,7 +555,7 @@ def test_at_200_percent_text_the_hint_leaves_the_name_box_clear(server: Server, 
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors, _ = _open(p, exe, server, server.sign_in(), width, False, "light")
-        page.evaluate("() => { document.documentElement.style.fontSize = '32px'; }")
+        page.evaluate(sized("() => { document.documentElement.style.fontSize = '32px'; }"))
         page.evaluate("() => window.__scan.showTab('camera')")
         hint = page.get_by_text(
             "Hold the camera about 15 cm (6 in) from the card, the card in the frame and its name in the "
@@ -779,7 +779,7 @@ def test_the_tabs_keep_their_names_whole_and_apart_at_200_percent_text(
     with sync_playwright() as p:
         browser, page, errors, _ = _open(p, exe, server, server.sign_in(), width, False, "light")
         if zoom == "root":
-            page.evaluate("() => { document.documentElement.style.fontSize = '200%'; }")
+            page.evaluate(sized("() => { document.documentElement.style.fontSize = '200%'; }"))
             redrawn(page)
         got = page.evaluate(TAB_RECTS)
         tabs = got["tabs"]
