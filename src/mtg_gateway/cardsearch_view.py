@@ -212,7 +212,7 @@ html[data-card-size=s] .cardgrid .wbtn{width:var(--ctl)}
   @container (max-width:20em){
     html:not([data-card-size=l]) .cardgrid{grid-template-columns:minmax(0,1fr);--pic-w:calc(50% - 6.3px);
       --tile-max:none} }
-  html:not([data-card-size=l]) .cardgrid .cc > :is(.picwrap,.pic){width:var(--pic-w,100%)}
+  html:not([data-card-size=l]) .cardgrid .cc > :is(.picwrap,.pic){width:min(var(--pic-w,100%),var(--m))}
   html:not([data-card-size=l]) .cardgrid .wbtn span{position:absolute;width:1px;height:1px;
     overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   html:not([data-card-size=l]) .cardgrid .wbtn{padding:0;justify-content:center;width:32px}}

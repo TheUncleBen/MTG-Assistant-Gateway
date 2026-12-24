@@ -1099,6 +1099,7 @@
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"],
     attributeOldValue: true });
   document.addEventListener("mtg:wide-word", later);
+  document.addEventListener("mtg:words-fit", later);
   if (window.MutationObserver) new MutationObserver(later).observe(document.documentElement,
     { attributes: true, attributeFilter: ["data-card-size"] });
 })();

@@ -113,6 +113,8 @@ def test_a_picture_and_its_empty_place_keep_their_size_at_large_text(screen, ser
         "/decks/42?view=stacks",
         "/decks/42?view=scroll",
         "/decks/42?view=grid#viewer",
+        "/watchlist",
+        "/users/alice",
     ):
         _open(page, server.base, path)
         page.evaluate(ps.LOADED, [PICTURE, 2])
@@ -121,9 +123,45 @@ def test_a_picture_and_its_empty_place_keep_their_size_at_large_text(screen, ser
         assert page.evaluate(ps.MARK), path
         page.evaluate(M.TEXT_SCALE, 2)
         redrawn(page)
-        bad += [(path, x) for x in page.evaluate(ps.CHANGED, 1.05)]
+        bad += [(path, x) for x in page.evaluate(ps.CHANGED, 1)]
         bad += [(path, x) for x in page.evaluate(ps.WORDS_OUT)]
     assert not bad, "\n".join(map(str, bad[:30]))
+
+
+SIZE = """() => {
+  const p = [...document.querySelectorAll('.ph')].find((e) => /^(Sol Ring|Forest|Island)$/.test(
+    (e.querySelector('.nm') || e).textContent.trim()));
+  const n = p.querySelector('.nm') || p;
+  return parseFloat(getComputedStyle(n).fontSize) * p.getBoundingClientRect().width / p.offsetWidth;
+}"""
+
+
+@pytest.mark.parametrize("key", ["phone", "fold-600", "laptop"])
+@pytest.mark.parametrize("path", ["/collection?view=grid", "/decks/42?view=grid", "/decks/42?view=scroll"])
+def test_a_short_name_grows_with_the_text_inside_an_empty_picture_place(screen, server, path, key):  # noqa: F811
+    page = screen(key)
+    _open(page, server.base, path)
+    redrawn(page)
+    before = page.evaluate(SIZE)
+    page.evaluate(M.TEXT_SCALE, 2)
+    redrawn(page)
+    page.wait_for_function("([js, least]) => (0, eval)(js)() >= least", arg=[SIZE, before * 1.8])
+
+
+@pytest.mark.parametrize("path", ["/decks/42?view=stacks", "/decks/42?view=grid", "/collection?view=grid"])
+@pytest.mark.parametrize("size", ["s", "l"])
+def test_small_and_large_pictures_keep_their_size_too(screen, server, path, size):  # noqa: F811
+    for key in ("phone", "fold-673", "laptop"):
+        page = screen(key)
+        _open(page, server.base, path)
+        page.evaluate("(s) => document.documentElement.setAttribute('data-card-size', s)", size)
+        redrawn(page)
+        page.evaluate(ps.LOADED, [PICTURE, 2])
+        redrawn(page)
+        page.evaluate(ps.MARK)
+        page.evaluate(M.TEXT_SCALE, 2)
+        redrawn(page)
+        assert page.evaluate(ps.CHANGED, 1) == [], key
 
 
 @pytest.mark.parametrize("path", ["/collection?view=grid", "/decks/42?view=grid", "/decks/42?view=scroll"])
@@ -195,5 +233,5 @@ def test_the_picture_check_sees_a_planted_fault(screen, server, path, fault):  #
         if planted:
             page.add_style_tag(content=fault)
         redrawn(page)
-        found = page.evaluate(ps.CHANGED, 1.05) + page.evaluate(ps.WORDS_OUT)
+        found = page.evaluate(ps.CHANGED, 1) + page.evaluate(ps.WORDS_OUT)
         assert bool(found) is planted, found

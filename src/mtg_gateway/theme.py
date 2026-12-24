@@ -1155,37 +1155,45 @@ html .cardgrid,html .deckview.grid .cards,html .deckview.stacks,html ul.decklist
 @supports (width:calc(1px * round(down,tan(atan2(9px,2px)),1))){
   html .cardgrid,html .deckview.grid .cards,html .deckview.stacks,html ul.decklist.grid{
     --fits:max(1,round(down,tan(atan2(var(--room) + var(--g),var(--a) + var(--g))),1));
-    --tile-max:min(var(--m),max(calc((var(--room) + var(--g)) / var(--fits) - var(--g)),var(--small)))} }
+    --tile-max:min(var(--m),max(calc((var(--room) + var(--g)) / var(--fits) - var(--g)),var(--small)))}
+  html .deckview.stacks{--tile-max:min(var(--m),calc((var(--room) + var(--g)) / var(--fits) - var(--g)))} }
 html .cardgrid,html .deckview.grid .cards,html ul.decklist.grid,html .printpick .ppgrid{
   grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tile-min)),1fr))}
 html ul.decklist.grid{--tile-min:max(var(--a),min(300px,var(--big)))}
 html .deckview.stacks{--stack-w:calc(var(--tile-max) / 1.1);columns:max(var(--tile-min),var(--head-w,0px))}
 html .gf-row{column-gap:7px}
 html .gf-zone{padding-inline:14px}
-@media (max-width:700px){ html .printpick .ppgrid{column-gap:7px;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,max(139px,min(var(--tile-max),var(--big)))),1fr))} }
 @media (max-width:600px){
   html .gf-row{column-gap:4px}
   html .deckview.grid .cards{grid-template-columns:repeat(2,minmax(0,1fr));--tile-max:187px}
   html .deckview.stacks{column-gap:10.5px;columns:max(100px,6.5em,var(--head-w,0px)) 2}
   html .deckview.stacks .cards{max-width:min(187px,calc(50cqw - 5.25px))} }
-html :is(.cardgrid .pic,.deckview .c,.gf-card,.pptile .ppimg,.pppreview .ppbig,.cardview .pane){
+html :is(.cardgrid .pic,.deckview .c,.gf-card,.pptile .ppimg,.pppreview .ppbig,.cardview .pane,
+  .watch-page .w-t .thumb){
   container-type:inline-size}
-:is(.cardgrid .pic,.pptile .ppimg,.pppreview .ppbig,.cardview .pane){--draw:10.5em;--fit:100cqi}
-.deckview .c{--draw:min(13em,calc(12em + var(--big)));--fit:100cqi}
-.gf-card{--draw:8.4em;--fit:100cqi}
-html :is(.cardgrid .pic,.deckview .c,.gf-card,.pptile .ppimg,.pppreview .ppbig,.cardview .pane)
+:where(.cardgrid .pic,.deckview .c,.gf-card,.pptile .ppimg,.pppreview .ppbig,.cardview .pane,
+  .watch-page .w-t .thumb){--draw:10.5em;--fit:100cqi;--tall:calc(var(--fit) * 1.4)}
+:where(.cardgrid .pic,.deckview .c){--tall:calc(100cqi * 1.4 + 1.6px)}
+.deckview .c{--draw:min(13em,calc(12em + var(--big)))}
+.gf-card{--draw:8.4em;--tall:calc(100cqi * 88 / 63 + .794px)}
+.watch-page .w-t .thumb{--draw:7em;--tall:calc(67px * var(--thumb-scale) - 4px)}
+.watch-page .w-t .thumb.deckart{--tall:calc(48px * var(--thumb-scale) - 4px)}
+.watch-page .w-t .thumb > .ph{display:grid;grid-template-columns:minmax(0,1fr);align-content:center}
+html :is(.cardgrid .pic,.deckview .c,.gf-card,.pptile .ppimg,.pppreview .ppbig,.cardview .pane,
+  .watch-page .w-t .thumb)
   > :is(.ph,.img-fallback){
-  --full:max(var(--fit),var(--draw));--shown:tan(atan2(var(--fit),var(--full)));
-  position:relative;inset:auto;box-sizing:border-box;flex:none;width:var(--full);max-width:none;height:auto;
-  min-height:0;aspect-ratio:5/7;transform:scale(var(--shown));transform-origin:0 0;
-  margin:0 calc(var(--fit) - var(--full)) calc(1.4 * (var(--fit) - var(--full)))
+  --full:max(var(--fit),calc(var(--draw) * var(--words,1)));--shown:tan(atan2(var(--fit),var(--full)));
+  position:relative;inset:auto;box-sizing:border-box;flex:none;width:var(--full);max-width:none;
+  height:calc(var(--tall) / var(--shown));min-height:0;aspect-ratio:auto;
+  transform:scale(var(--shown));transform-origin:0 0;
+  margin:0 calc(var(--fit) - var(--full)) calc(var(--tall) - var(--tall) / var(--shown))
     calc((100cqi - var(--fit)) / 2)}
 @media (min-width:701px){
   html .cardview .pane{--fit:min(100cqi,calc((100dvh - 84px) * 5 / 7))}
   html .cardview .pane:has(.flip:not([hidden])){--fit:min(100cqi,calc((100dvh - 133px) * 5 / 7))}
   html .cardview .pane > img{width:var(--fit)} }
-html .gf-card > :is(.ph,.img-fallback){aspect-ratio:63/88}
+.picwrap:has(> .wbtn) > .pic > :is(.ph,.img-fallback){padding-top:calc((var(--ctl) + .6rem) / var(--shown))}
+.words-try.ph,.words-try *{overflow-wrap:normal!important;word-break:normal!important}
 html .deckview .c > .ph{padding-top:max(12%,calc(2.432rem / var(--shown)));
   padding-bottom:max(8%,calc(1.864rem / var(--shown)))}
 html .deckview.stacks .c:has(> .ph){container-type:size;aspect-ratio:5/7}

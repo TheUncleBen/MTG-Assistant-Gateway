@@ -2372,7 +2372,7 @@ ul.collgrid > li.cc > .act{margin-top:auto}
   @container (max-width:20em){
     html:not([data-card-size=l]) ul.collgrid{grid-template-columns:minmax(0,1fr);--pic-w:calc(50% - 6.3px);
       --tile-max:none} }
-  html:not([data-card-size=l]) ul.collgrid > li.cc > .pic{width:var(--pic-w,100%)}
+  html:not([data-card-size=l]) ul.collgrid > li.cc > .pic{width:min(var(--pic-w,100%),var(--m))}
   ul.collgrid .cc .kebab{width:var(--ctl-icon)}
 }
 .collection .col-bulkform{display:none}
