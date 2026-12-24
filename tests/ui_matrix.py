@@ -2169,8 +2169,8 @@ CHECKS = (
       if (!t.nodeValue.trim() || !el || seenC.has(el) || !visible(el) || inScroller(el) || el.closest('.sr-only, svg, select, option, textarea, .ph, .pic')) continue;
       seenC.add(el);
       { const er = el.getBoundingClientRect(); if (er.width <= 2 || er.height <= 2) continue; }
-      const rg = document.createRange(); rg.selectNodeContents(t);
-      const rr = [...rg.getClientRects()].filter(q => q.width > 0); if (!rr.length) continue;
+      const rg = document.createRange();
+      const rr = [...el.childNodes].filter(n => n.nodeType === 3 && n.nodeValue.trim()).flatMap(n => { rg.selectNodeContents(n); return [...rg.getClientRects()]; }).filter(q => q.width > 0); if (!rr.length) continue;
       const right = Math.max(...rr.map(q => q.right)), left = Math.min(...rr.map(q => q.left));
       for (let a = el, i = 0; a && a !== document.body && i < 8; a = a.parentElement, i++) {
         const cs = getComputedStyle(a);
@@ -2322,9 +2322,10 @@ CHECKS = (
     if (!visible(ul) || !th) continue;
     const told = new Set(), tell = (el, msg) => { if (!told.has(msg)) { told.add(msg); add('table-cols', el, msg); } };
     for (const h of [...th.children].filter(inked)) {
-      const word = h.textContent.trim(), key = [...h.classList][0], hb = wordsBox(h), tb = th.getBoundingClientRect();
+      const word = h.textContent.trim(), key = [...h.classList][0] || (h === th.children[1] ? 'n' : ''), hb = wordsBox(h), tb = th.getBoundingClientRect(), own = h.getBoundingClientRect();
+      const clips = getComputedStyle(h).overflowX !== 'visible' && (hb.right > own.right + 1 || hb.left < own.left - 1);
       if (!word) continue;
-      if (hb.top < tb.top - 1 || hb.bottom > tb.bottom + 1 || hb.right > innerWidth + 1) tell(h, 'the label "' + word + '" is cut');
+      if (hb.top < tb.top - 1 || hb.bottom > tb.bottom + 1 || hb.right > innerWidth + 1 || clips) tell(h, 'the label "' + word + '" is cut');
       if (!key) continue;
       for (const v of ul.querySelectorAll(':scope > .row > .' + key)) {
         if (!inked(v)) continue;
@@ -2345,7 +2346,7 @@ CHECKS = (
     const dots = row.querySelector(':scope > .kebab'), dr = dots.getBoundingClientRect();
     if (!visible(dots)) continue;
     const chev = [...row.querySelectorAll('.chev')].find(e => { const q = e.getBoundingClientRect();
-      return q.width > 1 && getComputedStyle(e).visibility !== 'hidden' && !dots.contains(e) && e.closest(':has(> .kebab)') === row && q.right <= dr.left + 2 && dr.left - q.right < 48 && q.bottom > dr.top && q.top < dr.bottom; });
+      return q.width > 1 && getComputedStyle(e).visibility !== 'hidden' && !dots.contains(e) && e.closest(':has(> .kebab)') === row && q.right <= dr.left + 2 && (row.matches('.mm-item') || dr.left - q.right < 48) && q.bottom > dr.top - 48 && q.top < dr.bottom + 48; });
     if (!chev) continue;
     const mid = (e) => { const q = e.getBoundingClientRect(); return (q.top + q.bottom) / 2; }, off = mid(chev) - mid(dots);
     if (Math.abs(off) > 1) add('row-end', dots, 'the arrow and the menu button at the end of its row are ' + Math.abs(off).toFixed(1) + 'px off one line');
@@ -2360,7 +2361,7 @@ CHECKS = (
     const c = getComputedStyle(e);
     if (!visible(e) || seeThrough(c.backgroundColor)) return false;
     const sides = ['Top', 'Right', 'Bottom', 'Left'].filter(x => parseFloat(c['border' + x + 'Width']) > 0 && c['border' + x + 'Style'] !== 'none' && !seeThrough(c['border' + x + 'Color']));
-    return sides.length > 2 || (c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0) || c.boxShadow !== 'none';
+    return sides.length > 2 || (c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0 && !seeThrough(c.outlineColor)) || (c.boxShadow !== 'none' && !/^rgba\(\d+, \d+, \d+, 0\)/.test(c.boxShadow));
   };
   const CONTROL = 'button, a, input, select, textarea, summary, label, [role=button], [role=tablist], [role=group]';
   for (const p of document.querySelectorAll('.panel, .card, .ui-card')) {

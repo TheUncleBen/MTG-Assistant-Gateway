@@ -3,7 +3,7 @@
     const found = [];
     const painted = (cs) => /url\(/.test(cs.backgroundImage) || !/, 0\)$|transparent/.test(cs.backgroundColor);
     for (const el of root.querySelectorAll('*')) {
-      if (el.matches('.ph') && el.querySelector('.avatar')) continue;
+      if (el.matches('div.ph') && el.querySelector(':scope > .avatar')) continue;
       const named = el.matches('.pic, .ph, .thumb, .cover, .art, .cardimg, picture, [class*=thumb]');
       if (el instanceof SVGElement || (!named && el.matches('button, a, input, select, textarea, video, canvas'))) continue;
       if (el.closest('header.topbar, .tabbar, .brand, .avatar, [class*=avatar], .menu, .ctxmenu, .mtgmenu, .switch, .curve, [class*=chart]')) continue;

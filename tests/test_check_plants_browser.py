@@ -305,6 +305,11 @@ PLANTS: dict[str, Plant] = {
         "<ul><li><span style='display:inline-block;max-width:1.6em;overflow:hidden;white-space:nowrap'>15 → 14</span> Sol Ring</li></ul>",
         "<ul><li><span style='display:inline-block;white-space:nowrap'>15 → 14</span> Sol Ring</li></ul>",
     ),
+    "words after a mark cut by their own box": Plant(
+        "cut-text",
+        "<p style='width:90px;overflow:hidden;white-space:nowrap'>1 <b>x</b> Aesi, Tyrant of Gyre Strait</p>",
+        "<p style='overflow:hidden;white-space:nowrap'>1 <b>x</b> Aesi, Tyrant</p>",
+    ),
     "a small link beside a label": Plant(
         "target",
         "<ul><li>Tools <a href='#'>Edit</a></li></ul>",

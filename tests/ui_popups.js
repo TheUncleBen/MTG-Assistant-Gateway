@@ -402,6 +402,7 @@
     return '';
   };
 
+  const CLOCK = /under a minute|\d+ h \d+ min|\d+ (s|sec|min|h)\b/g;
   P.compare = (root, base, opts) => {
     const out = [];
     out.excused = [];
@@ -427,7 +428,7 @@
         const low = was.text.toLowerCase();
         if (was.live) continue;
         if (words.includes(low) || named.has(low)) continue;
-        if (/^\d+ (s|sec|min|h)\b.* so far\.?$/.test(low) && words.replace(/\d+/g, '#').includes(low.replace(/\d+/g, '#'))) continue;
+        if (/ so far\.?$/.test(low) && low.replace(CLOCK, '@') !== low && words.replace(CLOCK, '@').includes(low.replace(CLOCK, '@'))) continue;
         if (shorts.some(([a, b]) => a === was.text && words.includes(b.toLowerCase()))) continue;
         if (was.el instanceof SVGElement && was.el.getAttribute('display') === 'none' && [...was.el.parentElement.querySelectorAll('text')].filter(drawn).length > 1) {
           out.excused.push({ rule: 'axis-label', el: was.what, grew: 0 });
@@ -604,7 +605,7 @@
       if (many) words[sig].add(word);
       const n = (count[sig] = (count[sig] || 0) + 1);
       if (n > (many ? 4 : el.matches('.kebab, summary') && root === document.body ? 2 : 1)) continue;
-      out.push({ el, plain, more: many && n > 1 ? 'more|' + sig + word : '', sig: sig + '#' + n, what: name(el) + ' "' + label(el).slice(0, 40) + '"' });
+      out.push({ el, plain, more: many && n > 1 ? 'more|' + location.pathname.replace(/\d+/g, '#') + '|' + sig + word : '', sig: sig + '#' + n, what: name(el) + ' "' + label(el).slice(0, 40) + '"' });
     }
     return out;
   };
@@ -834,7 +835,7 @@
         if (i) await again(path);
         await P.unscale();
         await P.quiet();
-        const state = P.look(ground()), known = states.has(state) || state === asOpened, plain = known ? null : P.snap(document.body);
+        const state = P.look(ground()), known = states.has(state) || behindIt() === asOpened, plain = known ? null : P.snap(document.body);
         await P.setScale(mode.name, mode.factor);
         await P.quiet();
         if (states.has(state)) break;
@@ -1011,7 +1012,7 @@
     const bars = new Set(opts.bars || []);
     const dead = new Set(opts.dead || []);
     const acts = new Map();
-    const ground = () => document.querySelector('main') || document.body, behindIt = () => P.shape(ground()), asOpened = P.look(ground());
+    const ground = () => document.querySelector('main') || document.body, behindIt = () => P.shape(ground()), asOpened = behindIt();
     const boxes = new Set(opts.boxes || []);
     const closed = [];
     const steps = opts.places ? opts.places.map((s) => ({ ...s, sig: s.what, depth: 0 })) : opts.pops === false || opts.rest ? [] : open.length ? open.map((e) => ({ load: e, what: 'open with the page', depth: 0 })) : [...P.openers(document.body), ...P.contexts()].filter((o) => {
