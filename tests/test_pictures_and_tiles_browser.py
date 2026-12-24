@@ -297,3 +297,29 @@ def test_no_word_parts_inside_an_empty_picture_place_at_large_text(screen, serve
         redrawn(page)
         parted += page.evaluate(PARTED)
     assert parted == []
+
+
+COVERED = r"""() => [...document.querySelectorAll('.deckview .c > .ph')].flatMap((p) => {
+  const text = (e) => {
+    const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect();
+  };
+  const name = p.querySelector('.nm'), type = p.querySelector('.ty');
+  if (!p.getClientRects().length || !type || !type.textContent.trim()) return [];
+  return text(type).top < text(name).bottom - 1.5 ? [name.textContent] : [];
+})"""
+
+
+@pytest.mark.parametrize("size", ["s", "m"])
+@pytest.mark.parametrize("width", [360, 390, 720])
+def test_the_type_line_never_covers_the_name_in_stacks(screen, server, width, size):  # noqa: F811
+    server.db.set_pref("user-1", "card.size", size)
+    page = screen("phone")
+    page.set_viewport_size({"width": width, "height": 780})
+    _open(page, server.base, "/decks/42?view=stacks")
+    for px in (14, 28):
+        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
+        redrawn(page)
+        redrawn(page)
+        assert page.evaluate(COVERED) == [], px
+    page.add_style_tag(content=".deckview .c > .ph > .ty{margin-top:-60px!important}")
+    assert page.evaluate(COVERED)

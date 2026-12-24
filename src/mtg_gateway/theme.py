@@ -1206,9 +1206,12 @@ html .gf-card > .ph{padding:calc(4.9px / var(--shown))}
 .words-try.ph,.words-try *{overflow-wrap:normal!important;word-break:normal!important}
 html .deckview .c > .ph{padding-top:max(12%,calc(2.432rem / var(--shown)));
   padding-bottom:max(8%,calc(1.864rem / var(--shown)))}
+html .deckview .c > .ph > :is(.t,.ty){flex-shrink:0}
 html .deckview.stacks .c:has(> .ph){container-type:size;aspect-ratio:5/7}
-html .deckview.stacks .c > .ph{padding-top:3%;padding-bottom:max(8%,calc(max(26px,1.864rem) / var(--shown)));
+html .deckview.stacks .c > .ph{padding-top:3%;padding-bottom:max(8%,26px);
   padding-left:max(42px,calc((2.717rem + 4px) / var(--shown)))}
+html .deckview.stacks .c:has(> :is(.finish,.owned,.tagdot)) > .ph{
+  padding-bottom:max(8%,calc(max(26px,1.3rem) / var(--shown)))}
 html .deckview.stacks .c > .ph:has(> .t.wide-word){padding-left:6%}
 html .deckview.stacks .c > .ph > .t.wide-word::before{
   height:max(34px,calc((2.717rem - 4px) / var(--shown)))}
@@ -1270,6 +1273,7 @@ html[data-card-size=s] .erow .thumb,html[data-card-size=l] .erow .thumb{
 @media (max-width:600px){
   html[data-card-size=s] .deckview.grid .cards{grid-template-columns:repeat(3,minmax(0,1fr))}
   html[data-card-size=s] .deckview.stacks{columns:max(72px, var(--head-w,0px)) 3}
+  html[data-card-size=s] .deckview.stacks .cards{max-width:min(187px,calc((100cqw - 21px) / 3))}
   html[data-card-size=l] .deckview.grid .cards{grid-template-columns:minmax(0,1fr)}
   html[data-card-size=l] .deckview.stacks{columns:1}
   html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
@@ -1640,6 +1644,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-dots-w{display:block;min-width:0;overflow-x:clip;overflow-clip-margin:0}
 .ui-dots.balanced{--gap:min(.85rem,24px);display:block;text-wrap:balance;margin-left:calc(-1 * var(--gap));
   clip-path:inset(0 0 0 var(--gap))}
+.ui-dots.balanced > * + *::before{left:calc(-.647 * var(--gap))}
 .ui-dots.balanced > *{display:inline-block;margin-left:var(--gap);white-space:normal;vertical-align:top}
 .ui-dots .ui-cap:focus-visible{outline-offset:calc(-2px - var(--hang))}
 .ui-bar{position:sticky;bottom:.75rem;z-index:20;display:flex;flex-wrap:wrap;

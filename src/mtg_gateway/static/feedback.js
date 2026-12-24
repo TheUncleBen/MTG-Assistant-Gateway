@@ -565,7 +565,11 @@
     var lines = Math.round(name.offsetHeight / (parseFloat(getComputedStyle(name).lineHeight) || 1e6));
     return lines >= 3 && words / lines < 2;
   }
-  function tall(box) { return box.scrollHeight > box.clientHeight + 1; }
+  function tall(box) {
+    var end = box.lastElementChild, room = box.clientHeight;
+    return box.scrollHeight > room + 1 ||
+      (end && end.offsetTop + end.offsetHeight > room - parseFloat(getComputedStyle(box).paddingBottom) + 1);
+  }
   function split(box) {
     var walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), text;
     while ((text = walk.nextNode())) {
