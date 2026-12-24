@@ -173,11 +173,17 @@ SETTINGS_CSS = """
 @container (max-width:26.5em){ .ds .ds-cats .ds-sw,.ds form.catnew .ds-sw{flex-direction:column;
   align-items:flex-start;gap:0} }
 .ds form.catnew .row .btn{max-width:100%;white-space:normal}
-.ds .ds-cover{display:grid;grid-template-columns:9rem minmax(0,1fr);gap:1rem;align-items:center}
-.ds .ds-cover .pv{width:100%;max-width:none;aspect-ratio:4/3;border-radius:var(--radius-panel);
+.ds .ds-cover{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1rem;align-items:center;--pv:126px}
+.ds .ds-cover .pv{width:var(--pv);max-width:none;aspect-ratio:4/3;border-radius:var(--radius-panel);
   object-fit:cover;background:var(--surface-2);display:grid;place-items:center;text-align:center;
   padding:0;margin:0}
-.ds .ds-cover .pv.none{padding:.5rem}
+.ds .ds-cover .pvbox{display:grid;--drop:clamp(0px,calc((1rem - 16px) * 999),calc(var(--pv) * .75))}
+.ds .ds-cover .pvbox > *{grid-area:1 / 1;align-self:start}
+.ds .ds-cover .pvbox > .small{display:grid;align-content:center;box-sizing:border-box;text-align:center;
+  text-wrap:balance;width:max-content;min-width:calc(var(--pv) - var(--drop) * 2);
+  max-width:max(var(--pv),6.6rem);
+  min-height:calc(var(--pv) * .75 - var(--drop));margin-top:var(--drop);
+  padding:8px max(0px,8px - var(--drop))}
 .ds .ds-cover .field{margin:0}
 .ds form.addtag{display:block}
 .ds .ds-inline{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -193,11 +199,11 @@ SETTINGS_CSS = """
 .ds .follownote p.lead{font-weight:700}
 .ds .follownote .btn{color:var(--text)}
 .ds .taglist button.mini{width:var(--ctl);height:var(--ctl)}
-@container (max-width:30em){ .ds .ds-cover{grid-template-columns:1fr}.ds .ds-cover .pv{max-width:12rem} }
+@container (max-width:30em){ .ds .ds-cover{grid-template-columns:1fr} }
 @media (max-width:599.98px){
   .ds .ui-row.plain .ctl{justify-self:stretch}
   .ds .ui-row.plain .ctl > .btn{display:flex;width:100%;margin:0;height:auto;white-space:normal}
-  .ds .ds-cover{grid-template-columns:1fr}.ds .ds-cover .pv{max-width:12rem}
+  .ds .ds-cover{grid-template-columns:1fr;--pv:168px}
   .ds .ds-inline{flex-wrap:wrap}.ds .ds-inline > *{flex:1 1 100%}
   .ds .ds-inline > .btn,.ds .ds-inline > button{flex:1 1 100%;width:100%}
   .ds .acts .btn,.ds .acts button{flex:1 1 auto;white-space:normal;height:auto;min-width:0}}
@@ -751,8 +757,8 @@ def add_settings_routes(server: MCPServer, state: AppState, h: SimpleNamespace) 
             + (
                 f"<img class='pv coverart' src='{_esc(preview)}' alt='Current cover: {_esc(current.name)}'>"
                 if preview and current
-                else "<div class='pv coverart none'><span class='muted small'>Archidekt picks the image"
-                "</span></div>"
+                else "<div class='pvbox'><span class='pv coverart none'></span>"
+                "<span class='muted small'>Archidekt picks the image</span></div>"
             )
             + "<div class='field'><label for='cover_pick'>Art that fronts the deck</label>"
             "<div class='ds-inline'><select id='cover_pick' name='cover'>"

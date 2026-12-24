@@ -28,7 +28,7 @@ from .pages import (
     login_redirect_here,
     read_limited,
 )
-from .theme import esc, icon
+from .theme import WIDEST_PHONE_EM, enlarged, esc, icon
 
 PAGE = "/lists"
 HUB = "/collection/lists"
@@ -41,11 +41,17 @@ KEPT_NOTE = "<p class='ui-hint lp-kept'>A copy from before each change is kept u
 PURPOSE = {
     "templates": "Categories you can add to any deck in one press. Once added, the deck's copy and the "
     "template are not linked.",
-    "defaults": "When you add one of these cards to a deck, it goes into these categories; ★ is the main "
-    "one. Set them from a card's menu on a deck (Lock personal categories) or here. Choices come from "
-    "your category templates.",
+    "defaults": "When you add one of these cards to a deck, it goes into these categories; "
+    "★ is the main one.",
     "pins": WANTS_SUB,
     "custom": "Cards you made on Archidekt. Deleting one blanks it in every deck that has it.",
+}
+MORE = {
+    "defaults": "Set them from a card's menu on a deck (Lock personal categories) or here. Choices come from "
+    "your category templates.",
+    "tags": "A card keeps the name and color it was tagged with, so changes here don't reach cards already "
+    "tagged.",
+    "btags": "Tick them in a card's Details, and filter your binder by one.",
 }
 LISTS_CSP = DECK_CSP.replace("img-src 'self'", "img-src 'self' blob:")
 PICTURE_BODY_LIMIT = account_lists.PICTURE_MAX_BYTES + 64_000
@@ -459,7 +465,8 @@ def templates_rows(items: list[dict[str, Any]]) -> str:
             f"<div {row_attrs('template', name, t)} data-q='{esc(name.casefold())}'>"
             f"<span class='title'><span class='t'>{esc(name)}</span>"
             f"<span class='sm-only'>{esc(' · '.join(on) or 'Not in deck or price')}</span></span>"
-            f"<span class='sm-hide flags'>{lbls}</span>{menu}</div>"
+            + ui.cell("Flags", lbls, cls="sm-hide flags")
+            + f"{menu}</div>"
         )
     return "".join(out)
 
@@ -514,7 +521,7 @@ def templates_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], after: st
             "minmax(0,1.6fr) minmax(0,2.4fr) var(--ctl-icon)",
             "minmax(0,1fr) minmax(0,1.6fr) var(--ctl-icon)",
             "minmax(0,1fr) var(--ctl-icon)",
-            cls="lp-tbl lp-tpl",
+            cls="lp-tbl lp-tpl stk",
             label="Category templates",
         )
         + ui.table_header([ui.Column("Template"), ui.Column("Flags", "sm-hide"), ui.Column("")])
@@ -659,7 +666,8 @@ def defaults_rows(items: list[dict[str, Any]]) -> str:
             f"<div {row_attrs('default', name, d)} data-q='{esc(name.casefold())}'>"
             f"<span class='title'><span class='t'>{esc(name)}</span><span class='sm-only "
             f"flags'>{chips}</span></span>"
-            f"<span class='sm-hide flags'>{chips}</span>{menu}</div>"
+            + ui.cell("Default categories", chips, cls="sm-hide flags")
+            + f"{menu}</div>"
         )
     return "".join(out)
 
@@ -686,7 +694,7 @@ def defaults_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, af
             "minmax(0,1.4fr) minmax(0,2.6fr) var(--ctl-icon)",
             "minmax(0,1fr) minmax(0,1.6fr) var(--ctl-icon)",
             "minmax(0,1fr) var(--ctl-icon)",
-            cls="lp-tbl lp-def",
+            cls="lp-tbl lp-def stk",
             label="Default categories",
         )
         + ui.table_header([ui.Column("Card"), ui.Column("Default categories", "sm-hide"), ui.Column("")])
@@ -802,8 +810,7 @@ TAG_WORDS = {
         "title": "Color tags",
         "one": "color tag",
         "empty": ("No color tags yet", "Make one with New color tag, then tag cards with it in a deck."),
-        "purpose": "Tags you can put on cards in any deck. A card keeps the name and color it was "
-        "tagged with, so changes here don't reach cards already tagged.",
+        "purpose": "Tags you can put on cards in any deck.",
         "edit_warn": "Cards already tagged keep their old name and color. Archidekt doesn't link a card's "
         "tag to this list.",
         "delete": "Cards already tagged keep their color and name; the tag only leaves this list and the "
@@ -817,8 +824,7 @@ TAG_WORDS = {
             "No binder tags yet",
             "Make one here, then tick it in a card's Details in your binder.",
         ),
-        "purpose": "Tags on the cards in your binder, as Archidekt's collection has them: tick them in a "
-        "card's Details, and filter your binder by one.",
+        "purpose": "Tags on the cards in your binder, as Archidekt's collection has them.",
         "edit_warn": "Every entry with this tag shows the new name and color.",
         "delete": "Every entry in your binder with this tag loses it; the entries themselves stay. A copy "
         "of the list from just before is kept under History.",
@@ -853,7 +859,8 @@ def tags_rows(items: list[dict[str, Any]], slug: str = "tags") -> str:
             f"<div {row_attrs('tag', name, t)} data-q='{esc(name.casefold())}'>"
             f"<span class='title lp-tagc'>{swatch(color)}<span class='t'>{esc(name)}</span>"
             f"<span class='sm-only'><code>{esc(color)}</code></span></span>"
-            f"<span class='sm-hide'><code>{esc(color)}</code></span>{menu}</div>"
+            + ui.cell("Color", f"<code>{esc(color)}</code>", cls="sm-hide")
+            + f"{menu}</div>"
         )
     return "".join(out)
 
@@ -872,7 +879,7 @@ def tags_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], slug: str = "t
             "minmax(0,2fr) 7rem var(--ctl-icon)",
             "minmax(0,1fr) 7rem var(--ctl-icon)",
             "minmax(0,1fr) var(--ctl-icon)",
-            cls="lp-tbl lp-tag",
+            cls="lp-tbl lp-tag stk",
             label=w["title"],
         )
         + ui.table_header([ui.Column("Tag"), ui.Column("Color", "sm-hide"), ui.Column("")])
@@ -1031,7 +1038,9 @@ def pin_row(p: dict[str, Any], csrf: str) -> str:
         f"<span class='title'><span class='cardc'>{thumb(p.get('uid') or '', name)}<span class='tx'>"
         f"<span class='t'>{esc(name)}</span><span "
         f"class='s'>{esc(printing_text(p))}</span></span></span></span>"
-        f"<span class='lp-copies'>{stepper}</span><span class='lp-notes'>{note}</span>{menu}</div>"
+        + ui.cell("Copies", stepper, cls="lp-copies")
+        + ui.cell("Notes", note, cls="lp-notes")
+        + f"{menu}</div>"
     )
 
 
@@ -1053,7 +1062,7 @@ def pins_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], after: str = "
             "minmax(0,1.6fr) 9rem minmax(0,2fr) var(--ctl-icon)",
             "minmax(0,1fr) 9rem var(--ctl-icon)",
             "minmax(0,1fr) var(--ctl-icon)",
-            cls="lp-tbl lp-pin",
+            cls="lp-tbl lp-pin stk",
             label="Pinned cards",
         )
         + ui.table_header(
@@ -1191,9 +1200,13 @@ def custom_rows(items: list[dict[str, Any]]) -> str:
             f"<div {row_attrs('custom', name, c)}>"
             f"<span class='title'><span class='cardc'>{custom_thumb(c)}<span class='tx'>"
             f"<span class='t'>{esc(name)}</span><span class='sm-only'>{esc(sm)}</span></span></span></span>"
-            f"<span class='sm-hide'>{esc(tl)}{(' <span class=muted>' + esc(pt) + '</span>') if pt else ''}"
-            "</span>"
-            f"<span class='sm-hide lp-setnum'>{esc(setnum)}</span>{menu}</div>"
+            + ui.cell(
+                "Type",
+                f"<span>{esc(tl)}{(' <span class=muted>' + esc(pt) + '</span>') if pt else ''}</span>",
+                cls="sm-hide",
+            )
+            + ui.cell("Set · number", esc(setnum), cls="sm-hide lp-setnum")
+            + f"{menu}</div>"
         )
     return "".join(out)
 
@@ -1220,7 +1233,7 @@ def custom_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, afte
             "minmax(0,2fr) minmax(0,1.6fr) 7rem var(--ctl-icon)",
             "minmax(0,1fr) minmax(0,1fr) var(--ctl-icon)",
             "minmax(0,1fr) var(--ctl-icon)",
-            cls="lp-tbl lp-cc",
+            cls="lp-tbl lp-cc stk",
             label="Custom cards",
         )
         + ui.table_header(
@@ -1480,7 +1493,7 @@ CSS = """
 .lp .title{min-width:0}
 .lp .title .t{display:block;font-weight:700;overflow-wrap:break-word}
 .lp .title .s{display:block;font-weight:400;color:var(--text-muted);font-size:.86rem}
-.lp .flags{display:flex;flex-wrap:wrap;gap:.3rem}
+.lp .flags:not(.cel),.lp .flags > .cv{display:flex;flex-wrap:wrap;gap:.3rem}
 .lp .cardc{display:flex;align-items:center;gap:.6rem;min-width:0}
 .lp .cardc > .tx{min-width:0;flex:1}
 .lp-thumb{display:block;width:34px;height:47px;border-radius:3px;border:1px solid var(--border);flex:none;
@@ -1499,7 +1512,7 @@ CSS = """
   flex:none;
   vertical-align:middle}
 .lp-tagc{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
-.lp-tagc .t{display:inline}
+.lp-tagc .t{display:inline;max-width:calc(100% - 22px - .6rem)}
 .lp .ui-table code{font-size:.9rem}
 .lp .act{justify-self:end;align-self:center}
 .lp .act .lp-dd > summary.kebab{display:inline-flex; align-items:center; justify-content:center;
@@ -1656,6 +1669,12 @@ CSS = """
   .lp-pin .tr:not(.th) > .lp-notes{grid-area:notes; margin:.4rem 0 0 calc(34px + .6rem)}
   .lp-pin .tr:not(.th) > .act{grid-area:menu}
 }
+"""
+CSS += f"""@container {enlarged(46, 38, WIDEST_PHONE_EM)}{{
+  .lp-pin.stk.stk > .tr:not(.th) > .cel{{margin:0;flex:0 0 auto}}
+  .lp-pin.stk.stk > .tr:not(.th) > .lp-notes{{flex:1 1 20em}}
+  .lp-pin.stk.stk > .tr:not(.th) > .lp-notes > .cv{{flex:1 1 0}}
+}}
 """
 
 
@@ -1826,7 +1845,8 @@ def add_lists_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             inner = pins_tab(got, csrf, box, after)
         else:
             inner = custom_tab(got, csrf, box, q, after)
-        return f"<div class='lp lp-{tab.slug}' data-tab='{tab.slug}'>{inner}{KEPT_NOTE}</div>"
+        more = f"<p class='ui-hint lp-kept'>{esc(MORE[tab.slug])}</p>" if tab.slug in MORE else ""
+        return f"<div class='lp lp-{tab.slug}' data-tab='{tab.slug}'>{inner}{more}{KEPT_NOTE}</div>"
 
     def page_body(
         tab: Tab, got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, sub: str, notice: str = ""

@@ -237,7 +237,7 @@ HUB_CSS = """
   .ygrp .rows .yrow > .lbl:has(> svg.i:first-child){gap:.45rem}
   .ygrp .rows .yrow > .lbl > svg.i:first-child{width:max(20px,1.4em);height:max(20px,1.4em)}
 }
-@container (max-width:11em){
+@container (max-width:11em) and (max-width:154.9px){
   .ygrp .rows > .yrow:not(details) > svg.i,.ygrp .rows > details.yrow > summary > svg.i,
   .ygrp .rows > a.yrow > .ch{display:none}
   .ygrp .rows > .yrow:not(details),.ygrp .rows > details.yrow > summary{padding-inline:6px}

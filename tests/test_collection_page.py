@@ -107,7 +107,7 @@ async def test_list_view_is_a_table_with_the_card_size_in_the_bar(stack: Stack) 
         await _fill(b, [("Sol Ring", 3), ("Cultivate", 1)])
         r = await b.http.get("/collection?view=list", headers=NAV)
         page = r.text
-        assert re.search(r"<ul class='ui-table colllist(?: noprice)?' id='cards' role='table'", page)
+        assert re.search(r"<ul class='ui-table stk colllist(?: noprice)?' id='cards' role='table'", page)
         head = page.split("class='tr th'")[1].split("</li>")[0]
         for col in ("Card", "Set", "Finish", "Condition", "Language", "Copies"):
             assert f">{col}</span>" in head, col

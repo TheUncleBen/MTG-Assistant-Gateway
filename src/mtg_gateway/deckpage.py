@@ -40,6 +40,7 @@ from .deck_stats import (
 from .decks import DELETE_KEPT_NOTE, category_keys, mana_value_text, split_label
 from .export_formats import EDHPLAY_URL
 from .mana import mana_html as _mana_html
+from .mana import rules_html
 from .theme import SPINNER, UNPRICED_TILE_HTML, card_size_control, esc, icon, plural
 from .views import cards_by_category
 
@@ -719,7 +720,8 @@ def social_html(deck: Deck, *, own: bool, writes_enabled: bool = True, waiting: 
         f"<button type='button' class='soc' data-social='follow' data-user='{esc(deck.owner_id)}' "
         f"data-name='{esc(deck.owner)}' data-state='unknown'"
         f"{title('Follow ' + esc(deck.owner) + ' on Archidekt')}>"
-        f"{icon('follow')}<span>Follow {esc(deck.owner)}</span></button>"
+        f"{icon('follow')}<span>Follow "
+        f"<span class='as-one'>{esc(deck.owner).replace('_', '_<wbr>')}</span></span></button>"
         if deck.owner_id and not own
         else ""
     )
@@ -765,7 +767,8 @@ def comments_html(deck: Deck, *, writes_enabled: bool = True) -> str:
         f"data-root='{esc(deck.comment_root or '')}'>"
         f"<div class='panel-head'><h2>Comments <span class='cn' data-count></span></h2></div>"
         f"<div class='thread' data-src='/social/api/decks/{did}/comments'><p class='muted' role='status'>"
-        "Loading comments…</p></div>"
+        "Loading comments…</p><noscript><style>.comments .thread > [role=status]{display:none}</style>"
+        "<p class='muted'>Comments from Archidekt appear here.</p></noscript></div>"
         f"<div class='ui-actions center'><a class='btn btn-plain' href='https://archidekt.com/decks/{did}' "
         f"target='_blank' rel='noreferrer noopener'>{icon('external')}Read the thread on Archidekt</a></div>"
         f"{form}</section>"
@@ -780,6 +783,7 @@ DECK_CSS_A = (
 .banner .social .confirm button:focus,.comments .confirm button:focus,.comments .confirmbar button:focus{
   outline:2px solid var(--focus);outline-offset:2px}
 .banner .social .soc span{min-width:0;overflow-wrap:break-word;line-height:1.2;padding:.35rem 0}
+.banner .social .soc .as-one{padding:0;text-wrap:balance}
 .banner .social[data-writes=off] .soc[disabled]{cursor:not-allowed}
 .banner .social-off{display:inline-block;margin:.5rem 0 0;padding:.3rem .65rem;border-radius:6px;
   background:rgba(0,0,0,.72);color:#fff;font-size:.85rem;overflow-wrap:break-word}
@@ -978,7 +982,7 @@ def card_row(card: DeckCard, *, deck: Deck, view: str = "text", owned: dict[str,
         body = (
             f"{pic}<span class='bd'><span class='n'>{qty}{marks}{name}{cost}</span>{_companion_mark(card)}"
             f"<span class='ty'>{esc(card.type_line)}</span>"
-            + (f"<span class='tx'>{esc(card.oracle_text)}</span>" if card.oracle_text else "")
+            + (f"<span class='tx'>{rules_html(card.oracle_text)}</span>" if card.oracle_text else "")
             + f"{price}</span>"
         )
     elif view == "table":
@@ -1931,7 +1935,7 @@ def description_html(deck: Deck) -> str:
     if not text:
         body = "<p class='muted empty'><i>This deck has no description</i></p>"
     else:
-        paras = [p.strip() for p in re.split(r"\n\s*\n", text[:8000]) if p.strip()]
+        paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
         body = (
             "<div class='ui-fold' id='desc-body' data-fold>"
             + "".join(f"<p>{esc(p).replace(chr(10), '<br>')}</p>" for p in paras)
@@ -2070,12 +2074,12 @@ def precon_by_label(precons: dict[str, list[dict[str, Any]]], text: str) -> int 
     return by_name[0] if len(by_name) == 1 else None
 
 
-def _compare_table(title: str, n: int, rows: str) -> str:
-    empty = "<div class='tr'><span class='muted'>None</span></div>"
-    return (
-        f"<section class='cmp-col'><h2 class='cmp-h'>{title} <span class='n'>{n}</span></h2>"
-        f"<div class='ui-table cmp-t' role='list'>{rows or empty}</div></section>"
+def _compare_table(title: str, n: int, rows: str, empty: str) -> str:
+    count = f" <span class='n'>{n}</span>" if rows else ""
+    body = (
+        f"<div class='ui-table cmp-t' role='list'>{rows}</div>" if rows else f"<p class='muted'>{empty}</p>"
     )
+    return f"<h2 class='cmp-h'>{title}{count}</h2>{body}"
 
 
 def compare_page_html(
@@ -2175,18 +2179,45 @@ def compare_page_html(
     basics = "".join(
         _compare_row(b["name"], f"{b['before']}→{b['after']}", cards) for b in sm["basic_land_changes"]
     )
-    empty = "<div class='tr'><span class='muted'>None</span></div>"
-    lists = (
-        "<div class='cmp-cols'>"
-        + _compare_table(f"Taken out of {oname}", sum(r["quantity"] for r in removed_rows), removed)
-        + _compare_table(f"Put into “{name}”", sum(r["quantity"] for r in added_rows), added)
-        + "<section class='cmp-col'><h2 class='cmp-h'>Changed counts "
-        f"<span class='n'>{len(result['changed'])}</span></h2>"
-        f"<div class='ui-table cmp-t' role='list'>{changed or empty}</div>"
-        f"<h3 class='cmp-sub'>Basic lands</h3><div class='ui-table cmp-t' role='list'>{basics or empty}</div>"
-        "</section>"
-        "</div>"
+    counts = (
+        _compare_table(
+            "Changed counts",
+            len(result["changed"]),
+            changed,
+            "No card has a different count.",
+        )
+        + "<h3 class='cmp-sub'>Basic lands</h3>"
     )
+    counts += (
+        f"<div class='ui-table cmp-t' role='list'>{basics}</div>"
+        if basics
+        else "<p class='muted'>No difference in basic lands.</p>"
+    )
+    sides = [
+        (
+            removed,
+            _compare_table(
+                f"Taken out of {oname}",
+                sum(r["quantity"] for r in removed_rows),
+                removed,
+                f"Nothing is only in {oname}.",
+            ),
+        ),
+        (
+            added,
+            _compare_table(
+                f"Put into “{name}”",
+                sum(r["quantity"] for r in added_rows),
+                added,
+                "Nothing is only in this deck.",
+            ),
+        ),
+        (changed or basics, counts),
+    ]
+    lists = "".join(f"<section class='cmp-none'>{body}</section>" for rows, body in sides if not rows)
+    filled = "".join(f"<section class='cmp-col'>{body}</section>" for rows, body in sides if rows)
+    if filled:
+        lists += f"<div class='cmp-cols'>{filled}</div>"
     delta_html = ""
     delta = result.get("stats_delta")
     if delta:
@@ -2373,19 +2404,25 @@ COMPARE_CSS = """
   align-items:start;margin:0 0 1rem}
 .cmp-h{display:flex;align-items:baseline;gap:.35rem;margin:0 0 .5rem;overflow-wrap:break-word}
 .cmp-h .n{color:var(--text-muted);font-weight:400}
-.cmp-sub{margin-top:1rem}
-.cmp-t{--cols:4rem minmax(0,1fr) 44px;--cols-md:4rem minmax(0,1fr) 44px;--cols-sm:3.6rem minmax(0,1fr) 44px}
+.cmp-sub{margin-top:1rem} .cmp-none{margin:0 0 1rem} .cmp-none p{margin:0}
+.cmp-t{--cols:4rem minmax(0,1fr) var(--ctl-icon);--cols-md:4rem minmax(0,1fr) var(--ctl-icon);
+  --cols-sm:3.6rem minmax(0,1fr) var(--ctl-icon)}
 .cmp-t .tr{min-height:var(--ctl);align-items:center}
+@container (max-width:16em){
+  .cmp-t .tr:has(> .kebab){grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
+  .cmp-t .tr > .cardlink{grid-column:1;grid-row:2}
+  .cmp-t .tr > .kebab{grid-column:2;grid-row:1 / span 2} }
 .cmp-t .q{font-weight:900;color:var(--text-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .cmp-t .cardlink{display:flex;flex-direction:column;align-items:flex-start;min-height:var(--ctl);
   justify-content:center;
   width:100%;color:var(--text);text-align:left;cursor:pointer;user-select:none;-webkit-touch-callout:none}
 .cmp-t .cardlink .nm{color:var(--link);font-weight:700;overflow-wrap:break-word}
+.cmp-t .cardlink > :is(.nm,.s){max-width:100%}
 .cmp-t .cardlink .s{display:block;font-size:.86rem;color:var(--text-muted)}
 .cmp-t .cardlink:hover .nm{text-decoration:underline}
 .cmp-stats{margin:0 0 1rem}
 .cmp-st2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1rem;align-items:start}
-.cmp-st{--cols:minmax(0,1fr) 8rem;--cols-md:minmax(0,1fr) 8rem;--cols-sm:minmax(0,1fr) 7rem}
+.cmp-st{--cols:minmax(0,1fr) 8rem;--cols-md:minmax(0,1fr) 8rem;--cols-sm:minmax(0,1fr) fit-content(7rem)}
 .cmp-st .v{text-align:right;font-weight:900;font-variant-numeric:tabular-nums}
 .cmp-forge button.btn-primary{white-space:normal;text-align:left;line-height:1.2;margin:0}
 .cmp-forge > p{margin:0 0 .75rem}
@@ -2560,7 +2597,7 @@ def goldfish_page_html(
     return (
         ui.back_link("Deck", f"/decks/{did}", cls="gf-crumbs")
         + "<div class='ui-head'><h1>Goldfish</h1></div>"
-        f"<p class='ui-sub gf-intro ui-dots'><span class='gf-deck'>{name}</span>"
+        f"<p class='gf-deck'>{name}</p><p class='ui-sub gf-intro ui-dots'>"
         + "".join(f"<span>{esc(x)}</span>" for x in goldfish_intro(size, commander=commander).split(" · "))
         + "</p>"
         "<section class='panel gf-head'>"
@@ -2597,7 +2634,7 @@ def goldfish_page_html(
 
 
 GOLDFISH_CSS = """
-.gf-intro .gf-deck{font-weight:700;color:var(--text);overflow-wrap:break-word}
+.gf-deck{margin:0 0 .15rem;font-weight:700;overflow-wrap:break-word}
 .gf-solo{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0}
 .gf-solo form.inline{display:contents} .gf-solo button{margin:0}
 .gf-solo > span{flex:1000 1 auto;min-width:0}
@@ -3025,6 +3062,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
     margin:0;flex:1 1 auto;order:5;align-items:stretch;min-width:0}
   .banner .social > *{flex:1 1 8.5rem;min-width:0}
   .banner .social > .soc:not([data-social=follow]){min-width:min-content}
+  .banner .social > .soc[data-social=follow]{flex-basis:auto}
   .banner .social .soc{justify-content:center;min-width:0;padding:0 .6rem;gap:.35rem}
   .banner .social .soc > span:not(.nb){overflow-wrap:break-word;min-width:0}
   .banner .social .soc svg{flex:none}
@@ -3055,7 +3093,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 @media (max-width:599.98px){ .toolbar form.views{
     grid-template-columns:repeat(auto-fit,minmax(min(100%,max(7.5rem,calc(50% - .5rem))),1fr))}
   .toolbar form.views > .field{grid-column:auto!important;grid-row:auto!important}
-  @container (max-width:18em){ .toolbar form.views{grid-template-columns:minmax(0,1fr)} } }
+  @container (max-width:18.2em){ .toolbar form.views{grid-template-columns:minmax(0,1fr)} } }
 .toolbar form.views .field,.toolbar form.views .sel,.toolbar form.views select{min-width:0}
 .comments .thread{margin:.75rem 0 1rem}
 .comments .cmt{border-top:1px solid var(--border);padding:.6rem 0 .4rem}
@@ -3102,6 +3140,8 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .banner .owner:hover{color:var(--orange)}
 @media (min-width:600px){ .banner .content{display:flow-root}
   .banner .owner{float:right;margin:0 0 .5rem 1rem}
+  .banner .content:has(h1.long-word) .owner{float:none;flex-direction:row;width:fit-content;
+    max-width:100%;margin-left:0}
   .banner .info{min-width:0} }
 .banner .strip{display:none}
 .banner .owner .uname{overflow-wrap:break-word;min-width:0;max-width:160px}
@@ -3163,8 +3203,10 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .toolbar .quickrow > .histtools:not(:has(> :not([hidden]))){display:none}
 .bulkbar:not(.on):not(:has(> .pickstart)):not(:has(> .status:not(:empty))){display:none}
 @media (max-width:599.98px){ .toolbar .quickrow > :is(.pickstart,.histtools){display:none} }
-.toolbar .quickrow .addto{flex:1 0 auto;max-width:100%;min-height:var(--ctl);margin:0;justify-content:center}
-.toolbar .quickrow .addto .t{overflow-wrap:break-word;min-width:0;max-width:12rem}
+.toolbar .quickrow .addto{flex:1 1 auto;max-width:100%;min-height:var(--ctl);margin:0;justify-content:center;
+  padding-block:.35rem;border-radius:calc(var(--ctl) / 2);white-space:normal}
+.toolbar .quickrow .addto .t{overflow-wrap:break-word;min-width:0;text-wrap:balance}
+.toolbar .quickrow .addto svg.i{flex:none}
 .toolbar form.quick.looking input{cursor:progress}
 .toolbar .views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:.5rem 1rem;
   margin:0}
@@ -3211,7 +3253,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
     .toolbar.compact form.quick{flex-basis:100%}
     .toolbar.compact .viewbtn{flex:1 0 auto}
   }
-  .toolbar.compact .controls > .viewbtn:first-child{flex:1 1 auto;justify-content:center}
+  .toolbar.compact .controls > .viewbtn{margin-inline:auto}
   .toolbar.compact .toolmore{display:inline-flex;flex:0 0 auto;margin:0;width:var(--ctl);min-width:var(--ctl);
     min-height:var(--ctl);padding:0;justify-content:center}
   .toolbar.compact .vgrp{display:inline-flex;flex-wrap:wrap;gap:.5rem;flex:1 1 auto;min-width:0;
@@ -3376,8 +3418,16 @@ ul.rows .hover img{width:100%;height:100%;display:block}
 @media (max-width:600px){ ul.rows .row{grid-template-columns:1.6rem minmax(0,1fr) auto}
   ul.rows .set,ul.rows .price{display:none} }
 ul.rows{container-type:inline-size}
+@container (22em < width <= 22.6em){
+  .deckview:not(.table) ul.rows .row:not(.brew) > .n{grid-column:2 / span 2}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .mc{grid-column:2 / span 2;grid-row:2;justify-self:start;
+    margin:-.1rem 0 .3rem}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .mc:empty{display:none}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .set{grid-column:4}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .price{grid-column:5}
+  ul.rows .row:not(.brew) > .compmark,ul.rows .row:not(.brew) > .custom-badge{grid-row:3} }
+@container (max-width:22em) and (max-width:308.9px){ ul.rows .set,ul.rows .price{display:none} }
 @container (max-width:22em){
-  ul.rows .set,ul.rows .price{display:none}
   ul.rows .row:not(.brew){grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr)}
   ul.rows .row:not(.brew) > .mc{grid-column:2;grid-row:2;justify-self:start;margin:-.1rem 0 .3rem}
   ul.rows .row:not(.brew) > .mc:empty{display:none}
@@ -3386,6 +3436,14 @@ ul.rows{container-type:inline-size}
   ul.rows .row:not(.brew) > .n.wide-word > .name{flex-basis:100%;max-width:none}
   ul.rows .row:not(.brew) > .n > .tagdot,ul.rows .row:not(.brew) > .n > .owned{order:1}
   ul.rows .row:not(.brew) > .compmark,ul.rows .row:not(.brew) > .custom-badge{grid-row:3} }
+@media (min-width:600.1px){ @container (max-width:22em) and (min-width:309px){
+  .deckview:not(.table) ul.rows .row:not(.brew){grid-template-columns:
+    minmax(1.6rem,max-content) minmax(0,1fr) auto auto}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .n{grid-column:2 / -1}
+  .deckview:not(.table) ul.rows .row:not(.brew) > :is(.mc,.set,.price){grid-row:2;align-self:start}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .set{grid-column:3}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .price{grid-column:4}
+  .deckview:not(.table) ul.rows .row:not(.brew) > :is(.set,.price):empty{display:none} } }
 .deckview.carddrag ul.rows .row:hover .hover{display:none}
 .deckview.carddrag.stacks .c:hover ~ .c{transform:none;transition:none}
 .dragghost{position:fixed;left:0;top:0;pointer-events:none;will-change:transform;margin:0;z-index:70;
@@ -3424,19 +3482,30 @@ ul.rows{container-type:inline-size}
 @media (max-width:700px){
   .deckview.table ul.rows{grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
   .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none} }
-@container (max-width:47.7em){
+@container (max-width:599.9px) or (max-width:16em) or ((max-width:667.7px)
+  and (min-width:42.85em) and (max-width:47.7em)){
   .deckview.table ul.rows{grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
   .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none} }
-@container (max-width:22em){
+@container (min-width:600px) and (min-width:16.01em) and (max-width:47.7em)
+  and ((min-width:667.8px) or (max-width:42.84em)){
+  .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto auto}
+  .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
+  .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
+  .deckview.table ul.rows .ty{grid-column:2;grid-row:2}
+  .deckview.table ul.rows .mv{grid-column:3;grid-row:1}
+  .deckview.table ul.rows .mc{grid-column:4;grid-row:1}
+  .deckview.table ul.rows .set{grid-column:3;grid-row:2}
+  .deckview.table ul.rows .price{grid-column:4;grid-row:2}
+  .deckview.table ul.rows :is(.row,.th) > :is(.set,.price){display:block}
+  .deckview.table ul.rows .row > :is(.compmark,.custom-badge){grid-row:3;margin-top:.15rem} }
+@container (max-width:22em) and ((max-width:599.9px) or (max-width:16em)){
   .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto}
-  .deckview.table ul.rows .th .mc{display:none}
-  .deckview.table ul.rows > .row{grid-template-rows:auto auto;row-gap:0}
-  .deckview.table ul.rows > .row .mc{grid-column:2;grid-row:2;justify-self:start} }
+  .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
+  .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
+  .deckview.table ul.rows > :is(.row,.th) .mc{grid-column:2;grid-row:2;justify-self:start} }
 @container (max-width:10em){
   .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr)}
-  .deckview.table ul.rows .th .mv{display:none}
-  .deckview.table ul.rows > .row .mv{grid-column:2;grid-row:2;justify-self:end}
-  .deckview.table ul.rows > .row .mv:not(:empty)::before{content:"MV\\00a0"} }
+  .deckview.table ul.rows > :is(.row,.th) .mv{grid-column:2;grid-row:2;justify-self:end} }
 .deckview.brewer{columns:340px;column-gap:1.5rem}
 .deckview.brewer .stack{break-inside:avoid;page-break-inside:avoid;margin-bottom:1rem}
 ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padding:.4rem 0}
@@ -3503,6 +3572,8 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padd
 @media (hover:hover){ .deckview.stacks .c:hover ~ .c{transform:translateY(90%)} }
 .deckview.stacks .cards.fanned .c + .c{margin-top:-108%}
 .deckview.stacks .cards.fanned .c{transform:none}
+.deckview.stacks .cards.cards > .c:nth-child(1 of :not([style*="display: none"])):is(.c,:has(> .ph) + .c){
+  margin-top:0}
 .deckview .c.dragging{opacity:.4}
 .deckview .row.dragging{outline:2px dashed var(--orange);outline-offset:-2px;background:var(--surface-2)}
 .deckview .stack.dropping{outline:3px dashed var(--orange);outline-offset:4px;border-radius:5px}
@@ -3611,10 +3682,7 @@ html.cardview-open{overflow:hidden}
 @media (min-width:1400px){
   .cardview .box{width:min(100%,66rem);grid-template-columns:minmax(224px,378px) minmax(0,1fr)} }
 @media (min-width:701px){
-  .cardview .pane > img,.cardview .pane > .ph{width:min(100%,calc((100vh - 6rem) * 5 / 7));
-    width:min(100%,calc((100dvh - 6rem) * 5 / 7));margin-inline:auto}
-  .cardview .pane:has(.flip:not([hidden])) > :is(img,.ph){
-    width:min(100%,calc((100dvh - 9.5rem) * 5 / 7))} }
+  .cardview .pane > img{width:min(100%,calc((100vh - 84px) * 5 / 7));margin-inline:auto} }
 .ctxmenu .headrow{display:flex;align-items:center;gap:.5rem;padding:0 .5rem .35rem 0;margin-bottom:.25rem;
   border-bottom:1px solid var(--border)}
 .ctxmenu .headrow .head{flex:1 1 auto;min-width:0;overflow-wrap:break-word;font-weight:700;border-bottom:0;
@@ -3687,8 +3755,9 @@ html.cardview-open{overflow:hidden}
 .edhplay-dialog .steps{margin:.15rem 0 .2rem;padding-left:1.4rem;display:flex;flex-direction:column;gap:.4rem}
 .edhplay-dialog p{margin:0}
 .edhplay-dialog .edhplay-state{display:flex;flex-direction:column;gap:.5rem}
-.edhplay-dialog .acts{display:flex;margin-top:.25rem}
-.edhplay-dialog .acts .btn{margin:0;flex:1;justify-content:center}
+.edhplay-dialog .acts{display:flex;justify-content:flex-end;margin-top:.25rem}
+.edhplay-dialog .acts .btn{margin:0;justify-content:center}
+@media (max-width:599.98px){.edhplay-dialog .acts .btn{flex:1}}
 .edhplay-dialog .notice.error{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .75rem;margin:0}
 .edhplay-dialog .notice.error span{flex:1 1 12rem}
 .edhplay-dialog .notice.error .btn{margin:0}
@@ -3721,7 +3790,8 @@ html.cardview-open{overflow:hidden}
 .seg-W{background:#f8f6d8} .seg-U{background:#92c5de} .seg-B{background:#8a8a8a} .seg-R{background:#e6948a}
 .seg-G{background:#a6d8a0} .seg-C{background:#cbc2bf}
 .ccards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:1rem;margin-top:1rem}
-.ccard{border:1px solid var(--border);border-radius:3px;padding:.75rem;background:var(--bg)}
+.ccard{border-radius:3px;padding:.75rem;
+  background:color-mix(in srgb,var(--surface-2) 35%,var(--surface))}
 .ccard .cname{font-weight:700;display:flex;align-items:center;gap:.4rem;margin-bottom:.25rem}
 .ccard .lbl{margin:.5rem 0 .25rem;font-size:.93rem}
 .pbar{position:relative;height:max(26px,calc(.8rem * 1.35 + 4px));border-radius:3px;
@@ -3863,6 +3933,10 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
 @media (max-width:1000px){ .stats .grid{grid-template-columns:minmax(0,1fr)} }
 @container stats (max-width:48em){ .stats .grid{grid-template-columns:minmax(0,1fr)} }
 .description{font-size:1.143rem} .description .empty{color:var(--text-muted)}
+.description .ui-fold{line-height:1.5;overflow-wrap:break-word}
+.description .ui-fold > p{margin:0 0 1.5em}
+.description .ui-fold > p:last-child{margin-bottom:0}
+.description button.ui-fold-more:not([hidden]){display:flex;width:fit-content;margin:.75rem auto 0}
 .listbar .controls{display:grid;grid-template-columns:1fr repeat(2,minmax(140px,auto)) auto;gap:1rem;
   align-items:end}
 .listbar .field.grow{min-width:12rem}
@@ -3987,14 +4061,14 @@ html.printpick-open{overflow:hidden}
 .printpick .ppasof{margin:0;flex:none;font-size:.93rem;font-weight:400;color:var(--text-muted);
   padding:.5rem .75rem}
 .printpick .ppasof[hidden]{display:none}
-.printpick .ppmain{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 21rem;
+.printpick .ppmain{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) min(21rem,45%);
   grid-template-rows:minmax(0,1fr);gap:1rem;min-height:12rem}
 .printpick .ppscroll{overflow:auto;min-height:0;overscroll-behavior:contain;padding:3px}
 .printpick .ppgrid{--tile-max:165px;list-style:none;margin:0;padding:0;display:grid;
   grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:.75rem}
 .printpick .ppgrid li{min-width:0;display:flex}
 .pptile{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
-  gap:.4rem;width:100%;height:auto;min-width:0;margin:0;padding:.4rem;border:2px solid var(--border-soft);
+  gap:.4rem;width:100%;height:auto;min-width:0;margin:0;padding:5.6px;border:2px solid var(--border-soft);
   border-radius:8px;background:var(--surface-2);color:var(--text);text-align:left;font-weight:400;
   cursor:pointer}
 .pptile:hover{border-color:var(--orange);background:var(--surface-2);color:var(--text)}
@@ -4021,7 +4095,7 @@ html.printpick-open{overflow:hidden}
   background:var(--surface);color:var(--text);font-size:.76rem;line-height:1.45}
 .ppchip.ppflag{border-color:var(--orange);color:var(--orange-text);font-weight:700}
 .ppchip.ppmine{border-color:var(--orange);font-weight:700}
-.pptile.compact{padding:.2rem;gap:.15rem;border-radius:6px;border-color:transparent}
+.pptile.compact{padding:2.8px;gap:.15rem;border-radius:6px;border-color:transparent}
 .pptile.compact.current{border-color:var(--orange)}
 .pptile.compact .ppcode{font-size:.7rem;overflow-wrap:break-word;
   text-align:center}
@@ -4034,7 +4108,7 @@ html.printpick-open{overflow:hidden}
 .printpick .pppreview{min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;
   flex-direction:column;
   gap:.75rem;border-left:1px solid var(--border-soft);padding:0 .25rem 0 1rem}
-.pppreview .ppbig{width:100%;max-width:18rem;align-self:center;flex:none}
+.pppreview .ppbig{width:100%;max-width:252px;align-self:center;flex:none}
 .pppreview .ppbig img,.pppreview .ppbig .ph{display:flex;width:100%;aspect-ratio:5/7;border-radius:4.5%;
   object-fit:cover;background:var(--surface-2)}
 .pppreview .ppinfo{display:flex;flex-direction:column;gap:.4rem;min-width:0}
@@ -4064,7 +4138,7 @@ html.printpick-open{overflow:hidden}
   .printpick .ppbox.previewing .pptools,.printpick .ppbox.previewing .ppstatus,
   .printpick .ppbox.previewing .ppasof{display:none}
   .printpick .pppreview .ppback{display:inline-flex}
-  .pppreview .ppbig{max-width:min(20rem,72%)}
+  .pppreview .ppbig{max-width:min(280px,calc(72vw - 21.6px))}
   .printpick .ppfilters{grid-template-columns:repeat(2,minmax(0,1fr))}
   .printpick .ppall{grid-column:1 / -1} }
 @media (max-width:700px){
@@ -4129,8 +4203,9 @@ html.printpick-open{overflow:hidden}
     grid-template-areas:'head' 'pic' 'info';overflow:auto;overscroll-behavior:contain}
   .cardview .info{overflow:visible}
   .cardview .facts dd.legal{grid-column:1 / -1}
-  .cardview .pane{width:min(100%,224px);justify-self:center}
-  @media (max-width:700px){ .cardview .pane{width:min(100%,calc((100vw - 21px) * .44))} }
+  .cardview .pane{width:min(100%,336px);justify-self:center}
+  @media (min-width:1400px){ .cardview .pane{width:min(100%,378px)} }
+  @media (max-width:700px){ .cardview .pane{width:min(100%,calc((100vw - 23px) * .44))} }
   .cardview .head{flex-direction:row;align-items:flex-start;justify-content:space-between}
   .cardview .head h3{flex:1 1 auto;align-self:auto} }
 .deckview.grid{container-type:inline-size}

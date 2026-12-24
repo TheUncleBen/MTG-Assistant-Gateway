@@ -268,8 +268,14 @@ def test_table_pieces() -> None:
         [ui.Column("", html="<b>x</b>"), ui.Column("Change"), ui.Column("Risk", "md-hide")]
     )
     assert head == (
-        "<div class='tr th'><span><b>x</b></span><span>Change</span><span class='md-hide'>Risk</span></div>"
+        "<div class='tr th'><span><b>x</b></span><span>Change</span>"
+        "<span class='md-hide cel'>Risk</span></div>"
     )
+    assert ui.cell("Risk", "<b>Low</b>", cls="md-hide") == (
+        "<span class='md-hide cel'><span class='cl'>Risk</span><span class='cv'><b>Low</b></span></span>"
+    )
+    assert "class='cel bare'" in ui.cell("App", ui.app_chip(""))
+    assert "class='cel'" in ui.cell("Trend", "<svg></svg>")
     chk = ui.check_cell("id", "p1", "#1 Sol Ring", checked=True)
     assert chk.startswith("<label class='chk'><input type='checkbox' name='id' value='p1'")
     assert "aria-label='#1 Sol Ring' checked>" in chk

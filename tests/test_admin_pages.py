@@ -10,6 +10,7 @@ import pytest
 from mtg_gateway import ui
 
 from .conftest import FakeIdP, Harness, make_settings, running
+from .table_cells import cells
 from .test_admin import ADMIN, NAVIGATE, _with_admin, admin_browser
 
 MODEL = '{"effects":[]}'
@@ -135,7 +136,7 @@ async def test_users_list_reads_in_words_with_widgets_chips_and_filters(gw: Harn
         assert "href='/admin/users' aria-current='true'>All <span class='n'>4</span>" in chips
         for word, n in [("Active", 3), ("Disabled", 1), ("Linked", 1), ("Not linked", 3), ("Admins", 1)]:
             assert f">{word} <span class='n'>{n}</span></a>" in chips, word
-        rows = text.split("<div class='ui-table'", 1)[1].split("<nav class='ui-pager'", 1)[0]
+        rows = text.split("<div class='ui-table stk'", 1)[1].split("<nav class='ui-pager'", 1)[0]
         assert "<i class='nobody'>a member with no name</i>" in rows
         assert "<span class='nm'>Claude</span>" in rows and "<span class='nm'>Unnamed app</span>" in rows
         assert "claude-app" not in rows and "dcr-4f9a" not in rows and ">user-2<" not in rows
@@ -269,7 +270,7 @@ async def test_metrics_read_in_words_with_the_raw_name_only_in_a_rows_details(gw
         chips = text.split("<nav class='ui-chips' aria-label='Show'>", 1)[1].split("</nav>", 1)[0]
         assert "aria-current='true'>All <span class='n'>4</span>" in chips
         assert ">Tool calls <span class='n'>2</span>" in chips and ">Errors <span class='n'>1</span>" in chips
-        rows = text.split("<div class='ui-table'", 1)[1].split("<nav class='ui-pager'", 1)[0]
+        rows = text.split("<div class='ui-table stk'", 1)[1].split("<nav class='ui-pager'", 1)[0]
         titles = re.findall(r"aria-controls='m-\d+-more'>([^<]+)</a>", rows)
         assert titles == ["Search public decks", "Server error", "Unknown tool", "Card printings"]
         assert "<dt>Recorded as</dt><dd><code>search_decks</code></dd>" in rows
@@ -319,7 +320,7 @@ async def test_card_models_search_member_filter_and_widgets(gw: Harness) -> None
         opts = text.split("<select name='member'", 1)[1].split("</select>", 1)[0]
         assert "<option value='' selected>Every member</option>" in opts
         assert ">bob</option>" in opts and ">a member with no name</option>" in opts
-        rows = text.split("<div class='ui-table'", 1)[1].split("<nav class='ui-pager'", 1)[0]
+        rows = text.split("<div class='ui-table stk'", 1)[1].split("<nav class='ui-pager'", 1)[0]
         assert rows.count("class='tr model'") == 2
         assert "<span>added by a member with no name</span><span>" in rows
         assert "data-who='a member with no name'" in rows
@@ -398,7 +399,7 @@ async def test_admin_activity_has_the_page_head_first_and_a_menu_on_every_row(gw
         assert text.index("<nav class='hubseg adm-nav'") < text.index("<section class='ui-widgets'")
         assert "<div class='wdg wide-sm'>" in text
         assert "<script src='/static/admin.js?v=" in text
-        rows = text.split("act-table'", 1)[1]
+        rows = text.split("act-table stk'", 1)[1]
         assert "No member" in rows and "unknown" not in rows.lower().split("</div>", 1)[0]
         kebabs = re.findall(
             r"<a class='kebab' href='([^']+)' aria-label='Actions for this event' aria-haspopup='menu'", rows
@@ -429,15 +430,14 @@ async def test_admin_activity_names_members_in_plain_text_and_rows_in_words(gw: 
     b = await admin_browser(gw)
     try:
         text = await _get(b, "/admin/activity")
-        rows = text.split("act-table'", 1)[1]
-        assert "<span class='c-who'>bob</span>" in rows
-        assert not re.search(r"<span class='c-who'><a ", rows)
+        rows = text.split("act-table stk'", 1)[1]
+        assert "bob" in cells(rows, "c-who") and not any("<a " in c for c in cells(rows, "c-who"))
         assert "Show bob only</span></a>" in rows
         reg = rows.split("An app registered", 1)[1].split("<div class='more-body'", 1)[0]
         assert "Signs you back in at chatgpt.com" in reg and "No detail" not in reg
         assert "Stored Archidekt sign-ins" not in rows and "resealed" not in rows
         one = await _get(b, "/admin/activity?event=archidekt_sessions_sealed")
-        assert "Stored Archidekt sign-ins tied to their owners" in one.split("act-table'", 1)[1]
+        assert "Stored Archidekt sign-ins tied to their owners" in one.split("act-table stk'", 1)[1]
     finally:
         await b.aclose()
 

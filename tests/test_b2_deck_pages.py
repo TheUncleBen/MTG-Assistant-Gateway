@@ -267,7 +267,7 @@ async def test_goldfish_intro_and_forge_solo_line(stack: Stack) -> None:
     try:
         page = (await b.http.get(f"{DECK}/goldfish", headers=NAV)).text
         assert (
-            "<p class='ui-sub gf-intro ui-dots'><span class='gf-deck'>Sample Commander Deck</span>"
+            "<p class='gf-deck'>Sample Commander Deck</p><p class='ui-sub gf-intro ui-dots'>"
             "<span>100 cards</span>"
             "<span>first mulligan free</span>"
             "<span>Nothing goes to Archidekt" in page
@@ -306,7 +306,7 @@ async def test_compare_page_has_a_heading_one_orange_button_and_no_size_control(
         assert "Which cards differ between “Sample Commander Deck” and another deck or list." in page
         assert len(re.findall(r"class='(?:btn-primary|primary)'", page)) == 1
         assert "cardsize" not in page and "Statistics: this deck minus “Sample Commander Deck”</h2>" in page
-        assert "Taken out of “Sample Commander Deck” <span class='n'>0</span>" in page
+        assert "Taken out of “Sample Commander Deck”</h2><p class='muted'>Nothing is only in" in page
         assert "Mystic Forge" not in page and "card_size" not in page
     finally:
         await b.aclose()

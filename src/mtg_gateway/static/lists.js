@@ -619,7 +619,7 @@
     if (tile && tile.classList.contains("img-fallback")) tile.remove();
     if (img.classList.contains("lp-thumb")) {
       var tr = img.closest(".tr"), name = tr ? nameOf(tr) : "";
-      var type = tr ? $(".sm-hide", tr) : null, sub = tr ? $(".tx .sm-only", tr) : null;
+      var type = tr ? $(".sm-hide .cv", tr) : null, sub = tr ? $(".tx .sm-only", tr) : null;
       var slot = el("span", "lp-thumb lp-thumb-none");
       slot.setAttribute("role", "img");
       slot.setAttribute("aria-label", [name, type ? type.textContent.trim() : ""].filter(Boolean).join(", ") + " (picture unavailable)");

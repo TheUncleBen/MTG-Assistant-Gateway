@@ -11,6 +11,7 @@ import pytest
 from mtg_gateway import report_page as rp
 from mtg_gateway import report_view as rv
 
+from .table_cells import cells
 from .test_history_page import store_report
 from .test_report_page import forge_enough_games
 from .test_report_view import report
@@ -113,20 +114,18 @@ def test_six_widgets_from_the_result() -> None:
 def test_the_turn_by_turn_table_keeps_four_columns_and_draws_a_damage_bar() -> None:
     sec = _section(_page())
     assert "<h3>Turn by turn (averages, up to turn 10)</h3>" in sec
-    table = sec.split("class='ui-table sf-turns'")[1].split("<h3>Cards Forge left out")[0]
+    table = sec.split("class='ui-table sf-turns stk'")[1].split("<h3>Cards Forge left out")[0]
     assert table.count("<div class='tr'>") == 10
-    assert (
-        "<div class='tr'><span class='t'>1</span><span class='n'>1.0</span><span class='n'>0.6</span>"
-        in table
-    )
-    assert "<span class='n'>0.0</span><span class='sf-bc'><span class='bar' style='width:2%'" in table
-    assert "<span class='n'>37.4</span><span class='sf-bc'><span class='bar' style='width:100%'" in table
-    assert "<span class='n'>8.9</span><span class='sf-bc'><span class='bar' style='width:24%'" in table
+    assert "<div class='tr'><span class='t'>1</span><span class='n cel'>" in table
+    assert cells(table, "n")[:2] == ["1.0", "0.6"]
+    assert ">0.0</span></span><span class='sf-bc'><span class='bar' style='width:2%'" in table
+    assert ">37.4</span></span><span class='sf-bc'><span class='bar' style='width:100%'" in table
+    assert ">8.9</span></span><span class='sf-bc'><span class='bar' style='width:24%'" in table
     assert "--cols-sm:3rem repeat(3,minmax(0,1fr))" in table
     assert "@media (max-width:599.98px){.rv-page .sf-turns .sf-bc{display:none}" in rp.REPORT_PAGE_CSS
     by_turn = {str(i): float(i) for i in range(1, 11)}
     solo = {**FORGE_SOLO, "result": {**FORGE_SOLO["result"], "lands_by_turn": by_turn}}
-    assert "<span class='t'>10</span><span class='n'>10.0</span>" in _section(_page(solo))
+    assert cells(_section(_page(solo)).split("<span class='t'>10</span>")[1], "n")[0] == "10.0"
     bare = {
         **FORGE_SOLO,
         "result": {k: v for k, v in FORGE_SOLO["result"].items() if not k.endswith("_by_turn")},

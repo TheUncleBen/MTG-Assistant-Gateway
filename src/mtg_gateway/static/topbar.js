@@ -554,10 +554,12 @@
   }
   function fitHeading(h) {
     if (h.style.zoom) h.style.removeProperty("zoom");
+    if (h.classList.contains("long-word")) h.classList.remove("long-word");
     if (!h.getClientRects().length || h.querySelector("button, summary, a, input, select")) return;
-    var cs = getComputedStyle(h);
-    var room = h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    var w = widestWord(h);
+    var cs = getComputedStyle(h), w = widestWord(h);
+    function inside() { return h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }
+    var room = inside();
+    if (room > 1 && w > room * (parseFloat(getComputedStyle(document.documentElement).fontSize) > 14.5 ? 1.15 : 1.5)) { h.classList.add("long-word"); room = inside(); }
     if (room > 1 && w > room - 1) h.style.zoom = String(Math.floor((room - 1) / w * 1000) / 1000);
   }
   function lineRights(b) {
@@ -894,6 +896,33 @@
 
 (function () {
   "use strict";
+  var body = document.body;
+  var bar = document.querySelector(".topbar"), word = bar && bar.querySelector(".brand .word");
+  var RAIL = window.matchMedia("(min-width:600px) and (max-width:1279.98px) and ((pointer:coarse) or (hover:none))");
+  function seen() {
+    var r = word.getBoundingClientRect();
+    return r.width > 0 && r.bottom <= word.parentElement.getBoundingClientRect().bottom + 1;
+  }
+  function name() {
+    bar.classList.remove("named", "nameless");
+    if (window.innerWidth < 600 || !(body.classList.contains("app") || RAIL.matches)) return;
+    if (parseFloat(getComputedStyle(document.documentElement).fontSize) <= 14.5 || seen()) return;
+    bar.classList.add("named");
+    if (!seen()) bar.classList.replace("named", "nameless");
+  }
+  if (!word) return;
+  name();
+  if (window.ResizeObserver) {
+    var sizes = new ResizeObserver(name);
+    sizes.observe(word);
+    if (bar.querySelector(".lbl-em")) sizes.observe(bar.querySelector(".lbl-em"));
+  }
+  window.addEventListener("resize", name);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(name);
+})();
+
+(function () {
+  "use strict";
   if (!document.body.classList.contains("app")) return;
   var n = 0;
   [].forEach.call(document.querySelectorAll("form"), function (f) {
@@ -1098,6 +1127,7 @@
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"],
     attributeOldValue: true });
   document.addEventListener("mtg:wide-word", later);
+  document.addEventListener("mtg:words-fit", later);
   if (window.MutationObserver) new MutationObserver(later).observe(document.documentElement,
     { attributes: true, attributeFilter: ["data-card-size"] });
 })();
@@ -1435,6 +1465,17 @@
         if (!ok) ls.forEach(function (l, k) { l.join = was[k] === undefined ? false : was[k]; });
         return ok;
       }
+      function squeeze(seg, is) {
+        var i = is[0], g = seg.l[i].glue, before = seg.l[i - 1];
+        if (!g || !before || before.slash !== g) return;
+        var was = is.map(function (k) { return seg.l[k].join; });
+        is.forEach(function (k) { seg.l[k].join = true; });
+        var r = run(seg, i), n = g.textContent.length, w = r.w - n * (parseFloat(g.style.letterSpacing) || 0);
+        var over = w + SLACK + 0.2 - own, end = seg.c[r.hi];
+        var tight = over > 0.2 && !g.contains(end.el) && over < end.w ? -Math.ceil(over / n * 1000) / 1000 : 0;
+        if (!tight) is.forEach(function (k, x) { seg.l[k].join = was[x]; });
+        before.tight = tight ? tight + "px" : "";
+      }
       function free(l) { return l.brk && !l.box && !l.fixed; }
 
       segs.forEach(function (seg) {
@@ -1450,7 +1491,7 @@
           if (k === i) continue;
           var is = [];
           for (var j = i; j < k; j++) if (!L[j].fixed && (L[j].glue || L[j].hy.ch === HY || named(L[j]))) is.push(j);
-          if (is.length) join(seg, is);
+          if (is.length) { join(seg, is); squeeze(seg, is); }
         }
         for (i = 0; i < L.length; i++) if (L[i].glue && L[i].brk && !L[i].hy) join(seg, [i]);
         units(b, seg, join);
@@ -1549,6 +1590,8 @@
         seg.l.forEach(function (l, i) {
           var on = held(l), box = seg.c[i].atom || seg.c[i].opened;
           if (box && opts.boxes && box.matches(opts.boxes) && /^[.,;:!?)\]»”’]/.test(word(seg.c[i + 1]))) stop(box, seg.c[i + 1], segs, out);
+          if (l.slash && l.tight !== undefined && l.slash.style.letterSpacing !== l.tight)
+            out.push(function () { l.slash.style.letterSpacing = l.tight; });
           if (l.slash && !/^WBR$/.test((l.slash.previousSibling || {}).nodeName))
             out.push(function () { l.slash.parentNode.insertBefore(document.createElement("wbr"), l.slash); });
           if (l.bound) { if (on !== drawn(l)) out.push(function () { l.bound.classList.toggle("apart", !on); }); return; }
@@ -2157,7 +2200,7 @@
 
 (function () {
   "use strict";
-  var SEL = ".home .recent, .deckview.scroll .cards";
+  var SEL = ".home .recent, .deckview.scroll .cards, .chart-scroll";
   function edges(n) {
     var over = n.scrollWidth > n.clientWidth + 0.5 && /(auto|scroll)/.test(getComputedStyle(n).overflowX);
     n.classList.toggle("strip-fade", over);

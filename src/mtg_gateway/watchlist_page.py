@@ -13,7 +13,7 @@ from .digits import is_digits
 from .history_view import _trend_svg
 from .prices import ALERT_KINDS, MAX_LIST_NAME, NO_LIST, alert_band, money
 from .reports_page import PHONE_WIDGETS_CSS
-from .theme import UNPRICED_HTML, esc, icon, in_app, natural_key, plural
+from .theme import UNPRICED_HTML, esc, icon, in_app, natural_key, plural, stack_css
 
 PAGE = ui.PER_PAGE
 FINISH_WORDS = {"nonfoil": "Normal", "foil": "Foil", "etched": "Etched"}
@@ -304,11 +304,12 @@ def chart_html(hist: list[dict[str, Any]], currency: str, label: str, today: str
     picks = sorted({round(i * (n - 1) / 4) for i in range(5)}) if n >= 5 else list(range(n))
     xs = "".join(f"<span>{esc(day_text(pts[i]['day'], today))}</span>" for i in picks)
     return (
+        f"<div class='chart-scroll' role='region' aria-label='{esc(label)}, chart' tabindex='0'>"
         "<div class='pc'><div class='pc-y' aria-hidden='true'>"
         + "".join(f"<span>{esc(money(y, currency))}</span>" for y in ys)
         + f"</div><svg class='pcl' viewBox='0 0 {w} {h}' preserveAspectRatio='none' role='img' "
         f"aria-label='{esc(said)}'><polyline points='{coords}' vector-effect='non-scaling-stroke'/></svg>"
-        f"<div class='pc-x' aria-hidden='true'>{xs}</div></div>"
+        f"<div class='pc-x' aria-hidden='true'>{xs}</div></div></div>"
     )
 
 
@@ -366,7 +367,8 @@ def _thumb(name: str, uid: str | None, *, deck: bool = False) -> str:
             "decoding='async' width='48' height='67'></span>"
         )
     return (
-        f"<span class='thumb{' deckart' if deck else ''}' aria-hidden='true'><span>{esc(name)}</span></span>"
+        f"<span class='thumb{' deckart' if deck else ''}' aria-hidden='true'>"
+        f"<span class='ph'>{esc(name)}</span></span>"
     )
 
 
@@ -386,6 +388,7 @@ def _row(
     more_label: str,
     query: Query,
     attrs: str = "",
+    price_word: str = "Price",
 ) -> str:
     cur = view.get("currency") or "usd"
     price = view.get("price")
@@ -408,11 +411,11 @@ def _row(
         f"<div class='tr{' open' if is_open else ''}' id='wr-{esc(key)}'{attrs}>{check}{thumb}"
         f"<span class='title'><span class='t'>{title}</span><span class='deck'>{ui.dotted(line)}</span>"
         f"<span class='sub'>{sub}</span></span>"
-        f"<span class='px md-hide'>{px}<small>{esc(when)}</small></span>"
-        f"<span class='md-hide chgs'>{changes_html(view)}</span>"
-        f"<span class='md-hide spark'>{spark_html(short, cur, what)}</span>"
-        f"<span class='md-hide lbls'>{alert}</span>"
-        "<span class='act'>"
+        + ui.cell(price_word, f"{px}<small>{esc(when)}</small>", cls="px md-hide")
+        + ui.cell("Change", changes_html(view), cls="md-hide chgs")
+        + ui.cell("30 days", spark_html(short, cur, what), cls="md-hide spark")
+        + (ui.cell("Price alert", alert, cls="md-hide lbls") if alert else "<span class='md-hide'></span>")
+        + "<span class='act'>"
         + ui.row_open(
             href,
             "Close" if is_open else "Details",
@@ -572,6 +575,7 @@ def deck_row(v: dict[str, Any], csrf_in: str, today: str, *, query: Query) -> st
         details=details,
         more_label=f"{name}: chart",
         query=query,
+        price_word="Value",
     )
 
 
@@ -1172,7 +1176,7 @@ def watchlist_page_html(
         "<div id='w-cards' class='w-sec'>"
         + ui.list_head("Cards", len(listed), f"Together {money(sum(worth))} today" if worth else "")
         + f"<span class='w-secacts'>{new_list}{ui.card_size_control(cls='cardsize w-size')}</span></div>"
-        + ui.table_open(TABLE_COLS, TABLE_MD, TABLE_SM, cls="w-t", label="Watched cards")
+        + ui.table_open(TABLE_COLS, TABLE_MD, TABLE_SM, cls="w-t stk", label="Watched cards")
         + head
         + body
         + "</div>"
@@ -1200,7 +1204,7 @@ def watchlist_page_html(
         "<div id='w-decks' class='w-sec'>"
         + ui.list_head(DECKS_WORD, len(decks), f"Together {money(sum(usd))} today" if usd else "")
         + f"<span class='w-secacts'>{watch_deck}</span></div>"
-        + ui.table_open(TABLE_COLS, TABLE_MD, TABLE_SM, cls="w-t", label="Watched decks")
+        + ui.table_open(TABLE_COLS, TABLE_MD, TABLE_SM, cls="w-t stk", label="Watched decks")
         + deck_head
         + deck_body
         + "</div>"
@@ -1226,7 +1230,7 @@ def watchlist_page_html(
 WATCH_PAGE_CSS = (
     PHONE_WIDGETS_CSS
     + """
-@media (min-width:900px){.watch-page .w-t .chgs{display:flex}}
+@media (min-width:900px){.watch-page .w-t .chgs > .cv{display:flex}}
 .watch-page .ui-tools.w-top{margin:0 0 .6rem}
 .watch-page .w-top .btn,.watch-page .w-top button{margin:0;white-space:nowrap}
 .watch-page .w-top .btn svg.i,.watch-page .w-top button svg.i{margin-right:.35rem}
@@ -1274,7 +1278,8 @@ WATCH_PAGE_CSS = (
 .watch-page .w-t .title .deck{color:var(--text-muted);font-size:.86rem}
 .watch-page .w-t .px{font-variant-numeric:tabular-nums;font-weight:700}
 .watch-page .w-t .px small{display:block;font-weight:400;color:var(--text-muted);font-size:.8rem}
-.watch-page .w-t .chgs{flex-direction:column;gap:.1rem;font-size:.84rem;color:var(--text-muted)}
+.watch-page .w-t .chgs > .cv{flex-direction:column;gap:.1rem}
+.watch-page .w-t .chgs{font-size:.84rem;color:var(--text-muted)}
 .watch-page .dl{font-weight:700;color:var(--text-muted);white-space:nowrap}
 .watch-page .dl.up{color:var(--green-text)}
 .watch-page .dl.down{color:var(--red-text)}
@@ -1282,13 +1287,19 @@ WATCH_PAGE_CSS = (
 .watch-page .w-t .sub{flex-wrap:wrap;gap:.2rem .5rem;align-items:center}
 .watch-page .w-t .sub .kv{color:var(--text-muted);font-size:.84rem}
 .watch-page .w-t .sub .chg{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 .3rem}
-@media (min-width:900px){.watch-page .w-t .lbls{display:flex;flex-wrap:wrap;gap:.25rem}}
+@media (min-width:900px){.watch-page .w-t .lbls > .cv{display:flex;flex-wrap:wrap;gap:.25rem}}
 @media (min-width:900px){
   @container (max-width:72.2em){
     .watch-page .w-t .tr{grid-template-columns:var(--cols-md)}
     .watch-page .w-t .md-hide{display:none}
+    .watch-page .w-t .chgs{font-size:1rem}
+    .watch-page .w-t .px small{font-size:.84rem}
     .watch-page .w-t .sub{display:flex}
   }
+}
+@media (max-width:899.98px){
+  .watch-page .w-t .chgs{font-size:1rem}
+  .watch-page .w-t .px small{font-size:.84rem}
 }
 .watch-page .none{color:var(--text-muted);font-size:.86rem}
 .watch-page .w-t .spark .tspark{display:block;width:100%;height:36px;color:var(--orange-text)}
@@ -1319,7 +1330,7 @@ WATCH_PAGE_CSS = (
 @container (max-width:11em){
   .watch-page .w-top > .btn,.watch-page .w-top > button.w-select{flex:1 1 100%;min-width:0;
     white-space:normal;height:auto} }
-@container (max-width:25em){
+@container (max-width:25em) and (max-width:420.9px){
   .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) 48px minmax(0,1fr) auto}
   .watch-page .w-t .tr:not(.group) > .act{grid-column:4;grid-row:1;justify-self:end;gap:0}
   .watch-page .w-t .tr:not(.group) > .act:has(> .kebab, > .w-dd){flex-direction:column;
@@ -1367,17 +1378,16 @@ WATCH_PAGE_CSS = (
 .watch-page .wx-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
   gap:.4rem .75rem;
   margin:0 0 .5rem}
-.watch-page .pc{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:10rem auto;
+.watch-page .pc{display:grid;grid-template-columns:auto minmax(max-content,1fr);grid-template-rows:10rem auto;
   gap:.2rem .5rem}
 .watch-page .pc-y{display:flex;flex-direction:column;justify-content:space-between;font-size:.8rem;
   color:var(--text-muted);text-align:right;font-variant-numeric:tabular-nums}
-.watch-page .pcl{width:100%;height:100%;color:var(--orange-text);border-left:1px solid var(--border-soft);
+.watch-page .pcl{width:0;min-width:100%;height:100%;color:var(--orange-text);
+  border-left:1px solid var(--border-soft);
   border-bottom:1px solid var(--border-soft)}
 .watch-page .pc-x{grid-column:2;display:flex;justify-content:space-between;font-size:.8rem;
   color:var(--text-muted)}
-.watch-page .pc-x{flex-wrap:wrap;gap:0 .5rem;min-width:0}
-@media (max-width:599.98px){.watch-page .pc-x span:nth-child(2),
-  .watch-page .pc-x span:nth-child(4){display:none}}
+.watch-page .pc-x{gap:0 .75rem;white-space:nowrap}
 .watch-page .wx .tbl{overflow:auto;max-height:16rem;max-width:100%}
 .watch-page .wx table{border-collapse:collapse;font-size:.86rem;font-variant-numeric:tabular-nums}
 .watch-page .wx th,.watch-page .wx td{padding:.25rem .6rem;border-bottom:1px solid var(--border-soft);
@@ -1396,4 +1406,10 @@ WATCH_PAGE_CSS = (
 .watch-page .wx form.rm{margin:0;display:contents}
 .watch-page .ui-box .ui-hint{margin:.5rem 0 0}
 """
+    + stack_css(
+        ".w-t",
+        72.2,
+        46,
+        38,
+    )
 )

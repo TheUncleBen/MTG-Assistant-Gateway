@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import html
-import re
 from pathlib import Path
 
 import pytest
 
 from .conftest import FakeIdP, Harness, make_settings, running
+from .table_cells import cells
 from .test_admin import ADMIN, NAVIGATE, _with_admin, admin_browser
 from .test_decks_and_proxy import Browser
 
@@ -60,8 +60,8 @@ async def test_admins_see_who_added_each_model_and_can_remove_any(gw: Harness) -
         assert audit and audit[0]["detail"] == removed
         for path in ("/admin/activity", "/activity"):
             text = html.unescape((await b.http.get(path, headers=NAVIGATE)).text)
-            cells = "".join(re.findall(r"<span class='c-det'>(.*?)</span><span class='c-app'>", text))
-            assert "Sol Ring (added by bram)" in cells and '"card_key"' not in cells, path
+            shown = "".join(cells(text, "c-det"))
+            assert "Sol Ring (added by bram)" in shown and '"card_key"' not in shown, path
         assert "Card model removed" in html.unescape((await b.http.get("/activity", headers=NAVIGATE)).text)
         r = await b.http.post("/admin/models", data=one)
         assert r.headers["location"].startswith("/admin/models?err=model_gone")

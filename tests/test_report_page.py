@@ -111,7 +111,7 @@ def test_sections_are_flat_and_the_groups_are_inset_lists() -> None:
     ]
     assert "<span class='n'>72</span>" in links
     assert ">400 of 400 played</span>" in html
-    assert "<h3>About these Forge games</h3>" in html and "class='ui-table rv-seats'" in html
+    assert "<h3>About these Forge games</h3>" in html and "class='ui-table rv-seats stk'" in html
     assert "<div class='tr mine'>" in html and ">your deck</span>" in html
     model = html.split("id='rv-model'")[1].split("id='rv-valid'")[0]
     assert "rv-grp" not in model and "<details class='ig-info'" in model

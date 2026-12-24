@@ -3985,11 +3985,11 @@
     var data = null;
     dialog = make("div", "picker edhplay-dialog");
     var mine = dialog;
-    dialog.setAttribute("role", "dialog");
-    dialog.setAttribute("aria-modal", "true");
-    dialog.setAttribute("aria-labelledby", "edhplay-title");
     dialog.addEventListener("click", function (e) { if (e.target === dialog) close(); });
     var box = make("div", "pickbox");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-labelledby", "edhplay-title");
     var head = make("div", "head");
     var h = make("h2", "", "Play on EDHPlay");
     h.id = "edhplay-title";

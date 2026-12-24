@@ -785,7 +785,7 @@ INSTALL_CSS = (
     "@media (max-width:599.98px){.inst .actions .step-main{flex:1 1 100%;justify-content:center}}"
     ".inst .actions > .btn:only-child{flex:1 1 100%;justify-content:center}"
     ".inst .actions{container-type:inline-size}"
-    "@container (max-width:7em){.inst .actions .btn > svg{display:none}}"
+    "@container (max-width:7em){.inst .actions .btn{flex-wrap:wrap}}"
     ".inst :is(p,li) a:not([class]){color:var(--text);font-weight:700;text-decoration:underline;"
     "text-decoration-color:var(--orange);text-underline-offset:2px}"
     ".inst :is(p,li) a:not([class]):hover{color:var(--orange-text)}"

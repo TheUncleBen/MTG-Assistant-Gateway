@@ -26,7 +26,7 @@
   tabs.forEach(function (t) {
     t.addEventListener("click", function () { if (!t.disabled) show(t.getAttribute("data-src")); });
     t.addEventListener("keydown", function (e) {
-      var i = tabs.indexOf(t), d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      var i = tabs.indexOf(t), d = window.MtgTabStep(e);
       if (!d) return;
       e.preventDefault();
       var n = tabs[(i + d + tabs.length) % tabs.length];

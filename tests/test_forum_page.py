@@ -11,6 +11,7 @@ from mtg_gateway.forum_page import ARCHIVED, LOCKED
 from mtg_gateway.theme import esc
 
 from .conftest import Stack, stack_with
+from .table_cells import cells
 from .test_account_actions import _browser_apply
 from .test_approval_modes import SHIPPED
 from .test_decks_and_proxy import Browser, linked_user
@@ -260,7 +261,7 @@ async def test_the_thread_table_has_a_section_column_and_two_line_rows(member: B
     assert "fm-section" not in page
     row = re.search(r"<a class='tr' href='/forum/thread/700002'.*?</a>", page, re.S).group(0)
     assert "General" not in row
-    last = re.search(r"<span class='fm-last sm-hide'>(.*?)</span></a>", row, re.S).group(1)
+    last = cells(row, "fm-last")[0].removeprefix("<span>")
     assert last.startswith("<span class='fm-by'>amy</span> · <time class='ui-when'"), last
 
 

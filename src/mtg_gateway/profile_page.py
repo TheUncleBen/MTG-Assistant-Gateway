@@ -94,7 +94,7 @@ CSS = """
 .acc .pr-me .big,.pr-box .big{width:88px;height:88px;border-radius:50%;background:var(--surface-3);
   display:grid;place-items:center;font-size:2.2rem;font-weight:900;flex:none;overflow:hidden;color:var(--text)}
 .pr-box .big img{width:100%;height:100%;object-fit:cover;display:block}
-.acc .pr-me .ui-actions{margin:0}
+.acc .pr-me .ui-actions{margin:0 0 0 auto}
 .acc .ui-row label,.acc .ui-row .lab{font-weight:700}
 .acc .ui-row .help{margin:.15rem 0 0}
 .acc .ui-row.sw .ctl{justify-self:end}
@@ -506,8 +506,8 @@ def cards(
     only = (
         "<div class='card' id='archidekt-only'><h2>On Archidekt only</h2>"
         "<p>Your password, e-mail, Patreon link and account deletion are changed on Archidekt's own site.</p>"
-        f"<p><a class='btn btn-plain' href='{ON_ARCHIDEKT_URL}' target='_blank' rel='noopener noreferrer'>"
-        f"{icon('external')} Open Archidekt</a></p></div>"
+        f"<div class='ui-actions center'><a class='btn btn-plain' href='{ON_ARCHIDEKT_URL}' target='_blank' "
+        f"rel='noopener noreferrer'>{icon('external')} Open Archidekt</a></div></div>"
     )
     return {"profile": prof, "email": email, "defaults": defaults, "only": only}
 

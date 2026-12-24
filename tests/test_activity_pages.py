@@ -11,6 +11,7 @@ import pytest
 from mtg_gateway import activity_view
 
 from .conftest import FakeIdP, Harness, make_settings, running
+from .table_cells import cells
 from .test_admin import NAVIGATE, _with_admin, admin_browser
 from .test_decks_and_proxy import Browser
 
@@ -51,7 +52,7 @@ def _words(page: str) -> str:
 
 
 def _table(page: str) -> str:
-    return page.split("<div class='ui-table act-table'", 1)[1].split("<div class='loadmore'", 1)[0]
+    return page.split("<div class='ui-table act-table stk'", 1)[1].split("<div class='loadmore'", 1)[0]
 
 
 def _row(page: str, event: str) -> str:
@@ -119,7 +120,7 @@ async def test_admin_activity_names_labels_apps_and_members(gw: Harness) -> None
         )
         assert "A reused assistant token was refused" in reuse
         assert "<span class='k'>family</span> f-3" in reuse
-        assert "<span class='c-who'>bram</span>" in reuse
+        assert cells(reuse, "c-who") == ["bram"]
         assert (
             "<a class='btn btn-plain named' href='/admin/activity?sub=user-2'><span>Show bram only</span></a>"
             in reuse
@@ -340,7 +341,7 @@ async def test_admin_page_names_a_nameless_member_and_a_deck_it_cannot_name(gw: 
         assert (
             ">Show this member only</span></a>" in rejected and "Show a member with no name only" not in page
         )
-        cell = rejected.split("<span class='c-det'>", 1)[1].split("<span class='c-app'>", 1)[0]
+        cell = cells(rejected, "c-det")[0]
         assert "<span class='gone'>a deck that was removed</span>" in cell and "31337" not in cell
         assert "&quot;deck_id&quot;: &quot;31337&quot;" in rejected
     finally:

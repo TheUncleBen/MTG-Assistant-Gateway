@@ -3,6 +3,7 @@ from __future__ import annotations
 import html
 
 from .busy import outage
+from .theme import WIDEST_PHONE_EM, enlarged
 
 SIGNIN_FAILED = (
     "The sign-in couldn't be finished. Try again; if it keeps failing, tell the person who runs this gateway."
@@ -40,7 +41,10 @@ CSS = (
     ".sio{max-width:34rem;margin:1.5rem auto 0}"
     ".sio-p .ui-head{margin:0 0 .5rem}"
     ".sio-p p{margin:.5rem 0}"
+    ".sio-p{container-type:inline-size}"
     ".sio-p .ui-actions{margin-top:1rem}"
+    ".sio-p .ui-actions:not(:has(> :nth-child(2))){justify-content:center}"
+    f"@container {enlarged(WIDEST_PHONE_EM)}{{.sio-p .ui-actions > :is(.btn,button){{flex:1 1 auto}}}}"
     ".sio-p .notice{margin:.75rem 0}"
     ".sio-p .choice{margin-top:1rem}"
     ".sio-who{display:flex;flex-direction:column;gap:.1rem;font-size:1rem}"

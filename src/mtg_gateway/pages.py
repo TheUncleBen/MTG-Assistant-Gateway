@@ -2084,13 +2084,14 @@ def _archidekt_card(
         expires = _when(info.get("link_expires_at"))
         return (
             "<div class='card' id='archidekt'>"
-            f"<p>Linked to <strong>{html.escape(info['archidekt_username'] or '')}</strong> "
-            f"{ui.label('Active', 'green', 'check')}</p>"
+            "<p>Linked to <span class='as-one'>"
+            f"<strong>{html.escape(info['archidekt_username'] or '')}</strong> "
+            f"{ui.label('Active', 'green', 'check')}</span></p>"
             f"<p class='muted small'>Linked {ui.when(info['linked_at'])}. "
             f"Last used {ui.when(info['last_used_at']) or 'never'}."
             + (f" Archidekt's session stops working on {expires}; then you link again." if expires else "")
             + "</p>"
-            "<div class='ui-actions'>"
+            "<div class='ui-actions center'>"
             + ui.box_opener(
                 "Unlink and delete stored session", f"{DETAILS}?unlink=1", "unlink", kind="danger"
             )
@@ -2183,7 +2184,7 @@ def _forget_choices_card(csrf_in: str) -> str:
         "<div class='card' id='choices'>"
         "<p>Your views, card size, stats choices and dismissed tips follow your "
         "account to every device. Light or dark mode stays on each device.</p>"
-        "<div class='ui-actions'><button type='button' class='btn-plain' "
+        "<div class='ui-actions center'><button type='button' class='btn-plain' "
         f"{ui.box_open_attr('forget-choices')}>Forget my view choices…</button></div></div>"
         + ui.box(
             "forget-choices",
