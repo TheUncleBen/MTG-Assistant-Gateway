@@ -40,6 +40,7 @@ from mtg_gateway.mf_proxy import MysticForgeProxy
 from mtg_gateway.oidc import OIDCClient
 from mtg_gateway.scan import scryfall as scan_scryfall
 
+from . import parts as parts_of_the_suite
 from .fake_archidekt import FakeArchidekt
 from .fake_mystic_forge import fake_mystic_forge
 from .fake_scryfall import FakeScryfall
@@ -546,26 +547,45 @@ def pytest_configure(config: pytest.Config) -> None:
     )
 
 
-FIRST = {"test_site_checks_browser.py"}
-
-
-def part_of(items: list, part: int, parts: int) -> tuple[list, list]:
-    kept = [it for i, it in enumerate(items) if i % parts == part]
-    left = [it for i, it in enumerate(items) if i % parts != part]
-    return kept, left
-
-
 def pytest_collection_modifyitems(session: pytest.Session, config: pytest.Config, items: list) -> None:
-    items.sort(key=lambda it: it.path.name not in FIRST)
+    times = parts_of_the_suite.load()
+    by_id = {it.nodeid: it for it in items}
+    ids = list(by_id)
+    assert len(ids) == len(items), "two tests share one id"
     parts = os.environ.get("MTG_TEST_PARTS")
     if parts:
         part = int(os.environ.get("MTG_TEST_PART", ""))
         if not 0 <= part < int(parts):
             raise pytest.UsageError(f"MTG_TEST_PART {part} is not a part of {parts}")
-        kept, left = part_of(items, part, int(parts))
+        kept = parts_of_the_suite.split(ids, int(parts), times)[part]
+        whole = parts_of_the_suite.digest(ids)
+        note = f"part {part} of {parts}: {len(kept)} of {len(ids)} tests, list {whole}"
+        if hasattr(config, "workeroutput"):
+            config.workeroutput["part_note"] = note
+        else:
+            _PART_NOTES.add(note)
+        held = set(kept)
+        left = [it for it in items if it.nodeid not in held]
         if left:
             config.hook.pytest_deselected(items=left)
-        items[:] = kept
+        ids = kept
+    workers = int(os.environ.get("PYTEST_XDIST_WORKER_COUNT", "1"))
+    items[:] = [by_id[i] for i in parts_of_the_suite.slowest_first(ids, times, workers)]
+
+
+_PART_NOTES: set[str] = set()
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node: Any, error: object) -> None:
+    note = getattr(node, "workeroutput", {}).get("part_note")
+    if note:
+        _PART_NOTES.add(note)
+
+
+def pytest_terminal_summary(terminalreporter: Any) -> None:
+    for note in sorted(_PART_NOTES):
+        terminalreporter.write_line(note)
 
 
 @pytest.fixture(autouse=True)
