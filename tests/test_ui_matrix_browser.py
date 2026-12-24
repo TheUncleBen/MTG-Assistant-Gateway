@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import faulthandler
+
 import pytest
 
 from . import ui_matrix as M
@@ -48,6 +50,41 @@ def test_every_card_meets_the_ui_standard(screen: str) -> None:
     more = f"\n… {len(lines)} in all" if len(lines) > 60 else ""
     assert res.errors == [], "\n".join(res.errors[:20])
     assert lines == [], "\n".join(lines[:60]) + more
+
+
+@pytest.mark.parametrize("screen", [d.key for d in M.DISPLAYS])
+def test_every_pop_up_is_read_to_its_end_and_large_text_keeps_everything(
+    server: Server,  # noqa: F811
+    screen: str,
+) -> None:
+    if _chromium_path() == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    from . import ui_popups as U
+
+    faulthandler.cancel_dump_traceback_later()
+    with U.pictured(server):
+        sid, pending = _seed(server)
+        U.furnish(server)
+        server.app.state.gateway.decks.archidekt_budget.per_window = 100_000
+        res = U.sweep(server, sid, U.paths_of(pending), displays=[d for d in M.DISPLAYS if d.key == screen])
+    lines = [f.line() for f in res.findings]
+    more = f"\n… {len(lines)} in all" if len(lines) > 60 else ""
+    assert res.errors == [], "\n".join(res.errors[:20])
+    if screen in U.ELSEWHERE:
+        assert U.missed(res.sites, U.call_sites(), U.NOT_OPENED | U.ELSEWHERE[screen]) == []
+        assert U.unopened(res.ids, res.drawn, U.drawn_boxes(), U.BOXES_NOT_OPENED) == []
+    assert lines == [], "\n".join(lines[:60]) + more
+
+
+def test_every_panel_of_the_chat_cards_is_checked() -> None:
+    if _chromium_path() == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    from . import ui_cards
+
+    displays = [d for d in M.DISPLAYS if d.key == "app"]
+    res = ui_cards.sweep(displays=displays, themes=("light",), texts=(1,), kinds=set())
+    assert res.errors == [], "\n".join(res.errors[:20])
+    assert res.panels == ui_cards.panels()
 
 
 def test_the_page_shots_reach_the_page_end() -> None:
