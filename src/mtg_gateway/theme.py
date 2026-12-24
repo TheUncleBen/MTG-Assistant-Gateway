@@ -904,14 +904,14 @@ form.guarded button[data-guard]:disabled{pointer-events:none}
 .home .recent{--plain:clamp(0px,(16px - 1rem)*999,100%);display:grid;
   grid-template-columns:repeat(auto-fill,minmax(min(100%,10rem),1fr));gap:.75rem}
 @media (max-width:419.98px){ .home .recent{grid-template-columns:repeat(2,minmax(0,1fr))} }
-.home .recent a{display:grid;grid-template-columns:minmax(0,1fr);position:relative;border-radius:var(--radius);
-  overflow:clip;background:linear-gradient(135deg,#3a3a3a,#1f1f1f);color:#fff;text-decoration:none;
+.home .recent a{display:grid;grid-template-columns:minmax(0,1fr);position:relative;
+  border-radius:var(--radius);overflow:clip;background:linear-gradient(135deg,#3a3a3a,#1f1f1f);color:#fff;text-decoration:none;
   font-weight:700}
 .home .recent a > *{grid-area:1/1;min-width:0}
 .home .recent a .cover{justify-self:start;align-self:start;width:min(100%,max(var(--pic,100%),var(--plain)));
   aspect-ratio:16/9;min-height:var(--plain);background:center/cover no-repeat}
 .home .recent a .cover[style]{background-color:var(--surface-3)}
-.home .recent a span{align-self:end;padding:.4rem .5rem 0;
+.home .recent a span{align-self:end;padding:.4rem min(.5rem,8px) 0;
   border-bottom:.4rem solid transparent;
   background:linear-gradient(to top,rgba(0,0,0,.85),rgba(0,0,0,0)) border-box;
   font-size:.9rem;line-height:1.25;

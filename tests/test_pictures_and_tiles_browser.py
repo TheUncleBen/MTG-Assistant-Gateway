@@ -445,3 +445,16 @@ def test_the_pictures_of_my_decks_keep_their_size_and_the_name_moves_below(scree
             assert now["height"] == pytest.approx(was["width"] * 9 / 16, abs=1), (key, px)
             assert now["whole"] and now["below"] and now["inside"], (key, px, now)
             assert now["size"] == pytest.approx(was["size"] * px / 14, abs=0.1)
+
+
+@pytest.mark.parametrize("width", [600, 700, 800, 900, 1000, 1100, 1200, 1279, 1440, 1920])
+def test_the_pictures_of_my_decks_keep_their_size_in_every_computer_window(screen, server, width):  # noqa: F811
+    page = screen("laptop")
+    page.set_viewport_size({"width": width, "height": 900})
+    _open(page, server.base, "/")
+    page.wait_for_selector(".home .recent .rd a")
+    plain = [t["width"] for t in page.evaluate(DECK_TILES)]
+    for px in (28, 32):
+        page.evaluate("(px) => { document.documentElement.style.fontSize = px + 'px' }", px)
+        redrawn(page)
+        assert [t["width"] for t in page.evaluate(DECK_TILES)] == pytest.approx(plain, abs=1), px

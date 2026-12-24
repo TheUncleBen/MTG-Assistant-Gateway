@@ -587,9 +587,10 @@
   }
   function shown(box) { return box.getBoundingClientRect().width / box.offsetWidth; }
   function parted(text, room) {
-    var words = /[^\s-]+(?:[-\u2011][^\s-]+)+/g, word, range = document.createRange();
+    var words = /\S+/g, word, range = document.createRange();
     function wide(sum, line) { return sum + line.width; }
     while ((word = words.exec(text.data))) {
+      if (!/[^-\u2011][-\u2011][^-\u2011]/.test(word[0])) continue;
       range.setStart(text, word.index);
       range.setEnd(text, word.index + word[0].length);
       if (Array.prototype.reduce.call(range.getClientRects(), wide, 0) > room * 0.95) return true;
@@ -608,7 +609,9 @@
       var room = edge.width - (parseFloat(css.paddingLeft) + parseFloat(css.paddingRight)) * shown;
       if (range.getBoundingClientRect().width > room + 0.01 || parted(text, room)) return true;
     }
-    return Array.prototype.some.call(box.querySelectorAll(".mana ~ .nm, .nm:has(~ .mana)"), squeezed);
+    return Array.prototype.some.call(box.querySelectorAll(".nm"), function (name) {
+      return name.parentElement.querySelector(":scope > .mana") && squeezed(name);
+    });
   }
   function fit() {
     queued = false;

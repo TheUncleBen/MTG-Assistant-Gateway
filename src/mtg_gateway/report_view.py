@@ -2331,7 +2331,7 @@ a:hover{color:var(--orange-text);text-decoration-color:currentColor}
 svg.i{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;
   stroke-linejoin:round;vertical-align:-.15em;flex:none}
 
-h1{font-size:min(2rem,10vw);margin:.25rem 0 .75rem;overflow-wrap:break-word}
+h1{font-size:min(2rem, max(1.3rem, 10vw));margin:.25rem 0 .75rem;overflow-wrap:break-word}
 h2{font-size:min(1.5rem, max(1.2rem, 7.5vw));margin:0 0 .6rem}
 h3{font-size:1.1rem;margin:.75rem 0 .4rem} h4{font-size:1rem;margin:.6rem 0 .2rem} p{margin:.5rem 0}
 h3 small,h4 small{font-weight:400;color:var(--text-muted);font-size:.86rem;margin-left:.4rem}

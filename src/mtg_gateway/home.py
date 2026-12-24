@@ -51,13 +51,13 @@ HOME_CSS = """
 .home .home-decks .recent .rd > a{flex:1 0 auto}
 .home .home-decks .recent .rd > a span{margin-top:max(var(--ctl) - .15rem,
   clamp(0px,(1rem - 16px)*999,min(56.25%,var(--pic,100%)*.5625)))}
-.home .recent{--a:140px;--rail:80px;--room:calc(min(1200px,100vw - var(--rail)) - 58px - var(--side,0px))}
-body:not(.app,.navrail) .home .recent{--rail:0px}
+.home .recent{--a:140px;--rail:0px;--room:calc(min(1200px,100vw - var(--rail)) - 58px - var(--side,0px))}
+body.app .home .recent{--rail:80px}
 @media (min-width:600px) and (max-width:1279.98px) and ((pointer:coarse) or (hover:none)){
-  body:not(.app,.navrail) .home .recent{--rail:80px} }
+  .home .recent{--rail:80px} }
 @media (min-width:1280px){ .home .recent{--a:238px} .home .home-grid.side .recent{--side:350px} }
 @supports (width:calc(1px * round(down,tan(atan2(9px,2px)),1))){ @media (min-width:600px){
-  .home .recent{--fits:max(1,round(down,tan(atan2(var(--room) + 10.5px,var(--a) + 10.5px)),1));
+  .home .recent{--fits:max(1,round(down,tan(atan2(var(--room) + 10.6px,var(--a) + 10.5px)),1));
     --pic:calc((var(--room) + 10.5px) / var(--fits) - 10.5px)} } }
 .home .connect{margin:0 0 1rem}
 .home .connect .det .tx,.home .connect .det .ways{flex:0 0 100%;min-width:0}
