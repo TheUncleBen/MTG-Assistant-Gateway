@@ -68,8 +68,8 @@ in the files in `.github/workflows/`. Pull requests always run lint
 and unit tests. The unit tests run in eight parts, balanced by the times in
 `tests/test_times.json`, slowest tests first; every part reports, also when
 another fails, and prints how many tests of which list it ran. The page check
-runs beside them, and the click test after them on a pull request with the
-`full-sweep` label. Non-draft ones also build and smoke-test the image (unless only
+runs beside them in eight parts of its own, and the click test after both on a
+pull request with the `full-sweep` label. Non-draft ones also build and smoke-test the image (unless only
 docs or `android/` changed), run the end-to-end suite when relevant, and build
 the Android app when `android/` changed. The Android push test
 (`android-push-test.yml`) runs the app's notifications on an emulator for
@@ -127,7 +127,7 @@ runs them. It goes by a record of what each test file ran, read and listed
 the time between two full runs; a full run still comes before a merge.
 
 Starting the CI workflow by hand on a branch records that again. Afterwards
-save the logs of its eight test jobs and the page check, and run
+save the logs of its eight test jobs and eight page check jobs, and run
 `python -m tests.affected --learn LOG...` for the record and
 `python -m tests.parts LOG...` for the times.
 
@@ -138,7 +138,7 @@ differs from GitHub's, and runs the page check. `run TEST...` runs other tests
 after it. It needs Python 3.12, npm and `dpkg-deb`, and reaches PyPI, npm,
 `cdn.playwright.dev` and `archive.ubuntu.com`. When GitHub's machine changes,
 `python3 -m tests.github_machine save LOG` takes the new values from the log of
-the page check.
+a page check job.
 
 `npm ci --ignore-scripts --prefix tests/js` and then `python -m tests.js_check`
 check all JavaScript with ESLint, also the scripts inside HTML, Python and
