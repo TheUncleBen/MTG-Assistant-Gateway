@@ -262,7 +262,12 @@
     var name = img.getAttribute("alt") || img.getAttribute("title") || img.getAttribute("data-name") ||
       (holder ? holder.getAttribute("data-card") : "") || "";
     var decorative = img.hasAttribute("alt") && !img.getAttribute("alt").trim();
-    ph.textContent = name || "Image unavailable";
+    var words = ph;
+    if (img.parentElement && img.parentElement.matches(".deckview .c")) {
+      ph.innerHTML = "<span class='t'><span class='nm'></span></span>";
+      words = ph.querySelector(".nm");
+    }
+    words.textContent = name || "Image unavailable";
     if (decorative) {
       ph.setAttribute("aria-hidden", "true");
     } else {

@@ -1191,8 +1191,8 @@ html ul.decklist.grid{--tile-min:max(var(--a),min(300px,var(--big)))}
 html .deckview.stacks{--stack-w:calc(var(--tile-max) / 1.1);columns:max(var(--tile-min),var(--head-w,0px))}
 html .gf-row{column-gap:7px}
 html .gf-zone{padding-inline:14px}
+@media (max-width:599.98px){ html .gf-row{column-gap:4px} }
 @media (max-width:600px){
-  html .gf-row{column-gap:4px}
   html .deckview.grid .cards{grid-template-columns:repeat(2,minmax(0,1fr));--tile-max:187px}
   html .deckview.stacks{column-gap:10.5px;columns:max(100px,6.5em,var(--head-w,0px)) 2}
   html .deckview.stacks .cards{max-width:min(187px,calc(50cqw - 5.25px))} }
@@ -1221,12 +1221,13 @@ html :is(.cardgrid .pic,.deckview .c,.gf-card,.pptile .ppimg,.pppreview .ppbig,.
   html .cardview .pane:has(.flip:not([hidden])){--fit:min(100cqi,calc((100dvh - 133px) * 5 / 7))}
   html .cardview .pane > img{width:var(--fit)} }
 html .gf-card > .ph{padding:calc(4.9px / var(--shown))}
-@media (max-width:600px){ html .gf-card > .ph{padding:calc(3px / var(--shown))} }
+@media (max-width:599.98px){ html .gf-card > .ph{padding:calc(3px / var(--shown))} }
 .picwrap:has(> .wbtn) > .pic > :is(.ph,.img-fallback){padding-top:calc((var(--ctl) + .6rem) / var(--shown))}
 .words-try.ph,.words-try *{overflow-wrap:normal!important;word-break:normal!important}
 html .deckview .c > .ph{padding-top:max(12%,calc(2.432rem / var(--shown)));
   padding-bottom:max(8%,26px)}
 html .deckview .c > .ph > :is(.t,.ty){flex-shrink:0}
+html .deckview .c > .img-fallback{align-items:stretch}
 html .deckview.stacks .c:has(> .ph){container-type:size;aspect-ratio:5/7}
 html .deckview.stacks .c > .ph{padding-top:3%;padding-bottom:max(8%,26px);
   padding-left:max(42px,calc((2.717rem + 4px) / var(--shown)))}

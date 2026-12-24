@@ -1227,7 +1227,8 @@
       }
       return glyphs[key] + (parseFloat(s.letterSpacing) || 0) + (ch === NB ? parseFloat(s.wordSpacing) || 0 : 0);
     }
-    function inner(e) { var c = css(e); return e.getBoundingClientRect().width - c.padL - c.padR; }
+    function shrunk(e) { return e.matches(".ph") && e.offsetWidth ? e.getBoundingClientRect().width / e.offsetWidth : 1; }
+    function inner(e) { var c = css(e); return e.getBoundingClientRect().width - (c.padL + c.padR) * shrunk(e); }
     function beside(e) {
       var c = css(e), out = 0;
       if (!/flex$/.test(c.display) || /^column/.test(c.s.flexDirection) || c.s.flexWrap !== "nowrap") return 0;
@@ -1448,7 +1449,7 @@
         var c = seg.c[r.hi], q = rects(c)[rects(c).length - 1], right = q ? q.right + c.post : 0;
         for (var a = b.el, i = 0; a && a !== document.body && i < 4; a = above(a), i++) {
           if (css(a).clip && /auto|scroll/.test(css(a).s.overflowX)) return false;
-          if (right > a.getBoundingClientRect().right - css(a).padR + SLACK) return true;
+          if (right > a.getBoundingClientRect().right - css(a).padR * shrunk(a) + SLACK) return true;
         }
         return false;
       }
