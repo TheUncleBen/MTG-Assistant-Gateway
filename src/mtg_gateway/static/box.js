@@ -248,7 +248,10 @@
   }
   function setText(node, text) {
     if (!node) return;
-    Array.prototype.slice.call(node.childNodes).forEach(function (n) { if (n.nodeType !== 1 || n.textContent.trim()) node.removeChild(n); });
+    Array.prototype.slice.call(node.childNodes).forEach(function (n) {
+      var words = n.nodeType === 3 || (n.tagName === "SPAN" && !n.hasAttribute("aria-hidden") && n.textContent.trim());
+      if (words) node.removeChild(n);
+    });
     node.appendChild(document.createTextNode((node.firstChild ? " " : "") + text));
   }
   function confirm(o) {

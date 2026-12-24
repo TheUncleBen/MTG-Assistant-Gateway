@@ -143,50 +143,82 @@ def test_every_dialog_of_a_list_names_only_the_row_it_was_opened_from(go, path: 
     assert seen
 
 
-def test_a_count_on_a_button_replaces_the_count_before_it(go) -> None:
-    page = go("/lists")
-    got = page.evaluate(
-        """async () => {
-          const b = window.MtgBox.button('Add categories', 'primary');
-          b.insertAdjacentHTML('afterbegin', '<svg></svg>');
-          document.querySelector('main').appendChild(b);
-          const out = [];
-          for (const n of [2, 13, 4]) {
-            window.MtgBox.setText(b, 'Add ' + n + ' two-drop cards');
-            await new Promise((r) => setTimeout(r, 120));
-            out.push(b.textContent.replace(/\\s+/g, ' ').trim());
-          }
-          return [out, b.querySelectorAll('svg').length];
+def test_a_new_text_on_a_button_replaces_the_old_one_and_keeps_its_icon(go) -> None:
+    page = go("/decks/50/settings")
+    page.locator("[data-box-open='tplbox']").click()
+    box = page.locator("#tplbox")
+    ticks = box.locator("input[name=template]")
+    ticks.first.wait_for(state="visible")
+    ok = box.locator(".acts button[type=submit]")
+    icons = ok.locator("svg").count()
+    assert ticks.count() == 2
+    for tick, words in ((0, "Add 1 category"), (1, "Add 2 categories"), (0, "Add 1 category")):
+        ticks.nth(tick).click()
+        redrawn(page)
+        assert " ".join(ok.inner_text().split()) == words
+    kept = ok.evaluate(
+        """(b) => {
+          b.innerHTML = '<svg aria-hidden="true"><title>Add</title></svg><span aria-hidden="true">+</span>'
+            + '<span>Delete “<span class="glue">Must-cut</span>”</span>'
+            + ' and <span class="glue">Win-more</span>.';
+          window.MtgBox.setText(b, 'Delete “Win-more”');
+          return [b.querySelectorAll('svg').length, b.textContent];
         }"""
     )
-    assert got == [[f"Add {n} two-drop cards" for n in (2, 13, 4)], 1]
+    assert icons and kept == [1, "Add+ Delete “Win-more”"]
+
+
+def _reachable(page, mode: str | None) -> None:
+    page.evaluate(
+        "() => document.querySelectorAll('.cardview, .cardview *').forEach((e) => { e.scrollTop = 99999; })"
+    )
+    redrawn(page)
+    acts = page.locator(".cardview.open .acts, .cardview:not([hidden]) .acts").first
+    box = acts.evaluate(RECT)
+    assert acts.evaluate("(e) => e.scrollHeight - e.clientHeight") <= 1
+    ctl = 88 if mode == "browser" else 44
+    buttons = acts.locator("> .btn:visible").all()
+    assert len(buttons) > 2
+    for b in buttons:
+        r = b.evaluate(RECT)
+        assert _inside(r, box), (b.inner_text(), r, box)
+        lines = len({round(q[1]) for q in b.evaluate(LINES)})
+        assert r[3] - r[1] <= max(ctl, 48 * lines + 24), (b.inner_text(), r)
 
 
 @pytest.mark.parametrize("side", [False, True])
 @pytest.mark.parametrize("mode", SCALES)
-def test_every_button_of_the_card_viewer_can_be_reached(go, mode: str | None, side: bool) -> None:
+def test_every_button_of_the_viewer_can_be_reached_after_a_failed_add(
+    go, mode: str | None, side: bool
+) -> None:
     page = go("/decks/42")
+    page.route(
+        "**/collection/api/add",
+        lambda r: r.fulfill(status=500, content_type="application/json", body='{"error": "x"}'),
+    )
     _scale(page, mode)
     page.evaluate(
         "(side) => document.querySelector(side ? '.deckview li.row.side' : '.deckview li.row').click()", side
     )
     page.locator(".cardview .acts").wait_for()
     page.locator(".cardview .acts button", has_text="Add to binder").evaluate("(b) => b.click()")
-    page.locator(".cardview .acts .btn-outline-danger").wait_for()
+    page.locator(".cardview .acts .btn", has_text="Could not add").wait_for()
     quiet(page)
-    redrawn(page)
+    _reachable(page, mode)
+
+
+@pytest.mark.parametrize("mode", SCALES)
+def test_every_button_of_the_goldfish_viewer_can_be_reached(go, mode: str | None) -> None:
+    page = go("/decks/42/goldfish")
+    page.locator("main button:visible", has_text="Keep").first.click()
+    _scale(page, mode)
     page.evaluate(
-        "() => document.querySelectorAll('.cardview, .cardview *').forEach((e) => { e.scrollTop = 99999; })"
+        """() => document.querySelector('#gf-hand [data-id], .gf-hand .c, [data-zone=hand] .c, .gf-zone .c')
+          .click()"""
     )
-    redrawn(page)
-    acts = page.locator(".cardview .acts")
-    box = acts.evaluate(RECT)
-    ctl = 88 if mode == "browser" else 44
-    for b in acts.locator("> .btn:visible").all():
-        r = b.evaluate(RECT)
-        assert _inside(r, box), (b.inner_text(), r, box)
-        lines = len({round(q[1]) for q in b.evaluate(LINES)})
-        assert r[3] - r[1] <= max(ctl, 48 * lines + 24), (b.inner_text(), r)
+    page.locator(".cardview .acts .btn").first.wait_for()
+    quiet(page)
+    _reachable(page, mode)
 
 
 @pytest.mark.parametrize("mode", SCALES)
@@ -377,9 +409,32 @@ def test_the_color_tag_form_of_a_selection_fits_the_page(go, mode: str | None) -
         assert r[0] >= bar[0] - 1 and r[2] <= bar[2] + 1, (e.inner_text(), r, bar)
 
 
-@pytest.mark.parametrize("width", [360, 673])
+@pytest.mark.parametrize("width", [360, 412])
 def test_nothing_on_the_page_is_drawn_over_the_card_suggestions(go, width: int) -> None:
     page = go("/decks/42?view=stacks", width)
+    trail = page.locator(".deckview .stackhead .kebab.ww-trail")
+    for size in range(20, 47, 2):
+        page.evaluate(
+            """(word) => {
+              const head = document.querySelector('.deckview .stackhead h2, .deckview .stackhead');
+              window.__name = window.__name || (() => {
+                const walk = document.createTreeWalker(head, NodeFilter.SHOW_TEXT);
+                let t;
+                while ((t = walk.nextNode()))
+                  if (t.nodeValue.trim().length > 3 && !t.parentElement.closest('button')) return t;
+              })();
+              window.__name.nodeValue = word;
+            }""",
+            LONG_WORD[:size],
+        )
+        page.set_viewport_size({"width": width + 1, "height": 800})
+        redrawn(page)
+        page.set_viewport_size({"width": width, "height": 800})
+        settled(page)
+        redrawn(page)
+        if trail.count():
+            break
+    assert trail.count()
     page.evaluate(
         """() => window.scrollTo(0,
           document.querySelector('#quick').getBoundingClientRect().top + scrollY - 120)"""
@@ -388,25 +443,16 @@ def test_nothing_on_the_page_is_drawn_over_the_card_suggestions(go, width: int) 
     page.keyboard.type("so")
     page.locator("#quick-list li").first.wait_for()
     quiet(page)
-    for mark in ("", "ww-trail"):
-        over_it = page.evaluate(
-            """(mark) => {
-              const l = document.querySelector('#quick-list'), q = l.getBoundingClientRect();
-              const hits = new Set();
-              const kebabs = [...document.querySelectorAll('.deckview .stackhead .kebab')];
-              if (mark && kebabs[0]) {
-                const k = kebabs[0]; k.classList.add(mark);
-                k.style.cssText = 'position:absolute;top:0;right:0;left:auto';
-                const b = k.getBoundingClientRect();
-                k.style.transform = `translate(${q.left + 20 - b.left}px, ${q.top + 20 - b.top}px)`;
-              }
-              for (let y = q.top + 12; y < Math.min(q.bottom - 12, innerHeight - 90); y += 4)
-                for (let x = q.left + 12; x < q.right - 12; x += 4) {
-                  const e = document.elementFromPoint(x, y);
-                  if (e && !l.contains(e)) hits.add((e.closest('button, a') || e).className);
-                }
-              return [...hits].map(String);
-            }""",
-            mark,
-        )
-        assert over_it == [], (mark, over_it)
+    over_it = page.evaluate(
+        """() => {
+          const l = document.querySelector('#quick-list'), q = l.getBoundingClientRect();
+          const hits = new Set();
+          for (let y = q.top + 12; y < Math.min(q.bottom - 12, innerHeight - 90); y += 4)
+            for (let x = q.left + 12; x < q.right - 12; x += 4) {
+              const e = document.elementFromPoint(x, y);
+              if (e && !l.contains(e)) hits.add((e.closest('button, a') || e).className);
+            }
+          return [...hits].map(String);
+        }"""
+    )
+    assert over_it == []

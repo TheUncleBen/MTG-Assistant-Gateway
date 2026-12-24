@@ -547,7 +547,7 @@ button.disc:hover{background:var(--surface-3) padding-box;color:var(--text)}
 button.disc[aria-expanded=true]::after{transform:translateY(2px) rotate(-135deg)}
 button.disc:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .ww-trail{position:absolute !important;top:var(--ww-t,0px) !important;right:var(--ww-r,0px) !important;
-  left:auto !important;bottom:auto !important;margin:0 !important;transform:none !important;z-index:1}
+  left:auto !important;bottom:auto !important;margin:0 !important;transform:none !important}
 .ww-room{padding-right:calc(var(--ctl-icon,44px) + .25rem) !important;box-sizing:border-box}
 :has(> .ww-trail){position:relative}
 .ui-fold.folded{max-height:calc(var(--fold-lines,8) * 1.5em);overflow:hidden;

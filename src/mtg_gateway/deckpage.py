@@ -3145,7 +3145,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .banner .controls details.dd > summary.btn{width:100%}
   .banner .social-off{flex-basis:100%;margin:0;order:7}
 }
-.toolbar{padding:.5rem 1rem 1rem;position:relative;z-index:2}
+.toolbar{padding:.5rem 1rem 1rem;position:relative;z-index:1}
 .toolbar .controls{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:end}
 .toolbar .controls > form.views:first-child{grid-column:1 / -1}
 .toolbar form.quick{margin:0} .toolbar .quickrow{display:flex;gap:.5rem}
@@ -4009,7 +4009,7 @@ html.printpick-open{overflow:hidden}
 .pptile .ph,.pppreview .ph{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;
   box-sizing:border-box}
 .pptile:has(> .ppmark) .ph{padding-block:0;align-content:stretch;
-  grid-template-rows:minmax(1.6rem,1fr) auto minmax(0,1fr)}
+  grid-template-rows:minmax(calc(1.6rem / var(--shown,1)),1fr) auto minmax(0,1fr)}
 .pptile:has(> .ppmark) .ph::before{content:""}
 .pptile .ppcap{display:flex;flex-direction:column;gap:.2rem;min-width:0}
 .pptile .ppsetname{font-weight:700;font-size:.9rem;line-height:1.25;overflow-wrap:break-word}
