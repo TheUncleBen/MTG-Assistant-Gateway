@@ -6,6 +6,7 @@ on:
     paths:
       - "docker/forge/**"
       - "scripts/ci_smoke_forge.sh"
+      - "scripts/forge_openings.py"
       - "scripts/ci_measure_forge.sh"
       - "scripts/measure_recognition.py"
       - ".github/workflows/forge-image.yml"
@@ -13,6 +14,7 @@ on:
     paths:
       - "docker/forge/**"
       - "scripts/ci_smoke_forge.sh"
+      - "scripts/forge_openings.py"
       - "scripts/ci_measure_forge.sh"
       - "scripts/measure_recognition.py"
       - ".github/workflows/forge-image.yml"

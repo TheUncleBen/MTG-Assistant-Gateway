@@ -254,7 +254,8 @@ reach past the stack, so if your old version is older than the one named, also:
   variables set `MTG_TAG=0.7`, set `latest` or a dated version instead: `0.7` stays on 0.7.47.
   Update to the first dated version before the next one, because 0.7.47 and older don't announce
   a release dated January to September, on the 1st to the 9th of a month, or a second release on
-  one day (`2026.12.24.1`).
+  one day (`2026.12.24.1`). A gateway that skips this version stops showing update notices for
+  those releases, and Admin shows "last check failed" instead.
 - **0.7.47 or older:** before you update, check that your identity provider's and ntfy server's
   certificates don't chain to one of the eight root certificates the new certifi no longer
   trusts; the [CHANGELOG](../CHANGELOG.md) names them and gives a command to check.
