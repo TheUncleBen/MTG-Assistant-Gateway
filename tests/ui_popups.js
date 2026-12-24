@@ -387,7 +387,7 @@
       if (el.parentElement.closest('svg') || (el.tagName === 'IMG' && spots.has(el)) || el.closest('.toast, .msel-native, [data-pp-skip]') || !drawn(el)) continue;
       const r = el.getBoundingClientRect(), field = el.matches('input, select, textarea');
       if (r.width < 6 || r.height < 6 || (!field && el.matches(CTL) && squash(el.innerText))) continue;
-      const art = !el.matches(CTL), key = art ? 'svg ' + (el.innerHTML || el.getAttribute('src') || el.alt) : 'control ' + el.tagName + (field && (el.id || el.name || el.getAttribute('aria-label')) || label(el)).replace(/\d+/g, '#');
+      const art = !el.matches(CTL), key = art ? 'svg ' + (el.innerHTML || el.getAttribute('src') || el.alt) : 'control ' + el.tagName + (field && (el.id || el.name || el.getAttribute('aria-label')) || label(el).replace(/, \d+ new$/, '')).replace(/\d+/g, '#');
       const mark = field && getComputedStyle(el, '::placeholder'), shown = mark && !/^rgba\(.*, 0\)$|^transparent$/.test(mark.color) && px(mark.opacity) !== 0;
       rec.bare.set(el, { el, inner: inside(el), key, art, full: field && !!el.value, hint: shown && !el.value ? el.placeholder || '' : '', field: field && !el.matches('[type=checkbox], [type=radio], [type=range], [type=file], [type=color]') && fontPx(el),
         what: name(el) + ' "' + label(art ? el.parentElement : el) + '"' + (art ? ' in ' + name(el.parentElement) : '') });
