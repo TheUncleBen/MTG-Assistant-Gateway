@@ -91,12 +91,14 @@ def test_the_box_look_is_rounder_and_softer_than_the_panels_in_both_themes() -> 
     )
     assert re.search(r"\.mtgbox \.bh\{--th:1\.25rem;[^}]*position:relative;\s*min-height:var\(--ctl\)", css)
     centred = (
-        ".mtgbox .bh > .bx{position:absolute;top:max(0px, calc(var(--tp) + .65 * var(--th) - 22px));right:0}"
+        ".mtgbox .bh > .bx{position:absolute;"
+        "top:max(0px, calc(var(--tp) + .65 * var(--th) - var(--ctl) / 2));right:0}"
     )
     assert centred in css
-    assert (
-        '.mtgbox .bh h2::before{content:"";float:right;width:calc(var(--ctl-icon) + .5rem);height:1.3em}'
-        in css
+    assert re.search(
+        r'\.mtgbox \.bh::before\{content:"";float:right;width:max\(var\(--ctl-icon\) \+ \.5rem, 2\.4375em\);'
+        r"\s*height:max\(var\(--ctl\), var\(--tp\) \+ \.65 \* var\(--th\) \+ var\(--ctl\) / 2\)\}",
+        css,
     )
     assert re.search(
         r"\.mtgbox \.bx,\.mtgbox a\.bx\{[^}]*width:var\(--ctl-icon\);\s*height:var\(--ctl\);"
