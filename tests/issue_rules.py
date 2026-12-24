@@ -1039,4 +1039,51 @@ RULES: list[Rule] = [
         ),
         covers=("card names", "pick lists"),
     ),
+    Rule(
+        "IR-110",
+        "A check that cannot see the fault it is named for (12-24 T18): each widened page check finds "
+        "its planted fault and passes the sound page",
+        (
+            "tests/test_check_plants_browser.py::test_a_planted_fault_is_found_and_the_sound_page_passes",
+            "tests/test_check_plants_browser.py::test_a_word_is_broken_only_where_it_is_longer_than_its_line",
+            "tests/test_ui_matrix_browser.py::test_the_opened_phone_search_is_checked_for_a_cut_hint",
+        ),
+        covers=("page matrix",),
+    ),
+    Rule(
+        "IR-111",
+        "The page check misses a page, a screen or a state (12-24 T17): the matrix lists every page, "
+        "the 940 px window and the empty, waiting and broken states",
+        (
+            "tests/test_ui_matrix_browser.py::test_the_matrix_lists_every_page_and_screen",
+            "tests/test_ui_matrix_browser.py::test_the_package_box_is_checked_with_no_packages",
+            "tests/test_ui_matrix_browser.py::test_the_comments_panel_is_checked_with_no_comments",
+            "tests/test_ui_matrix_browser.py::test_the_collection_is_checked_with_broken_pictures",
+        ),
+        covers=("page matrix",),
+    ),
+    Rule(
+        "IR-112",
+        "A round measured in another font than GitHub's (12-24 T25): the browser draws the app's first font",
+        (
+            "tests/test_font_browser.py::test_the_browser_draws_the_apps_first_font",
+            "tests/test_font_browser.py::test_the_font_check_sees_another_font",
+        ),
+        covers=("fonts",),
+    ),
+    Rule(
+        "IR-113",
+        "A pop-up is not read to its end, or large text cuts, drops or resizes something in it "
+        "(12-24): planted faults are found and sound pages stay silent",
+        (
+            "tests/test_ui_popups_browser.py::test_each_planted_fault_is_found",
+            "tests/test_ui_popups_browser.py::test_each_sound_page_stays_silent",
+            "tests/test_ui_popups_browser.py::test_a_button_that_changes_the_page_is_pressed_again_on_the_next_page",
+            "tests/test_ui_matrix_browser.py::test_every_pop_up_is_read_to_its_end_and_large_text_keeps_everything",
+        ),
+        covers=(
+            "pop-ups",
+            "menus",
+        ),
+    ),
 ]

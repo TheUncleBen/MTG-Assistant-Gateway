@@ -12,16 +12,7 @@ from .waits import open_page
 
 pytest.importorskip("playwright")
 
-SCREENS = {
-    "app": ([d for d in M.DISPLAYS if d.key == "app"], (1, 2)),
-    "fold-cover": ([d for d in M.DISPLAYS if d.key == "fold-cover"], (1, 2)),
-    "fold-600": ([d for d in M.DISPLAYS if d.key == "fold-600"], (1, 2)),
-    "fold-884": ([d for d in M.DISPLAYS if d.key == "fold-884"], (1, 2)),
-    "fold-open": ([d for d in M.DISPLAYS if d.key == "fold-open"], (1, 2)),
-    "tablet": ([d for d in M.DISPLAYS if d.key == "tablet"], (1, 2)),
-    "laptop": ([d for d in M.DISPLAYS if d.key == "laptop"], (1, 2)),
-    "desktop": ([d for d in M.DISPLAYS if d.key == "desktop"], (1, 2)),
-}
+SCREENS = {d.key: ([d], (1, 2)) for d in M.DISPLAYS}
 
 
 @pytest.mark.parametrize("screen", list(SCREENS))
@@ -31,8 +22,8 @@ def test_every_page_meets_the_ui_standard(server: Server, screen: str) -> None: 
     sid, pending = _seed(server)
     server.app.state.gateway.decks.archidekt_budget.per_window = 100_000
     displays, texts = SCREENS[screen]
-    res = M.sweep(server, sid, M.pages(pending), displays=displays, texts=texts)
-    lines = [f.line() for f in res.findings]
+    res = M.sweep(server, sid, M.every_page(pending), displays=displays, texts=texts)
+    lines = res.grouped()
     more = f"\n… {len(lines)} in all" if len(lines) > 60 else ""
     assert res.errors == [], "\n".join(res.errors[:20])
     assert lines == [], "\n".join(lines[:60]) + more
@@ -52,11 +43,10 @@ def test_every_card_meets_the_ui_standard(screen: str) -> None:
     assert lines == [], "\n".join(lines[:60]) + more
 
 
-@pytest.mark.parametrize("screen", [d.key for d in M.DISPLAYS])
-def test_every_pop_up_is_read_to_its_end_and_large_text_keeps_everything(
-    server: Server,  # noqa: F811
-    screen: str,
-) -> None:
+POP_PARTS = 3
+
+
+def _pops(server: Server, screen: str, part: int | None, **only):  # noqa: F811
     if _chromium_path() == "missing":
         pytest.skip("no Chromium available for Playwright")
     from . import ui_popups as U
@@ -66,14 +56,162 @@ def test_every_pop_up_is_read_to_its_end_and_large_text_keeps_everything(
         sid, pending = _seed(server)
         U.furnish(server)
         server.app.state.gateway.decks.archidekt_budget.per_window = 100_000
-        res = U.sweep(server, sid, U.paths_of(pending), displays=[d for d in M.DISPLAYS if d.key == screen])
+        paths = U.paths_of(pending)
+        if part is not None:
+            paths = U.part_of(paths, part, POP_PARTS)
+        return U.sweep(server, sid, paths, displays=[d for d in M.DISPLAYS if d.key == screen], **only)
+
+
+@pytest.mark.parametrize("part", range(POP_PARTS))
+@pytest.mark.parametrize("screen", [d.key for d in M.POP_DISPLAYS])
+def test_every_pop_up_is_read_to_its_end_and_large_text_keeps_everything(
+    server: Server,  # noqa: F811
+    screen: str,
+    part: int,
+) -> None:
+    res = _pops(server, screen, part)
     lines = [f.line() for f in res.findings]
     more = f"\n… {len(lines)} in all" if len(lines) > 60 else ""
     assert res.errors == [], "\n".join(res.errors[:20])
-    if screen in U.ELSEWHERE:
-        assert U.missed(res.sites, U.call_sites(), U.NOT_OPENED | U.ELSEWHERE[screen]) == []
-        assert U.unopened(res.ids, res.drawn, U.drawn_boxes(), U.BOXES_NOT_OPENED) == []
     assert lines == [], "\n".join(lines[:60]) + more
+
+
+@pytest.mark.parametrize("screen", ["app", "laptop"])
+def test_every_pop_up_in_the_code_is_opened(server: Server, screen: str) -> None:  # noqa: F811
+    from . import ui_popups as U
+
+    res = _pops(server, screen, None, themes=("light",), modes=U.MODES[:1])
+    assert res.errors == [], "\n".join(res.errors[:20])
+    assert set(U.ELSEWHERE) == {"app", "laptop"}
+    assert U.missed(res.sites, U.call_sites(), U.NOT_OPENED | U.ELSEWHERE[screen]) == []
+    assert U.unopened(res.ids, res.drawn, U.drawn_boxes(), U.BOXES_NOT_OPENED) == []
+
+
+def test_the_parts_of_the_pop_up_check_hold_every_page_once() -> None:
+    from . import ui_popups as U
+
+    paths = U.paths_of("PENDING")
+    parts = [U.part_of(paths, n, POP_PARTS) for n in range(POP_PARTS)]
+    assert sorted(p for part in parts for p in part) == sorted(paths)
+    spent = [sum(U.COST.get(p, U.OTHER_COST) for p in part) for part in parts]
+    assert max(spent) - min(spent) < 60
+    assert set(U.COST) <= set(paths)
+
+
+HANDOVER_PAGES = [
+    "/install?for=claude",
+    "/install?for=claude-code",
+    "/install?for=chatgpt",
+    "/install?for=codex",
+    "/install?for=skill",
+    "android:/install?for=android",
+    "android:/install?for=skill",
+    "android:/install",
+    "android:/app",
+    "android:/account",
+    "/cards?q=s",
+    "/guide/search?q=deck",
+    "/#topsearch",
+    "/decks/42#pkgbox",
+    "/decks/42#comments",
+]
+
+
+def test_the_matrix_lists_every_page_and_screen() -> None:
+    from mtg_gateway import guide
+
+    from . import test_site_checks_browser as sites
+
+    listed = M.every_page("PENDING")
+    topics = [f"/guide/{sid}" for *_, secs in guide.PARTS for sid, _icon, _label in secs]
+    wanted = [*HANDOVER_PAGES, *topics, *sites.PUBLIC, *sites.ADMIN, *M.pages("PENDING")]
+    assert {p for p in wanted if p not in listed} == set(M.NOT_PAGES)
+    assert len(listed) == len(set(listed))
+    assert list(SCREENS) == [d.key for d in M.DISPLAYS]
+    assert {d.width for d in M.DISPLAYS} >= {360, 412, 600, 673, 720, 800, 834, 884, 940, 984, 1280, 1920}
+
+
+BROKEN_SHOWN = """() => {
+  const spots = [...document.querySelectorAll('main .thumbbtn')]
+    .filter((b) => b.querySelector('img.img-broken'));
+  return spots.length > 3 && spots.every((b) => {
+    const r = b.getBoundingClientRect();
+    return r.width > 20 && r.height > 20 && !b.querySelector('img').checkVisibility();
+  });
+}"""
+STATE_SCREENS = [d for d in M.DISPLAYS if d.key in ("app", "fold-600", "between", "laptop")]
+
+
+def _state(server: Server, path: str, shows: str) -> None:  # noqa: F811
+    if _chromium_path() == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    sid, _pending = _seed(server)
+    server.app.state.gateway.decks.archidekt_budget.per_window = 100_000
+    res = M.sweep(server, sid, [path], displays=STATE_SCREENS, themes=("light",), menus=False, probe=shows)
+    assert res.errors == [], "\n".join(res.errors[:20])
+    assert len(res.probes) == len(STATE_SCREENS) * 2
+    assert [p for p in res.probes if not p[-1]] == []
+    lines = [f.line() for f in res.findings]
+    assert lines == [], "\n".join(lines[:60])
+
+
+def test_the_package_box_is_checked_with_no_packages(server: Server) -> None:  # noqa: F811
+    _state(
+        server,
+        "/decks/42#pkgbox",
+        "() => { const e = document.querySelector('#package .ui-empty');"
+        " return !!e && e.checkVisibility() && /You have no packages yet/.test(e.innerText); }",
+    )
+
+
+def test_the_comments_panel_is_checked_with_no_comments(server: Server) -> None:  # noqa: F811
+    _state(
+        server,
+        "/decks/42#comments",
+        "() => { const e = document.querySelector('#comments');"
+        " return /\\b0 comments\\b/.test(e.innerText) && /No comments yet/.test(e.innerText); }",
+    )
+
+
+@pytest.mark.parametrize("path", M.BROKEN_PAGES)
+def test_the_collection_is_checked_with_broken_pictures(server: Server, path: str) -> None:  # noqa: F811
+    from . import ui_popups as U
+
+    with U.pictured(server):
+        _state(server, path, BROKEN_SHOWN)
+
+
+@pytest.mark.parametrize(
+    "hint, cut", [("Search every card and every deck you have ever saved here", True), ("Find", False)]
+)
+def test_the_opened_phone_search_is_checked_for_a_cut_hint(
+    server: Server,  # noqa: F811
+    monkeypatch,
+    hint: str,
+    cut: bool,
+) -> None:
+    if _chromium_path() == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    opens, shown, again = M.STATES["topsearch"]
+    hinted = f"document.querySelector('.topbar .topsearch input').placeholder = {hint!r}"
+    write = f"() => {{ {hinted}; return {again}; }}"
+    monkeypatch.setitem(M.STATES, "topsearch", (opens, shown, write))
+    sid, _ = _seed(server)
+    phone = [d for d in M.DISPLAYS if d.key == "phone"]
+    res = M.sweep(server, sid, ["/#topsearch"], displays=phone, themes=("light",), texts=(1,), menus=False)
+    assert res.errors == []
+    assert bool([f for f in res.findings if f.kind == "cut-placeholder"]) is cut
+
+
+def test_the_second_theme_starts_where_the_first_one_stood(server: Server) -> None:  # noqa: F811
+    if _chromium_path() == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    sid, _ = _seed(server)
+    app = [d for d in M.DISPLAYS if d.key == "app"]
+    res = M.sweep(server, sid, ["/decks/42?view=scroll"], displays=app, texts=(1,), menus=False)
+    assert res.errors == []
+    seen = [{(f.kind, f.el, f.msg) for f in res.findings if f.theme == t} for t in ("light", "dark")]
+    assert seen[0] == seen[1]
 
 
 def test_every_panel_of_the_chat_cards_is_checked() -> None:
@@ -85,6 +223,63 @@ def test_every_panel_of_the_chat_cards_is_checked() -> None:
     res = ui_cards.sweep(displays=displays, themes=("light",), texts=(1,), kinds=set())
     assert res.errors == [], "\n".join(res.errors[:20])
     assert res.panels == ui_cards.panels()
+
+
+UNDER_THE_BUTTON = """(e) => { const s = document.createElement('style');
+s.textContent = '.detail .top.x h1{padding-right:0} .detail .top.x h1::before{display:none}';
+document.head.append(s); }"""
+
+
+@pytest.mark.parametrize("planted", [True, False])
+def test_a_close_button_over_a_cards_long_title_is_found(monkeypatch, planted: bool) -> None:
+    if _chromium_path() == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    from . import ui_cards as C
+
+    *case, opened = next(c for c in C.cases() if c[0] == "deck-detail-long")
+
+    def then(card) -> None:
+        opened(card)
+        if planted:
+            card.locator("#dname").evaluate(UNDER_THE_BUTTON)
+
+    monkeypatch.setattr(C, "cases", lambda: [(*case, then)])
+    res = C.sweep(
+        displays=[d for d in M.DISPLAYS if d.key == "phone"],
+        themes=("light",),
+        texts=(1, 2),
+        kinds={"overlap-200"},
+    )
+    assert res.errors == []
+    assert any("Close" in f.msg for f in res.findings) is planted
+
+
+@pytest.mark.parametrize("again", [False, True])
+def test_a_browser_that_stops_answering_is_replaced(
+    server: Server,  # noqa: F811
+    monkeypatch,
+    again: bool,
+) -> None:
+    import threading
+
+    sid, _ = _seed(server)
+    sound = M.HOLD_SCROLL
+    monkeypatch.setattr(M, "HOLD_SCROLL", "() => new Promise(() => {})")
+    if not again:
+        threading.Timer(5, lambda: setattr(M, "HOLD_SCROLL", sound)).start()
+    res = M.sweep(
+        server,
+        sid,
+        ["/guide"],
+        displays=[d for d in M.DISPLAYS if d.key == "app"],
+        themes=("light",),
+        texts=(1,),
+        menus=False,
+        probe="1",
+        patience=6,
+    )
+    assert res.errors == (["/guide app: the browser stopped answering twice"] if again else [])
+    assert len(res.probes) == (0 if again else 1)
 
 
 def test_the_page_shots_reach_the_page_end() -> None:

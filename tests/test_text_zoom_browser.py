@@ -228,6 +228,8 @@ MID_WORD_IN_COLUMN = """
   document.head.appendChild(off);
   const inner = (el) => {
     const cs = getComputedStyle(el);
+    if (el.matches('input')) return ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight']
+      .reduce((w, k) => w - parseFloat(cs[k]), el.offsetWidth);
     return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   };
   const columnOf = (el) => {

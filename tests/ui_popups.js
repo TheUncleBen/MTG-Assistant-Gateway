@@ -3,7 +3,6 @@
   const P = (window.__pp = { base: {}, seen: {}, scale: 0 });
   const CTL =
     'button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=menuitem], [role=menuitemcheckbox], [role=option], [role=tab]';
-  const PICTURE = 'img, .pic, .thumb, .cover, span.ph, picture, .art';
   const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const px = (v) => parseFloat(v) || 0;
@@ -22,6 +21,10 @@
 
   const drawn = (el) => {
     if (!el.checkVisibility({ visibilityProperty: true })) return false;
+    if (el.namespaceURI === 'http://www.w3.org/2000/svg' && el.closest('text')) {
+      const q = el.getBoundingClientRect();
+      if (q.width < 1 || q.height < 1) return false;
+    }
     for (let a = el; a && a !== document.documentElement; a = a.parentElement) {
       const cs = getComputedStyle(a);
       if (px(cs.opacity) === 0) return false;
@@ -107,7 +110,7 @@
     if (!c || squash(c.innerText)) return null;
     const g = c.querySelector('svg');
     const cs = getComputedStyle(c);
-    if (!g || !/, 0\)$|transparent/.test(cs.backgroundColor) || (px(cs.borderTopWidth) && !/, 0\)$|transparent/.test(cs.borderTopColor))) return null;
+    if (!g || !/^rgba\(.*, 0\)$|transparent/.test(cs.backgroundColor) || (px(cs.borderTopWidth) && !/^rgba\(.*, 0\)$|transparent/.test(cs.borderTopColor))) return null;
     return g.getBoundingClientRect();
   };
   const SPOTS = [
@@ -147,12 +150,49 @@
     if (!cs.maskImage || cs.maskImage === 'none' || !/transparent|, 0\)/.test(cs.maskImage)) return false;
     const solid = (e, part) => {
       const c = getComputedStyle(e, part);
-      return !(part && (c.content === 'none' || c.display === 'none')) && !/, 0(\.\d+)?\)$|transparent/.test(c.backgroundColor);
+      return !(part && (c.content === 'none' || c.display === 'none')) && !/^rgba\(.*, 0(\.\d+)?\)$|transparent/.test(c.backgroundColor);
     };
     if (!solid(b)) return false;
     for (let a = b.parentElement; a && a !== document.body; a = a.parentElement)
       if (solid(a) || solid(a, '::before') || solid(a, '::after')) return false;
     return true;
+  };
+
+  const CLOSE = '.bx, .close, [aria-label^="Close"]';
+  const paints = (e) => {
+    const cs = getComputedStyle(e);
+    return !/^rgba\(.*, 0\)$|transparent/.test(cs.backgroundColor) || cs.backgroundImage !== 'none' || e.matches('img, video, canvas');
+  };
+  const closeWatch = (root, items, out) => {
+    const all = [...root.querySelectorAll(CLOSE)].filter((e) => drawn(e) && !e.closest('.toast'));
+    const x = all.find((e) => /^Close/.test(e.getAttribute('aria-label') || '')) || all[0];
+    if (!x) return null;
+    const pics = pictures(root).filter(drawn).map((el) => ({ kind: 'picture', el, box: () => el.getBoundingClientRect(), what: name(el) }));
+    const told = new Set();
+    const tell = (kind, el, msg) => { if (!told.has(kind)) out.push({ kind, el, msg }); told.add(kind); };
+    const me = { kind: 'control', el: x, box: () => x.getBoundingClientRect() };
+    return () => {
+      const at = hit(me, 0), q = x.getBoundingClientRect();
+      if (!at.ok) { tell('close-away', name(x), 'the Close button does not stay in view while the pop-up scrolls: ' + at.why); return; }
+      const all = root.getBoundingClientRect(), far = Math.min(all.right, innerWidth) - q.right, low = q.top - Math.max(0, all.top);
+      if (far > Math.max(24, q.width) || low > Math.max(24, q.height * 1.5))
+        tell('close-away', name(x), 'the Close button is not at the pop-up\'s top right: ' + Math.round(far) + 'px from its right side, ' + Math.round(low) + 'px from its top');
+      const cx = q.left + q.width / 2, cy = q.top + q.height / 2, half = 22, tall = 22;
+      const l = cx - half, r = Math.min(cx + half, document.documentElement.clientWidth), t = cy - tall, b = cy + tall;
+      for (const it of [...items, ...pics]) {
+        if (it.el === x || x.contains(it.el) || (it.kind !== 'text' && it.el.contains(x))) continue;
+        const o = it.box();
+        if (!o) continue;
+        const x0 = Math.max(l, o.left), x1 = Math.min(r, o.right), y0 = Math.max(t, o.top), y1 = Math.min(b, o.bottom);
+        if (x1 - x0 <= 1 || y1 - y0 <= 1) continue;
+        const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+        if (clipper(it.el, mx, my, it.kind === 'text')) continue;
+        const over = document.elementsFromPoint(mx, my).filter((e) => e !== x && !x.contains(e));
+        const top = over.findIndex((e) => e === it.el || it.el.contains(e));
+        if (top < 0 ? getComputedStyle(it.el).pointerEvents !== 'none' : over.slice(0, top).some((e) => paints(e) && !e.contains(it.el))) continue;
+        tell('close-covers', it.what, 'lies ' + Math.round(x1 - x0) + 'x' + Math.round(y1 - y0) + 'px under the Close button\'s 44px corner');
+      }
+    };
   };
 
   P.reach = async (root, opts) => {
@@ -174,6 +214,15 @@
       });
     };
     probe();
+    if (root !== document.body) {
+      const lone = root.closest('.mtgbox, [role=dialog]') || root.querySelector('.mtgbox, [role=dialog]');
+      const bad = lone && boxButton(lone, drawn);
+      if (bad) out.push({ kind: 'box-button', el: name(bad.el) + ' "' + label(bad.el) + '"', msg: bad.msg });
+    }
+    for (const sg of root.querySelectorAll(SWITCHES)) {
+      const why = drawn(sg) && stacked(sg) && lineHolds(sg);
+      if (why) out.push({ kind: 'seg-wrap', el: name(sg), msg: why });
+    }
     const boxes = [root, ...root.querySelectorAll('*')].filter((e) => !e.matches('textarea') && scrolls(e, 'y') && drawn(e));
     for (let a = root.parentElement; a && a !== document.body; a = a.parentElement) if (scrolls(a, 'y')) boxes.push(a);
     const start = boxes.map((b) => b.scrollTop);
@@ -207,6 +256,8 @@
       await frame();
     };
     let steps = 0;
+    const watch = root === document.body ? null : closeWatch(root, items, out);
+    if (watch && boxes.length) watch();
     for (const b of boxes) {
       if (shuts.length) await staysShut(b);
       for (let k = 0; k < 80 && b.scrollTop + b.clientHeight < b.scrollHeight - 1; k++) {
@@ -215,6 +266,7 @@
         await frame();
         steps++;
         probe();
+        if (watch) watch();
         if (seeThrough(b) && !out.some((f) => f.kind === 'pop-through'))
           out.push({ kind: 'pop-through', el: name(b), msg: 'its own ground fades out at its edge while it scrolls, so the page or a bar shows through it' });
         if (b.scrollTop === was) break;
@@ -287,7 +339,10 @@
     return { out, items: items.length, scrollers: boxes.length, steps };
   };
 
-  const fontPx = (el) => px(getComputedStyle(el).fontSize) * (el.currentCSSZoom || 1);
+  const fontPx = (el) => {
+    const size = px(getComputedStyle(el).fontSize), box = el instanceof SVGGraphicsElement && el.ownerSVGElement && el.getScreenCTM();
+    return size * (box ? Math.hypot(box.b, box.d) : el.currentCSSZoom || 1);
+  };
 
   const pathOf = (el, root) => {
     const parts = [];
@@ -299,9 +354,11 @@
     return parts.reverse().join('>');
   };
 
+  const foldsWith = (box) => [...document.querySelectorAll('button[aria-expanded=false][aria-controls]')].some((b) => b.getAttribute('aria-controls') === box.id && drawn(b));
   const seenBox = (it) => {
     const r = it.box();
     if (!r) return null;
+    const folded = new Set();
     const cut = [
       ['left', r.left + Math.min(1.5, r.width / 4), r.top + r.height / 2],
       ['right', r.right - Math.min(1.5, r.width / 4), r.top + r.height / 2],
@@ -309,10 +366,10 @@
       ['bottom', r.left + r.width / 2, r.bottom - Math.min(3, r.height / 4)],
     ].map(([side, x, y]) => {
       const by = clipper(it.el, x, y, it.kind === 'text');
-      if (by && !scrolls(by, 'y') && !scrolls(by, 'x')) return side + ' by ' + name(by);
+      if (by && !scrolls(by, 'y') && !scrolls(by, 'x')) { if (by.matches('.ui-fold.folded') && foldsWith(by)) folded.add(side); return side + ' by ' + name(by); }
       return '';
     }).filter(Boolean);
-    return { r: { l: r.left, t: r.top + scrollY, w: r.width, h: r.height }, cut };
+    return { r: { l: r.left, t: r.top + scrollY, w: r.width, h: r.height }, cut: folded.size === 4 ? [] : cut };
   };
   const layerOf = (el) => {
     for (let a = el; a && a !== document.body; a = a.parentElement) {
@@ -322,18 +379,36 @@
     return null;
   };
 
+  const OFF = 2000;
+  const strip = (el, r) => {
+    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+      if (!/auto|scroll/.test(getComputedStyle(a).overflowX) || a.scrollWidth <= a.clientWidth + 1) continue;
+      const left = a.getBoundingClientRect().left - a.scrollLeft;
+      return r.right > left && r.left < left + a.scrollWidth;
+    }
+    return false;
+  };
+  const clear = (el) => /^rgba\(.*, 0\)$|^transparent$/.test(getComputedStyle(el).color) && getComputedStyle(el).backgroundClip !== 'text';
+  const keyOf = (el) => 'control ' + (el.matches('input, select, textarea') && (el.id || el.name || el.getAttribute('aria-label')) || label(el).replace(/, \d+ new$/, '')).replace(/\d+/g, '#');
+  const worded = (root) => [...root.querySelectorAll(CTL)].filter((e) => squash(e.innerText) && !e.matches(':disabled') && e.offsetWidth > 2 && e.offsetHeight > 2 && drawn(e));
   P.snap = (root) => {
-    const rec = { text: new Map(), pics: new Map(), words: '' };
+    const rec = { text: new Map(), pics: new Map(), words: '', hid: new Map() };
     const lines = new Map();
     for (const it of collect(root)) {
       if (it.kind !== 'text') continue;
       const r = it.box();
-      if (!r) continue;
+      if (!r || (r.right < -OFF && !strip(it.el, r)) || r.bottom < -OFF || (r.left > document.documentElement.scrollWidth + OFF && !strip(it.el, r)) || (!(it.el instanceof SVGElement) && clear(it.el))) continue;
       let t = lines.get(it.node);
       if (!t) {
-        t = { node: it.node, el: it.el, live: !!it.el.closest('[role=status], [aria-live], .toast'), text: it.text, h: fontPx(it.el), what: name(it.el) + ' "' + it.text.slice(0, 60) + '"' };
+        t = { node: it.node, el: it.el, live: !!it.el.closest('[role=status], [aria-live], .toast'), text: it.text, h: fontPx(it.el), head: headOf(it.el) && fontPx(headOf(it.el)), title: titleOf(it.el) && fontPx(titleOf(it.el)), what: name(it.el) + ' "' + it.text.slice(0, 60) + '"' };
         lines.set(it.node, t);
       }
+    }
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (lines.has(n) || !n.nodeValue.trim() || !n.parentElement || n.parentElement instanceof SVGElement) continue;
+      const cs = getComputedStyle(n.parentElement);
+      rec.hid.set(n, px(cs.fontSize));
     }
     const nth = new Map();
     for (const t of lines.values()) {
@@ -342,17 +417,38 @@
       nth.set(p, n + 1);
       rec.text.set(p + '|' + n, t);
     }
-    for (const el of root.querySelectorAll(PICTURE)) {
-      if (!drawn(el) || el.closest('header.topbar, .tabbar, .avatar, [class*=avatar], .brand')) continue;
+    const spots = new Set(pictures(root).filter(drawn));
+    const inside = (el) => {
+      for (let a = el.parentElement; a && root.contains(a); a = a.parentElement) if (spots.has(a)) return true;
+      return false;
+    };
+    for (const el of spots) {
+      if (inside(el)) continue;
       const r = el.getBoundingClientRect();
-      if (r.width < 30 || r.height < 30) continue;
-      if (el.parentElement.closest(PICTURE) && root.contains(el.parentElement.closest(PICTURE))) continue;
       rec.pics.set(pathOf(el, root), { el, w: r.width, h: r.height, what: name(el) + ' in ' + name(el.parentElement) });
     }
+    rec.words = squash([...rec.text.values()].map((t) => t.text).join(' ')).toLowerCase();
+    rec.beside = wordsBesideNames(rec);
+    rec.bare = new Map();
+    rec.cells = new Set([...root.querySelectorAll('.ui-table.stk .cel')].filter(drawn));
+    for (const el of root.querySelectorAll(CTL + ', svg, img')) {
+      if (el.parentElement.closest('svg') || (el.tagName === 'IMG' && spots.has(el)) || el.closest('.toast, .msel-native, [data-pp-skip]') || !drawn(el)) continue;
+      const r = el.getBoundingClientRect(), field = el.matches('input, select, textarea');
+      if (r.width < 6 || r.height < 6 || (!field && el.matches(CTL) && squash(el.innerText))) continue;
+      const art = !el.matches(CTL), key = art ? 'svg ' + (el.innerHTML.replace(/ style="[^"]*"/g, '') || el.getAttribute('src') || el.alt) : keyOf(el);
+      const mark = field && getComputedStyle(el, '::placeholder'), shown = mark && !/^rgba\(.*, 0\)$|^transparent$/.test(mark.color) && px(mark.opacity) !== 0;
+      rec.bare.set(el, { el, inner: inside(el), key, art, full: field && !!el.value, hint: shown && !el.value ? el.placeholder || '' : '', field: field && !el.matches('[type=checkbox], [type=radio], [type=range], [type=file], [type=color]') && fontPx(el),
+        what: name(el) + ' "' + label(art ? el.parentElement : el) + '"' + (art ? ' in ' + name(el.parentElement) : '') });
+    }
+    rec.worded = new Map();
+    for (const e of worded(root)) rec.worded.set(keyOf(e), (rec.worded.get(keyOf(e)) || 0) + 1);
+    rec.bar = root.querySelector('header.topbar') && barName();
+    rec.split = new Set([...rec.text.values()].filter((t) => nameInPlace(t.el) && !wordsWhole(t.el)).map((t) => t.node));
     rec.flat = new Set();
     P.flat(root, (kind, key) => rec.flat.add(kind + '|' + key), '');
     return rec;
   };
+
 
   const overlaps = (root) => {
     const list = [];
@@ -379,7 +475,7 @@
       if (!layers.has(it.el)) layers.set(it.el, layerOf(it.el));
       const trim = it.kind === 'text' ? Math.min((b - t) * 0.18, 6) : 1;
       const link = it.kind === 'control' && it.el.matches('a:not(.btn)');
-      const tile = link && ((/^inline/.test(getComputedStyle(it.el).display) && /, 0\)$|transparent/.test(getComputedStyle(it.el).backgroundColor)) || [...it.el.children].some((k) => !/^inline/.test(getComputedStyle(k).display)));
+      const tile = link && ((/^inline/.test(getComputedStyle(it.el).display) && /^rgba\(.*, 0\)$|transparent/.test(getComputedStyle(it.el).backgroundColor)) || [...it.el.children].some((k) => !/^inline/.test(getComputedStyle(k).display)));
       list.push({ it, tile, stack: it.el.closest('.stacks .cards > *'), l, t: t + trim, r: rt, b: b - trim, layer: layers.get(it.el) });
     }
     list.sort((x, y) => x.t - y.t);
@@ -417,16 +513,74 @@
     }
     return widest > room * 0.97 - 2;
   };
-  const excused = (t, grew, opts) => {
+  const headOf = (el) => {
+    const h = el.closest('h1, h2, h3'), count = el.closest('.cn');
+    return h && h.matches('h2') ? h : count && (count.closest('h2') || count.parentElement.querySelector(':scope > h2'));
+  };
+  const SECTION_PX = 1.2 * px(getComputedStyle(document.documentElement).fontSize);
+  const excused = (t, grew, was, factor) => {
     if (t.el.closest('.tabbar') && grew > 1.1) return 'nav-label';
     const h = t.el.closest('h1, h2, h3');
-    const count = t.el.closest('.cn');
-    if (((h && h.matches('h2')) || (count && count.parentElement.querySelector('h2'))) && fontPx(h || t.el.closest('.cn').parentElement.querySelector('h2')) >= innerWidth * 0.06 - 0.6) return 'section-heading';
-    if (h && h.style.zoom && grew > 0.99 && wordFills(h)) return 'whole-word';
-    if (!h && grew >= opts.factor * 0.75 - 0.01) return 'body-type';
+    const titled = atTitleLimit(t.el, grew, was.title);
+    if (titled) return titled;
+    if (placeNameFault(t.el, grew, factor) === '') return 'place-name';
+    const head = headOf(t.el);
+    if (head && fontPx(head) >= innerWidth * 0.06 - 0.6 && (Math.abs(fontPx(t.el) - fontPx(head)) < 0.5 || grew >= Math.max(fontPx(head) / (was.head || SECTION_PX), innerWidth * 0.06 / SECTION_PX) - 0.03)) return 'section-heading';
+    if (h && h.style.zoom && grew > 0.99 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5 && wordFills(h)) return 'whole-word';
     return '';
   };
 
+  const namedOnesOf = (el) => {
+    const row = el.closest('.ui-table.stk .tr:not(.th)');
+    if (!row) return [];
+    return [...row.querySelectorAll(':scope > .cel')].filter((c) => drawn(c) && [...c.querySelectorAll(':scope > .cl')].some(drawn) && [...c.querySelectorAll(':scope > .cv')].some(drawn));
+  };
+  const toWords = (s) => squash(s).toLowerCase().split(' ').filter(Boolean);
+  const stem = (w) => w.replace(/:$/, '').replace(/ies$/, 'y').replace(/(ss|sh|ch|x)es$/, '$1').replace(/([^s])s$/, '$1');
+  const newNamedCells = (el, now, base) => namedOnesOf(el).filter((c) => !base.cells.has(c)).map((c) => {
+    const shown = [...now.text.values()].filter((t) => c.contains(t.el));
+    return { c, names: shown.filter((t) => t.el.closest('.cl')).flatMap((t) => toWords(t.text).map(stem)), values: shown.filter((t) => t.el.closest('.cv')) };
+  }).filter((c) => c.names.length && c.values.length);
+  const movedToNamedCell = (was, now, base, used) => {
+    const cells = newNamedCells(was.el, now, base), parts = was.text.split('·').map(squash).filter(Boolean);
+    const taken = [...used];
+    const bare = (t) => toWords(t.text.replace(/^\s*·|·\s*$/g, '')).join(' ');
+    const free = (unit) => !taken.some((u) => u.nodes.some((node) => unit.nodes.includes(node)) && (u.piece < 0 || unit.piece < 0 || u.piece === unit.piece));
+    const all = parts.length > 0 && parts.every((part) => {
+      const said = toWords(part), words = said.length > 1 && said[0] === 'in' ? said.slice(1) : said;
+      return cells.some((c) => {
+        const wanted = [said, words, words.filter((w) => !c.names.includes(stem(w)))].map((w) => w.join(' ')).filter(Boolean);
+        const units = c.values.map((t) => ({ said: bare(t), nodes: [t.node], piece: -1 }));
+        units.push({ said: toWords(c.values.map((t) => t.text).join(' ')).join(' '), nodes: c.values.map((t) => t.node), piece: -1 });
+        if (parts.length > 1)
+          for (const t of c.values) t.text.split('·').forEach((piece, n) => units.push({ said: toWords(piece).join(' '), nodes: [t.node], piece: n }));
+        const hit = units.find((u) => u.said && wanted.includes(u.said) && free(u));
+        if (hit) taken.push(hit);
+        return !!hit;
+      });
+    });
+    if (all) used.splice(0, used.length, ...taken);
+    return all;
+  };
+  const captionOfNewCell = (was, now, base) => {
+    const row = was.el.closest('.ui-table.stk .tr:not(.th)'), caption = toWords(was.text).map(stem).join(' ');
+    if (!row) return false;
+    let whole = was.el;
+    while (whole !== row && toWords(whole.textContent).map(stem).join(' ') === caption) whole = whole.parentElement;
+    if (whole === row || !toWords(whole.textContent).map(stem).join(' ').startsWith(caption + ' ')) return false;
+    const value = toWords(whole.textContent).slice(toWords(was.text).length).join(' ');
+    return newNamedCells(was.el, now, base).some((c) => c.names.join(' ') === caption && (' ' + toWords(c.values.map((t) => t.text).join(' ')).join(' ') + ' ').includes(' ' + value + ' '));
+  };
+  const signOfWords = (was, now, base) => {
+    const link = was.el.closest(CTL), before = new Set([...base.text.values()].map((t) => t.node));
+    if (!link || link === was.el || /[\p{L}\p{N}]/u.test(was.text)) return false;
+    return [...now.text.values()].some((t) => link.contains(t.el) && !before.has(t.node) && /\p{L}/u.test(t.text));
+  };
+  const inStackedRow = (el) => !!el.closest('.ui-table.stk .tr:not(.th)');
+  const wordsBesideNames = (rec) => squash([...rec.text.values()].filter((t) => !t.el.closest('.ui-table.stk .cel > .cl')).map((t) => t.text).join(' ')).toLowerCase();
+
+  const GROWTH_SLACK = 0.02;
+  const CLOCK = /under a minute|\d+ h \d+ min|\d+ (s|sec|min|h)\b/g;
   P.compare = (root, base, opts) => {
     const out = [];
     out.excused = [];
@@ -439,30 +593,32 @@
     };
     const now = P.snap(root);
     now.nodes = new Map([...now.text.values()].map((t) => [t.node, t]));
-    now.words = new Map([...now.text.values()].map((t) => [t.text, t]));
-    const words = squash([...now.text.values()].map((t) => t.text).join(' ')).toLowerCase();
-    const named = new Set([...root.querySelectorAll('[aria-label], [title], [placeholder]')].filter(drawn)
-      .flatMap((e) => [e.getAttribute('aria-label'), e.getAttribute('title'), e.getAttribute('placeholder')]).filter(Boolean).map((s) => squash(s).toLowerCase()));
-    const shorts = opts.shorts || [];
+    const words = now.words, times = (all, part) => all.split(part).length;
+    const shorts = opts.shorts || [], used = [], besideNow = wordsBesideNames(now), besideWas = base.beside;
     for (const [k, was] of base.text) {
       let t = now.text.get(k);
       if (!t && was.el.isConnected && was.node.isConnected && root.contains(was.el)) t = now.nodes.get(was.node);
-      if (!t) t = now.words.get(was.text);
       if (!t) {
         const low = was.text.toLowerCase();
         if (was.live) continue;
-        if (words.includes(low) || named.has(low)) continue;
-        if (shorts.some(([a, b]) => a === was.text && words.includes(b.toLowerCase()))) continue;
-        if (was.el instanceof SVGElement && was.el.getAttribute('display') === 'none' && [...was.el.parentElement.querySelectorAll('text')].filter(drawn).length > 1) {
-          out.excused.push({ rule: 'axis-label', el: was.what, grew: 0 });
-          continue;
+        const like = [...now.text.values()].find((o) => o.text === was.text);
+        const inRow = inStackedRow(was.el);
+        if (inRow ? times(besideNow, low) >= times(besideWas, low) : times(words, low) >= times(base.words, low)) {
+          if (like && like.h / was.h < opts.factor - GROWTH_SLACK) t = like;
+          else continue;
         }
+      }
+      if (!t) {
+        const low = was.text.toLowerCase();
+        if (/ so far\.?$/.test(low) && low.replace(CLOCK, '@') !== low && words.replace(CLOCK, '@').includes(low.replace(CLOCK, '@'))) continue;
+        if (movedToNamedCell(was, now, base, used) || captionOfNewCell(was, now, base) || signOfWords(was, now, base)) continue;
+        if (shorts.some(([a, b]) => a === was.text && words.includes(b.toLowerCase()))) continue;
         add('gone-200', was.what.replace(/\d+/g, '#'), was.what, 'shown at 100% text, not drawn at ' + opts.pct + '%');
         continue;
       }
       const grew = t.h / was.h;
-      if (grew < opts.factor - 0.05) {
-        const rule = excused(t, grew, opts);
+      if (grew < opts.factor - GROWTH_SLACK) {
+        const rule = excused(t, grew, was, opts.factor);
         if (rule) { out.excused.push({ rule, el: t.what, grew: +grew.toFixed(2) }); continue; }
         add('text-stays', name(t.el) + '|' + grew.toFixed(1), t.what, 'type of ' + was.h.toFixed(1) + 'px at 100% and ' + t.h.toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
       }
@@ -470,12 +626,46 @@
     for (const [k, was] of base.pics) {
       const el = was.el.isConnected && root.contains(was.el) ? was.el : (now.pics.get(k) || {}).el;
       if (!el || !drawn(el)) {
-        if (!now.pics.size) add('gone-200', 'pic|' + was.what, was.what, 'a picture shown at 100% text, not drawn at ' + opts.pct + '%');
+        if (now.pics.size < base.pics.size) add('gone-200', 'pic|' + was.what, was.what, 'a picture shown at 100% text, not drawn at ' + opts.pct + '%');
         continue;
       }
       const r = el.getBoundingClientRect();
-      if (r.width > was.w * 1.03 + 2 || r.height > was.h * 1.03 + 2)
-        add('pic-grew', was.what, was.what, 'a picture ' + Math.round(was.w) + 'x' + Math.round(was.h) + 'px at 100% and ' + Math.round(r.width) + 'x' + Math.round(r.height) + 'px at ' + opts.pct + '%');
+      if (Math.abs(r.width - was.w) > 1 || Math.abs(r.height - was.h) > 1)
+        add('pic-grew', was.what, was.what, 'a picture ' + was.w.toFixed(1) + 'x' + was.h.toFixed(1) + 'px at 100% and ' + r.width.toFixed(1) + 'x' + r.height.toFixed(1) + 'px at ' + opts.pct + '%');
+    }
+    for (const t of now.text.values()) {
+      const was = base.hid.get(t.node), grew = was && px(getComputedStyle(t.el).fontSize) / was;
+      if (was && !base.words.includes(t.text.toLowerCase()) && grew < opts.factor - GROWTH_SLACK && !excused({ ...t, h: fontPx(t.el) }, grew, {}, opts.factor))
+        add('text-stays', name(t.el) + '|new' + grew.toFixed(1), t.what, 'words that show only at large text: type of ' + was.toFixed(1) + 'px at 100% and ' + (was * grew).toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
+    }
+    const count = (rec, key) => [...rec.bare.values()].filter((b) => b.key === key).length;
+    for (const [el, was] of base.bare) {
+      const on = el.isConnected && root.contains(el) && drawn(el);
+      const t = now.bare.get(el) || (!on && [...now.bare.values()].find((b) => b.key === was.key));
+      if (t && was.field && t.field) {
+        const grew = t.field / was.field;
+        if (grew < opts.factor - GROWTH_SLACK)
+          add('text-stays', was.what + '|field', was.what, 'the field\'s type is ' + was.field.toFixed(1) + 'px at 100% and ' + t.field.toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
+        const wrong = was.hint && !t.full && t.hint !== was.hint && !shorts.some(([a, b]) => a === was.hint && b === t.hint) && (t.hint ? hintFault(on ? el : t.el, was.hint) : 'is gone');
+        if (wrong)
+          add('gone-200', was.what + '|hint', was.what, 'its hint "' + was.hint + '" at 100% text is ' + (t.hint ? '"' + t.hint + '"' : 'gone') + ' at ' + opts.pct + '%, which ' + wrong);
+      }
+      if (on || was.inner) continue;
+      if (count(now, was.key) >= count(base, was.key)) continue;
+      if (!was.art && !was.field) {
+        if (el.href && !/^\s*(#|javascript:)/i.test(el.getAttribute('href')) && worded(root).some((e) => e.href === el.href)) continue;
+        const more = worded(root).filter((e) => keyOf(e) === was.key).length - (base.worded.get(was.key) || 0);
+        if (count(now, was.key) + Math.max(0, more) >= count(base, was.key)) continue;
+      }
+      if (was.art && namedOnesOf(el).some((c) => [...now.bare.values()].some((b) => b.what === was.what && b.key === was.key && c.contains(b.el) && !base.cells.has(c)))) continue;
+      const holder = was.art && el.parentElement && el.parentElement.closest(CTL);
+      if (holder && !drawn(holder)) continue;
+      add('gone-200', was.what.replace(/\d+/g, '#'), was.what, (was.art ? 'an icon' : 'a control') + ' shown at 100% text, not drawn at ' + opts.pct + '%');
+    }
+    if (base.bar && base.bar.shown) for (const msg of barNameFaults(base.bar.size, opts.factor)) add('server-name', msg, name(base.bar.brand) + ' "' + base.bar.says + '"', msg + ' at ' + opts.pct + '%');
+    for (const t of now.text.values()) {
+      const broken = nameInPlace(t.el) && !base.split.has(t.node) && !wordsWhole(t.el);
+      if (broken) add('place-name', name(t.el), t.what, 'a card name in an empty picture place breaks inside a word at ' + opts.pct + '%');
     }
     P.flat(root, (kind, key, el, msg) => { if (!base.flat.has(kind + '|' + key)) add(kind, key, el, msg); }, opts.pct + '%');
     return out;
@@ -545,7 +735,7 @@
     });
   P.quiet = async () => {
     await frame();
-    for (let i = 0; i < 100 && (pending() || document.querySelector('.mtgbox-scrim.out')); i++) await sleep(15);
+    for (let i = 0; i < 400 && (pending() || document.querySelector('.mtgbox-scrim.out')); i++) await sleep(4);
     await frame();
   };
   let sent = 0, open = 0;
@@ -562,11 +752,12 @@
     await P.quiet();
   };
   P.sent = () => sent;
+  P.waiting = () => open;
   P.loaded = async () => {
     await frame();
-    for (let i = 0; i < 60; i++) {
-      if (![...document.querySelectorAll('.loading, .skel, [aria-busy=true]')].some((e) => drawn(e) && e.closest('[role=dialog], .printpick, .cardview, .mtgbox'))) break;
-      await sleep(25);
+    for (let i = 0; i < 150; i++) {
+      if (!open && ![...document.querySelectorAll('.loading, .skel, [aria-busy=true]')].some((e) => drawn(e) && e.closest('[role=dialog], .printpick, .cardview, .mtgbox'))) break;
+      await sleep(10);
     }
   };
 
@@ -609,7 +800,7 @@
   const OPEN = 'details.dd > summary, details.pickm > summary, [aria-haspopup]:not([aria-haspopup=false]), .kebab, [data-box-open], .sp-open, .msel-btn, input[role=combobox], input[list], ' +
     '.cardlink, button[data-card], a[data-card], .deckview .row, .deckview .c, .bn-open, [data-bell], [data-bell-open]';
   P.openers = (root) => {
-    const out = [], count = {};
+    const out = [], count = {}, words = {};
     const all = [...new Set([...root.querySelectorAll(OPEN), ...[...root.querySelectorAll('button, a.btn')].filter((b) => /…\s*$/.test(squash(b.textContent))),
       ...[...root.querySelectorAll('button:not([role=option], [role=menuitemcheckbox], [role=tab], [role=switch], .bx, .close), [role=button]' + (root === document.body ? ', main a[href][class]' : ', a[href][role=menuitem], .menu a[href]'))]])];
     for (const el of all) {
@@ -621,10 +812,13 @@
       const box = el.getAttribute('data-box-open') || '';
       const sig = [el.tagName, [...el.classList].filter((c) => !/^(on|sel|active|mv-|wide-word)/.test(c)).sort().join('.'), el.getAttribute('aria-haspopup') || '', box,
         /…\s*$/.test(squash(el.textContent)) || el.matches('.msel-btn, input') || root !== document.body ? label(el).replace(/“[^”]*”/g, '“”') : '', card ? 'card' : '', up ? up.classList[0] || '' : ''].join('|');
-      const n = (count[sig] = (count[sig] || 0) + 1);
-      if (n > (el.matches('.kebab, summary') && root === document.body ? 2 : 1)) continue;
       const plain = !el.matches(OPEN) && !/…\s*$/.test(squash(el.textContent));
-      out.push({ el, plain, sig: sig + '#' + n, what: name(el) + ' "' + label(el).slice(0, 40) + '"' });
+      const many = plain && root === document.body, word = label(el).replace(/“[^”]*”/g, '“”').replace(/\d+/g, '#');
+      if (many && (words[sig] = words[sig] || new Set()).has(word)) continue;
+      if (many) words[sig].add(word);
+      const n = (count[sig] = (count[sig] || 0) + 1);
+      if (n > (many ? 4 : el.matches('.kebab, summary') && root === document.body ? 2 : 1)) continue;
+      out.push({ el, plain, more: many && n > 1 ? 'more|' + location.pathname.replace(/\d+/g, '#') + '|' + sig + word : '', sig: sig + '#' + n, what: name(el) + ' "' + label(el).slice(0, 40) + '"' });
     }
     return out;
   };
@@ -657,6 +851,39 @@
     el.dispatchEvent(new PointerEvent('pointerdown', at));
     el.dispatchEvent(new PointerEvent('pointerup', at));
     el.click();
+  };
+  const until = async (find) => {
+    for (let i = 0; i < 200; i++) {
+      const got = find();
+      if (got) return got;
+      await sleep(20);
+    }
+    return null;
+  };
+  const go = {
+    find: async (what, hidden) => {
+      const one = typeof what === 'function' ? what : () => [...document.querySelectorAll(what)].find((e) => hidden || drawn(e));
+      const el = await until(one);
+      if (!el) throw new Error('not on this page: ' + what);
+      for (let a = el; a; a = a.parentElement) if (a.tagName === 'DETAILS' && !a.open) a.open = true;
+      return el;
+    },
+    row: (fits) => go.find(() => [...document.querySelectorAll('.deckview .row[data-card], .deckview .c[data-card]')].find((c) => drawn(c) && fits(c))),
+    type: (el, words) => {
+      el.focus();
+      el.setAttribute('data-pp-typed', '');
+      el.value = words;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    },
+    menu: (el) => P.press({ el, context: true }),
+    item: async (words) => {
+      const el = await until(() => [...document.querySelectorAll('.ctxmenu [role^=menuitem], .ctxmenu button, .ctxmenu a')].find((e) => drawn(e) && words.test(squash(e.innerText))));
+      if (!el) throw new Error('no menu entry ' + words);
+      const from = el.closest('.ctxmenu');
+      el.click();
+      await until(() => !from || !from.isConnected || !drawn(from));
+      await P.quiet();
+    },
   };
   P.closeAll = async () => {
     for (const i of document.querySelectorAll('input[data-pp-typed]')) {
@@ -691,6 +918,8 @@
   };
   P.shape = (root) => hash([...root.querySelectorAll('*')].map((e) => e.tagName + '.' + (typeof e.className === 'string' ? e.className : '')).join(' ') +
     squash(root.innerText));
+  P.look = (root) => hash([...root.querySelectorAll('*')].map((e) => e.tagName + '.' + (typeof e.className === 'string' ? e.className : '')).join(' ') +
+    squash(root.innerText).replace(/\d+/g, '#'));
 
   P.fixedOver = () => {
     const out = [];
@@ -731,7 +960,7 @@
   };
 
   P.run = async (opts) => {
-    const res = { found: [], popups: [], stuck: [], excused: [] };
+    const res = { found: [], popups: [], stuck: [], excused: [], changed: [] };
     const seen = new Map(opts.seen || []);
     const deadline = performance.now() + opts.budget;
     const texts = opts.scales;
@@ -756,6 +985,20 @@
       let top = [document.body];
       pressed = [];
       for (const step of path) {
+        if (step.go !== undefined) {
+          const was = new Set(floating());
+          try { await P.places[step.go](go); } catch (e) { res.stuck.push(step.what + ': ' + e.message); return []; }
+          const open = () => (step.root ? [...document.querySelectorAll(step.root)].filter(drawn) : P.fresh(was)).filter((e) => !e.closest('.toast'));
+          await P.quiet();
+          await until(() => open().length);
+          await P.quiet();
+          await P.loaded();
+          pressed.push(step.what);
+          top = open();
+          const over = top.filter((e) => e.closest('[aria-modal=true], .mtgbox-scrim'));
+          if (over.length) top = over;
+          continue;
+        }
         if (step.load) {
           if (!drawn(step.load) && window.MtgBox && window.MtgBox.openElement) { window.MtgBox.openElement(step.load.id); await P.quiet(); }
           if (!drawn(step.load)) return [];
@@ -783,17 +1026,57 @@
         else return [];
         await P.quiet();
         await P.loaded();
+        const onlyToasts = () => P.fresh(was).every((e) => e.closest('.toast'));
         const typed = !step.run && op.el.matches('input');
         if (!P.fresh(was).length) { await P.answered(calls); await P.loaded(); }
         for (let i = 0; typed && i < 40 && !P.fresh(was).length; i++) await sleep(20);
-        if (opts.first && step.depth && step.plain && P.fresh(was).every((e) => e.closest('.toast'))) { await sleep(1200); await P.quiet(); }
-        if (step.depth && !P.fresh(was).length && top.every((t) => !drawn(t))) { await sleep(90); await P.quiet(); await P.loaded(); }
+        if (opts.first && step.depth && step.plain && onlyToasts()) { for (let i = 0; i < (P.waiting() ? 60 : 15) && onlyToasts(); i++) await sleep(20); await P.quiet(); }
+        if (step.depth && !P.fresh(was).length && top.every((t) => !drawn(t))) { for (let i = 0; i < 6 && !P.fresh(was).length; i++) await sleep(15); await P.quiet(); await P.loaded(); }
         const news = P.fresh(was);
         const kept = step.depth && !typed ? top.filter((t, i) => t.isConnected && drawn(t) && P.shape(t) !== shapes[i]) : [];
         top = news.length ? news : kept;
         if (!top.length) return top;
       }
       return top;
+    };
+    const pageTold = new Set();
+    const changes = new Map();
+    const stillGone = async (root, found, mode) => {
+      await P.unscale();
+      await P.quiet();
+      const plain = P.snap(root);
+      await P.setScale(mode.name, mode.factor);
+      await P.quiet();
+      const now = new Set(P.compare(root, plain, { ...opts, factor: mode.factor, pct: mode.pct }).filter((f) => f.kind === 'gone-200').map((f) => f.el));
+      return found.filter((f) => f.kind !== 'gone-200' || now.has(f.el));
+    };
+    const pageAfter = async (path, way, said, mode) => {
+      if (mode.factor === 1) { changes.set(way, P.look(ground())); return; }
+      const states = new Set();
+      for (let i = 0; i < 3; i++) {
+        if (i) await again(path);
+        await P.unscale();
+        await P.quiet();
+        const state = P.look(ground()), known = states.has(state) || behindIt() === asOpened, plain = known ? null : P.snap(document.body);
+        await P.setScale(mode.name, mode.factor);
+        await P.quiet();
+        if (states.has(state)) break;
+        states.add(state);
+        if (known) continue;
+        const got = P.compare(document.body, plain, { ...opts, factor: mode.factor, pct: mode.pct });
+        let all = got;
+        if (got.some((f) => f.kind === 'gone-200')) {
+          all = await stillGone(document.body, got, mode);
+        }
+        for (const f of all) {
+          if (pageTold.has(mode.key + f.kind + f.el)) continue;
+          pageTold.add(mode.key + f.kind + f.el);
+          res.found.push({ ...f, theme: opts.themes[0], mode: mode.key, at: 'the page after ' + said });
+        }
+        for (const x of got.excused) res.excused.push({ ...x, theme: opts.themes[0], mode: mode.key, at: 'the page after ' + said });
+        if (state === changes.get(way)) break;
+      }
+      res.changed.push(said + ' [' + mode.key + ']');
     };
     const visit = async (path, mode) => {
       if (performance.now() > deadline) { res.stuck.push('out of time at ' + path.map((s) => s.what).join(' > ')); return; }
@@ -815,10 +1098,11 @@
         await frame();
       }
       if (!roots.length) {
+        if (path.length === 1 && path[0].plain && !opts.only && !opts.first && (mode.factor === 1 ? behindIt() !== before : changes.has(way))) await pageAfter(path, way, said, mode);
         (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
         await P.quiet();
         if (mode.factor === 1 && !opened.has(way)) {
-          dead.add(way);
+          if (!changes.has(way)) dead.add(way);
           for (const m of opts.scales) lost.delete(way + '|' + m.key);
         } else if ((opts.only || opened.has(way)) && path.length === 1) {
           lost.set(way + '|' + mode.key, [path[0].sig || path[0].what, path[0].what, mode.key]);
@@ -849,18 +1133,15 @@
           const look = () => P.compare(root, own || near, { ...opts, factor: mode.factor, pct: mode.pct });
           let diff = look();
           if (own && diff.some((f) => f.kind === 'gone-200')) {
-            await sleep(700);
-            await P.loaded();
-            diff = look();
+            for (let i = 0; i < 7 && diff.some((f) => f.kind === 'gone-200'); i++) {
+              await sleep(100);
+              await P.loaded();
+              diff = look();
+            }
           }
           let out = own ? diff : diff.filter((f) => f.kind !== 'gone-200' && f.kind !== 'pic-grew');
           if (out.some((f) => f.kind === 'gone-200')) {
-            await P.unscale();
-            await P.quiet();
-            const plain = P.snap(root), still = new Set([...plain.text.values()].map((t) => t.what)), pics = plain.pics.size;
-            await P.setScale(mode.name, mode.factor);
-            await P.quiet();
-            out = out.filter((f) => f.kind !== 'gone-200' || still.has(f.el) || (/ in /.test(f.el) && pics));
+            out = await stillGone(root, out, mode);
           }
           out.excused = diff.excused;
           return out;
@@ -876,9 +1157,14 @@
             theme(t);
             const got = await P.reach(root, opts);
             if (got.out.some((f) => !sure.has(f.kind + f.el))) {
-              await sleep(500);
-              await P.quiet();
-              const last = new Set((drawn(root) ? (await P.reach(root, opts)).out : []).map((f) => f.kind + f.el));
+              let last = null;
+              for (let i = 0; i < 5; i++) {
+                await sleep(100);
+                await P.quiet();
+                last = new Set((drawn(root) ? (await P.reach(root, opts)).out : []).map((f) => f.kind + f.el));
+                const open = got.out.filter((f) => !sure.has(f.kind + f.el)), again = open.filter((f) => last.has(f.kind + f.el));
+                if (!again.length || (i && again.length === open.length)) break;
+              }
               got.out = got.out.filter((f) => last.has(f.kind + f.el));
               got.out.forEach((f) => sure.add(f.kind + f.el));
             }
@@ -913,7 +1199,7 @@
           res.popups.push(row);
         }
         {
-          if (path.length < opts.depth) {
+          if (path.length < opts.depth && !opts.places) {
             const held = path.length === 1 && !path[0].context ? P.contexts(root).map((o) => ({ ...o, plain: true })) : [];
             const kids = [...P.openers(root), ...held].filter((o) => !o.plain || (path.length === 1 && !path[0].load)).map((o) => ({ sig: o.sig, what: o.what, depth: path.length, plain: o.plain, context: !!o.context }));
             for (const k of kids) {
@@ -947,21 +1233,22 @@
     const bars = new Set(opts.bars || []);
     const dead = new Set(opts.dead || []);
     const acts = new Map();
-    const behindIt = () => P.shape(document.querySelector('main') || document.body);
+    const ground = () => document.querySelector('main') || document.body, behindIt = () => P.shape(ground()), asOpened = behindIt();
     const boxes = new Set(opts.boxes || []);
     const closed = [];
-    const steps = opts.pops === false || opts.rest ? [] : open.length ? open.map((e) => ({ load: e, what: 'open with the page', depth: 0 })) : [...P.openers(document.body), ...P.contexts()].filter((o) => {
+    const steps = opts.places ? opts.places.map((s) => ({ ...s, sig: s.what, depth: 0 })) : opts.pops === false || opts.rest ? [] : open.length ? open.map((e) => ({ load: e, what: 'open with the page', depth: 0 })) : [...P.openers(document.body), ...P.contexts()].filter((o) => {
       if (opts.first && !new RegExp(opts.first, 'i').test(o.sig + ' ' + o.what)) return false;
       if (dead.has(o.sig) || (opts.only && !opts.only.includes(o.sig))) return false;
+      if (o.more && !opts.only) { if (bars.has(o.more)) return false; bars.add(o.more); }
       if (!o.el.closest('header.topbar, .tabbar')) return true;
       if (!opts.only && bars.has(o.sig)) return false;
       bars.add(o.sig);
       return true;
-    }).map((o) => ({ el: o.el, sig: o.sig, what: o.what, context: !!o.context, depth: 0 }));
+    }).map((o) => ({ el: o.el, sig: o.sig, what: o.what, plain: o.plain, context: !!o.context, depth: 0 }));
     res.dialogs = [...document.querySelectorAll('.mtgbox[role=dialog][id]')].map((e) => e.id);
-    for (const r of opts.pops === false || opts.rest || opts.first ? [] : opts.recipes || []) if (!bars.has(r.what)) { if (!opts.only) steps.push({ run: r.key, what: r.what, sig: r.what, depth: 0 }); bars.add(r.what); }
+    for (const r of opts.places || opts.pops === false || opts.rest || opts.first ? [] : opts.recipes || []) if (!bars.has(r.what)) { if (!opts.only) steps.push({ run: r.key, what: r.what, sig: r.what, depth: 0 }); bars.add(r.what); }
     let whole = null;
-    for (const mode of opts.only || opts.first || opts.rest ? [] : texts) {
+    for (const mode of opts.places || opts.only || opts.first || opts.rest ? [] : texts) {
       if (mode.name) await P.setScale(mode.name, mode.factor);
       if (mode.factor === 1) {
         whole = P.snap(document.body);
@@ -970,7 +1257,10 @@
         for (const t of opts.themes) {
           theme(t);
           const diff = P.compare(document.body, whole, { ...opts, factor: mode.factor, pct: mode.pct });
-          for (const f of diff) res.found.push({ ...f, theme: t, mode: mode.key, at: 'the page' });
+          for (const f of diff) {
+            pageTold.add(mode.key + f.kind + f.el);
+            res.found.push({ ...f, theme: t, mode: mode.key, at: 'the page' });
+          }
           for (const x of diff.excused) res.excused.push({ ...x, theme: t, mode: mode.key, at: 'the page' });
         }
         theme(opts.themes[0]);
@@ -985,7 +1275,7 @@
         await visit([s], mode);
         if (on === 'false' && s.el.isConnected && s.el.getAttribute('aria-pressed') === 'true') { await P.closeAll(); s.el.click(); await P.quiet(); }
       }
-      if (mode === texts[0] && opts.pops !== false && !opts.only && !opts.first) {
+      if (mode === texts[0] && opts.pops !== false && !opts.places && !opts.only && !opts.first) {
         await P.closeAll();
         for (const e of document.querySelectorAll('.mtgbox[role=dialog][id]')) if (!drawn(e) && !boxes.has(e.id)) closed.push({ load: e, what: '#' + e.id, depth: 0 });
       }

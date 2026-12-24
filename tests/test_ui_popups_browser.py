@@ -1,3 +1,5 @@
+# ruff: noqa: E501
+
 from __future__ import annotations
 
 import pytest
@@ -23,7 +25,8 @@ MAIN
 </body></html>
 """
 ROWS = "".join(f"<p>Row number {i} of the pop-up</p>" for i in range(20))
-LAST = "<button>Save changes</button>"
+ONLY = "<button>Save changes</button>"
+LAST = f"<div style='text-align:right'>{ONLY}</div>"
 
 GOOD = {
     "CSS": ".pop{bottom:80px}",
@@ -153,18 +156,805 @@ PLANTED |= {
 }
 
 
+CARD = "display:block;background:#999;aspect-ratio:63/88;width:"
+PLANTED |= {
+    "a picture 1.5 px wider": (
+        "pic-grew",
+        "pic",
+        {"MAIN": f"<span class=pic style='{CARD}calc(92px + .107rem)'></span>"},
+    ),
+    "a picture that shrinks": (
+        "pic-grew",
+        "pic",
+        {"MAIN": f"<span class=pic style='{CARD}calc(120px - 1rem)'></span>"},
+    ),
+    "a stand-in without a picture class that grows": (
+        "pic-grew",
+        "span.stand",
+        {"POP": f"<span class=stand style='{CARD}5rem'></span>" + LAST},
+    ),
+    "a page that a button changes, with text that doesn't grow": (
+        "text-stays",
+        "Fixed words",
+        {
+            "MAIN": "<button onclick=\"document.getElementById('row').innerHTML="
+            "'<p style=font-size:15px!important>Fixed words</p>'\">Show</button><div id=row></div>"
+        },
+    ),
+    "a page that a button changes, with words that disappear": (
+        "gone-200",
+        "Total price",
+        {
+            "CSS": ".pop{bottom:80px} main{container-type:inline-size}"
+            " @container (max-width:20rem){.wide{display:none}}",
+            "MAIN": "<button onclick=\"document.getElementById('row').innerHTML="
+            "'<p class=wide>Total price</p>'\">Show</button><div id=row></div>",
+        },
+    ),
+    "a picture that grows after a button changes the page": (
+        "pic-grew",
+        "pic",
+        {
+            "MAIN": "<button onclick=\"document.getElementById('row').innerHTML="
+            "'<span class=pic></span>'\">Large</button><div id=row></div>",
+            "CSS": ".pop{bottom:80px} .pic{display:block;background:#999;width:6rem;height:8rem}",
+        },
+    ),
+    "a picture that grows behind a button that shows and hides it": (
+        "pic-grew",
+        "pic",
+        {
+            "MAIN": "<button onclick=\"const r=document.getElementById('row');r.innerHTML="
+            "r.innerHTML?'':'<span class=pic></span>'\">Details</button><div id=row></div>",
+            "CSS": ".pop{bottom:80px}"
+            " .pic{display:block;background:#999;font-size:16px;width:6em;height:8em}",
+        },
+    ),
+    "a picture that grows behind a button that Escape closes": (
+        "pic-grew",
+        "pic",
+        {
+            "MAIN": "<script>onkeydown=e=>{if(e.key==='Escape')row.innerHTML=''}</script>"
+            "<button onclick=\"row.innerHTML=row.innerHTML?'':'<span class=pic></span>'\">Details"
+            "</button><p id=n>0</p><div id=row></div><script>setInterval(()=>{"
+            "n.textContent=Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize))},5)</script>",
+            "CSS": ".pop{bottom:80px} .pic{display:block;background:#999;width:6rem;height:8rem}",
+        },
+    ),
+    "a running time that is gone at large text": (
+        "gone-200",
+        "10 min so far",
+        {
+            "MAIN": "<p id=n>10 min so far.</p><script>new ResizeObserver(()=>{let k=parseFloat("
+            "getComputedStyle(n).fontSize)>20;n.textContent=k?'':n.textContent}).observe(n)</script>",
+            "CSS": ".pop{bottom:80px} #n{font-size:1rem;width:max-content}",
+        },
+    ),
+    "a picture that grows after a like button in a list": (
+        "pic-grew",
+        "pic",
+        {
+            "MAIN": "<ul><li><button onclick=\"row.innerHTML='<p>Added words</p>'\">List</button></li>"
+            "<li><button onclick=\"row.innerHTML='<span class=pic></span>'\">Grid</button></li></ul>"
+            "<div id=row></div>",
+            "CSS": ".pop{bottom:80px} .pic{display:block;background:#999;width:6rem;height:8rem}",
+        },
+    ),
+    "a picture that grows after the second of two like buttons": (
+        "pic-grew",
+        "pic",
+        {
+            "MAIN": "<div><button onclick=\"row.innerHTML='<p>Added words</p>'\">List"
+            "</button><button onclick=\"row.innerHTML='<span class=pic></span>'\">Grid"
+            "</button></div><div id=row></div>",
+            "CSS": ".pop{bottom:80px} .pic{display:block;background:#999;width:6rem;height:8rem}",
+        },
+    ),
+}
+XCSS = (
+    ".pop{bottom:80px;padding-top:0} .bx{width:44px;height:44px;padding:0;border:0;min-height:0}"
+    " .head{position:relative} .head .bx{position:absolute;right:0;top:0}"
+    " .stay{position:sticky;top:0;height:0;z-index:2} .stay .bx{position:absolute;right:0;top:0}"
+    " .solid{position:sticky;top:0;height:3rem;min-height:44px;background:#eee;z-index:2}"
+    " .solid .bx{position:absolute;right:0;top:0} .clear p{margin-right:46px}"
+)
+CROSS = "<button class=bx aria-label=Close><svg width=18 height=18><rect width=18 height=18 /></svg></button>"
+WIDE = "".join(f"<p>Row {i} {'with words that fill the whole line ' * 3}</p>" for i in range(12))
+GROWN = "<style>@container (max-width:20rem){.wide{display:none!important}} main{container-type:inline-size}</style>"
+STACK_STYLE = (
+    GROWN + "<style>.stack{display:none} @container (max-width:20rem){.stack{display:block}}</style>"
+)
+STACKED = (
+    STACK_STYLE + "<div class='ui-table stk'><div class=tr><b>Topic</b><span class=wide>0 replies</span>"
+    "<span class='cel stack'><span class=cl>Replies</span> <span class=cv>%s</span></span></div></div>"
+)
+
+
+def _stacked(lost: tuple[str, ...], *cells: tuple[str, str]) -> str:
+    gone = "".join(f"<p class=wide>{text}</p>" for text in lost)
+    new = "".join(
+        f"<span class='cel stack'><span class=cl>{name}</span> <span class=cv>{value}</span></span>"
+        for name, value in cells
+    )
+    return STACK_STYLE + f"<div class='ui-table stk'><div class=tr><b>Topic</b>{gone}{new}</div></div>"
+
+
+FAR = "<div style='display:flex;overflow-x:auto;font-size:1rem'><i style='flex:none;width:{}em'></i>{}</div>"
+BELL = "<svg width=20 height=20><rect width=20 height=20 /></svg>"
+STACK = "<div class='ui-seg' style='display:flex;flex-direction:column;width:%s'>%s</div>"
+TWO = "<button style='width:120px'>Grid</button><button style='width:120px'>List</button>"
+LONG = "<button style='width:220px'>Paste a list</button><button style='width:220px'>From a file</button>"
+HINTED = (
+    "<input id={} placeholder='{}' style='font-size:1rem;width:42%'><script>new ResizeObserver(()=>{{const f=document.querySelector('input');"
+    "if(parseFloat(getComputedStyle(f).fontSize)>20)f.placeholder='{}'}}).observe(document.querySelector('input'))</script>"
+)
+PLACE = (
+    "<div class=gf-card style='width:120px;height:160px'><span class=ph style='display:flex;align-items:center;"
+    "box-sizing:border-box;width:120px;height:160px;padding:8px;overflow:hidden'>"
+    "<span class=nm style='line-height:1.2;font-size:{}'>{}</span></span></div>"
+)
+TITLE = "<h1 style='font-size:min(2rem,10vw)'>Decks <span class=cn style='font-size:{}'>10</span></h1>"
+LONG_SERVER = "The Weekly Commander Table Of Friends And Family"
+
+
+FOLDED = (
+    "<style>#words{{overflow:hidden;font-size:1rem;line-height:1.5;max-height:{}}}#words p{{margin:0}}</style>"
+    "<div class='ui-fold folded' id=words><p>First line</p><p>Second line</p><p>Third line</p></div>"
+    "<button class=disc aria-expanded=false aria-controls=words {}>Show more</button>"
+)
+
+
+HIDES = "header.topbar .word{display:none}"
+LONGEST_SERVER = f"{LONG_SERVER} And {LONG_SERVER}"
+DECK_BANNER = "<div class=banner><h1 class=deckname style='font-size:min(2rem,{}vw)'>Atraxa</h1></div>"
+DECK_BOX, FOLDER_BOX = "Type the deck's name to confirm", "Type the folder's name to confirm"
+
+
+def _confirm(label: str, name: str, short: str, width: str) -> dict[str, str]:
+    row = _fields(("mb-typed", name, short, width))
+    return {"MAIN": f"<label for=mb-typed>{label}</label>{row}"}
+
+
+def _server(
+    name: str, width: int = 700, touch: str = "yes", mark: str = "24px", main: str = "", large: str = HIDES
+) -> dict[str, str]:
+    return {
+        "WIDTH": str(width),
+        "TOUCH": touch,
+        "MAIN": main or "<p>Plain words</p>",
+        "BAR": "<style>header.topbar{container-type:inline-size;position:absolute;top:0;left:0;right:0}"
+        f" @container (max-width:36rem){{{large}}}"
+        " main{padding-top:90px!important}</style>"
+        "<header class=topbar><div class=wrap style='display:flex;gap:8px;align-items:center'>"
+        f"<a class=brand href='/' style='display:flex;column-gap:7px'><i class=mark style='width:{mark};height:24px'></i>"
+        f"<span class=word style='white-space:nowrap'>{name}</span></a><input id=site-q aria-label=Search"
+        " style='font-size:1rem;flex:1;min-width:0'><a href='/account'>AW</a></div></header>",
+    }
+
+
+ACCOUNT = "<h1 style='font-size:min(2rem,10vw)'>Account</h1><section><h2>This gateway</h2><p>{}</p></section>"
+
+
+def _fields(*rows: tuple[str, str, str, str]) -> str:
+    fields = "".join(
+        f"<input id='{at}' placeholder='{full}' data-ph='{short}' style='font-size:1rem;width:{width};box-sizing:border-box'>"
+        for at, full, short, width in rows
+    )
+    return fields + (
+        "<script>for(const f of document.querySelectorAll('input[data-ph]')){f.dataset.phFull=f.placeholder;"
+        "new ResizeObserver(()=>{f.placeholder=parseFloat(getComputedStyle(f).fontSize)>20?f.dataset.ph:f.dataset.phFull})"
+        ".observe(f)}</script>"
+    )
+
+
+CHART = (
+    "<style>.x2{{}} @container (max-width:20rem){{.off{{display:none}}}} main{{container-type:inline-size}}</style>"
+    "<div class=chart><svg width=300 height=60 style='font-size:1rem'><text x=10 y=40 style='font-size:1rem'>T1</text>"
+    "<text x=150 y=40 {} style='font-size:1rem'>T2</text></svg></div>"
+)
+
+
+PLANTED |= {
+    "a Close button that scrolls away": (
+        "close-away",
+        "bx",
+        {"CSS": XCSS, "POP": f"<div class=head><h2>New deck</h2>{CROSS}</div>" + ROWS + LAST},
+    ),
+    "words under the Close button's corner": (
+        "close-covers",
+        "with words",
+        {"CSS": XCSS, "POP": f"<div class=stay>{CROSS}</div>" + WIDE + LAST},
+    ),
+    "a small Close button with words in its 44 px corner": (
+        "close-covers",
+        "with words",
+        {
+            "CSS": XCSS
+            + " .stay .bx{width:20px;height:20px;right:12px;top:12px} .near p{margin-right:36px;word-break:break-all}",
+            "POP": f"<div class=stay>{CROSS}</div><div class=near>{WIDE}</div>" + LAST,
+        },
+    ),
+    "a long title under the Close button of its own bar": (
+        "close-covers",
+        "New deck",
+        {
+            "CSS": XCSS,
+            "POP": "<div class=solid style='white-space:nowrap'>New deck with a long title that runs right under"
+            f" the corner{CROSS}</div>" + ROWS + LAST,
+        },
+    ),
+    "rows seen through the Close button's clear bar": (
+        "close-covers",
+        "with words",
+        {"CSS": XCSS + " .solid{background:none}", "POP": f"<div class=solid>{CROSS}</div>" + WIDE + LAST},
+    ),
+    "a picture under the Close button's corner": (
+        "close-covers",
+        "pic",
+        {
+            "CSS": XCSS,
+            "POP": f"<div class=stay>{CROSS}</div><span class=pic style='{CARD}auto'></span>" + LAST,
+        },
+    ),
+    "a Close button that stays at the left": (
+        "close-away",
+        "bx",
+        {
+            "CSS": XCSS + " .stay .bx{right:auto;left:0} .clear p{margin:0 0 12px 46px}",
+            "POP": f"<div class=stay>{CROSS}</div><div class=clear>{WIDE}</div>" + LAST,
+        },
+    ),
+    "a Close button behind another round button": (
+        "close-away",
+        "bx",
+        {
+            "CSS": XCSS,
+            "POP": f"<div class=stay>{CROSS.replace('Close', 'Remove')}</div><div class=head>{CROSS}</div>"
+            f"<div class=clear>{WIDE}</div>" + LAST,
+        },
+    ),
+    "a hint that disappears": (
+        "gone-200",
+        "Sample deck",
+        {
+            "MAIN": GROWN + "<style>@container (max-width:20rem){#n::placeholder{color:transparent}}</style>"
+            "<input id=n placeholder='Sample deck' style='font-size:1rem'>",
+        },
+    ),
+    "an icon that disappears with its plain box": (
+        "gone-200",
+        "svg",
+        {
+            "MAIN": GROWN
+            + "<div class=wide><svg width=18 height=18><rect width=18 height=18 /></svg></div><p>Words</p>"
+        },
+    ),
+    "a small picture that disappears": (
+        "gone-200",
+        "img",
+        {
+            "MAIN": GROWN
+            + "<p>Sort <img class=wide alt='' width=20 height=20 src='data:image/gif;base64,R0lGODlhAQABAAAAACw='></p>"
+        },
+    ),
+    "words moved off the screen": (
+        "gone-200",
+        "Price",
+        {
+            "MAIN": GROWN
+            + "<style>@container (max-width:20rem){.off{position:absolute;left:-9999px}}</style>"
+            "<p class=off>Price</p><p>Type</p>",
+        },
+    ),
+    "words that turn transparent": (
+        "gone-200",
+        "Price",
+        {
+            "MAIN": GROWN + "<style>@container (max-width:20rem){.off{color:transparent}}</style>"
+            "<p class=off>Price</p><p>Type</p>",
+        },
+    ),
+    "small words that show only at large text": (
+        "text-stays",
+        "Price: low",
+        {
+            "MAIN": GROWN
+            + "<style>.narrow{display:none} @container (max-width:20rem){.narrow{display:block}}</style>"
+            "<p class=wide>Price</p><p class=narrow style='font-size:14px'>Price: low</p>",
+        },
+    ),
+    "a count far from any heading": (
+        "text-stays",
+        "12 cards",
+        {
+            "MAIN": "<span class=cn style='font-size:min(1rem,5.05vw)'>12 cards in all</span>"
+            "<div><h2 style='font-size:min(1.2rem,6vw)'>Cards</h2></div>",
+        },
+    ),
+    "a box's only button at the left": ("box-button", "Save changes", {"POP": f"<p>Words</p>{ONLY}"}),
+    "a box's only button in the middle": (
+        "box-button",
+        "Save changes",
+        {"POP": f"<p>Words</p><div style='text-align:center'>{ONLY}</div>"},
+    ),
+    "a stacked switch in a pop-up whose line holds it": (
+        "seg-wrap",
+        "ui-seg",
+        {"POP": STACK % ("100%", TWO) + ROWS + LAST},
+    ),
+    "text that grows 1.75 times": (
+        "text-stays",
+        "Nearly doubled",
+        {"MAIN": "<p style='font-size:max(16px,1rem)'>Nearly doubled</p>"},
+    ),
+    "fixed text in a section heading at its limit": (
+        "text-stays",
+        "Fixed",
+        {
+            "MAIN": "<h2 style='font-size:min(1.2rem,6vw)'>Cards <span style='font-size:14px'>Fixed</span></h2>"
+        },
+    ),
+    "text that grows 1.95 times": (
+        "text-stays",
+        "Nearly doubled",
+        {"MAIN": "<p style='font-size:calc(.95rem + .7px)'>Nearly doubled</p>"},
+    ),
+    "a field whose type grows 1.75 times": (
+        "text-stays",
+        "Deck name",
+        {"MAIN": "<input aria-label='Deck name' style='font-size:max(16px,1rem)'>"},
+    ),
+    "one of two like words that disappears": (
+        "gone-200",
+        "Price",
+        {"MAIN": GROWN + "<p class=wide>Price</p><p>Price</p>"},
+    ),
+    "words that leave only their name for screen readers": (
+        "gone-200",
+        "Search",
+        {
+            "MAIN": GROWN
+            + "<button aria-label=Search><span class=wide>Search</span><svg width=20 height=20></svg></button>"
+        },
+    ),
+    "a button without words that disappears": (
+        "gone-200",
+        "Menu",
+        {
+            "MAIN": GROWN
+            + f"<button class=wide aria-label=Menu>{CROSS[CROSS.index('<svg') : CROSS.index('</button')]}</button><p>Words</p>"
+        },
+    ),
+    "an icon that disappears from its button": (
+        "gone-200",
+        "svg",
+        {
+            "MAIN": GROWN
+            + "<button><svg class=wide width=18 height=18><rect width=18 height=18 /></svg> Sort</button>"
+        },
+    ),
+    "a hint that turns into another": (
+        "gone-200",
+        "Sample deck",
+        {
+            "MAIN": "<input id=n placeholder='Sample deck' style='font-size:1rem'><script>new ResizeObserver(()=>{"
+            "if(parseFloat(getComputedStyle(n).fontSize)>20)n.placeholder='Deck name'}).observe(n)</script>",
+        },
+    ),
+    "words far along a strip that disappear": (
+        "gone-200",
+        "Far card",
+        {"MAIN": GROWN + FAR.format(180, "<p class=wide>Far card</p><p>Next</p>")},
+    ),
+    "a button that leaves only another button's words": (
+        "gone-200",
+        "Alerts",
+        {
+            "MAIN": GROWN
+            + f"<button class=wide aria-label=Alerts>{BELL}</button><button>{BELL} Alerts off</button>"
+        },
+    ),
+    "an icon button that leaves only a like button in words": (
+        "gone-200",
+        "Delete",
+        {
+            "MAIN": GROWN
+            + f"<button class=wide aria-label=Delete>{BELL}</button><p>Words</p><button>Delete</button>"
+        },
+    ),
+    "an icon link to nowhere beside another in words": (
+        "gone-200",
+        "Delete",
+        {
+            "MAIN": GROWN
+            + f"<a class='btn wide' href='#' aria-label=Delete>{BELL}</a><a class=btn href='#'>Help</a>"
+        },
+    ),
+    "an icon button that leaves only a like button switched off": (
+        "gone-200",
+        "Delete",
+        {
+            "MAIN": GROWN
+            + "<style>.side{display:none} @container (max-width:20rem){.side{display:block!important}}</style>"
+            + f"<button class=wide aria-label=Delete>{BELL}</button><p>Words</p>"
+            + "<button class=side disabled>Delete</button>"
+        },
+    ),
+    "a chart label that disappears": ("gone-200", "T2", {"MAIN": CHART.format("class=off")}),
+    "a value lost beside a cell that held its number before": (
+        "gone-200",
+        '"1"',
+        {
+            "MAIN": GROWN + "<div class='ui-table stk'><div class=tr><b>Sol Ring</b><span class=wide>1</span>"
+            "<span class=cel><span class=cl>MV</span> <span class=cv>1</span></span></div></div>"
+        },
+    ),
+    "a value that stands in its cell only as part of another": (
+        "gone-200",
+        "0 replies",
+        {"MAIN": STACKED % "12 · 0 views"},
+    ),
+    "two values lost and one new cell": (
+        "gone-200",
+        "2 days ago",
+        {"MAIN": _stacked(("2 days ago", "Changed 2 days ago"), ("Changed", "2 days ago"))},
+    ),
+    "a lost value that is only the name of a new cell": (
+        "gone-200",
+        "Commander",
+        {"MAIN": _stacked(("Commander",), ("Commander", "Not set"))},
+    ),
+    "a lost value whose new cell holds a like word": (
+        "gone-200",
+        "Plains",
+        {"MAIN": _stacked(("Plains",), ("Land", "Plain"))},
+    ),
+    "one of three lost parts has no cell": (
+        "gone-200",
+        "ABC",
+        {"MAIN": _stacked(("Creature — Elf · ABC · 12",), ("Type", "Creature — Elf"), ("Number", "12"))},
+    ),
+    "a caption whose new cell has another value": (
+        "gone-200",
+        "Archidekt",
+        {"MAIN": _stacked(("<i>Archidekt</i> alice",), ("Archidekt", "not linked"))},
+    ),
+    "an arrow whose link shows no words": (
+        "gone-200",
+        "›",
+        {
+            "MAIN": GROWN
+            + "<p>Row <a href='/n' aria-label=Details>&nbsp;<b class=wide>›</b><svg width=20 height=20></svg></a></p>"
+        },
+    ),
+    "a sign lost beside words that stood there before": (
+        "gone-200",
+        "↑",
+        {"MAIN": GROWN + "<p>Row <a href='/n'><b class=wide>↑</b> <span>Price</span></a></p>"},
+    ),
+    "a value that its named cell does not repeat": ("gone-200", "0 replies", {"MAIN": STACKED % "none"}),
+    "a chart label whose group disappears": (
+        "gone-200",
+        "T2",
+        {
+            "MAIN": GROWN
+            + "<div class=chart><svg width=300 height=60><text x=10 y=40 style='font-size:1rem'>T1</text>"
+            "<g class=wide><text x=150 y=40 style='font-size:1rem'>T2</text></g></svg></div>"
+        },
+    ),
+    "a count that grows less than its title": (
+        "text-stays",
+        "10",
+        {"MAIN": TITLE.format("min(1.1rem,17px)")},
+    ),
+    "a count beside a title under its limit": (
+        "text-stays",
+        "10",
+        {"MAIN": TITLE.replace("10vw", "9vw").format(".55em")},
+    ),
+    "a deck name under its limit": (
+        "text-stays",
+        "Atraxa",
+        {
+            "MAIN": "<div class=banner><h1 class=deckname style='font-size:min(1.357rem,5.5vw)'>Atraxa</h1></div>"
+        },
+    ),
+    "a deck name's limit on another title": (
+        "text-stays",
+        "Atraxa",
+        {"MAIN": "<h1 style='font-size:min(1.357rem,6vw)'>Atraxa</h1>"},
+    ),
+    "an approved hint in a field that is not on the list": (
+        "gone-200",
+        "Set name or code",
+        {"MAIN": _fields(("f-a", "Set name or code", "Set or code", "120px"))},
+    ),
+    "an approved field with another short hint": (
+        "gone-200",
+        "destroy target",
+        {"MAIN": _fields(("f-o", "destroy target", "target", "120px"))},
+    ),
+    "an approved short hint where the full one fits": (
+        "gone-200",
+        "destroy target",
+        {"MAIN": _fields(("f-o", "destroy target", "destroy", "300px"))},
+    ),
+    "the shortest hint where the middle one fits": (
+        "gone-200",
+        "Set name or code",
+        {"MAIN": _fields(("p-s", "Set name or code", "Set", "200px"))},
+    ),
+    "a name in an empty place with room to grow": (
+        "text-stays",
+        "Sol Ring",
+        {"MAIN": PLACE.format("min(1rem,18px)", "Sol Ring")},
+    ),
+    "a name in an empty place broken at large text": (
+        "place-name",
+        "Reclamation",
+        {"MAIN": PLACE.format("1rem;word-break:break-all", "Reclamation")},
+    ),
+    "a small text that is no name in an empty place": (
+        "text-stays",
+        "Artifact",
+        {"MAIN": PLACE.replace("class=nm", "class=ty").format("min(1rem,18px)", "Artifactlandcreature")},
+    ),
+    "a server name left out where it fits": ("server-name", "Home Table", _server("Home Table")),
+    "a server name left out with a mouse": ("server-name", LONG_SERVER, _server(LONG_SERVER, touch="no")),
+    "a server name left out on a wider touch screen": (
+        "server-name",
+        LONG_SERVER,
+        _server(LONG_SERVER, width=900),
+    ),
+    "a folded text with half a line": ("cut-200", "Third line", {"MAIN": FOLDED.format("105px", "")}),
+    "a folded text without its button": ("cut-200", "Third line", {"MAIN": FOLDED.format("84px", "hidden")}),
+    "a server name cut short": (
+        "server-name",
+        "Home Table",
+        _server(
+            "Home Table", large="header.topbar .word{max-width:3ch;overflow:hidden;text-overflow:ellipsis}"
+        ),
+    ),
+    "a server name that does not grow": (
+        "server-name",
+        "Home Table",
+        _server("Home Table", large="header.topbar .word{font-size:14px!important}"),
+    ),
+    "a long server name left out at 599 px": (
+        "server-name",
+        LONG_SERVER,
+        _server(LONG_SERVER, width=599),
+    ),
+    "a long server name left out at 885 px": (
+        "server-name",
+        LONGEST_SERVER,
+        _server(LONGEST_SERVER, width=885),
+    ),
+    "a deck name under its limit on a wide screen": (
+        "text-stays",
+        "Atraxa",
+        {"MAIN": DECK_BANNER.format("4.5"), "WIDTH": "700"},
+    ),
+    "a mark beside a title that is no count": (
+        "text-stays",
+        "new",
+        {"MAIN": TITLE.format(".55em").replace("10</span>", "new</span>")},
+    ),
+    "a name in an empty place one size under double": (
+        "text-stays",
+        "Stone Raven",
+        {"MAIN": PLACE.format("min(1rem,24px);line-height:1.25", "Stone Raven Grove Storm")},
+    ),
+    "a folder's hint in a deck's box": (
+        "gone-200",
+        "My own deck",
+        _confirm(DECK_BOX, "My own deck of dragons and more", "Folder name", "220px"),
+    ),
+    "a deck's hint in a folder's box": (
+        "gone-200",
+        "My own folder",
+        _confirm(FOLDER_BOX, "My own folder of dragons and more", "Deck name", "220px"),
+    ),
+    "neither server name nor logo": ("server-name", LONG_SERVER, _server(LONG_SERVER, mark="0px")),
+    "a server name missing on the Account page": (
+        "server-name",
+        LONG_SERVER,
+        _server(LONG_SERVER, main=ACCOUNT.format("Version 1")),
+    ),
+    "the printings hint in another field": (
+        "gone-200",
+        "Filter by set",
+        {"MAIN": HINTED.format("other-q", "Filter by set name or code", "Set or code")},
+    ),
+    "a title that stops under its limit": (
+        "text-stays",
+        "Page title",
+        {"MAIN": "<h1 style='font-size:min(1.4rem,8vw)'>Page title</h1>"},
+    ),
+    "an approved hint in another field": (
+        "gone-200",
+        "Cards and decks",
+        {"MAIN": HINTED.format("other-q", "Cards and decks", "Search")},
+    ),
+    "another hint in an approved field": (
+        "gone-200",
+        "Cards and decks",
+        {"MAIN": HINTED.format("site-q", "Cards and decks", "Find")},
+    ),
+    "words moved out of reach in a sideways strip": (
+        "gone-200",
+        "Price",
+        {
+            "MAIN": "<style>main{container-type:inline-size}"
+            " @container (max-width:20rem){.off{position:absolute;left:-9999px}}</style>"
+            "<div style='overflow-x:auto;position:relative'><div style='width:800px'>"
+            "<p class=off>Price</p><p>Words</p></div></div>"
+        },
+    ),
+    "a fixed count in a heading at its limit": (
+        "text-stays",
+        "12 cards",
+        {
+            "MAIN": "<h2 style='font-size:22px'>Deck <span class=cn style='font-size:11px'>12 cards</span></h2>"
+        },
+    ),
+    "one of two pictures that disappears": (
+        "gone-200",
+        "pic",
+        {
+            "MAIN": GROWN
+            + f"<span class='pic wide' style='{CARD}92px'></span><span class=pic style='{CARD}92px'></span>"
+        },
+    ),
+}
+SOUND = {
+    "a button that becomes a link in the side menu": {
+        "MAIN": GROWN
+        + "<style>.side{display:none} @container (max-width:20rem){.side{display:block!important}}</style>"
+        + f"<button class=wide aria-label=Alerts>{BELL}</button><a class='btn side' href='/n'>{BELL} Alerts</a>"
+    },
+    "a value that moves into its named cell": {"MAIN": STACKED % "0"},
+    "one line whose parts move into two named cells": {
+        "MAIN": _stacked(
+            ("Creature — Elf 2/2 · ABC · 12",),
+            ("Type", "<span>Creature — Elf <span class=muted>2/2</span></span>"),
+            ("Set · number", "ABC · 12"),
+        )
+    },
+    "one line whose parts move into labels of one cell": {
+        "MAIN": _stacked(("In deck · In price",), ("Flags", "<i>In deck</i> <i>In price</i>"))
+    },
+    "two like rows whose values each have a new cell": {
+        "MAIN": _stacked(("0 replies",), ("Replies", "0")) + _stacked(("0 replies",), ("Replies", "0"))
+    },
+    "values that move into cells named in the plural": {
+        "MAIN": _stacked(
+            ("1 match", "1 loss", "in 7 days"), ("Matches", "1"), ("Losses:", "1"), ("Change", "7 days")
+        )
+    },
+    "a caption that becomes the name of its value's cell": {
+        "MAIN": _stacked(
+            ("<i>Archidekt</i> alice", "Last seen <time>today</time>"),
+            ("Archidekt", "<b>Linked</b> alice"),
+            ("Last seen", "today"),
+        )
+    },
+    "an arrow that becomes words in its link": {
+        "MAIN": STACK_STYLE
+        + "<p>Row <a href='/n' aria-label=Details><b class=wide>›</b><span class=stack>Details</span></a></p>"
+    },
+    "an icon that moves with its words": {
+        "MAIN": GROWN
+        + "<style>.low{display:none} @container (max-width:20rem){.low{display:block}}</style>"
+        + f"<p class=wide><span>{BELL} On</span></p><p class=low><span>{BELL} On</span></p>"
+    },
+    "a title with a name of its own class": {
+        "MAIN": "<h1 style='font-size:min(2rem,10vw)'>Deck <span class=n>Atraxa</span></h1>"
+    },
+    "a chart that keeps its labels": {"MAIN": CHART.format("")},
+    "a count that keeps its title's limit": {"MAIN": TITLE.format(".55em")},
+    "a count at its title's own size": {"MAIN": TITLE.format("1em")},
+    "a deck name at its limit": {
+        "MAIN": "<div class=banner><h1 class=deckname style='font-size:min(1.357rem,6vw)'>Atraxa</h1></div>"
+    },
+    "approved short hints where the longer ones don't fit": {
+        "MAIN": _fields(
+            ("p-s", "Set name or code", "Set", "70px"),
+            ("f-o", "destroy target", "destroy", "130px"),
+            ("p-t", "Creature, Goblin, Equipment…", "Goblin, Equipment…", "300px"),
+            ("mb-ref", "Archidekt link or deck ID", "Link or ID", "150px"),
+        )
+    },
+    "a name in an empty place at the largest size that holds": {
+        "MAIN": PLACE.format("min(1rem,17px)", "Reclamation Sage")
+        + "<script>addEventListener('resize',()=>{const n=document.querySelector('.nm');"
+        "if(parseFloat(getComputedStyle(n).fontSize)>17)n.style.setProperty('font-size','17px','important')})</script>"
+    },
+    "a folded text with its button": {"MAIN": FOLDED.format("84px", "")},
+    "a deck name at its limit on a wide screen": {"MAIN": DECK_BANNER.format("5"), "WIDTH": "700"},
+    "a long server name left out at 600 px": _server(LONG_SERVER, width=600),
+    "a long server name left out at 884 px": _server(LONGEST_SERVER, width=884),
+    "a folder's short hint where the middle one doesn't fit": _confirm(
+        FOLDER_BOX, "My own folder of dragons and more", "Name", "158px"
+    ),
+    "a long server name left out on a small touch screen": _server(LONG_SERVER),
+    "a server name on the Account page": _server(LONG_SERVER, main=ACCOUNT.format(LONG_SERVER)),
+    "a title at its written limit": {"MAIN": "<h1 style='font-size:min(2rem,10vw)'>Page title</h1>"},
+    "the search field's approved short hint": {"MAIN": HINTED.format("site-q", "Cards and decks", "Search")},
+    "the contest field's approved short hint": {
+        "MAIN": HINTED.format("dx-ec", U.M.CONTEST_HINT, "Contest link")
+    },
+    "the delete box's approved short hint": {"MAIN": HINTED.format("mb-typed", "Sample deck", "Deck name")},
+    "words far along a strip": {"MAIN": FAR.format(100, "<p>Far card</p>")},
+    "a button that moves into the side menu with its words": {
+        "MAIN": GROWN
+        + "<style>.side{display:none} @container (max-width:20rem){.side{display:block!important}}</style>"
+        + f"<button class=wide aria-label='Alerts, 2 new'>{BELL}</button>"
+        + f"<button class=side aria-label='Alerts, 2 new'>{BELL} Alerts 2</button>"
+    },
+    "a Close button that stays, with a clear corner": {
+        "CSS": XCSS,
+        "POP": f"<div class=stay>{CROSS}</div><div class=clear>{WIDE}</div>" + LAST,
+    },
+    "a Close button on a solid title bar that stays": {
+        "CSS": XCSS,
+        "POP": f"<div class=solid>New deck{CROSS}</div>" + WIDE + LAST,
+    },
+    "a page that a button changes, with a word that shows for a moment": {
+        "MAIN": "<button onclick=\"row.innerHTML='<p>Copied</p>';setTimeout(()=>{row.innerHTML='<p>Copy</p>'},"
+        'row.dataset.n?0:120);row.dataset.n=1">Copy it</button><div id=row></div>',
+    },
+    "a stacked switch beside words that need the room": {
+        "POP": "<div style='display:flex;gap:8px'><span>Show the cards of this deck as a</span>"
+        + STACK % ("150px;flex:none", TWO.replace("120px", "140px"))
+        + "</div>"
+        + LAST,
+    },
+    "a box's only button at its bottom right": {
+        "POP": f"<p>Words</p><div style='text-align:right'>{LAST}</div>"
+    },
+    "a stacked switch where one line is too narrow": {"POP": STACK % ("100%", LONG) + ROWS + LAST},
+    "a section heading at its written limit": {
+        "MAIN": "<h2 style='font-size:min(1.2rem,6vw)'>Cards</h2>",
+    },
+    "words that move below": {
+        "MAIN": "<style>main{container-type:inline-size} .two{display:flex}"
+        " @container (max-width:20rem){.two{display:block}}</style>"
+        "<div class=two><p>Price</p><p>Type</p></div>",
+    },
+    "a picture that keeps its size": {"MAIN": f"<span class=pic style='{CARD}92.4px'></span>"},
+    "a table and a post's head of a card's shape": {
+        "MAIN": "<div class=ui-table><div class=tr>Added a card</div></div>"
+        "<div class=ph><span class=avatar>A</span> alice</div>",
+        "CSS": ".pop{bottom:80px} .ui-table,.ph{background:#eee;font-size:1rem;width:6.3em;height:8.8em}",
+    },
+    "a running time that moves on": {
+        "MAIN": "<p id=n>10 min so far.</p><script>new ResizeObserver(()=>{let k=parseFloat("
+        "getComputedStyle(n).fontSize)>20;n.textContent=k?'11 min so far.':n.textContent})"
+        ".observe(n)</script>",
+        "CSS": ".pop{bottom:80px} #n{font-size:1rem;width:max-content}",
+    },
+    "a page that a button changes": {
+        "MAIN": "<button onclick=\"document.getElementById('row').innerHTML="
+        "'<p>Added words</p><span class=pic></span>'\">Show</button><div id=row></div>",
+        "CSS": ".pop{bottom:80px} .pic{display:block;background:#999;width:90px;height:126px}",
+    },
+}
+
+
 def _run(parts: dict[str, str], modes=U.MODES, seen=(), dead=()) -> dict:
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
     if exe == "missing":
         pytest.skip("no Chromium available for Playwright")
-    html = PAGE
+    html, parts = PAGE, dict(parts)
+    width, touch = int(parts.pop("WIDTH", "360")), parts.pop("TOUCH", "") == "yes"
     for key, text in {**GOOD, **parts}.items():
         html = html.replace(key, text, 1)
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
-        page = browser.new_page(viewport={"width": 360, "height": 640})
+        page = browser.new_page(viewport={"width": width, "height": 640}, has_touch=touch, is_mobile=touch)
         page.set_content(html)
         page.evaluate(U.LIB)
         got = page.evaluate(
@@ -195,6 +985,14 @@ def test_each_planted_fault_is_found(fault: str) -> None:
     got = _run(parts)
     hits = [f for f in got["found"] if f["kind"] == kind and words in f["el"]]
     assert hits, (fault, got["found"])
+
+
+@pytest.mark.parametrize("page", list(SOUND))
+def test_each_sound_page_stays_silent(page: str) -> None:
+    got = _run(SOUND[page])
+    assert got["found"] == [], got["found"]
+    if page.startswith("a page that a button"):
+        assert [c for c in got["changed"] if "[200% text]" in c], got["changed"]
 
 
 def test_a_pop_up_known_from_an_earlier_page_is_still_compared() -> None:

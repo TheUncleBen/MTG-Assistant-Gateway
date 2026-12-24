@@ -22,6 +22,8 @@ BROKEN = """([sel, roomSel]) => {
   document.head.appendChild(off);
   const content = (el) => {
     const cs = getComputedStyle(el);
+    if (el.matches('input')) return ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight']
+      .reduce((w, k) => w - parseFloat(cs[k]), el.offsetWidth);
     return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   };
   const out = [];

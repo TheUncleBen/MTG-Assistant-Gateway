@@ -46,7 +46,8 @@ QUICK_FIT = """() => {
   const c = document.createElement('canvas').getContext('2d');
   c.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
   const need = c.measureText(input.placeholder).width;
-  const room = input.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const room = ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight']
+    .reduce((w, k) => w - parseFloat(cs[k]), input.offsetWidth);
   return { placeholder: input.placeholder, need, room, width: input.getBoundingClientRect().width };
 }"""
 

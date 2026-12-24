@@ -307,7 +307,8 @@ PLACEHOLDER_ROOM = """() => {
   const i = document.getElementById('collabname'), cs = getComputedStyle(i);
   const c = document.createElement('canvas').getContext('2d');
   c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
-  const room = i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const room = ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight']
+    .reduce((w, k) => w - parseFloat(cs[k]), i.offsetWidth);
   return [c.measureText(i.placeholder).width, room];
 }"""
 
