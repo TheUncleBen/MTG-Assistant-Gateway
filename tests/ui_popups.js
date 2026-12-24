@@ -324,9 +324,11 @@
     return parts.reverse().join('>');
   };
 
+  const foldsWith = (box) => [...document.querySelectorAll('button[aria-expanded=false][aria-controls]')].some((b) => b.getAttribute('aria-controls') === box.id && drawn(b));
   const seenBox = (it) => {
     const r = it.box();
     if (!r) return null;
+    const folded = new Set();
     const cut = [
       ['left', r.left + Math.min(1.5, r.width / 4), r.top + r.height / 2],
       ['right', r.right - Math.min(1.5, r.width / 4), r.top + r.height / 2],
@@ -334,10 +336,10 @@
       ['bottom', r.left + r.width / 2, r.bottom - Math.min(3, r.height / 4)],
     ].map(([side, x, y]) => {
       const by = clipper(it.el, x, y, it.kind === 'text');
-      if (by && !scrolls(by, 'y') && !scrolls(by, 'x')) return side + ' by ' + name(by);
+      if (by && !scrolls(by, 'y') && !scrolls(by, 'x')) { if (by.matches('.ui-fold.folded') && foldsWith(by)) folded.add(side); return side + ' by ' + name(by); }
       return '';
     }).filter(Boolean);
-    return { r: { l: r.left, t: r.top + scrollY, w: r.width, h: r.height }, cut };
+    return { r: { l: r.left, t: r.top + scrollY, w: r.width, h: r.height }, cut: folded.size === 4 ? [] : cut };
   };
   const layerOf = (el) => {
     for (let a = el; a && a !== document.body; a = a.parentElement) {
@@ -368,7 +370,7 @@
       if (!r || (r.right < -OFF && !strip(it.el, r)) || r.bottom < -OFF || (r.left > document.documentElement.scrollWidth + OFF && !strip(it.el, r)) || (!(it.el instanceof SVGElement) && clear(it.el))) continue;
       let t = lines.get(it.node);
       if (!t) {
-        t = { node: it.node, el: it.el, live: !!it.el.closest('[role=status], [aria-live], .toast'), text: it.text, h: fontPx(it.el), head: headOf(it.el) && fontPx(headOf(it.el)), what: name(it.el) + ' "' + it.text.slice(0, 60) + '"' };
+        t = { node: it.node, el: it.el, live: !!it.el.closest('[role=status], [aria-live], .toast'), text: it.text, h: fontPx(it.el), head: headOf(it.el) && fontPx(headOf(it.el)), title: titleOf(it.el) && fontPx(titleOf(it.el)), what: name(it.el) + ' "' + it.text.slice(0, 60) + '"' };
         lines.set(it.node, t);
       }
     }
@@ -410,6 +412,8 @@
     }
     rec.worded = new Map();
     for (const e of worded(root)) rec.worded.set(keyOf(e), (rec.worded.get(keyOf(e)) || 0) + 1);
+    rec.bar = root.querySelector('header.topbar') && barName();
+    rec.split = new Set([...rec.text.values()].filter((t) => nameInPlace(t.el) && !wordsWhole(t.el)).map((t) => t.node));
     rec.flat = new Set();
     P.flat(root, (kind, key) => rec.flat.add(kind + '|' + key), '');
     return rec;
@@ -484,10 +488,12 @@
     return h && h.matches('h2') ? h : count && (count.closest('h2') || count.parentElement.querySelector(':scope > h2'));
   };
   const SECTION_PX = 1.2 * px(getComputedStyle(document.documentElement).fontSize);
-  const excused = (t, grew, was) => {
+  const excused = (t, grew, was, factor) => {
     if (t.el.closest('.tabbar') && grew > 1.1) return 'nav-label';
     const h = t.el.closest('h1, h2, h3');
-    if (h && h.matches('h1') && ![...h.querySelectorAll('.cn, .n')].some((c) => c.contains(t.el) && (c.matches('.cn') ? /\d/ : /^\W*\d[\d,.]*\W*$/).test(squash(c.textContent)) && squash(c.textContent) !== squash(h.textContent)) && fontPx(h) >= innerWidth * 0.1 - 0.6 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5) return 'page-title';
+    const titled = atTitleLimit(t.el, grew, was.title);
+    if (titled) return titled;
+    if (placeNameFault(t.el, grew, factor) === '') return 'place-name';
     const head = headOf(t.el);
     if (head && fontPx(head) >= innerWidth * 0.06 - 0.6 && (Math.abs(fontPx(t.el) - fontPx(head)) < 0.5 || grew >= Math.max(fontPx(head) / (was.head || SECTION_PX), innerWidth * 0.06 / SECTION_PX) - 0.03)) return 'section-heading';
     if (h && h.style.zoom && grew > 0.99 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5 && wordFills(h)) return 'whole-word';
@@ -582,7 +588,7 @@
       }
       const grew = t.h / was.h;
       if (grew < opts.factor - GROWTH_SLACK) {
-        const rule = excused(t, grew, was);
+        const rule = excused(t, grew, was, opts.factor);
         if (rule) { out.excused.push({ rule, el: t.what, grew: +grew.toFixed(2) }); continue; }
         add('text-stays', name(t.el) + '|' + grew.toFixed(1), t.what, 'type of ' + was.h.toFixed(1) + 'px at 100% and ' + t.h.toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
       }
@@ -599,7 +605,7 @@
     }
     for (const t of now.text.values()) {
       const was = base.hid.get(t.node), grew = was && px(getComputedStyle(t.el).fontSize) / was;
-      if (was && !base.words.includes(t.text.toLowerCase()) && grew < opts.factor - GROWTH_SLACK && !excused({ ...t, h: fontPx(t.el) }, grew, {}))
+      if (was && !base.words.includes(t.text.toLowerCase()) && grew < opts.factor - GROWTH_SLACK && !excused({ ...t, h: fontPx(t.el) }, grew, {}, opts.factor))
         add('text-stays', name(t.el) + '|new' + grew.toFixed(1), t.what, 'words that show only at large text: type of ' + was.toFixed(1) + 'px at 100% and ' + (was * grew).toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
     }
     const count = (rec, key) => [...rec.bare.values()].filter((b) => b.key === key).length;
@@ -610,8 +616,9 @@
         const grew = t.field / was.field;
         if (grew < opts.factor - GROWTH_SLACK)
           add('text-stays', was.what + '|field', was.what, 'the field\'s type is ' + was.field.toFixed(1) + 'px at 100% and ' + t.field.toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
-        if (was.hint && !t.full && t.hint !== was.hint && !shorts.some(([a, b]) => a === was.hint && b === t.hint) && !(opts.hints || []).some(([id, a, b]) => id === el.id && (!a || a === was.hint) && b === t.hint))
-          add('gone-200', was.what + '|hint', was.what, 'its hint "' + was.hint + '" at 100% text is ' + (t.hint ? '"' + t.hint + '"' : 'gone') + ' at ' + opts.pct + '%');
+        const wrong = was.hint && !t.full && t.hint !== was.hint && !shorts.some(([a, b]) => a === was.hint && b === t.hint) && (t.hint ? hintFault(on ? el : t.el, was.hint) : 'is gone');
+        if (wrong)
+          add('gone-200', was.what + '|hint', was.what, 'its hint "' + was.hint + '" at 100% text is ' + (t.hint ? '"' + t.hint + '"' : 'gone') + ' at ' + opts.pct + '%, which ' + wrong);
       }
       if (on || was.inner) continue;
       if (count(now, was.key) >= count(base, was.key)) continue;
@@ -624,6 +631,11 @@
       const holder = was.art && el.parentElement && el.parentElement.closest(CTL);
       if (holder && !drawn(holder)) continue;
       add('gone-200', was.what.replace(/\d+/g, '#'), was.what, (was.art ? 'an icon' : 'a control') + ' shown at 100% text, not drawn at ' + opts.pct + '%');
+    }
+    if (base.bar && base.bar.shown) for (const msg of barNameFaults(base.bar.size, opts.factor)) add('server-name', msg, name(base.bar.brand) + ' "' + base.bar.says + '"', msg + ' at ' + opts.pct + '%');
+    for (const t of now.text.values()) {
+      const broken = nameInPlace(t.el) && !base.split.has(t.node) && !wordsWhole(t.el);
+      if (broken) add('place-name', name(t.el), t.what, 'a card name in an empty picture place breaks inside a word at ' + opts.pct + '%');
     }
     P.flat(root, (kind, key, el, msg) => { if (!base.flat.has(kind + '|' + key)) add(kind, key, el, msg); }, opts.pct + '%');
     return out;

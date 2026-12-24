@@ -74,3 +74,125 @@
     if (was) sg.classList.add('seg-col');
     return fits ? 'a stacked switch, though its parts need ' + Math.round(r.width) + 'px on one line and the line holds them' : '';
   };
+  const styleNum = (v) => parseFloat(v) || 0;
+  const shownPx = (el) => styleNum(getComputedStyle(el).fontSize) * (el.currentCSSZoom || 1);
+  const wordsWidth = (el, text, pseudo) => {
+    const cs = getComputedStyle(el), at = pseudo ? getComputedStyle(el, pseudo) : cs, probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;left:-9999px;top:0';
+    for (const k of ['fontStyle', 'fontWeight', 'fontSize', 'fontFamily', 'letterSpacing', 'fontStretch']) probe.style[k] = at[k] || cs[k];
+    probe.textContent = text;
+    document.body.appendChild(probe);
+    const width = probe.getBoundingClientRect().width;
+    probe.remove();
+    return width;
+  };
+  const fieldRoom = (el) => ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight'].reduce((w, k) => w - styleNum(getComputedStyle(el)[k]), el.offsetWidth);
+  const hintFault = (el, from) => {
+    const whole = el.getAttribute('data-full-ph') || el.getAttribute('data-ph-full') || from, short = el.placeholder;
+    if (!whole || short === whole) return '';
+    const asks = [el.getAttribute('aria-label') || '', ...[...(el.labels || [])].map((l) => l.textContent)].join(' ');
+    const chains = FIELD_HINTS.filter(([at, full, ...steps]) => el.matches(at) && (!full || full === whole) && steps.includes(short)
+      && (at !== '#mb-typed' || steps.includes('Folder name') === /folder/i.test(asks)));
+    if (!chains.length) return 'is not an approved short form of "' + whole + '"';
+    const longer = [whole, ...chains[0].slice(2)], room = fieldRoom(el);
+    const fits = longer.slice(0, longer.indexOf(short)).find((h) => wordsWidth(el, h, '::placeholder') <= room - 1.5);
+    return fits ? 'shows where "' + fits + '" fits: ' + Math.round(wordsWidth(el, fits, '::placeholder')) + ' of ' + Math.round(room) + 'px' : '';
+  };
+  const titleOf = (el) => {
+    const count = el.closest('.cn');
+    return el.closest('h1') || (count && count.parentElement.querySelector(':scope > h1'));
+  };
+  const atTitleLimit = (el, grew, titleWas) => {
+    const h = titleOf(el);
+    if (!h) return '';
+    const deck = h.matches('.banner h1.deckname'), share = deck ? (innerWidth < 600 ? 0.06 : 0.05) : 0.1;
+    if (shownPx(h) < innerWidth * share - 0.6) return '';
+    if (h.contains(el) && Math.abs(shownPx(el) - shownPx(h)) < 0.5) return deck ? 'deck-title' : 'page-title';
+    const count = el.closest('.cn');
+    return !deck && count && /\d/.test(count.textContent) && titleWas && grew >= shownPx(h) / titleWas - 0.03 ? 'title-count' : '';
+  };
+  const CARD_PLACE = '[data-card], .cardgrid .pic, .deckview .c, .gf-card, .pptile, .pppreview, .cardview';
+  const NEXT_SIZE = 1.25;
+  const nameInPlace = (el) => {
+    const box = el.closest('.ph, .img-fallback');
+    if (!box || !box.closest(CARD_PLACE) || box.closest('.deckart') || !(el === box || el.closest('.nm, .t'))) return null;
+    return box;
+  };
+  const wordsWhole = (el) => {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode())
+      for (const m of n.nodeValue.matchAll(/\S+/g)) {
+        const rg = document.createRange();
+        rg.setStart(n, m.index);
+        rg.setEnd(n, m.index + m[0].length);
+        const tops = [...rg.getClientRects()].filter((q) => q.width > 0.5).map((q) => q.top);
+        if (tops.some((t) => Math.abs(t - tops[0]) > 2)) return false;
+      }
+    return true;
+  };
+  const placeHolds = (el, box, times) => {
+    const kept = [[el, el.getAttribute('style')], [box, box.getAttribute('style')]], pads = getComputedStyle(box);
+    const put = (e, k, v) => e.style.setProperty(k, v, 'important');
+    for (const side of ['top', 'right', 'bottom', 'left']) put(box, 'padding-' + side, pads.getPropertyValue('padding-' + side));
+    put(el, 'overflow-wrap', 'normal');
+    put(el, 'word-break', 'normal');
+    put(el, 'font-size', styleNum(getComputedStyle(el).fontSize) * times + 'px');
+    const r = box.getBoundingClientRect(), rg = document.createRange();
+    rg.selectNodeContents(el);
+    const q = rg.getBoundingClientRect(), marks = box.parentElement ? [...box.parentElement.querySelectorAll(':scope > :is(.owned, .finish, .tagdot, .wbtn)')].map((m) => m.getBoundingClientRect()) : [];
+    const pad = r.width / (box.offsetWidth || 1);
+    const joined = [...el.textContent.matchAll(/[^\s-]+(?:[-\u2011][^\s-]+)+/g)].some((m) => wordsWidth(el, m[0]) > 0.95 * (box.clientWidth - styleNum(pads.paddingLeft) - styleNum(pads.paddingRight)));
+    const holds = !joined && box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1 && wordsWhole(el)
+      && q.left >= r.left + styleNum(pads.paddingLeft) * pad - 1 && q.right <= r.right - styleNum(pads.paddingRight) * pad + 1
+      && !marks.some((m) => m.width > 0 && m.left < q.right && q.left < m.right && m.top < q.bottom && q.top < m.bottom);
+    kept.forEach(([e, v]) => (v === null ? e.removeAttribute('style') : e.setAttribute('style', v)));
+    return holds;
+  };
+  const placeNameFault = (el, grew, factor) => {
+    const box = nameInPlace(el);
+    if (!box) return null;
+    if (!wordsWhole(el)) return 'a card name in an empty picture place breaks inside a word';
+    return placeHolds(el, box, Math.min(NEXT_SIZE, factor / grew)) ? 'a card name in an empty picture place has room for a larger size' : '';
+  };
+  const BAR_SIDE = 18;
+  const barName = () => {
+    const brand = document.querySelector('header.topbar .brand'), word = brand && brand.querySelector('.word');
+    if (!word || !word.textContent.trim()) return null;
+    const b = brand.getBoundingClientRect(), w = word.getBoundingClientRect();
+    const shown = word.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && w.width > 2 && word.scrollWidth <= word.clientWidth + 1 && w.right <= b.right + 1 && w.left >= b.left - 1 && Math.min(w.bottom, b.bottom) - Math.max(w.top, b.top) > w.height / 2;
+    return { word, brand, shown, size: shownPx(word), says: word.textContent.replace(/\s+/g, ' ').trim() };
+  };
+  const nameHasRoom = ({ word, brand, says }) => {
+    const wrap = brand.closest('.wrap') || brand.closest('header'), cs = getComputedStyle(wrap), field = document.querySelector('header.topbar #site-q');
+    const seen = (e) => e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().width > 1;
+    const host = field && seen(field) ? field.closest('.ui-search, .topsearch, [role=search]') || field : null;
+    const rest = [...wrap.querySelectorAll('a, button, summary')].filter((e) => seen(e) && !brand.contains(e) && !(host && host.contains(e)) && !e.closest('.menu, .suggest-list') && !e.parentElement.closest('a, button, summary'));
+    const mark = brand.querySelector('.mark, svg, img');
+    const name = (mark ? mark.getBoundingClientRect().width + styleNum(getComputedStyle(brand).columnGap) : 0) + wordsWidth(word, says);
+    const search = host ? host.getBoundingClientRect().width - fieldRoom(field) + wordsWidth(field, 'Search', '::placeholder') : 0;
+    const need = name + search + rest.reduce((w, e) => w + e.getBoundingClientRect().width, 0) + 8 * (rest.length + (host ? 1 : 0));
+    return need <= wrap.clientWidth - Math.min(BAR_SIDE, styleNum(cs.paddingLeft)) - Math.min(BAR_SIDE, styleNum(cs.paddingRight)) - 1;
+  };
+  const barNameFaults = (was, factor) => {
+    const at = barName(), out = [];
+    if (!at) return out;
+    if (at.shown) {
+      if (at.size < was * (factor - 0.03)) out.push('the server name grows ' + (at.size / was).toFixed(2) + ' times, not ' + factor);
+      return out;
+    }
+    const touch = matchMedia('(pointer: coarse), (hover: none)').matches;
+    const logoOnly = touch && innerWidth >= 600 && innerWidth <= 884;
+    if (!logoOnly) out.push('the server name is not shown');
+    else if (nameHasRoom(at)) out.push('the server name is not shown, though it fits beside the hint "Search"');
+    const logo = at.brand.querySelector('.mark, svg, img');
+    if (!logo || !logo.checkVisibility({ visibilityProperty: true }) || logo.getBoundingClientRect().width < 8) out.push('neither the server name nor the logo is shown');
+    const title = document.querySelector('main h1');
+    if (logoOnly && title && title.textContent.trim() === 'Account') {
+      const head = [...document.querySelectorAll('main :is(h2, h3, .gh, legend)')].find((h) => h.textContent.trim() === 'This gateway');
+      let group = head && head.parentElement;
+      while (group && !group.matches('main') && group.textContent.trim() === 'This gateway') group = group.parentElement;
+      const holds = head && [...group.querySelectorAll('*')].some((e) => e.checkVisibility({ visibilityProperty: true }) && e.innerText !== undefined && e.innerText.replace(/\s+/g, ' ').trim() === at.says);
+      if (!holds) out.push('the Account page does not show the server name under "This gateway"');
+    }
+    return out;
+  };

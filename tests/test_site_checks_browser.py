@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from . import ui_matrix
 from .test_cardsearch_browser import _chromium
 from .test_editor_browser import PNG
 from .test_overflow_sweep_browser import (
@@ -244,6 +245,8 @@ CHECKS = r"""async ([o]) => {
     window.__hist = h;
   }
   const backPending = (BACK_PENDING_JS);
+  const shared = (() => { BOX_RULES_JS
+    return { titleOf, atTitleLimit, placeNameFault }; })();
   const quiet = async () => {
     let i = 0;
     for (; i < 150 && backPending(); i++) await sleep(20);
@@ -368,7 +371,8 @@ CHECKS = r"""async ([o]) => {
         const fs = px(ps.fontSize);
         if (p.closest('.pip, .thumb .ini')) continue;
         if (v.zoom === 'none') {
-          for (const e of [p, p.closest('h2')]) if (e && !sizes.has(e)) sizes.set(e, px(cs(e).fontSize));
+          for (const e of [p, p.closest('h2'), shared.titleOf(p)])
+             if (e && !sizes.has(e)) sizes.set(e, px(cs(e).fontSize));
           continue;
         }
         if (v.zoom === 'text' || !sizes.has(p)) continue;
@@ -380,12 +384,9 @@ CHECKS = r"""async ([o]) => {
         const headWas = (head && sizes.get(head)) || 1.2 * o.rootNone;
         const own = head && Math.abs(fs - headPx) < 0.5;
         const least = Math.max(headPx / headWas, innerWidth * 0.06 / (1.2 * o.rootNone)) - 0.03;
-        const top = p.closest('h1'), topPx = top ? px(cs(top).fontSize) : 0;
-        const words = (e) => e.textContent.replace(/\s+/g, ' ').trim();
-        const count2 = top && [...top.querySelectorAll('.cn, .n')]
-          .some((c) => c.contains(p) && words(c) !== words(top) &&
-            (c.matches('.cn') ? /\d/ : /^\W*\d[\d,.]*\W*$/).test(words(c)));
-        const title = top && !count2 && topPx >= innerWidth * 0.1 - 0.6 && Math.abs(fs - topPx) < 0.5;
+        const top = shared.titleOf(p);
+        const title = !!shared.atTitleLimit(p, grew, top && sizes.get(top)) ||
+          shared.placeNameFault(p, grew, want) === '';
         const full = title || head && headPx >= innerWidth * 0.06 - 0.6 && (own || grew >= least);
         if (grew < want * 0.99 && !bar && !full)
           add('small', nm(p), 'text stays ' + Math.round(was) + ' to ' + Math.round(fs) + 'px at a ' +
@@ -1056,7 +1057,7 @@ CHECKS = r"""async ([o]) => {
   }
   return all;
 }"""
-CHECKS = CHECKS.replace("BACK_PENDING_JS", BACK_PENDING)
+CHECKS = CHECKS.replace("BACK_PENDING_JS", BACK_PENDING).replace("BOX_RULES_JS", ui_matrix.BOX_RULES)
 
 
 def _goto(page, url: str):
@@ -1231,12 +1232,23 @@ def test_every_page_holds_its_text_and_controls_at_every_size(server: Server, sh
             True,
         ),
         ("<h1 style='font-size:min(2rem,10vw)'>A title at its written limit</h1>", False),
-        ("<h1 style='font-size:min(2rem,10vw)'>Page <span class=cn>9</span></h1>", True),
+        ("<h1 style='font-size:min(2rem,10vw)'>Page <span class=cn>9</span></h1>", False),
+        (
+            "<h1 style='font-size:min(2rem,10vw)'>Page <span class=cn style='font-size:.55em'>9</span></h1>",
+            False,
+        ),
+        (
+            "<h1 style='font-size:min(2rem,10vw)'>Page <span class=cn style='font-size:15px'>9</span></h1>",
+            True,
+        ),
+        ("<div class=banner><h1 class=deckname style='font-size:min(1.357rem,6vw)'>Deck</h1></div>", False),
+        ("<div class=banner><h1 class=deckname style='font-size:min(1.357rem,5.5vw)'>Deck</h1></div>", True),
+        ("<h1 class=deckname style='font-size:min(1.357rem,6vw)'>Deck</h1>", True),
         ("<h1 style='font-size:min(2rem,8vw)'>A title under its limit</h1>", True),
         (
             "<h1 style='font-size:min(2rem,10vw)'>Page"
             " <span class=cn style='font-size:min(1rem,5vw)'>9</span></h1>",
-            True,
+            False,
         ),
         ("<nav class=tabbar><a style='font-size:min(.8rem,16px)'>Home</a></nav>", False),
     ],

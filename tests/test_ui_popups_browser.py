@@ -270,9 +270,68 @@ STACK = "<div class='ui-seg' style='display:flex;flex-direction:column;width:%s'
 TWO = "<button style='width:120px'>Grid</button><button style='width:120px'>List</button>"
 LONG = "<button style='width:220px'>Paste a list</button><button style='width:220px'>From a file</button>"
 HINTED = (
-    "<input id={} placeholder='{}' style='font-size:1rem;width:80%'><script>new ResizeObserver(()=>{{const f=document.querySelector('input');"
+    "<input id={} placeholder='{}' style='font-size:1rem;width:42%'><script>new ResizeObserver(()=>{{const f=document.querySelector('input');"
     "if(parseFloat(getComputedStyle(f).fontSize)>20)f.placeholder='{}'}}).observe(document.querySelector('input'))</script>"
 )
+PLACE = (
+    "<div class=gf-card style='width:120px;height:160px'><span class=ph style='display:flex;align-items:center;"
+    "box-sizing:border-box;width:120px;height:160px;padding:8px;overflow:hidden'>"
+    "<span class=nm style='line-height:1.2;font-size:{}'>{}</span></span></div>"
+)
+TITLE = "<h1 style='font-size:min(2rem,10vw)'>Decks <span class=cn style='font-size:{}'>10</span></h1>"
+LONG_SERVER = "The Weekly Commander Table Of Friends And Family"
+
+
+FOLDED = (
+    "<style>#words{{overflow:hidden;font-size:1rem;line-height:1.5;max-height:{}}}#words p{{margin:0}}</style>"
+    "<div class='ui-fold folded' id=words><p>First line</p><p>Second line</p><p>Third line</p></div>"
+    "<button class=disc aria-expanded=false aria-controls=words {}>Show more</button>"
+)
+
+
+HIDES = "header.topbar .word{display:none}"
+LONGEST_SERVER = f"{LONG_SERVER} And {LONG_SERVER}"
+DECK_BANNER = "<div class=banner><h1 class=deckname style='font-size:min(2rem,{}vw)'>Atraxa</h1></div>"
+DECK_BOX, FOLDER_BOX = "Type the deck's name to confirm", "Type the folder's name to confirm"
+
+
+def _confirm(label: str, name: str, short: str, width: str) -> dict[str, str]:
+    row = _fields(("mb-typed", name, short, width))
+    return {"MAIN": f"<label for=mb-typed>{label}</label>{row}"}
+
+
+def _server(
+    name: str, width: int = 700, touch: str = "yes", mark: str = "24px", main: str = "", large: str = HIDES
+) -> dict[str, str]:
+    return {
+        "WIDTH": str(width),
+        "TOUCH": touch,
+        "MAIN": main or "<p>Plain words</p>",
+        "BAR": "<style>header.topbar{container-type:inline-size;position:absolute;top:0;left:0;right:0}"
+        f" @container (max-width:36rem){{{large}}}"
+        " main{padding-top:90px!important}</style>"
+        "<header class=topbar><div class=wrap style='display:flex;gap:8px;align-items:center'>"
+        f"<a class=brand href='/' style='display:flex;column-gap:7px'><i class=mark style='width:{mark};height:24px'></i>"
+        f"<span class=word style='white-space:nowrap'>{name}</span></a><input id=site-q aria-label=Search"
+        " style='font-size:1rem;flex:1;min-width:0'><a href='/account'>AW</a></div></header>",
+    }
+
+
+ACCOUNT = "<h1 style='font-size:min(2rem,10vw)'>Account</h1><section><h2>This gateway</h2><p>{}</p></section>"
+
+
+def _fields(*rows: tuple[str, str, str, str]) -> str:
+    fields = "".join(
+        f"<input id='{at}' placeholder='{full}' data-ph='{short}' style='font-size:1rem;width:{width};box-sizing:border-box'>"
+        for at, full, short, width in rows
+    )
+    return fields + (
+        "<script>for(const f of document.querySelectorAll('input[data-ph]')){f.dataset.phFull=f.placeholder;"
+        "new ResizeObserver(()=>{f.placeholder=parseFloat(getComputedStyle(f).fontSize)>20?f.dataset.ph:f.dataset.phFull})"
+        ".observe(f)}</script>"
+    )
+
+
 CHART = (
     "<style>.x2{{}} @container (max-width:20rem){{.off{{display:none}}}} main{{container-type:inline-size}}</style>"
     "<div class=chart><svg width=300 height=60 style='font-size:1rem'><text x=10 y=40 style='font-size:1rem'>T1</text>"
@@ -568,10 +627,124 @@ PLANTED |= {
             "<g class=wide><text x=150 y=40 style='font-size:1rem'>T2</text></g></svg></div>"
         },
     ),
-    "a count at its title's own size": (
+    "a count that grows less than its title": (
         "text-stays",
         "10",
-        {"MAIN": "<h1 style='font-size:min(2rem,10vw)'>Decks <span class=cn>10</span></h1>"},
+        {"MAIN": TITLE.format("min(1.1rem,17px)")},
+    ),
+    "a count beside a title under its limit": (
+        "text-stays",
+        "10",
+        {"MAIN": TITLE.replace("10vw", "9vw").format(".55em")},
+    ),
+    "a deck name under its limit": (
+        "text-stays",
+        "Atraxa",
+        {
+            "MAIN": "<div class=banner><h1 class=deckname style='font-size:min(1.357rem,5.5vw)'>Atraxa</h1></div>"
+        },
+    ),
+    "a deck name's limit on another title": (
+        "text-stays",
+        "Atraxa",
+        {"MAIN": "<h1 style='font-size:min(1.357rem,6vw)'>Atraxa</h1>"},
+    ),
+    "an approved hint in a field that is not on the list": (
+        "gone-200",
+        "Set name or code",
+        {"MAIN": _fields(("f-a", "Set name or code", "Set or code", "120px"))},
+    ),
+    "an approved field with another short hint": (
+        "gone-200",
+        "destroy target",
+        {"MAIN": _fields(("f-o", "destroy target", "target", "120px"))},
+    ),
+    "an approved short hint where the full one fits": (
+        "gone-200",
+        "destroy target",
+        {"MAIN": _fields(("f-o", "destroy target", "destroy", "300px"))},
+    ),
+    "the shortest hint where the middle one fits": (
+        "gone-200",
+        "Set name or code",
+        {"MAIN": _fields(("p-s", "Set name or code", "Set", "200px"))},
+    ),
+    "a name in an empty place with room to grow": (
+        "text-stays",
+        "Sol Ring",
+        {"MAIN": PLACE.format("min(1rem,18px)", "Sol Ring")},
+    ),
+    "a name in an empty place broken at large text": (
+        "place-name",
+        "Reclamation",
+        {"MAIN": PLACE.format("1rem;word-break:break-all", "Reclamation")},
+    ),
+    "a small text that is no name in an empty place": (
+        "text-stays",
+        "Artifact",
+        {"MAIN": PLACE.replace("class=nm", "class=ty").format("min(1rem,18px)", "Artifactlandcreature")},
+    ),
+    "a server name left out where it fits": ("server-name", "Home Table", _server("Home Table")),
+    "a server name left out with a mouse": ("server-name", LONG_SERVER, _server(LONG_SERVER, touch="no")),
+    "a server name left out on a wider touch screen": (
+        "server-name",
+        LONG_SERVER,
+        _server(LONG_SERVER, width=900),
+    ),
+    "a folded text with half a line": ("cut-200", "Third line", {"MAIN": FOLDED.format("105px", "")}),
+    "a folded text without its button": ("cut-200", "Third line", {"MAIN": FOLDED.format("84px", "hidden")}),
+    "a server name cut short": (
+        "server-name",
+        "Home Table",
+        _server(
+            "Home Table", large="header.topbar .word{max-width:3ch;overflow:hidden;text-overflow:ellipsis}"
+        ),
+    ),
+    "a server name that does not grow": (
+        "server-name",
+        "Home Table",
+        _server("Home Table", large="header.topbar .word{font-size:14px!important}"),
+    ),
+    "a long server name left out at 599 px": (
+        "server-name",
+        LONG_SERVER,
+        _server(LONG_SERVER, width=599),
+    ),
+    "a long server name left out at 885 px": (
+        "server-name",
+        LONGEST_SERVER,
+        _server(LONGEST_SERVER, width=885),
+    ),
+    "a deck name under its limit on a wide screen": (
+        "text-stays",
+        "Atraxa",
+        {"MAIN": DECK_BANNER.format("4.5"), "WIDTH": "700"},
+    ),
+    "a mark beside a title that is no count": (
+        "text-stays",
+        "new",
+        {"MAIN": TITLE.format(".55em").replace("10</span>", "new</span>")},
+    ),
+    "a name in an empty place one size under double": (
+        "text-stays",
+        "Stone Raven",
+        {"MAIN": PLACE.format("min(1rem,24px);line-height:1.25", "Stone Raven Grove Storm")},
+    ),
+    "a folder's hint in a deck's box": (
+        "gone-200",
+        "My own deck",
+        _confirm(DECK_BOX, "My own deck of dragons and more", "Folder name", "220px"),
+    ),
+    "a deck's hint in a folder's box": (
+        "gone-200",
+        "My own folder",
+        _confirm(FOLDER_BOX, "My own folder of dragons and more", "Deck name", "220px"),
+    ),
+    "neither server name nor logo": ("server-name", LONG_SERVER, _server(LONG_SERVER, mark="0px")),
+    "a server name missing on the Account page": (
+        "server-name",
+        LONG_SERVER,
+        _server(LONG_SERVER, main=ACCOUNT.format("Version 1")),
     ),
     "the printings hint in another field": (
         "gone-200",
@@ -582,13 +755,6 @@ PLANTED |= {
         "text-stays",
         "Page title",
         {"MAIN": "<h1 style='font-size:min(1.4rem,8vw)'>Page title</h1>"},
-    ),
-    "a count beside a title at its limit": (
-        "text-stays",
-        "10",
-        {
-            "MAIN": "<h1 style='font-size:min(2rem,10vw)'>Decks <span class=cn style='font-size:min(1rem,5vw)'>10</span></h1>"
-        },
     ),
     "an approved hint in another field": (
         "gone-200",
@@ -671,6 +837,33 @@ SOUND = {
         "MAIN": "<h1 style='font-size:min(2rem,10vw)'>Deck <span class=n>Atraxa</span></h1>"
     },
     "a chart that keeps its labels": {"MAIN": CHART.format("")},
+    "a count that keeps its title's limit": {"MAIN": TITLE.format(".55em")},
+    "a count at its title's own size": {"MAIN": TITLE.format("1em")},
+    "a deck name at its limit": {
+        "MAIN": "<div class=banner><h1 class=deckname style='font-size:min(1.357rem,6vw)'>Atraxa</h1></div>"
+    },
+    "approved short hints where the longer ones don't fit": {
+        "MAIN": _fields(
+            ("p-s", "Set name or code", "Set", "70px"),
+            ("f-o", "destroy target", "destroy", "130px"),
+            ("p-t", "Creature, Goblin, Equipment…", "Goblin, Equipment…", "300px"),
+            ("mb-ref", "Archidekt link or deck ID", "Link or ID", "150px"),
+        )
+    },
+    "a name in an empty place at the largest size that holds": {
+        "MAIN": PLACE.format("min(1rem,17px)", "Reclamation Sage")
+        + "<script>addEventListener('resize',()=>{const n=document.querySelector('.nm');"
+        "if(parseFloat(getComputedStyle(n).fontSize)>17)n.style.setProperty('font-size','17px','important')})</script>"
+    },
+    "a folded text with its button": {"MAIN": FOLDED.format("84px", "")},
+    "a deck name at its limit on a wide screen": {"MAIN": DECK_BANNER.format("5"), "WIDTH": "700"},
+    "a long server name left out at 600 px": _server(LONG_SERVER, width=600),
+    "a long server name left out at 884 px": _server(LONGEST_SERVER, width=884),
+    "a folder's short hint where the middle one doesn't fit": _confirm(
+        FOLDER_BOX, "My own folder of dragons and more", "Name", "158px"
+    ),
+    "a long server name left out on a small touch screen": _server(LONG_SERVER),
+    "a server name on the Account page": _server(LONG_SERVER, main=ACCOUNT.format(LONG_SERVER)),
     "a title at its written limit": {"MAIN": "<h1 style='font-size:min(2rem,10vw)'>Page title</h1>"},
     "the search field's approved short hint": {"MAIN": HINTED.format("site-q", "Cards and decks", "Search")},
     "the contest field's approved short hint": {
@@ -740,12 +933,13 @@ def _run(parts: dict[str, str], modes=U.MODES, seen=(), dead=()) -> dict:
     exe = _chromium_path()
     if exe == "missing":
         pytest.skip("no Chromium available for Playwright")
-    html = PAGE
+    html, parts = PAGE, dict(parts)
+    width, touch = int(parts.pop("WIDTH", "360")), parts.pop("TOUCH", "") == "yes"
     for key, text in {**GOOD, **parts}.items():
         html = html.replace(key, text, 1)
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
-        page = browser.new_page(viewport={"width": 360, "height": 640})
+        page = browser.new_page(viewport={"width": width, "height": 640}, has_touch=touch, is_mobile=touch)
         page.set_content(html)
         page.evaluate(U.LIB)
         got = page.evaluate(

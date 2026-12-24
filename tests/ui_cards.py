@@ -94,7 +94,6 @@ def _ends_and_text(page, cf, key: str, name: str | None, d, theme: str, kinds, r
             {
                 **mode,
                 "shorts": U.shorts(),
-                "hints": [list(h) for h in M.FIELD_SHORT_HINTS],
                 "ids": [p.split("#")[1] for p in sorted(panels())],
             },
         )

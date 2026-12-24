@@ -61,7 +61,7 @@ def test_the_page_labels_are_exactly_the_approved_pairs() -> None:
 
 def test_the_matrix_check_allows_the_same_pairs_on_the_same_pages() -> None:
     assert list(ui_matrix.SHORT_WORDS) == _page_pairs()
-    assert ("filter", "Filter by set name or code", "Set or code") in ui_matrix.FIELD_SHORT_HINTS
+    assert ("#filter", "Filter by set name or code", "Set or code") in ui_matrix.FIELD_SHORT_HINTS
 
 
 def test_refused_labels_have_no_short_text() -> None:

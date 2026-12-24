@@ -49,6 +49,18 @@ ALSO = [
 ]
 ASK = "#ask"
 PLACED = "#places"
+NO_PICTURES = [
+    f"{M.BROKEN}{p}"
+    for p in (
+        "/collection?view=grid",
+        "/decks/42?view=grid",
+        "/decks/42?view=stacks",
+        "/decks/42?view=scroll",
+        "/decks/42/goldfish",
+        "/watchlist",
+        "/cards?q=s",
+    )
+]
 TICK = """() => {
   const box = [...document.querySelectorAll('main input[type=checkbox][name]')].find((e) => !e.checked && e.getClientRects().length);
   if (box) box.click();
@@ -316,7 +328,7 @@ class PopSweep:
 
 def paths_of(pending: str) -> list[str]:
     listed = [p for p in M.pages(pending) if "#" not in p] + ALSO
-    return listed + PL.PAGES + [f"{p}{PLACED}" for p in PL.PLACES]
+    return listed + PL.PAGES + [f"{p}{PLACED}" for p in PL.PLACES] + NO_PICTURES
 
 
 COST = {
@@ -403,7 +415,6 @@ def options(
         "places": places and [{**at, "go": i} for i, at in enumerate(places)],
         "recipes": list(recipes or RECIPES),
         "shorts": shorts(),
-        "hints": [list(h) for h in M.FIELD_SHORT_HINTS],
     }
 
 
@@ -440,7 +451,7 @@ def _sweep(server, sid, paths, displays, themes, modes, pops, rest, log, res, wa
     from .waits import redrawn
 
     turn = -1
-    armed: dict = {"on": False, "ask": False, "places": False}
+    armed: dict = {"on": False, "ask": False, "places": False, "bare": False}
     exe = _chromium_path()
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
@@ -450,7 +461,11 @@ def _sweep(server, sid, paths, displays, themes, modes, pops, rest, log, res, wa
             ctx.add_init_script(SITES)
             ctx.route(
                 re.compile(r"https://cards\.scryfall\.io/.*"),
-                lambda route: route.fulfill(status=200, content_type="image/png", body=PNG),
+                lambda route: (
+                    route.fulfill(status=404)
+                    if armed["bare"]
+                    else route.fulfill(status=200, content_type="image/png", body=PNG)
+                ),
             )
             ctx.route(re.compile(r"/decks/[^/]+/check(\?|$)"), lambda route: route.abort())
 
@@ -482,6 +497,7 @@ def _sweep(server, sid, paths, displays, themes, modes, pops, rest, log, res, wa
                     continue
                 watch.page(turn, f"{path} {d.key}", res.findings, res.errors, res.popups, res.excused)
                 armed["places"] = path.endswith(PLACED)
+                armed["bare"] = path.startswith(M.BROKEN)
                 places = PL.PLACES[path.removesuffix(PLACED)] if armed["places"] else None
                 armed["ask"] = path.endswith(ASK) or armed["places"]
                 first = ASKS[path.removesuffix(ASK)] if path.endswith(ASK) else None
@@ -495,7 +511,7 @@ def _sweep(server, sid, paths, displays, themes, modes, pops, rest, log, res, wa
                     page = ctx.new_page()
                     page.on("pageerror", lambda e, at=f"{path} {d.key}": res.errors.append(f"{at}: {e}"))
                     server.db.delete_prefs("user-1", prefixes=("view.",))
-                    r = open_page(page, f"{server.base}{path}", timeout=30_000)
+                    r = open_page(page, f"{server.base}{path.removeprefix(M.BROKEN)}", timeout=30_000)
                     if r is None or r.status != 200:
                         res.errors.append(f"{path} {d.key}: status {r and r.status}")
                         break
@@ -519,7 +535,7 @@ def _sweep(server, sid, paths, displays, themes, modes, pops, rest, log, res, wa
                         (),
                         bars,
                         [] if armed["ask"] else dead,
-                        pops,
+                        pops and not armed["bare"],
                         only,
                         first,
                         boxes,

@@ -312,7 +312,6 @@ _COMMON = """
 """
 
 PICTURES = (Path(__file__).parent / "ui_pictures.js").read_text(encoding="utf-8")
-BOX_RULES = (Path(__file__).parent / "ui_box_rules.js").read_text(encoding="utf-8")
 
 GROW_MARK = (
     "() => {"
@@ -429,15 +428,29 @@ SHORT_WORDS: tuple[tuple[str, str, str], ...] = (
     ("^/admin/settings$", "Set in your stack", "In your stack"),
 )
 CONTEST_HINT = "https://archidekt.com/contest/discussion/\u2026"
-FIELD_SHORT_HINTS: tuple[tuple[str, str, str], ...] = (
-    ("site-q", "Cards and decks", "Search"),
-    ("mb-typed", "", "Deck name"),
-    ("dx-ec", CONTEST_HINT, "Contest link"),
-    ("dx-wc", CONTEST_HINT, "Contest link"),
-    ("p-t", "Creature, Goblin, Equipment\u2026", "Goblin\u2026"),
-    ("bn-q", "Search your binder", "Search"),
-    ("filter", "Filter by set name or code", "Set or code"),
+FIELD_SHORT_HINTS: tuple[tuple[str, ...], ...] = (
+    ("#site-q", "Cards and decks", "Search"),
+    ("#mb-typed", "", "Deck name", "Name"),
+    ("#mb-typed", "", "Folder name", "Name"),
+    ("#typed", "Deck name", "Name"),
+    ("#dx-ec, #dx-wc", CONTEST_HINT, "Contest link", "Link"),
+    ("#p-t", "Creature, Goblin, Equipment\u2026", "Goblin, Equipment\u2026", "Goblin\u2026"),
+    ("#bn-q", "Search your binder", "Search"),
+    ("#filter", "Filter by set name or code", "Set or code"),
+    ("#p-s", "Set name or code", "Set or code", "Set"),
+    ("#f-o", "destroy target", "destroy"),
+    ("#p-b", "Block name", "Block"),
+    ("#p-is", "Foil, Full Art, Reprint\u2026", "Foil, Reprint\u2026", "Foil\u2026"),
+    ("#f-x", "o:draw t:creature", "o:draw"),
+    ("#newcat", "e.g. Removal", "Removal"),
+    ("#s-name", "Name or link", "Name"),
+    ("#listform #q", "Deck name", "Name"),
+    ("#listform #q", "Package name", "Name"),
+    ("#mb-ref", "Archidekt link or deck ID", "Link or deck ID", "Link or ID"),
 )
+BOX_RULES = f"  const FIELD_HINTS = {json.dumps(FIELD_SHORT_HINTS)};\n" + (
+    Path(__file__).parent / "ui_box_rules.js"
+).read_text(encoding="utf-8")
 
 CHECKS = (
     "(opts) => {"
@@ -447,8 +460,6 @@ CHECKS = (
   const touch = opts.touch;
   const SHORT_OK = """
     + json.dumps(SHORT_WORDS)
-    + r""", FIELD_OK = """
-    + json.dumps(FIELD_SHORT_HINTS)
     + r""";
   const main = document.querySelector('main') || document.body;
   if (document.documentElement.scrollWidth > vw + 1)
@@ -1882,7 +1893,7 @@ CHECKS = (
       for (let up = 0; up < 4 && a.parentElement; up++, a = a.parentElement) {
         const P = a.parentElement;
         const pcs0 = getComputedStyle(P);
-        const PIC = 'img, .pic, .thumb, .cover, .art, .ph, .home .recent > .rd';
+        const PIC = 'img, .pic, .thumb, .cover, .art, .ph, .home .recent > .rd:not(:has(.cover))';
         if ((pcs0.display.includes('grid') || /(auto|scroll)/.test(pcs0.overflowX)) && [...P.children].every(o => o.tagName === a.tagName && (o.matches(PIC) || o.querySelector(PIC)))) continue;
         const h = [...P.children].find(o => o !== a && (o instanceof SVGElement ? o.getClientRects().length > 0 : visible(o)) && !/(absolute|fixed)/.test(getComputedStyle(o).position) && (() => {
           const q = o.getBoundingClientRect();
@@ -2039,13 +2050,8 @@ CHECKS = (
       if (el.getAttribute('aria-hidden') !== 'true') add('short-word', host, 'the short text is read out beside the full one');
     }
     for (const fld of document.querySelectorAll('input[data-full-ph], input[data-ph-full]')) {
-      const whole = fld.getAttribute('data-full-ph') || fld.getAttribute('data-ph-full');
-      if (fld.placeholder === whole || !visible(fld)) continue;
-      if (!FIELD_OK.some(([id, a, b]) => id === fld.id && (!a || a === whole) && b === fld.placeholder)) { add('short-word', fld, 'hint "' + fld.placeholder + '" for "' + whole + '" is not an approved pair'); continue; }
-      const cs = getComputedStyle(fld), ps = getComputedStyle(fld, '::placeholder');
-      meas.style.font = ps.font || cs.font; meas.textContent = whole;
-      const room = fld.getBoundingClientRect().width - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      if (meas.getBoundingClientRect().width <= room) add('short-word', fld, 'hint "' + fld.placeholder + '" shows where "' + whole + '" fits: ' + Math.round(meas.getBoundingClientRect().width) + ' of ' + Math.round(room) + 'px');
+      const fault = visible(fld) && hintFault(fld, '');
+      if (fault) add('short-word', fld, 'hint "' + fld.placeholder + '" ' + fault);
     }
   }
 

@@ -142,7 +142,35 @@ def _twice(first: str, second: str) -> str:
     return f"<div class='ui-table stk'><div class=tr>{cell.format(first)}{cell.format(second)}</div></div>"
 
 
+def _field(at: str, full: str, short: str, width: int) -> str:
+    return (
+        f"<input id='{at}' aria-label='A field' data-ph-full='{full}' placeholder='{short}'"
+        f" style='width:{width}px;box-sizing:border-box;font:16px sans-serif'>"
+    )
+
+
 PLANTS: dict[str, Plant] = {
+    "a short hint nobody approved": Plant(
+        "short-word",
+        _field("q", "Search alerts", "Search", 70),
+        _field("bn-q", "Search your binder", "Search", 90),
+    ),
+    "an approved short hint in another field": Plant(
+        "short-word", _field("s-name", "Block name", "Block", 70), _field("p-b", "Block name", "Block", 70)
+    ),
+    "a short hint where the full one fits": Plant(
+        "short-word",
+        _field("newcat", "e.g. Removal", "Removal", 200),
+        _field("newcat", "e.g. Removal", "Removal", 90),
+    ),
+    "the shortest hint where the middle one fits": Plant(
+        "short-word",
+        _field("mb-ref", "Archidekt link or deck ID", "Link or ID", 170),
+        _field("mb-ref", "Archidekt link or deck ID", "Link or deck ID", 170),
+    ),
+    "a hint left empty": Plant(
+        "short-word", _field("s-name", "Name or link", "", 60), _field("s-name", "Name or link", "Name", 90)
+    ),
     "1 a tab's name at 2 px": Plant("nav-label", _bar(" style='font-size:2px'"), _bar()),
     "1 a tab's name zoomed to 30%": Plant("nav-label", _bar(" style='zoom:.3'"), _bar(), text=2),
     "1 every name at 30% of its size": Plant(
@@ -622,3 +650,32 @@ def test_a_word_is_broken_only_where_it_is_longer_than_its_line(page, off: float
         f"overflow-wrap:break-word'>{word}</span></div>"
     )
     assert bool(_check(page, plant, html)) is broken
+
+
+@pytest.mark.parametrize("spare, holds", [(1.03, False), (1.08, True)])
+def test_a_hyphenated_name_needs_the_product_s_own_margin(page, spare: float, holds: bool) -> None:
+    page.set_content(
+        "<div class=gf-card><span class=ph style='display:block;font:20px sans-serif'>"
+        "<span class=nm>Deep‑Fiend</span></span></div>"
+    )
+    got = page.evaluate(
+        f"(spare) => {{ {M.BOX_RULES}\n const box = document.querySelector('.ph'), el = box.firstChild;"
+        " box.style.width = wordsWidth(el, el.textContent) * spare + 'px'; return placeHolds(el, box, 1); }",
+        spare,
+    )
+    assert got is holds
+
+
+@pytest.mark.parametrize("spare, fault", [(1.0, False), (2.5, True)])
+def test_a_hint_fits_only_with_a_pixel_to_spare(page, spare: float, fault: bool) -> None:
+    page.set_content(
+        "<input id=f-o data-ph-full='destroy target' placeholder=destroy"
+        " style='font:16px sans-serif;border:0;padding:0'>"
+    )
+    got = page.evaluate(
+        f"(spare) => {{ {M.BOX_RULES}\n const el = document.getElementById('f-o');"
+        " el.style.width = Math.ceil(wordsWidth(el, 'destroy target', '::placeholder')) + spare + 'px';"
+        " return hintFault(el, ''); }",
+        spare,
+    )
+    assert bool(got) is fault
