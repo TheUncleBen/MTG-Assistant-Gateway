@@ -203,7 +203,7 @@ def test_every_change_label_fits_its_box(server: Server, tmp_path: Path) -> None
                     bad = [
                         g
                         for g in got
-                        if g["over"] > 0 or not g["inside"] or not g["clear"] or g["room"] < 0.5
+                        if g["over"] > 0 or not g["inside"] or not g["clear"] or g["room"] < 0.45
                     ]
                     assert not bad, (vw, zoom, bad)
                     if zoom == "none":

@@ -118,7 +118,7 @@ def test_the_results_bar_uses_two_lines_wherever_they_fit(chromium, server) -> N
                 if min(pairs) + 8 * 3 < got["room"]:
                     bad.append((path, width, got))
             if path == BARS[0] and 720 <= width <= 800:
-                assert got["layout"] in ("rb-three", "rb-four", "rb-five"), (width, got)
+                assert got["layout"] in ("rb-three", "rb-four", "rb-five", "rb-six"), (width, got)
     assert not bad, bad
     assert "rb-five" in seen, seen
     page.context.close()

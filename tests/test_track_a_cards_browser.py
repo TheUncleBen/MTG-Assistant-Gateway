@@ -1036,9 +1036,9 @@ def test_the_no_press_badge_fits_a_phone_at_any_text_size(width: int, text: str)
             box = frame.evaluate(
                 "() => { const b = document.getElementById('risk').getBoundingClientRect();"
                 " const n = document.getElementById('nopress').getBoundingClientRect();"
-                " const t = document.getElementById('title').getBoundingClientRect();"
-                " const meets = (a) => a.left < t.right && t.left < a.right"
-                " && a.top < t.bottom && t.top < a.bottom;"
+                " const e = document.getElementById('title'), t = e.getBoundingClientRect();"
+                " const meets = (a) => [...e.getClientRects()].some((q) => a.left < q.right"
+                " && q.left < a.right && a.top < q.bottom && q.top < a.bottom);"
                 " return {right: Math.max(b.right, n.right), left: b.left, width: b.width, title: t.width,"
                 " overlap: meets(b) || meets(n), page: document.documentElement.clientWidth,"
                 " scroll: document.documentElement.scrollWidth}; }"

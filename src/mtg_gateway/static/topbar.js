@@ -1065,10 +1065,10 @@
           }
         }
       });
-      var sw = parseFloat(getComputedStyle(d).getPropertyValue("--stack-w")) || 170;
+      var pile = d.querySelector(".cards"), sw = pile && parseFloat(getComputedStyle(pile).maxWidth) || 187;
       var scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 14;
-      w = Math.min(w, sw * 1.1 * Math.max(1, scale));
-      var want = w > sw * 1.1 ? Math.ceil(w + 1) + "px" : "";
+      w = Math.min(w, sw * Math.max(1, scale));
+      var want = w > sw ? Math.ceil(w + 1) + "px" : "";
       if (d.style.getPropertyValue("--head-w") !== want) {
         if (want) d.style.setProperty("--head-w", want); else d.style.removeProperty("--head-w");
       }
@@ -1992,7 +1992,7 @@
       return textOf(r) + "|" + fit.css(r.names[0]).s.fontSize;
     }
     function judge(r) {
-      var box = boxOf(r), width = box.clientWidth, size = parseFloat(fit.css(r.names[0]).s.fontSize), key = keyOf(r), room = Math.max(fit.inner(box), stackRoom(r.row));
+      var box = boxOf(r), ph = box.closest(".ph"), width = (ph && ph.parentElement || box).clientWidth, size = parseFloat(fit.css(r.names[0]).s.fontSize), key = keyOf(r), room = Math.max(fit.inner(box), stackRoom(r.row));
       r.waited = !!r.held; r.held = false;
       if (r.on) {
         if (!r.why) return;

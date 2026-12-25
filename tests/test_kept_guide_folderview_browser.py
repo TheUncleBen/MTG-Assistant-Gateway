@@ -9,7 +9,7 @@ from .test_editor_browser import _link
 from .test_history_page import seed_history
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import open_page, settled, sideways, sized
+from .waits import open_page, poll, settled, sideways, sized
 
 pytest.importorskip("playwright")
 
@@ -262,7 +262,8 @@ def test_a_long_word_in_a_step_breaks_instead_of_pushing_the_page_sideways(visit
     page.locator(".guide .steps li > *").first.evaluate(
         "e => e.append(' archidekt.com/decks/with-a-very-long-address-in-one-word')"
     )
-    assert sideways(page) == 0
+    settled(page)
+    poll(page, lambda: sideways(page) == 0, timeout=5000)
 
 
 def test_a_narrow_guide_table_names_each_cells_column_on_screen_but_not_to_screen_readers(visit) -> None:

@@ -742,7 +742,7 @@ ul.changes{list-style:none;margin:0 0 .75rem;padding:0;border:1px solid var(--bo
   padding:.5rem .75rem;border-bottom:1px solid var(--border-soft);border-left:5px solid var(--border)}
 .changes li:last-child{border-bottom:0}
 .changes .act{font-size:.78rem;font-weight:900;text-align:center;padding:.2rem .3rem;border-radius:3px;
-  border:1px solid;flex:none;min-width:min(7.8rem,22cqi);max-width:100%;overflow-wrap:break-word}
+  border:1px solid;flex:none;min-width:min(8.4rem,22cqi);max-width:100%;overflow-wrap:break-word}
 .changes .name{font-weight:700;font-size:1.05rem;overflow-wrap:break-word;
   flex:1 1 min-content;min-width:0;max-width:100%}
 .changes .qty{font-weight:700;text-align:right;font-variant-numeric:tabular-nums;max-width:45cqi;
@@ -764,7 +764,7 @@ ul.changes{list-style:none;margin:0 0 .75rem;padding:0;border:1px solid var(--bo
   background:var(--surface);color:var(--text);font-weight:400;white-space:pre-wrap;overflow-wrap:break-word}
 @container (max-width:44em){
   .changes .qty,.changes li.action .qty{flex:1 1 100%;max-width:none;text-align:left;
-    padding-left:calc(min(7.8rem,22cqi) + .6rem)}
+    padding-left:calc(min(8.4rem,22cqi) + .6rem)}
 }
 @container (max-width:24em){
   .changes .qty,.changes li.action .qty{padding-left:0}
@@ -1400,7 +1400,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
   border:1px solid transparent;background:var(--surface-2);color:var(--text);vertical-align:middle}
 .ui-lbl.src{white-space:normal;height:auto;min-height:24px;max-width:100%;overflow-wrap:break-word;
   line-height:1.2;padding-top:.15rem;padding-bottom:.15rem}
-.ui-lbl{max-width:100%}
+.ui-lbl{max-width:100%;text-wrap:balance}
 .ui-lbl:not(.src){white-space:normal;overflow-wrap:break-word;line-height:1.2}
 .summary-pills .ui-lbl{white-space:normal;height:auto;min-height:24px;max-width:100%;
   overflow-wrap:break-word;line-height:1.2;padding-top:.15rem;padding-bottom:.15rem}
@@ -1769,6 +1769,9 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-drawer .ui-actions .btn,.ui-drawer .ui-actions button{flex:1 1 auto;margin:0}
 .ui-drawer{container-type:inline-size}
 @container (max-width:20em){ .ui-drawer .ui-meta{grid-template-columns:minmax(0,1fr)} }
+:is(.act-table,.am) .more-body{container-type:inline-size}
+@container (max-width:14em){ .more-body .ui-meta{grid-template-columns:minmax(0,1fr);row-gap:0}
+  .more-body .ui-meta dd + dt{margin-top:.35rem} }
 .ui-drawer .dh{display:flex;align-items:flex-start;gap:.5rem;margin:0 0 .5rem}
 .ui-drawer .dh h2{margin:0;flex:1;overflow-wrap:break-word}
 .ui-drawer h1.page-only{margin:0}

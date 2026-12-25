@@ -280,7 +280,7 @@ def test_the_binder_settings_save_sits_at_the_right_end_of_its_row(at: Callable[
         assert abs(save["r"] - row["r"]) <= 1 and save["x"] > row["x"] + row["w"] / 2
 
 
-@pytest.mark.parametrize("width", [1366, 884])
+@pytest.mark.parametrize("width", [1366, 924])
 def test_the_binder_shows_both_its_panes_one_below_the_other_at_large_text(
     at: Callable[..., Any], width: int
 ) -> None:

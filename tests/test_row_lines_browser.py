@@ -4,7 +4,7 @@ import pytest
 
 from .test_overflow_sweep_browser import _seed, server
 from .test_scan_browser import _chromium_path
-from .test_text_zoom_browser import ROOT_200
+from .test_text_zoom_browser import BROWSER_200, ROOT_200
 from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
@@ -90,3 +90,16 @@ def test_a_small_picture_keeps_its_width_at_large_text(page, server, path, box, 
     page.evaluate(SMALL, box)
     redrawn(page)
     assert before and set(page.evaluate(SMALL, box)) == before
+
+
+def test_the_details_of_an_activity_stay_on_a_small_phone_at_large_text(page, server) -> None:
+    page.set_viewport_size({"width": 320, "height": 800})
+    open_page(page, server.base + "/admin/activity")
+    page.evaluate(BROWSER_200)
+    redrawn(page)
+    page.evaluate(
+        "() => document.querySelectorAll('main a.c-more[aria-expanded=false]').forEach(a => a.click())"
+    )
+    redrawn(page)
+    assert page.locator("main .more-body code").first.is_visible()
+    assert page.evaluate("document.documentElement.scrollWidth") <= 320

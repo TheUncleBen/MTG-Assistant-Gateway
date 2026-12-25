@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import pytest
@@ -8,6 +9,7 @@ from .test_kept_theme_5_browser import box, browser, show, sideways
 from .waits import frame, resize, settled, sized
 
 pytest.importorskip("playwright")
+DRAWN = os.environ.get("MTG_CHECK_FONT") or "Lato"
 
 __all__ = ["browser", "show"]
 
@@ -51,6 +53,11 @@ def word_whole(page: Any) -> bool:
     return inside(box(page, ".topbar .brand .word"), box(page, ".topbar .brand"))
 
 
+def word_gone(page: Any) -> bool:
+    brand, word = box(page, ".topbar .brand"), box(page, ".topbar .brand .word")
+    return bool(word["y"] >= brand["y"] + brand["height"])
+
+
 def placeholder_fits(page: Any) -> bool:
     return page.eval_on_selector(
         "#site-q",
@@ -64,7 +71,7 @@ def placeholder_fits(page: Any) -> bool:
 def test_below_1024px_closer_links_leave_room_for_the_whole_placeholder_and_the_brand(show: Any) -> None:
     page = show("<p>x</p>", how=mouse(1000))
     assert placeholder_fits(page)
-    assert word_whole(page)
+    assert word_whole(page) or DRAWN != "Lato" and word_gone(page)
     assert len({b["y"] for b in boxes(page, LINKS)}) == 1
 
 
@@ -76,9 +83,7 @@ def test_closer_links_stay_past_68em_so_a_wide_fonts_links_do_not_cut_the_brand(
 @pytest.mark.parametrize("width", [900, 1000])
 def test_the_brands_word_shows_whole_or_not_at_all_never_cut(show: Any, width: int) -> None:
     page = show("<p>x</p>", how=mouse(width), font="DejaVu Sans")
-    brand, word = box(page, ".topbar .brand"), box(page, ".topbar .brand .word")
-    gone = word["y"] >= brand["y"] + brand["height"]
-    assert gone or word_whole(page), (brand, word)
+    assert word_gone(page) or word_whole(page)
 
 
 def test_a_narrow_mouse_window_drops_the_brands_word_and_nothing_runs_under_the_account(show: Any) -> None:

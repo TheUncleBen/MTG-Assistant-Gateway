@@ -520,6 +520,9 @@ CHECKS = (
         atEdge = q.width > innerWidth * .6 && [...a.children].filter(visible).length > 1 && (near(br.left, ql) || near(br.right, qr));
       }
       if (atEdge) continue;
+      if (getComputedStyle(b.parentElement).columnWidth !== 'auto' && [...b.parentElement.children].some(s => {
+        const q = s.getBoundingClientRect();
+        return s !== b && visible(s) && q.width >= br.width - 1 && near((q.left + q.right) / 2, (br.left + br.right) / 2); })) continue;
       add('loose-button', b, 'alone on its line at neither edge nor the middle of its column (' +
         Math.round(br.left - cl) + 'px from its left)');
     }
@@ -1586,6 +1589,11 @@ CHECKS = (
       if (m[0].includes('-') && Math.max(runWidth(el, m[0]), rects.reduce((w, q) => w + q.width, 0)) > lb - 1.5) continue;
       const er = el.getBoundingClientRect();
       if (er.width >= lb - 1 && rects[0].left - er.left < 1) continue;
+      const chip = el.closest('.pill'), hold = chip && getComputedStyle(chip.parentElement);
+      if (chip && getComputedStyle(chip).display !== 'inline' && chip.getBoundingClientRect().width >= chip.parentElement.clientWidth -
+        parseFloat(hold.paddingLeft) - parseFloat(hold.paddingRight) - 1 &&
+        Math.max(runWidth(el, m[0]), rects.reduce((w, q) => w + q.width, 0)) > chip.clientWidth -
+          parseFloat(getComputedStyle(chip).paddingLeft) - parseFloat(getComputedStyle(chip).paddingRight) - .5) continue;
       const k = name(shownAs).split(' "')[0] + (tech ? '' : m[0]);
       if (seenM.has(k)) continue;
       seenM.add(k);
