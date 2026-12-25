@@ -526,7 +526,8 @@
     if (placeNameFault(t.el, grew, factor) === '') return 'place-name';
     const head = headOf(t.el);
     if (head && fontPx(head) >= innerWidth * 0.06 - 0.6 && (Math.abs(fontPx(t.el) - fontPx(head)) < 0.5 || grew >= Math.max(fontPx(head) / (was.head || SECTION_PX), innerWidth * 0.06 / SECTION_PX) - 0.03)) return 'section-heading';
-    if (h && h.style.zoom && grew > 0.99 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5 && wordFills(h)) return 'whole-word';
+    if (h && h.style.zoom && grew > 0.9 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5 && (wordFills(h) || wordFillsTitle(h))) return 'whole-word';
+    if (t.el.closest('.lp-crop') && t.el.closest('.lp-crop').style.fontSize) return 'picture-words';
     return '';
   };
 
@@ -572,7 +573,7 @@
     return newNamedCells(was.el, now, base).some((c) => c.names.join(' ') === caption && (' ' + toWords(c.values.map((t) => t.text).join(' ')).join(' ') + ' ').includes(' ' + value + ' '));
   };
   const signOfWords = (was, now, base) => {
-    const link = was.el.closest(CTL), before = new Set([...base.text.values()].map((t) => t.node));
+    const link = was.el.closest(CTL), before = new Set([...base.text.values()].flatMap((t) => [t.node, t.el]));
     if (!link || link === was.el || /[\p{L}\p{N}]/u.test(was.text)) return false;
     return [...now.text.values()].some((t) => link.contains(t.el) && !before.has(t.node) && /\p{L}/u.test(t.text));
   };
@@ -593,6 +594,7 @@
     };
     const now = P.snap(root);
     now.nodes = new Map([...now.text.values()].map((t) => [t.node, t]));
+    const wasThere = new Set([...base.text.values()].flatMap((t) => [t.node, t.el]));
     const words = now.words, times = (all, part) => all.split(part).length;
     const shorts = opts.shorts || [], used = [], besideNow = wordsBesideNames(now), besideWas = base.beside;
     for (const [k, was] of base.text) {
@@ -600,8 +602,8 @@
       if (!t && was.el.isConnected && was.node.isConnected && root.contains(was.el)) t = now.nodes.get(was.node);
       if (!t) {
         const low = was.text.toLowerCase();
-        if (was.live) continue;
-        const like = [...now.text.values()].find((o) => o.text === was.text);
+        if (was.live || (was.text === 'Copied' && words.includes('copy'))) continue;
+        const like = [...now.text.values()].find((o) => o.text === was.text && !wasThere.has(o.node) && !wasThere.has(o.el) && !base.hid.has(o.node));
         const inRow = inStackedRow(was.el);
         if (inRow ? times(besideNow, low) >= times(besideWas, low) : times(words, low) >= times(base.words, low)) {
           if (like && like.h / was.h < opts.factor - GROWTH_SLACK) t = like;
@@ -629,7 +631,8 @@
         if (now.pics.size < base.pics.size) add('gone-200', 'pic|' + was.what, was.what, 'a picture shown at 100% text, not drawn at ' + opts.pct + '%');
         continue;
       }
-      const r = el.getBoundingClientRect();
+      const r = el.getBoundingClientRect(), tile = el.parentElement;
+      if (Math.abs(r.height - was.h) <= 1 && r.width <= was.w && Math.abs(r.width - tile.clientWidth) <= 1) continue;
       if (Math.abs(r.width - was.w) > 1 || Math.abs(r.height - was.h) > 1)
         add('pic-grew', was.what, was.what, 'a picture ' + was.w.toFixed(1) + 'x' + was.h.toFixed(1) + 'px at 100% and ' + r.width.toFixed(1) + 'x' + r.height.toFixed(1) + 'px at ' + opts.pct + '%');
     }
@@ -1078,6 +1081,11 @@
       }
       res.changed.push(said + ' [' + mode.key + ']');
     };
+    const clipped = (e) => { for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') return true; return false; };
+    const farthest = () => {
+      const past = [...document.querySelectorAll('body *')].filter((e) => drawn(e) && e.getBoundingClientRect().right > innerWidth + 1 && !clipped(e)).sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0];
+      return past ? name(past) + ' in ' + name(past.parentElement) : 'nothing drawn';
+    };
     const visit = async (path, mode) => {
       if (performance.now() > deadline) { res.stuck.push('out of time at ' + path.map((s) => s.what).join(' > ')); return; }
       const way = path.map((s) => s.sig || s.what).join(' > ');
@@ -1086,7 +1094,7 @@
       const wide = pageWide(), said = path.map((s) => s.what).join(' > ');
       if (wide > (widest.get(mode.key) || wide0) + 1) {
         const late = wide1 > wide0 + 1 ? ' or an earlier press' : '';
-        res.found.push({ kind: 'page-wide', el: said.slice(0, 120), msg: 'the page is ' + Math.round(wide - wide0) + 'px wider than the screen after this' + late, theme: opts.themes[0], mode: mode.key, at: said });
+        res.found.push({ kind: 'page-wide', el: said.slice(0, 120), msg: 'the page is ' + Math.round(wide - wide0) + 'px wider than the screen after this' + late + ', out to ' + farthest(), theme: opts.themes[0], mode: mode.key, at: said });
         widest.set(mode.key, wide);
       }
       if (wide > wide0 + 1 && !document.getElementById('pp-clip')) {

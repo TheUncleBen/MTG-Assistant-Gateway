@@ -353,9 +353,9 @@ def _range_buttons(full_days: int) -> str:
     )
 
 
-TABLE_COLS = "var(--chk-col) 56px minmax(0,1fr) 7rem 10.5rem 120px minmax(0,12rem) 8.5rem"
-TABLE_MD = "var(--chk-col) 56px minmax(0,1fr) 8.5rem"
-TABLE_SM = "var(--chk-col) 48px minmax(0,1fr) auto"
+TABLE_COLS = "var(--chk-col) max(56px,var(--w-pic)) minmax(0,1fr) 7rem 10.5rem 120px minmax(0,12rem) 8.5rem"
+TABLE_MD = "var(--chk-col) max(56px,var(--w-pic)) minmax(0,1fr) 8.5rem"
+TABLE_SM = "var(--chk-col) var(--w-pic) minmax(0,1fr) auto"
 BULK_FORM = "w-bulk"
 
 
@@ -1266,6 +1266,8 @@ WATCH_PAGE_CSS = (
 .watch-page .w-deckadd .ui-hint{flex-basis:100%;margin:0}
 .watch-page .ui-empty{padding:1rem;margin:0;color:var(--text-muted)}
 .watch-page .w-t{margin:0 0 .5rem}
+.watch-page .w-t{--w-pic:48px}
+html[data-card-size=l] .watch-page .w-t{--w-pic:65px}
 .watch-page .w-t .thumb{display:flex;align-items:center;justify-content:center;width:48px;height:67px;
   border-radius:4px;overflow:hidden;background:var(--surface-2);font-size:.62rem;line-height:1.1;
   text-align:center;
@@ -1331,7 +1333,7 @@ WATCH_PAGE_CSS = (
   .watch-page .w-top > .btn,.watch-page .w-top > button.w-select{flex:1 1 100%;min-width:0;
     white-space:normal;height:auto} }
 @container (max-width:25em) and (max-width:420.9px){
-  .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) 48px minmax(0,1fr) auto}
+  .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) var(--w-pic) minmax(0,1fr) auto}
   .watch-page .w-t .tr:not(.group) > .act{grid-column:4;grid-row:1;justify-self:end;gap:0}
   .watch-page .w-t .tr:not(.group) > .act:has(> .kebab, > .w-dd){flex-direction:column;
     align-items:flex-end}
@@ -1340,10 +1342,10 @@ WATCH_PAGE_CSS = (
 }
 @container (max-width:20em){
   .watch-page .w-top .f{flex:1 1 100%}
-  .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) 48px minmax(0,1fr)}
+  .watch-page .w-t .tr:not(.group){grid-template-columns:var(--chk-col) var(--w-pic) minmax(0,1fr)}
   .watch-page .w-t .tr:not(.group) > .act{grid-column:3;grid-row:2;justify-self:end}
   .watch-page .w-t .tr:not(.group) > .act:has(> .kebab, > .w-dd){flex-direction:row}
-  .watch-page .w-t .tr:not(.group):has(> label.chk){grid-template-columns:48px minmax(0,1fr)}
+  .watch-page .w-t .tr:not(.group):has(> label.chk){grid-template-columns:var(--w-pic) minmax(0,1fr)}
   .watch-page .w-t .tr:not(.group):has(> label.chk) > label.chk{grid-column:1;grid-row:2;justify-self:center}
   .watch-page .w-t .tr:not(.group):has(> label.chk) > .thumb{grid-column:1;grid-row:1}
   .watch-page .w-t .tr:not(.group):has(> label.chk) > .title{grid-column:2;grid-row:1 / span 2}

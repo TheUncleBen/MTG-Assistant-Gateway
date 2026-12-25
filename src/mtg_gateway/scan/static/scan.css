@@ -119,10 +119,10 @@
 .scan .list-tools .cardsize .lbl{color:var(--text-muted);font-size:.9rem}
 @media (max-width:420px){ .scan .sheet-tools{flex-wrap:wrap} .scan .sheet-tools input{flex-basis:100%} }
 
-.scan ul.items .img-fallback{width:2.6rem;height:3.6rem;flex:0 0 auto;border-radius:var(--radius-panel)}
+.scan ul.items .img-fallback{width:36.4px;height:50.4px;flex:0 0 auto;border-radius:var(--radius-panel)}
 html[data-card-size] .scan ul.items img,html[data-card-size] .scan ul.items .thumb,
 html[data-card-size] .scan ul.items .img-fallback{
-  width:calc(2.6rem * var(--thumb-scale));height:calc(3.6rem * var(--thumb-scale))}
+  width:calc(36.4px * var(--thumb-scale));height:calc(50.4px * var(--thumb-scale))}
 html[data-card-size=s] .scan .tiles{--tile:6rem}
 html[data-card-size=l] .scan .tiles{--tile:10rem}
 .scan .pick-status{margin:.2rem 0 .5rem}
@@ -330,10 +330,15 @@ body.picker-open{overflow:hidden}
 .scan ul.items li{display:flex;gap:.7rem;align-items:center;padding:.6rem 0;border-bottom:1px solid var(--border-soft);
   -webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .scan ul.items li:last-child{border-bottom:0}
-.scan ul.items img,.scan ul.items .thumb{width:2.6rem;height:3.6rem;border-radius:var(--radius-panel);background:var(--bg);flex:0 0 auto}
+.scan ul.items img,.scan ul.items .thumb{width:36.4px;height:50.4px;border-radius:var(--radius-panel);background:var(--bg);flex:0 0 auto}
 .scan ul.items .name{flex:1 1 auto;min-width:0;font-weight:700;overflow-wrap:break-word}
 .scan ul.items .name small{display:block;color:var(--text-muted);font-weight:400;font-size:.85rem}
 .scan ul.items .name small [class^=status-]{font-weight:700}
+@container (max-width:24em){
+  .scan ul.items:not(.sessions) li:has(> .stepper){display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.35rem .7rem}
+  .scan ul.items:not(.sessions) li > .kebab{grid-area:1 / 3}
+  .scan ul.items:not(.sessions) li > .stepper{grid-area:2 / 1 / auto / -1;justify-self:start}
+  .scan .list-tools .cardsize{flex-wrap:wrap;flex-shrink:1}}
 .scan .kebab{flex:none;width:var(--ctl-icon);min-width:var(--ctl-icon);min-height:var(--ctl);padding:0;border:0;background:transparent;color:var(--text-muted)}
 .scan .kebab:hover{background:var(--surface-2);color:var(--text)}
 .scan .summary{margin:.5rem 0 .25rem}

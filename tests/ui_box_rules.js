@@ -102,12 +102,13 @@
     const count = el.closest('.cn');
     return el.closest('h1') || (count && count.parentElement.querySelector(':scope > h1'));
   };
+  const besideTitle = (h) => { const css = getComputedStyle(h.parentElement, '::before'); return css.cssFloat === 'right' ? styleNum(css.width) : 0; };
   const wordFillsTitle = (h) => {
     if (!h.style.zoom) return false;
     const words = document.createRange(), css = getComputedStyle(h);
     words.selectNodeContents(h);
     const wide = Math.max(...[...words.getClientRects()].map((r) => r.width));
-    const room = h.clientWidth * (h.currentCSSZoom || 1) - styleNum(css.paddingLeft) - styleNum(css.paddingRight);
+    const room = h.clientWidth * (h.currentCSSZoom || 1) - styleNum(css.paddingLeft) - styleNum(css.paddingRight) - besideTitle(h);
     return wide > room * 0.95 - 2;
   };
   const atTitleLimit = (el, grew, titleWas) => {

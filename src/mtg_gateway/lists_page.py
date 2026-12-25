@@ -1514,6 +1514,8 @@ CSS = """
 .lp-tagc{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
 .lp-tagc .t{display:inline;max-width:calc(100% - 22px - .6rem)}
 .lp-tag.stk.stk.stk.stk .tr.wide-word > .title{grid-column:1 / -1;flex-basis:100%}
+.lp-tag .tr.wide-word > .lp-tagc{column-gap:8px}
+.lp-tag .tr.wide-word .t{max-width:calc(100% - 30px)}
 .lp-tag .tr.wide-word > .cel{grid-column:2}
 .lp-tag .tr.wide-word > .act{grid-column:-2;order:2}
 .lp .ui-table code{font-size:.9rem}
@@ -1650,6 +1652,9 @@ CSS = """
   .lp .list-head .acts{flex:1 1 auto;justify-content:flex-end}
   .lp-img{grid-template-columns:minmax(0,1fr)}
 }
+@media (max-width:599.98px){.lp-tag.stk.stk.stk.stk .tr.wide-word{display:grid}
+  .lp-tag.stk.stk.stk.stk .tr.wide-word > .title{grid-row:1}
+  .lp-tag .tr.wide-word > .act{grid-area:1 / -2;align-self:end}}
 .lp-defpick .main{min-height:var(--ctl)} .lp-tagpv input[type=color]{height:var(--ctl)}
 @media (min-width:600px){ @container (max-width:46em){
   .lp-pin .tr:not(.th){grid-template-columns:var(--cols-md);

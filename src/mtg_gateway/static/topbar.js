@@ -1805,7 +1805,7 @@
         if (nodes) changed(nodes.takeRecords());
         out.forEach(function (f) { f(); });
         if (nodes) nodes.takeRecords();
-        again.forEach(redo);
+        again.forEach(function (b) { redo(b); if (rows) rows.sized(b.el); });
         later();
       } : null;
     }
@@ -1932,6 +1932,7 @@
           names.set(n, r);
           add(row, r);
           add(n, r);
+          add(n.parentElement, r);
           if (row.parentElement) add(row.parentElement, r);
           redo(r);
         });

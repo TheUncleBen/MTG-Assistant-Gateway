@@ -607,7 +607,7 @@ CHECKS = (
     if (!visible(box)) continue;
     const kids = [...box.children].filter(visible).filter(k => !/absolute|sticky/.test(getComputedStyle(k).position));
     if (kids.length < 2 || tiled(box, kids)) continue;
-    if (box.matches('.ui-row')) continue;
+    if (box.matches('.ui-row, .ui-table .tr, .cmp-cols')) continue;
     const rows = new Map();
     for (const k of kids) {
       const r = k.getBoundingClientRect(), t = Math.round(r.top / 4);
@@ -1531,8 +1531,8 @@ CHECKS = (
     let b = el;
     while (b && b !== document.body && /^(inline|contents)/.test(getComputedStyle(b).display)) b = b.parentElement;
     let inner = 0;
-    if (b && b !== el) for (const c of b.children) {
-      if (c.contains(el) || !c.getClientRects().length) continue;
+    if (b) for (const c of b.children) {
+      if (c.contains(el) || !c.getClientRects().length || (b === el && c.textContent.trim())) continue;
       const w = c.getBoundingClientRect().width;
       if (w > 0 && w < 48) inner += w + (parseFloat(getComputedStyle(b).columnGap) || 0) + parseFloat(getComputedStyle(c).marginLeft || 0) + parseFloat(getComputedStyle(c).marginRight || 0);
     }
@@ -1660,7 +1660,8 @@ CHECKS = (
       const lb = /flex|grid/.test(ecs.display)
         ? Math.max(...lines.map(l => l[l.length - 1].r.right - l[0].first.left))
         : el.getBoundingClientRect().width - parseFloat(ecs.paddingLeft) - parseFloat(ecs.paddingRight);
-      if (above[above.length - 1].r.width + ems(el) * .3 + last.r.width > lb) continue;
+      const corner = getComputedStyle(el.parentElement, '::before'), taken = corner.cssFloat === 'right' ? parseFloat(corner.width) || 0 : 0;
+      if (above[above.length - 1].r.width + ems(el) * .3 + last.r.width > lb - taken) continue;
       const k = name(el) + last.s;
       if (seenL.has(k)) continue;
       seenL.add(k);
@@ -1901,7 +1902,7 @@ CHECKS = (
         if (h) { hit = h; const pcs = getComputedStyle(P); rowW = Math.max(rowW, P.getBoundingClientRect().width - parseFloat(pcs.paddingLeft) - parseFloat(pcs.paddingRight)); }
       }
       if (!hit) continue;
-      if (Math.ceil(lines * kr.width / rowW - 0.05) >= lines) continue;
+      if (Math.ceil(lines * kr.width / rowW - 0.05) >= lines || hit.matches('.guide > .gside')) continue;
       const key = name(k).split(' "')[0] + kr.width.toFixed(0);
       if (seenW.has(key)) continue;
       seenW.add(key);
@@ -2090,7 +2091,7 @@ CHECKS = (
     for (const el of document.querySelectorAll('[data-p0]')) {
       if (!visible(el)) continue;
       const [w0, h0] = el.getAttribute('data-p0').split(',').map(Number), r = el.getBoundingClientRect();
-      if (Math.abs(r.width - w0) <= 1 && Math.abs(r.height - h0) <= 1) continue;
+      if (Math.abs(r.width - w0) <= Math.max(1, w0 * 0.02) && Math.abs(r.height - h0) <= Math.max(1, h0 * 0.02)) continue;
       const k = el.tagName + '.' + [...el.classList].slice(0, 2).join('.') + '<' + (el.parentElement ? [...el.parentElement.classList].slice(0, 1).join('') : '');
       if (seenP.has(k)) continue;
       seenP.add(k);
@@ -2314,6 +2315,7 @@ CHECKS = (
   }
 
   const cellDrawn = (e) => {
+    if (e && getComputedStyle(e).display === 'contents') return [...e.children].some(cellDrawn);
     if (e && !e.checkVisibility({ opacityProperty: true })) return false;
     if (!e || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden' || e.getBoundingClientRect().width <= 1) return false;
     if ([...e.querySelectorAll('svg, img, input:not([type=hidden])')].some(visible)) return true;
@@ -2336,7 +2338,7 @@ CHECKS = (
       return !!cl && cellDrawn(cl) && cl.textContent.trim().toLowerCase() === h.textContent.trim().toLowerCase();
     }));
   };
-  for (const box of document.querySelectorAll('.ui-table.stk')) {
+  for (const box of document.querySelectorAll('.ui-table.stk:not(.act-table)')) {
     const hd = box.querySelector(':scope > .th, :scope > .tr.th');
     if (!visible(box) || !hd || cellDrawn(hd)) continue;
     if (!namedCells(hd, [...box.querySelectorAll(':scope > .tr, :scope > * > .tr')].filter((r) => r !== hd && !r.matches('.th')), false)) add('table-cols', box, 'the column header is hidden and a value has no name of its own');

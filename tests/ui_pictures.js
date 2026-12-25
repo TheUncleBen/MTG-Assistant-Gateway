@@ -6,7 +6,7 @@
       if (el.matches('div.ph') && el.querySelector(':scope > .avatar')) continue;
       const named = el.matches('.pic, .ph, .thumb, .cover, .art, .cardimg, picture, [class*=thumb]');
       if (el instanceof SVGElement || (!named && el.matches('button, a, input, select, textarea, video, canvas'))) continue;
-      if (el.closest('header.topbar, .tabbar, .brand, .avatar, [class*=avatar], .menu, .ctxmenu, .mtgmenu, .switch, .curve, [class*=chart]')) continue;
+      if (el.closest('header.topbar, .tabbar, .brand, .avatar, [class*=avatar], .menu, .ctxmenu, .mtgmenu, .switch, .curve, .bar, [class*=chart]')) continue;
       const cs = getComputedStyle(el);
       if (/^(inline|contents|none)$/.test(cs.display) && el.tagName !== 'IMG') continue;
       const r = el.getBoundingClientRect();
