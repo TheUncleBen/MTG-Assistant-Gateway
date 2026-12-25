@@ -155,6 +155,7 @@ export const judged = {
     "no-undef barName",
     "no-undef nameInPlace",
     "no-undef wordsWhole",
+    "no-undef wordFillsTitle",
     "no-undef atTitleLimit",
     "no-undef placeNameFault",
     "no-undef hintFault",

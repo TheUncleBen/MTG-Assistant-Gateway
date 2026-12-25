@@ -260,6 +260,7 @@ NEW_DECK_CSS = """
   justify-content:center}
 .nd-tabs [role=tab] span{white-space:normal;overflow-wrap:break-word;min-width:0}
 @media (max-width:759.98px){ .mtgbox .body .nd-tabs [role=tab]{flex:1 1 auto} }
+@media (min-width:760px){ .mtgbox .body .nd-tabs [role=tab]{min-width:max-content} }
 .nd-tabs [role=tab] svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);flex:none}
 .nd-src{display:grid;grid-template-columns:minmax(0,1fr);gap:.6rem}
 .nd-src textarea,.nd-src .filepick{min-width:0;max-width:100%}

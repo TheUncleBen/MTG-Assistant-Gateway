@@ -43,7 +43,7 @@ body{font-family:var(--font);font-size:max(var(--font-text-sm-size,.875rem),.875
 :root[data-display=fullscreen] .card{max-width:none;min-height:calc(100vh - 2*var(--pad))}
 .head{display:block;margin-bottom:6px}
 .head>h1{display:inline;min-width:0}
-.head>h1 + *{margin-left:.5em}
+.head>h1 + :not(.badges),.head>h1 + .badges>.badge:first-child{margin-left:.5em}
 .head>.badges{display:contents}
 .head>.badges>*+*{margin-left:6px}
 .head>.badge,.head>.badges>.badge:first-child{display:inline;white-space:nowrap;line-height:2;vertical-align:.1em}

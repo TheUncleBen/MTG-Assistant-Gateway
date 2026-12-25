@@ -232,7 +232,7 @@ def test_the_return_page_keeps_no_code_in_storage_and_tries_once_per_code(server
                 )
                 assert len(stored) == 1 and stored[0].startswith("mtg-app-return="), stored
                 assert not [c for c in codes if any(c in s for s in stored)], stored
-                poll(page, lambda: len(tried) >= n)
+                poll(page, lambda want=n: len(tried) >= want)
                 settled(page)
                 assert len(tried) == n, tried
         finally:

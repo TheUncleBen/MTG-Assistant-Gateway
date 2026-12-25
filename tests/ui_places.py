@@ -150,6 +150,19 @@ PAGES = [
 ]
 
 PLACES: dict[str, list[dict]] = {
+    "/cards?q=s": [
+        {
+            "what": "a found card opened a second time",
+            "root": ".cardview > .box, .cardview .box",
+            "go": """async (go) => {
+              const pic = await go.find('main li .pic[data-card]');
+              pic.click();
+              await go.find('.cardview .box');
+              await go.close();
+              pic.click();
+            }""",
+        },
+    ],
     "/watchlist": [
         {
             "what": "a card opened from a search box's own menu",

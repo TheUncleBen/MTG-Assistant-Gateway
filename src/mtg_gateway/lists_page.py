@@ -1654,7 +1654,8 @@ CSS = """
 }
 @media (max-width:599.98px){.lp-tag.stk.stk.stk.stk .tr.wide-word{display:grid}
   .lp-tag.stk.stk.stk.stk .tr.wide-word > .title{grid-row:1}
-  .lp-tag .tr.wide-word > .act{grid-area:1 / -2;align-self:end}}
+  .lp-tag .tr.wide-word > .act{grid-area:1 / -2;align-self:end}
+  .lp.lp .ui-table.lp-tag .tr.wide-word .sm-only{display:flex;align-items:center;min-height:var(--ctl)}}
 .lp-defpick .main{min-height:var(--ctl)} .lp-tagpv input[type=color]{height:var(--ctl)}
 @media (min-width:600px){ @container (max-width:46em){
   .lp-pin .tr:not(.th){grid-template-columns:var(--cols-md);

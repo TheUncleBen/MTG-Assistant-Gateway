@@ -183,9 +183,7 @@ BOX_NAMES = {
     "report_page.py:remove_model_boxes": "rm-model-*",
     "watchlist_page.py:_box": "w-*",
 }
-BOXES_NOT_OPENED = {
-    "wl-new": "never drawn: lists_page.py gives the hub no watchlist lists",
-}
+BOXES_NOT_OPENED: dict[str, str] = {}
 
 
 def drawn_boxes() -> dict[str, str]:

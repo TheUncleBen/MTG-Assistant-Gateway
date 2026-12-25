@@ -355,8 +355,20 @@
   };
 
   const foldsWith = (box) => [...document.querySelectorAll('button[aria-expanded=false][aria-controls]')].some((b) => b.getAttribute('aria-controls') === box.id && drawn(b));
+  const CLEAR = /^rgba\(.*, 0\)$|transparent/;
+  const inked = (it, r) => {
+    const cs = getComputedStyle(it.el);
+    if (it.kind === 'text') {
+      if (cs.whiteSpace !== 'pre-wrap' || cs.display !== 'block') return r;
+      const end = it.el.getBoundingClientRect().right - px(cs.borderRightWidth) - px(cs.paddingRight), past = r.right - end;
+      return past > 0 && past < 0.7 * fontPx(it.el) ? new DOMRect(r.left, r.top, r.width - past, r.height) : r;
+    }
+    if (cs.backgroundClip !== 'padding-box' || !CLEAR.test(cs.borderLeftColor)) return r;
+    const [t, e, b, l] = ['Top', 'Right', 'Bottom', 'Left'].map((s) => px(cs['border' + s + 'Width']));
+    return new DOMRect(r.left + l, r.top + t, r.width - l - e, r.height - t - b);
+  };
   const seenBox = (it) => {
-    const r = it.box();
+    const r = it.box() && inked(it, it.box());
     if (!r) return null;
     const folded = new Set();
     const cut = [
@@ -397,7 +409,7 @@
     for (const it of collect(root)) {
       if (it.kind !== 'text') continue;
       const r = it.box();
-      if (!r || (r.right < -OFF && !strip(it.el, r)) || r.bottom < -OFF || (r.left > document.documentElement.scrollWidth + OFF && !strip(it.el, r)) || (!(it.el instanceof SVGElement) && clear(it.el))) continue;
+      if (!r || (r.right < -OFF && !strip(it.el, r)) || r.bottom + scrollY < -OFF || (r.left > document.documentElement.scrollWidth + OFF && !strip(it.el, r)) || (!(it.el instanceof SVGElement) && clear(it.el))) continue;
       let t = lines.get(it.node);
       if (!t) {
         t = { node: it.node, el: it.el, live: !!it.el.closest('[role=status], [aria-live], .toast'), text: it.text, h: fontPx(it.el), head: headOf(it.el) && fontPx(headOf(it.el)), title: titleOf(it.el) && fontPx(titleOf(it.el)), what: name(it.el) + ' "' + it.text.slice(0, 60) + '"' };
@@ -879,6 +891,7 @@
       el.dispatchEvent(new Event('input', { bubbles: true }));
     },
     menu: (el) => P.press({ el, context: true }),
+    close: async () => { await P.quiet(); await P.loaded(); await P.closeAll(); },
     item: async (words) => {
       const el = await until(() => [...document.querySelectorAll('.ctxmenu [role^=menuitem], .ctxmenu button, .ctxmenu a')].find((e) => drawn(e) && words.test(squash(e.innerText))));
       if (!el) throw new Error('no menu entry ' + words);

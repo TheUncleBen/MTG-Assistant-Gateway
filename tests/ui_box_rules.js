@@ -9,7 +9,7 @@
     return host.id === 'card' && b.id === 'viewbtn' && b.textContent.trim() === 'Pictures' && !!list && b.getBoundingClientRect().bottom <= list.getBoundingClientRect().top + 1;
   };
   const boxButtonAt = (host, seen, moved) => {
-    const all = [...host.querySelectorAll('button, a.btn, .btn, input[type=submit], input[type=button], [role=button]')].filter((b) => !b.matches(LONE_SKIP) && !(b.parentElement.closest('button, .btn') && host.contains(b.parentElement.closest('button, .btn'))) && seen(b) && b.getBoundingClientRect().height > 8);
+    const all = [...host.querySelectorAll('button, a.btn, .btn, input[type=submit], input[type=button], [role=button], #card a.link')].filter((b) => !b.matches(LONE_SKIP) && (!b.matches('a.link') || parseFloat(getComputedStyle(b).borderTopWidth) > 0) && !(b.parentElement.closest('button, .btn') && host.contains(b.parentElement.closest('button, .btn'))) && seen(b) && b.getBoundingClientRect().height > 8);
     if (all.length !== 1) return null;
     const b = all[0];
     if (viewOfList(b, host)) return null;

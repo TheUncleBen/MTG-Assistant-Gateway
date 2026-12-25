@@ -1652,7 +1652,7 @@ CHECKS = (
       if (lines.length < 2 || lines[lines.length - 1].length !== 1) continue;
       if (lines.every(l => l.length === 1)) continue;
       const last = lines[lines.length - 1][0];
-      const nx = el.nextElementSibling;
+      const beside = el.nextElementSibling, nx = beside && beside.matches('.badges') ? beside.firstElementChild : beside;
       if (nx && el.matches('body > .card > .head > h1') && visible(nx) && Math.min(nx.getBoundingClientRect().bottom, last.r.bottom) - Math.max(nx.getBoundingClientRect().top, last.r.top) > 2) continue;
       if (last.n > 1) continue;
       if (HOSTILE.test(last.s) || ALLOW.has(last.s) || /onerror=/.test(last.s)) continue;
