@@ -418,13 +418,13 @@ def test_updates_tile_holds_its_longest_version(
     srv: Server = request.getfixturevalue("server")
     from playwright.sync_api import sync_playwright
 
-    from mtg_gateway import update_check
+    from mtg_gateway import __version__, update_check
 
     exe = _chromium()
     sid, _pending = _seed(srv)
     with sync_playwright() as p:
         browser, errors, open_at = _contexts(p, srv, sid, theme, exe)
-        for latest in ("2026.12.24.99", "2027.01.05"):
+        for latest in (f"{__version__}.99", f"{int(__version__[:4]) + 1}.01.05"):
             monkeypatch.setitem(update_check.last, "enabled", True)
             monkeypatch.setitem(update_check.last, "ok", True)
             monkeypatch.setitem(update_check.last, "latest", latest)

@@ -146,8 +146,10 @@ def test_the_themed_deck_list_says_what_the_box_is_doing_and_what_it_was_told(vi
 def test_a_custom_picture_that_failed_before_the_script_ran_is_named_too(visit) -> None:
     def late(p) -> None:
         p.route(PICTURE_WAY, lambda route: route.fulfill(status=404))
+        failed = "() => [...document.images].some((i) => i.src && i.complete && !i.naturalWidth)"
         p.route(
-            re.compile(r".*/lists[^/]*[.]js.*"), lambda route: (p.wait_for_timeout(700), route.continue_())
+            re.compile(r".*/lists[^/]*[.]js.*"),
+            lambda route: (p.wait_for_function(failed, polling=50), route.continue_()),
         )
 
     page = visit("/lists/custom", setup=late)

@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import re
+import sqlite3
 import time
 from pathlib import Path
 
@@ -13,7 +14,7 @@ import pytest
 from mtg_gateway import collection
 from mtg_gateway.app_signin import AppSignins, return_body
 from mtg_gateway.approve import approval_code, stored_words_note
-from mtg_gateway.db import read_through
+from mtg_gateway.db import Database, read_through
 
 from .conftest import (
     AUTO_PROXY,
@@ -164,6 +165,18 @@ async def test_only_a_still_admitted_members_session_is_renewed(
         await b.aclose()
 
 
+def _free_outside(db: Database) -> bool:
+    own = sqlite3.connect(db.path, timeout=0.1, isolation_level=None)
+    try:
+        own.execute("BEGIN IMMEDIATE")
+        own.execute("ROLLBACK")
+        return True
+    except sqlite3.OperationalError:
+        return False
+    finally:
+        own.close()
+
+
 async def test_the_membership_check_of_a_write_waits_for_the_lock_too(
     tmp_path: Path, idp: FakeIdP, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -176,7 +189,7 @@ async def test_the_membership_check_of_a_write_waits_for_the_lock_too(
         free: list[bool] = []
 
         async def seen(*args: object, **kwargs: object) -> object:
-            free.append(h.db.write_free())
+            free.append(await asyncio.to_thread(_free_outside, h.db))
             return await real(*args, **kwargs)
 
         monkeypatch.setattr(checker, "check", seen)
@@ -198,7 +211,7 @@ async def test_an_assistants_proposal_does_not_start_while_the_lock_is_held(
     free: list[bool] = []
 
     async def seen(*args: object, **kwargs: object) -> object:
-        free.append(h.db.write_free())
+        free.append(await asyncio.to_thread(_free_outside, h.db))
         return await real(*args, **kwargs)
 
     monkeypatch.setattr(stack.gw.decks, "propose_linked", seen)
