@@ -350,6 +350,10 @@ body.picker-open{overflow:hidden}
 .scan .sessions li a small{display:block;color:var(--text-muted);font-size:.85rem}
 .scan .sessions li a:hover strong{color:var(--orange-text)}
 .scan .sessions li button{flex:0 0 auto}
+.scan .sessions li:has(> .confirmbar){flex-wrap:wrap}
+.scan .sessions li:has(> .confirmbar) a{flex-basis:0}
+.scan .sessions li > .confirmbar{order:1;flex:1 1 100%;box-sizing:border-box}
+@media (max-width:599.98px){.scan .sessions li > .confirmbar span{flex-basis:100%}}
 .scan .sessions li .btn-outline-danger{width:var(--ctl);padding:0}
 
 

@@ -11,7 +11,7 @@ from .test_editor_browser import PNG
 from .test_lists_page import WHO
 from .test_lists_page import _seed as seed_lists
 from .test_scan_browser import _chromium_path
-from .waits import open_page, quiet, redrawn, resize, settled, sized
+from .waits import open_page, poll, quiet, redrawn, resize, settled, sized
 
 LONG_ERROR = "The gateway sent an answer this page could not read. Reload the page and try once more."
 LONG_WORD = "Archiveddecksnolongerplayedbutkeptforreference"
@@ -1224,8 +1224,12 @@ def test_a_message_leaves_the_field_when_the_page_scrolls(go) -> None:
         " window.scrollBy(0, f.getBoundingClientRect().top - y); }",
         target,
     )
-    redrawn(page)
-    settled(page)
+
+    def apart() -> bool:
+        at, over = field.evaluate(RECT), note.evaluate(RECT)
+        return at[3] <= over[1] or at[1] >= over[3]
+
+    poll(page, apart)
     at, over = field.evaluate(RECT), note.evaluate(RECT)
     assert abs(at[1] - target) <= 2, (at, target)
     assert at[3] <= over[1] or at[1] >= over[3], (at, over)

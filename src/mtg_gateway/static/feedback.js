@@ -588,6 +588,10 @@
     return lines >= 3 && words / lines < 2;
   }
   function tall(box) { return box.scrollHeight > box.clientHeight + 1; }
+  function wider(box) {
+    var room = box.clientWidth - parseFloat(getComputedStyle(box).paddingLeft) - parseFloat(getComputedStyle(box).paddingRight);
+    return Array.prototype.some.call(box.querySelectorAll(":scope > .nm"), function (name) { return name.offsetWidth > room + 1; });
+  }
   function counted(box) {
     var count = box.parentElement.querySelector(":scope > .qty");
     if (!count) return false;
@@ -662,7 +666,7 @@
         for (step = 0; step <= last && open.length; step++) {
           open.forEach(function (box) { size(box, step); });
           if (clear) open = open.filter(function (box) { return shown(box) >= box.least * clear || !small.push(box); });
-          open = open.filter(function (box) { return tall(box) || split(box) || (clear && marked(box)); });
+          open = open.filter(function (box) { return tall(box) || wider(box) || split(box) || (clear && marked(box)); });
         }
         broken = small.concat(open);
       });
@@ -671,7 +675,7 @@
     }
     for (step = PLAIN; step < STEPS.length && left.length; step++) {
       left.forEach(function (box) { size(box, step); });
-      left = left.filter(tall);
+      left = left.filter(function (box) { return tall(box) || wider(box); });
     }
     document.dispatchEvent(new Event("mtg:words-fit"));
   }

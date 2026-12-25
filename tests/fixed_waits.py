@@ -501,11 +501,6 @@ FIXED_WAITS = [
         "a negative check: past RETRY_MAX no further read within 800 ms",
     ),
     (
-        "tests/test_page_load_layouts_browser.py",
-        "page.wait_for_timeout(700)",
-        "layouts the page starts late count too, and no event says that the last one is done",
-    ),
-    (
         "tests/test_printing_picker_browser.py",
         "time.sleep(0.1)",
         "poll interval of the start-up loop (100 tries)",

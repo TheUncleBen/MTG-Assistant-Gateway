@@ -88,9 +88,9 @@ def test_the_top_bar_is_one_row_with_room_between_its_parts_at_every_width(scree
 def test_the_search_field_shows_its_whole_hint_and_a_computer_keeps_the_bell(screen, server, key, text):  # noqa: F811
     got = _bar(screen(key), server.base, text)
     assert got["field"] and got["whole"], got
-    beside = text == 2 and got["name"] and key in ("fold-800", "fold-884", "tablet")
+    beside = text == 2 and got["name"] and key in ("fold-800", "fold-884", "tablet", "between")
     assert got["asked"] == ("Search" if beside else "Cards and decks"), got
-    assert got["name"] or text == 2 and key not in ("fold-open", "laptop", "desktop"), got
+    assert got["name"] or key == "between" or text == 2 and key not in ("fold-open", "laptop", "desktop"), got
     assert got["inBar"] or not key.startswith(("laptop", "desktop")), got
 
 
@@ -127,7 +127,7 @@ def test_a_long_server_name_never_pushes_the_bar_past_the_window(screen, server,
             lambda got: got["rows"] == 2,
         ),
         (
-            ".topbar .topsearch{min-width:0!important;max-width:9rem!important}",
+            ".topbar .topsearch{min-width:0!important;max-width:7rem!important}",
             lambda got: got["room"] < got["hint"],
         ),
         (".topbar a.bell{display:none!important}", lambda got: not got["inBar"]),

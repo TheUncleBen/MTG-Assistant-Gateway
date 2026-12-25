@@ -27,6 +27,15 @@ SCROLL = """() => new Promise(done => {
   scrollBy(0, 60);
 })"""
 
+COVERED = """() => {
+  const note = document.querySelector('.deck-toast').getBoundingClientRect();
+  return [...document.querySelectorAll('.ctxmenu :is(a, button, input)')].filter((e) => {
+    const r = e.getBoundingClientRect();
+    return r.width && r.left < note.right && r.right > note.left
+      && r.top < note.bottom && r.bottom > note.top;
+  }).map((e) => e.textContent.trim());
+}"""
+
 ON_TOP = """t => {
   const r = t.getBoundingClientRect();
   const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -125,7 +134,7 @@ def test_a_refused_watch_is_said_once_and_leaves_no_unhandled_error(server: Serv
         assert errors == []
 
 
-def test_a_note_goes_under_a_menu_opened_over_it_and_a_later_one_sits_above(server: Server) -> None:
+def test_a_note_moves_off_a_menu_opened_over_it_and_a_later_one_sits_above(server: Server) -> None:
     with deck_page(server) as (page, errors):
         step(page, row(page, "Cultivate"))
         note = saved(page)
@@ -135,7 +144,8 @@ def test_a_note_goes_under_a_menu_opened_over_it_and_a_later_one_sits_above(serv
         at = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]
         row(page, "Cultivate").evaluate(OPEN_MENU_AT, at)
         settled(page)
-        assert note.evaluate(ON_TOP) == "menu"
+        assert note.evaluate(ON_TOP) != "menu"
+        assert page.evaluate(COVERED) == []
         page.locator(".ctxmenu .qtyrow .step").nth(1).click()
         newer = page.locator(".deck-toast", has_text="Saving Cultivate")
         newer.wait_for()

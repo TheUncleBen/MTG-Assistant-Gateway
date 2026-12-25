@@ -1882,7 +1882,8 @@
       ["ul.folderlist .folder > a .text > .name", "a"], ["section.profile .who > .uname", "section.profile"],
       [".ui-row > .lab > label", ".ui-row", function (r) { return !!r.querySelector(":scope > .ctl > .switch"); }],
       [".cardgrid:not(.collgrid) .nm > span:first-child", ".cardgrid .nm"],
-      ["ul.rows .row:not(.brew) > .n > .name", "ul.rows .row > .n"], [".set-row.sw > .set-text > .sl > .set-label", ".set-row"]];
+      ["ul.rows .row:not(.brew) > .n > .name", "ul.rows .row > .n"], [".set-row.sw > .set-text > .sl > .set-label", ".set-row"],
+      [".lp-tag .lp-tagc > .t", ".tr"]];
     var KEBAB = { ".deck": [":scope > .kebab"], "h2": [":scope > .kebab"], ".mm-item": [":scope > .kebab", ".mm-when"],
       ".cardgrid:not(.collgrid) .nm": [":scope > .kebab", null, function (r) { return !r.querySelector(":scope > .mana"); }] };
     function stackRoom(row) {

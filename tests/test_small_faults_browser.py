@@ -114,12 +114,8 @@ def test_the_results_bar_uses_two_lines_wherever_they_fit(chromium, server) -> N
             if got["over"] > 0:
                 bad.append((path, width, got))
             if got["layout"] == "rb-six" and len(got["lines"]) > 2:
-                first = got["wide"][0]
-                if (
-                    first + 8 * 3 < got["room"]
-                    and "select" in got["lines"][0]
-                    and "switch" in got["lines"][1]
-                ):
+                pairs = [a + b for a, b in zip(got["wide"], got["wide"][1:], strict=False)]
+                if min(pairs) + 8 * 3 < got["room"]:
                     bad.append((path, width, got))
             if path == BARS[0] and 720 <= width <= 800:
                 assert got["layout"] in ("rb-three", "rb-four", "rb-five"), (width, got)

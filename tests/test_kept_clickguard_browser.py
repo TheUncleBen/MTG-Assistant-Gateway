@@ -8,6 +8,7 @@ import pytest
 
 import mtg_gateway
 from mtg_gateway.clickguard import guarded_form
+from mtg_gateway.deckpage import deck_saving_html
 
 from .test_kept_cardview_browser import _page, browser, site
 from .waits import expect, frame, open_page, poll, resize, settled
@@ -251,8 +252,8 @@ def test_a_page_drawn_during_a_save_loads_again_once_the_save_has_ended(browser)
     try:
         _serve(
             ctx,
-            "<p class='notice saving' data-busy='/busy'><i></i><span> Saving</span></p>"
-            "<script src='/static/box.js'></script><script src='/static/deck.js'></script>",
+            deck_saving_html("42", 1).replace("/decks/42/busy", "/busy")
+            + "<script src='/static/box.js'></script><script src='/static/deck.js'></script>",
         )
         answers = [{"busy": True, "changes": 2}, {"busy": False}]
         ctx.route(f"{ORIGIN}/busy", lambda r: r.fulfill(json=answers.pop(0) if answers else {"busy": True}))
@@ -263,7 +264,7 @@ def test_a_page_drawn_during_a_save_loads_again_once_the_save_has_ended(browser)
         open_page(page, f"{ORIGIN}/")
         with page.expect_response(f"{ORIGIN}/busy"):
             page.clock.run_for(2100)
-        expect(page.locator("p.saving span")).to_contain_text("2 changes")
+        expect(page.locator("p.saving")).to_have_text("Saving 2 changes…")
         assert len(loads) == 1
         with page.expect_navigation():
             page.clock.run_for(2100)

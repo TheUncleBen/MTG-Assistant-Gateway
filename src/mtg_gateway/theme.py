@@ -1101,14 +1101,15 @@ CSS = CSS.replace(
     + "}\n",
 )
 _NAV_ROW_RULES = (
-    "body:not(.app) .topbar .wrap{flex-wrap:wrap;height:auto;row-gap:0;column-gap:1rem;padding-bottom:.35rem;"
-    "padding-right:2rem}"
-    "body:not(.app) .topbar .wrap::after{display:none}"
-    "body:not(.app) .topbar .left{display:contents}"
-    "body:not(.app) .topbar .brand{min-height:50px;align-self:flex-start}"
-    "body:not(.app) .topbar .brand .word{display:none}"
-    "body:not(.app) .topbar nav.site{flex:1 1 12em;flex-wrap:wrap;min-width:0}"
-    "body:not(.app) .topbar .right{margin-left:auto;padding-left:0;min-height:50px;align-self:flex-end}"
+    "body:not(.app):where(:has(nav.site)) .topbar .wrap{flex-wrap:wrap;height:auto;row-gap:0;column-gap:1rem;"
+    "padding-bottom:.35rem;padding-right:2rem}"
+    "body:not(.app):where(:has(nav.site)) .topbar .wrap::after{display:none}"
+    "body:not(.app):where(:has(nav.site)) .topbar .left{display:contents}"
+    "body:not(.app):where(:has(nav.site)) .topbar .brand{min-height:50px;align-self:flex-start}"
+    "body:not(.app):where(:has(nav.site)) .topbar .brand .word{display:none}"
+    "body:not(.app):where(:has(nav.site)) .topbar nav.site{flex:1 1 12em;flex-wrap:wrap;min-width:0}"
+    "body:not(.app):where(:has(nav.site)) .topbar .right{margin-left:auto;padding-left:0;min-height:50px;"
+    "align-self:flex-end}"
 )
 CSS = CSS.replace("__NAVROW__", _NAV_ROW_RULES)
 _ROW_CHEV_RULES = (

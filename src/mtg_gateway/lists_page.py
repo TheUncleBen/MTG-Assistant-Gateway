@@ -1513,6 +1513,9 @@ CSS = """
   vertical-align:middle}
 .lp-tagc{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
 .lp-tagc .t{display:inline;max-width:calc(100% - 22px - .6rem)}
+.lp-tag.stk.stk.stk.stk .tr.wide-word > .title{grid-column:1 / -1;flex-basis:100%}
+.lp-tag .tr.wide-word > .cel{grid-column:2}
+.lp-tag .tr.wide-word > .act{grid-column:-2;order:2}
 .lp .ui-table code{font-size:.9rem}
 .lp .act{justify-self:end;align-self:center}
 .lp .act .lp-dd > summary.kebab{display:inline-flex; align-items:center; justify-content:center;

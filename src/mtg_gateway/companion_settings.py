@@ -95,14 +95,15 @@ SETTINGS_CSS = """
 @media (min-width:1100px){main.wrap:has(> .ds-wrap){max-width:calc(66rem + 48px + 2 * var(--gutter))}}
 @container (min-width:calc(66rem + 48px)){.ds-wrap{grid-template-columns:11rem minmax(0,44rem) 11rem}
   .ds-nav{display:block;position:sticky;top:12px;align-self:start;margin-top:118px}}
-@container (max-width:69.4em) and (min-width:972px){.ds-wrap{gap:0} .ds{display:contents}
-  .ds > *{order:2} .ds > :is(.ui-back-line,.ui-head,.ui-sub){order:0} .ds-nav{display:block;order:1;margin:0 0 1.25rem}}
+@media (min-width:1100px){@container (max-width:69.4em){.ds-wrap{gap:0} .ds{display:contents}
+  .ds > *{order:2} .ds > :is(.ui-back-line,.ui-head,.ui-sub){order:0}
+  .ds-nav{display:block;order:1;margin:0 0 1.25rem}}}
 .ds-nav ol{list-style:none;margin:0;padding:0;border-left:2px solid var(--border-soft)}
 .ds-nav a{display:flex;align-items:center;min-height:var(--ctl);padding:0 .75rem;color:var(--text-muted);
   text-decoration:none;font-weight:700;font-size:.92rem;margin-left:-2px;border-left:2px solid transparent}
 .ds-nav a:hover,.ds-nav a:focus-visible{color:var(--text);border-left-color:var(--border)}
 .ds-nav a.dz{color:var(--danger-text)}
-.ds .ui-tafade > textarea{display:block;white-space:pre-wrap;overflow-wrap:break-word}
+.ds .ui-tafade > textarea{white-space:pre-wrap;overflow-wrap:break-word}
 .ds .ds-card{margin:0 0 1rem;container-type:inline-size}
 .ds .ds-card h2{display:flex;align-items:center;gap:.5rem}
 .ds .ds-card > h2{margin-top:0}
