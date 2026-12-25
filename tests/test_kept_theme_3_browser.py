@@ -80,6 +80,7 @@ def test_the_top_bars_picture_logo_and_count_grow_with_the_text(chromium, server
     ctx, page = _bar(chromium, server, width=390, big=False)
     sizes = []
     try:
+        page.route("**/notifications/count*", lambda route: route.abort())
         page.evaluate(
             """() => {
               document.querySelector('.topbar .icon-btn.acct').innerHTML =
