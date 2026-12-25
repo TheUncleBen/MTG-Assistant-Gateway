@@ -934,6 +934,11 @@ SOUND = {
         ".observe(n)</script>",
         "CSS": ".pop{bottom:80px} #n{font-size:1rem;width:max-content}",
     },
+    "a late answer that scrolls an opened part into view": {
+        "POP": ROWS + "<button aria-expanded=false onclick=\"this.setAttribute('aria-expanded','true');"
+        "const b=this.closest('.pop'),t=performance.now(),go=()=>{b.scrollTop=b.scrollHeight;"
+        'if(performance.now()-t<400)requestAnimationFrame(go)};go()">Rulings</button>' + LAST,
+    },
     "a page that a button changes": {
         "MAIN": "<button onclick=\"document.getElementById('row').innerHTML="
         "'<p>Added words</p><span class=pic></span>'\">Show</button><div id=row></div>",

@@ -1109,6 +1109,22 @@
       const past = [...document.querySelectorAll('body *')].filter((e) => drawn(e) && e.getBoundingClientRect().right > innerWidth + 1 && !clipped(e)).sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0];
       return past ? name(past) + ' in ' + name(past.parentElement) : 'nothing drawn';
     };
+    const stands = async (root) => {
+      const got = await P.reach(root, opts);
+      if (got.out.some((f) => !sure.has(f.kind + f.el))) {
+        let last = null;
+        for (let i = 0; i < 5; i++) {
+          await sleep(100);
+          await P.quiet();
+          last = new Set((drawn(root) ? (await P.reach(root, opts)).out : []).map((f) => f.kind + f.el));
+          const open = got.out.filter((f) => !sure.has(f.kind + f.el)), again = open.filter((f) => last.has(f.kind + f.el));
+          if (!again.length || (i && again.length === open.length)) break;
+        }
+        got.out = got.out.filter((f) => last.has(f.kind + f.el));
+        got.out.forEach((f) => sure.add(f.kind + f.el));
+      }
+      return got;
+    };
     const visit = async (path, mode) => {
       if (performance.now() > deadline) { res.stuck.push('out of time at ' + path.map((s) => s.what).join(' > ')); return; }
       const way = path.map((s) => s.sig || s.what).join(' > ');
@@ -1186,19 +1202,7 @@
           const row = { path: title, root: name(root), mode: mode.key, fixed: chainMatches(root), id: root.id, themes: [] };
           for (const t of opts.themes) {
             theme(t);
-            const got = await P.reach(root, opts);
-            if (got.out.some((f) => !sure.has(f.kind + f.el))) {
-              let last = null;
-              for (let i = 0; i < 5; i++) {
-                await sleep(100);
-                await P.quiet();
-                last = new Set((drawn(root) ? (await P.reach(root, opts)).out : []).map((f) => f.kind + f.el));
-                const open = got.out.filter((f) => !sure.has(f.kind + f.el)), again = open.filter((f) => last.has(f.kind + f.el));
-                if (!again.length || (i && again.length === open.length)) break;
-              }
-              got.out = got.out.filter((f) => last.has(f.kind + f.el));
-              got.out.forEach((f) => sure.add(f.kind + f.el));
-            }
+            const got = await stands(root);
             row.items = got.items; row.scrollers = got.scrollers; row.steps = got.steps; row.themes.push(t);
             for (const f of got.out) res.found.push({ ...f, theme: t, mode: mode.key, at: title });
             if (mode.factor === 1) {
@@ -1221,7 +1225,7 @@
             const add = (f, t) => { if (!told.has(t + f.kind + f.el + f.msg)) res.found.push({ ...f, theme: t, mode: mode.key, at: title + ' (its folds open)' }); };
             for (const t of drawn(root) ? opts.themes : []) {
               theme(t);
-              (await P.reach(root, opts)).out.forEach((f) => add(f, t));
+              (await stands(root)).out.forEach((f) => add(f, t));
               if (mode.factor === 1) { if (t === opts.themes[0]) keep('|folds'); continue; }
               ((await versus('|folds')) || []).forEach((f) => add(f, t));
             }

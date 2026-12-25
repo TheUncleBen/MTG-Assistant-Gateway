@@ -428,7 +428,7 @@ def sweep(
     rest: bool = False,
     log=None,
     into: PopSweep | None = None,
-    patience: float = 600,
+    patience: float = 1200,
 ) -> PopSweep:
     res = into or PopSweep()
     stuck_browser.with_a_new_browser(
