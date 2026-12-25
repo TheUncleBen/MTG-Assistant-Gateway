@@ -7,7 +7,7 @@ Notable changes for people who run or use the gateway. The format follows
 `0.x.y`. Every update to `main` is a new version with its own image (`2026.12.24`), git tag
 (`v2026.12.24`) and read-only branch (`release/2026.12.24`); `latest` is always the newest.
 
-## [2026.12.24] - 2026-12-24
+## [2026.12.31] - 2026-12-31
 
 A review round over the pages, the assistant tools and the write path. Days in History and
 Reports are your own days instead of the server's, page intros are two lines at most on a phone,
