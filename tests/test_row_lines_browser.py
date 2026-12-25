@@ -5,7 +5,7 @@ import pytest
 from .test_overflow_sweep_browser import _seed, server
 from .test_scan_browser import _chromium_path
 from .test_text_zoom_browser import BROWSER_200, ROOT_200
-from .waits import open_page, redrawn
+from .waits import open_page, redrawn, resize
 
 pytest.importorskip("playwright")
 __all__ = ["server"]
@@ -80,7 +80,7 @@ def test_the_name_of_an_app_stands_on_the_line_of_the_words_before_it(page, serv
     ],
 )
 def test_a_small_picture_keeps_its_width_at_large_text(page, server, path, box, width) -> None:
-    page.set_viewport_size({"width": width, "height": 900})
+    resize(page, {"width": width, "height": 900})
     open_page(page, server.base + path)
     page.evaluate(SMALL, box)
     redrawn(page)
@@ -93,7 +93,7 @@ def test_a_small_picture_keeps_its_width_at_large_text(page, server, path, box, 
 
 
 def test_the_details_of_an_activity_stay_on_a_small_phone_at_large_text(page, server) -> None:
-    page.set_viewport_size({"width": 320, "height": 800})
+    resize(page, {"width": 320, "height": 800})
     open_page(page, server.base + "/admin/activity")
     page.evaluate(BROWSER_200)
     redrawn(page)
@@ -106,7 +106,7 @@ def test_the_details_of_an_activity_stay_on_a_small_phone_at_large_text(page, se
 
 
 def test_two_stacks_a_row_fill_a_narrow_window(page, server) -> None:
-    page.set_viewport_size({"width": 590, "height": 900})
+    resize(page, {"width": 590, "height": 900})
     open_page(page, server.base + "/decks/42?view=stacks")
     redrawn(page)
     got = page.evaluate(

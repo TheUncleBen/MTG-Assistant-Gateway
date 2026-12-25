@@ -605,8 +605,7 @@
     });
     ccBox.__ccName = $("[name=was_name]", ccBox).value;
   }
-  document.addEventListener("error", function (e) {
-    var img = e.target;
+  function lost(img) {
     if (!(img instanceof HTMLImageElement) || !(img.classList.contains("lp-cur") || img.classList.contains("custom"))) return;
     if (!img.classList.contains("lp-thumb") && !img.classList.contains("lp-cur")) return;
     var tile = img.nextElementSibling;
@@ -624,7 +623,11 @@
     } else {
       pictureWords(img.closest(".lp-crop"));
     }
-  }, true);
+  }
+  document.addEventListener("error", function (e) { lost(e.target); }, true);
+  $$("img.custom, img.lp-cur").forEach(function (img) {
+    if (img.getAttribute("src") && img.complete && !img.naturalWidth) lost(img);
+  });
   function pictureWords(crop) {
     if (!crop) return;
     var p = crop.getAttribute("data-crop") || "f", box = crop.closest(".ui-box") || document;

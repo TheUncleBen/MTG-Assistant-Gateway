@@ -143,6 +143,18 @@ def test_the_themed_deck_list_says_what_the_box_is_doing_and_what_it_was_told(vi
     expect(shown).to_have_text("No decks here yet.")
 
 
+def test_a_custom_picture_that_failed_before_the_script_ran_is_named_too(visit) -> None:
+    def late(p) -> None:
+        p.route(PICTURE_WAY, lambda route: route.fulfill(status=404))
+        p.route(
+            re.compile(r".*/lists[^/]*[.]js.*"), lambda route: (p.wait_for_timeout(700), route.continue_())
+        )
+
+    page = visit("/lists/custom", setup=late)
+    row = page.locator(".lp .ui-table .tr[data-row]", has_text="Grizzled Mentor").first
+    expect(row.locator(".lp-thumb-none")).to_be_visible()
+
+
 def test_a_custom_picture_that_cannot_be_served_leaves_one_glyph_tile_and_no_name_tile(visit) -> None:
     page = visit(
         "/lists/custom",

@@ -83,6 +83,7 @@ def test_at_very_large_text_the_words_of_new_decks_three_tabs_wrap_inside_the_sh
 @pytest.mark.parametrize("text", [100, 200])
 def test_the_new_deck_preview_tile_keeps_its_pixel_width_at_any_text_size(visit, text: int) -> None:
     page = new_deck(visit, 1600, text=text)
+    page.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running')")
     assert box(page, NEW + ".ndtile")["w"] == pytest.approx(242, abs=1)
 
 

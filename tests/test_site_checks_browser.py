@@ -851,6 +851,15 @@ CHECKS = r"""async ([o]) => {
   const settle = async () => {
     await tick();
     for (let i = 0; i < 10 && document.querySelector('.mtgbox .loading'); i++) await sleep(50);
+    const drawn = () => [...document.querySelectorAll('.mtgbox h1, .mtgbox h2, .mtgbox h3')]
+      .map(h => h.textContent + h.getBoundingClientRect().height).join('|');
+    let was = drawn();
+    for (let i = 0, still = 0; i < 20 && still < 2; i++) {
+      await tick();
+      const now = drawn();
+      still = now === was ? still + 1 : 0;
+      was = now;
+    }
   };
   const closeBox = async () => {
     if (window.MtgBox && window.MtgBox.isOpen()) window.MtgBox.close();
