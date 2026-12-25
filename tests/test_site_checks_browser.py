@@ -854,8 +854,8 @@ CHECKS = r"""async ([o]) => {
     const drawn = () => [...document.querySelectorAll('.mtgbox h1, .mtgbox h2, .mtgbox h3')]
       .map(h => h.textContent + h.getBoundingClientRect().height).join('|');
     let was = drawn();
-    for (let i = 0, still = 0; i < 20 && still < 2; i++) {
-      await tick();
+    for (let i = 0, still = 0; i < 60 && still < 6; i++) {
+      await new Promise(requestAnimationFrame);
       const now = drawn();
       still = now === was ? still + 1 : 0;
       was = now;
