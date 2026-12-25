@@ -16,7 +16,7 @@ from .test_overflow_sweep_browser import server as sweep_server
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_ui_pass_c_browser import _seed as _seed_custom
-from .waits import redrawn, resize
+from .waits import redrawn, resize, sized
 
 pytest.importorskip("playwright")
 
@@ -470,11 +470,13 @@ def test_a_stacks_menu_button_stands_beside_the_line_that_has_room_for_it(visit,
     assert heads and not any(below for _, _, _, below in heads), heads
 
 
+GROW = "t => { document.documentElement.style.setProperty('font-size', t, 'important'); }"
+
+
 def test_a_stack_heading_stays_whole_when_the_text_grows_step_by_step(visit) -> None:
     page = visit("/decks/42?view=stacks", 360, size="m")
     for text in ("28px", "32px", "28px"):
-        page.evaluate("t => document.documentElement.style.setProperty('font-size', t, 'important')", text)
-        redrawn(page)
+        page.evaluate(sized(GROW), text)
         redrawn(page)
         heads = page.evaluate(HEADINGS)
         assert heads and all(rows == 1 for name, _, rows, _ in heads if " " not in name), (text, heads)

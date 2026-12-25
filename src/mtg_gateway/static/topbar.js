@@ -2083,7 +2083,7 @@
       var end = t.own ? r.row.getBoundingClientRect().right - parseFloat(fit.css(r.row).s.paddingRight) : q.right;
       var high = t.k.getBoundingClientRect().height;
       var top = (t.below ? q.bottom - box.top - high : q.top - box.top + Math.min(q.height, lh) / 2 - high / 2).toFixed(1) + "px";
-      if (r.list) top = Math.min(parseFloat(top), box.height - high).toFixed(1) + "px";
+      if (r.row.matches(".deck")) top = Math.max(Math.min(parseFloat(top), box.height - high), parseFloat(top) - lh / 2 + 1).toFixed(1) + "px";
       var right = Math.max(0, box.right - end).toFixed(1) + "px";
       if (top === t.top && right === t.right) return;
       t.top = top; t.right = right;
