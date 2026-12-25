@@ -515,7 +515,7 @@ CHECKS = r"""async ([o]) => {
         if (e.tagName === 'A' && inProse(e)) continue;
         const r = {}, over = getComputedStyle(target, '::after');
         for (const k of ['left', 'right', 'top', 'bottom', 'width', 'height']) r[k] = rect(target)[k];
-        if (over.content !== 'none' && over.position === 'absolute' && over.pointerEvents !== 'none') {
+        if (e.matches('.owner-sm') && over.content !== 'none' && over.position === 'absolute') {
           r.width = Math.max(r.width, px(over.width));
           r.height = Math.max(r.height, px(over.height));
         }
