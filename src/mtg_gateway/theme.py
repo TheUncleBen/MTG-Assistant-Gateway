@@ -1407,8 +1407,9 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .ui-lbl.red{background:var(--red-tint);color:var(--red-text)}
 .ui-lbl.grey{background:var(--surface-2);color:var(--text-muted)}
 .ui-lbl.plain{background:var(--surface-2);color:var(--text)}
-.ui-app{display:inline-flex;align-items:center;gap:.35rem;color:var(--text);font-size:.9rem;
+.ui-app{display:inline-flex;align-items:baseline;gap:.35rem;color:var(--text);font-size:.9rem;
   white-space:nowrap;max-width:100%}
+.ui-app > :not(.nm){align-self:center}
 .ui-app .nm{min-width:0;white-space:normal;overflow-wrap:anywhere}
 .ui-app svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em);color:var(--text-muted);stroke-width:2}
 .ui-app img.logo{width:16px;height:16px;flex:none;display:inline-block;object-fit:contain}

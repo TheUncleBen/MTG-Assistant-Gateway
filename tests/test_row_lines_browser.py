@@ -1,0 +1,62 @@
+from __future__ import annotations
+
+import pytest
+
+from .test_overflow_sweep_browser import _seed, server
+from .test_scan_browser import _chromium_path
+from .test_text_zoom_browser import ROOT_200
+from .waits import open_page, redrawn
+
+pytest.importorskip("playwright")
+__all__ = ["server"]
+
+ROWS = """() => [...document.querySelectorAll('.fits .val, .yrow.fits > .val')].map(v => {
+  const l = v.parentElement.querySelector('.lbl');
+  if (!l || !v.innerText.trim() || !v.getClientRects().length) return null;
+  const a = l.getBoundingClientRect(), b = v.getBoundingClientRect();
+  return [l.innerText.trim(), Math.abs(a.top + a.bottom - b.top - b.bottom) / 2];
+}).filter(Boolean)"""
+FACTS = """() => {
+  const at = (e) => {
+    const s = document.createElement('span');
+    s.style.cssText = 'display:inline-block;width:0;height:0';
+    e.append(s);
+    const y = s.getBoundingClientRect().bottom;
+    s.remove();
+    return y;
+  };
+  const name = document.querySelector('.rv-meta .ui-app .nm');
+  return at(name) - at(name.closest('.ui-app').parentElement.querySelector('.k'));
+}"""
+
+
+@pytest.fixture
+def page(server):
+    from playwright.sync_api import sync_playwright
+
+    exe = _chromium_path()
+    if exe == "missing":
+        pytest.skip("no Chromium available for Playwright")
+    sid, _ = _seed(server)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+        ctx = browser.new_context(viewport={"width": 412, "height": 915}, has_touch=True, is_mobile=True)
+        ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
+        yield ctx.new_page()
+        browser.close()
+
+
+def test_a_rows_name_and_its_value_share_one_middle(page, server) -> None:
+    open_page(page, server.base + "/account")
+    got = page.evaluate(ROWS)
+    assert len(got) >= 3
+    assert [r for r in got if r[1] > 1] == []
+
+
+@pytest.mark.parametrize("zoom", [None, ROOT_200], ids=["100", "200"])
+def test_the_name_of_an_app_stands_on_the_line_of_the_words_before_it(page, server, zoom) -> None:
+    open_page(page, server.base + "/history/reports/r1")
+    if zoom:
+        page.evaluate(zoom)
+        redrawn(page)
+    assert abs(page.evaluate(FACTS)) < 0.6
