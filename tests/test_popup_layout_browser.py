@@ -1003,25 +1003,26 @@ def _over(page, what: str) -> str:
 
 
 @pytest.mark.parametrize("mode", [None, "text"])
-@pytest.mark.parametrize("width", [360, 412, 673, 1280])
 @pytest.mark.parametrize(
-    ("path", "what"),
+    ("path", "what", "width"),
     [
-        ("/decks/42?view=text", "card menu"),
-        ("/decks/42?view=text", "deck menu"),
-        ("/decks/42?view=text", "card viewer"),
-        ("/decks/42?view=text", "printing picker"),
-        ("/decks/42?view=text", "question"),
-        ("/lists/custom", "custom card box"),
-        ("/cards?q=s", "result menu"),
-        ("/cards?q=s", "filter sheet"),
+        (path, what, width)
+        for path, what in (
+            ("/decks/42?view=text", "card menu"),
+            ("/decks/42?view=text", "deck menu"),
+            ("/decks/42?view=text", "card viewer"),
+            ("/decks/42?view=text", "printing picker"),
+            ("/decks/42?view=text", "question"),
+            ("/lists/custom", "custom card box"),
+            ("/cards?q=s", "result menu"),
+            ("/cards?q=s", "filter sheet"),
+        )
+        for width in ((360, 412) if what == "filter sheet" else (360, 412, 673, 1280))
     ],
 )
 def test_a_message_covers_no_control_of_an_open_pop_up(
     go, path: str, what: str, width: int, mode: str | None
 ) -> None:
-    if what == "filter sheet" and width >= 600:
-        pytest.skip("the filters are no pop-up here")
     page = go(path, width, 800)
     _scale(page, mode)
     page.evaluate(SAY, "Saved before.")

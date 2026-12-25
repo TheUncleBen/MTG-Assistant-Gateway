@@ -10,7 +10,7 @@
   };
   const boxButtonAt = (host, seen, moved) => {
     const all = [...host.querySelectorAll('button, a.btn, .btn, input[type=submit], input[type=button], [role=button], #card a.link')].filter((b) => !b.matches(LONE_SKIP) && (!b.matches('a.link') || parseFloat(getComputedStyle(b).borderTopWidth) > 0) && !(b.parentElement.closest('button, .btn') && host.contains(b.parentElement.closest('button, .btn'))) && seen(b) && b.getBoundingClientRect().height > 8);
-    if (all.length !== 1) return null;
+    if (all.length !== 1 || all[0].matches('a.link:not(.btn)')) return null;
     const b = all[0];
     if (viewOfList(b, host)) return null;
     for (let a = b.parentElement; a && a !== host.parentElement; a = a.parentElement)

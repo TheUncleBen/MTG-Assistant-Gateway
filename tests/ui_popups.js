@@ -67,6 +67,16 @@
           line: i,
           text,
           box: () => [...rg.getClientRects()].filter((q) => q.width > 1 && q.height > 1)[i],
+          trail: () => {
+            const q = [...rg.getClientRects()].filter((c) => c.width > 1 && c.height > 1)[i], one = document.createRange();
+            for (let k = 0; k < n.length; k++) {
+              if (n.data[k] !== ' ') continue;
+              one.setStart(n, k); one.setEnd(n, k + 1);
+              const c = one.getBoundingClientRect();
+              if (Math.abs(c.right - q.right) < 0.6 && Math.abs(c.top - q.top) < 2) return true;
+            }
+            return false;
+          },
           what: name(el) + ' "' + text.slice(0, 60) + '"' + (count > 1 ? ' line ' + (i + 1) + ' of ' + count : ''),
         });
       }
@@ -359,11 +369,11 @@
   const inked = (it, r) => {
     const cs = getComputedStyle(it.el);
     if (it.kind === 'text') {
-      if (cs.whiteSpace !== 'pre-wrap' || cs.display !== 'block') return r;
+      if (cs.whiteSpace !== 'pre-wrap' || cs.display !== 'block' || !it.trail()) return r;
       const end = it.el.getBoundingClientRect().right - px(cs.borderRightWidth) - px(cs.paddingRight), past = r.right - end;
       return past > 0 && past < 0.7 * fontPx(it.el) ? new DOMRect(r.left, r.top, r.width - past, r.height) : r;
     }
-    if (cs.backgroundClip !== 'padding-box' || !CLEAR.test(cs.borderLeftColor)) return r;
+    if (cs.backgroundClip !== 'padding-box' || ![cs.borderTopColor, cs.borderRightColor, cs.borderBottomColor, cs.borderLeftColor].every((c) => CLEAR.test(c))) return r;
     const [t, e, b, l] = ['Top', 'Right', 'Bottom', 'Left'].map((s) => px(cs['border' + s + 'Width']));
     return new DOMRect(r.left + l, r.top + t, r.width - l - e, r.height - t - b);
   };

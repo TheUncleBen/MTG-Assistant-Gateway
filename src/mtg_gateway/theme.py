@@ -1681,7 +1681,7 @@ main.wrap:has(> .yhub, > .acc, > .lp-col, > .ui-split > .lp-col),
 .trend .tdata th a:focus-visible{
   color:var(--text);text-decoration:underline}
 .brk{display:inline-block;max-width:100%;vertical-align:bottom;overflow-wrap:break-word;word-break:normal}
-code > .brk{max-width:calc(100% - .8rem)}
+.ui-meta code > :is(.brk,.brk-long){max-width:calc(100% - .8rem)}
 [data-counter]{flex:none;white-space:nowrap}
 .ui-dots{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .85rem;clip-path:inset(-8px -8px -8px 0)}
 .ui-dots > *{position:relative;min-width:0}

@@ -125,7 +125,7 @@ var Bridge = (function () {
     }
     var tag = el && el.matches(".head > h1") && el.parentElement.querySelector("h1 + .badge, h1 + .badges > .badge");
     if (tag && words[end] && (tail = wide(rects(tag)))) {
-      tail += sum(tag, "marginLeft") + (tag.matches("h1 + *") ? 0 : sum(tag.parentElement, "marginLeft"));
+      tail += parseFloat(getComputedStyle(tag).fontSize) / 2;
       var apart = !fits(wide(words[end]) + tail, room);
       if (apart) tail = 0;
       if (apart !== tag.classList.contains("apart")) out.push(function () { tag.classList.toggle("apart"); });
