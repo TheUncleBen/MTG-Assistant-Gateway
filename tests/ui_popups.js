@@ -628,7 +628,7 @@
         const like = [...now.text.values()].find((o) => o.text === was.text && !wasThere.has(o.node) && !wasThere.has(o.el) && !base.hid.has(o.node));
         const inRow = inStackedRow(was.el);
         if (inRow ? times(besideNow, low) >= times(besideWas, low) : times(words, low) >= times(base.words, low)) {
-          if (like && like.h / was.h < opts.factor - GROWTH_SLACK) t = like;
+          if (like && /[\p{L}\p{N}]/u.test(was.text) && like.h / was.h < opts.factor - GROWTH_SLACK) t = like;
           else continue;
         }
       }
