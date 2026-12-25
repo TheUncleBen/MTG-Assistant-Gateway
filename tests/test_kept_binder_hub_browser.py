@@ -280,10 +280,9 @@ def test_the_binder_settings_save_sits_at_the_right_end_of_its_row(at: Callable[
         assert abs(save["r"] - row["r"]) <= 1 and save["x"] > row["x"] + row["w"] / 2
 
 
-@pytest.mark.parametrize(("width", "side_by_side"), [(1366, True), (884, False)])
-def test_the_binder_splits_by_its_width_in_its_own_text_size(
-    at: Callable[..., Any], width: int, side_by_side: bool
+@pytest.mark.parametrize("width", [1366, 884])
+def test_the_binder_shows_both_its_panes_one_below_the_other_at_large_text(
+    at: Callable[..., Any], width: int
 ) -> None:
     with at("/binder", width, zoom=200) as page:
-        assert boxes(page, ".bn > .bn-lib")
-        assert bool(boxes(page, ".bn > .bn-main")) is side_by_side
+        assert box(page, ".bn > .bn-main")["y"] >= box(page, ".bn > .bn-lib")["b"]

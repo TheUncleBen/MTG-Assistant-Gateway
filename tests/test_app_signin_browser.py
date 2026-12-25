@@ -9,7 +9,7 @@ from mtg_gateway.app_signin import RETURN_PATH, challenge_of
 
 from .test_consent_browser import _chromium_or_skip, _launch
 from .test_guide_browser import Server
-from .waits import open_page, poll, redrawn, sized
+from .waits import open_page, poll, redrawn, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -232,6 +232,8 @@ def test_the_return_page_keeps_no_code_in_storage_and_tries_once_per_code(server
                 )
                 assert len(stored) == 1 and stored[0].startswith("mtg-app-return="), stored
                 assert not [c for c in codes if any(c in s for s in stored)], stored
+                poll(page, lambda: len(tried) >= n)
+                settled(page)
                 assert len(tried) == n, tried
         finally:
             browser.close()

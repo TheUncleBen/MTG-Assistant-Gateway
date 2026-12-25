@@ -9,6 +9,7 @@ from mtg_gateway import theme, ui
 from .test_kept_theme_15_browser import bar, box, one_line, panel, shown, under
 from .test_kept_topbar_suggest_browser import chromium, made_page, rows_of, server
 from .test_suggest_browser import Server
+from .waits import redrawn
 
 pytest.importorskip("playwright")
 
@@ -98,6 +99,7 @@ def test_a_long_card_name_word_stays_whole_in_a_box_title_on_a_320px_phone_at_20
     with made_page(chromium, server, body, scripts=BOX_JS, style=style, width=320, phone=True) as page:
         page.wait_for_selector(".mtgbox-scrim.in")
         word = page.evaluate(NAME_TITLE)
+        redrawn(page)
         assert rows_of(page, ".mtgbox .bh h2", word) == 1, word
 
 

@@ -66,11 +66,16 @@ def blank():
         browser.close()
 
 
-@pytest.mark.parametrize("kind", ["page", "card"])
-@pytest.mark.parametrize("case", CASES, ids=lambda c: c.name)
+@pytest.mark.parametrize(
+    ("case", "kind"),
+    [
+        pytest.param(case, kind, id=f"{case.name}-{kind}")
+        for case in CASES
+        for kind in ("page", "card")
+        if case.where in ("both", kind)
+    ],
+)
 def test_pages_and_cards_break_lines_by_the_same_table(blank, kind: str, case: Case) -> None:
-    if case.where not in ("both", kind):
-        pytest.skip("this text only occurs on the other kind")
     page = blank[kind]
     page.evaluate(PLACE, [case.html, case.line, case.spare])
     for _ in range(6):

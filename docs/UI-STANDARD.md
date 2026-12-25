@@ -90,7 +90,10 @@ name); in a heading such a word makes the heading smaller first (see Page title)
 to `nowrap` (WCAG 1.4.10 Reflow at 320 px and 200%); the only glue is
 targeted, by static/topbar.js: a number with its unit ("60 cards"), "(2)" with its label, "·" with
 its neighbour, a link or a capsule with the full stop after it, and U+2011 (the non-breaking hyphen)
-inside a hyphenated card name. A run of text never ends with one
+inside a hyphenated card name. A "·" stays with the word before it. Where that word leaves no room for
+it, the word's last part goes to the next line with it: from its last "_", or its last letter where
+the word is longer than its line. Only a whole word without "_" that just fits its line stays whole,
+and the "·" then starts the next line. A run of text never ends with one
 word alone on its last line (`text-wrap:pretty`, and the same script joins the last two words
 where the browser leaves one alone).
 
@@ -101,9 +104,12 @@ Guide.
 
 - Nothing disappears. Every word, picture, icon and control shown at normal text size is still there
   at 200%, and what no longer fits moves below. Two exceptions: the approved short texts and hints
-  (see Text), and the gateway's name in the top bar (see Top bar).
-- On a narrow screen, at any text size, a chart scrolls sideways inside its panel, so no label
-  disappears.
+  (see Text), and the gateway's name in the top bar (see Top bar). No column or pane is hidden: it
+  moves below, through `ui.cell` and `stack_css`. Where a table hides its heading row, a number shows
+  its own name.
+- On a narrow screen, at any text size, a chart whose labels don't fit scrolls sideways inside its
+  panel (`.chart-scroll`), so no label disappears. Words that belong together wrap together
+  (`.as-one`), and a mana cost stays whole (`.pip-run`).
 - Ordinary text really doubles. Three kinds of text have a limit: the headings that have one in the
   table under Type, the labels of the bottom menu, which grow as far as their tab has room, and a
   card's name in an empty picture place, which takes the largest size that keeps every word whole,

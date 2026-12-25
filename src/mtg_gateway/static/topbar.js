@@ -793,6 +793,7 @@
       for (var i = 0; i < muts.length; i++) {
         for (var j = 0; j < muts[i].addedNodes.length; j++) {
           var n = muts[i].addedNodes[j];
+          if (n.nodeType === 3 && muts[i].target.matches("h1, h2, h3")) n = muts[i].target;
           if (n.nodeType !== 1 || !(n.matches(FIT) || n.querySelector(FIT))) continue;
           var at = n.parentElement && n.parentElement !== document.body ? n.parentElement : n;
           if (fitNow.indexOf(at) < 0) fitNow.push(at);

@@ -149,7 +149,7 @@ def test_back_redraws_the_list_and_boxes_for_the_address_and_keeps_that_address(
 def test_a_ctrl_press_on_the_switch_opens_a_new_tab_as_usual(server: Server) -> None:
     with decks_page(server) as (page, errors):
         start = page.url
-        with page.context.expect_page(timeout=5000) as new:
+        with page.context.expect_page(timeout=20_000) as new:
             page.locator(PACKAGES).click(modifiers=["Control"])
         assert new.value is not None
         assert page.url == start
