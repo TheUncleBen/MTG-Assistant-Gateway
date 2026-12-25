@@ -19,6 +19,7 @@ SCREENS = {d.key: ([d], (1, 2)) for d in M.DISPLAYS}
 def test_every_page_meets_the_ui_standard(server: Server, screen: str) -> None:  # noqa: F811
     if _chromium_path() == "missing":
         pytest.skip("no Chromium available for Playwright")
+    faulthandler.cancel_dump_traceback_later()
     sid, pending = _seed(server)
     server.app.state.gateway.decks.archidekt_budget.per_window = 100_000
     displays, texts = SCREENS[screen]
@@ -33,6 +34,7 @@ def test_every_page_meets_the_ui_standard(server: Server, screen: str) -> None: 
 def test_every_card_meets_the_ui_standard(screen: str) -> None:
     if _chromium_path() == "missing":
         pytest.skip("no Chromium available for Playwright")
+    faulthandler.cancel_dump_traceback_later()
     from . import ui_cards
 
     displays, texts = SCREENS[screen]
