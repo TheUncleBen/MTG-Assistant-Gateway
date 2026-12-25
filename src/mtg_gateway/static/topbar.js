@@ -1498,7 +1498,9 @@
           if (is.length) { join(seg, is); squeeze(seg, is); }
         }
         for (i = 0; i < L.length; i++) {
-          if (L[i].glue && L[i].brk && !L[i].hy && !join(seg, [i]) && tailed(seg, i, own)) L[i].join = true;
+          if (!L[i].glue || !L[i].brk || L[i].hy || join(seg, [i])) continue;
+          if (tailed(seg, i, own)) L[i].join = true;
+          else if (parted(seg, i)) L[i].mend = true;
         }
         units(b, seg, join);
         for (i = 0; i < L.length; i++) {
@@ -1583,6 +1585,17 @@
       rects(c);
       return /_$/.test(word(a)) || !fits(a.w + c.w, room);
     }
+    function parted(seg, i) {
+      var g = seg.l[i].glue, a = seg.c[i - 1], c = seg.c[i];
+      return !!a && !!a.t && !!c.t && g.className === "glue" && g.previousSibling === a.t && g.firstChild === c.t && g.lastChild === c.t &&
+        !seg.l[i - 1].brk && /^\u00b7/.test(word(seg.c[i + 1])) && /[^_\s]$/.test(word(a));
+    }
+    function mend(g) {
+      var t = g.previousSibling, src = kept.get(t).src + kept.get(g.firstChild).src;
+      g.remove();
+      kept.delete(t);
+      t.nodeValue = src;
+    }
     function tail(seg, i) {
       var c = seg.c[i], l = seg.l[i], d = seg.c[i + 1], own = seg.block;
       if (!opts.span || !c.t || c.t !== d.t || c.b - c.a < 3) return;
@@ -1594,7 +1607,9 @@
     }
 
     function changes(b, segs, out) {
-      var texts = new Map(), glues = new Map(), bonds = [];
+      var texts = new Map(), glues = new Map(), bonds = [], mends = [];
+      segs.forEach(function (seg) { seg.l.forEach(function (l) { if (l.mend) mends.push(l.glue); }); });
+      if (mends.length) { out.push(function () { mends.forEach(mend); }); return out; }
       function slot(t) {
         if (!texts.has(t)) texts.set(t, { t: t, r: kept.get(t), marks: {}, wraps: [] });
         return texts.get(t);

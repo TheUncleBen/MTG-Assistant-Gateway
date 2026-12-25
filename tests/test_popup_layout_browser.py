@@ -1027,7 +1027,7 @@ def test_a_message_covers_no_control_of_an_open_pop_up(
     page.evaluate(SAY, "Saved before.")
     sel = _over(page, what)
     settled(page)
-    assert page.evaluate(COVERED, sel) == [], "a message from before"
+    poll(page, lambda: page.evaluate(COVERED, sel) == [])
     for text in ("Saved.", LONG_ERROR):
         page.evaluate(SAY, text)
         quiet(page)

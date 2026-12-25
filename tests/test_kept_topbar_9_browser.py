@@ -10,7 +10,7 @@ import pytest
 from mtg_gateway import admin, deckpage, theme
 
 from .test_cardsearch_browser import _chromium
-from .waits import frame, open_page, resize, sized
+from .waits import frame, open_page, redrawn, resize, settled, sized
 
 pytest.importorskip("playwright")
 
@@ -574,24 +574,25 @@ def test_the_compare_field_keeps_its_room_and_sends_the_button_under_it_at_large
     assert button["y"] >= field["y"] + field["height"], (field, button)
 
 
+DOT_STARTS = """e => {
+  const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = document.createRange();
+  let before = null, hit = null;
+  for (let t = w.nextNode(); t; t = w.nextNode()) for (let i = 0; i < t.length; i++) {
+    if (!t.data[i].trim()) continue;
+    r.setStart(t, i); r.setEnd(t, i + 1);
+    const top = r.getBoundingClientRect().top;
+    if (t.data[i] === '·') hit = top > before + 5;
+    before = top;
+  }
+  return hit;
+}"""
+
+
 def test_a_dot_after_a_shorter_word_that_breaks_never_starts_a_line_either(show: Any) -> None:
     page = show(
         "<p id='p' style='width:50px;overflow-wrap:anywhere;font:14px/20px monospace'>Abcdefghij · Jan 1</p>"
     )
-    starts = page.locator("#p").evaluate(
-        """e => {
-          const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = document.createRange();
-          let before = null, hit = null;
-          for (let t = w.nextNode(); t; t = w.nextNode()) for (let i = 0; i < t.length; i++) {
-            if (!t.data[i].trim()) continue;
-            r.setStart(t, i); r.setEnd(t, i + 1);
-            const top = r.getBoundingClientRect().top;
-            if (t.data[i] === '·') hit = top > before + 5;
-            before = top;
-          }
-          return hit;
-        }"""
-    )
+    starts = page.locator("#p").evaluate(DOT_STARTS)
     assert starts is False
 
 
@@ -600,23 +601,24 @@ def test_a_dot_after_a_name_that_just_fits_its_line_takes_the_names_last_part_al
         "<p id='p' style='width:122px;overflow-wrap:break-word;font:14px/20px monospace'>"
         "by Abcdef_Ghi_Klm · Jan 1</p>"
     )
-    starts = page.locator("#p").evaluate(
-        """e => {
-          const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = document.createRange();
-          let before = null, hit = null;
-          for (let t = w.nextNode(); t; t = w.nextNode()) for (let i = 0; i < t.length; i++) {
-            if (!t.data[i].trim()) continue;
-            r.setStart(t, i); r.setEnd(t, i + 1);
-            const top = r.getBoundingClientRect().top;
-            if (t.data[i] === '·') hit = top > before + 5;
-            before = top;
-          }
-          return hit;
-        }"""
-    )
+    starts = page.locator("#p").evaluate(DOT_STARTS)
     assert starts is False
     lines = page.locator("#p").evaluate(
         """e => { const r = document.createRange(); r.selectNodeContents(e.querySelector('.glue'));
           return [e.querySelector('.glue').textContent, r.getClientRects().length]; }"""
     )
     assert lines == ["Klm ·", 1]
+
+
+@pytest.mark.parametrize("before", [60, 200])
+def test_a_dot_keeps_its_place_when_the_line_becomes_wider_or_narrower(show: Any, before: int) -> None:
+    page = show(
+        f"<p id='p' style='width:{before}px;overflow-wrap:break-word;font:14px/20px monospace'>"
+        "by Abcdef_Ghi_Klm · Jan 1</p>"
+    )
+    page.evaluate("() => { document.querySelector('#p').style.width = '122px'; }")
+    settled(page)
+    redrawn(page)
+    assert page.locator("#p").evaluate(DOT_STARTS) is False
+    assert page.locator("#p .glue").all_text_contents() == ["Klm ·"]
+    assert page.locator("#p").inner_text().split() == "by Abcdef_Ghi_Klm · Jan 1".split()
