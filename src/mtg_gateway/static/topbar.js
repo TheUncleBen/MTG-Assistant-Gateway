@@ -1090,7 +1090,7 @@
     var kids = Array.prototype.filter.call(d.children, function (k) { return k.getClientRects().length; });
     if (kids.length < 2) return;
     var cs = getComputedStyle(d), gap = parseFloat(cs.columnGap) || 0, w = kids[0].getBoundingClientRect().width;
-    var room = Math.max(1, Math.floor((d.clientWidth + gap) / (w + gap) + 0.01));
+    var room = Math.max(1, Math.min(parseInt(cs.columnCount, 10) || Infinity, Math.floor((d.clientWidth + gap) / (w + gap) + 0.01)));
     var lefts = {};
     kids.forEach(function (k) { lefts[Math.round(k.getBoundingClientRect().left)] = 1; });
     var used = Object.keys(lefts).length;

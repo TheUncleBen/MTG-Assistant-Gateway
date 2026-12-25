@@ -103,3 +103,14 @@ def test_the_details_of_an_activity_stay_on_a_small_phone_at_large_text(page, se
     redrawn(page)
     assert page.locator("main .more-body code").first.is_visible()
     assert page.evaluate("document.documentElement.scrollWidth") <= 320
+
+
+def test_two_stacks_a_row_fill_a_narrow_window(page, server) -> None:
+    page.set_viewport_size({"width": 590, "height": 900})
+    open_page(page, server.base + "/decks/42?view=stacks")
+    redrawn(page)
+    got = page.evaluate(
+        "() => { const d = document.querySelector('.deckview.stacks'), c = d.querySelector('.c');"
+        " return [d, d.parentElement, c].map(e => e.getBoundingClientRect().width); }"
+    )
+    assert got[0] > got[1] * 0.9 and got[2] > 170, got
