@@ -605,7 +605,7 @@
   }
   function marked(box) {
     if (box.matches(".img-fallback") && counted(box)) return true;
-    var marks = box.parentElement.querySelectorAll(":scope > :is(.owned, .finish, .tagdot)");
+    var marks = box.parentElement.querySelectorAll(":scope > :is(.owned, .finish, .tagdot, .custom-badge)");
     return Array.prototype.some.call(marks, function (mark) {
       var m = mark.getBoundingClientRect();
       return Array.prototype.some.call(box.querySelectorAll(".nm, .ty, .pip"), function (part) {

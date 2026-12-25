@@ -335,7 +335,7 @@ def test_the_line_a_tiles_menu_button_moves_to_keeps_room_so_no_word_is_under_it
     settled(page)
     under = page.evaluate(
         """() => { const k = document.querySelector('.ww-trail').getBoundingClientRect();
-          const line = document.querySelector('.ww-room');
+          const line = document.querySelector('.ww-room, .ww-below');
           const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT), hits = [];
           for (let t = walk.nextNode(); t; t = walk.nextNode()) {
             const r = document.createRange(); r.selectNodeContents(t);
@@ -346,7 +346,7 @@ def test_the_line_a_tiles_menu_button_moves_to_keeps_room_so_no_word_is_under_it
           return hits; }"""
     )
     assert under == []
-    assert float(style(page, ".ww-room", "padding-right")[:-2]) >= box(page, ".ww-trail")["width"]
+    assert float(style(page, ".ww-below", "padding-bottom")[:-2]) >= box(page, ".ww-trail")["height"]
 
 
 def test_a_row_of_cards_stays_44px_over_the_deck_pages_own_30px_rows(show: Any) -> None:

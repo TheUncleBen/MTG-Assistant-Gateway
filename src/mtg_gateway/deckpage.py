@@ -3425,7 +3425,7 @@ ul.rows .price{font-size:.86rem;color:var(--text-muted);text-align:right;font-va
   background:var(--orange-tint);color:var(--orange-text);border:1px solid var(--orange-text)}
 .deckview .c .custom-badge{position:absolute;right:6px;bottom:min(6px,3cqi);background:#fff3e0;color:#7a3d00;
   border-color:#7a3d00;line-height:1.2;padding:0 .4em;
-  transform:scale(min(1,tan(atan2(100cqi - 12px,5.5em))));transform-origin:100% 100%}
+  transform:scale(min(1,tan(atan2(64cqi,5.5em))));transform-origin:100% 100%}
 .deckview .c.custom{isolation:isolate}
 .deckview .c.custom img.pic{position:absolute;inset:0;z-index:0}
 .deckview .c.custom .ph{z-index:0}

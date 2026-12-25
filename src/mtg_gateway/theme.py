@@ -1258,7 +1258,7 @@ html .deckview.stacks .c > .ph > .t.wide-word::before{
     height:calc(12.2cqi / var(--shown))}
   html .deckview.stacks .c > .ph > .t > .nm{flex-basis:100%} }
 html .deckview .c.custom:has(> .custom-badge) > .ph{
-  padding-bottom:calc((max(16px,min(.857rem,20cqi) + 2px) + 3px + min(6px,3cqi)) / var(--shown))}
+  padding-bottom:calc((max(16px,min(.857rem,14cqi) + 2px) + 3px + min(6px,3cqi)) / var(--shown))}
 html .deckview.stacks .c.custom > .ph{padding-top:0}
 html .deckview.stacks .c.custom[data-qty="1"]:not(:has(> .corner)) > .ph > .t::before{height:0}
 html .deckview .c:has(> .corner) > .ph{padding-top:calc(max(12cqi,34px) / var(--shown))}

@@ -1739,7 +1739,7 @@
 
     function watch(e) {
       if (widths.has(e)) return;
-      widths.set(e, e.getBoundingClientRect().width);
+      widths.set(e, extent(e));
       if (sizes) sizes.observe(e);
     }
     function block(e, lone) {
@@ -1848,11 +1848,12 @@
       if (rows) rows.all();
       later(true);
     }
+    function extent(e) { var b = e.getBoundingClientRect(); return e.matches(".thumb") ? b.height : b.width; }
     var sizes = window.ResizeObserver ? new ResizeObserver(function (es) {
       var k = window.innerWidth + "|" + getComputedStyle(document.body).fontSize;
       if (k !== sizeKey) { if (sizeKey) all(); sizeKey = k; }
       es.forEach(function (e) {
-        var w = e.target.getBoundingClientRect().width, was = widths.get(e.target);
+        var w = extent(e.target), was = widths.get(e.target);
         widths.set(e.target, w);
         if (e.target === document.body || Math.abs(w - was) <= SLACK) return;
         var b = known.get(e.target);
@@ -1951,6 +1952,7 @@
           add(n, r);
           add(n.parentElement, r);
           if (row.parentElement) add(row.parentElement, r);
+          if (row.matches(".deck")) Array.prototype.forEach.call(row.querySelectorAll(".thumb"), function (e) { add(e, r); });
           redo(r);
         });
       });
@@ -2029,7 +2031,8 @@
         if (r.width === null) r.width = width;
         var worse = r.why === "word" ? cuts(r) >= r.cuts
           : r.why === "lines" && lines(r.names[r.at]) >= r.lines;
-        if (worse) { r.bad = r.key; r.why = ""; }
+        var same = Math.abs(size - r.size) <= 0.01 && Math.abs(width - r.width) <= 1 && r.text === textOf(r);
+        if (worse) { if (same) r.bad = r.key; r.why = ""; }
         else if (width > r.width + 16 || size < r.size - 0.01 || r.text !== textOf(r)) r.why = "";
         return;
       }
@@ -2056,12 +2059,12 @@
       }
       if (least) return trail(k, least, false, true);
       least = row.nextElementSibling;
-      return trail(k, least, false, !!least && !!least.getClientRects().length && !besideFits(least, k));
+      return trail(k, least, false, !!least && !!least.getClientRects().length && !besideFits(least, k, true));
     }
     function trail(k, line, own, below) {
       return line && line.getClientRects().length ? { k: k, line: line, own: own, below: below, top: "", right: "" } : null;
     }
-    function besideFits(e, k) {
+    function besideFits(e, k, wraps) {
       var full = fit.inner(e.parentElement), room = full - k.getBoundingClientRect().width - 8, all = 0, ok = true;
       var walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), t, g = document.createRange();
       while ((t = walk.nextNode())) {
@@ -2072,7 +2075,7 @@
           all += w;
         }
       }
-      return ok && (all <= room || all > full);
+      return ok && (wraps || all <= room || all > full);
     }
     function placeTrail(r, out) {
       var t = r.trail, box = (t.k.offsetParent || document.body).getBoundingClientRect(), q = t.line.getBoundingClientRect();
@@ -2080,6 +2083,7 @@
       var end = t.own ? r.row.getBoundingClientRect().right - parseFloat(fit.css(r.row).s.paddingRight) : q.right;
       var high = t.k.getBoundingClientRect().height;
       var top = (t.below ? q.bottom - box.top - high : q.top - box.top + Math.min(q.height, lh) / 2 - high / 2).toFixed(1) + "px";
+      if (r.list) top = Math.min(parseFloat(top), box.height - high).toFixed(1) + "px";
       var right = Math.max(0, box.right - end).toFixed(1) + "px";
       if (top === t.top && right === t.right) return;
       t.top = top; t.right = right;

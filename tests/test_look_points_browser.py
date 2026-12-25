@@ -9,6 +9,7 @@ import pytest
 
 from . import ui_matrix as M
 from .test_assistant_modes_browser import _app
+from .test_deck_custom_cards import _custom
 from .test_editor_browser import PNG, _link
 from .test_overflow_sweep_browser import _seed
 from .test_overflow_sweep_browser import server as sweep_server
@@ -397,7 +398,22 @@ def test_a_deck_tile_cuts_no_word_that_fits_its_width(
 def custom_cards(site, tmp_path_factory) -> Iterator[tuple[str, str]]:
     server = Server(tmp_path_factory.mktemp("custom"), writes_enabled=True)
     _seed_custom(server.ark)
-    server.ark.decks[42]["customCards"][-1]["quantity"] = 3
+    long = {
+        "frontSuperTypes": "Legendary",
+        "frontTypes": "Artifact Creature",
+        "frontSubTypes": "Human Advisor",
+    }
+    server.ark.decks[42]["customCards"] = [
+        {
+            "id": 3100 + i,
+            "quantity": 1 + 2 * (i % 2),
+            "categories": ["Ramp"],
+            "card": _custom(41 + i, name, **kind),
+        }
+        for i, (name, kind) in enumerate(
+            [("Grizzled Mentor", {}), ("Mentor of Reaches", {}), ("Old Ranger", long), ("Young Ranger", long)]
+        )
+    ]
     server.start()
     try:
         yield server.base, _link(server)
@@ -410,7 +426,7 @@ BADGES = """() => [...document.querySelectorAll('.deckview .c.custom')].map(c =>
   const b = c.querySelector(':scope > .custom-badge').getBoundingClientRect();
   const g = document.createRange(); g.selectNodeContents(c.querySelector('.ph'));
   const texts = [...g.getClientRects()].filter(r => r.width && r.height);
-  return {inside: b.left >= box.left && b.right <= box.right && b.bottom <= box.bottom,
+  return {name: c.dataset.card, inside: b.left >= box.left && b.right <= box.right && b.bottom <= box.bottom,
     over: texts.filter(r => r.right > b.left + .5 && r.left < b.right - .5 && r.bottom > b.top + .5 &&
       r.top < b.bottom - .5).length}; })"""
 
@@ -437,3 +453,47 @@ def test_the_custom_badge_covers_no_word_of_its_card(
         assert badges and all(b["inside"] and not b["over"] for b in badges), badges
     finally:
         context.close()
+
+
+HEADINGS = """() => [...document.querySelectorAll('.deckview.stacks .stackhead')].filter(h => h.offsetWidth)
+  .map(h => { const g = document.createRange(); g.selectNodeContents(h.querySelector('.title'));
+    return [h.querySelector('.title').textContent.trim(), h.offsetHeight,
+      new Set([...g.getClientRects()].map(r => Math.round(r.top))).size,
+      !!h.querySelector('.ww-below')]; })"""
+
+
+@pytest.mark.parametrize("width", [320, 412])
+def test_a_stacks_menu_button_stands_beside_the_line_that_has_room_for_it(visit, width: int) -> None:
+    page = visit("/decks/42?view=stacks", width, 2, size="m")
+    redrawn(page)
+    heads = page.evaluate(HEADINGS)
+    assert heads and not any(below for _, _, _, below in heads), heads
+
+
+def test_a_stack_heading_stays_whole_when_the_text_grows_step_by_step(visit) -> None:
+    page = visit("/decks/42?view=stacks", 360, size="m")
+    for text in ("28px", "32px", "28px"):
+        page.evaluate("t => document.documentElement.style.setProperty('font-size', t, 'important')", text)
+        redrawn(page)
+        redrawn(page)
+        heads = page.evaluate(HEADINGS)
+        assert heads and all(rows == 1 for name, _, rows, _ in heads if " " not in name), (text, heads)
+
+
+ON_TILE = """() => [...document.querySelectorAll('ul.decklist.grid .deck')].map(d => {
+  const k = d.querySelector(':scope > .kebab').getBoundingClientRect(), t = d.getBoundingClientRect();
+  return Math.round(t.bottom - k.bottom); })"""
+
+
+@pytest.mark.parametrize("path", ["/decks", "/precons"])
+@pytest.mark.parametrize("text", [1, 2])
+def test_a_tiles_menu_button_follows_a_change_of_size_and_stays_on_its_tile(
+    visit, path: str, text: int
+) -> None:
+    page = visit(path, 360, text, size="s")
+    for size in ("m", "l", "s", "l"):
+        page.evaluate(SIZE, size)
+        redrawn(page)
+        redrawn(page)
+        assert page.evaluate(CUT_WORDS) == {"cut": [], "under": []}, size
+        assert min(page.evaluate(ON_TILE)) >= 0, size

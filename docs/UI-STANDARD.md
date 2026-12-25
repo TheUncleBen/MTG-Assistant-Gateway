@@ -270,7 +270,7 @@ In the stacks view a card keeps its size when only one category is left in view.
 On a deck's tile the menu button stands beside the text. Where it would cost a word its room, the button
 moves to the first line below the name that has room for both, or else to a line of its own (`trailOf` in
 static/topbar.js). A tile's side padding stops at 12 px. The CUSTOM badge of a card without a picture stands
-below the type line, and is never wider than its card.
+below the type line. It takes at most 64% of the card's width, so on a small card it grows less than double.
 
 On a phone's deck page Like, Bookmark, Comments and Proposals share one row, each with its icon above
 its word (two and two at large text); Follow, on another member's deck, has the row below. On Home,
