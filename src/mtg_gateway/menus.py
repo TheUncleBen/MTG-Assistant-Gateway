@@ -9,9 +9,8 @@ ul.decklist .deck{position:relative;-webkit-touch-callout:none;-webkit-user-sele
 ul.decklist .deck > .kebab{position:absolute;right:.4rem;
   top:calc(var(--deck-thumb,175px) + .5rem + (75px - var(--ctl)) / 2)}
 ul.decklist .deck .info{padding-right:calc(var(--ctl) + .75rem)}
-ul.decklist.grid .deck .info{padding-right:.75rem}
-ul.decklist.grid .deck .info .name{padding-right:calc(var(--ctl-icon) - .25rem)}
-ul.decklist.grid .deck.wide-word .info .name{padding-right:0}
+ul.decklist.grid .deck :is(.info,.tags){padding-inline:min(.75rem,12px)}
+ul.decklist.grid .deck:has(> .kebab):not(.wide-word) .info .text{padding-right:calc(var(--ctl-icon) - .25rem)}
 ul.decklist.list .deck > .kebab{top:50%;transform:translateY(-50%)}
 ul.decklist.list .deck a{padding-right:calc(var(--ctl) + .5rem)}
 ul.decklist.list .deck .info{padding-right:.75rem}

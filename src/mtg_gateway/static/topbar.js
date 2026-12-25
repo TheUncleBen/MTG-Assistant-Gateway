@@ -1909,7 +1909,7 @@
     var NAMES = [["ul.collgrid .nm > .name", ".nm"], ["button.bn-open > .nm", ".bn-open"],
       [".deckview .c .ph .t > .nm", ".t"], [".stackhead h2 > .title", "h2"],
       [".ctxmenu .headrow .head > .nm", ".headrow"], [".mm-item .mm-sum > .mm-t > .nm", ".mm-item"],
-      ["ul.decklist.grid .deck .info .name", ".deck"], ["ul.decklist.grid .deck .info .sub", ".deck"], ["ul.colllist .tr.row .cardc .name", ".tr.row"],
+      ["ul.decklist.grid .deck .info .name", ".deck"], ["ul.decklist.grid .deck .info .sub", ".deck"], ["ul.decklist.grid .deck .info .fmt", ".deck"], ["ul.colllist .tr.row .cardc .name", ".tr.row"],
       ["ul.colllist .tr.row .cardc .tagrow .t", ".tr.row"],
       ["ul.folderlist .folder > a .text > .name", "a"], ["section.profile .who > .uname", "section.profile"],
       [".ui-row > .lab > label", ".ui-row", function (r) { return !!r.querySelector(":scope > .ctl > .switch"); }],
@@ -1963,9 +1963,23 @@
         g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
         var rs = Array.prototype.filter.call(g.getClientRects(), function (q) { return q.width > 0; });
         var w = rs.reduce(function (n, q) { return n + q.width; }, 0);
-        if (rs.length > 1 && Math.abs(rs[0].top - rs[rs.length - 1].top) > 2 && fit.fits(w, room)) most = w;
+        if (rs.length < 2 || Math.abs(rs[0].top - rs[rs.length - 1].top) <= 2) continue;
+        if (fit.fits(w, room) || (room > 0 && rs.length > Math.ceil(w / room + 0.35))) most = w;
       }
       return most;
+    }
+    function cuts(r) {
+      return r.names.reduce(function (n, e) {
+        var t = e.firstChild;
+        if (!t || t.nodeType !== 3) return n;
+        for (var re = /\S+/g, m; (m = re.exec(t.nodeValue));) {
+          var g = document.createRange(), tops = {};
+          g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+          Array.prototype.forEach.call(g.getClientRects(), function (q) { if (q.width > 0) tops[Math.round(q.top)] = 1; });
+          n += Math.max(0, Object.keys(tops).length - 1);
+        }
+        return n;
+      }, 0);
     }
     function torn(r, n, room) {
       if (broken(n, room, /[^\s-]+/g)) return true;
@@ -2013,7 +2027,7 @@
       if (r.on) {
         if (!r.why) return;
         if (r.width === null) r.width = width;
-        var worse = r.why === "word" ? r.names.every(function (n, i) { return !r.parted[i] || torn(r, n, room); })
+        var worse = r.why === "word" ? cuts(r) >= r.cuts
           : r.why === "lines" && lines(r.names[r.at]) >= r.lines;
         if (worse) { r.bad = r.key; r.why = ""; }
         else if (width > r.width + 16 || size < r.size - 0.01 || r.text !== textOf(r)) r.why = "";
@@ -2024,23 +2038,48 @@
       for (var i = 0; i < r.names.length && !r.why; i++) { r.why = why(r, r.names[i], room); r.at = i; }
       if (!r.why) return;
       r.key = key + "|" + width; r.width = null; r.size = size; r.lines = lines(r.names[r.at]);
-      r.text = textOf(r); r.parted = r.names.map(function (n) { return torn(r, n, room); });
+      r.text = textOf(r); r.cuts = cuts(r);
     }
     function trailOf(r) {
       var spec = null, row = r.row;
       Object.keys(KEBAB).forEach(function (k) {
         if (!spec && row.matches(k) && (!KEBAB[k][2] || KEBAB[k][2](row))) spec = KEBAB[k];
       });
-      var k = spec && row.querySelector(spec[0]), line = k && (spec[1] ? row.querySelector(spec[1]) : r.names[0].nextElementSibling);
+      var k = spec && row.querySelector(spec[0]);
       if (!k) return null;
-      if (!spec[1] && (!line || line === k || line.contains(k))) line = row.nextElementSibling;
-      return line && line.getClientRects().length ? { k: k, line: line, own: !!spec[1], top: "", right: "" } : null;
+      if (spec[1]) return trail(k, row.querySelector(spec[1]), true, false);
+      var least = null;
+      for (var e = r.names[0].nextElementSibling; e; e = e.nextElementSibling) {
+        if (e === k || e.contains(k) || !e.getClientRects().length || !e.textContent.trim()) continue;
+        if (besideFits(e, k)) return trail(k, e, false, false);
+        least = e;
+      }
+      if (least) return trail(k, least, false, true);
+      least = row.nextElementSibling;
+      return trail(k, least, false, !!least && !!least.getClientRects().length && !besideFits(least, k));
+    }
+    function trail(k, line, own, below) {
+      return line && line.getClientRects().length ? { k: k, line: line, own: own, below: below, top: "", right: "" } : null;
+    }
+    function besideFits(e, k) {
+      var full = fit.inner(e.parentElement), room = full - k.getBoundingClientRect().width - 8, all = 0, ok = true;
+      var walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), t, g = document.createRange();
+      while ((t = walk.nextNode())) {
+        for (var re = /\S+/g, m; (m = re.exec(t.nodeValue));) {
+          g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+          var w = Array.prototype.reduce.call(g.getClientRects(), function (n, q) { return n + q.width; }, 0);
+          ok = ok && fit.fits(w, room);
+          all += w;
+        }
+      }
+      return ok && (all <= room || all > full);
     }
     function placeTrail(r, out) {
       var t = r.trail, box = (t.k.offsetParent || document.body).getBoundingClientRect(), q = t.line.getBoundingClientRect();
       var lh = parseFloat(fit.css(t.line).s.lineHeight) || q.height;
       var end = t.own ? r.row.getBoundingClientRect().right - parseFloat(fit.css(r.row).s.paddingRight) : q.right;
-      var top = (q.top - box.top + Math.min(q.height, lh) / 2 - t.k.getBoundingClientRect().height / 2).toFixed(1) + "px";
+      var high = t.k.getBoundingClientRect().height;
+      var top = (t.below ? q.bottom - box.top - high : q.top - box.top + Math.min(q.height, lh) / 2 - high / 2).toFixed(1) + "px";
       var right = Math.max(0, box.right - end).toFixed(1) + "px";
       if (top === t.top && right === t.right) return;
       t.top = top; t.right = right;
@@ -2053,9 +2092,17 @@
       out.push(function () {
         r.row.classList.toggle("wide-word", on);
         if (!t) return;
-        if (!t.own) t.line.classList.toggle("ww-room", on);
+        if (!t.own) t.line.classList.toggle(t.below ? "ww-below" : "ww-room", on);
         t.k.classList.toggle("ww-trail", on);
         if (!on) { t.k.style.removeProperty("--ww-t"); t.k.style.removeProperty("--ww-r"); }
+      });
+    }
+    function move(r, now, out) {
+      var was = r.trail;
+      r.trail = now;
+      out.push(function () {
+        was.line.classList.remove("ww-room", "ww-below");
+        now.line.classList.add(now.below ? "ww-below" : "ww-room");
       });
     }
     function read(out) {
@@ -2073,7 +2120,11 @@
         var on = r.list ? (lists.has(r.list) ? lists.get(r.list) : r.on) : !!r.why;
         if (on !== r.on) { turn(r, on, out); turned = true; redo(r); }
         else if (them.indexOf(r) < 0) return;
-        else if (r.trail) placeTrail(r, out);
+        else if (r.trail) {
+          var now = r.trail.own ? r.trail : trailOf(r);
+          if (now && (now.line !== r.trail.line || now.below !== r.trail.below)) { move(r, now, out); redo(r); }
+          else placeTrail(r, out);
+        }
         else if (on && trailOf(r)) { turn(r, on, out); redo(r); }
       });
       if (turned) out.push(function () { document.dispatchEvent(new Event("mtg:wide-word")); });

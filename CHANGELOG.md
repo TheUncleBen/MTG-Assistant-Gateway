@@ -128,6 +128,9 @@ Version numbers are dates now, and four libraries get their security updates.
   different cards only when that number differs.
 - The server's name shows in the top bar of a computer's window from 900 px, where it fits.
 - In the stacks view a card keeps its size when only one category is left in view.
+- On a deck's tile the menu button no longer takes the room of a word: a word breaks only when it is
+  longer than the tile, and the button never stands on the deck's description. The CUSTOM badge of a
+  custom card stands under the type line and stays inside the card at large text.
 - A summary's title names its day ("Daily, Nov 22") instead of "Today" on every one, older ones
   too, and its text leaves out what is zero.
 

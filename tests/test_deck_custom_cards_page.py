@@ -281,7 +281,6 @@ async def test_a_custom_cards_picture_is_drawn_from_the_gateways_own_address(sta
         assert "<span class='ph'>" in card.group(0) and "Creature — Human Advisor" in card.group(0)
         assert f"<img class='pic' src='{front}' alt='Grizzled Mentor' loading='lazy'>" in card.group(0)
         css = (await b.http.get(re.search(r"href='(/static/deck\.css[^']*)'", page_s).group(1))).text
-        assert ".deckview .c.custom .ph .ty{padding-right:4.2rem}" in css
         assert ".deckview .c.custom img.pic{position:absolute;inset:0;z-index:0}" in css
         page_b = (await b.http.get("/decks/42?view=brewer")).text
         assert f"<img class='art' src='{front}' alt='' loading='lazy'>" in page_b

@@ -9,10 +9,12 @@ import pytest
 
 from . import ui_matrix as M
 from .test_assistant_modes_browser import _app
-from .test_editor_browser import PNG
+from .test_editor_browser import PNG, _link
 from .test_overflow_sweep_browser import _seed
 from .test_overflow_sweep_browser import server as sweep_server
 from .test_scan_browser import _chromium_path
+from .test_suggest_browser import Server
+from .test_ui_pass_c_browser import _seed as _seed_custom
 from .waits import redrawn, resize
 
 pytest.importorskip("playwright")
@@ -355,3 +357,83 @@ def test_a_card_keeps_its_size_when_one_category_is_left_in_view(visit, width: i
     redrawn(page)
     after, held = page.evaluate(FIRST_CARD)
     assert abs(after - before) <= 0.5, (before, after, held)
+
+
+CUT_WORDS = """() => { const cut = [], under = [];
+  for (const d of document.querySelectorAll('ul.decklist.grid .deck')) {
+    const wide = d.clientWidth - 26.5, dots = [...d.querySelectorAll(':scope > .kebab circle')]
+      .map(c => c.getBoundingClientRect());
+    for (const e of d.querySelectorAll('.info .name, .info .fmt, .info .sub')) {
+      const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+      for (let t; (t = walk.nextNode());) for (const m of t.data.matchAll(/[^\\s-]+/g)) {
+        const g = document.createRange(); g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+        const parts = [...g.getClientRects()].filter(r => r.width), 
+          long = parts.reduce((n, r) => n + r.width, 0);
+        const rows = new Set(parts.map(r => Math.round(r.top))).size;
+        if (rows > 1 && (long < wide - 1 || rows > Math.ceil(long / wide + 0.35)))
+          cut.push([m[0], rows, long, wide]);
+        if (parts.some(r => dots.some(k => r.right > k.left && r.left < k.right && r.bottom > k.top &&
+          r.top < k.bottom))) under.push(m[0]);
+      } } }
+  return {cut, under}; }"""
+
+
+@pytest.mark.parametrize("text", [1, 2])
+@pytest.mark.parametrize("size", ["s", "m"])
+@pytest.mark.parametrize("width", [320, 360, 412, 493, 600])
+@pytest.mark.parametrize("path", ["/decks", "/precons"])
+def test_a_deck_tile_cuts_no_word_that_fits_its_width(
+    visit, path: str, width: int, size: str, text: int
+) -> None:
+    page = visit(path, width, size=size)
+    page.evaluate(M.TEXT_SCALE, text)
+    redrawn(page)
+    redrawn(page)
+    assert page.locator("ul.decklist.grid .deck .fmt").count()
+    assert page.evaluate(CUT_WORDS) == {"cut": [], "under": []}
+
+
+@pytest.fixture(scope="module")
+def custom_cards(site, tmp_path_factory) -> Iterator[tuple[str, str]]:
+    server = Server(tmp_path_factory.mktemp("custom"), writes_enabled=True)
+    _seed_custom(server.ark)
+    server.ark.decks[42]["customCards"][-1]["quantity"] = 3
+    server.start()
+    try:
+        yield server.base, _link(server)
+    finally:
+        server.stop()
+
+
+BADGES = """() => [...document.querySelectorAll('.deckview .c.custom')].map(c => {
+  const box = c.getBoundingClientRect();
+  const b = c.querySelector(':scope > .custom-badge').getBoundingClientRect();
+  const g = document.createRange(); g.selectNodeContents(c.querySelector('.ph'));
+  const texts = [...g.getClientRects()].filter(r => r.width && r.height);
+  return {inside: b.left >= box.left && b.right <= box.right && b.bottom <= box.bottom,
+    over: texts.filter(r => r.right > b.left + .5 && r.left < b.right - .5 && r.bottom > b.top + .5 &&
+      r.top < b.bottom - .5).length}; })"""
+
+
+@pytest.mark.parametrize("text", [1, 2])
+@pytest.mark.parametrize("size", ["s", "m", "l"])
+@pytest.mark.parametrize("view", ["grid", "stacks"])
+@pytest.mark.parametrize("width", [320, 412, 1280])
+def test_the_custom_badge_covers_no_word_of_its_card(
+    site, custom_cards, width: int, view: str, size: str, text: int
+) -> None:
+    base, sid = custom_cards
+    context = site[2].new_context(viewport={"width": width, "height": 900})
+    try:
+        context.add_cookies([{"name": "mtg_session", "value": sid, "url": base}])
+        page = context.new_page()
+        M.open_page(page, f"{base}/decks/42?view={view}")
+        page.evaluate(SIZE, size)
+        if text > 1:
+            page.evaluate(M.TEXT_SCALE, text)
+        redrawn(page)
+        redrawn(page)
+        badges = page.evaluate(BADGES)
+        assert badges and all(b["inside"] and not b["over"] for b in badges), badges
+    finally:
+        context.close()

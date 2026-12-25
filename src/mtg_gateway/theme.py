@@ -555,6 +555,7 @@ button.disc:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .ww-trail{position:absolute !important;top:var(--ww-t,0px) !important;right:var(--ww-r,0px) !important;
   left:auto !important;bottom:auto !important;margin:0 !important;transform:none !important}
 .ww-room{padding-right:calc(var(--ctl-icon,44px) + .25rem) !important;box-sizing:border-box}
+.ww-below{padding-bottom:var(--ctl,44px) !important;box-sizing:border-box}
 :has(> .ww-trail){position:relative}
 .ui-fold.folded{max-height:calc(var(--fold-lines,8) * 1.5em);overflow:hidden;
   -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent);
@@ -1256,6 +1257,10 @@ html .deckview.stacks .c > .ph > .t.wide-word::before{
   html .deckview.stacks .c > .ph > .t::before{content:"";flex:0 0 100%;
     height:calc(12.2cqi / var(--shown))}
   html .deckview.stacks .c > .ph > .t > .nm{flex-basis:100%} }
+html .deckview .c.custom:has(> .custom-badge) > .ph{
+  padding-bottom:calc((max(16px,min(.857rem,20cqi) + 2px) + 3px + min(6px,3cqi)) / var(--shown))}
+html .deckview.stacks .c.custom > .ph{padding-top:0}
+html .deckview.stacks .c.custom[data-qty="1"]:not(:has(> .corner)) > .ph > .t::before{height:0}
 html .deckview .c:has(> .corner) > .ph{padding-top:calc(max(12cqi,34px) / var(--shown))}
 html .deckview.stacks .c:has(> .corner) > .ph{padding-top:3%}
 html .deckview.stacks .c:has(> .corner) > .ph > .t{padding-right:calc(30px / var(--shown))}
