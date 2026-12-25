@@ -1303,13 +1303,14 @@ html[data-card-size=s] .watch-page .w-t .thumb,html[data-card-size=l] .watch-pag
 html[data-card-size=s] .erow .thumb,html[data-card-size=l] .erow .thumb{
   width:calc(40px * var(--thumb-scale));height:calc(56px * var(--thumb-scale))}
 @media (max-width:1500px){
-  html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+  html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(5,minmax(0,1fr));--tile-max:var(--m)}
   html[data-card-size=l] ul.decklist.grid{grid-template-columns:repeat(3,minmax(0,1fr))} }
 @media (max-width:1200px){
   html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(4,minmax(0,1fr))}
   html[data-card-size=l] ul.decklist.grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media (max-width:1000px){
-  html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(3,minmax(0,1fr));
+    --tile-max:min(var(--m),calc((100vw - 163px - 2 * var(--g)) / 3))}
   html[data-card-size=l] ul.decklist.grid{grid-template-columns:minmax(0,1fr)} }
 @media (max-width:700px){
   .printpick[data-card-size=s] .ppgrid{--a:104px;--m:114px}
@@ -1320,7 +1321,10 @@ html[data-card-size=s] .erow .thumb,html[data-card-size=l] .erow .thumb{
   html[data-card-size=s] .deckview.stacks .cards{max-width:min(187px,calc((100cqw - 21px) / 3))}
   html[data-card-size=l] .deckview.grid .cards{grid-template-columns:minmax(0,1fr)}
   html[data-card-size=l] .deckview.stacks{columns:1}
-  html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(2,minmax(0,1fr));--tile-max:var(--m)} }
+@media (min-width:600px) and (max-width:600.98px){
+  html[data-card-size=s] .deckview.grid .cards{--tile-max:136px}
+  html[data-card-size=s] .deckview.stacks .cards{max-width:136px} }
 """
 
 UI_CSS = """

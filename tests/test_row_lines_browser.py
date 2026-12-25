@@ -29,6 +29,13 @@ FACTS = """() => {
   return at(name) - at(name.closest('.ui-app').parentElement.querySelector('.k'));
 }"""
 
+SMALL = """(q) => {
+  document.documentElement.dataset.cardSize = 's';
+  dispatchEvent(new Event('resize'));
+  return [...document.querySelectorAll(q)].filter(e => e.getClientRects().length)
+    .map(e => Math.round(e.getBoundingClientRect().width));
+}"""
+
 
 @pytest.fixture
 def page(server):
@@ -60,3 +67,26 @@ def test_the_name_of_an_app_stands_on_the_line_of_the_words_before_it(page, serv
         page.evaluate(zoom)
         redrawn(page)
     assert abs(page.evaluate(FACTS)) < 0.6
+
+
+@pytest.mark.parametrize(
+    "path,box,width",
+    [
+        ("/decks/42?view=grid", ".deckview .c", 600),
+        ("/decks/42?view=stacks", ".deckview .c", 600),
+        ("/users/alice", "ul.decklist.grid .thumb", 673),
+        ("/users/alice", "ul.decklist.grid .thumb", 834),
+        ("/users/alice", "ul.decklist.grid .thumb", 1280),
+    ],
+)
+def test_a_small_picture_keeps_its_width_at_large_text(page, server, path, box, width) -> None:
+    page.set_viewport_size({"width": width, "height": 900})
+    open_page(page, server.base + path)
+    page.evaluate(SMALL, box)
+    redrawn(page)
+    before = set(page.evaluate(SMALL, box))
+    page.evaluate(ROOT_200)
+    redrawn(page)
+    page.evaluate(SMALL, box)
+    redrawn(page)
+    assert before and set(page.evaluate(SMALL, box)) == before
