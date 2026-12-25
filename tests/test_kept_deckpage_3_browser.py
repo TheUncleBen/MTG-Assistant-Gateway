@@ -20,7 +20,7 @@ LONG_CATEGORY = "Enchantments and other permanents that keep drawing extra cards
 TWO_WORDS = "Sea of Sorrows"
 MANY_WORDS = "Aesi, Tyrant of Gyre Strait and Keeper of the Deep Places"
 LONG_COST = "{2}{W}{U}{B}{R}{G}"
-MIDDLE_WORD = "Wyrmbreathkeeper"
+MIDDLE_WORD = "Wyrmbreathhousekeeper"
 RULES = "\n".join(f"Line {i}: draw a card, then discard a card." for i in range(1, 13))
 
 

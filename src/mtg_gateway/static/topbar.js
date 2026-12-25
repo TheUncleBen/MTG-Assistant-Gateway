@@ -922,7 +922,7 @@
     var size = parseFloat(getComputedStyle(document.documentElement).fontSize);
     var touch = RAIL.matches || body.classList.contains("app");
     if (touch ? size > 14.5 : size >= 28 && body.classList.contains("navrail")) bar.classList.add("named");
-    else if (!touch && window.innerWidth >= 900 && !body.classList.contains("navrail")) {
+    else if (!touch && window.innerWidth >= 900 && window.innerWidth <= 1080 && !body.classList.contains("navrail")) {
       bar.classList.add("named");
       if (!searchKept()) bar.classList.remove("named");
     }
@@ -1094,6 +1094,7 @@
       if (d._flips >= 3) return;
       d.style.removeProperty("column-count");
       d.style.removeProperty("max-width");
+      d.style.removeProperty("--full-w");
       fill(d);
       if (d.style.getPropertyValue("column-count") + "|" + d.style.getPropertyValue("max-width") !== was) d._flips++;
     });
@@ -1109,7 +1110,9 @@
     var used = Object.keys(lefts).length;
     if (used >= room) return;
     d.style.setProperty("column-count", String(used));
-    var cap = (parseFloat(cs.columnWidth) || w) * 1.35;
+    var cards = d.querySelectorAll(".cards"), cap = (parseFloat(cs.columnWidth) || w) * 1.35;
+    d.style.setProperty("--full-w", d.clientWidth + "px");
+    Array.prototype.forEach.call(cards, function (c) { cap = Math.max(cap, c.getBoundingClientRect().width); });
     if ((d.clientWidth - (used - 1) * gap) / used > cap) d.style.setProperty("max-width", Math.ceil(used * cap + (used - 1) * gap) + "px");
   }
   function later() { if (q) return; q = true; requestAnimationFrame(run); }

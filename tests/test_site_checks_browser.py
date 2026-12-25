@@ -513,7 +513,12 @@ CHECKS = r"""async ([o]) => {
           if (lab) target = lab;
         }
         if (e.tagName === 'A' && inProse(e)) continue;
-        const r = rect(target);
+        const r = {}, over = getComputedStyle(target, '::after');
+        for (const k of ['left', 'right', 'top', 'bottom', 'width', 'height']) r[k] = rect(target)[k];
+        if (over.content !== 'none' && over.position === 'absolute' && over.pointerEvents !== 'none') {
+          r.width = Math.max(r.width, px(over.width));
+          r.height = Math.max(r.height, px(over.height));
+        }
         if (r.right <= 0) continue;
         if (r.width < 43.5 || r.height < 43.5)
           add('tap', nm(e) + '|' + txt(e), nm(e) + ' "' + (txt(e) || e.getAttribute('aria-label') || '') +

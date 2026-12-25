@@ -3097,7 +3097,7 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
     text-align:center}
   .banner .social .soc > span:not(.nb){overflow-wrap:break-word;min-width:0}
   .banner .social .soc svg{flex:none}
-  .banner .social .soc .n{text-box:trim-both cap alphabetic}
+  .banner .social .soc .n{text-box:trim-both cap alphabetic;margin-top:1px}
   .banner .social .confirm{flex:1 1 100%;grid-column:1 / -1} }
 .banner .social .soc{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;
   min-height:var(--ctl);height:auto;padding:0 1rem;border-radius:var(--radius);
@@ -3586,6 +3586,7 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padd
 .deckview.stacks .c .ph:has(> .t.wide-word){padding-left:6%}
 .deckview.stacks .c .ph > .t.wide-word::before{content:"";flex:0 0 100%;
   height:12.2cqi}
+.deckview.stacks .c:has(> .corner) > .ph > .t.wide-word::before{height:34px}
 .deckview{container-type:inline-size}
 .deckview > .deck-empty{grid-column:1 / -1;margin:0}
 .deckview.stacks .c:has(.corner) .ph .t{padding-right:26px}
@@ -3811,7 +3812,8 @@ html.cardview-open{overflow:hidden}
 @media (max-width:600px){ .deckview.grid .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
   .deckview.stacks{columns:max(100px, 6.5em, var(--head-w,0px)) 2;column-gap:.75rem}
   .deckview.stacks{container-type:inline-size}
-  .deckview.stacks .cards{max-width:min(calc(var(--stack-w,170px) * 1.1), calc(50cqw - .375rem))}
+  .deckview.stacks .cards{
+    max-width:min(calc(var(--stack-w,170px) * 1.1), calc(var(--full-w,100cqw) / 2 - .375rem))}
   .deckview.stacks > *{margin-bottom:.75rem} }
 .deckview.stacks .stack{min-width:0}
 .stats{container:stats/inline-size}

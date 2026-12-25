@@ -671,7 +671,7 @@
         const grew = t.field / was.field;
         if (grew < opts.factor - GROWTH_SLACK)
           add('text-stays', was.what + '|field', was.what, 'the field\'s type is ' + was.field.toFixed(1) + 'px at 100% and ' + t.field.toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
-        const wrong = was.hint && !t.full && t.hint !== was.hint && !shorts.some(([a, b]) => a === was.hint && b === t.hint) && hintFault(on ? el : t.el, was.hint);
+        const wrong = was.hint && !t.full && t.hint !== was.hint && !shorts.some(([a, b]) => a === was.hint && b === t.hint) && (!t.hint && (on ? el : t.el).placeholder ? 'is gone' : hintFault(on ? el : t.el, was.hint));
         if (wrong)
           add('gone-200', was.what + '|hint', was.what, 'its hint "' + was.hint + '" at 100% text is ' + (t.hint ? '"' + t.hint + '"' : 'gone') + ' at ' + opts.pct + '%, which ' + wrong);
       }

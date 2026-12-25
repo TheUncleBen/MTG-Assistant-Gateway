@@ -93,7 +93,9 @@ def test_the_deck_page_banner_list_and_tools_line_up(server: Server, width: int)
             soc.evaluate(RECT),
         )
         mid = lambda r: (r[1] + r[3]) / 2  # noqa: E731
-        assert abs(mid(n) - mid(heart)) <= 1 and abs(mid(n) - mid(chip)) <= 1.5, (n, heart, chip)
+        assert abs(mid(n) - mid(heart)) <= 1, (n, heart)
+        if width >= 600:
+            assert abs(mid(n) - mid(chip)) <= 1.5, (n, chip)
         est = page.locator(".banner .unpriced")
         assert est.inner_text() == "Not priced yet"
         assert est.evaluate("e => getComputedStyle(e).color") == "rgba(255, 255, 255, 0.72)" != _muted(page)

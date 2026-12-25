@@ -1207,7 +1207,7 @@ html .gf-zone{padding-inline:14px}
 @media (max-width:600px){
   html .deckview.grid .cards{grid-template-columns:repeat(2,minmax(0,1fr));--tile-max:187px}
   html .deckview.stacks{column-gap:10.5px;columns:max(100px,6.5em,var(--head-w,0px)) 2}
-  html .deckview.stacks .cards{max-width:min(187px,calc(50cqw - 5.25px))} }
+  html .deckview.stacks .cards{max-width:min(187px,calc(var(--full-w,100cqw) / 2 - 5.25px))} }
 html :is(.cardgrid .pic,.deckview .c,.gf-card,.pptile .ppimg,.pppreview .ppbig,.cardview .pane,
   .watch-page .w-t .thumb){
   container-type:inline-size}
@@ -1256,6 +1256,10 @@ html .deckview.stacks .c > .ph > .t.wide-word::before{
   html .deckview.stacks .c > .ph > .t::before{content:"";flex:0 0 100%;
     height:calc(12.2cqi / var(--shown))}
   html .deckview.stacks .c > .ph > .t > .nm{flex-basis:100%} }
+html .deckview .c:has(> .corner) > .ph{padding-top:calc(max(12cqi,34px) / var(--shown))}
+html .deckview.stacks .c:has(> .corner) > .ph{padding-top:3%}
+html .deckview.stacks .c:has(> .corner) > .ph > .t{padding-right:calc(30px / var(--shown))}
+html .deckview.stacks .c:has(> .corner) > .ph > .t::before{height:calc(34px / var(--shown))}
 @container (width < 3rem){
   html .deckview.stacks .c:has(> .ph) > .owned{left:auto;right:8px;bottom:auto;top:8px}
   html .deckview.stacks .c:has(> .ph):has(> .tagdot) > .owned{top:32px}
@@ -1319,21 +1323,24 @@ html[data-card-size=s] .erow .thumb,html[data-card-size=l] .erow .thumb{
 @media (max-width:600px){
   html[data-card-size=s] .deckview.grid .cards{grid-template-columns:repeat(3,minmax(0,1fr))}
   html[data-card-size=s] .deckview.stacks{columns:max(72px, var(--head-w,0px)) 3}
-  html[data-card-size=s] .deckview.stacks .cards{max-width:min(187px,calc((100cqw - 21px) / 3))}
+  html[data-card-size=s] .deckview.stacks .cards{max-width:min(187px,calc((var(--full-w,100cqw) - 21px) / 3))}
   html[data-card-size=l] .deckview.grid .cards{grid-template-columns:minmax(0,1fr)}
   html[data-card-size=l] .deckview.stacks{columns:1}
   html[data-card-size=s] ul.decklist.grid{grid-template-columns:repeat(2,minmax(0,1fr));--tile-max:var(--m)} }
 @media (min-width:570px) and (max-width:600px){
   html[data-card-size=l] .deckview.stacks{columns:max(170px,var(--head-w,0px)) 2} }
-@media (max-width:492.98px){
-  html ul.decklist.grid .thumb{max-width:none;height:auto;aspect-ratio:16/9} }
-@media (min-width:493px) and (max-width:599.98px){
-  html:not([data-card-size=s],[data-card-size=l]) ul.decklist.grid{
-    grid-template-columns:repeat(2,minmax(0,1fr))}
-  html ul.decklist.grid .thumb{max-width:none;height:auto;aspect-ratio:4/3} }
 @media (max-width:599.98px){
-  html[data-card-size=s] ul.decklist.grid .thumb{max-width:none;height:auto;aspect-ratio:5/4}
-  html[data-card-size=l] ul.decklist.grid .thumb{max-width:none;height:auto;aspect-ratio:4/3} }
+  html ul.decklist.grid{--shape:4/3;--tall-part:75%}
+  html[data-card-size=s] ul.decklist.grid{--shape:5/4;--tall-part:80%}
+  html ul.decklist.grid .thumb{max-width:none;height:auto;aspect-ratio:var(--shape)}
+  html ul.decklist.grid .deck > .kebab{top:0;
+    margin-top:calc(var(--tall-part) + .5rem + (75px - var(--ctl)) / 2)} }
+@media (max-width:519.98px){
+  html:not([data-card-size=s],[data-card-size=l]) ul.decklist.grid{--shape:16/9;--tall-part:56.25%;
+    grid-template-columns:minmax(0,1fr)} }
+@media (min-width:520px) and (max-width:599.98px){
+  html:not([data-card-size=s],[data-card-size=l]) ul.decklist.grid{
+    grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media (min-width:600px) and (max-width:600.98px){
   html[data-card-size=s] .deckview.grid .cards{--tile-max:136px}
   html[data-card-size=s] .deckview.stacks .cards{max-width:136px} }

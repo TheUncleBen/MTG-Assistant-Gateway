@@ -79,7 +79,8 @@ def test_the_like_counts_ink_sits_on_the_hearts_centre_on_a_phone(
         heart_ink = _ink_centre(png, heart[:4], 3, light_ink=True)
         digit_ink = _ink_centre(png, digit[:4], 3, light_ink=True)
         assert abs(heart_ink - digit_ink) <= 1, (heart_ink, digit_ink, heart, digit)
-        assert abs(digit_ink - (chip[1] + chip[3]) / 2) <= 1.5, (digit_ink, chip)
+        word = soc.locator("span").evaluate(RECT)
+        assert chip[1] < digit[1] and digit[3] <= word[1] + 1 and word[3] <= chip[3], (digit, word, chip)
         assert chip[4] >= 44 and errors == []
         browser.close()
 

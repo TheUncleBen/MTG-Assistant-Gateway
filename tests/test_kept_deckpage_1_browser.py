@@ -316,7 +316,10 @@ def test_the_owners_name_is_a_44_px_target_that_adds_nothing_to_the_facts_line(v
     page = visit("/decks/42", 390)
     name = box(page.locator(".banner .rows .owner-sm"))
     fmt = box(page.locator(".banner .rows .fmt"))
-    assert name["h"] >= 44 and name["w"] >= 44, name
+    reach = page.locator(".banner .rows .owner-sm").evaluate(
+        "e => Math.max(e.offsetWidth, parseFloat(getComputedStyle(e, '::after').width))"
+    )
+    assert name["h"] >= 44 and reach >= 44, (name, reach)
     rows = box(page.locator(".banner .rows"))
     assert name["y"] < fmt["y"] < name["b"], (name, fmt)
     assert fmt["y"] - rows["y"] <= 5, (rows, fmt)

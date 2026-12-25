@@ -13,7 +13,7 @@ from .test_editor_browser import PNG
 from .test_overflow_sweep_browser import _seed
 from .test_overflow_sweep_browser import server as sweep_server
 from .test_scan_browser import _chromium_path
-from .waits import redrawn
+from .waits import redrawn, resize
 
 pytest.importorskip("playwright")
 
@@ -70,6 +70,10 @@ def visit(site) -> Iterator[Any]:
         ctx.close()
 
 
+MENUS = """() => [...document.querySelectorAll('ul.decklist.grid .deck > .kebab')]
+  .filter(k => k.offsetWidth).map(k => { const d = k.parentElement;
+    return [k.getBoundingClientRect().top - d.querySelector('.thumb').getBoundingClientRect().bottom,
+      d.matches('.wide-word')]; })"""
 PICTURES = """() => [...document.querySelectorAll('ul.decklist.grid .deck')]
   .filter(d => d.offsetWidth).map(d => {
   const t = d.querySelector('.thumb').getBoundingClientRect(), r = d.getBoundingClientRect();
@@ -95,6 +99,8 @@ PICTURES = """() => [...document.querySelectorAll('ul.decklist.grid .deck')]
 def test_a_decks_picture_fills_its_tile_on_a_phone(visit, path: str, width: int, size: str) -> None:
     page = visit(path, width, size=size)
     normal = page.evaluate(PICTURES)
+    menus = page.evaluate(MENUS)
+    assert menus and all(-1 <= gap and (gap <= 24 or moved) for gap, moved in menus), menus
     assert normal and all(p["left"] <= 2 and p["right"] <= 2 for p in normal), normal
     page.evaluate(M.TEXT_SCALE, 2)
     redrawn(page)
@@ -165,7 +171,7 @@ def test_the_server_name_gives_way_where_the_search_hint_would_not_fit(visit) ->
     page.evaluate(
         "() => { document.querySelector('.brand .word').textContent = 'A very long server name '.repeat(5); }"
     )
-    page.set_viewport_size({"width": 930, "height": 900})
+    resize(page, {"width": 930, "height": 900})
     redrawn(page)
     redrawn(page)
     got = page.evaluate(NAMED)
@@ -302,7 +308,7 @@ def test_a_filter_row_always_shows_what_its_number_is(visit, text: int) -> None:
         opener.click()
     seen = 0
     for width in (320, 360, 412, 484, 560, 600, 673, 800, 884, 1024, 1280):
-        page.set_viewport_size({"width": width, "height": 900})
+        resize(page, {"width": width, "height": 900})
         page.evaluate("() => document.querySelectorAll('.cs details').forEach(d => { d.open = true; })")
         redrawn(page)
         for name, hint in (("stv", "Value"), ("pv", "Amount")):
@@ -321,3 +327,31 @@ def test_a_filter_row_always_shows_what_its_number_is(visit, text: int) -> None:
 def test_the_top_bar_script_names_no_style_that_nothing_uses() -> None:
     src = Path(__file__).parents[1] / "src" / "mtg_gateway"
     assert "wbar:not(.inline)" not in (src / "static" / "topbar.js").read_text(encoding="utf-8")
+
+
+ONE_CATEGORY = """() => {
+  const view = document.querySelector('.deckview.stacks');
+  const kept = [...view.children].find((s) => s.querySelector('.c')?.offsetWidth);
+  const zone = document.createElement('section');
+  zone.className = 'stack';
+  zone.style.cssText = 'height:70px;break-before:avoid';
+  for (const s of view.children) if (s !== kept) s.style.display = 'none';
+  kept.after(zone);
+}"""
+
+FIRST_CARD = """() => { const v = document.querySelector('.deckview.stacks');
+  const c = [...v.querySelectorAll('.c')].find((x) => x.offsetWidth);
+  return [c.getBoundingClientRect().width, v.style.maxWidth]; }"""
+
+
+@pytest.mark.parametrize("size", ["s", "m", "l"])
+@pytest.mark.parametrize("width", [412, 600])
+def test_a_card_keeps_its_size_when_one_category_is_left_in_view(visit, width: int, size: str) -> None:
+    page = visit("/decks/42?view=stacks", width, size=size)
+    before, _ = page.evaluate(FIRST_CARD)
+    page.evaluate(ONE_CATEGORY)
+    page.evaluate(M.TEXT_SCALE, 2)
+    redrawn(page)
+    redrawn(page)
+    after, held = page.evaluate(FIRST_CARD)
+    assert abs(after - before) <= 0.5, (before, after, held)

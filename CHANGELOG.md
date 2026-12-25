@@ -127,6 +127,7 @@ Version numbers are dates now, and four libraries get their security updates.
 - A scan reads "1 card, 1 not matched" (was "1 cards, 1 distinct, 1 unresolved"), and counts the
   different cards only when that number differs.
 - The server's name shows in the top bar of a computer's window from 900 px, where it fits.
+- In the stacks view a card keeps its size when only one category is left in view.
 - A summary's title names its day ("Daily, Nov 22") instead of "Today" on every one, older ones
   too, and its text leaves out what is zero.
 

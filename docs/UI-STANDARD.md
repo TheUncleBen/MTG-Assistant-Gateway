@@ -265,6 +265,8 @@ takes the full width, or sits in the middle (Load more, Test a pasted list). The
 own column counts as the middle (the menu button under a card on the Goldfish page). One action beside a
 page's title rides on the title's row on a phone too, as a top app bar's trailing action does.
 
+In the stacks view a card keeps its size when only one category is left in view.
+
 On a phone's deck page Like, Bookmark, Comments and Proposals share one row, each with its icon above
 its word (two and two at large text); Follow, on another member's deck, has the row below. On Home,
 the buttons of a notice and of the connect panel stand at the right.
@@ -299,7 +301,7 @@ narrow window) the side rail takes their place (`body.navrail`, static/topbar.js
 The logo, the row of places, the search field, the bell and the account button stand at least 8 px
 apart at every width.
 
-In a computer's window from 900 px, the gateway's name stands beside the logo wherever the search
+In a computer's window of 900 to 1,080 px, the gateway's name stands beside the logo wherever the search
 field still holds its full hint beside it.
 
 At 200% text on a touch screen 600 to 884 px wide, the gateway's name may not fit beside the logo.

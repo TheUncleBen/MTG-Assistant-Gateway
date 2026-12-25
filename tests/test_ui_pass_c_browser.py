@@ -503,7 +503,7 @@ def test_a_custom_cards_picture_on_the_deck_page(server: Server, width: int, the
         assert pic.get_attribute("src") == "/decks/api/custom_picture/42/41?face=front"
         assert mentor.get_attribute("data-img") == "/decks/api/custom_picture/42/41?face=front"
         assert pic.bounding_box()["height"] >= mentor.bounding_box()["height"] - 6
-        assert mentor.locator(".custom-badge").is_visible() and mentor.locator(".qty").is_visible()
+        assert mentor.locator(".custom-badge").is_visible() and mentor.locator(".qty").is_hidden()
         page.wait_for_function(
             "() => !document.querySelector(\".c.custom[data-custom-id='44'] img\")", timeout=4000
         )

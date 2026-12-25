@@ -11,6 +11,7 @@ from .test_deck_categories import _give_categories
 from .test_deck_categories_page import POST, _csrf, _ids
 
 PAYMENT = re.compile(r"card(?!s\b)|number|cvc|cvv|csc|expir|credit|(?<![a-z])cc(?![a-z])", re.IGNORECASE)
+APPROVED = {("placeholder", "Add a card")}
 SKIP_TYPES = {"hidden", "checkbox", "radio", "submit", "button", "reset", "image", "file", "range", "color"}
 
 
@@ -61,7 +62,7 @@ def payment_words(page: str) -> list[str]:
         f["label"] += " " + " ".join(p.by_for.get(f["id"], []))
         for key in ("id", "name", "label", "placeholder", "aria-label"):
             m = PAYMENT.search(f[key])
-            if m:
+            if m and (key, f[key]) not in APPROVED:
                 out.append(f"<{f['tag']} id={f['id']!r} name={f['name']!r}> {key} {f[key].strip()!r}")
     return out
 

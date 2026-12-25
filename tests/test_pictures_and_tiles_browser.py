@@ -321,7 +321,7 @@ def test_the_type_line_never_covers_the_name_in_stacks(screen, server, width, si
         redrawn(page)
         redrawn(page)
         assert page.evaluate(COVERED) == [], px
-    page.add_style_tag(content=".deckview .c > .ph > .ty{position:relative;top:-80px!important}")
+    page.add_style_tag(content=".deckview .c > .ph > .ty{position:relative;top:-160px!important}")
     assert page.evaluate(COVERED)
 
 
