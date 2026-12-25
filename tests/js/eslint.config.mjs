@@ -115,6 +115,7 @@ export const judged = {
     "no-undef BOX_RULES_JS",
     "no-undef atTitleLimit",
     "no-undef placeNameFault",
+    "no-undef keepsOwnSize",
     "no-undef titleOf"
   ],
   "tests/test_text_fitter_browser.py": [
@@ -158,6 +159,7 @@ export const judged = {
     "no-undef wordFillsTitle",
     "no-undef atTitleLimit",
     "no-undef placeNameFault",
+    "no-undef keepsOwnSize",
     "no-undef hintFault",
     "no-undef barNameFaults",
     "require-atomic-updates own",

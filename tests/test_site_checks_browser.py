@@ -246,7 +246,7 @@ CHECKS = r"""async ([o]) => {
   }
   const backPending = (BACK_PENDING_JS);
   const shared = (() => { BOX_RULES_JS
-    return { titleOf, atTitleLimit, placeNameFault }; })();
+    return { titleOf, atTitleLimit, placeNameFault, keepsOwnSize }; })();
   const quiet = async () => {
     let i = 0;
     for (; i < 150 && backPending(); i++) await sleep(20);
@@ -386,7 +386,7 @@ CHECKS = r"""async ([o]) => {
         const least = Math.max(headPx / headWas, innerWidth * 0.06 / (1.2 * o.rootNone)) - 0.03;
         const top = shared.titleOf(p);
         const title = !!shared.atTitleLimit(p, grew, top && sizes.get(top)) ||
-          shared.placeNameFault(p, grew, want) === '';
+          shared.placeNameFault(p, grew, want) === '' || shared.keepsOwnSize(p, grew);
         const full = title || head && headPx >= innerWidth * 0.06 - 0.6 && (own || grew >= least);
         if (grew < want * 0.99 && !bar && !full)
           add('small', nm(p), 'text stays ' + Math.round(was) + ' to ' + Math.round(fs) + 'px at a ' +

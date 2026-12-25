@@ -796,6 +796,7 @@ main form.bn-tools > button.bn-select:not(.mini):not(.inline){margin:0 0 0 auto;
   ((min-width:50em) and (max-width:63.99em) and (max-width:895.9px)){
   .bn.picked .bn-lib{display:none}
   .bn:not(.picked) .bn-main{display:none}
+  .bn .ygrp .yrow.on{background:transparent}
 }
 @container bn (max-width:63.99em){
   .bn.picked > .bn-lib{order:3}

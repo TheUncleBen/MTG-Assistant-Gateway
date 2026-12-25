@@ -342,7 +342,15 @@ def test_the_running_count_shows_the_scans_value_from_known_prices(chromium, ser
         )
         page.evaluate("() => window.__scan.showTab('list')")
         assert page.locator("#summary").text_content().replace("\xa0", " ") == (
-            "6 cards, 4 distinct, 1 unresolved · $7.00 (3 without a price) · not saved yet"
+            "6 cards, 3 different, 1 not matched · $7.00 (3 without a price) · not saved yet"
+        )
+        page.evaluate(
+            "() => { const s = window.__scan; s.state.items = [];"
+            " s.addItem({name: 'Cultivate', status: 'not_found'}, 1);"
+            " s.showTab('list'); }"
+        )
+        assert page.locator("#summary").text_content().replace("\xa0", " ") == (
+            "1 card, 1 not matched · not saved yet"
         )
         prices = page.evaluate(
             "async () => (await window.__scan.api('/scan/api/resolve', 'POST', "

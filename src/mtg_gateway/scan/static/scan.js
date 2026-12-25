@@ -2135,10 +2135,11 @@
       });
     };
     drawSummary = () => {
-      const unresolved = state.items.filter((it) => !it.card).length;
+      const unmatched = state.items.filter((it) => !it.card).length, total = totalCards();
+      const different = new Set(state.items.map((it, i) => ((it.card && it.card.name) || it.name || '#' + i).toLowerCase())).size;
       const saved = state.sessionId ? ' · saved' + (state.sessionName ? ' as ' + state.sessionName : '') + (state.dirty ? ' (unsaved changes)' : '') : ' · not saved yet';
       const worth = valueText();
-      summary.textContent = state.items.length ? totalCards() + ' cards, ' + state.items.length + ' distinct' + (unresolved ? ', ' + unresolved + ' unresolved' : '') + (worth ? ' · ' + worth : '') + saved : 'Nothing scanned yet.';
+      summary.textContent = state.items.length ? text.plural(total, 'card') + (different !== total ? ', ' + different + ' different' : '') + (unmatched ? ', ' + unmatched + ' not matched' : '') + (worth ? ' · ' + worth : '') + saved : 'Nothing scanned yet.';
     };
     draw();
     const save = h('button', { id: 'save-btn', class: 'primary', onclick: async () => {
@@ -2214,7 +2215,7 @@
     const note = (kind, text) => { msg.textContent = ''; msg.append(h('div', { class: 'notice ' + kind, text: text })); };
     const toCollection = h('button', { class: 'secondary', onclick: async () => {
       const scan = state.scan, resolved = state.items.filter((it) => it.card), whole = resolved.length === state.items.length;
-      if (!resolved.length) { note('error', 'No card is matched yet; fix the unresolved ones first.'); return; }
+      if (!resolved.length) { note('error', 'No card is matched yet; fix the ones not matched first.'); return; }
       toCollection.disabled = true;
       try {
         note('', 'Saving ' + plural(resolved.length, 'card') + ' to your binder…');
@@ -2332,7 +2333,7 @@
         byId[s.id] = s;
         const li = h('li', { 'data-id': s.id },
           h('a', { href: '#', onclick: (e) => { e.preventDefault(); open(s); } },
-            h('strong', { text: s.name, title: s.name }), h('small', { style: 'display:block', class: 'muted', text: text.plural(s.card_count, 'card') + ' · ' + s.status + (s.unresolved ? ' · ' + s.unresolved + ' unresolved' : '') + ' · ' + text.when(s.updated_at * 1000) })),
+            h('strong', { text: s.name, title: s.name }), h('small', { style: 'display:block', class: 'muted', text: text.plural(s.card_count, 'card') + ' · ' + s.status + (s.unresolved ? ' · ' + s.unresolved + ' not matched' : '') + ' · ' + text.when(s.updated_at * 1000) })),
           h('button', { class: 'btn-outline-danger', 'aria-label': 'Delete ' + s.name, title: 'Delete', onclick: (e) => del(s, e.currentTarget) }, icon('trash')),
           kebab(s.name, (x, y, b) => rowMenu(li, x, y, b)));
         ul.append(li);

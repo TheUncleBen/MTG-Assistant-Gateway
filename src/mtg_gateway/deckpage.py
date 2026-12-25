@@ -737,7 +737,7 @@ def social_html(deck: Deck, *, own: bool, writes_enabled: bool = True, waiting: 
     off = "" if writes_enabled else " data-writes='off' aria-describedby='social-off'"
     return (
         f"<div class='social' role='group' data-deck='{did}' aria-label='Deck actions'{off}>"
-        f"{like}{bookmark}{follow}{comments}{proposals}</div>"
+        f"{like}{bookmark}{comments}{proposals}{follow}</div>"
         + (
             ""
             if writes_enabled
@@ -881,7 +881,7 @@ def toolbar_html(
         f"data-scan='{1 if scan else 0}' data-backups='{1 if backups else 0}' "
         f"data-backup-default='{1 if backup_default else 0}'>"
         "<label for='quick'>Add to the deck</label><div class='quickrow'>"
-        "<input id='quick' type='text' name='q' placeholder='Name' data-suggest='cards' "
+        "<input id='quick' type='text' name='q' placeholder='Add a card' data-ph='Name' data-suggest='cards' "
         "data-suggest-rich data-suggest-qty data-suggest-submit enterkeyhint='search' "
         "autocomplete='off' aria-describedby='quick-help'>"
         "<span id='quick-help' class='sr-only'>Type a card name, or a count and a name such as 3 Sol "
@@ -1178,6 +1178,10 @@ def custom_card_row(card: CustomDeckCard, *, deck: Deck, view: str = "text") -> 
     )
 
 
+def _count_corner(quantity: int) -> str:
+    return f"<span class='qty'{'' if quantity > 1 else ' hidden'}>{quantity}</span>"
+
+
 def custom_image_card(card: CustomDeckCard, *, deck: Deck) -> str:
     body = (
         "<span class='ph'><span class='t'>"
@@ -1191,7 +1195,7 @@ def custom_image_card(card: CustomDeckCard, *, deck: Deck) -> str:
     return (
         f"<div class='c custom' data-name='{esc(card.name.lower())}' data-card='{esc(card.name)}'"
         f"{_custom_data(card, deck)} title='{esc(card.name)} ({CUSTOM_TITLE})' tabindex='0' role='button'>"
-        f"{body}<span class='qty'>{card.quantity}</span>{custom_badge()}</div>"
+        f"{body}{_count_corner(card.quantity)}{custom_badge()}</div>"
     )
 
 
@@ -1219,7 +1223,7 @@ def image_card(card: DeckCard, *, deck: Deck, owned: dict[str, int] | None = Non
             f"<span class='ty'>{esc(' '.join(card.types) or '')}</span></span>"
         )
     )
-    qty = f"<span class='qty'>{card.quantity}</span>"
+    qty = _count_corner(card.quantity)
     extra = ""
     if card.companion:
         extra += COMPANION_CORNER
@@ -3081,11 +3085,16 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 @media (max-width:599.98px){
   .banner .social{display:flex;flex-wrap:wrap;gap:.4rem;
     margin:0;flex:1 1 auto;order:5;align-items:stretch;min-width:0}
-  .banner .social > *{flex:1 1 8.5rem;min-width:0}
-  .banner .social > .soc:not([data-social=follow]){min-width:min-content}
-  .banner .social > .soc[data-social=follow]{flex-basis:auto;flex-wrap:wrap;padding-inline:min(1rem,6vw)}
+  .banner .social > *{flex:1 1 max(0px,min(40%,(20rem - 100%) * 999));min-width:0}
+  .banner .social > .soc:not([data-social$=follow]){min-width:min-content}
+  .banner .social > .soc[data-social$=follow]{flex:1 1 100%;flex-wrap:wrap;
+    padding-inline:min(1rem,6vw)}
   .banner .social > .soc[data-social=follow] > span{flex:1 1 min-content;max-width:max-content}
   .banner .social .soc{justify-content:center;min-width:0;padding:0 .6rem;gap:.35rem}
+  .banner .social > .soc:not([data-social$=follow]){flex-wrap:wrap;align-content:center;gap:.1rem .3rem;
+    padding:.4rem .1rem .3rem;font-size:.929rem}
+  .banner .social > .soc:not([data-social$=follow]) > span:not(.sr-only){order:1;flex:1 0 100%;padding:0;
+    text-align:center}
   .banner .social .soc > span:not(.nb){overflow-wrap:break-word;min-width:0}
   .banner .social .soc svg{flex:none}
   .banner .social .soc .n{text-box:trim-both cap alphabetic}
@@ -3191,7 +3200,8 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
   .banner .rows .row > .legal{margin-right:.6rem}
   .banner .rows .fmt,.banner .rows .owner-sm{font-weight:700;color:#fff}
   .banner .rows .owner-sm{text-decoration:none;max-width:100%;overflow-wrap:break-word}
-  .banner .rows .owner-sm{padding:10px 0;margin-top:-10px;margin-bottom:-10px;min-width:var(--ctl)}
+  .banner .rows .owner-sm{position:relative;padding:10px 0;margin-top:-10px;margin-bottom:-10px}
+  .banner .rows .owner-sm::after{content:'';position:absolute;inset:0 0 0 min(0px,100% - var(--ctl))}
   .banner .rows .owner-sm:hover,.banner .rows .owner-sm:focus-visible{color:var(--orange);
     text-decoration:underline}
   .banner .lg{display:none} .banner .sm{display:inline}
@@ -3548,18 +3558,19 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padd
 .deckview .c{position:relative;aspect-ratio:5/7;border-radius:4.5%;border:2px solid var(--card-border);
   overflow:hidden;background:var(--surface-2);transition:transform .3s ease-in-out}
 .deckview .c img{width:100%;height:100%;display:block;object-fit:cover}
-.deckview .c .qty{position:absolute;top:0;left:0;width:3.17em;height:3.17em;
+.deckview .c .qty{position:absolute;top:0;left:0;width:2.764em;height:2.764em;box-sizing:border-box;
   clip-path:polygon(0 0,0 100%,100% 0);
-  border-radius:11px 0 0 0;background:#3a3a3a;color:#fff;font-size:.857rem;font-weight:700;
-  padding:.42em 0 0 .58em}
-.deckview .c .finish{position:absolute;right:6px;bottom:6px}
+  border-radius:.727em 0 0 0;background:#3a3a3a;color:#fff;font-size:5.5cqi;font-weight:700;line-height:1;
+  padding:.364em 0 0 .4em;transform:scale(tan(atan2(5.5cqi,1em)));transform-origin:0 0}
+.deckview .c .finish{position:absolute;left:6px;bottom:6px}
+.deckview .c:has(> .owned) > .finish{left:calc(14px + max(12px,.857rem))}
 .deckview .c .corner{position:absolute;top:0;right:0;width:30px;height:30px;
   clip-path:polygon(100% 0,0 0,100% 100%)}
 .deckview .c .corner.comp{background:#e03997} .deckview .c .corner.gc{background:#fa890d}
 .deckview .c .ph{position:relative;min-height:100%;min-width:0;max-width:100%;box-sizing:border-box;
   display:flex;flex-direction:column;
   justify-content:space-between;
-  padding:max(12%,3.04em) 8% max(8%,2.33em);
+  padding:12% 8% max(8%,2.33em);
   background:linear-gradient(160deg,var(--surface-3),var(--surface-2));
   font-size:.8rem}
 .deckview .c:has(> .ph){overflow:visible;display:flex;flex-direction:column}
@@ -3571,10 +3582,10 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padd
 .deckview .c .ph .ty{color:var(--text);font-size:.72rem;overflow-wrap:break-word;min-width:0}
 .deckview.stacks .cards{display:flex;flex-direction:column}
 .deckview.stacks .c + .c{margin-top:-123%}
-.deckview.stacks .c .ph{padding:3% 6% max(8%,26px) max(42px,calc(2.717rem + 4px))}
+.deckview.stacks .c .ph{padding:3% 6% max(8%,26px) 15.2%}
 .deckview.stacks .c .ph:has(> .t.wide-word){padding-left:6%}
 .deckview.stacks .c .ph > .t.wide-word::before{content:"";flex:0 0 100%;
-  height:max(34px,calc(2.717rem - 4px))}
+  height:12.2cqi}
 .deckview{container-type:inline-size}
 .deckview > .deck-empty{grid-column:1 / -1;margin:0}
 .deckview.stacks .c:has(.corner) .ph .t{padding-right:26px}

@@ -277,7 +277,7 @@ def test_the_deck_pills_share_one_row_on_a_phone() -> None:
     phone = start.split("{", 1)[1] + css.split("@media (max-width:599.98px){", 1)[1].split(start, 1)[1]
     phone = phone.split(".banner .social .confirm{flex:1 1 100%;grid-column:1 / -1} }")[0]
     assert phone.startswith("display:flex;flex-wrap:wrap;gap:.4rem;")
-    assert ".banner .social > *{flex:1 1 8.5rem;min-width:0}" in phone
+    assert ".banner .social > *{flex:1 1 max(0px,min(40%,(20rem - 100%) * 999));min-width:0}" in phone
     assert (
         ".banner .social .soc{justify-content:center;min-width:0;" in phone and "min-height:40px" not in phone
     )

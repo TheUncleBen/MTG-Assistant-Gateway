@@ -1588,6 +1588,7 @@
     card.setAttribute("data-qty", String(qty));
     var q = $(".qty, .q", card);
     if (q) q.textContent = String(qty);
+    if (q && q.matches(".qty")) q.hidden = qty < 2;
     qtyLabels = qtyLabels.filter(function (l) {
       if (!l.el.isConnected) return false;
       if (l.card === card) l.show();

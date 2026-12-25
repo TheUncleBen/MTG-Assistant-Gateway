@@ -1,0 +1,323 @@
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from . import ui_matrix as M
+from .test_assistant_modes_browser import _app
+from .test_editor_browser import PNG
+from .test_overflow_sweep_browser import _seed
+from .test_overflow_sweep_browser import server as sweep_server
+from .test_scan_browser import _chromium_path
+from .waits import redrawn
+
+pytest.importorskip("playwright")
+
+SIZE = "z => document.documentElement.setAttribute('data-card-size', z)"
+HINT_ROOM = """(i) => {
+  const cs = getComputedStyle(i), c = document.createElement('canvas').getContext('2d');
+  c.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  return i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) -
+    c.measureText(i.placeholder).width; }"""
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory) -> Iterator[tuple[Any, str, Any]]:
+    from playwright.sync_api import sync_playwright
+
+    exe = _chromium_path()
+    made = sweep_server._get_wrapped_function()(tmp_path_factory.mktemp("look"))
+    server = next(made)
+    sid, _ = _seed(server)
+    server.app.state.gateway.decks.archidekt_budget.per_window = 100_000
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+        yield server, sid, browser
+        browser.close()
+    next(made, None)
+
+
+@pytest.fixture
+def visit(site) -> Iterator[Any]:
+    server_, sid, browser = site
+    contexts = []
+
+    def go(path: str, width: int, text: float = 1, *, touch: bool = True, size: str = "") -> Any:
+        kw = {d.key: d for d in M.DISPLAYS}["phone" if touch else "laptop"].context()
+        kw["viewport"] = {"width": width, "height": 900}
+        ctx = browser.new_context(**kw)
+        contexts.append(ctx)
+        ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server_.base}])
+        ctx.route(
+            re.compile(r"https://cards\.scryfall\.io/.*"),
+            lambda r: r.fulfill(status=200, content_type="image/png", body=PNG),
+        )
+        page = ctx.new_page()
+        M.open_page(page, server_.base + path)
+        if size:
+            page.evaluate(SIZE, size)
+        if text > 1:
+            page.evaluate(M.TEXT_SCALE, text)
+        redrawn(page)
+        return page
+
+    yield go
+    for ctx in contexts:
+        ctx.close()
+
+
+PICTURES = """() => [...document.querySelectorAll('ul.decklist.grid .deck')]
+  .filter(d => d.offsetWidth).map(d => {
+  const t = d.querySelector('.thumb').getBoundingClientRect(), r = d.getBoundingClientRect();
+  return {left: t.left - r.left, right: r.right - t.right, w: t.width, h: t.height}; })"""
+
+
+@pytest.mark.parametrize("path", ["/decks", "/precons"])
+@pytest.mark.parametrize(
+    ("width", "size"),
+    [
+        (320, "s"),
+        (360, "m"),
+        (412, "s"),
+        (412, "m"),
+        (412, "l"),
+        (500, "m"),
+        (560, "s"),
+        (560, "m"),
+        (560, "l"),
+        (599, "m"),
+    ],
+)
+def test_a_decks_picture_fills_its_tile_on_a_phone(visit, path: str, width: int, size: str) -> None:
+    page = visit(path, width, size=size)
+    normal = page.evaluate(PICTURES)
+    assert normal and all(p["left"] <= 2 and p["right"] <= 2 for p in normal), normal
+    page.evaluate(M.TEXT_SCALE, 2)
+    redrawn(page)
+    large = page.evaluate(PICTURES)
+    assert [(round(p["w"]), round(p["h"])) for p in large] == [(round(p["w"]), round(p["h"])) for p in normal]
+
+
+GAPS = """() => {
+  const parts = [...document.querySelectorAll('.banner .rows .row > *')].filter(e => e.offsetWidth).map(e => {
+    const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); });
+  const first = parts[0].top + parts[0].height / 2;
+  const line = parts.filter(r => Math.abs(r.top + r.height / 2 - first) < 6);
+  return line.slice(1).map((r, i) => r.left - line[i].right); }"""
+
+
+@pytest.mark.parametrize("width", [360, 412, 560])
+def test_the_gaps_in_a_decks_facts_line_are_equal(visit, width: int) -> None:
+    page = visit("/decks/42", width)
+    gaps = page.evaluate(GAPS)
+    assert len(gaps) >= 2 and max(gaps) - min(gaps) <= 2, gaps
+
+
+REACH = """() => { const a = document.querySelector('.banner .rows .owner-sm'), r = a.getBoundingClientRect();
+  const y = r.top + r.height / 2; let x = r.right - 1, n = 0;
+  while (n < 80 && document.elementFromPoint(x - n, y) === a) n++;
+  return {across: n, tall: r.height}; }"""
+
+
+@pytest.mark.parametrize("width", [320, 360, 412])
+def test_the_owners_name_still_takes_a_44_px_tap(visit, width: int) -> None:
+    got = visit("/decks/42", width).evaluate(REACH)
+    assert got["across"] >= 43 and got["tall"] >= 44, got
+
+
+LINES = """() => [...document.querySelectorAll('.yrow.app .val')].map(v => {
+  const g = document.createRange(); g.selectNodeContents(v);
+  return [v.innerText, new Set([...g.getClientRects()].map(r => Math.round(r.top))).size]; })"""
+
+
+@pytest.mark.parametrize("width", [320, 360, 412])
+def test_an_assistants_mode_keeps_one_line_on_a_phone(site, visit, width: int) -> None:
+    server_, cid = site[0], f"c-claude-{width}"
+    server_.db = server_.app.state.gateway.db
+    _app(server_, cid, "Claude", "https://claude.ai/api/mcp/auth_callback", opened=True)
+    server_.db.set_assistant_mode("user-1", "claude", "semi")
+    lines = visit("/account/assistants", width).evaluate(LINES)
+    server_.db.revoke_client_for_user("user-1", cid)
+    server_.db.forget_assistant("user-1")
+    assert ["Apply low-risk changes without asking", 1] in lines, lines
+
+
+NAMED = """() => { const w = document.querySelector('.brand .word').getBoundingClientRect(),
+  b = document.querySelector('.brand').getBoundingClientRect(), i = document.querySelector('#site-q');
+  return {name: w.width > 0 && w.bottom <= b.bottom + 1 && w.right <= b.right + 1, hint: i.placeholder,
+    tall: document.querySelector('.topbar').offsetHeight}; }"""
+
+
+@pytest.mark.parametrize("width", [900, 940, 1000, 1060, 1080])
+def test_the_server_name_shows_beside_a_whole_search_hint(visit, width: int) -> None:
+    page = visit("/guide", width, touch=False)
+    got = page.evaluate(NAMED)
+    assert got["name"] and got["hint"] == "Cards and decks" and got["tall"] <= 52, got
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= width
+
+
+def test_the_server_name_gives_way_where_the_search_hint_would_not_fit(visit) -> None:
+    page = visit("/guide", 940, touch=False)
+    page.evaluate(
+        "() => { document.querySelector('.brand .word').textContent = 'A very long server name '.repeat(5); }"
+    )
+    page.set_viewport_size({"width": 930, "height": 900})
+    redrawn(page)
+    redrawn(page)
+    got = page.evaluate(NAMED)
+    assert not got["name"] and got["hint"] == "Cards and decks", got
+
+
+COLUMNS = """() => new Set([...document.querySelectorAll('.deckview.stacks .c')].filter(c => c.offsetWidth)
+  .map(c => Math.round(c.getBoundingClientRect().left / 20))).size"""
+
+
+@pytest.mark.parametrize("text", [1, 2])
+@pytest.mark.parametrize("width", [570, 590, 600])
+def test_large_stacks_stand_two_beside_each_other_on_a_wide_phone(visit, width: int, text: int) -> None:
+    page = visit("/decks/42?view=stacks", width, text, size="l")
+    assert page.evaluate(COLUMNS) == 2
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= width
+
+
+@pytest.mark.parametrize("width", [360, 412, 1280])
+def test_homes_buttons_stand_at_the_right(visit, width: int) -> None:
+    page = visit("/", width, touch=width < 1000)
+    edges = page.evaluate(
+        """() => ['.home .needs li .go', '.home .connect .wdg .go .btn:last-child'].map(q => {
+          const all = [...document.querySelectorAll(q)].filter(e => e.offsetWidth), e = all[0];
+          if (!e) return null; const p = e.closest('.panel, section, li').getBoundingClientRect();
+          return Math.round(p.right - e.getBoundingClientRect().right); })"""
+    )
+    assert all(e is not None and 0 <= e <= 28 for e in edges), edges
+
+
+FOILS = """() => [...document.querySelectorAll('.deckview .c:has(> .finish)')].map(c => {
+  const r = c.getBoundingClientRect(), f = c.querySelector(':scope > .finish').getBoundingClientRect();
+  const o = c.querySelector(':scope > .owned'), d = o && o.getBoundingClientRect();
+  return {wide: r.width, left: f.left - r.left, right: r.right - f.right, bottom: r.bottom - f.bottom,
+    clear: !d || d.right <= f.left || d.bottom <= f.top}; })"""
+
+
+@pytest.mark.parametrize("text", [1, 2])
+@pytest.mark.parametrize("size", ["s", "m", "l"])
+@pytest.mark.parametrize("view", ["grid", "stacks"])
+@pytest.mark.parametrize("width", [320, 412])
+def test_the_foil_mark_stands_at_the_bottom_left(visit, width: int, view: str, size: str, text: int) -> None:
+    marks = visit(f"/decks/42?view={view}", width, text, size=size).evaluate(FOILS)
+    assert marks, view
+    for m in marks:
+        assert m["left"] >= 0 and m["right"] > 0.25 * m["wide"] and m["bottom"] <= 12 and m["clear"], marks
+
+
+CORNERS = """() => [...document.querySelectorAll('.deckview .c')].map(c => {
+  const q = c.querySelector(':scope > .qty'), r = q.getBoundingClientRect(), a = c.getBoundingClientRect();
+  const g = document.createRange(); g.selectNodeContents(q); const t = g.getBoundingClientRect();
+  return {copies: +c.dataset.qty, says: q.textContent, leg: Math.max(r.width, r.height) / (a.width - 4),
+    inside: !r.width || (t.right - r.left) + (t.bottom - r.top) - t.height * .3 <= r.width + 1.5,
+    size: getComputedStyle(q).fontSize}; })"""
+
+
+@pytest.mark.parametrize("size", ["s", "m", "l"])
+@pytest.mark.parametrize("view", ["grid", "stacks", "scroll"])
+def test_a_card_shows_its_number_from_two_copies_and_ends_it_before_the_name(visit, view, size) -> None:
+    page = visit(f"/decks/42?view={view}", 412, size=size)
+    seen = page.evaluate(CORNERS)
+    assert {c["copies"] > 1 for c in seen} == {True, False}
+    for c in seen:
+        assert c["leg"] == 0 if c["copies"] < 2 else 0.14 <= c["leg"] <= 0.156, c
+        assert c["says"] == str(c["copies"]) and c["inside"], c
+    page.evaluate(M.TEXT_SCALE, 2)
+    redrawn(page)
+    large = page.evaluate(CORNERS)
+    assert [round(c["leg"], 2) for c in large] == [round(c["leg"], 2) for c in seen]
+    assert all(c["inside"] for c in large), large
+
+
+ROWS = """() => { const rows = {}; for (const e of document.querySelectorAll('.banner .social > .soc')) {
+  if (!e.offsetWidth) continue;
+  const r = e.getBoundingClientRect(), i = e.querySelector('svg').getBoundingClientRect();
+  const w = e.querySelector('span'), g = document.createRange(); g.selectNodeContents(w);
+  const lines = new Set([...g.getClientRects()].map(q => Math.round(q.top))).size;
+  (rows[Math.round(r.top)] ||= []).push({x: r.left, says: w.innerText.split(' ')[0], tall: r.height, lines,
+    under: w.getBoundingClientRect().top >= i.bottom - 2, spill: e.scrollWidth - e.clientWidth}); }
+  return Object.keys(rows).sort((a, b) => a - b).map(k => rows[k].sort((a, b) => a.x - b.x)); }"""
+FOUR = ["Like", "Bookmark", "Comments", "Proposals"]
+
+
+@pytest.mark.parametrize("width", [320, 360, 412, 560])
+@pytest.mark.parametrize("deck", [42, 47])
+def test_like_bookmark_comments_and_proposals_share_one_row_on_a_phone(visit, deck: int, width: int) -> None:
+    page = visit(f"/decks/{deck}", width)
+    rows = page.evaluate(ROWS)
+    assert [b["says"] for b in rows[0]] == FOUR, rows
+    assert [[b["says"] for b in row] for row in rows[1:]] == ([] if deck == 42 else [["Follow"]]), rows
+    steps = page.evaluate(
+        "() => [...document.querySelectorAll('.banner .social > .soc')].filter(e => e.offsetWidth)"
+        ".map(e => e.querySelector('span').innerText.split(' ')[0])"
+    )
+    assert steps == [b["says"] for row in rows for b in row]
+    assert all(b["under"] and b["lines"] == 1 and b["tall"] >= 44 and b["spill"] <= 0 for b in rows[0]), rows
+
+
+@pytest.mark.parametrize("width", [320, 412])
+def test_the_four_buttons_stand_two_by_two_at_large_text(visit, width: int) -> None:
+    rows = visit("/decks/42", width, 2).evaluate(ROWS)
+    assert [[b["says"] for b in row] for row in rows] == [FOUR[:2], FOUR[2:]], rows
+    assert all(b["lines"] == 1 and b["spill"] <= 0 for row in rows for b in row), rows
+
+
+@pytest.mark.parametrize("text", [1, 2])
+@pytest.mark.parametrize("width", [320, 412])
+def test_the_add_field_says_add_a_card_only_where_it_fits(visit, width: int, text: int) -> None:
+    page = visit("/decks/42", width, text)
+    quick = page.locator("#quick").first
+    assert quick.get_attribute("data-ph-full") == "Add a card"
+    assert quick.get_attribute("placeholder") == "Add a card" and quick.evaluate(HINT_ROOM) >= 0
+    page.add_style_tag(content="#quick{width:5em!important;min-width:0!important;flex:none!important}")
+    redrawn(page)
+    redrawn(page)
+    assert quick.get_attribute("placeholder") == "Name"
+
+
+@pytest.mark.parametrize(("width", "touch", "marked"), [(412, True, False), (1280, False, True)])
+def test_the_binder_highlights_all_cards_only_beside_its_cards(visit, width, touch, marked) -> None:
+    page = visit("/binder", width, touch=touch)
+    got = page.evaluate(
+        "() => [...document.querySelectorAll('.bn .ygrp .yrow.on')].filter(e => e.offsetWidth)"
+        ".map(e => [getComputedStyle(e).backgroundColor, e.getAttribute('aria-current')])"
+    )
+    assert got and all((bg != "rgba(0, 0, 0, 0)") is marked and here for bg, here in got), got
+
+
+@pytest.mark.parametrize("text", [1, 2])
+def test_a_filter_row_always_shows_what_its_number_is(visit, text: int) -> None:
+    page = visit("/cards?st=pow&sto=gt&pc=usd&po=lt", 320, text)
+    opener = page.locator(".sp-open").first
+    if opener.is_visible():
+        opener.click()
+    seen = 0
+    for width in (320, 360, 412, 484, 560, 600, 673, 800, 884, 1024, 1280):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.evaluate("() => document.querySelectorAll('.cs details').forEach(d => { d.open = true; })")
+        redrawn(page)
+        for name, hint in (("stv", "Value"), ("pv", "Amount")):
+            field = page.locator(f"input[name={name}]").first
+            if not field.is_visible():
+                continue
+            seen += 1
+            assert field.get_attribute("placeholder") == hint and field.evaluate(HINT_ROOM) >= 0, (
+                width,
+                name,
+            )
+            assert field.get_attribute("data-ph") is None, "a field without a label or icon keeps its hint"
+    assert seen >= 8, seen
+
+
+def test_the_top_bar_script_names_no_style_that_nothing_uses() -> None:
+    src = Path(__file__).parents[1] / "src" / "mtg_gateway"
+    assert "wbar:not(.inline)" not in (src / "static" / "topbar.js").read_text(encoding="utf-8")

@@ -137,7 +137,28 @@ SUMMARIES = [
     ("edit", [{"kind": "add", "name": "A", "qty": 1}], "1 added"),
     ("edit", [{"kind": "add", "name": "Forest", "qty": 3}], "1 added, net +3 cards"),
     ("edit", [{"kind": "change", "name": "Forest", "before": 4, "after": 3}], "1 count changed, net -1 card"),
-    ("edit", [{"kind": "category", "name": "A", "before": "X", "after": "Y"}], "1 recategorized"),
+    ("edit", [{"kind": "category", "name": "A", "before": "X", "after": "Y"}], "1 category changed"),
+    (
+        "edit",
+        [{"kind": "category", "name": n, "before": "X", "after": "Y"} for n in "AB"],
+        "2 changes: 2 categories changed",
+    ),
+    ("edit", [{"kind": "printing", "name": "A", "before": "X", "after": "Y"}], "1 printing changed"),
+    (
+        "edit",
+        [
+            {"kind": "printing", "name": "A", "before": "X", "after": "Y"},
+            {"kind": "finish", "name": "A", "before": "Normal", "after": "Foil"},
+        ],
+        "2 changes: 1 printing changed, 1 finish changed",
+    ),
+    ("edit", [{"kind": "label", "name": "A", "before": "X", "after": "Y"}], "1 color tag changed"),
+    (
+        "edit",
+        [{"kind": "mana_value", "name": "A", "before": "1", "after": "2"}],
+        "1 custom mana value changed",
+    ),
+    ("edit", [{"kind": "back_face", "name": "A", "before": "x", "after": "y"}], "1 shown face changed"),
     ("edit", [{"kind": "category", "name": "A", "before": "X", "after": "Y", "leaves": 1}], "1 removed"),
     ("collection", [{"kind": "add", "name": "A", "qty": 1}] * 2, "2 changes: 2 added"),
     (

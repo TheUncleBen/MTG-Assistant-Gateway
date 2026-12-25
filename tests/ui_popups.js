@@ -549,7 +549,7 @@
     const head = headOf(t.el);
     if (head && fontPx(head) >= innerWidth * 0.06 - 0.6 && (Math.abs(fontPx(t.el) - fontPx(head)) < 0.5 || grew >= Math.max(fontPx(head) / (was.head || SECTION_PX), innerWidth * 0.06 / SECTION_PX) - 0.03)) return 'section-heading';
     if (h && h.style.zoom && grew > 0.9 && Math.abs(fontPx(t.el) - fontPx(h)) < 0.5 && (wordFills(h) || wordFillsTitle(h))) return 'whole-word';
-    if (t.el.closest('.lp-crop') && t.el.closest('.lp-crop').style.fontSize) return 'picture-words';
+    if (keepsOwnSize(t.el, grew)) return 'own-size';
     return '';
   };
 
@@ -671,7 +671,7 @@
         const grew = t.field / was.field;
         if (grew < opts.factor - GROWTH_SLACK)
           add('text-stays', was.what + '|field', was.what, 'the field\'s type is ' + was.field.toFixed(1) + 'px at 100% and ' + t.field.toFixed(1) + 'px at ' + opts.pct + '% (' + grew.toFixed(2) + ' times, not ' + opts.factor + ')');
-        const wrong = was.hint && !t.full && t.hint !== was.hint && !shorts.some(([a, b]) => a === was.hint && b === t.hint) && (t.hint ? hintFault(on ? el : t.el, was.hint) : 'is gone');
+        const wrong = was.hint && !t.full && t.hint !== was.hint && !shorts.some(([a, b]) => a === was.hint && b === t.hint) && hintFault(on ? el : t.el, was.hint);
         if (wrong)
           add('gone-200', was.what + '|hint', was.what, 'its hint "' + was.hint + '" at 100% text is ' + (t.hint ? '"' + t.hint + '"' : 'gone') + ' at ' + opts.pct + '%, which ' + wrong);
       }

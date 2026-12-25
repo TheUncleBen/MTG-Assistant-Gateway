@@ -209,6 +209,7 @@ def test_right_click_menu_and_quantity_plus_redraw_in_place(server: Server, widt
         assert server.quantity("Cultivate") == 2
         assert card.get_attribute("data-qty") == "2"
         assert card.locator(".qty, .q").first.inner_text() == "2"
+        assert card.locator(".qty:visible, .q:visible").count() == 1
         stack_meta = card.locator("xpath=ancestor::section[contains(@class,'stack')]//div[@class='meta']")
         assert re.match(r"\d+ cards?( · \$[\d,.]+)?$", stack_meta.inner_text()), stack_meta.inner_text()
         assert page.locator(".banner .row span", has_text="Size:").inner_text() == "Size: 101"
@@ -223,6 +224,7 @@ def test_right_click_menu_and_quantity_plus_redraw_in_place(server: Server, widt
         assert body2["changes"] == [{"action": "set_quantity", "card_name": "Cultivate", "quantity": 1}]
         page.locator(".deck-toast .msg", has_text="Undone").wait_for(timeout=8000)
         assert card.get_attribute("data-qty") == "1" and server.quantity("Cultivate") == 1
+        assert card.locator(".qty:visible").count() == 0
         assert page.locator(".banner .row span", has_text="Size:").inner_text() == "Size: 100"
         assert "100 of 100" in page.locator(".stats .checks").inner_text()
         assert _overflow(page) == 0 and page.url == url

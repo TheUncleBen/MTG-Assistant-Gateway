@@ -117,6 +117,16 @@ Version numbers are dates now, and four libraries get their security updates.
   it on still waits for a Monday.
 - Alerts: the bell's list has Mark all read and Clear all, with Undo, as the Alerts page has.
   Rows are lighter: an unread one has an orange edge and a dot by its type, not a heavy tint.
+- On a deck's card pictures the number shows only for 2 or more copies, in a smaller corner that ends
+  before the card's name, and the foil mark F stands at the bottom left, off the power and toughness.
+- On a phone's deck page Like, Bookmark, Comments and Proposals share one row, and the add field says
+  "Add a card" where that fits. Deck pictures fill their tiles, and size L stacks stand two beside
+  each other from 570 px.
+- A waiting change names what it changes: "1 printing changed" or "2 categories changed" instead of
+  "recategorized", on the review page and in the chat card.
+- A scan reads "1 card, 1 not matched" (was "1 cards, 1 distinct, 1 unresolved"), and counts the
+  different cards only when that number differs.
+- The server's name shows in the top bar of a computer's window from 900 px, where it fits.
 - A summary's title names its day ("Daily, Nov 22") instead of "Today" on every one, older ones
   too, and its text leaves out what is zero.
 

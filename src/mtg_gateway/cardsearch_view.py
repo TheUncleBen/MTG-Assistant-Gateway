@@ -287,7 +287,7 @@ def _stat_row(stat: str, cmp: str, value: str) -> str:
         + _opts([(k, label) for k, _op, label in cq.COMPARE], cmp)
         + "</select>"
         f"<input type='text' inputmode='decimal' name='stv' value='{_esc(value)}' aria-label='Value' "
-        "placeholder='Value' data-ph='' maxlength='7'>"
+        "placeholder='Value' maxlength='7'>"
         f"<button type='button' class='rm' aria-label='Remove this line'>{icon('x')}</button></div>"
     )
 
@@ -300,7 +300,7 @@ def _price_row(cur: str, cmp: str, value: str) -> str:
         + _opts([(k, label) for k, _op, label in cq.PRICE_COMPARE], cmp)
         + "</select>"
         f"<input type='text' inputmode='decimal' name='pv' value='{_esc(value)}' aria-label='Amount' "
-        "placeholder='Amount' data-ph='' maxlength='7'>"
+        "placeholder='Amount' maxlength='7'>"
         f"<button type='button' class='rm' aria-label='Remove this line'>{icon('x')}</button></div>"
     )
 

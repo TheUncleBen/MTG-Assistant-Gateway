@@ -87,7 +87,14 @@
     return width;
   };
   const fieldRoom = (el) => ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight'].reduce((w, k) => w - styleNum(getComputedStyle(el)[k]), el.offsetWidth);
+  const namedBySight = (el) => {
+    const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && e.getBoundingClientRect().width > 3 && e.getBoundingClientRect().height > 3;
+    const labels = [...(el.labels || [])].some((l) => [l, ...l.querySelectorAll('*')].some((e) => seen(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim())));
+    return labels || (!!el.parentElement && [...el.parentElement.querySelectorAll(':scope > svg')].some((e) => seen(e) && /M20 20l-4-4/.test(e.innerHTML)));
+  };
   const hintFault = (el, from) => {
+    const last = el.hasAttribute('data-ph') ? el.getAttribute('data-ph').split('|').pop() : null;
+    if ((last === '' || (!el.placeholder && from)) && !namedBySight(el)) return 'may show no hint, though no visible label or icon names the field';
     const whole = el.getAttribute('data-full-ph') || el.getAttribute('data-ph-full') || from, short = el.placeholder;
     if (!whole || short === whole) return '';
     const asks = [el.getAttribute('aria-label') || '', ...[...(el.labels || [])].map((l) => l.textContent)].join(' ');
@@ -163,6 +170,18 @@
     if (!box) return null;
     if (!wordsWhole(el)) return 'a card name in an empty picture place breaks inside a word';
     return placeHolds(el, box, Math.min(NEXT_SIZE, factor / grew)) ? 'a card name in an empty picture place has room for a larger size' : '';
+  };
+  const cornerHolds = (corner) => {
+    const at = corner.getBoundingClientRect(), words = document.createRange();
+    words.selectNodeContents(corner);
+    const r = words.getBoundingClientRect(), line = r.height * 0.22;
+    return at.width > 0 && r.left >= at.left - 0.5 && r.top >= at.top - 0.5 && (r.right - at.left) + (r.bottom - line - at.top) <= at.width + 1;
+  };
+  const keepsOwnSize = (el, grew) => {
+    if (el.matches('.deckview .c > .qty')) return grew > 0.97 && cornerHolds(el);
+    const box = el.closest('.lp-crop, .img-fallback');
+    if (!box || (box.matches('.lp-crop') ? !box.style.fontSize : box.textContent.trim() !== 'Image unavailable')) return false;
+    return grew > 0.97 && wordsWhole(el);
   };
   const BAR_SIDE = 18;
   const barName = () => {

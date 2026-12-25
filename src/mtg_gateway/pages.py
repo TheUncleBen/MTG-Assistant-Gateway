@@ -2291,9 +2291,21 @@ def _restore_count(r: dict[str, Any]) -> str:
     return f"{r.get('rows', 0)} rows"
 
 
+CHANGED_WORDS = {
+    "category": ("category", "categories"),
+    "printing": ("printing", "printings"),
+    "finish": ("finish", "finishes"),
+    "label": ("color tag", "color tags"),
+    "mana_value": ("custom mana value", "custom mana values"),
+    "back_face": ("shown face", "shown faces"),
+    "companion": ("companion", "companions"),
+    "commander": ("commander", "commanders"),
+}
+
+
 def _change_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, dict[str, int], int]:
     out: list[str] = []
-    counts = {"add": 0, "del": 0, "chg": 0, "cat": 0}
+    counts = dict.fromkeys(("add", "del", "chg", *CHANGED_WORDS), 0)
     net = 0
     if rows is None:
         for line in filter(None, (ln.strip() for ln in diff.splitlines())):
@@ -2344,10 +2356,10 @@ def _change_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, dic
                 )
             )
         elif kind == "category":
-            counts["cat"] += 1
+            counts[kind] += 1
             out.append(_li("chg", "Category", name, _was_now(r.get("before", ""), r.get("after", ""))))
         elif kind == "commander":
-            counts["cat"] += 1
+            counts[kind] += 1
             texts = commander_row_texts(r)
             out.append(
                 _li(
@@ -2360,10 +2372,10 @@ def _change_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, dic
                 )
             )
         elif kind == "finish":
-            counts["cat"] += 1
+            counts[kind] += 1
             out.append(_li("chg", "Finish", name, _was_now(r.get("before", ""), r.get("after", ""))))
         elif kind in ("label", "mana_value", "companion", "back_face"):
-            counts["cat"] += 1
+            counts[kind] += 1
             where = " (maybeboard/sideboard)" if r.get("zone") == "side" else ""
             out.append(
                 _li(
@@ -2379,7 +2391,7 @@ def _change_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, dic
                 )
             )
         elif kind == "printing":
-            counts["cat"] += 1
+            counts[kind] += 1
             out.append(_li("chg", "Printing", name, _was_now(r.get("before", ""), r.get("after", ""))))
         elif kind == "clone":
             out.append(
@@ -3132,8 +3144,9 @@ def _count_labels(counts: dict[str, int]) -> list[tuple[str, str]]:
         "add": ("green", f"{counts['add']} added"),
         "del": ("red", f"{counts['del']} removed"),
         "chg": ("orange", f"{plural(counts['chg'], 'count')} changed"),
-        "cat": ("orange", f"{counts['cat']} recategorized"),
     }
+    for kind, (one, many) in CHANGED_WORDS.items():
+        words[kind] = ("orange", f"{plural(counts[kind], one, many)} changed")
     return [label for key, label in words.items() if counts[key]]
 
 

@@ -593,7 +593,7 @@
     return Array.prototype.some.call(box.querySelectorAll(":scope > .nm"), function (name) { return name.offsetWidth > room + 1; });
   }
   function counted(box) {
-    var count = box.parentElement.querySelector(":scope > .qty");
+    var count = box.parentElement.querySelector(":scope > .qty:not([hidden])");
     if (!count) return false;
     var c = count.getBoundingClientRect(), range = document.createRange();
     return Array.prototype.some.call(box.querySelectorAll(".nm"), function (name) {

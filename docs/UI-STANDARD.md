@@ -61,13 +61,16 @@ On a narrow screen, where a small label's full text doesn't fit, it may be short
 entry in the owner's approved list of short texts (`SHORT` in static/topbar.js).
 
 A search or form field shows its full hint. Only where that doesn't fit, at any text size, does it show
-the longest shorter hint of this table that fits; where none fits, it shows the last one. No other hint
-has a shorter form. The top search has one more case, to make room for the gateway's name (see Top bar).
+the longest shorter hint of this table that fits; where none fits, it shows the last one. "nothing"
+means that the field is then empty: that is allowed only where a visible label or an icon (a search
+field's magnifier) names the field. A field with neither keeps its hint, and its place is wide enough
+for it (Value and Amount in the card search). No other hint has a shorter form. The top search has one more case, to make room for the gateway's name (see Top bar).
 
 | Full hint | Shorter hints | Where |
 |---|---|---|
 | Cards and decks | Search | top search |
-| Search your binder | Search | Binder |
+| Search your binder | Search, then nothing | Binder |
+| Add a card | Name | deck page, the add field |
 | Creature, Goblin, Equipment… | Goblin, Equipment…, then Goblin… | card search, Type |
 | Set name or code | Set or code, then Set | card search, Set |
 | destroy target | destroy | card search, Rules text |
@@ -82,6 +85,14 @@ has a shorter form. The top search has one more case, to make room for the gatew
 | (the folder's own name) | Folder name, then Name | "Delete folder" box |
 | Archidekt link or deck ID | Link or deck ID, then Link or ID | "Compare" box |
 | e.g. Removal | Removal | New category |
+| Name | nothing | card search, My cards, Want, templates, tags, defaults, pins, custom cards |
+| Search | nothing | Watchlist |
+| List name | Name, then nothing | Lists |
+| Search name | Name | Admin, activity by member |
+| Search alerts | Search | Alerts |
+| Card name | Name | Card models |
+| Section name | Name | Forum |
+| Deck name | Deck | History |
 | (an example contest address) | Contest link, then Link | "Contests" and "Withdraw" boxes |
 
 Text wraps normally between words. A word breaks inside itself only when it is longer than its
@@ -110,10 +121,12 @@ Guide.
 - On a narrow screen, at any text size, a chart whose labels don't fit scrolls sideways inside its
   panel (`.chart-scroll`), so no label disappears. Words that belong together wrap together
   (`.as-one`), and a mana cost stays whole (`.pip-run`).
-- Ordinary text really doubles. Three kinds of text have a limit: the headings that have one in the
-  table under Type, the labels of the bottom menu, which grow as far as their tab has room, and a
+- Ordinary text really doubles. Five kinds of text have a limit: the headings that have one in the
+  table under Type, the labels of the bottom menu, which grow as far as their tab has room, a
   card's name in an empty picture place, which takes the largest size that keeps every word whole,
-  even if that is less than double.
+  even if that is less than double, a message in an empty picture place ("Image unavailable",
+  "Picture set, but it can't be shown right now"), which may grow less than double, and the number
+  corner of a card, which keeps its size with the picture it stands on.
 
 ## Cards, marks and prices
 
@@ -121,11 +134,17 @@ Guide.
   text beside its picture.
 - The green dot means you own a copy and F means foil, the one foil mark. Both sit on cards only
   (not in My Cards, where every card is yours), each with its accessible name and a tooltip, and
-  the card viewer says each in words beside its mark ("You own a copy", "Foil").
+  the card viewer says each in words beside its mark ("You own a copy", "Foil"). On a deck's card
+  pictures both stand at the bottom left, the F after the dot, clear of the power and toughness.
+- The number corner of a deck's card pictures shows only for 2 or more copies. It is a triangle of
+  15.2% of the card's width with a number of 5.5%, so it ends before the printed name.
+- On a phone a deck tile's picture fills its tile from edge to edge.
 - The Maybeboard's heading looks like every other category's, with a "Not in deck" tag.
 - A price tile with no price shows a large dash over "Not priced yet".
 - A change of count reads "Add 1 X" or "Remove 1 X", never "Change +1/-1".
-- The summary of a waiting change reads "1 added, 1 removed", never "+1 card, −1 card". The in-chat
+- The summary of a waiting change reads "1 added, 1 removed", never "+1 card, −1 card", and names
+  what else changed: "1 printing changed", "2 categories changed" (`CHANGED_WORDS` in pages.py),
+  never only "changed". The in-chat
   card takes these words from the code that writes the review page (`pages.card_summary`), so the two
   always say the same.
 - An in-chat card fills the chat's width; its grids add columns as it widens.
@@ -246,12 +265,18 @@ takes the full width, or sits in the middle (Load more, Test a pasted list). The
 own column counts as the middle (the menu button under a card on the Goldfish page). One action beside a
 page's title rides on the title's row on a phone too, as a top app bar's trailing action does.
 
+On a phone's deck page Like, Bookmark, Comments and Proposals share one row, each with its icon above
+its word (two and two at large text); Follow, on another member's deck, has the row below. On Home,
+the buttons of a notice and of the connect panel stand at the right.
+
 Two exceptions:
 
 - The only button of a box (a dialog, a pop-up, an in-chat card) sits alone at the box's
   bottom right, at its own width, on every screen. In an in-chat card `.actions` does this.
 - "Pictures" on the in-chat deck card stays above the list it changes, even when it is the card's only
   button.
+
+A list that shows alone, without the pane it chooses for (the Binder on a phone), highlights no row.
 
 ## Pop-ups
 
@@ -273,6 +298,9 @@ narrow window) the side rail takes their place (`body.navrail`, static/topbar.js
 
 The logo, the row of places, the search field, the bell and the account button stand at least 8 px
 apart at every width.
+
+In a computer's window from 900 px, the gateway's name stands beside the logo wherever the search
+field still holds its full hint beside it.
 
 At 200% text on a touch screen 600 to 884 px wide, the gateway's name may not fit beside the logo.
 Where the short hint "Search" makes room for it, the search field shows that hint, even if the full

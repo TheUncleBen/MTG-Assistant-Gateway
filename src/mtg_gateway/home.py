@@ -41,7 +41,7 @@ HOME_CSS = """
 .home .needs li .what{flex:1 1 14rem;min-width:0}
 .home .needs li .what b{font-variant-numeric:tabular-nums}
 .home .needs li .what small{display:block;color:var(--text-muted);overflow-wrap:break-word}
-.home .needs li .go{margin:0;flex:none}
+.home .needs li .go{margin:0 0 0 auto;flex:none}
 .home .needs li[hidden]{display:none}
 .home .home-decks{margin:0 0 1rem}
 .home .home-decks > .list-head{align-items:center;margin:0 0 .5rem}
@@ -62,6 +62,8 @@ body.app .home .recent{--rail:80px}
 .home .connect{margin:0 0 1rem}
 .home .connect .det .tx,.home .connect .det .ways{flex:0 0 100%;min-width:0}
 .home .connect .det .ways{display:flex;flex-wrap:wrap;gap:.5rem}
+.home .connect .wdg .go{justify-content:flex-end}
+.home .connect .wdg .go .btn{width:auto}
 .home .home-box{container-type:inline-size}
 @media (min-width:1280px){ @container (min-width:60em){
   .home .home-grid.side{display:grid;grid-template-columns:minmax(0,1fr) 24rem;grid-template-rows:auto 1fr;

@@ -197,7 +197,7 @@
   var bar = document.querySelector(".topbar");
   if (!bar) return;
   var root = document.documentElement;
-  var feet = document.querySelectorAll(".tabbar, .wbar:not(.inline), .gtop");
+  var feet = document.querySelectorAll(".tabbar, .gtop");
   function footRoom() {
     var room = 0;
     for (var i = 0; i < feet.length; i++) {
@@ -907,12 +907,25 @@
     var r = word.getBoundingClientRect();
     return r.width > 0 && r.bottom <= word.parentElement.getBoundingClientRect().bottom + 1;
   }
+  function searchKept() {
+    var field = bar.querySelector(".topsearch input[type=search], .topsearch input[name=q]");
+    if (!field || !field.getClientRects().length) return true;
+    var cs = getComputedStyle(field), pen = document.createElement("canvas").getContext("2d");
+    if (!pen) return true;
+    pen.font = cs.fontStyle + " " + cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
+    return pen.measureText(field.getAttribute("data-ph-full") || field.placeholder).width <=
+      field.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  }
   function name() {
     bar.classList.remove("named", "nameless");
     if (window.innerWidth < 600 || seen()) return;
     var size = parseFloat(getComputedStyle(document.documentElement).fontSize);
     var touch = RAIL.matches || body.classList.contains("app");
     if (touch ? size > 14.5 : size >= 28 && body.classList.contains("navrail")) bar.classList.add("named");
+    else if (!touch && window.innerWidth >= 900 && !body.classList.contains("navrail")) {
+      bar.classList.add("named");
+      if (!searchKept()) bar.classList.remove("named");
+    }
     if (!seen()) { bar.classList.remove("named"); bar.classList.add("nameless"); }
   }
   if (!word) return;
