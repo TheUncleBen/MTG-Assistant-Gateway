@@ -233,6 +233,7 @@ SEARCH_ORDERS = {
     "edhBracket": "EDH bracket",
 }
 BRACKET_DOWN = "-edhBracket"
+BRACKET_UP = "edhBracket"
 BRACKETS_DOWN = (5, 4, 3, 2, 1)
 BRACKET_PARTS_SECONDS = 300
 BRACKET_PARTS_MAX = 16
@@ -298,6 +299,8 @@ class SearchPage:
 
 
 class ArchidektError(Exception):
+    busy_cause: str | None = None
+
     def __init__(
         self,
         kind: str,
@@ -729,6 +732,12 @@ page_turn: contextvars.ContextVar[bool] = contextvars.ContextVar("archidekt_page
 hand_save: contextvars.ContextVar[bool] = contextvars.ContextVar("archidekt_hand_save", default=False)
 
 
+def searches_paused(retry_after: float, *, sent: bool = True) -> ArchidektError:
+    exc = ArchidektError("rate_limited", outage("searches", again=True), sent=sent, retry_after=retry_after)
+    exc.busy_cause = "searches"
+    return exc
+
+
 class TurnLock:
     def __init__(self) -> None:
         self._held = False
@@ -795,13 +804,14 @@ class Pacer:
         self._failures = 0
         self._open_until = 0.0
         self._retry_until = 0.0
+        self._search_until = 0.0
         self._in_flight = 0
         self._background_in_flight = 0
         self._waiting = 0
         self._freed: asyncio.Future[None] | None = None
 
-    def turn(self, *, first: bool, page: bool) -> _PacerTurn:
-        return _PacerTurn(self, first=first, page=page)
+    def turn(self, *, first: bool, page: bool, search: bool = False) -> _PacerTurn:
+        return _PacerTurn(self, first=first, page=page, search=search)
 
     async def __aenter__(self) -> None:
         on_page = page_turn.get()
@@ -812,7 +822,7 @@ class Pacer:
     ) -> None:
         self.leave(page=page_turn.get())
 
-    def _refusal(self, now: float) -> ArchidektError | None:
+    def _refusal(self, now: float, search: bool = False) -> ArchidektError | None:
         if now < self._open_until:
             return ArchidektError(
                 "unavailable",
@@ -826,6 +836,8 @@ class Pacer:
                 sent=False,
                 retry_after=self._retry_until - now,
             )
+        if search and now < self._search_until:
+            return searches_paused(self._search_until - now, sent=False)
         return None
 
     def _cap_wait(self, now: float, page: bool) -> float:
@@ -857,19 +869,19 @@ class Pacer:
             self._freed = asyncio.get_running_loop().create_future()
         await asyncio.wait({self._freed}, timeout=timeout)
 
-    async def enter(self, *, first: bool, page: bool) -> None:
+    async def enter(self, *, first: bool, page: bool, search: bool = False) -> None:
         started = time.perf_counter()
         try:
-            await self._enter(first=first, page=page)
+            await self._enter(first=first, page=page, search=search)
         finally:
             add_time(pacer_time, time.perf_counter() - started)
 
-    async def _enter(self, *, first: bool, page: bool) -> None:
+    async def _enter(self, *, first: bool, page: bool, search: bool) -> None:
         while True:
             await self._lock.acquire(first=first)
             held = True
             try:
-                refused = self._refusal(time.monotonic())
+                refused = self._refusal(time.monotonic(), search)
                 if refused is not None:
                     raise refused
                 wait = self._cap_wait(time.monotonic(), page)
@@ -915,6 +927,11 @@ class Pacer:
         if self._freed is not None and not self._freed.done():
             self._freed.set_result(None)
 
+    def record_search_limit(self, retry_after: float) -> float:
+        wait = min(retry_after, self.MAX_RETRY_AFTER)
+        self._search_until = max(self._search_until, time.monotonic() + wait)
+        return max(0.0, self._search_until - time.monotonic())
+
     def retry_wait(self) -> float:
         return max(0.0, self._retry_until - time.monotonic())
 
@@ -943,17 +960,18 @@ class Pacer:
 
 
 class _PacerTurn:
-    def __init__(self, pacer: Pacer, *, first: bool, page: bool):
-        self.pacer, self.first, self.page = pacer, first, page
+    def __init__(self, pacer: Pacer, *, first: bool, page: bool, search: bool):
+        self.pacer, self.first, self.page, self.search = pacer, first, page, search
 
     async def __aenter__(self) -> None:
-        await self.pacer.enter(first=self.first, page=self.page)
+        await self.pacer.enter(first=self.first, page=self.page, search=self.search)
 
     async def __aexit__(self, *exc: Any) -> None:
         self.pacer.leave(page=self.page)
 
 
 CARD_PATH = "/cards/v2/"
+SEARCH_PATH = "/decks/v3/"
 CACHE_MAX_ENTRIES = 500
 BACKOFF_CAP = 10.0
 no_retry: contextvars.ContextVar[bool] = contextvars.ContextVar("archidekt_no_retry", default=False)
@@ -1064,7 +1082,7 @@ class ArchidektClient(AccountRequests):
         self.card_cache_seconds = max(0.0, float(card_cache_seconds))
         self._cache: dict[str, tuple[float, Any]] = {}
         self._flights: dict[str, tuple[int, asyncio.Future[Any]]] = {}
-        self._bracket_parts: dict[str, tuple[float, dict[int, SearchPage]]] = {}
+        self._bracket_parts: dict[str, tuple[float, dict[tuple[int | None, int], SearchPage]]] = {}
         self._writes_begun = 0
         self._writes_out = 0
         self.stats = {
@@ -1356,7 +1374,8 @@ class ArchidektClient(AccountRequests):
     ) -> Any:
         on_page = page_turn.get()
         reading = on_page and ((method == "GET" and patient.get() is None) or hand_save.get())
-        async with self.pacer.turn(first=on_page, page=reading):
+        search = method == "GET" and path == SEARCH_PATH
+        async with self.pacer.turn(first=on_page, page=reading, search=search):
             self.stats["requests"] += 1
             try:
                 if upload is not None:
@@ -1373,6 +1392,9 @@ class ArchidektClient(AccountRequests):
                 raise ArchidektError("unavailable", words, retryable=True) from exc
             if resp.status_code == 429:
                 asked = retry_after_seconds(resp.headers.get("Retry-After"))
+                if search:
+                    left = self.pacer.record_search_limit(asked)
+                    raise searches_paused(max(asked, left))
                 self.pacer.record(False, asked, breaker=patient.get() is None)
                 raise ArchidektError(
                     "rate_limited",
@@ -1466,7 +1488,7 @@ class ArchidektClient(AccountRequests):
             params = {**flt, "orderBy": "-updatedAt", "pageSize": 50}
             if page > 1:
                 params["page"] = page
-            body = await self._request("GET", "/decks/v3/", token=token, params=params)
+            body = await self._request("GET", SEARCH_PATH, token=token, params=params)
             results = body.get("results") if isinstance(body, dict) else None
             if not isinstance(results, list):
                 raise ArchidektError("contract", "Unexpected deck list shape.")
@@ -1547,7 +1569,7 @@ class ArchidektClient(AccountRequests):
     async def _search_page(self, params: dict[str, Any], page: int) -> SearchPage:
         if page > 1:
             params = {**params, "page": int(page)}
-        body = await self._request("GET", "/decks/v3/", params=params)
+        body = await self._request("GET", SEARCH_PATH, params=params)
         results = body.get("results") if isinstance(body, dict) else None
         if not isinstance(results, list):
             raise ArchidektError("contract", "Unexpected deck search shape.")
@@ -1557,57 +1579,62 @@ class ArchidektClient(AccountRequests):
         return SearchPage(results, count, bool(body.get("next")))
 
     async def _brackets_down(self, params: dict[str, Any], page: int) -> SearchPage:
-        parts = self._parts_of(json.dumps(params, sort_keys=True), fresh=page == 1)
+        parts = self._parts_of(json.dumps(params, sort_keys=True))
+        up = {**params, "orderBy": BRACKET_UP}
 
-        async def ask(bracket: int, number: int) -> SearchPage:
-            if number == 1 and bracket in parts:
-                return parts[bracket]
-            got = await self._search_page({**params, "edhBracket": bracket} if bracket else params, number)
-            if bracket and any(_int(d.get("edhBracket")) != bracket for d in got.decks):
+        async def ask(which: int | None, number: int) -> SearchPage:
+            if (which, number) in parts:
+                return parts[which, number]
+            query = up if which is None else {**params, "edhBracket": which} if which else params
+            got = await self._search_page(query, number)
+            if which and any(_int(d.get("edhBracket")) != which for d in got.decks):
                 raise ArchidektError("contract", "A deck search by bracket listed another bracket.")
-            if number == 1:
-                parts[bracket] = got
+            for old in [k for k in parts if k[1] != 1]:
+                del parts[old]
+            parts[which, number] = got
             return got
 
-        whole = await ask(0, 1)
-        if not whole.more:
-            decks = sorted(whole.decks, key=lambda d: _int(d.get("edhBracket")), reverse=True)
-            return SearchPage(decks if page == 1 else [], whole.count, False)
+        whole = await ask(None, 1)
         size = len(whole.decks)
         start, end = (page - 1) * size, page * size
+        ranked = [d for d in whole.decks if d.get("edhBracket")]
+        ranked.sort(key=lambda d: _int(d["edhBracket"]), reverse=True)
+        if not whole.more:
+            unset = [d for d in whole.decks if not d.get("edhBracket")]
+            return SearchPage(ranked + unset if page == 1 else [], whole.count, False)
         out: list[dict[str, Any]] = []
         before = 0
 
-        async def part(bracket: int, total: int) -> list[dict[str, Any]]:
+        async def part(which: int, total: int) -> list[dict[str, Any]]:
             taken: list[dict[str, Any]] = []
             low, high = max(start - before, 0), min(end - before, total)
             for number in range(low // size + 1, -(-high // size) + 1) if low < high else ():
-                got = await ask(bracket, number)
+                got = await ask(which, number)
                 skip = (number - 1) * size
                 taken += got.decks[max(low - skip, 0) : high - skip]
             return taken
 
-        for bracket in BRACKETS_DOWN:
-            first = await ask(bracket, 1)
-            if first.count is None and first.more:
-                raise ArchidektError("contract", "A deck search by bracket has no count.")
-            total = first.count if first.count is not None else len(first.decks)
-            out += await part(bracket, total)
-            before += total
-            if before >= end:
-                break
+        if len(ranked) < size:
+            out += ranked[start:end]
+            before = len(ranked)
         else:
+            for bracket in BRACKETS_DOWN:
+                first = await ask(bracket, 1)
+                if first.count is None and first.more:
+                    raise ArchidektError("contract", "A deck search by bracket has no count.")
+                total = first.count if first.count is not None else len(first.decks)
+                out += await part(bracket, total)
+                before += total
+                if before >= end:
+                    break
+        if before < end:
             out += [d for d in await part(0, end - before) if not d.get("edhBracket")]
         more = end < whole.count if whole.count is not None else len(out) == size
         return SearchPage(out, whole.count, more)
 
-    def _parts_of(self, query: str, *, fresh: bool) -> dict[int, SearchPage]:
+    def _parts_of(self, query: str) -> dict[tuple[int | None, int], SearchPage]:
         now = time.monotonic()
-        kept = {
-            k: v
-            for k, v in self._bracket_parts.items()
-            if now - v[0] < BRACKET_PARTS_SECONDS and not (fresh and k == query)
-        }
+        kept = {k: v for k, v in self._bracket_parts.items() if now - v[0] < BRACKET_PARTS_SECONDS}
         if query not in kept:
             kept = dict(list(kept.items())[-(BRACKET_PARTS_MAX - 1) :])
             kept[query] = (now, {})

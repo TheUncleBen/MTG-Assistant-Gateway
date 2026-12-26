@@ -2265,8 +2265,13 @@ def _rows_kept_first(deck: Deck, rows: list[Any]) -> list[Any]:
 MAX_RESTORE_ENTRIES = 150
 
 
+def category_key(categories: Any) -> tuple[str, ...]:
+    first, *rest = categories or [""]
+    return (first, *sorted(rest))
+
+
 def _rel_key(card: Any) -> tuple[int | None, str, tuple[str, ...]]:
-    return (card.card_id, card.modifier or "Normal", tuple(card.categories))
+    return (card.card_id, card.modifier or "Normal", category_key(card.categories))
 
 
 def _rel_fields(card: Any) -> dict[str, Any]:
@@ -2319,11 +2324,13 @@ def copy_marks(source: Deck, copy: Deck) -> tuple[list[dict[str, Any]], list[str
                 entry["modifications"]["customCmc"] = card.custom_cmc
             entries.append(entry)
 
-    def custom_rows(deck: Deck) -> Counter[tuple[str, int, tuple[str, ...]]]:
-        return Counter((c.name, c.quantity, tuple(c.categories)) for c in deck.custom_cards)
-
-    for name, quantity, cats in (custom_rows(source) - custom_rows(copy)).elements():
-        gone.append(f"“{name}” (no row of {quantity}× in {', '.join(cats) or 'no category'})")
+    there = Counter((c.name, c.quantity, category_key(c.categories)) for c in copy.custom_cards)
+    for c in source.custom_cards:
+        key = (c.name, c.quantity, category_key(c.categories))
+        if there[key]:
+            there[key] -= 1
+        else:
+            gone.append(f"“{c.name}” (no row of {c.quantity}× in {', '.join(c.categories) or 'no category'})")
     return entries, wrong, list(dict.fromkeys(gone))
 
 
@@ -10553,7 +10560,8 @@ def category_mismatches(before: Deck, plan: list[dict[str, Any]], after: Deck) -
             stuck = [
                 m["name"]
                 for m in p.get("moves") or []
-                if m["relation_id"] in rows_after and rows_after[m["relation_id"]].categories != m["to"]
+                if m["relation_id"] in rows_after
+                and category_key(rows_after[m["relation_id"]].categories) != category_key(m["to"])
             ]
             if stuck:
                 out.append(f"“{p['was']['name']}” (cards that did not move: {', '.join(sorted(set(stuck)))})")
@@ -10670,9 +10678,9 @@ def _printing_mismatches(verified: Deck, specs: list[dict[str, Any]]) -> list[st
             for c in new_rows:
                 got[c.modifier or "Normal"] = got.get(c.modifier or "Normal", 0) + c.quantity
             want_cats = sorted(
-                tuple(r["categories"]) for r in spec.get("rows", []) for _ in range(r["quantity"])
+                category_key(r["categories"]) for r in spec.get("rows", []) for _ in range(r["quantity"])
             )
-            got_cats = sorted(tuple(c.categories) for c in new_rows for _ in range(c.quantity))
+            got_cats = sorted(category_key(c.categories) for c in new_rows for _ in range(c.quantity))
             ok = (
                 sum(c.quantity for c in new_rows) == int(spec["quantity"])
                 and got == spec.get("modifiers", {spec.get("modifier"): int(spec["quantity"])})
@@ -10708,11 +10716,7 @@ def _category_mismatches(verified: Deck, want: dict[int, list[str]]) -> list[str
     out = set()
     for rel, cats in want.items():
         row = rows.get(rel)
-        if (
-            row is None
-            or sorted(row.categories) != sorted(cats)
-            or list(row.categories)[:1] != list(cats)[:1]
-        ):
+        if row is None or category_key(row.categories) != category_key(cats):
             out.add(row.name if row else f"deck row {rel}")
     return sorted(out)
 

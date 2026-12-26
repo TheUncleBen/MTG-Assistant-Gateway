@@ -73,6 +73,9 @@ EDITS = [
     {"action": "set_quantity", "card_name": "Island", "quantity": 12},
 ]
 
+APPLY_SECONDS = 600.0
+APPLY_POLL = 2.0
+
 
 class Abort(Exception):
     pass
@@ -150,9 +153,17 @@ class Run:
         else:
             r = await self.review_page(pid, "apply")
             said = {"http": r.status_code, "location": r.headers.get("location")}
-        done = await self.tool("get_proposal", {"proposal_id": pid})
+        done = await self.finished(pid)
         done["apply_said"] = said
         return done
+
+    async def finished(self, pid: str) -> dict[str, Any]:
+        until = time.monotonic() + APPLY_SECONDS
+        while True:
+            done = await self.tool("get_proposal", {"proposal_id": pid})
+            if done.get("state") != "applying" or time.monotonic() >= until:
+                return done
+            await asyncio.sleep(APPLY_POLL)
 
     async def browser_edit(self, deck_id: str, changes: list[dict[str, Any]]) -> dict[str, Any]:
         csrf = await self.csrf("/account/details")
@@ -495,7 +506,7 @@ class Run:
         if created.get("ok"):
             pid = created["proposal_id"]
             r = await self.review_page(pid, "apply")
-            done = await self.tool("get_proposal", {"proposal_id": pid})
+            done = await self.finished(pid)
             deck = await self.touchable(new_id)
             counts = {c["name"]: c["quantity"] for c in deck.get("cards", [])}
             self.step(

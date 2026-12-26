@@ -304,10 +304,10 @@ async def test_pages_take_the_page_turn_and_assistants_do_not(stack: Stack, monk
     seen: list[bool] = []
     real = Pacer.enter
 
-    async def recording(self: Pacer, *, first: bool, page: bool) -> None:
+    async def recording(self: Pacer, *, first: bool, page: bool, search: bool = False) -> None:
         seen.append(first)
         assert first == archidekt_mod.page_turn.get()
-        await real(self, first=first, page=page)
+        await real(self, first=first, page=page, search=search)
 
     monkeypatch.setattr(Pacer, "enter", recording)
     token = await linked_user(stack)

@@ -127,11 +127,23 @@ async def test_later_pages_ask_only_for_what_was_not_read_yet() -> None:
     ark = _ark([4] * 3 + [None] * 30, page_size=5)
     client = _client(ark)
     asked = []
-    for page in (1, 2, 3, 4, 1):
+    for page in (1, 2, 3, 4, 1, 2):
         before = len(ark.search_params)
         await client.search_decks(name="landfall", order_by="-edhBracket", page=page)
         asked.append(len(ark.search_params) - before)
-    assert asked == [6, 1, 2, 2, 6]
+    assert asked == [2, 1, 1, 1, 0, 1]
+
+
+@pytest.mark.parametrize("brackets", [MIXED, [1] * 30 + [None] * 30, [None] * 40, [5, 1] * 20, [3] * 40])
+async def test_paging_on_costs_few_searches(brackets: list[int | None]) -> None:
+    ark = _ark(brackets, page_size=5)
+    client = _client(ark)
+    asked = []
+    for page in range(1, len(brackets) // 5 + 1):
+        before = len(ark.search_params)
+        await client.search_decks(name="landfall", order_by="-edhBracket", page=page)
+        asked.append(len(ark.search_params) - before)
+    assert asked[0] <= 7 and sum(asked) <= len(asked) + 7
 
 
 async def test_the_parts_kept_for_one_search_stay_out_of_another(

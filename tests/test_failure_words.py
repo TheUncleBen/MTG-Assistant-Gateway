@@ -153,8 +153,9 @@ async def test_one_outage_reads_the_same_in_the_tools_and_on_the_home_page(
     svc = stack.h.app.state.gateway.decks
     sub = svc.db._one("SELECT sub FROM users", ())["sub"]
     pacer = svc.client.pacer
-    first = outage(state, again=state == "slow_down")
-    after = outage("slow_down", again=True) if state == "slow_down" else None
+    limited = state == "slow_down"
+    first = outage("searches" if limited else state, again=limited)
+    after = outage("slow_down", again=True) if limited else None
     try:
         svc.forget_member(sub)
         stack.ark.inject = [answer] * 40
@@ -163,19 +164,45 @@ async def test_one_outage_reads_the_same_in_the_tools_and_on_the_home_page(
         assert said[0] == first, said
         assert said[1] in {first, after, outage("paused", again=True)}, said
         if state == "slow_down":
-            assert said == [first, first], said
-        pacer._failures = pacer._open_until = pacer._retry_until = 0
+            assert said == [first, after], said
+        pacer._failures = pacer._open_until = pacer._retry_until = pacer._search_until = 0
         svc.forget_member(sub)
         stack.ark.inject = [answer] * 40
         home = (await b.http.get("/", headers=NAV)).text
         assert html.escape(first) in home, home.split("<h2>My decks", 1)[-1][:300]
         assert "did not answer in time" not in home
-        pacer._failures = pacer._open_until = pacer._retry_until = 0
+        pacer._failures = pacer._open_until = pacer._retry_until = pacer._search_until = 0
         svc.forget_member(sub)
         stack.ark.inject = [answer] * 40
         panel = (await b.http.get("/api/decks/mine?shape=recent")).json()
         assert html.escape(first) in panel["html"], panel
     finally:
         stack.ark.inject = []
-        pacer._failures = pacer._open_until = pacer._retry_until = 0
+        pacer._failures = pacer._open_until = pacer._retry_until = pacer._search_until = 0
+        await b.aclose()
+
+
+async def test_a_member_sees_which_part_is_paused_and_still_opens_and_saves_a_deck(stack: Stack) -> None:
+    import html
+
+    from mtg_gateway.busy import outage
+
+    b = await _linked(stack)
+    svc = stack.h.app.state.gateway.decks
+    try:
+        stack.ark.inject = [(429, "30")]
+        page = (await b.http.get("/search?name=landfall", headers=NAV)).text
+        assert html.escape(outage("searches", again=True)) in page
+        assert stack.ark.inject == []
+        svc.forget_member(svc.db._one("SELECT sub FROM users", ())["sub"])
+        listed = html.unescape((await b.http.get("/decks", headers=NAV)).text)
+        assert outage("searches") in listed and outage("slow_down") not in listed, listed[-3000:]
+        shown = await b.http.get("/decks/42", headers=NAV)
+        assert shown.status_code == 200 and "paused for now" not in shown.text
+        sub = svc.db._one("SELECT sub FROM users", ())["sub"]
+        change = {"action": "set_quantity", "card_name": "Cultivate", "quantity": 2}
+        proposal = await svc.propose(sub, "42", [change])
+        assert (await svc.apply(sub, proposal["proposal_id"], via="browser"))["state"] == "applied"
+    finally:
+        svc.client.pacer._search_until = 0
         await b.aclose()

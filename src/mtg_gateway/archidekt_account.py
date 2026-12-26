@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
-from .archidekt import DECK_ID_RE, ArchidektError, rich_doc
+from .archidekt import DECK_ID_RE, SEARCH_PATH, ArchidektError, rich_doc
 from .digits import is_digits
 
 if TYPE_CHECKING:
@@ -329,7 +329,7 @@ class AccountRequests:
             params["ownerUsername"] = owner
         if bookmarks:
             params["bookmarks"] = "true"
-        body = await self._request("GET", "/decks/v3/", token=token, params=params, fresh=True)
+        body = await self._request("GET", SEARCH_PATH, token=token, params=params, fresh=True)
         if not isinstance(body, dict) or not isinstance(body.get("results"), list):
             raise ArchidektError("contract", "Unexpected package list shape.")
         return body

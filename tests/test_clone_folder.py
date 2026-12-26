@@ -421,3 +421,58 @@ async def test_a_custom_card_in_another_category_of_the_copy_is_named(stack: Sta
     assert decks_mod.copy_marks(source, copy) == ([], [], [])
     card.categories = ["Elsewhere"]
     assert decks_mod.copy_marks(source, copy) == ([], [], [f"“{card.name}” (no row of 2× in Ramp)"])
+
+
+def _reorder_after_writes(ark: FakeArchidekt, turn: Callable[[list[str]], list[str]]) -> None:
+    inner = ark.transport.handler
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        answer = inner(request)
+        if request.url.path.endswith("/modifyCards/v2/"):
+            for row in ark.decks[int(request.url.path.split("/")[3])]["cards"]:
+                row["categories"] = turn(row["categories"] or [])
+        return answer
+
+    ark.transport.handler = handler
+
+
+async def test_a_copy_whose_later_categories_come_back_in_another_order_is_right(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ark = stack.ark
+    monkeypatch.setattr(decks_mod, "EDIT_REREAD_DELAY", 0.0)
+    await linked_user(stack)
+    _mark(ark)
+    ark.decks[42]["cards"][0]["categories"] = ["Ramp", "Win Con", "Land", "Creature"]
+    _reorder_after_writes(ark, lambda c: [*c[:1], *sorted(c[1:])])
+    decks = stack.h.app.state.gateway.decks
+    out = await _apply(stack, (await decks.propose_clone(SUB, "42", "Copy"))["proposal_id"])
+    made = ark.decks[int(out["result"]["deck_id"])]
+    assert made["cards"][0]["categories"] == ["Ramp", "Creature", "Land", "Win Con"]
+    assert out["result"]["verified"] is True
+
+
+async def test_a_copy_with_another_first_category_is_still_named(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ark = stack.ark
+    monkeypatch.setattr(decks_mod, "EDIT_REREAD_DELAY", 0.0)
+    await linked_user(stack)
+    _mark(ark)
+    ark.decks[42]["cards"][0]["categories"] = ["Ramp", "Win Con"]
+    _reorder_after_writes(ark, lambda c: c[::-1])
+    decks = stack.h.app.state.gateway.decks
+    p = await decks.propose_clone(SUB, "42")
+    with pytest.raises(DeckError) as exc:
+        await decks.apply(SUB, p["proposal_id"], via="browser")
+    assert "in Ramp, Win Con)" in str(exc.value)
+
+
+def test_a_restore_leaves_a_card_alone_whose_later_categories_only_changed_order() -> None:
+    raw = json.loads(json.dumps(FakeArchidekt().decks[42]))
+    raw["cards"][0]["categories"] = ["Ramp", "Win Con", "Land"]
+    then = parse_deck(json.loads(json.dumps(raw)))
+    raw["cards"][0]["categories"] = ["Ramp", "Land", "Win Con"]
+    assert decks_mod.restore_rows(then, parse_deck(json.loads(json.dumps(raw)))) == ([], [])
+    raw["cards"][0]["categories"] = ["Land", "Ramp", "Win Con"]
+    assert decks_mod.restore_rows(then, parse_deck(raw))[0]

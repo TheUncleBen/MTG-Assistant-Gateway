@@ -80,6 +80,23 @@ def test_only_the_live_mode_lifts_the_offline_guard(monkeypatch: pytest.MonkeyPa
     assert logging.getLogger("mtg_gateway").level == logging.NOTSET
 
 
+async def test_the_live_check_waits_for_an_apply_that_goes_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.live import archidekt_rw as live
+
+    states = ["applying", "applying", "applied", "never read"]
+
+    async def tool(_name: str, _args: dict) -> dict:
+        return {"state": states.pop(0)}
+
+    monkeypatch.setattr(live, "APPLY_POLL", 0.0)
+    run = object.__new__(live.Run)
+    run.tool = tool
+    assert (await run.finished("p1"))["state"] == "applied"
+    monkeypatch.setattr(live, "APPLY_SECONDS", 0.0)
+    states.insert(0, "applying")
+    assert (await run.finished("p1"))["state"] == "applying"
+
+
 def _make_secrets(folder: Path) -> str:
     script = ROOT / "deploy/compose/make-secrets.sh"
     return subprocess.run(
