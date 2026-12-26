@@ -56,6 +56,10 @@ Version numbers are dates now, and four libraries get their security updates.
   **Download the app (APK)** on the setup page's Android section (`/install?for=android`) installs
   over the old app and keeps its data. From this version on, the app finds its updates by itself
   again.
+- **Redeploy the whole stack, not only the gateway.** The notification server moves to ntfy 2.39.0,
+  a security update, and only the new stack file (or `docker-compose.yml`) brings it. Members
+  do nothing: phones connect again by themselves. Messages still waiting for a phone that is
+  offline at that moment are dropped, as at every restart of that service; they stay in Alerts.
 - **The research image is `1.3.2-mag9`.** The example stack and compose files name it; change it
   if you pinned the image yourself. Only two library versions changed in it (see Security), and
   one of its own tests that had a fixed date.
@@ -284,6 +288,9 @@ Version numbers are dates now, and four libraries get their security updates.
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.
 - A connected app's token reads only what the consent page says (see the upgrade notes).
+- The notification server is ntfy 2.39.0 (was 2.31.1), which holds the security fixes of its
+  releases 2.38.1 to 2.39.0. In the stack only the gateway can reach it, and a member's text
+  is never handed to it as a template.
 - Four libraries move to the releases that fix published advisories: Pillow 13.0.0 (picture
   uploads: memory-safety and slow-file fixes), joserfc 1.7.6 (oversized sign-in tokens),
   certifi 2026.11.20 (the advisory: "Eight eMudhra intermediate CA certificates that chain to

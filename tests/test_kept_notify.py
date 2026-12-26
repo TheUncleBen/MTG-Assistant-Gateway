@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import threading
 import time
@@ -25,6 +26,33 @@ NOTIFY_URL = "https://ntfy.test"
 def _notifier(handler: Any) -> notify.Notifier:
     http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     return notify.Notifier(NOTIFY_URL, "secret-token", None, "https://mtg.test", http=http)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{{.title}}",
+        "{{ range until 9 }}a{{ end }}",
+        "a\r\nTemplate: yes",
+        '"},"template":"yes"',
+        "?template=yes",
+    ],
+)
+async def test_a_members_text_stays_text_and_never_asks_ntfy_for_a_template(text: str) -> None:
+    seen: list[httpx.Request] = []
+
+    def keep(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={})
+
+    assert await _notifier(keep).publish("mtg-topic", text, text, "/a", tags="report", group="a-1")
+    [sent] = seen
+    assert str(sent.url) == NOTIFY_URL + "/"
+    asks = {"template", "tpl", "x-template", "x-tpl"}
+    assert not asks & set(sent.headers) and "Template" not in str(sent.headers)
+    body = json.loads(sent.content)
+    assert set(body) == {"topic", "title", "message", "click", "tags", "sequence_id"}
+    assert (body["title"], body["message"]) == (text, text)
 
 
 @pytest.mark.parametrize("failure", [httpx.ReadTimeout, httpx.RemoteProtocolError])
