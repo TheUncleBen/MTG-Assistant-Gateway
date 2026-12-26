@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+import pytest
+
+from .test_suggest_browser import Server
+from .test_text_zoom_browser import ROOT_200, TEXT_200
+from .test_topbar_browser import _open, _session, chromium, server
+from .waits import resize
+
+__all__ = ["chromium", "server"]
+
+BAR = """() => {
+  const bar = document.querySelector('.tabbar'), foot = bar.getBoundingClientRect(),
+    more = bar.querySelector('details.more');
+  const items = [...bar.querySelectorAll('.lbl')].filter(e => e.getClientRects().length)
+    .map(e => {
+    const words = document.createRange(); words.selectNodeContents(e);
+    const w = words.getBoundingClientRect(), box = e.parentElement.getBoundingClientRect();
+    return {label: e.textContent,
+      left: w.left, right: w.right, row: Math.round(w.top), middle: box.left + box.width / 2};
+  });
+  const pairs = items.slice(1).map((b, i) => [items[i], b]).filter(([a, b]) => a.row === b.row);
+  more.open = true;
+  const sheet = more.querySelector('.menu.sheet').getBoundingClientRect();
+  more.open = false;
+  return {labels: items.map(i => i.label), rows: new Set(items.map(i => i.row)).size,
+    gap: Math.min(...pairs.map(([a, b]) => b.left - a.right)),
+    steps: pairs.map(([a, b]) => b.middle - a.middle),
+    left: Math.min(...items.map(i => i.left)), right: innerWidth - Math.max(...items.map(i => i.right)),
+    top: foot.top, height: foot.height,
+    room: parseFloat(getComputedStyle(document.querySelector('main')).paddingBottom),
+    sheet: {top: sheet.top, bottom: sheet.bottom}};
+}"""
+
+
+def _bar(
+    chromium, server: Server, width: int, size: str, *, scripts: bool = False, height: int = 780
+) -> dict:
+    sid = server.sign_in()
+    with _session(chromium) as browser:
+        ctx = browser.new_context(
+            viewport={"width": width, "height": height},
+            has_touch=True,
+            is_mobile=True,
+            java_script_enabled=scripts,
+        )
+        ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
+        page = ctx.new_page()
+        resize(page, {"width": width, "height": height})
+        _open(page, f"{server.base}/")
+        if size == "page":
+            page.evaluate(ROOT_200)
+        if size == "text":
+            page.evaluate(TEXT_200)
+        return page.evaluate(BAR)
+
+
+@pytest.mark.parametrize("width", [320, 360, 390])
+def test_without_scripts_doubled_labels_that_would_overlap_take_two_rows(
+    chromium, server: Server, width: int
+) -> None:
+    got = _bar(chromium, server, width, "text")
+    assert got["labels"] == ["Home", "Decks", "Binder", "Assistant", "More"]
+    assert got["gap"] >= 8 and got["left"] >= 0 and got["right"] >= 0, got
+    assert got["rows"] == 2 and got["height"] <= got["room"], got
+    assert max(got["steps"][:2]) - min(got["steps"][:2]) < 1, got
+    assert got["sheet"]["bottom"] <= got["top"] and got["sheet"]["top"] >= 0, got
+
+
+def test_the_opened_menu_stays_on_a_short_screen(chromium, server: Server) -> None:
+    got = _bar(chromium, server, 320, "text", height=568)
+    assert got["sheet"]["top"] >= 0 and got["sheet"]["bottom"] <= got["top"], got
+
+
+@pytest.mark.parametrize(
+    ("width", "size", "scripts"),
+    [
+        *((w, "", False) for w in (320, 360, 412, 599)),
+        *((w, "page", False) for w in (320, 360, 412, 599)),
+        (412, "text", False),
+        (599, "text", False),
+        *((w, size, True) for w in (320, 360) for size in ("", "page", "text")),
+    ],
+)
+def test_the_menu_keeps_one_row_everywhere_else(
+    chromium, server: Server, width: int, size: str, scripts: bool
+) -> None:
+    got = _bar(chromium, server, width, size, scripts=scripts)
+    assert got["rows"] == 1 and got["gap"] > 0, got
+    assert all(abs(step - width / 5) < 1 for step in got["steps"]), got
+    assert abs(780 - got["sheet"]["bottom"] - (64 if size else 63)) < 1.1, got
