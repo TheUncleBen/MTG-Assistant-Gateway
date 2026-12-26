@@ -626,7 +626,8 @@ def test_custom_card_pictures_on_my_lists(server: Server, width: int, theme: str
         crop = box.locator(".lp-crop[data-crop='f']")
         cur = crop.locator("img.lp-cur")
         assert cur.get_attribute("src") == "/lists/api/custom_picture/41?face=front"
-        assert abs(cur.bounding_box()["width"] - crop.bounding_box()["width"]) <= 6
+        off = "i => i.closest('.lp-crop').getBoundingClientRect().width - i.getBoundingClientRect().width"
+        assert abs(cur.evaluate(off)) <= 6
         _fits(page, "edit box", width)
         _close_box(page)
         ranger.locator(".kebab").click()
