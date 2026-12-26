@@ -166,7 +166,10 @@ async def test_the_change_log_says_that_archidekt_lists_only_the_newest_100(
         page = (await b.http.get("/history/archidekt?deck_id=42", headers=NAV)).text
         assert page.count("Added 1 Card") == min(rows, 100)
         assert ("Archidekt lists at most the 100 newest changes of a deck." in page) is note
-        assert "Older entries" not in page
+        again = (await b.http.get("/history/archidekt?deck_id=42&page=2", headers=NAV)).text
+        assert again.count("Added 1 Card") == min(rows, 100)
+        for link in ("Older entries", "Newer entries"):
+            assert link not in page and link not in again
     finally:
         await b.aclose()
 

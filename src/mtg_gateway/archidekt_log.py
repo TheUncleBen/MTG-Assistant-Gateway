@@ -11,7 +11,6 @@ from starlette.responses import RedirectResponse, Response
 from . import ui
 from .archidekt import LOG_ROWS_MAX, removed_rows
 from .decks import DeckError, _clean_deck_id, current_client
-from .digits import is_digits
 from .theme import esc, time_html
 
 if TYPE_CHECKING:
@@ -47,12 +46,12 @@ def when_ts(text: str) -> int | None:
         return None
 
 
-async def read(decks: DeckService, sub: str, deck_id: str, page: int = 1) -> dict[str, Any]:
+async def read(decks: DeckService, sub: str, deck_id: str) -> dict[str, Any]:
     deck = await decks.get_own_deck(sub, _clean_deck_id(deck_id))
     log: dict[str, Any] | None = None
     error = ""
     try:
-        log = await decks._call(sub, lambda token, *_: decks.client.deck_logs(token, deck.id, page))
+        log = await decks._call(sub, lambda token, *_: decks.client.deck_logs(token, deck.id))
     except DeckError as exc:
         if exc.kind not in ("changed", "not_found", "contract", "unavailable", "forbidden"):
             raise
@@ -60,7 +59,6 @@ async def read(decks: DeckService, sub: str, deck_id: str, page: int = 1) -> dic
     return {
         "deck_id": deck.id,
         "deck_name": deck.name,
-        "page": max(1, int(page)),
         "log": log,
         "log_error": error,
         "removed": removed_rows(deck),
@@ -105,19 +103,7 @@ def page_html(got: dict[str, Any], csrf_in: str) -> str:
         log_html = "<p class='muted'>Archidekt has no changes logged for this deck.</p>"
     else:
         items = "".join(_entry_html(e) for e in log["entries"])
-        older = (
-            ui.cap_link("Older entries", f"{PAGE}?deck_id={quote(did)}&page={got['page'] + 1}")
-            if log["has_more"]
-            else ""
-        )
-        newer = (
-            ui.cap_link("Newer entries", f"{PAGE}?deck_id={quote(did)}&page={got['page'] - 1}")
-            if got["page"] > 1
-            else ""
-        )
-        log_html = f"<ol class='entries'>{items}</ol>" + (
-            f"<p class='ui-actions'>{newer}{older}</p>" if older or newer else ""
-        )
+        log_html = f"<ol class='entries'>{items}</ol>"
         if len(log["entries"]) >= LOG_ROWS_MAX:
             log_html += f"<p class='muted'>{esc(LOG_LIMIT_NOTE)}</p>"
     removed = got["removed"]
@@ -174,10 +160,8 @@ def add_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> None:
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request)
-        raw_page = q.get("page") or "1"
-        num = int(raw_page) if is_digits(raw_page) and 0 < int(raw_page) <= 500 else 1
         try:
-            got = await read(decks, sub, q.get("deck_id") or "", num)
+            got = await read(decks, sub, q.get("deck_id") or "")
         except DeckError as exc:
             return problem(sub, sid, exc, "/history")
         csrf_in = f"<input type='hidden' name='csrf' value='{esc(_csrf(h.s, sid))}'>"

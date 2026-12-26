@@ -2071,22 +2071,18 @@ class ArchidektClient(AccountRequests):
             raise
         return find_user(props, username)
 
-    async def deck_logs(self, token: str, deck_id: str, page: int = 1) -> dict[str, Any]:
+    async def deck_logs(self, token: str, deck_id: str) -> dict[str, Any]:
         if not DECK_ID_RE.fullmatch(str(deck_id)):
             raise ArchidektError("contract", "Deck ID is not a number.")
-        body = await self._request(
-            "GET", f"/decks/{deck_id}/logs/", token=token, params={"page": max(1, int(page))}, fresh=True
-        )
+        body = await self._request("GET", f"/decks/{deck_id}/logs/", token=token, fresh=True)
         rows = body.get("results") if isinstance(body, dict) else body
         if not isinstance(rows, list):
             raise ArchidektError(
                 "changed", "Archidekt's change log came back in a layout the gateway can't read."
             )
-        count = body.get("count") if isinstance(body, dict) else None
         return {
             "entries": [log_entry(r) for r in rows if isinstance(r, dict)],
             "has_more": bool(body.get("next")) if isinstance(body, dict) else False,
-            "count": count if isinstance(count, int) and not isinstance(count, bool) else None,
         }
 
     async def delete_deck_relation(self, token: str, relation_id: int) -> Any:

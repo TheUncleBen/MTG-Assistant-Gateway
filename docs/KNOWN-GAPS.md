@@ -133,3 +133,4 @@ Entries 6 to 10 were made by the gateway's own code and read back:
     and format, each first page held only that bracket
     (`src/mtg_gateway/archidekt.py`: `_brackets_down`). The layout of a profile page (`find_user`)
     and of a deck's change log, which holds only the 100 newest changes (`deck_logs`, `log_entry`).
+    Archidekt answers a second page with the same 100, so the page has no older or newer links.
