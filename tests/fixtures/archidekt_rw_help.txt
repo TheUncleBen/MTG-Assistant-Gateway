@@ -14,14 +14,14 @@ tests/conftest.py. Nothing is mocked on the Archidekt side unless --offline.
     # Live, read-only: link, list, read, propose and reject (no deck changes):
     ARCHIDEKT_TEST_USERNAME=... ARCHIDEKT_TEST_PASSWORD=... python -m tests.live.archidekt_rw
 
-    # Live writes: creates a private "MAG-TEST ..." deck and edits only that deck:
+    # Live writes: creates a private "TEST ..." deck and edits only that deck:
     ARCHIDEKT_TEST_USERNAME=... ARCHIDEKT_TEST_PASSWORD=... python -m tests.live.archidekt_rw --write
 
 Safety rules enforced in code:
 * Live mode refuses to start unless ARCHIDEKT_TEST_USERNAME and
   ARCHIDEKT_TEST_PASSWORD are set. The password is never printed or saved.
 * Edits are proposed and applied only for decks this run created, or a deck
-  passed with --deck-id whose name starts with "MAG-TEST". Any other deck
+  passed with --deck-id whose name starts with "TEST ". Any other deck
   aborts the run before a proposal is made, and so does any deck listed in
   ARCHIDEKT_TEST_NEVER_TOUCH (comma-separated ids), whatever its name.
 * Applies go through the browser review page, the gateway's default path.
@@ -35,9 +35,9 @@ lifetime are recorded.
 options:
   -h, --help         show this help message and exit
   --offline          use the in-memory Archidekt stand-in
-  --write            create and edit a MAG-TEST deck
-  --deck-id DECK_ID  an existing deck to read; its name must start with 'MAG-
-                     TEST'
+  --write            create and edit a TEST deck
+  --deck-id DECK_ID  an existing deck to read; its name must start with 'TEST
+                     '
   --mcp-apply        apply with apply_proposal (auto approval mode)
   --out OUT          write the JSON summary here
   --extra-only       with --write and --deck-id: run only the deck-details,

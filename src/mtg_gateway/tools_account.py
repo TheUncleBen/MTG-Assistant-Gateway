@@ -64,7 +64,7 @@ def add_account_tools(state: AppState, h: SimpleNamespace) -> None:
             "Step 1 of copying a deck the user can read (their own, a public deck or a precon) into a "
             "new private deck of the linked account, as Archidekt's Clone deck does; name defaults to "
             "'Copy of - <deck name>'. Returns the proposal (kind 'clone') and review URL; "
-            "apply_proposal copies every card, quantity, category and finish. Low risk "
+            "apply_proposal copies the cards as they stand, description and bracket. Low risk "
             "(assistant_may_apply says if you may apply it). Changes nothing on Archidekt by itself."
         ),
         annotations={"readOnlyHint": True, "destructiveHint": False, "openWorldHint": True},

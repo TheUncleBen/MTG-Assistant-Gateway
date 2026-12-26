@@ -19,6 +19,7 @@ import httpx
 from mtg_gateway.archidekt import ArchidektClient, Pacer
 from mtg_gateway.config import USER_AGENT as _UA
 from mtg_gateway.decks import DeckError, _clean_deck_id
+from tests import conftest
 from tests.conftest import GATEWAY, FakeIdP, Harness, make_settings, proposal_stamp, running, sse_json
 
 USAGE = """Live Archidekt read-write check through the gateway's own code paths.
@@ -34,14 +35,14 @@ tests/conftest.py. Nothing is mocked on the Archidekt side unless --offline.
     # Live, read-only: link, list, read, propose and reject (no deck changes):
     ARCHIDEKT_TEST_USERNAME=... ARCHIDEKT_TEST_PASSWORD=... python -m tests.live.archidekt_rw
 
-    # Live writes: creates a private "MAG-TEST ..." deck and edits only that deck:
+    # Live writes: creates a private "TEST ..." deck and edits only that deck:
     ARCHIDEKT_TEST_USERNAME=... ARCHIDEKT_TEST_PASSWORD=... python -m tests.live.archidekt_rw --write
 
 Safety rules enforced in code:
 * Live mode refuses to start unless ARCHIDEKT_TEST_USERNAME and
   ARCHIDEKT_TEST_PASSWORD are set. The password is never printed or saved.
 * Edits are proposed and applied only for decks this run created, or a deck
-  passed with --deck-id whose name starts with "MAG-TEST". Any other deck
+  passed with --deck-id whose name starts with "TEST ". Any other deck
   aborts the run before a proposal is made, and so does any deck listed in
   ARCHIDEKT_TEST_NEVER_TOUCH (comma-separated ids), whatever its name.
 * Applies go through the browser review page, the gateway's default path.
@@ -52,9 +53,10 @@ Output: one line per step and a JSON summary (--out). Token values never
 appear in it; for the login response only field names and the access token's
 lifetime are recorded.
 """
-PREFIX = "MAG-TEST"
+PREFIX = "TEST"
 NEVER_TOUCH = {d.strip() for d in os.environ.get("ARCHIDEKT_TEST_NEVER_TOUCH", "").split(",") if d.strip()}
 LIVE_BASE = "https://archidekt.com/api"
+LIVE_PER_MINUTE = 28
 USER_AGENT = f"{_UA} live-check"
 
 NEW_DECK_CARDS = [
@@ -133,11 +135,13 @@ class Run:
         return m.group(1)
 
     async def review_page(self, pid: str, action: str) -> httpx.Response:
-        csrf = await self.csrf(f"/proposals/{pid}")
-        shown = proposal_stamp(self.h, self.browser, pid)
-        return await self.browser.post(
-            f"/proposals/{pid}", data={"csrf": csrf, "action": action, "shown": shown}
-        )
+        page = (await self.browser.get(f"/proposals/{pid}")).text
+        hidden = re.findall(r"name='(csrf|version|seen_status|seen_status_at)' value='([^']*)'", page)
+        fields = dict(hidden)
+        if "csrf" not in fields or (action == "apply" and "version" not in fields):
+            raise Abort(f"the review page of {pid} can't send {action!r}")
+        fields["shown"] = proposal_stamp(self.h, self.browser, pid)
+        return await self.browser.post(f"/proposals/{pid}", data={**fields, "action": action})
 
     async def apply(self, pid: str) -> dict[str, Any]:
         said: dict[str, Any]
@@ -150,6 +154,13 @@ class Run:
         done["apply_said"] = said
         return done
 
+    async def browser_edit(self, deck_id: str, changes: list[dict[str, Any]]) -> dict[str, Any]:
+        csrf = await self.csrf("/account/details")
+        body = {"kind": "edit", "deck_id": deck_id, "changes": changes}
+        r = await self.browser.post("/api/v1/proposals", json=body, headers={"X-CSRF-Token": csrf})
+        said = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+        return {**said, "http": r.status_code}
+
     async def touchable(self, deck_id: str) -> dict[str, Any]:
         try:
             deck_id = _clean_deck_id(deck_id)
@@ -157,13 +168,13 @@ class Run:
             raise Abort(f"not a deck id: {deck_id!r}") from exc
         if deck_id in NEVER_TOUCH:
             raise Abort(f"refusing to touch deck {deck_id}: it is a real deck")
-        deck = await self.tool("get_my_deck", {"deck_id": deck_id})
+        deck = await self.tool("get_deck", {"deck_ref": deck_id, "view": "full"})
         if not deck.get("ok"):
             raise Abort(f"cannot read deck {deck_id}: {deck}")
-        if deck_id not in self.created and not str(deck.get("name", "")).startswith(PREFIX):
+        if deck_id not in self.created and not str(deck.get("name", "")).startswith(f"{PREFIX} "):
             raise Abort(
                 f"refusing to touch deck {deck_id} ({deck.get('name')!r}): not created by this run "
-                f"and its name does not start with {PREFIX!r}"
+                f"and its name does not start with {PREFIX + ' '!r}"
             )
         return deck
 
@@ -223,7 +234,7 @@ class Run:
         if target:
             deck = await self.touchable(target)
             self.step(
-                f"get_my_deck {target} (named {PREFIX}*)",
+                f"get_deck {target} (named {PREFIX}*)",
                 True,
                 {"name": deck.get("name"), "card_count": deck.get("card_count")},
             )
@@ -288,7 +299,7 @@ class Run:
         counts = {c["name"]: c["quantity"] for c in deck.get("cards", [])}
         cats = {c["name"]: c["categories"] for c in deck.get("cards", [])}
         want = {c["card_name"]: c["quantity"] for c in NEW_DECK_CARDS}
-        self.step("private deck read (get_my_deck)", counts == want, {"counts": counts})
+        self.step("private deck read (get_deck)", counts == want, {"counts": counts})
         self.step("commander set on create", "Commander" in cats.get("Aesi, Tyrant of Gyre Strait", []), cats)
         self.step("category set on create", "Ramp" in cats.get("Sol Ring", []), cats)
         anyread = await self.tool("get_deck", {"deck_ref": f"https://archidekt.com/decks/{new_id}"})
@@ -335,21 +346,19 @@ class Run:
                 "changes": [{"action": "set_quantity", "card_name": "Forest", "quantity": 9}],
             },
         )
-        newer = await self.tool(
-            "propose_deck_changes",
-            {
-                "deck_id": new_id,
-                "changes": [{"action": "set_quantity", "card_name": "Island", "quantity": 11}],
-            },
+        newer = await self.browser_edit(
+            new_id, [{"action": "set_quantity", "card_name": "Forest", "quantity": 11}]
         )
+        self.step("two edits of one card wait", old.get("ok") is newer.get("ok") is True, [old, newer])
         if old.get("ok") and newer.get("ok"):
             await self.apply(newer["proposal_id"])
-            o = await self.apply(old["proposal_id"])
+            o = await self.tool("get_proposal", {"proposal_id": old["proposal_id"]})
             self.step(
-                "stale proposal refused",
-                o.get("state") == "failed" and (o.get("result") or {}).get("error") == "stale",
-                {"state": o.get("state"), "result": o.get("result")},
+                "an edit the deck has moved past needs a look first",
+                o.get("state") == "pending" and o.get("status") == "needs_look",
+                {k: o.get(k) for k in ("state", "status", "status_reason")},
             )
+            await self.review_page(old["proposal_id"], "reject")
 
         await self.details_and_categories(new_id, name)
         await self.phone_edit(new_id)
@@ -459,24 +468,22 @@ class Run:
 
     async def phone_edit(self, new_id: str) -> None:
         await self.touchable(new_id)
-        page = await self.browser.get(f"/decks/{new_id}/edit", headers={"Sec-Fetch-Mode": "navigate"})
+        page = await self.browser.get(f"/decks/{new_id}", headers={"Sec-Fetch-Mode": "navigate"})
         self.step(
-            "edit page renders for the test deck",
-            page.status_code == 200 and "editor-config" in page.text and "/static/companion.js" in page.text,
+            "the test deck's page offers its owner the editor",
+            page.status_code == 200 and "Add a card" in page.text,
             {"http": page.status_code, "csp": page.headers.get("content-security-policy")},
         )
-        csrf = await self.csrf("/account/details")
         body = {
             "kind": "edit",
             "deck_id": new_id,
             "changes": [{"action": "set_quantity", "card_name": "Forest", "quantity": 8}],
         }
-        r = await self.browser.post("/api/v1/proposals", json=body, headers={"X-CSRF-Token": csrf})
-        created = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+        created = await self.browser_edit(new_id, body["changes"])
         self.step(
             "phone edit: POST /api/v1/proposals with cookie + CSRF",
-            r.status_code == 201 and created.get("ok") is True,
-            {"http": r.status_code, "diff": created.get("diff"), "error": created.get("message")},
+            created["http"] == 201 and created.get("ok") is True,
+            {"http": created["http"], "diff": created.get("diff"), "error": created.get("message")},
         )
         nocsrf = await self.browser.post("/api/v1/proposals", json=body)
         self.step(
@@ -552,6 +559,7 @@ class Run:
                         "card_name": "Sol Ring",
                         "set_code": target[0],
                         "collector_number": target[1],
+                        "finish": "normal",
                     }
                 ],
             },
@@ -571,7 +579,9 @@ class Run:
                 done.get("state") == "applied" and got == {target} and sum(r["quantity"] for r in rows) == 1,
                 {"state": done.get("state"), "rows": rows, "result": done.get("result")},
             )
-        prop = await self.tool("propose_clone_deck", {"deck_id": new_id})
+        prop = await self.tool(
+            "propose_clone_deck", {"deck_id": new_id, "name": f"{PREFIX} copy of {new_id}"}
+        )
         self.step("propose_clone_deck", prop.get("ok") is True, prop.get("diff", prop))
         if prop.get("ok"):
             done = await self.apply(prop["proposal_id"])
@@ -587,6 +597,18 @@ class Run:
                 "clone applied: copy exists in the root folder with the same cards",
                 done.get("state") == "applied" and bool(copy_id) and same,
                 {"state": done.get("state"), "result": done.get("result"), "copy_name": copy.get("name")},
+            )
+            self.step(
+                "clone result: the source's description came along",
+                bool(source.get("description")) and copy.get("description") == source.get("description"),
+                {"source": source.get("description"), "copy": copy.get("description")},
+            )
+            log = await self.tool("list_snapshots", {"deck_id": new_id, "archidekt": True})
+            entries = log.get("archidekt_log") or []
+            self.step(
+                "Archidekt's change log names the member and the card",
+                bool(entries) and all(e["who"] and e["what"] for e in entries),
+                entries[:5] or log.get("log_error"),
             )
 
     async def forced_refresh(self) -> None:
@@ -683,8 +705,8 @@ def _record_login(info: dict[str, Any]):
 async def main() -> int:
     ap = argparse.ArgumentParser(description=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--offline", action="store_true", help="use the in-memory Archidekt stand-in")
-    ap.add_argument("--write", action="store_true", help="create and edit a MAG-TEST deck")
-    ap.add_argument("--deck-id", help=f"an existing deck to read; its name must start with {PREFIX!r}")
+    ap.add_argument("--write", action="store_true", help="create and edit a TEST deck")
+    ap.add_argument("--deck-id", help=f"an existing deck to read; its name must start with {PREFIX + ' '!r}")
     ap.add_argument("--mcp-apply", action="store_true", help="apply with apply_proposal (auto approval mode)")
     ap.add_argument("--out", help="write the JSON summary here")
     ap.add_argument(
@@ -715,11 +737,12 @@ async def main() -> int:
         if not login or not password:
             print("refusing to run: set ARCHIDEKT_TEST_USERNAME and ARCHIDEKT_TEST_PASSWORD", file=sys.stderr)
             return 2
+        conftest.ONLINE = True
         base = LIVE_BASE
         http = httpx.AsyncClient(
             timeout=httpx.Timeout(20.0), event_hooks={"response": [_record_login(login_info)]}
         )
-        pacer = Pacer(args.pace)
+        pacer = Pacer(args.pace, LIVE_PER_MINUTE)
 
     with tempfile.TemporaryDirectory() as tmp:
         settings = make_settings(
@@ -727,6 +750,7 @@ async def main() -> int:
             writes_enabled=True,
             approval_mode_default="auto" if args.mcp_apply else "manual",
             archidekt_base=base,
+            archidekt_backups=False,
         )
         client = ArchidektClient(base, USER_AGENT, pacer, http=http)
         async with running(Harness(settings, FakeIdP(), archidekt=client)) as h:

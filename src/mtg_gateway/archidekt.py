@@ -232,6 +232,8 @@ SEARCH_ORDERS = {
     "-size": "Size",
     "edhBracket": "EDH bracket",
 }
+BRACKET_DOWN = "-edhBracket"
+BRACKETS_DOWN = (5, 4, 3, 2, 1)
 _ART_UUID = re.compile(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
 
 
@@ -284,6 +286,13 @@ def list_row(d: dict[str, Any]) -> dict[str, Any]:
         "featured_scryfall_id": featured_scryfall_id(d.get("customFeatured"))
         or featured_scryfall_id(d.get("featured")),
     }
+
+
+@dataclass
+class SearchPage:
+    decks: list[dict[str, Any]]
+    count: int | None
+    more: bool
 
 
 class ArchidektError(Exception):
@@ -1519,16 +1528,10 @@ class ArchidektClient(AccountRequests):
         if colors:
             params["colors"] = ",".join(c for c in "WUBRG" if c in colors.upper())
             params["colorIdentity"] = "true"
-        if page > 1:
-            params["page"] = int(page)
-        body = await self._request("GET", "/decks/v3/", params=params)
-        results = body.get("results") if isinstance(body, dict) else None
-        if not isinstance(results, list):
-            raise ArchidektError("contract", "Unexpected deck search shape.")
+        read = self._brackets_down if params["orderBy"] == BRACKET_DOWN else self._search_page
+        found = await read(params, page)
         rows = []
-        for d in results:
-            if not isinstance(d, dict) or "id" not in d:
-                raise ArchidektError("contract", "Unexpected deck entry shape.")
+        for d in found.decks:
             if d.get("private"):
                 continue
             row = list_row(d)
@@ -1536,8 +1539,55 @@ class ArchidektClient(AccountRequests):
             row["owner"] = str(owner_obj.get("username") or "")
             row["owner_id"] = str(owner_obj["id"]) if owner_obj.get("id") is not None else None
             rows.append(row)
+        return {"decks": rows, "count": found.count, "has_more": found.more, "page": page}
+
+    async def _search_page(self, params: dict[str, Any], page: int) -> SearchPage:
+        if page > 1:
+            params = {**params, "page": int(page)}
+        body = await self._request("GET", "/decks/v3/", params=params)
+        results = body.get("results") if isinstance(body, dict) else None
+        if not isinstance(results, list):
+            raise ArchidektError("contract", "Unexpected deck search shape.")
+        if any(not isinstance(d, dict) or "id" not in d for d in results):
+            raise ArchidektError("contract", "Unexpected deck entry shape.")
         count = body.get("count") if isinstance(body.get("count"), int) and body["count"] >= 0 else None
-        return {"decks": rows, "count": count, "has_more": bool(body.get("next")), "page": page}
+        return SearchPage(results, count, bool(body.get("next")))
+
+    async def _brackets_down(self, params: dict[str, Any], page: int) -> SearchPage:
+        whole = await self._search_page(params, 1)
+        if not whole.more:
+            decks = sorted(whole.decks, key=lambda d: _int(d.get("edhBracket")), reverse=True)
+            return SearchPage(decks if page == 1 else [], whole.count, False)
+        size = len(whole.decks)
+        start, end = (page - 1) * size, page * size
+        out: list[dict[str, Any]] = []
+        before = 0
+
+        async def part(query: dict[str, Any], first: SearchPage, total: int) -> list[dict[str, Any]]:
+            taken: list[dict[str, Any]] = []
+            low, high = max(start - before, 0), min(end - before, total)
+            for number in range(low // size + 1, -(-high // size) + 1) if low < high else ():
+                got = first if number == 1 else await self._search_page(query, number)
+                skip = (number - 1) * size
+                taken += got.decks[max(low - skip, 0) : high - skip]
+            return taken
+
+        for bracket in BRACKETS_DOWN:
+            query = {**params, "edhBracket": bracket}
+            first = await self._search_page(query, 1)
+            if first.count is None and first.more:
+                raise ArchidektError("contract", "A deck search by bracket has no count.")
+            if any(_int(d.get("edhBracket")) != bracket for d in first.decks):
+                raise ArchidektError("contract", "A deck search by bracket listed another bracket.")
+            total = first.count if first.count is not None else len(first.decks)
+            out += await part(query, first, total)
+            before += total
+            if before >= end:
+                break
+        else:
+            out += [d for d in await part(params, whole, end - before) if not d.get("edhBracket")]
+        more = end < whole.count if whole.count is not None else len(out) == size
+        return SearchPage(out, whole.count, more)
 
     async def user_profile(self, username: str) -> dict[str, Any] | None:
         found = await self.search_decks(owner=username, order_by="-updatedAt")
@@ -1668,16 +1718,15 @@ class ArchidektClient(AccountRequests):
         new_id = body.get("id") if isinstance(body, dict) else None
         if isinstance(new_id, bool) or not isinstance(new_id, int):
             raise ArchidektError("contract", "Deck copy response has no deck ID.")
-        if description:
+        fields = {"description": rich_doc(description)} if description else {}
+        if deck.raw.get("edhBracket") is not None:
+            fields["edhBracket"] = deck.raw["edhBracket"]
+        for body in copy_details(fields):
             try:
-                await self._request(
-                    "PATCH",
-                    f"/decks/{new_id}/update/",
-                    token=token,
-                    json_body={"description": rich_doc(description)},
-                )
+                await self._request("PATCH", f"/decks/{new_id}/update/", token=token, json_body=body)
+                break
             except ArchidektError as exc:
-                logger.info("backup %s: description not set (%s)", new_id, exc.kind)
+                logger.info("backup %s: %s not set (%s)", new_id, ", ".join(body), exc.kind)
         return {"id": str(new_id), "url": f"https://archidekt.com/decks/{new_id}", "name": name}
 
     async def copy_deck(
@@ -2433,47 +2482,91 @@ def parse_deck(body: Any) -> Deck:
     )
 
 
-LOG_TIME_KEYS = ("createdAt", "created_at", "created", "date", "timestamp", "time", "updatedAt")
-LOG_WHO_KEYS = ("user", "owner", "editor", "author", "createdBy")
-LOG_WHAT_KEYS = ("description", "message", "text", "summary", "change", "changes", "action", "type", "event")
+def copy_details(fields: dict[str, Any]) -> list[dict[str, Any]]:
+    if len(fields) < 2:
+        return [fields] if fields else []
+    return [fields, {"description": fields["description"]}]
+
+
+LABEL_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def split_label(label: str) -> tuple[str, str]:
+    name, _, colour = (label or "").rpartition(",") if "," in (label or "") else (label or "", "", "")
+    colour = colour.strip()
+    if re.fullmatch(r"#[0-9a-fA-F]{3}", colour):
+        colour = "#" + "".join(c * 2 for c in colour[1:])
+    return name.strip(), colour.lower() if LABEL_COLOUR.fullmatch(colour) else ""
+
+
+def label_text(label: str) -> str:
+    name, colour = split_label(label)
+    if not name:
+        return "no tag"
+    return f"{name} ({colour})" if colour else name
+
+
+def mana_value_text(value: float | None) -> str:
+    return "none" if value is None else str(int(value)) if float(value).is_integer() else str(value)
+
+
 LOG_TEXT_MAX = 500
+LOG_ROWS_MAX = 100
 
 
-def _log_words(value: Any) -> str:
-    if isinstance(value, bool) or value is None:
-        return ""
-    if isinstance(value, (str, int, float)):
-        return " ".join(str(value).split())
-    if isinstance(value, list):
-        parts = [_log_words(v) for v in value[:20]]
-        return "; ".join(p for p in parts if p)
-    if isinstance(value, dict):
-        name = value.get("name") or value.get("username")
-        return _log_words(name) if isinstance(name, str) else ""
-    return ""
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _log_changes(data: dict[str, Any]) -> list[str]:
+    out = []
+    if _is_number(data.get("quantity")):
+        out.append(f"quantity now {data['quantity']}")
+    if isinstance(data.get("categories"), list):
+        out.append(f"category now {', '.join(_str_list(data['categories'])) or 'none'}")
+    if isinstance(data.get("modifier"), str) and data["modifier"]:
+        out.append(f"finish now {data['modifier']}")
+    if isinstance(data.get("label"), str):
+        name, _colour = split_label(data["label"])
+        out.append(f"color tag now {name or 'none'}")
+    if "customCmc" in data and (data["customCmc"] is None or _is_number(data["customCmc"])):
+        out.append(f"custom mana value now {mana_value_text(data['customCmc'])}")
+    for key, words in (("companion", "companion"), ("flippedDefault", "show back face")):
+        if isinstance(data.get(key), bool):
+            out.append(f"{words} now {'on' if data[key] else 'off'}")
+    return out
+
+
+def _log_what(raw: dict[str, Any]) -> str:
+    card = raw.get("card") if isinstance(raw.get("card"), dict) else {}
+    oracle = card.get("oracleCard") if isinstance(card.get("oracleCard"), dict) else {}
+    custom = raw.get("customCard") if isinstance(raw.get("customCard"), dict) else {}
+    named = next((n for n in (oracle.get("name"), custom.get("name")) if isinstance(n, str) and n), "")
+    name = named or "A card"
+    data = raw.get("data") if isinstance(raw.get("data"), dict) else {}
+    action = raw["action"] if isinstance(raw.get("action"), str) else ""
+    if action in ("add", "remove"):
+        qty = f"{data['quantity']} " if _is_number(data.get("quantity")) else ""
+        finish = data.get("modifier")
+        foil = f" ({finish})" if isinstance(finish, str) and finish not in ("", "Normal") else ""
+        cats = ", ".join(_str_list(data.get("categories")))
+        if action == "remove":
+            return f"Removed {qty}{name}{foil}"
+        return f"Added {qty}{name}{foil}" + (f" to {cats}" if cats else "")
+    changes = _log_changes(data)
+    if action == "modify" or changes:
+        return f"{name}: {'; '.join(changes) or 'changed'}"
+    return f"{name}: {action}" if named and action else action
 
 
 def log_entry(raw: dict[str, Any]) -> dict[str, Any]:
-    when = next((str(raw[k]) for k in LOG_TIME_KEYS if isinstance(raw.get(k), str) and raw[k]), "")
-    who = ""
-    for k in LOG_WHO_KEYS:
-        v = raw.get(k)
-        if isinstance(v, dict) and isinstance(v.get("username"), str):
-            who = v["username"]
-            break
-        if isinstance(v, str) and v:
-            who = v
-            break
-    if not who and isinstance(raw.get("username"), str):
-        who = raw["username"]
-    what = next((w for k in LOG_WHAT_KEYS if (w := _log_words(raw.get(k)))), "")
-    if not what:
-        skip = {"id", "deck", *LOG_TIME_KEYS, *LOG_WHO_KEYS, "username"}
-        what = "; ".join(f"{k}: {w}" for k, v in raw.items() if k not in skip and (w := _log_words(v)))
+    when = next((raw[k] for k in ("createdAt", "updatedAt") if isinstance(raw.get(k), str) and raw[k]), "")
+    member = raw.get("updatedBy") if isinstance(raw.get("updatedBy"), dict) else {}
+    who = member["username"] if isinstance(member.get("username"), str) else ""
     return {
         "when": when[:40],
         "who": " ".join(who.split())[:60],
-        "what": what[:LOG_TEXT_MAX],
+        "what": " ".join(_log_what(raw).split())[:LOG_TEXT_MAX],
     }
 
 

@@ -59,6 +59,20 @@ def _push(out: list[dict[str, Any]], insert: Any, attributes: Any = None) -> Non
 _MAX_PAIRS = 400_000
 
 
+def _pieces(value: Any) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for op in _quill_ops(value) or [{"insert": rich_text(value)}]:
+        if isinstance(op, dict):
+            _push(out, op.get("insert"), op.get("attributes"))
+    if out and _plain_insert(out[-1]):
+        _push(out, out.pop()["insert"].rstrip())
+    return out
+
+
+def same_description(a: Any, b: Any) -> bool:
+    return _pieces(a) == _pieces(b)
+
+
 def _opcodes(a: list[str], b: list[str]) -> list[tuple[str, int, int, int, int]]:
     head = 0
     while head < len(a) and head < len(b) and a[head] == b[head]:

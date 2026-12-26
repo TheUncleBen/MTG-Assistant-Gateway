@@ -77,6 +77,31 @@ PRINTINGS = [
 ]
 
 
+def log_row(
+    action: str,
+    card: dict[str, Any] | str,
+    data: dict[str, Any],
+    *,
+    who: str = "alice",
+    at: str = "2026-10-21T08:00:00.000000Z",
+    deck_id: int = 42,
+    custom: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    if isinstance(card, str):
+        card = {"id": 91043, "oracleCard": {"name": card}}
+    return {
+        "id": 900000 + sum(map(ord, at + action)),
+        "deckId": deck_id,
+        "updatedBy": {"id": 77, "username": who, "avatar": None},
+        "card": None if custom else json.loads(json.dumps(card)),
+        "customCard": custom,
+        "createdAt": at,
+        "updatedAt": at,
+        "action": action,
+        "data": data,
+    }
+
+
 class FakeArchidekt:
     def __init__(self) -> None:
         cards = parse_export(FIXTURE.read_text(encoding="utf-8"))
@@ -147,6 +172,7 @@ class FakeArchidekt:
         self.list_auth_schemes: list[str] = []
         self.search_params: list[dict[str, str]] = []
         self.search_page_size = 0
+        self.search_limit = 1000
         self.collections: dict[str, dict[int, dict[str, Any]]] = {}
         self.next_coll_id = 5000
         self.collection_tag_lists: dict[str, dict[int, dict[str, Any]]] = {}
@@ -820,9 +846,14 @@ class FakeArchidekt:
                 name=body["name"],
                 owner={"username": who},
                 description="",
+                edhBracket=None,
                 private=body["private"],
                 createdAt=_now_iso(),
             )
+            for card in copy["cards"]:
+                card.update(customCmc=None, flippedDefault=None)
+                if src["owner"]["username"] != who and str(card.get("label") or "").startswith(","):
+                    card["label"] = ""
             copy["updatedAt"] = copy["createdAt"]
             for cat in copy["categories"]:
                 cat.pop("id", None)
@@ -881,6 +912,9 @@ class FakeArchidekt:
             fmt = request.url.params.get("deckFormat")
             if fmt is not None:
                 chosen = [d for d in chosen if str(3) == fmt]
+            bracket = request.url.params.get("edhBracket")
+            if bracket is not None:
+                chosen = [d for d in chosen if str(d.get("edhBracket")) == bracket]
             commander = request.url.params.get("commanderName")
             if commander is not None:
                 chosen = [
@@ -902,6 +936,7 @@ class FakeArchidekt:
             results.sort(
                 key=lambda r: (r.get(field) is None, r.get(field) or 0), reverse=order.startswith("-")
             )
+            results = results[: self.search_limit]
             if self.search_page_size:
                 page = int(request.url.params.get("page") or 1)
                 size = self.search_page_size
@@ -1252,19 +1287,7 @@ class FakeArchidekt:
             if parts[3:] == ["logs"] and request.method == "GET":
                 if self.deck_logs_answer is not None:
                     return httpx.Response(200, json=self.deck_logs_answer)
-                entries = self.deck_logs.get(deck["id"], [])
-                page = int(dict(request.url.params).get("page", "1"))
-                size = 25
-                chunk = entries[(page - 1) * size : page * size]
-                more = page * size < len(entries)
-                return httpx.Response(
-                    200,
-                    json={
-                        "count": len(entries),
-                        "next": f"page={page + 1}" if more else None,
-                        "results": chunk,
-                    },
-                )
+                return httpx.Response(200, json=self.deck_logs.get(deck["id"], [])[:100])
             if parts[3:] == ["editors"] and request.method == "GET":
                 rows = self.editors.get(deck["id"], [])
                 return httpx.Response(200, json={"count": len(rows), "results": [dict(r) for r in rows]})
@@ -1327,8 +1350,10 @@ class FakeArchidekt:
                     if not self._custom_known(who, e):
                         return httpx.Response(400, json={"detail": "Invalid custom card."})
                 if not self.fail_patch_silently:
+                    before = {c["id"]: json.loads(json.dumps(c)) for c in deck["cards"]}
                     self.apply_custom_patch(deck, customs, who)
                     self.apply_patch(deck, plain)
+                    self._log_patch(deck, plain, before, who)
                 if self.garble_card_writes > 0:
                     self.garble_card_writes -= 1
                     return httpx.Response(200, text="<html>Saved</html>")
@@ -1406,6 +1431,37 @@ class FakeArchidekt:
                 rel["label"] = e["modifications"].get("label") or ",#656565"
                 rel["customCmc"] = e["modifications"].get("customCmc")
         deck["customCards"] = [r for r in rows if r["quantity"] > 0]
+
+    def _log_patch(
+        self, deck: dict[str, Any], entries: list[dict[str, Any]], before: dict[int, dict[str, Any]], who: str
+    ) -> None:
+        log = self.deck_logs.setdefault(deck["id"], [])
+        for e in entries:
+            asked = e["modifications"]
+            was = before.get(e.get("deckRelationId"))
+            card = was["card"] if was else self.printing(e["cardid"])
+            if e["action"] == "modify":
+                known = {
+                    "quantity": 1,
+                    "modifier": "Normal",
+                    "label": ",#656565",
+                    "customCmc": None,
+                    "companion": False,
+                    "flippedDefault": False,
+                }
+                data = {k: asked[k] for k, d in known.items() if k in asked and asked[k] != was.get(k, d)}
+                if (e.get("categories") or []) != (was.get("categories") or []):
+                    data["categories"] = e.get("categories") or []
+                if not data:
+                    continue
+                data["oldCardId"] = card["id"]
+            else:
+                data = {
+                    "modifier": asked.get("modifier", "Normal"),
+                    "quantity": asked["quantity"] or (was or {}).get("quantity", 1),
+                    "categories": e.get("categories") or [],
+                }
+            log.insert(0, log_row(e["action"], card, data, who=who, at=_now_iso(), deck_id=deck["id"]))
 
     def apply_patch(self, deck: dict[str, Any], entries: list[dict[str, Any]]) -> None:
         by_rel = {c["id"]: c for c in deck["cards"]}

@@ -175,7 +175,8 @@ a bearer token. They answer `401` without a browser session, and `404` to signed
   `folder` is an existing folder's name (`""` or `"top"` for the top level), the tags are lists of
   names, `cover` is the name of a card in the deck.
 - `clone`: `{"deck_id", "name"?}` copies one of your decks into a new private deck ("Copy of - …" by
-  default), the way Archidekt's Clone deck button does.
+  default), with its cards as they stand, its description and its bracket. A copy that differs from
+  its source ends as `verify_mismatch`, which names the differences and links the copy.
 
 Nothing changes on Archidekt until the proposal is applied, and an apply to one of the member's existing decks takes a snapshot first.
 
