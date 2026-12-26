@@ -809,8 +809,8 @@ PLANTED |= {
 }
 SOUND = {
     "a page whose lock opens between two readings": {
-        "MAIN": "<p id=hint>Locked for a moment</p><script>window.MtgGuard = {restart() { hint.hidden = false; }};"
-        "addEventListener('resize', () => { hint.hidden = true; });</script>"
+        "MAIN": "<p id=hint>Locked for a moment</p><script>const hint = document.getElementById('hint');"
+        "window.MtgGuard = {restart() { hint.hidden = false; }};addEventListener('resize', () => { hint.hidden = true; });</script>"
     },
     "a button that becomes a link in the side menu": {
         "MAIN": GROWN
