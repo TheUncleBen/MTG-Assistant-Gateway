@@ -70,6 +70,8 @@ def _bar(
             page.evaluate(ROOT_200)
         if size == "text":
             page.evaluate(TEXT_200)
+        if size.isdigit():
+            page.evaluate(TEXT_SCALE, int(size) / 100)
         return page.evaluate(BAR)
 
 
@@ -99,6 +101,11 @@ def test_the_buttons_that_stay_in_view_never_cover_the_menu(
         gaps = page.evaluate(STICKY)
     steady, times = Counter(round(gap, 1) for gap in gaps).most_common(1)[0]
     assert times > 3 and steady >= 4, gaps
+
+
+def test_a_very_narrow_window_keeps_one_row_while_its_labels_stand_apart(chromium, server: Server) -> None:
+    got = _bar(chromium, server, 280, "150")
+    assert got["rows"] == 1 and got["gap"] > 0, got
 
 
 def test_the_opened_menu_stays_on_a_short_screen(chromium, server: Server) -> None:
