@@ -65,6 +65,7 @@ state() { ctl state | python3 -c "import json,sys; print(json.load(sys.stdin)['$
 hits() { ctl state | python3 -c "import json,sys; print(json.load(sys.stdin)['pages'].get('$1', 0))"; }
 top() { adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -E 'topResumedActivity|mResumedActivity'; }
 tap_text() {
+  adb shell rm -f /sdcard/ui.xml
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   local at
   at=$(adb shell cat /sdcard/ui.xml | tr -d '\r' | python3 -c '
@@ -378,18 +379,13 @@ shot 05-end
 adb shell pm grant "$PKG" android.permission.CAMERA
 app() { adb shell am start -W -n "$PKG/local.mtgassistantgateway.app.MainActivity" >/dev/null; sleep 4; clear_the_way; }
 menu() {
-  local how
-  if tap_text "$1" && until_ok "$3" 15; then how="tapped"
-  else
-    ctl press -d "{\"name\":\"$2\"}" >/dev/null
-    if until_ok "$3" 15; then how="clicked by the page; the tap did nothing"; else how=""; fi
-  fi
-  if [ -n "$how" ]; then result "menu: $1 ($how)" ok
-  else result "menu: $1" no "$4 (the page saw: $(state seen))"; fi
+  if ! until_ok "tap_text '$1'" 20; then result "menu: $1" no "there is no such button to tap (the page saw: $(state seen))"
+  elif until_ok "$2" 15; then result "menu: $1" ok
+  else result "menu: $1" no "the tap did nothing: $3 (the page saw: $(state seen))"; fi
 }
 app
 before=$(hits /)
-menu "Reload" reload '[ "$(hits /)" -gt '"$before"' ]' "no new page load"
+menu "Reload" '[ "$(hits /)" -gt '"$before"' ]' "no new page load"
 sleep 2
 clear_the_way
 before=$(hits /)
@@ -399,15 +395,20 @@ sleep 2
 clear_the_way
 adb shell input tap $((w / 2)) $((h * 8 / 10))
 sleep 1
+adb shell input keyevent KEYCODE_A
+until_ok 'state key | grep "^key=a&"' 10
+letter=$(state key)
 before=$(hits /)
 keys=$(state keys)
 adb shell input keyevent KEYCODE_REFRESH
 sleep 5
 if ! app_in_front; then result "a keyboard's refresh key leaves the page alone" no "the app was not in front to get the key"
+elif [ "${letter#key=a&}" = "$letter" ]; then result "a keyboard's refresh key leaves the page alone" no "the page did not get the letter A before it (it got: $letter)"
 elif [ "$(state keys)" -eq "$keys" ]; then result "a keyboard's refresh key leaves the page alone" no "the page never got the key"
+elif [ "$(state keys)" -ne $((keys + 1)) ] || ! state key | grep -E '^key=(BrowserRefresh|Unidentified)&' >/dev/null; then result "a keyboard's refresh key leaves the page alone" no "the page got another key ($(state key))"
 elif [ "$(hits /)" -eq "$before" ]; then result "a keyboard's refresh key leaves the page alone (the page got: $(state key))" ok; else result "a keyboard's refresh key leaves the page alone" no "the page was loaded again"; fi
 before=$(hits /scan)
-menu "Scan with the app's camera" openCamera '[ "$(hits /scan)" -gt '"$before"' ]' "the scan page was not opened"
+menu "Scan cards" '[ "$(hits /scan)" -gt '"$before"' ]' "the scan page was not opened"
 sleep 3
 shot menu-scan
 clear_the_way
@@ -419,7 +420,7 @@ fi
 shot camera-photo
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell am force-stop "$PKG"; app
-menu "Change gateway" changeGateway 'top | grep SetupActivity >/dev/null' "the setup screen did not open"
+menu "Change gateway" 'top | grep SetupActivity >/dev/null' "the setup screen did not open"
 shot menu-change-gateway
 
 echo "battery: a 24 hour battery test needs a real phone; not run here."

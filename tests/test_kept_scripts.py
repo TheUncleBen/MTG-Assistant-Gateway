@@ -32,15 +32,15 @@ DEV = os.environ["DEV"]
 STATE = DEV + "/state.json"
 PREFS = DEV + "/appdata/shared_prefs/mtgassistant.xml"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
-MENU = {"Reload": "reload", "Scan with the app's camera": "openCamera", "Change gateway": "changeGateway"}
+MENU = {"Reload": "reload", "Scan cards": "openCamera", "Change gateway": "changeGateway"}
 
 try:
     with open(STATE) as f:
         s = json.load(f)
 except OSError:
     s = dict(running=False, reverse=False, connected=False, connects=0, since=None, history=[], seen=0,
-             shown={}, task=False, elsewhere=False, pages={}, top="MainActivity", photo=None, keys=0,
-             dialog=False)
+             shown={}, task=False, elsewhere=False, pages={}, top="MainActivity", photo=None,
+             key=None, keys=0, dialog=False)
 
 
 def save():
@@ -99,7 +99,7 @@ def curl(args):
     if path == "state":
         print(json.dumps(dict(connections=int(s["connected"]), connects=s["connects"],
                               last_since=s["since"], pages=s["pages"], seen="", photo=s["photo"],
-                              key="BrowserRefresh", keys=s["keys"])))
+                              key=s["key"], keys=s["keys"])))
         return
     if path == "send":
         s["history"].append(dict(id=body["id"], title=body["title"], sequence_id=body["sequence_id"]))
@@ -115,8 +115,6 @@ def curl(args):
             kept = [line for line in f if "push_key" not in line]
         with open(PREFS, "w") as f:
             f.writelines(kept)
-    elif path == "press":
-        act(body["name"])
     print("{}")
 
 
@@ -151,14 +149,19 @@ def shell(args):
     elif line.startswith("cat /sdcard/ui.xml"):
         for i, text in enumerate([*MENU, "Shoot"]):
             print('<node text="%s" bounds="[0,%d][100,%d]" />' % (text, i * 100, i * 100 + 50))
-    elif line.startswith("input tap") and os.environ.get("TAP_WORKS"):
-        act(list(MENU.values())[int(int(args[3]) / 100)])
-    elif line.startswith("input tap") and s["elsewhere"] and int(args[3]) >= len(MENU) * 100:
+    elif line.startswith("input tap") and int(args[3]) < len(MENU) * 100:
+        if not os.environ.get("TAP_LOST"):
+            act(list(MENU.values())[int(int(args[3]) / 100)])
+    elif line.startswith("input tap") and s["elsewhere"]:
         s["photo"] = "w=2400&h=1800&colors=" + os.environ.get("PHOTO_COLORS", "9")
     elif line.startswith("input swipe") and int(args[5]) > int(args[3]):
         act("reload")
+    elif line == "input keyevent KEYCODE_A":
+        s["key"] = "key=a&code=KeyA&number=65"
+        s["keys"] += 1
     elif line == "input keyevent KEYCODE_REFRESH":
         if not os.environ.get("REFRESH_KEY_LOST"):
+            s["key"] = "key=%s&code=&number=0" % os.environ.get("REFRESH_KEY_READS", "BrowserRefresh")
             s["keys"] += 1
         if os.environ.get("REFRESH_KEY_RELOADS"):
             act("reload")
@@ -291,22 +294,21 @@ def test_the_app_is_opened_afresh_so_the_gateway_s_page_is_there_to_press(
     assert line.startswith("PASS"), out
 
 
-def test_the_menu_result_says_whether_the_tap_or_the_page_s_click_did_it(
+def test_a_menu_tap_that_does_nothing_fails_the_push_test(
     awkward_phone: tuple[str, list[str]], tmp_path: Path
 ) -> None:
-    dead, _ = awkward_phone
-    good, _ = _push_test(tmp_path, TAP_WORKS="1")
-    (by_page,) = _lines(dead, "PASS  menu: Reload")
-    (by_tap,) = _lines(good, "PASS  menu: Reload")
-    assert "clicked by the page" in by_page and "tapped" not in by_page
-    assert "tapped" in by_tap and "page" not in by_tap
+    good, _ = awkward_phone
+    dead, _ = _push_test(tmp_path, TAP_LOST="1")
+    for button in ("Reload", "Scan cards", "Change gateway"):
+        assert "PASS  menu: " + button in good.splitlines(), good
+        assert _lines(dead, f"FAIL  menu: {button}: the tap did nothing"), dead
 
 
 @pytest.mark.parametrize(
     "check",
     [
         "pulling the page down reloads it",
-        "a keyboard's refresh key leaves the page alone (the page got: BrowserRefresh)",
+        "a keyboard's refresh key leaves the page alone (the page got: key=BrowserRefresh&code=&number=0)",
         "the app's camera hands the page a photo (w=2400&h=1800&colors=9)",
     ],
 )
@@ -324,6 +326,11 @@ def test_a_refresh_key_that_loads_the_page_again_fails_the_push_test(tmp_path: P
 
 def test_a_refresh_key_the_page_never_got_fails_the_push_test(tmp_path: Path) -> None:
     out, _ = _push_test(tmp_path, REFRESH_KEY_LOST="1")
+    assert _lines(out, "FAIL  a keyboard's refresh key leaves the page alone"), out
+
+
+def test_another_key_than_the_refresh_key_fails_the_push_test(tmp_path: Path) -> None:
+    out, _ = _push_test(tmp_path, REFRESH_KEY_READS="b")
     assert _lines(out, "FAIL  a keyboard's refresh key leaves the page alone"), out
 
 

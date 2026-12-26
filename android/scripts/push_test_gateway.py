@@ -26,10 +26,8 @@ PAGE = (
     b"function shown(){return Array.prototype.filter.call(document.querySelectorAll('[data-native]'),"
     b"function(b){return !b.hidden;}).map(function(b){return b.getAttribute('data-native');}).join(',');}"
     b"setTimeout(function(){fetch('/control/seen?bridge='+(window.MtgNative?1:0)+'&shown='+shown());},500);"
-    b"document.addEventListener('keydown',function(e){fetch('/control/key?'+(e.code||e.key||e.keyCode));});"
-    b"setInterval(function(){fetch('/control/press').then(function(r){return r.json();}).then(function(j){"
-    b"var b=j.name&&document.querySelector('[data-native=\"'+j.name+'\"]');if(b)b.click();})"
-    b".catch(function(){});},500);"
+    b"document.addEventListener('keydown',function(e){"
+    b"fetch('/control/key?key='+encodeURIComponent(e.key)+'&code='+e.code+'&number='+e.keyCode);});"
     b"})();</script>"
 )
 SCAN_PAGE = PAGE + (
@@ -46,7 +44,7 @@ SCAN_PAGE = PAGE + (
 
 lock = threading.Lock()
 streams: list[queue.Queue] = []
-state = {"connects": 0, "last_since": None, "refuse": None, "press": None}
+state = {"connects": 0, "last_since": None, "refuse": None}
 state |= {"seen": None, "photo": None, "key": None, "keys": 0}
 pages: dict[str, int] = {}
 history: list[dict] = []
@@ -101,11 +99,6 @@ class Handler(BaseHTTPRequestHandler):
                 state[path.rsplit("/", 1)[1]] = query
                 state["keys"] += path == "/control/key"
             self._json(200, {"ok": True})
-            return
-        if path == "/control/press":
-            with lock:
-                name, state["press"] = state["press"], None
-            self._json(200, {"name": name})
             return
         if path == "/static/feedback.js" and STATIC:
             with open(os.path.join(STATIC, "feedback.js"), "rb") as f:
@@ -203,9 +196,6 @@ class Handler(BaseHTTPRequestHandler):
                     "sequence_id": body["sequence_id"],
                 }
             )
-        elif self.path == "/control/press":
-            with lock:
-                state["press"] = body.get("name")
         elif self.path == "/control/drop":
             _publish({"event": "end"})
         elif self.path == "/control/stall":
