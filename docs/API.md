@@ -117,7 +117,9 @@ under the browser session only (cookie plus `X-CSRF-Token` on writes; a bearer t
 "scan_session"?}` answers `added` and `skipped` (one or two Archidekt calls per card, paced about a
 second apart; at most 100 cards a call; a `scan_session` given with `source: "scan"` is deleted
 once saved); `POST /collection/api/rows/{id}` with `{"quantity": n}` (0 removes) or `finish` /
-`condition`; `DELETE /collection/api/rows/{id}`; `GET /collection/api/summary` (`rows`, and
+`condition` / `language` / `purchase_price` / `tags` (`503` with `error: "accepted"` means that
+Archidekt took the change but it could not be checked: read the row again, don't send it again);
+`DELETE /collection/api/rows/{id}`; `GET /collection/api/summary` (`rows`, and
 `cards` when the binder fits one page). Ids are Archidekt's record ids; a record that is not
 in the member's own collection answers `404`, and a member without a linked account `409`
 `not_linked`.
