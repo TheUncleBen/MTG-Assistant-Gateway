@@ -1002,6 +1002,7 @@ __MOBILE__
 """
 )
 
+CSS += "@property --tab-over{syntax:'<length>';inherits:true;initial-value:0px}\n"
 CSS += ":root{--tab-label:.786rem} @media (scripting:none){:root{--tab-label:min(.786rem,4.2vw)}}\n"
 
 _MOBILE_RULES = """
@@ -1037,6 +1038,19 @@ _MOBILE_RULES = """
   body{b} .tabbar details.more summary.on,
   body{b} .tabbar details.more[open] summary{color:var(--toolbar-active)}
   body{b} details.dd .menu{min-width:min(14rem,calc(100vw - 16px))}
+  @media (scripting:none){
+    body{b} .tabbar{display:flex;flex-wrap:wrap}
+    body{b} .tabbar > a,body{b} .tabbar details.more{font-size:var(--tab-label);
+      --tab-over:calc(3.505em - 20vw);flex:1 1 max(20%,min(33%,(3.505em - 20%) * 99999))}
+    body{b} .tabbar details.more{position:static}
+    body{b} .tabbar details.more .menu.sheet{position:absolute;font-size:1rem;
+      max-height:max(100vh - 100% - 16px,var(--tab-over) * -99999);
+      max-height:max(100dvh - 100% - 16px,var(--tab-over) * -99999);overflow-y:auto;
+      bottom:max(56px + env(safe-area-inset-bottom) + min(.5rem,8px),min(100% + 8px,var(--tab-over) * 99999))}
+    body{b}.has-tabbar :is(.ui-bar,.toast){bottom:calc(
+      max(56px,4rem,min(5.5rem,(.786rem * 3.505 - 20vw) * 99999))
+      + env(safe-area-inset-bottom) + .5rem)}
+  }
 """
 _RAIL_RULES = """
   body{b} .topbar nav.site{display:none}
