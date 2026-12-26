@@ -1040,6 +1040,15 @@ NO_SIGN_IN_TEXT = "Archidekt asked for a sign-in, and this request was made with
 MAX_LIST_PAGES = 4
 
 
+def _wait_named(resp: httpx.Response) -> str | None:
+    try:
+        body = resp.json()
+    except ValueError:
+        return None
+    named = body.get("retry_after") if isinstance(body, dict) else None
+    return str(named) if _is_number(named) and named > 0 else None
+
+
 def _refusal_detail(resp: httpx.Response) -> str:
     try:
         body = resp.json()
@@ -1197,6 +1206,7 @@ class ArchidektClient(AccountRequests):
             self._writes_begun += 1
             self._writes_out += 1
             self.forget_deck_reads()
+            self._bracket_parts = {}
             for listener in self.write_listeners:
                 listener(path)
         try:
@@ -1391,7 +1401,7 @@ class ArchidektClient(AccountRequests):
                 words = outage("timeout" if isinstance(exc, httpx.TimeoutException) else "unreachable")
                 raise ArchidektError("unavailable", words, retryable=True) from exc
             if resp.status_code == 429:
-                asked = retry_after_seconds(resp.headers.get("Retry-After"))
+                asked = retry_after_seconds(resp.headers.get("Retry-After") or _wait_named(resp))
                 if search:
                     left = self.pacer.record_search_limit(asked)
                     raise searches_paused(max(asked, left))

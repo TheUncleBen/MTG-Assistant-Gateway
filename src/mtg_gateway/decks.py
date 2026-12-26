@@ -78,7 +78,7 @@ from .archidekt import (
     written_text,
 )
 from .archidekt_csv import CsvError, parse_export
-from .busy import BUSY_TEXTS, outage
+from .busy import BUSY_TEXTS, busy_cause, outage
 from .config import LiveSettings, Settings
 from .db import (
     MAX_PROPOSAL_VERSIONS,
@@ -2886,7 +2886,7 @@ def custom_card_mismatches(plan: list[dict[str, Any]], names: dict[int, str], ve
         elif (
             p["quantity"]
             and p["categories"]
-            and not any(sorted(c.categories) == sorted(p["categories"]) for c in have)
+            and not any(category_key(c.categories) == category_key(p["categories"]) for c in have)
         ):
             got = ", ".join(have[0].categories) or "none"
             out.append(f"“{name}” (category “{got}”, not “{', '.join(p['categories'])}”)")
@@ -9470,7 +9470,8 @@ class DeckService:
                     )
                 else:
                     state["step"] = (
-                        f"{outage('slow_down')} The folder delete goes on in {wait} "
+                        f"{outage('searches' if busy_cause(exc) == 'searches' else 'slow_down')} "
+                        f"The folder delete goes on in {wait} "
                         f"second{'' if wait == 1 else 's'}."
                     )
                 await asyncio.sleep(wait)

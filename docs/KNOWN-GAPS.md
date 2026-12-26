@@ -53,7 +53,7 @@ something built on an assumption, add it here in the same pull request.
 | Where | Not tried, or not known | What catches it |
 | --- | --- | --- |
 | `src/mtg_gateway/archidekt.py`: `record_search_limit` | How many deck searches in a row Archidekt accepts. On 2026-12-26 it refused after 10 to 14, and still took deck reads and saves right after | Only deck lists and searches pause, for the time Archidekt asks |
-| `src/mtg_gateway/archidekt.py`: `_brackets_down` | Whether the decks of one bracket keep their order from page to page, and the bracket filter together with an owner, a commander or colors | A list that holds another bracket fails with a message; a deck that moved between pages can show twice or not at all |
+| `src/mtg_gateway/archidekt.py`: `_brackets_down` | Whether the decks of one bracket keep their order from page to page, and whether decks without a bracket also come last, low to high, with an owner, a commander or colors | A list that holds another bracket fails with a message; a deck that moved between pages can show twice or not at all |
 | `src/mtg_gateway/archidekt.py`: `search_decks`; `tests/test_overflow_sweep_browser.py`: `LONGUSER` | The longest username Archidekt allows. The gateway sends up to 120 characters | Nothing; a longer name finds no decks |
 | `src/mtg_gateway/forum.py`: `sections`, `threads`, `thread` | The layout of the forum's pages, and whether a thread can be read without being signed in | A page that can't be read shows a plain message with a link to Archidekt's forum |
 | `src/mtg_gateway/sync.py`: `DeckSync` | Whether Archidekt moves a deck's "updated" time on every card change (also in [OPERATIONS.md](OPERATIONS.md)) | Apply reads the deck again before sending anything |

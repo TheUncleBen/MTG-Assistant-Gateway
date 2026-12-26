@@ -184,3 +184,14 @@ async def test_an_answer_that_would_skip_or_repeat_decks_fails_the_search(fault:
         for page in range(1, 7):
             await _client(ark).search_decks(name="landfall", order_by="-edhBracket", page=page)
     assert e.value.kind == "contract"
+
+
+async def test_a_change_the_gateway_sends_shows_in_the_next_search() -> None:
+    ark = _ark(MIXED)
+    client = _client(ark)
+    await client.search_decks(name="landfall", order_by="-edhBracket")
+    token = (await client.login("alice", "pw-alice"))["access"]
+    ark.decks[1000]["owner"] = {"username": "alice"}
+    await client.update_deck(token, "1000", {"edhBracket": 5})
+    found = await client.search_decks(name="landfall", order_by="-edhBracket")
+    assert "1000" in [r["id"] for r in found["decks"][:2]]

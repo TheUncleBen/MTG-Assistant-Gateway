@@ -778,3 +778,25 @@ def test_the_user_agent_names_the_running_version() -> None:
     assert USER_AGENT.startswith(f"mtg-assistant-gateway/{__version__} (+https://github.com/")
     assert Settings.__dataclass_fields__["archidekt_user_agent"].default == USER_AGENT
     assert ScryfallClient().headers["User-Agent"] == USER_AGENT
+
+
+@pytest.mark.parametrize(
+    "header,body,wait",
+    [
+        (None, {"retry_after": 75}, 75.0),
+        ("20", {"retry_after": 75}, 20.0),
+        (None, {"retry_after": "x"}, 30.0),
+    ],
+)
+async def test_the_wait_named_in_the_answer_counts_when_no_header_names_one(
+    clock: list[float], header: str | None, body: dict, wait: float
+) -> None:
+    headers = {"Retry-After": header} if header else {}
+    http = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _r: httpx.Response(429, json=body, headers=headers))
+    )
+    client = ArchidektClient("https://archidekt.com/api", "test", Pacer(0.0), http=http)
+    for call in (client.search_decks(name="Sample"), client.get_deck(None, "42")):
+        with pytest.raises(ArchidektError) as err:
+            await call
+        assert err.value.retry_after == wait

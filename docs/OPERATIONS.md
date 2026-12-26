@@ -838,7 +838,7 @@ The gateway is built to be light on Archidekt. For everyone together:
   Archidekt and the browser's Reload drop that copy. The precon list is kept for
   an hour;
 - searches fetch one page per call (decks by bracket, high to low, take up to 6
-  for the first page and about one for each page after it, remembered for 5 minutes), and a collection export stops at 50
+  once and about one for each page, remembered for 5 minutes or until the gateway sends a change), and a collection export stops at 50
   pages.
 
 Because of this pacing a large apply takes minutes: about 80 seconds for a
