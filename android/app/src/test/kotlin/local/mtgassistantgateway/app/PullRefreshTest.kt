@@ -54,7 +54,7 @@ class PullRefreshTest {
         val res = listOf("src/main/res", "app/src/main/res", "android/app/src/main/res")
             .map(::File).first { File(it, "layout/activity_main.xml").isFile }
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(res, "layout/activity_main.xml"))
-        val layers = doc.getElementsByTagName("androidx.swiperefreshlayout.widget.SwipeRefreshLayout")
+        val layers = doc.getElementsByTagName("local.mtgassistantgateway.app.PullLayout")
         assertEquals(1, layers.length)
         val layer = layers.item(0) as Element
         assertEquals("@+id/refresh", layer.getAttribute("android:id"))

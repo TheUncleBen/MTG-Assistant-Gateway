@@ -384,7 +384,7 @@ before=$(hits /scan)
 menu "Scan with the app's camera" openCamera '[ "$(hits /scan)" -gt '"$before"' ]' "the scan page was not opened"
 sleep 3
 shot menu-scan
-if until_ok 'tap_text Shoot; sleep 3; [ "$(state photo)" != None ]' 30; then
+if until_ok 'tap_text Shoot; sleep 3; state photo | grep -E "^w=[0-9]+&h=[0-9]+&colors=([2-9]|[1-9][0-9]+)$"' 30; then
   result "the app's camera hands the page a photo ($(state photo))" ok
 else
   result "the app's camera hands the page a photo" no "none reached the page"

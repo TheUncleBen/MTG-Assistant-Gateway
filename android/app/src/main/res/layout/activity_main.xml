@@ -4,11 +4,11 @@
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@color/bg">
 
-    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout android:id="@+id/refresh"
+    <local.mtgassistantgateway.app.PullLayout android:id="@+id/refresh"
         android:layout_width="match_parent" android:layout_height="match_parent">
         <WebView android:id="@+id/web"
             android:layout_width="match_parent" android:layout_height="match_parent" />
-    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+    </local.mtgassistantgateway.app.PullLayout>
 
     <ProgressBar android:id="@+id/progress"
         style="@android:style/Widget.Material.ProgressBar.Horizontal"

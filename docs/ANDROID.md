@@ -672,6 +672,12 @@ ceiling, and the job keeps the crash log if it happens again.
 the WebView bridge; Android's default rules already keep them, so the rule only
 states the intent.
 
+`android/build.gradle.kts` names the Kotlin version because Android Gradle
+plugin 9.5 compiles Kotlin itself and would otherwise use 2.2.10; from 9.6 on,
+2.5.0 is its own default. The Kotlin documentation lists 2.5.0 as fully
+supported up to Gradle 9.8.1 and plugin 9.4.1, so the newer Gradle and plugin
+here rest on this project's own build, unit tests, lint and emulator test.
+
 One optional repository **variable** (not secret), `ANDROID_APP_LINKS_HOST`,
 set to your gateway's hostname, makes the release build the App Links flavor
 ([section 12](#12-app-links-opening-gateway-links-in-the-app)).

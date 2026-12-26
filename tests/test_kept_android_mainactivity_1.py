@@ -328,10 +328,10 @@ def test_shortcuts_are_read_and_changed_off_the_screens_thread_one_change_at_a_t
 
 
 def test_a_keyboards_refresh_key_goes_to_the_page_and_never_reloads_past_unsent_text() -> None:
-    keys = function("MainActivity.kt", "dispatchKeyEvent")
+    keys = function("PullLayout.kt", "dispatchKeyEvent")
     assert in_order(
         keys,
-        r"event\.keyCode == KeyEvent\.KEYCODE_REFRESH && this::web\.isInitialized",
-        r"return web\.dispatchKeyEvent\(event\)",
+        r"event\?\.keyCode == KeyEvent\.KEYCODE_REFRESH",
+        r"return focusedChild\?\.dispatchKeyEvent\(event\) \?: false",
         r"return super\.dispatchKeyEvent\(event\)",
     )
