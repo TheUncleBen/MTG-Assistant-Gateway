@@ -137,7 +137,8 @@ def shell(args):
     elif line == "wm size":
         print("Physical size: 1080x2400")
     elif line == "dumpsys window":
-        front = "Application Not Responding: system" if s["dialog"] else os.environ["PKG"] + "/.Main"
+        app = os.environ["PKG"] + "/.Main"
+        front = "Application Not Responding: " + os.environ["WHOSE"] if s["dialog"] else app
         print("  mCurrentFocus=Window{1 u0 %s}" % front + "\n  more" * 50000)
     elif line.startswith("cat /sdcard/ui.xml") and s["dialog"]:
         print('<node text="Close app" bounds="[0,0][100,50]" />')
@@ -233,6 +234,7 @@ def _push_test(tmp: Path, **env: str) -> tuple[str, list[str]]:
             "PATH": f"{fake}:/usr/bin:/bin",
             "DEV": str(dev),
             "PKG": PKG,
+            "WHOSE": "com.android.systemui",
             "MANIFEST": str(ROOT / "android/app/src/main/AndroidManifest.xml"),
             **env,
         },
@@ -339,6 +341,12 @@ def test_a_dialog_that_stays_fails_every_check_that_touches_the_screen(tmp_path:
     for check in TOUCHED:
         assert _lines(out, "FAIL  " + check), out
     assert 'on the screen: text="Close app" text="Wait"' in out, out
+
+
+def test_a_box_about_the_app_itself_is_a_failure_and_is_not_answered(tmp_path: Path) -> None:
+    out, calls = _push_test(tmp_path, SYSTEM_DIALOG="closes", WHOSE=PKG)
+    assert _lines(out, "FAIL  the app answers"), out
+    assert "shell input tap 50 125" not in calls
 
 
 def test_a_failing_android_unit_test_is_named_with_its_message(tmp_path: Path) -> None:

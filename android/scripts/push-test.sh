@@ -85,10 +85,13 @@ send() { ctl send -d "{\"id\":\"$1\",\"title\":\"$2\",\"message\":\"$3\",\"seque
 notes() { adb shell dumpsys notification --noredact 2>/dev/null | tr -d '\r'; }
 in_front() { adb shell dumpsys window 2>/dev/null | tr -d '\r' | awk '/mCurrentFocus/ && !n++ { sub(/^ +/, ""); print }'; }
 app_in_front() { in_front | grep -F "$PKG/" >/dev/null; }
+app_stuck() { in_front | grep -E "Not Responding: $PKG" >/dev/null; }
+answer_box() { app_stuck || tap_text Wait; }
 clear_the_way() {
   app_in_front && return 0
+  if app_stuck; then result "the app answers" no "$(in_front)"; return 1; fi
   echo "note: in front of the app: $(in_front)"
-  until_ok 'app_in_front || { tap_text Wait; sleep 2; app_in_front; }' 30
+  until_ok 'app_in_front || { answer_box; sleep 2; app_in_front; }' 30
 }
 on_screen() {
   adb shell uiautomator dump /sdcard/ui.xml 2>&1 | tr -d '\r' | grep -i error
@@ -405,7 +408,8 @@ before=$(hits /scan)
 menu "Scan with the app's camera" openCamera '[ "$(hits /scan)" -gt '"$before"' ]' "the scan page was not opened"
 sleep 3
 shot menu-scan
-if until_ok 'clear_the_way; tap_text Shoot; sleep 3; state photo | grep -E "^w=[0-9]+&h=[0-9]+&colors=([2-9]|[1-9][0-9]+)$"' 30; then
+clear_the_way
+if until_ok 'if app_in_front; then tap_text Shoot; else answer_box; fi; sleep 3; state photo | grep -E "^w=[0-9]+&h=[0-9]+&colors=([2-9]|[1-9][0-9]+)$"' 30; then
   result "the app's camera hands the page a photo ($(state photo))" ok
 else
   result "the app's camera hands the page a photo" no "none reached the page"
