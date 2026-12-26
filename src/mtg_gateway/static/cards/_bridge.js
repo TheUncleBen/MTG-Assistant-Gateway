@@ -83,12 +83,13 @@ var Bridge = (function () {
   }
   watch(reportSize);
 
-  function widest(name) {
+  function widest(name, room) {
     var most = 0, t, m, g = document.createRange(), nodes = document.createTreeWalker(name, 4), word = /[^\s]+/g;
-    while ((t = nodes.nextNode())) if (getComputedStyle(t.parentElement).whiteSpace === "nowrap") most = Math.max(most, t.parentElement.scrollWidth + sum(t.parentElement, "paddingRight marginLeft"));
+    function fits(w) { if (w <= room) most = Math.max(most, w); }
+    while ((t = nodes.nextNode())) if (getComputedStyle(m = t.parentElement).whiteSpace === "nowrap") fits(m.getBoundingClientRect().width + sum(m, "marginLeft"));
     else while ((m = word.exec(t.nodeValue))) {
       g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
-      Array.prototype.forEach.call(g.getClientRects(), function (q) { most = Math.max(most, q.width); });
+      rects(g).forEach(function (q) { fits(q.width); });
     }
     return most;
   }
@@ -98,9 +99,8 @@ var Bridge = (function () {
     document.querySelectorAll(".wordy").forEach(function (row) { row.classList.remove("wordy"); });
     root.classList.add("wordlong");
     var rows = Array.prototype.map.call(names, function (name) {
-      var row = name.parentElement.parentElement, look = getComputedStyle(row), word = widest(name);
-      return [row, word > name.getBoundingClientRect().width + 0.1 &&
-        word <= row.clientWidth - parseFloat(look.paddingLeft) - parseFloat(look.paddingRight)];
+      var row = name.parentElement.parentElement, room = row.clientWidth - sum(row, "paddingLeft paddingRight");
+      return [row, widest(name, room) > name.getBoundingClientRect().width + 0.1];
     });
     root.classList.remove("wordlong");
     rows.forEach(function (r) { if (r[1]) r[0].classList.add("wordy"); });

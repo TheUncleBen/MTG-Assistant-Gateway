@@ -231,6 +231,7 @@ PLACED = r"""() => { const out = [], w = document.createTreeWalker(document.body
     out.push([t.nodeValue.replace(/\s+/g, ' ').replace(/in \d+ min/, 'in N min').trim(), Math.round(rs[0].left),
       new Set(rs.map(q => Math.round(q.top))).size, !!p.closest('.row.wordy')]); }
   return out; }"""
+SIZED = sized("px => { document.documentElement.style.fontSize = px + 'px'; }")
 LONG_NAMES = [
     "Asmoranomardicadaistinaculdacar",
     "Kozilek, the Great Distortion",
@@ -265,7 +266,7 @@ def test_an_open_card_looks_the_same_whatever_its_text_size_was_before(
 
     def resized(page, inner, px: int, width: int) -> None:
         page.evaluate("w => { document.getElementById('f').style.width = w + 'px'; }", width)
-        inner.evaluate("px => { document.documentElement.style.fontSize = px + 'px'; }", px)
+        inner.evaluate(SIZED, px)
         rest(inner)
 
     def rest(inner) -> None:
@@ -330,7 +331,7 @@ def test_a_long_word_stays_whole_at_every_text_size(browser, key: str, font: str
     for width in (320, 360, 412, 600, 673):
         page.evaluate("w => { document.getElementById('f').style.width = w + 'px'; }", width)
         for px in (16, 18, 20, 24, 28, 32):
-            inner.evaluate("px => { document.documentElement.style.fontSize = px + 'px'; }", px)
+            inner.evaluate(SIZED, px)
             for _ in range(5):
                 frame(inner)
             bad += [(width, px, word) for word in inner.evaluate(whole)]
@@ -346,7 +347,7 @@ def test_a_card_never_scrolls_inside_the_frame_that_fits_it(browser, key: str) -
     ctx, page, inner = _show(browser, key, M.DISPLAYS[0], 1, "")
     bad = []
     for px in (16, 24, 32):
-        inner.evaluate("px => { document.documentElement.style.fontSize = px + 'px'; }", px)
+        inner.evaluate(SIZED, px)
         for _ in range(4):
             frame(inner)
         tall = inner.evaluate("() => Math.ceil(document.body.getBoundingClientRect().height)")
@@ -359,6 +360,83 @@ def test_a_card_never_scrolls_inside_the_frame_that_fits_it(browser, key: str) -
             bad.append((px, got[0]))
     ctx.close()
     assert bad == []
+
+
+PILLS = """n => document.querySelectorAll('.name .pill').forEach(e => { let last;
+  const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+  for (let t = w.nextNode(); t; t = w.nextNode()) if (t.nodeValue.trim()) last = t;
+  last.replaceWith('not recognized at all here today'.slice(0, n)); })"""
+PILL_FAULTS = """() => [...document.querySelectorAll('.name .pill')].flatMap(e => { const n = e.closest('.name'),
+  r = n.parentElement.parentElement, was = r.classList.contains('wordy'), t = document.createRange(), out = [];
+  t.selectNodeContents(e);
+  const s = getComputedStyle(e), end = e.getBoundingClientRect().right - parseFloat(s.paddingRight);
+  const cut = t.getBoundingClientRect().right > end + 1, look = getComputedStyle(r);
+  e.style.maxWidth = 'none'; const long = e.getBoundingClientRect().width; e.style.maxWidth = '';
+  if (cut && long + parseFloat(s.marginLeft) <= r.clientWidth - parseFloat(look.paddingLeft) - parseFloat(look.paddingRight)) out.push('cut');
+  if (!was) return out;
+  const words = [...n.childNodes].filter(c => c !== e && c.textContent.trim());
+  r.classList.remove('wordy'); e.style.maxWidth = 'none';
+  const need = e.getBoundingClientRect().width + parseFloat(s.marginLeft), room = n.getBoundingClientRect().width;
+  const whole = words.every(c => { const g = document.createRange(); g.selectNodeContents(c);
+    return [...g.getClientRects()].every(q => q.width <= room) && !/\\S{12}/.test(c.textContent); });
+  r.classList.add('wordy'); e.style.maxWidth = '';
+  if (whole && need <= room) out.push('moved though it fits');
+  return out; })"""
+
+
+@pytest.mark.parametrize("key", ["picker", "scan"])
+@pytest.mark.parametrize("px", [16, 20, 24, 28, 32])
+def test_a_label_beside_a_name_is_whole_and_moves_its_row_only_when_it_must(
+    browser, key: str, px: int
+) -> None:
+    ctx, page, inner = _show(browser, key, M.DISPLAYS[0], 1, "")
+    inner.evaluate(SIZED, px)
+    bad = []
+    for width in (320, 360):
+        page.evaluate("w => { document.getElementById('f').style.width = w + 'px'; }", width)
+        for letters in range(4, 29, 2):
+            inner.evaluate(PILLS, letters)
+            for _ in range(4):
+                frame(inner)
+            bad += [(width, letters, fault) for fault in inner.evaluate(PILL_FAULTS)]
+    ctx.close()
+    assert bad == []
+
+
+def test_a_place_note_stays_inside_the_list_at_double_text(browser) -> None:
+    ctx, page, inner = _show(browser, "proposal-rows", M.DISPLAYS[0], 1, "")
+    page.evaluate("() => { document.getElementById('f').style.width = '320px'; }")
+    inner.evaluate(SIZED, 32)
+    for _ in range(4):
+        frame(inner)
+    got = inner.evaluate(
+        """() => { const list = document.querySelector('ul.changes').getBoundingClientRect();
+        return [...document.querySelectorAll('ul.changes .sub')].flatMap(e => { const g = document.createRange();
+          g.selectNodeContents(e); return [...g.getClientRects()].filter(q => q.right > list.right + 0.5).map(() => e.textContent); }); }"""
+    )
+    ctx.close()
+    assert got == []
+
+
+def test_the_count_of_a_compared_card_ends_its_row_at_every_text_size(browser) -> None:
+    ctx, page, inner = _show(browser, "compare", M.DISPLAYS[0], 1, "")
+    inner.evaluate(RENAME, LONG_NAMES)
+    seen, bad = 0, []
+    for width in (320, 360, 412):
+        page.evaluate("w => { document.getElementById('f').style.width = w + 'px'; }", width)
+        for px in (16, 20, 24, 32):
+            inner.evaluate(SIZED, px)
+            for _ in range(4):
+                frame(inner)
+            gaps = inner.evaluate(
+                """() => [...document.querySelectorAll('.row.plain > .qty')].map(e => { const r = e.parentElement,
+                g = document.createRange(); g.selectNodeContents(e);
+                return r.getBoundingClientRect().right - parseFloat(getComputedStyle(r).paddingRight) - g.getBoundingClientRect().right; })"""
+            )
+            seen += len(gaps)
+            bad += [(width, px, round(gap, 1)) for gap in gaps if abs(gap) > 1.5]
+    ctx.close()
+    assert seen and bad == []
 
 
 def _row_faults(got: dict, display: str, text: int) -> list[str]:

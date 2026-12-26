@@ -127,7 +127,7 @@ textarea{min-height:72px;resize:vertical}
 .row:first-child{border-top:0}
 .row .name{display:block;overflow-wrap:break-word;font-weight:500}
 .row .name .pill{max-width:calc(100% - 6px);white-space:nowrap}
-.wordlong .name{overflow-wrap:normal}
+.wordlong .name{overflow-wrap:normal} .wordlong .name .pill{max-width:none}
 .row .sub{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:break-word}
 .row .qty{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;font-size:.8125rem;color:var(--muted)}
 :has(> .row > .qty){container-type:inline-size}
