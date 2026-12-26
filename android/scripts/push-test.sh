@@ -83,7 +83,19 @@ for m in re.finditer(r"<node [^>]*>", sys.stdin.read()):
 }
 send() { ctl send -d "{\"id\":\"$1\",\"title\":\"$2\",\"message\":\"$3\",\"sequence_id\":\"${4:-}\",\"click\":\"https://localhost:$PORT/proposals\"}" >/dev/null; }
 notes() { adb shell dumpsys notification --noredact 2>/dev/null | tr -d '\r'; }
-result() { if [ "$2" = ok ]; then echo "PASS  $1"; else echo "FAIL  $1: $3"; FAILED=1; fi; }
+in_front() { adb shell dumpsys window 2>/dev/null | tr -d '\r' | grep -m 1 mCurrentFocus | sed 's/^ *//'; }
+on_screen() {
+  adb shell uiautomator dump /sdcard/ui.xml 2>&1 | tr -d '\r' | grep -i error
+  adb shell cat /sdcard/ui.xml | tr -d '\r' | grep -oE '(text|content-desc)="[^"]+"' | head -n 20 | tr '\n' ' '
+}
+result() {
+  if [ "$2" = ok ]; then echo "PASS  $1"; return; fi
+  echo "FAIL  $1: $3"
+  echo "      in front: $(in_front)"
+  echo "      on the screen: $(on_screen)"
+  echo "      the phone's own errors: $(adb logcat -d 2>/dev/null | tr -d '\r' | grep -E 'ANR in|FATAL EXCEPTION|has died|CameraDevice.*rror' | tail -n 8 | cut -c1-200 | tr '\n' ';')"
+  FAILED=1
+}
 shot() { adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null || true; }
 DELIVER=150
 RECOVER=$DELIVER
@@ -370,6 +382,7 @@ app
 before=$(hits /)
 menu "Reload" reload '[ "$(hits /)" -gt '"$before"' ]' "no new page load"
 sleep 2
+echo "note: in front before the pull: $(in_front)"
 before=$(hits /)
 adb shell input swipe $((w / 2)) $((h * 3 / 10)) $((w / 2)) $((h * 8 / 10)) 600
 if until_ok '[ "$(hits /)" -gt '"$before"' ]' 15; then result "pulling the page down reloads it" ok; else result "pulling the page down reloads it" no "no new page load"; fi
