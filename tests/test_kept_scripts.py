@@ -39,7 +39,8 @@ try:
         s = json.load(f)
 except OSError:
     s = dict(running=False, reverse=False, connected=False, connects=0, since=None, history=[], seen=0,
-             shown={}, task=False, elsewhere=False, pages={}, top="MainActivity", photo=None, dialog=False)
+             shown={}, task=False, elsewhere=False, pages={}, top="MainActivity", photo=None, key=None,
+             dialog=False)
 
 
 def save():
@@ -97,7 +98,8 @@ def curl(args):
     body = json.loads(args[args.index("-d") + 1]) if "-d" in args else {}
     if path == "state":
         print(json.dumps(dict(connections=int(s["connected"]), connects=s["connects"],
-                              last_since=s["since"], pages=s["pages"], seen="", photo=s["photo"])))
+                              last_since=s["since"], pages=s["pages"], seen="", photo=s["photo"],
+                              key=s["key"])))
         return
     if path == "send":
         s["history"].append(dict(id=body["id"], title=body["title"], sequence_id=body["sequence_id"]))
@@ -155,8 +157,11 @@ def shell(args):
         s["photo"] = "w=2400&h=1800&colors=" + os.environ.get("PHOTO_COLORS", "9")
     elif line.startswith("input swipe") and int(args[5]) > int(args[3]):
         act("reload")
-    elif line == "input keyevent KEYCODE_REFRESH" and os.environ.get("REFRESH_KEY_RELOADS"):
-        act("reload")
+    elif line == "input keyevent KEYCODE_REFRESH":
+        if not os.environ.get("REFRESH_KEY_LOST"):
+            s["key"] = "BrowserRefresh"
+        if os.environ.get("REFRESH_KEY_RELOADS"):
+            act("reload")
     elif line.startswith("am start-foreground-service"):
         if not exported(args[-1]):
             print("Error: Requires permission not exported", file=sys.stderr)
@@ -314,6 +319,11 @@ def test_the_page_pull_the_refresh_key_and_the_camera_are_tried(
 
 def test_a_refresh_key_that_loads_the_page_again_fails_the_push_test(tmp_path: Path) -> None:
     out, _ = _push_test(tmp_path, REFRESH_KEY_RELOADS="1")
+    assert _lines(out, "FAIL  a keyboard's refresh key leaves the page alone"), out
+
+
+def test_a_refresh_key_the_page_never_got_fails_the_push_test(tmp_path: Path) -> None:
+    out, _ = _push_test(tmp_path, REFRESH_KEY_LOST="1")
     assert _lines(out, "FAIL  a keyboard's refresh key leaves the page alone"), out
 
 

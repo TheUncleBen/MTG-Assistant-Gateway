@@ -30,12 +30,12 @@
     for (var i = 0; i < buttons.length; i++) {
       if (tabbed(buttons[i])) {
         if (enabled) buttons[i].removeAttribute("aria-disabled");
-        else buttons[i].setAttribute("aria-disabled", "true");
-      } else {
+        else if (buttons[i].getAttribute("aria-disabled") !== "true") buttons[i].setAttribute("aria-disabled", "true");
+      } else if (buttons[i].disabled === enabled) {
         buttons[i].disabled = !enabled;
       }
     }
-    for (var j = 0; j < hints.length; j++) hints[j].hidden = enabled;
+    for (var j = 0; j < hints.length; j++) if (hints[j].hidden !== enabled) hints[j].hidden = enabled;
     if (enabled) unlocking(false);
   }
   function unlocking(on) {

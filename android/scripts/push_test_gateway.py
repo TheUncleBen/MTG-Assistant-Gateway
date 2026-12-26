@@ -26,6 +26,7 @@ PAGE = (
     b"function shown(){return Array.prototype.filter.call(document.querySelectorAll('[data-native]'),"
     b"function(b){return !b.hidden;}).map(function(b){return b.getAttribute('data-native');}).join(',');}"
     b"setTimeout(function(){fetch('/control/seen?bridge='+(window.MtgNative?1:0)+'&shown='+shown());},500);"
+    b"document.addEventListener('keydown',function(e){fetch('/control/key?'+e.key);});"
     b"setInterval(function(){fetch('/control/press').then(function(r){return r.json();}).then(function(j){"
     b"var b=j.name&&document.querySelector('[data-native=\"'+j.name+'\"]');if(b)b.click();})"
     b".catch(function(){});},500);"
@@ -45,7 +46,8 @@ SCAN_PAGE = PAGE + (
 
 lock = threading.Lock()
 streams: list[queue.Queue] = []
-state = {"connects": 0, "last_since": None, "refuse": None, "press": None, "seen": None, "photo": None}
+state = {"connects": 0, "last_since": None, "refuse": None, "press": None}
+state |= {"seen": None, "photo": None, "key": None}
 pages: dict[str, int] = {}
 history: list[dict] = []
 
@@ -89,10 +91,11 @@ class Handler(BaseHTTPRequestHandler):
                         "pages": dict(pages),
                         "seen": state["seen"],
                         "photo": state["photo"],
+                        "key": state["key"],
                     },
                 )
             return
-        if path in ("/control/seen", "/control/photo"):
+        if path in ("/control/seen", "/control/photo", "/control/key"):
             with lock:
                 state[path.rsplit("/", 1)[1]] = query
             self._json(200, {"ok": True})

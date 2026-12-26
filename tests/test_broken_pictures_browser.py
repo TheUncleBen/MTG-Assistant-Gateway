@@ -38,4 +38,7 @@ def test_a_picture_that_failed_before_the_script_came_still_gets_its_tile(server
         held[0].continue_()
         page.wait_for_load_state("load")
         assert page.evaluate(NAMED) >= failed
+        assert (
+            page.evaluate("() => document.querySelectorAll('main .img-fallback + .img-fallback').length") == 0
+        )
         browser.close()

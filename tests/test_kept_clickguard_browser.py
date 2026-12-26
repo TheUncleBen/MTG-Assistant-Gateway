@@ -337,3 +337,15 @@ def test_edge_scrolling_stops_where_the_cards_end_and_nothing_is_left_to_drop_on
     )
     assert end > start
     assert h - min(96, h * 0.15) - 70 <= bottom <= h, (bottom, h)
+
+
+@pytest.mark.parametrize("form", [FORM, TAB_FORM])
+def test_a_page_nobody_touches_is_not_changed_again_and_again(small, form: str) -> None:
+    page = small(form + "<script src='/static/clickguard.js'></script>")
+    changes = page.evaluate(
+        "() => new Promise((done) => { let n = 0;"
+        " const watch = new MutationObserver((all) => { n += all.length; });"
+        " watch.observe(document, {attributes: true, childList: true, characterData: true, subtree: true});"
+        " setTimeout(() => { watch.disconnect(); done(n); }, 500); })"
+    )
+    assert changes == 0
