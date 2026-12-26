@@ -979,11 +979,11 @@ def test_a_sound_page_and_pop_up_pass() -> None:
 
 @pytest.mark.parametrize("clears", [True, False])
 def test_a_message_that_clears_itself_is_not_a_pop_up_left_open(clears: bool) -> None:
-    later = "setTimeout(()=>{said.textContent=''},1500)" if clears else ""
-    row = f"<button onclick=\"said.textContent='Copied';{later}\">Copy</button><span id=said role=status style='position:absolute;font-size:2rem'></span>"
+    later = "setTimeout(()=>{document.getElementById('said').textContent=''},1500)" if clears else ""
+    row = f"<button onclick=\"document.getElementById('said').textContent='Copied';{later}\">Copy</button><span id=said role=status style='position:absolute;font-size:2rem'></span>"
     left = _run(
         {"MAIN": row},
-        ask="async () => { const P = window.__pp; P.mark(); said.previousElementSibling.click(); return P.closeAll(); }",
+        ask="async () => { const P = window.__pp; P.mark(); document.getElementById('said').previousElementSibling.click(); return P.closeAll(); }",
     )
     assert left == ([] if clears else ["span#said"])
 
