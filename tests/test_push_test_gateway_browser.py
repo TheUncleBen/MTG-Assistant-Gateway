@@ -11,13 +11,13 @@ from pathlib import Path
 import pytest
 
 from .test_scan_browser import _chromium_path
-from .waits import poll
+from .waits import open_page, poll
 
 pytest.importorskip("playwright")
 
 ROOT = Path(__file__).resolve().parent.parent
 NATIVE = """window.MtgNative = {
-  openCamera: () => { location.href = '/scan'; }, reload: () => location.reload(),
+  openCamera: () => { location.href = '/scan'; }, reload: () => { location.href = '/'; },
   changeGateway: () => { document.title = 'changed'; } };"""
 
 
@@ -56,7 +56,7 @@ def phone(tmp_path: Path):
             ctx = browser.new_context(ignore_https_errors=True, base_url=f"https://localhost:{port}")
             ctx.add_init_script(NATIVE)
             page = ctx.new_page()
-            page.goto("/")
+            open_page(page, "/")
             yield page
             browser.close()
     finally:

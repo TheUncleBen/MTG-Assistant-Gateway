@@ -4,7 +4,7 @@ import math
 import re
 from typing import Any
 
-_LONG_FLOAT = re.compile(r"(?<![\w.])-?\d+\.\d{5,}(?:[eE][-+]?\d+)?(?![\w.])")
+_LONG_FLOAT = re.compile(r'(?<![\w.])-?\d+\.\d{5,}(?:[eE][-+]?\d+)?(?![\w.]|\\*"\s*:)')
 
 
 def tidy_float(value: float) -> float:

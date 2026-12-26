@@ -100,6 +100,27 @@ async def test_the_middleware_rounds_the_text_and_the_structured_content_alike(i
     assert out["content"][0]["text"] == '{"win_rate":0.327,"price":412.3}', out
 
 
+async def test_an_answer_that_is_only_text_is_rounded_too() -> None:
+    mw = app_module.schema_error_middleware()
+
+    class Ctx:
+        method = "tools/call"
+
+    picture = {"type": "image", "data": "0.123456789", "mimeType": "image/png"}
+
+    async def call_next(_ctx: Any) -> Any:
+        return {"content": [{"type": "text", "text": "Win rate 0.32691781564606526"}, picture]}
+
+    out = await mw(Ctx(), call_next)
+    assert out == {"content": [{"type": "text", "text": "Win rate 0.327"}, picture]}
+
+
+def test_a_name_that_looks_like_a_long_number_reads_the_same_in_both_places() -> None:
+    data = {"0.123456789": 0.123456789, "inner": json.dumps({"0.987654321": 0.987654321})}
+    assert json.loads(tidy_text(json.dumps(data))) == tidy_value(data)
+    assert list(tidy_value(data)) == ["0.123456789", "inner"]
+
+
 async def test_a_tool_answer_sends_no_long_floats(stack: Stack) -> None:
     from .test_history_page import store_report
 

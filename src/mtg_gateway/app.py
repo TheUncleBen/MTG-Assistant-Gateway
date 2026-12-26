@@ -408,7 +408,7 @@ def _compact_text(data: dict[str, Any], structured: dict[str, Any]) -> dict[str,
     return {**data, "content": content}
 
 
-def _tidy_numbers(data: dict[str, Any], structured: dict[str, Any]) -> dict[str, Any]:
+def _tidy_numbers(data: dict[str, Any], structured: dict[str, Any] | None) -> dict[str, Any]:
     tidied = tidy_value(structured)
     content = list(data.get("content") or [])
     changed = tidied != structured
@@ -419,6 +419,8 @@ def _tidy_numbers(data: dict[str, Any], structured: dict[str, Any]) -> dict[str,
                 content[i], changed = {**block, "text": text}, True
     if not changed:
         return data
+    if structured is None:
+        return {**data, "content": content}
     return {**data, "content": content, "structuredContent": tidied}
 
 
@@ -458,10 +460,10 @@ def schema_error_middleware():
                     content[0] = {**content[0], "text": proposal_text(coded)}
             failed = coded.get("error") not in EXPECTED_REFUSALS
             return {**data, "content": content, "structuredContent": coded, "isError": failed}
-        if isinstance(structured, dict) and not data.get("isError"):
+        if (structured is None or isinstance(structured, dict)) and not data.get("isError"):
             tidied = _tidy_numbers(data, structured)
             if tidied is not data:
-                return _compact_text(tidied, tidied["structuredContent"]) or tidied
+                return (structured and _compact_text(tidied, tidied["structuredContent"])) or tidied
         if isinstance(structured, dict):
             compact = _compact_text(data, structured)
             if compact is not None:

@@ -39,7 +39,7 @@ try:
         s = json.load(f)
 except OSError:
     s = dict(running=False, reverse=False, connected=False, connects=0, since=None, history=[], seen=0,
-             shown={}, task=False, elsewhere=False, pages={}, top="MainActivity", photo=None,
+             shown={}, task=False, elsewhere=False, late=False, pages={}, top="MainActivity", photo=None,
              key=None, keys=0, dialog=False)
 
 
@@ -146,6 +146,11 @@ def shell(args):
     elif line.startswith("input ") and s["dialog"]:
         if line == "input tap 50 125" and os.environ["SYSTEM_DIALOG"] == "closes":
             s["dialog"] = False
+    elif line.startswith("pm grant") and line.endswith("CAMERA"):
+        s["late"] = bool(os.environ.get("LATE_PAGE"))
+    elif line.startswith("cat /sdcard/ui.xml") and s["late"]:
+        s["late"] = False
+        act("reload")
     elif line.startswith("cat /sdcard/ui.xml"):
         for i, text in enumerate([*MENU, "Shoot"]):
             print('<node text="%s" bounds="[0,%d][100,%d]" />' % (text, i * 100, i * 100 + 50))
@@ -303,6 +308,11 @@ def test_a_menu_tap_that_does_nothing_fails_the_push_test(
     for button in ("Reload", "Scan cards", "Change gateway"):
         assert "PASS  menu: " + button in good.splitlines(), good
         assert _lines(dead, f"FAIL  menu: {button}: the tap did nothing"), dead
+
+
+def test_a_page_load_before_the_button_shows_is_not_taken_for_its_tap(tmp_path: Path) -> None:
+    dead, _ = _push_test(tmp_path, TAP_LOST="1", LATE_PAGE="1")
+    assert _lines(dead, "FAIL  menu: Reload: the tap did nothing"), dead
 
 
 @pytest.mark.parametrize(

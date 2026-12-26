@@ -161,7 +161,7 @@ async def test_a_held_page_lists_no_card_twice_and_shows_no_price_but_its_own(
         shown = [i for i, _ in _rows(held.text)]
         assert len(shown) == len(set(shown)), shown
         assert len(shown) == (4 if price is None else 5), shown
-        assert "7,654" not in held.text and "7654" not in held.text
+        assert not re.search(r"(?<!\w)7,?654(?!\w)", held.text)
     finally:
         await b.aclose()
 
