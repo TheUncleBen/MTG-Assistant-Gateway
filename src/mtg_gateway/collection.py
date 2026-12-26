@@ -1152,7 +1152,11 @@ class CollectionService:
                     return seen, True
             return seen, False
 
-        return await settled(look, lambda got: tags_missing(sent, got[0]))
+        def off(got: tuple[dict[int, list[int]], bool]) -> set[int]:
+            seen, whole = got
+            return tags_missing(sent if whole else {rid: sent[rid] for rid in seen}, seen)
+
+        return await settled(look, off)
 
     async def check_tags(
         self, sub: str, sent: dict[int, list[int]], rows: dict[int, dict[str, Any]]
@@ -1468,7 +1472,9 @@ _STATUS = {
 
 def _fail(exc: CollectionError) -> JSONResponse:
     return JSONResponse(
-        {"ok": False, "error": exc.kind, "message": str(exc)}, _STATUS.get(exc.kind, 400), headers=NO_STORE
+        {"ok": False, "error": "accepted" if exc.accepted else exc.kind, "message": str(exc)},
+        _STATUS.get(exc.kind, 400),
+        headers=NO_STORE,
     )
 
 

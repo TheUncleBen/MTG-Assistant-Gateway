@@ -15,6 +15,7 @@ from mtg_gateway.decks import BACKUP_WITHOUT_CUSTOMS, DeckError
 from .conftest import Stack
 from .test_binder_release3 import _seed as seed_binder
 from .test_binder_release3 import linked
+from .test_browse_collection import api
 from .test_deck_custom_cards import _custom
 from .test_decks_and_proxy import linked_user
 
@@ -158,10 +159,20 @@ async def test_a_backup_copy_holds_the_decks_custom_cards(stack: Stack) -> None:
     assert again["result"]["backup_reused"] is True, again
 
 
+@pytest.mark.parametrize("status", [400, 403, 404])
 async def test_a_backup_copy_that_could_not_take_the_custom_cards_says_so_and_the_edit_goes_on(
-    stack: Stack,
+    stack: Stack, status: int
 ) -> None:
     await linked_user(stack)
+    inner = stack.ark.transport.handler
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        answer = inner(request)
+        if request.url.path.endswith("/modifyCards/v2/") and answer.status_code == 400:
+            return httpx.Response(status, json=answer.json())
+        return answer
+
+    stack.ark.transport.handler = refuse
     _customs(stack)
     mentor, amys = stack.ark.account.customs["alice"][0], stack.ark.account.customs["amy"][0]
     stack.ark.decks[42]["customCards"] = [
@@ -379,6 +390,10 @@ async def test_the_binder_page_says_that_a_change_was_taken_when_its_tags_could_
     try:
         csrf = await b.csrf("/collection")
         form = {"csrf": csrf, "action": "details", "id": rid, "name": name, "tags_shown": "1"}
+        body = {"name": name, "tags": ["Trade"]}
+        answer = (await api(b, "POST", f"/collection/api/rows/{rid}", body, csrf=csrf)).json()
+        assert answer["error"] == "accepted" and answer["message"].startswith("Archidekt took"), answer
+        stack.ark.collections["alice"][rid]["tags"] = []
         r = await b.http.post("/collection", data={**form, "tag:Trade": "1"})
         page = (await b.http.get(r.headers["location"])).text
         assert "Archidekt took the change" in page, r.headers["location"]
@@ -425,5 +440,19 @@ async def test_an_entry_past_the_pages_read_is_not_called_a_mismatch(
     monkeypatch.setattr(collection_mod.collection_tags, "WHOLE_PAGES", 1)
     monkeypatch.setattr(collection_mod.collection_tags, "WHOLE_PAGE_SIZE", 5)
     rows = {r: {"id": r, "name": "x", "tags": []} for r in ids}
+    stack.ark.calls.clear()
     off, unread = await _binder(stack).check_tags(SUB, {r: [] for r in ids}, rows)
     assert off == set() and len(unread) == 3
+    assert len([c for c in stack.ark.calls if "/collection/" in c[1]]) == 1, stack.ark.calls
+
+
+async def test_adding_a_custom_card_past_the_pages_read_says_the_list_is_too_long(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await linked_user(stack)
+    _customs(stack)
+    stack.ark.account.customs_page_size = 1
+    monkeypatch.setattr(decks_mod.DeckService, "MAX_CUSTOM_LIST_PAGES", 1)
+    decks = stack.h.app.state.gateway.decks
+    with pytest.raises(DeckError, match="too long to read whole"):
+        await decks.propose_custom_cards(SUB, "42", [{"action": "add", "custom_card_id": 44}])

@@ -123,3 +123,31 @@ def test_binder_stepper_offline_and_signed_out_say_it_once(server: Server, width
             assert errors == [], errors
         finally:
             browser.close()
+
+
+def test_a_change_archidekt_took_is_not_called_unchanged_when_it_could_not_be_checked(
+    server: Server,
+) -> None:
+    from playwright.sync_api import sync_playwright
+
+    _chromium()
+    sid = server.sign_in_and_link()
+    _binder(server, sid)
+    said = "Archidekt took the change, but your binder could not be read back to check the tags."
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, server, sid, 412)
+        try:
+            open_page(page, f"{server.base}/collection?view=list", idle=False)
+            page.route(
+                "**/collection/api/rows/*",
+                lambda route: route.fulfill(
+                    status=503, json={"ok": False, "error": "accepted", "message": said}
+                ),
+            )
+            page.locator("li[data-id] form.qty button[value=inc]").first.click()
+            strip = page.locator("#col-notes .notice.error")
+            strip.wait_for(timeout=8000)
+            text = strip.inner_text()
+            assert f"Sol Ring: {said}" in text and "was not changed" not in text, text
+        finally:
+            browser.close()

@@ -39,6 +39,7 @@
   function failed(d, name) {
     var what = (name || "the card") + " was not changed";
     var why = d && d.error;
+    if (why === "accepted") { strip(name + ": " + d.message, "error"); return; }
     if (why === "unavailable" || why === "rate_limited" || why === "busy") { strip(name + " was not changed. " + NOT_ANSWERING, "error"); return; }
     var pr = Fetch.problem(d, what);
     strip(pr.signedOut || pr.noConnection ? pr.text : name + " was not changed. " + pr.text, "error", pr.actions);
@@ -114,6 +115,7 @@
       if (!("purchase_price" in rest) && !("tags" in rest)) { said(name + " is back in your binder."); return; }
       request("POST", "/collection/api/rows/" + encodeURIComponent(row.id), rest).then(function (u) {
         if (u.ok) { said(name + " is back in your binder."); return; }
+        if (u.error === "accepted") { strip(name + " is back in your binder. " + u.message, "error"); return; }
         var lost = "tags" in rest && "purchase_price" in rest ? "the price you paid and its tags" : "tags" in rest ? "its tags" : "the price you paid";
         strip(name + " is back in your binder, without " + lost + ". " + Fetch.problem(u, "they were not set").text, "error", Fetch.problem(u).actions);
       });

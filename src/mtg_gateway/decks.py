@@ -7027,7 +7027,9 @@ class DeckService:
                 answer = await self._call(sub, self.client.modify_cards, copy_id, part)
             except DeckError as exc:
                 logger.info("copy %s: custom cards not added (%s)", copy_id, exc.kind)
-                return None if exc.http_status == 400 and start == 0 else False
+                status = exc.http_status or 0
+                refused = exc.kind in ("not_found", "forbidden", "invalid") or 400 <= status < 500
+                return None if refused and start == 0 else False
             added = answer.get("add") if isinstance(answer, dict) else None
             landed = {a.get("patchId") for a in added or [] if isinstance(a, dict)}
             if any(e["patchId"] not in landed for e in part):
@@ -9007,7 +9009,13 @@ class DeckService:
             kept["read"] = (time.monotonic(), deck.id, pickle.dumps(deck))
         self.recheck_waiting(sub, deck)
         adds = [w["custom_card_id"] for w in wanted if w["action"] == "add"]
-        names = (await self.own_custom_cards(sub, adds))[0] if adds else {}
+        names, whole = await self.own_custom_cards(sub, adds) if adds else ({}, True)
+        if not whole and (unread := [str(cid) for cid in adds if cid not in names]):
+            raise DeckError(
+                "invalid",
+                f"Custom card {', '.join(unread)} is not in the part of your custom cards that the gateway "
+                "reads (the list is too long to read whole). Add it on Archidekt's deck page.",
+            )
         _plan, rows = custom_card_rows(deck, wanted, names)
         pid = secrets.token_urlsafe(12)
         self._save_proposal(
