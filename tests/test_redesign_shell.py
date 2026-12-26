@@ -479,8 +479,8 @@ def test_the_app_wires_the_pull_layer_to_the_page_and_the_bridge() -> None:
     assert "refresh.setProgressBackgroundColorSchemeResource(R.color.accent)" in main
     assert "val holder = view.parent as ViewGroup" in main
     layout = (ROOT / "android/app/src/main/res/layout/activity_main.xml").read_text(encoding="utf-8")
-    assert layout.index("<androidx.swiperefreshlayout.widget.SwipeRefreshLayout") < layout.index("<WebView")
+    assert layout.index("<local.mtgassistantgateway.app.PullLayout") < layout.index("<WebView")
     gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
-    assert 'implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")' in gradle
+    assert 'implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.2.0")' in gradle
     js = (STATIC / "topbar.js").read_text(encoding="utf-8")
     assert 'typeof app.pullAllowed !== "function"' in js and "app.pullAllowed(ok)" in js

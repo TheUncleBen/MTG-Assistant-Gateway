@@ -39,7 +39,7 @@ try:
         s = json.load(f)
 except OSError:
     s = dict(running=False, reverse=False, connected=False, connects=0, since=None, history=[], seen=0,
-             shown={}, task=False, elsewhere=False, pages={}, top="MainActivity")
+             shown={}, task=False, elsewhere=False, pages={}, top="MainActivity", photo=None, dialog=False)
 
 
 def save():
@@ -97,7 +97,7 @@ def curl(args):
     body = json.loads(args[args.index("-d") + 1]) if "-d" in args else {}
     if path == "state":
         print(json.dumps(dict(connections=int(s["connected"]), connects=s["connects"],
-                              last_since=s["since"], pages=s["pages"], seen="")))
+                              last_since=s["since"], pages=s["pages"], seen="", photo=s["photo"])))
         return
     if path == "send":
         s["history"].append(dict(id=body["id"], title=body["title"], sequence_id=body["sequence_id"]))
@@ -136,11 +136,27 @@ def shell(args):
         print(1)
     elif line == "wm size":
         print("Physical size: 1080x2400")
+    elif line == "dumpsys window":
+        app = os.environ["PKG"] + "/.Main"
+        front = "Application Not Responding: " + os.environ["WHOSE"] if s["dialog"] else app
+        print("  mCurrentFocus=Window{1 u0 %s}" % front + "\n  more" * 50000)
+    elif line.startswith("cat /sdcard/ui.xml") and s["dialog"]:
+        print('<node text="Close app" bounds="[0,0][100,50]" />')
+        print('<node text="Wait" bounds="[0,100][100,150]" />')
+    elif line.startswith("input ") and s["dialog"]:
+        if line == "input tap 50 125" and os.environ["SYSTEM_DIALOG"] == "closes":
+            s["dialog"] = False
     elif line.startswith("cat /sdcard/ui.xml"):
-        for i, text in enumerate(MENU):
+        for i, text in enumerate([*MENU, "Shoot"]):
             print('<node text="%s" bounds="[0,%d][100,%d]" />' % (text, i * 100, i * 100 + 50))
     elif line.startswith("input tap") and os.environ.get("TAP_WORKS"):
         act(list(MENU.values())[int(int(args[3]) / 100)])
+    elif line.startswith("input tap") and s["elsewhere"] and int(args[3]) >= len(MENU) * 100:
+        s["photo"] = "w=2400&h=1800&colors=" + os.environ.get("PHOTO_COLORS", "9")
+    elif line.startswith("input swipe") and int(args[5]) > int(args[3]):
+        act("reload")
+    elif line == "input keyevent KEYCODE_REFRESH" and os.environ.get("REFRESH_KEY_RELOADS"):
+        act("reload")
     elif line.startswith("am start-foreground-service"):
         if not exported(args[-1]):
             print("Error: Requires permission not exported", file=sys.stderr)
@@ -182,6 +198,7 @@ def adb(args):
         reconnect()
     elif cmd == "reboot":
         s["connected"] = s["reverse"] = False
+        s["dialog"] = bool(os.environ.get("SYSTEM_DIALOG"))
 
 
 which, argv = sys.argv[1], sys.argv[2:]
@@ -217,6 +234,7 @@ def _push_test(tmp: Path, **env: str) -> tuple[str, list[str]]:
             "PATH": f"{fake}:/usr/bin:/bin",
             "DEV": str(dev),
             "PKG": PKG,
+            "WHOSE": "com.android.systemui",
             "MANIFEST": str(ROOT / "android/app/src/main/AndroidManifest.xml"),
             **env,
         },
@@ -277,6 +295,58 @@ def test_the_menu_result_says_whether_the_tap_or_the_page_s_click_did_it(
     (by_tap,) = _lines(good, "PASS  menu: Reload")
     assert "clicked by the page" in by_page and "tapped" not in by_page
     assert "tapped" in by_tap and "page" not in by_tap
+
+
+@pytest.mark.parametrize(
+    "check",
+    [
+        "pulling the page down reloads it",
+        "a keyboard's refresh key leaves the page alone",
+        "the app's camera hands the page a photo (w=2400&h=1800&colors=9)",
+    ],
+)
+def test_the_page_pull_the_refresh_key_and_the_camera_are_tried(
+    awkward_phone: tuple[str, list[str]], check: str
+) -> None:
+    out, _ = awkward_phone
+    assert "PASS  " + check in out.splitlines(), out
+
+
+def test_a_refresh_key_that_loads_the_page_again_fails_the_push_test(tmp_path: Path) -> None:
+    out, _ = _push_test(tmp_path, REFRESH_KEY_RELOADS="1")
+    assert _lines(out, "FAIL  a keyboard's refresh key leaves the page alone"), out
+
+
+def test_a_photo_of_one_flat_colour_fails_the_push_test(tmp_path: Path) -> None:
+    out, _ = _push_test(tmp_path, PHOTO_COLORS="1")
+    assert _lines(out, "FAIL  the app's camera hands the page a photo"), out
+
+
+TOUCHED = (
+    "pulling the page down reloads it",
+    "a keyboard's refresh key leaves the page alone",
+    "the app's camera hands the page a photo",
+)
+
+
+def test_a_system_dialog_over_the_app_is_answered_before_the_screen_is_touched(tmp_path: Path) -> None:
+    out, _ = _push_test(tmp_path, SYSTEM_DIALOG="closes")
+    assert "note: in front of the app: mCurrentFocus=Window{1 u0 Application Not Responding" in out, out
+    for check in TOUCHED:
+        assert _lines(out, "PASS  " + check), out
+
+
+def test_a_dialog_that_stays_fails_every_check_that_touches_the_screen(tmp_path: Path) -> None:
+    out, _ = _push_test(tmp_path, SYSTEM_DIALOG="stays")
+    for check in TOUCHED:
+        assert _lines(out, "FAIL  " + check), out
+    assert 'on the screen: text="Close app" text="Wait"' in out, out
+
+
+def test_a_box_about_the_app_itself_is_a_failure_and_is_not_answered(tmp_path: Path) -> None:
+    out, calls = _push_test(tmp_path, SYSTEM_DIALOG="closes", WHOSE=PKG)
+    assert _lines(out, "FAIL  the app answers"), out
+    assert "shell input tap 50 125" not in calls
 
 
 def test_a_failing_android_unit_test_is_named_with_its_message(tmp_path: Path) -> None:

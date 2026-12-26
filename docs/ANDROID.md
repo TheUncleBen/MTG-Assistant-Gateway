@@ -233,10 +233,13 @@ deck replaced and withdrawn, swiping the app away from Recents, dismissing
 the ongoing notification, Doze, an app update, a reboot, a message missed
 while offline, a force stop (`am force-stop`, the nearest adb step to
 Android's Stop button) and opening the app again, and the gateway switching
-push notifications off. Passing on an emulator with a stand-in gateway does not
-show that a real phone behaves the same. The test also takes launcher screenshots at phone and Fold
-widths. The debug build it tests trusts a certificate made for that run
-only; a release build never does. A 24 hour battery test needs a real phone.
+push notifications off. It also pulls the page down to reload it, presses a
+keyboard's refresh key, and takes a photo with the emulator's camera and hands
+it to the page. Passing on an emulator with a stand-in gateway does not show
+that a real phone behaves the same. The test also takes launcher screenshots at
+phone and Fold widths. The debug build it tests trusts a certificate made for
+that run only; a release build never does. A 24 hour battery test needs a real
+phone.
 
 ## 2. Using it
 
@@ -668,6 +671,12 @@ ceiling, and the job keeps the crash log if it happens again.
 `android/app/proguard-rules.pro` keeps the methods the scan page calls through
 the WebView bridge; Android's default rules already keep them, so the rule only
 states the intent.
+
+`android/build.gradle.kts` names the Kotlin version because Android Gradle
+plugin 9.5 compiles Kotlin itself and would otherwise use 2.2.10; from 9.6 on,
+2.5.0 is its own default. The Kotlin documentation lists 2.5.0 as fully
+supported up to Gradle 9.8.1 and plugin 9.4.1, so the newer Gradle and plugin
+here rest on this project's own build, unit tests, lint and emulator test.
 
 One optional repository **variable** (not secret), `ANDROID_APP_LINKS_HOST`,
 set to your gateway's hostname, makes the release build the App Links flavor
