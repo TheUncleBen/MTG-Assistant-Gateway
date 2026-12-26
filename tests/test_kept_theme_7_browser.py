@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from .input_room import INPUT_ROOM
 from .test_kept_theme_5_browser import box, browser, show, sideways
 from .waits import frame, resize, settled, sized
 
@@ -63,7 +64,9 @@ def placeholder_fits(page: Any) -> bool:
         "#site-q",
         """e => { const s = getComputedStyle(e), c = document.createElement('canvas').getContext('2d');
           c.font = s.fontStyle + ' ' + s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily;
-          const room = e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+          const room = """
+        + INPUT_ROOM
+        + """(e);
           return e.placeholder === 'Cards and decks' && c.measureText(e.placeholder).width <= room; }""",
     )
 

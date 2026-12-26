@@ -19,6 +19,7 @@ from mtg_gateway.db import Database
 from mtg_gateway.scan.service import ScanError
 
 from .conftest import Stack
+from .input_room import INPUT_ROOM
 from .test_card_models import FakeModelsDb
 from .test_cards import _printings_link
 from .test_cardsearch_browser import _chromium, _page
@@ -238,8 +239,7 @@ def _check_hint(page: Any) -> None:
     wide, room = page.locator("#mm-q").evaluate(
         "el => { const c = getComputedStyle(el), x = document.createElement('canvas').getContext('2d');"
         " x.font = [c.fontStyle, c.fontWeight, c.fontSize, c.fontFamily].join(' ');"
-        " return [x.measureText(el.placeholder).width,"
-        " el.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight)]; }"
+        " return [x.measureText(el.placeholder).width," + INPUT_ROOM + "(el)]; }"
     )
     assert 0 < wide <= room, (wide, room)
 

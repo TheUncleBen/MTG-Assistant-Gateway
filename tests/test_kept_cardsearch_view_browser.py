@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from .input_room import INPUT_ROOM
 from .test_cardsearch_browser import CATALOG
 from .test_kept_binder_hub_browser import box, boxes, build, chromium, opener, serving, sign_in
 from .waits import expect, frame, settled
@@ -71,12 +72,16 @@ def _tile(name: str) -> str:
     return f'#cardgrid .cc:has(.pic[aria-label^="{name}:"])'
 
 
-HINTS = """() => [...document.querySelectorAll('.cs-panel .fg.mv .range input')].map(i => {
+HINTS = (
+    """() => [...document.querySelectorAll('.cs-panel .fg.mv .range input')].map(i => {
   const s = getComputedStyle(i), c = document.createElement('canvas').getContext('2d');
   c.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
-  const room = i.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+  const room = """
+    + INPUT_ROOM
+    + """(i);
   return [i.placeholder, Math.round(c.measureText(i.placeholder).width), Math.round(room)];
 })"""
+)
 
 
 @pytest.mark.parametrize(("width", "zoom"), [(320, 100), (320, 200), (1280, 200)])

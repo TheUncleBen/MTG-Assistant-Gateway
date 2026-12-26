@@ -5,6 +5,7 @@ from collections.abc import Iterator
 
 import pytest
 
+from .input_room import INPUT_ROOM
 from .test_deck_extras_browser import _open_from_deck_menu, _seed
 from .test_printing_picker_browser import PNG, Server, _chromium
 from .test_scan_browser import _chromium_path
@@ -20,12 +21,16 @@ OWN_WIDTH = """e => { const c = e.cloneNode(true);
   e.parentElement.appendChild(c);
   const w = c.getBoundingClientRect().width; c.remove(); return w; }"""
 
-HINT = """e => { const s = getComputedStyle(e);
+HINT = (
+    """e => { const s = getComputedStyle(e);
   const pen = document.createElement('canvas').getContext('2d');
   pen.font = s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily;
   return {hint: pen.measureText(e.placeholder).width, pad: parseFloat(s.paddingLeft),
-          room: e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight),
+          room: """
+    + INPUT_ROOM
+    + """(e),
           rem: parseFloat(getComputedStyle(document.documentElement).fontSize)}; }"""
+)
 
 ROW_GAP = 8
 LONG = " Set this picture as the cover of the whole deck from now on"

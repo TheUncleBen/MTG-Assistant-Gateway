@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from . import ui_matrix as M
+from .input_room import INPUT_ROOM
 from .test_assistant_modes_browser import _app
 from .test_deck_custom_cards import _custom
 from .test_editor_browser import PNG, _link
@@ -21,11 +22,15 @@ from .waits import redrawn, resize, sized
 pytest.importorskip("playwright")
 
 SIZE = "z => document.documentElement.setAttribute('data-card-size', z)"
-HINT_ROOM = """(i) => {
+HINT_ROOM = (
+    """(i) => {
   const cs = getComputedStyle(i), c = document.createElement('canvas').getContext('2d');
   c.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-  return i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) -
+  return """
+    + INPUT_ROOM
+    + """(i) -
     c.measureText(i.placeholder).width; }"""
+)
 
 
 @pytest.fixture(scope="module")

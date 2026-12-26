@@ -914,7 +914,9 @@
     if (!pen) return true;
     pen.font = cs.fontStyle + " " + cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
     return pen.measureText(field.getAttribute("data-ph-full") || field.placeholder).width <=
-      field.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      ["borderLeftWidth", "borderRightWidth", "paddingLeft", "paddingRight"].reduce(function (room, side) {
+        return room - parseFloat(cs[side]);
+      }, field.getBoundingClientRect().width);
   }
   function name() {
     bar.classList.remove("named", "nameless");

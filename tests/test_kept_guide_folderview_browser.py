@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterator
 
 import pytest
 
+from .input_room import INPUT_ROOM
 from .test_editor_browser import _link
 from .test_history_page import seed_history
 from .test_scan_browser import _chromium_path
@@ -290,7 +291,7 @@ def test_the_narrow_contents_columns_search_hint_stays_whole_even_with_wider_let
         "i => { const s = getComputedStyle(i), c = document.createElement('canvas').getContext('2d');"
         " c.font = s.fontStyle + ' ' + s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily;"
         " c.letterSpacing = s.letterSpacing;"
-        " return [i.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight),"
+        " return [" + INPUT_ROOM + "(i),"
         " c.measureText(i.placeholder).width]; }"
     )
     assert hint > 0 and room >= hint, (room, hint)

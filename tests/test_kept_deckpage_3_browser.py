@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from .input_room import INPUT_ROOM
 from .test_kept_binder_hub_browser import chromium, serving
 from .test_printing_picker_browser import PNG, Server
 from .waits import expect, frame, open_page, settled
@@ -131,10 +132,14 @@ def at(chromium: Any, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Call
 BOX = """e => { const r = e.getBoundingClientRect();
   return {x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom}; }"""
 
-ROOM = """e => { const s = getComputedStyle(e), c = document.createElement('canvas').getContext('2d');
+ROOM = (
+    """e => { const s = getComputedStyle(e), c = document.createElement('canvas').getContext('2d');
   c.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
-  return e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)
+  return """
+    + INPUT_ROOM
+    + """(e)
     - c.measureText(e.placeholder).width; }"""
+)
 
 
 def box(locator: Any) -> dict[str, float]:

@@ -4,6 +4,7 @@ from collections.abc import Iterator
 
 import pytest
 
+from .input_room import INPUT_ROOM
 from .test_kept_collection_2_browser import BOX, FRAMES, _context, box, chromium
 from .test_printing_picker_browser import Server
 from .waits import open_page, sized
@@ -102,11 +103,15 @@ def test_at_large_text_deck_name_stacks_over_format_and_keeps_its_room(visit) ->
     assert under["y"] >= name["b"], (name, under)
 
 
-HINTS = """inputs => inputs.map(i => { const s = getComputedStyle(i);
+HINTS = (
+    """inputs => inputs.map(i => { const s = getComputedStyle(i);
   const ink = document.createElement('canvas').getContext('2d');
   ink.font = s.fontStyle + ' ' + s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily;
   return {hint: i.placeholder, needs: ink.measureText(i.placeholder).width,
-    has: i.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)}; })"""
+    has: """
+    + INPUT_ROOM
+    + """(i)}; })"""
+)
 
 
 def test_on_a_320px_phone_at_double_text_the_new_packages_hints_show_whole(visit) -> None:

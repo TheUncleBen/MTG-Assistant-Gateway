@@ -1219,7 +1219,7 @@ CHECKS = (
       : (sl.tagName === 'BUTTON' ? sl.textContent.trim() : (sl.value || sl.placeholder || ''));
     if (!shown.trim()) continue;
     meas.style.font = cs.font; meas.textContent = shown;
-    const room = sl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const room = sl.getBoundingClientRect().width - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     const want = meas.getBoundingClientRect().width, ch = parseFloat(cs.fontSize) * .55;
     if (want > room + 1 && room < ch * 6) add('squeezed', sl, 'shows ' + Math.max(0, Math.floor(room / ch)) + ' letters of "' + meas.textContent.slice(0, 20) + '"');
   }

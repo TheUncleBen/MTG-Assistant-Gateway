@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from . import test_kept_menus_2_browser as base
+from .input_room import INPUT_ROOM
 from .test_kept_menus_2_browser import box, boxes, inner
 from .test_kept_profile_page_lists_page_browser import LINES
 
@@ -127,8 +128,8 @@ def test_the_history_search_hint_stays_whole_on_a_narrow_phone_at_large_text(
         shown, full, room, needed = page.eval_on_selector(
             ".ui-tools .search input",
             "i => { const s = getComputedStyle(i), g = document.createElement('canvas').getContext('2d');"
-            " g.font = s.font; const pad = parseFloat(s.paddingLeft) + parseFloat(s.paddingRight);"
-            " return [i.placeholder, i.dataset.phFull, i.clientWidth - pad,"
+            " g.font = s.font;"
+            " return [i.placeholder, i.dataset.phFull, " + INPUT_ROOM + "(i),"
             " g.measureText(i.dataset.phFull).width]; }",
         )
         assert shown == full

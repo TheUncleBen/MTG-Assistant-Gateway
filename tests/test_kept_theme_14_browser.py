@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from .input_room import INPUT_ROOM
 from .test_kept_theme_13_browser import SPLIT_WORDS, Site, rect, rects, site, style
 
 pytest.importorskip("playwright")
@@ -88,7 +89,7 @@ def test_a_range_box_stays_as_wide_as_its_hint_at_large_text_on_a_phone(site: Si
         "main .range input",
         "els => els.filter(e => { const s = getComputedStyle(e), c = document.createElement('canvas')"
         ".getContext('2d'); c.font = s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily;"
-        " return e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)"
+        " return " + INPUT_ROOM + "(e)"
         " < c.measureText(e.placeholder).width; }).map(e => e.placeholder)",
     )
     assert short == []
