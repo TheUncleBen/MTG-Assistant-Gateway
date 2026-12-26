@@ -414,6 +414,7 @@
   const keyOf = (el) => 'control ' + (el.matches('input, select, textarea') && (el.id || el.name || el.getAttribute('aria-label')) || label(el).replace(/, \d+ new$/, '')).replace(/\d+/g, '#');
   const worded = (root) => [...root.querySelectorAll(CTL)].filter((e) => squash(e.innerText) && !e.matches(':disabled') && e.offsetWidth > 2 && e.offsetHeight > 2 && drawn(e));
   P.snap = (root) => {
+    if (window.MtgGuard) window.MtgGuard.restart();
     const rec = { text: new Map(), pics: new Map(), words: '', hid: new Map() };
     const lines = new Map();
     for (const it of collect(root)) {

@@ -106,7 +106,9 @@ def test_the_wait_needs_no_scripts_and_says_when_a_page_never_rests(chromium) ->
         page = ctx.new_page()
         page.set_content("<p id=a>x</p>")
         page.evaluate("() => { setInterval(() => { document.getElementById('a').id = 'a'; }, 1); }")
-        with pytest.raises(Error, match="still changing"):
+        with pytest.raises(
+            Error, match='still changing after 90 frames, [0-9]+ changes, the last: attributes id <p id="a"'
+        ):
             page.evaluate(sized(GROW))
     finally:
         ctx.close()

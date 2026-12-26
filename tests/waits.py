@@ -247,12 +247,18 @@ STILL_JS = """() => {
   return new Promise((done, fail) => {
     const all = {attributes: true, childList: true, characterData: true, subtree: true};
     let calm = 0, left = 90;
-    const watch = new MutationObserver(() => { calm = 0; });
+    const seen = [];
+    const told = (m) => {
+      const el = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+      return `${m.type} ${m.attributeName || ''} ${el ? el.cloneNode(false).outerHTML.slice(0, 200) : ''}`;
+    };
+    const watch = new MutationObserver((all) => { calm = 0; seen.push(...all.map(told)); });
     watch.observe(document, all);
     const next = () => {
       if (++calm <= 3 && --left > 0) return requestAnimationFrame(next);
       watch.disconnect();
-      if (calm > 3) done(); else fail(new Error('the page was still changing after 90 frames'));
+      if (calm > 3) done(); else fail(new Error('the page was still changing after 90 frames, '
+        + seen.length + ' changes, the last: ' + seen.slice(-12).join(' | ')));
     };
     requestAnimationFrame(next);
   });
