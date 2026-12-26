@@ -39,7 +39,7 @@ try:
         s = json.load(f)
 except OSError:
     s = dict(running=False, reverse=False, connected=False, connects=0, since=None, history=[], seen=0,
-             shown={}, task=False, elsewhere=False, pages={}, top="MainActivity", photo=None)
+             shown={}, task=False, elsewhere=False, pages={}, top="MainActivity", photo=None, dialog=False)
 
 
 def save():
@@ -136,6 +136,15 @@ def shell(args):
         print(1)
     elif line == "wm size":
         print("Physical size: 1080x2400")
+    elif line == "dumpsys window":
+        front = "Application Not Responding: system" if s["dialog"] else os.environ["PKG"] + "/.Main"
+        print("  mCurrentFocus=Window{1 u0 %s}" % front + "\n  more" * 50000)
+    elif line.startswith("cat /sdcard/ui.xml") and s["dialog"]:
+        print('<node text="Close app" bounds="[0,0][100,50]" />')
+        print('<node text="Wait" bounds="[0,100][100,150]" />')
+    elif line.startswith("input ") and s["dialog"]:
+        if line == "input tap 50 125" and os.environ["SYSTEM_DIALOG"] == "closes":
+            s["dialog"] = False
     elif line.startswith("cat /sdcard/ui.xml"):
         for i, text in enumerate([*MENU, "Shoot"]):
             print('<node text="%s" bounds="[0,%d][100,%d]" />' % (text, i * 100, i * 100 + 50))
@@ -188,6 +197,7 @@ def adb(args):
         reconnect()
     elif cmd == "reboot":
         s["connected"] = s["reverse"] = False
+        s["dialog"] = bool(os.environ.get("SYSTEM_DIALOG"))
 
 
 which, argv = sys.argv[1], sys.argv[2:]
@@ -308,6 +318,27 @@ def test_a_refresh_key_that_loads_the_page_again_fails_the_push_test(tmp_path: P
 def test_a_photo_of_one_flat_colour_fails_the_push_test(tmp_path: Path) -> None:
     out, _ = _push_test(tmp_path, PHOTO_COLORS="1")
     assert _lines(out, "FAIL  the app's camera hands the page a photo"), out
+
+
+TOUCHED = (
+    "pulling the page down reloads it",
+    "a keyboard's refresh key leaves the page alone",
+    "the app's camera hands the page a photo",
+)
+
+
+def test_a_system_dialog_over_the_app_is_answered_before_the_screen_is_touched(tmp_path: Path) -> None:
+    out, _ = _push_test(tmp_path, SYSTEM_DIALOG="closes")
+    assert "note: in front of the app: mCurrentFocus=Window{1 u0 Application Not Responding" in out, out
+    for check in TOUCHED:
+        assert _lines(out, "PASS  " + check), out
+
+
+def test_a_dialog_that_stays_fails_every_check_that_touches_the_screen(tmp_path: Path) -> None:
+    out, _ = _push_test(tmp_path, SYSTEM_DIALOG="stays")
+    for check in TOUCHED:
+        assert _lines(out, "FAIL  " + check), out
+    assert 'on the screen: text="Close app" text="Wait"' in out, out
 
 
 def test_a_failing_android_unit_test_is_named_with_its_message(tmp_path: Path) -> None:

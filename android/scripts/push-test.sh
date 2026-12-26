@@ -83,7 +83,13 @@ for m in re.finditer(r"<node [^>]*>", sys.stdin.read()):
 }
 send() { ctl send -d "{\"id\":\"$1\",\"title\":\"$2\",\"message\":\"$3\",\"sequence_id\":\"${4:-}\",\"click\":\"https://localhost:$PORT/proposals\"}" >/dev/null; }
 notes() { adb shell dumpsys notification --noredact 2>/dev/null | tr -d '\r'; }
-in_front() { adb shell dumpsys window 2>/dev/null | tr -d '\r' | grep -m 1 mCurrentFocus | sed 's/^ *//'; }
+in_front() { adb shell dumpsys window 2>/dev/null | tr -d '\r' | awk '/mCurrentFocus/ && !n++ { sub(/^ +/, ""); print }'; }
+app_in_front() { in_front | grep -F "$PKG/" >/dev/null; }
+clear_the_way() {
+  app_in_front && return 0
+  echo "note: in front of the app: $(in_front)"
+  until_ok 'app_in_front || { tap_text Wait; sleep 2; app_in_front; }' 30
+}
 on_screen() {
   adb shell uiautomator dump /sdcard/ui.xml 2>&1 | tr -d '\r' | grep -i error
   adb shell cat /sdcard/ui.xml | tr -d '\r' | grep -oE '(text|content-desc)="[^"]+"' | head -n 20 | tr '\n' ' '
@@ -367,7 +373,7 @@ fi
 shot 05-end
 
 adb shell pm grant "$PKG" android.permission.CAMERA
-app() { adb shell am start -W -n "$PKG/local.mtgassistantgateway.app.MainActivity" >/dev/null; sleep 4; }
+app() { adb shell am start -W -n "$PKG/local.mtgassistantgateway.app.MainActivity" >/dev/null; sleep 4; clear_the_way; }
 menu() {
   local how
   if tap_text "$1" && until_ok "$3" 15; then how="tapped"
@@ -382,22 +388,24 @@ app
 before=$(hits /)
 menu "Reload" reload '[ "$(hits /)" -gt '"$before"' ]' "no new page load"
 sleep 2
-echo "note: in front before the pull: $(in_front)"
+clear_the_way
 before=$(hits /)
 adb shell input swipe $((w / 2)) $((h * 3 / 10)) $((w / 2)) $((h * 8 / 10)) 600
 if until_ok '[ "$(hits /)" -gt '"$before"' ]' 15; then result "pulling the page down reloads it" ok; else result "pulling the page down reloads it" no "no new page load"; fi
 sleep 2
+clear_the_way
 adb shell input tap $((w / 2)) $((h * 8 / 10))
 sleep 1
 before=$(hits /)
 adb shell input keyevent KEYCODE_REFRESH
 sleep 5
-if [ "$(hits /)" -eq "$before" ]; then result "a keyboard's refresh key leaves the page alone" ok; else result "a keyboard's refresh key leaves the page alone" no "the page was loaded again"; fi
+if ! app_in_front; then result "a keyboard's refresh key leaves the page alone" no "the app was not in front to get the key"
+elif [ "$(hits /)" -eq "$before" ]; then result "a keyboard's refresh key leaves the page alone" ok; else result "a keyboard's refresh key leaves the page alone" no "the page was loaded again"; fi
 before=$(hits /scan)
 menu "Scan with the app's camera" openCamera '[ "$(hits /scan)" -gt '"$before"' ]' "the scan page was not opened"
 sleep 3
 shot menu-scan
-if until_ok 'tap_text Shoot; sleep 3; state photo | grep -E "^w=[0-9]+&h=[0-9]+&colors=([2-9]|[1-9][0-9]+)$"' 30; then
+if until_ok 'clear_the_way; tap_text Shoot; sleep 3; state photo | grep -E "^w=[0-9]+&h=[0-9]+&colors=([2-9]|[1-9][0-9]+)$"' 30; then
   result "the app's camera hands the page a photo ($(state photo))" ok
 else
   result "the app's camera hands the page a photo" no "none reached the page"
