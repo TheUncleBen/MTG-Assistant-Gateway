@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import re
 import shutil
@@ -76,6 +77,7 @@ def test_only_the_live_mode_lifts_the_offline_guard(monkeypatch: pytest.MonkeyPa
         with pytest.raises(Stopped):
             asyncio.run(live.main())
         assert conftest.ONLINE is online
+    assert logging.getLogger("mtg_gateway").level == logging.NOTSET
 
 
 def _make_secrets(folder: Path) -> str:

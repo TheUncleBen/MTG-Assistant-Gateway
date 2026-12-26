@@ -716,9 +716,6 @@ async def main() -> int:
     )
     ap.add_argument("--pace", type=float, default=1.0, help="seconds between live Archidekt requests")
     args = ap.parse_args()
-    logging.basicConfig(level=logging.WARNING)
-    for noisy in ("httpx", "mcp", "mtg_gateway"):
-        logging.getLogger(noisy).setLevel(logging.WARNING)
 
     login_info: dict[str, Any] = {}
     if args.offline:
@@ -795,4 +792,7 @@ async def main() -> int:
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.WARNING)
+    for noisy in ("httpx", "mcp", "mtg_gateway"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     sys.exit(asyncio.run(main()))
