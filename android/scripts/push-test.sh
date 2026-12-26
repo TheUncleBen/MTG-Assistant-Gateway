@@ -374,6 +374,8 @@ before=$(hits /)
 adb shell input swipe $((w / 2)) $((h * 3 / 10)) $((w / 2)) $((h * 8 / 10)) 600
 if until_ok '[ "$(hits /)" -gt '"$before"' ]' 15; then result "pulling the page down reloads it" ok; else result "pulling the page down reloads it" no "no new page load"; fi
 sleep 2
+adb shell input tap $((w / 2)) $((h * 8 / 10))
+sleep 1
 before=$(hits /)
 adb shell input keyevent KEYCODE_REFRESH
 sleep 5

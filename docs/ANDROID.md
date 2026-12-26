@@ -233,11 +233,13 @@ deck replaced and withdrawn, swiping the app away from Recents, dismissing
 the ongoing notification, Doze, an app update, a reboot, a message missed
 while offline, a force stop (`am force-stop`, the nearest adb step to
 Android's Stop button) and opening the app again, and the gateway switching
-push notifications off. It also pulls the page down to reload it, presses a keyboard's
-refresh key, and takes a photo with the emulator's camera and hands it to the page. Passing on an emulator with a stand-in gateway does not
-show that a real phone behaves the same. The test also takes launcher screenshots at phone and Fold
-widths. The debug build it tests trusts a certificate made for that run
-only; a release build never does. A 24 hour battery test needs a real phone.
+push notifications off. It also pulls the page down to reload it, presses a
+keyboard's refresh key, and takes a photo with the emulator's camera and hands
+it to the page. Passing on an emulator with a stand-in gateway does not show
+that a real phone behaves the same. The test also takes launcher screenshots at
+phone and Fold widths. The debug build it tests trusts a certificate made for
+that run only; a release build never does. A 24 hour battery test needs a real
+phone.
 
 ## 2. Using it
 
