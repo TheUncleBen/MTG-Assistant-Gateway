@@ -147,9 +147,9 @@ async def test_an_assistants_binder_read_never_takes_a_pages_turn_at_archidekt(
     seen: list[bool] = []
     real = Pacer.enter
 
-    async def recording(self: Pacer, *, first: bool, page: bool) -> None:
+    async def recording(self: Pacer, *, first: bool, page: bool, search: bool = False) -> None:
         seen.append(first)
-        await real(self, first=first, page=page)
+        await real(self, first=first, page=page, search=search)
 
     monkeypatch.setattr(Pacer, "enter", recording)
     marker = page_turn.set(True)

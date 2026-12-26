@@ -36,6 +36,7 @@ from .archidekt import (
     FORMAT_IDS,
     GAME_IDS,
     GAME_LABELS,
+    LABEL_COLOUR,
     MAX_LIST_PAGES,
     NOT_ACTED_ON,
     PATIENCE_SPENT,
@@ -58,10 +59,13 @@ from .archidekt import (
     backup_writes,
     before_apply_write,
     category_sort_key,
+    copy_details,
     finish_modifier,
     front_face,
     jwt_exp,
+    label_text,
     list_row,
+    mana_value_text,
     no_retry,
     page_turn,
     parse_deck,
@@ -69,11 +73,12 @@ from .archidekt import (
     plain_text,
     rich_text,
     same_rich_text,
+    split_label,
     wait_note,
     written_text,
 )
 from .archidekt_csv import CsvError, parse_export
-from .busy import BUSY_TEXTS, outage
+from .busy import BUSY_TEXTS, busy_cause, outage
 from .config import LiveSettings, Settings
 from .db import (
     MAX_PROPOSAL_VERSIONS,
@@ -124,7 +129,6 @@ ROW_TARGET_ACTIONS = ("remove", "set_quantity", "set_category", "set_printing", 
 T = TypeVar("T")
 
 MAX_MANA_VALUE = 15
-LABEL_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 MAX_LABEL = 40
 COMMANDER = "Commander"
 SESSION_PURPOSE = "archidekt_session"
@@ -1024,21 +1028,6 @@ class Change:
         return d
 
 
-def split_label(label: str) -> tuple[str, str]:
-    name, _, colour = (label or "").rpartition(",") if "," in (label or "") else (label or "", "", "")
-    colour = colour.strip()
-    if re.fullmatch(r"#[0-9a-fA-F]{3}", colour):
-        colour = "#" + "".join(c * 2 for c in colour[1:])
-    return name.strip(), colour.lower() if LABEL_COLOUR.fullmatch(colour) else ""
-
-
-def label_text(label: str) -> str:
-    name, colour = split_label(label)
-    if not name:
-        return "no tag"
-    return f"{name} ({colour})" if colour else name
-
-
 ZONES = ("main", "side")
 _SET_CODE = re.compile(r"[A-Za-z0-9]{2,6}")
 _COLLECTOR_NUMBER = re.compile(r"[A-Za-z0-9★†\-]{1,10}")
@@ -1312,10 +1301,6 @@ def _parse_switch_change(i: int, action: str, name: str, item: dict[str, Any]) -
     if not isinstance(item.get(field), bool):
         raise DeckError("invalid", f"Change {i}: {action} needs {field}: true or false.")
     return Change(action, name, on=item[field])
-
-
-def mana_value_text(value: float | None) -> str:
-    return "none" if value is None else str(int(value)) if float(value).is_integer() else str(value)
 
 
 def _parse_printing_change(i: int, action: str, name: str, item: dict[str, Any]) -> Change:
@@ -2280,8 +2265,13 @@ def _rows_kept_first(deck: Deck, rows: list[Any]) -> list[Any]:
 MAX_RESTORE_ENTRIES = 150
 
 
+def category_key(categories: Any) -> tuple[str, ...]:
+    first, *rest = categories or [""]
+    return (first, *sorted(rest))
+
+
 def _rel_key(card: Any) -> tuple[int | None, str, tuple[str, ...]]:
-    return (card.card_id, card.modifier or "Normal", tuple(card.categories))
+    return (card.card_id, card.modifier or "Normal", category_key(card.categories))
 
 
 def _rel_fields(card: Any) -> dict[str, Any]:
@@ -2295,6 +2285,53 @@ def _rel_fields(card: Any) -> dict[str, Any]:
 
 def _rel_row(kind: str, card: Any, **more: Any) -> dict[str, Any]:
     return _row(kind, **_rel_fields(card), **more)
+
+
+def copy_marks(source: Deck, copy: Deck) -> tuple[list[dict[str, Any]], list[str], list[str]]:
+    rows: dict[tuple[Any, ...], list[Any]] = {}
+    for c in copy.cards:
+        rows.setdefault((*_rel_key(c), c.quantity), []).append(c)
+
+    def off(card: Any, row: Any) -> list[str]:
+        out = []
+        if not _same_label(row.label, card.label):
+            out.append(f"color tag {label_text(row.label)}, not {label_text(card.label)}")
+        if row.custom_cmc != card.custom_cmc:
+            out.append(
+                f"mana value {mana_value_text(row.custom_cmc)}, not {mana_value_text(card.custom_cmc)}"
+            )
+        for _field, key, _ark, words in SWITCHES.values():
+            if bool(getattr(row, key)) != bool(getattr(card, key)):
+                out.append(f"{words} {'on, not off' if getattr(row, key) else 'off, not on'}")
+        return out
+
+    entries: list[dict[str, Any]] = []
+    wrong: list[str] = []
+    gone: list[str] = []
+    for card in source.cards:
+        left = rows.get((*_rel_key(card), card.quantity))
+        if not left:
+            words = _rel_fields(card)
+            row_words = [f"{card.quantity}×", words["printing"], f"in {words['category'] or 'no category'}"]
+            gone.append(f"“{card.name}” (no row of {' '.join(w for w in row_words if w)})")
+            continue
+        row = min(left, key=lambda r: len(off(card, r)))
+        left.remove(row)
+        if words := off(card, row):
+            wrong.append(f"“{card.name}” ({'; '.join(words)})")
+            entry = _entry("modify", dataclasses.replace(card, relation_id=row.relation_id), row.quantity)
+            if row.custom_cmc is not None:
+                entry["modifications"]["customCmc"] = card.custom_cmc
+            entries.append(entry)
+
+    there = Counter((c.name, c.quantity, category_key(c.categories)) for c in copy.custom_cards)
+    for c in source.custom_cards:
+        key = (c.name, c.quantity, category_key(c.categories))
+        if there[key]:
+            there[key] -= 1
+        else:
+            gone.append(f"“{c.name}” (no row of {c.quantity}× in {', '.join(c.categories) or 'no category'})")
+    return entries, wrong, list(dict.fromkeys(gone))
 
 
 def restore_steps(snapshot: Deck, current: Deck) -> tuple[list[dict[str, Any]], list[str]]:
@@ -2849,7 +2886,7 @@ def custom_card_mismatches(plan: list[dict[str, Any]], names: dict[int, str], ve
         elif (
             p["quantity"]
             and p["categories"]
-            and not any(sorted(c.categories) == sorted(p["categories"]) for c in have)
+            and not any(category_key(c.categories) == category_key(p["categories"]) for c in have)
         ):
             got = ", ".join(have[0].categories) or "none"
             out.append(f"“{name}” (category “{got}”, not “{', '.join(p['categories'])}”)")
@@ -6871,6 +6908,17 @@ class DeckService:
                     token, deck, name=name, folder_id=str(folder["id"]), description=description
                 ),
             )
+            if any(c.custom_cmc is not None or c.flipped_default for c in deck.cards):
+                try:
+                    made_copy = await settled(
+                        lambda: self.get_deck(sub, str(copy["id"])),
+                        lambda now: copy_marks(deck, now)[2],
+                        new=True,
+                    )
+                except DeckError as exc:
+                    logger.info("backup %s: card marks not set (%s)", copy["id"], exc.kind)
+                else:
+                    await self._mark_copy(sub, str(copy["id"]), copy_marks(deck, made_copy)[0])
             written_within = math.ceil(time.monotonic() - started)
         backup = {"backup_deck_id": str(copy["id"]), "backup_url": str(copy.get("url") or "")}
         made = {
@@ -7051,30 +7099,75 @@ class DeckService:
             sub, lambda token, *_: self.client.copy_deck(token, deck, name=name, folder_id=folder)
         )
         progress["deck_id"] = str(copy["id"])
-        want = deck.counts_by_name()
-        verified = await settled(
-            lambda: self.get_deck(sub, str(copy["id"])),
-            lambda now: _mismatches(now.counts_by_name(), want),
-            new=True,
-        )
-        mismatches = _mismatches(verified.counts_by_name(), want)
+        lost: dict[str, Any] = {}
+        if deck.description:
+            lost["description"] = QuillDoc(deck.description)
+        if deck.edh_bracket is not None:
+            lost["edhBracket"] = deck.edh_bracket
+        for fields in copy_details(lost):
+            try:
+                await self._call(sub, self.client.update_deck, str(copy["id"]), fields)
+                break
+            except DeckError as exc:
+                logger.info("copy %s: %s not set (%s)", copy["id"], ", ".join(fields), exc.kind)
+
+        def counts(of: Deck) -> dict[str, int]:
+            out: Counter[str] = Counter()
+            for c in (*of.cards, *of.custom_cards):
+                out[c.name] += c.quantity
+            return dict(out)
+
+        def cards_off(now: Deck) -> list[str]:
+            return _mismatches(counts(now), counts(deck))
+
+        def details_off(now: Deck) -> list[str]:
+            same = {
+                "description": formatting.same_description(now.description, deck.description),
+                "bracket": now.edh_bracket == deck.edh_bracket,
+            }
+            return [k for k, ok in same.items() if not ok]
+
+        async def read(wrong: Callable[[Deck], Any]) -> Deck:
+            return await settled(lambda: self.get_deck(sub, str(copy["id"])), wrong, new=True)
+
+        def marks_off(now: Deck) -> list[str]:
+            _entries, wrong, gone = copy_marks(deck, now)
+            return gone + wrong
+
+        verified = await read(lambda now: cards_off(now) or details_off(now) or copy_marks(deck, now)[2])
+        if not cards_off(verified) and (entries := copy_marks(deck, verified)[0]):
+            await self._mark_copy(sub, str(copy["id"]), entries)
+            verified = await read(lambda now: cards_off(now) or details_off(now) or marks_off(now))
+        mismatches = cards_off(verified) or marks_off(verified)
+        fields = details_off(verified)
         result = {
             "deck_id": str(copy["id"]),
             "deck_url": str(copy.get("url") or f"https://archidekt.com/decks/{copy['id']}"),
             "name": verified.name or name,
-            "verified": not mismatches,
+            "verified": not mismatches and not fields,
             "mismatched_cards": mismatches,
+            "mismatched_fields": fields,
         }
-        if mismatches:
+        if not result["verified"]:
             progress.update(result)
+            wrong = [
+                f"it does not match the source for: {', '.join(mismatches)}" if mismatches else "",
+                f"it does not have the source deck's {' and '.join(fields)}" if fields else "",
+            ]
             raise DeckError(
                 "verify_mismatch",
-                f"Archidekt made the copy ({result['deck_url']}) but it does not match the source for: "
-                + ", ".join(mismatches)
+                f"Archidekt made the copy ({result['deck_url']}) but "
+                + ", and ".join(w for w in wrong if w)
                 + ".",
             )
         self.record_applied(row["id"], result, progress)
         return self.describe(sub, row["id"])
+
+    async def _mark_copy(self, sub: str, copy_id: str, entries: list[dict[str, Any]]) -> None:
+        try:
+            await self._send_batched(sub, copy_id, entries, {})
+        except DeckError as exc:
+            logger.info("copy %s: card marks not set (%s)", copy_id, exc.kind)
 
     async def _apply_restore(self, sub: str, row: dict[str, Any], progress: dict[str, Any]) -> dict[str, Any]:
         snap = self.db.get_snapshot(str(row["changes"]["snapshot_id"]), sub)
@@ -9377,7 +9470,8 @@ class DeckService:
                     )
                 else:
                     state["step"] = (
-                        f"{outage('slow_down')} The folder delete goes on in {wait} "
+                        f"{outage('searches' if busy_cause(exc) == 'searches' else 'slow_down')} "
+                        f"The folder delete goes on in {wait} "
                         f"second{'' if wait == 1 else 's'}."
                     )
                 await asyncio.sleep(wait)
@@ -10467,7 +10561,8 @@ def category_mismatches(before: Deck, plan: list[dict[str, Any]], after: Deck) -
             stuck = [
                 m["name"]
                 for m in p.get("moves") or []
-                if m["relation_id"] in rows_after and rows_after[m["relation_id"]].categories != m["to"]
+                if m["relation_id"] in rows_after
+                and category_key(rows_after[m["relation_id"]].categories) != category_key(m["to"])
             ]
             if stuck:
                 out.append(f"“{p['was']['name']}” (cards that did not move: {', '.join(sorted(set(stuck)))})")
@@ -10584,9 +10679,9 @@ def _printing_mismatches(verified: Deck, specs: list[dict[str, Any]]) -> list[st
             for c in new_rows:
                 got[c.modifier or "Normal"] = got.get(c.modifier or "Normal", 0) + c.quantity
             want_cats = sorted(
-                tuple(r["categories"]) for r in spec.get("rows", []) for _ in range(r["quantity"])
+                category_key(r["categories"]) for r in spec.get("rows", []) for _ in range(r["quantity"])
             )
-            got_cats = sorted(tuple(c.categories) for c in new_rows for _ in range(c.quantity))
+            got_cats = sorted(category_key(c.categories) for c in new_rows for _ in range(c.quantity))
             ok = (
                 sum(c.quantity for c in new_rows) == int(spec["quantity"])
                 and got == spec.get("modifiers", {spec.get("modifier"): int(spec["quantity"])})
@@ -10622,11 +10717,7 @@ def _category_mismatches(verified: Deck, want: dict[int, list[str]]) -> list[str
     out = set()
     for rel, cats in want.items():
         row = rows.get(rel)
-        if (
-            row is None
-            or sorted(row.categories) != sorted(cats)
-            or list(row.categories)[:1] != list(cats)[:1]
-        ):
+        if row is None or category_key(row.categories) != category_key(cats):
             out.add(row.name if row else f"deck row {rel}")
     return sorted(out)
 

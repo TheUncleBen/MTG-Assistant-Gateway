@@ -793,7 +793,10 @@ The gateway is built to be light on Archidekt. For everyone together:
   page isn't stuck behind an assistant's work; the gap and the per-minute
   limit stay the same for every request;
 - if Archidekt says "slow down" (HTTP 429), every request stops for the time
-  it asks (at most 2 minutes), and nothing is retried meanwhile. A member's
+  it asks (at most 2 minutes), and nothing is retried meanwhile. When it says
+  so to a deck list or a deck search, which it limits sooner than the rest,
+  only deck lists and searches stop, and these refusals never count towards
+  the five failures below; decks still open and save. A member's
   apply is the one exception: it waits Archidekt's pause out (the full time
   Archidekt asks, even past 2 minutes) and sends the refused request again,
   up to 6 waits and 5 minutes of waiting in all for the whole apply. If
@@ -834,7 +837,8 @@ The gateway is built to be light on Archidekt. For everyone together:
   apply, which always see the live deck; anything the gateway sends to
   Archidekt and the browser's Reload drop that copy. The precon list is kept for
   an hour;
-- searches fetch one page per call, and a collection export stops at 50
+- searches fetch one page per call (decks by bracket, high to low, take up to 6
+  once and about one for each page, remembered for 5 minutes or until the gateway sends a change), and a collection export stops at 50
   pages.
 
 Because of this pacing a large apply takes minutes: about 80 seconds for a

@@ -89,7 +89,8 @@ OTHER_OUTAGE = re.compile(
     r"|didn't answer(?! in time\.| in time;|, so nothing was changed\.)"
     r"|can't be reached(?! right now)"
     r")"
-    r"|asked the gateway to slow down(?!, so its requests are paused for now\.| for longer than)"
+    r"|asked the gateway to slow down"
+    r"(?!, so its (requests|deck lists and searches) are paused for now\.| for longer than)"
     r"|\btry later\b|\bpausing its\b"
 )
 OUTAGE_AS_CONDITION = {"settings_page.py": ("Used only when Scryfall can't be reached.",)}

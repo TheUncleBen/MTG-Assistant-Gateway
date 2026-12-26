@@ -149,6 +149,18 @@ Version numbers are dates now, and four libraries get their security updates.
 - **A picture that can't be loaded always shows the card's name instead.** On a slow connection the
   place could stay empty when the picture failed before the page's own script had loaded.
 - The Alerts page's buttons keep their words on one line.
+- **A cloned deck keeps its description and bracket**, its custom mana values and the back faces it
+  shows; Archidekt leaves them out of a copy. A backup copy keeps the bracket, custom mana values and back
+  faces too. A clone that still
+  differs from its deck says what is different instead of reading as complete.
+- **Archidekt's change log says who changed which card.** Each entry showed only "modify", "add" or
+  "remove". The page also says that Archidekt lists at most the 100 newest changes of a deck.
+- **Decks sorted by bracket, high to low, start with bracket 5.** They started with decks that have
+  no bracket, which now come last.
+- When Archidekt limits deck searches, only deck lists and searches pause. Before, that paused
+  every request, so an open deck could not be saved either.
+- A restore or a copy no longer counts a card as different when Archidekt lists its later
+  categories in another order.
 - **The card viewer shows the whole card on an open Fold and a laptop.** A card with long rules
   text and many formats squeezed the viewer's text: the rules were cut to a line and the last
   actions (Add to binder, EDHREC) were clipped. The text column now scrolls as one piece, and at

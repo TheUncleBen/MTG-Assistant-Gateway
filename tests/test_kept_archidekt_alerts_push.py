@@ -29,7 +29,7 @@ from mtg_gateway.db import Database
 from mtg_gateway.decks import DeckService
 
 from .conftest import Stack, make_settings
-from .fake_archidekt import FakeArchidekt
+from .fake_archidekt import FakeArchidekt, log_row
 from .test_alerts_push import SUB, _arrive, _note, _pushed, _quick, _round, _set_up, stack_options
 
 __all__ = ["_quick", "stack_options"]
@@ -237,7 +237,7 @@ async def test_a_printing_id_that_answers_with_another_card_is_left_out() -> Non
 
 
 async def test_a_change_log_sent_as_a_bare_list_is_read_too() -> None:
-    rows = [{"createdAt": "2026-10-20T08:00:00Z", "description": "Added 1 Sol Ring"}]
+    rows = [log_row("add", "Sol Ring", {"quantity": 1, "categories": []})]
     log = await _client(lambda req: httpx.Response(200, json=rows)).deck_logs("x", "42")
     assert [e["what"] for e in log["entries"]] == ["Added 1 Sol Ring"] and log["has_more"] is False
 

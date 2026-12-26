@@ -6,6 +6,7 @@ import dataclasses
 
 import pytest
 
+from mtg_gateway.archidekt import searches_paused
 from mtg_gateway.busy import BUSY_TEXTS
 from mtg_gateway.decks import DeckError
 
@@ -280,7 +281,8 @@ async def test_the_members_own_limit_pauses_a_delete_instead_of_stopping_it(stac
     assert 201 not in stack.ark.decks
 
 
-async def test_archidekts_own_slow_down_pauses_a_delete_with_its_seconds(stack: Stack) -> None:
+@pytest.mark.parametrize("part", ["requests", "deck lists and searches"])
+async def test_archidekts_own_slow_down_pauses_a_delete_with_its_seconds(stack: Stack, part: str) -> None:
     await linked_user(stack)
     ids = _setup(stack)
     decks = stack.h.app.state.gateway.decks
@@ -291,9 +293,10 @@ async def test_archidekts_own_slow_down_pauses_a_delete_with_its_seconds(stack: 
     async def one_429(sub, deck_id, *a, **kw):
         if not refused:
             refused.append(1)
-            raise DeckError(
+            exc = DeckError(
                 "rate_limited", "Archidekt asked the gateway to slow down.", retry_after=1, sent=False
             )
+            raise exc from (searches_paused(1.0) if part != "requests" else None)
         return await real(sub, deck_id, *a, **kw)
 
     decks.get_own_deck = one_429
@@ -312,7 +315,7 @@ async def test_archidekts_own_slow_down_pauses_a_delete_with_its_seconds(stack: 
     finally:
         watcher.cancel()
     assert (
-        "Archidekt asked the gateway to slow down, so its requests are paused for now. The folder "
+        f"Archidekt asked the gateway to slow down, so its {part} are paused for now. The folder "
         "delete goes on in 1 second." in seen_steps
     ), seen_steps
     assert 201 not in stack.ark.decks

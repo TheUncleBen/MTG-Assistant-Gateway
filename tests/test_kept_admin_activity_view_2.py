@@ -391,9 +391,9 @@ async def test_an_apps_request_is_never_paced_as_a_members_page(
     real = pacer.enter
     turns: list[bool] = []
 
-    async def recording(self, *, first: bool, page: bool) -> None:
+    async def recording(self, *, first: bool, page: bool, search: bool = False) -> None:
         turns.append(page)
-        await real(self, first=first, page=page)
+        await real(self, first=first, page=page, search=search)
 
     monkeypatch.setattr(pacer, "enter", recording)
     try:

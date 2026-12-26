@@ -539,7 +539,8 @@ Claude on the web, desktop and phone counts as one assistant, and so does ChatGP
   deck's own name, description, format, bracket and privacy alike (another
   proposal you approve).
   A deck's own History links to **Archidekt's change log**: Archidekt's own
-  record of changes to the deck, as Archidekt keeps it, and the rows it keeps
+  record of changes to the deck (who changed which card, at most the 100
+  newest changes), and the rows it keeps
   of cards taken out of the deck. **Remove for good…** deletes one of those
   rows on Archidekt; it has no undo, so it is a proposal only you approve, on
   its review page, after a confirm box.

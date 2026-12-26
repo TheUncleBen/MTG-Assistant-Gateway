@@ -600,6 +600,10 @@
     if (!link || link === was.el || /[\p{L}\p{N}]/u.test(was.text)) return false;
     return [...now.text.values()].some((t) => link.contains(t.el) && !before.has(t.node) && /\p{L}/u.test(t.text));
   };
+  const guardOpened = (el) => {
+    const hint = el.closest('.guard-hint'), sign = el.closest('button[data-guard] .lk'), button = sign && sign.closest('button');
+    return !!(hint && hint.hidden) || !!(button && !button.disabled && button.getAttribute('aria-disabled') !== 'true');
+  };
   const inStackedRow = (el) => !!el.closest('.ui-table.stk .tr:not(.th)');
   const wordsBesideNames = (rec) => squash([...rec.text.values()].filter((t) => !t.el.closest('.ui-table.stk .cel > .cl')).map((t) => t.text).join(' ')).toLowerCase();
 
@@ -684,6 +688,7 @@
         if (count(now, was.key) + Math.max(0, more) >= count(base, was.key)) continue;
       }
       if (was.art && namedOnesOf(el).some((c) => [...now.bare.values()].some((b) => b.what === was.what && b.key === was.key && c.contains(b.el) && !base.cells.has(c)))) continue;
+      if (was.art && guardOpened(el)) continue;
       const holder = was.art && el.parentElement && el.parentElement.closest(CTL);
       if (holder && !drawn(holder)) continue;
       add('gone-200', was.what.replace(/\d+/g, '#'), was.what, (was.art ? 'an icon' : 'a control') + ' shown at 100% text, not drawn at ' + opts.pct + '%');

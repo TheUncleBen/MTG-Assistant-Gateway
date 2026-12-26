@@ -5,7 +5,7 @@ import pytest
 from mtg_gateway import modes
 
 from .conftest import Stack, stack_with
-from .fake_archidekt import FakeArchidekt
+from .fake_archidekt import FakeArchidekt, log_row
 from .test_approval_modes import SHIPPED
 from .test_browse_collection import NAV
 from .test_decks_and_proxy import Browser, call, linked_user, structured
@@ -114,13 +114,8 @@ def test_the_user_is_found_wherever_the_page_data_holds_them() -> None:
 
 
 LOG = [
-    {
-        "id": 1,
-        "createdAt": "2026-10-21T08:00:00Z",
-        "user": {"id": 77, "username": "alice"},
-        "description": "Added 1 Sol Ring to Ramp",
-    },
-    {"id": 2, "createdAt": "2026-10-20T08:00:00Z", "user": {"username": "alice"}, "quantity": 2},
+    log_row("add", "Sol Ring", {"modifier": "Normal", "quantity": 1, "categories": ["Ramp"]}),
+    log_row("modify", "Island", {"quantity": 7, "oldCardId": 154511}, at="2026-10-20T08:00:00.000000Z"),
 ]
 
 
@@ -139,7 +134,7 @@ async def test_archidekts_change_log_is_its_own_page_linked_from_the_deck_histor
         assert "Archidekt's own record of changes to “Sample Commander Deck”" in page
         assert "Added 1 Sol Ring to Ramp" in page and "· alice" in page
         assert "<time datetime='2026-10-21T08:00:00Z'>" in page
-        assert "quantity: 2" in page
+        assert "Island: quantity now 7" in page and page.count("· alice") == 2
         assert "Archidekt keeps no rows of cards taken out of this deck." in page
     finally:
         await b.aclose()
@@ -160,6 +155,22 @@ async def test_a_change_log_the_gateway_cannot_read_says_so(stack: Stack) -> Non
         await b.aclose()
 
 
+@pytest.mark.parametrize("rows,note", [(99, False), (100, True), (130, True)])
+async def test_the_change_log_says_that_archidekt_lists_only_the_newest_100(
+    stack: Stack, rows: int, note: bool
+) -> None:
+    await linked_user(stack)
+    stack.ark.deck_logs[42] = [log_row("add", f"Card {n}", {"quantity": 1}) for n in range(rows)]
+    b, _csrf = await _browser(stack)
+    try:
+        page = (await b.http.get("/history/archidekt?deck_id=42", headers=NAV)).text
+        assert page.count("Added 1 Card") == min(rows, 100)
+        assert ("Archidekt lists at most the 100 newest changes of a deck." in page) is note
+        assert "Older entries" not in page
+    finally:
+        await b.aclose()
+
+
 async def test_list_snapshots_reads_archidekts_log_and_removed_cards(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
@@ -168,7 +179,7 @@ async def test_list_snapshots_reads_archidekts_log_and_removed_cards(stack: Stac
     ark.add_removed_row(42, name, 2)
     out = structured(await call(h, token, "list_snapshots", {"deck_id": "42", "archidekt": True}))
     assert out["ok"] and out["archidekt_log"][0] == {
-        "when": "2026-10-21T08:00:00Z",
+        "when": "2026-10-21T08:00:00.000000Z",
         "who": "alice",
         "what": "Added 1 Sol Ring to Ramp",
     }, out
@@ -180,15 +191,52 @@ async def test_list_snapshots_reads_archidekts_log_and_removed_cards(stack: Stac
     assert refused["ok"] is False and "needs deck_id" in refused["message"]
 
 
-def test_a_log_entry_keeps_to_words() -> None:
+CATEGORY = {"modifier": "Normal", "quantity": 1, "categories": ["Ramp", "Artifacts"]}
+
+
+@pytest.mark.parametrize(
+    "action,data,words",
+    [
+        ("add", CATEGORY, "Added 1 Sol Ring to Ramp, Artifacts"),
+        ("add", {"modifier": "Foil", "quantity": 2, "categories": []}, "Added 2 Sol Ring (Foil)"),
+        ("add", {}, "Added Sol Ring"),
+        ("remove", CATEGORY, "Removed 1 Sol Ring"),
+        ("modify", {"quantity": 7, "oldCardId": 5}, "Sol Ring: quantity now 7"),
+        ("modify", {"categories": ["TEST cat"]}, "Sol Ring: category now TEST cat"),
+        ("modify", {"categories": []}, "Sol Ring: category now none"),
+        ("modify", {"modifier": "Foil"}, "Sol Ring: finish now Foil"),
+        ("modify", {"label": "TEST tag,#ff0000"}, "Sol Ring: color tag now TEST tag"),
+        ("modify", {"label": ",#656565"}, "Sol Ring: color tag now none"),
+        ("modify", {"customCmc": 4}, "Sol Ring: custom mana value now 4"),
+        ("modify", {"customCmc": None}, "Sol Ring: custom mana value now none"),
+        ("modify", {"companion": True}, "Sol Ring: companion now on"),
+        ("modify", {"flippedDefault": False}, "Sol Ring: show back face now off"),
+        ("modify", {"quantity": 2, "modifier": "Etched"}, "Sol Ring: quantity now 2; finish now Etched"),
+        ("modify", {"quantity": 2, "sparkle": {"a": [1]}}, "Sol Ring: quantity now 2"),
+        ("modify", {"sparkle": {"a": [1]}, "oldCardId": 5}, "Sol Ring: changed"),
+        ("modify", {"quantity": "x", "categories": 3, "label": None, "customCmc": "y"}, "Sol Ring: changed"),
+        ("polished", {}, "Sol Ring: polished"),
+    ],
+)
+def test_a_log_entry_says_what_changed_on_which_card(action: str, data: dict, words: str) -> None:
     from mtg_gateway.archidekt import log_entry
 
-    assert log_entry({"date": "2026-01-01", "owner": "x", "message": ["a", "b"]}) == {
-        "when": "2026-01-01",
-        "who": "x",
-        "what": "a; b",
+    assert log_entry(log_row(action, "Sol Ring", data)) == {
+        "when": "2026-10-21T08:00:00.000000Z",
+        "who": "alice",
+        "what": words,
     }
-    assert log_entry({"id": 3, "deck": 42})["what"] == ""
+
+
+def test_a_log_entry_with_parts_missing_still_reads() -> None:
+    from mtg_gateway.archidekt import log_entry
+
+    own = log_row("add", "", {"quantity": 1}, custom={"id": 41, "name": "My Token"})
+    assert log_entry(own)["what"] == "Added 1 My Token"
+    assert log_entry({"action": "remove", "data": {"quantity": 1}})["what"] == "Removed 1 A card"
+    assert log_entry({"id": 3, "deckId": 42}) == {"when": "", "who": "", "what": ""}
+    odd = {"card": [], "customCard": 4, "updatedBy": "x", "data": "y", "action": ["z"], "createdAt": 5}
+    assert log_entry(odd) == {"when": "", "who": "", "what": ""}
 
 
 async def test_a_removed_card_row_is_removed_for_good_only_after_the_confirm_box(stack: Stack) -> None:

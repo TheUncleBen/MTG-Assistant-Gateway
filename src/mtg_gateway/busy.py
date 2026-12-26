@@ -15,6 +15,7 @@ OUTAGE = {
     "failing": "{s} had a problem answering.",
     "unavailable": "{s} can't be reached right now.",
     "slow_down": "{s} asked the gateway to slow down, so its requests are paused for now.",
+    "searches": "{s} asked the gateway to slow down, so its deck lists and searches are paused for now.",
     "paused": "{s} failed several times in a row, so its requests are paused for now.",
     "stopped": "{s} didn't answer, so nothing was changed.",
 }
@@ -45,6 +46,7 @@ BUSY_TEXTS = {
         f"once there is room. {FINE}"
     ),
     "archidekt": f"{outage('slow_down')} {FINE_THEN}later.",
+    "searches": f"{outage('searches')} {FINE_THEN}later.",
 }
 TOO_MANY_TITLE = "Too many requests right now"
 MEMBER_CAUSES = frozenset({"member_slots", "budget"})

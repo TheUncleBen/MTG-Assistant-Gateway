@@ -35,6 +35,19 @@ GOOD = {
     "BAR": "<nav class=bar></nav>",
 }
 
+LOCKED = (
+    "<form class=guarded><p class=guard-hint><svg width=18 height=18><rect width=18 height=18 /></svg>"
+    " <span class=t></span></p><button type=button data-guard disabled><span class=lk>"
+    "<svg width=18 height=18><rect width=18 height=18 /></svg></span> Apply</button></form>"
+)
+UNLOCKS = (
+    LOCKED
+    + "<style>button[data-guard]:not(:disabled) .lk{display:none} .guard-hint[hidden]{display:none}</style>"
+    + "<script>new ResizeObserver(()=>{ if(parseFloat(getComputedStyle(document.documentElement).fontSize)<20)"
+    " return; document.querySelector('.guard-hint').hidden=true;"
+    " document.querySelector('[data-guard]').disabled=false;}).observe(document.querySelector('main'))</script>"
+)
+
 PLANTED = {
     "last button under the bottom menu": ("pop-end", "Save changes", {"CSS": ""}),
     "last button in a box that can't scroll": (
@@ -533,6 +546,16 @@ PLANTED |= {
             + "<button><svg class=wide width=18 height=18><rect width=18 height=18 /></svg> Sort</button>"
         },
     ),
+    "a lock sign that disappears while its button is still locked": (
+        "gone-200",
+        "svg",
+        {"MAIN": GROWN + LOCKED.replace("class=lk", "class='lk wide'")},
+    ),
+    "a lock hint's sign that disappears while the hint shows": (
+        "gone-200",
+        "svg",
+        {"MAIN": GROWN + LOCKED.replace("<svg width", "<svg class=wide width", 1)},
+    ),
     "a hint that turns into another": (
         "gone-200",
         "Sample deck",
@@ -810,8 +833,10 @@ PLANTED |= {
 SOUND = {
     "a page whose lock opens between two readings": {
         "MAIN": "<p id=hint>Locked for a moment</p><script>const hint = document.getElementById('hint');"
-        "window.MtgGuard = {restart() { hint.hidden = false; }};addEventListener('resize', () => { hint.hidden = true; });</script>"
+        "window.MtgGuard = {restart() { hint.hidden = false; }};"
+        "addEventListener('resize', () => { hint.hidden = true; });</script>"
     },
+    "a button that unlocks while the page is read": {"MAIN": UNLOCKS},
     "a button that becomes a link in the side menu": {
         "MAIN": GROWN
         + "<style>.side{display:none} @container (max-width:20rem){.side{display:block!important}}</style>"

@@ -104,12 +104,49 @@ async def test_a_429_is_not_retried_and_pauses_every_call(sleeps: list[float]) -
     ark.inject = [(429, "30")]
     client = _client(ark, retries=3)
     with pytest.raises(ArchidektError) as err:
-        await client.search_decks(name="Sample")
-    assert err.value.kind == "rate_limited" and len(ark.calls) == 1 and sleeps == []
-    with pytest.raises(ArchidektError) as again:
         await client.get_deck(None, "42")
-    assert again.value.kind == "rate_limited" and len(ark.calls) == 1
-    assert client.stats["rate_limited"] == 2
+    assert err.value.kind == "rate_limited" and len(ark.calls) == 1 and sleeps == []
+    for call in (client.search_decks(name="Sample"), client.get_deck(None, "42")):
+        with pytest.raises(ArchidektError) as again:
+            await call
+        assert again.value.kind == "rate_limited" and len(ark.calls) == 1
+        assert "its requests are paused" in str(again.value)
+    assert client.stats["rate_limited"] == 3
+
+
+async def test_a_429_on_a_search_pauses_only_lists_and_searches(sleeps: list[float]) -> None:
+    ark = FakeArchidekt()
+    client = _client(ark, retries=3)
+    token = (await client.login("alice", "pw-alice"))["access"]
+    ark.calls.clear()
+    ark.inject = [(429, "30")]
+    for call in (
+        client.search_decks(name="Sample"),
+        client.search_decks(name="Other"),
+        client.list_decks(token, "alice"),
+        client.packages_list(token),
+    ):
+        with pytest.raises(ArchidektError) as err:
+            await call
+        assert err.value.kind == "rate_limited" and 0 < err.value.retry_after <= 30
+        assert "its deck lists and searches are paused for now" in str(err.value)
+    assert len(ark.calls) == 1 and sleeps == []
+    assert client.pacer.paused() is False
+    assert (await client.get_deck(None, "42")).id == "42"
+    await client.update_deck(token, "42", {"name": "Renamed"})
+    assert ark.decks[42]["name"] == "Renamed"
+
+
+async def test_refused_searches_never_pause_the_rest_and_end_with_the_wait(clock: list[float]) -> None:
+    ark = FakeArchidekt()
+    client = _client(ark)
+    for n in range(8):
+        ark.inject = [(429, "30")]
+        with pytest.raises(ArchidektError):
+            await client.search_decks(name=f"Sample {n}")
+        await ark_mod.asyncio.sleep(31)
+    assert len(ark.calls) == 8 and client.pacer.paused() is False
+    assert (await client.search_decks(name="Sample"))["decks"]
 
 
 @pytest.fixture
@@ -214,15 +251,15 @@ async def test_outside_an_apply_429s_still_count_towards_the_breaker(clock: list
     client = _client(ark)
     for _ in range(5):
         with pytest.raises(ArchidektError) as err:
-            await client.search_decks(name="Sample")
+            await client.get_deck(None, "42")
         assert err.value.kind == "rate_limited"
     with pytest.raises(ArchidektError) as err:
-        await client.search_decks(name="Sample")
+        await client.get_deck(None, "42")
     assert err.value.kind == "unavailable" and str(err.value) == (
         "Archidekt failed several times in a row, so its requests are paused for now. Try again later."
     )
     assert err.value.sent is False
-    assert _reads(ark, "/api/decks/v3/") == 5
+    assert _reads(ark, "/api/decks/42/") == 5
 
 
 async def test_the_wait_allowance_covers_the_whole_apply_not_each_request(clock: list[float]) -> None:
@@ -373,7 +410,7 @@ async def test_a_429_pauses_for_what_retry_after_says(clock: list[float], header
     ark.inject = [(429, header)]
     client = _client(ark)
     with pytest.raises(ArchidektError):
-        await client.search_decks(name="Sample")
+        await client.get_deck(None, "42")
     assert client.pacer.retry_wait() == paused_for
 
 
@@ -384,7 +421,7 @@ async def test_a_429_with_an_http_date_pauses_until_that_date(clock: list[float]
     ark.inject = [(429, formatdate(time.time() + 90, usegmt=True))]
     client = _client(ark)
     with pytest.raises(ArchidektError):
-        await client.search_decks(name="Sample")
+        await client.get_deck(None, "42")
     assert 88.0 <= client.pacer.retry_wait() <= 90.0
 
 
@@ -741,3 +778,25 @@ def test_the_user_agent_names_the_running_version() -> None:
     assert USER_AGENT.startswith(f"mtg-assistant-gateway/{__version__} (+https://github.com/")
     assert Settings.__dataclass_fields__["archidekt_user_agent"].default == USER_AGENT
     assert ScryfallClient().headers["User-Agent"] == USER_AGENT
+
+
+@pytest.mark.parametrize(
+    "header,body,wait",
+    [
+        (None, {"retry_after": 75}, 75.0),
+        ("20", {"retry_after": 75}, 20.0),
+        (None, {"retry_after": "x"}, 30.0),
+    ],
+)
+async def test_the_wait_named_in_the_answer_counts_when_no_header_names_one(
+    clock: list[float], header: str | None, body: dict, wait: float
+) -> None:
+    headers = {"Retry-After": header} if header else {}
+    http = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _r: httpx.Response(429, json=body, headers=headers))
+    )
+    client = ArchidektClient("https://archidekt.com/api", "test", Pacer(0.0), http=http)
+    for call in (client.search_decks(name="Sample"), client.get_deck(None, "42")):
+        with pytest.raises(ArchidektError) as err:
+            await call
+        assert err.value.retry_after == wait

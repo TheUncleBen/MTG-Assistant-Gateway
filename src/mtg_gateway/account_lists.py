@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 from . import refusals
 from .archidekt_account import CUSTOM_CARD_FIELDS, HEX_COLOR_RE
 from .decklist import clean_text
-from .decks import DeckError, _row, needs_look_error, settled
+from .decks import DeckError, _row, category_key, needs_look_error, settled
 from .digits import is_digits
 
 if TYPE_CHECKING:
@@ -966,7 +966,7 @@ async def _check(
         for op in ops:
             if op["oracle_id"] not in rows and not whole:
                 out.append(_not_reached(op["name"], "default categories"))
-            elif rows.get(op["oracle_id"], []) != op["categories"]:
+            elif category_key(rows.get(op["oracle_id"])) != category_key(op["categories"]):
                 out.append(f"“{op['name']}” does not show the categories that were sent")
         return out
     if kind == "custom_cards":

@@ -9,7 +9,7 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
 from . import ui
-from .archidekt import removed_rows
+from .archidekt import LOG_ROWS_MAX, removed_rows
 from .decks import DeckError, _clean_deck_id, current_client
 from .digits import is_digits
 from .theme import esc, time_html
@@ -26,6 +26,7 @@ LOG_UNREAD = (
     "Archidekt didn't show this deck's change log just now, so it isn't listed here. The gateway's own "
     "History of the deck is unchanged."
 )
+LOG_LIMIT_NOTE = f"Archidekt lists at most the {LOG_ROWS_MAX} newest changes of a deck."
 CSS = (
     ".alog{max-width:62rem}.alog .ui-card{margin-bottom:1rem}"
     ".alog ol.entries,.alog ul.removed{list-style:none;margin:0;padding:0}"
@@ -117,6 +118,8 @@ def page_html(got: dict[str, Any], csrf_in: str) -> str:
         log_html = f"<ol class='entries'>{items}</ol>" + (
             f"<p class='ui-actions'>{newer}{older}</p>" if older or newer else ""
         )
+        if len(log["entries"]) >= LOG_ROWS_MAX:
+            log_html += f"<p class='muted'>{esc(LOG_LIMIT_NOTE)}</p>"
     removed = got["removed"]
     if removed:
         rows = "".join(_removed_html(r, did, csrf_in) for r in removed)

@@ -371,7 +371,7 @@ For the exact devices and plans tested, see
   default (a Settings page row) and three at a time, so a looping assistant can't
   hammer Archidekt or starve other members. Across everyone, requests go one
   at a time, at least a second apart and at most 30 a minute; 429s pause
-  every request (an apply waits them out, up to 6 waits and 5 minutes in all,
+  every request, or only deck lists and searches when one of those got it (an apply waits them out, up to 6 waits and 5 minutes in all,
   without counting them towards the breaker), only reads are retried (with
   jittered backoff), and
   anonymous reads and card lookups are briefly cached (OPERATIONS.md,

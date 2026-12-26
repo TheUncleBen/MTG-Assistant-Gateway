@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import asyncio
+import json
+import logging
 import os
 import re
 import shutil
@@ -39,6 +42,59 @@ def test_the_live_check_prints_its_usage_and_safety_rules() -> None:
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout == (ROOT / "tests/fixtures/archidekt_rw_help.txt").read_text(encoding="utf-8")
+
+
+def test_the_live_check_runs_from_start_to_end_against_the_stand_in(tmp_path: Path) -> None:
+    out = tmp_path / "summary.json"
+    done = subprocess.run(
+        [sys.executable, "-m", "tests.live.archidekt_rw", "--offline", "--write", "--out", str(out)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    summary = json.loads(out.read_text(encoding="utf-8"))
+    assert [s for s in summary["steps"] if not s["ok"]] == []
+    assert summary["aborted"] is None and summary["passed"] > 45 and done.returncode == 0, done.stderr
+
+
+def test_only_the_live_mode_lifts_the_offline_guard(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests import conftest
+    from tests.live import archidekt_rw as live
+
+    class Stopped(Exception):
+        pass
+
+    def stop(*_a: object, **_k: object) -> None:
+        raise Stopped
+
+    monkeypatch.setattr(live, "make_settings", stop)
+    monkeypatch.setattr(conftest, "ONLINE", False)
+    monkeypatch.setenv("ARCHIDEKT_TEST_USERNAME", "someone")
+    monkeypatch.setenv("ARCHIDEKT_TEST_PASSWORD", "x")
+    for argv, online in ((["--offline"], False), ([], True)):
+        monkeypatch.setattr(sys, "argv", ["archidekt_rw", *argv])
+        with pytest.raises(Stopped):
+            asyncio.run(live.main())
+        assert conftest.ONLINE is online
+    assert logging.getLogger("mtg_gateway").level == logging.NOTSET
+
+
+async def test_the_live_check_waits_for_an_apply_that_goes_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.live import archidekt_rw as live
+
+    states = ["applying", "applying", "applied", "never read"]
+
+    async def tool(_name: str, _args: dict) -> dict:
+        return {"state": states.pop(0)}
+
+    monkeypatch.setattr(live, "APPLY_POLL", 0.0)
+    run = object.__new__(live.Run)
+    run.tool = tool
+    assert (await run.finished("p1"))["state"] == "applied"
+    monkeypatch.setattr(live, "APPLY_SECONDS", 0.0)
+    states.insert(0, "applying")
+    assert (await run.finished("p1"))["state"] == "applying"
 
 
 def _make_secrets(folder: Path) -> str:

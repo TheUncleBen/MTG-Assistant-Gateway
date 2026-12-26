@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from .fake_archidekt import log_row
 from .test_card_search_filters_browser import CONTRAST
 from .test_cardsearch_browser import _chromium, _page
 from .test_editor_browser import _link
@@ -28,12 +29,14 @@ def server(tmp_path: Path):
     ark = s.ark
     ark.users["bo"] = {"password": "pw-bo", "id": 79, "decks": []}
     ark.deck_logs[42] = [
-        {
-            "id": 1,
-            "createdAt": "2026-10-21T08:00:00Z",
-            "user": {"username": "alice"},
-            "description": "Added 1 Sol Ring to Ramp, and a long line of words that has to wrap on a phone",
-        }
+        log_row(
+            "add",
+            "Sol Ring",
+            {"quantity": 1, "categories": ["Ramp", "a long line of category words", "that has to wrap"]},
+        ),
+        log_row(
+            "modify", "Asmoranomardicadaistinaculdacar", {"categories": ["Commander"], "label": "Cut,#f00"}
+        ),
     ]
     ark.add_removed_row(42, ark.decks[42]["cards"][0]["card"]["oracleCard"]["name"], 2)
     ark.folders["alice"] = [

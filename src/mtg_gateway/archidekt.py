@@ -232,6 +232,11 @@ SEARCH_ORDERS = {
     "-size": "Size",
     "edhBracket": "EDH bracket",
 }
+BRACKET_DOWN = "-edhBracket"
+BRACKET_UP = "edhBracket"
+BRACKETS_DOWN = (5, 4, 3, 2, 1)
+BRACKET_PARTS_SECONDS = 300
+BRACKET_PARTS_MAX = 16
 _ART_UUID = re.compile(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
 
 
@@ -286,7 +291,16 @@ def list_row(d: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+@dataclass
+class SearchPage:
+    decks: list[dict[str, Any]]
+    count: int | None
+    more: bool
+
+
 class ArchidektError(Exception):
+    busy_cause: str | None = None
+
     def __init__(
         self,
         kind: str,
@@ -718,6 +732,12 @@ page_turn: contextvars.ContextVar[bool] = contextvars.ContextVar("archidekt_page
 hand_save: contextvars.ContextVar[bool] = contextvars.ContextVar("archidekt_hand_save", default=False)
 
 
+def searches_paused(retry_after: float, *, sent: bool = True) -> ArchidektError:
+    exc = ArchidektError("rate_limited", outage("searches", again=True), sent=sent, retry_after=retry_after)
+    exc.busy_cause = "searches"
+    return exc
+
+
 class TurnLock:
     def __init__(self) -> None:
         self._held = False
@@ -784,13 +804,14 @@ class Pacer:
         self._failures = 0
         self._open_until = 0.0
         self._retry_until = 0.0
+        self._search_until = 0.0
         self._in_flight = 0
         self._background_in_flight = 0
         self._waiting = 0
         self._freed: asyncio.Future[None] | None = None
 
-    def turn(self, *, first: bool, page: bool) -> _PacerTurn:
-        return _PacerTurn(self, first=first, page=page)
+    def turn(self, *, first: bool, page: bool, search: bool = False) -> _PacerTurn:
+        return _PacerTurn(self, first=first, page=page, search=search)
 
     async def __aenter__(self) -> None:
         on_page = page_turn.get()
@@ -801,7 +822,7 @@ class Pacer:
     ) -> None:
         self.leave(page=page_turn.get())
 
-    def _refusal(self, now: float) -> ArchidektError | None:
+    def _refusal(self, now: float, search: bool = False) -> ArchidektError | None:
         if now < self._open_until:
             return ArchidektError(
                 "unavailable",
@@ -815,6 +836,8 @@ class Pacer:
                 sent=False,
                 retry_after=self._retry_until - now,
             )
+        if search and now < self._search_until:
+            return searches_paused(self._search_until - now, sent=False)
         return None
 
     def _cap_wait(self, now: float, page: bool) -> float:
@@ -846,19 +869,19 @@ class Pacer:
             self._freed = asyncio.get_running_loop().create_future()
         await asyncio.wait({self._freed}, timeout=timeout)
 
-    async def enter(self, *, first: bool, page: bool) -> None:
+    async def enter(self, *, first: bool, page: bool, search: bool = False) -> None:
         started = time.perf_counter()
         try:
-            await self._enter(first=first, page=page)
+            await self._enter(first=first, page=page, search=search)
         finally:
             add_time(pacer_time, time.perf_counter() - started)
 
-    async def _enter(self, *, first: bool, page: bool) -> None:
+    async def _enter(self, *, first: bool, page: bool, search: bool) -> None:
         while True:
             await self._lock.acquire(first=first)
             held = True
             try:
-                refused = self._refusal(time.monotonic())
+                refused = self._refusal(time.monotonic(), search)
                 if refused is not None:
                     raise refused
                 wait = self._cap_wait(time.monotonic(), page)
@@ -904,6 +927,11 @@ class Pacer:
         if self._freed is not None and not self._freed.done():
             self._freed.set_result(None)
 
+    def record_search_limit(self, retry_after: float) -> float:
+        wait = min(retry_after, self.MAX_RETRY_AFTER)
+        self._search_until = max(self._search_until, time.monotonic() + wait)
+        return max(0.0, self._search_until - time.monotonic())
+
     def retry_wait(self) -> float:
         return max(0.0, self._retry_until - time.monotonic())
 
@@ -932,17 +960,18 @@ class Pacer:
 
 
 class _PacerTurn:
-    def __init__(self, pacer: Pacer, *, first: bool, page: bool):
-        self.pacer, self.first, self.page = pacer, first, page
+    def __init__(self, pacer: Pacer, *, first: bool, page: bool, search: bool):
+        self.pacer, self.first, self.page, self.search = pacer, first, page, search
 
     async def __aenter__(self) -> None:
-        await self.pacer.enter(first=self.first, page=self.page)
+        await self.pacer.enter(first=self.first, page=self.page, search=self.search)
 
     async def __aexit__(self, *exc: Any) -> None:
         self.pacer.leave(page=self.page)
 
 
 CARD_PATH = "/cards/v2/"
+SEARCH_PATH = "/decks/v3/"
 CACHE_MAX_ENTRIES = 500
 BACKOFF_CAP = 10.0
 no_retry: contextvars.ContextVar[bool] = contextvars.ContextVar("archidekt_no_retry", default=False)
@@ -1011,6 +1040,15 @@ NO_SIGN_IN_TEXT = "Archidekt asked for a sign-in, and this request was made with
 MAX_LIST_PAGES = 4
 
 
+def _wait_named(resp: httpx.Response) -> str | None:
+    try:
+        body = resp.json()
+    except ValueError:
+        return None
+    named = body.get("retry_after") if isinstance(body, dict) else None
+    return str(named) if _is_number(named) and named > 0 else None
+
+
 def _refusal_detail(resp: httpx.Response) -> str:
     try:
         body = resp.json()
@@ -1053,6 +1091,7 @@ class ArchidektClient(AccountRequests):
         self.card_cache_seconds = max(0.0, float(card_cache_seconds))
         self._cache: dict[str, tuple[float, Any]] = {}
         self._flights: dict[str, tuple[int, asyncio.Future[Any]]] = {}
+        self._bracket_parts: dict[str, tuple[float, dict[tuple[int | None, int], SearchPage]]] = {}
         self._writes_begun = 0
         self._writes_out = 0
         self.stats = {
@@ -1167,6 +1206,7 @@ class ArchidektClient(AccountRequests):
             self._writes_begun += 1
             self._writes_out += 1
             self.forget_deck_reads()
+            self._bracket_parts = {}
             for listener in self.write_listeners:
                 listener(path)
         try:
@@ -1344,7 +1384,8 @@ class ArchidektClient(AccountRequests):
     ) -> Any:
         on_page = page_turn.get()
         reading = on_page and ((method == "GET" and patient.get() is None) or hand_save.get())
-        async with self.pacer.turn(first=on_page, page=reading):
+        search = method == "GET" and path == SEARCH_PATH
+        async with self.pacer.turn(first=on_page, page=reading, search=search):
             self.stats["requests"] += 1
             try:
                 if upload is not None:
@@ -1360,7 +1401,10 @@ class ArchidektClient(AccountRequests):
                 words = outage("timeout" if isinstance(exc, httpx.TimeoutException) else "unreachable")
                 raise ArchidektError("unavailable", words, retryable=True) from exc
             if resp.status_code == 429:
-                asked = retry_after_seconds(resp.headers.get("Retry-After"))
+                asked = retry_after_seconds(resp.headers.get("Retry-After") or _wait_named(resp))
+                if search:
+                    left = self.pacer.record_search_limit(asked)
+                    raise searches_paused(max(asked, left))
                 self.pacer.record(False, asked, breaker=patient.get() is None)
                 raise ArchidektError(
                     "rate_limited",
@@ -1454,7 +1498,7 @@ class ArchidektClient(AccountRequests):
             params = {**flt, "orderBy": "-updatedAt", "pageSize": 50}
             if page > 1:
                 params["page"] = page
-            body = await self._request("GET", "/decks/v3/", token=token, params=params)
+            body = await self._request("GET", SEARCH_PATH, token=token, params=params)
             results = body.get("results") if isinstance(body, dict) else None
             if not isinstance(results, list):
                 raise ArchidektError("contract", "Unexpected deck list shape.")
@@ -1519,16 +1563,10 @@ class ArchidektClient(AccountRequests):
         if colors:
             params["colors"] = ",".join(c for c in "WUBRG" if c in colors.upper())
             params["colorIdentity"] = "true"
-        if page > 1:
-            params["page"] = int(page)
-        body = await self._request("GET", "/decks/v3/", params=params)
-        results = body.get("results") if isinstance(body, dict) else None
-        if not isinstance(results, list):
-            raise ArchidektError("contract", "Unexpected deck search shape.")
+        read = self._brackets_down if params["orderBy"] == BRACKET_DOWN else self._search_page
+        found = await read(params, page)
         rows = []
-        for d in results:
-            if not isinstance(d, dict) or "id" not in d:
-                raise ArchidektError("contract", "Unexpected deck entry shape.")
+        for d in found.decks:
             if d.get("private"):
                 continue
             row = list_row(d)
@@ -1536,8 +1574,82 @@ class ArchidektClient(AccountRequests):
             row["owner"] = str(owner_obj.get("username") or "")
             row["owner_id"] = str(owner_obj["id"]) if owner_obj.get("id") is not None else None
             rows.append(row)
+        return {"decks": rows, "count": found.count, "has_more": found.more, "page": page}
+
+    async def _search_page(self, params: dict[str, Any], page: int) -> SearchPage:
+        if page > 1:
+            params = {**params, "page": int(page)}
+        body = await self._request("GET", SEARCH_PATH, params=params)
+        results = body.get("results") if isinstance(body, dict) else None
+        if not isinstance(results, list):
+            raise ArchidektError("contract", "Unexpected deck search shape.")
+        if any(not isinstance(d, dict) or "id" not in d for d in results):
+            raise ArchidektError("contract", "Unexpected deck entry shape.")
         count = body.get("count") if isinstance(body.get("count"), int) and body["count"] >= 0 else None
-        return {"decks": rows, "count": count, "has_more": bool(body.get("next")), "page": page}
+        return SearchPage(results, count, bool(body.get("next")))
+
+    async def _brackets_down(self, params: dict[str, Any], page: int) -> SearchPage:
+        parts = self._parts_of(json.dumps(params, sort_keys=True))
+        up = {**params, "orderBy": BRACKET_UP}
+
+        async def ask(which: int | None, number: int) -> SearchPage:
+            if (which, number) in parts:
+                return parts[which, number]
+            query = up if which is None else {**params, "edhBracket": which} if which else params
+            got = await self._search_page(query, number)
+            if which and any(_int(d.get("edhBracket")) != which for d in got.decks):
+                raise ArchidektError("contract", "A deck search by bracket listed another bracket.")
+            for old in [k for k in parts if k[1] != 1]:
+                del parts[old]
+            parts[which, number] = got
+            return got
+
+        whole = await ask(None, 1)
+        size = len(whole.decks)
+        start, end = (page - 1) * size, page * size
+        ranked = [d for d in whole.decks if d.get("edhBracket")]
+        ranked.sort(key=lambda d: _int(d["edhBracket"]), reverse=True)
+        if not whole.more:
+            unset = [d for d in whole.decks if not d.get("edhBracket")]
+            return SearchPage(ranked + unset if page == 1 else [], whole.count, False)
+        out: list[dict[str, Any]] = []
+        before = 0
+
+        async def part(which: int, total: int) -> list[dict[str, Any]]:
+            taken: list[dict[str, Any]] = []
+            low, high = max(start - before, 0), min(end - before, total)
+            for number in range(low // size + 1, -(-high // size) + 1) if low < high else ():
+                got = await ask(which, number)
+                skip = (number - 1) * size
+                taken += got.decks[max(low - skip, 0) : high - skip]
+            return taken
+
+        if len(ranked) < size:
+            out += ranked[start:end]
+            before = len(ranked)
+        else:
+            for bracket in BRACKETS_DOWN:
+                first = await ask(bracket, 1)
+                if first.count is None and first.more:
+                    raise ArchidektError("contract", "A deck search by bracket has no count.")
+                total = first.count if first.count is not None else len(first.decks)
+                out += await part(bracket, total)
+                before += total
+                if before >= end:
+                    break
+        if before < end:
+            out += [d for d in await part(0, end - before) if not d.get("edhBracket")]
+        more = end < whole.count if whole.count is not None else len(out) == size
+        return SearchPage(out, whole.count, more)
+
+    def _parts_of(self, query: str) -> dict[tuple[int | None, int], SearchPage]:
+        now = time.monotonic()
+        kept = {k: v for k, v in self._bracket_parts.items() if now - v[0] < BRACKET_PARTS_SECONDS}
+        if query not in kept:
+            kept = dict(list(kept.items())[-(BRACKET_PARTS_MAX - 1) :])
+            kept[query] = (now, {})
+        self._bracket_parts = kept
+        return kept[query][1]
 
     async def user_profile(self, username: str) -> dict[str, Any] | None:
         found = await self.search_decks(owner=username, order_by="-updatedAt")
@@ -1668,16 +1780,15 @@ class ArchidektClient(AccountRequests):
         new_id = body.get("id") if isinstance(body, dict) else None
         if isinstance(new_id, bool) or not isinstance(new_id, int):
             raise ArchidektError("contract", "Deck copy response has no deck ID.")
-        if description:
+        fields = {"description": rich_doc(description)} if description else {}
+        if deck.raw.get("edhBracket") is not None:
+            fields["edhBracket"] = deck.raw["edhBracket"]
+        for body in copy_details(fields):
             try:
-                await self._request(
-                    "PATCH",
-                    f"/decks/{new_id}/update/",
-                    token=token,
-                    json_body={"description": rich_doc(description)},
-                )
+                await self._request("PATCH", f"/decks/{new_id}/update/", token=token, json_body=body)
+                break
             except ArchidektError as exc:
-                logger.info("backup %s: description not set (%s)", new_id, exc.kind)
+                logger.info("backup %s: %s not set (%s)", new_id, ", ".join(body), exc.kind)
         return {"id": str(new_id), "url": f"https://archidekt.com/decks/{new_id}", "name": name}
 
     async def copy_deck(
@@ -2433,47 +2544,91 @@ def parse_deck(body: Any) -> Deck:
     )
 
 
-LOG_TIME_KEYS = ("createdAt", "created_at", "created", "date", "timestamp", "time", "updatedAt")
-LOG_WHO_KEYS = ("user", "owner", "editor", "author", "createdBy")
-LOG_WHAT_KEYS = ("description", "message", "text", "summary", "change", "changes", "action", "type", "event")
+def copy_details(fields: dict[str, Any]) -> list[dict[str, Any]]:
+    if len(fields) < 2:
+        return [fields] if fields else []
+    return [fields, {"description": fields["description"]}]
+
+
+LABEL_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def split_label(label: str) -> tuple[str, str]:
+    name, _, colour = (label or "").rpartition(",") if "," in (label or "") else (label or "", "", "")
+    colour = colour.strip()
+    if re.fullmatch(r"#[0-9a-fA-F]{3}", colour):
+        colour = "#" + "".join(c * 2 for c in colour[1:])
+    return name.strip(), colour.lower() if LABEL_COLOUR.fullmatch(colour) else ""
+
+
+def label_text(label: str) -> str:
+    name, colour = split_label(label)
+    if not name:
+        return "no tag"
+    return f"{name} ({colour})" if colour else name
+
+
+def mana_value_text(value: float | None) -> str:
+    return "none" if value is None else str(int(value)) if float(value).is_integer() else str(value)
+
+
 LOG_TEXT_MAX = 500
+LOG_ROWS_MAX = 100
 
 
-def _log_words(value: Any) -> str:
-    if isinstance(value, bool) or value is None:
-        return ""
-    if isinstance(value, (str, int, float)):
-        return " ".join(str(value).split())
-    if isinstance(value, list):
-        parts = [_log_words(v) for v in value[:20]]
-        return "; ".join(p for p in parts if p)
-    if isinstance(value, dict):
-        name = value.get("name") or value.get("username")
-        return _log_words(name) if isinstance(name, str) else ""
-    return ""
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _log_changes(data: dict[str, Any]) -> list[str]:
+    out = []
+    if _is_number(data.get("quantity")):
+        out.append(f"quantity now {data['quantity']}")
+    if isinstance(data.get("categories"), list):
+        out.append(f"category now {', '.join(_str_list(data['categories'])) or 'none'}")
+    if isinstance(data.get("modifier"), str) and data["modifier"]:
+        out.append(f"finish now {data['modifier']}")
+    if isinstance(data.get("label"), str):
+        name, _colour = split_label(data["label"])
+        out.append(f"color tag now {name or 'none'}")
+    if "customCmc" in data and (data["customCmc"] is None or _is_number(data["customCmc"])):
+        out.append(f"custom mana value now {mana_value_text(data['customCmc'])}")
+    for key, words in (("companion", "companion"), ("flippedDefault", "show back face")):
+        if isinstance(data.get(key), bool):
+            out.append(f"{words} now {'on' if data[key] else 'off'}")
+    return out
+
+
+def _log_what(raw: dict[str, Any]) -> str:
+    card = raw.get("card") if isinstance(raw.get("card"), dict) else {}
+    oracle = card.get("oracleCard") if isinstance(card.get("oracleCard"), dict) else {}
+    custom = raw.get("customCard") if isinstance(raw.get("customCard"), dict) else {}
+    named = next((n for n in (oracle.get("name"), custom.get("name")) if isinstance(n, str) and n), "")
+    name = named or "A card"
+    data = raw.get("data") if isinstance(raw.get("data"), dict) else {}
+    action = raw["action"] if isinstance(raw.get("action"), str) else ""
+    if action in ("add", "remove"):
+        qty = f"{data['quantity']} " if _is_number(data.get("quantity")) else ""
+        finish = data.get("modifier")
+        foil = f" ({finish})" if isinstance(finish, str) and finish not in ("", "Normal") else ""
+        cats = ", ".join(_str_list(data.get("categories")))
+        if action == "remove":
+            return f"Removed {qty}{name}{foil}"
+        return f"Added {qty}{name}{foil}" + (f" to {cats}" if cats else "")
+    changes = _log_changes(data)
+    if action == "modify" or changes:
+        return f"{name}: {'; '.join(changes) or 'changed'}"
+    return f"{name}: {action}" if named and action else action
 
 
 def log_entry(raw: dict[str, Any]) -> dict[str, Any]:
-    when = next((str(raw[k]) for k in LOG_TIME_KEYS if isinstance(raw.get(k), str) and raw[k]), "")
-    who = ""
-    for k in LOG_WHO_KEYS:
-        v = raw.get(k)
-        if isinstance(v, dict) and isinstance(v.get("username"), str):
-            who = v["username"]
-            break
-        if isinstance(v, str) and v:
-            who = v
-            break
-    if not who and isinstance(raw.get("username"), str):
-        who = raw["username"]
-    what = next((w for k in LOG_WHAT_KEYS if (w := _log_words(raw.get(k)))), "")
-    if not what:
-        skip = {"id", "deck", *LOG_TIME_KEYS, *LOG_WHO_KEYS, "username"}
-        what = "; ".join(f"{k}: {w}" for k, v in raw.items() if k not in skip and (w := _log_words(v)))
+    when = next((raw[k] for k in ("createdAt", "updatedAt") if isinstance(raw.get(k), str) and raw[k]), "")
+    member = raw.get("updatedBy") if isinstance(raw.get("updatedBy"), dict) else {}
+    who = member["username"] if isinstance(member.get("username"), str) else ""
     return {
         "when": when[:40],
         "who": " ".join(who.split())[:60],
-        "what": what[:LOG_TEXT_MAX],
+        "what": " ".join(_log_what(raw).split())[:LOG_TEXT_MAX],
     }
 
 
