@@ -25,7 +25,7 @@ Version numbers are dates now, and four libraries get their security updates.
   answers with the member's name, account and how it signed in, and `/api/v1/activity` lists
   only that app's own entries. A member signed in with the browser sees what they saw before.
   [docs/API.md](docs/API.md) has both.
-- **Forge 2.0.16.** The stack file and the Compose file name the new Forge image `2.0.16-mag1`;
+- **Forge 2.0.16.** The stack file and the Compose file name the new Forge image `2.0.16-mag2`;
   the update pulls it by itself. Its computer players changed, so compare reports run on the same
   Forge version.
 - **The deck editor page is gone.** Everything it did is on the deck page now. Its old address
@@ -60,11 +60,14 @@ Version numbers are dates now, and four libraries get their security updates.
   a security update, and only the new stack file (or `docker-compose.yml`) brings it. Members
   do nothing: phones connect again by themselves. Messages still waiting for a phone that is
   offline at that moment are dropped, as at every restart of that service; they stay in Alerts.
-- **The research image is `1.3.2-mag9`.** The example stack and compose files name it; change it
-  if you pinned the image yourself. Only two library versions changed in it (see Security), and
-  one of its own tests that had a fixed date.
+- **The research image is `1.4.1-mag1`** (Mystic Forge 1.4.1, was 1.3.2). The example stack and
+  compose files name it; change it if you pinned the image yourself. Its tools, their inputs and
+  the solo test are the same, so your saved card models stay valid.
 
 ### Changed
+- Every library, base image and build tool is on its newest release that fits, among them the
+  assistant connection (mcp 2.4.1), the sign-in token checks (joserfc 1.8.0), the encryption of
+  stored tokens (cryptography 51.0.1) and the scanner's picture model runner (LiteRT 2.5.0).
 - Version numbers are the UTC day of the release, in the gateway, its images and tags, the
   Android app and the plugins ([docs/VERSIONS.md](docs/VERSIONS.md)).
 - The newer-release notice for admins and the Android app's update check read dated versions,
@@ -292,10 +295,10 @@ Version numbers are dates now, and four libraries get their security updates.
   releases 2.38.1 to 2.39.0. In the stack only the gateway can reach it, and a member's text
   is never handed to it as a template.
 - Four libraries move to the releases that fix published advisories: Pillow 13.0.0 (picture
-  uploads: memory-safety and slow-file fixes), joserfc 1.7.6 (oversized sign-in tokens),
+  uploads: memory-safety and slow-file fixes), joserfc 1.7.6 (oversized sign-in tokens; the release has 1.8.0),
   certifi 2026.11.20 (the advisory: "Eight eMudhra intermediate CA certificates that chain to
   this root have compromised private keys and the CA has revoked them", the root being emSign
-  ECC Root CA - G3) and opentelemetry-api 1.45.2 (slow trace headers). The research image (`1.3.2-mag9`)
+  ECC Root CA - G3) and opentelemetry-api 1.45.2 (slow trace headers; the release has 1.46.2). The research image (`1.4.1-mag1`)
   gets the same certifi and opentelemetry-api releases. A test keeps each pin at or above its
   fixed release.
 

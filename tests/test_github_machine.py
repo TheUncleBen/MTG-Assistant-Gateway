@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from . import github_machine as G
+from .pins import pins
 
 KNOWN = json.loads(G.KNOWN.read_text(encoding="utf-8"))
 
@@ -21,8 +22,10 @@ def test_a_difference_from_githubs_machine_is_named() -> None:
 
 
 def test_the_known_packages_are_the_pinned_ones() -> None:
-    pins = dict(p.split("==") for p in (G.ROOT / "constraints.txt").read_text().split() if "==" in p)
-    assert KNOWN["packages"] == pins, "take the new values from the page check's log (CONTRIBUTING.md)"
+    wanted = pins(
+        (G.ROOT / "constraints.txt").read_text(encoding="utf-8"), {"python_version": KNOWN["python"]}
+    )
+    assert KNOWN["packages"] == wanted, "take the new values from the page check's log (CONTRIBUTING.md)"
 
 
 def test_every_font_package_is_fixed_by_its_checksum() -> None:
@@ -49,3 +52,13 @@ def test_a_font_rule_is_found_as_a_link_or_as_a_file_that_holds_its_target(tmp_p
     assert G.rule_file(tmp_path, folder / "10-a.conf") == avail / "10-a.conf"
     assert G.rule_file(tmp_path, folder / "20-b.conf") == tmp_path / "etc/fonts/conf.avail/20-b.conf"
     assert G.rule_file(tmp_path, folder / "30-c.conf") == folder / "30-c.conf"
+
+
+def test_a_pin_for_another_python_is_left_out() -> None:
+    text = (
+        '# held\nnumpy==2.4.6; python_version < "3.12"\nnumpy==2.5.5; python_version >= "3.12"\nidna==3.22\n'
+    )
+    assert pins(text, {"python_version": "3.12"}) == {"numpy": "2.5.5", "idna": "3.22"}
+    assert pins(text, {"python_version": "3.11"}) == {"numpy": "2.4.6", "idna": "3.22"}
+    with pytest.raises(ValueError):
+        pins("idna==3.22\nidna==3.20\n")

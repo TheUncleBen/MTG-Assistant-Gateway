@@ -4,6 +4,8 @@ from pathlib import Path
 import pytest
 from packaging.version import Version
 
+from .pins import pins
+
 ROOT = Path(__file__).resolve().parents[1]
 
 FLOORS = {
@@ -17,32 +19,29 @@ IMAGE_FLOORS = {"binwiederhier/ntfy": ("2.39.0", "push notification server")}
 STACK_FILES = ("deploy/portainer-stack.yml", "deploy/compose/docker-compose.yml")
 
 
-def _pins(path: str = "constraints.txt") -> dict[str, Version]:
-    pins = {}
-    for line in (ROOT / path).read_text(encoding="utf-8").splitlines():
-        line = line.split("#", 1)[0].strip()
-        if "==" in line:
-            name, version = line.split("==", 1)
-            pins[name.strip().lower()] = Version(version.strip())
-    return pins
+def _pins(path: str = "constraints.txt", python: str | None = None) -> dict[str, Version]:
+    text = (ROOT / path).read_text(encoding="utf-8")
+    held = pins(text, {"python_version": python} if python else None)
+    return {name.lower(): Version(version) for name, version in held.items()}
 
 
-def test_every_pin_is_at_or_above_its_security_floor():
-    pins = _pins()
+@pytest.mark.parametrize("python", ["3.11", "3.12"])
+def test_every_pin_is_at_or_above_its_security_floor(python: str):
+    held = _pins(python=python)
     low = [
-        f"{name} {pins.get(name)} < {floor} ({why})"
+        f"{name} {held.get(name)} < {floor} ({why})"
         for name, (floor, why) in FLOORS.items()
-        if name not in pins or pins[name] < Version(floor)
+        if name not in held or held[name] < Version(floor)
     ]
     assert not low, "pins below their security floor: " + "; ".join(low)
 
 
 def test_the_research_image_pins_meet_the_same_floors():
-    pins = _pins("docker/mystic-forge/constraints.txt")
+    held = _pins("docker/mystic-forge/constraints.txt", "3.14")
     low = [
-        f"{name} {pins[name]} < {floor} ({why})"
+        f"{name} {held[name]} < {floor} ({why})"
         for name, (floor, why) in FLOORS.items()
-        if name in pins and pins[name] < Version(floor)
+        if name in held and held[name] < Version(floor)
     ]
     assert not low, "Mystic Forge pins below their security floor: " + "; ".join(low)
 

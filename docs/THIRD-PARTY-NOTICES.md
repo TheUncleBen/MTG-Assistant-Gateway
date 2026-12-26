@@ -69,11 +69,11 @@ licence file is in its installed distribution in the image.
 
 | Package | Version | Licence |
 | --- | --- | --- |
-| `mcp` | 2.3.0 | MIT |
-| `httpx` | 0.28.1 | BSD-3-Clause |
-| `joserfc` | 1.7.6 | BSD-3-Clause |
-| `cryptography` | 50.0.2 | Apache-2.0 or BSD-3-Clause |
-| `uvicorn` | 0.54.0 | BSD-3-Clause |
+| `mcp` | 2.4.1 | MIT |
+| `httpx` | 0.29.0 | BSD-3-Clause |
+| `joserfc` | 1.8.0 | BSD-3-Clause |
+| `cryptography` | 51.0.1 | Apache-2.0 or BSD-3-Clause |
+| `uvicorn` | 0.58.0 | BSD-3-Clause |
 | `pillow` | 13.0.0 | MIT-CMU (more below) |
 | `segno` | 1.6.6 | BSD-3-Clause |
 

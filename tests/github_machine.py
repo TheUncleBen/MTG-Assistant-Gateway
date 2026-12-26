@@ -10,6 +10,8 @@ import sys
 import urllib.request
 from pathlib import Path
 
+from tests.pins import pins
+
 ROOT = Path(__file__).resolve().parent.parent
 KNOWN = Path(__file__).with_name("github_machine.json")
 HOME = Path(os.environ.get("MTG_GITHUB_MACHINE", "~/.cache/mtg-github-machine")).expanduser()
@@ -71,13 +73,12 @@ def read() -> dict:
 
     from tests.test_scan_browser import _chromium_path
 
-    pins = {}
-    for line in (ROOT / "constraints.txt").read_text().split():
-        name = line.partition("==")[0]
+    installed = {}
+    for name in pins((ROOT / "constraints.txt").read_text(encoding="utf-8")):
         try:
-            pins[name] = version(name)
+            installed[name] = version(name)
         except Exception:
-            pins[name] = "not installed"
+            installed[name] = "not installed"
     path = _chromium_path()
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=path)
@@ -90,7 +91,7 @@ def read() -> dict:
         "python": ".".join(platform.python_version_tuple()[:2]),
         "node": node.partition(".")[0],
         "chromium": chromium,
-        "packages": pins,
+        "packages": installed,
         "text": widths,
     }
 
