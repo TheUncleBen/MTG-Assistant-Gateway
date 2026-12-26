@@ -2269,7 +2269,7 @@ def _li(kind: str, label: str, name_html: str, qty_html: str = "") -> str:
 
 
 def _changes_list(rows: str, aria: str) -> str:
-    labels = re.findall(r"<span class='act'>(.*?)</span>", rows)
+    labels = re.findall(r"<span class='act'>([^<]*)</span>", rows)
     longest = max((len(word) for label in labels for word in html.unescape(label).split()), default=0)
     return f"<ul class='changes' style='--act:{longest}' aria-label='{aria}'>{rows}</ul>"
 

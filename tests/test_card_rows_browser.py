@@ -184,7 +184,7 @@ def _reads(inner) -> list[str]:
     got = inner.evaluate(
         "() => [...document.querySelectorAll('ul.changes li:not(.group):not(.more-row)')].map(l => l.innerText)"
     )
-    return [" ".join(t.replace("\xa0", " ").split()) for t in got]
+    return [" ".join(t.replace("\xa0", " ").replace("\u200b", "").split()) for t in got]
 
 
 def test_a_count_change_reads_as_the_pages_row_line_does(browser) -> None:
@@ -239,7 +239,7 @@ LONG_NAMES = [
 ]
 RENAME = """names => document.querySelectorAll('.name').forEach((e, i) => { let last;
   const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
-  for (let t = w.nextNode(); t; t = w.nextNode()) if (t.nodeValue.trim()) last = t;
+  for (let t = w.nextNode(); t; t = w.nextNode()) if (t.nodeValue.trim() && !t.parentElement.closest('.pill')) last = t;
   if (last) last.replaceWith(last.nodeValue.replace(/^(\\s*\\d*×?\\s*).*$/s, (m, a) => a + names[i % names.length])); })"""
 
 
@@ -293,6 +293,10 @@ def test_an_open_card_looks_the_same_whatever_its_text_size_was_before(
         (32, 360),
         (20, 360),
         (24, 412),
+        (32, 673),
+        (16, 673),
+        (28, 673),
+        (20, 360),
     ]:
         resized(page, inner, px, w)
         got = inner.evaluate(PLACED)
@@ -333,6 +337,26 @@ def test_a_long_word_stays_whole_at_every_text_size(browser, key: str, font: str
             bad += [(width, px, "over", *hit) for hit in inner.evaluate(over)]
             if inner.evaluate("document.documentElement.scrollWidth - innerWidth") > 0:
                 bad.append((width, px, "scrolls sideways"))
+    ctx.close()
+    assert bad == []
+
+
+@pytest.mark.parametrize("key", list(_cases()))
+def test_a_card_never_scrolls_inside_the_frame_that_fits_it(browser, key: str) -> None:
+    ctx, page, inner = _show(browser, key, M.DISPLAYS[0], 1, "")
+    bad = []
+    for px in (16, 24, 32):
+        inner.evaluate("px => { document.documentElement.style.fontSize = px + 'px'; }", px)
+        for _ in range(4):
+            frame(inner)
+        tall = inner.evaluate("() => Math.ceil(document.body.getBoundingClientRect().height)")
+        page.evaluate("h => { document.getElementById('f').style.height = h + 'px'; }", tall)
+        frame(inner)
+        got = inner.evaluate(
+            "() => [document.documentElement.scrollHeight - innerHeight, document.body.offsetHeight]"
+        )
+        if got[0] > 1 and got[1] <= tall:
+            bad.append((px, got[0]))
     ctx.close()
     assert bad == []
 

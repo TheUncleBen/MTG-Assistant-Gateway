@@ -63,7 +63,7 @@ var Bridge = (function () {
   }
 
   var pen = document.createElement("canvas").getContext("2d"), inch = document.createElement("i");
-  inch.style.cssText = "position:absolute;width:1em;height:1em;visibility:hidden";
+  inch.style.cssText = "position:absolute;top:0;left:0;width:1em;height:1em;visibility:hidden";
   inch.setAttribute("aria-hidden", "true");
   document.body.appendChild(inch);
   function watch(f) {
@@ -85,7 +85,7 @@ var Bridge = (function () {
 
   function widest(name) {
     var most = 0, t, m, g = document.createRange(), nodes = document.createTreeWalker(name, 4), word = /[^\s]+/g;
-    while ((t = nodes.nextNode())) if (getComputedStyle(t.parentElement).whiteSpace === "nowrap") most = Math.max(most, t.parentElement.scrollWidth);
+    while ((t = nodes.nextNode())) if (getComputedStyle(t.parentElement).whiteSpace === "nowrap") most = Math.max(most, t.parentElement.scrollWidth + sum(t.parentElement, "paddingRight marginLeft"));
     else while ((m = word.exec(t.nodeValue))) {
       g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
       Array.prototype.forEach.call(g.getClientRects(), function (q) { most = Math.max(most, q.width); });
@@ -99,7 +99,7 @@ var Bridge = (function () {
     root.classList.add("wordlong");
     var rows = Array.prototype.map.call(names, function (name) {
       var row = name.parentElement.parentElement, look = getComputedStyle(row), word = widest(name);
-      return [row, word > name.clientWidth + 1 &&
+      return [row, word > name.getBoundingClientRect().width + 0.1 &&
         word <= row.clientWidth - parseFloat(look.paddingLeft) - parseFloat(look.paddingRight)];
     });
     root.classList.remove("wordlong");

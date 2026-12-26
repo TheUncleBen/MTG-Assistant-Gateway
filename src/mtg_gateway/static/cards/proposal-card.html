@@ -192,7 +192,7 @@ button:disabled{opacity:1;cursor:wait}
     var line = new DocumentFragment();
     line.append(el("span", "verb", verb), " " + n + " " + label(r));
     var own = r.companion_card ? (was ? was.replace(/ /g, "\xa0") + " " : "") + "(the deck's companion)" : "";
-    return ["", line, own ? "" : was, ((r.zone === "side" ? "(maybeboard/sideboard) " : "") + own).trim()];
+    return ["", line, own ? "" : was, ((r.zone === "side" ? "(maybeboard/\u200bsideboard) " : "") + own).trim()];
   }
   function describeRow(r) {
     switch (r.kind) {
