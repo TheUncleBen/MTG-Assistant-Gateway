@@ -91,7 +91,7 @@ nothing secret in either.
 A local `run.sh up` deploys Authentik `2025.6.4` unless you set `E2E_AUTHENTIK_IMAGE` (pull requests
 use `ghcr.io/goauthentik/server:2026.11.1`). Postgres stays on the 16 line because that is the one
 Authentik 2026.11.1 names in its own Compose file; Redis serves only `2025.6.4`, as Authentik dropped
-it in 2025.10. `run.sh all` does up, test and down in one go; CI runs the
+it in 2025.10. `AUTHENTIK_WEB__BASE_URL` is set because 2026.11.1 refuses to start without it. `run.sh all` does up, test and down in one go; CI runs the
 three steps separately, with `down` always. `run.sh test` passes extra arguments to pytest (for
 example `tests/e2e/run.sh test -k decks`); plain `pytest tests/e2e` collects nothing, because
 `pyproject.toml` leaves the suite out of the normal test run.

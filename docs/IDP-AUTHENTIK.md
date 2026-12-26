@@ -445,7 +445,10 @@ gets the member's own picture, nothing more.
   there; a manual run of the workflow covers `2025.6.4` and `2026.11.1`.
   `2025.6.4` and `2026.2.2` passed in October 2026, and the provider fields,
   flows and group bindings came out the same on each. For the current state, look at the
-  latest **End-to-end** workflow run. Newer Authentik releases should work, but they
+  latest **End-to-end** workflow run. Authentik `2026.11.1` does not start until
+  `AUTHENTIK_WEB__BASE_URL` holds the address you open it at, such as
+  `https://auth.example.com`; set it on Authentik's server and worker before you update
+  Authentik. Newer Authentik releases should work, but they
   aren't covered until that list is updated.
 - **Reported, not re-checked for this page:** the admin UI menu paths and
   field labels (the tests use the API, whose field names are in section 4),

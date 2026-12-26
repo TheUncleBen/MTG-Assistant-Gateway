@@ -34,7 +34,7 @@ def test_mcp_without_token_gets_bearer_challenge(http: httpx.Client):
         assert r.status_code == 401, (method, r.text)
         challenge = r.headers["www-authenticate"]
         assert challenge.startswith("Bearer ")
-        assert 'error="invalid_token"' in challenge
+        assert "error=" not in challenge
         assert f'resource_metadata="{PUBLIC_URL}/.well-known/oauth-protected-resource/mcp"' in challenge
 
 
