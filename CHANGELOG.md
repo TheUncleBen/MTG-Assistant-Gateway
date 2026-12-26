@@ -104,6 +104,8 @@ Version numbers are dates now, and four libraries get their security updates.
   sideways with the chosen part in view. Quick-filter chips are one scrolling row. A way back
   names where it goes ("Deck", "Reports"), and a list row's open action reads Open, Details or
   Review.
+- The Android app is built with the newest Android tools and camera library (CameraX 1.7.0). Its
+  launcher shortcuts are updated in the background.
 - The Android app is offered only to an Android browser, never inside the app itself.
 - On a wide screen the page is one centred column; at large text the top bar gives way to the
   side rail rather than taking two rows.
