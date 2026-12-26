@@ -52,14 +52,21 @@ BAR = """() => {
 
 
 def _bar(
-    chromium, server: Server, width: int, size: str, *, scripts: bool = False, height: int = 780
+    chromium,
+    server: Server,
+    width: int,
+    size: str,
+    *,
+    scripts: bool = False,
+    height: int = 780,
+    phone: bool = True,
 ) -> dict:
     sid = server.sign_in()
     with _session(chromium) as browser:
         ctx = browser.new_context(
             viewport={"width": width, "height": height},
-            has_touch=True,
-            is_mobile=True,
+            has_touch=phone,
+            is_mobile=phone,
             java_script_enabled=scripts,
         )
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
@@ -103,9 +110,12 @@ def test_the_buttons_that_stay_in_view_never_cover_the_menu(
     assert times > 3 and steady >= 4, gaps
 
 
-def test_a_very_narrow_window_keeps_one_row_while_its_labels_stand_apart(chromium, server: Server) -> None:
-    got = _bar(chromium, server, 280, "150")
-    assert got["rows"] == 1 and got["gap"] > 0, got
+@pytest.mark.parametrize(("phone", "rows"), [(True, 1), (False, 2)])
+def test_a_very_narrow_window_goes_by_the_width_its_menu_really_has(
+    chromium, server: Server, phone: bool, rows: int
+) -> None:
+    got = _bar(chromium, server, 280, "150", phone=phone)
+    assert got["rows"] == rows and got["gap"] > 0, got
 
 
 def test_the_opened_menu_stays_on_a_short_screen(chromium, server: Server) -> None:
