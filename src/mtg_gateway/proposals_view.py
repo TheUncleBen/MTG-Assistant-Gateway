@@ -971,7 +971,6 @@ PROPOSALS_CSS = """
 .ui-drawer ul.changes li.add .act{background:var(--green-tint)}
 .ui-drawer ul.changes li.del .act{background:var(--red-tint)}
 .ui-drawer ul.changes li.chg .act{background:var(--orange-tint)}
-.ui-drawer ul.changes li{column-gap:.5rem}
 .ui-drawer .apply{margin-top:1rem}
 .ui-drawer .apply .choice{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.75rem 0 .25rem}
 .ui-drawer .apply .choice button,.ui-drawer .apply .choice .btn{margin:0}

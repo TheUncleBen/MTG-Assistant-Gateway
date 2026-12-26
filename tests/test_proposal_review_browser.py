@@ -207,7 +207,7 @@ def test_every_change_label_fits_its_box(server: Server, tmp_path: Path) -> None
                     ]
                     assert not bad, (vw, zoom, bad)
                     if zoom == "none":
-                        assert all(g["lines"] == 1 for g in got), (vw, got)
+                        assert all(g["lines"] <= g["label"].count(" ") + 1 for g in got), (vw, got)
                     assert all(not g["split"] for g in got), (vw, zoom, got)
                     ctx.close()
         finally:

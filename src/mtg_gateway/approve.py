@@ -127,13 +127,15 @@ def rows_summary(rows: list[Any]) -> dict[str, Any]:
         if not isinstance(r, dict):
             continue
         kind = str(r.get("kind") or "")
+        if kind == "change" and str(r.get("before")) == str(r.get("after")):
+            kind = "same"
         groups[kind] = groups.get(kind, 0) + 1
         qty = r.get("qty") if isinstance(r.get("qty"), int) else 0
         if r.get("kind") == "add":
             adds += qty
         elif r.get("kind") == "remove":
             removes += qty
-        else:
+        elif kind != "same":
             others += 1
     return {"adds": adds, "removes": removes, "others": others, "rows": len(rows), "groups": groups}
 

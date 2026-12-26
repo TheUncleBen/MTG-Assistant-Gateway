@@ -244,12 +244,20 @@ RENAME = """names => document.querySelectorAll('.name').forEach((e, i) => { let 
 
 
 @pytest.mark.parametrize("font", FONTS)
-@pytest.mark.parametrize("key", ["deck", "picker", "proposal-rows"])
-def test_an_open_card_looks_the_same_whatever_its_text_size_was_before(browser, key: str, font: str) -> None:
+@pytest.mark.parametrize(
+    ("key", "tall"),
+    [("deck", 0), ("deck", 2600), ("printings", 1400), ("picker", 0), ("proposal-rows", 0)],
+)
+def test_an_open_card_looks_the_same_whatever_its_text_size_was_before(
+    browser, key: str, tall: int, font: str
+) -> None:
     case = (*_cases()[key][:5], None)
 
     def sized_card(px: int, width: int):
         ctx, page, inner = _show(browser, "", M.DISPLAYS[0], 1, font, case)
+        if tall:
+            page.evaluate("h => { document.getElementById('f').style.height = h + 'px'; }", tall)
+            inner.evaluate("() => document.documentElement.setAttribute('data-display', 'fullscreen')")
         resized(page, inner, px, width)
         inner.evaluate(RENAME, LONG_NAMES)
         rest(inner)
@@ -266,7 +274,7 @@ def test_an_open_card_looks_the_same_whatever_its_text_size_was_before(browser, 
         settled(inner)
 
     fresh = {}
-    looks = [(px, w) for w in (360, 412) for px in (16, 20, 24, 28, 32)]
+    looks = [(px, w) for w in (360, 412, 673) for px in (16, 20, 24, 28, 32)]
     for px, w in looks:
         ctx, _, inner = sized_card(px, w)
         fresh[px, w] = inner.evaluate(PLACED)
@@ -289,6 +297,42 @@ def test_an_open_card_looks_the_same_whatever_its_text_size_was_before(browser, 
         resized(page, inner, px, w)
         got = inner.evaluate(PLACED)
         bad += [(px, w, a, b) for a, b in zip(fresh[px, w], got, strict=True) if a != b]
+    ctx.close()
+    assert bad == []
+
+
+@pytest.mark.parametrize("font", FONTS)
+@pytest.mark.parametrize(
+    "key", ["proposal-rows", "proposal-rows-back", "compare", "waiting", "deck", "picker"]
+)
+def test_a_long_word_stays_whole_at_every_text_size(browser, key: str, font: str) -> None:
+    whole = r"""() => [...document.querySelectorAll('.name')].flatMap(e => {
+      const li = e.closest('li, .row'), s = getComputedStyle(li), w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), out = [];
+      const room = li.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+      for (let t = w.nextNode(); t; t = w.nextNode()) for (const m of t.nodeValue.matchAll(/[^\s]+/g)) {
+        const g = document.createRange(); g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+        const rs = [...g.getClientRects()].filter(q => q.width > 0);
+        if (rs.length > 1 && !/[-/]/.test(m[0]) && rs.reduce((n, q) => n + q.width, 0) < room - 1) out.push(m[0]); }
+      return out; })"""
+    over = """() => [...document.querySelectorAll('li, .row')].flatMap(li => { const t = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
+      const parts = [...li.querySelectorAll('img, .ph')].map(e => ['picture', e.getBoundingClientRect()]);
+      for (let n = t.nextNode(); n; n = t.nextNode()) { const g = document.createRange(); g.selectNodeContents(n);
+        for (const q of g.getClientRects()) parts.push([n.nodeValue.trim().slice(0, 30), q]); }
+      return parts.flatMap(([a, p], i) => parts.slice(i + 1).filter(([, q]) => Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 &&
+        Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 4).map(([b]) => [a, b])); })"""
+    ctx, page, inner = _show(browser, "", M.DISPLAYS[0], 1, font, (*_cases()[key][:5], None))
+    inner.evaluate(RENAME, ["Asmoranomardicadaistinaculdacar", "Transcendental Reconnaissance"])
+    bad = []
+    for width in (320, 360, 412, 600, 673):
+        page.evaluate("w => { document.getElementById('f').style.width = w + 'px'; }", width)
+        for px in (16, 18, 20, 24, 28, 32):
+            inner.evaluate("px => { document.documentElement.style.fontSize = px + 'px'; }", px)
+            for _ in range(5):
+                frame(inner)
+            bad += [(width, px, word) for word in inner.evaluate(whole)]
+            bad += [(width, px, "over", *hit) for hit in inner.evaluate(over)]
+            if inner.evaluate("document.documentElement.scrollWidth - innerWidth") > 0:
+                bad.append((width, px, "scrolls sideways"))
     ctx.close()
     assert bad == []
 

@@ -56,6 +56,10 @@ ul.changes{container-type:inline-size}
   ul.changes li:not(.group):not(.more-row):not(.add):not(.remove):not(.nopic){grid-template-areas:"pic act" "pic name" "qty qty"}
   ul.changes li:is(.add,.remove):not(.nopic){grid-template-areas:"pic name" "sub sub" "qty qty"}
 }
+ul.changes li.wordy.wordy.wordy.wordy.wordy.wordy{grid-template:"pic act" "name name" "sub sub" "qty qty" / auto minmax(0,1fr)}
+ul.changes li.wordy .txt{display:contents}
+ul.changes li.wordy .pic{grid-area:pic} ul.changes li.wordy .act{grid-area:act} ul.changes li.wordy .name{grid-area:name}
+ul.changes li.wordy .txt>.sub{grid-area:sub} ul.changes li.wordy .qty{grid-area:qty;justify-self:start;text-align:left;max-width:100%}
 li.add .qty{color:var(--green)} li.remove .qty{color:var(--red)}
 ul.changes li.group{display:block;padding:5px 10px;font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
   color:var(--muted);background:var(--bg2);border-left-color:var(--border)}
@@ -232,7 +236,7 @@ button:disabled{opacity:1;cursor:wait}
     return "Change to " + name;
   }
   var GROUPS = [
-    ["add", "Added"], ["remove", "Removed"], ["change", "Quantity changed"], ["category", "Moved"],
+    ["add", "Added"], ["remove", "Removed"], ["change", "Quantity changed"], ["same", "Unchanged"], ["category", "Moved"],
     ["finish", "Finish"], ["printing", "Printing"], ["label", "Color tag"], ["mana_value", "Mana value"],
     ["companion", "Companion"], ["back_face", "Show back face"], ["commander", "Commander"]
   ];
@@ -631,7 +635,7 @@ button:disabled{opacity:1;cursor:wait}
   function renderRows(list, rows, limit, total, summary) {
     total = Math.max(rows.length, Number(total) || 0);
     var kinds = rows.length < total && summary && summary.groups || null;
-    var sorted = rows.map(function (r, i) { return [groupOf(r.kind), i, r]; }).sort(function (a, b) {
+    var sorted = rows.map(function (r, i) { return [groupOf(r.kind === "change" && +r.after === +r.before ? "same" : r.kind), i, r]; }).sort(function (a, b) {
       return a[0] - b[0] || a[1] - b[1];
     });
     list.replaceChildren();
@@ -645,7 +649,7 @@ button:disabled{opacity:1;cursor:wait}
         lastGroup = g;
       }
       var d = describeRow(r);
-      var li = el("li", r.kind === "change" && r.after !== r.before ? (Number(r.after) > Number(r.before) ? "add" : "remove") : String(r.kind || "change"));
+      var li = el("li", r.kind === "change" && +r.after !== +r.before ? (+r.after > +r.before ? "add" : "remove") : String(r.kind || "change"));
       if (CARD_KINDS[r.kind] && r.name && images < MAX_IMAGES) { li.appendChild(cardImage(String(r.name))); images++; }
       else li.classList.add("nopic");
       var n = el("span", "txt"), nm = el("span", "name");
