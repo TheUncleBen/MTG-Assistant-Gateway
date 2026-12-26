@@ -250,8 +250,7 @@
     }
   });
 
-  document.addEventListener("error", function (e) {
-    var img = e.target;
+  function noPicture(img) {
     if (!(img instanceof HTMLImageElement) || img.classList.contains("img-broken")) return;
     if (img.closest(".topbar") || img.classList.contains("av")) return;
     var own = img.className;
@@ -281,7 +280,11 @@
       if (ph.getBoundingClientRect().height < 16) ph.classList.remove("img-fallback-mini");
       else ph.setAttribute("title", ph.getAttribute("aria-label") || ph.textContent);
     }
-  }, true);
+  }
+  document.addEventListener("error", function (e) { noPicture(e.target); }, true);
+  Array.prototype.forEach.call(document.images, function (img) {
+    if (img.currentSrc && img.complete && !img.naturalWidth) noPicture(img);
+  });
 
   function reveal() {
     var hash = location.hash;

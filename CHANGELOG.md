@@ -146,6 +146,8 @@ Version numbers are dates now, and four libraries get their security updates.
 ### Fixed
 - **An alert's ⋮ menu opens.** In the bell's list it opened hidden behind the list, and the
   Undo after a dismissal was hidden too.
+- **A picture that can't be loaded always shows the card's name instead.** On a slow connection the
+  place could stay empty when the picture failed before the page's own script had loaded.
 - The Alerts page's buttons keep their words on one line.
 - **The card viewer shows the whole card on an open Fold and a laptop.** A card with long rules
   text and many formats squeezed the viewer's text: the rules were cut to a line and the last
