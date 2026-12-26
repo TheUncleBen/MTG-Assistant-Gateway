@@ -370,10 +370,24 @@ app
 before=$(hits /)
 menu "Reload" reload '[ "$(hits /)" -gt '"$before"' ]' "no new page load"
 sleep 2
+before=$(hits /)
+adb shell input swipe $((w / 2)) $((h * 3 / 10)) $((w / 2)) $((h * 8 / 10)) 600
+if until_ok '[ "$(hits /)" -gt '"$before"' ]' 15; then result "pulling the page down reloads it" ok; else result "pulling the page down reloads it" no "no new page load"; fi
+sleep 2
+before=$(hits /)
+adb shell input keyevent KEYCODE_REFRESH
+sleep 5
+if [ "$(hits /)" -eq "$before" ]; then result "a keyboard's refresh key leaves the page alone" ok; else result "a keyboard's refresh key leaves the page alone" no "the page was loaded again"; fi
 before=$(hits /scan)
 menu "Scan with the app's camera" openCamera '[ "$(hits /scan)" -gt '"$before"' ]' "the scan page was not opened"
 sleep 3
 shot menu-scan
+if until_ok 'tap_text Shoot; sleep 3; [ "$(state photo)" != None ]' 30; then
+  result "the app's camera hands the page a photo ($(state photo))" ok
+else
+  result "the app's camera hands the page a photo" no "none reached the page"
+fi
+shot camera-photo
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell am force-stop "$PKG"; app
 menu "Change gateway" changeGateway 'top | grep SetupActivity >/dev/null' "the setup screen did not open"

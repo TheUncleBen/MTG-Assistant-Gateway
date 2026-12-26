@@ -112,15 +112,16 @@ depend on:
 
 | Library | Version |
 | --- | --- |
-| `androidx.activity:activity-ktx` | 1.13.0 |
+| `androidx.activity:activity-ktx` | 1.13.1 |
 | `androidx.browser:browser` | 1.10.0 |
-| `androidx.camera:camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view` | 1.6.2 |
+| `androidx.camera:camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view` | 1.7.0 |
+| `androidx.swiperefreshlayout:swiperefreshlayout` | 1.2.0 |
 | `androidx.window:window`, `window-java` | 1.5.1 |
 
 The build also uses, without shipping
 them in the app: the Kotlin compiler (Apache-2.0), bundletool (Apache-2.0), an
 Android platform `android.jar` (compile-time stubs), and JUnit (EPL-1.0),
-Hamcrest (BSD) and org.json 20240303 (public domain) for the unit tests.
+Hamcrest (BSD) and org.json 20261213 (public domain) for the unit tests.
 
 ## Card data and images
 

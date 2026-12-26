@@ -61,6 +61,7 @@ import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import androidx.window.layout.WindowLayoutInfo
 import java.io.ByteArrayInputStream
+import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     private lateinit var prefs: Prefs
@@ -164,7 +165,7 @@ class MainActivity : ComponentActivity() {
             retryHome = false
         }
         findViewById<Button>(R.id.error_change).setOnClickListener { changeGateway() }
-        dropDynamicShortcuts()
+        shortcutWork.execute { dropDynamicShortcuts() }
         fab = findViewById(R.id.fab)
         fab.setOnClickListener { showMenu(it) }
         fab.visibility = View.GONE
@@ -1056,7 +1057,7 @@ class MainActivity : ComponentActivity() {
             if (camera != null) closeCamera()
             if (gateway) {
                 view.evaluateJavascript(GatewayUrl.WATCHLIST_PROBE) { v ->
-                    GatewayUrl.watchlistShortcutWanted(v)?.let { syncWatchlistShortcut(it) }
+                    GatewayUrl.watchlistShortcutWanted(v)?.let { on -> shortcutWork.execute { syncWatchlistShortcut(on) } }
                 }
             }
             if (gateway && GatewayUrl.pathStartsWith(url, "/scan")) {
@@ -1249,6 +1250,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val TAG = "MtgAssistant"
         private const val BLANK = "about:blank"
+        private val shortcutWork = Executors.newSingleThreadExecutor()
 
         private const val BACK_KEY =
             "(function(){try{return !!(window.MtgBackKey&&window.MtgBackKey());}catch(e){return false;}})();"

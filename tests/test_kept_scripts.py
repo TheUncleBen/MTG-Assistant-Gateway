@@ -39,7 +39,7 @@ try:
         s = json.load(f)
 except OSError:
     s = dict(running=False, reverse=False, connected=False, connects=0, since=None, history=[], seen=0,
-             shown={}, task=False, elsewhere=False, pages={}, top="MainActivity")
+             shown={}, task=False, elsewhere=False, pages={}, top="MainActivity", photo=None)
 
 
 def save():
@@ -97,7 +97,7 @@ def curl(args):
     body = json.loads(args[args.index("-d") + 1]) if "-d" in args else {}
     if path == "state":
         print(json.dumps(dict(connections=int(s["connected"]), connects=s["connects"],
-                              last_since=s["since"], pages=s["pages"], seen="")))
+                              last_since=s["since"], pages=s["pages"], seen="", photo=s["photo"])))
         return
     if path == "send":
         s["history"].append(dict(id=body["id"], title=body["title"], sequence_id=body["sequence_id"]))
@@ -137,10 +137,16 @@ def shell(args):
     elif line == "wm size":
         print("Physical size: 1080x2400")
     elif line.startswith("cat /sdcard/ui.xml"):
-        for i, text in enumerate(MENU):
+        for i, text in enumerate([*MENU, "Shoot"]):
             print('<node text="%s" bounds="[0,%d][100,%d]" />' % (text, i * 100, i * 100 + 50))
     elif line.startswith("input tap") and os.environ.get("TAP_WORKS"):
         act(list(MENU.values())[int(int(args[3]) / 100)])
+    elif line.startswith("input tap") and s["elsewhere"] and int(args[3]) >= len(MENU) * 100:
+        s["photo"] = "w=2400&h=1800&colors=9"
+    elif line.startswith("input swipe") and int(args[5]) > int(args[3]):
+        act("reload")
+    elif line == "input keyevent KEYCODE_REFRESH" and os.environ.get("REFRESH_KEY_RELOADS"):
+        act("reload")
     elif line.startswith("am start-foreground-service"):
         if not exported(args[-1]):
             print("Error: Requires permission not exported", file=sys.stderr)
@@ -277,6 +283,26 @@ def test_the_menu_result_says_whether_the_tap_or_the_page_s_click_did_it(
     (by_tap,) = _lines(good, "PASS  menu: Reload")
     assert "clicked by the page" in by_page and "tapped" not in by_page
     assert "tapped" in by_tap and "page" not in by_tap
+
+
+@pytest.mark.parametrize(
+    "check",
+    [
+        "pulling the page down reloads it",
+        "a keyboard's refresh key leaves the page alone",
+        "the app's camera hands the page a photo (w=2400&h=1800&colors=9)",
+    ],
+)
+def test_the_page_pull_the_refresh_key_and_the_camera_are_tried(
+    awkward_phone: tuple[str, list[str]], check: str
+) -> None:
+    out, _ = awkward_phone
+    assert "PASS  " + check in out.splitlines(), out
+
+
+def test_a_refresh_key_that_loads_the_page_again_fails_the_push_test(tmp_path: Path) -> None:
+    out, _ = _push_test(tmp_path, REFRESH_KEY_RELOADS="1")
+    assert _lines(out, "FAIL  a keyboard's refresh key leaves the page alone"), out
 
 
 def test_a_failing_android_unit_test_is_named_with_its_message(tmp_path: Path) -> None:

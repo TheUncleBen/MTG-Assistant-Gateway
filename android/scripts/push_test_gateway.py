@@ -31,10 +31,21 @@ PAGE = (
     b".catch(function(){});},500);"
     b"})();</script>"
 )
+SCAN_PAGE = PAGE + (
+    b"<script>(function(){"
+    b"function none(){return null;}"
+    b"window.__scan={state:{items:[]},flattenCard:none,flatTitleRegion:none,infoRegionOf:none,"
+    b"showTab:none,noCardFrame:none,undoLastAdd:none,"
+    b"scanRegion:function(c){"
+    b"var d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,seen={};"
+    b"for(var i=0;i<d.length;i+=4096)seen[d[i]+','+d[i+1]+','+d[i+2]]=1;"
+    b"return fetch('/control/photo?w='+c.width+'&h='+c.height+'&colors='+Object.keys(seen).length);}};"
+    b"})();</script>"
+)
 
 lock = threading.Lock()
 streams: list[queue.Queue] = []
-state = {"connects": 0, "last_since": None, "refuse": None, "press": None, "seen": None}
+state = {"connects": 0, "last_since": None, "refuse": None, "press": None, "seen": None, "photo": None}
 pages: dict[str, int] = {}
 history: list[dict] = []
 
@@ -77,12 +88,13 @@ class Handler(BaseHTTPRequestHandler):
                         "last_since": state["last_since"],
                         "pages": dict(pages),
                         "seen": state["seen"],
+                        "photo": state["photo"],
                     },
                 )
             return
-        if path == "/control/seen":
+        if path in ("/control/seen", "/control/photo"):
             with lock:
-                state["seen"] = query
+                state[path.rsplit("/", 1)[1]] = query
             self._json(200, {"ok": True})
             return
         if path == "/control/press":
@@ -102,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
         if path != "/app/notifications/stream":
             with lock:
                 pages[path] = pages.get(path, 0) + 1
-            raw = PAGE
+            raw = SCAN_PAGE if path == "/scan" else PAGE
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.send_header("Content-Length", str(len(raw)))

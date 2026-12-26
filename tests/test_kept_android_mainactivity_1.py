@@ -317,3 +317,11 @@ def test_a_shortcut_over_the_launchers_limit_never_crashes_the_app() -> None:
 def test_the_floating_button_never_covers_the_tab_bar_of_a_gateway_page() -> None:
     fab = function("MainActivity.kt", "syncFab")
     assert "if (camera == null && !gatewayPage) View.VISIBLE else View.GONE" in fab
+
+
+def test_shortcuts_are_read_and_changed_off_the_screens_thread_one_change_at_a_time() -> None:
+    main = whole("MainActivity.kt")
+    assert "private val shortcutWork = Executors.newSingleThreadExecutor()" in main
+    for which in ("dropDynamicShortcuts", "syncWatchlistShortcut"):
+        calls = re.findall(rf"(.{{23}})(?<!fun ){which}\(", main)
+        assert calls == ["shortcutWork.execute { "], which
