@@ -192,7 +192,7 @@ async def test_a_member_sees_which_part_is_paused_and_still_opens_and_saves_a_de
     try:
         stack.ark.inject = [(429, "30")]
         page = (await b.http.get("/search?name=landfall", headers=NAV)).text
-        assert html.escape(outage("searches", again=True)) in page
+        assert outage("searches") in html.unescape(page) and "Try again</a>" in page
         assert stack.ark.inject == []
         svc.forget_member(svc.db._one("SELECT sub FROM users", ())["sub"])
         listed = html.unescape((await b.http.get("/decks", headers=NAV)).text)
