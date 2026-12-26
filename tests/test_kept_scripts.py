@@ -39,7 +39,7 @@ try:
         s = json.load(f)
 except OSError:
     s = dict(running=False, reverse=False, connected=False, connects=0, since=None, history=[], seen=0,
-             shown={}, task=False, elsewhere=False, pages={}, top="MainActivity", photo=None, key=None,
+             shown={}, task=False, elsewhere=False, pages={}, top="MainActivity", photo=None, keys=0,
              dialog=False)
 
 
@@ -99,7 +99,7 @@ def curl(args):
     if path == "state":
         print(json.dumps(dict(connections=int(s["connected"]), connects=s["connects"],
                               last_since=s["since"], pages=s["pages"], seen="", photo=s["photo"],
-                              key=s["key"])))
+                              key="BrowserRefresh", keys=s["keys"])))
         return
     if path == "send":
         s["history"].append(dict(id=body["id"], title=body["title"], sequence_id=body["sequence_id"]))
@@ -159,7 +159,7 @@ def shell(args):
         act("reload")
     elif line == "input keyevent KEYCODE_REFRESH":
         if not os.environ.get("REFRESH_KEY_LOST"):
-            s["key"] = "BrowserRefresh"
+            s["keys"] += 1
         if os.environ.get("REFRESH_KEY_RELOADS"):
             act("reload")
     elif line.startswith("am start-foreground-service"):
@@ -306,7 +306,7 @@ def test_the_menu_result_says_whether_the_tap_or_the_page_s_click_did_it(
     "check",
     [
         "pulling the page down reloads it",
-        "a keyboard's refresh key leaves the page alone",
+        "a keyboard's refresh key leaves the page alone (the page got: BrowserRefresh)",
         "the app's camera hands the page a photo (w=2400&h=1800&colors=9)",
     ],
 )

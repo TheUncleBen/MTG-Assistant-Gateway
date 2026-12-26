@@ -975,6 +975,7 @@ def _over(page, what: str) -> str:
             return ".ctxmenu"
         menu.locator("[role=menuitem]", has_text="Printings…").evaluate("(e) => e.click()")
         page.locator(".printpick.open .ppbox").wait_for()
+        page.locator(".printpick.open .pppreview button", has_text="Watch this printing").wait_for()
         return ".printpick.open"
     if what == "deck menu":
         page.locator(".btn.deckmenu").first.click()

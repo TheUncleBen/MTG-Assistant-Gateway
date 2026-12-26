@@ -400,11 +400,12 @@ clear_the_way
 adb shell input tap $((w / 2)) $((h * 8 / 10))
 sleep 1
 before=$(hits /)
+keys=$(state keys)
 adb shell input keyevent KEYCODE_REFRESH
 sleep 5
 if ! app_in_front; then result "a keyboard's refresh key leaves the page alone" no "the app was not in front to get the key"
-elif ! state key | grep Refresh >/dev/null; then result "a keyboard's refresh key leaves the page alone" no "the page never got the key (it got: $(state key))"
-elif [ "$(hits /)" -eq "$before" ]; then result "a keyboard's refresh key leaves the page alone" ok; else result "a keyboard's refresh key leaves the page alone" no "the page was loaded again"; fi
+elif [ "$(state keys)" -eq "$keys" ]; then result "a keyboard's refresh key leaves the page alone" no "the page never got the key"
+elif [ "$(hits /)" -eq "$before" ]; then result "a keyboard's refresh key leaves the page alone (the page got: $(state key))" ok; else result "a keyboard's refresh key leaves the page alone" no "the page was loaded again"; fi
 before=$(hits /scan)
 menu "Scan with the app's camera" openCamera '[ "$(hits /scan)" -gt '"$before"' ]' "the scan page was not opened"
 sleep 3
