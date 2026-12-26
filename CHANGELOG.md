@@ -266,6 +266,11 @@ Version numbers are dates now, and four libraries get their security updates.
 - **Two presses at once on a Binder card both count.** Pressing + in two tabs or on two devices, or
   adding, changing and removing the same card at the same moment, no longer loses one of them.
 - Two tags added to a deck at the same moment get their own places.
+- **Binder tags and custom cards work with Archidekt as it answers today.** Making or editing a
+  Binder tag and putting a custom card in a deck were refused; putting a tag on an entry worked but
+  was reported as a mismatch. A renamed custom card is found by its new name.
+- **Copies and backup copies hold your own custom cards.** Archidekt leaves them out of a copy, so
+  the gateway adds them. A custom card made by someone else can't be added; the copy names it.
 - "Checked on Archidekt" is said only when it was. Default categories, custom cards, a deleted
   folder's decks, a profile picture and a few account actions say when the read-back didn't confirm
   the change. The notice names Technical details, the part of the review page that has the reason.

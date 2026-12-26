@@ -276,11 +276,18 @@ def _bodies() -> tuple[list[dict], ArchidektClient]:
     return sent, _client(handler)
 
 
-async def test_editing_a_collection_tag_sends_the_whole_tag_back() -> None:
+async def test_a_binder_tag_is_sent_under_the_names_archidekt_takes() -> None:
     sent, client = _bodies()
     tag = {"id": 7, "name": "Trade", "color": "#ff0000", "kept_by_archidekt": 3}
     await client.update_collection_tag("x", tag)
-    assert sent[0]["kept_by_archidekt"] == 3 and sent[0]["name"] == "Trade"
+    await client.create_collection_tag("x", "n" * 32, "#00ff00")
+    assert sent == [
+        {"tagname": "Trade", "tagcolor": "#ff0000"},
+        {"tagname": "n" * 32, "tagcolor": "#00ff00"},
+    ]
+    with pytest.raises(ArchidektError, match="Binder tag name must be 1 to 32 characters"):
+        await client.create_collection_tag("x", "n" * 33, "#00ff00")
+    assert len(sent) == 2
 
 
 async def test_a_custom_card_sends_only_the_fields_the_sites_form_sends() -> None:

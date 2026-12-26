@@ -132,7 +132,8 @@ async def test_a_custom_card_count_changed_during_the_backup_stops_the_write(
     _after_backup(stack, monkeypatch, meanwhile)
     with pytest.raises(DeckError) as exc:
         await _apply(stack, p["proposal_id"])
-    assert exc.value.kind == "stale" and not ark.patches
+    assert exc.value.kind == "stale" and ark.decks[42]["customCards"][0]["quantity"] == 2
+    assert [e["action"] for p in ark.patches for e in p["cards"]] == ["add"], ark.patches
 
 
 async def test_archidekts_top_folder_is_called_no_folder(stack: Stack) -> None:

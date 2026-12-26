@@ -241,15 +241,59 @@ async def _read(decks: DeckService, sub: str, kind: str, *, page: int, search: s
         rows = await _get(decks, sub, lambda token, *_: client.pins(token))
         items = [_pin(p) for p in rows]
         return {"list": kind, "items": items, "total": len(items), "limit": MAX_PINS}
+    note = {}
+    if search:
+        items, whole = await _all_customs(decks, sub)
+        if whole:
+            want = clean_text(search).casefold()
+            hits = [c for c in items if want in c["name"].casefold()]
+            here = max(1, int(page))
+            return {
+                "list": kind,
+                "items": hits[(here - 1) * FOUND_PAGE : here * FOUND_PAGE],
+                "total": len(hits),
+                "page": here,
+                "more": len(hits) > here * FOUND_PAGE,
+            }
+        note = {"note": SEARCH_NOTE}
     body = await _get(decks, sub, lambda token, *_: client.custom_cards(token, search, page))
     items = [_custom(c) for c in body.get("results") or [] if isinstance(c, dict)]
     return {
+        **note,
         "list": kind,
         "items": items,
         "total": int(body.get("count") or len(items)),
         "page": max(1, int(page)),
         "more": bool(body.get("next")),
     }
+
+
+CHECK_PAGES = 10
+FOUND_PAGE = 50
+SEARCH_NOTE = (
+    "You have more custom cards than the gateway reads at once, so Archidekt searched them. It knows a "
+    "renamed card by its first name only."
+)
+
+
+async def _all_customs(decks: DeckService, sub: str) -> tuple[list[dict[str, Any]], bool]:
+    items: list[dict[str, Any]] = []
+    for page in range(1, CHECK_PAGES + 1):
+        got = await read(decks, sub, "custom_cards", page=page)
+        items += got["items"]
+        if not got["more"]:
+            return items, True
+    return items, False
+
+
+async def _custom_now(
+    decks: DeckService, sub: str, items: list[dict[str, Any]], whole: bool, card_id: Any, name: str
+) -> dict[str, Any] | None:
+    hit = next((x for x in items if x["id"] == card_id), None)
+    if hit is None and not whole:
+        found = await read(decks, sub, "custom_cards", search=name.split(" // ")[0])
+        hit = next((x for x in found["items"] if x["id"] == card_id), None)
+    return hit
 
 
 def _one(items: list[dict[str, Any]], name: Any, what: str, *, key: str = "name") -> dict[str, Any]:
@@ -525,7 +569,7 @@ async def _plan(
                     f"New custom card “{fields['frontName']}”",
                 )
                 continue
-            found = await _custom_by_name(decks, sub, c)
+            found = await _custom_by_name(decks, sub, c, now)
             if op == "delete":
                 add(
                     {"op": op, "id": found["id"], "name": found["name"]},
@@ -635,12 +679,21 @@ def _pinned(items: list[dict[str, Any]], c: dict[str, Any]) -> dict[str, Any]:
     return hits[0]
 
 
-async def _custom_by_name(decks: DeckService, sub: str, c: dict[str, Any]) -> dict[str, Any]:
+async def _custom_by_name(
+    decks: DeckService, sub: str, c: dict[str, Any], now: dict[str, Any]
+) -> dict[str, Any]:
     want = clean_text(str(c.get("name") or ""))
     if not want:
         raise _err("Name the custom card.")
-    found = await read(decks, sub, "custom_cards", search=want.split(" // ")[0])
-    hits = [x for x in found["items"] if _same(x["name"], want) or _same(str(x.get("frontName") or ""), want)]
+
+    def named(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [x for x in items if _same(x["name"], want) or _same(str(x.get("frontName") or ""), want)]
+
+    if "whole" not in now:
+        now["items"], now["whole"] = await _all_customs(decks, sub)
+    hits = named(now["items"])
+    if not hits and not now["whole"]:
+        hits = named((await read(decks, sub, "custom_cards", search=want.split(" // ")[0]))["items"])
     if not hits:
         raise DeckError("not_found", f"You have no custom card called “{want}”.")
     if len(hits) > 1:
@@ -752,11 +805,10 @@ async def apply(
     client = decks.client
     before: list[dict[str, Any]] = []
     if kind == "custom_cards":
-        for op in ops:
-            if op["op"] == "create":
-                continue
-            found = await read(decks, sub, "custom_cards", search=str(op["name"]).split(" // ")[0])
-            hit = next((x for x in found["items"] if x["id"] == op["id"]), None)
+        known = [op for op in ops if op["op"] != "create"]
+        mine, whole = await _all_customs(decks, sub) if known else ([], True)
+        for op in known:
+            hit = await _custom_now(decks, sub, mine, whole, op["id"], str(op["name"]))
             if hit is None:
                 raise _stale(f"The custom card “{op['name']}” is no longer on Archidekt.")
             if op["op"] == "edit" and any(
@@ -894,7 +946,7 @@ async def apply(
             if exc.kind == "contract":
                 raise DeckError(
                     "rejected",
-                    f"Archidekt refused “{op.get('name') or kind_op}”: {exc}. "
+                    f"Archidekt refused “{op.get('name') or kind_op}”: {str(exc).rstrip('.')}. "
                     + (
                         f"The {n} change{'s' if n != 1 else ''} before it were made."
                         if n
@@ -929,25 +981,11 @@ def _owner(decks: DeckService, sub: str) -> int:
     return int(uid)
 
 
-CHECK_PAGES = 10
-
-
 NOT_CHECKED = "” was not checked: your "
 
 
 def _not_reached(name: str, what: str) -> str:
     return f"“{name}{NOT_CHECKED}{what} list is too long to read back whole"
-
-
-async def _custom_card_now(
-    decks: DeckService, sub: str, search: str, card_id: Any
-) -> tuple[dict[str, Any] | None, bool]:
-    for page in range(1, CHECK_PAGES + 1):
-        got = await read(decks, sub, "custom_cards", page=page, search=search)
-        hit = next((x for x in got["items"] if x["id"] == card_id), None)
-        if hit is not None or not got["more"]:
-            return hit, True
-    return None, False
 
 
 async def _check(
@@ -970,10 +1008,10 @@ async def _check(
                 out.append(f"“{op['name']}” does not show the categories that were sent")
         return out
     if kind == "custom_cards":
+        mine, whole = await _all_customs(decks, sub)
         for n, op in enumerate(ops):
             cid = op.get("id") or (made.get(n) or {}).get("id")
-            search = str(op.get("fields", {}).get("frontName") or op["name"])
-            hit, whole = await _custom_card_now(decks, sub, search, cid)
+            hit = next((x for x in mine if x["id"] == cid), None)
             if hit is None and not whole:
                 out.append(_not_reached(op["name"], "custom cards"))
             elif op["op"] == "delete":
@@ -1130,7 +1168,7 @@ async def set_picture(
     if face not in ("front", "back"):
         raise _err("Pick the front or the back.")
     png = await redraw_picture_async(raw, crop)
-    found = await _custom_by_name(decks, sub, {"name": name})
+    found = await _custom_by_name(decks, sub, {"name": name}, {})
     if face == "back" and not found.get("hasBack"):
         raise _err("Switch on Has a back face and save the card first.")
     decks._writes_switch()

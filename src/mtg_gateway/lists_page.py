@@ -1258,6 +1258,7 @@ def custom_tab(got: dict[str, Any], csrf: str, box: dict[str, Any], q: str, afte
     return (
         head
         + ui.toolbar(f"{PAGE}/custom", search_label="Search by name", placeholder="Name|", q=q)
+        + (f"<p class='small'>{esc(got['note'])}</p>" if got.get("note") else "")
         + table
         + more
         + custom_box(csrf, box if box.get("box") == "cc-box" else {})

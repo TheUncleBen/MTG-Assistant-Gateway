@@ -145,7 +145,7 @@ async def test_add_your_own_custom_card_then_count_then_remove(stack: Stack) -> 
     assert out["state"] == "applied" and out["result"]["verified"] is True, out
     assert out["result"]["snapshot_id"]
     sent = ark.patches[-1]["cards"][0]
-    assert sent["action"] == "add" and sent["customCardId"] == 41 and "cardid" not in sent, sent
+    assert sent["action"] == "add" and sent["customCardId"] == 41 and sent["cardid"] is None, sent
     assert sent["categories"] == ["Tech"] and sent["modifications"]["quantity"] == 2
     row = _rows(ark)[41]
     assert row["quantity"] == 2 and row["categories"] == ["Tech"]

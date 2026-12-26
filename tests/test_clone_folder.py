@@ -289,7 +289,8 @@ async def test_a_custom_card_or_a_maybeboard_card_left_out_of_a_copy_is_named(
         answer = inner(request)
         if request.url.path == "/api/decks/copy/":
             made = ark.decks[max(ark.decks)]
-            made["customCards"], made["cards"] = [], made["cards"][1:]
+            made["cards"] = made["cards"][1:]
+            ark.custom_adds_dropped = True
         return answer
 
     ark.transport.handler = drop

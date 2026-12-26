@@ -34,7 +34,7 @@ def _name(stack: Stack, rid: int) -> str:
     return _binder(stack)[rid]["card"]["oracleCard"]["name"]
 
 
-async def test_an_answer_that_leaves_out_the_tags_is_reported_and_stops_no_entry(
+async def test_tags_archidekt_does_not_keep_are_reported_and_stop_no_entry(
     stack: Stack, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _tags(stack, "Trade")
@@ -43,12 +43,11 @@ async def test_an_answer_that_leaves_out_the_tags_is_reported_and_stops_no_entry
     orig = stack.ark.transport.handler
 
     def forgets_tags(req: httpx.Request) -> httpx.Response:
-        res = orig(req)
         if req.method == "PATCH" and "/api/collection/" in req.url.path:
-            body = json.loads(res.content)
+            body = json.loads(req.content)
             body.pop("tags", None)
-            return httpx.Response(res.status_code, json=body)
-        return res
+            req = httpx.Request("PATCH", req.url, headers=req.headers, json=body)
+        return orig(req)
 
     monkeypatch.setattr(stack.ark.transport, "handler", forgets_tags)
     try:

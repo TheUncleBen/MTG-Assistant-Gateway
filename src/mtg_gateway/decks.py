@@ -837,7 +837,10 @@ def row_line(r: dict[str, Any]) -> str:
     if kind == "clone":
         where = f" in folder “{r['folder']}”" if r.get("folder") else ""
         n = int(r.get("cards") or 0)
-        return f"Clone “{r['source']}” ({n} {'card' if n == 1 else 'cards'}) as “{r['name']}”{where}"
+        left_out = f". {left_out_customs_text(r['left_out'])}" if r.get("left_out") else ""
+        return (
+            f"Clone “{r['source']}” ({n} {'card' if n == 1 else 'cards'}) as “{r['name']}”{where}{left_out}"
+        )
     if kind == "commander":
         if r.get("stays") or r.get("moved"):
             return " ".join(commander_row_texts(r))
@@ -2324,11 +2327,16 @@ def copy_marks(source: Deck, copy: Deck) -> tuple[list[dict[str, Any]], list[str
                 entry["modifications"]["customCmc"] = card.custom_cmc
             entries.append(entry)
 
-    there = Counter((c.name, c.quantity, category_key(c.categories)) for c in copy.custom_cards)
+    customs: dict[tuple[Any, ...], list[Any]] = {}
+    for c in copy.custom_cards:
+        customs.setdefault((c.custom_card_id, c.quantity, category_key(c.categories)), []).append(c)
     for c in source.custom_cards:
-        key = (c.name, c.quantity, category_key(c.categories))
-        if there[key]:
-            there[key] -= 1
+        same = customs.get((c.custom_card_id, c.quantity, category_key(c.categories)))
+        if same:
+            row = min(same, key=lambda r: len(off(c, r)))
+            same.remove(row)
+            if words := off(c, row):
+                wrong.append(f"“{c.name}” ({'; '.join(words)})")
         else:
             gone.append(f"“{c.name}” (no row of {c.quantity}× in {', '.join(c.categories) or 'no category'})")
     return entries, wrong, list(dict.fromkeys(gone))
@@ -2838,10 +2846,53 @@ def _custom_extras(r: dict[str, Any]) -> str:
     return out
 
 
+def custom_row_add(row: Any) -> dict[str, Any]:
+    return {
+        "action": "add",
+        "cardid": None,
+        "customCardId": row.custom_card_id,
+        "categories": list(row.categories),
+        "patchId": uuid.uuid4().hex,
+        "modifications": {
+            "quantity": row.quantity,
+            "modifier": row.modifier or "Normal",
+            "customCmc": row.custom_cmc,
+            "companion": bool(row.companion),
+            "flippedDefault": bool(row.flipped_default),
+            "label": row.label or NO_LABEL,
+        },
+    }
+
+
+def custom_categories_off(source: Deck, copy: Deck) -> list[str]:
+    now = {s["name"].casefold(): s for s in category_states(copy)}
+    used = {n.casefold() for c in source.custom_cards for n in c.categories}
+    flags = ("isPremier", "includedInDeck", "includedInPrice")
+    return [
+        f"category “{s['name']}” (its settings)"
+        for s in category_states(source)
+        if (key := s["name"].casefold()) in used
+        and key in now
+        and any(now[key][flag] != s[flag] for flag in flags)
+    ]
+
+
+def left_out_customs_text(names: list[str]) -> str:
+    one = len(names) == 1
+    return (
+        f"The copy does not hold {len(names)} custom card{'' if one else 's'} made by another Archidekt "
+        f"member ({', '.join(f'“{n}”' for n in names)}). Only their maker can add {'it' if one else 'them'}."
+    )
+
+
+BACKUP_WITHOUT_CUSTOMS = "The backup copy does not hold this deck's custom cards."
+
+
 def custom_card_entry(p: dict[str, Any], row: Any) -> dict[str, Any]:
     if p["action"] == "add":
         return {
             "action": "add",
+            "cardid": None,
             "customCardId": p["custom_card_id"],
             "categories": list(p["categories"]),
             "patchId": uuid.uuid4().hex,
@@ -2856,6 +2907,7 @@ def custom_card_entry(p: dict[str, Any], row: Any) -> dict[str, Any]:
         }
     return {
         "action": "remove" if p["action"] == "remove" else "modify",
+        "cardid": None,
         "customCardId": p["custom_card_id"],
         "deckRelationId": row.relation_id,
         "patchId": uuid.uuid4().hex,
@@ -6832,6 +6884,7 @@ class DeckService:
             "backup_reused": True,
             "backup_made_at": made_at,
             "backup_reason": "recent" if recent else "unchanged",
+            **({"backup_missing": BACKUP_WITHOUT_CUSTOMS} if made.get("without_customs") else {}),
             "backup_shared": backup_shared_note(made_at, recent=recent),
         }
 
@@ -6908,17 +6961,19 @@ class DeckService:
                     token, deck, name=name, folder_id=str(folder["id"]), description=description
                 ),
             )
+            plain = dataclasses.replace(deck, custom_cards=[])
             if any(c.custom_cmc is not None or c.flipped_default for c in deck.cards):
                 try:
                     made_copy = await settled(
                         lambda: self.get_deck(sub, str(copy["id"])),
-                        lambda now: copy_marks(deck, now)[2],
+                        lambda now: copy_marks(plain, now)[2],
                         new=True,
                     )
                 except DeckError as exc:
                     logger.info("backup %s: card marks not set (%s)", copy["id"], exc.kind)
                 else:
-                    await self._mark_copy(sub, str(copy["id"]), copy_marks(deck, made_copy)[0])
+                    await self._mark_copy(sub, str(copy["id"]), copy_marks(plain, made_copy)[0])
+            without_customs = not await self._add_customs(sub, str(copy["id"]), deck.custom_cards)
             written_within = math.ceil(time.monotonic() - started)
         backup = {"backup_deck_id": str(copy["id"]), "backup_url": str(copy.get("url") or "")}
         made = {
@@ -6926,6 +6981,7 @@ class DeckService:
             "description": description,
             "folder_id": str(folder["id"]),
             "written_within": written_within,
+            **({"without_customs": True} if without_customs else {}),
         }
         self.db.set_snapshot_backup(
             snapshot_id,
@@ -6941,7 +6997,32 @@ class DeckService:
         self._backups_made[str(copy["id"])] = made
         while len(self._backups_made) > BACKUPS_REMEMBERED:
             self._backups_made.pop(next(iter(self._backups_made)))
+        if without_customs:
+            return {**backup, "backup_missing": BACKUP_WITHOUT_CUSTOMS}
         return backup
+
+    async def _add_customs(self, sub: str, copy_id: str, rows: list[Any]) -> bool:
+        entries = [custom_row_add(c) for c in rows if c.custom_card_id is not None]
+        for start in range(0, len(entries), CARD_WRITE_BATCH):
+            part = entries[start : start + CARD_WRITE_BATCH]
+            try:
+                answer = await self._call(sub, self.client.modify_cards, copy_id, part)
+            except DeckError as exc:
+                logger.info("copy %s: custom cards not added (%s)", copy_id, exc.kind)
+                return False
+            added = answer.get("add") if isinstance(answer, dict) else None
+            landed = {a.get("patchId") for a in added or [] if isinstance(a, dict)}
+            if any(e["patchId"] not in landed for e in part):
+                logger.info("copy %s: Archidekt's answer does not name every custom card", copy_id)
+                return False
+        return len(entries) == len(rows)
+
+    async def _split_customs(self, sub: str, deck: Deck) -> tuple[list[Any], list[str]]:
+        ids = [c.custom_card_id for c in deck.custom_cards if c.custom_card_id is not None]
+        own = await self.own_custom_cards(sub, ids) if ids else {}
+        keep = [c for c in deck.custom_cards if c.custom_card_id is None or c.custom_card_id in own]
+        names = [c.name for c in deck.custom_cards if c not in keep]
+        return keep, list(dict.fromkeys(names))
 
     COLLECTION_TARGET = "collection"
     COLLECTION_NAME = "Your binder"
@@ -7071,6 +7152,14 @@ class DeckService:
             folder_name = str(folder.get("name") or "")
         pid = secrets.token_urlsafe(12)
         cards = sum(c.quantity for c in deck.cards)
+        try:
+            _own, left_out = await self._split_customs(sub, deck)
+        except DeckError as exc:
+            logger.info("clone of %s: custom cards not looked up (%s)", deck.id, exc.kind)
+            left_out = []
+        clone = _row("clone", name=new_name, source=deck.name, cards=cards, folder=folder_name)
+        if left_out:
+            clone["left_out"] = left_out
         self._save_proposal(
             {
                 "id": pid,
@@ -7081,7 +7170,7 @@ class DeckService:
                 "baseline_fingerprint": deck.fingerprint(),
                 "changes": changes,
             },
-            [_row("clone", name=new_name, source=deck.name, cards=cards, folder=folder_name)],
+            [clone],
         )
         self._audit(
             "proposal_created", sub=sub, detail={"proposal_id": pid, "deck_id": deck.id, "kind": "clone"}
@@ -7095,6 +7184,9 @@ class DeckService:
         name = clean_text(str((row.get("changes") or {}).get("name") or "")) or f"Copy of - {deck.name}"
         folder_id = (row.get("changes") or {}).get("folder_id")
         folder = str(int(folder_id)) if folder_id is not None else None
+        own, left_out = await self._split_customs(sub, deck)
+        deck = dataclasses.replace(deck, custom_cards=own)
+        plain = dataclasses.replace(deck, custom_cards=[])
         copy = await self._call(
             sub, lambda token, *_: self.client.copy_deck(token, deck, name=name, folder_id=folder)
         )
@@ -7117,8 +7209,8 @@ class DeckService:
                 out[c.name] += c.quantity
             return dict(out)
 
-        def cards_off(now: Deck) -> list[str]:
-            return _mismatches(counts(now), counts(deck))
+        def cards_off(now: Deck, want: Deck = deck) -> list[str]:
+            return _mismatches(counts(now), counts(want))
 
         def details_off(now: Deck) -> list[str]:
             same = {
@@ -7132,11 +7224,17 @@ class DeckService:
 
         def marks_off(now: Deck) -> list[str]:
             _entries, wrong, gone = copy_marks(deck, now)
-            return gone + wrong
+            return gone + wrong + custom_categories_off(deck, now)
 
-        verified = await read(lambda now: cards_off(now) or details_off(now) or copy_marks(deck, now)[2])
-        if not cards_off(verified) and (entries := copy_marks(deck, verified)[0]):
+        verified = await read(
+            lambda now: cards_off(now, plain) or details_off(now) or copy_marks(plain, now)[2]
+        )
+        entries = [] if cards_off(verified, plain) else copy_marks(plain, verified)[0]
+        if entries:
             await self._mark_copy(sub, str(copy["id"]), entries)
+        if own:
+            await self._add_customs(sub, str(copy["id"]), own)
+        if entries or own:
             verified = await read(lambda now: cards_off(now) or details_off(now) or marks_off(now))
         mismatches = cards_off(verified) or marks_off(verified)
         fields = details_off(verified)
@@ -7147,6 +7245,7 @@ class DeckService:
             "verified": not mismatches and not fields,
             "mismatched_cards": mismatches,
             "mismatched_fields": fields,
+            **({"left_out_custom_cards": left_out} if left_out else {}),
         }
         if not result["verified"]:
             progress.update(result)
@@ -10866,7 +10965,12 @@ def backup_shared_note(made_at: int, *, recent: bool) -> str:
 
 def _content_key(deck: Deck) -> str:
     details = {key: _current_detail(deck, key) for key in DETAIL_FIELDS}
-    blob = json.dumps({"rows": deck.rows_fingerprint(), "details": details}, sort_keys=True, default=str)
+    customs = sorted(
+        json.dumps([c.relation_id, c.custom_card_id, {**custom_row_add(c), "patchId": ""}], sort_keys=True)
+        for c in deck.custom_cards
+    )
+    kept = {"rows": deck.rows_fingerprint(), "details": details, "customs": customs}
+    blob = json.dumps(kept, sort_keys=True, default=str)
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
@@ -11275,6 +11379,16 @@ UNCONFIRMED_TEXT = (
 def applied_text(
     kind: str, changes: dict[str, Any] | None, result: dict[str, Any] | None, *, backup_gone: bool = False
 ) -> str:
+    said = _applied_words(kind, changes, result, backup_gone=backup_gone)
+    missing = result.get("backup_missing") if isinstance(result, dict) and not backup_gone else None
+    if not missing:
+        return said
+    return f"{said or 'The deck on Archidekt matches this proposal.'} {missing}"
+
+
+def _applied_words(
+    kind: str, changes: dict[str, Any] | None, result: dict[str, Any] | None, *, backup_gone: bool = False
+) -> str:
     c = changes if isinstance(changes, dict) else {}
     r = result if isinstance(result, dict) else {}
     if kind == "collection":
@@ -11285,6 +11399,8 @@ def applied_text(
         from .account_lists import applied_text as lists_text
 
         return lists_text(c, r)
+    if kind == "clone" and r.get("left_out_custom_cards"):
+        return f"The copy exists on Archidekt. {left_out_customs_text(r['left_out_custom_cards'])}"
     if kind == "create_deck" and r.get("package_saved_as"):
         return (
             "The package is made on Archidekt, but Archidekt saved its settings differently: "

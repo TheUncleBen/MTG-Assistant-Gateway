@@ -125,9 +125,9 @@ class AccountRequests:
         return _rows(await self._request("GET", "/decks/colorTags/", token=token, fresh=True), "results")
 
     @staticmethod
-    def _tag_body(name: Any, color: Any) -> dict[str, Any]:
+    def _tag_body(name: Any, color: Any, what: str = "Color tag") -> dict[str, Any]:
         if not isinstance(name, str) or not name.strip() or len(name) > 32:
-            raise ArchidektError("contract", "Color tag name must be 1 to 32 characters.")
+            raise ArchidektError("contract", f"{what} name must be 1 to 32 characters.")
         if not isinstance(color, str) or not HEX_COLOR_RE.fullmatch(color):
             raise ArchidektError("contract", "color must be a hex color like #fa890d.")
         return {"name": name, "color": color}
@@ -144,13 +144,18 @@ class AccountRequests:
     async def delete_color_tag(self: ArchidektClient, token: str, tag_id: int) -> None:
         await self._request("DELETE", f"/decks/colorTags/{_id(tag_id, 'color tag ID')}/", token=token)
 
+    @staticmethod
+    def _binder_tag_body(name: Any, color: Any) -> dict[str, Any]:
+        tag = AccountRequests._tag_body(name, color, "Binder tag")
+        return {"tagname": tag["name"], "tagcolor": tag["color"]}
+
     async def create_collection_tag(self: ArchidektClient, token: str, name: str, color: str) -> Any:
-        body = AccountRequests._tag_body(name, color)
+        body = AccountRequests._binder_tag_body(name, color)
         return await self._request("POST", "/collection/tags/", token=token, json_body=body)
 
     async def update_collection_tag(self: ArchidektClient, token: str, tag: dict[str, Any]) -> Any:
         tid = _id(tag.get("id"), "collection tag ID")
-        body = {**tag, **AccountRequests._tag_body(tag.get("name"), tag.get("color")), "id": tid}
+        body = AccountRequests._binder_tag_body(tag.get("name"), tag.get("color"))
         return await self._request("PATCH", f"/collection/modifyTag/{tid}/", token=token, json_body=body)
 
     async def delete_collection_tag(self: ArchidektClient, token: str, tag_id: int) -> None:

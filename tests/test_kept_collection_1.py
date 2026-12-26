@@ -226,8 +226,7 @@ async def test_a_new_entry_is_named_when_archidekt_answers_with_only_the_card_id
     def bare(req: httpx.Request) -> httpx.Response:
         resp = orig(req)
         if req.method == "POST" and req.url.path == "/api/collection/v2/":
-            body = resp.json()
-            return httpx.Response(201, json={**body, "card": {"id": body["card"]["id"]}})
+            return httpx.Response(201, json={**resp.json(), "card": {"id": resp.json()["card"]}})
         return resp
 
     monkeypatch.setattr(stack.ark.transport, "handler", bare)

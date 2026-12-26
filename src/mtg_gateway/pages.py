@@ -46,6 +46,7 @@ from .decks import (
     detail_word,
     diff_of,
     interrupted_outcome,
+    left_out_customs_text,
     row_label,
     row_line,
     tag_change_text,
@@ -2415,6 +2416,7 @@ def _change_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, dic
                     html.escape(str(r.get("name", ""))),
                     html.escape(
                         f"copy of {r.get('source', '')}, {plural(int(r.get('cards') or 0), 'card')}, private"
+                        + (f". {left_out_customs_text(r['left_out'])}" if r.get("left_out") else "")
                     ),
                 )
             )

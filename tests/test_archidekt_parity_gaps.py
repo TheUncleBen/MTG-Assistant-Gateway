@@ -234,8 +234,10 @@ def test_a_log_entry_says_what_changed_on_which_card(action: str, data: dict, wo
 def test_a_log_entry_with_parts_missing_still_reads() -> None:
     from mtg_gateway.archidekt import log_entry
 
-    own = log_row("add", "", {"quantity": 1}, custom={"id": 41, "name": "My Token"})
+    own = log_row("add", "", {"quantity": 1}, custom={"id": 41, "frontName": "My Token", "hasBack": False})
     assert log_entry(own)["what"] == "Added 1 My Token"
+    own["customCard"].update(hasBack=True, backName="My Emblem")
+    assert log_entry(own)["what"] == "Added 1 My Token // My Emblem"
     assert log_entry({"action": "remove", "data": {"quantity": 1}})["what"] == "Removed 1 A card"
     assert log_entry({"id": 3, "deckId": 42}) == {"when": "", "who": "", "what": ""}
     odd = {"card": [], "customCard": 4, "updatedBy": "x", "data": "y", "action": ["z"], "createdAt": 5}

@@ -439,6 +439,11 @@ def _custom_type_line(card: dict[str, Any]) -> str:
     return head + (" — " + sub if sub else "")
 
 
+def custom_card_name(card: dict[str, Any]) -> str:
+    names = [card.get("frontName") or card.get("name"), card.get("backName") if card.get("hasBack") else ""]
+    return " // ".join(n.strip() for n in names if isinstance(n, str) and n.strip())
+
+
 def parse_custom_rows(raw: Any) -> list[CustomDeckCard]:
     out: list[CustomDeckCard] = []
     for entry in raw if isinstance(raw, list) else []:
@@ -449,15 +454,12 @@ def parse_custom_rows(raw: Any) -> list[CustomDeckCard]:
         if card is None or not isinstance(qty, int) or isinstance(qty, bool) or qty < 1:
             continue
         cid = card.get("id")
-        name = str(card.get("frontName") or "").strip()
-        if card.get("hasBack") and str(card.get("backName") or "").strip():
-            name += " // " + str(card["backName"]).strip()
         rid = entry.get("id")
         out.append(
             CustomDeckCard(
                 relation_id=rid if isinstance(rid, int) and not isinstance(rid, bool) else None,
                 custom_card_id=cid if isinstance(cid, int) and not isinstance(cid, bool) else None,
-                name=name or "?",
+                name=custom_card_name(card) or "?",
                 quantity=qty,
                 categories=[str(c) for c in (entry.get("categories") or []) if isinstance(c, str)],
                 label=str(entry.get("label") or ""),
@@ -1055,7 +1057,8 @@ def _refusal_detail(resp: httpx.Response) -> str:
     except ValueError:
         return ""
     if isinstance(body, dict):
-        body = next((body[k] for k in ("detail", "error", "message", "non_field_errors") if k in body), "")
+        keys = ("detail", "error", "message", "non_field_errors", "tagname", "tagcolor")
+        body = next((body[k] for k in keys if k in body), "")
     if isinstance(body, list):
         body = body[0] if body and isinstance(body[0], str) else ""
     if not isinstance(body, str):
@@ -2599,7 +2602,7 @@ def _log_what(raw: dict[str, Any]) -> str:
     card = raw.get("card") if isinstance(raw.get("card"), dict) else {}
     oracle = card.get("oracleCard") if isinstance(card.get("oracleCard"), dict) else {}
     custom = raw.get("customCard") if isinstance(raw.get("customCard"), dict) else {}
-    named = next((n for n in (oracle.get("name"), custom.get("name")) if isinstance(n, str) and n), "")
+    named = next((n for n in (oracle.get("name"), custom_card_name(custom)) if isinstance(n, str) and n), "")
     name = named or "A card"
     data = raw.get("data") if isinstance(raw.get("data"), dict) else {}
     action = raw["action"] if isinstance(raw.get("action"), str) else ""
@@ -2640,7 +2643,7 @@ def removed_rows(deck: Deck) -> list[dict[str, Any]]:
         card = entry.get("card") if isinstance(entry.get("card"), dict) else {}
         oracle = card.get("oracleCard") if isinstance(card.get("oracleCard"), dict) else {}
         custom = entry.get("customCard") if isinstance(entry.get("customCard"), dict) else {}
-        name = str(oracle.get("name") or custom.get("name") or "").strip() or "A card"
+        name = str(oracle.get("name") or custom_card_name(custom)).strip() or "A card"
         qty = entry.get("quantity")
         out.append(
             {

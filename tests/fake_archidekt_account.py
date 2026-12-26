@@ -27,6 +27,8 @@ class AccountFake:
         self.tags: dict[str, list[dict[str, Any]]] = {}
         self.pins: dict[str, list[dict[str, Any]]] = {}
         self.customs: dict[str, list[dict[str, Any]]] = {}
+        self.first_names: dict[int, str] = {}
+        self.customs_page_size = 50
         self.uploads: list[tuple[str, bytes, str]] = []
         self.help: dict[int, dict[str, Any]] = {}
         self.reports: list[dict[str, Any]] = []
@@ -191,23 +193,32 @@ class AccountFake:
             mine_c = self.customs.setdefault(who, [])
             if len(parts) == 2 and m == "GET":
                 q = (request.url.params.get("search") or "").casefold()
-                rows = sorted(
-                    (c for c in mine_c if q in (c.get("frontName") or "").casefold()),
-                    key=lambda c: c["frontName"],
+                known = [(self.first_names.setdefault(c["id"], c.get("frontName") or ""), c) for c in mine_c]
+                rows = sorted((c for n, c in known if q in n.casefold()), key=lambda c: c["frontName"])
+                size, page = self.customs_page_size, int(request.url.params.get("page") or 1)
+                more = page * size < len(rows)
+                return _ok(
+                    {
+                        "count": len(rows),
+                        "next": f"https://ark.test/api/decks/customCards/?page={page + 1}" if more else None,
+                        "previous": None,
+                        "results": rows[(page - 1) * size : page * size],
+                    }
                 )
-                return _ok({"count": len(rows), "next": None, "previous": None, "results": rows})
             if len(parts) == 2 and m == "POST":
                 made = []
                 for c in body["customCards"]:
                     if c.get("owner") != uid:
                         return _bad("owner", "Not you.")
                     made.append({**c, "id": self._new_id()})
+                    self.first_names[made[-1]["id"]] = c["frontName"]
                 mine_c.extend(made)
                 return _ok({"customCards": made}, 201)
             c = next((x for x in mine_c if x["id"] == int(parts[2])), None)
             if c is None:
                 return httpx.Response(404, json={"detail": "Not found."})
             if m == "PATCH":
+                self.first_names.setdefault(c["id"], c.get("frontName") or "")
                 c.update({**body, "id": c["id"]})
                 return _ok(c)
             if m == "DELETE":

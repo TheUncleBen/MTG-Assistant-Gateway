@@ -177,6 +177,7 @@ class FakeArchidekt:
         self.next_coll_id = 5000
         self.collection_tag_lists: dict[str, dict[int, dict[str, Any]]] = {}
         self.next_collection_tag_id = 300
+        self.new_entry_tags_dropped = False
         self.collection_clears = 0
         self.fail_collection_clear = False
         self.collection_tag_writes: list[tuple[str, str, dict[str, Any] | None]] = []
@@ -423,6 +424,21 @@ class FakeArchidekt:
             "createdAt": now,
             "modifiedAt": now,
         }
+
+    @staticmethod
+    def _entry_answer(row: dict[str, Any]) -> dict[str, Any]:
+        return {**{k: v for k, v in row.items() if k != "tags"}, "card": row["card"]["id"]}
+
+    @staticmethod
+    def _tag_fields_missing(body: dict[str, Any]) -> httpx.Response | None:
+        bad = [k for k in ("tagname", "tagcolor") if not str(body.get(k) or "").strip()]
+        if not bad:
+            return None
+        return httpx.Response(400, json={k: ["This field is required."] for k in bad})
+
+    @staticmethod
+    def _tag_answer(tag: dict[str, Any]) -> dict[str, Any]:
+        return {"id": tag["id"], "tagname": tag["name"], "tagcolor": tag["color"]}
 
     def _bad_record_tags(self, who: str, body: dict[str, Any]) -> bool:
         if "tags" not in body or body["tags"] is None:
@@ -849,6 +865,7 @@ class FakeArchidekt:
                 edhBracket=None,
                 private=body["private"],
                 createdAt=_now_iso(),
+                customCards=[],
             )
             for card in copy["cards"]:
                 card.update(customCmc=None, flippedDefault=None)
@@ -1041,8 +1058,10 @@ class FakeArchidekt:
                 return httpx.Response(400, json={"card": ["Invalid pk - object does not exist."]})
             self.next_coll_id += 1
             row = self._collection_row(self.next_coll_id, card, body)
+            if self.new_entry_tags_dropped:
+                row["tags"] = []
             self.collections.setdefault(who, {})[row["id"]] = row
-            return httpx.Response(201, json=row)
+            return httpx.Response(201, json=self._entry_answer(row))
         if len(parts) == 4 and parts[1:3] == ["collection", "v2"] and parts[3].isdigit():
             rid = int(parts[3])
             row = self.collections.get(who, {}).get(rid)
@@ -1057,20 +1076,20 @@ class FakeArchidekt:
                 if key in body:
                     row[key] = body[key]
             row["modifiedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-            return httpx.Response(200, json=row)
+            return httpx.Response(200, json=self._entry_answer(row))
         if path == "/api/collection/tags/" and request.method == "POST":
             body = json.loads(request.content)
             self.collection_tag_writes.append(("POST", path, body))
             mine_tags = self.collection_tag_lists.setdefault(who, {})
-            name = body.get("name")
-            if not isinstance(name, str) or not name.strip() or not isinstance(body.get("color"), str):
-                return httpx.Response(400, json={"name": ["This field is required."]})
+            if bad := self._tag_fields_missing(body):
+                return bad
+            name = body["tagname"]
             if any(t["name"].lower() == name.lower() for t in mine_tags.values()):
-                return httpx.Response(400, json={"name": ["A tag with this name already exists."]})
+                return httpx.Response(400, json={"tagname": ["A tag with this name already exists."]})
             self.next_collection_tag_id += 1
-            tag = {"id": self.next_collection_tag_id, "name": name, "color": body["color"]}
+            tag = {"id": self.next_collection_tag_id, "name": name, "color": body["tagcolor"]}
             mine_tags[tag["id"]] = tag
-            return httpx.Response(201, json=dict(tag))
+            return httpx.Response(201, json=self._tag_answer(tag))
         if len(parts) == 4 and parts[1:3] == ["collection", "modifyTag"] and parts[3].isdigit():
             mine_tags = self.collection_tag_lists.setdefault(who, {})
             tid = int(parts[3])
@@ -1085,10 +1104,10 @@ class FakeArchidekt:
             if request.method == "PATCH":
                 body = json.loads(request.content)
                 self.collection_tag_writes.append(("PATCH", path, body))
-                for key in ("name", "color"):
-                    if isinstance(body.get(key), str) and body[key].strip():
-                        mine_tags[tid][key] = body[key]
-                return httpx.Response(200, json=dict(mine_tags[tid]))
+                if bad := self._tag_fields_missing(body):
+                    return bad
+                mine_tags[tid].update(name=body["tagname"], color=body["tagcolor"])
+                return httpx.Response(200, json=self._tag_answer(mine_tags[tid]))
             return httpx.Response(405)
         if path == "/api/collection/clear/" and request.method == "DELETE":
             if self.fail_collection_clear:
@@ -1344,6 +1363,8 @@ class FakeArchidekt:
                     return httpx.Response(503, json={"detail": "Service unavailable."})
                 body = json.loads(request.content)
                 self.patches.append(body)
+                if any("cardid" not in e for e in body["cards"]):
+                    return httpx.Response(400, json={"cards": [{"cardid": ["This field is required."]}]})
                 customs = [e for e in body["cards"] if e.get("customCardId") is not None]
                 plain = [e for e in body["cards"] if e.get("customCardId") is None]
                 for e in customs:
@@ -1351,7 +1372,9 @@ class FakeArchidekt:
                         return httpx.Response(400, json={"detail": "Invalid custom card."})
                 if not self.fail_patch_silently:
                     before = {c["id"]: json.loads(json.dumps(c)) for c in deck["cards"]}
+                    gone = {r["id"]: r for r in deck.get("customCards") or []}
                     self.apply_custom_patch(deck, customs, who)
+                    self._log_customs(deck, customs, gone, who)
                     self.apply_patch(deck, plain)
                     self._log_patch(deck, plain, before, who)
                 if self.garble_card_writes > 0:
@@ -1359,7 +1382,12 @@ class FakeArchidekt:
                     return httpx.Response(200, text="<html>Saved</html>")
                 if self.timeout_card_writes:
                     raise httpx.ReadTimeout("no answer", request=request)
-                return httpx.Response(200, json={"ok": True})
+                added = [
+                    {"patchId": e["patchId"], "cardId": e["cardid"], "categories": e.get("categories") or []}
+                    for e in body["cards"]
+                    if e["action"] == "add" and not (e["cardid"] is None and self.custom_adds_dropped)
+                ]
+                return httpx.Response(201, json={"add": added, "createdCategories": []})
         return httpx.Response(404, json={"detail": "Not found."})
 
     def printing(self, card_id: int) -> dict[str, Any]:
@@ -1401,7 +1429,7 @@ class FakeArchidekt:
         rows = deck.setdefault("customCards", [])
         for e in entries:
             assert e["action"] in ("add", "modify", "remove"), e
-            assert "patchId" in e and "modifications" in e and not e.get("cardid"), e
+            assert "patchId" in e and "modifications" in e and e["cardid"] is None, e
             qty = e["modifications"]["quantity"]
             if e["action"] == "add":
                 if self.custom_adds_dropped:
@@ -1416,8 +1444,8 @@ class FakeArchidekt:
                         "modifier": e["modifications"].get("modifier") or "Normal",
                         "label": e["modifications"].get("label") or ",#656565",
                         "customCmc": e["modifications"].get("customCmc"),
-                        "companion": False,
-                        "flippedDefault": False,
+                        "companion": e["modifications"].get("companion") is True,
+                        "flippedDefault": e["modifications"].get("flippedDefault") is True,
                         "card": json.loads(json.dumps(card)),
                     }
                 )
@@ -1431,6 +1459,27 @@ class FakeArchidekt:
                 rel["label"] = e["modifications"].get("label") or ",#656565"
                 rel["customCmc"] = e["modifications"].get("customCmc")
         deck["customCards"] = [r for r in rows if r["quantity"] > 0]
+
+    def _log_customs(
+        self, deck: dict[str, Any], entries: list[dict[str, Any]], before: dict[int, dict[str, Any]], who: str
+    ) -> None:
+        log = self.deck_logs.setdefault(deck["id"], [])
+        for e in entries:
+            was = before.get(e.get("deckRelationId"))
+            card = (
+                was["card"]
+                if was
+                else next(c for c in self.account.customs[who] if c["id"] == e["customCardId"])
+            )
+            data = {
+                "modifier": e["modifications"].get("modifier", "Normal"),
+                "quantity": e["modifications"]["quantity"],
+                "categories": e.get("categories") or [],
+            }
+            log.insert(
+                0,
+                log_row(e["action"], {}, data, who=who, at=_now_iso(), deck_id=deck["id"], custom=dict(card)),
+            )
 
     def _log_patch(
         self, deck: dict[str, Any], entries: list[dict[str, Any]], before: dict[int, dict[str, Any]], who: str
