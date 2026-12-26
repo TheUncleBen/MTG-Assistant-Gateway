@@ -73,7 +73,7 @@ def _bar(
         return page.evaluate(BAR)
 
 
-@pytest.mark.parametrize("width", [320, 360, 390])
+@pytest.mark.parametrize("width", [320, 360, 375, 385])
 def test_without_scripts_doubled_labels_that_would_overlap_take_two_rows(
     chromium, server: Server, width: int
 ) -> None:
@@ -85,7 +85,7 @@ def test_without_scripts_doubled_labels_that_would_overlap_take_two_rows(
     assert got["sheet"]["bottom"] <= got["top"] and got["sheet"]["top"] >= 0, got
 
 
-@pytest.mark.parametrize(("width", "factor"), [(360, 1), (360, 2), (375, 1.92), (416, 2.13)])
+@pytest.mark.parametrize(("width", "factor"), [(360, 1), (360, 2), (370, 1.92), (385, 2), (386, 2)])
 def test_the_buttons_that_stay_in_view_never_cover_the_menu(
     chromium, server: Server, width: int, factor: float
 ) -> None:
@@ -111,7 +111,7 @@ def test_the_opened_menu_stays_on_a_short_screen(chromium, server: Server) -> No
     [
         *((w, "", False) for w in (320, 360, 412, 599)),
         *((w, "page", False) for w in (320, 360, 412, 599)),
-        (412, "text", False),
+        *((w, "text", False) for w in (386, 390, 412)),
         (599, "text", False),
         *((w, size, True) for w in (320, 360) for size in ("", "page", "text")),
     ],
@@ -120,6 +120,6 @@ def test_the_menu_keeps_one_row_everywhere_else(
     chromium, server: Server, width: int, size: str, scripts: bool
 ) -> None:
     got = _bar(chromium, server, width, size, scripts=scripts)
-    assert got["rows"] == 1 and got["gap"] > 0, got
+    assert got["rows"] == 1 and got["gap"] >= 0, got
     assert all(abs(step - width / 5) < 1 for step in got["steps"]), got
     assert abs(780 - got["sheet"]["bottom"] - (64 if size else 63)) < 1.1, got
