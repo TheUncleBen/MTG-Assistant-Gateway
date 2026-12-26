@@ -8,6 +8,7 @@ from .test_overflow_sweep_browser import _seed, server
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
 from .test_topbar_browser import _open, _session, chromium
+from .ui_matrix import TEXT_SCALE
 from .waits import resize
 
 __all__ = ["chromium", "server"]
@@ -84,16 +85,17 @@ def test_without_scripts_doubled_labels_that_would_overlap_take_two_rows(
     assert got["sheet"]["bottom"] <= got["top"] and got["sheet"]["top"] >= 0, got
 
 
-@pytest.mark.parametrize("size", ["", "text"])
-def test_the_buttons_that_stay_in_view_never_cover_the_menu(chromium, server: Server, size: str) -> None:
+@pytest.mark.parametrize(("width", "factor"), [(360, 1), (360, 2), (375, 1.92), (416, 2.13)])
+def test_the_buttons_that_stay_in_view_never_cover_the_menu(
+    chromium, server: Server, width: int, factor: float
+) -> None:
     sid, _ = _seed(server)
     with _session(chromium) as browser:
-        ctx = browser.new_context(viewport={"width": 360, "height": 780}, java_script_enabled=False)
+        ctx = browser.new_context(viewport={"width": width, "height": 780}, java_script_enabled=False)
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
         _open(page, f"{server.base}/proposals")
-        if size:
-            page.evaluate(TEXT_200)
+        page.evaluate(TEXT_SCALE, factor)
         gaps = page.evaluate(STICKY)
     steady, times = Counter(round(gap, 1) for gap in gaps).most_common(1)[0]
     assert times > 3 and steady >= 4, gaps

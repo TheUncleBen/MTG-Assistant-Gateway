@@ -1047,7 +1047,8 @@ _MOBILE_RULES = """
       max-height:max(100vh - 100% - 16px,var(--tab-over) * -99999);
       max-height:max(100dvh - 100% - 16px,var(--tab-over) * -99999);overflow-y:auto;
       bottom:max(56px + env(safe-area-inset-bottom) + min(.5rem,8px),min(100% + 8px,var(--tab-over) * 99999))}
-    body{b}.has-tabbar :is(.ui-bar,.toast){bottom:calc(max(56px,4rem,min(5.5rem,(2.79rem - 20vw) * 99999))
+    body{b}.has-tabbar :is(.ui-bar,.toast){bottom:calc(
+      max(56px,4rem,min(5.5rem,(.786rem * 3.55 - 20vw) * 99999))
       + env(safe-area-inset-bottom) + .5rem)}
   }
 """
