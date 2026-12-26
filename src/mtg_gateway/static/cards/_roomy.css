@@ -12,7 +12,6 @@
 .detail .top.back button{flex:0 1 auto;white-space:normal;text-align:left}
 @container (min-width:560px){.detail .body img.big{max-width:400px}}
 @container (max-width:18em){.detail .top.back button{padding:0 12px}}
-.wordlong .row > * > .name{overflow-wrap:normal}
 .row.wordy > :has(> .name){display:contents}
 .row.wordy.wordy.wordy > * > .name{grid-row:2;grid-column:1 / -1}
 .row.wordy.wordy.wordy > * > .sub{grid-row:3;grid-column:1 / -1}

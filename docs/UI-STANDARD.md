@@ -141,7 +141,10 @@ Guide.
 - On a phone a deck tile's picture fills its tile from edge to edge.
 - The Maybeboard's heading looks like every other category's, with a "Not in deck" tag.
 - A price tile with no price shows a large dash over "Not priced yet".
-- A change of count reads "Add 1 X" or "Remove 1 X", never "Change +1/-1".
+- A change of count reads "Add 1 X" or "Remove 1 X", never "Change +1/-1". A count that stays the same
+  reads "1 → 1 X", never "Add 0 X", and is not counted as a change.
+- On the review page the labels of a list ("Add", "Commander") share one column, so the names stand in
+  line; a long label wraps at its spaces. Only a word too long for its place moves below its label.
 - The summary of a waiting change reads "1 added, 1 removed", never "+1 card, −1 card", and names
   what else changed: "1 printing changed", "2 categories changed" (`CHANGED_WORDS` in pages.py),
   never only "changed". The in-chat

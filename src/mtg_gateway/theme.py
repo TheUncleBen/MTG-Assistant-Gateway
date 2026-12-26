@@ -739,11 +739,12 @@ html.toast-room .sp-filters.lite{max-height:calc(80vh - var(--toast-room))!impor
 .summary .chg{color:var(--orange-text);border-color:var(--orange);background:var(--orange-tint)}
 ul.changes{list-style:none;margin:0 0 .75rem;padding:0;border:1px solid var(--border);
   border-radius:var(--radius-panel);overflow:hidden;container-type:inline-size}
-.changes li{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .6rem;
+.changes li{--lab:max(min(8.4rem,22cqi),calc(var(--act,9)*.52rem + .85rem));
+  display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .6rem;
   padding:.5rem .75rem;border-bottom:1px solid var(--border-soft);border-left:5px solid var(--border)}
 .changes li:last-child{border-bottom:0}
 .changes .act{font-size:.78rem;font-weight:900;text-align:center;padding:.2rem .3rem;border-radius:3px;
-  border:1px solid;flex:none;min-width:min(8.4rem,22cqi);max-width:100%;overflow-wrap:break-word}
+  border:1px solid;flex:none;width:var(--lab);min-width:min-content;max-width:100%;overflow-wrap:break-word}
 .changes .name{font-weight:700;font-size:1.05rem;overflow-wrap:break-word;
   flex:1 1 min-content;min-width:0;max-width:100%}
 .changes .qty{font-weight:700;text-align:right;font-variant-numeric:tabular-nums;max-width:45cqi;
@@ -765,14 +766,14 @@ ul.changes{list-style:none;margin:0 0 .75rem;padding:0;border:1px solid var(--bo
   background:var(--surface);color:var(--text);font-weight:400;white-space:pre-wrap;overflow-wrap:break-word}
 @container (max-width:44em){
   .changes .qty,.changes li.action .qty{flex:1 1 100%;max-width:none;text-align:left;
-    padding-left:calc(min(8.4rem,22cqi) + .6rem)}
+    padding-left:calc(var(--lab) + .6rem)}
 }
 @container (max-width:24em){
   .changes .qty,.changes li.action .qty{padding-left:0}
 }
 @container (max-width:20em){
-  .changes .act{min-width:3.2rem}
-  .changes li:not(.count) .name{flex-basis:100%}
+  .changes .act{width:auto;min-width:3.8rem}
+  .changes li:not(.count) .name,ul.changes:has(li:not(.count)) .name{flex-basis:100%}
 }
 @container (max-width:14em){
   .changes li.count .name{flex-basis:100%}

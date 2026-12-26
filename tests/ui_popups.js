@@ -936,6 +936,8 @@
         await P.quiet();
       }
     }
+    const said = () => P.fresh().length && P.fresh().every((e) => e.matches('[role=status]'));
+    for (let i = 0; i < 25 && said(); i++) await sleep(100);
     return P.fresh().map(name);
   };
   const hash = (s) => {

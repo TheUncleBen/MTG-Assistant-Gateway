@@ -184,7 +184,7 @@ def _reads(inner) -> list[str]:
     got = inner.evaluate(
         "() => [...document.querySelectorAll('ul.changes li:not(.group):not(.more-row)')].map(l => l.innerText)"
     )
-    return [" ".join(t.replace("\xa0", " ").split()) for t in got]
+    return [" ".join(t.replace("\xa0", " ").replace("\u200b", "").split()) for t in got]
 
 
 def test_a_count_change_reads_as_the_pages_row_line_does(browser) -> None:
@@ -204,6 +204,239 @@ def test_a_count_change_reads_as_the_pages_row_line_does(browser) -> None:
         ]
         assert sorted(_reads(inner)) == sorted(want)
         ctx.close()
+
+
+@pytest.mark.parametrize("font", FONTS)
+def test_a_count_that_does_not_change_reads_without_add_or_remove(browser, font: str) -> None:
+    case = copy.deepcopy((*_cases()["proposal-rows"][:5], None))
+    case[2]["structuredContent"]["rows"] = [
+        {"kind": "change", "name": "Jegantha", "before": 1, "after": 1, "companion_card": True},
+        {"kind": "change", "name": "Yorion, Sky Nomad", "before": 2, "after": 2, "zone": "side"},
+    ]
+    for d in M.DISPLAYS[:3]:
+        for text in (1, 2):
+            ctx, _, inner = _show(browser, "", d, text, font, case)
+            assert _reads(inner) == [
+                "1 → 1 Jegantha (the deck's companion)",
+                "2 → 2 Yorion, Sky Nomad (maybeboard/sideboard)",
+            ]
+            assert inner.evaluate(CUT) == [], (d.key, text)
+            ctx.close()
+
+
+PLACED = r"""() => { const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let t = w.nextNode(); t; t = w.nextNode()) { const p = t.parentElement, g = document.createRange();
+    if (!t.nodeValue.trim() || p.closest('script, style, svg, .sr-only')) continue;
+    g.selectNodeContents(t); const rs = [...g.getClientRects()].filter(q => q.width > 0); if (!rs.length) continue;
+    out.push([t.nodeValue.replace(/\s+/g, ' ').replace(/in \d+ min/, 'in N min').trim(), Math.round(rs[0].left),
+      new Set(rs.map(q => Math.round(q.top))).size, !!p.closest('.row.wordy')]); }
+  return out; }"""
+SIZED = sized("px => { document.documentElement.style.fontSize = px + 'px'; }")
+LONG_NAMES = [
+    "Asmoranomardicadaistinaculdacar",
+    "Kozilek, the Great Distortion",
+    "Curse of the Swine Transmogrify",
+    "Phyrexian Dreadnought",
+]
+RENAME = """names => document.querySelectorAll('.name').forEach((e, i) => { let last;
+  const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+  for (let t = w.nextNode(); t; t = w.nextNode()) if (t.nodeValue.trim() && !t.parentElement.closest('.pill')) last = t;
+  if (last) last.replaceWith(last.nodeValue.replace(/^(\\s*\\d*×?\\s*).*$/s, (m, a) => a + names[i % names.length])); })"""
+
+
+@pytest.mark.parametrize("font", FONTS)
+@pytest.mark.parametrize(
+    ("key", "tall"),
+    [("deck", 0), ("deck", 2600), ("printings", 1400), ("picker", 0), ("proposal-rows", 0)],
+)
+def test_an_open_card_looks_the_same_whatever_its_text_size_was_before(
+    browser, key: str, tall: int, font: str
+) -> None:
+    case = (*_cases()[key][:5], None)
+
+    def sized_card(px: int, width: int):
+        ctx, page, inner = _show(browser, "", M.DISPLAYS[0], 1, font, case)
+        if tall:
+            page.evaluate("h => { document.getElementById('f').style.height = h + 'px'; }", tall)
+            inner.evaluate("() => document.documentElement.setAttribute('data-display', 'fullscreen')")
+        resized(page, inner, px, width)
+        inner.evaluate(RENAME, LONG_NAMES)
+        rest(inner)
+        return ctx, page, inner
+
+    def resized(page, inner, px: int, width: int) -> None:
+        page.evaluate("w => { document.getElementById('f').style.width = w + 'px'; }", width)
+        inner.evaluate(SIZED, px)
+        rest(inner)
+
+    def rest(inner) -> None:
+        for _ in range(6):
+            frame(inner)
+        settled(inner)
+
+    fresh = {}
+    looks = [(px, w) for w in (360, 412, 673) for px in (16, 20, 24, 28, 32)]
+    for px, w in looks:
+        ctx, _, inner = sized_card(px, w)
+        fresh[px, w] = inner.evaluate(PLACED)
+        ctx.close()
+    ctx, page, inner = sized_card(16, 360)
+    bad = []
+    for px, w in [
+        (32, 360),
+        (24, 360),
+        (16, 360),
+        (28, 360),
+        (32, 412),
+        (20, 412),
+        (28, 412),
+        (16, 412),
+        (32, 360),
+        (20, 360),
+        (24, 412),
+        (32, 673),
+        (16, 673),
+        (28, 673),
+        (20, 360),
+    ]:
+        resized(page, inner, px, w)
+        got = inner.evaluate(PLACED)
+        bad += [(px, w, a, b) for a, b in zip(fresh[px, w], got, strict=True) if a != b]
+    ctx.close()
+    assert bad == []
+
+
+@pytest.mark.parametrize("font", FONTS)
+@pytest.mark.parametrize(
+    "key", ["proposal-rows", "proposal-rows-back", "compare", "waiting", "deck", "picker"]
+)
+def test_a_long_word_stays_whole_at_every_text_size(browser, key: str, font: str) -> None:
+    whole = r"""() => [...document.querySelectorAll('.name')].flatMap(e => {
+      const li = e.closest('li, .row'), s = getComputedStyle(li), w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), out = [];
+      const room = li.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+      for (let t = w.nextNode(); t; t = w.nextNode()) for (const m of t.nodeValue.matchAll(/[^\s]+/g)) {
+        const g = document.createRange(); g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+        const rs = [...g.getClientRects()].filter(q => q.width > 0);
+        if (rs.length > 1 && !/[-/]/.test(m[0]) && rs.reduce((n, q) => n + q.width, 0) < room - 1) out.push(m[0]); }
+      return out; })"""
+    over = """() => [...document.querySelectorAll('li, .row')].flatMap(li => { const t = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
+      const parts = [...li.querySelectorAll('img, .ph')].map(e => ['picture', e.getBoundingClientRect()]);
+      for (let n = t.nextNode(); n; n = t.nextNode()) { const g = document.createRange(); g.selectNodeContents(n);
+        for (const q of g.getClientRects()) parts.push([n.nodeValue.trim().slice(0, 30), q]); }
+      return parts.flatMap(([a, p], i) => parts.slice(i + 1).filter(([, q]) => Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 &&
+        Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 4).map(([b]) => [a, b])); })"""
+    ctx, page, inner = _show(browser, "", M.DISPLAYS[0], 1, font, (*_cases()[key][:5], None))
+    inner.evaluate(RENAME, ["Asmoranomardicadaistinaculdacar", "Transcendental Reconnaissance"])
+    bad = []
+    for width in (320, 360, 412, 600, 673):
+        page.evaluate("w => { document.getElementById('f').style.width = w + 'px'; }", width)
+        for px in (16, 18, 20, 24, 28, 32):
+            inner.evaluate(SIZED, px)
+            for _ in range(5):
+                frame(inner)
+            bad += [(width, px, word) for word in inner.evaluate(whole)]
+            bad += [(width, px, "over", *hit) for hit in inner.evaluate(over)]
+            if inner.evaluate("document.documentElement.scrollWidth - innerWidth") > 0:
+                bad.append((width, px, "scrolls sideways"))
+    ctx.close()
+    assert bad == []
+
+
+@pytest.mark.parametrize("key", list(_cases()))
+def test_a_card_never_scrolls_inside_the_frame_that_fits_it(browser, key: str) -> None:
+    ctx, page, inner = _show(browser, key, M.DISPLAYS[0], 1, "")
+    bad = []
+    for px in (16, 24, 32):
+        inner.evaluate(SIZED, px)
+        for _ in range(4):
+            frame(inner)
+        tall = inner.evaluate("() => Math.ceil(document.body.getBoundingClientRect().height)")
+        page.evaluate("h => { document.getElementById('f').style.height = h + 'px'; }", tall)
+        frame(inner)
+        got = inner.evaluate(
+            "() => [document.documentElement.scrollHeight - innerHeight, document.body.offsetHeight]"
+        )
+        if got[0] > 1 and got[1] <= tall:
+            bad.append((px, got[0]))
+    ctx.close()
+    assert bad == []
+
+
+PILLS = """n => document.querySelectorAll('.name .pill').forEach(e => { let last;
+  const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+  for (let t = w.nextNode(); t; t = w.nextNode()) if (t.nodeValue.trim()) last = t;
+  last.replaceWith('not recognized at all here today'.slice(0, n)); })"""
+PILL_FAULTS = """() => [...document.querySelectorAll('.name .pill')].flatMap(e => { const n = e.closest('.name'),
+  r = n.parentElement.parentElement, was = r.classList.contains('wordy'), t = document.createRange(), out = [];
+  t.selectNodeContents(e);
+  const s = getComputedStyle(e), end = e.getBoundingClientRect().right - parseFloat(s.paddingRight);
+  const cut = t.getBoundingClientRect().right > end + 1, look = getComputedStyle(r);
+  e.style.maxWidth = 'none'; const long = e.getBoundingClientRect().width; e.style.maxWidth = '';
+  if (cut && long + parseFloat(s.marginLeft) <= r.clientWidth - parseFloat(look.paddingLeft) - parseFloat(look.paddingRight)) out.push('cut');
+  if (!was) return out;
+  const words = [...n.childNodes].filter(c => c !== e && c.textContent.trim());
+  r.classList.remove('wordy'); e.style.maxWidth = 'none';
+  const need = e.getBoundingClientRect().width + parseFloat(s.marginLeft), room = n.getBoundingClientRect().width;
+  const whole = words.every(c => { const g = document.createRange(); g.selectNodeContents(c);
+    return [...g.getClientRects()].every(q => q.width <= room) && !/\\S{12}/.test(c.textContent); });
+  r.classList.add('wordy'); e.style.maxWidth = '';
+  if (whole && need <= room) out.push('moved though it fits');
+  return out; })"""
+
+
+@pytest.mark.parametrize("key", ["picker", "scan"])
+@pytest.mark.parametrize("px", [16, 20, 24, 28, 32])
+def test_a_label_beside_a_name_is_whole_and_moves_its_row_only_when_it_must(
+    browser, key: str, px: int
+) -> None:
+    ctx, page, inner = _show(browser, key, M.DISPLAYS[0], 1, "")
+    inner.evaluate(SIZED, px)
+    bad = []
+    for width in (320, 360):
+        page.evaluate("w => { document.getElementById('f').style.width = w + 'px'; }", width)
+        for letters in range(4, 29, 2):
+            inner.evaluate(PILLS, letters)
+            for _ in range(4):
+                frame(inner)
+            bad += [(width, letters, fault) for fault in inner.evaluate(PILL_FAULTS)]
+    ctx.close()
+    assert bad == []
+
+
+def test_a_place_note_stays_inside_the_list_at_double_text(browser) -> None:
+    ctx, page, inner = _show(browser, "proposal-rows", M.DISPLAYS[0], 1, "")
+    page.evaluate("() => { document.getElementById('f').style.width = '320px'; }")
+    inner.evaluate(SIZED, 32)
+    for _ in range(4):
+        frame(inner)
+    got = inner.evaluate(
+        """() => { const list = document.querySelector('ul.changes').getBoundingClientRect();
+        return [...document.querySelectorAll('ul.changes .sub')].flatMap(e => { const g = document.createRange();
+          g.selectNodeContents(e); return [...g.getClientRects()].filter(q => q.right > list.right + 0.5).map(() => e.textContent); }); }"""
+    )
+    ctx.close()
+    assert got == []
+
+
+def test_the_count_of_a_compared_card_ends_its_row_at_every_text_size(browser) -> None:
+    ctx, page, inner = _show(browser, "compare", M.DISPLAYS[0], 1, "")
+    inner.evaluate(RENAME, LONG_NAMES)
+    seen, bad = 0, []
+    for width in (320, 360, 412):
+        page.evaluate("w => { document.getElementById('f').style.width = w + 'px'; }", width)
+        for px in (16, 20, 24, 32):
+            inner.evaluate(SIZED, px)
+            for _ in range(4):
+                frame(inner)
+            gaps = inner.evaluate(
+                """() => [...document.querySelectorAll('.row.plain > .qty')].map(e => { const r = e.parentElement,
+                g = document.createRange(); g.selectNodeContents(e);
+                return r.getBoundingClientRect().right - parseFloat(getComputedStyle(r).paddingRight) - g.getBoundingClientRect().right; })"""
+            )
+            seen += len(gaps)
+            bad += [(width, px, round(gap, 1)) for gap in gaps if abs(gap) > 1.5]
+    ctx.close()
+    assert seen and bad == []
 
 
 def _row_faults(got: dict, display: str, text: int) -> list[str]:
