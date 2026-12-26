@@ -113,6 +113,7 @@ class CollectionError(Exception):
         self.kind = kind
         self.retry_after = retry_after
         self.in_flight: dict[str, Any] | None = None
+        self.accepted = False
 
 
 def _clean(value: Any, limit: int) -> str:
@@ -1077,7 +1078,9 @@ class CollectionService:
                 merged["tags"] = tag_ids
                 if check_tags:
                     try:
-                        seen = await self._tags_seen(sub, {rid: tag_ids}, {rid: name or row_out(rec)["name"]})
+                        seen, _whole = await self._tags_seen(
+                            sub, {rid: tag_ids}, {rid: name or row_out(rec)["name"]}
+                        )
                         merged["tags"] = seen.get(rid, [])
                     except CollectionError:
                         unread = True
@@ -1093,30 +1096,37 @@ class CollectionService:
             if "tags" in changes:
                 changes = {**changes, "tags": sorted(changes["tags"])}
             wrong = [k for k, want in changes.items() if read.get(k, out.get(k)) != want]
+            later = tag_ids is not None and not check_tags
             self.decks.db.audit(
                 "collection_updated",
                 sub=sub,
-                detail={"id": rid, "fields": sorted(changes), "verified": not wrong and not unread},
+                detail={
+                    "id": rid,
+                    "fields": sorted(changes),
+                    "verified": None if later and not wrong else not wrong and not unread,
+                },
             )
-            if unread:
-                raise CollectionError("unavailable", TAGS_UNREAD)
-            if wrong:
-                raise CollectionError(
+            if unread or wrong:
+                told = CollectionError(
                     "unavailable",
-                    "Archidekt accepted the change but answered with other values for: "
+                    TAGS_UNREAD
+                    if not wrong
+                    else "Archidekt accepted the change but answered with other values for: "
                     + ", ".join(wrong)
                     + ".",
                 )
-            if not check_tags and tag_ids is not None:
+                told.accepted = True
+                raise told
+            if later:
                 return {"row": row, "wrong": wrong, "sent_tags": tag_ids}
             return {"row": row, "wrong": wrong}
 
     async def _tags_seen(
         self, sub: str, sent: dict[int, list[int]], names: dict[int, str]
-    ) -> dict[int, list[int]]:
+    ) -> tuple[dict[int, list[int]], bool]:
         uid = self._user_id(sub)
 
-        async def look() -> dict[int, list[int]]:
+        async def look() -> tuple[dict[int, list[int]], bool]:
             seen: dict[int, list[int]] = {}
             if len(sent) <= TAGS_READ_BY_NAME:
                 for rid in sent:
@@ -1127,7 +1137,7 @@ class CollectionService:
                             raise
                         continue
                     seen[rid] = collection_tags.record_tag_ids(rec)
-                return seen
+                return seen, True
             for page in range(1, collection_tags.WHOLE_PAGES + 1):
                 body = await self._run(
                     sub,
@@ -1139,24 +1149,25 @@ class CollectionService:
                     if isinstance(rec, dict) and rec.get("id") in sent:
                         seen[rec["id"]] = collection_tags.record_tag_ids(rec)
                 if len(seen) == len(sent) or not body.get("next"):
-                    break
-            return seen
+                    return seen, True
+            return seen, False
 
-        return await settled(look, lambda seen: tags_missing(sent, seen))
+        return await settled(look, lambda got: tags_missing(sent, got[0]))
 
     async def check_tags(
         self, sub: str, sent: dict[int, list[int]], rows: dict[int, dict[str, Any]]
-    ) -> set[int]:
+    ) -> tuple[set[int], set[int]]:
         if not sent:
-            return set()
-        seen = await self._tags_seen(sub, sent, {rid: str(rows[rid]["name"]) for rid in sent})
-        off = tags_missing(sent, seen)
+            return set(), set()
+        seen, whole = await self._tags_seen(sub, sent, {rid: str(rows[rid]["name"]) for rid in sent})
+        unread = set() if whole else sent.keys() - seen.keys()
+        off = tags_missing(sent, seen) - unread
         if off:
             tags = await self.tags(sub)
             for rid in off:
                 collection_tags.name_rows([rows[rid]], [{"tags": seen.get(rid, [])}], tags)
                 self._wrote(sub, rid, rows[rid], ("tags",))
-        return off
+        return off, unread
 
     async def remove(
         self,
@@ -2857,6 +2868,18 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         def undo_token() -> str:
             return _keep_undo(sub, kept) if kept else ""
 
+        async def tags_checked() -> str:
+            nonlocal done
+            try:
+                off, unread = await service.check_tags(sub, sent, changed)
+            except CollectionError:
+                return f" {TAGS_UNREAD}"
+            done -= len(off)
+            failed.extend(
+                f"{changed[rid]['name']} (Archidekt does not show the tags that were sent)" for rid in off
+            )
+            return f" {TAGS_UNREAD}" if unread else ""
+
         for rid, name in rows:
             try:
                 if doing == "remove":
@@ -2890,6 +2913,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                     unsure = _may_have_landed(exc)
                     if not (done or failed or unsure):
                         raise
+                    unread = await tags_checked()
                     text = (
                         f"{_cards(done)} {'removed' if doing == 'remove' else 'changed'}, then it stopped: "
                     )
@@ -2900,22 +2924,14 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                             "through too."
                         )
                     return bulk_notice(
-                        sub, "error", text + refusals.could_not_change(failed), undo=undo_token()
+                        sub, "error", text + unread + refusals.could_not_change(failed), undo=undo_token()
                     )
                 failed.append(f"{name or rid} ({exc})")
         if doing == "remove":
             text = f"{_cards(done)} removed from your binder."
             undo = undo_token()
         else:
-            unread = ""
-            try:
-                off = await service.check_tags(sub, sent, changed)
-                done -= len(off)
-                failed += [
-                    f"{changed[rid]['name']} (Archidekt does not show the tags that were sent)" for rid in off
-                ]
-            except CollectionError:
-                unread = f" {TAGS_UNREAD}"
+            unread = await tags_checked()
             text = f"{BULK_SAID[doing]} on {_cards(done)}.{unread}"
             undo = ""
         text += refusals.could_not_change(failed)
@@ -3767,7 +3783,9 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             else:
                 code = "err=invalid"
         except CollectionError as exc:
-            if exc.kind in ("not_linked", "auth"):
+            if exc.accepted:
+                code = bulk_notice(sub, "error", str(exc))
+            elif exc.kind in ("not_linked", "auth"):
                 code = "err=link"
             elif exc.kind in ("unavailable", "rate_limited", "busy"):
                 code = "err=lookup"
@@ -4214,14 +4232,14 @@ def add_collection_tools(server: MCPServer, service: CollectionService) -> None:
                 sent[rid] = got["sent_tags"]
             result["tagged"].append({"id": e["id"], "name": got["row"]["name"], "tags": got["row"]["tags"]})
         try:
-            off = await service.check_tags(sub, sent, rows)
+            off, unread = await service.check_tags(sub, sent, rows)
         except CollectionError as exc:
             return [f"the tags were sent, but the binder could not be read back to check them: {exc}"]
         for told in result["tagged"]:
             told["tags"] = rows[_rid(told["id"])]["tags"]
         return [
             f"{rows[rid]['name']}: Archidekt's binder does not show the tags that were sent" for rid in off
-        ]
+        ] + [f"{rows[rid]['name']}: too far down the binder to check its tags" for rid in unread]
 
     async def apply_changes(sub: str, changes: dict[str, Any], progress: dict[str, Any]) -> dict[str, Any]:
         adds = changes.get("add") or []

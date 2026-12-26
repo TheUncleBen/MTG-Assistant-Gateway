@@ -43,7 +43,12 @@ def _pages(rows: dict[int, list[dict]], *, last: int):
 
 async def _checked(monkeypatch, kind: str, op: dict, rows: dict[int, list[dict]], *, last: int) -> tuple:
     read, calls = _pages(rows, last=last)
+
+    async def not_found(decks, sub, name):
+        return []
+
     monkeypatch.setattr(account_lists, "read", read)
+    monkeypatch.setattr(account_lists, "_found_on_archidekt", not_found)
     wrong = await account_lists._check(None, "member", kind, [op], {})
     said = account_lists.applied_text({"list": kind}, {"verified": not wrong, "mismatches": wrong})
     return wrong, said, calls

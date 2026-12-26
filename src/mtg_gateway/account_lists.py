@@ -286,13 +286,19 @@ async def _all_customs(decks: DeckService, sub: str) -> tuple[list[dict[str, Any
     return items, False
 
 
+async def _found_on_archidekt(decks: DeckService, sub: str, name: str) -> list[dict[str, Any]]:
+    search = name.split(" // ")[0]
+    body = await _get(decks, sub, lambda token, *_: decks.client.custom_cards(token, search, 1))
+    return [_custom(c) for c in body.get("results") or [] if isinstance(c, dict)]
+
+
 async def _custom_now(
     decks: DeckService, sub: str, items: list[dict[str, Any]], whole: bool, card_id: Any, name: str
 ) -> dict[str, Any] | None:
     hit = next((x for x in items if x["id"] == card_id), None)
     if hit is None and not whole:
-        found = await read(decks, sub, "custom_cards", search=name.split(" // ")[0])
-        hit = next((x for x in found["items"] if x["id"] == card_id), None)
+        found = await _found_on_archidekt(decks, sub, name)
+        hit = next((x for x in found if x["id"] == card_id), None)
     return hit
 
 
@@ -693,7 +699,7 @@ async def _custom_by_name(
         now["items"], now["whole"] = await _all_customs(decks, sub)
     hits = named(now["items"])
     if not hits and not now["whole"]:
-        hits = named((await read(decks, sub, "custom_cards", search=want.split(" // ")[0]))["items"])
+        hits = named(await _found_on_archidekt(decks, sub, want))
     if not hits:
         raise DeckError("not_found", f"You have no custom card called “{want}”.")
     if len(hits) > 1:
@@ -1011,7 +1017,7 @@ async def _check(
         mine, whole = await _all_customs(decks, sub)
         for n, op in enumerate(ops):
             cid = op.get("id") or (made.get(n) or {}).get("id")
-            hit = next((x for x in mine if x["id"] == cid), None)
+            hit = await _custom_now(decks, sub, mine, whole, cid, str(op["name"]))
             if hit is None and not whole:
                 out.append(_not_reached(op["name"], "custom cards"))
             elif op["op"] == "delete":

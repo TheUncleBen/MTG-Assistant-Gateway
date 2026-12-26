@@ -14,6 +14,7 @@ from mtg_gateway.decks import BACKUP_WITHOUT_CUSTOMS, DeckError
 
 from .conftest import Stack
 from .test_binder_release3 import _seed as seed_binder
+from .test_binder_release3 import linked
 from .test_deck_custom_cards import _custom
 from .test_decks_and_proxy import linked_user
 
@@ -162,10 +163,15 @@ async def test_a_backup_copy_that_could_not_take_the_custom_cards_says_so_and_th
 ) -> None:
     await linked_user(stack)
     _customs(stack)
-    stack.ark.decks[42]["customCards"] = [_custom_row(901, stack.ark.account.customs["amy"][0], 2, "Ramp")]
+    mentor, amys = stack.ark.account.customs["alice"][0], stack.ark.account.customs["amy"][0]
+    stack.ark.decks[42]["customCards"] = [
+        _custom_row(901, amys, 2, "Ramp"),
+        _custom_row(902, mentor, 1, "Draw"),
+    ]
     out = await _edit(stack, 2)
     assert out["state"] == "applied" and out["result"]["backup_deck_id"], out
     assert out["result"]["backup_missing"] == BACKUP_WITHOUT_CUSTOMS
+    assert [r[0] for r in _custom_view(stack, int(out["result"]["backup_deck_id"]))] == [41]
     assert BACKUP_WITHOUT_CUSTOMS in out["applied_text"]
     again = await _edit(stack, 1)
     assert again["result"]["backup_reused"] and BACKUP_WITHOUT_CUSTOMS in again["applied_text"], again
@@ -294,7 +300,7 @@ async def test_many_tagged_entries_are_checked_with_one_reading_of_the_binder(st
     for r in ids:
         stack.ark.collections["alice"][r]["tags"] = [7]
     stack.ark.calls.clear()
-    assert await service.check_tags(SUB, {r: [7] for r in ids}, rows) == set()
+    assert await service.check_tags(SUB, {r: [7] for r in ids}, rows) == (set(), set())
     assert len(stack.ark.calls) == 1, stack.ark.calls
 
 
@@ -316,3 +322,108 @@ async def test_tags_sent_but_not_readable_afterwards_are_not_called_a_mismatch(
     out = await decks.collection_apply(SUB, {"tag": [entry]}, {})
     assert out["verified"] is False and "could not be read back" in out["mismatches"][0], out
     assert stack.ark.collections["alice"][ids[0]]["tags"] == [7]
+
+
+@pytest.mark.parametrize("foreign", [False, True])
+async def test_a_custom_card_past_the_pages_read_is_never_called_someone_elses(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch, foreign: bool
+) -> None:
+    await linked_user(stack)
+    _customs(stack)
+    stack.ark.account.customs_page_size = 1
+    monkeypatch.setattr(decks_mod.DeckService, "MAX_CUSTOM_LIST_PAGES", 1)
+    mentor, ranger = stack.ark.account.customs["alice"]
+    rows = [_custom_row(901, mentor, 1, "Ramp"), _custom_row(902, ranger, 1, "Draw")]
+    if foreign:
+        rows.append(_custom_row(903, stack.ark.account.customs["amy"][0], 1, "Draw"))
+    stack.ark.decks[42]["customCards"] = rows
+    if foreign:
+        with pytest.raises(DeckError) as exc:
+            await _clone(stack)
+        assert "Amy's Secret" in str(exc.value) and "Old Ranger" not in str(exc.value)
+        assert "another Archidekt member" not in str(exc.value)
+        return
+    out = await _clone(stack)
+    assert out["state"] == "applied" and "left_out_custom_cards" not in out["result"], out
+    assert _custom_view(stack, int(out["result"]["deck_id"])) == _custom_view(stack, 42)
+
+
+async def test_a_long_list_costs_one_search_more_and_a_changed_card_past_it_is_still_checked(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await linked_user(stack)
+    _customs(stack)
+    stack.ark.account.customs_page_size = 1
+    monkeypatch.setattr(account_lists, "CHECK_PAGES", 1)
+    decks = stack.h.app.state.gateway.decks
+    stack.ark.calls.clear()
+    change = {"op": "edit", "name": "Old Ranger", "fields": {"frontText": "Vigilance"}}
+    p = await decks.propose_lists(SUB, "custom_cards", [change])
+    assert len(stack.ark.calls) == 2, stack.ark.calls
+    out = await decks.apply(SUB, p["proposal_id"], via="browser")
+    assert out["state"] == "applied" and out["result"]["verified"] is True, out
+
+
+async def test_the_binder_page_says_that_a_change_was_taken_when_its_tags_could_not_be_read(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    b = await linked(stack)
+    _tag(stack)
+    [rid] = seed_binder(stack, 1)
+    name = stack.ark.collections["alice"][rid]["card"]["oracleCard"]["name"]
+
+    async def down(*_a: object, **_k: object) -> None:
+        raise CollectionError("unavailable", "Archidekt is not answering.")
+
+    monkeypatch.setattr(_binder(stack), "_tags_seen", down)
+    try:
+        csrf = await b.csrf("/collection")
+        form = {"csrf": csrf, "action": "details", "id": rid, "name": name, "tags_shown": "1"}
+        r = await b.http.post("/collection", data={**form, "tag:Trade": "1"})
+        page = (await b.http.get(r.headers["location"])).text
+        assert "Archidekt took the change" in page, r.headers["location"]
+        assert stack.ark.collections["alice"][rid]["tags"] == [7]
+    finally:
+        await b.aclose()
+
+
+async def test_a_bulk_tag_change_that_stops_early_still_checks_what_it_sent(stack: Stack) -> None:
+    b = await linked(stack)
+    _tag(stack)
+    ids = seed_binder(stack, 2)
+    inner = stack.ark.transport.handler
+    sent: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "PATCH" and request.url.path.startswith("/api/collection/v2/"):
+            sent.append(request.url.path)
+            if len(sent) > 1:
+                return httpx.Response(503, json={"detail": "Service unavailable."})
+            body = {k: v for k, v in json.loads(request.content).items() if k != "tags"}
+            request = httpx.Request("PATCH", request.url, headers=request.headers, json=body)
+        return inner(request)
+
+    try:
+        csrf = await b.csrf("/collection")
+        stack.ark.transport.handler = handler
+        names = [stack.ark.collections["alice"][r]["card"]["oracleCard"]["name"] for r in ids]
+        form = {"csrf": csrf, "action": "bulk", "do": "tags", "tags": ["Trade"]}
+        form["sel"] = [f"{rid} {name}" for rid, name in zip(ids, names, strict=True)]
+        r = await b.http.post("/collection", data=form)
+        page = (await b.http.get(r.headers["location"])).text
+        assert "0 cards changed, then it stopped" in page, page[:3000]
+        assert "Archidekt does not show the tags that were sent" in page
+    finally:
+        await b.aclose()
+
+
+async def test_an_entry_past_the_pages_read_is_not_called_a_mismatch(
+    stack: Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await linked_user(stack)
+    ids = seed_binder(stack, 8)
+    monkeypatch.setattr(collection_mod.collection_tags, "WHOLE_PAGES", 1)
+    monkeypatch.setattr(collection_mod.collection_tags, "WHOLE_PAGE_SIZE", 5)
+    rows = {r: {"id": r, "name": "x", "tags": []} for r in ids}
+    off, unread = await _binder(stack).check_tags(SUB, {r: [] for r in ids}, rows)
+    assert off == set() and len(unread) == 3

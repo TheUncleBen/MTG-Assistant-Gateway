@@ -2885,7 +2885,7 @@ def left_out_customs_text(names: list[str]) -> str:
     )
 
 
-BACKUP_WITHOUT_CUSTOMS = "The backup copy does not hold this deck's custom cards."
+BACKUP_WITHOUT_CUSTOMS = "The backup copy does not hold all of this deck's custom cards."
 
 
 def custom_card_entry(p: dict[str, Any], row: Any) -> dict[str, Any]:
@@ -6973,7 +6973,7 @@ class DeckService:
                     logger.info("backup %s: card marks not set (%s)", copy["id"], exc.kind)
                 else:
                     await self._mark_copy(sub, str(copy["id"]), copy_marks(plain, made_copy)[0])
-            without_customs = not await self._add_customs(sub, str(copy["id"]), deck.custom_cards)
+            without_customs = not await self._backup_customs(sub, str(copy["id"]), deck)
             written_within = math.ceil(time.monotonic() - started)
         backup = {"backup_deck_id": str(copy["id"]), "backup_url": str(copy.get("url") or "")}
         made = {
@@ -7001,7 +7001,25 @@ class DeckService:
             return {**backup, "backup_missing": BACKUP_WITHOUT_CUSTOMS}
         return backup
 
-    async def _add_customs(self, sub: str, copy_id: str, rows: list[Any]) -> bool:
+    async def _backup_customs(self, sub: str, copy_id: str, deck: Deck) -> bool:
+        took = await self._add_customs(sub, copy_id, deck.custom_cards)
+        if took is not None:
+            return took
+        try:
+            own, unknown, _names = await self._split_customs(sub, deck)
+        except DeckError as exc:
+            logger.info("backup %s: custom cards not looked up (%s)", copy_id, exc.kind)
+            return False
+        if unknown or len(own) < len(deck.custom_cards):
+            await self._add_own_customs(sub, copy_id, own, unknown)
+        return False
+
+    async def _add_own_customs(self, sub: str, copy_id: str, own: list[Any], unknown: list[Any]) -> None:
+        await self._add_customs(sub, copy_id, own)
+        for row in unknown:
+            await self._add_customs(sub, copy_id, [row])
+
+    async def _add_customs(self, sub: str, copy_id: str, rows: list[Any]) -> bool | None:
         entries = [custom_row_add(c) for c in rows if c.custom_card_id is not None]
         for start in range(0, len(entries), CARD_WRITE_BATCH):
             part = entries[start : start + CARD_WRITE_BATCH]
@@ -7009,7 +7027,7 @@ class DeckService:
                 answer = await self._call(sub, self.client.modify_cards, copy_id, part)
             except DeckError as exc:
                 logger.info("copy %s: custom cards not added (%s)", copy_id, exc.kind)
-                return False
+                return None if exc.http_status == 400 and start == 0 else False
             added = answer.get("add") if isinstance(answer, dict) else None
             landed = {a.get("patchId") for a in added or [] if isinstance(a, dict)}
             if any(e["patchId"] not in landed for e in part):
@@ -7017,12 +7035,14 @@ class DeckService:
                 return False
         return len(entries) == len(rows)
 
-    async def _split_customs(self, sub: str, deck: Deck) -> tuple[list[Any], list[str]]:
+    async def _split_customs(self, sub: str, deck: Deck) -> tuple[list[Any], list[Any], list[str]]:
         ids = [c.custom_card_id for c in deck.custom_cards if c.custom_card_id is not None]
-        own = await self.own_custom_cards(sub, ids) if ids else {}
-        keep = [c for c in deck.custom_cards if c.custom_card_id is None or c.custom_card_id in own]
-        names = [c.name for c in deck.custom_cards if c not in keep]
-        return keep, list(dict.fromkeys(names))
+        mine, whole = await self.own_custom_cards(sub, ids) if ids else ({}, True)
+        own = [c for c in deck.custom_cards if c.custom_card_id is None or c.custom_card_id in mine]
+        rest = [c for c in deck.custom_cards if c not in own]
+        if not whole:
+            return own, rest, []
+        return own, [], list(dict.fromkeys(c.name for c in rest))
 
     COLLECTION_TARGET = "collection"
     COLLECTION_NAME = "Your binder"
@@ -7153,7 +7173,7 @@ class DeckService:
         pid = secrets.token_urlsafe(12)
         cards = sum(c.quantity for c in deck.cards)
         try:
-            _own, left_out = await self._split_customs(sub, deck)
+            _own, _unknown, left_out = await self._split_customs(sub, deck)
         except DeckError as exc:
             logger.info("clone of %s: custom cards not looked up (%s)", deck.id, exc.kind)
             left_out = []
@@ -7184,8 +7204,8 @@ class DeckService:
         name = clean_text(str((row.get("changes") or {}).get("name") or "")) or f"Copy of - {deck.name}"
         folder_id = (row.get("changes") or {}).get("folder_id")
         folder = str(int(folder_id)) if folder_id is not None else None
-        own, left_out = await self._split_customs(sub, deck)
-        deck = dataclasses.replace(deck, custom_cards=own)
+        own, unknown, left_out = await self._split_customs(sub, deck)
+        deck = dataclasses.replace(deck, custom_cards=own + unknown)
         plain = dataclasses.replace(deck, custom_cards=[])
         copy = await self._call(
             sub, lambda token, *_: self.client.copy_deck(token, deck, name=name, folder_id=folder)
@@ -7232,9 +7252,9 @@ class DeckService:
         entries = [] if cards_off(verified, plain) else copy_marks(plain, verified)[0]
         if entries:
             await self._mark_copy(sub, str(copy["id"]), entries)
-        if own:
-            await self._add_customs(sub, str(copy["id"]), own)
-        if entries or own:
+        if deck.custom_cards:
+            await self._add_own_customs(sub, str(copy["id"]), own, unknown)
+        if entries or deck.custom_cards:
             verified = await read(lambda now: cards_off(now) or details_off(now) or marks_off(now))
         mismatches = cards_off(verified) or marks_off(verified)
         fields = details_off(verified)
@@ -8963,7 +8983,7 @@ class DeckService:
 
     MAX_CUSTOM_LIST_PAGES = 20
 
-    async def own_custom_cards(self, sub: str, ids: list[int]) -> dict[int, str]:
+    async def own_custom_cards(self, sub: str, ids: list[int]) -> tuple[dict[int, str], bool]:
         from . import account_lists
 
         want, found = set(ids), {}
@@ -8973,8 +8993,8 @@ class DeckService:
                 if isinstance(item.get("id"), int) and item["id"] in want:
                     found[item["id"]] = str(item.get("name") or "")
             if want <= found.keys() or not got.get("more"):
-                break
-        return found
+                return found, True
+        return found, False
 
     @_dedupe
     async def propose_custom_cards(self, sub: str, deck_id: str, changes: Any) -> dict[str, Any]:
@@ -8987,7 +9007,7 @@ class DeckService:
             kept["read"] = (time.monotonic(), deck.id, pickle.dumps(deck))
         self.recheck_waiting(sub, deck)
         adds = [w["custom_card_id"] for w in wanted if w["action"] == "add"]
-        names = await self.own_custom_cards(sub, adds) if adds else {}
+        names = (await self.own_custom_cards(sub, adds))[0] if adds else {}
         _plan, rows = custom_card_rows(deck, wanted, names)
         pid = secrets.token_urlsafe(12)
         self._save_proposal(
