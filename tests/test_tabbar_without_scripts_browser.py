@@ -1,14 +1,30 @@
 from __future__ import annotations
 
+from collections import Counter
+
 import pytest
 
+from .test_overflow_sweep_browser import _seed, server
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .test_topbar_browser import _open, _session, chromium, server
+from .test_topbar_browser import _open, _session, chromium
 from .waits import resize
 
 __all__ = ["chromium", "server"]
 
+STICKY = """() => {
+  const out = [], top = document.querySelector('.tabbar').getBoundingClientRect().top;
+  const bars = [...document.querySelectorAll('main .ui-bar')]
+    .filter(e => getComputedStyle(e).position === 'sticky');
+  for (let y = 0; y < document.documentElement.scrollHeight; y += 200) {
+    scrollTo(0, y);
+    for (const e of bars) {
+      const b = e.getBoundingClientRect();
+      if (b.height && b.top < innerHeight) out.push(top - b.bottom);
+    }
+  }
+  return out;
+}"""
 BAR = """() => {
   const bar = document.querySelector('.tabbar'), foot = bar.getBoundingClientRect(),
     more = bar.querySelector('details.more');
@@ -24,6 +40,7 @@ BAR = """() => {
   const sheet = more.querySelector('.menu.sheet').getBoundingClientRect();
   more.open = false;
   return {labels: items.map(i => i.label), rows: new Set(items.map(i => i.row)).size,
+    row_sizes: [...new Set(items.map(i => i.row))].map(r => items.filter(i => i.row === r).length),
     gap: Math.min(...pairs.map(([a, b]) => b.left - a.right)),
     steps: pairs.map(([a, b]) => b.middle - a.middle),
     left: Math.min(...items.map(i => i.left)), right: innerWidth - Math.max(...items.map(i => i.right)),
@@ -62,9 +79,24 @@ def test_without_scripts_doubled_labels_that_would_overlap_take_two_rows(
     got = _bar(chromium, server, width, "text")
     assert got["labels"] == ["Home", "Decks", "Binder", "Assistant", "More"]
     assert got["gap"] >= 8 and got["left"] >= 0 and got["right"] >= 0, got
-    assert got["rows"] == 2 and got["height"] <= got["room"], got
+    assert got["row_sizes"] == [3, 2] and got["height"] <= got["room"], got
     assert max(got["steps"][:2]) - min(got["steps"][:2]) < 1, got
     assert got["sheet"]["bottom"] <= got["top"] and got["sheet"]["top"] >= 0, got
+
+
+@pytest.mark.parametrize("size", ["", "text"])
+def test_the_buttons_that_stay_in_view_never_cover_the_menu(chromium, server: Server, size: str) -> None:
+    sid, _ = _seed(server)
+    with _session(chromium) as browser:
+        ctx = browser.new_context(viewport={"width": 360, "height": 780}, java_script_enabled=False)
+        ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
+        page = ctx.new_page()
+        _open(page, f"{server.base}/proposals")
+        if size:
+            page.evaluate(TEXT_200)
+        gaps = page.evaluate(STICKY)
+    steady, times = Counter(round(gap, 1) for gap in gaps).most_common(1)[0]
+    assert times > 3 and steady >= 4, gaps
 
 
 def test_the_opened_menu_stays_on_a_short_screen(chromium, server: Server) -> None:

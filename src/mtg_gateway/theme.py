@@ -1041,11 +1041,14 @@ _MOBILE_RULES = """
   @media (scripting:none){
     body{b} .tabbar{display:flex;flex-wrap:wrap}
     body{b} .tabbar > a,body{b} .tabbar details.more{font-size:var(--tab-label);
-      --tab-over:calc(3.55em - 20vw);flex:1 1 max(20%,min(33%,var(--tab-over) * 9999))}
+      --tab-over:calc(3.55em - 20vw);flex:1 1 max(20%,min(33%,var(--tab-over) * 99999))}
     body{b} .tabbar details.more{position:static}
     body{b} .tabbar details.more .menu.sheet{position:absolute;font-size:1rem;
-      max-height:calc(100vh - 100% - 16px);max-height:calc(100dvh - 100% - 16px);overflow-y:auto;
-      bottom:max(56px + env(safe-area-inset-bottom) + min(.5rem,8px),min(100% + 8px,var(--tab-over) * 9999))}
+      max-height:max(100vh - 100% - 16px,var(--tab-over) * -99999);
+      max-height:max(100dvh - 100% - 16px,var(--tab-over) * -99999);overflow-y:auto;
+      bottom:max(56px + env(safe-area-inset-bottom) + min(.5rem,8px),min(100% + 8px,var(--tab-over) * 99999))}
+    body{b}.has-tabbar :is(.ui-bar,.toast){bottom:calc(max(56px,4rem,min(5.5rem,(2.79rem - 20vw) * 99999))
+      + env(safe-area-inset-bottom) + .5rem)}
   }
 """
 _RAIL_RULES = """
