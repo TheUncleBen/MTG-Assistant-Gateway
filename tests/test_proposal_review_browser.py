@@ -148,7 +148,8 @@ LABEL_FITS = """() => [...document.querySelectorAll('ul.changes li')].map(li => 
     word.setEnd(text, m.index + m[0].length);
     if (new Set([...word.getClientRects()].map(q => Math.round(q.top))).size > 1) split.push(m[0]);
   }
-  return {label: act.textContent, over: act.scrollWidth - act.clientWidth, room: n.width / r.width,
+  return {label: act.textContent, list: li.parentElement.clientWidth,
+          over: act.scrollWidth - act.clientWidth, room: n.width / r.width,
           lines: whole.getClientRects().length, split: split,
           inside: a.left >= r.left - 0.5 && a.right <= r.right + 0.5,
           clear: a.right <= n.left + 0.5 || a.bottom <= n.top + 0.5};
@@ -207,7 +208,8 @@ def test_every_change_label_fits_its_box(server: Server, tmp_path: Path) -> None
                     ]
                     assert not bad, (vw, zoom, bad)
                     if zoom == "none":
-                        assert all(g["lines"] <= g["label"].count(" ") + 1 for g in got), (vw, got)
+                        assert not [g for g in got if g["lines"] > (1 if g["list"] >= 500 else 2)], vw
+                        assert vw != 673 or got[0]["list"] >= 500, got[0]
                     assert all(not g["split"] for g in got), (vw, zoom, got)
                     ctx.close()
         finally:

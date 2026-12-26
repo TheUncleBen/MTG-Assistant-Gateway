@@ -136,9 +136,13 @@ def test_a_long_server_name_never_pushes_the_bar_past_the_window(screen, server,
             ".topbar .topsearch{min-width:0!important;max-width:7rem!important}",
             lambda got: got["room"] < got["hint"],
         ),
+        (
+            ".topbar .topsearch input{padding-right:28rem!important}",
+            lambda got: got["room"] < got["hint"],
+        ),
         (".topbar a.bell{display:none!important}", lambda got: not got["inBar"]),
     ],
-    ids=["gap", "rows", "hint", "bell"],
+    ids=["gap", "rows", "hint", "padding", "bell"],
 )
 def test_the_bar_check_sees_a_planted_fault(screen, server, css, sees):  # noqa: F811
     page = screen("laptop")

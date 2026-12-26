@@ -272,6 +272,49 @@ def test_a_big_proposal_shows_a_few_rows_and_loads_the_rest_on_show_all() -> Non
             browser.close()
 
 
+def _counted(changed: int, same: int) -> list[dict]:
+    kept = [{"kind": "change", "name": f"Kept {i}", "before": 1, "after": 1} for i in range(same)]
+    return [{"kind": "add", "name": f"Card {i}", "qty": 1} for i in range(changed)] + kept
+
+
+@pytest.mark.parametrize(
+    ("sent", "whole", "words", "summary"),
+    [
+        (_counted(6, 1), _counted(6, 1), "Show all 6 changes", "6 changes"),
+        (_counted(7, 1), _counted(57, 4), "Show all 57 changes", "57 changes"),
+        (_counted(1, 6), _counted(1, 6), "Show all", "1 change"),
+    ],
+)
+def test_a_count_that_stays_the_same_is_not_one_of_the_changes_to_show(
+    sent: list[dict], whole: list[dict], words: str, summary: str
+) -> None:
+    from playwright.sync_api import sync_playwright
+
+    from mtg_gateway.approve import rows_summary
+
+    exe = _chromium_or_skip()
+    short = {**PROPOSAL, "rows": sent, "card_summary": ""}
+    if len(sent) < len(whole):
+        short |= {"rows_total": len(whole), "rows_summary": rows_summary(whole)}
+    refused = {"ok": False, "message": "Not now."}
+    with sync_playwright() as p:
+        browser = _browser(p, exe)
+        try:
+            card = _open(browser.new_page(), {"structuredContent": short}, get_reply=refused)
+            more = card.locator("#more")
+            more.wait_for()
+            assert more.inner_text().replace("\xa0", " ") == words
+            assert card.locator("#summary").inner_text().replace("\xa0", " ") == summary
+            more.click()
+            if len(sent) < len(whole):
+                card.locator("#more:not([disabled])").wait_for()
+                assert more.inner_text().replace("\xa0", " ") == words
+            else:
+                more.wait_for(state="detached")
+        finally:
+            browser.close()
+
+
 def test_reject_sends_the_reason_typed() -> None:
     from playwright.sync_api import sync_playwright
 

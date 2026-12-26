@@ -244,6 +244,11 @@ button:disabled{opacity:1;cursor:wait}
     for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i][0] === kind) return i;
     return GROUPS.length;
   }
+  function kindOf(r) { return r.kind === "change" && +r.after === +r.before ? "same" : r.kind; }
+  function changesOf(rows, total, summary) {
+    var kinds = rows.length < total && summary && summary.groups;
+    return total - (kinds ? +kinds.same || 0 : rows.filter(function (r) { return r && kindOf(r) === "same"; }).length);
+  }
   function summaryFor(p, rows) {
     var nd = rows.filter(function (r) { return r && r.kind === "new_deck"; })[0];
     var warn = Array.isArray(p.warnings) ? p.warnings.length : 0;
@@ -253,7 +258,7 @@ button:disabled{opacity:1;cursor:wait}
       return what.charAt(0).toUpperCase() + what.slice(1) + ", " + Number(nd.cards || 0) + " cards" +
         (nd.side_cards ? " (+" + Number(nd.side_cards) + " sideboard)" : "") + ", " + (nd.private ? "private" : "public") + warnText;
     }
-    var total = Math.max(rows.length, Number(p.rows_total) || 0);
+    var total = changesOf(rows, Math.max(rows.length, Number(p.rows_total) || 0), p.rows_summary);
     return (p.card_summary || total + " change" + (total === 1 ? "" : "s")) + warnText;
   }
   function statusNote(p) {
@@ -635,7 +640,7 @@ button:disabled{opacity:1;cursor:wait}
   function renderRows(list, rows, limit, total, summary) {
     total = Math.max(rows.length, Number(total) || 0);
     var kinds = rows.length < total && summary && summary.groups || null;
-    var sorted = rows.map(function (r, i) { return [groupOf(r.kind === "change" && +r.after === +r.before ? "same" : r.kind), i, r]; }).sort(function (a, b) {
+    var sorted = rows.map(function (r, i) { return [groupOf(kindOf(r)), i, r]; }).sort(function (a, b) {
       return a[0] - b[0] || a[1] - b[1];
     });
     list.replaceChildren();
@@ -660,7 +665,7 @@ button:disabled{opacity:1;cursor:wait}
     }
     if (shown < total) {
       var more = el("li", "more-row");
-      var btn = el("button", "more", "Show all " + total + " changes"); btn.type = "button"; btn.id = "more";
+      var many = changesOf(rows, total, summary), btn = el("button", "more", "Show all" + (many > 1 ? " " + many + " changes" : "")); btn.type = "button"; btn.id = "more";
       btn.onclick = function () {
         if (rows.length >= total) { renderRows(list, rows, rows.length, total, summary); reportSize(); return; }
         showAll(list, btn);
@@ -671,13 +676,14 @@ button:disabled{opacity:1;cursor:wait}
   function showAll(list, btn) {
     var p = proposal;
     if (!p || !p.proposal_id) return;
+    var words = btn.textContent;
     btn.disabled = true; btn.textContent = "Loading every change…";
     readProposal(p.proposal_id)
       .then(function (res) {
         var sc = scOf(res);
         if (proposal !== p) return;
         if (sc.ok === false || (res && res.isError) || !Array.isArray(sc.rows) || Number(sc.version || 1) !== Number(p.version || 1)) {
-          btn.disabled = false; btn.textContent = "Show all " + (Number(p.rows_total) || "") + " changes";
+          btn.disabled = false; btn.textContent = words;
           setStatus(sc.ok !== false && sc.state ? UPDATED_TEXT : ROWS_UNREAD, "err");
           return;
         }
@@ -686,7 +692,7 @@ button:disabled{opacity:1;cursor:wait}
       })
       .catch(function () {
         if (proposal !== p) return;
-        btn.disabled = false; btn.textContent = "Show all " + (Number(p.rows_total) || "") + " changes";
+        btn.disabled = false; btn.textContent = words;
         setStatus(ROWS_UNREAD, "err");
       });
   }

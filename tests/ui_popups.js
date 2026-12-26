@@ -413,8 +413,8 @@
   const clear = (el) => /^rgba\(.*, 0\)$|^transparent$/.test(getComputedStyle(el).color) && getComputedStyle(el).backgroundClip !== 'text';
   const keyOf = (el) => 'control ' + (el.matches('input, select, textarea') && (el.id || el.name || el.getAttribute('aria-label')) || label(el).replace(/, \d+ new$/, '')).replace(/\d+/g, '#');
   const worded = (root) => [...root.querySelectorAll(CTL)].filter((e) => squash(e.innerText) && !e.matches(':disabled') && e.offsetWidth > 2 && e.offsetHeight > 2 && drawn(e));
-  P.snap = (root) => {
-    if (window.MtgGuard) window.MtgGuard.restart();
+  P.snap = (root, unlocked) => {
+    if (window.MtgGuard && !unlocked) window.MtgGuard.restart();
     const rec = { text: new Map(), pics: new Map(), words: '', hid: new Map() };
     const lines = new Map();
     for (const it of collect(root)) {
@@ -619,7 +619,7 @@
       told.add(k);
       out.push({ kind, el, msg });
     };
-    const now = P.snap(root);
+    const now = P.snap(root, opts.unlocked);
     now.nodes = new Map([...now.text.values()].map((t) => [t.node, t]));
     const wasThere = new Set([...base.text.values()].flatMap((t) => [t.node, t.el]));
     const words = now.words, times = (all, part) => all.split(part).length;
@@ -890,6 +890,10 @@
       await sleep(20);
     }
     return null;
+  };
+  P.unlock = () => {
+    document.dispatchEvent(new Event('pointermove'));
+    return until(() => [...document.querySelectorAll('button[data-guard]')].filter(drawn).every((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true'));
   };
   const go = {
     find: async (what, hidden) => {
@@ -1290,21 +1294,25 @@
     }).map((o) => ({ el: o.el, sig: o.sig, what: o.what, plain: o.plain, context: !!o.context, depth: 0 }));
     res.dialogs = [...document.querySelectorAll('.mtgbox[role=dialog][id]')].map((e) => e.id);
     for (const r of opts.places || opts.pops === false || opts.rest || opts.first ? [] : opts.recipes || []) if (!bars.has(r.what)) { if (!opts.only) steps.push({ run: r.key, what: r.what, sig: r.what, depth: 0 }); bars.add(r.what); }
+    const pageModes = opts.places || opts.only || opts.first || opts.rest ? [] : texts;
+    const readings = pageModes.map((mode) => ({ mode, at: 'the page', unlocked: false }));
+    if (window.MtgGuard && [...document.querySelectorAll('button[data-guard]')].some(drawn)) readings.push(...pageModes.map((mode) => ({ mode, at: 'the page once its buttons unlock', unlocked: true })));
     let whole = null;
-    for (const mode of opts.places || opts.only || opts.first || opts.rest ? [] : texts) {
+    for (const { mode, at, unlocked } of readings) {
+      if (unlocked && !await P.unlock()) { res.stuck.push('its buttons never unlock'); break; }
       if (mode.name) await P.setScale(mode.name, mode.factor);
       if (mode.factor === 1) {
-        whole = P.snap(document.body);
-        res.page = whole.text.size;
+        whole = P.snap(document.body, unlocked);
+        if (!unlocked) res.page = whole.text.size;
       } else {
         for (const t of opts.themes) {
           theme(t);
-          const diff = P.compare(document.body, whole, { ...opts, factor: mode.factor, pct: mode.pct });
+          const diff = P.compare(document.body, whole, { ...opts, factor: mode.factor, pct: mode.pct, unlocked });
           for (const f of diff) {
             pageTold.add(mode.key + f.kind + f.el);
-            res.found.push({ ...f, theme: t, mode: mode.key, at: 'the page' });
+            res.found.push({ ...f, theme: t, mode: mode.key, at });
           }
-          for (const x of diff.excused) res.excused.push({ ...x, theme: t, mode: mode.key, at: 'the page' });
+          for (const x of diff.excused) res.excused.push({ ...x, theme: t, mode: mode.key, at });
         }
         theme(opts.themes[0]);
       }

@@ -830,6 +830,22 @@ PLANTED |= {
         },
     ),
 }
+GUARD = (
+    "<button data-guard disabled>Apply</button><script>const guard = document.querySelector('[data-guard]');"
+    "const lock = (shut) => { guard.disabled = shut; const said = document.getElementById('said');"
+    " if (said) said.hidden = shut; };"
+    "window.MtgGuard = {restart: () => lock(true)};"
+    "document.addEventListener('pointermove', () => setTimeout(() => lock(false), 200));</script>"
+)
+PLANTED["words that disappear only while the buttons are unlocked"] = (
+    "gone-200",
+    "Ready to send",
+    {
+        "MAIN": "<style>main{container-type:inline-size} [hidden]{display:none!important}"
+        " @container (max-width:20rem){.off{display:none}}</style><p class=off id=said hidden>Ready to send</p>"
+        + GUARD
+    },
+)
 SOUND = {
     "a page whose lock opens between two readings": {
         "MAIN": "<p id=hint>Locked for a moment</p><script>const hint = document.getElementById('hint');"
@@ -1038,6 +1054,11 @@ def test_each_sound_page_stays_silent(page: str) -> None:
     assert got["found"] == [], got["found"]
     if page.startswith("a page that a button"):
         assert [c for c in got["changed"] if "[200% text]" in c], got["changed"]
+
+
+def test_a_page_whose_buttons_never_unlock_is_reported() -> None:
+    assert _run({"MAIN": GUARD.replace("lock(false)", "lock(true)")})["stuck"] == ["its buttons never unlock"]
+    assert _run({"MAIN": GUARD})["stuck"] == []
 
 
 def test_a_pop_up_known_from_an_earlier_page_is_still_compared() -> None:

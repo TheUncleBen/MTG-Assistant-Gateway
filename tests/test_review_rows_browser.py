@@ -70,7 +70,10 @@ LABELS = """() => [...document.querySelectorAll('ul.changes li')].map(li => {
     const long = rs.reduce((n, r) => n + r.width, 0) >= room;
     if (!long && !/[-/]/.test(m[0]) && new Set(rs.map(r => Math.round(r.top))).size > 1)
       words.push(m[0]); }
-  return {label: li.querySelector('.act').innerText, name: li.querySelector('.name').innerText, broken: words,
+  g.selectNodeContents(li.querySelector('.act'));
+  const lines = new Set([...g.getClientRects()].map(r => Math.round(r.top))).size;
+  return {label: li.querySelector('.act').innerText, lines,
+    name: li.querySelector('.name').innerText, broken: words,
     x: Math.round(n.left), under: n.top >= a.bottom - 1}; })"""
 
 
@@ -136,6 +139,9 @@ def test_a_long_label_never_pushes_a_name_out_of_line(font: str) -> None:
                     page.close()
                     where = (key, width, text)
                     bad += [(*where, r["label"], r["broken"]) for r in rows if r["broken"]]
+                    if text == 1:
+                        most = 1 if width >= 600 else 2
+                        bad += [(*where, r["label"], r["lines"]) for r in rows if r["lines"] > most]
                     beside = [r for r in rows if not r["under"]]
                     if len({r["x"] for r in beside}) > 1:
                         bad.append((*where, sorted({(r["x"], r["label"]) for r in beside})))
