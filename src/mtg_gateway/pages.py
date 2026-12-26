@@ -2268,12 +2268,22 @@ def _li(kind: str, label: str, name_html: str, qty_html: str = "") -> str:
     )
 
 
+def _changes_list(rows: str, aria: str) -> str:
+    labels = re.findall(r"<span class='act'>(.*?)</span>", rows)
+    longest = max((len(word) for label in labels for word in html.unescape(label).split()), default=0)
+    return f"<ul class='changes' style='--act:{longest}' aria-label='{aria}'>{rows}</ul>"
+
+
 def _was_now(was: Any, now: Any) -> str:
     return f"<span class='was'>{html.escape(str(was))}</span> &rarr; {html.escape(str(now))}"
 
 
-def _count_row(word: str, qty: int, r: dict[str, Any], was: str = "") -> str:
-    name = f"{qty} {html.escape(row_label(r))}"
+def _same_count_row(r: dict[str, Any]) -> str:
+    return _count_row(f"{r.get('before')} → {r.get('after')}", None, r)
+
+
+def _count_row(word: str, qty: int | None, r: dict[str, Any], was: str = "") -> str:
+    name = f"{'' if qty is None else f'{qty} '}{html.escape(row_label(r))}"
     if r.get("zone") == "side":
         name += " (maybeboard/<wbr>sideboard)"
     if r.get("companion_card"):
@@ -2281,7 +2291,8 @@ def _count_row(word: str, qty: int, r: dict[str, Any], was: str = "") -> str:
         was = ""
     if isinstance(r.get("fold"), dict):
         was += ". " + html.escape(commander_stays_text(r["fold"]))
-    return _li("add count" if word == "Add" else "del count", word, name, was.removeprefix(". "))
+    kind = "chg" if qty is None else "add count" if word == "Add" else "del count"
+    return _li(kind, word, name, was.removeprefix(". "))
 
 
 def _restore_count(r: dict[str, Any]) -> str:
@@ -2336,13 +2347,16 @@ def _change_rows(rows: list[dict[str, Any]] | None, diff: str) -> tuple[str, dic
         elif kind == "change":
             before, after = int(r.get("before") or 0), int(r.get("after") or 0)
             delta = after - before
+            if not delta:
+                out.append(_same_count_row(r))
+                continue
             counts["chg"] += 1
             net += delta
             was = (
                 "<span class='small'><span class='sr-only'>copies </span>"
                 f"<span class='was'>{before}</span> &rarr; {after}</span>"
             )
-            out.append(_count_row("Add" if delta >= 0 else "Remove", abs(delta), r, was))
+            out.append(_count_row("Add" if delta > 0 else "Remove", abs(delta), r, was))
         elif kind == "category" and r.get("leaves"):
             qty = int(r.get("leaves") or 0)
             counts["del"] += 1
@@ -3160,7 +3174,8 @@ def card_summary(p: dict[str, Any]) -> str:
     _, counts, net = _change_rows(p.get("rows"), p["diff"])
     total, kinds = sum(counts.values()), [words for _, words in _count_labels(counts)]
     if not total:
-        return ""
+        same = any(r.get("kind") == "change" for r in p.get("rows") or [])
+        return plural(0, "change") if same else ""
     if net != counts["add"] - counts["del"]:
         kinds.append(f"net {_net_cards(net)}")
     return (f"{plural(total, 'change')}: " if total > 1 else "") + ", ".join(kinds)
@@ -3265,8 +3280,8 @@ def _proposal_body(
         + f"<h3 class='ui-section'>{'What it asked for' if p.get('state') == 'failed' else heading}</h3>"
         f"<div class='pills summary-pills'>{''.join(summary)}</div>"
         + _deck_after_html(p)
-        + f"<ul class='changes' aria-label='{aria}'>{rows}</ul>"
-        f"<details class='raw'><summary class='fold-btn'>Plain-text diff</summary>{raw}</details>"
+        + _changes_list(rows, aria)
+        + f"<details class='raw'><summary class='fold-btn'>Plain-text diff</summary>{raw}</details>"
         + _lists_before(p)
         + _also_waiting(p, others)
     )

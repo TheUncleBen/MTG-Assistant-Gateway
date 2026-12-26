@@ -40,7 +40,7 @@ ul.changes li .qty{white-space:normal;text-align:right;overflow-wrap:break-word;
   ul.changes li .txt{display:contents} ul.changes li .txt>.sub{grid-area:sub}
   ul.changes li :is(.act,.qty){align-self:end}
   ul.changes li .pic{grid-area:pic} ul.changes li .name{grid-area:name}
-  ul.changes li .qty{grid-area:qty;justify-self:start;text-align:left;max-width:none} ul.changes li .qty:empty{display:none}
+  ul.changes li .qty{grid-area:qty;justify-self:start;text-align:left;max-width:100%} ul.changes li .qty:empty{display:none}
 }
 
 ul.changes li:not(.group):not(.more-row):not(.add):not(.remove){grid-template-columns:auto minmax(0,1fr);
@@ -50,7 +50,7 @@ ul.changes li.nopic:not(.group):not(.more-row):not(.add):not(.remove){grid-templ
 ul.changes li:not(.add):not(.remove) .txt{display:contents}
 ul.changes li:not(.add):not(.remove) .pic{grid-area:pic} ul.changes li:not(.add):not(.remove) .act{grid-area:act}
 ul.changes li:not(.add):not(.remove) .name{grid-area:name}
-ul.changes li:not(.group):not(.more-row):not(.add):not(.remove) .qty{grid-area:qty;justify-self:start;text-align:left;max-width:none}
+ul.changes li:not(.group):not(.more-row):not(.add):not(.remove) .qty{grid-area:qty;justify-self:start;text-align:left;max-width:100%}
 ul.changes{container-type:inline-size}
 @container (max-width:18em){
   ul.changes li:not(.group):not(.more-row):not(.add):not(.remove):not(.nopic){grid-template-areas:"pic act" "pic name" "qty qty"}
@@ -195,7 +195,7 @@ button:disabled{opacity:1;cursor:wait}
       case "add": return countRow("Add", r.qty, r);
       case "remove": return countRow("Remove", r.qty, r);
       case "change": var dq = Number(r.after) - Number(r.before);
-        return countRow(dq >= 0 ? "Add" : "Remove", Math.abs(dq), r, arrow(r.before, r.after));
+        return dq ? countRow(dq > 0 ? "Add" : "Remove", Math.abs(dq), r, arrow(r.before, r.after)) : [arrow(r.before, r.after), label(r), countRow("", 0, r)[3]];
       case "category": return ["Category", r.name, arrow(r.before, r.after) + (r.leaves ? " (leaves the deck, −" + r.leaves + ")" : "")];
       case "finish": return ["Finish", r.name, arrow(r.before, r.after)];
       case "printing": return ["Printing", r.name, arrow(r.before, r.after)];
@@ -645,7 +645,7 @@ button:disabled{opacity:1;cursor:wait}
         lastGroup = g;
       }
       var d = describeRow(r);
-      var li = el("li", r.kind === "change" ? (Number(r.after) >= Number(r.before) ? "add" : "remove") : String(r.kind || "change"));
+      var li = el("li", r.kind === "change" && r.after !== r.before ? (Number(r.after) > Number(r.before) ? "add" : "remove") : String(r.kind || "change"));
       if (CARD_KINDS[r.kind] && r.name && images < MAX_IMAGES) { li.appendChild(cardImage(String(r.name))); images++; }
       else li.classList.add("nopic");
       var n = el("span", "txt"), nm = el("span", "name");

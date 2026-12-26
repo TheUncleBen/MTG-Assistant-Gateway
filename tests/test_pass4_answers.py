@@ -20,22 +20,27 @@ def test_a_review_row_reads_add_or_remove_with_its_count_first():
         {"kind": "change", "name": "Island", "before": 30, "after": 28, "zone": "side"},
         {"kind": "remove", "name": "Lurrus", "qty": 1, "companion_card": True},
         {"kind": "change", "name": "Kozilek", "before": 15, "after": 14, "companion_card": True},
+        {"kind": "change", "name": "Jegantha", "before": 1, "after": 1, "companion_card": True},
+        {"kind": "change", "name": "Yorion", "before": 2, "after": 2, "zone": "side"},
     ]
     for r in rows:
         out, _counts, _net = pages._change_rows([r], "")
         read = re.sub(r"<span class='sr-only'>.*?</span>", "", out).replace("</span><span", "</span> <span")
         read = " ".join(html.unescape(re.sub(r"<[^>]+>", "", read)).split())
-        want = re.sub(r"\((\d+) -> (\d+)\)", r"\1 → \2", row_line(r))
+        want = re.sub(r"\((\d+) -> (\d+)\)", r"\1 → \2", row_line(r)).replace(" -> ", " → ")
         assert read == want, out
     out, counts, net = pages._change_rows(rows, "")
     assert ">Change</span>" not in out and "+1" not in out and "-2" not in out, out
     assert counts["add"] == 2 and counts["del"] == 2 and counts["chg"] == 3 and net == -3
+    same = {"kind": "edit", "rows": rows[-1:], "diff": ""}
+    assert pages.card_summary(same) == "0 changes"
+    assert pages._proposal_parts(same)[1] == [("plain", "0 changes"), ("plain", "Net 0 cards")]
 
 
 def test_the_chat_card_reads_add_or_remove_for_a_count_change():
     src = (Path(pages.__file__).parent / "static/cards/proposal-card.html").read_text()
     assert 'case "change": return ["Change"' not in src
-    assert 'countRow(dq >= 0 ? "Add" : "Remove", Math.abs(dq), r, arrow(r.before, r.after))' in src
+    assert 'countRow(dq > 0 ? "Add" : "Remove", Math.abs(dq), r, arrow(r.before, r.after))' in src
     assert '"+" + r.qty' not in src and '"−" + r.qty' not in src
 
 

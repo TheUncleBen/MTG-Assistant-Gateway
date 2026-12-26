@@ -10,15 +10,23 @@
     grids.forEach(function (g) { g[0].classList.toggle("roomy", g[1]); });
     wordy();
   }
+  function widest(name) {
+    var most = 0, t, m, g = document.createRange(), nodes = document.createTreeWalker(name, 4), word = /[^\s]+/g;
+    while ((t = nodes.nextNode())) while ((m = word.exec(t.nodeValue))) {
+      g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length);
+      Array.prototype.forEach.call(g.getClientRects(), function (q) { most = Math.max(most, q.width); });
+    }
+    return most;
+  }
   function wordy() {
     var root = document.documentElement, names = document.querySelectorAll(".row > * > .name");
     if (!names.length) return;
     document.querySelectorAll(".row.wordy").forEach(function (row) { row.classList.remove("wordy"); });
     root.classList.add("wordlong");
     var rows = Array.prototype.map.call(names, function (name) {
-      var row = name.parentElement.parentElement, look = getComputedStyle(row);
-      return [row, name.scrollWidth > name.clientWidth + 1 &&
-        name.scrollWidth <= row.clientWidth - parseFloat(look.paddingLeft) - parseFloat(look.paddingRight)];
+      var row = name.parentElement.parentElement, look = getComputedStyle(row), word = widest(name);
+      return [row, word > name.clientWidth + 1 &&
+        word <= row.clientWidth - parseFloat(look.paddingLeft) - parseFloat(look.paddingRight)];
     });
     root.classList.remove("wordlong");
     rows.forEach(function (r) { if (r[1]) r[0].classList.add("wordy"); });

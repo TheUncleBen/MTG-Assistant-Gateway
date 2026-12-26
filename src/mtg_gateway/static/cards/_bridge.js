@@ -90,7 +90,7 @@ var Bridge = (function () {
   var UNIT = new RegExp("^(?:(?:card|deck|set|day|hour|minute|week|month|year|game|turn|word|line|member|package|folder|list|alert|" +
     "change|row|tag|printing|report|time|item|result|page|file|symbol|source|warning)s?|cop(?:y|ies)|entr(?:y|ies)|" +
     "categor(?:y|ies)|kept|aside|%)(?!\\p{L})", "u");
-  var pen = document.createElement("canvas").getContext("2d"), kept = new WeakMap(), rooms, fitAt, seen;
+  var pen = document.createElement("canvas").getContext("2d"), kept = new WeakMap(), rooms, fitAt, seen, look;
   function fits(run, room) { return run <= room - 0.5; }
   function sum(e, ks) {
     return ks.split(" ").reduce(function (n, k) { return n + (parseFloat(getComputedStyle(e)[k]) || 0); }, 0);
@@ -139,9 +139,14 @@ var Bridge = (function () {
     if (now !== v) out.push(function () { t.nodeValue = r.now = now; r.on = on; });
   }
   function fit() {
-    var todo = new Map(), out = [];
+    var todo = new Map(), out = [], now = [innerWidth, sum(document.documentElement, "fontSize"), sum(document.body, "fontSize")].join();
     function each(e, f) { var t, w = document.createTreeWalker(e, 4); while ((t = w.nextNode())) f(t); }
     fitAt = 0; rooms = new Map();
+    if (now !== look) each(document.body, function (t) {
+      var r = kept.get(t);
+      if (r && r.now === t.nodeValue) { r.on = {}; r.now = r.src.join(""); if (r.now !== t.nodeValue) t.nodeValue = r.now; }
+    });
+    look = now;
     each(document.body, function (t) { if (/·|\d|\u00a0/.test(t.nodeValue)) todo.set(t); });
     document.querySelectorAll(LINES + ", button, a.link").forEach(function (el) {
       var last;

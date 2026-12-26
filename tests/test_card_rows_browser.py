@@ -206,6 +206,93 @@ def test_a_count_change_reads_as_the_pages_row_line_does(browser) -> None:
         ctx.close()
 
 
+@pytest.mark.parametrize("font", FONTS)
+def test_a_count_that_does_not_change_reads_without_add_or_remove(browser, font: str) -> None:
+    case = copy.deepcopy((*_cases()["proposal-rows"][:5], None))
+    case[2]["structuredContent"]["rows"] = [
+        {"kind": "change", "name": "Jegantha", "before": 1, "after": 1, "companion_card": True},
+        {"kind": "change", "name": "Yorion, Sky Nomad", "before": 2, "after": 2, "zone": "side"},
+    ]
+    for d in M.DISPLAYS[:3]:
+        for text in (1, 2):
+            ctx, _, inner = _show(browser, "", d, text, font, case)
+            assert _reads(inner) == [
+                "1 → 1 Jegantha (the deck's companion)",
+                "2 → 2 Yorion, Sky Nomad (maybeboard/sideboard)",
+            ]
+            assert inner.evaluate(CUT) == [], (d.key, text)
+            ctx.close()
+
+
+PLACED = r"""() => { const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let t = w.nextNode(); t; t = w.nextNode()) { const p = t.parentElement, g = document.createRange();
+    if (!t.nodeValue.trim() || p.closest('script, style, svg, .sr-only')) continue;
+    g.selectNodeContents(t); const rs = [...g.getClientRects()].filter(q => q.width > 0); if (!rs.length) continue;
+    out.push([t.nodeValue.replace(/\s+/g, ' ').replace(/in \d+ min/, 'in N min').trim(), Math.round(rs[0].left),
+      new Set(rs.map(q => Math.round(q.top))).size, !!p.closest('.row.wordy')]); }
+  return out; }"""
+LONG_NAMES = [
+    "Asmoranomardicadaistinaculdacar",
+    "Kozilek, the Great Distortion",
+    "Curse of the Swine Transmogrify",
+    "Phyrexian Dreadnought",
+]
+RENAME = """names => document.querySelectorAll('.name').forEach((e, i) => { let last;
+  const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+  for (let t = w.nextNode(); t; t = w.nextNode()) if (t.nodeValue.trim()) last = t;
+  if (last) last.replaceWith(last.nodeValue.replace(/^(\\s*\\d*×?\\s*).*$/s, (m, a) => a + names[i % names.length])); })"""
+
+
+@pytest.mark.parametrize("font", FONTS)
+@pytest.mark.parametrize("key", ["deck", "picker", "proposal-rows"])
+def test_an_open_card_looks_the_same_whatever_its_text_size_was_before(browser, key: str, font: str) -> None:
+    case = (*_cases()[key][:5], None)
+
+    def sized_card(px: int, width: int):
+        ctx, page, inner = _show(browser, "", M.DISPLAYS[0], 1, font, case)
+        resized(page, inner, px, width)
+        inner.evaluate(RENAME, LONG_NAMES)
+        rest(inner)
+        return ctx, page, inner
+
+    def resized(page, inner, px: int, width: int) -> None:
+        page.evaluate("w => { document.getElementById('f').style.width = w + 'px'; }", width)
+        inner.evaluate("px => { document.documentElement.style.fontSize = px + 'px'; }", px)
+        rest(inner)
+
+    def rest(inner) -> None:
+        for _ in range(6):
+            frame(inner)
+        settled(inner)
+
+    fresh = {}
+    looks = [(px, w) for w in (360, 412) for px in (16, 20, 24, 28, 32)]
+    for px, w in looks:
+        ctx, _, inner = sized_card(px, w)
+        fresh[px, w] = inner.evaluate(PLACED)
+        ctx.close()
+    ctx, page, inner = sized_card(16, 360)
+    bad = []
+    for px, w in [
+        (32, 360),
+        (24, 360),
+        (16, 360),
+        (28, 360),
+        (32, 412),
+        (20, 412),
+        (28, 412),
+        (16, 412),
+        (32, 360),
+        (20, 360),
+        (24, 412),
+    ]:
+        resized(page, inner, px, w)
+        got = inner.evaluate(PLACED)
+        bad += [(px, w, a, b) for a, b in zip(fresh[px, w], got, strict=True) if a != b]
+    ctx.close()
+    assert bad == []
+
+
 def _row_faults(got: dict, display: str, text: int) -> list[str]:
     link = next((k for k in got["kids"] if k["text"] == "Open in the app or browser"), None)
     if link is None or [k["text"] for k in got["kids"]][1:] != ["Reject", "Apply"]:
