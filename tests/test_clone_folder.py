@@ -407,3 +407,17 @@ async def test_a_backup_copy_read_too_early_still_gets_its_marks(
     change = {"action": "set_quantity", "card_name": "Cultivate", "quantity": 2}
     out = await _apply(stack, (await decks.propose(SUB, "42", [change]))["proposal_id"])
     assert len(early) >= 2 and _marks(ark, int(out["result"]["backup_deck_id"])) == was
+
+
+async def test_a_custom_card_in_another_category_of_the_copy_is_named(stack: Stack) -> None:
+    ark = stack.ark
+    await linked_user(stack)
+    seed_custom_cards(ark)
+    decks = stack.h.app.state.gateway.decks
+    change = {"action": "add", "custom_card_id": 41, "quantity": 2, "category": "Ramp"}
+    await _apply(stack, (await decks.propose_custom_cards(SUB, "42", [change]))["proposal_id"])
+    source, copy = parse_deck(ark.decks[42]), parse_deck(ark.decks[42])
+    [card] = copy.custom_cards
+    assert decks_mod.copy_marks(source, copy) == ([], [], [])
+    card.categories = ["Elsewhere"]
+    assert decks_mod.copy_marks(source, copy) == ([], [], [f"“{card.name}” (no row of 2× in Ramp)"])

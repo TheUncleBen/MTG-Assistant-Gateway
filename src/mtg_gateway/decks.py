@@ -2318,7 +2318,13 @@ def copy_marks(source: Deck, copy: Deck) -> tuple[list[dict[str, Any]], list[str
             if row.custom_cmc is not None:
                 entry["modifications"]["customCmc"] = card.custom_cmc
             entries.append(entry)
-    return entries, wrong, gone
+
+    def custom_rows(deck: Deck) -> Counter[tuple[str, int, tuple[str, ...]]]:
+        return Counter((c.name, c.quantity, tuple(c.categories)) for c in deck.custom_cards)
+
+    for name, quantity, cats in (custom_rows(source) - custom_rows(copy)).elements():
+        gone.append(f"“{name}” (no row of {quantity}× in {', '.join(cats) or 'no category'})")
+    return entries, wrong, list(dict.fromkeys(gone))
 
 
 def restore_steps(snapshot: Deck, current: Deck) -> tuple[list[dict[str, Any]], list[str]]:

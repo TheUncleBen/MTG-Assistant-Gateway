@@ -6,6 +6,7 @@ import re
 import httpx
 import pytest
 
+from mtg_gateway import archidekt
 from mtg_gateway.archidekt import ArchidektClient, ArchidektError, Pacer
 
 from .conftest import Stack
@@ -122,13 +123,42 @@ async def test_the_search_page_lists_the_highest_brackets_first(stack: Stack) ->
         await b.aclose()
 
 
-@pytest.mark.parametrize("fault", ["no count", "filter ignored"])
+async def test_later_pages_ask_only_for_what_was_not_read_yet() -> None:
+    ark = _ark([4] * 3 + [None] * 30, page_size=5)
+    client = _client(ark)
+    asked = []
+    for page in (1, 2, 3, 4, 1):
+        before = len(ark.search_params)
+        await client.search_decks(name="landfall", order_by="-edhBracket", page=page)
+        asked.append(len(ark.search_params) - before)
+    assert asked == [6, 1, 2, 2, 6]
+
+
+async def test_the_parts_kept_for_one_search_stay_out_of_another(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ark = _ark(MIXED)
+    client = _client(ark)
+    await client.search_decks(name="landfall", order_by="-edhBracket")
+    before = len(ark.search_params)
+    assert (await client.search_decks(name="nothing", order_by="-edhBracket", page=2))["decks"] == []
+    assert {p["name"] for p in ark.search_params[before:]} == {"nothing"}
+    for n in range(40):
+        await client.search_decks(name=f"nothing {n}", order_by="-edhBracket")
+    assert len(client._bracket_parts) == archidekt.BRACKET_PARTS_MAX
+    monkeypatch.setattr(archidekt, "BRACKET_PARTS_SECONDS", 0)
+    await client.search_decks(name="landfall", order_by="-edhBracket")
+    assert len(client._bracket_parts) == 1
+
+
+@pytest.mark.parametrize("fault", ["no count", "filter ignored", "filter ignored later"])
 async def test_an_answer_that_would_skip_or_repeat_decks_fails_the_search(fault: str) -> None:
     ark = _ark(MIXED, page_size=4)
     inner = ark.transport.handler
 
     def handler(request: httpx.Request) -> httpx.Response:
-        if fault == "filter ignored":
+        later = request.url.params.get("page", "1") != "1"
+        if fault == "filter ignored" or (fault == "filter ignored later" and later):
             request = httpx.Request(
                 "GET", request.url.copy_remove_param("edhBracket"), headers=request.headers
             )

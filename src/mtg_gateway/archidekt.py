@@ -234,6 +234,8 @@ SEARCH_ORDERS = {
 }
 BRACKET_DOWN = "-edhBracket"
 BRACKETS_DOWN = (5, 4, 3, 2, 1)
+BRACKET_PARTS_SECONDS = 300
+BRACKET_PARTS_MAX = 16
 _ART_UUID = re.compile(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
 
 
@@ -1062,6 +1064,7 @@ class ArchidektClient(AccountRequests):
         self.card_cache_seconds = max(0.0, float(card_cache_seconds))
         self._cache: dict[str, tuple[float, Any]] = {}
         self._flights: dict[str, tuple[int, asyncio.Future[Any]]] = {}
+        self._bracket_parts: dict[str, tuple[float, dict[int, SearchPage]]] = {}
         self._writes_begun = 0
         self._writes_out = 0
         self.stats = {
@@ -1554,7 +1557,19 @@ class ArchidektClient(AccountRequests):
         return SearchPage(results, count, bool(body.get("next")))
 
     async def _brackets_down(self, params: dict[str, Any], page: int) -> SearchPage:
-        whole = await self._search_page(params, 1)
+        parts = self._parts_of(json.dumps(params, sort_keys=True), fresh=page == 1)
+
+        async def ask(bracket: int, number: int) -> SearchPage:
+            if number == 1 and bracket in parts:
+                return parts[bracket]
+            got = await self._search_page({**params, "edhBracket": bracket} if bracket else params, number)
+            if bracket and any(_int(d.get("edhBracket")) != bracket for d in got.decks):
+                raise ArchidektError("contract", "A deck search by bracket listed another bracket.")
+            if number == 1:
+                parts[bracket] = got
+            return got
+
+        whole = await ask(0, 1)
         if not whole.more:
             decks = sorted(whole.decks, key=lambda d: _int(d.get("edhBracket")), reverse=True)
             return SearchPage(decks if page == 1 else [], whole.count, False)
@@ -1563,31 +1578,41 @@ class ArchidektClient(AccountRequests):
         out: list[dict[str, Any]] = []
         before = 0
 
-        async def part(query: dict[str, Any], first: SearchPage, total: int) -> list[dict[str, Any]]:
+        async def part(bracket: int, total: int) -> list[dict[str, Any]]:
             taken: list[dict[str, Any]] = []
             low, high = max(start - before, 0), min(end - before, total)
             for number in range(low // size + 1, -(-high // size) + 1) if low < high else ():
-                got = first if number == 1 else await self._search_page(query, number)
+                got = await ask(bracket, number)
                 skip = (number - 1) * size
                 taken += got.decks[max(low - skip, 0) : high - skip]
             return taken
 
         for bracket in BRACKETS_DOWN:
-            query = {**params, "edhBracket": bracket}
-            first = await self._search_page(query, 1)
+            first = await ask(bracket, 1)
             if first.count is None and first.more:
                 raise ArchidektError("contract", "A deck search by bracket has no count.")
-            if any(_int(d.get("edhBracket")) != bracket for d in first.decks):
-                raise ArchidektError("contract", "A deck search by bracket listed another bracket.")
             total = first.count if first.count is not None else len(first.decks)
-            out += await part(query, first, total)
+            out += await part(bracket, total)
             before += total
             if before >= end:
                 break
         else:
-            out += [d for d in await part(params, whole, end - before) if not d.get("edhBracket")]
+            out += [d for d in await part(0, end - before) if not d.get("edhBracket")]
         more = end < whole.count if whole.count is not None else len(out) == size
         return SearchPage(out, whole.count, more)
+
+    def _parts_of(self, query: str, *, fresh: bool) -> dict[int, SearchPage]:
+        now = time.monotonic()
+        kept = {
+            k: v
+            for k, v in self._bracket_parts.items()
+            if now - v[0] < BRACKET_PARTS_SECONDS and not (fresh and k == query)
+        }
+        if query not in kept:
+            kept = dict(list(kept.items())[-(BRACKET_PARTS_MAX - 1) :])
+            kept[query] = (now, {})
+        self._bracket_parts = kept
+        return kept[query][1]
 
     async def user_profile(self, username: str) -> dict[str, Any] | None:
         found = await self.search_decks(owner=username, order_by="-updatedAt")
