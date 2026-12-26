@@ -110,6 +110,16 @@ def _lists() -> dict[str, tuple[str, bool]]:
     }
 
 
+@pytest.mark.parametrize(
+    ("label", "longest"), [("Add", 3), ("New card\npackage", 7), ("Tom &amp; Jerry&#x27;s", 7)]
+)
+def test_the_label_column_is_sized_by_its_longest_word(label: str, longest: int) -> None:
+    rows = (
+        f"<li><span class='act'>{label}</span><span class='name'>Asmoranomardicadaistinaculdacar</span></li>"
+    )
+    assert f"--act:{longest}'" in pages._changes_list(rows, "x")
+
+
 @pytest.mark.parametrize("font", ["Lato", "Liberation Sans"])
 def test_a_long_label_never_pushes_a_name_out_of_line(font: str) -> None:
     from playwright.sync_api import sync_playwright

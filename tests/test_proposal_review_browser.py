@@ -208,8 +208,8 @@ def test_every_change_label_fits_its_box(server: Server, tmp_path: Path) -> None
                     ]
                     assert not bad, (vw, zoom, bad)
                     if zoom == "none":
-                        assert not [g for g in got if g["lines"] > (1 if g["list"] >= 500 else 2)], vw
-                        assert vw != 673 or got[0]["list"] >= 500, got[0]
+                        assert not [g for g in got if g["lines"] > (1 if g["list"] >= 530 else 2)], vw
+                        assert vw != 673 or got[0]["list"] >= 530, got[0]
                     assert all(not g["split"] for g in got), (vw, zoom, got)
                     ctx.close()
         finally:

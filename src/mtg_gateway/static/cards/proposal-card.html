@@ -644,7 +644,7 @@ button:disabled{opacity:1;cursor:wait}
       return a[0] - b[0] || a[1] - b[1];
     });
     list.replaceChildren();
-    var images = 0, lastGroup = -1, shown = 0;
+    var images = 0, lastGroup = -1, shown = 0, changed = 0;
     for (var k = 0; k < sorted.length && shown < limit; k++) {
       var r = sorted[k][2], g = sorted[k][0];
       if (rows.length > 1 && g !== lastGroup) {
@@ -661,11 +661,11 @@ button:disabled{opacity:1;cursor:wait}
       if (d[0]) n.appendChild(el("span", "act", d[0]));
       nm.append(d[1] || ""); n.appendChild(nm); if (d[3]) (d[0] ? nm : n).appendChild(el("span", "sub", d[3]));
       li.appendChild(n); li.appendChild(el("span", "qty", d[2])); list.appendChild(li);
-      shown++;
+      shown++; if (kindOf(r) !== "same") changed++;
     }
     if (shown < total) {
       var more = el("li", "more-row");
-      var many = changesOf(rows, total, summary), btn = el("button", "more", "Show all" + (many > 1 ? " " + many + " changes" : "")); btn.type = "button"; btn.id = "more";
+      var many = changesOf(rows, total, summary), btn = el("button", "more", "Show all" + (many > changed ? " " + many + " changes" : "")); btn.type = "button"; btn.id = "more";
       btn.onclick = function () {
         if (rows.length >= total) { renderRows(list, rows, rows.length, total, summary); reportSize(); return; }
         showAll(list, btn);

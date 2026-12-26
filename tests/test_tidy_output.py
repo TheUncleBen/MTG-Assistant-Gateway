@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import json
+import re
 from typing import Any
+
+import pytest
 
 from mtg_gateway import app as app_module
 from mtg_gateway.tidy import tidy_float, tidy_text, tidy_value
@@ -75,7 +79,8 @@ def test_long_floats_are_sent_at_three_significant_digits() -> None:
     assert tidy_text(text) == '## Metrics\n```json\n{"ci": [0.312, 0.4], "version": "0.7.46"}\n```'
 
 
-async def test_the_middleware_rounds_the_text_and_the_structured_content_alike() -> None:
+@pytest.mark.parametrize("indent", [2, None])
+async def test_the_middleware_rounds_the_text_and_the_structured_content_alike(indent: int | None) -> None:
     mw = app_module.schema_error_middleware()
 
     class Ctx:
@@ -83,7 +88,7 @@ async def test_the_middleware_rounds_the_text_and_the_structured_content_alike()
 
     data = {"win_rate": 0.32691781564606526, "price": 412.3}
     result = {
-        "content": [{"type": "text", "text": '{\n  "win_rate": 0.32691781564606526,\n  "price": 412.3\n}'}],
+        "content": [{"type": "text", "text": json.dumps(data, indent=indent, separators=(",", ":"))}],
         "structuredContent": data,
     }
 
@@ -93,6 +98,18 @@ async def test_the_middleware_rounds_the_text_and_the_structured_content_alike()
     out = await mw(Ctx(), call_next)
     assert out["structuredContent"] == {"win_rate": 0.327, "price": 412.3}, out
     assert out["content"][0]["text"] == '{"win_rate":0.327,"price":412.3}', out
+
+
+async def test_a_tool_answer_sends_no_long_floats(stack: Stack) -> None:
+    from .test_history_page import store_report
+
+    token = await linked_user(stack)
+    db = stack.h.app.state.gateway.db
+    store_report(db, db._one("SELECT sub FROM users", ())["sub"], "rep_long")
+    out = await call(stack.h, token, "get_deck_report", {"report_id": "rep_long"})
+    sent = json.dumps(out)
+    assert '"avg_taken' in sent.replace("\\", ""), sent[:300]
+    assert re.findall(r"\d\.\d{7,}", sent) == []
 
 
 async def test_run_deck_report_answers_with_the_headline_and_get_deck_report_has_the_rest(

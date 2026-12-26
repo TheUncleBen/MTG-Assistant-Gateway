@@ -403,6 +403,34 @@ def test_a_label_beside_a_name_is_whole_and_moves_its_row_only_when_it_must(
     assert bad == []
 
 
+WHOLE_NAME = """name => { const e = document.querySelector('.row > * > .name'), g = document.createRange();
+  e.textContent = name; g.selectNodeContents(e); return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() =>
+    done({parts: g.getClientRects().length, moved: e.closest('.row').classList.contains('wordy')})))); }"""
+
+
+def test_a_word_a_fraction_too_wide_for_its_place_moves_down_whole(browser) -> None:
+    ctx, page, inner = _show(browser, "decklist", M.DISPLAYS[0], 1, "Lato", _cases()["decklist"])
+    page.evaluate("() => { document.getElementById('f').style.width = '360px'; }")
+    seen = []
+    for step in range(60):
+        inner.evaluate(SIZED, 28 + step / 10)
+        for _ in range(3):
+            frame(inner)
+        seen.append(inner.evaluate(WHOLE_NAME, "Transubstantiation"))
+    ctx.close()
+    assert {row["moved"] for row in seen} == {True, False}
+    assert [step for step, row in enumerate(seen) if row["parts"] > 1] == []
+
+
+def test_a_word_wider_than_its_whole_row_does_not_move_the_name(browser) -> None:
+    ctx, _, inner = _show(browser, "decklist", M.DISPLAYS[0], 1, "Lato", _cases()["decklist"])
+    long = inner.evaluate(WHOLE_NAME, "W" * 80)
+    both = inner.evaluate(WHOLE_NAME, "W" * 80 + " " + "W" * 16)
+    ctx.close()
+    assert long["parts"] > 1 and not long["moved"], long
+    assert both["moved"], both
+
+
 def test_a_place_note_stays_inside_the_list_at_double_text(browser) -> None:
     ctx, page, inner = _show(browser, "proposal-rows", M.DISPLAYS[0], 1, "")
     page.evaluate("() => { document.getElementById('f').style.width = '320px'; }")

@@ -157,12 +157,13 @@ def shell(args):
     elif line.startswith("input swipe") and int(args[5]) > int(args[3]):
         act("reload")
     elif line == "input keyevent KEYCODE_A":
-        s["key"] = "key=a&code=KeyA&number=65"
-        s["keys"] += 1
+        if not os.environ.get("LETTER_KEY_LOST"):
+            s["key"] = "key=a&code=KeyA&number=65"
+            s["keys"] += 1
     elif line == "input keyevent KEYCODE_REFRESH":
         if not os.environ.get("REFRESH_KEY_LOST"):
             s["key"] = "key=%s&code=&number=0" % os.environ.get("REFRESH_KEY_READS", "BrowserRefresh")
-            s["keys"] += 1
+            s["keys"] += int(os.environ.get("REFRESH_KEY_TIMES", "1"))
         if os.environ.get("REFRESH_KEY_RELOADS"):
             act("reload")
     elif line.startswith("am start-foreground-service"):
@@ -319,18 +320,25 @@ def test_the_page_pull_the_refresh_key_and_the_camera_are_tried(
     assert "PASS  " + check in out.splitlines(), out
 
 
-def test_a_refresh_key_that_loads_the_page_again_fails_the_push_test(tmp_path: Path) -> None:
-    out, _ = _push_test(tmp_path, REFRESH_KEY_RELOADS="1")
-    assert _lines(out, "FAIL  a keyboard's refresh key leaves the page alone"), out
-
-
-def test_a_refresh_key_the_page_never_got_fails_the_push_test(tmp_path: Path) -> None:
-    out, _ = _push_test(tmp_path, REFRESH_KEY_LOST="1")
-    assert _lines(out, "FAIL  a keyboard's refresh key leaves the page alone"), out
-
-
-def test_another_key_than_the_refresh_key_fails_the_push_test(tmp_path: Path) -> None:
-    out, _ = _push_test(tmp_path, REFRESH_KEY_READS="b")
+@pytest.mark.parametrize(
+    "phone",
+    [
+        {"REFRESH_KEY_RELOADS": "1"},
+        {"REFRESH_KEY_LOST": "1"},
+        {"REFRESH_KEY_READS": "b"},
+        {"REFRESH_KEY_TIMES": "2"},
+        {"LETTER_KEY_LOST": "1"},
+    ],
+    ids=[
+        "loads the page again",
+        "never reaches the page",
+        "is another key",
+        "comes twice",
+        "no letter first",
+    ],
+)
+def test_a_refresh_key_gone_wrong_fails_the_push_test(tmp_path: Path, phone: dict[str, str]) -> None:
+    out, _ = _push_test(tmp_path, **phone)
     assert _lines(out, "FAIL  a keyboard's refresh key leaves the page alone"), out
 
 

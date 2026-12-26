@@ -847,6 +847,9 @@ PLANTED["words that disappear only while the buttons are unlocked"] = (
     },
 )
 SOUND = {
+    "words that stay while the buttons are unlocked": {
+        "MAIN": "<style>[hidden]{display:none!important}</style><p id=said hidden>Ready to send</p>" + GUARD
+    },
     "a page whose lock opens between two readings": {
         "MAIN": "<p id=hint>Locked for a moment</p><script>const hint = document.getElementById('hint');"
         "window.MtgGuard = {restart() { hint.hidden = false; }};"

@@ -459,8 +459,9 @@ def schema_error_middleware():
             failed = coded.get("error") not in EXPECTED_REFUSALS
             return {**data, "content": content, "structuredContent": coded, "isError": failed}
         if isinstance(structured, dict) and not data.get("isError"):
-            data = _tidy_numbers(data, structured)
-            structured = data["structuredContent"]
+            tidied = _tidy_numbers(data, structured)
+            if tidied is not data:
+                return _compact_text(tidied, tidied["structuredContent"]) or tidied
         if isinstance(structured, dict):
             compact = _compact_text(data, structured)
             if compact is not None:

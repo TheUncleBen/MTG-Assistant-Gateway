@@ -64,7 +64,7 @@ ctl() { curl -sS --cacert "$CERTS/ca.pem" "https://localhost:$PORT/control/$1" "
 state() { ctl state | python3 -c "import json,sys; print(json.load(sys.stdin)['$1'])"; }
 hits() { ctl state | python3 -c "import json,sys; print(json.load(sys.stdin)['pages'].get('$1', 0))"; }
 top() { adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -E 'topResumedActivity|mResumedActivity'; }
-tap_text() {
+find_text() {
   adb shell rm -f /sdcard/ui.xml
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   local at
@@ -79,7 +79,11 @@ for m in re.finditer(r"<node [^>]*>", sys.stdin.read()):
         b = re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", n)
         print("%d %d" % ((int(b[1]) + int(b[3])) // 2, (int(b[2]) + int(b[4])) // 2))
         break' "$1")
-  [ -n "$at" ] || return 1
+  [ -n "$at" ] && echo "$at"
+}
+tap_text() {
+  local at
+  at=$(find_text "$1") || return 1
   adb shell input tap $at
 }
 send() { ctl send -d "{\"id\":\"$1\",\"title\":\"$2\",\"message\":\"$3\",\"sequence_id\":\"${4:-}\",\"click\":\"https://localhost:$PORT/proposals\"}" >/dev/null; }
@@ -379,13 +383,15 @@ shot 05-end
 adb shell pm grant "$PKG" android.permission.CAMERA
 app() { adb shell am start -W -n "$PKG/local.mtgassistantgateway.app.MainActivity" >/dev/null; sleep 4; clear_the_way; }
 menu() {
+  local before
+  until_ok "find_text '$1'" 20
+  before=$(hits "$2")
   if ! until_ok "tap_text '$1'" 20; then result "menu: $1" no "there is no such button to tap (the page saw: $(state seen))"
-  elif until_ok "$2" 15; then result "menu: $1" ok
-  else result "menu: $1" no "the tap did nothing: $3 (the page saw: $(state seen))"; fi
+  elif until_ok "${3:-[ \"\$(hits '$2')\" -gt $before ]}" 15; then result "menu: $1" ok
+  else result "menu: $1" no "the tap did nothing (the page saw: $(state seen))"; fi
 }
 app
-before=$(hits /)
-menu "Reload" '[ "$(hits /)" -gt '"$before"' ]' "no new page load"
+menu "Reload" /
 sleep 2
 clear_the_way
 before=$(hits /)
@@ -407,8 +413,7 @@ elif [ "${letter#key=a&}" = "$letter" ]; then result "a keyboard's refresh key l
 elif [ "$(state keys)" -eq "$keys" ]; then result "a keyboard's refresh key leaves the page alone" no "the page never got the key"
 elif [ "$(state keys)" -ne $((keys + 1)) ] || ! state key | grep -E '^key=(BrowserRefresh|Unidentified)&' >/dev/null; then result "a keyboard's refresh key leaves the page alone" no "the page got another key ($(state key))"
 elif [ "$(hits /)" -eq "$before" ]; then result "a keyboard's refresh key leaves the page alone (the page got: $(state key))" ok; else result "a keyboard's refresh key leaves the page alone" no "the page was loaded again"; fi
-before=$(hits /scan)
-menu "Scan cards" '[ "$(hits /scan)" -gt '"$before"' ]' "the scan page was not opened"
+menu "Scan cards" /scan
 sleep 3
 shot menu-scan
 clear_the_way
@@ -420,7 +425,7 @@ fi
 shot camera-photo
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell am force-stop "$PKG"; app
-menu "Change gateway" 'top | grep SetupActivity >/dev/null' "the setup screen did not open"
+menu "Change gateway" / 'top | grep SetupActivity >/dev/null'
 shot menu-change-gateway
 
 echo "battery: a 24 hour battery test needs a real phone; not run here."

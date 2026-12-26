@@ -280,7 +280,9 @@ def _counted(changed: int, same: int) -> list[dict]:
 @pytest.mark.parametrize(
     ("sent", "whole", "words", "summary"),
     [
-        (_counted(6, 1), _counted(6, 1), "Show all 6 changes", "6 changes"),
+        (_counted(7, 1), _counted(7, 1), "Show all 7 changes", "7 changes"),
+        (_counted(6, 1), _counted(6, 1), "Show all", "6 changes"),
+        (_counted(5, 2), _counted(5, 2), "Show all", "5 changes"),
         (_counted(7, 1), _counted(57, 4), "Show all 57 changes", "57 changes"),
         (_counted(1, 6), _counted(1, 6), "Show all", "1 change"),
     ],
