@@ -12,7 +12,6 @@ class BrowserSignInTest {
         val v = BrowserSignIn.newVerifier()
         assertTrue(Regex("[A-Za-z0-9_-]{43}").matches(v))
         assertNotEquals(v, BrowserSignIn.newVerifier())
-        // RFC 7636 appendix B: the same S256 the gateway's app_signin.challenge_of computes.
         assertEquals(
             "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
             BrowserSignIn.challengeOf("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
@@ -68,9 +67,7 @@ class BrowserSignInTest {
         val status = { default: String?, installed: List<String>, system: Boolean ->
             BrowserSignIn.returnStatus(BrowserSignIn.pickAuthTabBrowser(default, installed, { system }) { it in has })
         }
-        // Samsung Internet as the default, with the phone's own Chrome: the Auth Tab in Chrome
         assertEquals("auto", status("com.sec.android.app.sbrowser", listOf("com.android.chrome"), true))
-        // Chrome missing, or not the phone's own: a Custom Tab, which may wait for a tap
         assertEquals("tap", status("com.sec.android.app.sbrowser", listOf("com.sec.android.app.sbrowser"), true))
         assertEquals("tap", status("org.firefox", listOf("com.android.chrome"), false))
         assertEquals("tap", status(null, emptyList(), true))
@@ -83,15 +80,12 @@ class BrowserSignInTest {
             BrowserSignIn.pickAuthTabBrowser(default, installed, { it in system }) { it in has }
         }
         assertEquals("org.other.browser", pick("org.other.browser", listOf("com.android.chrome", "org.other.browser")))
-        // Samsung Internet as the default, without Auth Tabs: Chrome, though listed after another
         assertEquals("com.android.chrome", pick("com.sec.android.app.sbrowser", listOf("org.other.browser", "com.android.chrome")))
         assertEquals("com.android.chrome", pick(null, listOf("com.android.chrome")))
-        // never another app that says it has Auth Tabs (security review A-01)
         assertNull(pick("x", listOf("evil")))
         assertNull(pick("com.sec.android.app.sbrowser", listOf("com.sec.android.app.sbrowser", "org.other.browser")))
         assertNull(pick("com.sec.android.app.sbrowser", listOf("com.sec.android.app.sbrowser", "org.firefox")))
         assertNull(pick(null, emptyList()))
-        // an app that took Chrome's package name without coming with the phone
         val sideloaded = BrowserSignIn.pickAuthTabBrowser("org.firefox", listOf("com.android.chrome"), { false }) { it == "com.android.chrome" }
         assertNull(sideloaded)
     }
@@ -159,22 +153,14 @@ class BrowserSignInTest {
         BrowserSignIn.finishBody("a".repeat(43), "x&y=1")
     }
 
-    /**
-     * The Custom Tab names its browser: in the applinks build an unnamed one goes to this app (it
-     * owns the gateway's https links). Never this app, whatever the phone lists.
-     */
     @Test fun customTabNeverOpensThisApp() {
         val self = "local.mtgassistantgateway.app"
         val system = { p: String -> p in setOf("com.android.chrome", "com.sec.android.app.sbrowser") }
-        // the default browser, when there is one
         assertEquals("org.mozilla.firefox",
             BrowserSignIn.customTabBrowser("org.mozilla.firefox", listOf("org.mozilla.firefox", "com.android.chrome", self), self, system))
-        // never this app, even listed as the default
         assertEquals("com.android.chrome", BrowserSignIn.customTabBrowser(self, listOf(self, "com.android.chrome"), self, system))
-        // no default (Android's own chooser answered): the one browser that came with the phone
         assertEquals("com.android.chrome",
             BrowserSignIn.customTabBrowser("android", listOf("com.android.chrome", "org.mozilla.firefox", self), self, system))
-        // two built-in browsers and no default, or none at all: the person picks (null)
         assertNull(BrowserSignIn.customTabBrowser(null, listOf("com.android.chrome", "com.sec.android.app.sbrowser"), self, system))
         assertNull(BrowserSignIn.customTabBrowser(null, listOf(self, "org.example.sideloaded"), self, system))
         assertNull(BrowserSignIn.customTabBrowser(null, emptyList(), self, system))

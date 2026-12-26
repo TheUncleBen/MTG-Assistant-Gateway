@@ -1,9 +1,3 @@
-"""The Collection page's import says what it did: the parser's own reason when it refuses the
-whole import, the rows kept as English because Archidekt's collection has no code for their
-language, the rows added to an entry already held (same printing, finish, condition and language;
-0.7.46: never one in another language), and the rows not found. The
-details cross the redirect by a one-time token, never as text in the URL."""
-
 from __future__ import annotations
 
 import html
@@ -18,7 +12,7 @@ from mtg_gateway.collection import (
     parse_collection_import,
 )
 
-from .test_browse_collection import NAV, Stack, import_list, linked, stack_options  # noqa: F401  (fixture)
+from .test_browse_collection import NAV, Stack, import_list, linked, stack_options  # noqa: F401
 from .test_decks_and_proxy import Browser
 
 
@@ -48,7 +42,7 @@ def test_a_plain_list_has_no_line_numbers() -> None:
     [
         ("Quantity,Name\n1,Opt\nx,Sol Ring\n", "Line 3: quantity “x” is not a number."),
         ("Quantity,Name\n1,Opt\n1,\n", "Line 3: no card name."),
-        ("Card Name,Quantity\nOpt,1\n", None),  # "card name" is a Name column: no refusal
+        ("Card Name,Quantity\nOpt,1\n", None),
         ("   ", "Paste or choose a CSV or a card list first."),
     ],
 )
@@ -60,7 +54,6 @@ def test_refusal_reasons(text: str, reason: str | None) -> None:
         parse_collection_import(text)
     assert str(caught.value) == reason
     html = import_result_html({"refused": str(caught.value)})
-    # a sentence of its own, it goes on after "Nothing was imported:" in lower case
     said = (reason[:1].lower() + reason[1:]).removesuffix(".")
     assert html == f"<p class='notice error'>Nothing was imported: {said.replace(chr(39), '&#x27;')}.</p>"
 
@@ -68,12 +61,12 @@ def test_refusal_reasons(text: str, reason: str | None) -> None:
 def test_the_result_names_every_kind_of_row_and_escapes_them() -> None:
     items = parse_collection_import(
         "Quantity,Name,Language\n"
-        "2,Sol Ring,PH\n"  # line 2: kept as English
-        "1,<b>Foo</b>,EN\n"  # line 3: not found
-        "3,Opt,JP\n"  # line 4: added to the Japanese entry already there
-        "1,Forest,PH\n"  # line 5: kept as English
-        "1,Island,XYZ\n"  # line 6: kept as English, a value with no name
-        "1,Mountain,PH\n"  # line 7: not found, so not named as kept
+        "2,Sol Ring,PH\n"
+        "1,<b>Foo</b>,EN\n"
+        "3,Opt,JP\n"
+        "1,Forest,PH\n"
+        "1,Island,XYZ\n"
+        "1,Mountain,PH\n"
     )
     out = {
         "added": [{"id": 1}],
@@ -140,7 +133,6 @@ async def test_import_through_the_page_reports_merges_and_misses_once(stack: Sta
             for c in stack.ark.collections["alice"].values()
             if c["card"]["oracleCard"]["name"] == "Sol Ring"
         ]
-        # Japanese is its own entry; never added to the English one (0.7.46)
         assert sorted((c["quantity"], c["language"]) for c in recs) == [(1, 1), (2, 6)]
         page = (await b.http.get(where, headers=NAV)).text
         assert "Imported 3 cards into your binder." in page
@@ -152,16 +144,13 @@ async def test_import_through_the_page_reports_merges_and_misses_once(stack: Sta
         assert "Not found, so not imported: line 4 (Foo Bar)." in page
         assert "aria-labelledby='col-add-title' data-open>" in page
         assert "data-coltab='import' aria-selected='true'" in page
-        # read once: the same address falls back to the plain notice
         again = (await b.http.get(where, headers=NAV)).text
         assert "Imported into your binder." in again and "Foo Bar" not in again
-        # a refusal names the line
         bad = "Quantity,Name\n1,Opt\nx,Sol Ring\n"
         r = await import_list(b, {"csrf": csrf, "action": "import", "text": bad})
         assert r.headers["location"].startswith("/collection?err=unreadable&r=")
         page = (await b.http.get(r.headers["location"], headers=NAV)).text
         assert "Nothing was imported: line 3: quantity “x” is not a number." in page
-        # nothing found: the plain notice, with the rows not found
         r = await import_list(b, {"csrf": csrf, "action": "import", "text": "1 Foo Bar\n"})
         assert r.headers["location"].startswith("/collection?err=nothingimported&r=")
         page = (await b.http.get(r.headers["location"], headers=NAV)).text
@@ -198,8 +187,6 @@ async def test_a_result_token_is_only_read_by_the_member_who_imported(stack: Sta
         await bob.aclose()
 
 
-# A row's line is the physical line it starts on, so a quoted cell with a line break and
-# blank lines at the top are counted, and a name with a line break is read with a space.
 def test_lines_count_quoted_line_breaks_and_leading_blank_lines() -> None:
     items = parse_collection_import('Quantity,Name,Language\n1,"Sol\nRing",EN\n1,Opt,XX\n')
     assert [(i["name"], i["line"]) for i in items] == [("Sol Ring", 2), ("Opt", 4)]
@@ -215,8 +202,6 @@ def test_lines_count_quoted_line_breaks_and_leading_blank_lines() -> None:
         parse_collection_import('\nQuantity,Name\n1,"Sol\nRing"\n1,\n')
 
 
-# A Condition the gateway does not know is imported as NM and the result names its line, as a
-# language Archidekt cannot store is kept as English.
 def test_an_unknown_condition_is_near_mint_and_named() -> None:
     items = parse_collection_import(
         "Quantity,Name,Condition\n1,Opt,NM\n1,Sol Ring,EX\n2,Forest,ex\n1,Island,D\n1,Swamp,Mint\n1,Foo,EX\n"
@@ -256,7 +241,6 @@ def test_an_unknown_condition_is_near_mint_and_named() -> None:
     ) in two
 
 
-# A cell quoted in a refusal is cut, so a refusal kept for the page stays small.
 def test_a_quoted_cell_in_a_refusal_is_cut() -> None:
     with pytest.raises(CollectionError) as caught:
         parse_collection_import("Quantity,Name\n" + "x" * 131_000 + ",Opt\n")
@@ -266,8 +250,6 @@ def test_a_quoted_cell_in_a_refusal_is_cut() -> None:
 TOO_LONG = 'a cell is longer than 131,072 characters; check for a quotation mark (") that is not closed'
 
 
-# A cell over the csv module's limit, or a quantity int() refuses, is a refusal with its
-# line, not an exception the page turns into HTTP 500.
 @pytest.mark.parametrize(
     ("text", "reason"),
     [
@@ -318,15 +300,13 @@ async def test_huge_cells_and_an_unknown_condition_through_the_page(stack: Stack
             for c in stack.ark.collections["alice"].values()
             if c["card"]["oracleCard"]["name"] == "Sol Ring"
         ]
-        assert [(c["quantity"], c["condition"]) for c in recs] == [(1, 1)]  # Archidekt's 1 is NM
+        assert [(c["quantity"], c["condition"]) for c in recs] == [(1, 1)]
     finally:
         await b.aclose()
 
 
 @pytest.mark.parametrize("name_col", ["Card", "card name", "NAME"])
 def test_every_name_column_the_csv_reader_knows_makes_the_text_a_csv(name_col: str) -> None:
-    """A header with "Card" (one of the Name column's names) is read as a CSV, not as a plain
-    list whose every line, the header included, would be a card name."""
     items = parse_collection_import(f"Quantity,{name_col},Set\n2,Sol Ring,cmr\n1,Opt,xln\n")
     assert [(i["name"], i["quantity"], i["set"], i.get("line")) for i in items] == [
         ("Sol Ring", 2, "cmr", 2),
@@ -345,14 +325,11 @@ def test_every_name_column_the_csv_reader_knows_makes_the_text_a_csv(name_col: s
     ],  # fmt: skip
 )
 def test_a_condition_written_out_is_its_code(given: str, code: str) -> None:
-    """A Condition cell with the condition's name is read as its code, not kept as Near Mint."""
     item = parse_collection_import(f"Quantity,Name,Condition\n1,Opt,{given}\n")[0]
     assert item["condition"] == code and "condition_given" not in item
 
 
 async def test_a_collection_edit_with_writes_switched_off_says_so_in_track_as_words(stack: Stack) -> None:
-    """The shared refusal words: the writes-off notice on the Collection
-    page reads as everywhere else and doesn't name the setting."""
     import dataclasses
 
     b = await linked(stack)

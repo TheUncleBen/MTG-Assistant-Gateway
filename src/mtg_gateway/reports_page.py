@@ -1,15 +1,3 @@
-"""The Reports page (/reports): a dashboard of the member's stored deck reports.
-
-Four widgets (what Forge plays or waits for now, the latest report, the partial or failed ones,
-the decks tested with their newest lethal turn), then every report as a table: chips with counts,
-a search over deck and commander, filters for the deck, who asked and when, and paging. Each row
-shows the status as a label, Forge's win rate against precons with its 95% interval, the solo
-test's median turn for lethal damage, the app that asked and when it ran. History lists the
-reports too. Reads the gateway's own database only: Archidekt is never asked.
-
-The route (companion_tools.py) reads ``ReportService.index`` once (at most 200 light rows) and the
-full summaries of the shown page only; everything else here is worked out from those."""
-
 from __future__ import annotations
 
 import time
@@ -22,11 +10,9 @@ from .bracket_view import ESTIMATE_LABEL, bracket_name
 from .theme import esc, icon
 
 PAGE = ui.PER_PAGE
-BROWSER_CLIENT = "__browser__"  # decks.BROWSER_CLIENT: the member's own browser
+BROWSER_CLIENT = "__browser__"
 YOU = "You"
 
-# A report's overall status (reports.report_status) as its status label: Complete green, Forge running or
-# waiting orange (running), Partial orange (partly done), Failed red.
 STATUS_LABEL = {
     "complete": ("Complete", "green", "check"),
     "running": ("Forge running", "orange", "spinner"),
@@ -34,23 +20,19 @@ STATUS_LABEL = {
     "partial": ("Partial", "orange", "triangle"),
     "failed": ("Failed", "red", "alert"),
 }
-# The research service's part still being asked (reports.ReportService._summary "research"), and a
-# report whose quick solo test or validation failed while its Forge games still play.
 TESTING_LABEL = ("Solo test running", "orange", "spinner")
 PARTIAL_GOING_LABEL = {
     "running": ("Partial, Forge running", "orange", "triangle"),
     "queued": ("Partial, Forge waiting", "orange", "triangle"),
 }
-# The chips: the query value, the words, and which reports each holds
 CHIPS = (
     ("", "All"),
     ("complete", "Complete"),
-    ("going", "Running or waiting"),  # the solo test or Forge still going
+    ("going", "Running or waiting"),
     ("problem", "Partial or failed"),
     ("forge", "With Forge games"),
 )
 WHEN = (("", "Any time"), ("today", "Today"), ("7", "Last 7 days"), ("30", "Last 30 days"))
-# Forge games that ended without a game played
 FORGE_NOT_RUN = frozenset({"failed", "timeout", "cancelled", "lost"})
 QUEUE_NOTE = "Forge games play one report at a time."
 SUB_LINE = "Every deck report you or your assistants ran. The newest 200 are kept; History lists them too."
@@ -58,8 +40,6 @@ SUB_LINE = "Every deck report you or your assistants ran. The newest 200 are kep
 
 @dataclass(frozen=True)
 class Query:
-    """What the address asks for: the chip, the search, the filters, the order and the page."""
-
     show: str = ""
     q: str = ""
     deck_id: str = ""
@@ -90,7 +70,6 @@ class Query:
         )
 
     def params(self, **change: Any) -> dict[str, str]:
-        """The address's values with ``change`` applied, without the empty ones."""
         cur = {
             "show": self.show,
             "q": self.q,
@@ -113,7 +92,6 @@ class Query:
 
 
 def asked_by(row: dict[str, Any], apps: dict[str, str]) -> str:
-    """Who asked for a report: "You" (the member's browser), the app's name, or "" (none recorded)."""
     client = row.get("created_by_client")
     if client == BROWSER_CLIENT:
         return YOU
@@ -133,14 +111,13 @@ def in_chip(row: dict[str, Any], chip: str) -> bool:
 
 def _since(when: str, now: float) -> float | None:
     if when == "today":
-        return localday.day_start(now)  # the start of the member's today
+        return localday.day_start(now)
     if when in ("7", "30"):
         return now - int(when) * 86400
     return None
 
 
 def matches(row: dict[str, Any], query: Query, apps: dict[str, str], now: float) -> bool:
-    """Whether a report passes the search and the filters (not the chip)."""
     if query.deck_id and str(row.get("deck_id")) != query.deck_id:
         return False
     if query.by and asked_by(row, apps).casefold() != query.by:
@@ -157,8 +134,6 @@ def matches(row: dict[str, Any], query: Query, apps: dict[str, str], now: float)
 
 
 def run_text(f: dict[str, Any]) -> str:
-    """One unfinished Forge run in words: its place in line, or its games played so far (counts,
-    never a time: the gateway can't know how long Forge's games will take)."""
     if f.get("waiting"):
         if f.get("engine_busy"):
             return "Waiting for Forge, which is busy with other members' games"
@@ -168,8 +143,6 @@ def run_text(f: dict[str, Any]) -> str:
 
 
 def status_label(status: Any, *, cls: str = "", research: Any = None) -> str:
-    """A report's status label. ``research`` (the summary's): "running" while the solo test is being
-    asked for, "failed" when it or the validation did not come back."""
     if research == "running":
         word, colour, ic = TESTING_LABEL
     elif research == "failed" and status in PARTIAL_GOING_LABEL:
@@ -190,16 +163,12 @@ def _turn(v: Any) -> str:
 
 
 def source_label_html(r: dict[str, Any]) -> str:
-    """What a report was run on when it is not a stored deck as it is (a pasted list, a waiting
-    proposal's resulting deck, a comparison), as a blue label; "" for a deck's own report."""
     src = r.get("source")
     label = src.get("label") if isinstance(src, dict) else r.get("source_label")
-    return f"<span class='ui-lbl blue src'>{esc(str(label))}</span>" if label else ""
+    return f"<span class='ui-lbl plain src'>{esc(str(label))}</span>" if label else ""
 
 
 def deck_line(r: dict[str, Any]) -> str:
-    """The row's second line: the commander, then the one thing to know about this report (Forge
-    games under way, Forge games that could not run, which checks it holds) or else the bracket."""
     state = r.get("forge_state")
     status = r.get("status")
     if r.get("research") == "running":
@@ -234,7 +203,6 @@ FEW_GAMES_CELL = "{n} games, too few"
 
 
 def won_cell(r: dict[str, Any]) -> tuple[str, str]:
-    """(the Won vs precons words on the row's facts line, a title with the 95% interval or "")."""
     win = r.get("win")
     if win and win.get("enough", True):
         lo, hi = win.get("lo"), win.get("hi")
@@ -244,7 +212,7 @@ def won_cell(r: dict[str, Any]) -> tuple[str, str]:
             else ""
         )
         return _pct(win["rate"]), tip
-    if win:  # a few games say little (owner decision C7): no headline rate
+    if win:
         return FEW_GAMES_CELL.format(n=int(win.get("games") or 0)), ""
     state = r.get("forge_state")
     if r.get("research") == "running":
@@ -261,7 +229,6 @@ def won_cell(r: dict[str, Any]) -> tuple[str, str]:
 
 
 def damage_cell(r: dict[str, Any]) -> str:
-    """The Lethal by words on the row's facts line."""
     turn = _turn(r.get("kill_median_turn"))
     if turn:
         return f"T{turn}"
@@ -283,10 +250,7 @@ def row_html(r: dict[str, Any], apps: dict[str, str], *, now: float) -> str:
     ran = ui.when(r.get("taken_at"), now=now)
     kill = f"{r.get('kill_damage') or 40} damage"
     line = deck_line(r)
-    # the row's deck, for its menu's "Open the deck" (static/menus.js)
     deck = f" data-deck='{esc(str(r['deck_id']))}'" if r.get("deck_id") else ""
-    # one line at every width (ui-rows): the deck opens the report, the line under it says what
-    # the report is, the facts line its numbers, who and when; then Open and the ⋮
     menu = ui.row_menu(href, f"Report: {r.get('deck_name') or 'Unnamed deck'}")
     acts = ui.row_actions(ui.row_open(href, "Open"), menu)
     return (
@@ -295,14 +259,10 @@ def row_html(r: dict[str, Any], apps: dict[str, str], *, now: float) -> str:
         f"{status_label(r.get('status'), cls='stin', research=r.get('research'))}</span>"
         + (f"<span class='deck'>{line}</span>" if line else "")
         + "<span class='sub'>"
-        # "Won 62%" only for a rate; any other state is about the Forge games ("Forge no games")
         f"<span class='kv'{tip}>{'Won' if won.endswith('%') else 'Forge'} <b>{esc(won)}</b></span>"
         f"<span class='kv'>{esc(kill)} <b>{esc(dmg)}</b></span>{app}{ran}</span></span>"
         f"{acts}</div>"
     )
-
-
-# -- widgets ---------------------------------------------------------------------------------------
 
 
 def forge_widget(runs: list[dict[str, Any]]) -> str:
@@ -347,8 +307,6 @@ def latest_widget(latest: dict[str, Any] | None, *, now: float) -> str:
     href = f"/history/reports/{esc(latest['report_id'])}"
     det = (
         status_label(latest.get("status"), research=latest.get("research"))
-        # the name and the time are two items of the line: after a name that fills the tile's width
-        # the time starts the next line by itself, never as ", 14 min ago"
         + f"<span><a href='{href}'>{esc(latest.get('deck_name') or 'Unnamed deck')}</a></span>"
         f"<span>{ui.when(latest.get('taken_at'), now=now)}</span>"
     )
@@ -359,7 +317,6 @@ def latest_widget(latest: dict[str, Any] | None, *, now: float) -> str:
         0,
         big_html=big,
         detail_html=det,
-        # a pasted list's (or a proposal's, a comparison's) report is in no deck's trend
         actions=[ui.button_link("Open report", href)]
         + (
             [ui.button_link("Deck trend", trend)]
@@ -396,8 +353,6 @@ def problem_widget(index: list[dict[str, Any]], *, now: float) -> str:
 
 
 def decks_widget(index: list[dict[str, Any]], trends: list[dict[str, Any]]) -> str:
-    """How many decks were tested, and the newest few with the median turn their newest report
-    dealt lethal damage and its change from the report before (faster green, slower red)."""
     decks = {r["deck_id"] for r in index if r.get("deck_id") and not r.get("source_label")}
     rows = []
     for t in trends:
@@ -434,9 +389,6 @@ def decks_widget(index: list[dict[str, Any]], trends: list[dict[str, Any]]) -> s
         detail_html=det,
         actions=[ui.button_link("Trends in History", "/history?type=reports")] if index else (),
     )
-
-
-# -- the page ------------------------------------------------------------------------------------
 
 
 def toolbar_html(query: Query, decks: dict[str, str], apps_seen: list[str]) -> str:
@@ -476,11 +428,6 @@ def reports_page_html(
     notice: str = "",
     csrf: str = "",
 ) -> str:
-    """The page. ``notice``: a line under the head in the page's own words (a report just deleted).
-    ``csrf``: the form token for Test a pasted list (none: the box is left out).
-    ``index``: every report (ReportService.index); ``rows``: the shown page's
-    summaries; ``total``: how many pass the chip, search and filters; ``counts``: each chip's
-    count under the search and filters; ``apps``: client id to app name."""
     now = time.time() if now is None else now
     seen = sorted({asked_by(r, apps) for r in index} - {""}, key=lambda n: (n != YOU, n.casefold()))
     head = ui.assistant_head("/reports", "Assistant: Reports", SUB_LINE)
@@ -496,7 +443,6 @@ def reports_page_html(
         ui.Chip(text, counts.get(key, 0), query.href(show=key, offset=0), current=query.show == key)
         for key, text in CHIPS
     )
-    # the order and its switch (once the table's Ran header) beside the heading
     order_note = "Oldest first" if query.order else "Newest first"
     listing = ui.list_head(
         "All reports",
@@ -527,7 +473,6 @@ def reports_page_html(
         + body
         + "</div><i hidden data-local-days></i>"
     )
-    # Load more (the standard's button; reports.js adds the next rows in place), never a pager
     shown_to = min(query.offset + PAGE, total)
     if not total:
         pager = ""
@@ -564,7 +509,6 @@ PASTE_TEST_LINE = (
 
 
 def paste_test_html(csrf: str) -> str:
-    """Test a pasted list (owner decision C7: the website starts every kind of test), folded."""
     if not csrf:
         return ""
     return (
@@ -579,44 +523,50 @@ def paste_test_html(csrf: str) -> str:
     )
 
 
-# Phones: at most two widgets a row (half the row less half the gap, as theme.UI_CSS lays out the
-# Proposals and History widgets; a bare 8.5em minimum let three cramped ones share a 412 px row),
-# one a row when the text is so large that half the width cannot hold a word (the minimum is in
-# the widgets' own text size, so it grows with a phone's font scale or a text-only zoom). Shared
-# by the dashboard pages.
-# The UI standard's looks (docs/UI-STANDARD.md) where the shared sheet still has an older one: a
-# widget's button is the one button (1rem words, 1rem sides, on a phone too), a status label is
-# 24 px with .82rem words wherever it sits, a panel's heading is the section heading, a sub-heading
-# has the one bottom margin. The Assistant place's pages (Proposals, History, Reports, a report,
-# My activity) add this after the shared sheet.
-
 PHONE_WIDGETS_CSS = """
 @media (max-width:599.98px){
-  .gb-dash .ui-widgets{--wdg-min:max(8.5em,calc(50% - .25rem))}
+  .gb-dash .ui-widgets{--wdg-min:max(11em,calc(50% - .25rem))}
 }
-/* a label in a narrow table cell wraps (large text) instead of running out of its column */
+
 .gb-dash .ui-table .ui-lbl{white-space:normal;height:auto;min-height:24px;line-height:1.2}
-/* a widget's line with a long unbroken name (a deck's) wraps inside the widget: a phone page that
-   scrolled sideways widened the layout viewport, and the tab bar's More sheet ran past the edge */
-.gb-dash .wdg .det > *{min-width:0;max-width:100%;overflow-wrap:anywhere}
+
+.gb-dash .wdg .det > *{min-width:0;max-width:100%;overflow-wrap:break-word}
 """
 
 REPORTS_PAGE_CSS = (
     PHONE_WIDGETS_CSS
     + """
-/* the Reports page */
+
 .reports-page .rp-paste{margin:1rem 0}
+
+.reports-page{container:rpage / inline-size}
+@media (min-width:600px){
+  @container rpage (min-width:26em){
+    .reports-page .ui-widgets:has(> .wdg:nth-child(4):last-child){display:grid;
+      grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
+    .reports-page .ui-widgets:has(> .wdg:nth-child(4):last-child) > .wdg:nth-child(1){grid-area:1 / 1}
+    .reports-page .ui-widgets:has(> .wdg:nth-child(4):last-child) > .wdg:nth-child(3){grid-area:2 / 1}
+    .reports-page .ui-widgets:has(> .wdg:nth-child(4):last-child) > .wdg:nth-child(2){grid-area:1 / 2 / 3 / 3}
+    .reports-page .ui-widgets:has(> .wdg:nth-child(4):last-child) > .wdg:nth-child(4)
+      {grid-area:3 / 1 / 4 / 3}}
+  @container rpage (min-width:48em){
+    .reports-page .ui-widgets:has(> .wdg:nth-child(4):last-child){
+      grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1.35fr)}
+    .reports-page .ui-widgets:has(> .wdg:nth-child(4):last-child) > .wdg:nth-child(4)
+      {grid-area:1 / 3 / 3 / 4}}}
+
+.reports-page .rp-paste > summary{display:flex;width:fit-content;max-width:100%;margin-inline:auto}
 .reports-page .rp-paste-f{display:flex;flex-direction:column;gap:.5rem;align-items:flex-start;
   margin-top:.5rem}
 .reports-page .rp-paste-f textarea{width:100%;min-height:8rem;
   font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-.reports-page .rp-paste-f button{min-height:44px}
+.reports-page .rp-paste-f button{min-height:var(--ctl)}
 .reports-page .kd-trend{list-style:none;margin:0;padding:0;font-size:.88rem;width:100%}
 .reports-page .kd-trend li{display:grid;grid-template-columns:minmax(0,1fr) auto 2.4rem;gap:.5rem;
   align-items:baseline;padding:.15rem 0;border-top:1px solid var(--border-soft)}
 .reports-page .kd-trend li:first-child{border-top:0}
-.reports-page .kd-trend li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  color:var(--text-muted)}
+
+.reports-page .kd-trend li span:first-child{overflow-wrap:break-word;min-width:0;color:var(--text-muted)}
 .reports-page .kd-trend b{font-variant-numeric:tabular-nums;color:var(--text)}
 .reports-page .kd-trend .dl{color:var(--text-muted);text-align:right;font-weight:700;
   font-variant-numeric:tabular-nums}

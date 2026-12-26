@@ -1,8 +1,3 @@
-"""A place's switch (Binder: Cards, Wants, Watchlist; Assistant: Proposals, History, Reports) at
-200 % text on a phone (independent review of 0.7.46: Binder's switch showed "Wa…" with nothing to
-say it scrolls). When its parts are wider than the screen it scrolls inside, the page it names is
-scrolled into full view, and a faded edge shows there is more on that side. Never a sideways page."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -11,11 +6,10 @@ import pytest
 
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
-from .waits import redrawn
+from .waits import open_page, redrawn
 
 pytest.importorskip("playwright")
 
-# One Binder (0.7.47): the Binder pages lead back with "‹ Binder" (no switch) while watchlists are on
 PAGES = ["/proposals", "/history", "/reports"]
 STATE = """() => {
   const n = document.querySelector('.hubseg'); const cur = n.querySelector('[aria-current=page]');
@@ -52,7 +46,6 @@ def test_the_switch_shows_its_page_and_that_it_scrolls(server: Server, scheme: s
             )
             ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
             page = ctx.new_page()
-            # 200 % text before any script runs, as the phone's own setting gives it
             page.add_init_script(
                 "document.addEventListener('DOMContentLoaded', () => {"
                 " const s = document.createElement('style');"
@@ -60,7 +53,7 @@ def test_the_switch_shows_its_page_and_that_it_scrolls(server: Server, scheme: s
                 " document.head.appendChild(s); });"
             )
             for path in PAGES:
-                page.goto(f"{server.base}{path}", wait_until="networkidle")
+                open_page(page, f"{server.base}{path}")
                 redrawn(page)
                 st = page.evaluate(STATE)
                 assert st["page"] <= 0, (path, st)

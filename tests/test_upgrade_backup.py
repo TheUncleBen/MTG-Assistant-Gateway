@@ -1,6 +1,3 @@
-"""The copy saved before a database upgrade, the upgrade happening whole or not at all, and going
-back to an older version (upgrade_backup.py)."""
-
 from __future__ import annotations
 
 import json
@@ -19,7 +16,6 @@ from mtg_gateway.upgrade_backup import DatabaseUpgradeError
 
 
 def _old_database(path: Path, schema: int) -> None:
-    """A database written by a gateway at ``schema``, with one member and one live token."""
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     for i, step in enumerate(dbmod.MIGRATIONS[:schema], 1):
@@ -69,14 +65,12 @@ def test_an_upgrade_saves_a_checked_owner_only_copy_first(tmp_path: Path) -> Non
     try:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == 14
         assert conn.execute("SELECT sub FROM users").fetchall() == [("u1",)]
-        # the copy is the database as it was: nothing blanked, no WAL needed beside it
         assert conn.execute("SELECT revoked FROM tokens").fetchone()[0] == 0
         assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
     finally:
         conn.close()
     assert not list(folder.glob(".work-*"))
     assert upgrade_backup.last_event["kind"] == "upgraded"
-    # opening again upgrades nothing and saves nothing
     Database(path, upgrade_dir=folder).close()
     assert len(upgrade_backup.copies(folder)) == 1
 
@@ -84,8 +78,6 @@ def test_an_upgrade_saves_a_checked_owner_only_copy_first(tmp_path: Path) -> Non
 def test_the_step_to_24_saves_a_schema_23_copy_and_going_back_puts_it_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The newest step (23 to 24, the alerts' read and dismissed marks): the copy is saved first and
-    named for schema 23, and a build at schema 23 started on the upgraded database goes back to it."""
     path, folder = tmp_path / "g.sqlite", tmp_path / "before-upgrade"
     _old_database(path, 23)
     db = Database(path, upgrade_dir=folder)
@@ -99,7 +91,7 @@ def test_the_step_to_24_saves_a_schema_23_copy_and_going_back_puts_it_back(
     assert _read(copy, "PRAGMA user_version") == [(23,)]
     cols = "SELECT name FROM pragma_table_info('gateway_alerts') WHERE name = 'read_at'"
     assert _read(copy, cols) == []
-    with monkeypatch.context() as m:  # a build with steps 1 to 23
+    with monkeypatch.context() as m:
         m.setattr(dbmod, "MIGRATIONS", dbmod.MIGRATIONS[:23])
         old = Database(path, upgrade_dir=folder)
         try:
@@ -130,7 +122,7 @@ def test_no_copy_no_upgrade(tmp_path: Path) -> None:
     path = tmp_path / "g.sqlite"
     _old_database(path, 14)
     blocker = tmp_path / "not-a-folder"
-    blocker.write_text("x")  # the folder can't be made under a file
+    blocker.write_text("x")
     with pytest.raises(DatabaseUpgradeError, match="was not upgraded .*Nothing was changed"):
         Database(path, upgrade_dir=blocker / "before-upgrade")
     assert _version(path) == 14
@@ -192,12 +184,11 @@ def test_an_older_version_goes_back_to_its_copy(tmp_path: Path, monkeypatch: pyt
             "INSERT INTO users (sub, groups_json, first_login_at, last_login_at) VALUES ('u2', '[]', 3, 3)"
         )
         newer.close()
-    # back on this version: the copy saved before the upgrade is put back
     db = Database(path, upgrade_dir=folder)
     try:
         assert db.schema_version == 24
         assert [r[0] for r in db._conn.execute("SELECT sub FROM users")] == ["u1"]
-        assert db._conn.execute("SELECT revoked FROM tokens").fetchone()[0] == 1  # everyone signs in again
+        assert db._conn.execute("SELECT revoked FROM tokens").fetchone()[0] == 1
         assert db._conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     finally:
         db.close()
@@ -205,12 +196,10 @@ def test_an_older_version_goes_back_to_its_copy(tmp_path: Path, monkeypatch: pyt
     assert schema == 25 and stat.S_IMODE(aside.stat().st_mode) == 0o600
     conn = sqlite3.connect(aside)
     try:
-        # nothing is lost: the newer database, with the change made since the upgrade
         assert {r[0] for r in conn.execute("SELECT sub FROM users")} == {"u1", "u2"}
     finally:
         conn.close()
     assert upgrade_backup.last_event["kind"] == "went-back"
-    # the next start is an ordinary one
     Database(path, upgrade_dir=folder).close()
     assert len(upgrade_backup.copies(folder, upgrade_backup.SET_ASIDE_PREFIX)) == 1
 
@@ -219,7 +208,6 @@ def test_without_its_copy_an_older_version_refuses(tmp_path: Path) -> None:
     path, folder = tmp_path / "g.sqlite", tmp_path / "before-upgrade"
     _old_database(path, 24)
     folder.mkdir()
-    # a copy of another schema is no use, nor is a damaged one
     (folder / "mtg-gateway-before-upgrade-20260101T000000Z-schema14.sqlite").write_bytes(b"")
     (folder / "mtg-gateway-before-upgrade-20260102T000000Z-schema24.sqlite").write_bytes(b"junk" * 1000)
     conn = sqlite3.connect(path)
@@ -231,7 +219,6 @@ def test_without_its_copy_an_older_version_refuses(tmp_path: Path) -> None:
     assert not upgrade_backup.copies(folder, upgrade_backup.SET_ASIDE_PREFIX)
 
 
-# -- the stack files need no edit: the Authentik secret is always attached ------------------------
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -252,7 +239,7 @@ def test_make_secrets_writes_off_and_keeps_a_token_already_there(tmp_path: Path)
     script = ROOT / "deploy" / "compose" / "make-secrets.sh"
     secrets = tmp_path / "secrets"
     secrets.mkdir()
-    (secrets / "mtg_oidc_client_secret.txt").write_text("x")  # so the script asks nothing
+    (secrets / "mtg_oidc_client_secret.txt").write_text("x")
     env = {"PATH": os.environ["PATH"]}
     subprocess.run(["sh", str(script)], cwd=tmp_path, env=env, check=True, capture_output=True)
     assert (secrets / "mtg_authentik_api_token.txt").read_text() == "off"
@@ -261,7 +248,6 @@ def test_make_secrets_writes_off_and_keeps_a_token_already_there(tmp_path: Path)
     assert (secrets / "mtg_authentik_api_token.txt").read_text() == "a-real-token"
 
 
-# -- the admin page says where the copy is, and when this start went back ------------------------
 def test_the_admin_system_lines() -> None:
     from mtg_gateway.admin import _before_upgrade_text, _went_back_notice
 
@@ -303,7 +289,6 @@ async def test_the_admin_page_shows_the_copy(tmp_path: Path, monkeypatch: pytest
         db.close()
 
 
-# -- found in review: what must not come undone, crash loops, another process's work folder ------
 def test_going_back_keeps_members_disabled_unlinked_and_deleted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -334,15 +319,14 @@ def test_going_back_keeps_members_disabled_unlinked_and_deleted(
     with monkeypatch.context() as m:
         _newer(m, _add_table)
         newer = Database(path, upgrade_dir=folder)
-        assert newer.set_user_disabled("u3", True)  # an admin disabled u3 after the upgrade
+        assert newer.set_user_disabled("u3", True)
         newer._conn.execute("UPDATE archidekt_links SET secret_enc = '', status = 'revoked' WHERE sub = 'u2'")
-        newer.delete_member_data("u1")  # u1 asked for their data to go
+        newer.delete_member_data("u1")
         newer.close()
     db = Database(path, upgrade_dir=folder)
     try:
         assert db.schema_version == 24
         assert db.get_user("u1") is None
-        # their proposal's versions go with it (deletes cascade on the prepared copy too)
         assert db._conn.execute("SELECT count(*) FROM proposal_versions").fetchone()[0] == 0
         assert db._conn.execute("SELECT count(*) FROM archidekt_links WHERE sub = 'u1'").fetchone()[0] == 0
         assert db._conn.execute("SELECT secret_enc FROM archidekt_links WHERE sub = 'u2'").fetchone()[0] == ""
@@ -356,8 +340,6 @@ def test_going_back_keeps_members_disabled_unlinked_and_deleted(
 
 
 def test_going_back_changes_the_database_in_one_step(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The copy is made ready (sign-ins ended) in a work file before it goes in with one backup, so
-    a failure while it is made ready leaves the newer database in use exactly as it was."""
     path, folder = tmp_path / "g.sqlite", tmp_path / "before-upgrade"
     _old_database(path, 24)
     with monkeypatch.context() as m:
@@ -378,7 +360,6 @@ def test_going_back_changes_the_database_in_one_step(tmp_path: Path, monkeypatch
     finally:
         conn.close()
     assert not list(folder.glob(".work-*"))
-    # the next start goes back, signed out
     db = Database(path, upgrade_dir=folder)
     try:
         assert db.schema_version == 24 and db._conn.execute("SELECT revoked FROM tokens").fetchone()[0] == 1
@@ -413,12 +394,7 @@ def test_another_process_s_work_folder_is_left_alone(tmp_path: Path) -> None:
     assert young.exists() and not old.exists()
 
 
-# -- what the copies keep, and for how long ---------------------------------------------------
-
-
 def _members(path: Path, *subs: str) -> None:
-    """More members in the database at ``path``, each with an Archidekt link, identity-provider
-    tokens and some data of their own."""
     conn = sqlite3.connect(path)
     for sub in subs:
         conn.execute(
@@ -455,8 +431,6 @@ def _read(path: Path, sql: str, *args) -> list[tuple]:
 def test_an_unlink_a_disable_and_delete_my_data_reach_every_copy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Members are told an unlink, a disable and "Delete my data" end their Archidekt session and
-    data at once: the copies saved at upgrades (before-upgrade and set-aside) are no exception."""
     path, folder = tmp_path / "g.sqlite", tmp_path / "before-upgrade"
     _old_database(path, 24)
     _members(path, "u2", "u3", "u4", "u5")
@@ -468,10 +442,10 @@ def test_an_unlink_a_disable_and_delete_my_data_reach_every_copy(
             aside = folder / "mtg-gateway-set-aside-20260101T000000Z-schema24.sqlite"
             aside.write_bytes(before.read_bytes())
             aside.chmod(0o600)
-            assert newer.revoke_link("u2")  # Unlink (the member's or an admin's)
-            assert newer.set_user_disabled("u3", True)  # an admin's Disable
-            newer.delete_member_data("u4")  # Delete my data
-            newer.drop_member("u5", [])  # removed from the gateway's group
+            assert newer.revoke_link("u2")
+            assert newer.set_user_disabled("u3", True)
+            newer.delete_member_data("u4")
+            newer.drop_member("u5", [])
         finally:
             newer.close()
     for copy in (before, aside):
@@ -482,7 +456,6 @@ def test_an_unlink_a_disable_and_delete_my_data_reach_every_copy(
         assert _read(copy, "SELECT count(*) FROM proposals WHERE owner_sub = 'u4'") == [(0,)]
         assert stat.S_IMODE(copy.stat().st_mode) == 0o600
         assert _read(copy, "PRAGMA user_version") == [(24,)]
-    # a refresh that fails (the session expired) is not an unlink, and changes no copy
     db = Database(tmp_path / "other.sqlite", upgrade_dir=folder)
     try:
         calls: list = []
@@ -517,17 +490,15 @@ def test_the_copies_are_kept_no_longer_than_the_nightly_backups(tmp_path: Path) 
     ]
     for name in names:
         (folder / name).write_bytes(b"")
-    now = 1768867200  # 2026-01-20 00:00 UTC
-    # the newest copy goes too once it is older than the nightly backups kept
+    now = 1768867200
     assert upgrade_backup.age_out(folder, 14, now=now) == 2
     assert sorted(f.name for f in folder.iterdir()) == [names[1], names[3]]
     assert upgrade_backup.age_out(folder, 5, now=now) == 1
     assert [f.name for f in folder.iterdir()] == [names[3]]
-    # the hourly clean-up does it with the days the app wires in (MTG_BACKUP_KEEP_DAYS)
     db = Database(tmp_path / "g.sqlite", upgrade_dir=folder)
     try:
         db.purge_expired()
-        assert (folder / names[3]).exists()  # nothing wired in: kept
+        assert (folder / names[3]).exists()
         db.upgrade_keep_days = 14
         db.purge_expired()
         assert not (folder / names[3]).exists()
@@ -565,8 +536,6 @@ def test_a_before_upgrade_folder_made_with_looser_permissions_is_made_owner_only
 def test_going_back_keeps_the_member_s_current_archidekt_link_and_phone_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """After the upgrade the member unlinked Archidekt account A, linked B and pressed Disconnect
-    my phones: going back must not bring back A's session or the old phone key."""
     from mtg_gateway import notify
 
     path, folder = tmp_path / "g.sqlite", tmp_path / "before-upgrade"
@@ -592,7 +561,7 @@ def test_going_back_keeps_the_member_s_current_archidekt_link_and_phone_key(
             assert newer.save_link("u1", username="accountB", user_id="22", secret_enc="sealed-B")
             new_topic = notify.new_topic(newer, "u1")
             notify.save_prefs(newer, "u1", ntfy_topic=new_topic)
-            newer.revoke_link("u3")  # u3 unlinked and did not link again
+            newer.revoke_link("u3")
         finally:
             newer.close()
     db = Database(path, upgrade_dir=folder)
@@ -604,7 +573,7 @@ def test_going_back_keeps_the_member_s_current_archidekt_link_and_phone_key(
             "22",
             "sealed-B",
         )
-        assert db.get_link("u2")["secret_enc"] == "sealed"  # nothing changed: kept, nobody relinks
+        assert db.get_link("u2")["secret_enc"] == "sealed"
         assert db.get_link("u3") is None
         topics = dict(db._conn.execute("SELECT sub, ntfy_topic FROM notify_prefs").fetchall())
         assert topics == {"u1": new_topic, "u2": other_topic}
@@ -616,8 +585,6 @@ def test_going_back_keeps_the_member_s_current_archidekt_link_and_phone_key(
 def test_going_forward_again_with_the_set_aside_copy_ends_every_sign_in(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The set-aside copy put back by hand (docs/UPGRADING.md) holds the sign-ins from before
-    going back: the newer version ends them all at its first start on it, once."""
     path, folder = tmp_path / "g.sqlite", tmp_path / "before-upgrade"
     _old_database(path, 24)
     with monkeypatch.context() as m:
@@ -625,12 +592,11 @@ def test_going_forward_again_with_the_set_aside_copy_ends_every_sign_in(
         newer = Database(path, upgrade_dir=folder)
         newer.create_browser_session("sid-1", "u1", 3600)
         newer.close()
-    Database(path, upgrade_dir=folder).close()  # this version goes back
+    Database(path, upgrade_dir=folder).close()
     ((aside, _),) = upgrade_backup.copies(folder, upgrade_backup.SET_ASIDE_PREFIX)
     assert _read(aside, "SELECT count(*) FROM audit_log WHERE event = ?", upgrade_backup.SET_ASIDE_EVENT) == [
         (1,)
     ]
-    # put back by hand, as the docs say, and the newer version started on it
     for suffix in ("-wal", "-shm"):
         Path(f"{path}{suffix}").unlink(missing_ok=True)
     path.write_bytes(aside.read_bytes())
@@ -649,7 +615,6 @@ def test_going_forward_again_with_the_set_aside_copy_ends_every_sign_in(
             newer.create_browser_session("sid-2", "u1", 3600)
         finally:
             newer.close()
-        # once: a later start keeps the sign-ins made since
         again = Database(path, upgrade_dir=folder)
         try:
             assert again.get_browser_session("sid-2") == "u1"
@@ -657,13 +622,7 @@ def test_going_forward_again_with_the_set_aside_copy_ends_every_sign_in(
             again.close()
 
 
-# -- found in review of the fixes ----------------------------------------------------------------
-
-
 def test_a_repeated_copy_keeps_the_newest_date(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A start that failed long ago left a copy; the start that finally upgrades saves the same
-    bytes again. The new one is kept (and the old one goes), so the age-out right after counts
-    from now and going back stays possible."""
     path, folder = tmp_path / "g.sqlite", tmp_path / "before-upgrade"
     _old_database(path, 24)
 
@@ -695,7 +654,7 @@ def test_the_age_out_removes_what_a_crash_left(tmp_path: Path) -> None:
     now = upgrade_backup._stamp()
     hot = folder / f"mtg-gateway-before-upgrade-{now}-schema24.sqlite"
     hot.write_bytes(b"")
-    Path(f"{hot}-journal").write_bytes(b"rows from before a change")  # a change cut short
+    Path(f"{hot}-journal").write_bytes(b"rows from before a change")
     fresh = folder / f"mtg-gateway-set-aside-{now}-schema25.sqlite"
     fresh.write_bytes(b"")
     orphan = folder / "mtg-gateway-before-upgrade-20200101T000000Z-schema14.sqlite-journal"
@@ -724,12 +683,12 @@ def test_a_set_aside_copy_put_back_and_upgraded_doesn_t_bring_its_mark_back(
     conn.close()
     with monkeypatch.context() as m:
         _newer(m, _add_table)
-        Database(path, upgrade_dir=folder).close()  # the mark is dealt with before the copy is saved
+        Database(path, upgrade_dir=folder).close()
     ((before, _),) = upgrade_backup.copies(folder)
     assert _read(
         before, "SELECT count(*) FROM audit_log WHERE event = ?", upgrade_backup.SET_ASIDE_EVENT
     ) == [(0,)]
-    Database(path, upgrade_dir=folder).close()  # going back
+    Database(path, upgrade_dir=folder).close()
     assert upgrade_backup.last_event["kind"] == "went-back"
 
 
@@ -756,29 +715,25 @@ def test_going_back_works_when_the_newer_audit_log_can_t_take_the_mark(
 def test_delete_my_data_deletes_a_set_aside_copy_of_a_newer_schema(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A newer version's tables may hold more of the member than this version knows to delete."""
     path, folder = tmp_path / "g.sqlite", tmp_path / "before-upgrade"
     _old_database(path, 24)
     with monkeypatch.context() as m:
         _newer(m, _add_table)
         Database(path, upgrade_dir=folder).close()
-    db = Database(path, upgrade_dir=folder)  # back on this version: a set-aside copy of schema 24
+    db = Database(path, upgrade_dir=folder)
     try:
         ((aside, schema),) = upgrade_backup.copies(folder, upgrade_backup.SET_ASIDE_PREFIX)
         assert schema == 25
-        db.revoke_link("u1")  # an unlink only blanks one column: the copy is changed, not deleted
+        db.revoke_link("u1")
         assert aside.exists()
         db.delete_member_data("u1")
         assert not aside.exists()
-        assert upgrade_backup.copies(folder)  # the before-upgrade copy (schema 23) is changed
+        assert upgrade_backup.copies(folder)
     finally:
         db.close()
 
 
 def test_the_copies_are_brought_in_line_at_start(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """What ended under 0.7.37 (no scrub then), or in a change cut short, is ended in the copies at
-    the next start: deleted members forgotten, unlinked or replaced sessions blanked, disabled
-    members' identity-provider tokens deleted. A relink now also blanks the replaced session."""
     path, folder = tmp_path / "g.sqlite", tmp_path / "before-upgrade"
     _old_database(path, 24)
     _members(path, "u2", "u3", "u4", "u5")
@@ -786,13 +741,13 @@ def test_the_copies_are_brought_in_line_at_start(tmp_path: Path, monkeypatch: py
         _newer(m, _add_table)
         newer = Database(path, upgrade_dir=folder)
         ((before, _),) = upgrade_backup.copies(folder)
-        c = newer._conn  # as 0.7.37 did it: the live database only
+        c = newer._conn
         dbmod.delete_member_rows(c, "u2")
         c.execute("UPDATE archidekt_links SET secret_enc = '' WHERE sub = 'u3'")
         c.execute("UPDATE archidekt_links SET secret_enc = 'sealed-new' WHERE sub = 'u4'")
         c.execute("UPDATE users SET disabled_at = 1 WHERE sub = 'u5'")
         assert newer.reconcile_upgrade_copies() == 1
-        assert newer.reconcile_upgrade_copies() == 0  # nothing more to do
+        assert newer.reconcile_upgrade_copies() == 0
         assert ("u2",) not in _read(before, "SELECT sub FROM users")
         links = dict(_read(before, "SELECT sub, secret_enc FROM archidekt_links"))
         assert links == {"u3": "", "u4": "", "u5": "sealed"}
@@ -835,8 +790,6 @@ def _phone(path: Path, sub: str, topic: str | None) -> None:
 async def test_disconnect_my_phones_reaches_every_copy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Members are told Disconnect my phones ends the old key: a copy saved at an upgrade can't
-    bring it back."""
     from mtg_gateway.notify import account_action
 
     path, folder = tmp_path / "g.sqlite", tmp_path / "before-upgrade"
@@ -865,7 +818,6 @@ async def test_disconnect_my_phones_reaches_every_copy(
 def test_at_start_a_phone_key_the_database_no_longer_holds_is_blanked_in_the_copies(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Disconnected under 0.7.37, or in a change cut short: the next start blanks it."""
     path, folder = tmp_path / "g.sqlite", tmp_path / "before-upgrade"
     _old_database(path, 24)
     _members(path, "u2")
@@ -884,14 +836,11 @@ def test_at_start_a_phone_key_the_database_no_longer_holds_is_blanked_in_the_cop
     assert dict(_read(before, "SELECT sub, ntfy_topic FROM notify_prefs")) == {"u1": None, "u2": "key-2"}
 
 
-UPGRADED = "mtg-gateway-before-upgrade-20260301T000000Z-schema24.sqlite"  # 2026-03-01: the upgrade
-AFTER_UPGRADE = 1775000000  # 2026-04-01, a sign-in after it
+UPGRADED = "mtg-gateway-before-upgrade-20260301T000000Z-schema24.sqlite"
+AFTER_UPGRADE = 1775000000
 
 
 def _set_aside(tmp_path: Path, name: str, *, record: bool = True) -> tuple[Database, Path]:
-    """A live database (schema 23, member u1 only) that went back from a newer one, and the
-    set-aside copy named ``name``: u1, u2 (there at the upgrade, deleted since) and u9 (joined
-    after the upgrade), each with an Archidekt session and identity-provider tokens."""
     folder = tmp_path / "before-upgrade"
     folder.mkdir()
     src = tmp_path / "aside.sqlite"
@@ -920,9 +869,6 @@ def _set_aside(tmp_path: Path, name: str, *, record: bool = True) -> tuple[Datab
 
 
 def test_at_start_a_member_deleted_since_is_forgotten_in_the_set_aside_copy(tmp_path: Path) -> None:
-    """A set-aside copy also holds those who joined after the upgrade: they stay (going forward
-    with it, they sign in and relink), but a member who was there at the upgrade and is gone now
-    is forgotten, and no member who is gone or new keeps identity-provider tokens."""
     name = "mtg-gateway-set-aside-20260501T000000Z-schema24.sqlite"
     db, aside = _set_aside(tmp_path, name)
     try:
@@ -938,9 +884,6 @@ def test_at_start_a_member_deleted_since_is_forgotten_in_the_set_aside_copy(tmp_
 
 @pytest.mark.parametrize("record", [True, False])
 def test_a_set_aside_copy_that_can_t_be_brought_in_line_is_deleted(tmp_path: Path, record: bool) -> None:
-    """Holding a member who is gone, in a newer schema this version doesn't know every table of;
-    or with no record left of when the upgrade was, so the members it holds who aren't here can't
-    be told apart from those who are gone."""
     schema = 25 if record else 24
     name = f"mtg-gateway-set-aside-20260501T000000Z-schema{schema}.sqlite"
     db, aside = _set_aside(tmp_path, name, record=record)

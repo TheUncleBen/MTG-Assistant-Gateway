@@ -1,24 +1,5 @@
-/* My lists (/lists, lists_page.py): the rows' menus (the ⋮, a right-click, a press and hold) and
-   the boxes the page holds, filled from the row they were opened for; the pins' copies and notes
-   saved in place; the custom card's picture chosen, cropped here and sent with its crop box; Load
-   more and the search as you type. Everything works without this file: the ⋮ is then a plain
-   drop-down of links to the old addresses, which draw the box open on the page.
-   Needs static/cardmenu.js (window.MtgMenu) and static/box.js (window.MtgBox); static/printpick.js
-   for Change printing…. */
 (function () {
   "use strict";
-  // the tab bar scrolls sideways on a phone: the current tab is brought into view, and again when
-  // its size changes (larger text after the load, a turn of the phone), as the bar's own scroll
-  // only (block nearest keeps the page where it is)
-  var curTab = document.querySelector(".lp-tabs a[aria-current]");
-  function showTab() {
-    if (!curTab || !curTab.scrollIntoView) return;
-    try { curTab.scrollIntoView({ inline: "nearest", block: "nearest" }); } catch (e) { /* older browser */ }
-  }
-  showTab();
-  if (curTab && window.ResizeObserver) new ResizeObserver(showTab).observe(curTab);
-  // the other tabs' counts, read after the page has drawn (lists_page.COUNTS_API); the hub's rows
-  // (Binder › Lists, .lp-hubrows) ask the same way
   var tabBar = document.querySelector(".lp-tabs[data-counts], .lp-hubrows[data-counts]");
   if (tabBar && window.fetch) {
     fetch(tabBar.getAttribute("data-counts"), { credentials: "same-origin", headers: { Accept: "application/json" } })
@@ -28,7 +9,6 @@
         Array.prototype.forEach.call(tabBar.querySelectorAll("a[href]"), function (a) {
           var n = d.counts[a.getAttribute("href").split("/").pop()];
           if (typeof n !== "number" || a.querySelector(".n")) return;
-          // the hub's rows (Binder › Lists) carry a value cell; the tab bar a small count
           var val = a.querySelector(".val");
           if (val) { if (!val.textContent) val.textContent = n.toLocaleString("en"); return; }
           var span = document.createElement("span");
@@ -36,13 +16,10 @@
           span.textContent = n.toLocaleString("en");
           a.appendChild(span);
         });
-        showTab(); // the tabs before the current one grew: bring it back into view
       })
-      .catch(function () { /* the counts stay blank */ });
+      .catch(function () {  });
   }
   var Menu = window.MtgMenu, Box = window.MtgBox;
-  // the hub: the list rows narrow as you type (0.7.46 audit QG-25); a group with no row left
-  // folds away, and New list… stays
   var hubIn = document.querySelector(".lp-hub") ? document.querySelector(".ui-tools input[type=search]") : null;
   if (hubIn) {
     var narrowHub = function () {
@@ -71,7 +48,6 @@
   var tab = root.getAttribute("data-tab");
   var NO_CONNECTION = "No connection; nothing was changed.";
 
-  // -- the rows ------------------------------------------------------------------------------------
   function rowOf(target) {
     if (!target || !target.closest) return null;
     if (target.closest(".ctxmenu, .mtgbox, .printpick, details.rowmenu .menu")) return null;
@@ -83,16 +59,12 @@
   function nameOf(tr) { return tr.getAttribute("data-name") || ""; }
   function kebabOf(tr) { return $(".kebab", tr); }
 
-  // (a form's .action is its action= input here, so the attribute is read instead)
-  // never rejects: signed out and no connection come back as {ok: false} in the site's words
   function postForm(path, fields) {
     var body = new URLSearchParams();
     Object.keys(fields).forEach(function (k) { if (fields[k] !== undefined && fields[k] !== null) body.append(k, fields[k]); });
     if (!fields.csrf) body.append("csrf", Menu.csrf());
     return window.MtgFetch.answer(path, { method: "POST", body: body.toString(), form: true });
   }
-  // a saved change answers with an Undo token for a while (lists_page.py): the toast offers it,
-  // and the page reloads with the reverse change applied (0.7.46 audit QG-09)
   function said(d, fallback, path) {
     if (d.verified === false) { toast(d.notice || fallback, { error: true }); return; }
     var actions = [];
@@ -112,21 +84,14 @@
     toast(d.notice || fallback, { ok: true, ms: actions.length ? 15000 : 5000, actions: actions });
   }
 
-  // -- the boxes -----------------------------------------------------------------------------------
   function fill(text, name) { return (text || "").replace("{name}", name); }
-  function setButtonText(btn, text) {
-    if (!btn) return;
-    var last = btn.lastChild;
-    if (last && last.nodeType === 3) last.textContent = (btn.firstChild !== last ? " " : "") + text;
-    else btn.appendChild(document.createTextNode(text));
-  }
   function retitle(box, mode, name) {
     var t = box.getAttribute(mode === "edit" ? "data-t-edit" : mode === "new" ? "data-t-new" : "data-t");
     var h = $(".bh h2", box);
     if (t && h) h.textContent = fill(t, name);
     var ok = box.getAttribute(mode === "edit" ? "data-ok-edit" : mode === "new" ? "data-ok-new" : "data-ok");
     var btns = $$(".acts button[type=submit]", box);
-    if (ok) setButtonText(btns[btns.length - 1], fill(ok, name));
+    if (ok) Box.setText(btns[btns.length - 1], fill(ok, name));
   }
   function setValue(box, name, value) {
     var i = $("[name='" + name + "']", box);
@@ -141,14 +106,11 @@
     var n = $(".boxnote", box);
     if (n) { n.hidden = true; n.textContent = ""; }
   }
-  // the member's decks into a box's Deck select, read when the box opens, once; then(sel) runs
-  // once they are in (and at once when they already were)
   function readDecks(box, then) {
     var sel = $("select[name=deck]", box);
     if (!sel) return;
     if (box.__decks) { if (then && !sel.disabled) then(sel); return; }
     box.__decks = true;
-    // the themed control (static/select.js) shows the select's label: told after each change
     function show(text) {
       sel.textContent = "";
       if (text) sel.appendChild(el("option", null, text));
@@ -166,8 +128,6 @@
       if (then) then(sel);
     }, function () { box.__decks = false; show("No connection; your decks could not be read."); });
   }
-  // the Category select of Add to deck…: the deck's default first, then the deck's categories
-  // (null: no deck picked yet; a text: what is going on)
   function showCats(cat, names, text) {
     var keep = cat.value;
     cat.textContent = "";
@@ -211,12 +171,10 @@
       if (n) n.textContent = d.name;
     },
     "tpl-deck": function (box, mode, d) {
-      // Add to a deck…: the member's decks are read when the box opens, once
       setValue(box, "was_name", d.name);
       readDecks(box);
     },
     "cc-add": function (box, mode, d) {
-      // Add to deck… on a custom card: the decks as above; the deck's categories once one is picked
       setValue(box, "was_name", d.name);
       setValue(box, "custom_id", d.id);
       var qty = setValue(box, "quantity", "1");
@@ -287,8 +245,6 @@
       if (gate) { gate.checked = false; gateButton(box, false); }
     }
   };
-  // what is typed into the custom card and template editors is kept and put back (static/draft.js),
-  // one draft per card or template being edited and one for a new one
   function draftOf(box, mode, d) {
     var form = box.id === "cc-box" ? $("#cc-f", box) : box.id === "tpl-box" ? $("#tpl-f", box) : null;
     if (!form || !window.MtgDraft) return;
@@ -306,7 +262,6 @@
     $$("[data-count]", box).forEach(countOf);
     Box.openElement(box, { returnFocus: back || (tr ? kebabOf(tr) : null) });
   }
-  // the New buttons: the box is emptied before box.js opens it (this runs first, in capture)
   document.addEventListener("click", function (e) {
     var opener = e.target && e.target.closest ? e.target.closest("[data-box-open]") : null;
     if (!opener || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
@@ -319,7 +274,6 @@
     $$("[data-count]", box).forEach(countOf);
   }, true);
 
-  // -- the menu ------------------------------------------------------------------------------------
   function openRowMenu(tr, x, y) {
     var links = $$("details.rowmenu .menu > *", tr);
     var items = [];
@@ -345,7 +299,6 @@
     open: openRowMenu
   });
 
-  // -- counters, the edit-only notes, the gated delete -----------------------------------------------
   document.addEventListener("input", function (e) {
     var t = e.target;
     if (t && t.hasAttribute && t.hasAttribute("data-count")) countOf(t);
@@ -361,13 +314,11 @@
     gateButton(box, c.checked);
     c.addEventListener("change", function () { gateButton(box, c.checked); });
   });
-  // one press per form: the button goes busy until the page comes back
   document.addEventListener("submit", function (e) {
     var f = e.target;
     if (!f || !f.closest || !f.closest(".lp-box") || f.hasAttribute("data-fetches")) return;
     var box = f.closest(".ui-box");
     if (f.getAttribute("id") === "cc-add-f") {
-      // the two checks before anything is sent
       var sel = $("select[name=deck]", f), qty = $("input[name=quantity]", f), bad = "";
       if (!sel || sel.disabled || !/^\d+$/.test(sel.value || "")) bad = "Pick a deck first.";
       else if (!/^[0-9]{1,2}$/.test(qty.value.trim()) || parseInt(qty.value, 10) < 1) bad = "Copies must be a whole number from 1 to 99.";
@@ -383,8 +334,6 @@
     $$(".acts button[type=submit]", box).forEach(function (b) { b.disabled = true; b.setAttribute("aria-busy", "true"); });
   });
 
-  // -- Color tags: the picker, the hex and the preview (the colour on the dot and the border; the
-  // name stays in the text colour, which any tag colour would fail for contrast) -----------------
   function tagPreview(box) {
     var hex = $("#tag-h", box), pick = $("#tag-c", box), pv = $("#tag-pv", box), name = $("#tag-n", box);
     if (!hex || !pv) return;
@@ -409,7 +358,6 @@
     tagPreview(tagBox);
   }
 
-  // -- Default categories: ticks and the main one -------------------------------------------------------
   var defBox = $("#def-box");
   if (defBox) {
     defBox.addEventListener("change", function (e) {
@@ -437,8 +385,6 @@
       if (note) { note.hidden = false; note.className = "notice error boxnote"; note.textContent = "Tick at least one category, or use Clear… to remove them all."; }
     });
   }
-  // the search narrows the rows on the page as you type (the whole list is on the page or a Load
-  // more away)
   function filterRows(q) {
     q = q.trim().toLowerCase();
     var n = 0;
@@ -450,34 +396,33 @@
     var status = $("[data-filter-count]");
     if (status) status.textContent = q ? n + " shown." : "";
   }
-  // the tables that are on the page whole (or a Load more away) narrow as you type: Default
-  // categories, and the templates, tags and pins too (0.7.46 audit QG-25)
   var searchIn = $(".lp .ui-tools input[type=search]");
   if (searchIn && tab !== "custom") {
     searchIn.addEventListener("input", function () { filterRows(searchIn.value); });
     if (searchIn.value) filterRows(searchIn.value);
   }
-  // Custom cards: Archidekt searches; the rows come back as the next page's do
   var searchTimer = null;
   if (searchIn && tab === "custom") {
     var form = searchIn.closest("form");
     var run = function () {
       var q = searchIn.value.trim();
       var href = "/lists/custom" + (q ? "?q=" + encodeURIComponent(q) : "");
-      loadRows(href, true).then(function () {
-        try { history.replaceState(null, "", href); } catch (e) { /* no history */ }
+      loadRows(href, true).then(function (drawn) {
+        if (drawn !== false) try { history.replaceState(null, "", href); } catch (e) {  }
       });
     };
     searchIn.addEventListener("input", function () { clearTimeout(searchTimer); searchTimer = setTimeout(run, 400); });
     if (form) form.addEventListener("submit", function (e) { e.preventDefault(); clearTimeout(searchTimer); run(); });
   }
 
-  // -- Load more -------------------------------------------------------------------------------------
+  var rowsSeq = 0;
   function loadRows(href, replace) {
     var table = $(".lp .ui-table"), wrap = $(".lp .loadmore"), a = wrap ? $("[data-load-more]", wrap) : null;
     if (!table) return Promise.resolve();
     if (a) { a.setAttribute("aria-busy", "true"); a.setAttribute("aria-disabled", "true"); }
+    var mine = replace ? ++rowsSeq : rowsSeq;
     return Menu.getJSON(href).then(function (d) {
+      if (mine !== rowsSeq) return false;
       if (!d.ok) { var no = new Error(d.message || ""); no.answered = true; throw no; }
       if (replace) $$(".tr:not(.th)", table).forEach(function (tr) { tr.remove(); });
       var tmp = el("div");
@@ -498,13 +443,15 @@
       } else if (d.total) {
         wrap.appendChild(el("p", "muted", d.done));
       }
-      var count = $(".lp-head h1 .cn, .list-head .ui-sub");  // the title's count (lists_page.top_html)
+      var count = $(".lp-head h1 .cn, .list-head .ui-sub");
       if (count && d.total != null) count.textContent = d.total.toLocaleString();
       if (!replace && first) { var k = $(".kebab", first); if (k) k.focus({ preventScroll: true }); }
+      return true;
     }).catch(function (err) {
+      if (mine !== rowsSeq) return false;
       if (a) { a.removeAttribute("aria-busy"); a.removeAttribute("aria-disabled"); }
-      // the gateway's own words when it answered (Archidekt busy or unreachable, a refusal)
       toast((err && err.answered && err.message) || "No connection; the rows could not be read. Try again.", { error: true });
+      return false;
     });
   }
   document.addEventListener("click", function (e) {
@@ -515,7 +462,6 @@
     loadRows(a.getAttribute("href"), false);
   });
 
-  // -- Pinned cards: copies and notes saved in place ----------------------------------------------------
   function pinChanged(tr, patch) {
     var d = dataOf(tr);
     Object.keys(patch).forEach(function (k) { d[k] = patch[k]; });
@@ -560,16 +506,18 @@
   });
   $$(".lp-note textarea[data-saves]").forEach(function (ta) {
     var form = ta.closest("form"), tr = ta.closest(".tr");
-    var saveNote = function () {
+    var saving = Promise.resolve();
+    var saveNote = function () { saving = saving.catch(function () {}).then(sendNote); };
+    var sendNote = function () {
       var was = dataOf(tr).notes || "";
-      if (ta.value === was) return;
+      if (ta.value === was) return null;
       var text = ta.value;
       ta.setAttribute("aria-busy", "true");
-      postForm(form.getAttribute("action"), { action: "edit", pin_id: $("[name=pin_id]", form).value, notes: text }).then(function (d) {
+      return postForm(form.getAttribute("action"), { action: "edit", pin_id: $("[name=pin_id]", form).value, notes: text }).then(function (d) {
         ta.removeAttribute("aria-busy");
         if (!d.ok) { Menu.fail(d, "Archidekt refused the note."); return; }
         pinChanged(tr, { notes: text });
-        if (window.MtgDraft) window.MtgDraft.clear(form.getAttribute("data-draft"));
+        if (window.MtgDraft && ta.value === text) window.MtgDraft.clear(form.getAttribute("data-draft"));
         said(d, "Saved on Archidekt.", form.getAttribute("action"));
       }, function () { ta.removeAttribute("aria-busy"); toast(NO_CONNECTION, { error: true }); });
     };
@@ -611,7 +559,6 @@
     });
   }
 
-  // -- Custom cards: faces, the two checks and the picture -------------------------------------------
   function showFace(box, p) {
     $$(".lp-faces [role=tab]", box).forEach(function (t) {
       var on = t.getAttribute("data-face") === p;
@@ -658,19 +605,14 @@
     });
     ccBox.__ccName = $("[name=was_name]", ccBox).value;
   }
-  // A custom card's picture the gateway can't serve (404), as the deck views show the same case:
-  // the row's thumbnail becomes a labelled mini tile (an image-off glyph; the name and type for a
-  // screen reader) and the row says so; the edit box's frame shows the card's name and type with
-  // the one line why. The name tile feedback.js adds (too narrow for words here) goes.
-  document.addEventListener("error", function (e) {
-    var img = e.target;
+  function lost(img) {
     if (!(img instanceof HTMLImageElement) || !(img.classList.contains("lp-cur") || img.classList.contains("custom"))) return;
     if (!img.classList.contains("lp-thumb") && !img.classList.contains("lp-cur")) return;
     var tile = img.nextElementSibling;
     if (tile && tile.classList.contains("img-fallback")) tile.remove();
     if (img.classList.contains("lp-thumb")) {
       var tr = img.closest(".tr"), name = tr ? nameOf(tr) : "";
-      var type = tr ? $(".sm-hide", tr) : null, sub = tr ? $(".tx .sm-only", tr) : null;
+      var type = tr ? $(".sm-hide .cv", tr) : null, sub = tr ? $(".tx .sm-only", tr) : null;
       var slot = el("span", "lp-thumb lp-thumb-none");
       slot.setAttribute("role", "img");
       slot.setAttribute("aria-label", [name, type ? type.textContent.trim() : ""].filter(Boolean).join(", ") + " (picture unavailable)");
@@ -681,9 +623,11 @@
     } else {
       pictureWords(img.closest(".lp-crop"));
     }
-  }, true);
-  // the frame's words when the card's picture can't be shown: its name and type line, as the
-  // deck's card viewer draws a custom card without a picture, then the one line why
+  }
+  document.addEventListener("error", function (e) { lost(e.target); }, true);
+  $$("img.custom, img.lp-cur").forEach(function (img) {
+    if (img.getAttribute("src") && img.complete && !img.naturalWidth) lost(img);
+  });
   function pictureWords(crop) {
     if (!crop) return;
     var p = crop.getAttribute("data-crop") || "f", box = crop.closest(".ui-box") || document;
@@ -694,14 +638,31 @@
     if (v("n")) crop.appendChild(el("span", "lp-nm", v("n")));
     if (type) crop.appendChild(el("span", "lp-ty", type));
     crop.appendChild(el("span", "lp-why", "Picture set, but it can't be shown right now"));
+    fitWords(crop);
+    if (window.ResizeObserver && !crop.__fit) {
+      crop.__fit = new ResizeObserver(function () { fitWords(crop); });
+      crop.__fit.observe(crop.parentNode);
+    }
   }
-  // The picture: chosen here, shown over the card-shaped frame, dragged and sized to the crop, then
-  // sent as the file itself with the crop box in its pixels (the gateway redraws it).
+  function fitWords(crop) {
+    crop.style.removeProperty("font-size");
+    if (!$(".lp-why", crop) || !crop.offsetWidth) return;
+    var css = getComputedStyle(crop), size = parseFloat(css.fontSize), most = crop.offsetWidth * 1.4 + 1;
+    var room = crop.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) + 0.5;
+    var wide = function () {
+      return $$("span", crop).some(function (s) { return s.getBoundingClientRect().width > room; });
+    };
+    crop.style.overflowWrap = "normal";
+    while (size > 8 && (crop.offsetHeight > most || wide())) {
+      size = Math.max(8, size - 0.5);
+      crop.style.fontSize = size + "px";
+    }
+    crop.style.removeProperty("overflow-wrap");
+  }
   var MAX_BYTES = 1500000;
-  // cur: the address of the card's current picture (the gateway's own route), drawn over the words
-  // until another picture is chosen; one that can't be served goes, and the words stay
   function resetCrop(crop, has, cur) {
-    if (crop.__url) { try { URL.revokeObjectURL(crop.__url); } catch (e) { /* gone */ } crop.__url = null; }
+    if (crop.__url) { try { URL.revokeObjectURL(crop.__url); } catch (e) {  } crop.__url = null; }
+    crop.style.removeProperty("font-size");
     crop.textContent = has ? "Picture set" : "No picture yet";
     if (has) crop.setAttribute("data-has", "1"); else crop.removeAttribute("data-has");
     if (has && cur) {
@@ -769,7 +730,6 @@
       ui.hidden = false;
     });
     img.addEventListener("error", function () { toast("That picture could not be read.", { error: true }); resetCrop(crop, false); });
-    // the controls under the frame
     var ui = el("div", "lp-cropper");
     ui.hidden = true;
     var zl = el("label", "lp-zoom");
@@ -799,7 +759,7 @@
     crop.addEventListener("pointerdown", function (e) {
       if (!crop.__img) return;
       drag = { x: e.clientX, y: e.clientY, ox: st.ox, oy: st.oy };
-      try { crop.setPointerCapture(e.pointerId); } catch (err) { /* no capture */ }
+      try { crop.setPointerCapture(e.pointerId); } catch (err) {  }
       e.preventDefault();
     });
     crop.addEventListener("pointermove", function (e) {

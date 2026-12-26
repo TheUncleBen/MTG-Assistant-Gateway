@@ -1,9 +1,3 @@
-"""The one ZIP builder (plugin_page.shipped_files and zip_bytes) behind the three downloads: the
-Claude plugin, the ChatGPT plugin and the skill. Each archive must be the same, byte for byte, as
-the separate builders of 0.7.23 made it (kept below as the reference), so a pinned marketplace
-digest and every client that already has the files see no change. The download rules stay too:
-the plugins are public, the skill needs a sign-in."""
-
 from __future__ import annotations
 
 import io
@@ -29,9 +23,6 @@ from .conftest import GATEWAY, FakeIdP, Harness, make_settings, running
 from .test_decks_and_proxy import Browser
 
 REPO_PLUGIN = Path(__file__).resolve().parent.parent / "plugin"
-
-
-# -- the 0.7.23 builders, unchanged, as the reference -------------------------------------------
 
 
 def _old_claude_zip(base: Path, mcp_url: str, site: str = DEFAULT_SITE) -> bytes:
@@ -108,13 +99,8 @@ def _old_skill_zip(base: Path) -> bytes:
     return buf.getvalue()
 
 
-# -- a plugin folder with every awkward case ----------------------------------------------------
-
-
 @pytest.fixture
 def awkward(tmp_path: Path) -> Path:
-    """The repository's plugin plus a hidden folder, a hidden file in the skill, a symlink and an
-    oversized file: each builder must skip exactly what it skipped before."""
     import shutil
 
     base = tmp_path / "plugin"
@@ -165,7 +151,6 @@ def test_skill_zip_is_unchanged(awkward: Path) -> None:
 
 
 async def test_download_rules_are_unchanged(tmp_path: Path, idp: FakeIdP, monkeypatch) -> None:
-    """The two plugins download without a sign-in; the skill asks for one first."""
     monkeypatch.setattr("mtg_gateway.plugin_page.PLUGIN_DIRS", (REPO_PLUGIN,))
     async with running(Harness(make_settings(tmp_path), idp)) as h:
         for path in ("/plugin/mtg-gateway.zip", "/plugin/mtg-gateway-chatgpt.zip"):

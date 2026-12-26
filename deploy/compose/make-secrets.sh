@@ -1,16 +1,7 @@
 #!/bin/sh
-# Creates the five secret files docker-compose.yml expects, in ./secrets/.
-# Existing files are left alone, so it's safe to re-run.
-#
-#   ./make-secrets.sh            # as the PUID user, or with sudo
-#
-# The values never touch your shell history or the screen, except the Fernet
-# key, which is printed once so you can keep a copy (lose it and everyone has
-# to relink Archidekt).
 set -eu
 umask 077
 
-# A KEY=value from .env, without quotes or a Windows line ending.
 from_env_file() {
   [ -f .env ] || return 0
   sed -n "s/^$1=//p" .env | tail -n 1 | tr -d "\"'\r"
@@ -20,10 +11,10 @@ dir=./secrets
 mkdir -p "$dir"
 
 if [ ! -s "$dir/mtg_fernet_key.txt" ]; then
-  # A Fernet key: URL-safe base64 of 32 random bytes.
   openssl rand -base64 32 | tr '+/' '-_' | tr -d '\n' > "$dir/mtg_fernet_key.txt.tmp"
   mv "$dir/mtg_fernet_key.txt.tmp" "$dir/mtg_fernet_key.txt"
-  echo "mtg_fernet_key (save this in your password manager):"
+  echo "mtg_fernet_key, shown only this once. Save it in your password manager now:"
+  echo "lose it and everyone has to relink Archidekt (and sign in once more)."
   cat "$dir/mtg_fernet_key.txt"; echo
 fi
 
@@ -34,7 +25,6 @@ if [ ! -s "$dir/mtg_session_secret.txt" ]; then
 fi
 
 if [ ! -s "$dir/mtg_oidc_client_secret.txt" ]; then
-  # Always turn echo back on, even after Ctrl-C or an empty input.
   trap 'stty echo 2>/dev/null || true' EXIT INT TERM
   printf 'Paste the OIDC client secret from your identity provider, then press Enter: '
   stty -echo 2>/dev/null || true
@@ -53,24 +43,17 @@ if [ ! -s "$dir/mtg_oidc_client_secret.txt" ]; then
 fi
 
 if [ ! -s "$dir/mtg_ntfy_token.txt" ]; then
-  # An ntfy access token: tk_ and 29 lowercase letters and digits.
   printf 'tk_%s' "$(LC_ALL=C tr -dc a-z0-9 </dev/urandom | head -c 29)" > "$dir/mtg_ntfy_token.txt.tmp"
   mv "$dir/mtg_ntfy_token.txt.tmp" "$dir/mtg_ntfy_token.txt"
   echo "mtg_ntfy_token created."
 fi
 
 if [ ! -s "$dir/mtg_authentik_api_token.txt" ]; then
-  # The removed-member clean-up's Authentik API token: off until you put a token here
-  # (docs/IDP-AUTHENTIK.md, "Optional: removed-member clean-up").
   printf off > "$dir/mtg_authentik_api_token.txt.tmp"
   mv "$dir/mtg_authentik_api_token.txt.tmp" "$dir/mtg_authentik_api_token.txt"
   echo "mtg_authentik_api_token created (off: the removed-member clean-up stays off)."
 fi
 
-# Compose mounts these files as they are, so the container's user (PUID) must
-# be able to read them. Run as root (sudo), the script hands them to PUID:PGID
-# from the environment or .env (default 1000:1000); otherwise they stay yours,
-# which is right when you are the PUID user.
 chmod 600 "$dir"/*.txt
 if [ "$(id -u)" = "0" ]; then
   puid="${PUID:-$(from_env_file PUID)}"

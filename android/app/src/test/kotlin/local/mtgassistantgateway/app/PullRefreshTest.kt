@@ -11,7 +11,6 @@ import javax.xml.parsers.DocumentBuilderFactory
 class PullRefreshTest {
     private val origin = "https://mtg.example.com"
 
-    /** Owner, 2026-11-08: every page, as in any other app (0.7.46 offered it on list pages only). */
     @Test fun everyPageOffersIt() {
         for (path in listOf(
             "/", "/decks", "/decks?folder=Commander", "/collection", "/collection/wants", "/watchlist",
@@ -19,7 +18,6 @@ class PullRefreshTest {
             "/search?q=meren", "/forum", "/forum/general/rules", "/forum/threads/all", "/activity", "/decks/",
             "/collection/lists", "/lists/templates", "/lists/defaults?page=2", "/lists/tags", "/lists/btags",
             "/lists/custom?q=elf", "/users/alice", "/users/Some%20One?order=name",
-            // pages 0.7.46 left out: the page itself refuses a pull while something typed is unsent
             "/decks/12345", "/decks/12345/", "/decks/12345/edit", "/decks/12345/settings", "/decks/new",
             "/decks/new-package", "/account", "/account/details", "/admin", "/admin/settings", "/install?for=android",
             "/guide", "/lists/templates/new", "/users/alice/decks", "/users", "/forum/thread/123",
@@ -29,7 +27,6 @@ class PullRefreshTest {
         }
     }
 
-    /** The scanner, signing in or out and a goldfish game: a pull would lose what the page holds. */
     @Test fun theScannerSignInAndAGameNeverOfferIt() {
         for (path in listOf(
             "/scan", "/scan/", "/scan/sessions", "/login", "/login?next=%2F", "/login/app-return?code=x",
@@ -39,7 +36,6 @@ class PullRefreshTest {
         }
     }
 
-    /** A pull says so in its own header (the gateway's decks.PULL_HEADER) and loads the page itself. */
     @Test fun aPullLoadsThePageWithItsHeader() {
         assertEquals(mapOf("X-MTG-Pull" to "1"), PullRefresh.HEADERS)
         assertEquals("$origin/decks/12345?view=grid", PullRefresh.target("$origin/decks/12345?view=grid#main"))
@@ -54,7 +50,6 @@ class PullRefreshTest {
         assertFalse(PullRefresh.offered(origin, "https://mtg.example.com/a b"))
     }
 
-    /** The page sits inside the pull layer, so a pull can reach it; the app's own boxes stay above both. */
     @Test fun thePullLayerWrapsThePage() {
         val res = listOf("src/main/res", "app/src/main/res", "android/app/src/main/res")
             .map(::File).first { File(it, "layout/activity_main.xml").isFile }

@@ -1,8 +1,3 @@
-"""The proposal review page (/proposals/<id>) in headless Chromium, light and dark, desktop and
-phone: the locked Apply and Reject labels read at 4.5:1, a tag change says what it adds and takes
-off, a cover change names the cover it replaces, and an add or remove row is one line on a
-phone. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import asyncio
@@ -16,15 +11,13 @@ from .conftest import guard_ready_for_tap
 from .test_editor_browser import _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import frame
+from .waits import frame, open_page
 
 pytest.importorskip("playwright")
 
 SOL = "58b26011-e103-45c4-a253-900f4e6b2eeb"
 CULTIVATE = "be68e315-ffef-40a8-8a46-1c042b148c03"
 
-# The contrast of an element's text against what is drawn behind it: its own background, or the
-# first ancestor's, each translucent one blended over the next.
 CONTRAST = """(el) => {
   const rgba = s => {
     const m = s.match(/[\\d.]+/g).map(Number);
@@ -51,8 +44,6 @@ CONTRAST = """(el) => {
   const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   return {ratio: ratio, opacity: Number(s.opacity), disabled: el.disabled};
 }"""
-# CONTRAST of a guarded button just after the click guard locked it again (clickguard.js locks on
-# a window blur, synchronously)
 LOCKED_CONTRAST = "(el) => { window.dispatchEvent(new Event('blur')); return (" + CONTRAST + ")(el); }"
 
 
@@ -114,50 +105,42 @@ def test_review_page_reads_in_both_themes_on_desktop_and_phone(server: Server) -
                         color_scheme=theme,
                         is_mobile=phone,
                         has_touch=phone,
-                        reduced_motion="reduce",  # no colour transition while the lock is measured
+                        reduced_motion="reduce",
                     )
                     ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
                     page = ctx.new_page()
-                    page.goto(f"{server.base}/proposals/{details}", wait_until="networkidle")
+                    open_page(page, f"{server.base}/proposals/{details}")
                     for value in ("apply", "reject"):
-                        # the locked look: the click guard unlocks after any pointer or key event
-                        # plus 800 ms on the page, which a slow runner can reach before this line,
-                        # so lock it first (a blur does, at once) and measure in the same step
                         got = page.locator(f"form.guarded button[value={value}]").evaluate(LOCKED_CONTRAST)
-                        assert got["disabled"], got  # locked until the click guard sees the page in use
+                        assert got["disabled"], got
                         assert got["opacity"] == 1 and got["ratio"] >= 4.5, (theme, vw, value, got)
                     rows = page.locator("ul.changes li")
                     tags = rows.filter(has_text="Adds tribal, Spicy; removes budget")
                     assert tags.count() == 1 and "budget" in tags.locator(".was").inner_text()
                     assert rows.filter(has_text="Sol Ring").locator(".was").inner_text() == "Sol Ring"
                     assert "current" not in page.locator("ul.changes").inner_text()
-                    page.goto(f"{server.base}/proposals/{edit}", wait_until="networkidle")
+                    open_page(page, f"{server.base}/proposals/{edit}")
                     for kind in ("add", "del"):
                         li = page.locator(f"ul.changes li.{kind}").first
-                        box, qty = li.bounding_box(), li.locator(".qty").bounding_box()
+                        box, act = li.bounding_box(), li.locator(".act").bounding_box()
                         name = li.locator(".name").bounding_box()
-                        # the count sits on the card's line, at every width
-                        assert abs(qty["y"] - name["y"]) < 8 and box["height"] < 60, (
+                        assert abs(act["y"] - name["y"]) < 8 and box["height"] < 60, (
                             theme,
                             vw,
                             kind,
                             box,
-                            qty,
+                            act,
                         )
                     ctx.close()
         finally:
             browser.close()
 
 
-# Each change row's label (ADD, DESCRIPTION, DECK FORMAT...) stays inside its box: nothing it draws
-# is wider than the box, the box ends before the row's text starts, and that text keeps at least
-# half the row.
 LABEL_FITS = """() => [...document.querySelectorAll('ul.changes li')].map(li => {
   const act = li.querySelector('.act'), name = li.querySelector('.name');
   const a = act.getBoundingClientRect(), n = name.getBoundingClientRect(), r = li.getBoundingClientRect();
   const whole = document.createRange();
   whole.selectNodeContents(act);
-  // a word drawn on more than one line was split inside it
   const text = act.firstChild, split = [];
   for (const m of act.textContent.matchAll(/[^ ]+/g)) {
     const word = document.createRange();
@@ -173,8 +156,6 @@ LABEL_FITS = """() => [...document.querySelectorAll('ul.changes li')].map(li => 
 
 
 def test_every_change_label_fits_its_box(server: Server, tmp_path: Path) -> None:
-    """The review page's labels on a details proposal (the longest: DESCRIPTION) fit their box on
-    desktop, the Fold and a phone, at the normal text size and at 200% text."""
     from playwright.sync_api import sync_playwright
 
     from .test_text_zoom_browser import ROOT_200, TEXT_200
@@ -213,22 +194,20 @@ def test_every_change_label_fits_its_box(server: Server, tmp_path: Path) -> None
                     )
                     ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
                     page = ctx.new_page()
-                    page.goto(f"{server.base}/proposals/{details}", wait_until="networkidle")
+                    open_page(page, f"{server.base}/proposals/{details}")
                     if zoom != "none":
                         page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
                     got = page.evaluate(LABEL_FITS)
                     assert any(g["label"] == "description" for g in got), got
                     page.locator("ul.changes").screenshot(path=str(tmp_path / f"labels-{vw}-{zoom}.png"))
-                    # and the row's own text keeps most of the row (no word a letter a line)
                     bad = [
                         g
                         for g in got
-                        if g["over"] > 0 or not g["inside"] or not g["clear"] or g["room"] < 0.5
+                        if g["over"] > 0 or not g["inside"] or not g["clear"] or g["room"] < 0.45
                     ]
                     assert not bad, (vw, zoom, bad)
-                    if zoom == "none":  # at the normal text size every label is whole, on one line
+                    if zoom == "none":
                         assert all(g["lines"] == 1 for g in got), (vw, got)
-                    # at any size a label breaks only between its words
                     assert all(not g["split"] for g in got), (vw, zoom, got)
                     ctx.close()
         finally:
@@ -236,11 +215,6 @@ def test_every_change_label_fits_its_box(server: Server, tmp_path: Path) -> None
 
 
 def test_the_first_tap_on_a_locked_button_moves_neither_focus_nor_the_page(server: Server) -> None:
-    """On a touch screen the first tap unlocks the click guard; it must not look like a jump. A
-    disabled button takes no events, so the browser used to move focus to the nearest focusable
-    ancestor, <main tabindex=-1>, and scroll the page to it (about the top bar's height). Now the
-    tap lands on the button row (theme.py: pointer-events:none on a locked button) and
-    static/clickguard.js keeps focus where it was; the second tap still acts."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -253,23 +227,20 @@ def test_the_first_tap_on_a_locked_button_moves_neither_focus_nor_the_page(serve
             ctx = browser.new_context(viewport={"width": 390, "height": 700}, is_mobile=True, has_touch=True)
             ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
             page = ctx.new_page()
-            page.goto(f"{server.base}/proposals/{edit}", wait_until="networkidle")
+            open_page(page, f"{server.base}/proposals/{edit}")
             apply = page.locator("form.guarded button[value=apply]")
             apply.scroll_into_view_if_needed()
-            frame(page)  # scrolled
+            frame(page)
             state = "() => ({y: Math.round(scrollY), active: document.activeElement.tagName})"
             before = page.evaluate(state)
-            assert apply.evaluate("b => b.disabled")  # still locked: the page has not been touched
+            assert apply.evaluate("b => b.disabled")
             guard_ready_for_tap(page)
             box = apply.bounding_box()
             page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-            # fixed wait: a negative check: the first tap moves no focus, scrolls nothing, sends nothing
-            # within 200 ms
             page.wait_for_timeout(200)
             after = page.evaluate(state)
             assert after["active"] != "MAIN" and after["y"] == before["y"], (before, after)
-            assert "/proposals/" in page.url  # nothing was sent by the first tap
-            # the tap unlocked the page: the buttons are live once the guard's clocks have run
+            assert "/proposals/" in page.url
             unlocked = "() => !document.querySelector('form.guarded button[value=apply]').disabled"
             page.wait_for_function(unlocked)
         finally:

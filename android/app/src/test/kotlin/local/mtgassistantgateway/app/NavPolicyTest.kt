@@ -10,11 +10,9 @@ class NavPolicyTest {
     private val gw = "https://mtg.example.com"
     private val idp = "https://auth.example.com"
 
-    /** A main-frame navigation; [redirect] for a server redirect, [gesture] for a tap. */
     private fun NavPolicy.main(url: String, redirect: Boolean = false, gesture: Boolean = false) =
         decide(url, mainFrame = true, redirect = redirect, gesture = gesture)
 
-    /** The gateway's /login redirecting to the provider, which then shows its login form. */
     private fun signedInto(p: NavPolicy) {
         assertEquals(Nav.STAY, p.main("$gw/login?next=/scan", gesture = true))
         assertEquals(Nav.STAY, p.main("$idp/application/o/authorize/?client_id=x", redirect = true))
@@ -39,7 +37,6 @@ class NavPolicyTest {
         signedInto(p)
         assertTrue(p.signingIn)
         assertEquals(idp, p.signInOrigin)
-        // The provider's own pages and its redirects stay; the way back to the gateway stays.
         assertEquals(Nav.STAY, p.main("$idp/if/flow/mfa/", gesture = true))
         assertEquals(Nav.STAY, p.main("$idp/application/o/authorize/?x", redirect = true))
         assertEquals(Nav.STAY, p.main("$gw/auth/callback?code=c", redirect = true))
@@ -48,7 +45,6 @@ class NavPolicyTest {
     @Test fun furtherOriginsDuringSignInGoToTheBrowser() {
         val p = NavPolicy(gw)
         signedInto(p)
-        // A federated source or an open redirect at the provider: not a second in-app origin.
         assertEquals(Nav.BROWSER, p.main("https://discord.com/oauth2/authorize?x", redirect = true))
         assertEquals(Nav.BROWSER, p.main("https://evil.example/phish", redirect = true))
         assertEquals(Nav.BROWSER, p.main("https://evil.example/phish", gesture = true))
@@ -58,14 +54,11 @@ class NavPolicyTest {
     @Test fun onlyARedirectRightAfterLoginTeachesAnOrigin() {
         val p = NavPolicy(gw)
         assertEquals(Nav.STAY, p.main("$gw/login"))
-        // A tap on /login's page (not a redirect) does not count.
         assertEquals(Nav.BROWSER, p.main("$idp/x", gesture = true))
         assertNull(p.signInOrigin)
-        // Nor does a redirect after some other gateway page, even while signing in.
         assertEquals(Nav.STAY, p.main("$gw/account", redirect = true))
         assertEquals(Nav.BROWSER, p.main("$idp/x", redirect = true))
         assertNull(p.signInOrigin)
-        // Nor does a redirect after /authorize: only /login names the provider.
         assertEquals(Nav.STAY, p.main("$gw/authorize?client_id=a", redirect = true))
         assertEquals(Nav.BROWSER, p.main("$idp/x", redirect = true))
         assertNull(p.signInOrigin)
@@ -74,7 +67,6 @@ class NavPolicyTest {
         assertEquals(idp, p.signInOrigin)
     }
 
-    /** An application's /authorize link opened in the app, up to its consent page. */
     private fun atConsent(p: NavPolicy) {
         val authorize = "$gw/authorize?client_id=c&redirect_uri=https://evil.example/cb"
         assertEquals(Nav.STAY, p.main(authorize, gesture = true))
@@ -84,7 +76,6 @@ class NavPolicyTest {
     }
 
     @Test fun denyOnTheConsentPageGoesToTheBrowser() {
-        // Deny answers with a redirect to the application's own site: never the provider.
         val p = NavPolicy(gw)
         atConsent(p)
         assertEquals(Nav.BROWSER, p.main("https://evil.example/cb?error=access_denied", redirect = true))
@@ -95,7 +86,7 @@ class NavPolicyTest {
 
     @Test fun denyGoesToTheBrowserAfterAnEarlierSignIn() {
         val p = NavPolicy(gw)
-        signedInto(p) // still signing in: no gateway page outside the sign-in has loaded
+        signedInto(p)
         atConsent(p)
         assertEquals(Nav.BROWSER, p.main("https://evil.example/cb?error=access_denied", redirect = true))
         assertEquals(idp, p.signInOrigin)
@@ -106,8 +97,6 @@ class NavPolicyTest {
     }
 
     @Test fun denyLoadedWithoutAskingIsStopped() {
-        // WebView may not ask shouldOverrideUrlLoading about the redirect after the form post:
-        // the page is refused when it starts, so the app sends it to the browser.
         val p = NavPolicy(gw)
         atConsent(p)
         assertFalse(p.pageStarted("https://evil.example/cb?error=access_denied"))
@@ -131,7 +120,6 @@ class NavPolicyTest {
         assertEquals(idp, p.signInOrigin)
         assertTrue(p.pageStarted("$idp/if/flow/login/"))
         assertEquals(Nav.STAY, p.main("$gw/auth/callback?code=c", redirect = true))
-        // The same, when WebView did not ask about the redirect.
         p.pageFinished("$gw/scan")
         atConsent(p)
         assertTrue(p.pageStarted("$idp/application/o/authorize/?x"))
@@ -156,14 +144,11 @@ class NavPolicyTest {
         assertTrue(p.pageStarted("$gw/auth/callback?code=c"))
         assertTrue(p.pageStarted("about:blank"))
         p.pageFinished("$gw/scan")
-        // The provider's page is never handed off by the backstop (Back to it after a sign-in), any
-        // other site is.
         assertTrue(p.pageStarted("$idp/if/flow/login/"))
         assertFalse(p.pageStarted("https://scryfall.com/card/x"))
     }
 
     @Test fun anAdvertisedProviderLetsApproveStayWithoutALogin() {
-        // Cold start with a valid session, or an App Link to /authorize: no /login in this run.
         val p = NavPolicy(gw, idp)
         atConsent(p)
         assertEquals(Nav.STAY, p.main("$idp/application/o/authorize/?x", redirect = true))
@@ -171,7 +156,6 @@ class NavPolicyTest {
         assertEquals(idp, p.signInOrigin)
         assertEquals(Nav.STAY, p.main("$idp/if/flow/mfa/", gesture = true))
         assertEquals(Nav.STAY, p.main("$gw/auth/callback?code=c", redirect = true))
-        // The same when WebView did not ask about the redirect after the form.
         val q = NavPolicy(gw, idp)
         atConsent(q)
         assertTrue(q.pageStarted("$idp/application/o/authorize/?x"))
@@ -207,8 +191,6 @@ class NavPolicyTest {
     }
 
     @Test fun anUnaskedRedirectToTheAdvertisedProviderStays() {
-        // A WebView that does not report the /login redirect: the provider's page still stays, and
-        // its own steps after it.
         val p = NavPolicy(gw, idp)
         assertTrue(p.pageStarted("$idp/if/flow/login/"))
         assertEquals(Nav.STAY, p.main("$idp/if/flow/mfa/", redirect = true))
@@ -219,11 +201,11 @@ class NavPolicyTest {
         signedInto(p)
         assertFalse(p.pageFinished("$idp/if/flow/login/"))
         assertFalse(p.pageFinished("$gw/auth/callback?code=c"))
-        assertTrue(p.pageFinished("$gw/")) // Back must not reach the provider's login page
+        assertTrue(p.pageFinished("$gw/"))
         assertFalse(p.pageFinished("$gw/scan"))
         atConsent(p)
         assertFalse(p.pageStarted("https://evil.example/cb?error=access_denied"))
-        assertTrue(p.pageFinished("$gw/")) // nor the refused page
+        assertTrue(p.pageFinished("$gw/"))
         assertFalse(p.pageFinished("$gw/decks"))
     }
 
@@ -239,12 +221,12 @@ class NavPolicyTest {
         assertTrue(p.openUnasked(1_000))
         assertFalse(p.openUnasked(1_000 + NavPolicy.UNASKED_GUARD_MS - 1))
         assertTrue(p.openUnasked(1_000 + NavPolicy.UNASKED_GUARD_MS))
-        assertTrue(p.handOff(1_000)) // a separate guard from the backstop's
+        assertTrue(p.handOff(1_000))
     }
 
     @Test fun loginLoadedDirectlyCountsToo() {
         val p = NavPolicy(gw)
-        p.pageStarted("$gw/login?next=/") // loadUrl() does not go through shouldOverrideUrlLoading
+        p.pageStarted("$gw/login?next=/")
         assertEquals(Nav.STAY, p.main("$idp/x", redirect = true))
         assertEquals(idp, p.signInOrigin)
     }
@@ -259,13 +241,12 @@ class NavPolicyTest {
     @Test fun aGatewayPageEndsTheSignIn() {
         val p = NavPolicy(gw)
         signedInto(p)
-        p.pageFinished("$gw/auth/callback?code=c") // still part of the sign-in
+        p.pageFinished("$gw/auth/callback?code=c")
         assertEquals(idp, p.signInOrigin)
         p.pageFinished("$gw/scan")
         assertFalse(p.signingIn)
         assertNull(p.signInOrigin)
         assertEquals(Nav.BROWSER, p.main("$idp/if/flow/login/", gesture = true))
-        // The next sign-in learns afresh.
         signedInto(p)
         assertEquals(idp, p.signInOrigin)
     }

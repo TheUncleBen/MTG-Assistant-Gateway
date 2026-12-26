@@ -1,33 +1,3 @@
-"""Watchlists and price history.
-
-A member watches cards (by name, or one printing by set code and collector number, in a finish)
-and whole decks. Once a day, at the price_hour_utc setting, the gateway asks Scryfall for today's
-prices of the watched printings only, through the shared Scryfall client (its pacer, its 429
-back-off) with ``POST /cards/collection`` in batches of 75, spaced at the single-lookup pace.
-It stores one price point per printing a day (USD, USD foil, USD etched, EUR, EUR foil, where
-Scryfall has them; Scryfall updates its prices about once a day too) and each watched deck's value
-that day. When nobody watches anything and no Binder or deck is in use the check makes no request
-at all.
-
-A watch by name alone follows the cheapest printing of the card (0.7.46): the check reads every
-printing of those cards (Scryfall's search, twenty cards a request, at the single-lookup pace) and
-stores, under ``min:`` and the card's oracle id, the lowest price of each finish that day, with the
-printing that had it on the watch.
-
-The same check prices the member's Binder and their own decks (binder_prices.py): the Binders in
-use are read whole from Archidekt first, as their member, while the member's Archidekt allowance has
-room, and every printing in them and in the decks they opened is priced with the watched ones.
-
-A watched deck is read again once a day (one paced Archidekt read per deck, as the member sees
-it), so its value follows the cards it holds; when the read fails, the last card list is used.
-
-Optional alerts per card: a move of more than a set percentage from one day to the next, or a
-crossing of a price the member sets (above or below). They go out through ntfy (notify.py) for
-members who opted in. Limits per member (watch_max_cards, watch_max_decks) and how
-long points are kept (price_history_days, purged with the rest in db.purge_expired) are
-Settings page rows. Watching changes only the member's own gateway data, never Archidekt.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -58,7 +28,6 @@ logger = logging.getLogger(__name__)
 
 FINISHES = ("nonfoil", "foil", "etched")
 PRICE_KEYS = ("usd", "usd_foil", "usd_etched", "eur", "eur_foil")
-# The price of each finish, in dollars and in euros (Scryfall has no etched euro price).
 FINISH_KEYS = {
     "nonfoil": ("usd", "eur"),
     "foil": ("usd_foil", "eur_foil"),
@@ -67,36 +36,22 @@ FINISH_KEYS = {
 SET_RE = re.compile(r"^[a-z0-9]{2,6}$")
 NUMBER_RE = re.compile(r"^[A-Za-z0-9★-]{1,10}$")
 MAX_NAME = 150
-LOOP_EVERY = 900.0  # seconds between checks whether a daily job is due
+LOOP_EVERY = 900.0
 FIRST_DELAY = 60.0
-CHEAPEST = "min:"  # + a card's oracle id: the price_points key of its cheapest printing each day
+CHEAPEST = "min:"
 CHANGE_DAYS = (1, 7, 30)
-# the points of a series a list row needs: the newest with a price for the row's finish, and the
-# newest at or before 1, 7 and 30 days earlier (watchlist_summaries)
 _PRICED_IN = {
     "nonfoil": "coalesce(usd, eur)",
     "foil": "coalesce(usd_foil, eur_foil)",
     "etched": "usd_etched",
 }
-# a point's price in a row's finish, in dollars and in euros (FINISH_KEYS, as SQL)
 _USD_IN = "CASE {w}.finish WHEN 'foil' THEN {p}.usd_foil WHEN 'etched' THEN {p}.usd_etched ELSE {p}.usd END"
 _EUR_IN = "CASE {w}.finish WHEN 'foil' THEN {p}.eur_foil WHEN 'etched' THEN NULL ELSE {p}.eur END"
-SUMMARIES_KEPT = 16  # members whose watchlist rows are kept worked out (card_summaries)
-# The Watchlist as a want list (0.7.46, mockup screen 8). The alert every new watch gets unless the
-# member set their own defaults (prefs.WATCH_ALERTS): a drop of this much below the price the card
-# had when it was added; the other kinds are off. The owner's decision 1 on screen 8: flip to {} for no
-# shipped default.
+SUMMARIES_KEPT = 16
 DEFAULT_ALERTS: dict[str, float] = {"drop": 10.0, "rise": 20.0, "floor": 0.5}
 ALERT_KINDS = ("pct", "above", "below", "drop", "rise")
-# 0.7.47 One Binder (the owner's decision 2): the member's defaults also carry ``floor``, the
-# smallest move in dollars (or euros) worth an alert, so a cheap card stays quiet: a drop or rise
-# from the price when added fires at whichever is further, the percentage or the floor, and a
-# one-day move needs both its percentage and the floor. It belongs to the member, not to a card.
 DEFAULT_KEYS = (*ALERT_KINDS, "floor")
-# A watch that was stopped is kept in memory this long (seconds) so the notice's Undo can bring
-# it back as the same row, alerts, list and added price included (0.7.46 audit QG-09)
 STOPPED_KEEP = 15 * 60
-# each alert's column on watch_cards (drop and rise are percentages of the price when added)
 ALERT_COLUMNS = {
     "pct": "alert_pct",
     "above": "alert_above",
@@ -104,14 +59,17 @@ ALERT_COLUMNS = {
     "drop": "alert_drop_pct",
     "rise": "alert_rise_pct",
 }
-MAX_LISTS = 50  # watchlist lists a member can have
-MAX_BULK = 5000  # cards one bulk change names at most
+MAX_LISTS = 50
+MAX_BULK = 5000
+TOO_MANY_PICKED = (
+    f"Select changes at most {MAX_BULK:,} cards at a time, so nothing was changed. Select fewer and go on "
+    "with the rest after."
+)
 MAX_LIST_NAME = 40
-NO_LIST = ""  # the list_name of a watch in no list ("Not in a list" on the page)
+NO_LIST = ""
 
 
 def now() -> float:
-    """The current time; tests replace it to move through days."""
     return time.time()
 
 
@@ -124,7 +82,6 @@ def days_before(day: str, n: int) -> str:
 
 
 def finish_of(modifier: str | None) -> str:
-    """Archidekt's modifier (Normal, Foil, Etched) as a finish."""
     m = (modifier or "").strip().lower()
     return m if m in ("foil", "etched") else "nonfoil"
 
@@ -143,7 +100,6 @@ def point_of(card: dict[str, Any]) -> dict[str, float | None]:
 
 
 def price_for(point: dict[str, Any] | None, finish: str, currency: str = "usd") -> float | None:
-    """The price of ``finish`` in ``currency`` from a stored point (None when Scryfall had none)."""
     if not point:
         return None
     usd_key, eur_key = FINISH_KEYS.get(finish, FINISH_KEYS["nonfoil"])
@@ -152,7 +108,6 @@ def price_for(point: dict[str, Any] | None, finish: str, currency: str = "usd") 
 
 
 def headline(point: dict[str, Any] | None, finish: str) -> tuple[float | None, str]:
-    """The price alerts and summaries follow: dollars, or euros when there is no dollar price."""
     usd = price_for(point, finish, "usd")
     if usd is not None:
         return usd, "usd"
@@ -176,8 +131,6 @@ def _norm(name: str) -> str:
 
 
 def _ident(c: dict[str, Any]) -> dict[str, str] | None:
-    """The Scryfall collection identifier for a watched card or deck row, or None for a row that
-    names no card (no Scryfall id, no printing, no name), which the daily check skips."""
     if c.get("uid"):
         return {"id": str(c["uid"])}
     if c.get("set") and c.get("cn"):
@@ -198,8 +151,6 @@ def _ident_key(ident: dict[str, str]) -> tuple[str, ...]:
 
 
 def _card_keys(card: dict[str, Any]) -> list[tuple[str, ...]]:
-    """Every identifier key a Scryfall card answers (by id, printing, and its names with and
-    without its set), so a found card is matched back to the row that asked for it."""
     keys: list[tuple[str, ...]] = [("id", str(card.get("id", "")).lower())]
     s, n = str(card.get("set", "")).lower(), str(card.get("collector_number", "")).lower()
     keys.append(("print", s, n))
@@ -211,12 +162,10 @@ def _card_keys(card: dict[str, Any]) -> list[tuple[str, ...]]:
     return keys
 
 
-# Where a watched deck's value comes from, said beside it: deck_stats' price_total is Archidekt's.
 DECK_VALUE_SOURCE = (
     "Scryfall's daily prices (TCGplayer's, in US dollars) for the printing and finish of each card"
 )
 
-# Beside a card watched by name alone (no set): which printing its price is.
 FOLLOWS_NAME = (
     "the cheapest printing in this finish at each daily check, which can change; watch a set and "
     "collector number to price one printing"
@@ -224,8 +173,6 @@ FOLLOWS_NAME = (
 
 
 def series_key(w: dict[str, Any]) -> str | None:
-    """The price_points key a watched card's prices are kept under: its cheapest printing's for a
-    watch by name alone (once its oracle id is known), else its own printing's."""
     if not w.get("set_code") and w.get("oracle_id"):
         return CHEAPEST + str(w["oracle_id"])
     return w.get("scryfall_id") or None
@@ -238,7 +185,6 @@ def _oracle(card: dict[str, Any]) -> str:
 
 
 def cheapest_point(cards: list[dict[str, Any]]) -> dict[str, float | None]:
-    """The lowest price of each finish and currency over ``cards`` (every printing of one card)."""
     out: dict[str, float | None] = dict.fromkeys(PRICE_KEYS)
     for card in cards:
         for k, v in point_of(card).items():
@@ -248,8 +194,6 @@ def cheapest_point(cards: list[dict[str, Any]]) -> dict[str, float | None]:
 
 
 def cheapest_printing(cards: list[dict[str, Any]], finish: str) -> dict[str, Any] | None:
-    """The printing with the lowest price in ``finish``: dollars when any printing has one in that
-    finish, else euros."""
     for currency in ("usd", "eur"):
         priced = [(v, c) for c in cards if (v := price_for(point_of(c), finish, currency)) is not None]
         if priced:
@@ -273,29 +217,21 @@ class PriceService:
         self.decks = decks
         self._scryfall = scryfall
         self.notifier = notifier
-        self._stopped: dict[str, tuple[str, float, list[dict[str, Any]]]] = {}  # Undo of Stop watching
+        self._stopped: dict[str, tuple[str, float, list[dict[str, Any]]]] = {}
         self._run_lock = asyncio.Lock()
         self.binder = BinderStore(db)
-        # each member's watchlist rows as last worked out (card_summaries): (stamp, rows)
         self._summaries: dict[str, tuple[tuple[int, int, str], list[dict[str, Any]]]] = {}
-        # Reads a member's whole Binder from Archidekt (collection.CollectionService.read_whole,
-        # set by app.py): (rows, complete). None: Binders are not read (no collection service).
         self.read_binder: Callable[[str], Awaitable[tuple[list[dict[str, Any]], bool]]] | None = None
 
     def _limit(self, key: str) -> int:
-        """watch_max_cards / watch_max_decks as the admin Settings page has them now (0.7.29): a
-        change there applies at once, without a restart."""
         live = getattr(self.decks, "live", None)
         return int(live.get(key)) if live is not None else int(getattr(self.settings, key))
 
-    # -- reading ----------------------------------------------------------------------------------
     def _rows(self, sql: str, args: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
         with self.db._lock:
             return [dict(r) for r in self.db._conn.execute(sql, args).fetchall()]
 
     def _records(self, sql: str, args: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
-        """As _rows, for many rows: plain tuples made into dicts by their column names, which is
-        quicker than a dict of each sqlite3.Row (a list at the cap is 5,000 rows of 30 columns)."""
         with self.db._lock:
             cur = self.db._conn.cursor()
             cur.row_factory = None
@@ -304,7 +240,6 @@ class PriceService:
             return [dict(zip(names, r, strict=True)) for r in cur.fetchall()]
 
     def points(self, scryfall_id: str | None, days: int = 365) -> list[dict[str, Any]]:
-        """A printing's stored points, oldest first, the last ``days`` days."""
         if not scryfall_id:
             return []
         since = days_before(day_of(now()), max(1, days) - 1)
@@ -315,7 +250,6 @@ class PriceService:
         )
 
     def _changes(self, series: list[tuple[str, float | None]]) -> dict[str, Any]:
-        """Latest value and its change over 1, 7 and 30 days, from (day, value) oldest first."""
         known = [(d, v) for d, v in series if v is not None]
         if not known:
             return {"price": None, "day": None}
@@ -331,9 +265,6 @@ class PriceService:
         return days_before(day_of(now()), max(1, days) - 1)
 
     def _card_head(self, w: dict[str, Any]) -> dict[str, Any]:
-        """What a watched card's row says whatever its prices: its name, printing, finish, alerts
-        and, for a watch by name alone, the printing that was cheapest at the last check and the
-        words that say which printing its price follows."""
         cheapest = None
         if not w.get("set_code") and w.get("cheapest_set"):
             cheapest = {"set": w["cheapest_set"], "collector_number": w.get("cheapest_cn") or ""}
@@ -369,8 +300,6 @@ class PriceService:
         return self._rows("SELECT * FROM watch_cards WHERE sub = ? ORDER BY name, set_code, finish", (sub,))
 
     def watched_names(self, sub: str) -> list[str]:
-        """The names of the cards a member watches (any printing), each once, in their natural
-        order (a 2 before a 10)."""
         rows = self._rows("SELECT DISTINCT name FROM watch_cards WHERE sub = ?", (sub,))
         return sorted((r["name"] for r in rows), key=natural_key)
 
@@ -404,20 +333,10 @@ class PriceService:
             "history": [{"day": r["day"], "price": r["usd"], "eur": r["eur"]} for r in rows],
         }
 
-    # -- the Watchlist page: a fixed number of queries, whatever the list's size (0.7.46) ---------
     def card_summaries(self, sub: str) -> list[dict[str, Any]]:
-        """Every watched card's row without its history: the latest price and its day, and the
-        change over 1, 7 and 30 days, as card_view works them out, in one query (each point is an
-        index lookup), so a list of thousands draws, filters and sorts without reading a year of
-        prices per card. The rows are kept until something they are worked out from is written (a
-        watch, an alert, a list, a price, the member's Binder as last read, by any statement:
-        Database.watchlist_stamp) or the day turns, so a list at the cap costs the query once, not
-        on every view. Writes to anything else (a Binder visit, an assistant's tool call, another
-        member's watches) leave them in place. The stamp is read before the rows: a write between
-        the two only works them out again."""
         stamp = (*self.db.watchlist_stamp(sub), day_of(now()))
         kept = self._summaries.get(sub)
-        floor = float(self.defaults_of(sub).get("floor") or 0)  # the member's, never kept with the rows
+        floor = float(self.defaults_of(sub).get("floor") or 0)
         if kept is not None and kept[0] == stamp:
             return [dict(v, floor=floor) for v in kept[1]]
         out = self._card_summaries(sub)
@@ -428,8 +347,6 @@ class PriceService:
 
     def _card_summaries(self, sub: str) -> list[dict[str, Any]]:
         span = self._since(366)
-        # a point with a price in the row's finish (dollars or euros), and that price in the
-        # row's currency: dollars when its newest point has them, else euros (as headline)
         priced = (
             "(CASE {w}.finish "
             + " ".join(f"WHEN '{f}' THEN {col}" for f, col in _PRICED_IN.items())
@@ -439,15 +356,12 @@ class PriceService:
         in_cur = f"CASE WHEN m.u0 IS NOT NULL THEN {usd} ELSE {eur} END"
 
         def before(n: int) -> str:
-            # the price of the newest priced point at or before n days before the newest one
             return (
                 f"(SELECT {in_cur} FROM price_points p WHERE p.scryfall_id = m.pkey AND p.day <= "
                 f"date(m.d0, '-{n} day') AND p.day >= ? AND {priced.format(w='m')} "
                 f"ORDER BY p.day DESC LIMIT 1) AS b{n}"
             )
 
-        # each step is MATERIALIZED, or SQLite works the newest day out again inside each lookup
-        # that uses it; each earlier price is one index search (its day and its price together)
         rows = self._records(
             "WITH w AS MATERIALIZED (SELECT watch_cards.*, CASE WHEN set_code = '' AND oracle_id IS "
             f"NOT NULL THEN '{CHEAPEST}' || oracle_id ELSE scryfall_id END AS pkey FROM watch_cards "
@@ -461,8 +375,6 @@ class PriceService:
             "ORDER BY m.name, m.set_code, m.finish",
             (sub, span, *(span for _ in CHANGE_DAYS)),
         )
-        # "You own N": the copies of each name in the member's Binder as last read
-        # whole (binder_prices), one query for the whole list; nothing until a first read
         owned = {
             r["n"]: int(r["q"] or 0)
             for r in self._rows(
@@ -473,11 +385,10 @@ class PriceService:
         }
         out = []
         for r in rows:
-            view = self._card_head(r)  # a new dict: added to in place
+            view = self._card_head(r)
             view.update(currency="usd", price=None, day=None, key=r["pkey"], scryfall_id=r.get("scryfall_id"))
             view["owned"] = owned.get(_norm(r["name"]), 0) if owned else 0
             if r["d0"] is not None:
-                # dollars, or euros when the point has no dollar price (as headline)
                 cur = "usd" if r["u0"] is not None else "eur"
                 price = r["u0"] if cur == "usd" else r["e0"]
                 view.update(currency=cur, price=price, day=r["d0"])
@@ -487,9 +398,6 @@ class PriceService:
         return out
 
     def card_histories(self, views: list[dict[str, Any]], days: int = 30) -> None:
-        """The last ``days`` of prices of ``views`` (card_summaries rows, the ones on screen) as
-        each one's ``history``, and how many days of prices each has in all (``full_days``): two
-        queries for all of them."""
         keys = sorted({v["key"] for v in views if v.get("key")})
         pts: dict[str, list[dict[str, Any]]] = {}
         counts: dict[str, dict[str, int]] = {}
@@ -521,7 +429,6 @@ class PriceService:
             v["full_days"] = int((counts.get(v.get("key") or "") or {}).get(column or "", 0) or 0)
 
     def deck_summaries(self, sub: str) -> list[dict[str, Any]]:
-        """Every watched deck's row without its history (as card_summaries), in one query."""
         span = self._since(366)
 
         def nth(n: int) -> str:
@@ -551,7 +458,6 @@ class PriceService:
         return out
 
     def deck_histories(self, sub: str, views: list[dict[str, Any]], days: int = 30) -> None:
-        """The last ``days`` of values of ``views`` (the decks on screen) and their days in all."""
         ids = sorted({str(v["deck_id"]) for v in views})
         if not ids:
             return
@@ -577,9 +483,6 @@ class PriceService:
             v["full_days"] = counts.get(str(v["deck_id"]), 0)
 
     def owned_history(self, sub: str, scryfall_id: str, finish: str = "nonfoil") -> dict[str, Any] | None:
-        """The card viewer's price history of a printing the member owns (in their Binder as last
-        read, or in a deck of theirs the daily check prices): a year of its daily prices in
-        ``finish``, dollars or else euros. None for a printing they do not own."""
         where = self.binder.owned_where(sub, scryfall_id)
         if not where:
             return None
@@ -596,12 +499,9 @@ class PriceService:
         }
 
     def limits(self) -> dict[str, int]:
-        # cards: None is no limit (0.7.47, the default)
         return {"cards": self._limit("watch_max_cards") or None, "decks": self._limit("watch_max_decks")}
 
     def overview(self, sub: str, days: int = 90, *, history: bool = True) -> dict[str, Any]:
-        """Every watched card and deck as list rows (card_summaries, deck_summaries), with the
-        last ``days`` of prices each when ``history``."""
         s = self.settings
         cards, decks = self.card_summaries(sub), self.deck_summaries(sub)
         if history:
@@ -619,14 +519,12 @@ class PriceService:
         }
 
     def find(self, sub: str, ref: str) -> list[dict[str, Any]]:
-        """The member's watches matching a watch id, or a card name (every printing of it)."""
         ref = (ref or "").strip()
         rows = self._rows("SELECT * FROM watch_cards WHERE sub = ? AND id = ?", (sub, ref))
         if rows:
             return rows
         return [w for w in self.watched_cards(sub) if _norm(w["name"]) == _norm(ref)]
 
-    # -- watching ---------------------------------------------------------------------------------
     def _scry(self) -> ScryfallClient:
         client = self._scryfall()
         if client is None:
@@ -652,18 +550,6 @@ class PriceService:
         defaults: dict[str, Any] | None = None,
         list_name: str | None = None,
     ) -> dict[str, Any]:
-        """Watch a card (or change the alerts of one already watched). The printing is looked
-        up at once, so today's price shows right away (a watch by name alone: its cheapest
-        printing's); when Scryfall is busy the watch is kept and priced by the next daily check.
-        On a card already watched, only the alerts the call names change and the others are kept
-        (a call naming none, such as a move to a list, keeps them all); ``clear_alerts`` turns
-        off the ones it does not name, and on a new watch means no alerts instead of the
-        member's defaults. ``keep_alerts``: a card already watched keeps its alerts
-        whatever is named (the Watch buttons). A new watch that names no alert of its own gets the
-        member's defaults (``defaults``, as prefs.alert_defaults gives them; ``default_pct`` alone
-        is the remembered one-day move) and remembers the price it was added at, the reference
-        for the "drop below" and "rise above" alerts. ``list_name``: the watchlist list to put it
-        in (None: leave a watched card where it is; '' takes it out of its list)."""
         name = clean_text(name or "").strip()[:MAX_NAME]
         set_code = (set_code or "").strip().lower()
         number = (collector_number or "").strip()
@@ -682,7 +568,7 @@ class PriceService:
             list_name = clean_list_name(list_name)
         alerts = _alerts(alert_pct, alert_above, alert_below, alert_drop, alert_rise)
         fresh_alerts = alerts
-        follows = all(a is None for a in alerts) and not clear_alerts  # a new watch takes the defaults
+        follows = all(a is None for a in alerts) and not clear_alerts
         if follows:
             kept = dict(defaults or {})
             if default_pct is not None:
@@ -698,36 +584,33 @@ class PriceService:
                 raise DeckError("not_found", f"No card is {self._label(name, set_code, number)}.")
         except DeckError:
             raise
-        except Exception as exc:  # ScryfallError: busy or down; the daily check prices it later
+        except Exception as exc:
             if not name:
                 raise DeckError(
                     "unavailable",
                     f"Scryfall could not be asked about this printing: {refusals.sentence(exc)}",
                 ) from exc
-            # the name is kept as typed: say so, so a misspelt name is not taken for a checked one
             note = (
                 f"Scryfall couldn't be reached, so the name “{name}” is not checked yet and has no price "
                 "today; the next daily check prices it."
             )
         if card is not None:
             name = str(card.get("name") or name)
-            # by name alone the finish is checked over every printing, below
             if set_code and finish not in (card.get("finishes") or ["nonfoil"]):
                 raise DeckError(
                     "invalid",
                     f"{name} ({str(card.get('set', '')).upper()}) is not printed in {finish}; "
                     f"it comes in {', '.join(card.get('finishes') or ['nonfoil'])}.",
                 )
-            if set_code:  # a name with only a set: keep the printing Scryfall chose
+            if set_code:
                 number = number or str(card.get("collector_number") or "")
         oracle = _oracle(card) if card is not None else ""
         printings: list[dict[str, Any]] | None = None
         if oracle and not set_code:
-            # by name alone: every printing, for the cheapest one's price today
             try:
                 client = self._scry()
                 printings = (await client.printings_of([oracle], interval=client.lookup_interval)).get(oracle)
-            except Exception as exc:  # Scryfall busy: the daily check finds the cheapest
+            except Exception as exc:
                 logger.info("cheapest printing waits for the daily check: %s", exc.__class__.__name__)
                 note = "Scryfall could not be asked just now; today's price comes with the next daily check."
         if printings and not any(finish in (p.get("finishes") or ["nonfoil"]) for p in printings):
@@ -737,8 +620,6 @@ class PriceService:
                 + ", ".join(sorted({f for p in printings for f in (p.get("finishes") or ["nonfoil"])}))
                 + ".",
             )
-        # the same printing in other letter case is the same watch; a watch by name of a card
-        # watched in any printing (in this finish) is the watch it has, never a second one
         existing = self._rows(
             "SELECT * FROM watch_cards WHERE sub = ? AND lower(name) = lower(?) AND lower(set_code) = ? "
             "AND lower(collector_number) = lower(?) AND finish = ?",
@@ -751,7 +632,6 @@ class PriceService:
                 if _norm(w["name"]) == _norm(name) and w["finish"] == finish
             ][:1]
         t = int(now())
-        # the price when added: the printing's today, or the cheapest printing's for a watch by name
         added: tuple[float | None, str | None] = (None, None)
         if printings:
             added = headline(cheapest_point(printings), finish)
@@ -781,10 +661,7 @@ class PriceService:
                 created = False
             else:
                 count = c.execute("SELECT COUNT(*) FROM watch_cards WHERE sub = ?", (sub,)).fetchone()[0]
-                # 0.7.47 (the owner's decision 3): 0 is no limit, the default
                 if (most := self._limit("watch_max_cards")) > 0 and count >= most:
-                    # 0.7.29: the limit can be lowered below what a member already watches (their
-                    # watches are kept), so the message names both numbers.
                     raise DeckError(
                         "rate_limited",
                         f"You watch {plural(count, 'card')}; this gateway lets each member watch "
@@ -792,8 +669,6 @@ class PriceService:
                         f"Remove {count - most + 1} to add another.",
                     )
                 wid = "w_" + secrets.token_urlsafe(9)
-                # an owned card already in one of the member's lists brings its list along (One
-                # Binder: a card is in one list, whether owned, wanted or both)
                 if card is not None and set_code:
                     held = c.execute(
                         "SELECT list_name FROM list_cards WHERE sub = ? AND scryfall_id = ? AND finish = ?",
@@ -838,7 +713,6 @@ class PriceService:
             if printings:
                 self._store_cheapest(c, oracle, printings, day_of(t))
         out = self.card_view(self._rows("SELECT * FROM watch_cards WHERE id = ?", (wid,))[0])
-        # the printing priced today: for a watch by name, the cheapest one in its finish
         now_card = card
         if not set_code and out.get("cheapest"):
             now_card = next(
@@ -878,7 +752,6 @@ class PriceService:
         drop: float | None = None,
         rise: float | None = None,
     ) -> dict[str, Any]:
-        """A watched card's five alerts, replaced together (an empty one is off)."""
         alerts = _alerts(pct, above, below, drop, rise)
         with self.db.tx() as c:
             n = c.execute(
@@ -889,8 +762,6 @@ class PriceService:
         return self.card_view(self._rows("SELECT * FROM watch_cards WHERE id = ?", (watch_id,))[0])
 
     def set_alerts_many(self, sub: str, watch_ids: list[str], **alerts: Any) -> int:
-        """The bulk bar's Price alert: the same five alerts on every selected watch of the
-        member's. Returns how many rows changed."""
         values = _alerts(*(alerts.get(k) for k in ALERT_KINDS))
         ids = _own_ids(watch_ids)
         if not ids:
@@ -903,14 +774,11 @@ class PriceService:
         return n
 
     def defaults_of(self, sub: str) -> dict[str, float]:
-        """The member's price alert defaults with their floor (prefs.alert_defaults)."""
-        from . import prefs  # prefs imports this module for DEFAULT_ALERTS
+        from . import prefs
 
         return prefs.alert_defaults(self.db, sub)
 
     def use_defaults_many(self, sub: str, watch_ids: list[str]) -> int:
-        """The bulk Price alerts' "Use my defaults": the selected watches take the member's
-        defaults and follow them from now on. Returns how many changed."""
         ids = _own_ids(watch_ids)
         if not ids:
             raise DeckError("invalid", "Select at least one card first.")
@@ -923,15 +791,12 @@ class PriceService:
             ).rowcount
 
     def apply_defaults(self, sub: str) -> int:
-        """After the member saved new defaults: every watch that follows them takes them. The
-        watches with their own alerts keep theirs. Returns how many changed."""
         d = self.defaults_of(sub)
         values = _alerts(*(d.get(k) for k in ALERT_KINDS))
         with self.db.tx() as c:
             return c.execute(_SET_ALERTS + " WHERE sub = ? AND uses_defaults = 1", (*values, sub)).rowcount
 
     def defaults_split(self, sub: str) -> tuple[int, int]:
-        """(watches that follow the defaults, watches with their own alerts)."""
         r = self._rows(
             "SELECT COALESCE(SUM(uses_defaults = 1), 0) AS d, COALESCE(SUM(uses_defaults = 0), 0) AS o "
             "FROM watch_cards WHERE sub = ?",
@@ -948,15 +813,9 @@ class PriceService:
         return [w["name"] for w in rows]
 
     def unwatch_many(self, sub: str, watch_ids: list[str]) -> int:
-        """The bulk bar's Stop watching: the selected watches of the member's go. Returns how
-        many went (:meth:`stop_watching` keeps them for an Undo)."""
         return len(self.stop_watching(sub, watch_ids)[1])
 
-    # -- Stop watching with Undo (0.7.46 audit QG-09) ---------------------------------------------
     def stop_watching(self, sub: str, watch_ids: list[str]) -> tuple[str, list[dict[str, Any]]]:
-        """The selected watches of the member's go, and are kept for STOPPED_KEEP seconds under
-        the returned token, so :meth:`rewatch` can bring them back as they were. Returns
-        ``(token, the rows that went)``."""
         ids = _own_ids(watch_ids)
         if not ids:
             raise DeckError("invalid", "Select at least one card first.")
@@ -967,7 +826,6 @@ class PriceService:
         )
         with self.db.tx() as c:
             c.executemany("DELETE FROM watch_cards WHERE id = ? AND sub = ?", [(w["id"], sub) for w in rows])
-            # One Binder: an owned card that stops being watched stays in its list
             t = int(now())
             for w in rows:
                 if (
@@ -992,9 +850,6 @@ class PriceService:
         return token, rows
 
     def rewatch(self, sub: str, token: str) -> list[str]:
-        """Undo of :meth:`stop_watching`: the rows kept under the member's ``token`` are back
-        with their alerts, list and added price (the same ids, so their history stays theirs).
-        A token that is spent, another member's or forgotten says so."""
         self.forget_stopped()
         kept = self._stopped.pop(str(token or ""), None)
         if kept is None or kept[0] != sub:
@@ -1009,7 +864,7 @@ class PriceService:
                     f"INSERT OR IGNORE INTO watch_cards ({', '.join(cols)}) VALUES ({marks})",
                     tuple(w[k] for k in cols),
                 )
-                if w.get("scryfall_id"):  # the list goes back to the watch (stop_watching kept it)
+                if w.get("scryfall_id"):
                     c.execute(
                         "DELETE FROM list_cards WHERE sub = ? AND scryfall_id = ? AND finish = ?",
                         (sub, w["scryfall_id"], w["finish"]),
@@ -1017,15 +872,12 @@ class PriceService:
         return [w["name"] for w in rows]
 
     def forget_stopped(self, now: float | None = None) -> None:
-        """Drop kept rows whose Undo time has passed."""
         now = time.time() if now is None else now
         for token in [t for t, (_s, until, _r) in self._stopped.items() if until <= now]:
             self._stopped.pop(token, None)
 
-    # -- watchlist lists (groups of watched cards; mockup screen 8) ---------------------------------
     @staticmethod
     def _ensure_list(c: Any, sub: str, name: str, t: int) -> None:
-        """A list named on a watch exists as a list of the member's (a name of '' is no list)."""
         if name:
             c.execute(
                 "INSERT OR IGNORE INTO watch_lists (sub, name, created_at) "
@@ -1034,8 +886,6 @@ class PriceService:
             )
 
     def lists(self, sub: str) -> list[dict[str, Any]]:
-        """The member's watchlist lists in their natural order, each with how many cards it
-        holds (a list can be empty); the cards in no list are not a list here."""
         rows = self._rows(
             "SELECT l.name, (SELECT COUNT(*) FROM watch_cards w WHERE w.sub = l.sub AND "
             "w.list_name = l.name) + (SELECT COUNT(*) FROM list_cards o WHERE o.sub = l.sub AND "
@@ -1048,7 +898,6 @@ class PriceService:
         )
 
     def create_list(self, sub: str, name: str) -> str:
-        """A new, empty list. Returns its name as kept."""
         name = clean_list_name(name)
         if not name:
             raise DeckError("invalid", "Give the list a name.")
@@ -1066,7 +915,6 @@ class PriceService:
         return bool(c.execute("SELECT 1 FROM watch_lists WHERE sub = ? AND name = ?", (sub, name)).fetchone())
 
     def rename_list(self, sub: str, name: str, new_name: str) -> str:
-        """Rename a list; its cards follow. Renaming onto a list that exists merges them."""
         new_name = clean_list_name(new_name)
         if not new_name:
             raise DeckError("invalid", "Give the list a name.")
@@ -1087,7 +935,6 @@ class PriceService:
         return new_name
 
     def delete_list(self, sub: str, name: str) -> int:
-        """Delete a list; its cards stay watched, in no list. Returns how many cards it held."""
         with self.db.tx() as c:
             if not self._has_list(c, sub, name):
                 raise DeckError("not_found", "That list is not on your watchlist.")
@@ -1099,8 +946,6 @@ class PriceService:
         return n
 
     def move_to_list(self, sub: str, watch_ids: list[str], name: str) -> int:
-        """Put the selected watches in the list ``name`` (made when new; '' takes them out of
-        their lists). Returns how many moved."""
         name = clean_list_name(name)
         ids = _own_ids(watch_ids)
         if not ids:
@@ -1120,9 +965,6 @@ class PriceService:
         return moved
 
     def put_owned_in_list(self, sub: str, items: list[dict[str, Any]], name: str) -> int:
-        """One Binder's Add to list for owned cards (``items``: scryfall_id, finish, name). A
-        printing the member also watches moves its watch (its list is the watch's); the others are
-        kept in ``list_cards``. '' takes them out of their list. Returns how many moved."""
         name = clean_list_name(name)
         clean = [
             (
@@ -1171,10 +1013,6 @@ class PriceService:
         return moved
 
     def watch_printings(self, sub: str, items: list[dict[str, Any]]) -> list[str]:
-        """One Binder's bulk Watch of owned cards: each printing (scryfall_id, name, set,
-        collector_number, finish) watched at once from what the gateway already has (its stored
-        price is the price when added), with the member's defaults, keeping its list. No Scryfall
-        call. A printing already watched is left as it is. Returns the new watch ids."""
         d = self.defaults_of(sub)
         alerts = _alerts(*(d.get(k) for k in ALERT_KINDS))
         made: list[str] = []
@@ -1247,8 +1085,6 @@ class PriceService:
         return made
 
     def watch_state(self, sub: str, watch_ids: list[str]) -> list[dict[str, Any]]:
-        """The alerts, defaults flag and list of the member's ``watch_ids`` as they are now (an
-        Undo of a bulk change puts them back with :meth:`restore_watch_state`)."""
         ids = _own_ids(watch_ids)
         out: list[dict[str, Any]] = []
         for i in range(0, len(ids), 500):
@@ -1273,14 +1109,12 @@ class PriceService:
             ).rowcount
 
     def owned_lists(self, sub: str) -> dict[tuple[str, str], str]:
-        """(scryfall_id, finish) -> list name, for the owned cards kept in a list."""
         return {
             (r["scryfall_id"], r["finish"]): r["list_name"]
             for r in self._rows("SELECT scryfall_id, finish, list_name FROM list_cards WHERE sub = ?", (sub,))
         }
 
     def watch_count(self, sub: str) -> int:
-        """How many cards the member watches (the count on Binder's switch)."""
         return int(self._rows("SELECT COUNT(*) AS n FROM watch_cards WHERE sub = ?", (sub,))[0]["n"])
 
     def _check_deck_limit(self, sub: str, deck_id: str, c: Any = None) -> None:
@@ -1298,19 +1132,14 @@ class PriceService:
             )
 
     async def watch_deck(self, sub: str, deck_ref: str) -> dict[str, Any]:
-        """Watch a deck's value: read it now (as the member sees it), price its cards and store
-        today's value."""
         deck_id = _clean_deck_id(deck_ref)
         if self._limit("watch_max_decks") <= 0:
             raise DeckError("invalid", "Watchlists are switched off on this gateway.")
         self._check_deck_limit(sub, deck_id)
-        # the deck as a page of it read it moments ago, when there is one (never from before a
-        # change the gateway sent to it); else read now
         kept = getattr(self.decks, "kept_page_deck", None)
         deck = (kept(sub, deck_id) if kept else None) or await self.decks.get_any_deck(sub, deck_id)
         t = int(now())
         with self.db.tx() as c:
-            # counted again in the same transaction as the insert, so parallel watches cannot pass it
             self._check_deck_limit(sub, deck.id, c)
             stored = c.execute(
                 "INSERT INTO watch_decks (sub, deck_id, deck_name, cards_json, refreshed_at, created_at) "
@@ -1323,9 +1152,8 @@ class PriceService:
             raise DeckError("not_found", "No gateway account for this member.")
         note = ""
         try:
-            # the member is waiting: the batch pace, not the daily check's single-lookup pace
             await self._price_missing(day_of(t), only_deck=(sub, deck.id), waiting=True)
-        except Exception as exc:  # Scryfall busy: the daily check prices it
+        except Exception as exc:
             logger.info("pricing a newly watched deck waits for the daily check: %s", exc.__class__.__name__)
             note = "Scryfall could not be asked just now; today's value comes with the next daily check."
         self._store_deck_values(day_of(t), only_deck=(sub, deck.id))
@@ -1347,12 +1175,10 @@ class PriceService:
             c.execute("DELETE FROM deck_values WHERE sub = ? AND deck_id = ?", (sub, deck_id))
         return str(row[0])
 
-    # -- the daily check --------------------------------------------------------------------------
     def _in_use_since(self) -> float:
         return now() - PRICED_FOR_DAYS * 86400
 
     def anything_watched(self) -> bool:
-        """Anything to price: a watch, or a Binder or deck in use (binder_prices.PRICED_FOR_DAYS)."""
         with self.db._lock:
             watched = bool(
                 self.db._conn.execute(
@@ -1362,12 +1188,8 @@ class PriceService:
         return watched or self.binder.anything(self._in_use_since())
 
     async def run_daily(self, day: str | None = None) -> dict[str, Any]:
-        """Today's prices for every watched printing, each watched deck's value, the Binders and
-        decks in use, the cheapest printing of each watch by name alone, then alerts. Costs nothing
-        (no request) when there is nothing to price."""
         day = day or day_of(now())
         async with self._run_lock:
-            # Binders not opened and decks not read for PRICED_FOR_DAYS: their copies go
             self.binder.forget_old(self._in_use_since())
             if not self.anything_watched():
                 return {"day": day, "watched": False, "requests": 0}
@@ -1383,8 +1205,6 @@ class PriceService:
             if self.notifier is not None:
                 subject = title.partition(" · ")[2]
                 await self.notifier.send(sub, "price", title, message, path, retry=True, subject=subject)
-        # each member's Watchlist rows worked out now, in the background, so the first view after
-        # today's prices is as quick as the rest
         for row in self._rows("SELECT DISTINCT sub FROM watch_cards"):
             await asyncio.to_thread(self.card_summaries, row["sub"])
         return {
@@ -1399,8 +1219,6 @@ class PriceService:
         }
 
     def _fill_added_prices(self) -> None:
-        """A watch added while Scryfall was busy has no price when added: its first priced day
-        becomes that reference, so its drop and rise alerts can work from then on."""
         rows = self._rows("SELECT * FROM watch_cards WHERE added_price IS NULL")
         found = []
         for w in rows:
@@ -1420,10 +1238,6 @@ class PriceService:
                 )
 
     async def _read_binders(self, day: str) -> int:
-        """Read each Binder in use again, whole, once a day (paced like every Archidekt read, as its
-        member): only while the member's Archidekt allowance keeps a quarter back for their own
-        changes, so a big Binder never crowds them out; a Binder not read keeps its last read and
-        is priced as it is. A read that fails is tried again the next day."""
         if self.read_binder is None:
             return 0
         budget = getattr(self.decks, "archidekt_budget", None)
@@ -1446,8 +1260,6 @@ class PriceService:
         return n
 
     def note_deck(self, sub: str, deck: Any) -> None:
-        """A deck page read ``deck`` for ``sub`` (decks.read_hooks): a deck of their own has its
-        printings noted, so they are priced daily (binder_prices). Someone else's deck is not."""
         if not sub:
             return
         link = self.db.get_link(sub)
@@ -1456,12 +1268,7 @@ class PriceService:
         self.binder.note_deck(sub, str(deck.id), str(deck.name or ""), _deck_rows(deck), now=now())
 
     async def _refresh_decks(self, day: str) -> int:
-        """Read each watched deck again (paced like every Archidekt read), once a day: a deck
-        already read on ``day`` (watched today, or a retry after Scryfall failed) is not read
-        again. A deck that cannot be read keeps its last card list."""
         n = 0
-        # a deck with no read date (the column allows it) is one never read: first in line, as
-        # SQLite sorts NULL first
         for d in self._rows("SELECT sub, deck_id, refreshed_at FROM watch_decks ORDER BY refreshed_at"):
             if d["refreshed_at"] is not None and day_of(d["refreshed_at"]) == day:
                 continue
@@ -1480,9 +1287,6 @@ class PriceService:
         return n
 
     async def first_read(self, sub: str) -> bool:
-        """A Binder opened before it was ever read whole: read it now, as its member, and price it
-        (its records only), so its value and the price sort are there within minutes, not the
-        next day. Returns whether it was read. A failure leaves it to the daily check."""
         if self.read_binder is None:
             return False
         try:
@@ -1505,13 +1309,6 @@ class PriceService:
         only_binder: str | None = None,
         waiting: bool = False,
     ) -> int:
-        """Ask Scryfall (in batches of 75) for the watched printings, and those of the Binders and
-        decks in use, with no point for ``day``, store their points, and record the printing of
-        rows that had none (a name-only watch, a deck card or a Binder record without a Scryfall
-        id) and the oracle id of a watch by name alone (its cheapest printing is priced by
-        _price_cheapest, not here). ``only_deck`` (member, deck id): that deck's cards only;
-        ``only_binder`` (member): that member's Binder only. ``waiting``: a member waits for the
-        answer (watch_deck), so the requests go at the batch pace."""
         owned: list[dict[str, Any]] = []
         if only_binder:
             cards, decks = [], []
@@ -1532,7 +1329,7 @@ class PriceService:
         for w in cards:
             by_name = not w["set_code"]
             if by_name and w.get("oracle_id"):
-                continue  # its cheapest printing is its price
+                continue
             if w["scryfall_id"] and w["scryfall_id"] in have and not by_name:
                 continue
             ident = _ident(
@@ -1554,7 +1351,6 @@ class PriceService:
                 continue
             ident = _ident(r)
             if ident is None:
-                # one bad row must not stop the day's check for every member
                 logger.warning(
                     "price check: skipped a row of %s that names no card",
                     f"watched deck {key.split(chr(0), 1)[1]}" if key else "a Binder or deck",
@@ -1606,7 +1402,7 @@ class PriceService:
                         "UPDATE watch_decks SET cards_json = ? WHERE sub = ? AND deck_id = ?",
                         (json.dumps(rows), sub, deck_id),
                     )
-        for r in owned:  # a Binder record that carried no Scryfall id keeps the one found
+        for r in owned:
             if r.get("rid") is not None and not r.get("uid") and (ident := _ident(r)) is not None:
                 hit = by_key.get(_ident_key(ident))
                 if hit:
@@ -1614,11 +1410,6 @@ class PriceService:
         return len(found)
 
     async def _price_cheapest(self, day: str) -> int:
-        """Every printing of each card watched by name alone (twenty cards a Scryfall search, at the
-        single-lookup pace), for the lowest price of each finish that day and the printing that had
-        it. Returns how many cards were priced. Never from the local copy of Scryfall's printings
-        (scan/bulk.py): its prices are its own day's, and this records today's; a card Scryfall
-        can't price now waits for the next check."""
         watches = self._rows("SELECT * FROM watch_cards WHERE set_code = '' AND oracle_id IS NOT NULL")
         if not watches:
             return 0
@@ -1641,8 +1432,6 @@ class PriceService:
         return len(found)
 
     def _store_cheapest(self, c: Any, oracle: str, cards: list[dict[str, Any]], day: str) -> None:
-        """The lowest price of each finish over ``cards`` (every printing of the card ``oracle``)
-        as that day's point, and on each watch of it by name the printing that had it."""
         if not cards:
             return
         self._store_point(c, CHEAPEST + oracle, cheapest_point(cards), day)
@@ -1702,8 +1491,6 @@ class PriceService:
                 )
 
     def _alerts_due(self, day: str) -> list[tuple[str, str, str, str]]:
-        """(member, title, message, path) for each watched card whose alert fired between its last
-        point before ``day`` and today's; the path opens that card's row on the Watchlist."""
         out = []
         floors: dict[str, float] = {}
         rows = self._rows(
@@ -1741,7 +1528,6 @@ class PriceService:
                 reasons.append(f"rose above {money(w['alert_above'], currency)}")
             if w["alert_below"] is not None and prev > w["alert_below"] >= cur:
                 reasons.append(f"fell below {money(w['alert_below'], currency)}")
-            # a drop or rise from the price when added, in that price's currency
             added = w.get("added_price")
             if added is not None and (w.get("added_currency") or "usd") == currency:
                 under, roof = alert_band(
@@ -1760,7 +1546,6 @@ class PriceService:
                             f"{money(added, currency)} it was added at"
                         )
             if reasons:
-                # the push says the card and which way first: "Price drop · Sol Ring"
                 word = "Price drop" if cur < prev else "Price rise"
                 out.append(
                     (
@@ -1774,8 +1559,6 @@ class PriceService:
 
 
 def _with_fallback(point: dict[str, Any] | None, finish: str, currency: str) -> float | None:
-    """A deck row's price: its own finish, else the plain one, else the foil one (as a deck's
-    total on Archidekt counts every card it can price)."""
     for f in (finish, "nonfoil", "foil"):
         v = price_for(point, f, currency)
         if v is not None:
@@ -1784,8 +1567,6 @@ def _with_fallback(point: dict[str, Any] | None, finish: str, currency: str) -> 
 
 
 def _deck_rows(deck: Any) -> list[dict[str, Any]]:
-    """What a watched deck's value needs from it: each card in the deck with its printing,
-    finish and count (merged by printing and finish)."""
     merged: dict[tuple[str, ...], dict[str, Any]] = {}
     for c in deck.main_cards:
         row = {
@@ -1812,9 +1593,6 @@ _SET_ALERTS = (
 def _alerts(
     pct: Any, above: Any, below: Any, drop: Any = None, rise: Any = None
 ) -> tuple[float | None, float | None, float | None, float | None, float | None]:
-    """The five alerts as numbers (an empty one is None): a one-day move over ``pct`` %, a price
-    crossed ``above`` or ``below``, and a drop or rise of ``drop`` or ``rise`` % from the price
-    when the card was added."""
 
     def num(v: Any, what: str, hi: float) -> float | None:
         if v is None or v == "":
@@ -1839,8 +1617,6 @@ def _alerts(
 def alert_band(
     added: float | None, drop: float | None, rise: float | None, floor: float | None
 ) -> tuple[float | None, float | None]:
-    """The prices a drop or rise alert fires at for a card added at ``added``: ``drop`` % under
-    and ``rise`` % over it, each at least ``floor`` away (None where that alert is off)."""
     if added is None:
         return None, None
     f = float(floor or 0)
@@ -1852,8 +1628,6 @@ def alert_band(
 
 
 def _own_ids(watch_ids: Any) -> list[str]:
-    """The watch ids a bulk form sent, each once, ids only (never a name, which would reach every
-    printing of the card)."""
     out: list[str] = []
     for raw in watch_ids or []:
         wid = str(raw or "").strip()[:64]
@@ -1863,17 +1637,10 @@ def _own_ids(watch_ids: Any) -> list[str]:
 
 
 def clean_list_name(name: Any) -> str:
-    """A watchlist list's name as kept: one line, trimmed, at most MAX_LIST_NAME characters."""
     return re.sub(r"\s+", " ", clean_text(str(name or ""))).strip()[:MAX_LIST_NAME]
 
 
 class DailyJobs:
-    """The daily price check and the members' scheduled summaries, run once a day at
-    price_hour_utc (summaries right after the prices, so they include them). Which day
-    each last ran is kept in the database, so a restart neither repeats nor skips one. With
-    watchlists off ``prices`` is None and only the summaries run (app.py starts this only when
-    watchlists or notifications are on)."""
-
     def __init__(self, prices: PriceService | None, summaries: Any, hour_utc: int):
         self.prices = prices
         self.summaries = summaries
@@ -1893,8 +1660,6 @@ class DailyJobs:
             )
 
     async def run_due(self) -> dict[str, Any]:
-        """Run what is due now; returns what ran (empty when nothing was due). Its database work
-        after each Scryfall or Archidekt answer, and after each step, waits off the loop."""
         with dbwait.job(self.db):
             return await self._run_due()
 
@@ -1907,7 +1672,7 @@ class DailyJobs:
         if self.prices is not None and self._last_day("prices") != day:
             try:
                 out["prices"] = await self.prices.run_daily(day)
-            except Exception as exc:  # Scryfall down or busy: try again at the next round
+            except Exception as exc:
                 logger.warning("daily price check failed, trying again later: %s", exc.__class__.__name__)
                 out["prices"] = {"error": exc.__class__.__name__}
             else:
@@ -1924,6 +1689,6 @@ class DailyJobs:
         while True:
             try:
                 await self.run_due()
-            except Exception:  # never let it stop the gateway
+            except Exception:
                 logger.exception("daily jobs failed")
             await asyncio.sleep(LOOP_EVERY)

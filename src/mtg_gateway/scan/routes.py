@@ -1,29 +1,3 @@
-"""Browser side of scanning: the /scan page, its JSON API and self-hosted assets.
-
-Security model, same as the other pages (pages.py): the gateway's browser
-session cookie identifies the user, and every state-changing request carries
-the session-bound CSRF token, here as the ``X-CSRF-Token`` header. GET never
-changes state.
-
-The scan page is the only page that runs script, so it gets its own Content
-Security Policy instead of the site-wide ``default-src 'none'``:
-
-* ``script-src 'self' 'wasm-unsafe-eval'`` — the page script, the Tesseract.js
-  worker and its WebAssembly core are served from this origin under
-  /scan/static; ``wasm-unsafe-eval`` is what lets a same-origin script
-  instantiate WebAssembly. No CDN is ever referenced.
-* ``worker-src 'self'`` — the OCR runs in a dedicated Worker loaded by URL
-  (``workerBlobURL: false``), so no blob: URLs are needed.
-* ``connect-src 'self'`` — the page talks only to this gateway; Scryfall is
-  reached server-side (scryfall.py), never from the phone.
-* ``img-src 'self' blob: data: https://cards.scryfall.io`` — card images are
-  shown straight from Scryfall's image host; blob:/data: are the captured frames.
-* ``media-src 'self' blob:`` — the live camera preview is a MediaStream.
-
-Dedicated workers take their CSP from their own script's response, so the same
-policy is sent with every /scan/static file.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -49,8 +23,6 @@ if TYPE_CHECKING:
     from ..app import AppState
 
 STATIC_DIR = Path(__file__).parent / "static"
-# The icons the page's script draws (theme.py's set): the capture bar, the options row, the
-# torch, the sliders, the list rows and their menus.
 SCAN_ICONS = (
     "camera",
     "image",
@@ -82,15 +54,13 @@ SCAN_CSP = (
     "base-uri 'none'; frame-ancestors 'none'"
 )
 MAX_JSON = 2_000_000
-MAX_PICTURE = 400_000  # a straightened card picture (picture.MAX_UPLOAD)
+MAX_PICTURE = 400_000
 mimetypes.add_type("application/wasm", ".wasm")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("application/octet-stream", ".traineddata")
 
 
 def _asset_version(static_dir: Path = STATIC_DIR) -> str:
-    """Short digest of every file under static/ (the vendored OCR engine included), used to
-    bust the browser and service-worker caches after a deploy changes any of them."""
     h = hashlib.sha256()
     for p in sorted(static_dir.rglob("*")):
         if p.is_file():
@@ -105,7 +75,7 @@ def ocr_assets_present() -> bool:
 
 
 def _is_admin(state: Any, sub: str) -> bool:
-    from ..admin import is_admin  # imported here, as the admin pages import the scan service
+    from ..admin import is_admin
 
     return is_admin(state, sub)
 
@@ -142,7 +112,7 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
             return JSONResponse({"ok": False, "error": "too_large"}, 413, headers=NO_STORE)
         try:
             data = json.loads(raw)
-        except (ValueError, RecursionError):  # RecursionError: deeply nested arrays or objects
+        except (ValueError, RecursionError):
             return JSONResponse(
                 {"ok": False, "error": "invalid", "message": "bad JSON"}, 400, headers=NO_STORE
             )
@@ -162,7 +132,6 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
             {"ok": False, "error": exc.kind, "message": str(exc)}, code, headers={**NO_STORE, **headers}
         )
 
-    # -- page ---------------------------------------------------------------
     @server.custom_route("/scan", methods=["GET"], include_in_schema=False)
     async def scan_page(request: Request) -> Response:
         sub, sid = current(request)
@@ -173,18 +142,13 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
         config = {
             "csrf": _csrf(s, sid),
             "user": who,
-            # Opaque per-user value: the page's local draft is keyed by it, so a draft
-            # cannot show up for another account on a shared device.
             "draft": _draft_key(s, sub),
             "ocr": ocr_assets_present(),
-            # finding cards by their picture (picture.py): used once the index is ready
             "pictures": service.pictures_ready(),
-            # a missed picture is kept for the admin: the page tells the admin where to find it
             "admin": _is_admin(state, sub),
             "version": version,
             "static": "/scan/static",
             "thresholds": service.t.as_dict(),
-            # the page draws its controls with the site's own icons
             "icons": {k: ICONS[k] for k in SCAN_ICONS},
         }
         body_html = (
@@ -215,7 +179,6 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
             admin=user_admin,
             heading=False,
             main_class="ui-narrow",
-            # the scanner is its own installable app: its manifest replaces the gateway's
             head_extra="<link rel='manifest' href='/scan/app.webmanifest'>",
             sub=sub,
         )
@@ -253,7 +216,6 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
 
     @server.custom_route("/scan/sw.js", methods=["GET"], include_in_schema=False)
     async def service_worker(request: Request) -> Response:
-        # Served from /scan/ so its scope can cover the page; the script itself lives in static/.
         return _static_file(
             STATIC_DIR / "sw.js", request, max_age=0, extra={"Service-Worker-Allowed": "/scan"}
         )
@@ -268,13 +230,9 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
             return Response("not found", 404)
         if "v" in request.query_params:
             return _static_file(target, request, max_age=31536000)
-        # The OCR engine fetches vendor/ files by bare path (Tesseract appends the names), so they
-        # cannot carry ?v=. A day, not "immutable": a replaced file reaches browsers without a
-        # service worker within a day, and the worker's own cache is keyed by the asset version.
         max_age = 86400 if rel.startswith("vendor/") else 300
         return _static_file(target, request, max_age=max_age, immutable=False)
 
-    # -- JSON API -----------------------------------------------------------
     @server.custom_route("/scan/api/search", methods=["GET"], include_in_schema=False)
     async def search(request: Request) -> Response:
         who = api_user(request, write=False)
@@ -291,7 +249,6 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
 
     @server.custom_route("/scan/api/peek", methods=["GET"], include_in_schema=False)
     async def peek(request: Request) -> Response:
-        """Summaries for the names a suggestion list shows (``names=a|b|c``, up to twenty)."""
         who = api_user(request, write=False)
         if isinstance(who, Response):
             return who
@@ -322,8 +279,6 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
 
     @server.custom_route("/scan/api/printing", methods=["GET"], include_in_schema=False)
     async def printing(request: Request) -> Response:
-        """One printing by ``set`` and ``number``: the printing picker finds a deck row's card by
-        its own printing before it lists the card's printings."""
         who = api_user(request, write=False)
         if isinstance(who, Response):
             return who
@@ -345,8 +300,6 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
         if isinstance(who, Response):
             return who
         try:
-            # the printing picker (static/printpick.js): a page at a time, filtered and sorted on
-            # Scryfall's side for a card with more printings than one page
             qp = request.query_params
             out = await service.printings(
                 qp.get("oracle_id", ""),
@@ -361,8 +314,6 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
             )
         except ScanError as exc:
             return fail(exc)
-        # from the local copy while Scryfall can't be reached (out["as_of_note"] says so): never kept,
-        # so Scryfall's own answer is shown again as soon as it is back
         keep = "no-store" if out.get("from_local_copy") else "private, max-age=3600"
         return JSONResponse(
             {"ok": True, **out},
@@ -384,7 +335,6 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
         return JSONResponse({"ok": True, **service.describe(results)}, headers=NO_STORE)
 
     async def picture_body(request: Request) -> bytes | Response:
-        """The JPEG (or PNG, WebP) the page sent as the request's whole body."""
         kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
         if kind not in ("image/jpeg", "image/png", "image/webp"):
             return JSONResponse(
@@ -397,7 +347,6 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
 
     @server.custom_route("/scan/api/identify", methods=["POST"], include_in_schema=False)
     async def identify(request: Request) -> Response:
-        """Which card is in the straightened picture the page sent (picture.py)."""
         who = api_user(request, write=True)
         if isinstance(who, Response):
             return who
@@ -412,7 +361,6 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
 
     @server.custom_route("/scan/api/miss", methods=["POST"], include_in_schema=False)
     async def keep_miss(request: Request) -> Response:
-        """Keep a picture the scanner could not place, for the admin (misses.py)."""
         who = api_user(request, write=True)
         if isinstance(who, Response):
             return who
@@ -426,7 +374,6 @@ def add_scan_routes(server: MCPServer, state: AppState, service: ScanService) ->
             return JSONResponse(
                 {"ok": False, "error": "invalid", "message": "That isn't a picture."}, 400, headers=NO_STORE
             )
-        # kept as a fresh JPEG: nothing but the picture is stored, and it is the type it is served as
         kept = await asyncio.to_thread(as_plain_jpeg, im)
         note = request.headers.get("x-scan-note", "")[:300]
         mid = await asyncio.to_thread(service.misses.add, who[0], kept, note)
@@ -510,7 +457,6 @@ def _draft_key(s: Any, sub: str) -> str:
 
 
 def _json_for_html(data: dict[str, Any]) -> str:
-    # Inside <script type=application/json>: only "</" could break out, so escape it.
     return json.dumps(data).replace("</", "<\\/").replace("<!--", "<\\!--")
 
 

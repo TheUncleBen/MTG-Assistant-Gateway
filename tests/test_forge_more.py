@@ -1,6 +1,3 @@
-"""Play more games: another round of Forge games for a report whose games have
-ended, at the same table, added to its earlier games; refused with a reason when it can't start."""
-
 from __future__ import annotations
 
 import asyncio
@@ -34,7 +31,7 @@ from .test_forge import BRACKETED, FakeForge, _Decks, _more, _PairDecks, _ran
 def _service(tmp_path: Path, fake: FakeForge | None) -> tuple[Database, ReportService]:
     db = Database(tmp_path / "t.sqlite")
     db.upsert_user("alice", email=None, name=None, preferred_username=None, groups=[])
-    reports = ReportService(db, _Decks(), None, forge=fake.client() if fake else None, forge_games=4)  # type: ignore[arg-type]
+    reports = ReportService(db, _Decks(), None, forge=fake.client() if fake else None, forge_games=4)
     reports.forge_interval = 0.05
     return db, reports
 
@@ -61,14 +58,13 @@ async def test_more_games_play_the_same_table_and_count_with_the_earlier_ones(tm
     rid = await _finished_report(reports, fake, [1, 2, 1, 1])
     done = reports.get("alice", rid)["forge"]
     assert done["more_games"] == 4
-    assert not {"deck_text", "played", "earlier", "previous"} & done.keys()  # kept inside
+    assert not {"deck_text", "played", "earlier", "previous"} & done.keys()
     first = fake.started[0]
     after = await _more(reports, "alice", rid)
     assert len(fake.started) == 2
     again = fake.started[1]
-    assert again["games"] == 4 and again["decks"] == first["decks"]  # same deck, same opponents
-    assert again["seed"] != 7  # a fresh seed, so these are new games
-    # while they play, the report still shows the earlier games
+    assert again["games"] == 4 and again["decks"] == first["decks"]
+    assert again["seed"] != 7
     playing = after["forge"]
     assert playing["state"] == "running" and playing["result"]["games"] == 4
     assert playing["games_requested"] == 8 and playing["seats"] == done["seats"]
@@ -82,7 +78,7 @@ async def test_more_games_play_the_same_table_and_count_with_the_earlier_ones(tm
     assert [r["seed"] for r in final["earlier_runs"]] == [7, playing["seed"]]
     assert [r["games"] for r in final["earlier_runs"]] == [4, 4]
     stored = json.loads(db._one("SELECT forge_json FROM reports WHERE id = ?", (rid,))["forge_json"])
-    assert [g["game"] for g in stored["played"]] == list(range(1, 9))  # numbered after the earlier ones
+    assert [g["game"] for g in stored["played"]] == list(range(1, 9))
     assert final["more_games"] == 4
     audit = db._one("SELECT detail_json FROM audit_log WHERE event = 'report_more_games'", ())
     assert json.loads(audit["detail_json"]) == {"report_id": rid, "games": 4}
@@ -96,7 +92,7 @@ async def test_more_games_wait_behind_the_members_running_run(tmp_path: Path) ->
     assert other["forge"]["state"] == "running" and len(fake.started) == 2
     waiting = (await _more(reports, "alice", rid))["forge"]
     assert waiting["state"] == "queued" and waiting["position"] == 1
-    assert waiting["result"]["games"] == 4  # the earlier games stay on show
+    assert waiting["result"]["games"] == 4
     assert len(fake.started) == 2
     fake.finish(other["forge"]["job_id"], [1])
     await _until(lambda: len(fake.started) == 3)
@@ -110,9 +106,9 @@ async def test_a_full_queue_starts_nothing_and_keeps_the_report(tmp_path: Path) 
     db, reports = _service(tmp_path, fake)
     rid = await _finished_report(reports, fake, [1, 2, 3, 4])
     before = db._one("SELECT forge_json FROM reports WHERE id = ?", (rid,))["forge_json"]
-    await _ran(reports, "alice", "43", games=300, options={"seed": 1})  # plays
-    await _ran(reports, "alice", "42", games=300, options={"seed": 2})  # waits
-    await _ran(reports, "alice", "42", games=300, options={"seed": 3})  # waits
+    await _ran(reports, "alice", "43", games=300, options={"seed": 1})
+    await _ran(reports, "alice", "42", games=300, options={"seed": 2})
+    await _ran(reports, "alice", "42", games=300, options={"seed": 3})
     started = len(fake.started)
     with pytest.raises(DeckError) as refused:
         await _more(reports, "alice", rid)
@@ -130,10 +126,9 @@ async def test_refusals_say_why(tmp_path: Path) -> None:
     with pytest.raises(DeckError) as missing:
         await _more(reports, "alice", "nope")
     assert missing.value.kind == "not_found"
-    with pytest.raises(DeckError) as theirs:  # someone else's report
+    with pytest.raises(DeckError) as theirs:
         await _more(reports, "bob", running["report_id"])
     assert theirs.value.kind == "not_found"
-    # a report from before the gateway kept the deck it played: nothing to add to
     old = {"state": "done", "seats": ["Liesa", "A", "B", "C"], "result": {"games": 4}}
     with db.tx() as c:
         c.execute("UPDATE reports SET forge_json = ? WHERE id = ?", (json.dumps(old), running["report_id"]))
@@ -155,17 +150,17 @@ def test_more_room_caps_a_report_at_its_most_games() -> None:
     assert more_room(section(MAX_REPORT_FORGE_GAMES - 2), 4) == (2, None)
     assert more_room(section(MAX_REPORT_FORGE_GAMES), 4) == (0, MORE_FULL)
     assert more_room(section(4, "running"), 4) == (0, MORE_NOT_ENDED)
-    assert more_room(section(4, "failed"), 4) == (4, None)  # the games it did play count
+    assert more_room(section(4, "failed"), 4) == (4, None)
     assert more_room(section(0), 4) == (0, MORE_NOT_THIS_ONE)
     assert more_room(None, 4) == (0, MORE_NOT_THIS_ONE)
-    assert more_room({}, 4) == (0, MORE_NOT_THIS_ONE)  # a report with no Forge games at all
+    assert more_room({}, 4) == (0, MORE_NOT_THIS_ONE)
 
 
 async def test_opponents_gone_from_forge_keep_the_earlier_games(tmp_path: Path) -> None:
     fake = FakeForge()
     _, reports = _service(tmp_path, fake)
     rid = await _finished_report(reports, fake, [1, 1, 2, 2])
-    fake.brackets = {"Another Precon": 3, "Precon 1": 3}  # Precon 2 and 3 left this Forge
+    fake.brackets = {"Another Precon": 3, "Precon 1": 3}
     after = (await _more(reports, "alice", rid))["forge"]
     assert len(fake.started) == 1
     assert after["state"] == "done" and after["result"]["games"] == 4
@@ -175,7 +170,6 @@ async def test_opponents_gone_from_forge_keep_the_earlier_games(tmp_path: Path) 
     )
     html = forge_html(after)
     assert "The extra games did not start. Some of this report&#x27;s opponents" in html
-    # pressing again once they are back clears the note
     fake.brackets = None
     again = (await _more(reports, "alice", rid))["forge"]
     assert again["state"] == "running" and "more_note" not in again
@@ -210,7 +204,6 @@ def test_the_button_shows_only_when_more_games_can_be_added() -> None:
 
 
 async def _finished_pair(reports: ReportService, fake: FakeForge) -> tuple[str, str]:
-    """A Forge comparison's two reports (compare_with, then same_opponents_as), both finished."""
     first = await _ran(reports, "alice", "42", simulate=False, forge=True, pair_with="43")
     second = await _ran(
         reports, "alice", "43", simulate=False, forge=True, same_opponents_as=first["report_id"]
@@ -223,12 +216,10 @@ async def _finished_pair(reports: ReportService, fake: FakeForge) -> tuple[str, 
 
 
 async def test_a_comparison_gets_more_games_on_both_decks(tmp_path: Path) -> None:
-    """A safe default: more games for one deck of a comparison go to both, so
-    the two stay even; pressed on either deck."""
     db = Database(tmp_path / "t.sqlite")
     db.upsert_user("alice", email=None, name=None, preferred_username=None, groups=[])
     fake = FakeForge(brackets=BRACKETED)
-    reports = ReportService(db, _PairDecks(), None, forge=fake.client(), forge_games=4)  # type: ignore[arg-type]
+    reports = ReportService(db, _PairDecks(), None, forge=fake.client(), forge_games=4)
     reports.forge_interval = 0.05
     a, b = await _finished_pair(reports, fake)
     view_a, view_b = reports.get("alice", a)["forge"], reports.get("alice", b)["forge"]
@@ -238,15 +229,15 @@ async def test_a_comparison_gets_more_games_on_both_decks(tmp_path: Path) -> Non
     assert (
         "Plays 4 more Forge games for this deck and 4 for Deck 42, the other deck of this comparison" in html
     )
-    await _more(reports, "alice", b)  # pressed on the second deck: the first deck starts first
-    assert len(fake.started) == 3  # one place in this Forge: the second deck's games wait
+    await _more(reports, "alice", b)
+    assert len(fake.started) == 3
     assert reports.get("alice", a)["forge"]["state"] == "running"
     assert reports.get("alice", b)["forge"]["state"] == "queued"
     fake.finish(reports.get("alice", a)["forge"]["job_id"], [1, 1, 2, 2])
     await _until(lambda: len(fake.started) == 4)
     table = fake.started[0]["decks"][1:]
-    assert fake.started[2]["decks"][0] == fake.started[0]["decks"][0]  # deck 42 first
-    assert fake.started[3]["decks"][0] == fake.started[1]["decks"][0]  # then deck 43
+    assert fake.started[2]["decks"][0] == fake.started[0]["decks"][0]
+    assert fake.started[3]["decks"][0] == fake.started[1]["decks"][0]
     assert fake.started[2]["decks"][1:] == table and fake.started[3]["decks"][1:] == table
     assert fake.started[2]["games"] == fake.started[3]["games"] == 4
     assert reports.get("alice", a)["forge"]["result"]["games"] == 8
@@ -259,7 +250,7 @@ async def test_a_comparison_waits_for_both_and_needs_room_for_both(tmp_path: Pat
     db = Database(tmp_path / "t.sqlite")
     db.upsert_user("alice", email=None, name=None, preferred_username=None, groups=[])
     fake = FakeForge(brackets=BRACKETED)
-    reports = ReportService(db, _PairDecks(), None, forge=fake.client(), forge_games=4)  # type: ignore[arg-type]
+    reports = ReportService(db, _PairDecks(), None, forge=fake.client(), forge_games=4)
     reports.forge_interval = 0.05
     first = await _ran(reports, "alice", "42", simulate=False, forge=True, pair_with="43")
     second = await _ran(
@@ -267,14 +258,12 @@ async def test_a_comparison_waits_for_both_and_needs_room_for_both(tmp_path: Pat
     )
     fake.finish(first["forge"]["job_id"], [1, 1, 1, 1])
     await _until(lambda: reports.get("alice", first["report_id"])["forge"]["state"] == "done")
-    # the other deck's games are still playing
     assert reports.get("alice", first["report_id"])["forge"]["more_games"] == 0
     with pytest.raises(DeckError, match=MORE_PAIR_WAIT):
         await _more(reports, "alice", first["report_id"])
     await _until(lambda: len(fake.started) == 2)
     fake.finish(reports.get("alice", second["report_id"])["forge"]["job_id"], [1, 1, 1, 1])
     await _until(lambda: reports.get("alice", second["report_id"])["forge"]["state"] == "done")
-    # one run playing and one waiting: no room for both decks' games, so neither starts
     await _ran(reports, "alice", "44", simulate=False, forge=True)
     await _ran(reports, "alice", "45", simulate=False, forge=True)
     started = len(fake.started)
@@ -289,7 +278,7 @@ async def test_a_comparison_whose_other_report_is_gone_or_full(tmp_path: Path) -
     db = Database(tmp_path / "t.sqlite")
     db.upsert_user("alice", email=None, name=None, preferred_username=None, groups=[])
     fake = FakeForge(brackets=BRACKETED)
-    reports = ReportService(db, _PairDecks(), None, forge=fake.client(), forge_games=4)  # type: ignore[arg-type]
+    reports = ReportService(db, _PairDecks(), None, forge=fake.client(), forge_games=4)
     reports.forge_interval = 0.05
     a, b = await _finished_pair(reports, fake)
     row = json.loads(db._one("SELECT forge_json FROM reports WHERE id = ?", (a,))["forge_json"])
@@ -298,7 +287,7 @@ async def test_a_comparison_whose_other_report_is_gone_or_full(tmp_path: Path) -
         c.execute("UPDATE reports SET forge_json = ? WHERE id = ?", (json.dumps(full), a))
     with pytest.raises(DeckError, match=MORE_PAIR_CANT):
         await _more(reports, "alice", b)
-    with db.tx() as c:  # the other deck's report deleted: just this one
+    with db.tx() as c:
         c.execute("DELETE FROM reports WHERE id = ?", (a,))
     view = (await _more(reports, "alice", b))["forge"]
     assert view["state"] in ("running", "queued") and len(fake.started) == 3
@@ -306,12 +295,10 @@ async def test_a_comparison_whose_other_report_is_gone_or_full(tmp_path: Path) -
 
 
 async def test_a_later_report_at_the_same_table_never_replaces_the_partner(tmp_path: Path) -> None:
-    """The partner is recorded when the comparison is made, so a later report seating
-    the first deck's opponents is a report of its own, not the new partner."""
     db = Database(tmp_path / "t.sqlite")
     db.upsert_user("alice", email=None, name=None, preferred_username=None, groups=[])
     fake = FakeForge(brackets=BRACKETED)
-    reports = ReportService(db, _PairDecks(), None, forge=fake.client(), forge_games=4)  # type: ignore[arg-type]
+    reports = ReportService(db, _PairDecks(), None, forge=fake.client(), forge_games=4)
     reports.forge_interval = 0.05
     a, b = await _finished_pair(reports, fake)
     later = await _ran(reports, "alice", "44", simulate=False, forge=True, same_opponents_as=a)
@@ -322,8 +309,8 @@ async def test_a_later_report_at_the_same_table_never_replaces_the_partner(tmp_p
     assert reports.get("alice", b)["forge"]["more_with"] == "Deck 42"
     alone = reports.get("alice", c)["forge"]
     assert alone["more_games"] == 4 and "more_with" not in alone
-    await _more(reports, "alice", c)  # only its own games
-    assert len(fake.started) == 4  # one run: the comparison's two reports are left alone
+    await _more(reports, "alice", c)
+    assert len(fake.started) == 4
     assert reports.get("alice", a)["forge"]["state"] == reports.get("alice", b)["forge"]["state"] == "done"
     reports._forge_task.cancel()
 
@@ -331,12 +318,10 @@ async def test_a_later_report_at_the_same_table_never_replaces_the_partner(tmp_p
 async def test_the_first_deck_is_taken_back_when_the_second_does_not_start(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
-    """The second deck's extra games failing to start (here when its turn comes, after
-    the first deck's) takes the first deck's back too, so the two stay even."""
     db = Database(tmp_path / "t.sqlite")
     db.upsert_user("alice", email=None, name=None, preferred_username=None, groups=[])
     fake = FakeForge(brackets=BRACKETED)
-    reports = ReportService(db, _PairDecks(), None, forge=fake.client(), forge_games=4)  # type: ignore[arg-type]
+    reports = ReportService(db, _PairDecks(), None, forge=fake.client(), forge_games=4)
     reports.forge_interval = 0.05
     a, b = await _finished_pair(reports, fake)
     real = reports_module.start_run
@@ -348,7 +333,7 @@ async def test_the_first_deck_is_taken_back_when_the_second_does_not_start(
 
     monkeypatch.setattr(reports_module, "start_run", second_fails)
     await _more(reports, "alice", a)
-    assert reports.get("alice", b)["forge"]["state"] == "queued"  # waits for the first deck's
+    assert reports.get("alice", b)["forge"]["state"] == "queued"
     fake.finish(reports.get("alice", a)["forge"]["job_id"], [1, 1, 1, 1])
     await _until(lambda: reports.get("alice", b)["forge"].get("more_note"))
     after_a, after_b = reports.get("alice", a)["forge"], reports.get("alice", b)["forge"]
@@ -359,14 +344,12 @@ async def test_the_first_deck_is_taken_back_when_the_second_does_not_start(
 
 
 async def test_a_retry_on_a_busy_forge_keeps_the_runs_place(tmp_path: Path) -> None:
-    """Each retry against a busy Forge gave the waiting run a new queue time, so the
-    member's waiting runs could swap places. It keeps the first one."""
     from .test_forge import _BusyForge
 
     db = Database(tmp_path / "t.sqlite")
     db.upsert_user("alice", email=None, name=None, preferred_username=None, groups=[])
     fake = _BusyForge()
-    reports = ReportService(db, _Decks(), None, forge=fake.client(), forge_games=4)  # type: ignore[arg-type]
+    reports = ReportService(db, _Decks(), None, forge=fake.client(), forge_games=4)
     reports.forge_interval = 0.05
     out = await _ran(reports, "alice", "42", games=300, options={"seed": 9})
     rid = out["report_id"]
@@ -385,8 +368,6 @@ async def test_a_retry_on_a_busy_forge_keeps_the_runs_place(tmp_path: Path) -> N
 async def test_an_undo_while_the_refresher_waits_on_forge_is_not_overwritten(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
-    """The refresher reads a run, then waits on Forge; an undo saved meanwhile stays, and the
-    refresher does not put the taken-back games' run over it."""
     fake = FakeForge()
     db, reports = _service(tmp_path, fake)
     rid = await _finished_report(reports, fake, [1, 2, 1, 1])
@@ -397,14 +378,14 @@ async def test_an_undo_while_the_refresher_waits_on_forge_is_not_overwritten(
     async def slow_refresh(forge: Any, section: dict[str, Any], **kw: Any) -> dict[str, Any]:
         fresh = await real(forge, section, **kw)
         if section.get("job_id") == playing["job_id"] and not undone:
-            reports._undo_more("alice", rid, before, "taken back")  # lands while Forge answered
+            reports._undo_more("alice", rid, before, "taken back")
             undone.append(True)
         return {**fresh, "state": "running", "progress_marker": True}
 
     monkeypatch.setattr(reports_module, "refresh", slow_refresh)
     reports._ensure_forge_refresher()
     await _until(lambda: undone)
-    await asyncio.sleep(0.2)  # a few more refresher rounds
+    await asyncio.sleep(0.2)
     stored = reports._own_forge("alice", rid)[1]
     assert stored["more_note"] == "taken back" and stored["state"] == "done"
     assert "progress_marker" not in stored

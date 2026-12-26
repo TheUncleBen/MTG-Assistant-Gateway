@@ -1,6 +1,3 @@
-"""The admin Settings page (0.7.29): every registered setting, a deployment value locked, a section
-saved only when every field passes, risky changes confirmed, and saved values applied at start."""
-
 from __future__ import annotations
 
 import html
@@ -14,13 +11,13 @@ from mtg_gateway.config import MANAGED_SETTINGS, LiveSettings, SettingError, wit
 from mtg_gateway.db import Database
 
 from .conftest import FakeIdP, Harness, make_settings, running
+from .table_cells import cells
 from .test_admin import ADMIN, NAVIGATE, _with_admin, admin_browser
 from .test_decks_and_proxy import Browser
 
 
 @pytest.fixture
 async def gw(tmp_path: Path, idp: FakeIdP):
-    # MTG_DECK_SYNC_MINUTES is set by "the deployment" here, so the page must show it locked.
     settings = make_settings(
         tmp_path,
         required_group="mtg-users",
@@ -42,7 +39,6 @@ async def _post(b: Browser, data: dict[str, str]):
 
 
 def _words(page: str) -> str:
-    """The page's text without tags, as a person reads it."""
     return html.unescape(re.sub(r"<[^>]+>", "", page))
 
 
@@ -72,14 +68,15 @@ async def test_the_page_lists_every_setting_and_locks_the_deployments(gw: Harnes
             assert f"id='s-row-{key}'" in r.text, key
             assert settings_page.label(key) in page, key
         sync = r.text.split("id='s-row-deck_sync_minutes'", 1)[1].split("id='s-row-", 1)[0]
-        assert "Set in your stack" in sync and "<code>MTG_<wbr>DECK_<wbr>SYNC_<wbr>MINUTES</code>" in sync
+        assert (
+            "Set in your stack" in sync
+            and "<code><span class='brk'>MTG_<wbr>DECK_<wbr>SYNC_<wbr>MINUTES</span></code>" in sync
+        )
         assert "disabled" in sync and "value='60'" in sync and "Back to default" not in sync
-        # a setting with no env variable is never locked
         forge = r.text.split("id='s-row-forge_games'", 1)[1].split("id='s-row-", 1)[0]
         assert "Set in your stack" not in forge and "disabled" not in forge
-        # the scan thresholds start folded away; the others are open
         assert "<details><summary><span class='sum'><h2>Card scanning (advanced)</h2>" in r.text
-        assert "Allowed: 0 (off), or 30 to 1,440" in page
+        assert "Allowed: 0 (off), or 30 to 1440" in page
     finally:
         await b.aclose()
 
@@ -87,10 +84,6 @@ async def test_the_page_lists_every_setting_and_locks_the_deployments(gw: Harnes
 async def test_the_stack_box_is_gone_and_each_locked_row_and_group_says_so(
     tmp_path: Path, idp: FakeIdP, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """No stack box. Each locked row has a grey "Set in your stack"
-    label beside its name (its lock line keeps the variable), each group heading counts its locked
-    rows, and the chip "Set in your stack {n}" (a link to ?locked=1 without scripts) shows only
-    them, opening the folded group that holds one. No chip when the stack sets nothing."""
     settings = make_settings(tmp_path, required_group="mtg-users", admin_group="mtg-admins")
     async with running(_with_admin(Harness(settings, idp))) as h:
         b = await admin_browser(h)
@@ -114,7 +107,6 @@ async def test_the_stack_box_is_gone_and_each_locked_row_and_group_says_so(
             )[0]
             assert _words(chips).endswith("Set in your stack 2")
             assert "href='?locked=1' role='button' aria-pressed='false'" in chips
-            # the notice slot stays above the chips, under the intro line
             assert r.text.index("Settings for the whole gateway.") < r.text.index("class='ui-chips set-nav'")
             forge = r.text.split("id='s-row-forge_games'", 1)[1].split("id='s-row-", 1)[0]
             assert "<span class='ui-lbl grey set-badge'>" in forge and "Set in your stack</span>" in forge
@@ -126,7 +118,6 @@ async def test_the_stack_box_is_gone_and_each_locked_row_and_group_says_so(
             )
             scan = r.text.split("id='g-scan'", 1)[1].split("</summary>", 1)[0]
             assert "<span class='ui-sub'>15 settings</span>" in scan and "1 set in your stack" in scan
-            # a folded group of one setting reads "1 setting"
             keys_of = settings_page.group_keys
             monkeypatch.setattr(
                 settings_page, "group_keys", lambda g: keys_of(g)[:1] if g == "scan" else keys_of(g)
@@ -135,14 +126,12 @@ async def test_the_stack_box_is_gone_and_each_locked_row_and_group_says_so(
             assert "<span class='ui-sub'>1 setting</span>" in one.split("id='g-scan'", 1)[1]
             monkeypatch.setattr(settings_page, "group_keys", keys_of)
             assert "class='set-page'" in r.text and "only-locked" not in r.text.split("<main", 1)[1]
-            # without scripts: the link shows the same, the folded group open, the chip pressed
             r = await b.http.get("/admin/settings?locked=1", headers=NAVIGATE)
             assert "class='set-page only-locked'" in r.text
             assert "<details open><summary><span class='sum'><h2>Card scanning" in r.text
             assert "href='/admin/settings' role='button' aria-pressed='true'" in r.text
             assert "class='ui-card set-group has-locked' id='g-simulation'" in r.text
             assert "class='ui-card set-group' id='g-approvals'" in r.text
-            # the scan group starts folded, and opens for a link to one of its rows
             r = await b.http.get("/admin/settings?open=scan", headers=NAVIGATE)
             assert "<details open><summary><span class='sum'><h2>Card scanning" in r.text
             r = await b.http.get("/admin/settings?open=general", headers=NAVIGATE)
@@ -152,10 +141,6 @@ async def test_the_stack_box_is_gone_and_each_locked_row_and_group_says_so(
 
 
 async def test_confirm_ticks_carry_what_the_script_needs_and_show_after_a_refused_save(gw: Harness) -> None:
-    """Each of the three ticks (CONFIRM) is in an orange box the
-    script shows only once the value goes down or off (data-confirm, data-from); without scripts
-    it shows as before. After a refused save the box says what was lowered, and saving still
-    needs the tick."""
     b = await admin_browser(gw)
     try:
         r = await b.http.get("/admin/settings", headers=NAVIGATE)
@@ -188,7 +173,6 @@ async def test_confirm_ticks_carry_what_the_script_needs_and_show_after_a_refuse
 
 
 async def test_a_number_keeps_its_unit_inside_the_box(gw: Harness) -> None:
-    """K-04: the unit is inside the box (every control the same width), read with the box."""
     b = await admin_browser(gw)
     try:
         r = await b.http.get("/admin/settings", headers=NAVIGATE)
@@ -226,13 +210,13 @@ async def test_saving_a_section_stores_and_reports_each_change(gw: Harness) -> N
             live.get("archidekt_backup_copies") == 7 and live.source("archidekt_backup_copies") == "dashboard"
         )
         assert live.get("backup_hour_utc") == 4
-        assert live.source("snapshots_per_deck") == "default"  # unchanged fields aren't stored
+        assert live.source("snapshots_per_deck") == "default"
         shown = await b.http.get(r.headers["location"].split("#")[0], headers=NAVIGATE)
         text = html.unescape(shown.text)
         assert "Saved." in text and "Backup copies kept per deck: 10 → 7" in _words(shown.text)
         assert "Nightly backup hour (UTC): 3 → 4 (after a restart)" in _words(shown.text)
         row = text.split("id='s-row-backup_hour_utc'", 1)[1].split("id='s-row-", 1)[0]
-        assert "Changed here by root" in row and "The gateway uses 3 until it restarts." in row
+        assert "Changed here by root" in row and "the gateway uses 3 until it restarts." in row
         audit = [a for a in gw.db.audit_recent(20, sub="admin-1") if a["event"] == "setting_changed"]
         assert {a["detail"]["key"] for a in audit} == {"archidekt_backup_copies", "backup_hour_utc"}
     finally:
@@ -250,7 +234,7 @@ async def test_one_refused_field_saves_nothing_in_its_section(gw: Harness) -> No
         text = html.unescape(r.text)
         assert "Nothing was saved. See the message under “Backup copies kept per deck”." in text
         assert "Must be between 1 and 50." in text
-        assert "value='99'" in r.text  # what was typed stays in the field
+        assert "value='99'" in r.text
         assert "id='e-archidekt_backup_copies' role='alert'" in r.text
         assert _live(gw).get("snapshots_per_deck") == 25 and _live(gw).get("archidekt_backup_copies") == 10
     finally:
@@ -267,7 +251,6 @@ async def test_turning_backup_copies_off_needs_the_tick(gw: Harness) -> None:
             b, {"group": "backups", "v_archidekt_backups": "off", "confirm_archidekt_backups": "yes"}
         )
         assert r.status_code == 303 and _live(gw).get("archidekt_backups") is False
-        # Turning it back on needs no tick.
         r = await _post(b, {"group": "backups", "v_archidekt_backups": "on"})
         assert r.status_code == 303 and _live(gw).get("archidekt_backups") is True
     finally:
@@ -281,10 +264,8 @@ async def test_lowering_copies_or_restore_points_needs_the_tick(gw: Harness) -> 
         assert r.status_code == 400 and "Tick the box below to confirm lowering this." in r.text
         r = await _post(b, {"group": "backups", "v_archidekt_backup_copies": "4"})
         assert r.status_code == 400 and _live(gw).get("archidekt_backup_copies") == 10
-        # Raising needs no tick.
         r = await _post(b, {"group": "backups", "v_snapshots_per_deck": "40"})
         assert r.status_code == 303 and _live(gw).get("snapshots_per_deck") == 40
-        # Back to default (25) lowers it too.
         r = await _post(b, {"reset": "snapshots_per_deck"})
         assert r.status_code == 400 and _live(gw).get("snapshots_per_deck") == 40
         r = await _post(
@@ -350,12 +331,12 @@ def test_saved_values_apply_at_the_next_start(tmp_path: Path) -> None:
     db.save_setting("backup_hour_utc", 5, by="admin-1")
     db.save_setting("deck_sync_minutes", 90, by="admin-1")
     db.save_setting("archidekt_backup_folder", "Old decks", by="admin-1")
-    db.save_setting("archidekt_backup_copies", 500, by="admin-1")  # out of bounds: skipped
-    db.save_setting("chatgpt_name", "X", by="admin-1")  # a row that no longer exists: skipped
+    db.save_setting("archidekt_backup_copies", 500, by="admin-1")
+    db.save_setting("chatgpt_name", "X", by="admin-1")
     s = make_settings(tmp_path, deck_sync_minutes=60, env_set=frozenset({"deck_sync_minutes"}))
     started = with_stored(s, db)
     assert started.backup_hour_utc == 5
-    assert started.deck_sync_minutes == 60  # the deployment wins
+    assert started.deck_sync_minutes == 60
     assert started.archidekt_backup_folder == "Old decks"
     assert started.archidekt_backup_copies == 10
     assert with_stored(make_settings(tmp_path), Database(tmp_path / "empty.sqlite")).backup_hour_utc == 3
@@ -363,7 +344,6 @@ def test_saved_values_apply_at_the_next_start(tmp_path: Path) -> None:
 
 
 def test_one_second_and_one_day_are_singular() -> None:
-    """Singular units: "1 second", "1 day" in Back to default, the save notice and the log."""
     shown, specs = settings_page.shown, MANAGED_SETTINGS
     assert shown(specs["archidekt_min_interval"], 1.0) == "1 second"
     assert shown(specs["archidekt_min_interval"], 2) == "2 seconds"
@@ -381,8 +361,6 @@ def test_every_setting_has_page_text() -> None:
 
 
 def test_the_two_forge_game_rows_say_how_they_differ() -> None:
-    """The total games of a report and how many of them play side by side are easy to mix
-    up, so each row's help says what it is and names the other row."""
     total, total_help = settings_page.TEXT["forge_games"]
     at_once, at_once_help = settings_page.TEXT["forge_parallel_games"]
     assert "in all" in total_help and f"\u201c{at_once}\u201d" in total_help
@@ -407,9 +385,8 @@ async def test_the_activity_logs_say_a_setting_change_in_words(gw: Harness) -> N
             page = (await b.http.get(path, headers=NAVIGATE)).text
             text = _words(page)
             assert "Days a change waits for approval: 7 days → 14 days" in text, path
-            # the stored JSON only in the admin's row details, never in the Detail column
-            cells = "".join(re.findall(r"<span class='c-det'>(.*?)</span><span class='c-app'>", page))
-            assert "Days a change waits" in _words(cells) and '"previous"' not in _words(cells), path
+            said = "".join(cells(page, "c-det"))
+            assert "Days a change waits" in _words(said) and '"previous"' not in _words(said), path
             if path == "/activity":
                 assert '"previous"' not in text
         assert "Gateway setting changed" in _words((await b.http.get("/activity", headers=NAVIGATE)).text)
@@ -418,16 +395,13 @@ async def test_the_activity_logs_say_a_setting_change_in_words(gw: Harness) -> N
 
 
 async def test_back_to_default_keeps_the_sections_other_typed_values(gw: Harness) -> None:
-    """The other fields of the section are neither saved nor dropped."""
     b = await admin_browser(gw)
     try:
         await _post(b, {"group": "backups", "v_snapshots_per_deck": "40"})
         typed = {"v_backup_keep_days": "20", "v_snapshots_per_deck": "40", "v_backup_hour_utc": "3"}
-        # refused for its missing tick: nothing saved, the typed value still in its box
         r = await _post(b, {"reset": "snapshots_per_deck", **typed})
         assert r.status_code == 400 and "value='20'" in r.text.split("id='s-row-backup_keep_days'")[1]
         assert _live(gw).get("backup_keep_days") == 14
-        # done: the reset is saved, the other value is kept in the form and named
         r = await _post(b, {"reset": "snapshots_per_deck", "confirm_snapshots_per_deck": "yes", **typed})
         assert r.status_code == 200 and _live(gw).get("snapshots_per_deck") == 25
         assert _live(gw).get("backup_keep_days") == 14
@@ -435,7 +409,6 @@ async def test_back_to_default_keeps_the_sections_other_typed_values(gw: Harness
         assert "Restore points kept per deck: 40 → 25" in text
         assert "Not saved yet: “Days of nightly backups kept”." in text
         assert "value='20'" in r.text.split("id='s-row-backup_keep_days'")[1]
-        # with nothing else changed it redirects as before
         r = await _post(b, {"reset": "snapshots_per_deck", "v_backup_keep_days": "14"})
         assert r.status_code == 303
     finally:
@@ -443,9 +416,6 @@ async def test_back_to_default_keeps_the_sections_other_typed_values(gw: Harness
 
 
 async def test_a_stack_value_holds_for_every_kind_of_setting(tmp_path: Path, idp: FakeIdP) -> None:
-    """A value the stack sets is set in stone until the stack changes. No form post,
-    Back to default, stored value or restart changes it; every other write path goes through
-    LiveSettings.set and reset, which refuse it."""
     locked = {
         "archidekt_backups": False,
         "approval_mode_max": "semi",
@@ -456,7 +426,6 @@ async def test_a_stack_value_holds_for_every_kind_of_setting(tmp_path: Path, idp
     settings = make_settings(
         tmp_path, required_group="mtg-users", admin_group="mtg-admins", env_set=frozenset(locked), **locked
     )
-    # a value stored on the page before the stack set it is ignored, at start and after
     db = Database(settings.db_path)
     db.save_setting("deck_sync_minutes", 30, by="admin-1")
     db.close()
@@ -468,7 +437,7 @@ async def test_a_stack_value_holds_for_every_kind_of_setting(tmp_path: Path, idp
             tries |= {"log_level": "DEBUG", "deck_sync_minutes": "120"}
             for key, raw in tries.items():
                 r = await _post(b, {"group": MANAGED_SETTINGS[key].group, f"v_{key}": raw})
-                assert r.status_code == 303, key  # the locked field is ignored, nothing else sent
+                assert r.status_code == 303, key
             for key in locked:
                 r = await _post(b, {"reset": key})
                 assert r.status_code == 400 and "Set in your stack" in r.text, key
@@ -483,8 +452,6 @@ async def test_a_stack_value_holds_for_every_kind_of_setting(tmp_path: Path, idp
     db = Database(settings.db_path)
     try:
         assert with_stored(settings, db).deck_sync_minutes == 60
-        # The page's value saved before the lock is kept, and applies again once
-        # the stack no longer sets it
         assert db.stored_settings()["deck_sync_minutes"] == 30
         unlocked = make_settings(tmp_path, required_group="mtg-users", admin_group="mtg-admins")
         assert with_stored(unlocked, db).deck_sync_minutes == 30

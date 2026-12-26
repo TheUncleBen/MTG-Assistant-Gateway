@@ -1,20 +1,3 @@
-/* The card search page (/cards, cardsearch.py and cardsearch_view.py).
-
-   Live results: every change to the filters asks /cards/api/search for the first page about
-   400 ms after the last keystroke or tap (one request in flight; a newer change cancels the older
-   one), puts the HTML it answers in place and writes the filters into the address, so Back, a
-   reload and a shared link show the same search. The next page loads by itself when the end of
-   the list comes into view, or with "Load more cards". The pickers (type, set, block, criteria)
-   read their lists from /cards/api/options once, as soon as the page loads. Under 600 px the
-   filters are a full-screen sheet (static/searchpanel.js, the panel the search pages share);
-   "Show cards" closes it.
-
-   A picture opens the shared card viewer (static/cardview.js) with an Add to deck action, and
-   Add to deck opens a small dialog that picks one of the member's decks (the cached list behind
-   /api/decks/mine), a quantity and a category (the deck's own, read once per deck), then saves
-   through the deck page's own edit endpoint, POST /api/v1/decks/{id}/edit: the proposals path
-   applied at once with its snapshot, a "save anyway" question when the hand-edit rule asks, the
-   review page when writes are off. Nothing is written any other way. Loaded after cardview.js. */
 (function () {
   "use strict";
   var form = document.getElementById("cs-form");
@@ -28,7 +11,7 @@
   var enc = encodeURIComponent;
   var LAST_DECK = "mtg.addToDeck";
   var DEBOUNCE_MS = 400;
-  var FILL_ROWS = 3;  // the rows past the screen's foot a first answer fills before "Load more" takes over
+  var FILL_ROWS = 3;
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -57,7 +40,6 @@
     });
   }
 
-  // -- the filters as an address: every non-empty field, in the form's order ---------------------
   function params() {
     var out = new URLSearchParams();
     var data = new FormData(form);
@@ -65,12 +47,10 @@
       if (typeof value !== "string") return;
       var v = value.trim();
       if (!v) return;
-      // a picker's own text box is for searching its list; its chips carry the values
       var box = form.elements[key];
       if (box && box.nodeType === 1 && box.closest && box.closest("[data-picker]") && box.type === "text") return;
       out.append(key, v);
     });
-    // rows left empty send nothing at all (their selects always have a value)
     ["st:sto:stv", "pc:po:pv", "fs:f"].forEach(function (spec) {
       var keys = spec.split(":"), cols = keys.map(function (k) { return out.getAll(k); });
       keys.forEach(function (k) { out.delete(k); });
@@ -81,7 +61,6 @@
       });
       void cols;
     });
-    // the defaults stay out of the address
     if (out.get("cmp") === "ge" || !out.getAll("c").length) out.delete("cmp");
     if (out.get("idm") === "within" || !out.getAll("id").length) out.delete("idm");
     if (out.get("order") === "name") out.delete("order");
@@ -104,14 +83,10 @@
     return n;
   }
 
-  // -- live results ----------------------------------------------------------------------------
   var countEl = $("#cs-count"), statusEl = $("#cs-status"), moreWrap = $("#cs-more");
   var moreBtn = moreWrap ? $("[data-more]", moreWrap) : null;
   var openBtn = $(".sp-open", form), badge = openBtn ? $(".n", openBtn) : null;
-  // lastQs: the search last asked for (an unchanged form asks nothing again). shownQs: the search
-  // whose tiles are on screen; "Load more" asks for its next page, never the form's newer text.
   var timer = null, ctrl = null, moreCtrl = null, page = 1, hasMore = false, loadingMore = false;
-  // filling: the first answer is still being topped up to a screenful and a few rows (fill)
   var filling = false;
   var lastQs = null, shownQs = null, inflight = false;
   var startTpl = $("#cs-start"), startHtml = startTpl ? startTpl.innerHTML : null;
@@ -130,7 +105,7 @@
     if (!badge) return;
     var n = chosenCount(p);
     badge.textContent = n ? String(n) : "";
-    $$(".sp-clear", form).forEach(function (c) { c.hidden = !n; });  // nothing to clear: no button (C4)
+    $$(".sp-clear", form).forEach(function (c) { c.hidden = !n; });
     var show = $(".sp-show", form);
     if (show) show.textContent = countEl && /\d/.test(countEl.textContent) ? "Show " + countEl.textContent : "Show cards";
   }
@@ -142,14 +117,11 @@
     loadingMore = false;
     if (moreBtn) { moreBtn.disabled = false; moreBtn.removeAttribute("aria-busy"); }
   }
-  // a next page asked for the tiles on screen is not wanted once another search starts or lands
   function stopMore() {
     if (moreCtrl) moreCtrl.abort();
     moreCtrl = null;
     moreDone();
   }
-  // a failed search: the same search can be asked again (Search, Enter), and tiles left from
-  // another search are taken away rather than shown under the error as if they were its answer
   function failed(qs, text) {
     lastQs = null;
     stopMore();
@@ -163,8 +135,6 @@
   }
   function run(immediate) {
     clearTimeout(timer);
-    // a changed query shows the pending look at once (the results dim); the ask itself waits for
-    // the pause in typing, so a fast typist sends one request, not one per letter
     if (!immediate && params().toString() !== lastQs) results.setAttribute("aria-busy", "true");
     timer = setTimeout(search, immediate ? 0 : DEBOUNCE_MS);
   }
@@ -173,18 +143,15 @@
     var qs = p.toString();
     updateBadge(p);
     if (qs === lastQs) {
-      if (!inflight) results.removeAttribute("aria-busy");  // typed and undone while the ask waited
+      if (!inflight) results.removeAttribute("aria-busy");
       return;
     }
     lastQs = qs;
-    // the view is remembered per person (a cookie), so a shared address shows the reader's own
     var addr = new URLSearchParams(qs);
     addr.delete("view");
     addr = addr.toString();
-    // through the panel (static/searchpanel.js address): the entry keeps its state, the sheet's
-    // while it is open (audit N1: a null state wiped the sheet's entry)
     var addrUrl = "/cards" + (addr ? "?" + addr : "");
-    if (Panel && Panel.address) Panel.address(addrUrl); else try { history.replaceState(history.state, "", addrUrl); } catch (e) { /* a sandboxed frame */ }
+    if (Panel && Panel.address) Panel.address(addrUrl); else try { history.replaceState(history.state, "", addrUrl); } catch (e) {  }
     if (ctrl) ctrl.abort();
     ctrl = window.AbortController ? new AbortController() : null;
     stopMore();
@@ -236,7 +203,7 @@
     fetch("/cards/api/search?" + p.toString(), { credentials: "same-origin", signal: mine ? mine.signal : undefined })
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        if (forQs !== shownQs || (mine && moreCtrl !== mine)) return;  // a newer search is on screen
+        if (forQs !== shownQs || (mine && moreCtrl !== mine)) return;
         moreCtrl = null;
         moreDone();
         if (!d.ok) { filling = false; setStatus(d.message || "More cards could not be loaded.", true); return; }
@@ -255,9 +222,6 @@
         setStatus("No connection; more cards could not be loaded.", true);
       });
   }
-  // A search's first answer fills the screen and a few rows more: while the list ends above
-  // that, the next page is asked for by itself. After that only "Load more" asks; scrolling
-  // never does.
   function fill() {
     if (!filling || !hasMore || !moreWrap) { filling = false; return; }
     requestAnimationFrame(function () {
@@ -272,12 +236,10 @@
   hasMore = moreWrap ? !moreWrap.hidden : false;
   filling = hasMore;
   fill();
-  // the page's own first search: when it failed, the same search can be asked again
   if (!$(".notice.error", statusEl)) lastQs = shownQs = params().toString();
   updateBadge(params());
 
   form.addEventListener("submit", function (e) { e.preventDefault(); run(true); closePanel(); });
-  // the sort, direction and view sit in the results bar at the panel's foot, inside the form
   form.addEventListener("input", function (e) {
     if (e.target.closest && e.target.closest("[data-picker]") && e.target.type === "text") return;
     run(e.target.type !== "text" && e.target.type !== "search");
@@ -287,7 +249,6 @@
     run(e.target.type !== "text" && e.target.type !== "search");
   });
 
-  // -- rows: stats, prices and formats; "Add" copies the last row, × removes one ----------------
   form.addEventListener("click", function (e) {
     var add = e.target.closest("[data-add-row]");
     if (add) {
@@ -337,14 +298,9 @@
     run(true);
   }
 
-  // -- the phone sheet (static/searchpanel.js opens and closes it) -----------------------------
   var Panel = window.MtgSearchPanel;
   function closePanel() { if (Panel) Panel.closeSheet(); }
 
-  // -- pickers: a box that searches a list, chosen values as chips ------------------------------
-  // Read once, as soon as the page loads. Incomplete lists (Scryfall busy) are used as they are
-  // and asked for again at most once a minute, when a picker is opened; never once per keystroke.
-  // A failed read is told again for a few seconds rather than asked again at every keystroke.
   var options = null, optionsLoad = null, optionsRetryAt = 0, optionsErr = null;
   function loadOptions() {
     if (options && !(options.partial && Date.now() >= optionsRetryAt)) return Promise.resolve(options);
@@ -364,7 +320,7 @@
       .catch(function (e) { optionsLoad = null; optionsErr = e; optionsRetryAt = Date.now() + 5000; throw e; });
     return optionsLoad;
   }
-  loadOptions().catch(function () { /* shown when a picker is opened */ });
+  loadOptions().catch(function () {  });
   var SET_TYPES = { expansion: "Expansions", core: "Core sets", masters: "Masters", draft_innovation: "Draft innovation",
     commander: "Commander", funny: "Funny", promo: "Promos", token: "Tokens", memorabilia: "Memorabilia",
     box: "Box sets", duel_deck: "Duel decks", from_the_vault: "From the Vault", masterpiece: "Masterpiece",
@@ -410,7 +366,7 @@
   }
   $$("[data-picker]", form).forEach(function (pk) {
     var box = $("input[type=text]", pk), list = $(".opts", pk), source = pk.getAttribute("data-source");
-    box.removeAttribute("name");  // with scripts on, the chips carry the values
+    box.removeAttribute("name");
     var active = -1, shown = [];
     function close() { list.hidden = true; box.setAttribute("aria-expanded", "false"); box.removeAttribute("aria-activedescendant"); active = -1; }
     function render() {
@@ -479,8 +435,6 @@
       else if (e.key === "Escape") { if (!list.hidden) { e.stopPropagation(); close(); } }
       else if (e.key === "Backspace" && !box.value) { var last = $(".chips li:last-child", pk); if (last) { last.remove(); run(true); } }
     });
-    // the list goes when the focus leaves the picker, from the box or from a chip's button: left
-    // open behind the focus it swallowed the Escape meant for the Filters sheet (audit C3)
     pk.addEventListener("focusout", function () { setTimeout(function () { if (!pk.contains(document.activeElement)) close(); }, 150); });
     list.addEventListener("mousedown", function (e) { e.preventDefault(); });
     list.addEventListener("click", function (e) { var li = e.target.closest("li.opt"); if (li) pick(+li.getAttribute("data-i")); });
@@ -498,15 +452,11 @@
       }
     });
   });
-  // chips the page came with show their full names once the lists are known (cheap after a day)
-  if ($$("[data-picker] .chips li", form).length) loadOptions().catch(function () { /* codes stay */ });
+  if ($$("[data-picker] .chips li", form).length) loadOptions().catch(function () {  });
 
-  // -- toast: what was saved, with a link to the deck; errors stay until dismissed (the shared
-  // one, static/cardmenu.js) ------------------------------------------------------------------
   var Menu = window.MtgCardMenu;
   function toast(text, opts) { Menu.toast(text, opts); }
 
-  // -- the card viewer: the picture button's data attributes, plus Add to deck and Scryfall ------
   function viewerActions(node) {
     var acts = [];
     if (window.MtgCardView) {
@@ -522,17 +472,12 @@
       });
       acts.push(add);
     }
-    // Scryfall is the viewer's own pill, with EDHREC and TCGplayer (cardview.js reads data-scry)
     return acts;
   }
-  /* The rules text (every face), power and toughness, flavour, price and legality are read when a
-     card is opened, once per card for the page's lifetime (the gateway keeps them a while too),
-     and drawn into the open viewer when they arrive, if it still shows that card. */
-  var texts = Object.create(null);  // card name -> promise of the text (no prototype keys)
-  var showing = "";    // the card the viewer shows now
+  var texts = Object.create(null);
+  var showing = "";
   function textFor(name) {
     if (texts[name]) return texts[name];
-    // the viewer's own read of the same answer (it wants the links and the back face): one request
     texts[name] = window.MtgCardView && window.MtgCardView.text ? window.MtgCardView.text(name)
       : fetch("/cards/api/text?name=" + enc(name), { credentials: "same-origin" })
         .then(function (r) { return r.ok ? r.json() : null; })
@@ -578,9 +523,8 @@
     return set && num ? { set_code: set, collector_number: num } : null;
   }
 
-  // -- Add to deck -----------------------------------------------------------------------------
   var note = null, sheet = null, lastFocus = null, deckSel, qtyIn, catSel, msg, saveBtn, title, cardName = "";
-  var deckRows = null, deckLoad = null, cats = {};  // deck id -> categories, once per deck
+  var deckRows = null, deckLoad = null, cats = {};
   function ensureSheet() {
     if (sheet) return sheet;
     sheet = el("div", "addsheet");
@@ -597,7 +541,9 @@
     x.setAttribute("aria-label", "Close");
     x.appendChild(el("span", "x", "×"));
     x.addEventListener("click", closeSheet);
-    head.appendChild(x);
+    var hold = el("div", "xhold");
+    hold.appendChild(x);
+    box.appendChild(hold);
     box.appendChild(head);
 
     var f1 = el("div", "field");
@@ -639,7 +585,7 @@
     sheet.addEventListener("click", function (e) { if (e.target === sheet) closeSheet(); });
     document.addEventListener("keydown", function (e) {
       if (!sheet.classList.contains("open")) return;
-      if (window.MtgSelect && window.MtgSelect.isOpen()) return;   // the themed list handles its own keys
+      if (window.MtgSelect && window.MtgSelect.isOpen()) return;
       if (e.key === "Escape") { e.preventDefault(); closeSheet(); return; }
       if (e.key === "Tab") {
         var f = sheet.querySelectorAll("button:not([disabled]),input,select,[tabindex]:not([tabindex='-1'])");
@@ -652,7 +598,7 @@
     deckSel.addEventListener("change", function () { remember(deckSel.value); loadCats(deckSel.value); });
     return sheet;
   }
-  function remember(id) { try { localStorage.setItem(LAST_DECK, id); } catch (e) { /* private window */ } }
+  function remember(id) { try { localStorage.setItem(LAST_DECK, id); } catch (e) {  } }
   function remembered() { try { return localStorage.getItem(LAST_DECK) || ""; } catch (e) { return ""; } }
   function setMsg(text, isError) { msg.textContent = text || ""; msg.className = "msg" + (isError ? " err" : ""); }
   function option(value, label) { var o = el("option", null, label); o.value = value; return o; }
@@ -685,9 +631,9 @@
     }).catch(function () { deckLoad = null; setMsg("No connection; your decks could not be read.", true); });
     return deckLoad;
   }
-  var catDeck = null;  // the deck whose categories the select shows
+  var catDeck = null;
   function fillCats(list, id) {
-    var keep = id && id === catDeck ? catSel.value : "";  // a refill of the same deck keeps the choice
+    var keep = id && id === catDeck ? catSel.value : "";
     catDeck = id || null;
     catSel.textContent = "";
     catSel.appendChild(option("", "The deck's default"));
@@ -697,8 +643,8 @@
     if (window.MtgSelect) window.MtgSelect.refresh(catSel);
     showNote();
   }
-  var outside = {};  // deck id -> its categories whose rows sit outside the deck
-  var catLoads = {};  // deck id -> true while its categories are being read, so one read per deck
+  var outside = {};
+  var catLoads = {};
   function loadCats(id) {
     if (!id) { fillCats([]); return; }
     if (cats[id]) { fillCats(cats[id], id); return; }
@@ -712,12 +658,14 @@
         outside[id] = d.outside_categories || [];
         if (deckSel.value === id) fillCats(cats[id], id);
       }
-    }).catch(function () { delete catLoads[id]; /* the default category still works */ });
+    }).catch(function () { delete catLoads[id];  });
   }
-  var cardPin = null;  // the printing shown on the tile, when the search is about printings
+  var cardPin = null;
+  var sheetNo = 0;
   function openSheet(name, pin) {
     if (!linked || !name) return;
     ensureSheet();
+    sheetNo += 1;
     cardName = name;
     cardPin = pin || null;
     title.textContent = "";
@@ -730,7 +678,6 @@
     lastFocus = document.activeElement;
     sheet.classList.add("open");
     document.documentElement.classList.add("cardview-open");
-    // the open sheet is a layer (static/layers.js): on a phone Back closes it, not the page
     if (!sheetLayer && window.MtgLayers) sheetLayer = window.MtgLayers.open({ name: "addsheet", close: function () { closeSheet(true); } });
     loadDecks();
     if (window.MtgSelect) window.MtgSelect.enhance(sheet);
@@ -746,8 +693,6 @@
     if (l && !fromBack && window.MtgLayers) window.MtgLayers.release(l);
     if (lastFocus && lastFocus.focus) lastFocus.focus();
   }
-  // a category whose rows sit outside the deck (Sideboard, Considering...) puts the card in the
-  // maybeboard or sideboard; a picked printing goes there too (since 0.7.33)
   function sideCat() { return !!catSel.value && (outside[catDeck] || []).indexOf(catSel.value) >= 0; }
   function showNote() {
     if (!note) return;
@@ -776,59 +721,49 @@
     saveBtn.disabled = on;
     if (on) saveBtn.setAttribute("aria-busy", "true"); else saveBtn.removeAttribute("aria-busy");
   }
-  function save(body) {
-    var id = deckSel.value;
+  function save(again) {
+    var id = again ? again.id : deckSel.value;
     if (!id) { setMsg("Pick a deck first.", true); return; }
-    busy(true);
-    setMsg("Saving…");
-    var sent = changes();
-    api("POST", "/api/v1/decks/" + enc(id) + "/edit", body || { changes: sent, confirmed: false }).then(function (d) {
+    var mine = again ? again.sheet : sheetNo, sent = again ? again.sent : changes();
+    var here = function () { return mine === sheetNo && sheet.classList.contains("open"); };
+    var done = function (text, bad) {
+      if (here()) { busy(false); setMsg(text, bad); } else if (text) toast(sent[0].card_name + ": " + text, { error: !!bad });
+    };
+    if (here()) { busy(true); setMsg("Saving…"); }
+    api("POST", "/api/v1/decks/" + enc(id) + "/edit", again ? again.body : { changes: sent, confirmed: false }).then(function (d) {
       if (d.ok && d.applied) {
-        busy(false);
-        closeSheet();
+        if (here()) { busy(false); closeSheet(); }
         var open = el("a", "btn", "Open deck");
         open.href = "/decks/" + enc(id);
-        toast("Added " + sent[0].quantity + " × " + cardName + " to " + deckName(id) + ".", { actions: [open] });
+        toast("Added " + sent[0].quantity + " × " + sent[0].card_name + " to " + deckName(id) + ".", { actions: [open] });
         return;
       }
       if (d.ok && d.needs_confirm) {
-        // the hand-edit rule asks first, in the pop-up box every risky confirm uses (audit F-7:
-        // Save anyway focused in the sheet); Keep it, or closing the box, rejects the proposal
-        // made for the question
-        busy(false);
-        setMsg("");
+        done("");
         var answered = false;
         window.MtgBox.confirm({
           title: "Save anyway?", text: d.why, ok: "Save anyway", danger: true, cancel: "Keep it", focus: "cancel",
-          onOk: function () { answered = true; save({ proposal_id: d.proposal_id, version: d.version }); },
+          onOk: function () { answered = true; save({ id: id, sheet: mine, sent: sent, body: { proposal_id: d.proposal_id, version: d.version } }); },
           onClose: function () {
             if (answered) return;
             api("POST", "/api/v1/proposals/" + enc(d.proposal_id) + "/reject", {}).catch(function () {});
-            setMsg("Nothing was changed.");
+            done("Nothing was changed.");
           }
         });
         return;
       }
       if (d.ok && d.status === 202 && d.proposal_id) {
-        busy(false);
-        closeSheet();
+        if (here()) { busy(false); closeSheet(); }
         var see = el("a", "btn", "Review page");
         see.href = "/proposals/" + enc(d.proposal_id);
         toast("Still saving on Archidekt; the review page shows how far it got.", { actions: [see], ms: 15000 });
         return;
       }
-      if (d.ok && d.proposal_id) { location.href = "/proposals/" + enc(d.proposal_id); return; }  // writes are off: kept for review
-      busy(false);
-      setMsg(d.message || "The card could not be added.", true);
-    }).catch(function () { busy(false); setMsg("No connection; nothing was changed.", true); });
+      if (d.ok && d.proposal_id) { location.href = "/proposals/" + enc(d.proposal_id); return; }
+      done(d.message || "The card could not be added.", true);
+    }).catch(function () { done("No connection; nothing was changed.", true); });
   }
-  // -- Watch: the Watch button on each result, the card menu and Art variants… -------------
-  // Only with watchlists on: the server draws the Watch buttons and the page hint then. A watch
-  // goes through the shared static/cardmenu.js (a printing search sends the shown printing), as
-  // do the menu and its toast with Undo.
   var norm = Menu.norm;
-  // what: {name, set_code, collector_number}; a printing's own button (a printing search) follows
-  // that printing only
   function setWatched(what, on) {
     $$(".wbtn[data-watch]", results).forEach(function (b) {
       var n = b.getAttribute("data-watch");
@@ -842,7 +777,6 @@
   function isWatched(name) {
     return $$(".wbtn.on[data-watch]", results).some(function (b) { return norm(b.getAttribute("data-watch")) === norm(name); });
   }
-  // what: {name, set_code, collector_number, finish}; resolves with the watch, rejects on a refusal
   function watch(what, btn) {
     return Menu.watch(what, { btn: btn, was: btn ? btn.classList.contains("on") : isWatched(what.name), onState: function (on) { setWatched(what, on); } });
   }
@@ -860,10 +794,9 @@
       toast(n + " is on your watchlist.", { ok: true, actions: [Menu.listLink(n)] });
       return;
     }
-    watch(watchOf(b), b).catch(function () { /* the toast said why */ });
+    watch(watchOf(b), b).catch(function () {  });
   }, true);
 
-  // the card menu: right-click, press and hold, the Menu key or Shift+F10 on a result
   function openMenu(item, x, y) {
     var pic = item.querySelector(".pic");
     if (!pic) return;
@@ -894,7 +827,6 @@
     return li && results.contains(li) && !li.classList.contains("hd") && li.querySelector(".pic") ? li : null;
   }
   Menu.bind(results, { itemOf: itemOf, skip: ".wbtn, button[data-add]", button: ".kebab", open: openMenu });
-  // the ⋮ of a tile (by its name) and of a row (with its Watch and Add): the same menu
   function kebabs() {
     if (!window.MtgMenu) return;
     Array.prototype.slice.call(results.querySelectorAll("li .pic[data-card]")).forEach(function (pic) {
@@ -907,6 +839,5 @@
     });
   }
   kebabs();
-  // a new search replaces the list, Load more adds to it: both get their ⋮
   new MutationObserver(kebabs).observe(results, { childList: true, subtree: true });
 })();

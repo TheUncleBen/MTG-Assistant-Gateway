@@ -7,19 +7,23 @@
 <title>Printings of a card</title>
 <style>
 /*@BASE@*/
-/* the detail (one printing, big, with Use this printing) is drawn in the card's flow and takes the
-   list's place, so the host's frame follows its height instead of covering a frame sized for the list */
+/*@ROOMY_CSS@*/
+
 .card.viewing .toolbar,.card.viewing .scroll,.card.viewing #note,.card.viewing #asof,.card.viewing #actions{display:none}
 #asof{margin:0 0 8px}
 .detail.flow{position:static;padding:0;overflow:visible;z-index:auto}
 .detail .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
-#detail .cap{font-size:.8125rem;color:var(--muted);overflow-wrap:anywhere}
+
+.detail .acts > *{flex:1 1 auto}
+
+@media (min-width:600px){.detail .acts{justify-content:flex-end}.detail .acts > *{flex:0 1 auto}}
+#detail .cap{font-size:.8125rem;color:var(--muted);overflow-wrap:break-word}
 #detail .cap b{color:var(--text);font-weight:600;font-size:.9375rem}
-/* the words of the card as text, under the picture on a phone: what a small picture cannot show */
-#dtext{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.875rem;line-height:1.5;margin:0}
+
+#dtext{white-space:pre-wrap;overflow-wrap:break-word;font-size:.875rem;line-height:1.5;margin:0}
 #dtext.wait{color:var(--muted)}
 .more{margin:8px auto}
-/* the pictures could not load: the same tiles as a plain list of set and number */
+
 .grid.list{display:block;padding:0}
 .grid.list .tile{flex-direction:row;align-items:center;gap:10px;min-height:44px;padding:6px 10px;border-radius:0;
   border:0;border-top:1px solid var(--border);background:var(--bg)}
@@ -27,7 +31,7 @@
 .grid.list .tile img{display:none}
 .grid.list .tile .cap{font-size:.875rem;flex:1 1 auto}
 .grid.list .tile .tick{position:static;flex:none}
-.grid.list .tile.picked{background:var(--blue-bg)}
+.grid.list .tile.picked{background:var(--bg2)}
 </style>
 </head>
 <body>
@@ -35,7 +39,7 @@
   <div class="head"><h1 id="title">Printings</h1><span class="badge info" id="count"></span></div>
   <p class="sum" id="summary">Loading the printings…</p>
   <div class="toolbar" id="toolbar">
-    <input type="search" id="filter" placeholder="Filter by set name or code" aria-label="Filter printings" autocomplete="off">
+    <input type="search" id="filter" placeholder="Filter by set name or code" data-short-ph="Set or code" aria-label="Filter printings" autocomplete="off">
     <div class="chips finish" id="finish" role="group" aria-label="Finish"><button type="button" class="on" data-finish="" aria-pressed="true">Any finish</button><button type="button" data-finish="foil" aria-pressed="false">Foil</button><button type="button" data-finish="nonfoil" aria-pressed="false">Non-foil</button><button type="button" data-finish="etched" aria-pressed="false">Etched</button></div>
     <button type="button" class="small" id="bigger" aria-pressed="false">Bigger pictures</button>
     <button type="button" class="small hidden" id="expand">Expand</button>
@@ -43,7 +47,8 @@
   <p class="note hidden" id="asof" role="status"></p>
   <div class="scroll"><div class="grid" id="grid" role="list"></div><div id="morebox"></div></div>
   <div class="detail flow hidden" id="detail" role="region" aria-label="One printing">
-    <div class="top"><span class="cap" id="dcap"></span><button type="button" class="small" id="back">Back to the list</button></div>
+    <div class="top back"><button type="button" class="backcap" id="back" aria-label="Back to Printings">Printings</button></div>
+    <p class="cap" id="dcap"></p>
     <div class="body"><div id="dpic"></div><div><p id="dtext"></p><div class="acts" id="dacts"></div></div></div>
   </div>
   <p class="note hidden" id="note"></p>
@@ -52,16 +57,13 @@
 </div>
 <script>
 /*@BRIDGE@*/
+/*@ROOMY_JS@*/
 (function () {
   "use strict";
   var B = Bridge, el = B.el, $ = B.$;
-  // a page of tiles at a time (PAGE), Show more for the rest: the card grows in the chat's own
-  // scroll and never scrolls inside it; MAX_TILES caps a very long list
   var MAX_TILES = 400, PAGE = 8;
   var all = [], picked = null, viewing = null, cardName = "", oracleId = "", link = "";
   var limit = PAGE, one = false, textCache = {};
-  // pictures that could not be drawn against those that could: past half, the list says so and
-  // shows set and number as a plain list (a picture host blocked by the chat, or down)
   var failed = 0, loaded = 0, listMode = false;
   var NO_PICTURES = "Pictures could not load; the set and number are listed.";
 
@@ -76,15 +78,11 @@
     return bits.join(" · ");
   }
   function finishesOf(c) { return Array.isArray(c.finishes) ? c.finishes : []; }
-  // a printing's small and normal-size pictures: the data's own links when it carries them, else
-  // the Scryfall lookup at each size
   function pics(c) {
     return [c.image_small || B.scryfallImage(c.scryfall_id, c.name),
       c.image_normal || B.scryfallImage(c.scryfall_id, c.name, "normal"),
       c.image_large || B.scryfallImage(c.scryfall_id, c.name, "large")];
   }
-  // the srcset's sizes: a tile is half the card on a phone, a third on a wide card; one across
-  // (Bigger pictures) or the big picture of the detail, the card's width up to 480px
   function sizesFor(wide) { return wide ? "(max-width: 520px) 92vw, 480px" : "(max-width: 420px) 45vw, 160px"; }
   function matches(c, q, fin) {
     if (fin && finishesOf(c).indexOf(fin) < 0) return false;
@@ -125,7 +123,6 @@
       t.onclick = function () { view(c); };
       grid.appendChild(t);
     });
-    // Show more: the next page of what matches, the gateway's disclosure capsule
     var box = $("morebox"); box.replaceChildren();
     var left = Math.min(matched, MAX_TILES) - shown;
     if (left > 0) {
@@ -140,17 +137,15 @@
     note.textContent = text; note.className = text ? "note" : "note hidden";
     B.reportSize();
   }
-  // the filter or finish changed: the paging starts over
   function redraw() { limit = PAGE; draw(); }
-  // One printing, big, in the list's place: the person looks before choosing, and the pick is
-  // the Use this printing press, as on the site's own Printings sheet.
   function view(c) {
     viewing = c;
     $("dcap").replaceChildren();
     $("dcap").appendChild(el("b", "", (c.name || cardName) + " · " + setLabel(c)));
     $("dcap").appendChild(document.createElement("br"));
     $("dcap").appendChild(document.createTextNode(
-      [c.set_name || "", c.released_at ? "released " + c.released_at : "", finishesOf(c).length ? finishesOf(c).join(", ") : ""]
+      [c.set_name || "", c.released_at ? "released " + String(c.released_at).replace(/-/g, "\u2011") : "",
+        finishesOf(c).length ? finishesOf(c).join(", ") : ""]
         .filter(Boolean).join(" · ")));
     var pic = $("dpic"); pic.replaceChildren();
     var p = pics(c), img = B.picture(p[0], "big", p[1], { sizes: sizesFor(true), large: p[2] });
@@ -161,19 +156,17 @@
     var use = el("button", "primary", picked === c ? "Picked" : "Use this printing"); use.type = "button"; use.id = "use";
     use.disabled = picked === c;
     use.onclick = function () { pick(c); };
-    acts.appendChild(use);
     if (typeof c.scryfall_uri === "string" && c.scryfall_uri.indexOf("https://scryfall.com/") === 0) {
       var s = el("a", "link", "Open on Scryfall"); s.href = "#";
       s.onclick = function (e) { e.preventDefault(); B.openLink(c.scryfall_uri, function (t) { B.setStatus(t, ""); }); };
       acts.appendChild(s);
     }
+    acts.appendChild(use);
     $("detail").className = "detail flow";
     $("card").className = "card viewing";
     $("back").focus();
     B.reportSize();
   }
-  // The words of the card as text (the picture may be too small to read on a phone): the type
-  // and cost the list carries at once, the rules text from Scryfall by the printing's id.
   function rulesText(c) {
     var t = $("dtext"), key = c.scryfall_id || ("name:" + (c.name || cardName));
     var head = [c.type_line || "", c.mana_cost || ""].filter(Boolean).join("  ");
@@ -214,7 +207,6 @@
       (finishesOf(c).length ? ", finishes " + B.quote(finishesOf(c).join(", ")) : "") +
       (c.scryfall_id ? ", Scryfall id " + B.quote(c.scryfall_id) : "") + ". Use that set_code and collector_number for it.")
       .then(function (heard) {
-        // a chat that cannot carry the pick: the person says it in their next message instead
         if (!heard) B.setStatus("Picked: " + describe(c) + " Your chat could not pass this on, so tell your assistant: use " +
           setLabel(c) + ".", "ok");
       });
@@ -229,17 +221,11 @@
     }
     B.reportSize();
   }
-  // The list came from the gateway's own copy of Scryfall's printings (from_local_copy, while
-  // Scryfall isn't answering): say so over the list, with the copy's day (as_of, an ISO date-time)
-  // in the viewer's own locale, in the site's picker's words (audit N15, P8: short, and no "prices",
-  // which the card does not show), or the gateway's own line (as_of_note) when the day can't be
-  // read. A live list shows nothing here.
   function showAsOf(d) {
     var p = $("asof"), text = "";
     if (d && d.from_local_copy) {
       var iso = d.as_of ? String(d.as_of) : "", t = iso ? Date.parse(iso) : NaN;
       if (!isNaN(t)) {
-        // the day in UTC, as the tools' as_of_note gives it: the card and the answer name one day
         var opts = { dateStyle: "medium", timeZone: "UTC" };
         text = "As of " + new Intl.DateTimeFormat(undefined, opts).format(new Date(t)) + " · Scryfall can't be reached right now";
       } else if (d.as_of_note) text = String(d.as_of_note);
@@ -276,16 +262,14 @@
       .catch(function () { B.setStatus("The printings could not be loaded (no connection to the gateway). The newest sets are in the assistant's message.", "err"); });
   }
   $("filter").addEventListener("input", redraw);
+  $("back").prepend(B.icon("back"));
   $("back").onclick = closeView;
-  // Bigger pictures: one whole card across the card, in the card itself, for a chat that offers
-  // no full screen (ChatGPT's phone app lists none, so Expand never shows there)
   $("bigger").onclick = function () {
     one = !one;
     $("bigger").textContent = one ? "Smaller pictures" : "Bigger pictures";
     $("bigger").setAttribute("aria-pressed", one ? "true" : "false");
     draw();
   };
-  // The finish filter is a row of the card's own chips, not the host browser's list.
   function finishWanted() {
     var on = $("finish").querySelector("button.on");
     return on ? on.getAttribute("data-finish") || "" : "";

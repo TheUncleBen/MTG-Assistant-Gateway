@@ -1,11 +1,3 @@
-"""Publish a Client ID Metadata Document, as an MCP client such as Claude does.
-
-Serves https://cimd.e2e.test/claude-e2e.json inside the test network with a test-CA
-certificate. The gateway's fetcher only accepts hosts that resolve to a public address
-and connects to that address with the hostname in SNI, so run.sh creates the test
-overlay network in a public range (see README) and this service carries the alias.
-"""
-
 from __future__ import annotations
 
 import json

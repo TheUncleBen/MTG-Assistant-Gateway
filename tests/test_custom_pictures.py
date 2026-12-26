@@ -1,7 +1,3 @@
-"""A custom card's picture, fetched by the gateway from the address Archidekt gives for it and
-served from the gateway's own address (custom_pictures.py)."""
-
-# ruff: noqa: F811 - the stack fixture is imported and then named as a parameter
 from __future__ import annotations
 
 import io
@@ -64,8 +60,7 @@ async def test_a_custom_cards_picture_is_served_from_the_gateway(stack: Stack, p
         assert r.headers["x-content-type-options"] == "nosniff"
         assert "sandbox" in r.headers["content-security-policy"]
         assert (await b.http.get("/decks/api/custom_picture/42/41")).status_code == 200
-        assert seen == ["https://cdn.example/41.png"]  # kept: one fetch
-        # a card not in the deck, a back face it hasn't, a bad face: 404, nothing fetched
+        assert seen == ["https://cdn.example/41.png"]
         for path in (
             "/decks/api/custom_picture/42/44",
             "/decks/api/custom_picture/42/41?face=back",
@@ -84,15 +79,15 @@ async def test_only_a_picture_from_a_public_https_address_is_served(stack: Stack
     rows = stack.ark.decks[42]["customCards"]
     try:
         for url, answer in (
-            ("http://cdn.example/41.png", httpx.Response(200, content=_png())),  # not https
-            ("https://cdn.example:8443/41.png", httpx.Response(200, content=_png())),  # not port 443
-            ("https://cdn.example:99999/41.png", httpx.Response(200, content=_png())),  # no such port
-            ("https://cdn.example:abc/41.png", httpx.Response(200, content=_png())),  # not a port
-            ("https://intranet.local/41.png", httpx.Response(200, content=_png())),  # not public
+            ("http://cdn.example/41.png", httpx.Response(200, content=_png())),
+            ("https://cdn.example:8443/41.png", httpx.Response(200, content=_png())),
+            ("https://cdn.example:99999/41.png", httpx.Response(200, content=_png())),
+            ("https://cdn.example:abc/41.png", httpx.Response(200, content=_png())),
+            ("https://intranet.local/41.png", httpx.Response(200, content=_png())),
             (
                 "https://cdn.example/page.html",
                 httpx.Response(200, content=b"<html><script>"),
-            ),  # not a picture
+            ),
             ("https://cdn.example/big.png", httpx.Response(200, content=_png() + b"0" * (3 * 1024 * 1024))),
             (
                 "https://cdn.example/moved.png",
@@ -107,7 +102,7 @@ async def test_only_a_picture_from_a_public_https_address_is_served(stack: Stack
             assert r.status_code == 404, url
         assert "https://cdn.example:8443/41.png" not in seen
         assert "http://cdn.example/41.png" not in seen and "https://intranet.local/41.png" not in seen
-        assert all("x.example" not in u for u in seen)  # no redirect followed
+        assert all("x.example" not in u for u in seen)
     finally:
         await b.aclose()
 
@@ -128,13 +123,11 @@ async def test_my_lists_rows_pictures_come_from_the_lists_last_read(stack: Stack
     b = Browser(stack.h)
     try:
         await b.login("/lists")
-        # nothing read yet: nothing served
         assert (await b.http.get("/lists/api/custom_picture/41")).status_code == 404
         assert (await b.http.get("/lists/custom")).status_code == 200
         r = await b.http.get("/lists/api/custom_picture/41")
         assert r.status_code == 200 and r.headers["content-type"] == "image/png"
-        assert (await b.http.get("/lists/api/custom_picture/51")).status_code == 404  # amy's card
-        # a relink forgets them
+        assert (await b.http.get("/lists/api/custom_picture/51")).status_code == 404
         stack.h.app.state.gateway.decks.forget_member("user-1")
         assert (await b.http.get("/lists/api/custom_picture/41")).status_code == 404
     finally:

@@ -1,10 +1,3 @@
-"""The account-wide parts of the in-memory Archidekt (parity release 2): category templates,
-personal default categories, the color tag list, pins, custom cards and picture uploads, deck
-help requests, reports, the registration PDF, the private profile, notifications and contest
-entries. Routes and bodies follow REQUESTS.md (archidekt.com's public scripts, 2026-10-22);
-nothing here was recorded from archidekt.com, and the replies are kept to the fields the site's
-own pages read."""
-
 from __future__ import annotations
 
 import json
@@ -30,25 +23,23 @@ class AccountFake:
     def __init__(self, ark: FakeArchidekt) -> None:
         self.ark = ark
         self.templates: dict[str, list[dict[str, Any]]] = {}
-        self.defaults: dict[str, dict[int, list[str]]] = {}  # who -> oracle card id -> names
+        self.defaults: dict[str, dict[int, list[str]]] = {}
         self.tags: dict[str, list[dict[str, Any]]] = {}
         self.pins: dict[str, list[dict[str, Any]]] = {}
         self.customs: dict[str, list[dict[str, Any]]] = {}
-        self.uploads: list[tuple[str, bytes, str]] = []  # (who, body, Content-Disposition)
-        self.help: dict[int, dict[str, Any]] = {}  # deck id -> request
+        self.uploads: list[tuple[str, bytes, str]] = []
+        self.help: dict[int, dict[str, Any]] = {}
         self.reports: list[dict[str, Any]] = []
-        self.fail_entries = False  # GET contestSubmission/decks/{thread} answers 503
+        self.fail_entries = False
         self.pdfs: list[dict[str, Any]] = []
         self.private: dict[str, dict[str, Any]] = {}
         self.notes: dict[str, list[dict[str, Any]]] = {}
-        self.entries: dict[int, list[dict[str, Any]]] = {}  # thread id -> submissions
+        self.entries: dict[int, list[dict[str, Any]]] = {}
         self.package_queries: list[dict[str, str]] = []
-        self.package_imports: dict[int, int] = {}  # package deck id -> incrementPackageImport reads
-        self.package_page_size = 0  # 0: the package listing comes on one page; else paged (the site: 50)
-        # a new package's block as stored: a function of the block sent (made up, to test how the
-        # check after a create reads a block saved in other words); None stores it as sent
+        self.package_imports: dict[int, int] = {}
+        self.package_page_size = 0
         self.package_saves: Any = None
-        self.package_late = False  # True: the first read of a new package has no block yet (made up)
+        self.package_late = False
         self._late: dict[int, dict[str, Any]] = {}
         self.next_id = 7000
         self.max_pins = 150
@@ -58,7 +49,6 @@ class AccountFake:
         return self.next_id
 
     def profile(self, who: str) -> dict[str, Any]:
-        """The member's private profile as /users/{id}/private/ answers it."""
         uid = self.ark.users[who]["id"]
         return self.private.setdefault(
             who,
@@ -77,7 +67,7 @@ class AccountFake:
                     "deckView": 0,
                     "deckStack": 0,
                     "deckSorting": 0,
-                    "deckPrices": [1, 2],  # Card Kingdom, TCGplayer (the ids of the site's price picker)
+                    "deckPrices": [1, 2],
                     "searchUnique": 1,
                     "noUseDefaultCategories": False,
                     "searchGame": 1,
@@ -87,14 +77,13 @@ class AccountFake:
             },
         )
 
-    def handle(self, request: httpx.Request, who: str, path: str) -> httpx.Response | None:  # noqa: C901, PLR0911, PLR0912
+    def handle(self, request: httpx.Request, who: str, path: str) -> httpx.Response | None:
         m = request.method
-        parts = path.strip("/").split("/")[1:]  # without "api"
+        parts = path.strip("/").split("/")[1:]
         body: Any = None
         if request.content and m in ("POST", "PATCH", "PUT") and "upload" not in path:
             body = json.loads(request.content)
         uid = self.ark.users[who]["id"]
-        # -- category templates
         if parts[:2] == ["users", "category"]:
             mine = self.templates.setdefault(who, [])
             if len(parts) == 2 and m == "GET":
@@ -113,11 +102,10 @@ class AccountFake:
                 return _ok(t)
             if m == "DELETE":
                 mine.remove(t)
-                for names in self.defaults.get(who, {}).values():  # as Archidekt warns it does
+                for names in self.defaults.get(who, {}).values():
                     while t["name"] in names:
                         names.remove(t["name"])
                 return _ok()
-        # -- personal default categories
         if parts[:2] == ["users", "globalCategory"]:
             mine_d = self.defaults.setdefault(who, {})
             if len(parts) == 2 and m == "GET":
@@ -144,7 +132,6 @@ class AccountFake:
                     return _bad("categories", "Not a category template.")
                 mine_d[int(parts[3])] = list(names)
                 return _ok({"oracleCardId": int(parts[3]), "categories": names})
-        # -- color tags
         if parts[:2] == ["decks", "colorTags"]:
             mine_t = self.tags.setdefault(who, [])
             if len(parts) == 2 and m == "GET":
@@ -164,7 +151,6 @@ class AccountFake:
             if m == "DELETE":
                 mine_t.remove(t)
                 return _ok()
-        # -- pins
         if parts[:2] == ["users", "pins"]:
             mine_p = self.pins.setdefault(who, [])
             if len(parts) == 2 and m == "GET":
@@ -201,7 +187,6 @@ class AccountFake:
             if m == "DELETE":
                 mine_p.remove(p)
                 return _ok()
-        # -- custom cards and pictures
         if parts[:2] == ["decks", "customCards"]:
             mine_c = self.customs.setdefault(who, [])
             if len(parts) == 2 and m == "GET":
@@ -226,7 +211,6 @@ class AccountFake:
                 c.update({**body, "id": c["id"]})
                 return _ok(c)
             if m == "DELETE":
-                # Archidekt blanks it in every deck and keeps the record; gone from the list
                 mine_c.remove(c)
                 return _ok()
         if parts == ["users", "uploadImage"] and m == "PUT":
@@ -239,7 +223,6 @@ class AccountFake:
             url = f"https://storage.example.com/avatars/{len(self.uploads)}.png"
             self.profile(who)["profile"]["avatar"] = url
             return _ok(url)
-        # -- deck help requests
         if len(parts) == 3 and parts[0] == "decks" and parts[2] == "help" and m == "POST":
             deck_id = int(parts[1])
             deck = self.ark.decks.get(deck_id)
@@ -254,11 +237,9 @@ class AccountFake:
                 return httpx.Response(404, json={"detail": "Not found."})
             h.update(body)
             return _ok(h)
-        # -- reports
         if parts == ["users", "moderator", "report"] and m == "POST":
             self.reports.append({**body, "by": who})
             return _ok({"ok": True}, 201)
-        # -- card packages: a deck with a cardPackage block
         if parts == ["decks", "packages"] and m == "POST":
             self.ark.next_deck_id += 1
             deck = {
@@ -292,7 +273,6 @@ class AccountFake:
                     return _ok(block)
             return httpx.Response(404, json={"detail": "Not found."})
         if len(parts) == 2 and parts[0] == "decks" and parts[1].isdigit() and m == "GET":
-            # package_late: the first read answers without the block, the next ones with it
             late = int(parts[1])
             if late in self._late:
                 if self._late[late].get("_read"):
@@ -313,7 +293,7 @@ class AccountFake:
             if isinstance(block, dict):
                 block["importCount"] = block.get("importCount", 0) + 1
                 self.package_imports[did] = self.package_imports.get(did, 0) + 1
-            return None  # the deck itself, as any read answers it
+            return None
         if parts == ["decks", "v3"] and m == "GET" and request.url.params.get("packages") == "true":
             q = dict(request.url.params)
             self.package_queries.append(q)
@@ -329,8 +309,6 @@ class AccountFake:
                     return False
                 if d["owner"]["username"] != who and d.get("private"):
                     return False
-                # Archidekt's name filter matches a package's keywords too (seen 2026-10-28:
-                # "artifact" listed "Mana Rocks", "Lands" and "eggs")
                 text = (d["name"] + " " + str(block.get("keywords") or "")).casefold()
                 if q.get("name") and q["name"].casefold() not in text:
                     return False
@@ -348,11 +326,9 @@ class AccountFake:
                 more = "more" if len(rows) > page * size else None
                 rows = rows[(page - 1) * size : page * size]
             return _ok({"count": len(rows), "next": more, "results": rows})
-        # -- the registration PDF
         if parts == ["decks", "exportPdf"] and m == "POST":
             self.pdfs.append({**body, "by": who})
             return _ok({"fileUrl": f"https://storage.example.com/pdf/{len(self.pdfs)}.pdf"})
-        # -- the private profile
         if parts[0] == "users" and len(parts) == 3 and parts[2] == "private":
             if int(parts[1]) != uid:
                 return httpx.Response(403, json={"detail": "Not you."})
@@ -368,7 +344,6 @@ class AccountFake:
                 me["profile"].update(body.get("profile") or {})
                 me["accountSettings"].update(body.get("accountSettings") or {})
                 return _ok(me)
-        # -- notifications
         if parts[0] == "users" and len(parts) == 3 and parts[2] in ("notificationCount", "notifications"):
             if int(parts[1]) != uid:
                 return httpx.Response(403, json={"detail": "Not you."})
@@ -378,7 +353,6 @@ class AccountFake:
                     {"notificationCount": sum(1 for n in notes if not n.get("seen")), "patreonAccount": None}
                 )
             return _ok({"notifications": notes})
-        # -- contest entries
         if parts[:2] == ["comments", "contestSubmission"]:
             if parts[2:3] == ["decks"] and m == "GET":
                 if self.fail_entries:

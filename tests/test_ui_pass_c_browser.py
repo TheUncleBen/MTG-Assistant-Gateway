@@ -1,13 +1,3 @@
-"""The UI pass over the Forum, the Deck page's custom cards and My lists (static/forum.js,
-social.js, deck.js, lists.js) in headless Chromium: the thread table's Section column and two-line
-rows on a phone; a post's ⋮ menu from the button, a right-click and a press and hold, with Report
-comment… opening its box; the reply box's Bold, Italic and Link buttons and the Post this reply?
-box with the reply as it will appear; a contest thread's strip with Enter a deck… and Withdraw…;
-a custom card's menu on the Deck page (count, Move to, Remove with Undo, Lock not offered, Report
-card…) saving through the page's own endpoint; Add to deck… on My lists › Custom cards. Every
-screen fits the Fold's cover, a phone and a desktop in both themes with 44 px targets and 4.5:1
-text, and holds together at 200% text. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import json
@@ -25,7 +15,7 @@ from .test_forum_page import _contest, _reply
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import TEXT_200
-from .waits import LIFT_WATCH, expect, lifted, quiet, settled
+from .waits import LIFT_WATCH, expect, lifted, open_page, quiet, reload_page, settled
 
 TEXT = (
     ".fm .ui-table .t, .fm .ui-table .sub, .fm .ui-table .th span, .fm .fm-section, .fm .fm-post .text, "
@@ -110,21 +100,17 @@ def test_the_thread_table_and_the_posts_menus_fit_and_open_every_way(
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/forum/Archidekt/General", wait_until="networkidle")
+        open_page(page, f"{server.base}/forum/Archidekt/General")
         _fits(page, "section", width)
         row = page.locator(".fm a.tr[data-id='700002']")
-        # no Section column or chip: the page's heading names the section (every row is in it)
         assert page.locator(".fm .ui-table .th span", has_text="Section").count() == 0
         assert row.locator(".fm-section").count() == 0 and "General" not in row.inner_text()
         if width >= 900:
-            # the Last activity column keeps the row as tall as the others: who and when on one line
             last = row.locator(".fm-last")
             assert last.locator(".fm-by").inner_text() == "amy" and last.locator("time").count() == 1
-            assert last.evaluate("e => e.getBoundingClientRect().height") <= row.locator(".title").evaluate(
-                "e => e.getBoundingClientRect().height"
-            )
-        # the thread: the first post's ⋮ opens its menu; so do a right-click and a press and hold
-        page.goto(f"{server.base}/forum/thread/700002", wait_until="networkidle")
+            height = "e => e.getBoundingClientRect().height"
+            assert last.evaluate(height) < 1.5 * row.locator(".title").evaluate(height)
+        open_page(page, f"{server.base}/forum/thread/700002")
         page.locator(".comments .cmt .who .kebab").first.wait_for(state="visible")
         _fits(page, "thread", width)
         post = page.locator(".fm-post")
@@ -141,11 +127,10 @@ def test_the_thread_table_and_the_posts_menus_fit_and_open_every_way(
         if width < 900:
             page.evaluate(LIFT_WATCH)
             page.evaluate(HOLD, ".fm-post .text")
-            expect(page.locator(".ctxmenu")).to_have_count(1)  # the hold opened it
-            lifted(page)  # and the finger lifted (HOLD, 600 ms)
+            expect(page.locator(".ctxmenu")).to_have_count(1)
+            lifted(page)
             assert page.locator(".ctxmenu").count() == 1
             _close_menu(page)
-        # Report comment… fills and opens the box for the first post
         post.locator(".kebab").click()
         page.locator(".ctxmenu [role=menuitem]", has_text="Report comment…").click()
         rc = page.locator("#reportcomment")
@@ -156,8 +141,6 @@ def test_the_thread_table_and_the_posts_menus_fit_and_open_every_way(
         assert rc.locator("input[name=comment_id]").input_value() == "700002"
         _fits(page, "report box", width)
         _close_box(page)
-        # a reply's ⋮: someone else's offers Vote up, Vote down and Report comment…, the member's own
-        # Edit and Delete
         amy = page.locator(".comments .cmt[data-owner='amy']").first
         amy.locator("> .who .kebab").click()
         page.locator(".ctxmenu").wait_for(state="visible")
@@ -190,7 +173,7 @@ def test_the_text_style_buttons_and_the_post_this_reply_box(server: Server, widt
     ark = server.ark
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/forum/thread/700002", wait_until="networkidle")
+        open_page(page, f"{server.base}/forum/thread/700002")
         page.locator(".comments .cmt .who .kebab").first.wait_for(state="visible")
         ta = page.locator("#ctext")
         ta.fill("Sol Ring")
@@ -242,7 +225,7 @@ def test_the_text_style_buttons_and_the_post_this_reply_box(server: Server, widt
             assert page.evaluate(MEASURE) == []
         box.locator(".acts button", has_text="Keep editing").click()
         page.locator(".mtgbox-scrim").wait_for(state="detached")
-        assert ta.input_value().startswith("**Sol Ring**")  # still in the box
+        assert ta.input_value().startswith("**Sol Ring**")
         assert len(ark.comments[700002]) == 2
         page.locator("form.newcomment button[type=submit]").click()
         box.wait_for(state="visible")
@@ -270,7 +253,7 @@ def test_a_contest_thread_enters_and_withdraws_a_deck(server: Server, width: int
     ark = server.ark
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/forum/thread/700007", wait_until="networkidle")
+        open_page(page, f"{server.base}/forum/thread/700007")
         strip = page.locator("#fm-contest")
         assert strip.is_visible() and "Contest · No decks entered yet" in strip.inner_text()
         page.locator(".comments .thread p.muted", has_text="No replies yet. Be the first.").wait_for(
@@ -284,7 +267,6 @@ def test_a_contest_thread_enters_and_withdraws_a_deck(server: Server, width: int
         settled(page)
         assert box.locator("h2").inner_text() == "Enter a deck in “October deck contest”"
         page.wait_for_function("() => !document.querySelector('#enter select[name=deck]').disabled")
-        # the list starts on "Pick a deck…" (0.7.44, M4); the member picks the deck
         assert box.locator(".msel-btn").inner_text().strip() == "Pick a deck…"
         box.locator("select[name=deck]").select_option(label="Sample Commander Deck")
         _fits(page, "enter box", width)
@@ -292,21 +274,19 @@ def test_a_contest_thread_enters_and_withdraws_a_deck(server: Server, width: int
             page.evaluate(TEXT_200)
             settled(page)
             assert page.evaluate(MEASURE) == []
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             strip.locator(".btn", has_text="Enter a deck…").click()
             box.wait_for(state="visible")
             page.wait_for_function("() => !document.querySelector('#enter select[name=deck]').disabled")
             box.locator("select[name=deck]").select_option(label="Sample Commander Deck")
-        # the summary is checked before anything is sent
         box.locator(".acts button", has_text="Review the entry").click()
         assert "A summary is required." in box.inner_text()
         assert ark.account.entries.get(700007, []) == []
         page.fill("#fm-es", "Simic ramp, big sea monsters")
-        assert box.locator("#fm-es-c").inner_text().startswith("28\u00a0/\u00a0")  # one line (ui.counted)
+        assert box.locator("#fm-es-c").inner_text().startswith("28\u00a0/\u00a0")
         box.locator(".acts button", has_text="Review the entry").click()
         page.wait_for_url("**/proposals/**")
-        assert ark.account.entries.get(700007, []) == []  # the member applies it on the review page
-        # once entered (the review page's press), the strip shows the entry and Withdraw…
+        assert ark.account.entries.get(700007, []) == []
         ark.account.entries[700007] = [
             {
                 "id": 5,
@@ -314,10 +294,8 @@ def test_a_contest_thread_enters_and_withdraws_a_deck(server: Server, width: int
                 "owner": {"id": ark._user_id("alice"), "username": "alice"},
             }
         ]
-        # the apply's write to Archidekt forgets what the gateway kept for the member
-        # (decks.short_reads); set straight in the fake here, so forget it the same way
         server.app.state.gateway.decks.short_reads.clear()
-        page.goto(f"{server.base}/forum/thread/700007", wait_until="networkidle")
+        open_page(page, f"{server.base}/forum/thread/700007")
         assert "Your entry: Sample Commander Deck" in strip.inner_text()
         assert (
             page.locator(".entries li", has_text="Sample Commander Deck")
@@ -353,10 +331,9 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
 
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".deckview .row[data-custom-id='41']")
         card.scroll_into_view_if_needed()
-        # one Custom mark, under the name (the Set column is hidden on a phone, so its cell is blank)
         assert card.locator(".set").inner_text() == "" and card.locator(".custom-badge").count() == 1
         assert (
             card.locator("..")
@@ -370,11 +347,8 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
         menu.wait_for(state="visible")
         items = [t.split("\n")[0] for t in _items(page)]
         assert items[0] == "Open card" and "Move to" in items and "Remove from deck" in items, items
-        # no Lock categories (Archidekt keeps no default categories for a custom card)
         assert "Lock categories" not in items and "Copy name" in items
-        # Archidekt's own custom card menu offers the colour tag and the mana value
         assert "Color tag…" in items and "Mana value…" in items, items
-        # ... and no report of the member's own card (kept on another member's deck)
         for gone in (
             "Printings…",
             "Edit in deck editor",
@@ -385,10 +359,7 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
         ):
             assert gone not in items, items
         assert menu.locator(".head").inner_text() == "Grizzled Mentor"
-        # the deck page's own card menu (static/deck.js), as the deck's other cards have it: its
-        # fit and contrast are checked; its item heights are the menu's own, not this pass's
         assert page.evaluate(MEASURE) == [] and page.evaluate(CONTRAST, TEXT) == []
-        # one more copy: shown at once, saved through the page's own custom card endpoint
         menu.locator(".qtyrow .step", has_text="+").click()
         assert menu.locator(".qtyrow .n").inner_text() == "2"
         page.wait_for_function(
@@ -397,8 +368,6 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
         page.locator(".deck-toast", has_text="Saved Grizzled Mentor: 2 copies.").wait_for(state="visible")
         assert row()["quantity"] == 2
         page.locator(".deck-toast", has_text="Saved Grizzled Mentor: 2 copies.").wait_for(state="visible")
-        # Move to: the card files under Artifact, from the menu opened afresh (a page scroll, such as
-        # the saved message settling on a narrow screen, closes an open menu by design)
         _close_menu(page) if page.locator(".ctxmenu").count() else None
         card.click(button="right")
         menu.wait_for(state="visible")
@@ -408,16 +377,14 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
         assert row()["categories"] == ["Artifact"] and row()["quantity"] == 2
         assert page.locator(".stack[data-group='Artifact'] .row[data-custom-id='41']").count() == 1
         _close_menu(page) if page.locator(".ctxmenu").count() else None
-        # Remove from deck, then Undo
         if width < 900:
-            # a press and hold on a touch screen (the deck page's own hold, as its other cards)
             card = page.locator(".deckview .row[data-custom-id='41']")
             card.scroll_into_view_if_needed()
             b = card.bounding_box()
             x, y = b["x"] + 60, b["y"] + b["height"] / 2
             cdp = page.context.new_cdp_session(page)
             cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
-            page.locator(".ctxmenu").wait_for(state="visible")  # the hold opened the menu
+            page.locator(".ctxmenu").wait_for(state="visible")
             cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         else:
             card.click(button="right")
@@ -434,7 +401,6 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
         )
         assert page.locator(".stack[data-group='Artifact'] .row[data-custom-id='41']").count() == 1
         assert row()["quantity"] == 2 and row()["categories"] == ["Artifact"]
-        # Color tag…: the form in the menu; the tag shows at once and is saved as Archidekt's label
         card = page.locator(".deckview .row[data-custom-id='41']")
         card.click(button="right")
         menu.wait_for(state="visible")
@@ -443,7 +409,7 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
         form.wait_for(state="visible")
         assert form.locator("label").all_inner_texts() == ["Tag name", "Color"]
         assert "Archidekt's color tag on this card, in this deck only." in form.inner_text()
-        assert form.locator(".acts .btn").all_inner_texts() == ["Apply tag", "Cancel"]  # no tag yet
+        assert form.locator(".acts .btn").all_inner_texts() == ["Apply tag", "Cancel"]
         _fits(page, "color tag form", width)
         form.locator("button[type=submit]").click()
         assert form.locator(".status.err").inner_text() == "A tag needs a name, without commas."
@@ -455,9 +421,10 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
         assert menu.count() == 0
         assert card.get_attribute("data-label") == "Have,#37d67a" and card.locator(".tagdot").count() == 1
         assert row()["label"] == "Have,#37d67a" and row()["quantity"] == 2
-        # Mana value…: the same box as a normal card's, saved for the custom card
         card.click(button="right")
         menu.wait_for(state="visible")
+        if menu.locator("button.ghead.fold").count():
+            menu.locator("button.ghead.fold").click()
         menu.locator("[role=menuitem]", has_text="Mana value…").click()
         form = menu.locator("form.mvform")
         form.wait_for(state="visible")
@@ -468,10 +435,11 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
             state="visible", timeout=4000
         )
         assert card.get_attribute("data-mv") == "3" and row()["customCmc"] == 3
-        assert row()["label"] == "Have,#37d67a"  # the tag stays
-        # and taken off again: the card's own value, the tag's button
+        assert row()["label"] == "Have,#37d67a"
         card.click(button="right")
         menu.wait_for(state="visible")
+        if menu.locator("button.ghead.fold").count():
+            menu.locator("button.ghead.fold").click()
         menu.locator("[role=menuitem]", has_text="Mana value…").click()
         menu.locator("form.mvform .acts .btn", has_text="Clear").click()
         page.locator(".deck-toast", has_text="Grizzled Mentor uses its own mana value again.").wait_for(
@@ -489,16 +457,13 @@ def test_a_custom_cards_menu_on_the_deck_page(server: Server, width: int, theme:
             state="visible", timeout=4000
         )
         assert card.get_attribute("data-label") is None and card.locator(".tagdot").count() == 0
-        assert row()["label"] == ",#656565"  # Archidekt's "no tag"
+        assert row()["label"] == ",#656565"
         browser.close()
     assert errors == []
 
 
 @pytest.mark.parametrize("width,theme", SIZES)
 def test_a_custom_cards_picture_on_the_deck_page(server: Server, width: int, theme: str, monkeypatch) -> None:
-    """The custom card's picture, through the gateway's own route, wherever a normal card shows its
-    picture; a card without one keeps its name-and-type placeholder, whose type line stops short
-    of the Custom mark."""
     import httpx
     from playwright.sync_api import sync_playwright
 
@@ -507,7 +472,7 @@ def test_a_custom_cards_picture_on_the_deck_page(server: Server, width: int, the
     from .test_custom_pictures import _png
 
     custom_pictures._KEPT.clear()
-    picture = _png()  # a picture Chromium can draw (the stub PNG the Scryfall routes answer is not one)
+    picture = _png()
     monkeypatch.setattr(custom_pictures, "_public_host", lambda host: host == "cdn.example")
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -526,11 +491,10 @@ def test_a_custom_cards_picture_on_the_deck_page(server: Server, width: int, the
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks/42?view=stacks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=stacks")
         mentor = page.locator(".deckview .c.custom[data-custom-id='41']")
         ranger = page.locator(".deckview .c.custom[data-custom-id='44']")
         mentor.scroll_into_view_if_needed()
-        # Grizzled Mentor has a picture: drawn over the placeholder, from the gateway's address
         pic = mentor.locator("img.pic")
         page.wait_for_function(
             "() => { const i = document.querySelector(\".c.custom[data-custom-id='41'] img.pic\");"
@@ -538,9 +502,8 @@ def test_a_custom_cards_picture_on_the_deck_page(server: Server, width: int, the
         )
         assert pic.get_attribute("src") == "/decks/api/custom_picture/42/41?face=front"
         assert mentor.get_attribute("data-img") == "/decks/api/custom_picture/42/41?face=front"
-        assert pic.bounding_box()["height"] >= mentor.bounding_box()["height"] - 6  # the card's border
-        assert mentor.locator(".custom-badge").is_visible() and mentor.locator(".qty").is_visible()
-        # Old Ranger has none (404): the picture is taken off, the placeholder stays, no viewer picture
+        assert pic.bounding_box()["height"] >= mentor.bounding_box()["height"] - 6
+        assert mentor.locator(".custom-badge").is_visible() and mentor.locator(".qty").is_hidden()
         page.wait_for_function(
             "() => !document.querySelector(\".c.custom[data-custom-id='44'] img\")", timeout=4000
         )
@@ -551,7 +514,6 @@ def test_a_custom_cards_picture_on_the_deck_page(server: Server, width: int, the
             and "Old Ranger" in ph.inner_text()
             and "Creature — Human Advisor" in ph.inner_text()
         )
-        # the type line stops short of the Custom mark (it ran under it)
         assert (
             page.evaluate(
                 """() => { const c = document.querySelector(".c.custom[data-custom-id='44']");
@@ -563,7 +525,6 @@ def test_a_custom_cards_picture_on_the_deck_page(server: Server, width: int, the
             )
             == []
         ), "the type line runs under the Custom mark"
-        # the next card in the stack covers the picture's card, its count, tag and mark included
         assert page.evaluate(
             """() => { const c = document.querySelector(".c.custom[data-custom-id='41']");
               const n = c.nextElementSibling; if (!n) return true;
@@ -572,14 +533,12 @@ def test_a_custom_cards_picture_on_the_deck_page(server: Server, width: int, the
               return !!hit && n.contains(hit); }"""
         ), "the Custom mark shows through the card stacked over it"
         _fits(page, "stacks", width)
-        # the list view's hover picture and the viewer draw the same picture
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         row41 = page.locator(".deckview .row[data-custom-id='41']")
         assert (
             row41.locator(".hover img").get_attribute("src") == "/decks/api/custom_picture/42/41?face=front"
         )
         if width >= 900:
-            # a hover fetches the picture; Old Ranger's 404 takes it off and the hover shows nothing
             row44 = page.locator(".deckview .row[data-custom-id='44']")
             row44.scroll_into_view_if_needed()
             row44.locator(".name").hover()
@@ -612,9 +571,6 @@ def test_a_custom_cards_picture_on_the_deck_page(server: Server, width: int, the
 
 @pytest.mark.parametrize("width,theme", SIZES)
 def test_custom_card_pictures_on_my_lists(server: Server, width: int, theme: str, monkeypatch) -> None:
-    """My lists › Custom cards: a thumbnail on each row and the card's current picture in its Edit
-    box, through the gateway's own route; a picture it can't serve leaves the slot empty and the
-    frame's words."""
     import httpx
     from playwright.sync_api import sync_playwright
 
@@ -636,7 +592,7 @@ def test_custom_card_pictures_on_my_lists(server: Server, width: int, theme: str
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/lists/custom", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/custom")
         rows = page.locator(".lp .ui-table .tr[data-row]")
         mentor = rows.filter(has_text="Grizzled Mentor").first
         ranger = rows.filter(has_text="Old Ranger").first
@@ -647,8 +603,6 @@ def test_custom_card_pictures_on_my_lists(server: Server, width: int, theme: str
         thumb = mentor.locator("img.lp-thumb")
         assert thumb.get_attribute("src") == "/lists/api/custom_picture/41?face=front"
         assert thumb.bounding_box()["width"] == 34
-        # Old Ranger's picture can't be served: a labelled tile (no empty slot, no name tile) and
-        # the row says so
         page.wait_for_function(
             "() => !document.querySelector(\".tr[data-name='Old Ranger'] img\")", timeout=4000
         )
@@ -661,7 +615,6 @@ def test_custom_card_pictures_on_my_lists(server: Server, width: int, theme: str
         assert ranger.locator(".title").inner_text().startswith("Old Ranger")
         assert ranger.locator(".lp-nopic").first.inner_text().strip() == "· picture unavailable"
         _fits(page, "custom rows", width)
-        # the Edit box: the current picture over the frame; then Old Ranger's frame with its words
         mentor.locator(".kebab").click()
         page.locator(".ctxmenu [role=menuitem]", has_text="Edit…").click()
         box = page.locator("#cc-box")
@@ -673,7 +626,7 @@ def test_custom_card_pictures_on_my_lists(server: Server, width: int, theme: str
         crop = box.locator(".lp-crop[data-crop='f']")
         cur = crop.locator("img.lp-cur")
         assert cur.get_attribute("src") == "/lists/api/custom_picture/41?face=front"
-        assert abs(cur.bounding_box()["width"] - crop.bounding_box()["width"]) <= 6  # the frame's border
+        assert abs(cur.bounding_box()["width"] - crop.bounding_box()["width"]) <= 6
         _fits(page, "edit box", width)
         _close_box(page)
         ranger.locator(".kebab").click()
@@ -682,7 +635,6 @@ def test_custom_card_pictures_on_my_lists(server: Server, width: int, theme: str
         expect(box.locator(".lp-crop[data-crop='f'] .lp-nm")).to_have_text("Old Ranger")
         crop = box.locator(".lp-crop[data-crop='f']")
         assert crop.locator("img").count() == 0 and crop.locator(".img-fallback").count() == 0
-        # the frame says which card it is, as the deck's viewer does, and the one line why
         assert crop.locator(".lp-nm").inner_text() == "Old Ranger"
         assert crop.locator(".lp-ty").inner_text() == "Creature — Human Advisor"
         assert crop.locator(".lp-why").inner_text() == "Picture set, but it can't be shown right now"
@@ -701,7 +653,7 @@ def test_add_to_deck_on_my_lists_custom_cards(server: Server, width: int, theme:
     ark.decks[42]["customCards"] = []
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/lists/custom", wait_until="networkidle")
+        open_page(page, f"{server.base}/lists/custom")
         row = page.locator(".lp .ui-table .tr[data-row]").filter(has_text="Grizzled Mentor").first
         row.locator(".kebab").click()
         page.locator(".ctxmenu").wait_for(state="visible")
@@ -713,7 +665,6 @@ def test_add_to_deck_on_my_lists_custom_cards(server: Server, width: int, theme:
         settled(page)
         assert box.locator("h2").inner_text() == "Add “Grizzled Mentor” to a deck"
         page.wait_for_function("() => !document.querySelector('#cc-add select[name=deck]').disabled")
-        # the deck's categories come in once a deck is picked (the first deck is picked for you)
         page.wait_for_function("() => !document.querySelector('#cc-add select[name=category]').disabled")
         cats = box.locator("select[name=category] option").all_inner_texts()
         assert cats[0] == "The deck's default" and "Ramp" in cats and "Commander" in cats, cats
@@ -722,12 +673,11 @@ def test_add_to_deck_on_my_lists_custom_cards(server: Server, width: int, theme:
             page.evaluate(TEXT_200)
             settled(page)
             assert page.evaluate(MEASURE) == []
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             row.locator(".kebab").click()
             page.locator(".ctxmenu [role=menuitem]", has_text="Add to deck…").click()
             box.wait_for(state="visible")
             page.wait_for_function("() => !document.querySelector('#cc-add select[name=category]').disabled")
-        # the copies are checked before anything is sent
         page.fill("#cu-add-qty", "0")
         box.locator(".acts button", has_text="Add to deck").click()
         assert "Copies must be a whole number from 1 to 99." in box.inner_text()

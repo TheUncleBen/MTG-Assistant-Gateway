@@ -1,7 +1,3 @@
-"""MCP tools for the member's account-wide Archidekt lists (0.7.43, account_lists.py): one read
-and one write for category templates, default categories, color tags, pinned cards and custom
-cards."""
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -22,7 +18,6 @@ LIST_FIELD = Field(
 
 
 def add_list_tools(state: AppState, h: SimpleNamespace) -> None:
-    """Register get_my_lists and propose_list_change."""
     _proposal = h._proposal
     _sub = h._sub
     server = h.server
@@ -84,7 +79,6 @@ def add_list_tools(state: AppState, h: SimpleNamespace) -> None:
             Field(description="The changes to that list, each with op (see the description)."),
         ],
     ) -> CallToolResult:
-        # every other propose tool names a change's kind "action": taken here for "op" too
         changes = [
             {"op": c["action"], **{k: v for k, v in c.items() if k != "action"}}
             if isinstance(c, dict) and "op" not in c and "action" in c

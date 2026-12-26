@@ -12,7 +12,7 @@ class PushTest {
     @Test fun onlyGatewayMadeTopicsAreKeys() {
         assertTrue(Push.isKey(key))
         assertFalse(Push.isKey(null))
-        assertFalse(Push.isKey("mtg-my-own-topic-1234")) // one a member typed before 0.7.30
+        assertFalse(Push.isKey("mtg-my-own-topic-1234"))
         assertFalse(Push.isKey(key + "x"))
         assertFalse(Push.isKey("mtg-AbCdEfGhIjKlMnOpQr/t_-"))
     }
@@ -41,7 +41,7 @@ class PushTest {
         assertEquals(Push.Action.Alive, Push.parse("""{"id":"o1","event":"open"}"""))
         assertEquals(Push.Action.Skip, Push.parse("""{"event":"poll_request"}"""))
         assertEquals(Push.Action.Skip, Push.parse("not json"))
-        assertEquals(Push.Action.Skip, Push.parse("""{"event":"message","id":"x"}""")) // no usable id
+        assertEquals(Push.Action.Skip, Push.parse("""{"event":"message","id":"x"}"""))
     }
 
     @Test fun longTextsAreCut() {
@@ -58,20 +58,15 @@ class PushTest {
     }
 
     @Test fun beforeAnyMessageSinceIsTheLastLinesTime() {
-        // a stream that stalled before its first message: the next connection starts a minute
-        // before the gateway's time on the last line the app got, so nothing sent meanwhile is
-        // lost, even from an ntfy whose clock runs up to a minute behind the gateway's (audit AX3)
         assertEquals(60L, Push.SINCE_MARGIN_S)
         assertEquals("1794368980", Push.since(null, 1794369040L))
-        assertEquals("m1AbCdEf9", Push.since("m1AbCdEf9", 1794369040L)) // a message id wins
+        assertEquals("m1AbCdEf9", Push.since("m1AbCdEf9", 1794369040L))
         assertEquals("1794368980", Push.since("1&x=2", 1794369040L))
-        assertNull(Push.since(null, 5L)) // not a Unix time the gateway takes
+        assertNull(Push.since(null, 5L))
         assertNull(Push.since(null, null))
     }
 
     @Test fun aGatewayClockAheadOfNtfysStillGetsTheMessage() {
-        // the gateway's keepalive says 1794369040, while ntfy, 30 s behind, stamped the message
-        // sent meanwhile 1794369015: ntfy's since= (a time) brings it, as it is after the start
         val since = Push.since(null, 1794369040L)!!.toLong()
         assertTrue("since $since is after the message's time", 1794369015L >= since)
     }
@@ -86,19 +81,17 @@ class PushTest {
 
     @Test fun backoffDoublesUpToFiveMinutes() {
         assertEquals(listOf(5L, 10L, 20L, 40L, 80L, 160L, 300L, 300L, 300L), (1..9).map { Push.backoffSeconds(it, 0.0) })
-        assertEquals(6L, Push.backoffSeconds(1, 1.0)) // up to a fifth more, spread over phones
+        assertEquals(6L, Push.backoffSeconds(1, 1.0))
         assertEquals(300L, Push.backoffSeconds(30, 1.0))
     }
 
     @Test fun theNextTryAndTheQuietConnectionCheckAreAlarms() {
-        // waiting: the alarm is the next try itself, so deep sleep can't hold it back
         assertEquals(1_000_000L, Push.nextAlarm(connected = false, retryAt = 1_000_000L, lastLineAt = 0L))
-        // connected: a little after the moment the connection would count as dead
         val at = Push.nextAlarm(connected = true, retryAt = 0L, lastLineAt = 500_000L)
         assertEquals(500_000L + Push.READ_TIMEOUT_MS + Push.ALARM_SLACK_MS, at)
         assertTrue(Push.stale(500_000L, at))
         assertFalse(Push.stale(500_000L, 500_000L + Push.READ_TIMEOUT_MS))
-        assertTrue(Push.TRY_HOLD_MS > 20_000L) // the wake lock outlasts the connect timeout
+        assertTrue(Push.TRY_HOLD_MS > 20_000L)
     }
 
     @Test fun onlyTheGatewaysOwnRefusalsStopThePhone() {
@@ -108,7 +101,7 @@ class PushTest {
         assertEquals(Push.Refusal.STOP, Push.refusal(404, """{"ok":false,"error":"not_set_up"}"""))
         assertEquals(Push.Refusal.RETRY, Push.refusal(403, "<html>a proxy's page</html>"))
         assertEquals(Push.Refusal.RETRY, Push.refusal(401, null))
-        assertEquals(Push.Refusal.RETRY, Push.refusal(404, "Not Found")) // an older gateway, or a proxy
+        assertEquals(Push.Refusal.RETRY, Push.refusal(404, "Not Found"))
         assertEquals(Push.Refusal.RETRY, Push.refusal(429, """{"ok":false,"error":"too_many"}"""))
         assertEquals(Push.Refusal.RETRY, Push.refusal(503, """{"ok":false,"error":"unavailable"}"""))
         assertEquals(Push.Refusal.RETRY, Push.refusal(502, ""))
@@ -120,14 +113,13 @@ class PushTest {
         assertFalse(seen.first("aaaaaaaa1"))
         assertTrue(seen.first("aaaaaaaa2"))
         assertTrue(seen.first("aaaaaaaa3"))
-        assertTrue(seen.first("aaaaaaaa4")) // the oldest goes
+        assertTrue(seen.first("aaaaaaaa4"))
         assertEquals("aaaaaaaa2,aaaaaaaa3,aaaaaaaa4", seen.stored())
         val again = Push.Seen(seen.stored() + ",bad id,", size = 3)
         assertFalse(again.first("aaaaaaaa4"))
         assertTrue(again.first("aaaaaaaa1"))
     }
 
-    // 0.7.47: each kind of alert has its own channel, group and words; a kept alert can be marked read
     @Test fun aKeptAlertCarriesItsKindAndItsOwnTag() {
         val a = Push.parse(
             """{"id":"m4AbCdEf9","event":"message","sequence_id":"a-17","tags":["price"],""" +
@@ -142,7 +134,6 @@ class PushTest {
             a,
         )
         assertEquals(Push.Action.Remove("a-17"), Push.parse("""{"event":"message_delete","sequence_id":"a-17"}"""))
-        // an unknown tag (a newer gateway's kind) is no kind: the general channel
         val b = Push.parse("""{"id":"m5AbCdEf9","event":"message","tags":["sparkles"],"message":"x"}""") as Push.Action.Show
         assertEquals("", b.kind)
     }
@@ -154,7 +145,6 @@ class PushTest {
         assertEquals(Push.Channel("report", Push.Level.DEFAULT), Push.channelFor("report"))
         assertEquals(Push.Channel("archidekt", Push.Level.DEFAULT), Push.channelFor("archidekt"))
         assertEquals(Push.Channel("summary", Push.Level.LOW), Push.channelFor("summary"))
-        // a test, and a message from a gateway before 0.7.47: the old channel, as before
         assertEquals(Push.Channel("messages", Push.Level.DEFAULT), Push.channelFor(""))
         assertEquals(Push.Channel("messages", Push.Level.DEFAULT), Push.channelFor("test"))
         assertEquals(Push.KINDS.keys, setOf("waiting", "applied", "report", "price", "archidekt", "account", "summary", "gateway"))
@@ -168,7 +158,7 @@ class PushTest {
 
     @Test fun onlyAKeptAlertCanBeMarkedRead() {
         assertTrue(Push.markable("a-17"))
-        assertFalse(Push.markable("deck-42")) // what waits leaves once it is applied or rejected
+        assertFalse(Push.markable("deck-42"))
         assertFalse(Push.markable("m1AbCdEf9"))
         assertEquals("""{"tag":"a-17"}""", Push.readBody("a-17"))
     }

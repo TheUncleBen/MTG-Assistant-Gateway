@@ -1,8 +1,3 @@
-"""The setup hub: one /install page with a section for Claude, Claude Code, ChatGPT, Codex,
-the assistant skill and the Android app, and /install.md, both from one step list. The old
-addresses keep working: /skill and /app lead to their section, and the downloads stay where they
-were."""
-
 from __future__ import annotations
 
 import dataclasses
@@ -12,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from mtg_gateway import setup_hub
+from mtg_gateway import setup_hub, ui
 
-from .conftest import GATEWAY, FakeIdP, Harness, make_settings, running
+from .conftest import ANDROID_BROWSER_UA, GATEWAY, FakeIdP, Harness, make_settings, running
 from .test_decks_and_proxy import Browser
 
 REPO = Path(__file__).resolve().parent.parent
@@ -35,8 +30,6 @@ async def harness(tmp_path: Path, idp: FakeIdP, monkeypatch: pytest.MonkeyPatch)
 
 
 async def test_page_and_markdown_come_from_one_step_list(harness: Harness) -> None:
-    """Every step of every section, as the step list writes it, is on the page and in the
-    Markdown, numbered the same way: there is no second copy of the steps to drift."""
     b = Browser(harness)
     try:
         await b.login("/install")
@@ -46,17 +39,16 @@ async def test_page_and_markdown_come_from_one_step_list(harness: Harness) -> No
             ctx = setup_hub.Context(GATEWAY, "MTG Assistant Gateway", app={"cert_sha256": "ab" * 32})
             sec = setup_hub.section(key, ctx)
             assert f"## {sec.heading}" in md, key
-            # a block the page alone carries (the QR code) is not in the Markdown
             md_blocks = setup_hub.section(key, dataclasses.replace(ctx, page=False)).blocks
             for block in sec.blocks:
                 in_md = block in md_blocks
                 if block.steps:
-                    # the same number of numbered steps in each
                     ol = page.split(f"<h2>{html.escape(block.title or sec.heading)}</h2>", 1)[1]
                     ol = ol[ol.index("<ol class='setup'>") : ol.index("</ol>")]
                     assert ol.count("<li>") == len(block.steps), (key, block.title)
                 for n, step in enumerate(block.steps, 1):
-                    assert setup_hub.inline_html(step.text, GATEWAY) in page, (key, step.text)
+                    plain = page.replace("\xa0", " ")
+                    assert setup_hub.inline_html(step.text, GATEWAY) in plain, (key, step.text)
                     assert not in_md or f"{n}. {step.text}" in md, (key, step.text)
                 for para in block.paras:
                     assert setup_hub.inline_html(para, GATEWAY) in page, (key, para)
@@ -69,6 +61,7 @@ async def test_the_hub_has_every_section_with_steps_copy_buttons_and_icon(harnes
     b = Browser(harness)
     try:
         await b.login("/install")
+        b.http.headers["User-Agent"] = ANDROID_BROWSER_UA
         hub = (await b.http.get("/install")).text
         for key in ("claude", "claude-code", "chatgpt", "codex", "skill", "android"):
             assert f"href='/install?for={key}'" in hub, key
@@ -77,14 +70,13 @@ async def test_the_hub_has_every_section_with_steps_copy_buttons_and_icon(harnes
         assert re.search(r"href='/static/gateway-icon-connector.png\?v=[0-9a-f]{12}' download=", gpt)
         skill = (await b.http.get("/install?for=skill")).text
         assert "href='/skill/mtg-gateway.zip'" in skill and "data-copy='gpt-text'" in skill
-        android = (await b.http.get("/install?for=android")).text
+        android = (await b.http.get("/install?for=android")).text.replace("\xa0", " ")
         assert "href='/app/mtg-assistant-gateway.apk'" in android and "0.7.24" in android
         assert "ab" * 32 in android
     finally:
         await b.aclose()
 
 
-# Research notes, not instructions: where a fact came from, when it was tested, how sure we are.
 RESEARCH_WORDING = re.compile(
     r"\(reported|reportedly|\breported by\b|not documented|documented by|undocumented|"
     r"OpenAI's (pages|help|documentation)|Anthropic's|according to (OpenAI|Anthropic)|"
@@ -95,15 +87,12 @@ RESEARCH_WORDING = re.compile(
 
 
 async def test_no_section_reads_like_research_notes(harness: Harness) -> None:
-    """The setup steps are plain instructions: no sources cited, no test dates, no hedges such
-    as "(reported)" or "not documented", on the page or in the Markdown, for every section."""
     b = Browser(harness)
     try:
         await b.login("/install")
         for key in ("", *setup_hub.SECTIONS):
             query = f"?for={key}" if key else ""
             page = (await b.http.get(f"/install{query}")).text
-            # the ChatGPT instructions box is text for the assistant (it names a `verified` field)
             page = re.sub(r"<textarea[^>]*>.*?</textarea>", "", page, flags=re.DOTALL)
             md = (await harness.http.get(f"/install.md{query}")).text
             for where, text in (("page", page), ("md", md)):
@@ -114,7 +103,6 @@ async def test_no_section_reads_like_research_notes(harness: Harness) -> None:
 
 
 async def test_old_addresses_keep_working(harness: Harness) -> None:
-    # signed out: the downloads ask for the same sign-in as before; the pages read signed out (C2)
     for path, back in (("/skill/mtg-gateway.zip", "/skill"), ("/app/mtg-assistant-gateway.apk", "/app")):
         r = await harness.http.get(path)
         assert r.status_code == 302 and r.headers["location"] == f"/login?next={back}", path
@@ -138,22 +126,19 @@ async def test_old_addresses_keep_working(harness: Harness) -> None:
 
 async def test_the_public_markdown_keeps_the_signed_in_parts_on_the_page(harness: Harness) -> None:
     md = (await harness.http.get("/install.md")).text
-    assert "## Assistant skill" not in md and "## Android app" not in md  # the assistants' steps only
+    assert "## Assistant skill" not in md and "## Android app" not in md
     assert "`?for=skill` and `?for=android`" in md
     skill = (await harness.http.get("/install.md?for=skill")).text
     assert f"They are on {GATEWAY}/install?for=skill after you sign in." in skill
     assert "<textarea" not in skill
     android = (await harness.http.get("/install.md?for=android")).text
     assert f"[Download the app (APK)]({GATEWAY}/app/mtg-assistant-gateway.apk)" in android
-    assert "ab" * 32 not in android  # the facts are the signed-in page's
+    assert "ab" * 32 not in android
 
 
 def test_connect_doc_points_at_the_hub() -> None:
     doc = (REPO / "docs" / "CONNECT.md").read_text(encoding="utf-8")
     assert "/install?for=skill" in doc and "/install?for=android" in doc
-
-
-# -- the approved layout (F11, F12): the app list beside the steps, one orange button a section --
 
 
 async def test_the_app_list_is_a_grouped_list_and_the_drop_down_marks_the_picked_app(
@@ -162,13 +147,10 @@ async def test_the_app_list_is_a_grouped_list_and_the_drop_down_marks_the_picked
     b = Browser(harness)
     try:
         await b.login("/install")
+        b.http.headers["User-Agent"] = ANDROID_BROWSER_UA
         hub = (await b.http.get("/install")).text
-        # the purpose line under the title; the page is the standard's narrow column
-        # (docs/UI-STANDARD.md: Install is a narrow page with an inset grouped list)
         assert "<div class='ui-head'><h1>Guided setup</h1></div><p class='ui-sub'>" in hub
         assert setup_hub.PURPOSE in hub and "class='wrap ui-narrow'" in hub
-        # no app picked yet: the apps as one grouped list under the shared group label, each a
-        # row to its steps; no drop-down beside it (two ways to the same place)
         assert (
             "<nav class='pick' aria-labelledby='pick-h'><section class='ygrp'>"
             "<h2 class='ui-group' id='pick-h'>Which app will you use?</h2><div class='rows'>" in hub
@@ -179,15 +161,11 @@ async def test_the_app_list_is_a_grouped_list_and_the_drop_down_marks_the_picked
         assert "Pick one to see only the steps that work there." not in hub
         assert "Other sections:" not in hub and "btn-primary' href='/install?for=" not in hub
         assert ".inst .cols" not in hub
-        # the first screen: the intro, the phone note and the Connector URL; its address is a link
-        assert (
-            f"<a class='mdaddr' href='{GATEWAY}/install.md'><code>{GATEWAY}/<wbr>install.md</code></a>" in hub
-        )
+        addr = ui.whole_tokens(GATEWAY + "/install.md", "/_.:?&=|-")
+        assert f"<a class='mdaddr' href='{GATEWAY}/install.md'><code>{addr}</code></a>" in hub
         assert f"<p>{setup_hub.INTRO}</p>" in hub.replace("&#x27;", "'")
         assert "data-copy='mcp-url'" in hub and "On a phone?" in hub
-        # a picked app: named in the "Steps for:" drop-down and tinted in its list (aria-current),
-        # every other app one press away there; no orange button
-        claude = (await b.http.get("/install?for=claude")).text
+        claude = (await b.http.get("/install?for=claude")).text.replace("\xa0", " ")
         assert (
             "<a href='/install?for=claude' aria-current='true'>Claude: web, desktop, iPhone and Android</a>"
             in claude
@@ -222,7 +200,7 @@ async def test_each_section_has_one_orange_button(harness: Harness) -> None:
                 page,
             )
             assert found == orange, (key, found)
-        claude = (await b.http.get("/install?for=claude")).text
+        claude = (await b.http.get("/install?for=claude")).text.replace("\xa0", " ")
         assert re.search(
             r"<a class='btn' href='/plugin/mtg-gateway.zip'><svg.*?</svg> Download the plugin \(ZIP\)</a>",
             claude,
@@ -235,14 +213,11 @@ async def test_the_approved_wording_changes(harness: Harness, monkeypatch: pytes
     b = Browser(harness)
     try:
         await b.login("/install")
-        claude = (await b.http.get("/install?for=claude")).text
-        # F12: the test step is a plain ask, not a tool name
+        claude = (await b.http.get("/install?for=claude")).text.replace("\xa0", " ")
         assert "Ask your assistant “Who am I on the MTG gateway?” It should answer with your name." in claude
         assert "whoami" not in claude.split("<h2>After connecting</h2>", 1)[1]
-        android = (await b.http.get("/install?for=android")).text
+        android = (await b.http.get("/install?for=android")).text.replace("\xa0", " ")
         assert "Play Protect may warn that the developer is unknown. That is expected" in android
-        # The owner (25 Oct): a Samsung phone installs nothing while Auto Blocker is on, updates included,
-        # and Play Protect's offer to scan the app may be taken or not
         blocker = (
             "turn <strong>Auto Blocker</strong> off (Settings &gt; Security and privacy &gt; Auto Blocker)"
         )
@@ -250,9 +225,8 @@ async def test_the_approved_wording_changes(harness: Harness, monkeypatch: pytes
         assert "neither this app nor its updates" in android
         assert "It may also offer to scan the app first: scanning it or not are both fine." in android
         assert "with Auto Blocker still off on a Samsung phone" in android
-        assert "Update saves the checked file to your Downloads" in android  # 0.7.47: no in-app installer
+        assert "Update saves the checked file to your Downloads" in android
         assert "unverified" not in android
-        # the Markdown keeps its lead and the same intro
         md = (await harness.http.get("/install.md")).text
         assert md.splitlines()[2] == f"{setup_hub.MD_LEAD} {setup_hub.INTRO}"
         assert "Ask your assistant “Who am I on the MTG gateway?” It should answer with your name." in md
@@ -273,11 +247,11 @@ async def test_without_an_app_file_the_page_speaks_to_members(
             assert "<h2>No app file on this gateway</h2>" in page
             assert (
                 "<p>The person who runs this gateway hasn't added the app file yet. In the meantime, "
-                f"open <strong>{GATEWAY}</strong> in your phone's browser and add it to your home "
+                "open this gateway's address in your phone's browser and add it to your home "
                 "screen.</p>" in page
             )
+            assert f"data-value='{GATEWAY}'" in page and f"<strong>{GATEWAY}</strong>" not in page
             assert "docs/ANDROID.md" not in page and "If you run the gateway" not in page
-            # no odd way out of a setup page (review F6): the app list beside it is the way on
             assert "Back to decks" not in page and "btn-primary" not in page
         finally:
             await b.aclose()
@@ -289,9 +263,6 @@ APP_UA = {
 
 
 async def test_app_mode_hides_android_choice(harness: Harness) -> None:
-    """Review F6: inside the Android app, Guided setup offers no Android app download (only what
-    makes sense on a platform is removed); its old address leads to Account, whose This app list
-    has Check for app updates."""
     b = Browser(harness)
     try:
         await b.login("/install")
@@ -300,17 +271,13 @@ async def test_app_mode_hides_android_choice(harness: Harness) -> None:
         assert "href='/install?for=skill'" in app and "href='/install?for=claude'" in app
         r = await b.http.get("/install?for=android", headers=APP_UA)
         assert r.status_code == 303 and r.headers["location"] == "/account"
-        # the website keeps it
-        web = (await b.http.get("/install")).text
+        web = (await b.http.get("/install", headers={"User-Agent": ANDROID_BROWSER_UA})).text
         assert "href='/install?for=android'" in web
     finally:
         await b.aclose()
 
 
 def test_a_computer_shows_a_qr_code_that_opens_the_android_section_on_the_phone() -> None:
-    """0.7.47 (owner, 2026-11-10: installing should be as easy as possible): the Android section
-    carries a QR code of its own address, so a phone's camera opens it there. The page only: phones
-    hide it (theme.py) and the Markdown leaves it out."""
     from mtg_gateway import theme
 
     url = "https://mtg.example.com"
@@ -328,3 +295,18 @@ def test_a_computer_shows_a_qr_code_that_opens_the_android_section_on_the_phone(
     css = Path(theme.__file__).read_text(encoding="utf-8")
     assert "@media (hover:none) and (pointer:coarse){.qr-desk{display:none}}" in css
     assert ".qr-code svg{display:block;background:#fff" in css
+
+
+@pytest.mark.parametrize("version", ["2027.01.05", "2026.12.24.1", "0.7.47"])
+async def test_account_names_a_dated_app_version(harness: Harness, version: str) -> None:
+    ua = {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 16; wv) Chrome/140 Mobile Safari/537.36 "
+        f"MTGAssistant/{version}"
+    }
+    b = Browser(harness)
+    try:
+        await b.login("/account")
+        page = (await b.http.get("/account", headers=ua)).text
+        assert "Check for app updates" in page and f">{version}<" in page
+    finally:
+        await b.aclose()

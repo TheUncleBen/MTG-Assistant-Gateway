@@ -1,25 +1,4 @@
 #!/usr/bin/env python3
-"""A stand-in gateway for the app's notification tests on an emulator (push-test.sh).
-
-It serves the gateway's notification stream (/app/notifications/stream) over https, as the real
-gateway does: one JSON object per line, an ``open`` line first, a ``keepalive`` every few seconds,
-then the messages the test sends. The test drives it on the same port:
-
-  POST /control/send     {"id", "title", "message", "sequence_id"?}  a message to every connection
-  POST /control/delete   {"sequence_id"}                             withdraw a deck's message
-  POST /control/refuse   {"status", "error"}                         refuse from now on, end streams
-  POST /control/drop                                                 end streams (the app reconnects)
-  POST /control/stall                       the open streams stop writing but stay open (a stalled
-                                            connection: the app must notice and connect again)
-  POST /control/press    {"name"}                     the page clicks its button for that app method
-  GET  /control/state    {"connections", "connects", "last_since", "pages": {path: requests}, "seen"}
-
-"seen" is what the page last reported: whether the app's bridge was there and which buttons showed.
-
-Only the key in PUSH_TEST_KEY is accepted. Every other path answers a small page with the account
-menu's App buttons and the gateway's own feedback.js (from PUSH_TEST_STATIC, the gateway's static
-folder), so the test can press each one inside the app. Standard library only.
-"""
 
 from __future__ import annotations
 
@@ -35,7 +14,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 KEY = os.environ.get("PUSH_TEST_KEY", "")
 KEEPALIVE = float(os.environ.get("PUSH_TEST_KEEPALIVE", "5"))
 STATIC = os.environ.get("PUSH_TEST_STATIC", "")
-# The App rows of the gateway's Account page (account_hub.py), as the app's buttons
 PAGE = (
     b"<!doctype html><meta name='viewport' content='width=device-width'><title>Test gateway</title>"
     b"<style>button{display:block;font-size:20px;margin:16px;padding:12px}[hidden]{display:none}</style>"
@@ -44,7 +22,6 @@ PAGE = (
     b"<button type='button' data-native='reload'>Reload</button>"
     b"<button type='button' data-native='changeGateway'>Change gateway</button>"
     b"<script src='/static/feedback.js'></script>"
-    # Reports what it shows, and clicks a button when the test asks (POST /control/press)
     b"<script>(function(){"
     b"function shown(){return Array.prototype.filter.call(document.querySelectorAll('[data-native]'),"
     b"function(b){return !b.hidden;}).map(function(b){return b.getAttribute('data-native');}).join(',');}"
@@ -59,7 +36,7 @@ lock = threading.Lock()
 streams: list[queue.Queue] = []
 state = {"connects": 0, "last_since": None, "refuse": None, "press": None, "seen": None}
 pages: dict[str, int] = {}
-history: list[dict] = []  # sent messages, for since=
+history: list[dict] = []
 
 
 def _publish(event: dict) -> None:
@@ -71,7 +48,7 @@ def _publish(event: dict) -> None:
 
 
 class Handler(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.0"  # a stream ends when the connection closes, as the app expects
+    protocol_version = "HTTP/1.0"
 
     def log_message(self, fmt: str, *args) -> None:
         sys.stderr.write("gateway: " + fmt % args + "\n")
@@ -146,7 +123,7 @@ class Handler(BaseHTTPRequestHandler):
             state["connects"] += 1
             state["last_since"] = since
             missed = []
-            if since and since.isdigit():  # a Unix time, as ntfy and the gateway take it
+            if since and since.isdigit():
                 missed = [m for m in history if m["time"] >= int(since)]
             elif since:
                 ids = [m["id"] for m in history]
@@ -168,8 +145,6 @@ class Handler(BaseHTTPRequestHandler):
                 if ev.get("event") == "end":
                     return
                 if ev.get("event") == "stall":
-                    # silent from now on, and no longer counted or sent to; held open until the
-                    # app gives up on it and closes it (its read timeout)
                     with lock:
                         if q in streams:
                             streams.remove(q)

@@ -1,10 +1,3 @@
-"""The deck settings page's pickers in headless Chromium: the Collaborators box is the site's own
-combobox over the people the member follows (static/suggest.js, data-suggest="list"; no browser
-datalist): focusing it shows them all, typing narrows them, the keyboard and a tap pick one, and
-Add sends that name to the confirmation step; a person not followed is refused under the box with
-their Archidekt profile, and the page opens on that section. Phone and desktop widths, light and
-dark, text contrast at least 4.5:1. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import os
@@ -16,6 +9,7 @@ import pytest
 from .test_editor_browser import PNG, _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page, page_ready
 
 pytest.importorskip("playwright")
 
@@ -64,7 +58,6 @@ def _page(p, exe: str, server: Server, sid: str, width: int, scheme: str):
     return browser, page, errors
 
 
-# Every visible text in the given elements against the background it is drawn on.
 CONTRAST = """(sel) => {
   function rgb(s) { var m = s.match(/[\\d.]+/g); return m ? m.map(Number) : [0, 0, 0, 0]; }
   function lum(c) {
@@ -75,7 +68,6 @@ CONTRAST = """(sel) => {
     return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
   }
   function bg(e) {
-    // translucent backgrounds (the notices' tints) are laid over what is under them
     var layers = [];
     for (; e; e = e.parentElement) {
       var c = rgb(getComputedStyle(e).backgroundColor);
@@ -129,24 +121,20 @@ def test_collaborator_box_picks_from_the_people_followed(server: Server, width: 
                 posted.append(r.post_data or "") if r.method == "POST" and "collaborators" in r.url else None
             ),
         )
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         section = page.locator("#collaborators")
         assert section.locator("datalist").count() == 0
-        # the collaborator is a row with its remove button; the box is the site's combobox
         assert section.locator(".collablist li .name").all_inner_texts() == ["amy"]
         assert section.locator("button[aria-label='Remove “amy”']").is_visible()
         box = page.locator("#collabname")
         assert box.get_attribute("role") == "combobox" and box.get_attribute("aria-expanded") == "false"
         assert box.get_attribute("list") is None
-        # the box and its button share one row, the button at the box's height; on a phone the
-        # shared form row puts the button under the box, full width (the approved mockup)
         b, a = box.bounding_box(), section.locator("form.addtag button").bounding_box()
         if width >= 600:
             assert abs(b["y"] - a["y"]) < 2 and abs(b["height"] - a["height"]) < 2, (b, a)
             assert a["x"] > b["x"] + b["width"]
         else:
             assert a["y"] > b["y"] + b["height"] - 2 and abs(a["width"] - b["width"]) < 2, (b, a)
-        # focusing shows everyone followed, less the collaborators, under a heading
         box.click()
         listbox = page.locator("#collabname-list[role=listbox]")
         listbox.wait_for(state="visible", timeout=3000)
@@ -155,19 +143,16 @@ def test_collaborator_box_picks_from_the_people_followed(server: Server, width: 
         assert _options(page) == sorted(FRIENDS, key=str.casefold)
         lb = listbox.bounding_box()
         assert lb["x"] >= 0 and lb["x"] + lb["width"] <= width
-        assert page.evaluate("() => document.documentElement.scrollWidth") <= width  # no sideways scroll
+        assert page.evaluate("() => document.documentElement.scrollWidth") <= width
         _contrast_ok(page, "#collabname-list li, #collaborators label, #collaborators .who span")
-        # typing narrows the list (any part of a name, starts first)
         box.press_sequentially("in", delay=30)
         page.wait_for_function(
             "() => document.querySelectorAll('#collabname-list [role=option]').length === 2"
         )
         assert _options(page) == ["Ines", "finn"]
         assert listbox.locator("mark").first.inner_text().lower() == "in"
-        # nothing matching says so, in the list's own words
         box.fill("zzz")
         listbox.locator("li.none", has_text="Not among the people you follow").wait_for(timeout=3000)
-        # clearing the box shows the whole list again; the keyboard picks
         box.fill("")
         page.wait_for_function(
             "() => document.querySelectorAll('#collabname-list [role=option]').length === 8"
@@ -178,7 +163,6 @@ def test_collaborator_box_picks_from_the_people_followed(server: Server, width: 
         assert active and page.locator(f"#{active}").inner_text() == "cora_mtg"
         page.keyboard.press("Enter")
         assert box.input_value() == "cora_mtg" and not listbox.is_visible()
-        # Escape closes; a click on the box opens the list again, and a tap on a row picks it
         box.click()
         listbox.wait_for(state="visible", timeout=3000)
         page.keyboard.press("Escape")
@@ -188,7 +172,6 @@ def test_collaborator_box_picks_from_the_people_followed(server: Server, width: 
         box.fill("")
         listbox.locator("[role=option]", has_text="gwen").click()
         assert box.input_value() == "gwen" and not listbox.is_visible()
-        # Add asks in a box first; nothing is sent until the box's Add
         section.locator("form.addtag button").click()
         dialog = page.locator("[role=dialog]", has_text="Let “gwen” edit")
         dialog.wait_for(timeout=3000)
@@ -209,14 +192,13 @@ def test_a_person_not_followed_is_refused_under_the_box(server: Server, width: i
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _page(p, exe, server, sid, width, scheme)
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         box = page.locator("#collabname")
         box.fill("nobody")
         page.keyboard.press("Escape")
         with page.expect_navigation():
             page.locator("#collaborators form.addtag button").click()
-        page.wait_for_load_state("networkidle")
-        # the answer opens on the section, the message right under the box, nothing at the top
+        page_ready(page, idle=True)
         msg = page.locator("#collaborators-msg")
         assert msg.is_visible() and page.url.endswith("#collaborators")
         top = page.evaluate(
@@ -244,9 +226,8 @@ def test_nobody_followed_offers_a_way_to_find_people(server: Server) -> None:
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _page(p, exe, server, sid, 390, "light")
-        page.goto(f"{server.base}/decks/42/settings#collaborators", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings#collaborators")
         box = page.locator("#collabname")
-        # a plain box: nothing to pick from, so no list opens
         assert box.get_attribute("data-suggest") is None and box.get_attribute("role") is None
         hint = page.locator("#collaborators p", has_text="You don't follow anyone on Archidekt yet.")
         assert hint.is_visible() and hint.locator("a[href='/search']").is_visible()
@@ -256,8 +237,6 @@ def test_nobody_followed_offers_a_way_to_find_people(server: Server) -> None:
 
 @pytest.mark.parametrize(("width", "scheme"), [(390, "dark"), (1280, "light")])
 def test_tag_box_suggests_archidekts_tags(server: Server, width: int, scheme: str) -> None:
-    """The tag box asks the gateway (/decks/api/tags) for Archidekt's tags as the member types,
-    leaves out the deck's own, and a picked tag is added with the form's own button."""
     from playwright.sync_api import sync_playwright
 
     server.ark.tags[4] = "Budget Tribal"
@@ -268,21 +247,18 @@ def test_tag_box_suggests_archidekts_tags(server: Server, width: int, scheme: st
         browser, page, errors = _page(p, exe, server, sid, width, scheme)
         asked: list[str] = []
         page.on("request", lambda r: asked.append(r.url) if "/decks/api/tags" in r.url else None)
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         box = page.locator("#tagname")
         assert box.get_attribute("role") == "combobox"
         listbox = page.locator("#tagname-list[role=listbox]")
-        # one letter asks nothing; two do
         box.click()
         box.press_sequentially("b", delay=40)
-        # fixed wait: a negative check : one letter asks nothing within 400 ms
         page.wait_for_timeout(400)
         assert asked == [] and not listbox.is_visible()
         box.press_sequentially("u", delay=40)
         listbox.wait_for(state="visible", timeout=3000)
         assert listbox.locator("[role=option]").all_inner_texts() == ["budget", "Budget Tribal"]
         _contrast_ok(page, "#tagname-list li, #tags label")
-        # the deck's own tag is left out
         box.fill("tri")
         page.wait_for_function(
             "() => [...document.querySelectorAll('#tagname-list [role=option]')]"
@@ -297,7 +273,7 @@ def test_tag_box_suggests_archidekts_tags(server: Server, width: int, scheme: st
         assert box.input_value() == "budget" and not listbox.is_visible()
         with page.expect_navigation():
             page.locator("#tags form.addtag button").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert page.url.endswith("#tags")
         assert "budget" in page.locator("#tags .taglist").inner_text()
         assert page.locator("#tags .notice.ok").inner_text() == "Tag added on Archidekt."
@@ -314,11 +290,10 @@ def test_tag_box_stays_a_plain_box_when_the_lookup_fails(server: Server) -> None
     with sync_playwright() as p:
         browser, page, errors = _page(p, exe, server, sid, 1280, "light")
         page.route(re.compile(r".*/decks/api/tags.*"), lambda r: r.fulfill(status=429, body="{}"))
-        page.goto(f"{server.base}/decks/42/settings", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings")
         box = page.locator("#tagname")
         box.click()
         box.press_sequentially("budget", delay=40)
-        # fixed wait: a negative check: a refused read opens no list within 600 ms
         page.wait_for_timeout(600)
         assert not page.locator("#tagname-list").is_visible()
         with page.expect_navigation():
@@ -328,12 +303,12 @@ def test_tag_box_stays_a_plain_box_when_the_lookup_fails(server: Server) -> None
         browser.close()
 
 
-# The placeholder's width against the room the box gives it (inside its padding and border)
 PLACEHOLDER_ROOM = """() => {
   const i = document.getElementById('collabname'), cs = getComputedStyle(i);
   const c = document.createElement('canvas').getContext('2d');
   c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
-  const room = i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const room = ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight']
+    .reduce((w, k) => w - parseFloat(cs[k]), i.offsetWidth);
   return [c.measureText(i.placeholder).width, room];
 }"""
 
@@ -343,16 +318,13 @@ PLACEHOLDER_ROOM = """() => {
 def test_collaborator_picker_fits_names_its_list_and_has_finger_sized_rows(
     server: Server, width: int, scheme: str
 ) -> None:
-    """At 344 px (Fold cover) the placeholder "Pick someone you follow" shows whole, the box
-    and Add still on one row. The list has an accessible name, its heading's words. Each
-    person in it is at least 44 px tall."""
     from playwright.sync_api import sync_playwright
 
     sid = _link(server)
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _page(p, exe, server, sid, width, scheme)
-        page.goto(f"{server.base}/decks/42/settings#collaborators", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/settings#collaborators")
         section = page.locator("#collaborators")
         box = page.locator("#collabname")
         text, room = page.evaluate(PLACEHOLDER_ROOM)
@@ -360,7 +332,7 @@ def test_collaborator_picker_fits_names_its_list_and_has_finger_sized_rows(
         b, a = box.bounding_box(), section.locator("form.addtag button").bounding_box()
         if width >= 600:
             assert abs(b["y"] - a["y"]) < 2 and a["x"] > b["x"] + b["width"], (b, a)
-        else:  # the shared form row on a phone: the button under the box (the approved mockup)
+        else:
             assert a["y"] > b["y"] + b["height"] - 2, (b, a)
         assert section.locator("form.addtag button").inner_text().strip() == "Add"
         box.click()

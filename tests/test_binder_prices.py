@@ -1,18 +1,3 @@
-"""Binder data and prices (0.7.46, decision C5).
-
-- An add goes into a record only when printing, finish, condition and language all match; anything
-  else is a new record, and the page says which record the copies went to.
-- The Binder's printings (and the member's own decks') are priced once a day with the daily price
-  check's batched Scryfall call into ``price_points``: the Binder shows its value, each row its
-  price, it sorts by price, and the card viewer has a price history for any owned printing.
-- The Watchlist page reads a fixed number of queries whatever the watchlist's size, so the limits
-  go up to 5,000 cards and 100 decks.
-- A watch by name alone follows the cheapest printing.
-- "Pin card" from any card menu pins it on Archidekt.
-- The Add box and the Watch form remember the member's choices (finish, condition, language; finish
-  and alert), and the card menus' adds and watches use them.
-"""
-
 from __future__ import annotations
 
 import datetime as dt
@@ -31,7 +16,7 @@ from .test_browse_collection import api, linked
 stack_options = stack_with(COLLECTION)
 
 SUB = "user-1"
-SOL = 9003  # the fake Archidekt's Sol Ring (printing "xxx 1")
+SOL = 9003
 
 
 class Clock:
@@ -56,7 +41,6 @@ def _card(stack: Stack, name: str, set_code: str, number: str) -> dict:
 
 
 def _record(stack: Stack, rid: int, card_id: int, **body) -> dict:
-    """One record in alice's binder (quantity 1, NM English unless ``body`` says otherwise)."""
     ark = stack.ark
     row = ark._collection_row(rid, ark.printing(card_id), {"quantity": 1, **body})
     ark.collections.setdefault("alice", {})[rid] = row
@@ -65,7 +49,6 @@ def _record(stack: Stack, rid: int, card_id: int, **body) -> dict:
 
 
 def _priced_record(stack: Stack, rid: int, sf: dict, quantity: int, **body) -> dict:
-    """A record of a printing the fake Scryfall knows (its uid is the Scryfall id)."""
     card = {
         "id": 90000 + rid,
         "uid": sf["id"],
@@ -80,7 +63,6 @@ def _priced_record(stack: Stack, rid: int, sf: dict, quantity: int, **body) -> d
 
 
 def _sols(stack: Stack) -> list[tuple[int, int, int]]:
-    """alice's Sol Ring records, oldest first: (copies, condition number, language number)."""
     return [
         (r["quantity"], r["condition"], r["language"])
         for _rid, r in sorted(stack.ark.collections.get("alice", {}).items())
@@ -88,15 +70,11 @@ def _sols(stack: Stack) -> list[tuple[int, int, int]]:
     ]
 
 
-# -- a) the merge rule ---------------------------------------------------------------------------
-
-
 async def test_an_add_merges_only_into_the_same_printing_finish_condition_and_language(stack: Stack) -> None:
-    _record(stack, 1, SOL, quantity=3)  # Near Mint, English
+    _record(stack, 1, SOL, quantity=3)
     b = await linked(stack)
     try:
         csrf = await b.csrf("/collection")
-        # Lightly Played Japanese: its own record, never NM English
         r = await api(
             b,
             "POST",
@@ -110,7 +88,6 @@ async def test_an_add_merges_only_into_the_same_printing_finish_condition_and_la
         assert added["went_to"] == "new"
         assert "new entry" in r.json()["message"] and "Lightly Played" in r.json()["message"]
         assert "Japanese" in r.json()["message"]
-        # the same printing, finish, condition and language: the copies go to that record
         r = await api(
             b,
             "POST",
@@ -121,10 +98,8 @@ async def test_an_add_merges_only_into_the_same_printing_finish_condition_and_la
         assert _sols(stack) == [(3, 1, 1), (2, 2, 6)]
         assert r.json()["added"][0]["went_to"] == "existing"
         assert "now 2 copies" in r.json()["message"]
-        # English with no condition picked is written Near Mint, so it joins the NM English record
         r = await api(b, "POST", "/collection/api/add", {"items": [{"name": "Sol Ring"}]}, csrf=csrf)
         assert _sols(stack) == [(4, 1, 1), (2, 2, 6)]
-        # English Lightly Played: a third record
         r = await api(
             b, "POST", "/collection/api/add", {"items": [{"name": "Sol Ring", "condition": "LP"}]}, csrf=csrf
         )
@@ -197,30 +172,24 @@ async def test_an_import_says_how_many_lines_went_to_entries_already_there(stack
     assert "another language" not in text
 
 
-# -- b) prices for the Binder and the member's decks ----------------------------------------------
-
-
 async def test_the_binder_is_priced_daily_and_shows_its_value_row_prices_and_sorts(
     stack: Stack, monkeypatch
 ) -> None:
     clock = Clock(monkeypatch)
-    sol = _card(stack, "Sol Ring", "frc", "21")  # $1.28
-    aesi = _card(stack, "Aesi, Tyrant of Gyre Strait", "dsc", "210")  # $12.23
+    sol = _card(stack, "Sol Ring", "frc", "21")
+    aesi = _card(stack, "Aesi, Tyrant of Gyre Strait", "dsc", "210")
     _priced_record(stack, 1, sol, 2)
     _priced_record(stack, 2, aesi, 1)
-    _record(stack, 3, 9007)  # Opt in a printing Scryfall does not know: no price
+    _record(stack, 3, 9007)
     b = await linked(stack)
     try:
-        page = (await b.http.get("/collection")).text  # opening the Binder puts it in the daily check
+        page = (await b.http.get("/collection")).text
         out = await stack.gw.prices.run_daily()
         assert out["binders_read"] == 1
         page = (await b.http.get("/collection")).text
-        # the value: 2 x $1.28 + $12.23, and the entry with no price is counted, not guessed
         assert "Value" in page and "$14.79" in page, page
         assert "1 entry has no price" in page
-        # each row: its price, and the row's value for more than one copy
         assert "$12.23" in page and "2 × $1.28" in page
-        # sorted by price, highest first, from the Binder as last read (no Archidekt read)
         reads = len(stack.ark.collection_queries)
         page = (await b.http.get("/collection?sort=price&view=list")).text
         assert len(stack.ark.collection_queries) == reads
@@ -230,7 +199,6 @@ async def test_the_binder_is_priced_daily_and_shows_its_value_row_prices_and_sor
         page = (await b.http.get("/collection?sort=price&dir=asc&view=list")).text
         names = re.findall(r"<span class='name' title='([^']+)'>", page)
         assert names[:2] == ["Sol Ring", "Aesi, Tyrant of Gyre Strait"], names
-        # the next day's prices move the value
         clock.next_day()
         stack.sf.prices[sol["id"]] = {"usd": "2.00"}
         await stack.gw.prices.run_daily()
@@ -270,7 +238,7 @@ async def test_work_it_out_now_reads_the_binder_at_once_and_says_when_archidekt_
         assert "could not be asked for your whole binder just now" in page and "Work it out now" in page
         r = await b.http.post("/collection", data={"csrf": csrf, "action": "value"})
         page = await settled()
-        assert "$3.84" in page and "3 copies" in page  # read and priced, without waiting for the daily check
+        assert "$3.84" in page and "3 copies" in page
     finally:
         await b.aclose()
 
@@ -287,13 +255,13 @@ async def test_a_binder_change_from_the_gateway_keeps_the_value_current(stack: S
         r = await api(b, "POST", "/collection/api/rows/1", {"delta": 2, "name": "Sol Ring"}, csrf=csrf)
         assert r.status_code == 200, r.text
         page = (await b.http.get("/collection")).text
-        assert "$3.84" in page  # 3 x $1.28, without another whole read
+        assert "$3.84" in page
         r = await api(b, "DELETE", "/collection/api/rows/1?name=Sol%20Ring", {}, csrf=csrf)
         assert r.status_code == 200, r.text
         held = stack.h.db._conn.execute(
             "SELECT COUNT(*) FROM binder_records WHERE sub = ?", (SUB,)
         ).fetchone()[0]
-        assert held == 0  # the removed record left the Binder as last read too
+        assert held == 0
     finally:
         await b.aclose()
 
@@ -315,8 +283,7 @@ async def test_the_card_viewer_has_a_price_history_for_an_owned_printing(stack: 
         owned = got["owned"]
         assert owned["where"] == ["binder"]
         assert [h["price"] for h in owned["history"]] == [1.28, 1.5]
-        assert len(stack.sf.requests) == asked  # nothing asked of Scryfall
-        # a printing nobody owns or watches: nothing kept
+        assert len(stack.sf.requests) == asked
         got = (
             await b.http.get(
                 "/watchlist/api/card", params={"name": "Opt", "sid": "0" * 8 + "-0000-0000-0000-" + "0" * 12}
@@ -331,7 +298,7 @@ async def test_a_deck_the_member_opens_is_priced_too(stack: Stack, monkeypatch) 
     Clock(monkeypatch)
     b = await linked(stack)
     try:
-        r = await b.http.get("/decks/42")  # alice's own deck
+        r = await b.http.get("/decks/42")
         assert r.status_code == 200
         held = stack.h.db._conn.execute(
             "SELECT deck_id, cards_json FROM owned_decks WHERE sub = ?", (SUB,)
@@ -357,11 +324,7 @@ async def test_nothing_is_read_or_priced_for_a_binder_nobody_opened(stack: Stack
     assert len(stack.ark.collection_queries) == reads
 
 
-# -- c) the Watchlist's size ----------------------------------------------------------------------
-
-
 def test_cards_have_no_limit_by_default_and_decks_100() -> None:
-    # 0.7.47 (the owner's decision 3): 0 is no limit, and the owner can still set one
     assert (
         MANAGED_SETTINGS["watch_max_cards"].default == 0
         and MANAGED_SETTINGS["watch_max_cards"].hi == 1_000_000
@@ -425,10 +388,8 @@ async def test_the_watchlist_page_reads_a_fixed_number_of_queries_whatever_its_s
         many, page = await _queries(stack, b, "/watchlist")
         assert many == few, (few, many)
         assert "You may watch as many cards as you like and up to 100 decks." in page
-        # 25 rows a screen; the decks have their own Load more
         assert page.count("class='tr' id='wr-w_") == 25
         assert page.count("id='wr-d") == 25 and "Load more decks" in page
-        # the chips still count every card and a sort still covers them all
         assert "All</span>" in page or ">All" in page
         _n, page = await _queries(stack, b, "/watchlist?sort=price")
         first = re.findall(r"id='wr-(w_\d+)'", page)[0]
@@ -442,14 +403,11 @@ async def test_a_deck_s_full_history_comes_from_its_own_api(stack: Stack) -> Non
     try:
         _seed_watches(stack, 10, days=60)
         page = (await b.http.get("/watchlist")).text
-        assert "data-full=" not in page  # a year of values per deck is not in the page any more
+        assert "data-full=" not in page
         got = (await b.http.get("/watchlist/api/deck", params={"deck_id": "1000"})).json()
         assert got["ok"] and len(got["history"]) == 60
     finally:
         await b.aclose()
-
-
-# -- d) "any printing" is the cheapest printing ---------------------------------------------------
 
 
 async def test_a_watch_by_name_follows_the_cheapest_printing(stack: Stack, monkeypatch) -> None:
@@ -463,8 +421,6 @@ async def test_a_watch_by_name_follows_the_cheapest_printing(stack: Stack, monke
         assert r.status_code == 303, r.text
         w = stack.gw.prices.watched_cards(SUB)[0]
         view = stack.gw.prices.card_view(w)
-        # cmr 365 is foil only; the Secret Lair reversible printing at $11.50 is cheaper than
-        # plst CMR-365 at $12.18 and dsc 210 at $12.23
         assert view["price"] == 11.5 and view["cheapest"] == {"set": "sld", "collector_number": "1873"}
         page = (await b.http.get("/watchlist")).text
         assert "Cheapest printing (now SLD 1873)" in page
@@ -480,13 +436,10 @@ async def test_a_watch_by_name_follows_the_cheapest_printing(stack: Stack, monke
         await b.aclose()
 
 
-# -- e) Pin card ----------------------------------------------------------------------------------
-
-
 async def test_pin_card_from_a_card_menu_pins_it_on_archidekt(stack: Stack) -> None:
     b = await linked(stack)
     try:
-        csrf = await b.csrf("/collection/wants")  # Binder › Wants (C8); its forms post to /lists/pins
+        csrf = await b.csrf("/collection/wants")
         r = await b.http.post(
             "/lists/pins",
             data={"csrf": csrf, "action": "pin", "card": "Sol Ring"},
@@ -496,9 +449,8 @@ async def test_pin_card_from_a_card_menu_pins_it_on_archidekt(stack: Stack) -> N
         assert r.json()["ok"] is True and "Pinned" in r.json()["notice"]
         pins = stack.ark.account.pins.get("alice") or []
         assert [p["card"]["oracleCard"]["name"] for p in pins] == ["Sol Ring"]
-        # the purpose line under Binder's switch is escaped text now (ui.binder_head)
         page = html.unescape((await b.http.get("/collection/wants")).text)
-        assert "Pin one from any card's menu" in page or "Pin card" in page
+        assert "Pin from a card's menu" in page or "Pin card" in page
     finally:
         await b.aclose()
 
@@ -511,9 +463,6 @@ def test_every_card_menu_offers_pin_card() -> None:
     assert '"Pin card"' in menu and "/lists/pins" in menu
     deck = (static / "deck.js").read_text()
     assert "Pin card" in deck
-
-
-# -- f) remembered Add and Watch choices ----------------------------------------------------------
 
 
 async def test_the_add_box_remembers_finish_condition_and_language(stack: Stack) -> None:
@@ -541,7 +490,6 @@ async def test_the_add_box_remembers_finish_condition_and_language(stack: Stack)
         assert "<option value='LP' selected>" in box
         assert "<option value='JA' selected>" in box
         assert "name='remember' value='1' checked" in box
-        # a card menu's "Add to binder" (no choices of its own) uses them
         r = await api(
             b,
             "POST",
@@ -553,7 +501,6 @@ async def test_the_add_box_remembers_finish_condition_and_language(stack: Stack)
             r for r in stack.ark.collections["alice"].values() if r["card"]["oracleCard"]["name"] == "Swamp"
         )
         assert (rec["condition"], rec["language"]) == (2, 6)
-        # unticked, the choice is used once and not kept
         await b.http.post(
             "/collection",
             data={
@@ -597,11 +544,8 @@ async def test_the_watch_form_remembers_finish_and_alert_and_menus_use_them(
         page = (await b.http.get("/watchlist")).text
         form = page[page.index("id='w-add'") :]
         form = form[: form.index("</form>")]
-        # the box remembers the finish (the alert comes from the member's defaults, so no field)
         assert "<option value='nonfoil' selected>" in form and "checked" in form
         assert "name='alert_pct'" not in form
-        # the card viewer's or a menu's Watch (no alert of its own) gets the remembered alert and
-        # the member's default (drop 10% below the price when added)
         r = await b.http.post(
             "/watchlist/api/watch",
             content=json.dumps({"name": "Aesi, Tyrant of Gyre Strait"}),
@@ -629,15 +573,12 @@ async def test_a_binder_not_opened_for_60_days_is_no_longer_kept(stack: Stack, m
     await stack.gw.prices.run_daily()
     assert stack.h.db._conn.execute(held, (SUB,)).fetchone()[0] == 0
     assert stack.h.db._conn.execute("SELECT COUNT(*) FROM binder_reads").fetchone()[0] == 0
-    assert len(stack.ark.collection_queries) == reads  # not read again
+    assert len(stack.ark.collection_queries) == reads
 
 
 async def test_the_value_being_worked_out_updates_by_itself_and_promises_no_time(
     stack: Stack, monkeypatch
 ) -> None:
-    """While "Work it out now" reads the whole Binder, the Value widget said "Refresh in a minute",
-    a time the gateway can't know. It shows a progress line that the page follows by itself
-    (/collection/api/value), then the value, with nothing to press."""
     import asyncio
 
     from .test_no_time_promises import PROMISE
@@ -679,8 +620,6 @@ async def test_the_value_being_worked_out_updates_by_itself_and_promises_no_time
 
 
 def test_a_binder_with_no_priced_entry_shows_no_value_not_zero() -> None:
-    """Every entry unpriced: the Value is "unknown", muted (as the deck banner says it, audit N7;
-    a bare dash read as a broken value), never "$0.00"."""
     from mtg_gateway.collection import value_widget
 
     out = value_widget(
@@ -689,20 +628,20 @@ def test_a_binder_with_no_priced_entry_shows_no_value_not_zero() -> None:
         now=0.0,
     )
     assert "$0.00" not in out and "–" not in out
-    assert "<span class='big'><span class='muted unpriced'>unknown</span></span>" in out
+    assert (
+        "<span class='big'><span class='unpriced-big' aria-hidden='true'>&mdash;</span>"
+        "<span class='unpriced-cap'>Not priced yet</span></span>"
+    ) in out
     assert "1 entry has no price" in out
     one = value_widget(
         {"usd": 0.0, "priced": 1, "unpriced": 0, "entries": 1, "complete": True, "day": None},
         reading=False,
         now=0.0,
     )
-    assert "$0.00" in one  # a priced entry worth nothing is still a value
+    assert "$0.00" in one
 
 
 def test_a_binder_read_whole_with_no_prices_yet_says_so(tmp_path) -> None:
-    """0.7.46 full review (D, F12): a Binder read whole before any price came (Scryfall down, or
-    printings it has no price for) shows no value and says the prices are still to come, never
-    "$0.00" and never a bare dash."""
     from mtg_gateway.binder_prices import BinderStore
     from mtg_gateway.collection import value_widget
     from mtg_gateway.db import Database
@@ -720,10 +659,12 @@ def test_a_binder_read_whole_with_no_prices_yet_says_so(tmp_path) -> None:
     assert value and value["entries"] == 3 and value["unpriced"] == 3 and value["day"] is None
     out = value_widget(value, reading=False, now=1_700_000_000.0)
     assert "$0.00" not in out and "–" not in out
-    assert "<span class='big'><span class='muted unpriced'>unknown</span></span>" in out
+    assert (
+        "<span class='big'><span class='unpriced-big' aria-hidden='true'>&mdash;</span>"
+        "<span class='unpriced-cap'>Not priced yet</span></span>"
+    ) in out
     assert "3 entries have no price" in out
     assert "Prices come with the daily price check." in out
-    # one priced entry: its value, the others counted as without a price, no hint
     with db.tx() as c:
         c.execute("INSERT INTO price_points (scryfall_id, day, usd) VALUES ('s-1', '2023-11-14', 1.5)")
     out = value_widget(store.value(SUB), reading=False, now=1_700_000_000.0)
@@ -731,9 +672,6 @@ def test_a_binder_read_whole_with_no_prices_yet_says_so(tmp_path) -> None:
 
 
 def test_the_binder_value_says_it_is_in_us_dollars() -> None:
-    """The Binder's value counts dollar prices only (a euro price is not converted), so the tile
-    says so: "$" alone could be any dollar. The same words as the watched deck value's source
-    (prices.DECK_VALUE_SOURCE: TCGplayer's, in US dollars)."""
     from mtg_gateway.collection import value_widget
 
     now = 1_700_000_000.0
@@ -750,7 +688,6 @@ def test_the_binder_value_says_it_is_in_us_dollars() -> None:
         now=now,
     )
     assert "In US dollars" in old
-    # no value shown: nothing to name a currency for
     none = value_widget(
         {"usd": 0.0, "priced": 0, "unpriced": 1, "entries": 1, "complete": True, "day": None},
         reading=False,
@@ -760,8 +697,6 @@ def test_the_binder_value_says_it_is_in_us_dollars() -> None:
 
 
 def test_the_value_tiles_facts_are_one_span_each() -> None:
-    """The Value tile's facts are a balanced facts line, one span a fact, so a narrow tile never
-    leaves a dot at the end of a line (re-check S5, as every other tile)."""
     from mtg_gateway.collection import value_widget
 
     out = value_widget(

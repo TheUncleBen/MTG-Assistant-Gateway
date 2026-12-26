@@ -1,13 +1,3 @@
-"""The member's Archidekt profile and account settings (parity release 2, REQUESTS.md section 9):
-each a ``PATCH /users/{id}/private/`` with one group, as the site sends them, proposed as an
-account action (actions.py) that only the member's own press applies. Also the reads: the profile
-as it is now and the notification list (no mark-as-read request was seen in Archidekt's scripts, so
-the gateway only shows them).
-
-Unknown, and so held to the gateway's own limits (said in the tool's description): the bio's
-length on Archidekt (BIO_MAX here) and its username rules (Django's default pattern here; Archidekt
-answers a name it refuses, and the review says so)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -31,12 +21,8 @@ EMAIL_SWITCHES = {
     "comment_emails": ("profile", "comment_notification_emailable", "Emails about comments on your decks"),
     "site_notifications": ("accountSettings", "noArchidektNotifications", "Archidekt's alerts"),
 }
-# New Device Default Settings: the choices the site's controls offer (REQUESTS.md section 9)
 DECK_VIEWS = {"card": 0, "text": 1, "grid": 2, "scroll": 3, "table": 4, "brewer": 5}
 GAMES = {"paper": 1, "mtgo": 2, "arena": 3}
-# Group by, sort and price sources: the value lists of Archidekt's own controls, in their order
-# (_app script, read 2026-10-22: the group-by and sort maps its Account settings page lists, and
-# the price sources its picker lists, with the picker's names)
 GROUP_BY_LABELS = (
     ("Categories", 0), ("Categories (multiple)", 6), ("Type", 1), ("Mana value", 2),
     ("Mana value (spells)", 18), ("Full deck", 3), ("Color tag", 4), ("EDH bracket", 20),
@@ -59,8 +45,6 @@ PRICE_SOURCE_LABELS = (
 
 
 def choice_key(label: str) -> str:
-    """The word a tool passes for one of Archidekt's choices: its name in lower case, without the
-    currency in brackets ("Card Kingdom ($)" is "card kingdom")."""
     words = label.lower()
     for money in (" ($)", " (tix)", " (€)", " (mxn)"):
         words = words.removesuffix(money)
@@ -70,7 +54,6 @@ def choice_key(label: str) -> str:
 GROUP_BY = {choice_key(w): v for w, v in GROUP_BY_LABELS}
 SORT_BY = {choice_key(w): v for w, v in SORT_LABELS}
 PRICE_SOURCES = {choice_key(w): v for w, v in PRICE_SOURCE_LABELS}
-# Archidekt keeps two price sources as one list; each is set by itself, the whole list sent
 PRICE_SLOTS = {"price_source_1": 0, "price_source_2": 1}
 PREFERENCES = {
     "deck_view": ("deckView", "Deck view", DECK_VIEWS),
@@ -97,8 +80,6 @@ def _err(text: str) -> Exception:
 
 
 def _bio_text(value: Any) -> str:
-    """The bio as plain lines: a Quill document reduced to its words, control and format
-    characters (bidi overrides among them) dropped, line breaks kept."""
     text = plain_text(str(value or ""))
     text = "".join(
         ch for ch in text if ch == "\n" or unicodedata.category(ch) not in ("Cc", "Cf", "Zl", "Zp")
@@ -107,7 +88,6 @@ def _bio_text(value: Any) -> str:
 
 
 def bio_doc(text: str) -> str:
-    """Plain words as the Quill document string Archidekt keeps a bio in."""
     return json.dumps({"ops": [{"insert": (text + "\n") if text else "\n"}]})
 
 
@@ -128,8 +108,6 @@ def _onoff(value: Any, what: str) -> bool:
 
 
 def plan(field: Any, params: dict[str, Any], now: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    """(the PATCH body, the review row's words) for one change, checked against the profile as it
-    is now (``now``: what /users/{id}/private/ answers)."""
     prof = now.get("profile") or {}
     sett = now.get("accountSettings") or {}
     if field == "bio":
@@ -200,7 +178,6 @@ def plan(field: Any, params: dict[str, Any], now: dict[str, Any]) -> tuple[dict[
 
 
 def landed(body: dict[str, Any], now: dict[str, Any]) -> bool:
-    """Whether a re-read profile has what ``body`` sent."""
     if "username" in body and now.get("username") != body["username"]:
         return False
     for group in ("profile", "accountSettings"):
@@ -234,7 +211,8 @@ async def read(decks: DeckService, sub: str) -> dict[str, Any]:
 
 
 async def send(decks: DeckService, sub: str, body: dict[str, Any]) -> dict[str, Any]:
-    """Send one stored change and read the profile back. A new username is stored on the link."""
+    from .decks import settled
+
     decks._writes_switch()
     uid = user_id(decks, sub)
     client = decks.client
@@ -248,7 +226,10 @@ async def send(decks: DeckService, sub: str, body: dict[str, Any]) -> dict[str, 
             username=body.get("username"),
         ),
     )
-    back = await decks._call_unslotted(sub, lambda token, *_: client.user_private(token, uid))
+    back = await settled(
+        lambda: decks._call_unslotted(sub, lambda token, *_: client.user_private(token, uid)),
+        lambda now: not landed(body, now),
+    )
     ok = landed(body, back)
     if ok and "username" in body:
         decks.db.set_link_username(sub, str(body["username"]))
@@ -263,8 +244,6 @@ async def notifications(decks: DeckService, sub: str) -> dict[str, Any]:
 
 
 def notification_rows(rows: list[Any]) -> list[dict[str, Any]]:
-    """Archidekt's notification list as the bell and the phone alerts (alerts_push.py) use it: the
-    first 100, each its kind, plain text, whether it was seen and its link."""
     out = []
     for n in rows[:100]:
         if not isinstance(n, dict):
@@ -281,7 +260,6 @@ def notification_rows(rows: list[Any]) -> list[dict[str, Any]]:
 
 
 def notification_url(n: dict[str, Any]) -> str | None:
-    """Where the site's bell sends each kind (REQUESTS.md section 10); None when unknown."""
     kind = str(n.get("notificationType") or "")
     link = n.get("linkId")
     own = n.get("selfId") if n.get("selfId") is not None else link
@@ -299,7 +277,6 @@ def notification_url(n: dict[str, Any]) -> str | None:
 
 
 def summary(now: dict[str, Any]) -> dict[str, Any]:
-    """The profile in the gateway's words (the names propose_profile_change takes)."""
     prof = now.get("profile") or {}
     sett = now.get("accountSettings") or {}
     email = {}
@@ -322,17 +299,12 @@ def summary(now: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-AVATAR_MAX_BYTES = 1_000_000  # Archidekt's own upload box: JPEG or PNG up to 1 MB
+AVATAR_MAX_BYTES = 1_000_000
 AVATAR_FORMATS = {"JPEG": "image/jpeg", "PNG": "image/png"}
-AVATAR_SIDE = 1024  # a bigger picture is saved at most this many pixels across
+AVATAR_SIDE = 1024
 
 
 def clean_avatar(raw: bytes) -> tuple[bytes, str]:
-    """The member's profile picture checked as Archidekt's box checks it (JPEG or PNG, 1 MB at
-    most) and saved again in its own format, at most AVATAR_SIDE pixels across, from a fresh copy
-    of its pixels, so nothing but the picture leaves the gateway (no location, camera details or
-    comments). Decoded one at a time (account_lists.DECODE_LOCK), and never to more than
-    account_lists.PICTURE_MAX_PIXELS. (picture, file name)."""
     from .account_lists import DECODE_LOCK
 
     with DECODE_LOCK:
@@ -340,7 +312,6 @@ def clean_avatar(raw: bytes) -> tuple[bytes, str]:
 
 
 async def clean_avatar_async(raw: bytes) -> tuple[bytes, str]:
-    """clean_avatar off the event loop, waiting for its turn there (account_lists.decode_turn)."""
     from .account_lists import decode_turn
 
     async with decode_turn():
@@ -363,7 +334,6 @@ def _clean_avatar(raw: bytes) -> tuple[bytes, str]:
             fmt = probe.format
             w, h = probe.size
     except Image.DecompressionBombError as exc:
-        # a header that declares more pixels than Pillow will open: refused before any decoding
         raise _err("The picture has too many pixels. Choose a smaller one.") from exc
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise _err("That file is not a picture the gateway can read. Use JPEG or PNG.") from exc
@@ -375,7 +345,7 @@ def _clean_avatar(raw: bytes) -> tuple[bytes, str]:
         if img.size[0] * img.size[1] > PICTURE_MAX_PIXELS:
             raise _err("The picture has too many pixels. Choose a smaller one.")
         img.load()
-        if img.mode not in ("1", "P"):  # shrunk first, so only the small picture is converted
+        if img.mode not in ("1", "P"):
             img.thumbnail((AVATAR_SIDE, AVATAR_SIDE), Image.LANCZOS)
         pic = img.convert("RGB") if fmt == "JPEG" else img.convert("RGBA")
     pic.thumbnail((AVATAR_SIDE, AVATAR_SIDE), Image.LANCZOS)
@@ -393,15 +363,17 @@ def _clean_avatar(raw: bytes) -> tuple[bytes, str]:
 
 
 async def set_avatar(decks: DeckService, sub: str, raw: bytes) -> dict[str, Any]:
-    """The member's own press on the Account page: the picture checked, saved again and sent as
-    Archidekt's box sends it (PUT /users/uploadAvatar/{id}/), then the profile read back. Never
-    from an assistant."""
+    from .decks import settled
+
     data, name = await clean_avatar_async(raw)
     decks._writes_switch()
     uid = user_id(decks, sub)
     client = decks.client
     url = await decks._call(sub, lambda token, *_: client.upload_avatar(token, uid, data, name))
     decks._audit("profile_picture_uploaded", sub=sub)
-    back = await read(decks, sub)
-    got = (back.get("profile") or {}).get("avatar")
+
+    async def shown() -> Any:
+        return ((await read(decks, sub)).get("profile") or {}).get("avatar")
+
+    got = await settled(shown, lambda now: isinstance(url, str) and now != url)
     return {"avatar": got, "verified": isinstance(url, str) and got == url}

@@ -1,5 +1,3 @@
-"""Release 0.7.29, approvals and proposals: the pin board the assistant reads and tidies."""
-
 from __future__ import annotations
 
 import dataclasses
@@ -41,13 +39,12 @@ async def test_the_board_lists_every_waiting_note_oldest_first_with_its_number(s
     made = [await _propose(h, token, _change(f"Card {i}")) for i in range(22)]
     assert made[-1]["board_no"] == 22
     out = structured(await call(h, token, "list_my_proposals", {"pending_only": True, "oldest_first": True}))
-    assert [p["board_no"] for p in out["proposals"]] == list(range(1, 23))  # no cap of 20
+    assert [p["board_no"] for p in out["proposals"]] == list(range(1, 23))
     first = out["proposals"][0]
     assert first["own"] is True and first["version"] == 1 and first["cards"] == ["Card 0"]
     assert first["status"] is None and first["links"] == []
     newest = structured(await call(h, token, "list_my_proposals", {"pending_only": True}))["proposals"]
     assert newest[0]["board_no"] == 22
-    # From 20 on the deck, a hint to tidy up, never a refusal
     assert "hint" in made[-1] and "22 changes waiting" in made[-1]["hint"]
     assert "hint" not in made[17]
     other_deck = structured(
@@ -68,7 +65,6 @@ async def test_a_new_request_is_told_where_it_overlaps_a_waiting_note(stack: Sta
 
 
 async def test_an_exact_repeat_from_the_same_app_returns_the_waiting_note(stack: Stack) -> None:
-    """Only exact duplicates, and only against the same app's notes."""
     h = stack.h
     await linked_user(stack)
     await _mode(h, "manual")
@@ -82,7 +78,6 @@ async def test_an_exact_repeat_from_the_same_app_returns_the_waiting_note(stack:
     assert other["proposal_id"] != first["proposal_id"] and "duplicate_of" not in other
     assert other["overlaps"] == ["Opt: #1 adds 1; this request adds 1."]
     assert h.db.count_pending_proposals(SUB) == 2
-    # one that needs a look is not a duplicate: asking again makes it fresh from the deck as it is
     h.db.rebase_proposal(
         first["proposal_id"],
         SUB,
@@ -100,7 +95,7 @@ async def test_amend_keeps_the_number_writes_what_changed_and_restarts_the_expir
     token = await linked_user(stack)
     await _mode(h, "manual")
     p = await _propose(h, token, _change("Sol Ring", "set_finish", finish="Foil"))
-    with h.db.tx() as c:  # an older expiry, to see it start again
+    with h.db.tx() as c:
         c.execute(
             "UPDATE proposals SET expires_at = ? WHERE id = ?", (int(time.time()) + 60, p["proposal_id"])
         )
@@ -113,12 +108,11 @@ async def test_amend_keeps_the_number_writes_what_changed_and_restarts_the_expir
         )
     )
     assert out["ok"] and out["version"] == 2 and out["board_no"] == 1, out
-    assert out["diff"] == "-1 Sol Ring" and out["expires_at"] > time.time() + 6 * 86400
+    assert out["diff"] == "Remove 1 Sol Ring" and out["expires_at"] > time.time() + 6 * 86400
     note = h.db.get_proposal(p["proposal_id"], SUB)["version_note"]
     assert note.startswith("now takes out Sol Ring; no longer"), note
     line = structured(await call(h, token, "list_my_proposals", {"pending_only": True}))["proposals"][0]
     assert line["what_changed"] == note and line["changed_by"]
-    # an amend of a version already replaced is refused with the design's words
     stale = structured(
         await call(
             h,
@@ -132,7 +126,6 @@ async def test_amend_keeps_the_number_writes_what_changed_and_restarts_the_expir
 
 
 async def test_amend_at_the_version_cap_tells_the_assistant_to_replace(stack: Stack, monkeypatch) -> None:
-    """The cap refuses with versions_full; the assistant makes a new linked note."""
     from mtg_gateway import db as db_module
 
     monkeypatch.setattr(db_module, "MAX_PROPOSAL_VERSIONS", 1)
@@ -150,7 +143,6 @@ async def test_amend_at_the_version_cap_tells_the_assistant_to_replace(stack: St
 
 
 async def test_a_replaced_note_comes_back_when_its_replacement_is_rejected(stack: Stack) -> None:
-    """A replaced note comes back when its replacement is rejected."""
     h = stack.h
     token = await linked_user(stack)
     await _mode(h, "manual")
@@ -166,8 +158,6 @@ async def test_a_replaced_note_comes_back_when_its_replacement_is_rejected(stack
 
 
 async def test_withdraw_only_the_apps_own_note_and_its_dependents_are_held(stack: Stack) -> None:
-    """An app withdraws only its own note; the note's dependents are held, and the hold is lifted
-    when the note comes back."""
     h = stack.h
     await linked_user(stack)
     await _mode(h, "manual")
@@ -198,7 +188,7 @@ async def test_combine_makes_one_note_in_order_and_marks_the_rest_replaced(stack
     ids = [(await _propose(h, token, _change(n)))["proposal_id"] for n in ("Opt", "Swamp", "Arcane Signet")]
     out = structured(await call(h, token, "combine_proposals", {"proposal_ids": ids[::-1]}))
     assert out["ok"] and [c["name"] for c in out["changes"]] == ["Opt", "Swamp", "Arcane Signet"], out
-    assert sorted(out["diff"].splitlines()) == ["+1 Arcane Signet", "+1 Opt", "+1 Swamp"]
+    assert sorted(out["diff"].splitlines()) == ["Add 1 Arcane Signet", "Add 1 Opt", "Add 1 Swamp"]
     assert sorted(out["replaced"]) == sorted(ids)
     assert all(h.db.get_proposal(i, SUB)["state"] == "replaced" for i in ids)
     one = structured(await call(h, token, "combine_proposals", {"proposal_ids": [out["proposal_id"]]}))
@@ -214,8 +204,6 @@ def test_overlap_lines_name_both_sides() -> None:
     assert board.what_changed(
         [{"kind": "add", "name": "Opt", "qty": 1}], [{"kind": "add", "name": "Opt", "qty": 1}]
     ) == ("the same changes")
-    # live 2026-11-10: taking out an off-color card left "now 5 -> 6 Island; no longer 5 -> 6
-    # Island (breaks the deck's rules ...)" for a row that did not change; only its rule note did
     island = {"kind": "change", "name": "Island", "before": 5, "after": 6}
     assert (
         board.what_changed(
@@ -230,10 +218,6 @@ def test_overlap_lines_name_both_sides() -> None:
 
 
 async def test_every_tool_that_changes_something_is_refused_to_a_read_only_token(stack: Stack) -> None:
-    """Review of 0.7.29's own tools: amend, withdraw, combine and the card's Apply all change what
-    waits (or Archidekt), so a read-only token (mtg.read) is refused them like every other tool
-    whose readOnlyHint is false. The proposal tools' hint is true (they never touch Archidekt,
-    owner decision 0.7.46), and a read-only token is still refused them."""
     import json
 
     from mtg_gateway.app import WRITE_TOOLS
@@ -262,29 +246,24 @@ async def test_every_tool_that_changes_something_is_refused_to_a_read_only_token
 
 
 async def test_approval_settings_changed_on_the_settings_page_apply_at_once(stack: Stack) -> None:
-    """Step 0's live settings: the approval values an admin stores on the Settings page reach the
-    next proposal, the account page and the mode without a restart."""
     from .test_approval_modes import _set_mode
 
     h = stack.h
     token = await linked_user(stack)
     await _set_mode(h, "auto")
     decks = h.app.state.gateway.decks
-    # the stack's own values count as the deployment's (locked); this test stands for a stack
-    # that leaves the approval settings to the Settings page
     decks.live.settings = dataclasses.replace(decks.live.settings, env_set=frozenset())
     two = [{"action": "add", "card_name": "Opt"}, {"action": "add", "card_name": "Swamp"}]
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": two}))
     assert p["assistant_may_apply"] is True, p
-    decks.live.set("auto_big_edit_rows", 1, by="admin-test")  # more than 1 row waits in auto
+    decks.live.set("auto_big_edit_rows", 1, by="admin-test")
     p = structured(await call(h, token, "get_proposal", {"proposal_id": p["proposal_id"]}))
     assert p["assistant_may_apply"] is False and "changes 2 rows" in p["risk_reason"], p
-    decks.live.set("approval_mode_max", "semi", by="admin-test")  # the cap, read now
+    decks.live.set("approval_mode_max", "semi", by="admin-test")
     assert decks.mode_of(SUB) == "semi"
     decks.live.set("auto_apply_max_rows", 1, by="admin-test")
     p = structured(await call(h, token, "get_proposal", {"proposal_id": p["proposal_id"]}))
     assert p["approval_mode"] == "semi" and p["risk"] == "high" and p["assistant_may_apply"] is False
-    # a member who has not chosen follows the default as it is now
     assert h.db.set_approval_mode(SUB, None)
     decks.live.set("approval_mode_default", "manual", by="admin-test")
     assert decks.mode_of(SUB) == "manual"

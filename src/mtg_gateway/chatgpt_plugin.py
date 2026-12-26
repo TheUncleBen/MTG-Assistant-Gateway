@@ -1,23 +1,3 @@
-"""The ChatGPT plugin: an Agent Plugins ZIP built for this gateway.
-
-OpenAI's plugins use the Agent Plugins format (agent-plugins.org, version 1.0.0), the
-same one its Codex loader reads. The archive holds, at its root:
-
-- ``plugin.json``: the manifest. ``$schema`` must be exactly ``PLUGIN_SCHEMA`` and
-  ``name`` lowercase letters, digits, dots and hyphens. What ChatGPT shows (name,
-  descriptions, icon) sits under ``extensions["com.openai"].interface``.
-- ``mcp.json``: the connector, one ``streamable-http`` server with this gateway's MCP
-  URL and nothing else. Sign-in needs no fields here: the client finds the gateway's
-  OAuth through standard MCP discovery, as the connector does when added by hand.
-- ``skills/<name>/``: the MTG skill from the repository's plugin (the Claude setup skill
-  is left out: its steps are Claude Code commands).
-- ``assets/``: the gateway's own icon.
-
-``/plugin/<name>-chatgpt.zip`` serves it. Like the Claude plugin it is public: it holds
-only the public MCP URL and the skill text. Under an owner's own gateway name the
-name, text and skill folder follow it, and the project's homepage and author are dropped.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -53,12 +33,10 @@ if TYPE_CHECKING:
 PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 MCP_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"
 STATIC = Path(__file__).parent / "static"
-# Archive path -> the gateway's own icon it is copied from.
 ASSETS = {
     "assets/icon.png": STATIC / "gateway-icon-connector.png",
     "assets/logo.png": STATIC / "gateway-icon-512.png",
 }
-# Suggested first messages: at most 3, each at most 128 characters (OpenAI's loader drops the rest).
 DEFAULT_PROMPTS = [
     "List my Archidekt decks.",
     "Check my Commander deck's curve, colors and legality.",
@@ -67,17 +45,11 @@ DEFAULT_PROMPTS = [
 
 
 def manifest(base: Path, site: str, public_url: str) -> dict:
-    """``plugin.json``: the repository's portable manifest, renamed under an owner's name, with
-    the schema, this version and ChatGPT's display fields added. ``displayName`` is the site name,
-    cut at a word to 80 characters (ChatGPT refuses a longer one)."""
     name = plugin_slug(site)
     raw = (base / PLUGIN_NAME / "plugin.json").read_bytes()
     if site != DEFAULT_SITE:
         raw = _renamed(raw, "plugin.json", site, name)
     doc = json.loads(raw)
-    # OpenAI's package validation refuses an author.name or interface.developerName over 120
-    # characters (plugin_author_name_too_long, plugin_developer_name_too_long; its plugin docs,
-    # read 2026-10-16): a longer one is cut there, at a word, so the file still uploads
     if isinstance(doc.get("author"), dict) and isinstance(doc["author"].get("name"), str):
         doc["author"]["name"] = cut_at_word(doc["author"]["name"], DEVELOPER_NAME_MAX)
     developer = cut_at_word((doc.get("author") or {}).get("name") or plugin_label(site), DEVELOPER_NAME_MAX)
@@ -91,7 +63,7 @@ def manifest(base: Path, site: str, public_url: str) -> dict:
             "com.openai": {
                 "interface": {
                     "displayName": chatgpt_label(site),
-                    "shortDescription": "MTG decks and research",  # max 240; 30 in OpenAI's directory
+                    "shortDescription": "MTG decks and research",
                     "longDescription": SERVER_DESCRIPTION
                     + " Every deck change is shown to you first and applied only after you approve.",
                     "developerName": developer,
@@ -115,7 +87,6 @@ def mcp_config(site: str, mcp_url: str) -> dict:
 
 
 def build_zip(base: Path, mcp_url: str, public_url: str, site: str = DEFAULT_SITE) -> bytes:
-    """The ChatGPT plugin archive, with ``plugin.json`` at its root (not inside a folder)."""
     name = plugin_slug(site)
     files: dict[str, bytes] = {
         "plugin.json": (json.dumps(manifest(base, site, public_url), indent=2) + "\n").encode(),

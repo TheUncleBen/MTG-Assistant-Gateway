@@ -1,9 +1,3 @@
-"""The admin Settings page (0.7.29): every setting in config.MANAGED_SETTINGS, grouped, with where
-its value comes from. A value set in the deployment wins and is shown read-only;
-the others are stored through LiveSettings, which checks bounds and writes the audit log.
-
-"""
-
 from __future__ import annotations
 
 import html
@@ -17,7 +11,6 @@ from .modes import MODE_LABELS
 from .theme import icon
 from .ui import label as label_html
 
-# (group, title, intro). The order is the page's; "scan" starts folded away.
 GROUPS: tuple[tuple[str, str, str], ...] = (
     ("approvals", "Approvals", "How members' assistants may apply changes, and how long a change waits."),
     ("sync", "Deck sync", "How often the gateway checks Archidekt for decks changed elsewhere."),
@@ -48,13 +41,8 @@ GROUPS: tuple[tuple[str, str, str], ...] = (
     ),
 )
 FOLDED = frozenset({"scan"})
-# the page's purpose line (admin.py draws it with the title, above the tab bar)
-PURPOSE = (
-    "Settings for the whole gateway. A setting your stack sets is shown greyed out with its value, "
-    "and can only be changed in the stack."
-)
+PURPOSE = "Settings for the whole gateway. One that your stack sets is greyed out and changes only there."
 
-# key -> (label, one-line help)
 TEXT: dict[str, tuple[str, str]] = {
     "approval_mode_default": (
         "Approval mode for new members",
@@ -66,7 +54,6 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "auto_apply_max_rows": (
         "Rows a small edit may have",
-        # the Semi-auto mode's own label, so the help always names the choice as the page shows it
         f"With \u201c{MODE_LABELS['semi']}\u201d, an edit with at most this many card rows counts as small.",
     ),
     "auto_big_edit_rows": (
@@ -157,7 +144,7 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "watch_max_cards": (
         "Cards one member may watch",
-        "0 means no limit. To switch watching off, use the Watchlists switch.",
+        "0 means no limit. To switch watching off, use the Watchlist and price features switch.",
     ),
     "watch_max_decks": (
         "Decks one member may watch",
@@ -228,8 +215,6 @@ TEXT: dict[str, tuple[str, str]] = {
     "scan_art_gallery_idle_days": ("Forget a card's printings after", "Days without a scan of that card."),
 }
 
-# Changes that delete or stop keeping something need a tick on the page:
-# key -> (what needs it: "off" or "lower", the tick box's text).
 CONFIRM: dict[str, tuple[str, str]] = {
     "archidekt_backups": (
         "off",
@@ -260,57 +245,42 @@ def needs_confirm(key: str, before: Any, after: Any) -> bool:
 
 
 SETTINGS_CSS = """
-/* the admin Settings page: one flat card per group, one row per setting,
-   every control in the same 16rem column so the boxes, switches and lists line up */
-/* the form is the standard's narrow column (44rem, docs/UI-STANDARD.md), centred under the tab
-   bar; the page itself is the admin tabs' 1200 px, so the tab bar stays in one place on every tab */
-.set-page{max-width:44rem;margin-left:auto;margin-right:auto}
-/* (0.7.47 polish) centred under the tab bar, not hugging its left; with room the group chips wrap
-   onto a second line rather than run out of the column with no sign that more follow */
-@media (min-width:900px){.set-nav{flex-wrap:wrap;overflow:visible}}
+.set-page{max-width:none}
 .set-page .notice{margin:0 0 1rem}
 .set-nav{margin:0 0 1rem}
 .set-group{padding:1rem 1rem .25rem;scroll-margin-top:4.5rem}
 .set-group .gh{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .15rem}
 .set-group .gh h2,.set-group .sum h2{margin:0}
-/* in the folded group's row the heading keeps each word whole and wraps between them ("Card scanning
-   (advanced)" at 200% text on a phone), instead of shrinking under its longest word */
 .set-group .sum h2{overflow-wrap:break-word;min-width:min-content}
-/* the "set in your stack" label wraps on a narrow phone at large text instead of running out of
-   the page (final audit F02) */
 .set-group .gh .ui-lbl{white-space:normal;height:auto;min-height:24px;max-width:100%;line-height:1.2;
   padding-top:.15rem;padding-bottom:.15rem}
 .set-group .intro{margin:0 0 .25rem}
 .set-group details > summary{list-style:none;display:flex;align-items:center;justify-content:space-between;
-  gap:.75rem;min-height:44px;cursor:pointer;margin:-.25rem 0 .5rem}
+  gap:.75rem;min-height:var(--ctl);cursor:pointer;margin:-.25rem 0 .5rem}
 .set-group details > summary::-webkit-details-marker{display:none}
 .set-group details > summary .sum{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem .75rem;
   min-width:0}
 .set-group details > summary .sum .ui-sub{margin:0}
-.set-group details > summary > svg.i{width:20px;height:20px;flex:none}
+.set-group details > summary > svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);flex:none}
 .set-group details[open] > summary > svg.i{transform:rotate(180deg)}
 .set-row{display:grid;grid-template-columns:minmax(0,1fr) 16rem;gap:.35rem 1.5rem;align-items:start;
   padding:.85rem 0;border-top:1px solid var(--border-soft);scroll-margin-top:4.5rem}
-/* an On/Off setting: the switch at the end of its name's row at every width (as the deck
-   settings' switches); a locked one, greyed, also says its state in words beside it */
+@media (min-width:720px){ @container not (max-width:40em){
+  .set-row:has(> .set-ctl > .set-num){grid-template-columns:minmax(0,1fr) 11rem} } }
 .set-row.sw,.set-row.sw.ui-row{grid-template-columns:minmax(0,1fr) auto!important;column-gap:1rem}
 .set-row.sw .set-ctl{grid-column:2;grid-row:1;align-items:flex-end}
 .set-row.sw .set-ctl .reset{align-self:auto}
-.set-sw{min-height:44px;margin:0;gap:.5rem;font-weight:700}
+.set-sw{min-height:var(--ctl);margin:0;gap:.5rem;font-weight:700}
 .set-sw .w-on,.set-sw .w-off{display:none}
 .set-row.locked .set-sw input:checked ~ .w-on,.set-row.locked .set-sw input:not(:checked) ~ .w-off{
   display:inline}
 .set-row.locked .set-sw{cursor:not-allowed;color:var(--text-muted)}
 .set-row .set-sw input:disabled{opacity:0}
-.set-row.locked .set-sw .track{opacity:.6;outline:1px dashed var(--text-muted);outline-offset:2px}
+.set-row.locked .set-sw .track{opacity:.6}
 form > .set-row:first-of-type{border-top:0}
-/* a setting with a list of choices: the list under its name, the column's whole width, so each
-   choice keeps one line and no empty block is left beside a three-row list */
 .set-row:has(.set-choices){grid-template-columns:minmax(0,1fr)}
-.set-row .sl{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem}
+.set-row .sl{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem}
 .set-label{display:inline;margin:0;font-weight:700}
-/* a row's label ("Set in your stack") wraps inside the row on a narrow phone at large text, as the
-   group's does, instead of running a pixel out of the page */
 .set-row .sl .ui-lbl{white-space:normal;height:auto;max-width:100%;line-height:1.2;
   padding-top:.15rem;padding-bottom:.15rem}
 .set-help{margin:.3rem 0 0;color:var(--text-muted);font-size:.88rem;line-height:1.4}
@@ -320,11 +290,11 @@ form > .set-row:first-of-type{border-top:0}
 .set-err{margin:.35rem 0 0;color:var(--danger-text);font-weight:700;font-size:.88rem}
 .set-row.bad input:not([type=checkbox]):not([type=radio]),.set-row.bad select{border-color:var(--danger-text)}
 .set-ctl{display:flex;flex-direction:column;gap:.35rem;min-width:0}
-.set-ctl input:not([type=radio]):not([type=checkbox]),.set-ctl select:not(.msel-native),.set-ctl .msel-btn{
-  width:100%;margin:0}
+.set-ctl input:not([type=radio]):not([type=checkbox]),.set-ctl select:not(.msel-native),.set-ctl .msel-btn,
+.set-ctl textarea{width:100%;margin:0}
+.set-row.bad textarea{border-color:var(--danger-text)}
 .set-ctl .range{margin:0;color:var(--text-muted);font-size:.84rem}
 .set-ctl .reset{align-self:stretch;min-height:var(--ctl);margin:0}
-/* a number with its unit inside the box: every box is the same width */
 .set-num{position:relative;display:block}
 .set-num.has-u input{padding-right:4.75rem}
 .set-num .unit{position:absolute;right:.75rem;top:50%;transform:translateY(-50%);color:var(--text-muted);
@@ -336,17 +306,14 @@ form > .set-row:first-of-type{border-top:0}
   outline:2px solid var(--focus);outline-offset:-2px}
 .set-choices{display:flex;flex-direction:column;margin:0;padding:0;border:1px solid var(--control-border);
   border-radius:var(--radius);overflow:hidden;min-width:0}
-/* the gap and side padding stop at their 100% size (8 and 11 px), so that at 200% text on a
-   320 px phone the words keep a column wide enough for "changes" (audit 71911eba Z3: "change/s") */
-.set-choices label{position:relative;display:flex;align-items:center;gap:min(.6rem,8px);min-height:44px;
+.set-choices label{position:relative;display:flex;align-items:center;gap:min(.6rem,8px);min-height:var(--ctl);
   padding:.45rem min(.75rem,11px);margin:0;cursor:pointer;font-weight:400;background:var(--surface);
-  overflow-wrap:anywhere;line-height:1.3}
+  overflow-wrap:break-word;line-height:1.3}
 .set-choices label + label{border-top:1px solid var(--control-border)}
 .set-choices input{flex:none;margin:0;width:1.1rem;height:1.1rem;accent-color:var(--orange)}
 .set-choices label:has(input:checked){background:var(--orange-tint);font-weight:700}
 .set-choices label:has(input:disabled){cursor:default;
   color:var(--text-muted)}
-/* set in the stack: greyed, dashed, the value still readable (4.5:1) */
 .set-row.locked input:disabled:not([type=radio]):not([type=checkbox]),.set-row.locked select:disabled,
 .set-row.locked .msel-btn:disabled{background:var(--surface-2);color:var(--text-muted);
   -webkit-text-fill-color:var(--text-muted);border-style:dashed;opacity:1;cursor:not-allowed}
@@ -356,53 +323,54 @@ form > .set-row:first-of-type{border-top:0}
   cursor:not-allowed}
 .set-row.locked .set-choices label:has(input:checked){
   background:var(--surface-2);box-shadow:inset 0 0 0 2px var(--text-muted)}
-/* the tick that confirms lowering or turning off; with scripts only once the value goes down */
 .set-confirm{grid-column:1 / -1;margin:.25rem 0 0;padding:.6rem .75rem;border-left:4px solid var(--orange);
   background:var(--orange-tint);border-radius:var(--radius)}
 .set-confirm[hidden]{display:none}
 .set-confirm .lead{display:flex;gap:.4rem;align-items:flex-start;margin:0 0 .25rem;color:var(--orange-text);
   font-weight:700;font-size:.92rem}
 .set-confirm .lead[hidden]{display:none}
-.set-confirm .lead svg.i{width:18px;height:18px;flex:none;margin-top:.05rem}
-.set-confirm .tick{display:flex;align-items:flex-start;gap:.6rem;margin:0;min-height:44px;padding:.35rem 0;
+.set-confirm .lead svg.i{width:max(18px,1.2857em);height:max(18px,1.2857em);flex:none;margin-top:.05rem}
+.set-confirm .tick{display:flex;align-items:flex-start;gap:.6rem;margin:0;min-height:var(--ctl);
+  padding:.35rem 0;
   font-weight:400;font-size:.92rem;line-height:1.4;color:var(--text)}
-.set-confirm .tick input{flex:none;width:20px;height:20px;margin:.1rem 0 0;accent-color:var(--orange-ctl)}
-.set-save{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.85rem 0 .75rem;
-  border-top:1px solid var(--border-soft)}
+.set-confirm .tick input{flex:none;width:max(20px,1.4286em);height:max(20px,1.4286em);margin:.1rem 0 0;
+  accent-color:var(--orange-ctl)}
+.set-save{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.5rem 1rem;
+  padding:.85rem 0 .75rem;border-top:1px solid var(--border-soft)}
+.set-save .ui-hint{order:-1;margin-right:auto}
 .set-save button{min-height:var(--ctl);margin:0}
+.set-save .primary{min-width:0;max-width:100%;white-space:normal}
 .set-save .ui-hint{margin:0}
 p.set-saved{margin:0} ul.set-saved{margin:.35rem 0 0;padding-left:1.2rem}
-/* "Set in your stack": only the rows the stack sets (the chip, or ?locked=1 without scripts) */
 .only-locked .set-row:not(.locked),.only-locked .set-group:not(.has-locked),
 .only-locked .set-save{display:none}
 @media (max-width:719.98px){
   .set-row{grid-template-columns:minmax(0,1fr)}
   .set-save .primary{flex:1 1 100%}
 }
-/* The fold follows the text size too (final polish Z3): at 200% text on a 720 px window the
-   control column's 16 rem doubled, the approval modes' box covered "Approval mode for new
-   members" and the help was one word a line. Each group's form is a container measured in its
-   own em: below 40 em (the 16 em of control, 1.5 of gap and at least 22 for the words) the
-   label stacks over the control, as below 720 px. At 100% the 44rem column gives the form 42 em,
-   so nothing moves there. */
 .set-group form{container-type:inline-size}
 @media (min-width:720px){ @container (max-width:40em){ .set-row{grid-template-columns:minmax(0,1fr)} } }
-/* a form too narrow for 12em of words beside a switch: the switch goes under them, at the end */
-@container (max-width:17em){ .set-row.sw,.set-row.sw.ui-row{grid-template-columns:minmax(0,1fr)!important}
-  .set-row.sw .set-ctl{grid-column:1;grid-row:auto} }
+@container (max-width:17em){ .set-row.sw,.set-row.sw.ui-row{display:flow-root}
+  .set-row.sw .set-ctl{float:right;margin:0 0 .25rem 1rem}
+  .set-row.sw .set-ctl:not(:has(.reset)){margin-top:calc((1.2em - var(--ctl)) / 2);margin-bottom:0}
+  .set-row.sw .sl{display:block}.set-row.sw .sl > .ui-lbl{display:flex;margin-top:.3rem;width:fit-content}
+  .set-row.sw.wide-word,.set-row.sw.ui-row.wide-word{display:grid;
+    grid-template-columns:auto minmax(0,1fr) !important;column-gap:.75rem;align-items:start}
+  .set-row.sw.wide-word > .set-text{display:contents}
+  .set-row.sw.wide-word > .set-text > *{grid-column:1 / -1}
+  .set-row.sw.wide-word .sl{grid-column:1 / -1;grid-row:1}
+  .set-row.sw.wide-word > .set-ctl{float:none;grid-column:1;grid-row:2;margin:.25rem 0 0;
+    align-items:flex-start}
+  .set-row.sw.wide-word .set-help{grid-column:2;grid-row:2;margin-top:.25rem} }
+@container (max-width:12em){ .set-row.sw.wide-word .set-help{grid-column:1 / -1;grid-row:3} }
 """
 
 
 @dataclass
 class Outcome:
-    """What a Save or Back to default did: changes (key, before, after), errors by key, and the
-    values the form sent (kept on the page when a field is refused)."""
-
     changes: list[tuple[str, Any, Any]] = field(default_factory=list)
     errors: dict[str, str] = field(default_factory=dict)
     posted: dict[str, str] = field(default_factory=dict)
-    # Back to default: the section's other fields the admin had changed but not saved (kept in
-    # the form and named in a notice, never dropped without a word).
     unsaved: list[str] = field(default_factory=list)
 
 
@@ -415,7 +383,6 @@ def label(key: str) -> str:
 
 
 def shown(spec: SettingSpec, value: Any) -> str:
-    """A value as the page writes it (plain text, not escaped)."""
     if spec.kind == "bool":
         return "On" if value else "Off"
     if spec.kind == "choice":
@@ -429,15 +396,10 @@ def shown(spec: SettingSpec, value: Any) -> str:
     text = _number(value)
     if not spec.unit:
         return text
-    # "1 second", "1 day": every unit is a plain plural ("seconds", "minutes", "days")
     return f"{text} {spec.unit[:-1] if value == 1 else spec.unit}"
 
 
 def apply_form(live: LiveSettings, data: Mapping[str, str], *, by: str) -> Outcome:
-    """Save one section of the form (``group``), or put one setting back to its default (``reset``).
-
-    Every field of the section is checked first; nothing is stored unless all of them pass, so a
-    refused field never leaves the section half saved. Fields set by the deployment are ignored."""
     out = Outcome()
     reset = data.get("reset")
     if reset:
@@ -492,8 +454,6 @@ def apply_form(live: LiveSettings, data: Mapping[str, str], *, by: str) -> Outco
 
 
 def _unused_within_longest(live: LiveSettings, pending: list[tuple[str, Any, Any]], out: Outcome) -> None:
-    """A website sign-in may not last longer unused than it may last at all: refuse a change that
-    would make "Website sign-in when unused" longer than "Longest website sign-in"."""
     new = {key: value for key, _before, value in pending}
     unused_key, longest_key = "browser_session_ttl", "browser_session_max_age"
     if unused_key not in new and longest_key not in new:
@@ -512,8 +472,6 @@ def _unused_within_longest(live: LiveSettings, pending: list[tuple[str, Any, Any
 
 
 def _keep_unsaved(live: LiveSettings, data: Mapping[str, str], group: str, reset: str, out: Outcome) -> None:
-    """The fields of ``group`` (besides ``reset``) the form sent with a value other than the saved
-    one: kept as typed, and listed in ``out.unsaved``."""
     for key in group_keys(group):
         raw = data.get(f"v_{key}")
         if key == reset or raw is None or live.locked(key):
@@ -528,15 +486,12 @@ def _keep_unsaved(live: LiveSettings, data: Mapping[str, str], group: str, reset
 
 
 def save_label(title: str) -> str:
-    """A group's Save button in sentence case ("Save approvals"); a name keeps its capital
-    ("Save Archidekt and Scryfall pacing")."""
     first = title.split(" ", 1)[0]
     keep = first in ("Archidekt", "Scryfall", "Forge")
     return "Save " + (title if keep else title[:1].lower() + title[1:])
 
 
 def unsaved_notice(keys: list[str], group: str) -> str:
-    """Said after Back to default when other fields of the section were changed but not saved."""
     if not keys:
         return ""
     title = next((t for g, t, _i in GROUPS if g == group), "")
@@ -560,10 +515,6 @@ def settings_body(
     focus: str | None = None,
     locked_only: bool = False,
 ) -> str:
-    """The page body. ``running`` is the Settings the gateway started with (a setting that applies
-    after a restart may differ from its saved value); ``who`` names an account, ``when`` writes a
-    time (both return HTML). ``locked_only`` shows only the rows the stack sets (the "Set in your
-    stack" chip without scripts, ``?locked=1``)."""
     outcome = outcome or Outcome()
     rows = {d["key"]: d for d in live.describe()}
     locked_total = sum(1 for k in MANAGED_SETTINGS if live.locked(k))
@@ -573,8 +524,6 @@ def settings_body(
         if group_keys(g)
     ]
     if locked_total:
-        # The stack's settings in one place: a toggle with scripts (static/settings.js), a link to
-        # ?locked=1 without them.
         jump.append(
             f"<a class='ui-chip lockchip' href='{'/admin/settings' if locked_only else '?locked=1'}' "
             f"role='button' aria-pressed='{'true' if locked_only else 'false'}'>{icon('lock')}Set in your "
@@ -651,12 +600,11 @@ def _row(d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when:
     confirm = ""
     if key in CONFIRM and not locked and (CONFIRM[key][0] == "lower" or d["value"]):
         confirm = _confirm(spec, d["value"], outcome.posted.get(key))
-    # the settings-list style of the deck settings (ui-row): the name and its help, the control
-    # beside them (a switch at the row's end, on a phone too); a setting at its default says so to
-    # screen readers only (confirmation P-10: 35 lone "Default" lines), the others who changed it
     cls = "set-row ui-row" + (" sw" if spec.kind == "bool" else "") + (" bad" if err else "")
+    ctl = f"<div class='set-ctl'>{control}{reset}</div>"
+    sw_first = ctl if spec.kind == "bool" else ""
     return (
-        f"<div class='{cls}{' locked' if locked else ''}' id='s-row-{key}'>"
+        f"<div class='{cls}{' locked' if locked else ''}' id='s-row-{key}'>{sw_first}"
         f"<div class='set-text'><div class='sl'>{title}{badges}</div>"
         + (
             f"<p class='set-help' id='{help_id}'>{html.escape(help_text)}</p>"
@@ -669,17 +617,13 @@ def _row(d: dict[str, Any], running: Any, outcome: Outcome, who: Callable, when:
             else f"<p class='set-src' id='s-{key}'>{src}</p>"
         )
         + (f"<p class='set-err' id='e-{key}' role='alert'>{html.escape(err)}</p>" if err else "")
-        + f"</div><div class='set-ctl'>{control}{reset}"
-        + f"</div>{confirm}</div>"
+        + "</div>"
+        + ("" if sw_first else ctl)
+        + f"{confirm}</div>"
     )
 
 
 def _confirm(spec: SettingSpec, saved: Any, posted: str | None) -> str:
-    """The tick that confirms turning a setting off or lowering it (CONFIRM). It is asked on every
-    save that lowers the value (apply_form refuses one without it). With scripts it shows only once
-    the value is typed lower or switched off (static/settings.js fills in the first sentence);
-    without them it shows all the time, as before. After a refused save it shows with the value
-    that was sent."""
     key = spec.key
     rule = CONFIRM[key][0]
     what = "turning this off" if rule == "off" else "lowering this"
@@ -711,8 +655,7 @@ def _source(d: dict[str, Any], spec: SettingSpec, running: Any, who: Callable, w
     if d["source"] == "deployment":
         return (
             "<span class='set-lock'>Set in your stack "
-            # it may break only after an underscore, never mid-word
-            f"(<code>{html.escape(spec.env).replace('_', '_<wbr>')}</code>), {STACK_LOCK_HOW}</span>"
+            f"(<code>{ui.whole_tokens(spec.env)}</code>), {STACK_LOCK_HOW}</span>"
         )
     if d["source"] == "dashboard":
         changed = d.get("changed") or {}
@@ -721,7 +664,10 @@ def _source(d: dict[str, Any], spec: SettingSpec, running: Any, who: Callable, w
         text = "Default."
     now = getattr(running, spec.key, d["value"])
     if spec.restart and now != d["value"]:
-        text += f" The gateway uses {html.escape(shown(spec, now))} until it restarts."
+        text += (
+            f" Saved as {html.escape(shown(spec, d['value']))}; the gateway uses "
+            f"{html.escape(shown(spec, now))} until it restarts."
+        )
     return text
 
 
@@ -731,8 +677,6 @@ def _control(spec: SettingSpec, value: Any, *, locked: bool, described: str) -> 
     name = f"v_{key}"
     if spec.kind == "bool":
         on = value if isinstance(value, bool) else str(value).lower() in ("1", "true", "yes", "on")
-        # a switch, its state in words beside it; the hidden "off" after it is what an unticked
-        # switch sends (the form reads a name's first value: a ticked switch sends "on" first)
         return (
             f"<label class='switch set-sw'><input type='checkbox' id='f-{key}' name='{name}' value='on' "
             f"role='switch' aria-labelledby='l-{key}' aria-describedby='{described}'"
@@ -741,8 +685,6 @@ def _control(spec: SettingSpec, value: Any, *, locked: bool, described: str) -> 
             f"<input type='hidden' name='{name}' value='off'{dis}>"
         )
     if spec.kind == "choice" and spec.labels:
-        # Named choices (the approval modes) as a list of radio buttons, so the whole name shows
-        # and wraps at any width or text size.
         picked = next((c for c in spec.choices if str(value).lower() == c.lower()), None)
         opts = "".join(
             f"<label><input type='radio' name='{name}' value='{html.escape(c)}'"
@@ -763,18 +705,18 @@ def _control(spec: SettingSpec, value: Any, *, locked: bool, described: str) -> 
         return f"<select id='f-{key}' name='{name}' aria-describedby='{described}'{dis}>{opts}</select>"
     if spec.kind == "text":
         return (
-            f"<input type='text' id='f-{key}' name='{name}' value='{html.escape(str(value or ''))}' "
-            f"maxlength='{spec.max_len}' autocomplete='off' aria-describedby='{described}'{dis}>"
+            f"<textarea id='f-{key}' name='{name}' class='oneline' rows='1' "
+            f"maxlength='{spec.max_len}' autocomplete='off' spellcheck='false' "
+            f"aria-describedby='{described}'{dis}>{html.escape(str(value or ''))}</textarea>"
         )
     step = "1" if spec.kind == "int" else "any"
     shown_value = value if isinstance(value, str) else (_plain(value))
     lo = "0" if spec.zero_ok else _plain(spec.lo)
     span = (
-        f"0 (off), or {_number(spec.lo)} to {_number(spec.hi)}"
+        f"0 (off), or {_plain(spec.lo)} to {_plain(spec.hi)}"
         if spec.zero_ok
-        else f"{_number(spec.lo)} to {_number(spec.hi)}"
+        else f"{_plain(spec.lo)} to {_plain(spec.hi)}"
     )
-    # the unit sits inside the box at its right, so every box is the same width (K-04)
     unit = f"<span class='unit' id='u-{key}'>{html.escape(spec.unit)}</span>" if spec.unit else ""
     unit_id = f" u-{key}" if spec.unit else ""
     return (
@@ -794,8 +736,6 @@ def _plain(value: Any) -> str:
 
 
 def change_line(detail: Any) -> str | None:
-    """A ``setting_changed`` audit entry in words, as the save notice writes it ("Days a change waits
-    for approval: 7 days → 14 days"); None when it isn't one this page knows. Plain text."""
     if not isinstance(detail, dict) or detail.get("key") not in MANAGED_SETTINGS:
         return None
     spec = MANAGED_SETTINGS[detail["key"]]
@@ -803,7 +743,6 @@ def change_line(detail: Any) -> str | None:
 
 
 def changes_notice(changes: list[tuple[str, Any, Any]]) -> str:
-    """The notice after a save: what changed, from and to."""
     if not changes:
         return ui.notice("Nothing to save: no setting was changed.", "ok", role="status")
     items = []

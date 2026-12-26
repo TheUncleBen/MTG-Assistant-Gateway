@@ -1,23 +1,3 @@
-"""The Binder's own tags (0.7.46, Archidekt parity release 3): the tags Archidekt keeps on
-collection entries, their list, and reading the whole Binder at once.
-
-Archidekt's collection page lets a member make tags (a name and a color), rename, recolor and
-delete them, put them on entries and filter the collection by them. The gateway does the same:
-
-* the tag list is the ``tags`` field of the collection listing (one small read), changed through
-  account_lists' ``collection_tags`` list (create, edit, delete; a proposal like every other
-  list change, a delete always waits for the member's own press);
-* an entry's tags change through the Details box or ``propose_collection_changes``'s ``tag``
-  (collection.py), sent as the record's ``tags`` field;
-* the filter reads the Binder whole (``whole_records``, pages of WHOLE_PAGE_SIZE) and keeps the
-  entries carrying the tag, since Archidekt's own filter parameter for tags was not recorded.
-
-What the parity research did not record, and the owner's first live run on the TEST account
-settles: the bodies of the tag create and edit (sent as the color tag list's: ``{name, color}``,
-the whole tag on an edit), how a tag is written inside a record's ``tags`` (sent as tag ids), the
-shape of the listing's ``tags`` (read as ``[{id, name, color}]``) and Archidekt's own tag filter.
-Every write is read back, so a different answer shows as a mismatch, never as a success."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -29,14 +9,13 @@ from .digits import is_digits
 if TYPE_CHECKING:
     from .decks import DeckService
 
-WHOLE_PAGE_SIZE = 500  # Archidekt's largest page (archidekt.collection_page clamps to it)
-WHOLE_PAGES = 40  # 20,000 entries: a whole read stops there and says it is not the whole Binder
-TAG_NAME_MAX = 32  # as the color tag list's (Archidekt's collection tag limit was not recorded)
+WHOLE_PAGE_SIZE = 500
+WHOLE_PAGES = 40
+TAG_NAME_MAX = 32
 MAX_TAGS_PER_ENTRY = 20
 
 
 def tag_of(raw: Any) -> dict[str, Any] | None:
-    """One tag of the listing's ``tags`` as ``{id, name, color}``, or None when it has no id."""
     if not isinstance(raw, dict):
         return None
     tid = raw.get("id")
@@ -50,13 +29,11 @@ def tag_of(raw: Any) -> dict[str, Any] | None:
 
 
 def tag_list(body: Any) -> list[dict[str, Any]]:
-    """The member's collection tags from a listing's body (none when it sends none)."""
     raw = body.get("tags") if isinstance(body, dict) else None
     return [t for t in (tag_of(x) for x in raw or []) if t is not None] if isinstance(raw, list) else []
 
 
 def record_tag_ids(rec: dict[str, Any]) -> list[int]:
-    """The tag ids a record carries, whether Archidekt sends ids or tag objects."""
     out: list[int] = []
     for t in rec.get("tags") or []:
         tid = t.get("id") if isinstance(t, dict) else t
@@ -68,7 +45,6 @@ def record_tag_ids(rec: dict[str, Any]) -> list[int]:
 
 
 def record_tag_names(rec: dict[str, Any], by_id: dict[int, dict[str, Any]]) -> list[str]:
-    """A record's tags by name: a tag object's own name, else the name its id has in the list."""
     names: list[str] = []
     for t in rec.get("tags") or []:
         if isinstance(t, dict) and t.get("name"):
@@ -84,7 +60,6 @@ def record_tag_names(rec: dict[str, Any], by_id: dict[int, dict[str, Any]]) -> l
 
 
 def name_rows(rows: list[dict[str, Any]], records: list[dict[str, Any]], tags: list[dict[str, Any]]) -> None:
-    """Put each row's tags by name (rows made by collection.row_out from ``records``, in order)."""
     by_id = {t["id"]: t for t in tags}
     for row, rec in zip(rows, records, strict=False):
         row["tags"] = record_tag_names(rec, by_id)
@@ -95,7 +70,6 @@ def same_name(a: str, b: str) -> bool:
 
 
 def ids_for(names: list[str], tags: list[dict[str, Any]]) -> tuple[list[int], list[str]]:
-    """(the ids of the named tags, the names the member has no tag for), by name ignoring case."""
     ids: list[int] = []
     missing: list[str] = []
     for n in names:
@@ -109,7 +83,6 @@ def ids_for(names: list[str], tags: list[dict[str, Any]]) -> tuple[list[int], li
 
 
 def clean_names(raw: Any) -> list[str]:
-    """Tag names as given (a list, or text with commas), cleaned, at most MAX_TAGS_PER_ENTRY."""
     if raw is None:
         return []
     items = raw.split(",") if isinstance(raw, str) else raw
@@ -138,7 +111,6 @@ def user_id(decks: DeckService, sub: str) -> str:
 
 
 async def read_tags(decks: DeckService, sub: str) -> list[dict[str, Any]]:
-    """The member's collection tags as Archidekt lists them now (one listing of one entry)."""
     uid = user_id(decks, sub)
     body = await decks._call(
         sub, lambda token, *_: decks.client.collection_page(token, uid, page=1, page_size=1)
@@ -149,9 +121,6 @@ async def read_tags(decks: DeckService, sub: str) -> list[dict[str, Any]]:
 async def whole_records(
     decks: DeckService, sub: str, *, max_pages: int = WHOLE_PAGES, slotted: bool = True
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], bool]:
-    """(every record, the tag list, whether that was the whole Binder): pages of WHOLE_PAGE_SIZE,
-    newest first, at most ``max_pages`` of them. ``slotted``: through the member's Archidekt slot
-    (False inside an apply, which holds it already)."""
     uid = user_id(decks, sub)
     call = decks._call if slotted else decks._call_unslotted
     records: list[dict[str, Any]] = []

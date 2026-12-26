@@ -1,8 +1,3 @@
-"""The 0.7.48 review's browser findings (review-rest.md): the bell's box said "You're all caught
-up." while older alerts were kept, a browser whose zone became UTC kept the old days for one view,
-and feedback.js now also tells the server the zone's name, so a past entry is grouped by the
-offset its own day had (localday.py)."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -15,6 +10,7 @@ from .test_alerts_box_browser import _open
 from .test_alerts_center_browser import _alerts, _exe
 from .test_consent_browser import _chromium_or_skip, _launch
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -40,7 +36,7 @@ def test_dismissing_the_shown_rows_brings_the_older_ones_in(server: Server) -> N
     with sync_playwright() as p:
         browser, page, errors = _open(p, server, sid, 1280, "light", False, False, exe)
         try:
-            page.goto(f"{server.base}/decks")
+            open_page(page, f"{server.base}/decks", idle=False)
             page.wait_for_load_state("load")
             page.locator("[data-bell]:visible").first.click()
             box = page.locator(".mtgbox.al-box")
@@ -63,7 +59,7 @@ def test_dismissing_the_shown_rows_brings_the_older_ones_in(server: Server) -> N
             browser.close()
 
 
-def _days_page(p, exe: str | None, zone: str, cookies: dict[str, str]):  # noqa: ANN202
+def _days_page(p, exe: str | None, zone: str, cookies: dict[str, str]):
     browser = _launch(p, exe)
     ctx = browser.new_context(timezone_id=zone)
     ctx.add_cookies([{"name": k, "value": v, "url": "https://mtg.test"} for k, v in cookies.items()])
@@ -76,14 +72,14 @@ def _days_page(p, exe: str | None, zone: str, cookies: dict[str, str]):  # noqa:
         f"<script>{FEEDBACK_JS}</script>"
     )
     page.route("https://mtg.test/**", lambda route: route.fulfill(content_type="text/html", body=html))
-    page.goto("https://mtg.test/history")
+    open_page(page, "https://mtg.test/history", idle=False)
     page.wait_for_load_state("load")
-    page.wait_for_timeout(300)  # fixed wait: a reload that may not come has no event to wait on
+    page.wait_for_timeout(300)
     page.wait_for_load_state("load")
     return browser, page
 
 
-def _cookies(page) -> dict[str, str]:  # noqa: ANN001
+def _cookies(page) -> dict[str, str]:
     return {c["name"]: c["value"] for c in page.context.cookies()}
 
 
@@ -92,7 +88,6 @@ def test_a_browser_whose_offset_becomes_zero_loads_the_days_again() -> None:
 
     exe = _chromium_or_skip()
     with sync_playwright() as p:
-        # a UK member's summer cookie, read after the clocks went back (Abidjan: always UTC+0)
         browser, page = _days_page(p, exe, "Africa/Abidjan", {"mtg_tzo": "60", "mtg_tz": "Africa/Abidjan"})
         try:
             assert _cookies(page)["mtg_tzo"] == "0"
@@ -124,6 +119,6 @@ def test_the_page_tells_the_server_its_zone_name() -> None:
             cookies = _cookies(page)
             assert cookies["mtg_tz"] == "America/New_York"
             assert cookies["mtg_tzo"] in ("-300", "-240")
-            assert page.evaluate("sessionStorage.getItem('loads')") == "2"  # the server knew neither
+            assert page.evaluate("sessionStorage.getItem('loads')") == "2"
         finally:
             browser.close()

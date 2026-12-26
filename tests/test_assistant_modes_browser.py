@@ -1,10 +1,3 @@
-"""Account › Assistants in headless Chromium, as the approved mockups show it: Account details'
-Assistants row, the Assistants list, one assistant's page, the confirm box and Home's notice, on a
-phone (375 px), an open Fold (840 px) and a desktop (1280 px), light and dark, at 200% text and in
-the Android app: nothing scrolls sideways, text reads at 4.5:1 or better, every row and button is a
-44 px target, and the right mark shows in each theme. Skipped without a Chromium build.
-MTG_PERMODE_SHOTS=<folder> keeps a screenshot of each."""
-
 from __future__ import annotations
 
 import os
@@ -21,7 +14,7 @@ from .test_notify_app import APP_UA
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import redrawn, settled
+from .waits import open_page, page_ready, redrawn, settled
 
 pytest.importorskip("playwright")
 
@@ -39,8 +32,6 @@ TEXT = (
     ".ygrp h2, .ygrp .lbl, .ygrp .val, .ygrp .sb, .ygrp .yfoot, .ygrp .lbl small, .yme b, .yme .sub, "
     ".ydisc .btn, .justin .t, .justin .btn, .mtgbox h2, .mtgbox p, .mtgbox .acts button, .ui-back, h1"
 )
-# rows and buttons on these pages under 44 px tall (a box's buttons on a touch screen: with a mouse
-# they are the site's 39 px box buttons, as every other box)
 TAPS = """
 (touch) => [...document.querySelectorAll(
     '.ygrp a.yrow, .ygrp button.yrow, .ydisc .btn, .justin .btn, .ui-back'
@@ -49,7 +40,6 @@ TAPS = """
   .filter(e => e.getBoundingClientRect().height < 43.5)
   .map(e => e.textContent.trim().slice(0, 30) + ' ' + Math.round(e.getBoundingClientRect().height))
 """
-# the OpenAI mark that shows: black on light, white on dark
 OPENAI_SHOWN = """
 () => [...document.querySelectorAll('.alogo.oa img')]
   .filter(i => getComputedStyle(i).display !== 'none').map(i => i.getAttribute('src'))
@@ -103,8 +93,27 @@ def _shot(page, name: str) -> None:
 def _check(page, where: str, *, touch: bool = True) -> None:
     assert page.evaluate(MEASURE) == [], where
     assert page.evaluate(CONTRAST, TEXT) == [], where
-    settled(page)  # a box's opening ends first: its .98 scale reads 44 px as 43.1
+    settled(page)
     assert page.evaluate(TAPS, touch) == [], where
+
+
+@pytest.mark.parametrize("width", [360, 412])
+def test_a_long_mode_never_squeezes_the_assistants_name(server: Server, width: int) -> None:
+    from playwright.sync_api import sync_playwright
+
+    exe = _chromium()
+    sid = _seed(server)
+    with sync_playwright() as p:
+        browser, page, errors = _page(p, server, sid, width, "light", exe)
+        open_page(page, f"{server.base}/account/assistants")
+        settled(page)
+        shares = page.evaluate(
+            "() => [...document.querySelectorAll('.yrow.app')].map(r => "
+            "r.querySelector('.lbl').getBoundingClientRect().width / r.getBoundingClientRect().width)"
+        )
+        assert len(shares) == 3 and min(shares) > 0.5, shares
+        assert errors == []
+        browser.close()
 
 
 @pytest.mark.parametrize("width,theme", SIZES)
@@ -115,9 +124,8 @@ def test_the_assistant_pages_fit_and_read_everywhere(server: Server, width: int,
     sid = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        # Home first, while ChatGPT is still new (its page, opened below, ends the notice)
         for name, path in [PAGES[-1], *PAGES[:-1]]:
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             _check(page, f"{path} {width} {theme}", touch=width < 900)
             _shot(page, f"{name}-{width}-{theme}.png")
             if name == "home":
@@ -146,7 +154,7 @@ def test_the_assistant_pages_hold_at_200_percent_text(server: Server, zoom: str)
     with sync_playwright() as p:
         browser, page, _errors = _page(p, server, sid, 375, "dark", exe)
         for name, path in [PAGES[-1], *PAGES[:-1]]:
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
             redrawn(page)
             assert page.evaluate(MEASURE) == [], (path, zoom)
@@ -171,13 +179,12 @@ def test_the_assistant_pages_in_the_android_app(server: Server) -> None:
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         for name, path in [PAGES[-1], *PAGES[:-1]]:
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             _check(page, f"app {path}")
             _shot(page, f"{name}-app-412.png")
-        # the confirm box's Allow saves the mode, as the box says
-        page.goto(f"{server.base}/account/assistants/chatgpt?confirm=auto", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/assistants/chatgpt?confirm=auto")
         page.locator("#pmode .acts button.primary").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert "Saved: “ChatGPT” applies changes without asking." in page.inner_text("main")
         assert server.db.assistant_mode("user-1", "openai") == "auto"
         assert errors == []
@@ -191,18 +198,17 @@ def test_a_loosening_press_opens_the_box_and_cancel_changes_nothing(server: Serv
     sid = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 375, "dark", exe)
-        page.goto(f"{server.base}/account/assistants/chatgpt", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/assistants/chatgpt")
         page.locator("button.ychoice[value='semi']").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         box = page.locator("#pmode")
         assert box.is_visible() and "low-risk changes" in box.inner_text()
         box.locator("button[data-cancel]").click()
         box.wait_for(state="hidden", timeout=3000)
         assert server.db.assistant_mode("user-1", "openai") is None
-        # tightening Claude is one press, no box
-        page.goto(f"{server.base}/account/assistants/claude", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/assistants/claude")
         page.locator("button.ychoice[value='manual']").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert server.db.assistant_mode("user-1", "claude") == "manual"
         assert page.locator("#pmode").count() == 0
         assert errors == []

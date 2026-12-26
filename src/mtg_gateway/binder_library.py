@@ -1,21 +1,3 @@
-"""One Binder (0.7.47, the owner's approved mockup round 1): every card a member owns or wants as
-one list of rows, for the Binder page (binder_hub.py).
-
-Owned cards are the member's Binder as last read whole (``binder_records``, binder_prices.py),
-grouped by printing and finish; wanted cards are their watches (prices.card_summaries). A printing
-that is both is one row. A watch by name alone (any printing) is its own row and says how many
-copies of that name the member owns. Each row carries what the page shows and what Select needs:
-the binder rows behind it ("rid name" lines, for the Binder's own bulk changes) and its watch id.
-
-A list holds owned and wanted cards: a watched card's list is its watch's (``list_name``), an
-owned card's is in ``list_cards`` (prices.put_owned_in_list). Archidekt's binder tags stay
-Archidekt's, as a filter.
-
-The rows are worked out once per change of what they come from (Database.watchlist_stamp, which
-counts writes to watch_cards, binder_records, list_cards and prices) and kept for a few members,
-as the Watchlist's rows are; a view filters, sorts and pages them in memory.
-"""
-
 from __future__ import annotations
 
 import json
@@ -31,14 +13,13 @@ if TYPE_CHECKING:
 
 SHOWS = ("all", "owned", "want", "alerts")
 SORTS = ("price", "name", "added", "move")
-KEPT = 8  # members whose rows are kept worked out
-PAGE = 60  # rows a view draws at once (Load more draws the next)
+KEPT = 8
+PAGE = 60
 
 _kept: dict[str, tuple[Any, list[dict[str, Any]]]] = {}
 
 
 def _band(row: dict[str, Any], floor: float) -> tuple[float | None, float | None]:
-    """The prices the row's alerts fire at: under (drop or below) and over (rise or above)."""
     a = row.get("alerts") or {}
     under, over = alert_band(row.get("added_price"), a.get("drop"), a.get("rise"), floor)
     if a.get("below") is not None:
@@ -49,7 +30,6 @@ def _band(row: dict[str, Any], floor: float) -> tuple[float | None, float | None
 
 
 def _owned_groups(prices: PriceService, sub: str) -> dict[tuple[str, str], dict[str, Any]]:
-    """The Binder as last read, one group per printing and finish."""
     groups: dict[tuple[str, str], dict[str, Any]] = {}
     for r in prices._rows(
         "SELECT rid, scryfall_id, name, finish, quantity, row_json FROM binder_records WHERE sub = ?", (sub,)
@@ -85,7 +65,6 @@ def _owned_groups(prices: PriceService, sub: str) -> dict[tuple[str, str], dict[
 
 
 def _owned_prices(prices: PriceService, groups: list[dict[str, Any]]) -> None:
-    """Each owned group's price today and its move over a week, from the stored points."""
     ids = sorted({g["scryfall_id"] for g in groups if g["scryfall_id"]})
     since = days_before(day_of(_prices.now()), 16)
     pts: dict[str, list[dict[str, Any]]] = {}
@@ -185,7 +164,6 @@ def _work_out(prices: PriceService, sub: str) -> list[dict[str, Any]]:
 
 
 def all_rows(prices: PriceService, sub: str) -> list[dict[str, Any]]:
-    """Every row of the member's, as last worked out (a copy of the list; the rows are shared)."""
     stamp = (*prices.db.watchlist_stamp(sub), day_of(_prices.now()), prices._limit("watch_max_cards"))
     kept = _kept.get(sub)
     if kept is not None and kept[0] == stamp:
@@ -198,7 +176,6 @@ def all_rows(prices: PriceService, sub: str) -> list[dict[str, Any]]:
 
 
 def forget(sub: str | None = None) -> None:
-    """Drop kept rows (a test, or a change the stamp does not count, such as saved defaults)."""
     if sub is None:
         _kept.clear()
     else:
@@ -215,7 +192,6 @@ def counts(rows: list[dict[str, Any]]) -> dict[str, int]:
 
 
 def list_counts(rows: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
-    """Per list: how many cards, how many wanted, how many owned."""
     out: dict[str, dict[str, int]] = {}
     for r in rows:
         if not r["list"]:
@@ -237,7 +213,6 @@ def view(
     sort: str = "price",
     descending: bool = True,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """The rows of one view, sorted, and the All/Owned/Want counts of the view before ``show``."""
     picked = rows
     if list_name is not None:
         picked = [r for r in picked if r["list"] == list_name]
@@ -273,7 +248,6 @@ def view(
 
 
 def value(rows: list[dict[str, Any]]) -> float:
-    """Dollars of the rows: an owned row counts its copies, a wanted-only row one copy."""
     total = 0.0
     for r in rows:
         if r["price"] is not None and r["currency"] == "usd":

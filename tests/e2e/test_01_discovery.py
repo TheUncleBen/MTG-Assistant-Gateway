@@ -1,5 +1,3 @@
-"""What an MCP client sees before anyone signs in: discovery, bearer challenge, anonymous surface."""
-
 from __future__ import annotations
 
 import time
@@ -51,18 +49,17 @@ def test_garbage_token_is_rejected(http: httpx.Client):
 
 
 def test_anonymous_surface_is_only_what_the_docs_promise(http: httpx.Client):
-    """Nothing but health, discovery and the OAuth entry points answers anonymously."""
     expected = {
-        "/": 302,  # the dashboard sends a browser to sign in
+        "/": 302,
         "/healthz": 200,
         "/.well-known/oauth-authorization-server": 200,
         "/.well-known/oauth-protected-resource/mcp": 200,
         "/mcp": 401,
-        "/authorize": 400,  # needs client_id etc.
-        "/register": 405,  # POST only
+        "/authorize": 400,
+        "/register": 405,
         "/token": 405,
         "/revoke": 405,
-        "/auth/callback": 400,  # needs state
+        "/auth/callback": 400,
         "/admin": 404,
         "/data": 404,
         "/backups": 404,
@@ -76,24 +73,21 @@ def test_anonymous_surface_is_only_what_the_docs_promise(http: httpx.Client):
 
 
 def test_health_and_landing_page_leak_nothing(http: httpx.Client):
-    # The deployed stack runs Mystic Forge next to the gateway, so the research service is up too;
-    # it starts after the gateway (its own start period is 30 s), so give it a moment.
     for _ in range(45):
         health = http.get("/healthz").json()
         if health.get("status") == "ok":
             break
-        time.sleep(2)  # fixed wait: poll interval of a loop with a deadline
-    assert health == {"status": "ok"}  # no version or service names: they would name the project
+        time.sleep(2)
+    assert health == {"status": "ok"}
     landing = http.get("/")
     assert landing.status_code == 302 and landing.headers["location"] == "/login?next=/"
-    assert "auth.e2e.test" not in landing.text  # the identity provider is not advertised
+    assert "auth.e2e.test" not in landing.text
 
 
 def test_unknown_host_header_is_refused_at_the_edge(env):
-    """NPM only routes configured hostnames; the stand-in edge does the same (connection closed)."""
     with httpx.Client(verify=env.ssl_context, trust_env=False) as c:
         try:
             r = c.get(f"{PUBLIC_URL}/healthz", headers={"Host": "other.e2e.test"})
         except httpx.HTTPError:
-            return  # nginx returned 444 (closed without a response): refused
+            return
         assert r.status_code >= 400

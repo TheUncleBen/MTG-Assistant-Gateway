@@ -62,94 +62,32 @@ import androidx.window.layout.WindowInfoTracker
 import androidx.window.layout.WindowLayoutInfo
 import java.io.ByteArrayInputStream
 
-/**
- * The app's main screen: the gateway's own web pages, full screen, with the few things a
- * browser tab cannot give them bolted on natively:
- *
- * - the camera permission, so the /scan page's live camera works inside the app;
- * - a phone-camera scan panel with torch brightness, zoom and exposure ([CameraPanel]), laid over
- *   the /scan page so the page keeps running and reads each photo through [ScanGlue];
- * - file pickers (photo and CSV import) and downloads (CSV export, skill zip);
- * - a floating menu: scan, reload, open in browser, open a copied link, change gateway, check for
- *   app updates;
- * - the member's notifications while the app is closed ([NotifyService]): the Account page's Get
- *   notifications on this phone asks for the notification permission, starts the service and asks
- *   once to let the app run in the background;
- * - the app's own updates from the gateway it is set up for ([Updater]): a bar offers a newer
- *   version, and Update saves it to Downloads for the person to open. Checked at each cold
- *   launch and just after a sign-in (at most once an hour), on returning to the app (at most
- *   twice a day) and on request.
- *
- * Navigation policy ([NavPolicy]): pages on the gateway's origin, and on the one identity
- * provider the gateway advertises (`/.well-known/mtg-gateway`; for an older gateway, the one its
- * /login redirected to) during a sign-in, stay in the app. Links anywhere else open in the phone's
- * browser; a `target=_blank` link stays in the app when it is a gateway page. Other schemes
- * open another app only when tapped in the main frame, and only an activity that accepts links
- * from a browser.
- *
- * Signing in: the gateway's /login page in the app hands the sign-in to the phone's browser
- * (a Custom Tab), where passkeys and password managers work, and the browser hands it back with
- * a one-time code ([BrowserSignIn]). An older gateway signs in inside the WebView as before.
- *
- * Links into the app: an https link to the configured gateway (an App Link in the applinks flavor,
- * a link shared to the app or one copied and opened from the menu) opens that page, and an
- * archidekt.com deck link opens the gateway's page for that deck ([SharedLink]). The launcher
- * shortcuts (res/xml/shortcuts.xml) name a page that opens on the saved gateway. Before setup the
- * address screen is shown without any prefill, so a link can never pick the gateway. Links to any
- * other site are not opened, and a message says what arrived.
- *
- * Network coming back (Q63): while the activity is started it watches the phone's default network
- * (ConnectivityManager), and when the network becomes usable again while the error box is showing
- * over a page that failed to load (the gateway's offline page, a connection error), it reloads
- * that page once by itself. [Reconnect] decides; a working page is never reloaded.
- *
- * Fold posture (Jetpack WindowManager) is tracked here for the whole window and handed to the
- * scan panel, which lays itself out around the hinge.
- */
 class MainActivity : ComponentActivity() {
     private lateinit var prefs: Prefs
     private lateinit var origin: String
     private lateinit var web: WebView
-    /** Pull to refresh over the page ([PullRefresh]): on for every gateway page but a few. */
     private lateinit var refresh: SwipeRefreshLayout
-    /**
-     * The page's word on the last touch: whether it may start a pull (static/topbar.js, through
-     * [NativeBridge.pullAllowed]). A page that is scrolled, has a box or menu open, or was touched
-     * on a part that scrolls on its own says no. Read on the UI thread while the pull layer decides.
-     */
     @Volatile private var pagePull = true
     private lateinit var progress: ProgressBar
     private lateinit var errorBox: View
     private lateinit var errorText: TextView
 
-    /** What stays in the WebView: the gateway, and its identity provider during a sign-in. */
     private lateinit var nav: NavPolicy
-    /**
-     * The main-frame document the bridge answers: bumped on the UI thread each time a new one
-     * commits, with whether it is a gateway page. [NativeBridge] reads both on the calling thread at
-     * call time, so a call made by a page that is being replaced is never credited to the next one.
-     */
     @Volatile private var pageGen = 0
     @Volatile private var gatewayPage = false
     private var fileCallback: ValueCallback<Array<Uri>>? = null
-    /** The open file picker is for an input that takes several files. */
     private var fileMultiple = false
     private var pendingCameraPermission: PermissionRequest? = null
-    private var pendingCamera = false // open the camera as soon as the /scan page is ready
-    private var pendingAuto = false // ...with Auto on (the page's Auto switch asked for it)
-    private var scanReloaded = false // the /scan page was reloaded once to get its hooks; never loop
-    private var layerOpen = false // the page says a layer (a menu, a box, a sheet) is open over it
+    private var pendingCamera = false
+    private var pendingAuto = false
+    private var scanReloaded = false
+    private var layerOpen = false
     private val backCallback: OnBackPressedCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             if (camera != null) {
                 closeCamera()
                 return
             }
-            // A layer over a gateway page (a menu, a box, a sheet: static/layers.js) closes first;
-            // the page holds no history entry for it, so Back goes back in the history only when no
-            // layer took it. Only a gateway page is asked: another site's page (the sign-in
-            // provider's) could answer the hook and keep Back. On the first page with nothing open
-            // the system's own back runs.
             if (gatewayPage) {
                 web.evaluateJavascript(BACK_KEY) { closed -> if (closed != "true") historyBack() }
             } else {
@@ -173,18 +111,14 @@ class MainActivity : ComponentActivity() {
         camera?.onFold(fold)
     }
     private var fold: FoldingFeature? = null
-    private var camera: CameraPanel? = null // the scan panel while it is open
-    /** The Light/Dark mode this activity was drawn in; a switch is applied at the next page load. */
+    private var camera: CameraPanel? = null
     private var nightMode = 0
     private var themePending = false
-    /** Ties the page's scan events to the glue this activity installed (see [ScanGlue.install]). */
     private val glueNonce = java.security.SecureRandom().let { r -> ByteArray(16).also(r::nextBytes) }.joinToString("") { "%02x".format(it) }
-    /** The photo the page is about to fetch from [ScanGlue.PHOTO_PATH]; read on Chromium's IO thread. */
     @Volatile private var photo: Pair<Int, ByteArray>? = null
     private var photoSeq = 0
     private lateinit var root: FrameLayout
     private lateinit var fab: ImageButton
-    /** The error box's Retry goes to the gateway's home page instead of reloading a refused page. */
     private var retryHome = false
     private lateinit var updater: Updater
     private lateinit var updateBar: View
@@ -192,21 +126,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var updateNow: Button
     private lateinit var updateLater: Button
     private var updateOffer: AppUpdate.Offer? = null
-    /** A browser sign-in was handed to the gateway: the next gateway page means it worked (update check). */
     private var signInPosted = false
-    /** Reload over the error box when the network comes back (Q63); registered from onStart to onStop. */
     private val reconnect = Reconnect()
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
-    /**
-     * uiMode stays in configChanges: recreating at once would reload the page under the person and
-     * lose an editor's unsaved edits, an unsent comment, the scan panel or a file being picked. The
-     * switch is noted here and applied at the next page load ([Client.onPageFinished]).
-     */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         val night = newConfig.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
-        themePending = night != nightMode // switched back before a page load: nothing to redraw
+        themePending = night != nightMode
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -215,7 +142,6 @@ class MainActivity : ComponentActivity() {
         prefs = Prefs(this)
         val saved = prefs.gatewayOrigin
         if (saved == null) {
-            // Not set up yet: the address screen, with no prefill from a link (a link must not pick the gateway).
             startActivity(Intent(this, SetupActivity::class.java))
             finish()
             return
@@ -237,24 +163,20 @@ class MainActivity : ComponentActivity() {
             if (retryHome) web.loadUrl(origin + "/") else web.reload()
             retryHome = false
         }
-        // A saved gateway that never loads (moved, gone, a mistyped port) covers its own menu with
-        // this box and hides the floating button: this is the way to another address.
         findViewById<Button>(R.id.error_change).setOnClickListener { changeGateway() }
         dropDynamicShortcuts()
         fab = findViewById(R.id.fab)
         fab.setOnClickListener { showMenu(it) }
-        fab.visibility = View.GONE // shown by syncFab over pages that are not the gateway's
+        fab.visibility = View.GONE
         setUpUpdates()
-        if (savedInstanceState == null) updater.checkAtSetPoint() // a cold launch, not a theme switch's recreate
-        NotifyService.start(this) // back after Stop in Android's task manager, or never stopped: a no-op then
+        if (savedInstanceState == null) updater.checkAtSetPoint()
+        NotifyService.start(this)
         configureWebView()
-        // A link is consumed once: after a restore the saved page wins, not the old intent.
         val signInCode = takeSignInCode(intent)
         val linked = if (signInCode != null) null else linkedPage(takeLink(intent))
         when {
             signInCode != null -> if (!finishBrowserSignIn(signInCode)) web.loadUrl(origin + "/")
             savedInstanceState != null -> {
-                // The blank page over a refused one has no Retry after a restore: start at home.
                 val restored = web.restoreState(savedInstanceState)
                 if (restored == null || restored.currentItem?.url in listOf(null, BLANK)) web.loadUrl(origin + "/")
             }
@@ -263,7 +185,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** The app is already open (singleTask) and a link to the gateway arrives: show that page. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -285,9 +206,8 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    /** The phone's default network, reported on the UI thread to [networkChanged]. */
     private fun watchNetwork() {
-        if (networkCallback != null || !this::web.isInitialized) return // not set up: no page to reload
+        if (networkCallback != null || !this::web.isInitialized) return
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
@@ -302,7 +222,7 @@ class MainActivity : ComponentActivity() {
         try {
             cm.registerDefaultNetworkCallback(callback, Handler(mainLooper))
             networkCallback = callback
-        } catch (e: RuntimeException) { // a SecurityException, or the system's callback limit
+        } catch (e: RuntimeException) {
             Log.w(TAG, "network callback not registered", e)
         }
     }
@@ -318,10 +238,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** The error box's Retry, pressed for the person, once, when the network has just come back. */
     private fun networkChanged(usable: Boolean) {
         if (networkCallback == null || isFinishing || isDestroyed) return
-        val errorShowing = errorBox.visibility == View.VISIBLE && !retryHome // not a refused page
+        val errorShowing = errorBox.visibility == View.VISIBLE && !retryHome
         if (reconnect.onNetwork(usable, errorShowing, SystemClock.elapsedRealtime())) {
             errorBox.visibility = View.GONE
             web.reload()
@@ -336,27 +255,21 @@ class MainActivity : ComponentActivity() {
     private fun configureWebView() {
         val s: WebSettings = web.settings
         s.javaScriptEnabled = true
-        s.domStorageEnabled = true // the /scan page keeps its draft list in localStorage
-        s.mediaPlaybackRequiresUserGesture = false // the live camera preview is a <video>
+        s.domStorageEnabled = true
+        s.mediaPlaybackRequiresUserGesture = false
         s.allowFileAccess = false
         s.allowContentAccess = false
-        s.setSupportMultipleWindows(true) // so target=_blank reaches onCreateWindow
+        s.setSupportMultipleWindows(true)
         s.javaScriptCanOpenWindowsAutomatically = false
         s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         s.safeBrowsingEnabled = true
         s.setSupportZoom(false)
-        // Large text: the pages follow the phone's font size setting. WebView starts from it too,
-        // but saying so keeps it that way; a change of the setting recreates the activity (fontScale
-        // is not in the manifest's configChanges), so this runs again with the new scale.
         s.textZoom = Math.round(resources.configuration.fontScale * 100)
         s.userAgentString = s.userAgentString + " MTGAssistant/" + BuildConfig.VERSION_NAME
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
         web.addJavascriptInterface(NativeBridge(), "MtgNative")
         web.webViewClient = Client()
-        // The /scan page's service worker sees the page's photo request first. Should WebView hand
-        // the request it leaves alone to the service worker side rather than to Client, the photo is
-        // answered there the same way (one process-wide client; this activity's replaces any older one).
         ServiceWorkerController.getInstance().setServiceWorkerClient(ServiceWorkerClients.photo(this))
         web.webChromeClient = Chrome()
         web.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
@@ -364,15 +277,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // -- pull to refresh ----------------------------------------------------
 
-    /**
-     * A pull from the top of a page ([PullRefresh.offered], set per page in
-     * [Client.onPageStarted]) shows the orange disc under the page's own top bar and, let go past
-     * the threshold, loads the page again with the pull's header ([pull]); the disc goes when the
-     * new page has drawn or the load failed ([Client]). The layer only pulls when the page is at its top
-     * and the page's own word on the touch ([pagePull]) allows it.
-     */
     private fun setUpPullRefresh() {
         refresh = findViewById(R.id.refresh)
         refresh.setProgressBackgroundColorSchemeResource(R.color.accent)
@@ -381,15 +286,9 @@ class MainActivity : ComponentActivity() {
         refresh.setProgressViewOffset(false, (8 * dp).toInt(), (72 * dp).toInt())
         refresh.setOnChildScrollUpCallback { _, _ -> !pagePull || web.canScrollVertically(-1) }
         refresh.setOnRefreshListener { pull() }
-        refresh.isEnabled = false // per page, from onPageStarted
+        refresh.isEnabled = false
     }
 
-    /**
-     * A pull: the page's own address loaded again with [PullRefresh.HEADERS]
-     * (WebView.loadUrl(String, Map), Android API level 8), so the gateway reads Archidekt now rather
-     * than show what it keeps ([PullRefresh]). A GET: a page drawn from a form's POST is never
-     * posted again. The page is at its top when a pull starts, so there is no scroll to keep.
-     */
     private fun pull() {
         val url = web.url
         if (url == null || !PullRefresh.offered(origin, url)) {
@@ -399,12 +298,10 @@ class MainActivity : ComponentActivity() {
         web.loadUrl(PullRefresh.target(url), PullRefresh.HEADERS)
     }
 
-    /** The disc goes: the page has drawn, or its load failed and the error box says so. */
     private fun pullDone() {
         if (refresh.isRefreshing) refresh.isRefreshing = false
     }
 
-    // -- app updates --------------------------------------------------------
 
     private fun setUpUpdates() {
         updateBar = findViewById(R.id.update_bar)
@@ -412,7 +309,7 @@ class MainActivity : ComponentActivity() {
         updateNow = findViewById(R.id.update_now)
         updateLater = findViewById(R.id.update_later)
         updateLater.setOnClickListener {
-            updateOffer?.let(updater::later) // that version waits three days; Check for app updates still offers it
+            updateOffer?.let(updater::later)
             updateBar.visibility = View.GONE
         }
         updateNow.setOnClickListener { updateOffer?.let(updater::install) }
@@ -438,7 +335,6 @@ class MainActivity : ComponentActivity() {
         })
     }
 
-    // -- menu ---------------------------------------------------------------
 
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
@@ -456,22 +352,14 @@ class MainActivity : ComponentActivity() {
         menu.show()
     }
 
-    /** "Check for app updates", pressed: says it is checking at once, then the answer ([Updater]). */
     private fun checkForUpdates() {
         Toast.makeText(this, getString(R.string.update_checking), Toast.LENGTH_SHORT).show()
         updater.check(manual = true)
     }
 
-    // -- notifications ([NotifyService]) ----------------------------------------------------
 
-    /** The key Get notifications on this phone was pressed with, while Android is asked. */
     private var pendingPushKey: String? = null
 
-    /**
-     * Get notifications on this phone: the notification permission (asked once by Android), then
-     * the service, then (once) the request to run in the background. The page is reloaded after,
-     * so its part about this phone shows the new state ([notificationsState]).
-     */
     private fun startNotifications(key: String) {
         if (!Push.isKey(key)) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -481,12 +369,12 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_PERM_NOTIFY)
             return
         }
-        if (!NotifyService.canPost(this)) { // turned off in Android's settings: the page says how
+        if (!NotifyService.canPost(this)) {
             web.reload()
             return
         }
         if (prefs.pushKey != key) {
-            NotifyService.stop(this) // another account's key on this phone, or none
+            NotifyService.stop(this)
             prefs.pushKey = key
         }
         NotifyService.start(this)
@@ -494,28 +382,20 @@ class MainActivity : ComponentActivity() {
         web.reload()
     }
 
-    /**
-     * Android's battery saving would cut the connection while the phone sleeps: ask once to leave
-     * the app out of it. Asked at most once; the member can change it later in Android's settings.
-     */
     private fun askToRunInBackground() {
         if (prefs.batteryAsked) return
         val power = getSystemService(PowerManager::class.java) ?: return
         if (power.isIgnoringBatteryOptimizations(packageName)) return
         prefs.batteryAsked = true
         try {
-            @android.annotation.SuppressLint("BatteryLife") // self-hosted push without Google's services
+            @android.annotation.SuppressLint("BatteryLife")
             val ask = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", packageName, null))
             startActivity(ask)
         } catch (e: ActivityNotFoundException) {
-            Log.w(TAG, "no battery settings screen") // a phone without it: the connection still runs while it can
+            Log.w(TAG, "no battery settings screen")
         }
     }
 
-    /**
-     * This phone's notification state for the page: `connected` (on with [key] and Android lets the
-     * app post), `blocked` (Android has notifications off for the app) or `off`.
-     */
     private fun notificationsState(key: String): String = when {
         !NotifyService.canPost(this) &&
             (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || prefs.notifyAsked) -> "blocked"
@@ -523,33 +403,21 @@ class MainActivity : ComponentActivity() {
         else -> "off"
     }
 
-    /** The setup screen, to type another gateway address; this screen goes (Back there returns to a fresh one). */
     private fun changeGateway() {
         startActivity(Intent(this, SetupActivity::class.java))
         finish()
     }
 
-    /**
-     * The launcher shortcuts are static now (res/xml/shortcuts.xml), so they show before the app has
-     * ever run. Versions up to 0.7.21 published the first three as dynamic shortcuts (IDs decks,
-     * scan, proposals); those are removed so a long press never lists them twice. A shortcut someone
-     * pinned to the home screen keeps working: it carries a gateway link, which [takeLink] opens
-     * like any other. The app's own Watchlist shortcut ([syncWatchlistShortcut]) stays.
-     */
     private fun dropDynamicShortcuts() {
         val sm = getSystemService(ShortcutManager::class.java) ?: return
         try {
             val old = sm.dynamicShortcuts.map { it.id }.filter { it in setOf("decks", "scan", "proposals") }
             if (old.isNotEmpty()) sm.removeDynamicShortcuts(old)
         } catch (e: IllegalStateException) {
-            Log.w(TAG, "old shortcuts not removed: ${e.message}") // a locked user: tried again next launch
+            Log.w(TAG, "old shortcuts not removed: ${e.message}")
         }
     }
 
-    /**
-     * The Watchlist launcher shortcut, only while the gateway's watchlists are on: each signed-in
-     * gateway page says so ([GatewayUrl.WATCHLIST_PROBE]); it is added or removed to match.
-     */
     private fun syncWatchlistShortcut(on: Boolean) {
         val sm = getSystemService(ShortcutManager::class.java) ?: return
         val id = GatewayUrl.dynamicShortcutId("watchlist")
@@ -570,13 +438,12 @@ class MainActivity : ComponentActivity() {
                 sm.removeDynamicShortcuts(listOf(id))
             }
         } catch (e: IllegalStateException) {
-            Log.w(TAG, "watchlist shortcut not changed: ${e.message}") // a locked user: next page tries again
+            Log.w(TAG, "watchlist shortcut not changed: ${e.message}")
         } catch (e: IllegalArgumentException) {
-            Log.w(TAG, "watchlist shortcut not changed: ${e.message}") // over the launcher's limit
+            Log.w(TAG, "watchlist shortcut not changed: ${e.message}")
         }
     }
 
-    /** "Open a copied link": the clipboard's link, under the same rules as a share ([SharedLink.resolve]). */
     private fun pasteLink() {
         val clip = getSystemService(ClipboardManager::class.java)?.primaryClip
         val texts = mutableListOf<String?>()
@@ -592,21 +459,10 @@ class MainActivity : ComponentActivity() {
         web.loadUrl(url)
     }
 
-    /**
-     * The floating menu button shows only over pages that are not the gateway's (the sign-in page
-     * of the identity provider, say). The gateway's own pages carry the same actions in their
-     * Account page through [NativeBridge], so the button never covers their bottom tab bar.
-     */
     private fun syncFab() {
         fab.visibility = if (camera == null && !gatewayPage) View.VISIBLE else View.GONE
     }
 
-    /**
-     * Opens the scanner: the /scan page, which from gateway 0.7.47 is the scanner itself (its live
-     * camera). An older gateway's page gets the phone-camera scan panel over it; with [auto], that
-     * starts scanning on its own (the page's Auto switch). Calls that resume a deferred open keep the
-     * choice made when it was asked for.
-     */
     private fun startScan(auto: Boolean = pendingAuto) {
         if (camera != null) return
         pendingAuto = auto
@@ -617,8 +473,6 @@ class MainActivity : ComponentActivity() {
         }
         if (onScanPage()) {
             web.evaluateJavascript(ScanGlue.OWN_CAMERA) { own ->
-                // A gateway from 0.7.47 scans on the page itself, with the live camera that finds
-                // cards as they are held up: the page is the scanner, so nothing more opens.
                 if (own == "true") {
                     pendingCamera = false
                     pendingAuto = false
@@ -633,12 +487,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** An older gateway's /scan page: open the phone camera panel over it (see [startScan]). */
     private fun openPanelOnPage() {
         web.evaluateJavascript(ScanGlue.READY) { ready ->
             if (ready == "true") {
                 scanReloaded = false
-                // Park the page on its list tab (stops its own camera) while the panel has the lens.
                 web.evaluateJavascript(ScanGlue.BEGIN) {
                     if (camera == null && !isDestroyed) openCamera(pendingAuto)
                     pendingAuto = false
@@ -654,17 +506,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // -- sign-in through the phone's browser ([BrowserSignIn]) --------------------
 
-    /** The Auth Tab's answer: registered before the activity starts, as Android requires. */
     private val authTab = AuthTabIntent.registerActivityResultLauncher(this) { onAuthTabResult(it) }
-    /** The ways the browser's part can return, tried in this order ([BrowserSignIn]). */
     private enum class SignInLeg { HTTPS_AUTH_TAB, SCHEME_AUTH_TAB, CUSTOM_TAB }
     private data class AuthTabSignIn(val next: String?, val fresh: Boolean, val leg: SignInLeg)
-    /** The sign-in the Auth Tab is running, to start again the next way if it can't finish. */
     private var authTabSignIn: AuthTabSignIn? = null
 
-    /** The browser to open an Auth Tab in ([BrowserSignIn.pickAuthTabBrowser]), or null. */
     private fun authTabBrowser(): String? {
         val default = CustomTabsClient.getPackageName(this, emptyList())
         @Suppress("DEPRECATION")
@@ -677,9 +524,7 @@ class MainActivity : ComponentActivity() {
         return browser
     }
 
-    /** The browser a Custom Tab sign-in opens in ([BrowserSignIn.customTabBrowser]), or null. */
     private fun customTabBrowser(): String? {
-        // Any https address but the gateway's: the applinks build claims the gateway's own.
         val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/")).addCategory(Intent.CATEGORY_BROWSABLE)
         @Suppress("DEPRECATION")
         val default = packageManager.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
@@ -688,7 +533,6 @@ class MainActivity : ComponentActivity() {
         return BrowserSignIn.customTabBrowser(default, browsers, packageName, ::isSystemApp)
     }
 
-    /** Whether [pkg] came with the phone (a system app, or an update of one). */
     private fun isSystemApp(pkg: String): Boolean = try {
         val flags = packageManager.getApplicationInfo(pkg, 0).flags
         flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
@@ -702,10 +546,6 @@ class MainActivity : ComponentActivity() {
         val challenge = BrowserSignIn.challengeOf(verifier)
         val browser = if (first != SignInLeg.CUSTOM_TAB) authTabBrowser() else null
         if (browser != null) {
-            // First the Auth Tab on the gateway's own https address, which the browser returns
-            // only to this app (Digital Asset Links); the one on this app's scheme only as a retry,
-            // or when the address can't take an https return (the gateway then asks for a new
-            // sign-in at the identity provider).
             val host = if (first == SignInLeg.HTTPS_AUTH_TAB) BrowserSignIn.authTabHost(origin) else null
             val leg = if (host != null) SignInLeg.HTTPS_AUTH_TAB else SignInLeg.SCHEME_AUTH_TAB
             if (first == SignInLeg.HTTPS_AUTH_TAB && host == null) {
@@ -732,8 +572,6 @@ class MainActivity : ComponentActivity() {
                 tab.intent.setPackage(pick)
                 tab.launchUrl(this, url)
             } else {
-                // No default browser and no single built-in one: the person picks, this app left
-                // out, so the sign-in never comes back into the app's own page.
                 tab.intent.data = url
                 startActivity(
                     Intent.createChooser(tab.intent, null)
@@ -757,7 +595,6 @@ class MainActivity : ComponentActivity() {
                 when {
                     code != null -> finishBrowserSignIn(code)
                     BrowserSignIn.isSchemeRefusal(returned) -> {
-                        // The gateway saw no new sign-in on the scheme leg, so it gave no code.
                         Log.i(TAG, "sign-in: the gateway refused the scheme return; a Custom Tab instead")
                         Toast.makeText(this, getString(R.string.sign_in_finish_in_browser), Toast.LENGTH_LONG).show()
                         started?.let { startBrowserSignIn(it.next, it.fresh, SignInLeg.CUSTOM_TAB) }
@@ -765,12 +602,8 @@ class MainActivity : ComponentActivity() {
                     else -> Toast.makeText(this, getString(R.string.sign_in_not_started), Toast.LENGTH_LONG).show()
                 }
             }
-            // The browser could not verify this app for the gateway's address: the same sign-in on
-            // this app's scheme; and should that report it too, in a Custom Tab.
             AuthTabIntent.RESULT_VERIFICATION_FAILED, AuthTabIntent.RESULT_VERIFICATION_TIMED_OUT -> {
                 if (started == null) {
-                    // Android closed the app while the browser was open, so which sign-in this was is
-                    // gone: say so rather than leave the person signed out with no word.
                     Log.i(TAG, "sign-in: Auth Tab could not verify the app, and the sign-in it ran is gone")
                     Toast.makeText(this, getString(R.string.sign_in_interrupted), Toast.LENGTH_LONG).show()
                 } else {
@@ -779,11 +612,10 @@ class MainActivity : ComponentActivity() {
                     startBrowserSignIn(started.next, started.fresh, nextLeg)
                 }
             }
-            else -> Unit // closed by the person: nothing to finish
+            else -> Unit
         }
     }
 
-    /** The browser came back with a code: post it with this app's verifier. False when no sign-in was waiting. */
     private fun finishBrowserSignIn(code: String): Boolean {
         val verifier = prefs.takePendingSignIn(origin, System.currentTimeMillis())
         if (verifier == null) {
@@ -797,7 +629,6 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
-    /** The one-time code of a `mtgassistant-signin://signin?code=...` link, consumed once, or null. */
     private fun takeSignInCode(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_VIEW) return null
         val data = intent.data ?: return null
@@ -809,7 +640,6 @@ class MainActivity : ComponentActivity() {
     private fun onScanPage(): Boolean =
         GatewayUrl.isGateway(origin, web.url) && GatewayUrl.pathStartsWith(web.url, "/scan")
 
-    /** Called when a gateway /scan page finished loading: install the glue, then open the camera if that was waiting. */
     private fun scanPageReady() {
         web.evaluateJavascript(ScanGlue.install(glueNonce)) {
             if (pendingCamera) {
@@ -819,7 +649,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // -- the scan panel ----------------------------------------------------------
 
     private fun openCamera(auto: Boolean = false) {
         lateinit var panel: CameraPanel
@@ -833,10 +662,10 @@ class MainActivity : ComponentActivity() {
                 val js = try {
                     ScanGlue.onPhoto(ScanGlue.photoUrl(origin, n), guide)
                 } catch (e: IllegalArgumentException) {
-                    panel.handoffFailed() // an origin the glue cannot quote; never crash the UI thread
+                    panel.handoffFailed()
                     return
                 }
-                photo = n to jpeg // served to the page by photoResponse (or photoDirect), never sent anywhere
+                photo = n to jpeg
                 web.evaluateJavascript(js) { result ->
                     val seq = ScanGlue.acceptedSeq(result)
                     if (seq != null) panel.photoAccepted(seq) else panel.handoffFailed()
@@ -849,8 +678,6 @@ class MainActivity : ComponentActivity() {
 
             override fun photoDirect(seq: Int) {
                 if (!onScanPage()) return
-                // Only the photo the page asked for, once; anything else is an empty answer, which
-                // the page reports at once as a photo that never arrived.
                 val current = photo
                 val jpeg = if (current != null && current.first == seq) current.second else ByteArray(0)
                 if (current != null && current.first == seq) photo = null
@@ -865,7 +692,7 @@ class MainActivity : ComponentActivity() {
             override fun close() = closeCamera()
         }, glueNonce)
         camera = panel
-        root.addView(panel.view, root.indexOfChild(fab)) // under the FAB, over the page
+        root.addView(panel.view, root.indexOfChild(fab))
         fab.visibility = View.GONE
         panel.onFold(fold)
         panel.resume()
@@ -880,14 +707,11 @@ class MainActivity : ComponentActivity() {
         photo = null
         syncFab()
         syncBackCallback()
-        // Closes the camera and waits for it, so the page's own camera can have the lens; only then
-        // back to the page's camera tab, when a shaky read waits there for a tap.
         panel.destroy {
             if (!isDestroyed && onScanPage()) web.evaluateJavascript(ScanGlue.END, null)
         }
     }
 
-    // -- results: file picker, permissions ------------------------------------------
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         when (requestCode) {
@@ -904,7 +728,6 @@ class MainActivity : ComponentActivity() {
                     cb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
                     return
                 }
-                // A HEIC photo becomes a JPEG the page can read; off the main thread, it can take a moment.
                 Thread({
                     val out = FilePick.forPage(applicationContext, uris)
                     runOnUiThread { cb.onReceiveValue(out) }
@@ -941,15 +764,12 @@ class MainActivity : ComponentActivity() {
                 } else {
                     pendingCamera = false
                     if (!shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
-                        // Denied for good ("don't ask again"): Android shows no prompt any more, so
-                        // the only way back is the app's settings page. Say so and open it.
                         Toast.makeText(this, getString(R.string.camera_permission_settings), Toast.LENGTH_LONG).show()
                         try {
                             startActivity(
                                 Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
                             )
                         } catch (e: ActivityNotFoundException) {
-                            // no settings screen on this device; the message above still explains
                         }
                     } else {
                         Toast.makeText(this, getString(R.string.camera_permission_needed), Toast.LENGTH_LONG).show()
@@ -960,14 +780,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // -- helpers -----------------------------------------------------------
 
-    /**
-     * Reads the sign-in origin the gateway advertises ([GatewayUrl.APP_CONFIG_PATH]) and pins it, so
-     * the consent page's Approve stays in the app even before this run has seen a /login. One
-     * request to the gateway over https: no cookies, redirects not followed, a small body. A gateway
-     * too old to answer keeps the earlier behaviour (the provider is learned from /login).
-     */
     private fun fetchProvider() {
         val gateway = origin
         val app = applicationContext
@@ -994,7 +807,6 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
-    /** Up to [max] bytes (InputStream.readNBytes needs API 33). */
     private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         val buf = ByteArray(1024)
@@ -1006,11 +818,6 @@ class MainActivity : ComponentActivity() {
         return out.toByteArray()
     }
 
-    /**
-     * Opens [uri] in another app the way a browser would: only activities that accept links from
-     * a browser (CATEGORY_BROWSABLE), never a named component. Callers decide whether it may leave
-     * the app at all ([NavPolicy]).
-     */
     private fun openExternal(uri: Uri) {
         val intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
         intent.component = null
@@ -1022,12 +829,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * Saves a gateway download (CSV export, the skill zip) to Downloads. The app fetches it itself
-     * rather than through DownloadManager, which would re-send the gateway's cookies to wherever a
-     * redirect pointed: one request to the gateway, redirects not followed (a redirect means the
-     * session ended, so the person is asked to sign in again).
-     */
     private fun download(url: String, userAgent: String, contentDisposition: String, mimeType: String) {
         if (!GatewayUrl.isGateway(origin, url)) {
             val scheme = Uri.parse(url).scheme?.lowercase()
@@ -1049,7 +850,6 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
-    /** Runs off the UI thread, with the application context so a closed screen doesn't matter. Returns the message to show. */
     private fun fetchToDownloads(app: Context, url: String, userAgent: String, cookie: String?, name: String, type: String): String {
         val resolver = app.contentResolver
         val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
@@ -1085,22 +885,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * Back closes the panel or goes back in the page history. The callback is enabled only while
-     * there is somewhere to go, so on the first page the system's own back-to-home (predictive
-     * back on Android 13+) animation runs.
-     */
     private fun syncBackCallback() {
         backCallback.isEnabled = camera != null || web.canGoBack() || layerOpen
     }
 
-    /**
-     * Where an ACTION_VIEW (App Link), ACTION_SEND or launcher-shortcut intent leads, or null for any
-     * other intent. A share is searched for its first usable https link: in EXTRA_TEXT and
-     * EXTRA_HTML_TEXT, in ClipData (where some apps put it instead), in EXTRA_SUBJECT and EXTRA_TITLE,
-     * and in the EXTRA_STREAM address ([SharedLink.resolve]). The intent's action is cleared so the
-     * same link is not followed again on a later recreate.
-     */
     private fun takeLink(intent: Intent?): SharedLink.Target? {
         if (intent == null) return null
         val target = when (intent.action) {
@@ -1136,7 +924,6 @@ class MainActivity : ComponentActivity() {
                 SharedLink.resolve(origin, texts, file = stream != null)
             }
             GatewayUrl.SHORTCUT_ACTION -> {
-                // A launcher shortcut (res/xml/shortcuts.xml): a page of the saved gateway, else home.
                 val path = GatewayUrl.shortcutPath(intent.getStringExtra(GatewayUrl.SHORTCUT_PAGE)) ?: "/"
                 SharedLink.Target.Open(GatewayUrl.join(origin, path))
             }
@@ -1146,12 +933,6 @@ class MainActivity : ComponentActivity() {
         return target
     }
 
-    /**
-     * The gateway page a link leads to, or null; says why when a link arrived ([copied]: from the
-     * clipboard) but leads nowhere in the app, naming the host it went to. Only gateway pages load in
-     * the WebView (an archidekt.com deck link becomes the gateway's page for that deck); any other
-     * link is left alone rather than opened inside.
-     */
     private fun linkedPage(target: SharedLink.Target?, copied: Boolean = false): String? {
         val message = when (target) {
             null -> return null
@@ -1195,14 +976,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    // -- WebView clients -----------------------------------------------------
 
-    /**
-     * The current phone photo, for the one URL the glue loads it from, or null for any other request
-     * (it goes on as usual). Shared by [Client] and the service worker client ([ServiceWorkerClients]),
-     * whichever WebView asks. Only on the gateway's origin, only the photo number in flight. Runs off
-     * the UI thread.
-     */
     internal fun photoResponse(url: String): WebResourceResponse? {
         if (!this::origin.isInitialized) return null
         val wanted = ScanGlue.photoSeqOf(origin, url) ?: return null
@@ -1222,7 +996,6 @@ class MainActivity : ComponentActivity() {
             return when (nav.decide(request.url.toString(), request.isForMainFrame, request.isRedirect, request.hasGesture())) {
                 Nav.STAY -> false
                 Nav.BROWSER -> {
-                    // A tap always opens; a navigation nobody tapped opens at most once in a while.
                     if (request.hasGesture() || nav.openUnasked(SystemClock.elapsedRealtime())) {
                         openExternal(request.url)
                     }
@@ -1232,34 +1005,24 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        /** Called (posted to the UI thread) once a new main-frame document has committed. */
         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-            if (url == BLANK) return // the app's own blank page over a refused one (below)
-            progress.progress = 0 // not the previous page's 100%
+            if (url == BLANK) return
+            progress.progress = 0
             progress.visibility = View.VISIBLE
-            errorBox.visibility = View.GONE // a new page is loading: an older error no longer applies
+            errorBox.visibility = View.GONE
             val allowed = nav.pageStarted(url)
             gatewayPage = GatewayUrl.isGateway(origin, url)
             pageGen++
-            // a new page starts with nothing open over it; a layer it opens before it has finished
-            // loading tells the app so itself (layer())
             layerOpen = false
             syncFab()
-            // pull to refresh where the page offers it; a new page starts with the touch allowed
             pagePull = true
             refresh.isEnabled = allowed && PullRefresh.offered(origin, url)
             if (!allowed) {
-                // A page from elsewhere that no navigation check saw (WebView does not ask about the
-                // redirect after a form post): it never stays behind the app's chrome. The browser
-                // gets it and the app goes back to the gateway, at most once in a few seconds; a page
-                // that keeps coming back is only stopped, with Retry taking the person home.
                 view.stopLoading()
                 if (nav.handOff(SystemClock.elapsedRealtime())) {
                     openExternal(Uri.parse(url))
                     view.loadUrl(origin + "/")
                 } else {
-                    // Unload it: a stopped page that has already committed would keep running its
-                    // scripts (and dialogs) behind the message.
                     view.loadUrl(BLANK)
                     progress.visibility = View.GONE
                     retryHome = true
@@ -1273,16 +1036,11 @@ class MainActivity : ComponentActivity() {
             progress.visibility = View.GONE
             pullDone()
             if (url == BLANK) {
-                // Back must not reload the refused page under it; Retry takes the person home.
                 view.clearHistory()
                 syncBackCallback()
                 return
             }
             val gateway = GatewayUrl.isGateway(origin, url)
-            // Once a sign-in ends (or a page was refused), its pages leave the history: Back would
-            // otherwise reopen the provider's old login page, or the refused page, every time.
-            // A gateway page after a sign-in (in the app, or handed back by the browser) means it
-            // worked: a set point for the update check.
             val signedIn = gateway && !GatewayUrl.isSignInPage(origin, url) && (nav.signingIn || signInPosted)
             if (nav.pageFinished(url)) view.clearHistory()
             syncBackCallback()
@@ -1290,18 +1048,12 @@ class MainActivity : ComponentActivity() {
                 signInPosted = false
                 updater.checkAtSetPoint()
             }
-            // A Light/Dark switch while the app was open: redraw the app's own screens now that a new
-            // page has just loaded (it holds no unsaved edits yet), never under a page in use.
             if (themePending && fileCallback == null) {
                 themePending = false
                 recreate()
                 return
             }
-            // A new document under an open panel (reload, sign-in bounce) would start the page's own
-            // camera and take the lens from the panel, so the panel closes first; the glue is installed
-            // fresh and the person taps Scan again.
             if (camera != null) closeCamera()
-            // The Watchlist launcher shortcut follows the gateway's watchlists (on or off)
             if (gateway) {
                 view.evaluateJavascript(GatewayUrl.WATCHLIST_PROBE) { v ->
                     GatewayUrl.watchlistShortcutWanted(v)?.let { syncWatchlistShortcut(it) }
@@ -1310,21 +1062,13 @@ class MainActivity : ComponentActivity() {
             if (gateway && GatewayUrl.pathStartsWith(url, "/scan")) {
                 scanPageReady()
             } else {
-                pendingCamera = false // the person went elsewhere before /scan loaded
+                pendingCamera = false
             }
         }
 
-        /** A gateway without the scan page (an older release) answers 404: say so instead of waiting. */
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
             if (!request.isForMainFrame) return
             val url = request.url.toString()
-            // The reverse proxy answers 502/503/504 with its own bare page while the gateway is down or
-            // restarting: show the app's own message with Retry instead. The pages' service worker
-            // answers a navigation with its own 503 when the phone is offline, marked with
-            // X-MTG-Offline, which is the offline message, not the gateway's. The gateway's own
-            // busy answer (its database locked for a moment) is a 503 marked X-MTG-Busy, with its
-            // own page whose Try again posts the person's form again: that page stays, as the
-            // box's Retry would reload and lose what was posted.
             if (GatewayUrl.isGateway(origin, url) && errorResponse.statusCode in 502..504) {
                 progress.visibility = View.GONE
                 pullDone()
@@ -1354,7 +1098,6 @@ class MainActivity : ComponentActivity() {
             errorText.text = when (error.errorCode) {
                 WebViewClient.ERROR_HOST_LOOKUP, WebViewClient.ERROR_CONNECT, WebViewClient.ERROR_TIMEOUT -> getString(R.string.page_offline)
                 else -> {
-                    // Chromium's code (net::ERR_...) goes to the log, not the screen.
                     Log.w(TAG, "page failed: ${error.errorCode} ${error.description}")
                     getString(R.string.page_error)
                 }
@@ -1362,18 +1105,13 @@ class MainActivity : ComponentActivity() {
             errorBox.visibility = View.VISIBLE
         }
 
-        /**
-         * The page's renderer crashed or was killed to free memory (it can happen during a camera
-         * scan on a busy phone). A WebView whose renderer is gone can't be used again: replace it
-         * with a fresh one on the same page instead of letting the whole app crash.
-         */
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            if (view !== web) return true // a pop-up's renderer: nothing of ours to rebuild
+            if (view !== web) return true
             val url = view.url?.takeIf { GatewayUrl.isGateway(origin, it) } ?: (origin + "/")
             if (camera != null) closeCamera()
             pullDone()
             val params = view.layoutParams
-            val holder = view.parent as ViewGroup // the pull layer
+            val holder = view.parent as ViewGroup
             val index = holder.indexOfChild(view)
             holder.removeView(view)
             view.destroy()
@@ -1390,7 +1128,6 @@ class MainActivity : ComponentActivity() {
             progress.progress = newProgress
         }
 
-        /** The /scan page's live camera. Granted for the gateway's own pages only. */
         override fun onPermissionRequest(request: PermissionRequest) {
             val wantsOnlyCamera = request.resources.toList() == listOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
             if (!wantsOnlyCamera || !GatewayUrl.isGateway(origin, request.origin.toString())) {
@@ -1410,7 +1147,6 @@ class MainActivity : ComponentActivity() {
             filePathCallback: ValueCallback<Array<Uri>>,
             fileChooserParams: FileChooserParams,
         ): Boolean {
-            // Photo and CSV import are gateway features; a sign-in page has no business with files.
             if (!GatewayUrl.isGateway(origin, web.url)) return false
             fileCallback?.onReceiveValue(null)
             fileCallback = filePathCallback
@@ -1426,7 +1162,6 @@ class MainActivity : ComponentActivity() {
             return true
         }
 
-        /** target=_blank: catch the URL the popup would load and open it in the browser instead. */
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
             if (!isUserGesture) return false
             val popup = WebView(this@MainActivity)
@@ -1438,23 +1173,14 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
             }
-            popup.postDelayed({ popup.destroy() }, 10_000) // window.open('') and the like never navigate
+            popup.postDelayed({ popup.destroy() }, 10_000)
             (resultMsg.obj as WebView.WebViewTransport).webView = popup
             resultMsg.sendToTarget()
             return true
         }
     }
 
-    /**
-     * `window.MtgNative`. The framework puts it on every page and frame the WebView loads (the
-     * origin-scoped alternative is AndroidX-only), so each method answers only the gateway's main
-     * frame: which document is showing is read when the call arrives ([pageGen], [gatewayPage]) and
-     * checked again on the UI thread before acting, so a page calling on its way out can't act on
-     * the gateway page that replaces it. The gateway's pages allow no frames (CSP), so a gateway
-     * document is its main frame. Calls run on a binder thread.
-     */
     private inner class NativeBridge {
-        /** Runs [action] on the UI thread if a gateway page was showing at call time and still is. */
         private fun onGatewayPage(action: () -> Unit) {
             val gen = pageGen
             if (!gatewayPage) return
@@ -1464,42 +1190,29 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun openCamera() = onGatewayPage { startScan(auto = false) }
 
-        /** The scan page's Auto switch: the phone camera, scanning on its own. */
         @JavascriptInterface
         fun openCameraAuto() = onGatewayPage { startScan(auto = true) }
 
         @JavascriptInterface
         fun version(): String = if (gatewayPage) BuildConfig.VERSION_NAME else ""
 
-        /**
-         * The page's layers (static/layers.js): true while one is open, so the Back key reaches
-         * the page first (the callback is enabled) even on the first page.
-         */
         @JavascriptInterface
         fun layer(open: Boolean) = onGatewayPage {
             layerOpen = open
             syncBackCallback()
         }
 
-        /** Says the Back key asks the page first (MtgBackKey), so a layer needs no history entry. */
         @JavascriptInterface
         fun backKey(): Boolean = true
 
-        /** The Account page's This app list: the actions the floating button offers elsewhere. */
         @JavascriptInterface
         fun reload() = onGatewayPage { web.reload() }
 
-        /**
-         * The page's word on the touch that just began (static/topbar.js): whether it may start a
-         * pull to refresh. Kept as a flag the pull layer reads while the finger moves, so a touch
-         * inside a sheet, a menu or a pane that scrolls on its own never pulls the page.
-         */
         @JavascriptInterface
         fun pullAllowed(allowed: Boolean) {
             if (gatewayPage) pagePull = allowed
         }
 
-        /** The deck page's Share: the phone's share sheet ([DeckShare]). */
         @JavascriptInterface
         fun share(title: String?, archidektUrl: String?, gatewayUrl: String?, deckList: String?) =
             onGatewayPage { DeckShare.open(this@MainActivity, title, archidektUrl, gatewayUrl, deckList) }
@@ -1507,16 +1220,13 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun checkForUpdates() = onGatewayPage { this@MainActivity.checkForUpdates() }
 
-        /** The Account page's Get notifications on this phone, with the member's key. */
         @JavascriptInterface
         fun startNotifications(key: String?) = onGatewayPage { if (key != null) this@MainActivity.startNotifications(key) }
 
-        /** Which part of the Account page's phone box applies: connected, blocked or off. */
         @JavascriptInterface
         fun notificationsState(key: String?): String =
             if (gatewayPage && key != null) this@MainActivity.notificationsState(key) else ""
 
-        /** "Open a copied link" on the gateway's pages: the clipboard's gateway or archidekt.com deck link. */
         @JavascriptInterface
         fun openCopiedLink() = onGatewayPage { pasteLink() }
 
@@ -1526,15 +1236,12 @@ class MainActivity : ComponentActivity() {
             finish()
         }
 
-        /** The gateway's /login page in the app: sign in through the phone's browser ([BrowserSignIn]). */
         @JavascriptInterface
         fun signInWithBrowser(next: String?, fresh: Boolean) = onGatewayPage { startBrowserSignIn(next, fresh) }
 
-        /** The Account page's Sign-in line: "auto" or "tap" ([BrowserSignIn.returnStatus]). */
         @JavascriptInterface
         fun signInReturn(): String = if (gatewayPage) BrowserSignIn.returnStatus(authTabBrowser()) else ""
 
-        /** The /scan page reporting what it did with a photo (see [ScanGlue]). */
         @JavascriptInterface
         fun scanEvent(json: String) = onGatewayPage { camera?.onScanEvent(json) }
     }
@@ -1543,10 +1250,8 @@ class MainActivity : ComponentActivity() {
         private const val TAG = "MtgAssistant"
         private const val BLANK = "about:blank"
 
-        /** Asks the page to close its top layer (static/layers.js); "true" when one closed. */
         private const val BACK_KEY =
             "(function(){try{return !!(window.MtgBackKey&&window.MtgBackKey());}catch(e){return false;}})();"
-        /** Header the gateway's service worker puts on its own offline page (companion.py, /sw.js). */
         private const val OFFLINE_HEADER = "X-MTG-Offline"
         private const val BUSY_HEADER = "X-MTG-Busy"
         private const val REQ_FILE = 2
@@ -1556,15 +1261,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/**
- * The process-wide [ServiceWorkerClient] (WebView has one for all its instances), answering the
- * photo hand-off for the activity that set it through the same [MainActivity.photoResponse] its
- * WebViewClient uses. Holds the activity weakly, so a finished one is never kept alive by it.
- */
 private object ServiceWorkerClients {
     private var owner: java.lang.ref.WeakReference<MainActivity>? = null
 
-    /** Called on the UI thread. */
     fun photo(activity: MainActivity): ServiceWorkerClient {
         val ref = java.lang.ref.WeakReference(activity)
         owner = ref
@@ -1574,7 +1273,6 @@ private object ServiceWorkerClients {
         }
     }
 
-    /** Called on the UI thread when [activity] is destroyed: unhooks its client unless a newer activity's replaced it. */
     fun release(activity: MainActivity) {
         if (owner?.get() !== activity) return
         owner = null

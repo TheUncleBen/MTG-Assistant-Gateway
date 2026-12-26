@@ -1,6 +1,3 @@
-"""An uploaded Authentik picture reaches the account icon through the optional scope mapping in
-docs/IDP-AUTHENTIK.md ("Profile pictures"), which authentik_setup.py installs exactly as printed."""
-
 from __future__ import annotations
 
 import asyncio
@@ -12,10 +9,9 @@ async def test_the_uploaded_picture_is_shown(env: Env):
     expected = (GEN / "avatar.png").read_bytes()
     async with browser_page() as page:
         await gateway_browser_sign_in(page, env, "alice-test", "/account")
-        # the top bar's Account button and the Account page's own header both show it
         assert await page.locator("img.av[src='/account/avatar']").count() == 2
         body = b""
-        for _ in range(20):  # fetched in the background after sign-in
+        for _ in range(20):
             r = await page.request.get(f"{PUBLIC_URL}/account/avatar")
             body = await r.body()
             if body == expected:

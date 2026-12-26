@@ -1,14 +1,7 @@
-"""The deck-side pages of parity release 2 (deck_extras.py, the Package panel and Add template on
-Deck settings, New package on My decks, Add to a deck… on My lists): each is the member's own press
-on the page. An account action (help, report, contest) goes to its review page, where the member
-applies it; a package is reviewed the same way; the registration PDF is a read; the lock, the
-package settings, a template added and a new package are applied at once as the page's other
-presses are. Every route is refused for an assistant's bearer token. Fakes only."""
-
-# ruff: noqa: F811 - the stack fixture is imported and then named as a parameter
 from __future__ import annotations
 
 import html
+import json
 
 import pytest
 
@@ -31,8 +24,6 @@ def _templates(ark) -> None:
 
 
 def _ramp(ark) -> None:
-    """Deck 42 with Ramp and Artifact categories; Sol Ring filed under both (the fake deck keeps
-    only Commander from the CSV's suggested categories)."""
     deck = ark.decks[42]
     deck["categories"] += [
         {"name": "Ramp", "isPremier": False, "includedInDeck": True, "includedInPrice": True},
@@ -62,9 +53,6 @@ def _pid(r) -> str:
     return where.rpartition("/")[2]
 
 
-# -- deck help ------------------------------------------------------------------------------------------
-
-
 async def test_deck_help_is_posted_edited_and_delisted_from_the_deck_page(stack: Stack) -> None:
     ark = stack.ark
     _help_ready(ark)
@@ -75,14 +63,13 @@ async def test_deck_help_is_posted_edited_and_delisted_from_the_deck_page(stack:
         assert "Deck tags: Combo" in page and "Size: 100 cards" in page
         r = await _post(b, "/decks/42/help", goals=WORDS, issues=WORDS)
         pid = _pid(r)
-        assert ark.account.help == {}  # the review page's press, not the form's
+        assert ark.account.help == {}
         done = await _browser_apply(stack.h, pid)
         assert done["state"] == "applied", done
         assert ark.account.help[42]["goals"] and ark.account.help[42]["active"] is True
         deck = (await b.http.get("/decks/42")).text
         assert "Listed for deck help on Archidekt" in deck and "Edit or delist" in deck
         assert "Your help request" in deck and "Save changes" in deck
-        # a short box is refused before anything is proposed, with the box drawn open again
         bad = await _post(b, "/decks/42/help", help_action="edit", goals="too short", issues=WORDS)
         assert bad.status_code == 400 and "10 to 200 words" in bad.text and "too short" in bad.text
         r = await _post(b, "/decks/42/help", help_action="edit", goals=WORDS + " more", issues=WORDS)
@@ -100,16 +87,12 @@ async def test_deck_help_is_posted_edited_and_delisted_from_the_deck_page(stack:
         await b.aclose()
 
 
-# -- reports --------------------------------------------------------------------------------------------
-
-
 async def test_a_deck_and_a_card_are_reported_through_the_review_page(stack: Stack) -> None:
     ark = stack.ark
     b, _token = await _member(stack)
     try:
         page = html.unescape((await b.http.get("/decks/42/report-to-archidekt")).text)
         assert "Report “Sample Commander Deck” to Archidekt's moderators" in page and "data-open" in page
-        # a report's privacy on Archidekt is not known, so the box says nothing of it
         assert "Your assistant can draft a report, but it always waits for your press." in page
         assert "A report is public" not in page
         r = await _post(b, "/decks/42/report-to-archidekt", message="Stolen list.")
@@ -153,9 +136,6 @@ async def test_a_custom_card_is_reported_as_one_and_cannot_be_locked(stack: Stac
         await b.aclose()
 
 
-# -- registration PDF ----------------------------------------------------------------------------------
-
-
 async def test_the_registration_pdf_answers_with_its_address_and_keeps_no_details(stack: Stack) -> None:
     ark = stack.ark
     b, _token = await _member(stack)
@@ -175,7 +155,6 @@ async def test_the_registration_pdf_answers_with_its_address_and_keeps_no_detail
         assert r.status_code == 200 and r.json()["ok"] is True, r.text
         assert r.json()["pdf_url"] == "https://storage.example.com/pdf/1.pdf"
         assert ark.account.pdfs[0]["event"] == "FNM"
-        # without scripts: the page with the box open and the link
         r = await _post(b, "/decks/42/registration", first_name="Sam", last_name="Smith", event="FNM")
         assert r.status_code == 200 and "Open the PDF" in r.text and "storage.example.com/pdf/2.pdf" in r.text
         rows = stack.h.app.state.gateway.db._conn.execute("SELECT detail_json FROM audit_log").fetchall()
@@ -184,9 +163,6 @@ async def test_the_registration_pdf_answers_with_its_address_and_keeps_no_detail
         assert bad.status_code == 400 and len(ark.account.pdfs) == 2
     finally:
         await b.aclose()
-
-
-# -- packages ---------------------------------------------------------------------------------------------
 
 
 async def test_a_package_is_added_through_the_review_page_and_listed_for_the_box(stack: Stack) -> None:
@@ -258,7 +234,7 @@ async def test_package_settings_are_saved_from_deck_settings(stack: Stack) -> No
     ark = stack.ark
     b, token = await _member(stack)
     try:
-        assert "id='package'" not in (await b.http.get("/decks/42/settings")).text  # not a package
+        assert "id='package'" not in (await b.http.get("/decks/42/settings")).text
         made = await _browser_apply(stack.h, (await _new_package(stack, token))["proposal_id"])
         pkg_id = str(made["result"]["deck_id"])
         page = (await b.http.get(f"/decks/{pkg_id}/settings")).text
@@ -288,9 +264,6 @@ async def test_package_settings_are_saved_from_deck_settings(stack: Stack) -> No
         await b.aclose()
 
 
-# -- lock personal categories ---------------------------------------------------------------------------
-
-
 async def test_lock_saves_the_cards_template_categories_as_its_defaults(stack: Stack) -> None:
     ark = stack.ark
     _templates(ark)
@@ -308,7 +281,6 @@ async def test_lock_saves_the_cards_template_categories_as_its_defaults(stack: S
         assert ark.account.defaults[WHO] == {9003: ["Ramp"]}
         page = (await b.http.get("/decks/42?ok=locked&n=Sol+Ring")).text
         assert "Default categories for “Sol Ring” saved on Archidekt and read back." in page
-        # a card whose categories are not templates: nothing to lock
         no = await _post(b, "/decks/42/lock", card="Acidic Slime")
         assert no.status_code == 400 and "nothing to lock" in no.text
         gone = await _post(b, "/decks/42/lock", card="Black Lotus")
@@ -320,9 +292,6 @@ async def test_lock_saves_the_cards_template_categories_as_its_defaults(stack: S
         assert j.status_code == 200 and j.json()["kept"] == ["Ramp"], j.text
     finally:
         await b.aclose()
-
-
-# -- contests -------------------------------------------------------------------------------------------
 
 
 async def test_a_contest_entry_and_its_withdrawal_go_through_the_review_page(stack: Stack) -> None:
@@ -350,9 +319,6 @@ async def test_a_contest_entry_and_its_withdrawal_go_through_the_review_page(sta
         await b.aclose()
 
 
-# -- templates into a deck -------------------------------------------------------------------------------
-
-
 async def test_a_template_is_added_as_a_category_from_deck_settings(stack: Stack) -> None:
     ark = stack.ark
     _templates(ark)
@@ -362,7 +328,7 @@ async def test_a_template_is_added_as_a_category_from_deck_settings(stack: Stack
         page = (await b.http.get("/decks/42/settings?templates=1")).text
         assert "Add a template to this deck" in page and "data-open" in page
         assert "name='template' value='Draw'" in page
-        assert "name='template' value='Ramp'" not in page  # Ramp is a category already
+        assert "name='template' value='Ramp'" not in page
         csrf = await b.csrf("/decks/42/settings")
         none = await b.http.post("/decks/42/categories", data={"csrf": csrf, "action": "template"})
         assert none.status_code == 400 and "Tick at least one template." in none.text
@@ -394,8 +360,6 @@ async def test_a_template_is_added_to_a_deck_from_my_lists(stack: Stack) -> None
             "/lists/templates",
             data={"csrf": csrf, "action": "add_to_deck", "was_name": "Draw", "deck": "42"},
         )
-        # the member's own press adds it at once (as Deck settings › Add template), back on the
-        # list with a notice and Undo; a Premier or Not in deck template opens its review first
         assert r.status_code == 303, r.text
         assert r.headers["location"].startswith("/lists/templates?ok=template_added&n=Draw&p="), r.headers
         assert [c for c in ark.decks[42]["categories"] if c["name"] == "Draw"]
@@ -406,9 +370,6 @@ async def test_a_template_is_added_to_a_deck_from_my_lists(stack: Stack) -> None
         assert again.status_code == 400 and "Add “Draw” to a deck" in again.text
     finally:
         await b.aclose()
-
-
-# -- an assistant cannot use the pages ---------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -471,9 +432,6 @@ async def test_a_page_proposal_still_needs_the_members_press_on_the_review_page(
         await b.aclose()
 
 
-# -- the package listing UI (plan rows 6.1 and 6.4) ----------------------------------------------------
-
-
 async def test_the_add_a_package_box_carries_its_filters_and_a_preset(stack: Stack) -> None:
     b, _token = await _member(stack)
     try:
@@ -489,8 +447,6 @@ async def test_the_add_a_package_box_carries_its_filters_and_a_preset(stack: Sta
         assert "type='search'" in page and "Package name" in page
         assert "Load more" in page and "dx-more" in page
         assert "name='package' value=''" in page
-        # a package named in the address (Add to a deck… on My decks) fills the field; the
-        # switches keep their fresh defaults
         page = (await b.http.get("/decks/42/package?package=50")).text
         assert "name='package' value='50'" in page
         assert page.count("value='1' checked") == 3, page.count("value='1' checked")
@@ -512,14 +468,12 @@ async def test_packages_json_rows_carry_budget_and_formats_for_the_tiles(stack: 
 
 
 async def test_my_decks_and_packages_is_a_switch_that_the_address_keeps(stack: Stack) -> None:
-    """The Decks page's switch (Sam, 2026-10-25): My Decks lists decks only, Packages packages
-    only; the choice rides in the address and the list's form, and keeps the open folder."""
     b, _token = await _member(stack)
     try:
         page = (await b.http.get("/decks")).text
         assert "<select id='f-show'" not in page
         assert (
-            "<nav class='hubseg' aria-label='Decks'><a href='/decks' aria-current=page>My Decks</a>" in page
+            "<nav class='hubseg' aria-label='Decks'><a href='/decks' aria-current=page>My decks</a>" in page
         )
         assert "<a href='/decks?show=packages'>Packages</a>" in page
         assert "name='show' value='packages'" not in page
@@ -527,7 +481,7 @@ async def test_my_decks_and_packages_is_a_switch_that_the_address_keeps(stack: S
         assert "<a href='/decks?show=packages' aria-current=page>Packages</a>" in page
         assert "<input type='hidden' name='show' value='packages'>" in page
         page = (await b.http.get("/decks?show=nonsense")).text
-        assert "<a href='/decks' aria-current=page>My Decks</a>" in page
+        assert "<a href='/decks' aria-current=page>My decks</a>" in page
         j = (await b.http.get("/api/decks/mine?shape=list&show=packages")).json()
         assert j["ok"] is True and "Sample Commander Deck" in j["html"]
     finally:
@@ -535,11 +489,6 @@ async def test_my_decks_and_packages_is_a_switch_that_the_address_keeps(stack: S
 
 
 async def test_the_add_a_package_box_offers_the_decks_tags_and_my_color_tags(stack: Stack) -> None:
-    """The mockup's Color tag select beside Categories: None, the tags this deck already uses
-    (from its cards, no extra read) and the member's own color tags, read only when the box opens
-    (the script asks /decks/api/color_tags; the box's own address reads them for the page without
-    scripts), never on a plain deck page load. The choice is kept when the box comes back with a
-    refusal, even one the script added."""
     ark = stack.ark
     ark.account.tags[WHO] = [
         {"id": 21, "name": "Cut", "color": "#ff4d4f"},
@@ -559,28 +508,50 @@ async def test_the_add_a_package_box_offers_the_decks_tags_and_my_color_tags(sta
         assert "<option value='Have,#37d67a'>Have</option>" in page
         assert "<option value='Maybe,#2185d0'>Maybe</option>" in page
         assert "<option value='Cut,#ff4d4f'>" not in page
-        assert ("GET", "/api/decks/colorTags/") not in ark.calls  # the deck page's speed rule
-        # the box by its own address (no scripts): the member's tags too, each name once
+        assert ("GET", "/api/decks/colorTags/") not in ark.calls
         page = (await b.http.get("/decks/42/package")).text
         assert "<option value='Cut,#ff4d4f'>Cut</option>" in page
         assert page.count("<option value='Have,#37d67a'>Have</option>") == 1
         assert ("GET", "/api/decks/colorTags/") in ark.calls
-        # what the script reads when the box opens
         got = (await b.http.get("/decks/api/color_tags")).json()
         assert got == {
             "ok": True,
             "tags": [{"name": "Cut", "color": "#ff4d4f"}, {"name": "Have", "color": "#37d67a"}],
         }
-        # a refusal keeps the choice
         r = await _post(b, "/decks/42/package", package="", color_tag="Keep,#123456")
         assert r.status_code == 400
         assert "<option value='Keep,#123456' selected>Keep</option>" in r.text
         r = await _post(b, "/decks/42/package", package="", color_tag="Have,#37d67a")
         assert "<option value='Have,#37d67a' selected>Have</option>" in r.text
         assert "<option value='' selected>No color tag</option>" not in r.text
-        # the swatch beside the select carries the chosen tag's colour (only a plain hex colour)
         assert "class='tagdot dx-tagdot' style='background:#37d67a'" in r.text
         r = await _post(b, "/decks/42/package", package="", color_tag="Odd,url(x)")
         assert "url(x)" not in r.text and "<option value='Odd' selected>Odd</option>" in r.text
     finally:
         await b.aclose()
+
+
+async def test_a_lock_that_was_not_read_back_says_so(stack: Stack, monkeypatch) -> None:
+    from mtg_gateway import account_lists
+
+    _templates(stack.ark)
+    _ramp(stack.ark)
+    read = account_lists.read
+
+    async def never_ends(decks, sub, kind, **kw):
+        got = await read(decks, sub, kind, **kw)
+        return {**got, "items": [], "more": True} if kind == "default_categories" else got
+
+    b, _token = await _member(stack)
+    try:
+        monkeypatch.setattr(account_lists, "read", never_ends)
+        r = await _post(b, "/decks/42/lock", card="Sol Ring")
+        assert r.headers["location"] == "/decks/42?ok=locked_unconfirmed&n=Sol+Ring", r.text
+        page = html.unescape((await b.http.get(r.headers["location"])).text)
+        assert "read-back didn't confirm them" in page and "saved on Archidekt and read back" not in page
+    finally:
+        await b.aclose()
+    row = stack.gw.decks.db._one(
+        "SELECT result_json FROM proposals WHERE state = 'applied' ORDER BY created_at DESC LIMIT 1", ()
+    )
+    assert json.loads(row["result_json"])["verified"] is False

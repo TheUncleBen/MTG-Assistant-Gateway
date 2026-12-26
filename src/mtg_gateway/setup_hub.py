@@ -1,19 +1,3 @@
-"""The setup hub: ``/install``, one page with a section for each way in (Claude, Claude Code,
-ChatGPT, Codex CLI, the assistant skill and the Android app), and ``/install.md``, the same steps
-as Markdown for a person or an AI agent handed the link.
-
-Both come from one step list (``sections``): each step is written once, with Markdown's inline
-marks (**bold**, `code`, [link](url)), and ``section_html`` and ``section_md`` render it. A step can
-carry a value to copy (a box with a Copy button on the page, the value in backticks in Markdown) or
-a link (a button on the page, a Markdown link). What only the page can show (the Android app's
-version and fingerprints, the ChatGPT instructions box) is the page's own, never install text.
-
-``/install`` is a page for a browser, signed in or not (only the ChatGPT instructions box waits for
-a sign-in); an AI agent fetching it gets the Markdown, as from ``/install.md``. ``/skill`` and
-``/app`` lead to their section here; the downloads keep their addresses and rules, a sign-in first
-(skill_page.py, app_page.py, plugin_page.py).
-"""
-
 from __future__ import annotations
 
 import html
@@ -37,25 +21,21 @@ from .plugin_page import (
     claude_connect_link,
     plugin_slug,
 )
-from .theme import icon, in_app, render
+from .theme import icon, in_app, offer_android, render
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
 
     from .app import AppState
 
-# The install steps are Markdown, served as plain text: some assistants' web readers refuse a
-# text/markdown answer, and every reader takes text/plain.
 INSTALL_MD_TYPE = "text/plain; charset=utf-8"
 
-# The assistants the hub connects, each with its heading: /install.md without ?for= has these.
 CLIENTS: dict[str, str] = {
     "claude": "Claude: web, desktop, iPhone and Android",
     "claude-code": "Claude Code (terminal)",
     "chatgpt": "ChatGPT",
     "codex": "Codex CLI",
 }
-# The hub's other sections, reached with ?for= (and from /skill and /app).
 EXTRAS: dict[str, str] = {
     "skill": "Assistant skill (Claude and ChatGPT)",
     "android": "Android app",
@@ -64,19 +44,12 @@ SECTIONS: dict[str, str] = {**CLIENTS, **EXTRAS}
 
 
 def pick_client(value: str | None) -> str | None:
-    """The section named by a ``?for=`` value, or None when it names none we know."""
     key = (value or "").strip().lower()
     return key if key in SECTIONS else None
 
 
-# -- the step model -------------------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class Copy:
-    """A value to copy: a read-only box with a Copy button on the page (export.js), the value in
-    backticks in Markdown, or ``md`` instead when the value is too long for the plain text."""
-
     key: str
     label: str
     value: str
@@ -86,8 +59,6 @@ class Copy:
 
 @dataclass(frozen=True)
 class Link:
-    """A button on the page, a link in Markdown (a path is made absolute there)."""
-
     label: str
     href: str
     primary: bool = True
@@ -100,24 +71,20 @@ class Step:
     text: str
     copy: Copy | None = None
     link: Link | None = None
-    warn: str | None = None  # a warning under the step's box (a notice on the page)
+    warn: str | None = None
 
 
 @dataclass(frozen=True)
 class Block:
-    """A card on the page; in Markdown a run of text under the block's bold ``title``."""
-
     title: str | None = None
     paras: tuple[str, ...] = ()
     steps: tuple[Step, ...] = ()
     notes: tuple[str, ...] = ()
-    # Said only to whoever reads the Markdown (an AI agent doing the install for someone).
     agent: tuple[str, ...] = ()
-    # The page's own content (live facts, a long box to copy); not install text.
     page: str = ""
     link: Link | None = None
-    warn: str | None = None  # a warning under the block's text (a notice on the page)
-    css_class: str = ""  # another class on the card (the page only)
+    warn: str | None = None
+    css_class: str = ""
 
 
 @dataclass(frozen=True)
@@ -131,17 +98,16 @@ class Section:
 class Context:
     public_url: str
     site: str
-    gpt_text: str | None = None  # the ChatGPT project instructions (skill_page.chatgpt_text)
-    app: dict[str, Any] | None = None  # app_page.android_facts, or None when no APK is shipped
-    page: bool = True  # False for the public Markdown
-    signed_in: bool = True  # False for the page read signed out (no ChatGPT instructions box)
+    gpt_text: str | None = None
+    app: dict[str, Any] | None = None
+    page: bool = True
+    signed_in: bool = True
 
 
 _INLINE = re.compile(r"\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)")
 
 
 def inline_html(text: str, public_url: str) -> str:
-    """Markdown's inline marks as HTML; a link to this gateway becomes a path."""
     e = html.escape
     out: list[str] = []
     pos = 0
@@ -161,17 +127,27 @@ def inline_html(text: str, public_url: str) -> str:
     return "".join(out)
 
 
+def break_points(value: str) -> str:
+    return ui.whole_tokens(value, "/_.:?&=|-")
+
+
 def copy_field(key: str, label: str, value: str, rows: int = 0) -> str:
-    """A read-only box holding ``value`` with a Copy button (export.js), its label above it.
-    ``rows`` makes it a text area, so a sentence shows whole instead of scrolling."""
     e = html.escape
-    box = (
-        f"<textarea id='{key}' rows='{rows}' readonly>{e(value)}</textarea>"
-        if rows
-        else f"<input id='{key}' type='text' readonly value='{e(value)}'>"
-    )
+    if rows:
+        box = (
+            f"<pre id='{key}' class='copyval copytext' tabindex='0' role='textbox' aria-readonly='true' "
+            f"aria-multiline='true' aria-labelledby='{key}-lab' data-value='{e(value)}'>"
+            f"{break_points(value)}</pre>"
+        )
+        lab = f"<label id='{key}-lab'>{e(label)}</label>"
+    else:
+        box = (
+            f"<code id='{key}' class='copyval' tabindex='0' role='textbox' aria-readonly='true' "
+            f"aria-labelledby='{key}-lab' data-value='{e(value)}'>{break_points(value)}</code>"
+        )
+        lab = f"<label id='{key}-lab'>{e(label)}</label>"
     return (
-        f"<div class='copyfield'><label for='{key}'>{e(label)}</label><div class='copyline'>{box}<button "
+        f"<div class='copyfield'>{lab}<div class='copyline'>{box}<button "
         f"type='button' class='btn small copybtn' data-copy='{key}' "
         f"aria-describedby='{key}-status'>{icon('copy')} <span "
         f"class='label'>Copy</span></button></div><span class='sr-only' id='{key}-status' role='status' "
@@ -253,11 +229,7 @@ def section_md(section: Section, ctx: Context) -> str:
     return "\n\n".join(parts) + "\n"
 
 
-# -- the one step list ----------------------------------------------------------------------------
-
-
 def _sign_in_steps(app: str | None, back_to: str) -> tuple[Step, ...]:
-    """The last two steps every connector shares: the gateway's consent page, then the sign-in."""
     names = f"names **{app}** and " if app else ""
     return (
         Step(
@@ -269,7 +241,6 @@ def _sign_in_steps(app: str | None, back_to: str) -> tuple[Step, ...]:
 
 
 def section(key: str, ctx: Context) -> Section:
-    """One section of the hub, the same for the page and the Markdown."""
     pub, site = ctx.public_url, ctx.site
     name = plugin_slug(site)
     mcp = f"{pub}/mcp"
@@ -369,7 +340,7 @@ def section(key: str, ctx: Context) -> Section:
             ),
         )
     if key == "chatgpt":
-        gpt_name = chatgpt_label(site)  # the name the plugin file carries too
+        gpt_name = chatgpt_label(site)
         return Section(
             key,
             CLIENTS[key],
@@ -549,7 +520,6 @@ def section(key: str, ctx: Context) -> Section:
                         Step(
                             "Copy the ChatGPT project instructions and paste them into the project's "
                             "instructions.",
-                            # the Markdown is public: it points at the signed-in page for the text
                             Copy(
                                 "gpt-text",
                                 "ChatGPT project instructions",
@@ -559,7 +529,6 @@ def section(key: str, ctx: Context) -> Section:
                             )
                             if gpt or not ctx.page
                             else None,
-                            # read signed out: the box is shown once signed in, like the downloads
                             link=Link(
                                 "Sign in to see them",
                                 "/login?next=/install?for=skill",
@@ -608,7 +577,10 @@ def _android(ctx: Context) -> Section:
                     "No app file on this gateway",
                     paras=(
                         "The person who runs this gateway hasn't added the app file yet. In the meantime, "
-                        f"open **{ctx.public_url}** in your phone's browser and add it to your home screen.",
+                        "open this gateway's address in your phone's browser and add it to your home screen.",
+                    ),
+                    steps=(
+                        Step("This gateway's address:", copy=Copy("app-addr", "Address", ctx.public_url)),
                     ),
                 ),
             ),
@@ -679,14 +651,10 @@ def _android(ctx: Context) -> Section:
 
 
 def phone_code_svg(url: str) -> str:
-    """The QR code of ``url``, as inline SVG: dark on white in either theme, so any phone camera reads it."""
     return segno.make_qr(url, error="m").svg_inline(scale=5, border=4, dark="#000", light="#fff")
 
 
 def _phone_code(ctx: Context) -> Block:
-    """0.7.47 (owner, 2026-11-10: installing as easy as possible): reading this page on a computer,
-    the phone's camera opens it on the phone instead of typing the address. Phones don't show it
-    (theme.py, .qr-desk), and the Markdown leaves it out."""
     url = f"{ctx.public_url}/install?for=android"
     code = phone_code_svg(url)
     label = html.escape(f"QR code for {url}", quote=True)
@@ -700,28 +668,22 @@ def _phone_code(ctx: Context) -> Block:
     )
 
 
-# -- the page and the Markdown --------------------------------------------------------------------
-
 INTRO = (
     "Your assistant can then read your decks and collection and propose changes for you to approve, "
     "or apply them itself if your approval mode allows. You never need a key or token; never paste a "
     "password into a chat."
 )
-# The Markdown (for an agent handed the link) says what the steps are for before INTRO's "then".
 MD_LEAD = "These steps connect your AI assistant to this site. You need the account the owner gave you."
 PURPOSE = (
     "Connect Claude, ChatGPT or Codex to this gateway, add the assistant skill, or install the Android app."
 )
-# inside the Android app: no install-the-app line (audit D15)
 PURPOSE_APP = "Connect Claude, ChatGPT or Codex to this gateway, or add the assistant skill."
 PICK = "Which app will you use?"
 
 
 def _after(ctx: Context) -> Block:
-    """What to do once connected, for every assistant."""
     return Block(
         steps=(
-            # F12: a plain ask, not a tool name
             Step("Ask your assistant “Who am I on the MTG gateway?” It should answer with your name."),
             Step(
                 "To let it read and edit your own Archidekt decks, open your "
@@ -768,8 +730,6 @@ fallbacks:
 def install_markdown(
     public_url: str, site: str, client: str | None = None, *, ctx: Context | None = None
 ) -> str:
-    """The install steps as Markdown, for a person or an AI agent given the link. With ``client``
-    set, only that section; without it, every assistant's section."""
     ctx = ctx or Context(public_url, site)
     mcp = f"{public_url}/mcp"
     keys = [client] if client else list(CLIENTS)
@@ -795,14 +755,8 @@ Connector URL: `{mcp}`
 {BLOCKED_TOOLS.format(public_url=public_url)}"""
 
 
-# The install page: the standard's narrow column (docs/UI-STANDARD.md) on every screen. With no
-# app picked yet, the apps are an inset grouped list under the "Which app will you use?" group
-# label (account_hub.HUB_CSS draws it, as on Account); with one picked, a "Steps for:" drop-down
-# over its steps holds the others. The copy boxes and numbered steps (export.js runs the Copy
-# buttons). The picked app is tinted with an orange edge, never an orange button, so each
-# section's own main button is the page's one orange.
 INSTALL_CSS = (
-    ".inst .drop .list a{display:flex;align-items:center;min-height:44px;white-space:normal;"
+    ".inst .drop .list a{display:flex;align-items:center;min-height:var(--ctl);white-space:normal;"
     "line-height:1.25;width:100%;text-align:left;border:0;border-left:3px solid transparent;border-radius:0;"
     "background:transparent;color:var(--text);font-weight:700;padding:.4rem .6rem;text-decoration:none}"
     ".inst .drop .list a:hover{background:var(--surface-2)}"
@@ -811,51 +765,52 @@ INSTALL_CSS = (
     ".inst .drop .list .grp{border-top:1px solid var(--border-soft);margin:.25rem 0}"
     ".inst .drop{border:1px solid var(--border);border-radius:var(--radius-panel);background:var(--surface);"
     "margin:0 0 1rem}"
-    ".inst .drop>summary{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-height:44px;"
+    ".inst .drop>summary{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-height:var(--ctl);"
     "padding:0 .75rem;cursor:pointer;list-style:none}"
     ".inst .drop>summary::-webkit-details-marker{display:none}"
-    # the picked app is at least its longest word wide; when that does not fit beside "Steps for:"
-    # (200% text on a phone) it takes the line under it instead of breaking "Assistan/t" (batch 10, AB4)
     ".inst .drop>summary .v{flex:1 1 12em;min-width:min-content;font-weight:700;overflow-wrap:break-word}"
     ".inst .drop>summary .sfk{color:var(--text-muted);font-size:.86rem}"
+    ".inst .drop{container-type:inline-size}"
+    "@container (max-width:22em){.inst .drop>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;"
+    "column-gap:.5rem;row-gap:0;padding-block:.35rem}"
+    ".inst .drop>summary .sfk{grid-column:1;grid-row:1}"
+    ".inst .drop>summary .v{grid-column:1;grid-row:2;min-width:0}"
+    ".inst .drop>summary svg{grid-column:2;grid-row:1 / span 2}}"
     ".inst .drop>summary svg{flex:none;transition:transform .15s}"
     ".inst .drop[open]>summary svg{transform:rotate(180deg)}"
     ".inst .drop .list{border-top:1px solid var(--border-soft);padding:.25rem 0}"
-    ".inst p,.inst li{overflow-wrap:anywhere}"
-    # a step's button keeps its words whole and wraps at its spaces, inside its step: the steps'
-    # overflow-wrap above reached the Download button and broke "Downlo/ad" at 200% text (final
-    # polish Z4). Its side padding stops at 14 px (the 1 rem of 100%), so that the icon, the
-    # padding and "Download" fit a 360 px phone's step with the browser's font doubled
+    ".inst p,.inst li{overflow-wrap:break-word}"
     ".inst .actions .btn{overflow-wrap:normal;max-width:100%;padding-left:min(1rem,14px);"
     "padding-right:min(1rem,14px)}"
-    # a phone: a step's main action (the orange download) takes the row, as every page's does
     "@media (max-width:599.98px){.inst .actions .step-main{flex:1 1 100%;justify-content:center}}"
-    # a link inside the steps' sentences: the text's colour, bold, underlined in orange (the guide's)
+    ".inst .actions > .btn:only-child{flex:1 1 100%;justify-content:center}"
+    ".inst .actions{container-type:inline-size}"
+    "@container (max-width:7em){.inst .actions .btn{flex-wrap:wrap}}"
     ".inst :is(p,li) a:not([class]){color:var(--text);font-weight:700;text-decoration:underline;"
     "text-decoration-color:var(--orange);text-underline-offset:2px}"
     ".inst :is(p,li) a:not([class]):hover{color:var(--orange-text)}"
-    # the address in the text colour (its class was .nb, the waiting count's orange badge since 0.7.45,
-    # which drew dark text on orange); it breaks at its <wbr> first, mid-word only when too wide
-    ".inst a.mdaddr{color:var(--text)} .inst a.mdaddr code{overflow-wrap:anywhere}"
+    ".inst a.mdaddr{color:var(--text);text-decoration-color:var(--orange);text-underline-offset:2px}"
+    " .inst a.mdaddr code{overflow-wrap:break-word}"
     ".setup>li{margin:.7rem 0}"
     ".copyfield{margin:.5rem 0}.copyfield label{margin:.2rem 0 .3rem}"
-    # the Copy button drops under the box when the two no longer share the row (a 320 px screen
-    # with the browser's font doubled: final audit F02)
-    ".copyline{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-start}"
-    ".copyline input,.copyline textarea{flex:1 1 8em;min-width:0;margin:0;"
-    "font-family:ui-monospace,SFMono-Regular,Menlo,monospace}"
-    ".copyline .btn{flex:none;margin:0}"
-    ".notice.stepnote{margin:.5rem 0 0;overflow-wrap:anywhere}"
+    ".copyline{display:flex;flex-wrap:wrap;gap:.5rem;align-items:stretch}"
+    ".copyline .btn{flex:1 0 auto;margin:0;justify-content:center}"
+    ".copyline .copyval{flex:1000 1 auto;min-width:0;display:block;box-sizing:border-box;"
+    "min-height:var(--ctl);padding:.55rem .75rem;border:1px solid var(--control-border);"
+    "border-radius:var(--radius);background:var(--surface);color:var(--text);font-size:.95rem;"
+    "line-height:1.45;overflow-wrap:break-word;white-space:normal}"
+    ".copyline .copytext{flex-basis:100%;margin:0;white-space:pre-wrap;font-family:ui-monospace,"
+    "SFMono-Regular,Menlo,monospace;font-size:.9rem}"
+    ".copyline:has(> .copytext) > .btn{flex-basis:100%}"
+    "@container (max-width:16em){.setup .copyfield{margin-left:calc(-1 * var(--indent))}"
+    ".copyline .copytext{padding-inline:.4rem}}"
+    ".notice.stepnote{margin:.5rem 0 0;overflow-wrap:break-word}"
 )
 
 
 def _picker(client: str | None, e) -> str:
-    """The way to an app's steps, each app at its own ?for= address. With none picked: the apps
-    as an inset grouped list (the assistants, then the skill and the Android app). With one
-    picked: the "Steps for:" drop-down, the picked app marked in its list."""
-    # inside the Android app, no Android app download (Account › This app checks for updates)
-    apps = [(k, label) for k, label in SECTIONS.items() if not (k == "android" and in_app())]
-    n = len(CLIENTS)  # the assistants, a divider, then the skill and the app
+    apps = [(k, label) for k, label in SECTIONS.items() if k != "android" or offer_android()]
+    n = len(CLIENTS)
     if client is None:
 
         def row(key: str, label: str) -> str:
@@ -888,9 +843,6 @@ def _picker(client: str | None, e) -> str:
 
 
 def _context(state: AppState, *, page: bool, signed_in: bool = True) -> Context:
-    """What the sections need from this gateway: the shipped app's facts, and for the signed-in
-    page the ChatGPT instructions (the public Markdown and the page read signed out point at the
-    signed-in page for them)."""
     s = state.settings
     gpt = None
     if page and signed_in:
@@ -920,15 +872,15 @@ def add_setup_routes(server: MCPServer, state: AppState) -> None:
     async def install(request: Request) -> Response:
         client = pick_client(request.query_params.get("for"))
         if client == "android" and in_app():
-            # the app's own updates are under Account › This app (Check for app updates)
             return RedirectResponse("/account", status_code=303)
+        if (
+            client == "android"
+            and not offer_android()
+            and request.headers.get("sec-fetch-mode") == "navigate"
+        ):
+            return RedirectResponse("/install", status_code=303)
         sub, sid = browser_session(state, request)
         if sub is None and request.headers.get("sec-fetch-mode") != "navigate":
-            # An AI agent handed this address ("install this plugin") gets the same public steps as
-            # /install.md: browsers mark page loads with Sec-Fetch-Mode: navigate, HTTP clients and
-            # agent fetchers don't. A person's browser gets the page, signed in or not (owner
-            # decision, 0.7.46: it holds nothing of any member's; the downloads still need a
-            # sign-in).
             return PlainTextResponse(
                 install_markdown(s.public_url, s.server_name, client, ctx=_context(state, page=False)),
                 media_type=INSTALL_MD_TYPE,
@@ -937,8 +889,7 @@ def add_setup_routes(server: MCPServer, state: AppState) -> None:
         e = html.escape
         ctx = _context(state, page=True, signed_in=sub is not None)
         md_url = f"{s.public_url}/install.md" + (f"?for={client}" if client else "")
-        # the address is a link that breaks only after the gateway's address, never mid-word
-        md_shown = f"{e(s.public_url)}/<wbr>install.md" + (f"?for={client}" if client else "")
+        md_shown = ui.whole_tokens(md_url, "/_.:?&=|-")
         intro = (
             f"<div class='card'><p>{e(INTRO, quote=False)}</p>"
             "<p class='muted small'>Giving an AI agent this page's address and saying “install this "
@@ -961,10 +912,9 @@ def add_setup_routes(server: MCPServer, state: AppState) -> None:
                 + (block_html(_after(ctx), "After connecting", ctx) if client in CLIENTS else "")
             )
         body = (
-            f"<div class='inst'>{ui.page_head('Guided setup', PURPOSE_APP if in_app() else PURPOSE)}"
+            f"<div class='inst'>{ui.page_head('Guided setup', PURPOSE if offer_android() else PURPOSE_APP)}"
             f"{picker}{right}</div>"
         )
-        # Signed in, the page gets the member's navigation (tab bar, rail, account menu).
         user = (state.db.get_user(sub) or {}) if sub else {}
         admin = bool(sub and s.admin_group and s.admin_group in (user.get("groups") or []))
         resp = render(

@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Scaled to 0.88 so the rotated card's corners (about 35.5dp from the centre at full size) stay
-     inside the 33dp safe zone of the adaptive icon mask. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">

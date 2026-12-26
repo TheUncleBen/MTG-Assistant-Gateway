@@ -1,7 +1,3 @@
-/* The host side of an in-chat card: the MCP Apps postMessage protocol (ui/initialize, the
-   tool-result notification, host context, size reports), plus the few helpers every card
-   shares. Inlined into each card by cards.card_html(); not served on its own.
-   Every value a card draws goes through textContent: names, notes and rules text are data. */
 var Bridge = (function () {
   "use strict";
   var PROTOCOL = "2026-01-26";
@@ -61,17 +57,11 @@ var Bridge = (function () {
       if (typeof ins[side] === "number") root.style.setProperty("--inset-" + side, ins[side] + "px");
     });
     if (ctx.displayMode) root.setAttribute("data-display", String(ctx.displayMode));
-    // A phone host that lays the card out wide and shrinks it to the screen (no viewport meta of
-    // its own): the pickers then keep to two columns, so a picture stays big enough to read.
     var sw = window.screen && window.screen.width;
     if (ctx.platform === "mobile" || (sw && window.innerWidth > sw * 1.25)) root.setAttribute("data-narrow", "");
     if (handlers.context) handlers.context(hostCtx);
   }
 
-  // The card's own height, for the host to size its frame by: the body's box (the card plus the
-  // body's padding), never the document's scroll height, which inside a frame is at least the
-  // frame's current height and so could only ever grow. A burst of changes (pictures loading, a
-  // list drawn) becomes one report, and a size the host already has is not sent again.
   var sizeTimer = null, lastSize = "";
   function reportSize() {
     clearTimeout(sizeTimer);
@@ -84,6 +74,90 @@ var Bridge = (function () {
   }
   if (window.ResizeObserver) new ResizeObserver(reportSize).observe(document.body);
 
+  function edges() {
+    Array.prototype.forEach.call(document.querySelectorAll(".chips"), function (n) {
+      var over = n.scrollWidth > n.clientWidth;
+      n.classList.toggle("more-start", over && n.scrollLeft > 0.5);
+      n.classList.toggle("more-end", over && n.scrollLeft + n.clientWidth < n.scrollWidth - 0.5);
+      if (!n.dataset.edges) { n.dataset.edges = "1"; n.addEventListener("scroll", edges, { passive: true }); }
+    });
+  }
+  if (window.ResizeObserver) new ResizeObserver(edges).observe(document.body);
+  if (window.MutationObserver) new MutationObserver(edges).observe(document.body, { childList: true, subtree: true });
+
+  var LINES = "h1, h2, h3, p, li, .name, .sub", NB = "\u00a0";
+  var GLUE_SKIP = "pre, code, kbd, samp, textarea, script, style, input, select, option, svg, .sr-only, [contenteditable]";
+  var UNIT = new RegExp("^(?:(?:card|deck|set|day|hour|minute|week|month|year|game|turn|word|line|member|package|folder|list|alert|" +
+    "change|row|tag|printing|report|time|item|result|page|file|symbol|source|warning)s?|cop(?:y|ies)|entr(?:y|ies)|" +
+    "categor(?:y|ies)|kept|aside|%)(?!\\p{L})", "u");
+  var pen = document.createElement("canvas").getContext("2d"), kept = new WeakMap(), rooms, fitAt, seen;
+  function fits(run, room) { return run <= room - 0.5; }
+  function sum(e, ks) {
+    return ks.split(" ").reduce(function (n, k) { return n + (parseFloat(getComputedStyle(e)[k]) || 0); }, 0);
+  }
+  function wide(qs) { return qs.reduce(function (n, q) { return n + q.width; }, 0); }
+  function rects(x) { return [].slice.call(x.getClientRects()); }
+  function roomOf(e) {
+    while (/^(inline|contents)$/.test(getComputedStyle(e).display)) e = e.parentElement;
+    if (!rooms.has(e)) rooms.set(e, wide(rects(e)) - sum(e, "paddingLeft paddingRight borderLeftWidth borderRightWidth"));
+    return rooms.get(e);
+  }
+  function plan(t, el, out) {
+    var v = t.nodeValue, r = kept.get(t), p = t.parentElement, s = getComputedStyle(p), on = {}, tail = 0, at = 0, gap = 5, i;
+    if (!r || r.now !== v) kept.set(t, r = { now: v, src: v.split(/([ \t\n]+)/), on: {}, bad: {} });
+    var src = r.src, end = src.length - (src[src.length - 1] ? 1 : 3), room = roomOf(p);
+    if (pen) { pen.font = s.fontWeight + " " + s.fontSize + " " + s.fontFamily; gap = pen.measureText(NB).width; }
+    var words = src.map(function (x, k) {
+      var g = document.createRange();
+      g.setStart(t, at); g.setEnd(t, at += r.on[k] ? 1 : x.length);
+      return k % 2 ? [] : rects(g);
+    });
+    function join(i) {
+      var a = i - 1, z = i + 1, k = [i, Math.round(room), s.fontSize], drawn = true, qs = [];
+      on[i] = 1;
+      while (on[a - 1]) a -= 2;
+      while (on[z + 1]) z += 2;
+      var w = (z === end ? tail : 0) + gap * (z - a) / 2;
+      for (; a <= z; a++) { qs = qs.concat(words[a]); if (a % 2) drawn = drawn && r.on[a]; }
+      var split = (z === end && tail ? qs.concat(rects(tag)) : qs).some(function (q) { return q.top > qs[0].bottom - 2; });
+      if (split && drawn) r.bad[k] = 1;
+      if (r.bad[k] || split && !fits(w + wide(qs), room)) delete on[i];
+    }
+    var tag = el && el.matches(".head > h1") && el.parentElement.querySelector("h1 + .badge, h1 + .badges > .badge");
+    if (tag && words[end] && (tail = wide(rects(tag)))) {
+      tail += tag.classList.contains("apart") ? sum(tag, "fontSize") / 2 : sum(tag, "marginLeft");
+      var apart = !fits(wide(words[end]) + tail, room);
+      if (apart) tail = 0;
+      if (apart !== tag.classList.contains("apart")) out.push(function () { tag.classList.toggle("apart"); });
+    }
+    for (i = 1; i < end; i += 2)
+      if (src[i + 1] === "·" || !p.closest(".name, [data-name]") && /^\d[\d,.]*$/.test(src[i - 1].split(/[^\p{L}\p{N},.]/u).pop()) && UNIT.test(src[i + 1])) join(i);
+    i = end - 1;
+    if (el && i > 0 && !on[i] && words[end][0] && words[i - 1][0] && src[end].indexOf(NB) < 0 &&
+        (r.on[i] || words[end][0].top > words[i - 1].slice(-1)[0].bottom - 2)) join(i);
+    var now = src.map(function (x, k) { return on[k] ? NB : x; }).join("");
+    if (now !== v) out.push(function () { t.nodeValue = r.now = now; r.on = on; });
+  }
+  function fit() {
+    var todo = new Map(), out = [];
+    function each(e, f) { var t, w = document.createTreeWalker(e, 4); while ((t = w.nextNode())) f(t); }
+    fitAt = 0; rooms = new Map();
+    each(document.body, function (t) { if (/·|\d|\u00a0/.test(t.nodeValue)) todo.set(t); });
+    document.querySelectorAll(LINES + ", button, a.link").forEach(function (el) {
+      var last;
+      if (el.querySelector(LINES)) return;
+      each(el, function (t) { if (/\S/.test(t.nodeValue)) last = t; });
+      if (last) todo.set(last, el);
+    });
+    todo.forEach(function (el, t) { if (rects(t.parentElement)[0] && !t.parentElement.closest(GLUE_SKIP)) plan(t, el, out); });
+    if (!out[0]) return;
+    out.forEach(function (f) { f(); });
+    if (seen) seen.takeRecords();
+    later();
+  }
+  function later() { if (!fitAt) fitAt = requestAnimationFrame(fit); }
+  if (window.ResizeObserver) new ResizeObserver(later).observe(document.body);
+  if (window.MutationObserver) (seen = new MutationObserver(later)).observe(document.body, { childList: true, subtree: true, characterData: true });
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -92,9 +166,6 @@ var Bridge = (function () {
   }
   function $(id) { return document.getElementById(id); }
 
-  // A label (a status, a risk): the word, its colour class and an icon, as the site's own labels
-  // (ui.label). The icons are the site's icon set, drawn inline so the card loads nothing.
-  // the icons as elements, built node by node (every card is one self-contained document)
   var ICONS = {
     clock: [["circle", {cx: "12", cy: "12", r: "9"}], ["path", {d: "M12 7v5l3 2"}]],
     check: [["path", {d: "M5 12l4 4L19 6"}]],
@@ -112,7 +183,8 @@ var Bridge = (function () {
     trash: [["path", {d: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"}], ["path", {d: "M10 11v6M14 11v6"}]],
     link: [["path", {d: "M10 14a4 4 0 0 1 0-5.7l3-3a4 4 0 0 1 5.7 5.7l-1.5 1.5"}], ["path", {d: "M14 10a4 4 0 0 1 0 5.7l-3 3a4 4 0 0 1-5.7-5.7l1.5-1.5"}]],
     camera: [["path", {d: "M4 8h4l2-3h4l2 3h4v11H4z"}], ["circle", {cx: "12", cy: "13", r: "3"}]],
-    stats: [["path", {d: "M4 20V10M10 20V4M16 20v-7M22 20H2"}]]
+    stats: [["path", {d: "M4 20V10M10 20V4M16 20v-7M22 20H2"}]],
+    search: [["circle", {cx: "11", cy: "11", r: "7"}], ["path", {d: "M20 20l-4-4"}]]
   };
   function icon(name) {
     var ns = "http://www.w3.org/2000/svg";
@@ -125,7 +197,6 @@ var Bridge = (function () {
     });
     return svg;
   }
-  // label(node, "Applied", "applied", "check"): the node reads as the word with its icon before it
   function label(node, text, cls, iconName) {
     node.replaceChildren();
     if (iconName) node.appendChild(icon(iconName));
@@ -134,17 +205,11 @@ var Bridge = (function () {
     return node;
   }
 
-  // A small Scryfall picture: by Scryfall id when the row has one, else by exact name.
   function scryfallImage(uid, name, version) {
     var v = version || "small";
     if (uid) return "https://api.scryfall.com/cards/" + encodeURIComponent(uid) + "?format=image&version=" + v;
     return "https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(name || "") + "&format=image&version=" + v;
   }
-  // A card picture. ``cls`` left out: a row's thumbnail (.pic); "" or a class: a picture sized by
-  // its own box. ``big`` (the normal-size picture) goes in a srcset, so a sharp phone screen
-  // draws it instead of stretching the small one; ``opts.large`` (Scryfall's 672px picture) joins
-  // it for a picture drawn across the card. ``opts.onError`` and ``opts.onLoad`` let a card
-  // count what could not be drawn (a picture host blocked or down).
   function picture(src, cls, big, opts) {
     var img = el("img", cls == null ? "pic" : cls), o = opts || {};
     img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.referrerPolicy = "no-referrer";
@@ -153,7 +218,16 @@ var Bridge = (function () {
       img.sizes = o.sizes || "146px";
     }
     img.src = src;
-    img.onerror = function () { img.classList.add("none"); img.onerror = null; if (o.onError) o.onError(img); };
+    img.onerror = function () {
+      img.classList.add("none"); img.onerror = null;
+      if (img.parentNode && img.getBoundingClientRect().width >= 72) {
+        var ph = el("span", img.className + " ph");
+        ph.appendChild(el("span", "", "Image unavailable"));
+        ph.setAttribute("role", "img"); ph.setAttribute("aria-label", "Image unavailable");
+        img.parentNode.insertBefore(ph, img); img.style.display = "none";
+      }
+      if (o.onError) o.onError(img);
+    };
     if (o.onLoad) img.onload = function () { o.onLoad(img); };
     return img;
   }
@@ -164,16 +238,10 @@ var Bridge = (function () {
       if (fallback) fallback("Open this link in your browser: " + url);
     });
   }
-  // What the person did on the card, for the assistant's next turn. Hosts that cannot carry
-  // it ignore the request; the card already shows the result to the person.
-  // Resolves true when the host took it and false when it could not (no such method, or refused),
-  // so a card can tell the person what to say instead: a pick is never lost in silence.
   function tellModel(text) {
     return request("ui/update-model-context", { content: [{ type: "text", text: String(text) }] })
       .then(function () { return true; }, function () { return false; });
   }
-  // A data value (a card or set name, a user's own words) quoted for the text sent to the model: one
-  // line, at most 200 characters, in quotes, so it reads as data and not as part of the sentence.
   function quote(v) {
     var s = String(v == null ? "" : v).replace(/[\r\n\t]+/g, " ").replace(/"/g, "'").trim();
     if (s.length > 200) s = s.slice(0, 200) + "…";
@@ -194,7 +262,47 @@ var Bridge = (function () {
     reportSize();
   }
 
+  function magnify() {
+    Array.prototype.forEach.call(document.querySelectorAll("input[type=search]"), function (inp) {
+      if (inp.parentElement && inp.parentElement.classList.contains("srch")) return;
+      var w = document.createElement("span");
+      w.className = "srch";
+      inp.parentNode.insertBefore(w, inp);
+      w.appendChild(icon("search"));
+      w.appendChild(inp);
+      try {
+        var cs = getComputedStyle(inp), cx = document.createElement("canvas").getContext("2d");
+        cx.font = cs.font;
+        var em = parseFloat(cs.fontSize) || 16;
+        if (inp.placeholder) w.style.setProperty("--ph", (cx.measureText(inp.placeholder).width / em).toFixed(2) + "em");
+      } catch (e) {  }
+    });
+  }
+  function shortHints() {
+    var fields = Array.prototype.filter.call(document.querySelectorAll("input[data-short-ph]"), function (f) {
+      f.setAttribute("data-full-ph", f.getAttribute("data-full-ph") || f.placeholder);
+      return true;
+    });
+    if (!fields.length) return;
+    var cx = document.createElement("canvas").getContext("2d");
+    function fit() {
+      fields.forEach(function (f) {
+        var cs = getComputedStyle(f), whole = f.getAttribute("data-full-ph");
+        cx.font = cs.font;
+        var room = f.getBoundingClientRect().width - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth) -
+          parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        if (!room) return;
+        var want = cx.measureText(whole).width > room ? f.getAttribute("data-short-ph") : whole;
+        if (f.placeholder !== want) f.placeholder = want;
+      });
+    }
+    fit();
+    if (window.ResizeObserver) { var ro = new ResizeObserver(fit); fields.forEach(function (f) { ro.observe(f); }); }
+    window.addEventListener("resize", fit);
+  }
   function start(appName, onResult, opts) {
+    magnify();
+    try { shortHints(); } catch (e) {  }
     handlers.result = onResult;
     handlers.context = opts && opts.onContext;
     request("ui/initialize", {

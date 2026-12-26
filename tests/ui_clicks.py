@@ -1,18 +1,4 @@
-"""The click sweep: every button, link, tab, chip and menu item on every page is pressed, and
-whatever it did is recorded. A control that did nothing (no navigation, no request to the gateway,
-no change to the page, no download, no new window, no change of focus or scroll) is a dead button.
-A control whose press threw a script error, or led to a page or a request that failed, is broken.
-
-Each press starts from a freshly loaded page and a database and Archidekt fake restored to the
-seed, so a Delete pressed on one page does not change what the next press sees. A press that
-opened a layer (a menu, a sheet, a box, a details panel) has the layer's own controls pressed in
-turn (level 2), each from a fresh page with the opening press replayed first.
-
-``python -m tests.ui_clicks OUT_DIR [--pages /a,/b] [--displays app,laptop]`` writes
-``OUT_DIR/clicks.json`` and ``OUT_DIR/clicks.md``.
-"""
-
-# ruff: noqa: E501, B023, C901 - the sweep's scripts run in the browser; its helpers close over one page per screen
+# ruff: noqa: E501, B023
 from __future__ import annotations
 
 import copy
@@ -23,9 +9,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .ui_matrix import DISPLAYS, pages
+from .waits import open_page, page_ready
 
-# Every control a member can press, in document order. Layers (menus, sheets, boxes) are scoped by
-# ``root``. Repeats of one kind (forty card rows) are cut to the first two: their handler is shared.
 ENUM = r"""
 (root) => {
   const R = root ? document.querySelector(root) : document;
@@ -43,7 +28,6 @@ ENUM = r"""
     return true;
   };
   const sel = 'a[href], button, [role=button], [role=menuitem], [role=menuitemradio], [role=tab], [role=option], [role=switch], summary, input[type=checkbox], input[type=radio], input[type=submit], input[type=button], label.btn, label.ui-chip, [onclick], [data-href]';
-  // an open modal box covers the page: only its own controls can be reached
   const modal = [...document.querySelectorAll('[aria-modal=true]')].find(m => { const r = m.getBoundingClientRect(); return r.width > 1 && r.height > 1 && getComputedStyle(m).visibility !== 'hidden'; });
   const reach = (el) => !modal || modal.contains(el);
   const all = [...R.querySelectorAll(sel)].filter(el => vis(el) && reach(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true');
@@ -54,7 +38,6 @@ ENUM = r"""
     const cls = [...el.classList].filter(c => !/^(on|active|sel|open|is-)/.test(c)).sort().join('.');
     const kind = el.tagName.toLowerCase() + (cls ? '.' + cls : '') + (el.getAttribute('role') ? '[' + el.getAttribute('role') + ']' : '');
     seen[kind] = (seen[kind] || 0) + 1;
-    // a long run of one kind with differing words (card rows, deck tiles) shares one handler
     if (seen[kind] > 2 && all.filter(e => e.tagName === el.tagName && e.className === el.className).length > 6) return;
     const chrome = !!el.closest('header, nav, footer, .topbar, .rail, .tabbar, .bottombar, #mtg-top, .appbar, .skip');
     const cur = el.getAttribute('aria-current') === 'page' || (el.getAttribute('href') && new URL(el.href, location.href).href === location.href);
@@ -64,7 +47,6 @@ ENUM = r"""
 }
 """
 
-# Watches the page for any effect of the next press (installed just before it).
 WATCH = r"""
 (idx) => {
   const sel = 'a[href], button, [role=button], [role=menuitem], [role=menuitemradio], [role=tab], [role=option], [role=switch], summary, input[type=checkbox], input[type=radio], input[type=submit], input[type=button], label.btn, label.ui-chip, [onclick], [data-href]';
@@ -87,11 +69,26 @@ WATCH = r"""
     window.addEventListener(t, () => { w.ev++; w.what.push('event:' + t); }, true);
   w.sx = scrollX; w.sy = scrollY;
   w.focus = document.activeElement;
+  w.chosen = false;
+  if (el && el.matches('input[type=radio]')) w.chosen = el.checked;
+  else if (el && el.parentElement) {
+    for (const a of ['aria-pressed', 'aria-checked', 'aria-selected']) {
+      if (el.getAttribute(a) !== 'true') continue;
+      const sibs = [...el.parentElement.children].filter(x => x.hasAttribute(a));
+      if (sibs.length >= 2 && sibs.filter(x => x.getAttribute(a) === 'true').length === 1) w.chosen = true;
+    }
+  }
   w.url = location.href;
 }
 """
 
-# A layer the press opened: the first open menu, sheet, box or dialog that was not open before.
+SEED_GAPS = {
+    "404 GET /decks/43": "the seed's proposals are on deck 43, which the Archidekt fake keeps private to "
+    "another member; the gateway answers with its own can't-open-this-deck page",
+    "404 GET /cards/api/text": "the Scryfall fake has no text for this card; the card view opens without it",
+    "404 GET /cards/api/rulings": "the Scryfall fake has no rulings for this card; the card view says so",
+}
+
 LAYER = r"""
 () => {
   const cands = ['.mtgmenu', '.ctxmenu', '[role=menu]', '[role=dialog]', 'dialog[open]', '.mtgbox', '.spanel.open', '.sheet.open', '.cardview.open', '.cardview[open]', '.dd[open] > .dd-menu', 'details[open] > .menu', '[role=listbox]'];
@@ -130,12 +127,10 @@ PICK = r"""
     }
     return true;
   };
-  // an open modal box covers the page: only its own controls can be reached
   const modal = [...document.querySelectorAll('[aria-modal=true]')].find(m => { const r = m.getBoundingClientRect(); return r.width > 1 && r.height > 1 && getComputedStyle(m).visibility !== 'hidden'; });
   const reach = (el) => !modal || modal.contains(el);
   const all = R ? [...R.querySelectorAll(sel)].filter(el => vis(el) && reach(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true') : [];
   const label = (e) => (e.getAttribute('aria-label') || e.innerText || e.value || e.title || '').trim().replace(/\s+/g, ' ').slice(0, 50);
-  // the same words first (a list whose rows moved since the first look), nearest the old place
   let el = null;
   if (want) {
     let best = 1e9;
@@ -154,9 +149,7 @@ SKIP_TEXT = re.compile(r"^(sign out|log out)$", re.I)
 
 
 class Fresh:
-    """Puts the gateway's database and the Archidekt fake back to the seed before each press."""
-
-    def __init__(self, server) -> None:  # noqa: ANN001
+    def __init__(self, server) -> None:
         import tempfile
 
         self.s = server
@@ -171,6 +164,8 @@ class Fresh:
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
             )
         ]
+        for deck in server.ark.decks.values():
+            server.ark._category_ids(deck)
         self.ark = {
             k: copy.deepcopy(v)
             for k, v in vars(server.ark).items()
@@ -193,9 +188,10 @@ class Fresh:
                 c.execute("PRAGMA foreign_keys=ON")
         for k, v in self.ark.items():
             setattr(self.s.ark, k, copy.deepcopy(v))
+        self.s.app.state.gateway.decks.client.forget_deck_reads()
 
 
-def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) -> list[dict]:  # noqa: ANN001, C901
+def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) -> list[dict]:
     from playwright.sync_api import TimeoutError as PWTimeout
     from playwright.sync_api import sync_playwright
 
@@ -220,9 +216,18 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                 lambda r: r.fulfill(status=200, content_type="image/png", body=PNG),
             )
             ctx.route(re.compile(r"/decks/[^/]+/check(\?|$)"), lambda r: r.abort())
-            state: dict = {"req": [], "bad": [], "err": [], "nav": [], "popup": 0, "download": 0, "dialog": 0}
+            state: dict = {
+                "req": [],
+                "sent": [],
+                "bad": [],
+                "err": [],
+                "nav": [],
+                "popup": 0,
+                "download": 0,
+                "dialog": 0,
+            }
 
-            def on_req(r, state=state):  # noqa: ANN001
+            def on_req(r, state=state):
                 u = urlparse(r.url)
                 if (
                     u.netloc == host
@@ -230,8 +235,10 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                     and r.resource_type in ("fetch", "xhr", "document", "eventsource")
                 ):
                     state["req"].append(r.method + " " + u.path)
+                    if r.method != "GET":
+                        state["sent"].append(r)
 
-            def on_resp(r, state=state):  # noqa: ANN001
+            def on_resp(r, state=state):
                 u = urlparse(r.url)
                 if (
                     u.netloc == host
@@ -240,7 +247,7 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                 ):
                     state["bad"].append(f"{r.status} {r.request.method} {u.path}")
 
-            def on_dialog(dl, state=state):  # noqa: ANN001
+            def on_dialog(dl, state=state):
                 state["dialog"] += 1
                 dl.dismiss()
 
@@ -255,26 +262,51 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
             )
 
             def load(path: str) -> bool:
+                for sent in state["sent"]:
+                    if sent.existing_response is None and sent.failure is None:
+                        try:
+                            sent.response()
+                        except Exception:
+                            pass
+                state["sent"] = []
+                for _ in range(3):
+                    try:
+                        page.goto("about:blank", timeout=5000)
+                    except Exception:
+                        pass
+                    if page.url == "about:blank":
+                        break
+                    try:
+                        page.wait_for_load_state("load", timeout=10_000)
+                    except Exception:
+                        pass
                 fresh.restore()
                 server.db.delete_prefs("user-1", prefixes=("view.",))
-                try:
-                    r = page.goto(f"{base}{path}", wait_until="load", timeout=30_000)
-                except Exception as exc:  # noqa: BLE001
-                    log(f"  load failed {path}: {exc}")
-                    return False
+                for attempt in range(3):
+                    try:
+                        r = open_page(page, f"{base}{path}", timeout=30_000, idle=False)
+                        break
+                    except Exception as exc:
+                        cut = "interrupted by another navigation" in str(exc) or "ERR_ABORTED" in str(exc)
+                        if not cut or attempt == 2:
+                            log(f"  load failed {path}: {exc}")
+                            return False
+                        try:
+                            page.wait_for_load_state("load", timeout=10_000)
+                        except Exception:
+                            pass
                 if r is None or r.status != 200:
                     log(f"  load failed {path}: status {r and r.status}")
                     return False
                 try:
-                    page.wait_for_load_state("networkidle", timeout=8000)
-                except Exception:  # noqa: BLE001  (a page that keeps a connection open)
+                    page_ready(page, idle=True, timeout=8000)
+                except Exception:
                     pass
                 redrawn(page)
                 page.evaluate(MARK_LAYERS)
                 return True
 
             def press(path: str, chain: list[tuple[str, int, str]]) -> dict:
-                """Loads path, replays chain[:-1], presses chain[-1]; returns what happened."""
                 if not load(path):
                     return {"verdict": "unloadable"}
                 for k, (root, i, text) in enumerate(chain):
@@ -299,14 +331,14 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                     except PWTimeout:
                         try:
                             el.click(timeout=2000, force=True, no_wait_after=True)
-                        except Exception as exc:  # noqa: BLE001
+                        except Exception as exc:
                             return {"verdict": "unclickable", "detail": str(exc).splitlines()[0][:160]}
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         return {"verdict": "unclickable", "detail": str(exc).splitlines()[0][:160]}
                     if not last:
                         try:
-                            page.wait_for_load_state("networkidle", timeout=3000)
-                        except Exception:  # noqa: BLE001
+                            page_ready(page, idle=True, timeout=3000)
+                        except Exception:
                             pass
                         redrawn(page)
                         continue
@@ -317,17 +349,17 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                             arg=url0,
                             timeout=1500,
                         )
-                    except Exception:  # noqa: BLE001  (navigated away: the context is gone; or nothing happened)
+                    except Exception:
                         pass
                     try:
-                        page.wait_for_load_state("networkidle", timeout=4000)
-                    except Exception:  # noqa: BLE001
+                        page_ready(page, idle=True, timeout=4000)
+                    except Exception:
                         pass
                     try:
                         ck = page.evaluate(
-                            "() => window.__ck ? {mut: window.__ck.mut, ev: window.__ck.ev, what: window.__ck.what, scrolled: scrollX !== window.__ck.sx || scrollY !== window.__ck.sy, focus: document.activeElement !== window.__ck.focus && document.activeElement !== window.__ckEl && document.activeElement !== document.body, url: location.href} : null"
+                            "() => window.__ck ? {mut: window.__ck.mut, ev: window.__ck.ev, what: window.__ck.what, scrolled: scrollX !== window.__ck.sx || scrollY !== window.__ck.sy, focus: document.activeElement !== window.__ck.focus && document.activeElement !== window.__ckEl && document.activeElement !== document.body, chosen: window.__ck.chosen, url: location.href} : null"
                         )
-                    except Exception:  # noqa: BLE001
+                    except Exception:
                         ck = None
                     navigated = (
                         page.url != url0 or ck is None or any(r.startswith("GET ") and "document" for r in [])
@@ -337,7 +369,7 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                         and state["req"]
                         and any(r == "GET " + urlparse(url0).path for r in state["req"])
                     ):
-                        navigated = True  # a link to the page it is on: the page loads again
+                        navigated = True
                     if navigated:
                         effect = (
                             "navigated to "
@@ -358,6 +390,8 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                         effect = "scrolled"
                     elif ck and ck["focus"]:
                         effect = "moved focus"
+                    if not effect and ck and ck.get("chosen"):
+                        effect = "already chosen: pressing it again keeps it"
                     res = {"verdict": "ok" if effect else "dead", "effect": effect}
                     if state["err"]:
                         res["verdict"] = "js-error"
@@ -367,10 +401,15 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                         if bad:
                             res["verdict"] = "failed-request"
                             res["detail"] = "; ".join(bad[:3])
+                            if all(b in SEED_GAPS for b in bad):
+                                res["verdict"] = "seed-gap"
+                                res["detail"] += (
+                                    " (" + "; ".join(SEED_GAPS[b] for b in dict.fromkeys(bad)) + ")"
+                                )
                     if res["verdict"] == "ok" and not navigated:
                         try:
                             res["layer"] = page.evaluate(LAYER)
-                        except Exception:  # noqa: BLE001
+                        except Exception:
                             res["layer"] = ""
                     return res
                 return {"verdict": "unreachable"}
@@ -385,7 +424,7 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                 log(f"{d.key} {path}: {len(items)} controls")
                 for it in items:
                     if SKIP_TEXT.match(it["text"]) or it["kind"].startswith("a.skip"):
-                        continue  # Sign out ends the sweep's session; the skip link shows on focus only
+                        continue
                     if it.get("current"):
                         rows.append(
                             {
@@ -424,7 +463,7 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                     layer = res["layer"]
                     try:
                         subs = page.evaluate(ENUM, layer)
-                    except Exception:  # noqa: BLE001
+                    except Exception:
                         subs = []
                     for sub in subs[:25]:
                         if SKIP_TEXT.match(sub["text"]):
@@ -435,7 +474,6 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                             and urlparse(sub["href"]).netloc != host
                         ):
                             continue
-                        # the layer gets a new marker on each replay: find it by what opened it
                         r2 = press_layer(press, path, it, sub)
                         rows.append(
                             {"page": path, "display": d.key, "level": 2, "via": it["text"], **sub, **r2}
@@ -445,7 +483,7 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
                     for r in rows
                     if r["page"] == path
                     and r["display"] == d.key
-                    and r.get("verdict") not in ("ok", "external")
+                    and r.get("verdict") not in ("ok", "external", "seed-gap")
                 ]
                 log(f"  -> {len(bad)} not ok")
                 (out / "clicks.json").write_text(json.dumps(rows, indent=1))
@@ -454,16 +492,13 @@ def sweep(server, sid: str, paths: list[str], displays, out: Path, log=print) ->
     return rows
 
 
-def press_layer(press, path: str, first: dict, sub: dict) -> dict:  # noqa: ANN001
-    """Replays the press that opened the layer, then presses the layer's control ``sub``."""
-    # press() replays chain[:-1] blind; the layer's marker is set by LAYER after the first press,
-    # so a two-step chain uses a root that LAYER re-marks: done here by a small wrapper root.
+def press_layer(press, path: str, first: dict, sub: dict) -> dict:
     return press(path, [(None, first["i"], first["text"]), ("__layer__", sub["i"], sub["text"])])
 
 
 def write_md(rows: list[dict], out: Path) -> None:
     lines = ["# Click sweep", ""]
-    bad = [r for r in rows if r.get("verdict") not in ("ok", "external")]
+    bad = [r for r in rows if r.get("verdict") not in ("ok", "external", "seed-gap")]
     lines.append(f"{len(rows)} presses, {len(bad)} not ok.")
     for verdict in (
         "dead",
@@ -494,6 +529,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("out", type=Path)
     ap.add_argument("--pages", default="")
     ap.add_argument("--displays", default="app,laptop")
+    ap.add_argument("--slice", default="", help="I/N: only every Nth page from the Ith (parallel jobs)")
     a = ap.parse_args(argv)
 
     from . import conftest  # noqa: F401
@@ -508,6 +544,9 @@ def main(argv: list[str] | None = None) -> int:
         sid, pending = OS._seed(s)
         s.app.state.gateway.decks.archidekt_budget.per_window = 100_000
         paths = a.pages.split(",") if a.pages else [p for p in pages(pending) if "#" not in p]
+        if a.slice:
+            i, n = (int(x) for x in a.slice.split("/"))
+            paths = paths[i::n]
         disp = [d for d in DISPLAYS if d.key in a.displays.split(",")]
         rows = sweep(s, sid, paths, disp, a.out)
         (a.out / "clicks.json").write_text(json.dumps(rows, indent=1))

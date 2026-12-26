@@ -1,60 +1,7 @@
-"""What linking an Archidekt account gives this gateway and the person who runs it.
-
-Shown above the link form, where a required tick acknowledges it before anything is sent to
-Archidekt, and kept readable afterwards on the Account page. A short summary is always open; the
-full detail is folded, and the tick box stays disabled until the member opens it
-(``static/disclosure.js``; without JavaScript the detail shows open and the box works). The
-server refuses a link without the tick either way. It is always shown: no setting turns it off,
-because it is there to protect the member, not the operator.
-
-Every sentence has to stay true of the code; the source of each claim is noted beside it:
-
-- password sent once, never stored: ``ArchidektClient.login``, ``DeckService.link`` (the stored
-  blob holds the two tokens and the member's subject only);
-- what the session is used for: the ``ArchidektClient`` methods reached through
-  ``DeckService._call`` (decks, folders, tags, collection, deletes, backup copies when
-  ``MTG_ARCHIDEKT_BACKUPS``), ``DeckService.get_any_deck`` (other people's decks read as the
-  member), card lookups while building or applying changes (``/cards/v2/`` in ``_resolve_adds``,
-  ``_printing_entries``, ``_apply_create``, ``collection.py``, sent with the member's session)
-  and ``social.py`` (comment threads, the following list, browser-only clicks);
-- what the operator can read: every table in ``db.py`` keyed by the member (``users.sub`` is the
-  sign-in service's user ID), the pictures under
-  ``<data dir>/avatars`` (``avatars.py``) and ``idp_grants`` (Fernet, same key);
-- what admins see: ``admin.py`` user detail (name, email, subject, groups, sign-in times,
-  Archidekt username, apps, token and session counts, disabled date) and the activity log;
-- access token about an hour, refresh token about 40 days, refresh token not rotated: Archidekt's
-  own token claims, measured on a live account on 2026-10-05 (``ArchidektClient.refresh``); the
-  date shown on the Account page is read from the member's own stored token
-  (``DeckService._expiry``, ``link_expires_at``);
-- admins: ``admin.py`` shows the Archidekt username, the activity log and the unlink, disable,
-  enable, revoke and delete actions, and calls nothing that uses a member's session;
-- logs: no logger is given the password or a token (``tests/test_link_disclosure.py`` checks the
-  DEBUG output of a link, refresh, use and unlink); httpx's request lines (Archidekt URLs) are
-  logged at DEBUG only, httpcore (response headers) never (``__main__.py``); the Archidekt client
-  keeps no cookies (``ArchidektClient.__init__``);
-- who else: any request signed in as the member (browser session, connected app) acts with the
-  member's link; the identity provider decides who can sign in as whom;
-- kept after unlink: ``Database.revoke_link`` blanks only the session; ``delete_member_data``
-  removes the row; the audit log is kept for ``AUDIT_RETENTION_SECONDS`` (a year);
-- backups: ``Database.backup_to`` blanks every stored session before the copy is written;
-- the daily reads and copies: ``prices.PriceService.run_daily`` (watched decks, ``_read_binders``
-  with ``collection.CollectionService.read_whole``), ``binder_prices.BinderStore`` (the copies,
-  dropped by ``forget_old`` after ``PRICED_FOR_DAYS``);
-- ending it: unlink, delete my data, admin unlink or disable blank the stored session at once;
-  the optional hourly clean-up (``idp_sweep.py``) does for members Authentik no longer lists;
-  removal from the required group does so only at the member's next request (``membership.py``),
-  and the hourly purge does once the stored refresh token has expired
-  (``DeckService.purge_expired_links``).
-
-Not known, so not claimed: whether Archidekt ends sessions it already issued when the password
-changes, and whether Archidekt has any way to sign a session out early.
-"""
-
 from __future__ import annotations
 
 import html
 
-# Shown first, always open: the few things a member most needs to know.
 SUMMARY: tuple[str, ...] = (
     "The gateway sends your Archidekt password to Archidekt once and never stores it. It keeps "
     "the sign-in session Archidekt returns, encrypted. Assume that session can do anything your "
@@ -69,7 +16,6 @@ SUMMARY: tuple[str, ...] = (
     "change your password is not known.",
 )
 
-# (heading, [lines]); each line is plain text, escaped when rendered.
 SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "How linking works",
@@ -198,7 +144,6 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
 )
 
-# Archidekt's own position on apps like this one: shown with the disclosure, same tick.
 TERMS_NOTE = (
     "Archidekt has no official way for other apps to read or change decks, so the gateway uses "
     "the same requests archidekt.com's own pages use. Archidekt's terms of service restrict "
@@ -213,7 +158,6 @@ ACKNOWLEDGE = (
 TITLE = "Before you link your Archidekt account"
 DETAIL_SUMMARY = "Full detail (open it to tick the box below)"
 DETAIL_ID = "archidekt-disclosure-detail"
-# Folds the detail and unlocks the tick box once it is opened (script-src 'self', no inline).
 SCRIPT = "/static/disclosure.js"
 
 SWEEP_ON = "On this gateway the hourly clean-up is on."
@@ -225,8 +169,6 @@ def _summary_html() -> str:
 
 
 def body_html(sweep_on: bool | None = None) -> str:
-    """The detail sections as HTML (headings and lists), without a wrapper. ``sweep_on`` adds
-    whether this gateway runs the removed-member clean-up (idp_sweep.py) to the last section."""
     out = []
     for i, (heading, lines) in enumerate(SECTIONS):
         items = [html.escape(line) for line in lines]
@@ -241,12 +183,6 @@ def _terms_html() -> str:
 
 
 def form_html(sweep_on: bool | None = None, *, read: bool = False) -> str:
-    """Above the link form: the summary, then the full detail.
-
-    The detail is rendered open and the tick box usable, so without JavaScript everything shows
-    and nobody is locked out. ``static/disclosure.js`` folds it and keeps the tick box disabled
-    until the member opens it (``data-must-open``). ``read`` (the form came back after a failed
-    link the member had already ticked) leaves it open and unlocked."""
     must = "" if read else " data-must-open"
     return (
         "<div class='notice disclosure' id='archidekt-disclosure'>"
@@ -260,7 +196,6 @@ def form_html(sweep_on: bool | None = None, *, read: bool = False) -> str:
 
 
 def linked_html(sweep_on: bool | None = None) -> str:
-    """On the Account page once linked: the same text, folded, so it stays readable later."""
     return (
         "<details class='disclosure' id='archidekt-disclosure'>"
         "<summary class='fold-btn'>What linking gives this gateway and the person who runs it</summary>"
@@ -269,7 +204,6 @@ def linked_html(sweep_on: bool | None = None) -> str:
 
 
 def plain_text() -> str:
-    """The disclosure as plain text (for docs and review)."""
     parts = [TITLE, "", "In short"]
     parts.extend(f"- {line}" for line in SUMMARY)
     parts += ["", DETAIL_SUMMARY, ""]

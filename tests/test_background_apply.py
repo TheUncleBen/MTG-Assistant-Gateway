@@ -1,6 +1,3 @@
-"""A large apply answers "applying" with its progress instead of outliving the caller's timeout,
-then carries on; get_proposal, the review page and a second apply call all report it."""
-
 from __future__ import annotations
 
 import asyncio
@@ -26,23 +23,16 @@ THREE = [
 
 @pytest.fixture
 def stack_options(monkeypatch) -> StackOptions:
-    """The shared AUTO stack, with the assistant's apply answering "applying" after 0.2 s."""
     monkeypatch.setattr(decks_mod, "APPLY_WAIT_SECONDS", 0.2)
     return AUTO
 
 
 @pytest.fixture
 def whole_apply(stack: Stack, monkeypatch) -> None:
-    """For a test that checks the apply's own final reply: wait for the whole apply (on the fake it
-    takes well under a second) instead of answering "applying" after 0.2 s, which a busy machine
-    could reach first (wait on state, not time). It asks for ``stack`` so it is set after
-    the stack's own 0.2 s, also when a test names it in ``usefixtures`` (set up before arguments)."""
     monkeypatch.setattr(decks_mod, "APPLY_WAIT_SECONDS", 30)
 
 
 def _hold(ark: FakeArchidekt, when) -> asyncio.Event:
-    """Hold Archidekt's answer to the first request ``when`` matches until the returned event is
-    set (a slow Archidekt), so the apply outlasts APPLY_WAIT_SECONDS."""
     orig = ark.transport.handler
     release, held = asyncio.Event(), {"x": False}
 
@@ -73,7 +63,6 @@ async def test_a_slow_apply_answers_applying_with_progress_then_finishes(stack: 
     assert "proposal_status" in out["next_step"] and "Do not apply it again" in out["next_step"]
     got = structured(await call(h, token, "get_proposal", {"proposal_id": p["proposal_id"]}))
     assert got["state"] == "applying" and got["progress"]["sent_entries"] == 1, got
-    # pressing apply again while it runs reports it and sends nothing more
     again = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert again["ok"] and again["state"] == "applying", again
     assert len(ark.patches) == 1
@@ -82,7 +71,7 @@ async def test_a_slow_apply_answers_applying_with_progress_then_finishes(stack: 
     done = structured(await call(h, token, "get_proposal", {"proposal_id": p["proposal_id"]}))
     assert done["state"] == "applied" and "progress" not in done, done
     assert len(ark.patches) == 3
-    assert not h.app.state.gateway.decks._running  # nothing left behind
+    assert not h.app.state.gateway.decks._running
 
 
 async def test_a_fast_apply_still_answers_applied(stack: Stack) -> None:
@@ -102,7 +91,6 @@ async def test_a_new_deck_shows_how_many_cards_were_looked_up(stack: Stack) -> N
     seen = {"n": 0}
 
     def second_card(r: httpx.Request) -> bool:
-        # the one-card searches (the bulk uids= lookup before them finds none of these here)
         if r.url.path.startswith("/api/cards/v2/") and "uids" not in r.url.params:
             seen["n"] += 1
         return seen["n"] == 2
@@ -128,10 +116,9 @@ async def test_the_review_page_shows_progress_and_refreshes_while_applying(stack
     page = await b.http.get(r.headers["location"])
     assert "Applying. Archidekt is updated a step at a time" in page.text
     assert "sent 1 of 3 changes" in page.text
-    # the refresh reloads the plain page, so the "Applying" notice does not outlive the apply
     assert f"content='5;url=/proposals/{p['proposal_id']}'" in page.text
-    assert "check again with get_proposal" not in page.text  # the page speaks to a person
-    assert "Apply to Archidekt?" not in page.text  # no second Apply button while it runs
+    assert "check again with get_proposal" not in page.text
+    assert "Apply to Archidekt?" not in page.text
     release.set()
     await _until(lambda: h.db.get_proposal(p["proposal_id"], "user-1")["state"] == "applied")
     page = await b.http.get(url)
@@ -143,7 +130,7 @@ async def test_shutdown_records_an_apply_that_had_to_be_cut_off(stack: Stack) ->
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": THREE}))
-    _hold(ark, lambda r: r.method == "PATCH" and len(ark.patches) >= 1)  # never released
+    _hold(ark, lambda r: r.method == "PATCH" and len(ark.patches) >= 1)
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert out["state"] == "applying", out
     await h.app.state.gateway.decks.aclose(grace=0.05)
@@ -153,9 +140,6 @@ async def test_shutdown_records_an_apply_that_had_to_be_cut_off(stack: Stack) ->
 
 
 def test_shutdown_grace_outlasts_a_paced_apply_and_fits_the_stack() -> None:
-    """A redeploy must not cut a running apply off after a few seconds: the gateway waits
-    SHUTDOWN_GRACE_SECONDS by default, and the stack and compose files give Docker longer than
-    that before it kills the container."""
     import inspect
     import re
     from pathlib import Path
@@ -165,8 +149,6 @@ def test_shutdown_grace_outlasts_a_paced_apply_and_fits_the_stack() -> None:
     grace = decks_mod.SHUTDOWN_GRACE_SECONDS
     assert grace >= 60
     assert inspect.signature(decks_mod.DeckService.aclose).parameters["grace"].default == grace
-    # uvicorn first waits for running requests, then runs the lifespan shutdown where the apply
-    # grace is spent: Docker must allow both, one after the other.
     worst = GRACEFUL_SHUTDOWN_SECONDS + grace
     for stack_file in ("deploy/portainer-stack.yml", "deploy/compose/docker-compose.yml"):
         text = (Path(__file__).resolve().parent.parent / stack_file).read_text(encoding="utf-8")
@@ -182,9 +164,9 @@ async def test_shutdown_lets_an_apply_finish_within_the_grace(stack: Stack) -> N
     release = _hold(ark, lambda r: r.method == "PATCH" and len(ark.patches) >= 1)
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert out["state"] == "applying", out
-    closing = asyncio.ensure_future(h.app.state.gateway.decks.aclose())  # the default grace
+    closing = asyncio.ensure_future(h.app.state.gateway.decks.aclose())
     await asyncio.sleep(0.2)
-    assert not closing.done()  # still waiting for the apply, not cutting it off
+    assert not closing.done()
     release.set()
     await asyncio.wait_for(closing, timeout=10)
     row = h.db.get_proposal(p["proposal_id"], "user-1")
@@ -234,8 +216,6 @@ async def test_a_backup_that_fails_after_the_answer_is_explained(stack: Stack, m
 
 
 async def test_an_apply_waits_out_archidekts_429_and_finishes(stack: Stack) -> None:
-    """A 429 halfway through an apply pauses it (the review page says so) instead of
-    failing it with the deck partly changed; the refused request is sent again after the pause."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": THREE}))
@@ -259,8 +239,6 @@ async def test_an_apply_waits_out_archidekts_429_and_finishes(stack: Stack) -> N
 async def test_a_failed_apply_that_changed_nothing_deletes_its_backup_copy(
     stack: Stack, whole_apply: None
 ) -> None:
-    """Archidekt refuses the first write, so the deck is as it was; the backup copy the apply
-    made a moment before is deleted again. The gateway's own snapshot stays."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": THREE}))
@@ -277,7 +255,7 @@ async def test_a_failed_apply_that_changed_nothing_deletes_its_backup_copy(
     assert "You do not have permission" in out["message"] and "relink" not in out["message"]
     result = h.db.get_proposal(p["proposal_id"], "user-1")["result"]
     assert result.get("backup_deleted") is True and "backup_deck_id" not in result, result
-    assert len(ark.deleted) == 1  # the copy, and nothing else
+    assert len(ark.deleted) == 1
     assert ark.deleted[0] != 42
     snap = h.db.get_snapshot(result["snapshot_id"], "user-1")
     assert snap is not None and snap["backup_deck_id"] is None
@@ -305,8 +283,6 @@ async def test_a_failed_apply_that_changed_the_deck_keeps_its_backup_copy(
 
 
 def _refuse_once(ark: FakeArchidekt, when) -> dict[str, int]:
-    """Answer the first request ``when`` matches with a 429 (Retry-After 1), as Archidekt does when
-    it wants the gateway to slow down: the request was not acted on."""
     orig = ark.transport.handler
     refused = {"n": 0}
 
@@ -321,8 +297,6 @@ def _refuse_once(ark: FakeArchidekt, when) -> dict[str, int]:
 
 
 async def test_a_new_deck_whose_create_meets_a_429_is_created_once(stack: Stack) -> None:
-    """The deck-creating POST refused with a 429 is waited out and sent again: one deck is made
-    (a 429 means Archidekt did not create it), filled and verified."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     cards = [{"name": "Sol Ring"}, {"name": "Island"}]
@@ -353,8 +327,6 @@ async def test_a_copy_whose_post_meets_a_429_is_made_once(stack: Stack) -> None:
     assert refused["n"] == 1 and len(made) == 1, made
 
 
-# -- Archidekt's 429s during an apply and the backup copy ---------------------
-# A stop that changed nothing leaves the proposal pending
 NOTHING_CHANGED = (
     "Nothing was changed on Archidekt. The proposal is still pending, so it can be approved again later."
 )
@@ -362,7 +334,6 @@ NOTHING_CHANGED = (
 
 @pytest.fixture
 def quick_waits(monkeypatch) -> list[float]:
-    """The apply's 429 waits, recorded instead of slept (the allowance counts what was asked)."""
     waits: list[float] = []
 
     async def wait_out(self, seconds: float) -> None:
@@ -374,7 +345,6 @@ def quick_waits(monkeypatch) -> list[float]:
 
 
 def _every_patch_429(ark: FakeArchidekt, *, after: int = 0) -> dict[str, int]:
-    """Answer every card PATCH after the first ``after`` with a 429 (Retry-After 0)."""
     orig = ark.transport.handler
     tries = {"n": 0}
 
@@ -404,10 +374,6 @@ async def _review_page(h, pid: str) -> str:
 async def test_an_apply_that_runs_out_of_patience_with_nothing_sent_drops_its_backup(
     stack: Stack, quick_waits: list[float]
 ) -> None:
-    """Every card write meets a 429. The apply waits exactly six times,
-    sends the write seven times, never opens the gateway-wide breaker, and stops with one plain
-    message; nothing changed, so the backup copy it made is deleted again, and the proposal is
-    pending again."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": THREE}))
@@ -420,7 +386,7 @@ async def test_an_apply_that_runs_out_of_patience_with_nothing_sent_drops_its_ba
     assert tries["n"] == 7 and len(quick_waits) == 6 and ark.patches == []
     assert not result.get("deck_written") and result.get("backup_deleted") is True, result
     assert len(ark.deleted) == 1 and ark.deleted[0] != 42 and 42 in ark.decks
-    assert not h.app.state.gateway.decks.client.pacer.paused()  # no pause for everyone
+    assert not h.app.state.gateway.decks.client.pacer.paused()
     got = structured(await call(h, token, "get_proposal", {"proposal_id": p["proposal_id"]}))
     assert got["next_step"] == f"{ark_mod.PATIENCE_SPENT} {NOTHING_CHANGED}", got["next_step"]
     page = await _review_page(h, p["proposal_id"])
@@ -434,8 +400,6 @@ async def test_an_apply_that_runs_out_of_patience_with_nothing_sent_drops_its_ba
 async def test_an_apply_that_runs_out_of_patience_partway_keeps_its_backup(
     stack: Stack, quick_waits: list[float]
 ) -> None:
-    """The first card write landed, then Archidekt kept answering 429: the deck is partly
-    changed, so the backup copy is kept and the message says how far it got."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": THREE}))
@@ -454,8 +418,6 @@ async def test_an_apply_that_runs_out_of_patience_partway_keeps_its_backup(
 async def test_a_breaker_refusal_on_the_first_write_counts_as_nothing_written(
     stack: Stack, whole_apply: None
 ) -> None:
-    """The gateway-wide breaker (opened by other failures) refuses the apply's first
-    card write before it is sent. Nothing changed, so the backup copy is deleted again."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": THREE}))
@@ -467,7 +429,7 @@ async def test_a_breaker_refusal_on_the_first_write_counts_as_nothing_written(
         try:
             return await real(*args, **kwargs)
         finally:
-            client.pacer._open_until = 0.0  # so the clean-up after the failure may still run
+            client.pacer._open_until = 0.0
 
     client.modify_card = breaker_opens_first
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
@@ -480,8 +442,6 @@ async def test_a_breaker_refusal_on_the_first_write_counts_as_nothing_written(
 async def test_a_details_step_whose_re_read_fails_after_the_write_keeps_the_backup(
     stack: Stack, whole_apply: None
 ) -> None:
-    """The tag is added on Archidekt, then the re-read just after is refused (403). The
-    deck changed, so the backup copy must be kept, not deleted as if nothing was written."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     p = structured(
@@ -500,7 +460,7 @@ async def test_a_details_step_whose_re_read_fails_after_the_write_keeps_the_back
 
     ark.transport.handler = handler
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
-    if out.get("error") == "browser_required":  # the member's mode asks them: apply as they would
+    if out.get("error") == "browser_required":
         b = Browser(h)
         await b.login()
         csrf = await b.csrf("/proposals")
@@ -512,7 +472,7 @@ async def test_a_details_step_whose_re_read_fails_after_the_write_keeps_the_back
         out = r.json()
         await b.aclose()
     assert out.get("ok") is False and out.get("error") == "forbidden", out
-    assert [t["name"] for t in ark.deck_tags[42]] == ["budget"]  # the write landed
+    assert [t["name"] for t in ark.deck_tags[42]] == ["budget"]
     result = h.db.get_proposal(p["proposal_id"], "user-1")["result"]
     assert result.get("deck_written") is True, result
     assert result.get("backup_deck_id") and not result.get("backup_deleted") and ark.deleted == []
@@ -521,8 +481,6 @@ async def test_a_details_step_whose_re_read_fails_after_the_write_keeps_the_back
 async def test_dropping_an_unused_backup_never_deletes_the_deck_itself(
     stack: Stack, monkeypatch, whole_apply: None
 ) -> None:
-    """If the copy's id were ever the source deck's own, the clean-up after a failed
-    apply must not delete the real deck."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     svc = h.app.state.gateway.decks
@@ -549,7 +507,6 @@ async def test_dropping_an_unused_backup_never_deletes_the_deck_itself(
 
 
 def _tag_post_then_deck_read_429(ark: FakeArchidekt) -> None:
-    """The tag is added on Archidekt, then every read of deck 42 after it meets a 429."""
     orig = ark.transport.handler
     tagged = {"x": False}
 
@@ -583,9 +540,6 @@ PARTLY = (
 async def test_a_stop_after_a_tag_was_added_never_tells_the_assistant_nothing_changed(
     stack: Stack, quick_waits: list[float]
 ) -> None:
-    """The tag reached Archidekt, then the re-read kept meeting 429s. The stored
-    message, get_proposal's next_step and the review page all say part of it reached Archidekt;
-    none says "Nothing was changed", and a tags-only proposal never claims other details."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     p = structured(
@@ -610,8 +564,6 @@ async def test_a_stop_after_a_tag_was_added_never_tells_the_assistant_nothing_ch
 async def test_a_stop_after_the_new_deck_was_made_says_so_to_the_assistant(
     stack: Stack, quick_waits: list[float]
 ) -> None:
-    """The new deck was created, then every card write met a 429. get_proposal's
-    next_step says the deck was made, as the stored message does."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     cards = [{"name": "Forest", "quantity": 3}, {"name": "Island", "quantity": 2}]
@@ -634,8 +586,6 @@ async def test_a_stop_after_the_new_deck_was_made_says_so_to_the_assistant(
 async def test_a_tags_only_stop_before_anything_was_written_claims_no_other_details(
     stack: Stack, quick_waits: list[float]
 ) -> None:
-    """A tags-only proposal whose tag write keeps meeting 429s wrote nothing. The
-    message says nothing changed and never that "the deck's other details were applied"."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     p = structured(
@@ -658,8 +608,6 @@ async def test_a_tags_only_stop_before_anything_was_written_claims_no_other_deta
 async def test_a_details_stop_after_other_details_were_written_still_says_they_were(
     stack: Stack, quick_waits: list[float]
 ) -> None:
-    """The other side: the new name was written, then the tag kept meeting 429s.
-    "The deck's other details were applied" is true here and stays, with what reached Archidekt."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     details = {"name": "Renamed", "add_tags": ["budget"]}
@@ -688,10 +636,6 @@ LATER = (
 async def test_a_stop_whose_backup_copy_could_not_be_deleted_queues_its_delete(
     stack: Stack, quick_waits: list[float]
 ) -> None:
-    """Archidekt asks for 30 s, so the clean-up's delete of the
-    unused backup would be refused too. It is not sent but queued for later, and the assistant's
-    message, next_step and the review page say the copy will be deleted by itself. Nothing
-    changed, so the proposal is pending again."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": THREE}))
@@ -714,9 +658,9 @@ async def test_a_stop_whose_backup_copy_could_not_be_deleted_queues_its_delete(
     result = row["result"]
     assert row["state"] == "pending" and result["error"] == "rate_limited", result
     assert result.get("backup_deck_id") and ark.deleted == [] and ark.patches == [], result
-    assert deletes["n"] == 0  # the pause was running: the doomed delete was never sent
+    assert deletes["n"] == 0
     assert result["detail"] == f"{ark_mod.PATIENCE_SPENT} {LATER}", result["detail"]
-    if out.get("ok") is False:  # answered before the apply moved to the background
+    if out.get("ok") is False:
         assert out["message"] == result["detail"] and out["state"] == "pending", out
     got = structured(await call(h, token, "get_proposal", {"proposal_id": p["proposal_id"]}))
     assert got["next_step"] == f"{ark_mod.PATIENCE_SPENT} {LATER}", got["next_step"]
@@ -732,9 +676,7 @@ async def test_a_stop_whose_backup_copy_could_not_be_deleted_queues_its_delete(
     ) in page
 
 
-# -- a clone stopped after its copy was made ---------------------------------------------------------
 def _clone_copied_then(ark: FakeArchidekt, answer: httpx.Response) -> dict[str, bool]:
-    """The clone's POST /decks/copy/ goes through; every deck read after it gets ``answer``."""
     orig = ark.transport.handler
     state = {"copied": False}
 
@@ -747,7 +689,7 @@ def _clone_copied_then(ark: FakeArchidekt, answer: httpx.Response) -> dict[str, 
         return orig(req)
 
     ark.transport.handler = handler
-    state["orig"] = orig  # type: ignore[assignment]
+    state["orig"] = orig
     return state
 
 
@@ -762,10 +704,6 @@ def _copy_made(copy_id: str) -> str:
 async def test_a_clone_stopped_after_its_copy_was_made_stays_failed_and_is_never_copied_twice(
     stack: Stack,
 ) -> None:
-    """The copy was made, then the read-back met a 429 longer
-    than the apply may wait. Something changed on Archidekt, so the proposal stays failed (not
-    pending), records the new deck, says the copy was made (never "no cards were added": a copy
-    holds the cards), and a second approval makes no second copy."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     p = structured(await call(h, token, "propose_clone_deck", {"deck_id": "42", "name": "Paced copy"}))
@@ -794,8 +732,6 @@ async def test_a_clone_stopped_after_its_copy_was_made_stays_failed_and_is_never
 
 @pytest.mark.usefixtures("whole_apply")
 async def test_a_clone_whose_read_back_fails_says_the_copy_was_made(stack: Stack) -> None:
-    """A clone whose read-back meets a 5xx after the copy was made fails with the new
-    deck recorded, and its message says the copy was made."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     p = structured(await call(h, token, "propose_clone_deck", {"deck_id": "42", "name": "Down copy"}))
@@ -812,8 +748,6 @@ async def test_a_clone_whose_read_back_fails_says_the_copy_was_made(stack: Stack
 
 
 def _second_patch(ark: FakeArchidekt, answer) -> None:
-    """The first card write goes through; the second gets ``answer`` (a response, or an exception
-    class raised inside the gateway)."""
     orig = ark.transport.handler
 
     def handler(req: httpx.Request) -> httpx.Response:
@@ -828,8 +762,6 @@ def _second_patch(ark: FakeArchidekt, answer) -> None:
 
 @pytest.mark.usefixtures("whole_apply")
 async def test_a_partly_landed_failure_stores_the_message_its_caller_got(stack: Stack) -> None:
-    """The stored detail (read by the chat card after a slow Approve and by the review page) is the
-    same message the apply's caller got, with how much had been sent."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": THREE}))
@@ -838,7 +770,6 @@ async def test_a_partly_landed_failure_stores_the_message_its_caller_got(stack: 
     row = await _finished(h, p["proposal_id"])
     assert row["state"] == "failed" and row["result"]["sent_entries"] == 1, row["result"]
     assert "1 of 3 deck row changes had already been sent" in out["message"], out
-    # the reason ends its own sentence before the note ("... answering. 1 of 3 ...")
     assert out["message"].startswith("Archidekt had a problem answering. 1 of 3 "), out["message"]
     assert row["result"]["detail"] == out["message"], (row["result"], out)
 

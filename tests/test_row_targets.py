@@ -1,9 +1,3 @@
-"""A change on one row of a card that has several (the owner, 2026-10-28): Sol Ring in the deck, in a
-category left out of the deck other than Maybeboard and Sideboard ("Optional Artwork") and in
-the Sideboard. A remove, a quantity change, a move or a printing change that names the row's
-relation id changes that row only, whatever zone it is sent with, and the review names the row's
-own category. A row that is gone since is refused with nothing sent."""
-
 from __future__ import annotations
 
 import pytest
@@ -17,7 +11,6 @@ from .test_decks_and_proxy import call, linked_user, structured
 
 
 def _rows(stack: Stack) -> list[tuple[str, int, str, str]]:
-    """Deck 42's Sol Ring rows as (primary category, quantity, set, number), sorted."""
     return sorted(
         (
             (c["categories"] or [""])[0],
@@ -67,13 +60,12 @@ def test_a_relation_id_goes_with_a_row_change_only() -> None:
 async def test_a_remove_takes_out_that_row_only_and_names_its_category(stack: Stack) -> None:
     sub = await _setup(stack)
     before = _rows(stack)
-    # sent without a zone, as a page that does not know it would: the row says where it is
     p = await _apply(
         stack,
         sub,
         [{"action": "remove", "card_name": "Sol Ring", "relation_id": _rel(stack, "Optional Artwork")}],
     )
-    assert "-1 Sol Ring [Optional Artwork]" in p["diff"], p["diff"]
+    assert "Remove 1 Sol Ring [Optional Artwork]" in p["diff"], p["diff"]
     assert _rows(stack) == [r for r in before if r[0] != "Optional Artwork"]
 
 
@@ -93,7 +85,7 @@ async def test_a_quantity_change_counts_that_row_only(stack: Stack) -> None:
             }
         ],
     )
-    assert "2 -> 1 Sol Ring [Sideboard]" in p["diff"], p["diff"]
+    assert "Remove 1 Sol Ring [Sideboard] (maybeboard/sideboard) (2 -> 1)" in p["diff"], p["diff"]
     assert _rows(stack) == [(c, 1 if c == "Sideboard" else q, s, n) for c, q, s, n in before]
 
 
@@ -137,9 +129,6 @@ async def test_a_row_gone_since_is_refused(stack: Stack) -> None:
 
 
 async def test_a_side_printing_change_without_a_row_needs_the_card_to_have_one_side_row(stack: Stack) -> None:
-    """The deck page's Undo of a side row's printing names the card and zone only (the change made
-    a new row): it is taken when the card has one maybeboard or sideboard row, and refused, with
-    nothing sent, when it has more."""
     stack.ark.add_side_row(42, "Sol Ring", 1, category="Optional Artwork")
     await linked_user(stack)
     sub = stack.gw.db._one("SELECT sub FROM users", ())["sub"]
@@ -157,9 +146,6 @@ async def test_a_side_printing_change_without_a_row_needs_the_card_to_have_one_s
 async def test_a_remove_of_the_commander_row_by_its_relation_id_waits(
     stack: Stack, mode: str, second_row: bool
 ) -> None:
-    """A row change by relation id goes through the same commander check as any other: removing
-    the commander's own row waits for the member's press in Full auto and Semi-auto, whether the
-    commander has that row only or another row in the deck as well."""
     h, ark = stack.h, stack.ark
     if second_row:
         _second_commander_row_first(ark)

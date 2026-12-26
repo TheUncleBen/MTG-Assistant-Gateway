@@ -1,18 +1,3 @@
-"""Remembered choices that follow the account (0.7.29).
-
-Everything a member picks once and expects to find again on their other devices is kept on their
-account (``account_prefs``, schema 13): "View as" on the deck page, My decks, card search and the
-collection; the card size; the stack order of each deck and grouping; the deck stats toggles; and
-the two dismissed tips (the EDHPlay steps and the scan intro). Light or dark stays on each device.
-
-Three things stay on each device on purpose: the last deck picked in "Add to
-deck", the last set used per deck in the printing picker, and a scan in progress.
-
-The choices a device held before 0.7.29 are copied to the account once: the view cookies here,
-on the first page that reads them (the cookie is then removed, so "Forget my view choices" is
-not undone by another device later), and the browser-stored ones by static/prefs.js.
-"""
-
 from __future__ import annotations
 
 import json
@@ -32,41 +17,25 @@ if TYPE_CHECKING:
     from .app import AppState
     from .db import Database
 
-VIEW = "view."  # + one of theme.VIEW_KINDS
-# SORT + one of SORT_KINDS: the list's sort as last picked, {"sort": word, "dir": word} (0.7.46
-# audit QG-11): My decks, the Binder, a member's profile, card search, deck search and the precons
-# open sorted the way they were left (audit F-10 for the last three)
+VIEW = "view."
 SORT = "sort."
 SORT_KINDS = ("decks", "collection", "profile", "cards", "search", "precons")
-_SORT_WORD = re.compile(r"-?[A-Za-z0-9_]{1,40}")  # each regex here: fullmatch
-# CARD_SIZE: the one size every page used before 2026-10-28, still read by a page without its own;
-# CARD_SIZE + "." + one of theme.CARD_SIZE_PAGES: that page's own size
+_SORT_WORD = re.compile(r"-?[A-Za-z0-9_]{1,40}")
 CARD_SIZES = ("s", "m", "l")
 DECKSTATS = "deckstats"
 EDHPLAY_STEPS = "edhplay.steps"
 SCAN_INTRO = "scan.intro"
-STACK = "stack:"  # + deck id + ":" + grouping
-# The Binder's Add box and the Watchlist's Watch form, as last used with "Use ... next time" ticked
-# (2026-10-28): {finish, condition, language} and {finish, alert_pct}. A card menu's "Add to
-# binder" or Watch, which asks nothing, uses them too.
+STACK = "stack:"
 BINDER_ADD = "binder.add"
 WATCH_ADD = "watch.add"
-# the member's price alert defaults, set on every card they watch from then on (mockup screen 8):
-# {pct, above, below, drop, rise}, each a number or absent (off); prices.DEFAULT_ALERTS until set
 WATCH_ALERTS = "watch.alerts"
 _ALERT_HI = {"pct": 1000, "above": 1_000_000, "below": 1_000_000, "drop": 100, "rise": 1000, "floor": 1000}
 _FINISHES = ("nonfoil", "foil", "etched")
 _CONDITIONS = ("NM", "LP", "MP", "HP", "DMG")
 _LANGUAGES = ("EN", "ES", "FR", "DE", "IT", "PT", "JA", "KO", "RU", "ZHS", "ZHT")
-MAX_STACK_ORDERS = 150  # the newest 150; saving one more forgets the oldest
-MAX_STACK_NAMES = 300  # stacks in one order (a deck has far fewer groups)
-# Set by "Forget my view choices" and kept: from then on a device's pre-0.7.29 choices (a view
-# cookie, the browser's stored ones) are never copied to the account, so a device not used since
-# the update can't bring the forgotten choices back. Not a choice: the pages' API can't read or
-# set it.
+MAX_STACK_ORDERS = 150
+MAX_STACK_NAMES = 300
 FORGOTTEN = "prefs.forgotten"
-# Card search's filter groups on a Fold or desktop: folded behind the Filters button ("closed",
-# the default) or open (mockup screen 5, 2026-11-01); phones always open them as a sheet
 CARDS_FILTERS = "cards.filters"
 CARDS_FILTERS_STATES = ("open", "closed")
 
@@ -77,8 +46,6 @@ _WORD = re.compile(r"[a-z0-9_-]{1,40}")
 
 
 def valid(name: str, value: Any) -> bool:
-    """Whether ``value`` is a well-formed choice called ``name`` (anything else is refused, so the
-    store holds only what the pages read back)."""
     if name.startswith(SORT):
         return (
             name[len(SORT) :] in SORT_KINDS
@@ -96,7 +63,7 @@ def valid(name: str, value: Any) -> bool:
         return value is True
     if name == CARDS_FILTERS:
         return value in CARDS_FILTERS_STATES
-    if name == SCAN_INTRO:  # "seen": shown once, folded from then on; True: dismissed with Got it
+    if name == SCAN_INTRO:
         return value is True or value == "seen"
     if name == BINDER_ADD:
         return (
@@ -147,8 +114,6 @@ def valid(name: str, value: Any) -> bool:
 
 
 def save(db: Database, sub: str, name: str, value: Any) -> bool:
-    """Remember one choice (None forgets it). False when it is not a valid choice or the store
-    refused it (MAX_PREFS_PER_ACCOUNT, MAX_PREF_BYTES)."""
     if value is None:
         if not (valid_name(name)):
             return False
@@ -170,8 +135,6 @@ def valid_name(name: str) -> bool:
 
 
 def forget(db: Database, sub: str) -> int:
-    """ "Forget my view choices": views, sorts, card size, stack orders, stats toggles and the
-    dismissed tips. Other things kept on the account (notifications, approval mode) stay."""
     n = db.delete_prefs(
         sub,
         names=(*CARD_SIZE_NAMES, DECKSTATS, EDHPLAY_STEPS, SCAN_INTRO),
@@ -182,15 +145,12 @@ def forget(db: Database, sub: str) -> int:
 
 
 def choices(db: Database, sub: str, name: str) -> dict[str, Any]:
-    """The remembered Add or Watch choices (BINDER_ADD, WATCH_ADD), or {}."""
     value = db.get_pref(sub, name)
     return value if isinstance(value, dict) and valid(name, value) else {}
 
 
 def alert_defaults(db: Database, sub: str) -> dict[str, float]:
-    """The price alerts a card the member watches gets (WATCH_ALERTS): the member's own once
-    they saved any, else the shipped default (prices.DEFAULT_ALERTS)."""
-    from .prices import DEFAULT_ALERTS  # prices imports theme, not this module
+    from .prices import DEFAULT_ALERTS
 
     value = db.get_pref(sub, WATCH_ALERTS)
     if isinstance(value, dict) and valid(WATCH_ALERTS, value):
@@ -199,22 +159,15 @@ def alert_defaults(db: Database, sub: str) -> dict[str, float]:
 
 
 def copies_refused(db: Database, sub: str) -> bool:
-    """True once the member used "Forget my view choices": old per-device choices aren't copied."""
     return db.get_pref(sub, FORGOTTEN) is True
 
 
 def card_sizes(db: Database, sub: str, page: str) -> dict[str, Any]:
-    """What theme.set_card_size needs to draw ``page``: its own size, the printings dialog's, the
-    one size chosen before for every page, and the "forgotten" marker."""
     names = (CARD_SIZE, f"{CARD_SIZE}.{page}", f"{CARD_SIZE}.printings", FORGOTTEN)
     return {n: v for n in names if (v := db.get_pref(sub, n)) is not None}
 
 
 def from_this_site(request: Request) -> bool:
-    """Whether the browser says the request came from this gateway's own pages, or was typed or
-    bookmarked (``Sec-Fetch-Site``). A browser that doesn't send it counts as this site unless its
-    ``Origin`` or ``Referer`` names another one. A link on another site still opens the page, but
-    changes nothing kept on the account."""
     site = request.headers.get("sec-fetch-site")
     if site is not None:
         return site in ("none", "same-origin")
@@ -233,7 +186,6 @@ def _public_url(request: Request) -> str:
 
 
 def _origin(url: str) -> str:
-    """``scheme://host[:port]`` of a URL, lowercased; empty for one without a host."""
     parts = urlsplit(url)
     if not parts.scheme or not parts.netloc:
         return ""
@@ -243,10 +195,6 @@ def _origin(url: str) -> str:
 def view_choice(
     db: Database, sub: str, request: Request, kind: str, allowed: tuple[str, ...] | list[str], default: str
 ) -> tuple[str, bool]:
-    """The view to render for ``kind``: the address's ``view`` when it is a known one, else the
-    account's, else the one this browser's cookie held before 0.7.29, else ``default``. True:
-    remember it on the account (a new pick, or the cookie's value copied once). A view in a link
-    from another site is shown but not remembered (:func:`from_this_site`)."""
     allowed = tuple(allowed)
     stored = db.get_pref(sub, VIEW + kind)
     asked = request.query_params.get("view")
@@ -258,7 +206,7 @@ def view_choice(
         return stored, VIEW_COOKIE + kind in request.cookies
     cookie = request.cookies.get(VIEW_COOKIE + kind)
     if cookie in allowed:
-        if copies_refused(db, sub):  # forgotten: the cookie goes, its view isn't copied
+        if copies_refused(db, sub):
             return default, True
         return cookie, True
     return default, False
@@ -277,10 +225,6 @@ def sort_choice(
     default_dir: str = "",
     dir_name: str = "dir",
 ) -> tuple[str, str]:
-    """The sort (and direction) a list opens with: the address's when it names a known one
-    (remembered on the account when the pick came from this site), else the one remembered,
-    else ``default``. So a sort picked once is the sort the next visit opens with, until
-    "Forget my view choices" (QOL-12)."""
     assert kind in SORT_KINDS
     sorts, dirs = tuple(sorts), tuple(dirs)
     stored = db.get_pref(sub, SORT + kind)
@@ -310,7 +254,6 @@ def sort_choice(
 def remember_view(
     db: Database, sub: str, response: Response, kind: str, view: str, *, secure: bool
 ) -> Response:
-    """Keep ``view`` on the account and remove the old per-browser cookie."""
     assert kind in VIEW_KINDS
     db.set_pref(sub, VIEW + kind, view)
     response.delete_cookie(VIEW_COOKIE + kind, path="/", secure=secure, httponly=True, samesite="lax")
@@ -318,9 +261,6 @@ def remember_view(
 
 
 def page_prefs(db: Database, sub: str | None, *names: str) -> str:
-    """The choices a page's scripts read at once, as ``<script id='mtg-prefs'>`` JSON (no request,
-    no flash of the default): only ``names`` (exact names, or a name ending in ':' as a prefix), and
-    the "forgotten" marker, so prefs.js never shows a device's old choice it won't copy."""
     if not sub:
         return ""
     stored = db.get_prefs(sub)
@@ -332,30 +272,17 @@ def page_prefs(db: Database, sub: str | None, *names: str) -> str:
     return f"<script id='mtg-prefs' type='application/json'>{blob}</script>"
 
 
-# A page's saves are numbered (static/prefs.js: ``page``, a random id the page picks when it
-# loads, and ``seq``, 1, 2, 3... in the order its choices were made). For each member and name the
-# gateway keeps the page and number of the last save it stored, and drops a save of that name from
-# the same page with a number no higher (0.7.46 audit C7): a request the page cancelled after it
-# reached the gateway, or one that was slow, never lands over a newer choice. Kept in memory
-# (SaveNumbers), so not across a restart; a save without a number goes as it comes.
-SEQ_PER_MEMBER = 300  # a member's newest names: as many as the account keeps (MAX_PREFS_PER_ACCOUNT)
-SEQ_MEMBERS = 500  # the members who saved most recently
-_PAGE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")  # fullmatch: a "$" also matches before a last newline
-_MAX_SEQ = 2**53 - 1  # the largest whole number a page's script counts to exactly
+SEQ_PER_MEMBER = 300
+SEQ_MEMBERS = 500
+_PAGE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_MAX_SEQ = 2**53 - 1
 
 
 class SaveNumbers:
-    """The page and number of each member's last numbered save of each name. Bounded per member
-    (``per_member`` names: past that, that member's own least recently saved name goes) and in
-    members (``members``: a member saving for the first time past that pushes out the member
-    who saved least recently, whole). So one member's saves, however many, never push out a part
-    of another member's numbers (audit of 099f600a): at most ``per_member * members`` names."""
-
     def __init__(self, *, per_member: int = SEQ_PER_MEMBER, members: int = SEQ_MEMBERS) -> None:
         from collections import OrderedDict
 
         self.per_member, self.members = per_member, members
-        # sub -> name -> (page, seq); both least recently saved first
         self._subs: OrderedDict[str, OrderedDict[str, tuple[str, int]]] = OrderedDict()
 
     def get(self, sub: str, name: str) -> tuple[str, int] | None:
@@ -381,8 +308,6 @@ class SaveNumbers:
 
 
 def add_prefs_routes(server: MCPServer, state: AppState) -> None:
-    """GET /api/v1/prefs and POST /api/v1/prefs for the pages' scripts. The member's own browser
-    only: an assistant or an app with a token has no business with how the pages look."""
     from .api import caller_for, json_body
 
     numbers = SaveNumbers()
@@ -408,11 +333,6 @@ def add_prefs_routes(server: MCPServer, state: AppState) -> None:
 
     @server.custom_route("/api/v1/prefs", methods=["POST"], include_in_schema=False)
     async def set_prefs(request: Request) -> Response:
-        """``{"set": {name: value or null}}`` saves each (null forgets it); ``{"copy": {...}}``
-        saves only the names the account doesn't have yet (the one-time copy from this device).
-        ``page`` and ``seq`` (both or neither) number the save: a name a newer save from the same
-        page already stored is left as it is (SaveNumbers). Answers which names were saved, which
-        were refused and which were superseded by a newer save."""
         sub = await who(request, write=True)
         if isinstance(sub, Response):
             return sub
@@ -432,9 +352,7 @@ def add_prefs_routes(server: MCPServer, state: AppState) -> None:
             )
         have = state.db.get_prefs(sub) if copy else {}
         if copy and have.get(FORGOTTEN) is True:
-            copy = {}  # forgotten: this device's old choices are dropped, not copied
-        # the names a save from this page numbered as high or higher stored already: decided
-        # before any is saved, so a name in both "copy" and "set" of this one isn't its own rival
+            copy = {}
         stale = {
             n
             for n in {*map(str, copy), *map(str, changes)}
@@ -445,10 +363,10 @@ def add_prefs_routes(server: MCPServer, state: AppState) -> None:
             name = str(name)
             if name in stale:
                 if name not in superseded:
-                    superseded.append(name)  # a newer choice from this page is stored already
+                    superseded.append(name)
                 continue
             if not save(state.db, sub, name, value):
-                refused.append(name)  # keeps no number: an older valid save of it still goes
+                refused.append(name)
                 continue
             saved.append(name)
             if seq is not None:

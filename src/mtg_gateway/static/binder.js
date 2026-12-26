@@ -1,14 +1,4 @@
 "use strict";
-/* The Binder page (binder_hub.py, One Binder 0.7.47): every card a member owns or wants as one
-   list. This script adds what a page without scripts cannot do:
-   - Select: ticks on the rows and the bar (Price alerts, Add to list, Watch, and in ⋯ Stop
-     watching, Tag on Archidekt, Remove from binder, Select all in this view). A box's form is
-     filled with the ticked rows (``keys``: the rows' keys for /binder; ``sel``: "rid name" lines
-     for the Binder's own bulk change on /collection) before it opens.
-   - A tap on a row opens the shared card viewer with the row's actions.
-   - The order and tag menus show their choice at once.
-   - Load more adds the next rows in place (the page's own address with part=rows).
-   Without scripts the rows are a plain list, the menus have a Show button and Load more is a link. */
 (function () {
   var root = document.querySelector(".bn");
   if (!root) return;
@@ -27,7 +17,6 @@
     return u.pathname + u.search;
   }
 
-  // -- Select ---------------------------------------------------------------------------------------
   function selecting() { return root.classList.contains("selecting"); }
   function count() {
     var n = ticked().length;
@@ -55,7 +44,6 @@
       if (t.checked && !selecting()) setSelecting(true);
       count();
     }
-    // the order and tag menus show their choice at once
     if (t.matches && t.matches("select[data-autosubmit]") && t.form) t.form.submit();
   });
   if (bar) {
@@ -63,7 +51,6 @@
     if (x) x.addEventListener("click", function () { setSelecting(false); if (selectBtn) selectBtn.focus(); });
   }
 
-  // -- the boxes --------------------------------------------------------------------------------------
   function fill(form, picked) {
     var keys = form.querySelector("input[name=keys]");
     if (keys) keys.value = picked.map(function (r) { return r.getAttribute("data-key"); }).join(" ");
@@ -71,7 +58,7 @@
     if (sel) {
       var lines = [];
       picked.forEach(function (r) {
-        try { lines = lines.concat(JSON.parse(r.getAttribute("data-rids") || "[]")); } catch (e) { /* none */ }
+        try { lines = lines.concat(JSON.parse(r.getAttribute("data-rids") || "[]")); } catch (e) {  }
       });
       sel.value = lines.join("\n");
     }
@@ -131,7 +118,6 @@
     act(kind, ticked(), b);
   });
 
-  // Price alerts: "Use my defaults" or the card's own, with what they mean for a $10.00 card
   function alertsShow(box) {
     var own = box.querySelector("input[name=mode][value=own]");
     var fields = box.querySelector(".bn-own");
@@ -142,8 +128,8 @@
     var num = function (n) { var v = parseFloat((box.querySelector("input[name=" + n + "]") || {}).value); return v > 0 ? v : null; };
     var floor = parseFloat(root.getAttribute("data-floor") || "0") || 0;
     var added = 10, drop = num("alert_drop"), rise = num("alert_rise"), said = [];
-    if (drop !== null) { var u = Math.min(added * (1 - drop / 100), added - floor); if (u > 0) said.push("under " + money(u)); }
-    if (rise !== null) said.push("over " + money(Math.max(added * (1 + rise / 100), added + floor)));
+    if (drop !== null) { var u = Math.min(added * (1 - drop / 100), added - floor); if (u > 0) said.push("under\u00a0" + money(u)); }
+    if (rise !== null) said.push("over\u00a0" + money(Math.max(added * (1 + rise / 100), added + floor)));
     ex.textContent = "A card added at " + money(added) + ": " + (said.length ? "alert " + said.join(" or ") + "." : "no alert.");
   }
   var alertsBox = document.getElementById("bn-alerts");
@@ -153,7 +139,6 @@
     alertsShow(alertsBox);
   }
 
-  // -- a row opens the card viewer --------------------------------------------------------------------
   function button(text, fn) {
     var b = document.createElement("button");
     b.type = "button";
@@ -167,7 +152,7 @@
     if (!open) return;
     var row = open.closest(".bn-row");
     if (!row) return;
-    if (selecting()) {  // while selecting, a tap ticks the row
+    if (selecting()) {
       var t = row.querySelector(".bn-tick");
       if (t) { t.checked = !t.checked; row.classList.toggle("on", t.checked); count(); }
       return;
@@ -183,7 +168,6 @@
     window.MtgCardView.open(window.MtgCardView.fromElement(row), acts);
   });
 
-  // -- Load more ---------------------------------------------------------------------------------------
   if (main) main.addEventListener("click", function (e) {
     var a = e.target.closest(".bn-more a[data-from]");
     if (!a) return;

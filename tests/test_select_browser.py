@@ -1,10 +1,3 @@
-"""The site's own dropdown lists in headless Chromium (static/select.js): every single-value
-select keeps its native control for the form but opens a themed listbox; a pick sets the native
-select's value and fires its change handler (the Decks filter form re-submits); the list works
-from the keyboard alone; at phone width it is a bottom sheet with finger-sized rows; the deck
-editor's rows are enhanced, rows added by script too, and a pick there reaches the editor's
-pending changes. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import re
@@ -15,14 +8,14 @@ import pytest
 from .test_editor_browser import PNG, _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import expect, quiet, settled
+from .waits import expect, open_page, page_ready, quiet, settled
 
 pytest.importorskip("playwright")
 
 
 @pytest.fixture
 def server(tmp_path: Path):
-    s = Server(tmp_path, writes_enabled=True)  # one test adds to the collection by hand
+    s = Server(tmp_path, writes_enabled=True)
     s.ark.add_side_row(42, "Sol Ring")
     s.start()
     try:
@@ -68,38 +61,37 @@ def test_decks_filter_opens_a_themed_list_and_a_pick_applies(server: Server) -> 
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _browser(p, exe, server, 1366, sid)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         natives = page.evaluate(ENHANCED)
         assert natives and all(n["btn"] and n["hidden"] == "true" and n["tab"] == "-1" for n in natives), (
             natives
         )
         assert all(n["label"] == n["chosen"] for n in natives), natives
-        assert page.locator("#msel-list").count() == 0  # nothing built until a list opens
-        trigger = page.locator("#f-order-btn")
-        assert trigger.get_attribute("aria-labelledby") and trigger.get_attribute("aria-expanded") == "false"
+        assert page.locator("#msel-list").count() == 0
+        trigger = page.locator(".rbar .sortcw .msel-btn")
+        combined = ".rbar .sortcw select"
+        assert trigger.get_attribute("aria-label") == "Sort by"
+        assert trigger.get_attribute("aria-expanded") == "false"
         trigger.click()
         listbox = page.locator("#msel-list[role=listbox]")
         listbox.wait_for(state="visible", timeout=3000)
         assert trigger.get_attribute("aria-expanded") == "true"
         assert "sheet" not in listbox.get_attribute("class").split()
         options = listbox.locator("[role=option]")
-        assert options.count() == page.locator("#f-order option").count() > 1
-        # the chosen row is marked and highlighted; focus stays on the trigger
+        assert options.count() == page.locator(f"{combined} option").count() > 1
         assert listbox.locator("[role=option].on").count() == 1
-        assert page.evaluate("() => document.activeElement.id") == "f-order-btn"
+        assert page.evaluate("() => document.activeElement.matches('.rbar .sortcw .msel-btn')")
         active = trigger.get_attribute("aria-activedescendant")
         assert active and listbox.locator(f"#{active}").get_attribute("aria-selected") == "true"
-        before = page.locator("#f-order").input_value()
+        before = page.locator(combined).input_value()
         page.keyboard.press("ArrowDown")
         page.keyboard.press("Enter")
-        page.wait_for_function("() => location.search.includes('order=')", timeout=5000)
-        after = page.locator("#f-order").input_value()
-        assert after != before and f"order={after}" in page.url  # My decks sorts in place (0.7.36)
-        assert (
-            page.locator("#f-order-btn").inner_text() == page.locator("#f-order option:checked").inner_text()
-        )
-        # a click outside closes without a change; a click on a row applies (the deck page's View as)
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        page.wait_for_function("() => /(order|dir)=/.test(location.search)", timeout=5000)
+        after = page.locator(combined).input_value()
+        order, _way = after.split("|")
+        assert after != before and f"order={order}" in page.url
+        assert trigger.inner_text() == page.locator(f"{combined} option:checked").inner_text()
+        open_page(page, f"{server.base}/decks/42?view=grid")
         page.locator("#f-view-btn").click()
         listbox.wait_for(state="visible", timeout=3000)
         page.mouse.click(5, 5)
@@ -109,7 +101,7 @@ def test_decks_filter_opens_a_themed_list_and_a_pick_applies(server: Server) -> 
         listbox.wait_for(state="visible", timeout=3000)
         with page.expect_navigation():
             listbox.locator("[role=option]", has_text="Text").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert page.locator("#f-view").input_value() == "text" and "view=text" in page.url
         assert errors == []
         browser.close()
@@ -122,8 +114,7 @@ def test_keyboard_only(server: Server) -> None:
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _browser(p, exe, server, 1366, sid)
-        page.goto(f"{server.base}/decks/new", wait_until="networkidle")
-        # Tab reaches the trigger, never the native select
+        open_page(page, f"{server.base}/decks/new")
         page.locator("#name").focus()
         for _ in range(12):
             page.keyboard.press("Tab")
@@ -140,7 +131,6 @@ def test_keyboard_only(server: Server) -> None:
         assert page.locator("#format option:checked").inner_text().strip() == texts[-1]
         assert page.locator("#format-btn").inner_text().strip() == texts[-1]
         assert page.evaluate("() => document.activeElement.id") == "format-btn"
-        # Space opens, Home then Down moves, Escape closes without a change
         page.keyboard.press("Space")
         listbox.wait_for(state="visible", timeout=3000)
         page.keyboard.press("Home")
@@ -149,11 +139,9 @@ def test_keyboard_only(server: Server) -> None:
         page.keyboard.press("Escape")
         assert page.locator("#msel-list").count() == 0
         assert page.locator("#format option:checked").inner_text().strip() == texts[-1]
-        # that Escape closed the list only: the New deck box around it stays open, focus on the button
-        quiet(page)  # the list's Back landed and no box is closing
+        quiet(page)
         assert page.locator(".mtgbox-scrim .mtgbox").is_visible()
         assert page.evaluate("() => document.activeElement.id") == "format-btn"
-        # type-ahead: the first letters of a choice jump to it; Tab closes and moves on
         first = texts[0]
         page.keyboard.press("ArrowDown")
         listbox.wait_for(state="visible", timeout=3000)
@@ -174,12 +162,11 @@ def test_phone_width_opens_a_bottom_sheet(server: Server) -> None:
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _browser(p, exe, server, 360, sid)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
-        # on a phone My decks folds Sort by and its direction into one drop-down (0.7.36)
+        open_page(page, f"{server.base}/decks")
         page.locator(".rbar .sortcw .msel-btn").click()
         listbox = page.locator("#msel-list[role=listbox].sheet")
         listbox.wait_for(state="visible", timeout=3000)
-        settled(page)  # the sheet slid in
+        settled(page)
         box = page.evaluate(
             "() => { const l = document.getElementById('msel-list'); const r = l.getBoundingClientRect();"
             " return { left: r.left, right: r.right, bottom: r.bottom,"
@@ -191,7 +178,6 @@ def test_phone_width_opens_a_bottom_sheet(server: Server) -> None:
         assert box["scrim"] and box["rows"] and min(box["rows"]) >= 40, box
         assert "Sort" in box["title"]
         assert page.evaluate("() => document.documentElement.scrollWidth") <= 360
-        # a tap on the scrim closes the sheet; a tap on a row picks
         page.mouse.click(180, 20)
         assert page.locator("#msel-list").count() == 0
         page.locator(".rbar .sortcw .msel-btn").click()
@@ -214,7 +200,7 @@ def test_natives_stay_and_triggers_take_the_focus(server: Server) -> None:
     with sync_playwright() as p:
         browser, page, errors = _browser(p, exe, server, 1366, sid)
         for path in ("/collection", "/search", "/history", "/decks/42/settings", "/decks/42"):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             html_count = page.evaluate("() => document.querySelectorAll('select').length")
             natives = page.evaluate(ENHANCED)
             assert html_count == len(natives) and natives, path
@@ -223,17 +209,15 @@ def test_natives_stay_and_triggers_take_the_focus(server: Server) -> None:
             focusable = page.evaluate(
                 "() => [...document.querySelectorAll('button.msel-btn')].every(b => {"
                 " b.focus(); return document.activeElement === b || b.disabled || !b.offsetParent"
-                " || !!b.closest('details:not([open])'); })"  # the collection's folded Add box
+                " || !!b.closest('details:not([open])'); })"
             )
             assert focusable, path
             assert page.evaluate("() => document.documentElement.scrollWidth") <= 1366
-        # a hidden native select focused by a label's click hands the focus to its trigger
-        page.goto(f"{server.base}/search", wait_until="networkidle")
-        page.locator("label[for=s-order]").click()
-        assert page.evaluate("() => document.activeElement.id") == "s-order-btn"
-        # the file picker on New deck: the input is off-screen but reachable, the button is themed
-        page.goto(f"{server.base}/decks/new", wait_until="networkidle")
-        page.locator("#ndf [role=tab][data-src=file]").click()  # the box's From a file tab
+        open_page(page, f"{server.base}/decks/42/settings")
+        page.locator("label[for=deck_format]").click()
+        assert page.evaluate("() => document.activeElement.id") == "deck_format-btn"
+        open_page(page, f"{server.base}/decks/new")
+        page.locator("#ndf [role=tab][data-src=file]").click()
         pick = page.evaluate(
             "() => { const i = document.getElementById('file'); const b = i.nextElementSibling;"
             " i.focus(); const r = i.getBoundingClientRect(); const s = getComputedStyle(b);"
@@ -257,8 +241,6 @@ def test_natives_stay_and_triggers_take_the_focus(server: Server) -> None:
 
 @pytest.mark.parametrize("width", [360, 720])
 def test_a_tap_outside_the_touch_sheet_only_closes_it(server: Server, width: int) -> None:
-    """On a touch screen the tap that closes the bottom sheet must not also land on
-    what is under the finger (here the brand link, which would leave the page)."""
     from playwright.sync_api import sync_playwright
 
     sid = _link(server)
@@ -272,26 +254,20 @@ def test_a_tap_outside_the_touch_sheet_only_closes_it(server: Server, width: int
             lambda route: route.fulfill(status=200, content_type="image/png", body=PNG),
         )
         page = ctx.new_page()
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
-        # the sort drop-down: on a phone the combined one, else Sort by itself (0.7.36)
-        btn = page.locator(".rbar .sortcw .msel-btn:visible, #f-order-btn:visible").first.bounding_box()
+        open_page(page, f"{server.base}/decks")
+        btn = page.locator(".rbar .sortcw .msel-btn:visible").first.bounding_box()
         assert btn is not None
         page.touchscreen.tap(btn["x"] + btn["width"] / 2, btn["y"] + btn["height"] / 2)
         listbox = page.locator("#msel-list[role=listbox].sheet")
         listbox.wait_for(state="visible", timeout=3000)
-        settled(page)  # the sheet slid in
+        settled(page)
         brand = page.locator(".topbar .brand").bounding_box()
         assert brand is not None
         page.touchscreen.tap(brand["x"] + brand["width"] / 2, brand["y"] + brand["height"] / 2)
-        # fixed wait: a negative check: the tap on the brand under the sheet's scrim does not follow the
-        # link within 500 ms
         page.wait_for_timeout(500)
         assert page.locator("#msel-list").count() == 0
-        assert page.url.endswith("/decks"), page.url  # the brand link under the tap was not followed
-        # the sheet still works after that: a row tap picks. The button is measured again: the
-        # sheet scrolls the page to keep the button above it (select.js keepAbove), and on a
-        # phone Sort sits on the bar's second row, under the count and Select, so it did
-        btn = page.locator(".rbar .sortcw .msel-btn:visible, #f-order-btn:visible").first.bounding_box()
+        assert page.url.endswith("/decks"), page.url
+        btn = page.locator(".rbar .sortcw .msel-btn:visible").first.bounding_box()
         assert btn is not None
         page.touchscreen.tap(btn["x"] + btn["width"] / 2, btn["y"] + btn["height"] / 2)
         listbox.wait_for(state="visible", timeout=3000)
@@ -299,22 +275,20 @@ def test_a_tap_outside_the_touch_sheet_only_closes_it(server: Server, width: int
         row = listbox.locator("[role=option]").last.bounding_box()
         assert row is not None
         page.touchscreen.tap(row["x"] + row["width"] / 2, row["y"] + row["height"] / 2)
-        page.wait_for_function("() => location.search.includes('order=')", timeout=5000)  # sorted in place
+        page.wait_for_function("() => location.search.includes('order=')", timeout=5000)
         assert "order=" in page.url
         browser.close()
 
 
 @pytest.mark.parametrize("width", [360, 720, 1366])
 def test_a_collection_cards_details_box_stays_on_screen(server: Server, width: int) -> None:
-    """The Details box (UI overhaul 2026-10-21: the row's Details form became a box) keeps its
-    themed Finish, Condition and Language drop-downs inside the window in both views."""
     from playwright.sync_api import sync_playwright
 
     sid = _link(server)
     exe = _exe()
     with sync_playwright() as p:
         browser, page, errors = _browser(p, exe, server, width, sid)
-        page.goto(f"{server.base}/collection", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection")
         csrf = page.locator("input[name=csrf]").first.get_attribute("value")
         added = page.evaluate(
             """async (csrf) => { const r = await fetch('/collection/api/add', { method: 'POST',
@@ -325,9 +299,9 @@ def test_a_collection_cards_details_box_stays_on_screen(server: Server, width: i
         )
         assert added[0] == 200, added
         for view in ("grid", "list"):
-            page.goto(f"{server.base}/collection?view={view}", wait_until="networkidle")
+            open_page(page, f"{server.base}/collection?view={view}")
             rid = page.locator("ul#cards > li[data-id]").first.get_attribute("data-id")
-            page.goto(f"{server.base}/collection?view={view}&details={rid}", wait_until="networkidle")
+            open_page(page, f"{server.base}/collection?view={view}&details={rid}")
             box = page.locator("#col-details")
             page.wait_for_function("() => !document.getElementById('col-details').hidden")
             r = box.bounding_box()

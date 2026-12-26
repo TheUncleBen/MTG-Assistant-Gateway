@@ -1,7 +1,3 @@
-"""A member's own edit in the app is their approval: ``apply: true`` on POST /api/v1/proposals from
-the browser session applies the proposal at once (snapshot first); a big removal comes back as
-``needs_confirm`` and is applied by the follow-up Apply; bearer tokens cannot use the flag."""
-
 from __future__ import annotations
 
 from mtg_gateway import modes
@@ -26,7 +22,7 @@ def test_hand_edit_confirmation_rule() -> None:
     assert modes.hand_edit_confirm("clone", [{"kind": "clone"}]) is None
 
 
-async def test_small_hand_edit_applies_at_once_with_a_snapshot(stack: Stack) -> None:  # noqa: F811
+async def test_small_hand_edit_applies_at_once_with_a_snapshot(stack: Stack) -> None:
     b = await linked(stack)
     try:
         before = len(stack.ark.patches)
@@ -51,11 +47,10 @@ async def test_small_hand_edit_applies_at_once_with_a_snapshot(stack: Stack) -> 
         await b.aclose()
 
 
-async def test_big_removal_asks_first_and_applies_on_confirm(stack: Stack) -> None:  # noqa: F811
+async def test_big_removal_asks_first_and_applies_on_confirm(stack: Stack) -> None:
     b = await linked(stack)
     try:
         deck = stack.ark.decks[42]
-        # nine cards that are not the commander (removing it is a commander change, asked as such)
         names = [
             c["card"]["oracleCard"]["name"]
             for c in deck["cards"]
@@ -72,23 +67,22 @@ async def test_big_removal_asks_first_and_applies_on_confirm(stack: Stack) -> No
         assert r.status_code == 201, r.text
         d = r.json()
         assert d["applied"] is False and d["needs_confirm"] is True and "cards" in d["why"], d
-        assert len(stack.ark.patches) == before  # nothing sent before the confirmation
+        assert len(stack.ark.patches) == before
         a = await api(b, "POST", f"/api/v1/proposals/{d['proposal_id']}/apply", {"version": d["version"]})
         assert a.status_code == 200 and a.json()["state"] == "applied", a.text
         assert len(stack.ark.patches) > before
-        # confirmed: true skips the question (the page already asked)
         r2 = await api(
             b,
             "POST",
             "/api/v1/proposals",
             {"kind": "edit", "deck_id": "42", "changes": changes[:1], "apply": True, "confirmed": True},
         )
-        assert r2.status_code in (201, 400, 409), r2.text  # the card may already be gone
+        assert r2.status_code in (201, 400, 409), r2.text
     finally:
         await b.aclose()
 
 
-async def test_bearer_tokens_cannot_apply_in_one_step(stack: Stack) -> None:  # noqa: F811
+async def test_bearer_tokens_cannot_apply_in_one_step(stack: Stack) -> None:
     b = await linked(stack)
     try:
         token, _cid = await _app_token(stack.h, "writer")
@@ -112,9 +106,7 @@ async def test_bearer_tokens_cannot_apply_in_one_step(stack: Stack) -> None:  # 
         await b.aclose()
 
 
-async def test_the_save_bar_tick_box_decides_the_extra_copy_on_archidekt(stack: Stack) -> None:  # noqa: F811
-    """The member chooses per save whether the extra backup copy goes to Archidekt; the
-    gateway's own snapshot is taken either way, and the assistant's applies never skip the copy."""
+async def test_the_save_bar_tick_box_decides_the_extra_copy_on_archidekt(stack: Stack) -> None:
     b = await linked(stack)
     db = stack.h.app.state.gateway.db
     try:
@@ -132,7 +124,7 @@ async def test_the_save_bar_tick_box_decides_the_extra_copy_on_archidekt(stack: 
         snap = db.get_snapshot(d["result"]["snapshot_id"], "user-1")
         assert snap and not snap.get("backup_deck_id")
         before = len(stack.ark.decks)
-        r = await api(b, "POST", "/api/v1/proposals", body)  # box ticked (the default)
+        r = await api(b, "POST", "/api/v1/proposals", body)
         assert r.status_code == 201, r.text
         d = r.json()
         assert d["result"]["state"] == "applied", d
@@ -143,10 +135,7 @@ async def test_the_save_bar_tick_box_decides_the_extra_copy_on_archidekt(stack: 
         await b.aclose()
 
 
-async def test_the_batch_add_backup_box_follows_the_settings(stack: Stack) -> None:  # noqa: F811
-    """The extra Archidekt copy is the member's choice per batch add (the deck page's Paste a list
-    and Add from a scan, static/deck.js): unticked until they tick it, ticked at first when the
-    admin Settings page says so, and not offered with backups off. The add form carries both."""
+async def test_the_batch_add_backup_box_follows_the_settings(stack: Stack) -> None:
     import re
 
     b = await linked(stack)
@@ -173,8 +162,6 @@ async def test_the_batch_add_backup_box_follows_the_settings(stack: Stack) -> No
 
 
 async def test_the_browsers_apply_applies_only_the_version_it_showed(stack: Stack) -> None:
-    """Any app may amend a waiting proposal, so the page's own apply sends the version it showed:
-    one amended since is refused with nothing sent, and an apply without a version is refused."""
     b = await linked(stack)
     try:
         r = await api(

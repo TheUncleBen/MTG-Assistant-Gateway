@@ -1,18 +1,3 @@
-"""Archidekt's own records of a deck, beside the gateway's History: its change log, and the rows of
-cards taken out of the deck that Archidekt still keeps, which the member can remove for good.
-
-* **The change log** is ``GET /api/decks/{id}/logs/`` (the parity report: seen in archidekt.com's
-  scripts). The layout of its answer is not recorded, so each entry is shown with the fields the
-  gateway recognises (archidekt.log_entry), and an answer it can't read says so. Only the
-  member's own decks: the page and the ``list_snapshots`` tool's ``archidekt`` switch.
-* **Removed card rows**: Archidekt keeps a card taken out of a deck as a row with ``deletedAt``
-  set in the deck itself (archidekt.removed_rows). ``DELETE /api/decks/relations/{id}/`` removes
-  one for good. That is a write with no undo (the gateway's snapshots don't hold these rows), so
-  it is a proposal (actions.py ``purge_removed``) in the destructive tier: only the member's own
-  press on its review page applies it, after the confirm box, whatever the approval mode.
-
-Neither request has been exercised live by the gateway yet: both are on the owner's live check."""
-
 from __future__ import annotations
 
 import datetime
@@ -47,15 +32,14 @@ CSS = (
     ".alog ol.entries li,.alog ul.removed li{display:flex;flex-wrap:wrap;gap:.25rem .75rem;"
     "align-items:center;padding:.6rem 0;border-top:1px solid var(--border-soft)}"
     ".alog ol.entries li:first-child,.alog ul.removed li:first-child{border-top:0}"
-    ".alog .what{flex:1 1 16rem;min-width:0;overflow-wrap:anywhere}"
+    ".alog .what{flex:1 1 16rem;min-width:0;overflow-wrap:break-word}"
     ".alog .alog-meta{color:var(--text-muted);font-size:.9rem}"
     ".alog ul.removed form{margin:0 0 0 auto}"
-    ".alog ul.removed button{min-height:44px}"
+    ".alog ul.removed button{min-height:var(--ctl)}"
 )
 
 
 def when_ts(text: str) -> int | None:
-    """Archidekt's ISO time as a timestamp, None when it is not one."""
     try:
         return int(datetime.datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp())
     except (ValueError, TypeError):
@@ -63,9 +47,6 @@ def when_ts(text: str) -> int | None:
 
 
 async def read(decks: DeckService, sub: str, deck_id: str, page: int = 1) -> dict[str, Any]:
-    """One of the member's decks: Archidekt's change log (one page) and its removed card rows.
-    ``log`` is None with ``log_error`` saying why when the log could not be read; the removed
-    rows come from the deck read itself."""
     deck = await decks.get_own_deck(sub, _clean_deck_id(deck_id))
     log: dict[str, Any] | None = None
     error = ""
@@ -111,7 +92,7 @@ def _removed_html(r: dict[str, Any], deck_id: str, csrf_in: str) -> str:
 
 def page_html(got: dict[str, Any], csrf_in: str) -> str:
     did = got["deck_id"]
-    back = ui.back_link("Back to the deck's History", f"/history?deck_id={quote(did)}")
+    back = ui.back_link("History", f"/history?deck_id={quote(did)}")
     intro = (
         f"<p class='ui-sub'>Archidekt's own record of changes to “{esc(got['deck_name'])}”, as Archidekt "
         "keeps it. The gateway's own snapshots and changes are on the deck's History.</p>"
@@ -159,7 +140,6 @@ def page_html(got: dict[str, Any], csrf_in: str) -> str:
 
 
 def history_link_html(deck_id: str) -> str:
-    """The deck History's way to Archidekt's own log, labelled as Archidekt's."""
     return (
         "<div class='ui-card hy-alog'><h2 class='ui-section'>Archidekt's own change log</h2>"
         "<p class='small'>Archidekt keeps its own log of changes to this deck, and the rows of cards "
@@ -210,8 +190,6 @@ def add_routes(server: MCPServer, state: AppState, h: SimpleNamespace) -> None:
 
     @server.custom_route(PAGE + "/remove", methods=["POST"], include_in_schema=False)
     async def remove_row(request: Request) -> Response:
-        """Remove for good…: a proposal (destructive), then its review page, where the member's
-        press on Apply opens the confirm box. Nothing is sent to Archidekt here."""
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, "/history")

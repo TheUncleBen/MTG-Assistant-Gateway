@@ -1,8 +1,5 @@
 "use strict";
 (function () {
-  // "Has the deck changed since this test": drawn as a placeholder when Archidekt was slow, filled in
-  // once the deck's read is in (owner decision C7). An empty answer (no deck, or it can't be read)
-  // takes the placeholder away.
   var wait = document.querySelector("[data-changes-url]");
   if (wait) {
     fetch(wait.getAttribute("data-changes-url"), { credentials: "same-origin", cache: "no-store" })
@@ -15,10 +12,6 @@
       .catch(function () { wait.remove(); });
   }
 })();
-// Report page: the shared card menu (M9) on the card rows of "Cards Forge left out" (.rv-cards .tr[data-card])
-// and on the card names of the solo test's groups (button.cardlink[data-card], which static/menus.js already
-// serves). A row opens on right-click, press and hold, its ⋮ button, Enter or the ContextMenu key; "Open card"
-// shows the card in the viewer (static/cardview.js) when the page has one, else the card's own search.
 (function () {
   var Menu = window.MtgMenu, Card = window.MtgCardMenu;
   if (!Menu || !Card) return;
@@ -62,7 +55,6 @@
     button: ".rv-cards .kebab",
     open: openRowMenu
   });
-  // a tap or Enter on the row itself opens the card
   document.addEventListener("click", function (e) {
     var row = rowOf(e.target);
     if (!row || e.defaultPrevented || e.target.closest(".kebab, a, button")) return;

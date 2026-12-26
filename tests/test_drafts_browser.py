@@ -1,8 +1,3 @@
-"""Nothing typed is lost (0.7.46 audit QG-01, QG-02, QG-03, QG-04; QOL-03): the New deck box, the
-Binder's Import a list and a deck's comment keep what was typed through a reload, and the New
-deck form comes back filled in after a sign-in that ended while it was being filled in. A deck
-that was created leaves no draft behind. Driven in Chromium at phone and desktop widths."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -10,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from .test_deck_menu_browser import Server, _chromium, _page
+from .waits import open_page, reload_page
 
 pytest.importorskip("playwright")
 
@@ -43,13 +39,12 @@ def test_new_deck_box_keeps_its_draft_through_a_reload_and_an_ended_sign_in(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width)
         try:
-            page.goto(f"{server.base}/decks/new", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/new")
             _open_paste(page)
             page.locator("#newdeck #name").fill("Kept draft")
             page.locator("#newdeck #source").fill(LIST)
             page.locator("#newdeck input[name=private]").check()
-            # a reload: the name, the list, the switch and the Paste tab are back
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             box = page.locator("#newdeck")
             box.wait_for()
             assert box.locator("#name").input_value() == "Kept draft"
@@ -58,26 +53,22 @@ def test_new_deck_box_keeps_its_draft_through_a_reload_and_an_ended_sign_in(
             assert box.locator(".nd-tabs [data-src=paste]").get_attribute("aria-selected") == "true"
             assert "3 cards" in box.locator(".nd-pn").inner_text()
 
-            # the sign-in ends while the form is filled in: Create deck goes to the sign-in page
-            # with ?draft=1 in the address it comes back to (the POST's body is dropped)
             page.route(
                 "**/login?*", lambda r: r.fulfill(status=200, content_type="text/html", body="<p>sign in</p>")
             )
             page.context.clear_cookies()
             box.locator(".acts button.primary", has_text="Create deck").click()
             page.wait_for_url("**/login?next=/decks/new?draft=1", timeout=8000)
-            # signed in again, the sign-in lands on that address: the form is filled in again
             page.context.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
-            page.goto(f"{server.base}/decks/new?draft=1", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/new?draft=1")
             box = page.locator("#newdeck")
             box.wait_for()
             assert box.locator("#name").input_value() == "Kept draft"
             assert box.locator("#source").input_value() == LIST
 
-            # created: the deck exists, and the next New deck box starts empty
             box.locator(".acts button.primary", has_text="Create deck").click()
             page.wait_for_url("**/decks/*?ok=created", timeout=15000)
-            page.goto(f"{server.base}/decks/new", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/new")
             box = page.locator("#newdeck")
             box.wait_for()
             assert box.locator("#name").input_value() == ""
@@ -95,21 +86,20 @@ def test_binder_import_and_deck_comment_keep_their_drafts(server: Server) -> Non
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280)
         try:
-            page.goto(f"{server.base}/collection?add=import", wait_until="networkidle")
+            open_page(page, f"{server.base}/collection?add=import")
             area = page.locator("#importtext")
             area.wait_for()
             area.fill("4 Lightning Bolt\n2 Counterspell")
-            page.reload(wait_until="networkidle")
-            page.goto(f"{server.base}/collection?add=import", wait_until="networkidle")
+            reload_page(page)
+            open_page(page, f"{server.base}/collection?add=import")
             assert page.locator("#importtext").input_value() == "4 Lightning Bolt\n2 Counterspell"
 
-            page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42")
             ctext = page.locator("#ctext")
             ctext.scroll_into_view_if_needed()
             ctext.fill("A long comment typed on a phone")
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             assert page.locator("#ctext").input_value() == "A long comment typed on a phone"
-            # another member on this browser never sees it: the draft is keyed by the member
             page.evaluate(
                 "() => document.querySelector('header.topbar [data-who]').setAttribute('data-who', 'other')"
             )
@@ -124,10 +114,6 @@ def test_binder_import_and_deck_comment_keep_their_drafts(server: Server) -> Non
 def test_a_draft_put_back_says_so_and_discard_clears_it_while_esc_keeps_it(
     server: Server, width: int
 ) -> None:
-    """A restored draft is never silent (0.7.46 re-audit N04): the form says "Your unsent draft
-    is back." with Discard. Esc and Cancel keep the draft (that is what a draft is for); Discard
-    clears it, and the form is empty after a reload too. The same note on every kept form: the
-    deck comment here."""
     from playwright.sync_api import sync_playwright
 
     _chromium()
@@ -135,15 +121,14 @@ def test_a_draft_put_back_says_so_and_discard_clears_it_while_esc_keeps_it(
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width)
         try:
-            page.goto(f"{server.base}/decks/new", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/new")
             box = page.locator("#newdeck")
             box.wait_for()
-            assert box.locator(".draft-note").count() == 0  # nothing to put back: no note
+            assert box.locator(".draft-note").count() == 0
             box.locator("#name").fill("Old idea")
-            # Esc closes the box; New deck opens it again with the draft and the note
             page.keyboard.press("Escape")
             page.wait_for_function("() => document.getElementById('newdeck').hidden")
-            page.goto(f"{server.base}/decks/new", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/new")
             box = page.locator("#newdeck")
             box.wait_for()
             assert box.locator("#name").input_value() == "Old idea"
@@ -153,30 +138,26 @@ def test_a_draft_put_back_says_so_and_discard_clears_it_while_esc_keeps_it(
             discard = note.locator("button", has_text="Discard")
             bb = discard.bounding_box()
             assert bb and bb["height"] >= 44, bb
-            # Cancel keeps it too
             box.locator(".acts button", has_text="Cancel").click()
             page.wait_for_function("() => document.getElementById('newdeck').hidden")
-            page.goto(f"{server.base}/decks/new", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/new")
             box = page.locator("#newdeck")
             box.wait_for()
             assert box.locator("#name").input_value() == "Old idea"
-            # Discard: the form is empty, the note is gone, and a reload shows nothing
             box.locator(".draft-note button", has_text="Discard").click()
             assert box.locator("#name").input_value() == ""
             assert box.locator(".draft-note").count() == 0
-            assert box.locator(".nd-pt").inner_text() == "Unnamed deck"  # the preview followed
-            page.goto(f"{server.base}/decks/new", wait_until="networkidle")
+            assert box.locator(".nd-pt").inner_text() == "Unnamed deck"
+            open_page(page, f"{server.base}/decks/new")
             box = page.locator("#newdeck")
             box.wait_for()
             assert box.locator("#name").input_value() == "" and box.locator(".draft-note").count() == 0
 
-            # a deck's comment: the same note, and typing on takes the note away (the draft is
-            # the member's again; Discard would throw away the new typing)
-            page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42")
             ctext = page.locator("#ctext")
             ctext.scroll_into_view_if_needed()
             ctext.fill("A comment typed on a phone")
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             form = page.locator("form.newcomment")
             assert form.locator("#ctext").input_value() == "A comment typed on a phone"
             note = form.locator(".draft-note")
@@ -184,7 +165,7 @@ def test_a_draft_put_back_says_so_and_discard_clears_it_while_esc_keeps_it(
             form.locator("#ctext").press("End")
             form.locator("#ctext").type(" and more")
             assert form.locator(".draft-note").count() == 0
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             form = page.locator("form.newcomment")
             assert form.locator("#ctext").input_value() == "A comment typed on a phone and more"
             form.locator(".draft-note button", has_text="Discard").click()
@@ -194,13 +175,7 @@ def test_a_draft_put_back_says_so_and_discard_clears_it_while_esc_keeps_it(
             browser.close()
 
 
-# -- every free-text field (audit F-3): the pre-push check ------------------------------------------
-# Each form the audit listed, and the same class elsewhere: the page it is on, what opens it, and
-# the fields typed in. Typed without leaving the field (nothing auto-saves on the way), reloaded,
-# and the text must be back. A form drawn hidden in a box is opened by its own address, or by the
-# press that opens it (``open``). A fold is opened before its field is typed in.
 FIELDS: list[tuple[str, str, dict[str, str]]] = [
-    # page, what opens the form ("" when it is on the page), the fields with what is typed
     ("/decks/42/settings", "", {"#name": "Kept name", "#description": "Kept description"}),
     (
         "/decks/42/compare",
@@ -238,7 +213,6 @@ def _open(page, how: str) -> None:
 
 
 def _post_reject(page, base: str, csrf: str) -> None:
-    """The Reject confirm page: the checked rows posted to /proposals/select without ``sure``."""
     page.evaluate(
         """([base, csrf]) => {
           const f = document.createElement("form");
@@ -254,15 +228,10 @@ def _post_reject(page, base: str, csrf: str) -> None:
         [base, csrf],
     )
     page.wait_for_selector("form.rejectconfirm")
-    # the deferred draft script has taken the form (typing before that would keep nothing)
     page.wait_for_function("() => document.querySelector('form.rejectconfirm').__draft")
 
 
 def test_every_free_text_field_keeps_what_was_typed_through_a_reload(server: Server) -> None:
-    """Audit F-3 (0.7.46, eccfa3d9): the deck settings' Name and Description, the editor's add and
-    paste boxes, Compare, the deck's help, report, comment-report and contest boxes, the forum's
-    contest entry, Test a pasted list, a pin's note and the Reject reason all keep what was typed
-    through a reload (static/draft.js). The pre-push check for every free-text field on the site."""
     from playwright.sync_api import sync_playwright
 
     from .test_forum_page import _contest, _reply
@@ -280,7 +249,7 @@ def test_every_free_text_field_keeps_what_was_typed_through_a_reload(server: Ser
         browser, page, errors = _page(p, server, sid, 1280)
         try:
             for path, how, fields in FIELDS:
-                page.goto(f"{server.base}{path}", wait_until="networkidle")
+                open_page(page, f"{server.base}{path}")
                 _open(page, how)
                 for sel, text in fields.items():
                     f = page.locator(sel).first
@@ -288,14 +257,13 @@ def test_every_free_text_field_keeps_what_was_typed_through_a_reload(server: Ser
                     f.click()
                     page.keyboard.press("Control+a")
                     f.press_sequentially(text)
-                page.reload(wait_until="networkidle")
+                reload_page(page)
                 _open(page, how)
                 for sel, text in fields.items():
                     assert page.locator(sel).first.input_value() == text, (path, sel)
                 assert page.locator(".draft-note:visible").count() >= 1, path
                 page.evaluate("() => localStorage.clear()")
-            # the Reject reason: the confirm is the answer to a post, so it is asked again
-            page.goto(f"{server.base}/proposals", wait_until="networkidle")
+            open_page(page, f"{server.base}/proposals")
             csrf = page.locator("input[name=csrf]").first.input_value()
             _post_reject(page, server.base, csrf)
             page.locator("#reject-reason").press_sequentially("Not this week")

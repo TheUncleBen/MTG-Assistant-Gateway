@@ -1,10 +1,3 @@
-"""The admin pages after the 2026-10-21 overhaul: the Overview's six widgets, the Users page with
-its widgets, chips, filters, the member's side panel and its Disable and Delete data boxes, the
-Metrics page in plain words (the raw name only in a row's details), the Card models page's search,
-member filter and Remove box, the Settings page's order and notices, and the Activity page's row
-menu. Every list names members and apps in words: a subject id or a tool name shows only in a row's
-details."""
-
 from __future__ import annotations
 
 import html
@@ -17,6 +10,7 @@ import pytest
 from mtg_gateway import ui
 
 from .conftest import FakeIdP, Harness, make_settings, running
+from .table_cells import cells
 from .test_admin import ADMIN, NAVIGATE, _with_admin, admin_browser
 
 MODEL = '{"effects":[]}'
@@ -75,10 +69,8 @@ async def _get(b, path: str) -> str:
 
 def _widgets(text: str) -> list[str]:
     block = text.split("<section class='ui-widgets'", 1)[1].split("</section>", 1)[0]
-    return re.findall(r"<span class='lab'>(?:<svg.*?</svg>)?<span class='t'>([^<]+)</span></span>", block)
-
-
-# -- Overview --------------------------------------------------------------------------------------
+    found = re.findall(r"<span class='lab'>(?:<svg.*?</svg>)?<span class='t'>([^<]+)</span></span>", block)
+    return [t.replace("\u00a0", " ") for t in found]
 
 
 async def test_the_overview_is_six_widgets_then_system_updates_and_activity_by_day(gw: Harness) -> None:
@@ -99,15 +91,15 @@ async def test_the_overview_is_six_widgets_then_system_updates_and_activity_by_d
             "Updates",
         ]
         assert "<span class='big'>4<small>signed in</small></span>" in text
-        # one span a fact (ui.facts, re-check S5), the dot drawn by the style; it was one text line
         facts = "<span class='tx ui-dots balanced'><span>1 disabled</span><span>1 linked to Archidekt</span>"
         assert facts in text
-        assert "<span class='big'>86</span>" in text  # 84 + 2 tool calls
-        assert "<span class='big'>3</span><span class='det'>3 today</span>" in text  # the errors
-        assert "<div class='wdg alert'>" in text  # errors in the alert tone
-        # no Mystic Forge, Forge or clean-up here: the System widget says what runs, in words,
-        # not "0 services set up" (re-audit D31)
-        assert "<span class='big'>Gateway only</span>" in text and "services set up" not in text
+        assert "<span class='big'>86</span>" in text
+        assert "<span class='big'>3</span><span class='det'>3 today</span>" in text
+        assert "<div class='wdg alert'>" in text
+        assert (
+            "<span class='big'>1<small>service</small></span>" in text and "<span>The gateway</span>" in text
+        )
+        assert "Gateway only" not in text and "services set up" not in text
         assert "Mystic Forge, Forge and member clean-up are not set up" in text
         assert "class='spark' role='img' aria-label='Tool calls per day, oldest first:" in text
         assert "<section class='ui-card' id='system'" in text and "<details id='how-to-update'>" in text
@@ -124,9 +116,6 @@ async def test_the_overview_is_six_widgets_then_system_updates_and_activity_by_d
         await b.aclose()
 
 
-# -- Users -----------------------------------------------------------------------------------------
-
-
 async def test_users_list_reads_in_words_with_widgets_chips_and_filters(gw: Harness) -> None:
     b = await admin_browser(gw)
     try:
@@ -137,18 +126,17 @@ async def test_users_list_reads_in_words_with_widgets_chips_and_filters(gw: Harn
             "Active in 7 days",
             "Disabled",
             "Linked to Archidekt",
-            "Assistants",  # independent review 2, L2: the name it has everywhere else
+            "Assistants",
         ]
         assert "<span class='big'>4<small>signed in</small></span>" in text
-        assert "<div class='wdg alert'>" in text  # one account is disabled
+        assert "<div class='wdg alert'>" in text
         assert "1 member uses Claude, 1 uses an unnamed app" in text
-        assert "All members <span class='ui-sub'>4</span>" in text
+        assert "All members\u00a0<span class='ui-sub'>4</span>" in text
         chips = text.split("<nav class='ui-chips' aria-label='Show'>", 1)[1].split("</nav>", 1)[0]
         assert "href='/admin/users' aria-current='true'>All <span class='n'>4</span>" in chips
         for word, n in [("Active", 3), ("Disabled", 1), ("Linked", 1), ("Not linked", 3), ("Admins", 1)]:
             assert f">{word} <span class='n'>{n}</span></a>" in chips, word
-        # members in words, the apps as chips: never a subject id or a client id in the list
-        rows = text.split("<div class='ui-table'", 1)[1].split("<nav class='ui-pager'", 1)[0]
+        rows = text.split("<div class='ui-table stk'", 1)[1].split("<nav class='ui-pager'", 1)[0]
         assert "<i class='nobody'>a member with no name</i>" in rows
         assert "<span class='nm'>Claude</span>" in rows and "<span class='nm'>Unnamed app</span>" in rows
         assert "claude-app" not in rows and "dcr-4f9a" not in rows and ">user-2<" not in rows
@@ -156,8 +144,7 @@ async def test_users_list_reads_in_words_with_widgets_chips_and_filters(gw: Harn
         assert "aria-label='Actions for carol_long_member_name' aria-haspopup='menu'" in rows
         assert "data-box-disable='/admin/users?open=user-3&box=disable'" in rows
         assert "<script src='/static/admin.js?v=" in text
-        assert "btn-warn" not in text and "class='btn'>" not in rows  # no orange on the admin pages
-        # chips and the tool bar narrow the list
+        assert "btn-warn" not in text and "class='btn'>" not in rows
         only = await _get(b, "/admin/users?chip=disabled")
         assert only.count("class='tr mem") == 1 and "carol_long_member_name" in only
         assert "Nobody matches" not in only
@@ -166,15 +153,13 @@ async def test_users_list_reads_in_words_with_widgets_chips_and_filters(gw: Harn
         found = await _get(b, "/admin/users?q=bob")
         assert found.count("class='tr mem") == 1 and ">bob<" in found
         nobody = await _get(b, "/admin/users?q=zzz")
-        everyone = "<a class='ui-cap' href='/admin/users'>Show everyone</a>"
-        assert f"Nobody matches these filters. {everyone}" in nobody
+        everyone = "<a class='btn btn-plain' href='/admin/users'>Show everyone</a>"
+        assert f"Nobody matches these filters.</p><div class='ui-actions center'>{everyone}</div>" in nobody
     finally:
         await b.aclose()
 
 
 async def test_a_members_panel_says_why_an_app_has_no_logo(gw: Harness) -> None:
-    """T-201: the admin's panel names where each connected app sends members back (hosts only), so
-    an app that shows the neutral icon instead of its logo can be told apart from one that does."""
     gw.db.save_client(
         "gpt-app",
         {
@@ -202,7 +187,7 @@ async def test_a_members_panel_says_why_an_app_has_no_logo(gw: Harness) -> None:
             "No logo: it sends members back to chatgpt.com and elsewhere.example, not only to one "
             "company’s addresses." in panel
         )
-        assert "No logo: its registration names no address to send members back to." in panel  # claude-app
+        assert "No logo: its registration names no address to send members back to." in panel
         assert "secret" not in panel and "connector_platform" not in panel
     finally:
         await b.aclose()
@@ -218,9 +203,7 @@ async def test_a_members_panel_holds_the_ids_the_actions_and_the_two_boxes(gw: H
     try:
         text = await _get(b, "/admin/users?open=user-2")
         panel = text.split("<aside class='ui-drawer' aria-label='bob'>", 1)[1]
-        assert (
-            "<a class='ui-cap ui-back' href='/admin/users'>" in panel and "<span>All members</span>" in panel
-        )
+        assert "<a class='ui-cap ui-back' href='/admin/users'>" in panel and "<span>Members</span>" in panel
         assert "<code>user-2</code>" in panel and "<code>claude-app</code>" in panel
         assert "<span class='nm'>Claude</span>" in panel and "bob_brews" in panel
         assert "class='btn btn-outline-danger' href='/admin/users?open=user-2&box=disable'" in panel
@@ -237,7 +220,6 @@ async def test_a_members_panel_holds_the_ids_the_actions_and_the_two_boxes(gw: H
             and "data-open" not in panel.split("id='disable'", 1)[1][:80]
         )
         assert "Disable “bob”?" in panel and "Delete “bob”'s data?" in panel
-        # the old address with the box named opens the page with that box open
         disable = await _get(b, "/admin/users?open=user-2&box=disable")
         box = disable.split("id='disable'", 1)[1]
         assert box.startswith(" role='dialog'") and "data-open" in box[:200]
@@ -248,13 +230,11 @@ async def test_a_members_panel_holds_the_ids_the_actions_and_the_two_boxes(gw: H
         assert "<input type='checkbox' name='confirm' value='yes' required>" in box
         assert "<button type='submit' class='danger' form='delf' data-needs-tick>Delete data</button>" in box
         assert "This can't be undone." in box
-        # a disabled member gets Enable, no Disable; the admin's own row gets neither box
         carol = await _get(b, "/admin/users?open=user-3")
         assert "value='enable' class='btn-plain'>Enable</button>" in carol and "Disable…" not in carol
         me = await _get(b, f"/admin/users?open={ADMIN['sub']}")
         assert "This is you. You can't disable your own account here." in me
         assert "id='delete'" not in me and "id='disable'" not in me
-        # the no-name member's panel heads with the same words as the list
         nobody = await _get(b, "/admin/users?open=user-9")
         assert "aria-label='a member with no name'" in nobody
         assert "<code>dcr-4f9a</code>" in nobody and "<span class='nm'>Unnamed app</span>" in nobody
@@ -278,9 +258,6 @@ async def test_the_panels_forms_still_act_and_say_so(gw: Harness) -> None:
         await b.aclose()
 
 
-# -- Metrics ---------------------------------------------------------------------------------------
-
-
 async def test_metrics_read_in_words_with_the_raw_name_only_in_a_rows_details(gw: Harness) -> None:
     b = await admin_browser(gw)
     try:
@@ -289,21 +266,19 @@ async def test_metrics_read_in_words_with_the_raw_name_only_in_a_rows_details(gw
         assert _widgets(text) == ["Tool calls", "Errors", "API calls", "Admin actions"]
         assert "<span class='big'>86<small>in 30 days</small></span>" in text
         assert "Busiest: Search public decks, 84" in text
-        assert "Everything counted <span class='ui-sub'>4</span>" in text
+        assert "Everything counted\u00a0<span class='ui-sub'>4</span>" in text
         chips = text.split("<nav class='ui-chips' aria-label='Show'>", 1)[1].split("</nav>", 1)[0]
         assert "aria-current='true'>All <span class='n'>4</span>" in chips
         assert ">Tool calls <span class='n'>2</span>" in chips and ">Errors <span class='n'>1</span>" in chips
-        rows = text.split("<div class='ui-table'", 1)[1].split("<nav class='ui-pager'", 1)[0]
+        rows = text.split("<div class='ui-table stk'", 1)[1].split("<nav class='ui-pager'", 1)[0]
         titles = re.findall(r"aria-controls='m-\d+-more'>([^<]+)</a>", rows)
         assert titles == ["Search public decks", "Server error", "Unknown tool", "Card printings"]
-        # the raw name only in the row's details, after "Recorded as"
         assert "<dt>Recorded as</dt><dd><code>search_decks</code></dd>" in rows
         assert "<dt>Recorded as</dt><dd><code>made_up_tool</code></dd>" in rows
         shown = re.sub(r"href='[^']*'", "", rows.split("<div class='more-body'", 1)[0])
         assert "made_up_tool" not in shown and "search_decks" not in shown
         assert "<dd>84 in 30 days</dd>" in rows
         assert "<div class='more-body' id='m-0-more' hidden>" in rows
-        # the period and the kind narrow the list; a row's details open from an address too
         kind = await _get(b, "/admin/metrics?kind=error")
         assert kind.count("class='tr mrow") == 1 and "Server error" in kind
         week = await _get(b, "/admin/metrics?days=7")
@@ -312,7 +287,6 @@ async def test_metrics_read_in_words_with_the_raw_name_only_in_a_rows_details(gw
         opened = await _get(b, "/admin/metrics?open=tool%3Asearch_decks")
         assert "<div class='more-body' id='m-0-more'>" in opened and "aria-expanded='true'" in opened
         none = await _get(b, "/admin/metrics?q=zzz")
-        # the empty state (ui.empty) stands in for the table, with the standard button
         assert "<p class='t'>Nothing counted matches these filters</p>" in none
         assert "<p class='go'><a class='btn btn-plain' href='/admin/metrics'>Show everything</a></p>" in none
     finally:
@@ -335,9 +309,6 @@ async def test_metrics_page_by_25(gw: Harness) -> None:
         await b.aclose()
 
 
-# -- Card models -----------------------------------------------------------------------------------
-
-
 async def test_card_models_search_member_filter_and_widgets(gw: Harness) -> None:
     b = await admin_browser(gw)
     try:
@@ -349,28 +320,27 @@ async def test_card_models_search_member_filter_and_widgets(gw: Harness) -> None
         opts = text.split("<select name='member'", 1)[1].split("</select>", 1)[0]
         assert "<option value='' selected>Every member</option>" in opts
         assert ">bob</option>" in opts and ">a member with no name</option>" in opts
-        rows = text.split("<div class='ui-table'", 1)[1].split("<nav class='ui-pager'", 1)[0]
+        rows = text.split("<div class='ui-table stk'", 1)[1].split("<nav class='ui-pager'", 1)[0]
         assert rows.count("class='tr model'") == 2
-        assert "added by a member with no name · " in rows
+        assert "<span>added by a member with no name</span><span>" in rows
         assert "data-who='a member with no name'" in rows
         assert "user-9" not in re.sub(r"(href|data-\w+)='[^']*'", "", rows)
         assert "href='/admin/models?remove=sol+ring&by=user-9' aria-label='Actions for Sol Ring'" in rows
-        assert "Remove" not in rows  # Remove only in the row's menu and its box
+        assert "Remove" not in rows
         found = await _get(b, "/admin/models?q=opt")
         assert found.count("class='tr model'") == 1 and ">Opt<" in found
         bob = await _get(b, "/admin/models?member=user-2")
         assert bob.count("class='tr model'") == 1 and ">Opt<" in bob
         assert "<option value='user-2' selected>bob</option>" in bob
         none = await _get(b, "/admin/models?q=zzz")
-        assert "No card models match. <a class='ui-cap' href='/admin/models'>Show all</a>" in none
-        # a model that is gone can't be removed twice: the page says so instead of a box
+        assert (
+            "No card models match.</p><div class='ui-actions center'>"
+            "<a class='btn btn-plain' href='/admin/models'>Show all</a></div>"
+        ) in none
         r = await b.http.get("/admin/models?remove=nope&by=user-9", headers=NAVIGATE)
         assert r.status_code == 200 and "id='remove'" not in r.text
     finally:
         await b.aclose()
-
-
-# -- Settings --------------------------------------------------------------------------------------
 
 
 async def test_settings_opens_with_the_heading_purpose_and_tab_bar_in_the_wide_column(gw: Harness) -> None:
@@ -378,16 +348,14 @@ async def test_settings_opens_with_the_heading_purpose_and_tab_bar_in_the_wide_c
     try:
         text = await _get(b, "/admin/settings")
         h1 = text.index("<h1>Admin: settings</h1>")
-        purpose = text.index("Settings for the whole gateway. A setting your stack sets is shown greyed out")
+        purpose = text.index("Settings for the whole gateway. One that your stack sets is greyed out")
         nav = text.index("<nav class='hubseg adm-nav'")
         groups = text.index("<nav class='ui-chips set-nav'")
         assert h1 < purpose < nav < groups
         assert "<main class='wrap ui-wide'" in text
-        assert ".set-page{max-width:44rem;margin-left:auto;margin-right:auto}" in text
+        assert ".set-page{max-width:none}" in text
         assert ".adm-nav{max-width:52rem}" not in text
-        assert (
-            "Changed here by" not in text
-        )  # nothing saved yet: every row reads Default or Set in your stack
+        assert "Changed here by" not in text
     finally:
         await b.aclose()
 
@@ -418,46 +386,38 @@ async def test_settings_saved_and_refused_show_as_tinted_strips_with_who_and_whe
         await b.aclose()
 
 
-# -- Activity --------------------------------------------------------------------------------------
-
-
 async def test_admin_activity_has_the_page_head_first_and_a_menu_on_every_row(gw: Harness) -> None:
     gw.db.audit(
         "tool_call", sub="user-2", client_id="claude-app", detail={"tool": "search_decks", "ok": True}
     )
     gw.db.audit("approval_refused", sub="user-2", client_id="claude-app", detail={"proposal_id": "p1"})
-    gw.db.audit("client_registered", client_id="dcr-4f9a", detail={"redirect_hosts": []})  # no member
+    gw.db.audit("client_registered", client_id="dcr-4f9a", detail={"redirect_hosts": []})
     b = await admin_browser(gw)
     try:
         text = await _get(b, "/admin/activity")
         assert text.index("<h1>Admin: activity</h1>") < text.index("<nav class='hubseg adm-nav'")
         assert text.index("<nav class='hubseg adm-nav'") < text.index("<section class='ui-widgets'")
-        assert "<div class='wdg wide-sm'>" in text  # Last 14 days spans the phone row
+        assert "<div class='wdg wide-sm'>" in text
         assert "<script src='/static/admin.js?v=" in text
-        rows = text.split("act-table'", 1)[1]
+        rows = text.split("act-table stk'", 1)[1]
         assert "No member" in rows and "unknown" not in rows.lower().split("</div>", 1)[0]
         kebabs = re.findall(
             r"<a class='kebab' href='([^']+)' aria-label='Actions for this event' aria-haspopup='menu'", rows
         )
         assert len(kebabs) >= 2 and all("open=" in k for k in kebabs)
         assert "<span class='sr-only'>Actions</span>" in text
-        # the refused row's label carries the ban sign
         from mtg_gateway.theme import icon
 
         refused = f"<span class='ui-lbl red'( title='[^']*')?>{re.escape(icon('ban'))}Refused</span>"
         assert re.search(refused, rows)
         summaries = "".join(r.split("<div class='more-body'", 1)[0] for r in rows.split("<div class='tr ev"))
-        assert "search_decks" not in summaries and "Search public decks" in summaries  # the tool in words
-        assert "search_decks" in rows  # its raw name only in the row's details
+        assert "search_decks" not in summaries and "Search public decks" in summaries
+        assert "search_decks" in rows
     finally:
         await b.aclose()
 
 
 async def test_admin_activity_names_members_in_plain_text_and_rows_in_words(gw: Harness) -> None:
-    """Review F5 and F11: the member column is the name in plain text (no bare blue link; the row's
-    menu and details keep "Show bob only"), an app's registration says where it signs in, and the
-    one-time "stored sign-ins tied to their owners" upgrade entry stays out of the list unless
-    asked for by name."""
     gw.db.audit(
         "tool_call", sub="user-2", client_id="claude-app", detail={"tool": "search_decks", "ok": True}
     )
@@ -470,22 +430,19 @@ async def test_admin_activity_names_members_in_plain_text_and_rows_in_words(gw: 
     b = await admin_browser(gw)
     try:
         text = await _get(b, "/admin/activity")
-        rows = text.split("act-table'", 1)[1]
-        assert "<span class='c-who'>bob</span>" in rows
-        assert not re.search(r"<span class='c-who'><a ", rows)
-        assert "Show bob only</a>" in rows  # the filter stays, as a button in the row's details
+        rows = text.split("act-table stk'", 1)[1]
+        assert "bob" in cells(rows, "c-who") and not any("<a " in c for c in cells(rows, "c-who"))
+        assert "Show bob only</span></a>" in rows
         reg = rows.split("An app registered", 1)[1].split("<div class='more-body'", 1)[0]
         assert "Signs you back in at chatgpt.com" in reg and "No detail" not in reg
         assert "Stored Archidekt sign-ins" not in rows and "resealed" not in rows
         one = await _get(b, "/admin/activity?event=archidekt_sessions_sealed")
-        assert "Stored Archidekt sign-ins tied to their owners" in one.split("act-table'", 1)[1]
+        assert "Stored Archidekt sign-ins tied to their owners" in one.split("act-table stk'", 1)[1]
     finally:
         await b.aclose()
 
 
 async def test_the_overview_names_approval_modes_as_members_see_them(gw: Harness) -> None:
-    """Review F11: the overview names the approval modes as the Account and Settings pages do,
-    with no setting word in brackets, and points at the clean-up steps by their name."""
     b = await admin_browser(gw)
     try:
         text = await _get(b, "/admin")
@@ -500,5 +457,5 @@ def test_the_admin_script_is_served_and_binds_the_shared_menu() -> None:
     src = (Path(__file__).resolve().parents[1] / "src/mtg_gateway/static/admin.js").read_text()
     assert "window.MtgMenu" in src and "Menu.bind(document" in src
     assert 'button: ".kebab"' in src and "data-needs-tick" in src
-    assert "danger: true" in src  # Disable…, Delete data… and Remove… are the red items
+    assert "danger: true" in src
     assert ui.PER_PAGE == 25

@@ -1,6 +1,3 @@
-"""Mana and rules-text symbols drawn by the gateway (mana.py): own glyphs on coloured discs,
-hybrid and Phyrexian forms, numbers, and rules text with its symbols replaced."""
-
 from __future__ import annotations
 
 from mtg_gateway.mana import SPRITE, describe, mana_html, pip_html, rules_html

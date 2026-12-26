@@ -1,15 +1,3 @@
-"""Serve tests/fake_archidekt.py over HTTP so the deployed gateway can talk to it.
-
-The unit tests drive FakeArchidekt through an in-process httpx transport. The e2e
-stack runs the real gateway image, which only knows URLs, so this wraps the same
-fake in a small ASGI app (the gateway image already ships uvicorn and httpx) and
-the stack points MTG_ARCHIDEKT_BASE at it. Nothing here is recorded from
-archidekt.com; the shapes come from the fake.
-
-Extra endpoints under /__e2e/ exist only for the tests: health, reset, the PATCH bodies
-the gateway sent, and a way to edit a deck behind the gateway's back (stale check).
-"""
-
 from __future__ import annotations
 
 import json
@@ -22,7 +10,7 @@ import httpx
 import uvicorn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tests.fake_archidekt import FakeArchidekt  # noqa: E402
+from tests.fake_archidekt import FakeArchidekt
 
 fake = FakeArchidekt()
 
@@ -58,7 +46,7 @@ async def app(scope: dict[str, Any], receive: Any, send: Any) -> None:
 def _debug(method: str, path: str, body: bytes) -> httpx.Response:
     global fake
     if path == "/__e2e/reset" and method == "POST":
-        fake = FakeArchidekt()  # fresh decks, no recorded patches: lets the suite run twice on one stack
+        fake = FakeArchidekt()
         return httpx.Response(200, json={"ok": True})
     if path == "/__e2e/health":
         return httpx.Response(200, json={"ok": True, "decks": sorted(fake.decks)})

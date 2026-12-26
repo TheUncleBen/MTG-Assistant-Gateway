@@ -1,6 +1,3 @@
-"""Release 0.7.29, approvals and proposals: the Proposals page with checkboxes, the confirm, the
-result panel and Undo, the deck page's strip and the Home tile."""
-
 from __future__ import annotations
 
 import re
@@ -58,10 +55,7 @@ async def test_the_list_groups_waiting_changes_by_deck_with_checkboxes(stack: St
         assert "id='deck-42'" in page and "data-all='42'" in page
         assert f"name='pick' value='{one}' data-group='42'" in page
         assert f"name='v_{one}' value='1'" in page
-        # the Waiting chip's own word is not repeated on its rows (one line per row since the rows
-        # redesign); a status other than waiting still is
         assert not re.search(r"<span class='ui-lbl orange'>(<svg.*?</svg>)?Waiting</span>", page)
-        # #2 would now be 13 -> 14
         assert re.search(r"<span class='ui-lbl red'[^>]*>(<svg.*?</svg>)?Needs a look</span>", page)
         assert "Not tied to one of your decks" in page and f"value='{new}' data-group='untied'" in page
         assert "Apply checked" in page and "Reject checked" in page
@@ -77,7 +71,6 @@ async def test_reject_from_the_list_rejects_only_the_checked_rows(stack: Stack) 
         a = await _propose(h, token, _add("Opt"))
         c = await _propose(h, token, _add("Delver of Secrets"))
         csrf = await b.csrf("/proposals")
-        # Reject asks first (without the list's script, on a page of its own)
         r = await b.http.post(
             "/proposals/select", data={"csrf": csrf, "action": "reject", "pick": a, "back": "/proposals"}
         )
@@ -92,10 +85,8 @@ async def test_reject_from_the_list_rejects_only_the_checked_rows(stack: Stack) 
         assert r.status_code == 303 and r.headers["location"] == "/proposals?ok=rejected_some"
         assert h.db.get_proposal(a, SUB)["state"] == "rejected"
         assert h.db.get_proposal(c, SUB)["state"] == "pending"
-        # nothing checked: nothing is done
         r = await b.http.post("/proposals/select", data={"csrf": csrf, "action": "reject"})
         assert r.headers["location"] == "/proposals?err=none_selected"
-        # a forged form without the session's token does nothing
         r = await b.http.post("/proposals/select", data={"csrf": "x", "action": "reject", "pick": c})
         assert r.status_code == 403 and h.db.get_proposal(c, SUB)["state"] == "pending"
     finally:
@@ -118,21 +109,19 @@ async def test_apply_confirms_the_order_then_applies_and_offers_undo(stack: Stac
         assert r.status_code == 200, r.text
         confirm = r.text
         assert "2 changes, 2 card lines in all." in confirm
-        assert confirm.index("+1 Opt") < confirm.index("+1 Delver of Secrets")  # oldest first
+        assert confirm.index("Add 1 Opt") < confirm.index("Add 1 Delver of Secrets")
         assert "1 older change to this deck stays waiting." in confirm
         assert "Apply 2 changes" in confirm and "action='/proposals/apply'" in confirm
-        assert _qty(ark, "Opt") == 0  # the confirm sends nothing
+        assert _qty(ark, "Opt") == 0
         picks = re.search(r"name='picks' value='([^']+)'", confirm).group(1)
         assert picks == f"{a},{c}"
-        vs = {f"v_{a}": "1", f"v_{c}": "1"}  # the versions the confirm carries
+        vs = {f"v_{a}": "1", f"v_{c}": "1"}
         assert f"name='v_{a}' value='1'" in confirm
-        # without them, nothing is applied: the change may have been updated since
         r = await b.http.post(
             "/proposals/apply",
             data={"csrf": csrf, "action": "apply", "picks": picks, "shown": "1.x", "back": "/proposals"},
         )
         assert r.headers["location"] == "/proposals?err=changed_some" and _qty(ark, "Opt") == 0
-        # a press faster than a person reads is refused (click guard)
         r = await b.http.post(
             "/proposals/apply",
             data={
@@ -144,7 +133,6 @@ async def test_apply_confirms_the_order_then_applies_and_offers_undo(stack: Stac
                 "back": "/proposals",
             },
         )
-        # nothing applied; the same confirm again, not "check at least one" (the ticks were kept)
         assert r.status_code == 200 and _qty(ark, "Opt") == 0
         assert "Apply 2 changes" in r.text and f"name='picks' value='{picks}'" in r.text
         assert "Check at least one" not in r.text
@@ -172,12 +160,9 @@ async def test_apply_confirms_the_order_then_applies_and_offers_undo(stack: Stac
         seen = re.search(r"name='deck_seen' value='([0-9a-f]{64})'", r.text)
         assert seen, r.text
         shown = aged_stamp(h.settings, f"undo:{SUB}:{form['snapshot']}")
-        # only the deck's updated time moved (a backup copy can do that): the same preview, so the
-        # Undo would not be refused for it
         ark.decks[42]["updatedAt"] = "2026-10-15T09:00:00Z"
         again = await b.http.post("/proposals/undo", data={"csrf": csrf, "action": "preview", **form})
         assert f"name='deck_seen' value='{seen.group(1)}'" in again.text, again.text
-        # the deck's cards changed on Archidekt after the preview: refused, nothing sent
         for c in ark.decks[42]["cards"]:
             if c["card"]["oracleCard"]["name"] == "Opt":
                 c["quantity"] = 2
@@ -189,12 +174,10 @@ async def test_apply_confirms_the_order_then_applies_and_offers_undo(stack: Stac
         assert r.status_code == 409 and "The deck changed after you opened this Undo" in r.text, r.text
         assert "href='/proposals'>Back to Proposals</a>" in r.text
         assert len(ark.patches) == sent and _qty(ark, "Opt") == 2
-        # a form without it is refused the same way
         r = await b.http.post(
             "/proposals/undo", data={"csrf": csrf, "action": "undo", "shown": shown, **form}
         )
         assert r.status_code == 409 and len(ark.patches) == sent
-        # looked at again, it goes
         r = await b.http.post("/proposals/undo", data={"csrf": csrf, "action": "preview", **form})
         seen = re.search(r"name='deck_seen' value='([0-9a-f]{64})'", r.text)
         r = await b.http.post(
@@ -208,7 +191,6 @@ async def test_apply_confirms_the_order_then_applies_and_offers_undo(stack: Stac
 
 
 async def test_the_review_page_sends_the_version_it_showed(stack: Stack) -> None:
-    """The review page's Apply carries the version; one amended since is refused."""
     h, ark = stack.h, stack.ark
     token, b = await _signed_in(stack)
     try:
@@ -237,28 +219,24 @@ async def test_the_review_page_sends_the_version_it_showed(stack: Stack) -> None
 
 
 async def test_the_deck_page_counts_its_proposals_and_home_counts_the_decks(stack: Stack) -> None:
-    """The banner's Proposals pill carries the count of the deck's waiting changes and opens the
-    Proposals box (the owner, 2026-10-25: not in your face), which lists them to apply or reject."""
     h = stack.h
     token, b = await _signed_in(stack)
     try:
         page = (await b.http.get("/decks/42")).text
         pill = page.split("<a class='soc prop'")[1].split("</a>")[0]
-        assert "class='nb'" not in pill  # nothing waiting: no count
+        assert "class='nb'" not in pill
         assert "Nothing is waiting for this deck." in page
         await _propose(h, token, _add("Opt"))
-        # one change: the box's tick box names it alone, never "All 1 waiting" (confirmation P-6)
         box = (await b.http.get("/decks/42")).text.split("id='proposals'")[1]
         assert "<span>The 1 waiting</span>" in box and "All 1" not in box
         await _propose(h, token, _add("Delver of Secrets"))
         page = (await b.http.get("/decks/42")).text
         pill = page.split("<a class='soc prop'")[1].split("</a>")[0]
         assert "<b class='nb'>2</b>" in pill and "<span class='sr-only'> waiting</span>" in pill
-        assert "class='wstrip'" not in page  # no strip on the page any more
+        assert "class='wstrip'" not in page
         box = page.split("id='proposals'")[1]
         assert "<span>All 2 waiting</span>" in box and "name='back' value='/decks/42'" in box
         home = (await b.http.get("/")).text
-        # Home's Needs you row (0.7.46: in place of the old Proposals tile)
         assert "<b>2 proposals</b> waiting for you" in home
         assert "<span>2 on 1 deck</span><span>oldest 1 min</span><span>next expires in" in home
     finally:
@@ -266,10 +244,9 @@ async def test_the_deck_page_counts_its_proposals_and_home_counts_the_decks(stac
 
 
 def test_a_row_with_no_recorded_app_has_no_stray_comma() -> None:
-    """A change with no recorded app (made before 0.7.29) reads "1 min ago", not ", 1 min ago"."""
     from mtg_gateway import waiting_strip
 
-    line = {"proposal_id": "p1", "summary": "+1 Opt", "created_by": "", "created_at": 1000}
+    line = {"proposal_id": "p1", "summary": "Add 1 Opt", "created_by": "", "created_at": 1000}
     out = waiting_strip.row_html(line, now=1060)
     assert "<span class='by'>1 min ago</span>" in out, out
     line["created_by"] = "browser"
@@ -277,16 +254,12 @@ def test_a_row_with_no_recorded_app_has_no_stray_comma() -> None:
 
 
 def test_no_unused_home_tile_line_left_in_the_waiting_strip() -> None:
-    # Home's Proposals widget uses home.proposals_line; the old one-line helper went with the old tile.
     from mtg_gateway import waiting_strip
 
     assert not hasattr(waiting_strip, "waiting_line")
 
 
 async def test_apply_checked_opens_the_confirm_as_a_box_for_the_lists_script(stack: Stack) -> None:
-    """With box=1 (static/proposals.js), /proposals/select answers the confirm as a ui.box: the
-    approved wording, the order the changes run in, the same stamped form posting to
-    /proposals/apply. Without it the confirm page stays (the no-script fallback)."""
     h = stack.h
     token, b = await _signed_in(stack)
     try:
@@ -305,9 +278,7 @@ async def test_apply_checked_opens_the_confirm_as_a_box_for_the_lists_script(sta
         assert "class='ui-box mtgbox' id='apply-box' role='dialog'" in box
         assert "<h2 id='apply-box-title'>Apply this change?</h2>" in box
         assert "A snapshot is kept first, so Undo can put the cards back." in box
-        assert "<ol class='order'><li><b>#" in box and "+1 Opt" in box
-        # the confirm page's click guard (clickguard.py, data-tab): the form is a guarded one and
-        # Apply starts locked, in the Tab order, with the hint that says how it unlocks
+        assert "<ol class='order'><li><b>#" in box and "Add 1 Opt" in box
         assert (
             "<form id='apply-f' method='post' action='/proposals/apply' class='guarded' data-tab "
             "data-dwell='800' data-settle='300'>"
@@ -317,7 +288,7 @@ async def test_apply_checked_opens_the_confirm_as_a_box_for_the_lists_script(sta
         assert "name='shown' value='" in box and f"name='v_{a}' value='1'" in box
         assert f"name='picks' value='{a}'" in box and "name='back' value='/decks/42'" in box
         assert "name='action' value='apply' form='apply-f'" in box and ">Apply</button>" in box
-        assert "data-cancel" in box  # Cancel
+        assert "data-cancel" in box
         two = await b.http.post(
             "/proposals/select",
             content=f"csrf={csrf}&action=apply&box=1&pick={a}&pick={c}&v_{a}=1&v_{c}=1&back=/proposals",
@@ -325,8 +296,7 @@ async def test_apply_checked_opens_the_confirm_as_a_box_for_the_lists_script(sta
         )
         box2 = two.json()["box"]
         assert "Apply 2 changes?</h2>" in box2 and ">Apply 2</button>" in box2
-        assert box2.index("+1 Opt") < box2.index("+1 Delver of Secrets")  # oldest first
-        # an expired form: a short answer, nothing applied
+        assert box2.index("Add 1 Opt") < box2.index("Add 1 Delver of Secrets")
         bad = await b.http.post(
             "/proposals/select", data={"csrf": "x", "action": "apply", "box": "1", "pick": a}
         )
@@ -335,7 +305,6 @@ async def test_apply_checked_opens_the_confirm_as_a_box_for_the_lists_script(sta
             "message": "This form expired. Reload the page.",
         }
         assert h.db.get_proposal(a, SUB)["state"] == "pending"
-        # the same post without box=1 is the confirm page, as before
         page = await b.http.post(
             "/proposals/select",
             content=f"csrf={csrf}&action=apply&pick={a}&v_{a}=1&back=/decks/42",

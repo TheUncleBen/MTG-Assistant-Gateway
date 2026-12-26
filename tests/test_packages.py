@@ -1,8 +1,3 @@
-"""Card packages (parity release 2, REQUESTS.md section 6): making one with the New package form's
-request, and changing its keywords, budget and formats with the deck settings' second request (by
-the package block's own id). Nothing here was recorded from archidekt.com."""
-
-# ruff: noqa: F811 - the stack fixture is imported and then named as a parameter
 from __future__ import annotations
 
 import html
@@ -59,7 +54,7 @@ async def test_a_new_package_is_made_with_the_new_package_request(stack: Stack) 
     assert p["diff"].startswith(
         "New card package “Fetches” (0 cards, private; keywords “fetchlands”, budget $$$"
     )
-    assert not [d for d in stack.ark.decks.values() if d.get("cardPackage")]  # nothing made yet
+    assert not [d for d in stack.ark.decks.values() if d.get("cardPackage")]
     out = await _browser_apply(stack.h, p["proposal_id"])
     assert out["state"] == "applied", out
     made = stack.ark.decks[int(out["result"]["deck_id"])]
@@ -89,9 +84,6 @@ def test_a_package_block_saved_in_other_words_is_the_same() -> None:
 
 
 async def test_a_new_package_saved_in_other_words_or_read_late_is_applied(stack: Stack) -> None:
-    """Archidekt's answer for a new package (not recorded live): keywords in other case and
-    spacing, the formats in another order and, on the first read, no block at all. The package is
-    made as asked, so the apply is done."""
     stack.ark.account.package_saves = lambda b: {
         **b,
         "keywords": b["keywords"].upper() + " ",
@@ -107,12 +99,10 @@ async def test_a_new_package_saved_in_other_words_or_read_late_is_applied(stack:
     assert out["result"]["verified"] is True
 
 
-# Every answer Archidekt could give to a new package's settings (none recorded live, T-194): the
-# block as saved (a function of the block sent), and what the member is told when it differs.
 SAVED_AS = {
     "faithful": (lambda b: b, None),
     "formats_reordered": (lambda b: {**b, "intendedFormats": list(reversed(b["intendedFormats"]))}, None),
-    "budget_zero_for_none": (lambda b: {**b, "budget": 0}, None),  # asked for none
+    "budget_zero_for_none": (lambda b: {**b, "budget": 0}, None),
     "keywords_lowercased_trimmed": (lambda b: {**b, "keywords": " " + b["keywords"].lower() + " "}, None),
     "formats_as_objects": (
         lambda b: {**b, "intendedFormats": [{"id": f} for f in b["intendedFormats"]]},
@@ -136,10 +126,6 @@ SAVED_AS = {
 
 @pytest.mark.parametrize("variant", sorted(SAVED_AS))
 async def test_a_new_package_is_never_failed_once_it_exists(stack: Stack, variant: str) -> None:
-    """Review F5 (T-194, the owner: "it failed when I tried to create an empty package"): a package
-    whose settings Archidekt saved another way ended Failed although it was made, and formats saved
-    as objects crashed the check. The package is applied with a note saying what Archidekt saved and
-    where to change it, and the block as read back is kept with the result for the next live run."""
     saves, differs = SAVED_AS[variant]
     stack.ark.account.package_saves = saves
     token = await linked_user(stack)
@@ -156,7 +142,7 @@ async def test_a_new_package_is_never_failed_once_it_exists(stack: Stack, varian
         return
     said = out["result"]["package_saved_as"]
     assert any(differs in d for d in said), said
-    assert "package_block" in out["result"]  # what Archidekt sent back, kept as it came
+    assert "package_block" in out["result"]
     assert out["applied_text"].startswith("The package is made on Archidekt, but Archidekt saved"), out
     assert "Deck settings" in out["applied_text"]
     b = Browser(stack.h)
@@ -169,8 +155,6 @@ async def test_a_new_package_is_never_failed_once_it_exists(stack: Stack, varian
 
 
 async def test_a_new_package_from_the_website_opens_its_settings_when_saved_differently(stack: Stack) -> None:
-    """Review F5: the New package form's own press lands on the package's settings, with a notice
-    that says Archidekt saved them differently, so the member can put them right at once."""
     from mtg_gateway import companion
 
     stack.ark.account.package_saves = lambda b: {**b, "intendedFormats": [{"id": 3}]}
@@ -266,9 +250,7 @@ def test_adds_follow_the_sites_add_package_options() -> None:
     )
     got_pkg, changes, skipped = packages.adds(deck, pkg)
     assert got_pkg is pkg
-    assert changes == [
-        {"action": "add", "card_name": "Opt", "quantity": 1, "categories": ["Draw"]}
-    ]  # singleton
+    assert changes == [{"action": "add", "card_name": "Opt", "quantity": 1, "categories": ["Draw"]}]
     assert skipped == {
         "in the deck already": ["Sol Ring"],
         "outside the commander's colors": ["Lightning Bolt"],
@@ -304,8 +286,8 @@ async def test_a_package_is_added_as_reviewed_adds_and_counts_one_import_when_ap
     assert p["ok"] is True, p
     lines = p["diff"].splitlines()
     assert lines[0] == "From card package “Fetches”: 1 card (left out, in the deck already: Sol Ring)", lines
-    assert lines[1].startswith("+1 Arcane Signet"), lines
-    assert stack.ark.account.package_imports == {}  # nothing counted for a proposal
+    assert lines[1].startswith("Add 1 Arcane Signet"), lines
+    assert stack.ark.account.package_imports == {}
     done = await _browser_apply(stack.h, p["proposal_id"])
     assert done["state"] == "applied", done
     assert stack.ark.account.package_imports == {pkg_id: 1}
@@ -317,8 +299,6 @@ async def test_a_package_is_added_as_reviewed_adds_and_counts_one_import_when_ap
 
 
 def test_a_package_add_is_low_risk_only_up_to_ten_cards() -> None:
-    """The approved plan (6.4): adding a package is low risk up to 10 cards, high above, whatever
-    the member's own low-risk row limit; the package's own line counts as no change."""
     from mtg_gateway import modes
 
     head = {"kind": "package", "text": "From card package “P”: 11 cards"}
@@ -330,14 +310,11 @@ def test_a_package_add_is_low_risk_only_up_to_ten_cards() -> None:
     got, why = modes.risk_of("edit", adds(*[1] * 11), max_rows=20)
     assert got == "high" and why == "adds 11 cards from a card package, more than 10", why
     assert modes.risk_of("edit", adds(4, 4, 3), max_rows=20)[0] == "high"
-    assert modes.risk_of("edit", adds(1, 1), max_rows=1)[0] == "high"  # the row limit still holds
-    # an edit that is not from a package keeps the row limit alone
+    assert modes.risk_of("edit", adds(1, 1), max_rows=1)[0] == "high"
     assert modes.risk_of("edit", adds(*[1] * 11)[1:], max_rows=20)[0] == "low"
 
 
 async def test_packages_are_listed_as_the_sites_packages_page_lists_them(stack: Stack) -> None:
-    """Mine, followed (bookmarked) or everyone's public packages, by name and the site's format and
-    budget filters (REQUESTS.md section 6, "Listing packages")."""
     ark = stack.ark
     token = await linked_user(stack)
     mine = await _browser_apply(stack.h, (await _new_package(stack, token))["proposal_id"])
@@ -371,9 +348,8 @@ async def test_packages_are_listed_as_the_sites_packages_page_lists_them(stack: 
 
     assert await ids() == [mine_id]
     assert await ids(whose="followed") == [902]
-    assert sorted(await ids(whose="all")) == sorted([mine_id, 901, 902, 904])  # never another's private one
+    assert sorted(await ids(whose="all")) == sorted([mine_id, 901, 902, 904])
     assert await ids(whose="all", name_contains="shocks") == [901]
-    # the name only, though Archidekt's filter matches keywords too
     assert await ids(whose="all", name_contains="artifact") == []
     assert await ids(whose="all", name_contains="rocks") == [904]
     assert sorted(await ids(whose="all", intended_format="commander")) == sorted([mine_id, 901])
@@ -387,9 +363,6 @@ async def test_packages_are_listed_as_the_sites_packages_page_lists_them(stack: 
 
 
 async def test_my_decks_marks_packages_and_shows_decks_packages_or_both(stack: Stack) -> None:
-    """My decks' Show filter (plan 6.1): list_my_decks packages only or none reads the member's
-    packages from the Packages page's own listing, whether or not Archidekt's deck listing carries
-    them; include (default) stays the one deck listing."""
     token = await linked_user(stack)
     made = await _browser_apply(stack.h, (await _new_package(stack, token))["proposal_id"])
     pkg = str(made["result"]["deck_id"])
@@ -403,14 +376,12 @@ async def test_my_decks_marks_packages_and_shows_decks_packages_or_both(stack: S
     assert list(only) == [pkg] and only[pkg]["package"] == "keywords “fetchlands”, budget $$$, for Commander"
     plain = await listed(packages="none")
     assert pkg not in plain and plain["42"]["package"] is None
-    assert "42" in await listed()  # include: the list as Archidekt gives it, one listing
+    assert "42" in await listed()
     bad = structured(await call(stack.h, token, "list_my_decks", {"packages": "some"}))
     assert bad.get("ok") is not True
 
 
 async def test_an_amended_package_add_keeps_its_package_line_and_rule(stack: Stack) -> None:
-    """Security review 0.7.43, S-07: amending a package add keeps the line naming the package, so
-    the import is still counted when it is applied and more than 10 cards are still high risk."""
     token = await linked_user(stack)
     made = await _browser_apply(
         stack.h, (await _new_package(stack, token, decklist_text="1 Arcane Signet"))["proposal_id"]
@@ -437,9 +408,6 @@ async def test_an_amended_package_add_keeps_its_package_line_and_rule(stack: Sta
 
 
 async def test_mine_keeps_only_the_linked_accounts_packages_and_is_kept_briefly() -> None:
-    """Security review 0.7.43: S-12, "mine" asks Archidekt by username, so an entry whose owner id
-    is another account's (a username given up and taken) is left out; S-13, the member's own list
-    is kept for a minute, so My decks does not ask again on every visit, and a write forgets it."""
     from types import SimpleNamespace
 
     calls: list[dict] = []
@@ -466,9 +434,9 @@ async def test_mine_keeps_only_the_linked_accounts_packages_and_is_kept_briefly(
     got = await packages.listing(decks, "s1")
     assert [r["id"] for r in got["rows"]] == ["1"]
     await packages.listing(decks, "s1")
-    assert len(calls) == 1  # kept
+    assert len(calls) == 1
     every = await packages.listing(decks, "s1", whose="all")
-    assert [r["id"] for r in every["rows"]] == ["1", "2"] and len(calls) == 2  # everyone's: never kept
+    assert [r["id"] for r in every["rows"]] == ["1", "2"] and len(calls) == 2
     packages.forget("s1", "/decks/5/update/")
     await packages.listing(decks, "s1")
     assert len(calls) == 3
@@ -477,8 +445,6 @@ async def test_mine_keeps_only_the_linked_accounts_packages_and_is_kept_briefly(
 async def test_an_amend_recounts_the_package_line_and_drops_it_when_no_package_card_is_left(
     stack: Stack,
 ) -> None:
-    """Confirmation pass 0.7.43 (N-2): the line kept its first count after an amend, and when no
-    package card was left the apply still read the package, counting an import on Archidekt."""
     token = await linked_user(stack)
     made = await _browser_apply(
         stack.h, (await _new_package(stack, token, decklist_text="1 Arcane Signet\n1 Opt"))["proposal_id"]
@@ -514,8 +480,6 @@ async def test_an_amend_recounts_the_package_line_and_drops_it_when_no_package_c
 
 
 def test_expired_package_lists_are_let_go() -> None:
-    """Confirmation pass 0.7.43 (N-5): kept lists were replaced or forgotten on a write, never let
-    go when they ran out, so a member paging through filters kept every page."""
     import time
 
     packages._MINE.clear()
@@ -525,9 +489,6 @@ def test_expired_package_lists_are_let_go() -> None:
 
 
 async def test_a_color_tag_goes_on_every_card_the_package_adds(stack: Stack) -> None:
-    """The owner, 23 Oct: Add package's Color tag option in this release, set as part of the add as
-    Archidekt's own add sends it (each new row's label), named on the review line and checked
-    when it comes back."""
     token = await linked_user(stack)
     made = await _browser_apply(
         stack.h,
@@ -574,7 +535,6 @@ async def test_a_color_tag_nobody_has_needs_its_color_and_a_lost_tag_is_caught(s
 
 
 async def test_a_plain_add_names_its_color_tag_on_the_review_line(stack: Stack) -> None:
-    """Security review F-05: an assistant's card add with a colour tag says so on its row."""
     token = await linked_user(stack)
     p = structured(
         await call(
@@ -588,16 +548,14 @@ async def test_a_plain_add_names_its_color_tag_on_the_review_line(stack: Stack) 
         )
     )
     assert p["ok"], p
-    assert "+1 Opt, color tag Combo (#00ff00)" in p["diff"].splitlines(), p["diff"]
+    assert "Add 1 Opt, color tag Combo (#00ff00)" in p["diff"].splitlines(), p["diff"]
     from mtg_gateway.pages import _change_rows
 
     html_rows, _counts, _net = _change_rows(p["rows"], p["diff"])
-    assert "Opt, color tag Combo (#00ff00)" in html_rows  # the review page says it too
+    assert "Opt, color tag Combo (#00ff00)" in html_rows
 
 
 async def test_card_packages_take_a_limit_and_say_how_many_were_left_out(stack: Stack) -> None:
-    """A page of everyone's packages is 50 rows (about 10 kB): limit (default 20) keeps the
-    answer short, and the answer says how many of the page's rows it left out."""
     token = await linked_user(stack)
     ark = stack.ark
     for i in range(25):
@@ -616,7 +574,7 @@ async def test_card_packages_take_a_limit_and_say_how_many_were_left_out(stack: 
     first = structured(await call(stack.h, token, "list_card_packages", {"whose": "all"}))
     assert first["ok"] is True and len(first["packages"]) == 20, first
     assert first["left_out"] == 5, first
-    assert [p["name"] for p in first["packages"]][:2] == ["Pack 0", "Pack 1"]  # most imported first
+    assert [p["name"] for p in first["packages"]][:2] == ["Pack 0", "Pack 1"]
     few = structured(await call(stack.h, token, "list_card_packages", {"whose": "all", "limit": 3}))
     assert len(few["packages"]) == 3 and few["left_out"] == 22, few
     whole = structured(await call(stack.h, token, "list_card_packages", {"whose": "all", "limit": 50}))

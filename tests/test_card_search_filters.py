@@ -1,15 +1,10 @@
-"""The card search's filters (cardquery.py): every field of Scryfall's advanced search builds the
-search Scryfall's own form builds (read 2026-10-14 by submitting that form), unknown values are
-dropped, the page address round-trips; and the live results API (/cards/api/search) pages, keeps
-pages, draws the list view and pins the printing shown when the search is about printings."""
-
 from __future__ import annotations
 
 import pytest
 
 from mtg_gateway import cardquery as cq
 
-from .test_browse_collection import Stack, linked, stack_options  # noqa: F401 - fixture
+from .test_browse_collection import Stack, linked, stack_options  # noqa: F401
 
 
 def q(**params: object) -> str:
@@ -20,7 +15,6 @@ def q(**params: object) -> str:
     return cq.scryfall_query(cq.parse(pairs))
 
 
-# -- one test per field: the search it writes ---------------------------------------------------
 def test_defaults_are_paper_only_and_name_order() -> None:
     f = cq.parse([])
     assert f.games == ["paper"] and f.order == "name" and f.dir == "auto" and not f.chosen()
@@ -44,8 +38,8 @@ def test_types_is_not_and_any() -> None:
     assert q(t=["instant", "-goblin"]) == "type:instant -type:goblin (game:paper)"
     assert q(t=["instant", "sorcery"], tany="1") == "(type:instant OR type:sorcery) (game:paper)"
     assert q(t=["time lord"]) == 'type:"time lord" (game:paper)'
-    assert q(t="urza's,elf") == "type:urza's type:elf (game:paper)"  # the page without scripts
-    assert q(t=["<script>"]) == "(game:paper)"  # not a type word: dropped
+    assert q(t="urza's,elf") == "type:urza's type:elf (game:paper)"
+    assert q(t=["<script>"]) == "(game:paper)"
 
 
 def test_colors_with_each_comparison() -> None:
@@ -73,7 +67,7 @@ def test_mana_value_range_and_stat_rows() -> None:
     assert q(st=["pow", "tou"], sto=["ge", "lt"], stv=["5", "2"]) == "pow>=5 tou<2 (game:paper)"
     assert q(st="loy", sto="eq", stv="3") == "loy=3 (game:paper)"
     assert q(st="cmc", sto="ne", stv="0") == "cmc!=0 (game:paper)"
-    assert q(st="pow", sto="ge", stv="") == "(game:paper)"  # an empty row sends nothing
+    assert q(st="pow", sto="ge", stv="") == "(game:paper)"
     assert q(st="hax", sto="ge", stv="1") == "(game:paper)"
     assert q(st="pow", sto="ge", stv="1; drop") == "(game:paper)"
     rows = cq.parse([("st", "pow"), ("sto", "ge"), ("stv", "1")] * 9).stats
@@ -83,8 +77,8 @@ def test_mana_value_range_and_stat_rows() -> None:
 def test_games() -> None:
     assert q(g=["paper", "arena"]) == "(game:paper or game:arena)"
     assert q(g=["mtgo"]) == "(game:mtgo)"
-    assert q(g=["any"]) == ""  # every game: nothing to narrow
-    assert q(g=["any", "paper"]) == "(game:paper)"  # the page's hidden "any" plus a tick
+    assert q(g=["any"]) == ""
+    assert q(g=["any", "paper"]) == "(game:paper)"
 
 
 def test_formats_legal_restricted_banned() -> None:
@@ -117,7 +111,7 @@ def test_criteria_is_not_and_any() -> None:
 def test_prices() -> None:
     assert q(pc="usd", po="lt", pv="5") == "(game:paper) usd<5"
     assert q(pc=["eur", "tix"], po=["ge", "le"], pv=["1.5", "10"]) == "(game:paper) eur>=1.5 tix<=10"
-    assert q(pc="usd", po="ne", pv="5") == "(game:paper)"  # Scryfall's price form has no "not equal"
+    assert q(pc="usd", po="ne", pv="5") == "(game:paper)"
     assert q(pc="usd", po="lt", pv="-5") == "(game:paper)"
 
 
@@ -165,7 +159,6 @@ def test_everything_together_matches_scryfalls_own_order() -> None:
         prefer="oldest",
         **{"is": ["foil", "-promo"]},
     )
-    # the same terms Scryfall's advanced form wrote for these choices (2026-10-14)
     for term in (
         "bolt",
         "(oracle:deals oracle:3)",
@@ -259,7 +252,6 @@ def test_text_is_trimmed_and_capped(raw: str) -> None:
     assert len(f.name) <= cq.MAX_TEXT and f.name == f.name.strip()
 
 
-# -- the live results API -----------------------------------------------------------------------
 async def test_the_api_needs_a_sign_in(stack: Stack) -> None:
     r = await stack.h.http.get("/cards/api/search?q=sol")
     assert r.status_code == 401
@@ -280,9 +272,8 @@ async def test_the_api_answers_the_page_html_and_pages_on(stack: Stack) -> None:
         assert r.headers["cache-control"] == "no-store"
         r = await b.http.get("/cards/api/search", params={"t": "land", "page": "2"})
         d2 = r.json()
-        assert d2["ok"] and d2["page"] == 2 and not d2["html"].startswith("<ul")  # rows only, to append
+        assert d2["ok"] and d2["page"] == 2 and not d2["html"].startswith("<ul")
         assert "data-card=" in d2["html"]
-        # nothing chosen: no request to Scryfall, an empty answer the page shows its help for
         n = len(stack.sf.searches)
         d3 = (await b.http.get("/cards/api/search")).json()
         assert d3["ok"] and d3["empty"] and len(stack.sf.searches) == n
@@ -298,7 +289,7 @@ async def test_a_page_already_read_is_not_asked_again(stack: Stack) -> None:
         await b.http.get("/cards/api/search", params={"q": "sol"})
         await b.http.get("/cards", params={"q": "sol"})
         assert len(stack.sf.searches) == n
-        await b.http.get("/cards/api/search", params={"q": "sol", "order": "cmc"})  # another order: asked
+        await b.http.get("/cards/api/search", params={"q": "sol", "order": "cmc"})
         assert len(stack.sf.searches) == n + 1
         assert stack.sf.searches[-1]["order"] == "cmc" and stack.sf.searches[-1]["dir"] == "auto"
     finally:
@@ -312,9 +303,9 @@ async def test_the_list_view_is_drawn_and_remembered(stack: Stack) -> None:
         d = r.json()
         assert d["html"].startswith("<ul class='cardlist' id='cardgrid' data-view='list' data-linked>")
         assert "class='nmb' data-open>Sol Ring</button>" in d["html"]
-        assert stack.h.db.get_pref("user-1", "view.cards") == "list"  # on the account (0.7.29)
+        assert stack.h.db.get_pref("user-1", "view.cards") == "list"
         r = await b.http.get("/cards", params={"q": "sol"})
-        assert "class='cardlist'" in r.text  # the remembered view
+        assert "class='cardlist'" in r.text
         assert "value='list' checked" in r.text
     finally:
         await b.aclose()
@@ -325,10 +316,10 @@ async def test_printing_searches_pin_the_printing_on_add(stack: Stack) -> None:
     try:
         d = (await b.http.get("/cards/api/search", params={"q": "sol ring", "prints": "1"})).json()
         assert "data-printing" in d["html"].split(">")[0]
-        assert d["html"].count("data-add='Sol Ring'") == 3  # each printing its own tile
+        assert d["html"].count("data-add='Sol Ring'") == 3
         assert "data-set-code=" in d["html"] and "data-number=" in d["html"]
         d = (await b.http.get("/cards/api/search", params={"q": "sol ring"})).json()
-        assert "data-set-code=" not in d["html"]  # one card: the default printing goes in
+        assert "data-set-code=" not in d["html"]
     finally:
         await b.aclose()
 
@@ -360,30 +351,25 @@ async def test_the_options_list_sets_blocks_types_and_criteria_once_a_day(stack:
         assert r.headers["cache-control"] == "private, max-age=3600"
         n = len(stack.sf.requests)
         await b.http.get("/cards/api/options")
-        assert len(stack.sf.requests) == n  # kept a day
+        assert len(stack.sf.requests) == n
     finally:
         await b.aclose()
 
 
 async def test_the_options_never_wait_on_scryfall_or_a_lookup_slot(stack: Stack) -> None:
-    """The type picker took about 30 seconds to fill. Opening the page starts the read in the
-    background; the lists held are answered at once, also while the member's lookups are all in
-    use and while a day-old read is refreshed (Scryfall failing meanwhile keeps the old lists)."""
     import asyncio
 
     scan = stack.gw.scan
     b = await linked(stack)
     try:
         assert (await b.http.get("/cards")).status_code == 200
-        assert scan._options_task is not None  # the page load started the read
+        assert scan._options_task is not None
         await asyncio.wait_for(asyncio.shield(scan._options_task), 5)
         assert any(u.endswith("/sets") for _m, u in stack.sf.requests)
-        # every lookup slot of this member taken (searches running): the lists still come
         scan._lookups["user-1"] = 4
         d = (await b.http.get("/cards/api/options")).json()
         assert d["ok"] and not d["partial"] and d["sets"], d
         scan._lookups.pop("user-1")
-        # a day later, with Scryfall down: answered at once from the lists held, read again behind
         scan._options_at -= 2 * 24 * 3600
         stack.gw.scan.scryfall.catalogs._items.clear()
         stack.sf.fail_with = 503
@@ -391,7 +377,7 @@ async def test_the_options_never_wait_on_scryfall_or_a_lookup_slot(stack: Stack)
         assert d["ok"] and not d["partial"] and {s["code"] for s in d["sets"]} == {"c16", "ice", "csp"}
         await asyncio.wait_for(asyncio.shield(scan._options_task), 5)
         d = (await b.http.get("/cards/api/options")).json()
-        assert not d["partial"] and d["types"], d  # an incomplete read never replaces complete lists
+        assert not d["partial"] and d["types"], d
     finally:
         stack.sf.fail_with = None
         await b.aclose()
@@ -424,37 +410,31 @@ async def test_the_page_keeps_every_filter_in_its_controls(stack: Stack) -> None
         assert "name='prints' value='1' checked" in t
         assert "<option value='cmc' selected>Mana value</option>" in t
         assert "name='stv' value='4'" in t
-        assert (
-            "<details class='cs-more' id='cs-more-filters' open>" in t
-        )  # a field under More filters is in use
+        assert "<details class='cs-more' id='cs-more-filters' open>" in t
     finally:
         await b.aclose()
 
 
-# -- 0.7.28 review: the free-text boxes keep their grouping; a long search is refused whole ------
 def test_the_free_text_boxes_cannot_escape_their_brackets() -> None:
-    # Scryfall's syntax box: a closing bracket cannot end its group early, an open one is closed
     assert q(x=") or (game:arena") == "(game:paper) (or game:arena)"
     assert q(x="t:goblin (") == "(game:paper) (t:goblin)"
     assert q(x="(t:goblin or t:elf) c:r") == "(game:paper) ((t:goblin or t:elf) c:r)"
-    assert q(x='o:"(" t:elf') == '(game:paper) (o:"(" t:elf)'  # a bracket in quotes is a word
-    assert q(x='o:"draw t:elf') == "(game:paper) (o:draw t:elf)"  # an unpaired quote goes
-    assert q(x='o:"x\\" t:elf') == '(game:paper) (o:"x" t:elf)'  # a backslash cannot hide a quote
+    assert q(x='o:"(" t:elf') == '(game:paper) (o:"(" t:elf)'
+    assert q(x='o:"draw t:elf') == "(game:paper) (o:draw t:elf)"
+    assert q(x='o:"x\\" t:elf') == '(game:paper) (o:"x" t:elf)'
     assert q(x="t:elf\\") == "(game:paper) (t:elf)"
     assert q(x=")") == "(game:paper)"
-    # the name: an "or" stays among the name's words, an unpaired quote goes
     assert q(q="bolt or game:arena") == "(bolt or game:arena) (game:paper)"
     assert q(q='"fire or ice"') == '"fire or ice" (game:paper)'
     assert q(q='bolt"', r="m") == "bolt (game:paper) rarity:m"
     assert q(q="lightning bolt") == "lightning bolt (game:paper)"
-    # a word box: a backslash at the end cannot hide the closing quote
     assert q(o="foo\\") == "oracle:foo (game:paper)"
 
 
 def test_a_long_search_keeps_every_filter() -> None:
     many = [f"{'abcdefghij' * 3}{i:02d}" for i in range(40)]
     built = q(t=many)
-    assert len(built) > cq.MAX_QUERY and built.endswith("(game:paper)")  # not cut: refused instead
+    assert len(built) > cq.MAX_QUERY and built.endswith("(game:paper)")
 
 
 async def test_a_search_too_long_for_scryfall_is_refused_not_cut(stack: Stack) -> None:
@@ -468,7 +448,7 @@ async def test_a_search_too_long_for_scryfall_is_refused_not_cut(stack: Stack) -
         assert d["message"] == "This search is too long. Remove some filters or words."
         r = await b.http.get("/cards", params=params)
         assert "This search is too long. Remove some filters or words." in r.text
-        assert len(stack.sf.searches) == n  # nothing went to Scryfall
+        assert len(stack.sf.searches) == n
     finally:
         await b.aclose()
 

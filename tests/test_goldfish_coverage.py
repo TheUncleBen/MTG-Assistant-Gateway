@@ -1,7 +1,3 @@
-"""The solo test's coverage at the top of a report (assistant tool review, 2026-10-28): a kill rate
-said with no word that a third of the deck, the commander among it, was played without its effect.
-The research service sends its result as text only, with the metrics in a JSON block."""
-
 from __future__ import annotations
 
 import json
@@ -43,7 +39,6 @@ def _text(honesty: dict) -> str:
 
 
 def _block() -> dict:
-    # what the gateway keeps of the research service's answer: its text, no structured data
     return {"tool": "goldfish_run", "ok": True, "text": _text(HONESTY)}
 
 
@@ -71,10 +66,8 @@ def test_coverage_leads_the_report() -> None:
     assert "2 cards were played without their effect" in cov["note"]
     assert "the commander's abilities beyond combat are not modeled" in cov["note"]
     assert "less reliable" in cov["note"]
-    # saved card models are named: another assistant's model changes this run too
     gf["kept_models"] = [{"name": "Aetherflux Reservoir"}]
     assert "1 saved card model (Aetherflux Reservoir)" in solo_coverage(gf, deck_size=100)["note"]
-    # no simulation, no coverage
     assert solo_coverage({"tool": "goldfish_run", "ok": False, "text": "x"}, deck_size=100) is None
 
 
@@ -103,7 +96,6 @@ def test_an_ab_says_each_commander_is_cast_from_the_command_zone() -> None:
     assert "Galadriel, Light of Valinor (drawn 0%)" not in a
     assert "Galadriel, Light of Valinor (commander, cast from the command zone;" in a
     assert "Ghostly Prison (drawn 12%)" in a
-    # deck B's commander is another card: its line is left as it is
     assert "Galadriel, Light of Valinor (drawn 4%)" in b
 
 
@@ -118,11 +110,11 @@ async def test_the_forge_view_carries_the_forge_result(tmp_path) -> None:
     db = Database(tmp_path / "t.sqlite")
     db.upsert_user("alice", email=None, name=None, preferred_username=None, groups=[])
     fake = FakeForge()
-    reports = ReportService(db, _Decks(), None, forge=fake.client(), forge_games=4)  # type: ignore[arg-type]
+    reports = ReportService(db, _Decks(), None, forge=fake.client(), forge_games=4)
     out = await reports.run("alice", "42", games=300, options={"seed": 7})
-    await reports.starts_settled()  # handed to Forge in the background, after the answer
+    await reports.starts_settled()
     out = reports.get("alice", out["report_id"])
-    assert reports.forge_only("alice", out["report_id"])["forge_result"] is None  # still playing
+    assert reports.forge_only("alice", out["report_id"])["forge_result"] is None
     fake.finish(out["forge"]["job_id"], [1, 2, 1, 1])
     await asyncio.wait_for(reports._forge_task, timeout=20)
     view = reports.forge_only("alice", out["report_id"])
@@ -143,9 +135,6 @@ def test_a_handful_of_forge_games_is_said_to_tell_little() -> None:
 
 
 def test_solo_numbers_are_never_called_a_floor() -> None:
-    """With no opponents to interact, a solo test usually makes a deck look faster than it is at a
-    table (independent review IR-07). Calling its numbers "a floor" said the opposite: that the deck
-    is at least this fast. Every place that describes the solo test's numbers says they overstate."""
     from pathlib import Path
 
     from mtg_gateway import guide, report_page

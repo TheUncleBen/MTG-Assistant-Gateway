@@ -1,7 +1,3 @@
-"""Release 0.7.29, approvals and proposals: a waiting change checked again against the deck as it
-is now, what auto mode still asks about, and the card's
-approval code."""
-
 from __future__ import annotations
 
 import time
@@ -37,7 +33,6 @@ def _card(ark, name: str) -> dict:
 
 
 def _edit_elsewhere(ark, name: str = "Acidic Slime", by: int = 1) -> None:
-    """A change made on archidekt.com: another count, and Archidekt's updated time moves."""
     _card(ark, name)["quantity"] += by
     ark.decks[42]["updatedAt"] = "2026-10-05T00:00:00Z"
 
@@ -46,14 +41,11 @@ async def _get(h, token: str, pid: str) -> dict:
     return structured(await call(h, token, "get_proposal", {"proposal_id": pid}))
 
 
-# -- worked out again on the deck as it is now -------------------------------------------------------
-
-
 async def test_a_change_elsewhere_that_leaves_the_rows_alone_still_applies(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     p = await _propose(h, token)
-    _edit_elsewhere(ark)  # another card: the Forest row reads exactly as reviewed
+    _edit_elsewhere(ark)
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert out["ok"] and out["state"] == "applied", out
     assert _card(ark, "Forest")["quantity"] == 14 and _card(ark, "Acidic Slime")["quantity"] == 2
@@ -63,7 +55,7 @@ async def test_a_change_elsewhere_to_the_same_card_needs_a_look_and_sends_nothin
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     p = await _propose(h, token)
-    _edit_elsewhere(ark, "Forest", 2)  # 15 -> 17 on Archidekt: "15 -> 14" is no longer what happens
+    _edit_elsewhere(ark, "Forest", 2)
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert out["ok"] is False and out["error"] == "stale", out
     assert out["state"] == "pending" and out["status"] == "needs_look"
@@ -72,17 +64,15 @@ async def test_a_change_elsewhere_to_the_same_card_needs_a_look_and_sends_nothin
     got = await _get(h, token, p["proposal_id"])
     assert got["state"] == "pending" and got["status"] == "needs_look" and got["out_of_date"] is True
     assert got["status_reason"] == (
-        "The deck changed. Reviewed: 15 -> 14 Forest. Now it would be: 17 -> 14 Forest."
+        "The deck changed. Reviewed: Remove 1 Forest (15 -> 14). Now it would be: Remove 3 Forest (17 -> 14)."
     ), got["status_reason"]
     assert got["next_step"].startswith("Needs a look:") and got["assistant_may_apply"] is False
-    # The deck goes back to how it was: the next check finds it fits again, and it applies.
     _card(ark, "Forest")["quantity"] = 15
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert out["ok"] and out["state"] == "applied", out
 
 
 async def test_an_apply_checks_the_decks_other_waiting_changes_at_no_cost(stack: Stack) -> None:
-    """The verify read of an apply re-checks the deck's other waiting changes."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     first = await _propose(h, token)
@@ -93,8 +83,7 @@ async def test_an_apply_checks_the_decks_other_waiting_changes_at_no_cost(stack:
     assert len(ark.calls) > reads
     a, b = await _get(h, token, fits["proposal_id"]), await _get(h, token, clash["proposal_id"])
     assert a["status"] == "updated" and "still does exactly what was reviewed" in a["status_reason"]
-    assert b["status"] == "needs_look" and "14 -> 10 Forest" in b["status_reason"], b
-    # "Updated" moved its baseline: it applies without another look
+    assert b["status"] == "needs_look" and "Remove 4 Forest (14 -> 10)" in b["status_reason"], b
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": fits["proposal_id"]}))
     assert out["ok"] and out["state"] == "applied", out
 
@@ -122,7 +111,7 @@ async def test_a_deck_deletion_and_a_copy_stay_strict(stack: Stack) -> None:
     gw = h.app.state.gateway
     clone = structured(await call(h, token, "propose_clone_deck", {"deck_id": "42"}))
     assert clone["ok"], clone
-    _edit_elsewhere(ark)  # unrelated to anything the copy "reviews", but a copy copies it all
+    _edit_elsewhere(ark)
     deck = await gw.decks.get_deck(SUB, "42")
     row = gw.db.get_proposal(clone["proposal_id"], SUB)
     assert recheck.check(gw.decks, SUB, row, deck) == ("needs_look", recheck.REASON_CHANGED)
@@ -139,11 +128,11 @@ async def test_a_details_change_needs_a_look_when_the_deck_already_has_it(stack:
     p = structured(
         await call(h, token, "propose_deck_details", {"deck_id": "42", "details": {"name": "New name"}})
     )
-    _edit_elsewhere(ark)  # cards only: the name row is as reviewed
+    _edit_elsewhere(ark)
     gw = h.app.state.gateway
     deck = await gw.decks.get_deck(SUB, "42")
     assert gw.decks.recheck_waiting(SUB, deck) == {p["proposal_id"]: "updated"}
-    ark.decks[42]["name"] = "New name"  # renamed by hand meanwhile
+    ark.decks[42]["name"] = "New name"
     ark.decks[42]["updatedAt"] = "2026-10-06T00:00:00Z"
     deck = await gw.decks.get_deck(SUB, "42")
     assert gw.decks.recheck_waiting(SUB, deck) == {p["proposal_id"]: "needs_look"}
@@ -173,12 +162,8 @@ async def test_the_deck_sync_records_the_status_with_the_proposal(stack: Stack) 
     h.app.state.gateway.decks.deck_lists.clear()
     out = await sync.check(SUB)
     assert out["flagged"] == [p["proposal_id"]], out
-    # stored, so a restart (a new sync with no memory) still shows it
     row = h.db.get_proposal(p["proposal_id"], SUB)
     assert row["status"] == "needs_look" and row["status_reason"].startswith("rows:")
-
-
-# -- what an assistant may apply itself ---------------------------------------------------------------
 
 
 async def test_auto_mode_still_asks_about_restores_new_decks_commanders_and_big_edits(stack: Stack) -> None:
@@ -206,17 +191,15 @@ async def test_auto_mode_still_asks_about_restores_new_decks_commanders_and_big_
     details = structured(
         await call(h, token, "propose_deck_details", {"deck_id": "42", "details": {"name": "Auto name"}})
     )
-    assert details["risk"] == "high" and details["assistant_may_apply"] is True  # applies in auto
+    assert details["risk"] == "high" and details["assistant_may_apply"] is True
     clone = structured(await call(h, token, "propose_clone_deck", {"deck_id": "42"}))
     assert clone["assistant_may_apply"] is True
-    # the big-edit limit is the admin setting
     h.app.state.gateway.decks.live.set("auto_big_edit_rows", 30, by="admin")
     again = await _get(h, token, big["proposal_id"])
     assert again["assistant_may_apply"] is True
 
 
 async def test_a_note_changed_by_another_app_is_never_applied_by_an_assistant(stack: Stack) -> None:
-    """Whatever its rows, in every mode."""
     h = stack.h
     token = await linked_user(stack)
     p = await _propose(h, token)
@@ -237,7 +220,6 @@ async def test_a_note_changed_by_another_app_is_never_applied_by_an_assistant(st
 
 
 async def test_a_held_note_waits_for_the_member_who_may_still_apply_it(stack: Stack) -> None:
-    """An assistant never applies a held note; the member's press does."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     base = await _propose(h, token, [{"action": "add", "card_name": "Arcane Signet"}])
@@ -256,17 +238,12 @@ async def test_a_held_note_waits_for_the_member_who_may_still_apply_it(stack: St
     assert done["ok"] and done["state"] == "applied", done
 
 
-# -- the card's approval code ---------------------------------------------------------------------------
-
-
 async def test_the_card_draws_buttons_only_in_the_app_that_made_the_note(stack: Stack) -> None:
-    """get_proposal in another app used to draw buttons that always failed with
-    invalid_approval. Now that card has no code and sends the member to the review page."""
     h = stack.h
     await linked_user(stack)
     chatgpt, _ = await _app_token(h, "ChatGPT")
     claude, _ = await _app_token(h, "Claude")
-    big = [{"action": "add", "card_name": f"Card {i}"} for i in range(21)]  # waits even in auto
+    big = [{"action": "add", "card_name": f"Card {i}"} for i in range(21)]
     p = structured(await call(h, chatgpt, "propose_deck_changes", {"deck_id": "42", "changes": big}))
     mine = await card_read(h, chatgpt, p["proposal_id"])
     assert (mine.get("_meta") or {}).get(APPROVAL_META_KEY) and not structured(mine).get("card_other_app")
@@ -276,7 +253,6 @@ async def test_the_card_draws_buttons_only_in_the_app_that_made_the_note(stack: 
 
 
 async def test_a_card_of_an_earlier_version_is_refused_as_replaced(stack: Stack) -> None:
-    """An amend makes the old card's code stop working, with the design's words."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -286,7 +262,7 @@ async def test_a_card_of_an_earlier_version_is_refused_as_replaced(stack: Stack)
         p["proposal_id"],
         SUB,
         expect_version=1,
-        changes=h.db.get_proposal(p["proposal_id"], SUB)["changes"],  # as stored (card_name)
+        changes=h.db.get_proposal(p["proposal_id"], SUB)["changes"],
         rows=p["rows"],
         diff_text=p["diff"],
         by_client=h.db.get_proposal(p["proposal_id"], SUB)["created_by_client"],
@@ -306,9 +282,6 @@ async def test_a_card_of_an_earlier_version_is_refused_as_replaced(stack: Stack)
 async def test_asking_the_assistant_to_apply_a_note_that_needs_a_press_answers_plainly(
     stack: Stack,
 ) -> None:
-    """apply_proposal of a change the member must approve answered with the card drawn again
-    (0.7.29). Since 0.7.46 apply_proposal draws no card (owner decision C3): its answer is a plain
-    refusal, not a failed tool, naming the proposal and where the member approves it."""
     h = stack.h
     token = await linked_user(stack)
     big = [{"action": "add", "card_name": f"Card {i}"} for i in range(21)]
@@ -321,10 +294,8 @@ async def test_asking_the_assistant_to_apply_a_note_that_needs_a_press_answers_p
 
 
 async def test_social_actions_are_approved_on_the_card_and_never_by_the_assistant(stack: Stack) -> None:
-    """A like gets Approve on the card; the assistant's apply is refused; a deck
-    deletion keeps the review page only."""
     h, ark = stack.h, stack.ark
-    ark.private.discard(43)  # amy's deck is public: someone else's deck to like
+    ark.private.discard(43)
     token = await linked_user(stack)
     like = structured(
         await account_call(h, token, "propose_deck_social", {"deck_id": "43", "action": "like"})
@@ -337,9 +308,6 @@ async def test_social_actions_are_approved_on_the_card_and_never_by_the_assistan
     gone = structured(await call(h, token, "propose_delete_deck", {"deck_id": "42"}))
     res = await call(h, token, "get_proposal", {"proposal_id": gone["proposal_id"]})
     assert not (res.get("_meta") or {}).get(APPROVAL_META_KEY)
-
-
-# -- the expiry ------------------------------------------------------------------------------------------
 
 
 async def test_a_new_note_waits_seven_days_by_default(stack: Stack) -> None:

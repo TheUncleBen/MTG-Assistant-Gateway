@@ -1,7 +1,3 @@
-"""Security round 4 (web): pending sign-ins survive an anonymous flood, the client metadata
-document cache and fetcher are bounded, deeply nested JSON is a 400, and every response carries
-HSTS and a CSP that forbids framing."""
-
 from __future__ import annotations
 
 import re
@@ -22,13 +18,11 @@ from tests.test_admin import _with_admin, admin_browser
 from tests.test_cimd import CLIENT_URL, DocHost, document, start
 from tests.test_decks_and_proxy import Browser
 
-# Public (globally routable) addresses: only those are rate-limited (documentation ranges are not).
 VICTIM_IP = "5.6.8.10"
 ATTACKER_IPS = [f"5.6.7.{i}" for i in range(1, 5)]
 
 
 def _from(h: Harness, ip: str) -> httpx.AsyncClient:
-    """A browser (own cookie jar) whose requests arrive from ``ip``."""
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=h.app, client=(ip, 40000)), base_url=GATEWAY)
 
 
@@ -50,7 +44,6 @@ def _count(h: Harness, table: str) -> int:
 
 
 def _no_rate_limit(h: Harness) -> None:
-    """Switch the per-network rate limit off, to test what the table caps do on their own."""
     h.app.state.gateway.provider.login_limiter = LoginStartLimiter(per_minute=10**9)
 
 
@@ -62,13 +55,12 @@ async def _finish_browser_login(h: Harness, browser: httpx.AsyncClient, started:
 
 
 async def _finish_mcp_login(h: Harness, browser: httpx.AsyncClient, started: httpx.Response) -> None:
-    """Approve the consent page and come back from the IdP, all in ``browser``."""
     loc = started.headers["location"]
     assert loc.startswith(f"{GATEWAY}/authorize/confirm?"), loc
     login_id = parse_qs(urlparse(loc).query)["state"][0]
     page = await browser.get("/authorize/confirm", params={"state": login_id})
     assert page.status_code == 200, page.text
-    csrf = re.search(r"name='csrf' value='([0-9a-f]+)'", page.text).group(1)  # type: ignore[union-attr]
+    csrf = re.search(r"name='csrf' value='([0-9a-f]+)'", page.text).group(1)
     shown = consent_stamp(h.settings, login_id)
     go = await browser.post(
         "/authorize/confirm", data={"state": login_id, "csrf": csrf, "action": "approve", "shown": shown}
@@ -83,9 +75,6 @@ async def _finish_mcp_login(h: Harness, browser: httpx.AsyncClient, started: htt
     assert done.headers["location"].startswith("https://client.test/cb") and q.get("code"), done.headers
 
 
-# -- a flood of anonymous sign-in starts cannot push out other people's pending logins -----
-
-
 async def test_flood_from_other_networks_does_not_evict_pending_sign_ins(
     gw: Harness, monkeypatch: pytest.MonkeyPatch
 ):
@@ -95,13 +84,10 @@ async def test_flood_from_other_networks_does_not_evict_pending_sign_ins(
     member_client = await gw.register()
     attacker_client = await gw.register()
     victim = _from(gw, VICTIM_IP)
-    # The victim starts a browser sign-in and an AI-client sign-in, then goes to the IdP.
     page_login = await victim.get("/login", params={"next": "/account"})
     assert page_login.status_code == 302
     mcp_login = await victim.get("/authorize", params=_authorize_params(member_client["client_id"]))
     assert mcp_login.status_code == 302
-    # Meanwhile: cookie-less /login and /authorize with the attacker's own client and with the
-    # member's client, from several addresses, far past every cap.
     for ip in ATTACKER_IPS:
         async with _from(gw, ip) as a:
             for i in range(60):
@@ -119,8 +105,6 @@ async def test_flood_from_other_networks_does_not_evict_pending_sign_ins(
 async def test_flood_with_one_client_only_evicts_that_clients_logins(
     gw: Harness, monkeypatch: pytest.MonkeyPatch
 ):
-    # Everyone arrives from one address here (a proxy the gateway does not trust): the per-client
-    # cap still keeps an attacker's own client from pushing out the web sign-in.
     monkeypatch.setattr(dbmod, "MAX_LOGIN_SESSIONS", 60)
     monkeypatch.setattr(dbmod, "MAX_LOGIN_SESSIONS_PER_CLIENT", 20, raising=False)
     _no_rate_limit(gw)
@@ -165,11 +149,10 @@ async def test_sign_in_starts_are_rate_limited_per_network(gw: Harness):
         r = await a.get("/authorize", params=_authorize_params(client["client_id"]))
         assert r.status_code == 400 and "temporarily_unavailable" in r.text
         assert _count(gw, "login_sessions") == before
-    # Another address, and requests straight from a trusted proxy address, are not affected.
     async with _from(gw, VICTIM_IP) as v:
         assert (await v.get("/login")).status_code == 302
     for _ in range(10):
-        assert (await gw.http.get("/login")).status_code == 302  # 127.0.0.1
+        assert (await gw.http.get("/login")).status_code == 302
 
 
 def test_login_source_groups_ipv6_by_64_and_limiter_refills():
@@ -180,7 +163,7 @@ def test_login_source_groups_ipv6_by_64_and_limiter_refills():
     lim = LoginStartLimiter(per_minute=2)
     assert lim.allow("a", 0) and lim.allow("a", 0) and not lim.allow("a", 0)
     assert lim.allow("b", 0)
-    assert lim.allow("a", 30.0)  # one token back after half a minute
+    assert lim.allow("a", 30.0)
 
 
 def test_trim_prefers_the_busiest_network(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -202,9 +185,6 @@ def _db_count(d: dbmod.Database, table: str = "login_sessions") -> int:
         return d._conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
 
 
-# -- the client metadata document cache is bounded ---------------------------------------
-
-
 def test_metadata_document_record_is_bounded():
     with pytest.raises(CimdError, match="longer than"):
         validate_document(CLIENT_URL, document(redirect_uris=["https://client.example/" + "a" * 2100]))
@@ -221,7 +201,6 @@ def test_metadata_document_record_is_bounded():
 
 
 async def cimd_sign_in(gw: Harness) -> None:
-    """A member completes a sign-in through the metadata-document client CLIENT_URL."""
     r, _ = await start(gw)
     assert r.status_code == 302, r.text
     done = await gw.callback(await gw.idp_leg(r))
@@ -238,11 +217,11 @@ async def test_cimd_cache_is_capped_per_site_and_in_all(
     docs = DocHost()
     docs.serve()
     async with running(Harness(make_settings(tmp_path), idp, cimd=docs.fetcher())) as gw:
-        await cimd_sign_in(gw)  # a real client signs in once
+        await cimd_sign_in(gw)
         sites = ("attacker.example", "attacker2.example", "attacker3.example")
         for n, site in enumerate(sites):
             for i in range(30):
-                host = f"h{i}.{site}"  # every document on its own subdomain
+                host = f"h{i}.{site}"
                 docs.addresses[host] = [f"93.184.216.{50 + n}"]
                 url = f"https://{host}/c.json"
                 docs.serve(url, body=document(client_id=url, redirect_uris=[f"https://{host}/cb"]))
@@ -250,15 +229,12 @@ async def test_cimd_cache_is_capped_per_site_and_in_all(
                 assert r.status_code == 302, r.text
         with gw.db._lock:
             rows = [r[0] for r in gw.db._conn.execute("SELECT client_id FROM cimd_clients")]
-        assert len(rows) <= 12 + 1  # the signed-in client is kept on top of the cap
-        assert CLIENT_URL in rows  # never pushed out
+        assert len(rows) <= 12 + 1
+        assert CLIENT_URL in rows
         for site in sites:
             assert sum(1 for u in rows if (urlparse(u).hostname or "").endswith(site)) <= 5
         gw.db.purge_expired()
         assert gw.db.cimd_client_known(CLIENT_URL)
-
-
-# -- the metadata fetcher is not a relay for GETs to other sites --------------------------
 
 
 def test_client_id_with_query_string_is_refused():
@@ -275,7 +251,6 @@ async def test_failed_host_is_not_fetched_again_through_other_paths():
         with pytest.raises(CimdError):
             await f.fetch(f"https://victim.example/api/expensive/{i}")
     assert len([u for u in docs.requests if "victim.example" in u]) == 1
-    # A client the gateway accepted before on that host is still fetched.
     good = "https://victim.example/oauth/client.json"
     docs.serve(good, body=document(client_id=good, redirect_uris=["https://victim.example/cb"]))
     with pytest.raises(CimdThrottled):
@@ -296,7 +271,7 @@ async def test_new_metadata_urls_are_rate_limited_per_site(monkeypatch: pytest.M
         await f.fetch(f"https://client.example/c/{i}.json")
     with pytest.raises(CimdThrottled, match="too many"):
         await f.fetch("https://client.example/c/3.json")
-    await f.fetch("https://client.example/c/4.json", known=True)  # accepted before: not limited
+    await f.fetch("https://client.example/c/4.json", known=True)
     assert len(docs.requests) == 4
     await f.aclose()
 
@@ -311,7 +286,6 @@ async def test_relay_through_authorize_is_cut_off(tmp_path: Path, idp: FakeIdP):
             r, _ = await start(gw, client_id=f"https://victim.example/api/expensive/{i}")
             assert r.status_code == 400
         assert len([u for u in docs.requests if "victim.example" in u]) <= 1
-        # A real client on another host still signs in.
         docs.serve()
         r, _ = await start(gw)
         assert r.status_code == 302
@@ -322,17 +296,12 @@ async def test_known_client_still_signs_in_while_its_host_is_blocked(tmp_path: P
     docs.serve(headers={"cache-control": "max-age=300"})
     async with running(Harness(make_settings(tmp_path), idp, cimd=docs.fetcher())) as gw:
         await cimd_sign_in(gw)
-        # Junk addresses on the client's host block new ones there for a minute...
         r, _ = await start(gw, client_id="https://client.example/junk")
         assert r.status_code == 400
-        # ...but the cached document expiring does not lock the real client out.
         with gw.db._lock:
             gw.db._conn.execute("UPDATE cimd_clients SET expires_at = 1")
         r, _ = await start(gw)
         assert r.status_code == 302, r.text
-
-
-# -- deeply nested JSON bodies are a 400, not a 500 ---------------------------------------
 
 
 async def test_deeply_nested_json_is_a_client_error(tmp_path: Path, idp: FakeIdP):
@@ -340,10 +309,10 @@ async def test_deeply_nested_json_is_a_client_error(tmp_path: Path, idp: FakeIdP
     async with running(_with_admin(Harness(settings, idp))) as gw:
         b = await admin_browser(gw)
         page = await b.http.get("/scan")
-        csrf = re.search(r'"csrf": "([0-9a-f]+)"', page.text).group(1)  # type: ignore[union-attr]
+        csrf = re.search(r'"csrf": "([0-9a-f]+)"', page.text).group(1)
         b.http._transport = httpx.ASGITransport(app=gw.app, raise_app_exceptions=False)
         headers = {"content-type": "application/json", "x-csrf-token": csrf}
-        deep = "[" * 15_000  # past the json module's recursion limit, under every body cap
+        deep = "[" * 15_000
         for path in (
             "/scan/api/sessions",
             "/scan/api/resolve",
@@ -366,9 +335,6 @@ async def test_deeply_nested_metadata_document_is_rejected():
     with pytest.raises(CimdError, match="not valid JSON"):
         await f.fetch(CLIENT_URL)
     await f.aclose()
-
-
-# -- HSTS on every response, and no page can be framed -----------------------------
 
 
 async def test_every_response_carries_hsts_on_https(gw: Harness):

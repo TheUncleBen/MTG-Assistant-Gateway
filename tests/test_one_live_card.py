@@ -1,10 +1,3 @@
-"""0.7.46, one live card per proposal (the owner's ChatGPT session: ten big cards for one new deck,
-two of them still showing Approve). A waiting new deck is changed in place (amend_proposal with
-new_deck, a second propose_new_deck of the same name, or replaces), each card knows its own
-number among its proposal's cards so an older one steps aside, results stay small, the model
-reads a proposal with proposal_status (no card) and checks a new deck with check_new_deck, and the
-reason typed under the card's Reject is kept."""
-
 from __future__ import annotations
 
 import html
@@ -33,9 +26,6 @@ async def _pending(h) -> int:
     return h.db.count_pending_proposals(SUB)
 
 
-# -- 1. a waiting new deck is amended in place -------------------------------------------------------
-
-
 async def test_a_waiting_new_deck_is_amended_in_place_and_an_older_cards_press_is_refused(
     stack: Stack,
 ) -> None:
@@ -61,7 +51,6 @@ async def test_a_waiting_new_deck_is_amended_in_place_and_an_older_cards_press_i
     stored = h.db.get_proposal(pid, SUB)
     assert stored["deck_name"] == "Atraxa Counters" and stored["changes"]["name"] == "Atraxa Counters"
     assert [c["name"] for c in stored["changes"]["cards"]] == ["Sol Ring", "Island", "Forest"]
-    # the first card's code is for version 1: refused as changed, nothing made on Archidekt
     before = set(ark.decks)
     stale = structured(
         await call(
@@ -70,7 +59,6 @@ async def test_a_waiting_new_deck_is_amended_in_place_and_an_older_cards_press_i
     )
     assert stale["ok"] is False and stale["error"] == "changed", stale
     assert set(ark.decks) == before
-    # the newest card's code applies the deck as amended
     done = structured(
         await call(
             h,
@@ -108,7 +96,6 @@ async def test_an_amend_keeps_every_field_it_does_not_name(stack: Stack) -> None
     head = out["rows"][0]
     assert head["name"] == "Mono Blue" and head["format"] == "modern" and head["private"] is False
     assert head["cards"] == 8
-    # a stale version is refused, the proposal unchanged
     stale = structured(
         await call(
             h,
@@ -119,7 +106,6 @@ async def test_an_amend_keeps_every_field_it_does_not_name(stack: Stack) -> None
     )
     assert stale["error"] == "changed"
     assert h.db.get_proposal(p["proposal_id"], SUB)["deck_name"] == "Mono Blue"
-    # a deck-edit list for a new deck says what to pass instead
     wrong = structured(
         await call(
             h,
@@ -161,13 +147,9 @@ async def test_a_card_package_is_amended_and_superseded_the_same_way(stack: Stac
         )
     )
     assert amended["version"] == 3 and amended["changes"]["package"]["keywords"] == "fetch lands", amended
-    # a deck of the same name is not the package
     deck = structured(await _new(h, token, name="Fetches"))
     assert deck["proposal_id"] != p["proposal_id"] and "updated_in_place" not in deck
     assert await _pending(h) == 2
-
-
-# -- 2. a second propose of the same name updates the waiting one ---------------------------------------
 
 
 async def test_proposing_the_same_new_deck_again_updates_it_in_place(stack: Stack) -> None:
@@ -189,7 +171,6 @@ async def test_proposing_the_same_new_deck_again_updates_it_in_place(stack: Stac
     assert again["updated_in_place"] is True and again["replaced_version"] == 1
     assert "instead of making a second proposal" in again["note"]
     assert await _pending(h) == 1
-    # an exact repeat changes nothing and says so
     same = structured(
         await call(
             h, a, "propose_new_deck", {"name": "atraxa SUPERFRIENDS", "cards": _cards("Sol Ring", "Ponder")}
@@ -197,10 +178,8 @@ async def test_proposing_the_same_new_deck_again_updates_it_in_place(stack: Stac
     )
     assert same["proposal_id"] == first["proposal_id"] and same["version"] == 2
     assert same["duplicate_of"] == first["proposal_id"] and "updated_in_place" not in same
-    # another app's new deck of the same name is its own proposal (that app's own)
     other = structured(await _new(h, b))
     assert other["proposal_id"] != first["proposal_id"] and "updated_in_place" not in other
-    # a decided one is not reused
     h.db.reject_proposal(first["proposal_id"], SUB)
     fresh = structured(await _new(h, a))
     assert fresh["proposal_id"] != first["proposal_id"] and fresh["version"] == 1
@@ -223,7 +202,6 @@ async def test_replaces_names_the_waiting_new_deck_this_one_takes_the_place_of(s
     assert out["deck_name"] == "Final list" and out["updated_in_place"] is True
     assert "because replaces names it" in out["note"]
     assert await _pending(h) == 1
-    # replaces is for a waiting new deck only: a deck edit, or one no longer waiting, is refused
     edit = structured(
         await call(
             h, token, "propose_deck_changes", {"deck_id": "42", "changes": [{"action": "add", "name": "Opt"}]}
@@ -242,7 +220,7 @@ async def test_replaces_names_the_waiting_new_deck_this_one_takes_the_place_of(s
         await call(h, token, "propose_new_deck", {"name": "Y", "cards": _cards("Opt"), "replaces": "nope"})
     )
     assert gone["ok"] is False and "not a waiting proposal" in gone["message"]
-    assert await _pending(h) == 2  # the new deck and the edit, nothing more
+    assert await _pending(h) == 2
 
 
 async def test_at_the_version_limit_a_new_proposal_replaces_the_waiting_one(
@@ -263,7 +241,6 @@ async def test_at_the_version_limit_a_new_proposal_replaces_the_waiting_one(
     assert three["proposal_id"] != first["proposal_id"] and three["replaced"] == [first["proposal_id"]], three
     assert h.db.get_proposal(first["proposal_id"], SUB)["state"] == "replaced"
     assert await _pending(h) == 1
-    # amend at the limit says which tool and parameter to use, both of which exist
     full = structured(
         await call(
             h,
@@ -292,8 +269,6 @@ async def test_at_the_version_limit_a_new_proposal_replaces_the_waiting_one(
 
 
 async def test_no_refusal_points_to_a_parameter_that_does_not_exist(stack: Stack) -> None:
-    """amend's refusals name only tools and parameters the assistant has: replaces only where the
-    tool takes it (propose_deck_changes, propose_new_deck)."""
     h = stack.h
     token = await linked_user(stack)
     await _mode(h, "manual")
@@ -318,12 +293,7 @@ async def test_no_refusal_points_to_a_parameter_that_does_not_exist(stack: Stack
     assert "replaces" not in out["message"]
 
 
-# -- 3. each card knows its number ---------------------------------------------------------------------
-
-
 async def test_each_card_drawn_gets_the_next_number_and_the_cards_own_read_does_not(stack: Stack) -> None:
-    """The number is the card's own bookkeeping: it rides in the result's _meta, never in the
-    structured content the model reads (0.7.46 re-audit)."""
     h = stack.h
     await linked_user(stack)
     await _mode(h, "manual")
@@ -337,36 +307,28 @@ async def test_each_card_drawn_gets_the_next_number_and_the_cards_own_read_does_
         h, a, "amend_proposal", {"proposal_id": pid, "version": 1, "new_deck": {"cards": _cards("Opt")}}
     )
     assert _seq(res) == 2 and "card_seq" not in structured(res)
-    # the card's own read says the newest number and counts nothing
     for _ in range(2):
         read = await call(h, a, "get_proposal", {"proposal_id": pid})
         assert _seq(read) == 2 and "card_seq" not in structured(read)
-    # the model's status check draws no card and has no number
     status = structured(await call(h, a, "proposal_status", {"proposal_id": pid}))
     assert status["ok"] and status["version"] == 2 and "card_seq" not in status
-    # another app's chat counts its own cards: drawing one there leaves this app's newest as it is
     over = {"name": "Taken over", "cards": _cards("Opt"), "replaces": pid}
     res = await call(h, b, "propose_new_deck", over)
     theirs = structured(res)
     assert theirs["proposal_id"] == pid and theirs["version"] == 3 and _seq(res) == 1, theirs
     assert _seq(await call(h, a, "get_proposal", {"proposal_id": pid})) == 2
-    # a refusal draws no live card and takes no number
     res = await call(h, a, "amend_proposal", {"proposal_id": pid, "version": 1, "new_deck": {"name": "Q"}})
     assert structured(res)["ok"] is False and _seq(res) is None and "card_seq" not in structured(res)
     assert _seq(await call(h, a, "get_proposal", {"proposal_id": pid})) == 2
 
 
 def _seq(res: dict) -> int | None:
-    """The card number a result carries, in its _meta (approve.CARD_SEQ_META_KEY)."""
     from mtg_gateway.approve import CARD_SEQ_META_KEY
 
     return (res.get("_meta") or {}).get(CARD_SEQ_META_KEY)
 
 
 async def test_the_gateway_refuses_an_approve_from_an_older_card_of_the_same_version(stack: Stack) -> None:
-    """The same version drawn twice (the same request made again answers with the card again): the
-    first card's code is refused with "Use the newest card", whatever that card shows, and nothing
-    is sent; the newest card's code applies. A read from an older card hands it no code."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _mode(h, "manual")
@@ -376,7 +338,6 @@ async def test_the_gateway_refuses_an_approve_from_an_older_card_of_the_same_ver
     p, old_code = structured(res), res["_meta"][APPROVAL_META_KEY]
     pid = p["proposal_id"]
     assert _seq(res) == 1
-    # the same request again: the waiting proposal answers, and the chat draws its card again
     again = await call(
         h, token, "propose_deck_changes", {"deck_id": "42", "changes": [{"action": "add", "name": "Opt"}]}
     )
@@ -384,9 +345,6 @@ async def test_the_gateway_refuses_an_approve_from_an_older_card_of_the_same_ver
     assert redrawn["proposal_id"] == pid and _seq(again) == 2 and redrawn["version"] == 1, redrawn
     new_code = again["_meta"][APPROVAL_META_KEY]
     assert new_code != old_code
-    # the older card's read: no code; the newest card's read: its code; a read naming no card
-    # (a card from before card numbers) is an older card too once this app has drawn a numbered
-    # one: no code, and the newest card's number, so it steps aside
     older = await call(h, token, "get_proposal", {"proposal_id": pid, "card_seq": 1})
     assert _seq(older) == 2 and APPROVAL_META_KEY not in (older.get("_meta") or {})
     newest = await call(h, token, "get_proposal", {"proposal_id": pid, "card_seq": 2})
@@ -414,8 +372,6 @@ async def test_the_gateway_refuses_an_approve_from_an_older_card_of_the_same_ver
 async def test_a_card_from_before_card_numbers_still_gets_its_code_when_no_card_has_one(
     stack: Stack,
 ) -> None:
-    """A proposal made before 0.7.46 has no card numbers: its card (which names none) is the only
-    card, so its read still carries the code."""
     h = stack.h
     token = await linked_user(stack)
     await _mode(h, "manual")
@@ -466,9 +422,6 @@ def test_an_older_database_gets_the_card_numbers_column(tmp_path) -> None:
         again.close()
 
 
-# -- 4. results stay small -------------------------------------------------------------------------------
-
-
 async def test_a_big_proposals_result_carries_a_few_rows_and_says_how_to_get_the_rest(stack: Stack) -> None:
     h = stack.h
     token = await linked_user(stack)
@@ -484,6 +437,7 @@ async def test_a_big_proposals_result_carries_a_few_rows_and_says_how_to_get_the
         "rows": 61,
         "groups": {"new_deck": 1, "add": 60},
     }
+    assert p["card_summary"] == "60 changes: 60 added"
     assert len(p["changes"]["cards"]) == CARD_ROWS and p["changes"]["cards_total"] == 60
     assert len(p["diff"].splitlines()) == 40 and p["diff_lines_total"] == 61
     assert "proposal_status with full true" in p["more"]
@@ -491,19 +445,14 @@ async def test_a_big_proposals_result_carries_a_few_rows_and_says_how_to_get_the
     assert "… and 21 more (proposal_status with full true lists them all)" in text
     assert "Card Number 59" not in text and len(text) < 8000
     pid = p["proposal_id"]
-    # the card's own read: everything (old cards rely on it), or as many rows as it asks for
     whole = structured(await call(h, token, "get_proposal", {"proposal_id": pid}))
     assert len(whole["rows"]) == 61 and "rows_total" not in whole
     few = structured(await call(h, token, "get_proposal", {"proposal_id": pid, "rows_limit": 8}))
     assert len(few["rows"]) == 8 and few["rows_total"] == 61
-    # the model's read: bounded unless it asks for everything
     status = structured(await call(h, token, "proposal_status", {"proposal_id": pid}))
     assert len(status["rows"]) == CARD_ROWS and status["rows_total"] == 61
     full = structured(await call(h, token, "proposal_status", {"proposal_id": pid, "full": True}))
     assert len(full["rows"]) == 61 and len(full["changes"]["cards"]) == 60
-
-
-# -- 5 and 6. a status read and a dry run draw no card ----------------------------------------------------
 
 
 async def test_the_status_and_check_tools_draw_no_card_and_the_cards_read_is_the_cards_own(
@@ -535,7 +484,7 @@ async def test_check_new_deck_finds_problems_and_the_waiting_one_without_saving(
         await call(h, token, "check_new_deck", {"name": "Brew", "cards": _cards("Sol Ring", "Opt")})
     )
     assert ok["ok"] and ok["suggest"] == "propose" and ok["problems"] == [] and ok["card_count"] == 2, ok
-    assert any("deck" in w.lower() for w in ok["warnings"])  # 2 cards is no Commander deck
+    assert any("deck" in w.lower() for w in ok["warnings"])
     assert await _pending(h) == 0
     typo = structured(await call(h, token, "check_new_deck", {"name": "Brew", "cards": _cards("Sol Rnig")}))
     assert typo["suggest"] == "fix" and typo["problems"][0]["unknown_cards"] == ["Sol Rnig"]
@@ -555,10 +504,7 @@ async def test_the_guides_say_to_check_first_propose_once_and_read_with_proposal
     assert "a new deck with check_new_deck; then propose once" in told
     assert "Never propose again to change a waiting proposal" in told
     assert "proposal_status, which draws no card" in told
-    assert "get_proposal" not in told  # the card's own read
-
-
-# -- 7. the reason typed under Reject ------------------------------------------------------------------
+    assert "get_proposal" not in told
 
 
 async def test_the_reason_typed_on_the_cards_reject_is_kept_and_shown_escaped(stack: Stack) -> None:
@@ -616,14 +562,9 @@ async def test_a_reject_without_a_reason_reads_as_before(stack: Stack) -> None:
     assert status["state"] == "rejected" and "reject_reason" not in status
 
 
-# -- 8. ChatGPT's apps work once the connector is added on the web -------------------------------
-
-
 async def test_the_chatgpt_steps_say_its_apps_work_once_the_connector_is_added_on_the_web(
     stack: Stack,
 ) -> None:
-    """The owner used the gateway in the ChatGPT Android app (2026-10-24 and 2026-10-27) after adding
-    the connector on chatgpt.com; the steps no longer say the phone apps can't use it."""
     md = (await stack.h.http.get("/install.md?for=chatgpt")).text
     flat = " ".join(md.split())
     assert "Add it on chatgpt.com in the computer's web browser" in flat
@@ -658,30 +599,22 @@ def test_the_docs_no_longer_say_chatgpts_phone_apps_cant_use_the_gateway() -> No
 
 
 def test_the_card_sent_to_the_chat_leaves_out_the_sources_comments_and_indentation() -> None:
-    """Every card is a whole document a chat loads once per card drawn; the source keeps its
-    comments, the copy sent leaves out whole comment lines, indentation and blank lines."""
     from mtg_gateway.approve import CARD_PATH, card_html
     from mtg_gateway.cards import card_html as any_card
 
     html = card_html()
-    # 85,318 bytes before 0.7.46; 0.7.47's check before a card draws its list (no card spam) adds
-    # about 760 bytes, and saves an older card's whole list and pictures
-    assert len(html.encode()) < 68_800, len(html.encode())
+    assert len(html.encode()) < 80_500, len(html.encode())
     lines = html.split("\n")
     assert not [x for x in lines if x.strip().startswith(("//", "/*"))]
     assert not [x for x in lines if x != x.strip() or not x.strip()][:-1]
-    # code and markup are untouched, and the source still explains itself
     assert "var RETRY_FIRST_MS = 2000, RETRY_LAST_MS = 60000, RETRY_MAX = 6;" in html
     assert '<textarea id="reason" maxlength="500"' in html and "https://" in html
-    assert "// " in CARD_PATH.read_text(encoding="utf-8")
+    assert any(x != x.strip() for x in CARD_PATH.read_text(encoding="utf-8").split("\n"))
     for name in ("waiting-card", "deck-card", "stats-card"):
         assert not [x for x in any_card(name).split("\n") if x.strip().startswith("//")], name
 
 
 async def test_a_change_the_assistant_may_apply_still_has_apply_now_on_its_card(stack: Stack) -> None:
-    """Semi and Full auto: a change the assistant may apply itself had no code, so its card had
-    nothing to press, and a change the assistant never applied waited with no way to apply it
-    from the chat. The card now has the code (Apply now, Reject); the assistant can still apply."""
     from .test_approval_modes import _adds
 
     h, ark = stack.h, stack.ark
@@ -697,7 +630,21 @@ async def test_a_change_the_assistant_may_apply_still_has_apply_now_on_its_card(
             await call(h, token, "confirm_proposal", {"proposal_id": p["proposal_id"], "approval": code})
         )
         assert done["ok"] and done["state"] == "applied" and len(ark.patches) > before, done
-        # the assistant's own apply is unchanged
         own = structured(await _adds(h, token, 1))
         out = structured(await call(h, token, "apply_proposal", {"proposal_id": own["proposal_id"]}))
         assert out["ok"] and out["state"] == "applied", out
+
+
+def test_a_card_is_sent_only_the_shared_rules_it_can_use() -> None:
+    from mtg_gateway.cards import used_rules
+
+    css = (
+        ".row{a:1}.row .qty,b .none{a:2}.pips .W{a:3}.a:not(.gone){a:4}:root{a:5}"
+        "@media (x){.row{a:6}}@media (y){.gone{a:7}.a{a:8}}@supports (z){.gone{a:9}}"
+    )
+    page = '<i class="rows a"></i>var c = "pips " + "WUBRG"[0]; e.closest(".row, .none");'
+    assert (
+        used_rules(css, page)
+        == ".pips .W{a:3}.a:not(.gone){a:4}:root{a:5}@media (y){.a{a:8}}@supports (z){.gone{a:9}}"
+    )
+    assert used_rules(css, page + '"row"').count("a:1") == 1

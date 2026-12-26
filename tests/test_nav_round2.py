@@ -1,9 +1,3 @@
-"""The navigation's second round (the owner, 2026-10-25): four places (Home, Decks, Binder, Assistant)
-and More in two groups; the picture opens a settings-style Account page (account_hub.py) whose
-first row is Account details (/account/details); a switch at the top of Decks (My Decks or
-Packages) and of Assistant (Proposals, History or Reports); the deck page's Test and play, its
-grouped More and its Proposals pill."""
-
 from __future__ import annotations
 
 import re
@@ -15,6 +9,7 @@ import pytest
 from mtg_gateway import account_hub, theme
 from mtg_gateway.deckpage import banner_html
 
+from .conftest import ANDROID_BROWSER_UA
 from .test_deck_stats import card, deck
 from .test_suggest_browser import Server
 
@@ -41,16 +36,12 @@ def _client(server: Server, *, admin: bool = False) -> httpx.Client:
     return httpx.Client(base_url=server.base, cookies={"mtg_session": sid}, headers=NAV)
 
 
-# -- the bars --------------------------------------------------------------------------------------
-
-
 def test_the_places_are_four_and_more_holds_three_groups(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(theme, "WATCHLISTS", True)
     assert [label for _h, label, _i in theme.NAV_LINKS] == ["Home", "Decks", "Binder", "Assistant"]
     groups = theme.more_groups()
     assert [g for g, _links in groups] == ["Find", "Your cards", "Community"]
     hrefs = [h for _g, links in groups for h, _l, _i in links]
-    # Watchlist lives in Binder and My lists under Account (decision C8): neither is in More
     assert hrefs == ["/search", "/precons", "/scan", "/forum"]
 
 
@@ -70,8 +61,6 @@ def test_the_switch_marks_its_page_and_counts_on_its_first_part() -> None:
 
 
 def test_every_signed_in_page_carries_its_form_token_first(server: Server) -> None:
-    """The scripts read the page's first csrf input (cardmenu.js and the rest): the header has it,
-    so a page without a form of its own still lets a menu act."""
     h = _client(server)
     for path in ("/", "/proposals", "/history", "/guide", "/notifications"):
         page = h.get(path).text
@@ -91,25 +80,16 @@ def test_history_and_reports_mark_assistant_as_the_place(server: Server) -> None
 
 def test_the_history_purpose_line_links_to_proposals(server: Server) -> None:
     page = _client(server).get("/history").text
-    # History is the decks' timeline (owner decision C7); the changes still waiting are on Proposals,
-    # named in plain words (the tab is in the switch above; no capsule mid-sentence, 0.7.46)
     assert "Waiting changes are under Proposals.</p>" in page
     assert "&lt;a href" not in page
 
 
-def test_a_long_word_wraps_the_switch_not_the_page() -> None:
-    # the switch's parts wrap onto a second line at every width instead of scrolling inside it, so
-    # every part is in sight (large text on a Fold's inner screen beside the rail pushed the page
-    # sideways); full width on a phone; position:relative keeps its hidden counts inside the switch
-    # (they widened /collection at 200% text)
+def test_a_switch_is_one_row_that_scrolls_rather_than_wrapping() -> None:
     assert (
-        ".hubseg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border-radius:12px;"
-        "background:var(--seg-track);\n  max-width:100%;position:relative;border:0;margin:0}"
+        ".hubseg{display:inline-flex;flex-wrap:nowrap;gap:2px;padding:3px;border-radius:12px;"
+        "background:var(--seg-track);\n  max-width:100%;position:relative;border:0;margin:0;overflow-x:auto;"
+        "scrollbar-width:none}"
     ) in theme.CSS
-    assert "overflow-x:auto;scrollbar-width:none;position:relative" not in theme.CSS
-    assert ".hubseg{display:flex;width:100%}" in theme.CSS
-    js = (Path(theme.__file__).parent / "static" / "topbar.js").read_text(encoding="utf-8")
-    assert 'seg.querySelector("[aria-current=page]")' in js
 
 
 def test_the_assistant_place_counts_what_waits(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -123,18 +103,10 @@ def test_the_assistant_place_counts_what_waits(server: Server, monkeypatch: pyte
 
 
 def test_a_closed_drop_down_takes_no_room() -> None:
-    """A closed details' panel is still laid out by Chromium: the phone's fixed More sheet off to
-    the side widened the page (the Reports filters' sheets then opened under their scrim)."""
     assert "details.dd:not([open]) > .menu{display:none}" in theme.CSS
 
 
-# -- the Account page ------------------------------------------------------------------------------
-
-
 def test_the_account_hub_is_one_centred_column_on_every_screen() -> None:
-    """Two columns side by side left a hole under the shorter one on a desktop (the owner, 0.7.46
-    checklist: "that spacing"): the groups are one centred column, in their own order, as iOS
-    Settings draws them."""
     css = account_hub.HUB_CSS
     assert ".yhub{max-width:44rem;margin:0 auto}" in css
     assert ".ycols{display:grid;grid-template-columns:minmax(0,1fr);" in css
@@ -144,13 +116,13 @@ def test_the_account_hub_is_one_centred_column_on_every_screen() -> None:
 
 def test_the_account_page_is_a_settings_list_and_details_is_one_row_in(server: Server) -> None:
     h = _client(server)
-    hub = h.get("/account").text
+    hub = h.get("/account", headers={"User-Agent": ANDROID_BROWSER_UA}).text
     assert "<title>Account · " in hub and "<div class='yhub'>" in hub
     for name in ("Your account", "Look", "Assistants and apps"):
         assert f"<h2 class='ui-group'>{name}</h2>" in hub, name
     for href in (
         "/account/details",
-        "/collection/lists",  # the lists live in Binder (mockup screen 8); Account keeps a row
+        "/collection/lists",
         "/activity",
         "/guide",
         "/install?for=skill",
@@ -158,10 +130,8 @@ def test_the_account_page_is_a_settings_list_and_details_is_one_row_in(server: S
     ):
         assert f"<a class='yrow' href='{href}'>" in hub, href
     assert "href='/admin'" not in hub and "<h2 class='ui-group'>This app</h2>" not in hub
-    # Forum is in More and on the rail now (decision C8), not on the Account page
     assert "<a class='yrow' href='/forum'>" not in hub
     assert "<form method='post' action='/theme'>" in hub and "<form method='post' action='/layout'>" in hub
-    # Sign out: one real button, centred at the foot
     assert re.search(
         r"<form class='ysignout' method='post' action='/logout'>.*Sign out</span></button>"
         r"<p class='muted small'>Unsent drafts, scan drafts and other unsaved work kept on this device are "
@@ -178,7 +148,6 @@ def test_old_account_links_land_on_details(server: Server) -> None:
     h = _client(server)
     page = h.get("/account?ok=linked").text
     assert "<h1>Account details</h1>" in page
-    # a #section is moved by pages.js (the server never sees it)
     assert 'location.replace("/account/details"' in h.get("/static/pages.js").text
 
 
@@ -196,16 +165,11 @@ def test_admins_and_the_app_get_their_own_rows(server: Server) -> None:
 
 
 def test_this_app_has_no_sign_in_line(server: Server) -> None:
-    """The owner (2026-11-23): Account › This app showed a Sign-in line ("Comes back by itself") to
-    a member who is signed in already, and pressing it did nothing. It is gone, app and website."""
     app = _client(server).get("/account", headers=APP_UA).text
-    assert "<span class='lbl'>Scan cards</span>" in app  # This app is drawn
+    assert "<span class='lbl'>Scan cards</span>" in app
     assert "signInReturn" not in app and "Comes back by itself" not in app
     assert "<span class='lbl'>Sign-in</span>" not in app
     assert "signInReturn" not in _client(server).get("/account").text
-
-
-# -- Decks -----------------------------------------------------------------------------------------
 
 
 def test_the_decks_switch_keeps_the_folder_open() -> None:
@@ -215,16 +179,12 @@ def test_the_decks_switch_keeps_the_folder_open() -> None:
     assert 'in_folder = f"folder={quote(folder, safe=\'\')}" if folder else ""' in src
 
 
-# -- the deck page ---------------------------------------------------------------------------------
-
-
 def test_test_and_play_holds_the_runs_and_the_other_sites() -> None:
     html = banner_html(deck([card("Opt")]), {}, own=True, csrf="t", writes_enabled=True)
     test = html.split("<details class='dd decktest'>")[1].split("</details>")[0]
     assert "Test and play</summary>" in html
     assert " Goldfish</a>" in test and "id='fullf'" in test and "Run test</button>" in test
     assert "Playtest on Archidekt</a>" in test and "data-edhplay" in test
-    # the banner's buttons are not repeated in the no-script More
     more = html.split("<details class='dd deckmore'>")[1].split("</details>")[0]
     assert "Goldfish" not in more and "Edit deck" not in more and "Open in a new tab" not in more
 
@@ -242,8 +202,6 @@ def test_the_proposals_pill_counts_the_decks_waiting_changes() -> None:
 def test_the_deck_menus_groups_in_order() -> None:
     js = (Path(theme.__file__).parent / "static" / "deck.js").read_text(encoding="utf-8")
     body = js.split("function items() {")[1].split("\n  }\n")[0]
-    # The Share group's head is chosen by a switch (SHARE_SECOND, on since the redesign of the deck
-    # menu, mockup screen 2): Share comes second, before Look into it, and is named "Share".
     assert re.search(r"\bSHARE_SECOND = true\b", js)
     body = body.replace('head(SHARE_SECOND ? "Share" : "Share and print")', 'head("Share")')
     assert "if (SHARE_SECOND) out = out.concat(shareItems, [sep()], look);" in body
@@ -268,8 +226,6 @@ def test_open_in_a_new_tab_is_for_the_website_only() -> None:
 
 
 def test_the_top_bar_names_the_member_by_a_hash_for_the_owed_reject(server: Server) -> None:
-    """static/cardmenu.js keeps the deck page's owed reject under the member who is signed in
-    (security review 0.7.44 S-03): the old account menu's "Signed in as" line named them."""
     import hashlib
 
     page = _client(server).get("/").text
@@ -281,15 +237,10 @@ def test_the_top_bar_names_the_member_by_a_hash_for_the_owed_reject(server: Serv
 
 
 def test_the_header_token_is_the_sessions_own(server: Server) -> None:
-    """The header's token (masked afresh on every page, so it differs from a form's) is accepted
-    as this session's: a script reading it can post."""
     h = _client(server)
     token = re.search(r"name='csrf' value='([0-9a-f]+)'", h.get("/").text).group(1)
     r = h.post("/theme", data={"csrf": token, "theme": "dark", "next": "/decks"})
     assert r.status_code == 303 and r.headers["location"] == "/decks"
-
-
-# -- the independent screenshot check's findings ---------------------------------------------------
 
 
 def test_the_decks_buttons_lead_with_new_deck() -> None:
@@ -319,38 +270,34 @@ def test_the_switch_raises_its_chosen_part_in_both_themes() -> None:
 
 
 def test_the_deck_pills_share_one_row_on_a_phone() -> None:
-    """On a phone the deck's pills fit without crowding the banner. They went two by two; since the
-    deck page's phone top (mockup screen 5) they share one row, each its icon and count at a 44 px
-    tap width, the words kept for a screen reader, and a confirmation takes the row under them.
-    Since the 0.7.48 loop round each shows its word too, in a grid of as many as fit.
-    Edit / Clone / Test / More are equal buttons in one row above them."""
     from mtg_gateway.deckpage import DECK_CSS
 
     css = " ".join(DECK_CSS.split())
-    # the phone block runs to its last rule, the confirmation's row (a container rule inside it
-    # closes with "} }" too)
-    phone = css.split("@media (max-width:599.98px){ .banner .social{")[1]
+    start = ".banner .social{display:flex;flex-wrap:wrap;gap:.4rem;"
+    phone = start.split("{", 1)[1] + css.split("@media (max-width:599.98px){", 1)[1].split(start, 1)[1]
     phone = phone.split(".banner .social .confirm{flex:1 1 100%;grid-column:1 / -1} }")[0]
-    # each button with its icon and its word (0.7.48 loop round: icons alone did not say which was
-    # which), as many to a row as fit at 8.5rem, one to a row when large text needs it
-    assert phone.startswith(
-        "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));"
+    assert phone.startswith("display:flex;flex-wrap:wrap;gap:.4rem;")
+    assert ".banner .social > *{flex:1 1 max(0px,min(40%,(20rem - 100%) * 999));min-width:0}" in phone
+    assert (
+        ".banner .social .soc{justify-content:center;min-width:0;" in phone and "min-height:40px" not in phone
     )
-    assert ".banner .social .soc{justify-content:center;min-width:0;min-height:40px;" in phone
     assert "position:absolute;width:1px" not in phone
     assert ".banner .social .confirm{flex:1 1 100%;grid-column:1 / -1} }" in css
+    assert ".banner .controls .primary{display:flex;flex-wrap:wrap;width:100%;gap:.4rem}" in css
     assert (
-        ".banner .controls .primary{display:grid;width:100%;gap:.4rem; "
-        "grid-template-columns:repeat(auto-fit,minmax(min(100%,4.6rem),1fr))}"
-    ) in css
+        ".banner .controls .primary > :is(.btn,button,details.dd,form){flex:1 1 auto;width:auto;min-width:0}"
+        in (css)
+    )
     assert "grid-template-columns:1fr 1fr}" not in phone
 
 
 def test_menu_icons_read_at_3_to_1_on_the_light_menu() -> None:
-    """The bright orange was 1.8:1 on the light menu's #dedede; --orange-text (#944b00) is 4:1."""
     rule = theme.CSS.split(".ctxmenu .ic,.ctxmenu .i{", 1)[1].split("}", 1)[0]
     assert "color:var(--orange-text);" in rule
-    assert ".mtgbox .tree svg{width:18px;height:18px;flex:none;color:var(--orange-text);" in theme.CSS
+    assert (
+        ".mtgbox .tree svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);flex:none;"
+        "color:var(--orange-text);" in theme.CSS
+    )
 
 
 def test_the_decks_heading_leaves_the_count_to_the_results_bar() -> None:
@@ -367,16 +314,13 @@ def test_a_menu_never_opens_over_the_sticky_top_bar() -> None:
     assert "var top = Math.max(pad, barEnd + pad);" in js
 
 
-def test_a_deck_tiles_name_takes_two_lines_before_its_ellipsis() -> None:
+def test_a_deck_tiles_name_shows_whole() -> None:
     from mtg_gateway.deckpage import DECK_CSS
 
-    assert "-webkit-line-clamp:2;line-clamp:2}" in DECK_CSS
+    assert "-webkit-line-clamp:2;line-clamp:2}" not in DECK_CSS
 
 
 def test_the_account_page_has_an_assistants_row_so_a_mode_change_is_three_taps(server: Server) -> None:
-    """/account › Assistants › the assistant › pick (0.7.46 re-audit QG-14): the "Assistants and
-    apps" group opens with the Assistants row (each assistant's own approval mode), before the
-    Guide and the skill."""
     h = _client(server)
     hub = h.get("/account").text
     group = hub.split("<h2 class='ui-group'>Assistants and apps</h2>", 1)[1].split("</section>", 1)[0]

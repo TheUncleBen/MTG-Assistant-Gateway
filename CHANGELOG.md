@@ -1,21 +1,22 @@
 # Changelog
 
 Notable changes for people who run or use the gateway. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[Semantic Versioning](https://semver.org/) as described in
-[docs/VERSIONS.md](docs/VERSIONS.md): every update to `main` is a new version
-with its own image (`1.2.3`), git tag (`v1.2.3`) and read-only branch
-(`release/1.2.3`); `latest` is always the newest.
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). A version is the UTC day of its release
+(for example `2026.12.24`, and `2026.12.24.1` for a second release that day), as
+[docs/VERSIONS.md](docs/VERSIONS.md) describes; the versions before the first dated one are
+`0.x.y`. Every update to `main` is a new version with its own image (`2026.12.24`), git tag
+(`v2026.12.24`) and read-only branch (`release/2026.12.24`); `latest` is always the newest.
 
-## [0.7.48] - 2026-11-11
+## [2026.12.31] - 2026-12-31
 
 A review round over the pages, the assistant tools and the write path. Days in History and
 Reports are your own days instead of the server's, page intros are two lines at most on a phone,
 odd input gets a plain answer instead of an error page, and a connected app reads less about you.
+Version numbers are dates now, and four libraries get their security updates.
 
 ### Upgrade notes
-- **Nothing to do** unless you pinned the research image yourself (see below). No new settings
-  and no database change.
+- **Nothing to do** unless you pinned the research image or follow the `0.7` image tag (both
+  below). No new settings and no database change.
 - **Days follow each member's browser.** The pages set a small cookie, `mtg_tzo`, that holds the
   browser's offset from UTC in minutes and nothing else. Without it the days are UTC days, as before.
 - **A second day cookie, `mtg_tz`,** holds the browser's time zone name ("Europe/London") and
@@ -24,12 +25,49 @@ odd input gets a plain answer instead of an error page, and a connected app read
   answers with the member's name, account and how it signed in, and `/api/v1/activity` lists
   only that app's own entries. A member signed in with the browser sees what they saw before.
   [docs/API.md](docs/API.md) has both.
+- **Forge 2.0.16.** The stack file and the Compose file name the new Forge image `2.0.16-mag1`;
+  the update pulls it by itself. Its computer players changed, so compare reports run on the same
+  Forge version.
 - **The deck editor page is gone.** Everything it did is on the deck page now. Its old address
   (`/decks/{id}/edit`) opens the deck page, so bookmarks and the Scan page's Add to deck still work.
+- **Versions are dates now.** A version is the UTC day it was released, for example
+  `2026.12.24`, and a second release on the same day adds `.1` (`2026.12.24.1`). Versions still
+  only go up, `latest` is still the newest, and `MTG_TAG=latest`, the default, needs no change.
+- **The `0.7` image tag no longer moves.** It stays on 0.7.47. If you set `MTG_TAG=0.7`, set it to
+  `latest` or to a dated version.
+- **Update to this version before the next one.** A gateway on 0.7.47 or older reads a version
+  only when its month and day have no leading zero and it has no fourth number, so it tells
+  admins about this release but not about a release dated January to September, on the 1st to
+  the 9th of a month, or a second release on one day (`2026.12.24.1`): Admin then shows "last
+  check failed" instead. From this version on, every dated release is read.
+- **Check your sign-in and push servers' certificates before you update.** certifi 2026.11.20,
+  the list of certificate authorities the gateway and the research image trust, no longer has
+  eight root certificates: emSign ECC Root CA - C3, emSign ECC Root CA - G3, emSign Root CA - C1,
+  Buypass Class 2 Root CA, Buypass Class 3 Root CA, Certigna Root CA, QuoVadis Root CA 1 G3 and
+  QuoVadis Root CA 3 G3. If the certificate of your identity provider (Authentik), your ntfy
+  server or another server the gateway connects to chains to one of them, the gateway can't
+  connect to it after the update: no sign-in, or no push notifications. To check a server, run
+  `openssl s_client -connect auth.example.com:443 -servername auth.example.com </dev/null
+  2>/dev/null | grep "i:"` with its name: the last `i:` line is its root. Let's Encrypt (ISRG),
+  Google Trust Services, Amazon, DigiCert and USERTrust (Sectigo) roots stay.
+- **Members with the Android app install this version once by hand.** The app from 0.7.47 or
+  older never offers a dated update: it can't read a dated version, so its Check for app updates
+  says there is none.
+  **Download the app (APK)** on the setup page's Android section (`/install?for=android`) installs
+  over the old app and keeps its data. From this version on, the app finds its updates by itself
+  again.
 - **The research image is `1.3.2-mag9`.** The example stack and compose files name it; change it
-  if you pinned the image yourself. Only two library versions changed in it (see Security).
+  if you pinned the image yourself. Only two library versions changed in it (see Security), and
+  one of its own tests that had a fixed date.
 
 ### Changed
+- Version numbers are the UTC day of the release, in the gateway, its images and tags, the
+  Android app and the plugins ([docs/VERSIONS.md](docs/VERSIONS.md)).
+- The newer-release notice for admins and the Android app's update check read dated versions,
+  with leading zeros (`2027.01.05`) and a second release on one day (`2026.12.24.1`).
+- **Forge games run on Forge 2.0.16** (was 2.0.15). Forge now plays the Star Trek cards, most
+  Unfinity cards and newer Alchemy cards: 99.99% of the cards legal in Commander (2.0.15 now
+  reaches 98.62%, as it lacks the Star Trek set) and 99.93% of the cards legal in any format.
 - **Edit your deck right on its page.** Add a card now shows a preview before anything is saved:
   the card's picture and rules text, how many copies are already in the deck, and a choice of
   copies, category (Auto by type, any of the deck's, the maybeboard, or a new one), printing and
@@ -45,8 +83,32 @@ odd input gets a plain answer instead of an error page, and a connected app read
   date like the others in the list.
 - The intros of My activity, History, Proposals, Reports, Search decks, Cards, Alerts, the
   Archidekt lists and custom cards are two lines at most on a phone.
-- Every choice in the Watchlist's order menu says it is the order ("Sort: Name").
+- Every list sorts with the same piece: the sort icon, then one box holding the order and its
+  direction ("Name, A to Z"), on every screen; on a narrow phone the icon steps aside so the order
+  stays on one line.
+- The deck page's toolbar keeps its rows when View as changes: picking a picture view adds Card
+  size in its own place instead of moving the other boxes under the pointer.
+- Stacks flow down columns like the Text view's categories, so a short stack (the Commander)
+  leaves no empty space beside a long one; with large text the stacks and the Scroll view's cards
+  widen, and a card's type line breaks only between words.
+- **One look for each thing, everywhere.** Status labels are filled pills and none is blue (blue
+  is for links only); an information notice is grey. A switch never wraps: its parts share one
+  row, equal where they fit, and where they don't fit (Admin's seven tabs on a phone) it scrolls
+  sideways with the chosen part in view. Quick-filter chips are one scrolling row. A way back
+  names where it goes ("Deck", "Reports"), and a list row's open action reads Open, Details or
+  Review.
+- The Android app is offered only to an Android browser, never inside the app itself.
+- On a wide screen the page is one centred column; at large text the top bar gives way to the
+  side rail rather than taking two rows.
+- Icons grow with the text. Every page opens with its title. A row's value stays on one line or
+  goes under its label on a narrow phone, with the arrow kept at the row's end.
+- A button that can't do anything yet is hidden rather than greyed: Undo and Redo, and the
+  scanner's shutter when there is no camera.
+- One name for each thing: Clone deck, Decks, Price alert defaults (was Watch settings), Not
+  priced yet (was unknown), How scanning works, More filters only under Filters.
 - In the Reports list, a report without Forge games reads "Forge no games" instead of "Won no Forge".
+- With Docker Compose, `make-secrets.sh` says what the encryption key is for when it shows it: save it,
+  because losing it means everyone has to relink Archidekt.
 - Deck stats leave cards in a category marked Not in price out of the price total, and say how
   many were left out.
 - The list of scan sessions says when it shows only the newest 50, and an older session is
@@ -55,6 +117,20 @@ odd input gets a plain answer instead of an error page, and a connected app read
   it on still waits for a Monday.
 - Alerts: the bell's list has Mark all read and Clear all, with Undo, as the Alerts page has.
   Rows are lighter: an unread one has an orange edge and a dot by its type, not a heavy tint.
+- On a deck's card pictures the number shows only for 2 or more copies, in a smaller corner that ends
+  before the card's name, and the foil mark F stands at the bottom left, off the power and toughness.
+- On a phone's deck page Like, Bookmark, Comments and Proposals share one row, and the add field says
+  "Add a card" where that fits. Deck pictures fill their tiles, and size L stacks stand two beside
+  each other from 570 px.
+- A waiting change names what it changes: "1 printing changed" or "2 categories changed" instead of
+  "recategorized", on the review page and in the chat card.
+- A scan reads "1 card, 1 not matched" (was "1 cards, 1 distinct, 1 unresolved"), and counts the
+  different cards only when that number differs.
+- The server's name shows in the top bar of a computer's window from 900 px, where it fits.
+- In the stacks view a card keeps its size when only one category is left in view.
+- On a deck's tile the menu button no longer takes the room of a word: a word breaks only when it is
+  longer than the tile, and the button never stands on the deck's description. The CUSTOM badge of a
+  custom card stands under the type line and stays inside the card at large text.
 - A summary's title names its day ("Daily, Nov 22") instead of "Today" on every one, older ones
   too, and its text leaves out what is zero.
 
@@ -97,15 +173,124 @@ odd input gets a plain answer instead of an error page, and a connected app read
   line instead of sitting alone at half width.
 - Mark all read on Alerts stays on one line.
 - The docs name all five Docker secrets.
+- **No button sits alone on a line with the rest of the line empty**, at either side: the
+  results bar above Decks, Cards, Search, Precons and the Archidekt collection keeps one row while
+  it fits and otherwise fills its second row; Goldfish's Card models, the deck page's Select cards,
+  Alerts' Archidekt link, Home's New deck (on the title's row on a phone), deck settings' Add
+  template, the ChatGPT plugin download, the deck banner and the report's buttons share or fill
+  their lines. The mana curve's and colours' choices are one chip row that scrolls sideways.
+- One name and one look for one thing: the deck's Test and play says so on every screen; the
+  Binder's sort box is the shared one, named Sort by; a row's chevron has no button box on any list;
+  the deck toolbar's boxes keep their places when the view changes.
+- At 200% text: the side rail's icons and width grow with the text; the scanner's Photo, Type and
+  Scan area keep their words; a select's icon no longer touches its words; Stacks' quantity corner
+  no longer covers a card's name; the Text view keeps the set code beside the name or hides it;
+  Admin metrics shows a kind once a row; a proposal's answer box in the side panel sits under the
+  proposal instead of covering it.
+- Names and values show whole when there is room: folder tiles share the row's width, the setup
+  page's copy boxes wrap a long address, and the package box puts each field on a row of its own at
+  large text. New package's formats are a pick list instead of 25 pills.
+- Tile rows go four, or two and two, never three and one stretched; a button keeps its words on
+  one line where it fits whole; a settings row keeps a short value beside its label on a phone.
+- A card model never changed says "Not changed" instead of a dash; the card menu's Companion and
+  Show back face have their icons; Pinned cards, Admin settings and Goldfish say what they are for
+  in two lines on a phone.
+- Rows of buttons that wrap are even lines (three and three, never one, two, one, two) on My
+  decks, the report, Card models, Goldfish, Alerts and the setup page; a field or a button never
+  sits alone on a line with the rest of it empty, on Scan's options too.
+- The deck toolbar is one row on a computer in every view, its boxes in the same places, with no
+  empty column beside them.
+- A proposal's answer in the side panel: only its buttons stay pinned at the panel's foot, so
+  "What will change" and the first change stay in view at large text.
+- A settings group's rows line up (icon, label and chevron in one column each); a count stays
+  beside its label.
+- A table that folds a column away on a smaller screen says it on the row's own line: Admin users'
+  Last seen, metrics' count and share, Card models' Changed, and the Watchlist's price day and every
+  period's change.
+- The deck settings switch rows keep the switch at the row's end; Stacks' Add category keeps its
+  words on one line; the Probability of draw table fits its panel.
+- A card's condition has one name everywhere in the collection: "Near Mint" on a phone's line, in
+  the table's column, in the pickers and on a grid card's line (the phone said "NM", the table
+  "Near Mint (NM)", and the grid put an "NM" badge on the picture).
+- Names and reading text show whole everywhere: card, deck and category names, type lines, the
+  Private note, a picker's chosen value, the scan's running count and the precon descriptions wrap
+  instead of ending in "…", and a word breaks only
+  where a word may break (never mid-word; a hyphenated card name and a number with its unit stay
+  together). The last line of a paragraph never holds one word alone.
+- Buttons, chips and switches have one look and size on every page and in every in-chat card: a
+  44 px target that grows with large text, filter chips on one scrolling row, switches and
+  checkboxes drawn with edges that stand out in light and dark.
+- Pop-up boxes keep their buttons at the bottom right, start below the top bar and scroll in one
+  place; a card menu taller than the window scrolls.
+- A wide desktop at large text hands its places to the side rail instead of folding them under
+  More; tiles and number strips fill their rows evenly instead of leaving one alone.
+- The green dot on a card means you own a copy and "F" means foil; the card details say it in
+  words. An unpriced card shows a dash with "Not priced yet". The Maybeboard is a category like the
+  others, with a "Not in deck" tag. Deck rows have the same checkboxes as card rows.
+- A proposal's change rows say "Add 1 Sol Ring" and "Remove 1 Sol Ring". In-chat cards use the
+  chat's full width.
+- The page footer is gone; the Wizards of the Coast Fan Content notice is on the Guide page.
+- Card pictures keep their size at large text; only the words grow. Where a picture cannot load,
+  the card's name stands in its place in words that wrap.
+- The phone's bottom bar always shows its labels in full, with its icons evenly spaced, and its
+  counts grow with the icons. At 200% text the side rail widens so every label shows whole.
+- On narrow screens a few long button labels use a shorter wording ("Post",
+  "Apply changes", "Download plugin (ZIP)" and others); the full wording stays for screen
+  readers and on wider screens.
+- A name that would break inside a word, or be squeezed to a word or two a line beside its
+  buttons, takes its row and the buttons go under it: tiles, deck rows, setting rows and card
+  search results alike. A page head shows its title, then its purpose line, then its actions.
+- **Two presses at once on a Binder card both count.** Pressing + in two tabs or on two devices, or
+  adding, changing and removing the same card at the same moment, no longer loses one of them.
+- Two tags added to a deck at the same moment get their own places.
+- "Checked on Archidekt" is said only when it was. Default categories, custom cards, a deleted
+  folder's decks, a profile picture and a few account actions say when the read-back didn't confirm
+  the change. The notice names Technical details, the part of the review page that has the reason.
+- A proposal that removes every copy of a sideboard card no longer says that the card stays in the
+  commander zone with 0 copies.
+- The bar above the results on Decks, Binder and Search takes its wide layout again when the window
+  grows. The labels in Binder rows line up with the card's name on a computer.
+- With scripts off, Export shows every list and every download, and a custom card shows both faces.
+- **A change that went through is no longer reported as failed** when Archidekt shows it a moment
+  late. The gateway waits a second and a half and reads once more, for decks, folders, tags,
+  categories, comments, the binder, the profile and account lists.
+- **A change of several cards or decks that stops part way says how far it came**: how many went
+  through, which one was being sent, which could not be changed, and Undo for the cards that were
+  removed. The same holds for adding a list of cards, a profile save, deleting removed cards and
+  a contest entry.
+- Tags, condition, finish, language and price that you clear on a binder card also clear in the
+  gateway's own copy, and a tag shows its name there, not a number.
+- The 24-hour row limit of an approval mode also holds for one category change that is bigger
+  than the limit when earlier ones already count toward it.
+- Price alerts, Move to list and Stop watching work for up to 5,000 selected cards, as the page
+  says. More than that gets a plain message, and nothing is changed.
+- A change that only its review page can approve no longer tells you to press on its card.
+- Escape closes an open list in the printings window first, and leaves the window open.
+- The results bar above decks, cards and the collection uses fewer lines at widths where its
+  parts fit side by side.
+- The Lists pages no longer jump back to the top while their counts load.
+- Long member, app, deck and template names stay inside their buttons and tiles.
+- The quantity buttons on a scan result are whole on narrow phones.
+- After a quantity step or Remove in a scanned card's menu, the keyboard position stays at that
+  place in the list.
+- The end of a waiting change's page no longer sits under the Apply and Reject bar on phones.
+- The small charts on Admin: metrics line up when one tile has two buttons, and the 90-day ones
+  stay inside their tile.
+- The Binder list on a phone says each card's printing, finish and condition once, not twice.
+- Tab no longer stops on an invisible tick box on pages with "At a glance" tiles.
+- In card search on a phone, the second list of a filter line is as wide as the line.
+- Filter buttons in one row are equally tall when one holds a long deck name.
 
 ### Security
 - A flood of app sign-in pages from one network cannot push out another member's sign-in.
 - A connected app's token reads only what the consent page says (see the upgrade notes).
 - Four libraries move to the releases that fix published advisories: Pillow 13.0.0 (picture
   uploads: memory-safety and slow-file fixes), joserfc 1.7.6 (oversized sign-in tokens),
-  certifi 2026.11.20 (includes 2026.10.18's removal of a certificate authority whose keys leaked) and opentelemetry-api
-  1.45.2 (slow trace headers). The research image (`1.3.2-mag9`) gets the same certifi and
-  opentelemetry-api releases. A test keeps each pin at or above its fixed release.
+  certifi 2026.11.20 (the advisory: "Eight eMudhra intermediate CA certificates that chain to
+  this root have compromised private keys and the CA has revoked them", the root being emSign
+  ECC Root CA - G3) and opentelemetry-api 1.45.2 (slow trace headers). The research image (`1.3.2-mag9`)
+  gets the same certifi and opentelemetry-api releases. A test keeps each pin at or above its
+  fixed release.
 
 ## [0.7.47] - 2026-11-11
 

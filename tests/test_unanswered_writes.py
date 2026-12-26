@@ -1,11 +1,3 @@
-"""An apply whose write reached Archidekt but got no answer (a timeout after the write landed).
-
-Every way a change is applied (the assistant's apply_proposal, Apply on the proposal card, Apply
-all, an apply that carries on in the background, the review page) reads the deck again and says
-what is there. A change the deck shows in full is applied; one it shows only partly stops as
-"part of it may have reached Archidekt", with Propose the rest for what is missing. None of them
-says "nothing was changed" or invites the same change again, which would make it twice."""
-
 from __future__ import annotations
 
 import asyncio
@@ -29,7 +21,6 @@ THREE = [
     {"action": "remove", "card_name": "Acidic Slime"},
     {"action": "set_quantity", "card_name": "Island", "quantity": 2},
 ]
-# What must never be said of a change that may have reached Archidekt
 DUPLICATE_INVITES = ("Nothing further was changed", "Nothing was changed", "Create a new proposal")
 
 
@@ -42,8 +33,6 @@ def _qty(ark: FakeArchidekt, name: str, deck: int = 42) -> int:
 
 
 def _answer_lost(ark: FakeArchidekt, *, nth: int = 1, path: str = "/decks/42/modifyCards") -> dict[str, int]:
-    """Archidekt takes the ``nth`` write whose path holds ``path`` (it lands), but its answer never
-    reaches the gateway: the call times out. Every other request is answered as usual."""
     orig = ark.transport.handler
     seen = {"writes": 0}
 
@@ -72,8 +61,6 @@ async def _propose(h, token: str, changes: list) -> str:
 
 
 async def test_the_assistants_apply_of_a_write_that_landed_unanswered_is_applied(stack: Stack) -> None:
-    """The one write of the change landed, and Archidekt never answered it: the deck read again
-    shows the whole change, so it is applied, sent once, and nobody is told to make it again."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "auto")
@@ -91,9 +78,6 @@ async def test_the_assistants_apply_of_a_write_that_landed_unanswered_is_applied
 async def test_the_assistants_apply_that_stopped_unanswered_partway_offers_only_the_rest(
     stack: Stack,
 ) -> None:
-    """The first of three writes landed unanswered and the apply stopped there: the deck read again
-    shows only that one, so the change failed as partly made. Its next step is Propose the rest,
-    which proposes only the two the deck does not show, never the one that landed."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "auto")
@@ -107,7 +91,7 @@ async def test_the_assistants_apply_that_stopped_unanswered_partway_offers_only_
     assert got["state"] == "failed" and got.get("rest_offered") is True, got
     assert "Propose the rest" in got["next_step"], got["next_step"]
     _no_duplicate_invite(out["message"], got["next_step"])
-    assert len(ark.patches) == 1  # the first write went out, and nothing after it
+    assert len(ark.patches) == 1
     landed = {
         name
         for name, done in (
@@ -125,7 +109,6 @@ async def test_the_assistants_apply_that_stopped_unanswered_partway_offers_only_
 
 
 async def test_the_cards_apply_of_a_write_that_landed_unanswered_is_applied(stack: Stack) -> None:
-    """The member's Approve on the proposal card: the same outcome as the assistant's apply."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -138,8 +121,6 @@ async def test_the_cards_apply_of_a_write_that_landed_unanswered_is_applied(stac
 
 
 async def test_the_cards_apply_that_stopped_unanswered_partway_says_it_may_have_changed(stack: Stack) -> None:
-    """On the card, a change that stopped after an unanswered write carries may_have_changed and
-    Propose the rest, so the card never adds "ask the assistant for a new proposal"."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -152,8 +133,6 @@ async def test_the_cards_apply_that_stopped_unanswered_partway_says_it_may_have_
 
 
 async def test_apply_all_counts_a_write_that_landed_unanswered_as_applied(stack: Stack) -> None:
-    """Apply all on the Proposals page: the change whose write landed unanswered is applied, and
-    the next one in the selection goes on."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -205,8 +184,6 @@ async def test_apply_all_says_a_change_that_stopped_unanswered_may_have_changed(
 async def test_a_background_apply_that_stopped_unanswered_partway_says_so_later(
     stack: Stack, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """An apply that outlived the caller's wait (it answered "applying") and then stopped on an
-    unanswered write: get_proposal afterwards gives Propose the rest, never "make a new one"."""
     monkeypatch.setattr(decks_mod, "APPLY_WAIT_SECONDS", 0.05)
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
@@ -218,7 +195,7 @@ async def test_a_background_apply_that_stopped_unanswered_partway_says_so_later(
     async def slow(req: httpx.Request) -> httpx.Response:
         if req.method == "PATCH" and "/decks/42/modifyCards" in req.url.path:
             await release.wait()
-            orig(req)  # it lands
+            orig(req)
             raise httpx.ReadTimeout("no answer", request=req)
         return orig(req)
 
@@ -234,8 +211,6 @@ async def test_a_background_apply_that_stopped_unanswered_partway_says_so_later(
 
 
 async def test_the_review_page_says_a_change_that_stopped_unanswered_may_have_changed(stack: Stack) -> None:
-    """The review page's own Apply: the page says the deck may have changed and offers Propose the
-    rest, not "Nothing was changed on Archidekt"."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -258,8 +233,6 @@ async def test_the_review_page_says_a_change_that_stopped_unanswered_may_have_ch
 async def test_a_details_change_whose_write_landed_unanswered_never_says_nothing_changed(
     stack: Stack,
 ) -> None:
-    """A change of another kind (the deck's name): the deck may have changed, so its failure never
-    says nothing was changed or to make a new proposal."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -286,9 +259,6 @@ async def test_a_details_change_whose_write_landed_unanswered_never_says_nothing
 async def test_a_category_change_whose_write_went_unanswered_says_the_deck_may_have_changed(
     stack: Stack,
 ) -> None:
-    """A kind of change the apply does not read through (a category rename): it fails, and every
-    place that says so (the card's answer, get_proposal, the review page) says the deck may have
-    changed and to check it, never that nothing was changed or to make the change again."""
     from .test_deck_categories import _give_categories
     from .test_decks_and_proxy import Browser
 
@@ -323,14 +293,10 @@ async def test_a_category_change_whose_write_went_unanswered_says_the_deck_may_h
     _no_duplicate_invite(out["message"], got["next_step"], page.split("<main", 1)[-1])
 
 
-# -- the stored session refused at the backup (0.7.46 audit PA-4) ----------------------------------
-
-
 def _refused_at_backup(ark: FakeArchidekt) -> None:
     orig = ark.transport.handler
 
     def revoked(req: httpx.Request) -> httpx.Response:
-        # from the backup copy on, Archidekt refuses the stored session and its refresh
         if req.method == "POST" and ("/decks/copy/" in req.url.path or "/decks/folders/" in req.url.path):
             ark.tokens.clear()
             ark.inject = [(401, None)] * 2
@@ -340,14 +306,11 @@ def _refused_at_backup(ark: FakeArchidekt) -> None:
 
 
 async def test_an_apply_stopped_by_a_refused_session_says_to_relink(stack: Stack) -> None:
-    """Archidekt refused the stored session when the backup copy was made: nothing changed and the
-    proposal waits, but "apply it again once Archidekt answers" was wrong, as only relinking fixes
-    it. The answer, the proposal's next step and the review page say to relink, then apply again."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "auto")
     pid = await _propose(h, token, ONE)
-    assert stack.gw.decks.live.get("archidekt_backups")  # backups on, as shipped
+    assert stack.gw.decks.live.get("archidekt_backups")
     _refused_at_backup(ark)
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": pid}))
     assert out["ok"] is False and out["error"] == "backup_failed", out
@@ -388,12 +351,7 @@ async def test_the_review_pages_apply_stopped_by_a_refused_session_says_to_relin
     assert not ark.patches
 
 
-# -- a deck delete whose read back failed (0.7.46 audit PA-11) --------------------------------------
-
-
 async def test_a_delete_that_could_not_be_read_back_says_so(stack: Stack) -> None:
-    """The read back after the delete was answered "slow down": that shows nothing about the deck,
-    so it is not said to be still there; the answer says it couldn't be checked."""
     h, ark = stack.h, stack.ark
     await linked_user(stack)
     orig = ark.transport.handler

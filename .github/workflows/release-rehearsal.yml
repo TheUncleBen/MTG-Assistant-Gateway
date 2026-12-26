@@ -1,0 +1,175 @@
+name: Release rehearsal
+
+on:
+  push:
+    branches-ignore: ["main"]
+    paths:
+      - ".github/workflows/release-rehearsal.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hand-over:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Stand-ins for the files the release hands on
+        run: |
+          set -eu
+          mkdir -p docker/app-dist android/out
+          echo "rehearsal notes" > "$RUNNER_TEMP/notes.md"
+          for f in docker/app-dist/mtg-assistant-gateway.apk docker/app-dist/mtg-assistant-gateway.json \
+            android/out/mtg-assistant-gateway-release.apk android/out/mtg-assistant-gateway-release.aab \
+            android/out/mtg-assistant-gateway.json; do
+            echo "rehearsal, not an app" > "$f"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes.md
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-app
+          path: docker/app-dist/
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-release-files
+          path: |
+            android/out/mtg-assistant-gateway-release.apk
+            android/out/mtg-assistant-gateway-release.aab
+            android/out/mtg-assistant-gateway.json
+          if-no-files-found: error
+          retention-days: 1
+
+  receive:
+    needs: hand-over
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-app
+          path: docker/app-dist/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-release-files
+          path: ${{ runner.temp }}/app
+      - name: Every file arrived where the release looks for it
+        run: |
+          set -eux
+          grep -qx "rehearsal notes" "$RUNNER_TEMP/notes/notes.md"
+          test -s docker/app-dist/mtg-assistant-gateway.apk
+          test -s docker/app-dist/mtg-assistant-gateway.json
+          test -s "$RUNNER_TEMP/app/mtg-assistant-gateway-release.apk"
+          test -s "$RUNNER_TEMP/app/mtg-assistant-gateway-release.aab"
+          test -s "$RUNNER_TEMP/app/mtg-assistant-gateway.json"
+
+  steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install -c constraints.txt -e ".[dev]"
+      - name: The claim, latest and release steps against stand-ins for GitHub and Docker
+        run: python -m pytest -q -rs -p no:xdist tests/test_release_steps.py
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: mtg-assistant-gateway
+            file: Dockerfile
+            cache: type=gha,scope=release-rehearsal
+          - image: mtg-assistant-forge
+            file: docker/forge/Dockerfile
+          - image: mtg-assistant-mysticforge
+            file: docker/mystic-forge/Dockerfile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: mirror.gcr.io/tonistiigi/binfmt:latest@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          tags: |
+            type=raw,value=rehearsal
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=rehearsal-
+      - name: No tag a server would pull
+        if: github.ref != 'refs/heads/main'
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -eu
+          printf '%s\n' "$TAGS"
+          printf '%s\n' "$TAGS" | grep -q ":rehearsal$"
+          if printf '%s\n' "$TAGS" | grep -v ":rehearsal"; then echo "a tag without the word rehearsal"; exit 1; fi
+      - name: Forge's release archive and card lists
+        id: forge
+        if: matrix.image == 'mtg-assistant-forge'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version=$(sed -n 's/^ARG FORGE_VERSION=//p' docker/forge/Dockerfile | head -n1)
+          asset=$(sed -n 's/^ARG FORGE_ASSET=//p' docker/forge/Dockerfile | head -n1)
+          url=$(gh api "repos/Card-Forge/forge/releases/tags/forge-$version" \
+            --jq ".assets[] | select(.name == \"$asset\") | .browser_download_url" | head -n1)
+          test -n "$url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          python3 docker/forge/scryfall_names.py docker/forge/scryfall-names.json docker/forge/scryfall-legal.json \
+            docker/forge/scryfall-commander.json
+          python3 docker/forge/precons.py docker/forge/precons.json
+      - name: Build linux/arm64 and linux/amd64, pushing nothing
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          platforms: linux/arm64,linux/amd64
+          push: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.version=rehearsal
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: ${{ matrix.cache }}
+          cache-to: ${{ matrix.cache && format('{0},mode=max', matrix.cache) || '' }}
+          build-args: ${{ steps.forge.outputs.url && format('FORGE_URL={0}', steps.forge.outputs.url) || '' }}

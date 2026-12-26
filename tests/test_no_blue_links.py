@@ -1,10 +1,3 @@
-"""No plain blue text links for actions or navigation on the assistant pages (0.7.46): a standalone
-link that does something or goes somewhere (Why, Group by deck, Waiting, Open as a full page, Undo,
-Open, the change, Only this deck) is the theme's capsule, and a row's or a group's title, a deck
-named in a panel or a widget, reads in the text colour, bold, underlined on hover. The report
-page's crumb trail is capsules too, as History's "← Back to the deck" (independent review of
-0.7.46: crumbs use the back-link style)."""
-
 from __future__ import annotations
 
 import time
@@ -17,11 +10,11 @@ from mtg_gateway import ui
 from .test_history_page import seed_history, store_report
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
+from .waits import open_page
 
 
 def test_the_capsule_link_and_the_rows_open() -> None:
     assert ui.cap_link("Why", "/proposals/p1") == "<a class='ui-cap' href='/proposals/p1'>Why</a>"
-    assert ui.open_link("/history/reports/r1", "Open").startswith("<a class='act btn' href=")
 
 
 pytest.importorskip("playwright")
@@ -37,8 +30,6 @@ def server(tmp_path: Path):
         s.stop()
 
 
-# every visible link or link-like button in the page's main column drawn blue (0.7.47: the theme's
-# link colour is the text colour, so the test is the hue, not a match with a probe link)
 BLUE = """() => {
   return Array.from(document.querySelectorAll('main a, main button')).filter(a => {
     if (!a.offsetParent) return false;
@@ -83,13 +74,12 @@ def test_the_assistant_pages_have_no_blue_text_links(server: Server, scheme: str
             page = ctx.new_page()
             found: dict[str, list[str]] = {}
             for path in pages:
-                page.goto(f"{server.base}{path}", wait_until="networkidle")
+                open_page(page, f"{server.base}{path}")
                 blue = page.evaluate(BLUE)
                 if blue:
                     found[path] = sorted(set(blue))
             assert not found, found
-            # the capsules are 44 px tall tap targets
-            page.goto(f"{server.base}/proposals?show=all", wait_until="networkidle")
+            open_page(page, f"{server.base}/proposals?show=all")
             heights = page.evaluate(
                 "() => Array.from(document.querySelectorAll('main .ui-cap'))"
                 ".filter(a => a.offsetParent).map(a => a.getBoundingClientRect().height)"
@@ -99,9 +89,6 @@ def test_the_assistant_pages_have_no_blue_text_links(server: Server, scheme: str
             browser.close()
 
 
-# The rest of the site's pages (0.7.46): the forum's crumbs, Account details' lists, the guide's
-# sentences, a deck's comments, Deck settings and Compare's way back, and the install page. A link
-# inside the guide's or the install page's sentences reads in the text colour, bold, underlined.
 SHELL_PAGES = [
     "/forum",
     "/forum/thread/700002",
@@ -114,7 +101,7 @@ SHELL_PAGES = [
     "/decks/42",
     "/decks/42/settings",
     "/decks/42/compare",
-    "/collection?add=1",  # the Add box's "open Scan"
+    "/collection?add=1",
 ]
 CRUMBS = """() => {
   return Array.from(document.querySelectorAll('.fm nav.crumbs a')).filter(a => {
@@ -140,13 +127,12 @@ def test_the_shell_pages_have_no_blue_text_links(server: Server, scheme: str) ->
             page = ctx.new_page()
             found: dict[str, list[str]] = {}
             for path in SHELL_PAGES:
-                page.goto(f"{server.base}{path}", wait_until="networkidle")
+                open_page(page, f"{server.base}{path}")
                 blue = page.evaluate(BLUE) + page.evaluate(CRUMBS)
                 if blue:
                     found[path] = sorted(set(blue))
             assert not found, found
-            # the forum's crumbs are capsules, 44 px tall
-            page.goto(f"{server.base}/forum/thread/700002", wait_until="networkidle")
+            open_page(page, f"{server.base}/forum/thread/700002")
             heights = page.evaluate(
                 "() => Array.from(document.querySelectorAll('.fm nav.crumbs a'))"
                 ".map(a => a.getBoundingClientRect().height)"
@@ -156,8 +142,6 @@ def test_the_shell_pages_have_no_blue_text_links(server: Server, scheme: str) ->
             browser.close()
 
 
-# The in-chat cards (static/cards/_base.css a.link): Open in the app, Archidekt, Review, Undo and the
-# rest were blue underlined text; they are the cards' grey capsule, 44 px tall.
 CARD_LINKS = """() => {
   const blue = getComputedStyle(document.documentElement).getPropertyValue('--blue').trim();
   const probe = document.createElement('span'); probe.style.color = blue; document.body.appendChild(probe);

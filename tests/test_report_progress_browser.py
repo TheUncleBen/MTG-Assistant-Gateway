@@ -1,8 +1,3 @@
-"""The report page while its solo test runs, in headless Chromium: the section says it is running,
-fits at phone, open Fold and desktop widths in light and dark, and the page fills in by itself once
-the research service's answer is stored. A failed solo test offers Run again as a full-size button.
-Screenshots land in .scratch/ when it exists (never committed). Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import json
@@ -14,6 +9,7 @@ import pytest
 from .test_history_page import GOLDFISH, store_report
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -30,7 +26,7 @@ def server(tmp_path: Path):
         s.stop()
 
 
-def _shot(page, name: str) -> None:  # noqa: ANN001
+def _shot(page, name: str) -> None:
     if SCRATCH.is_dir():
         page.screenshot(path=str(SCRATCH / f"{name}.png"), full_page=False)
 
@@ -64,7 +60,7 @@ def test_the_running_report_fits_and_fills_in_by_itself(server: Server) -> None:
                     ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
                     page = ctx.new_page()
                     for rid in ("rep_run", "rep_bad"):
-                        page.goto(f"{server.base}/history/reports/{rid}", wait_until="networkidle")
+                        open_page(page, f"{server.base}/history/reports/{rid}")
                         page.locator("#rv-solo").scroll_into_view_if_needed()
                         _shot(page, f"report-{rid}-{width}-{scheme}")
                         state = page.evaluate(
@@ -82,7 +78,7 @@ def test_the_running_report_fits_and_fills_in_by_itself(server: Server) -> None:
                             assert "the research service couldn't be reached" in state["solo"]
                             assert "Error executing tool" not in state["solo"]
                             assert state["again"] >= 44, state
-                    page.goto(f"{server.base}/reports", wait_until="networkidle")
+                    open_page(page, f"{server.base}/reports")
                     _shot(page, f"reports-running-{width}-{scheme}")
                     listed = page.evaluate(
                         "() => [document.documentElement.scrollWidth, window.innerWidth, "
@@ -90,11 +86,10 @@ def test_the_running_report_fits_and_fills_in_by_itself(server: Server) -> None:
                     )
                     assert listed[0] <= listed[1] and "The solo test is running" in listed[2], (width, scheme)
                     ctx.close()
-            # the answer comes in: the page reads itself again and shows the solo test
             ctx = browser.new_context(viewport={"width": 390, "height": 900})
             ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
             page = ctx.new_page()
-            page.goto(f"{server.base}/history/reports/rep_run", wait_until="networkidle")
+            open_page(page, f"{server.base}/history/reports/rep_run")
             assert page.locator("#rv-solo[data-research]").count() == 1
             with server.db.tx() as c:
                 c.execute(

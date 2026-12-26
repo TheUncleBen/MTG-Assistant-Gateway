@@ -1,11 +1,3 @@
-"""The companion pages: my decks, one deck, history and activity, plus the app shell.
-
-These are the pages the Android app wraps and the browser shows on a phone. They render on
-the server from the same services the MCP tools and the JSON API use; their scripts live in
-``static/`` and talk to ``/api/v1``.
-Internal links never open a new tab; external sites (Archidekt, Scryfall) may.
-"""
-
 from __future__ import annotations
 
 import functools
@@ -59,20 +51,16 @@ logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).parent / "static"
 ICON_HEADERS = {"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"}
-# Pages that load their scripts from /static; everything else keeps the default CSP.
 DECK_CSP = (
     "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; "
     "manifest-src 'self'; connect-src 'self'; "
     "img-src 'self' https://cards.scryfall.io; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 )
-DECKS_JSON_TIMEOUT = 25.0  # /api/decks/mine waits this long for a cold list at most
-# Format names the settings and new-deck forms offer, one per Archidekt format id.
+DECKS_JSON_TIMEOUT = 25.0
 FORMAT_CHOICES = sorted({FORMAT_NAMES[i] for i in FORMAT_NAMES}, key=lambda n: format_label(n).lower())
 
 
 def _json_for_html(data: Any) -> str:
-    """JSON safe inside a <script type=application/json> block: every '<' becomes \\u003c, which
-    is still valid JSON, so neither '</script>' nor '<!--' can appear in the page source."""
     return json.dumps(data).replace("<", "\\u003c")
 
 
@@ -80,7 +68,6 @@ TEXT_PLAIN = "text/plain; charset=utf-8"
 
 
 def _filename(name: str) -> str:
-    """A download's file name: the deck's name in safe characters, at most 60."""
     return re.sub(r"[^A-Za-z0-9._-]+", "_", name)[:60]
 
 
@@ -93,7 +80,6 @@ def _num(value: Any, digits: int = 1) -> str:
 
 
 def _bars(values: dict[str, Any], *, label: str) -> str:
-    """A tiny CSS bar chart (no script): one bar per key, height relative to the max."""
     items = [(k, int(v or 0)) for k, v in values.items()]
     top = max([v for _k, v in items] + [1])
     bars = "".join(
@@ -128,8 +114,6 @@ def stats_strip(stats: dict[str, Any] | None) -> str:
         ("Cards", _num(stats.get("card_count"), 0)),
         ("Lands", _num(stats.get("land_count"), 0)),
         ("Avg MV", _num(stats.get("average_mana_value"))),
-        # no card priced (or a total of 0 from a report made before priced_cards): the shared muted
-        # "unknown" (theme.UNPRICED_HTML, as the deck page and the Binder say it), never $0
         (
             "Price",
             _esc(money(stats.get("price_total")))
@@ -138,8 +122,6 @@ def stats_strip(stats: dict[str, Any] | None) -> str:
         ),
         ("Game changers", _num(len(stats.get("game_changers") or []), 0)),
     ]
-    # the bracket set on the deck is the deck's bracket; else Archidekt's estimate; neither known:
-    # no tile (never a bare dash)
     if stats.get("archidekt_bracket"):
         tiles.insert(4, ("Bracket", _num(stats.get("archidekt_bracket"), 0)))
     elif bracket.get("bracket"):
@@ -158,7 +140,6 @@ def stats_strip(stats: dict[str, Any] | None) -> str:
             + _pips(stats.get("color_pips") or {}, stats.get("mana_sources"))
             + "</div></div>"
         )
-    # the deck page's verdict (deck_checks), also for a report stored before the engines merged
     problems = deck_stats.legality_problems_of(stats)
     if problems:
         out.append(
@@ -176,8 +157,6 @@ def stats_strip(stats: dict[str, Any] | None) -> str:
     return "".join(out)
 
 
-# Notices /decks/{id} shows for ?ok= and ?err=. Only these codes are accepted; anything else shows
-# nothing, so a crafted link cannot put words of its choosing in the page's notice box.
 DECK_OK_MESSAGES = {
     "report": "Report saved. See it under History.",
     "saved": "Saved to Archidekt. A snapshot from just before is under History if you want to undo.",
@@ -185,8 +164,6 @@ DECK_OK_MESSAGES = {
     "moved": "Deck moved to that folder on Archidekt.",
     "undone": "Undone. The deck is back as it was before that change.",
 }
-# The deck pages' problem page (deck, Goldfish, Compare, Export): one full sentence per case as the
-# title, and one orange Back to my decks. Any other refusal shows its own words.
 DECK_PROBLEM_TITLES = {
     "not_found": "This deck could not be found.",
     "forbidden": "This deck is private, so it can't be shown here.",
@@ -201,12 +178,11 @@ def deck_problem_title(exc: DeckError) -> str:
     if text:
         return text
     text = str(exc).strip() or "This deck could not be shown."
-    text = text[:1].upper() + text[1:]  # a refusal's own words, as a sentence (0.7.46 audit QG-19)
+    text = text[:1].upper() + text[1:]
     return text if text.endswith((".", "!", "?")) else text + "."
 
 
-INDENT = "\u2003"  # an em space per folder level in folder pickers
-# Notices the settings page shows after one of its hand actions (?ok=).
+INDENT = "\u2003"
 SETTINGS_OK_MESSAGES = {
     "undone": "Undone. The deck is back as it was before that change.",
     "saved": "Saved to Archidekt. A snapshot from just before is under History.",
@@ -228,7 +204,6 @@ SETTINGS_OK_MESSAGES = {
     "them here and press Save package.",
     "template_added": "Category added on Archidekt; a snapshot from just before is under History.",
 }
-# Notices My decks shows (?ok=).
 LIST_OK_MESSAGES = {
     "saved": "Deck renamed on Archidekt.",
     "moved": "Deck moved on Archidekt.",
@@ -251,7 +226,6 @@ DECK_ERR_MESSAGES = {
 }
 
 
-# the deck list's View as choices (deckpage.deck_list_controls_html)
 LIST_VIEWS = ("grid", "list")
 
 
@@ -260,24 +234,20 @@ def add_companion_routes(server: MCPServer, state: AppState, reports: ReportServ
     secure = s.public_url.startswith("https://")
 
     async def apply_now(sub: str, pid: str, *, ok: str, deck_id: str | None = None) -> Response:
-        """A member's own action in the app (new deck, clone, settings) is their approval: the
-        proposal it made is applied at once, with its snapshot, and the deck opens with a notice.
-        When Archidekt refuses or writes are off, the proposal stays pending on its review page,
-        which says why and keeps the Apply button for later."""
         try:
             result = await state.decks.apply(sub, pid, via="browser")
         except DeckError as exc:
             code = _err_code(exc, proposal_exists=state.db.get_proposal(pid, sub) is not None)
             return RedirectResponse(f"/proposals/{pid}?err={code}", status_code=303)
-        if result.get("state") == "applying":  # a large one carries on; its page shows the progress
+        if result.get("state") == "applying":
             return RedirectResponse(f"/proposals/{pid}?ok=applying", status_code=303)
         made = result.get("result") if isinstance(result.get("result"), dict) else {}
         target = deck_id or str(made.get("deck_id") or result.get("deck_id") or "")
         if not is_digits(target):
             return RedirectResponse(f"/proposals/{pid}?ok=applied", status_code=303)
         if made.get("package_saved_as") and not made.get("package_block"):
-            return RedirectResponse(f"/proposals/{pid}?ok=applied", status_code=303)  # no block to edit
-        if made.get("package_saved_as"):  # a new package whose settings Archidekt saved otherwise
+            return RedirectResponse(f"/proposals/{pid}?ok=applied", status_code=303)
+        if made.get("package_saved_as"):
             return RedirectResponse(f"/decks/{target}/settings?ok=package_differs#package", status_code=303)
         return RedirectResponse(f"/decks/{target}?ok={ok}", status_code=303)
 
@@ -317,12 +287,8 @@ def add_companion_routes(server: MCPServer, state: AppState, reports: ReportServ
             current=current,
             heading=heading,
             main_class=main_class,
-            # deck.css carries the card viewer's own styles: every page with the viewer loads it
-            # (0.7.46's report page did not, and a tapped card opened as bare text under the page)
             head_extra=(stylesheet_link("deck.css") if deck_css or viewer_only else "")
             + (f"<style>{extra_css}</style>" if extra_css else "")
-            # ``viewer_only``: a page that shows cards but none of the deck page's own hooks
-            # (Goldfish, Compare) loads the card viewer without deck.js
             + ("<script src='/static/cardview.js' defer></script>" if scripts or viewer_only else "")
             + ("<script src='/static/deck.js' defer></script>" if scripts and not viewer_only else "")
             + "".join(f"<script src='/static/{name}' defer></script>" for name in extra_scripts)
@@ -335,12 +301,9 @@ def add_companion_routes(server: MCPServer, state: AppState, reports: ReportServ
     EXPIRED = "<p class='notice error'>This form expired. Reload and try again.</p>"
 
     def deck_problem(request: Request, exc: DeckError, *, sub: str, sid: str | None) -> Response:
-        """A deck that cannot be shown (the deck page, Goldfish, Compare, Export): the shared busy
-        page while Archidekt is busy, else one sentence for the case and Back to my decks."""
         if busy := busy_response(exc, request, page, sub=sub, sid=sid, title="Deck"):
             return busy
         title = deck_problem_title(exc)
-        # the sentence is the page's title; the panel holds the way back, not the sentence again
         return page(
             title,
             f"<div class='panel deckproblem'>"
@@ -364,12 +327,6 @@ def add_companion_routes(server: MCPServer, state: AppState, reports: ReportServ
     async def my_decks(
         sub: str, *, wait: float | None = None, last_read_ok: bool = False
     ) -> tuple[list[dict[str, Any]] | None, str | None, DeckError | None]:
-        """(decks, problem, failure) where problem is a short message when the list is unavailable
-        and failure the DeckError behind it (for the shared busy page). With ``wait``, decks is
-        None when the list is cold and Archidekt has not answered in time: the page then renders a
-        placeholder that decks.js fills from /api/decks/mine. With ``last_read_ok``, while Archidekt
-        cannot be asked, the list as last read (its ``last_read`` set), when there is one, instead
-        of the failure."""
         try:
             return await decks.list_decks_quick(sub, wait=wait), None, None
         except DeckError as exc:
@@ -383,7 +340,6 @@ def add_companion_routes(server: MCPServer, state: AppState, reports: ReportServ
     def arrange_decks(
         rows: list[dict[str, Any]], *, q: str, order: str, folder: str
     ) -> tuple[list[dict[str, Any]], list[str], int]:
-        """Filter and sort the member's list as the /decks controls ask: (rows, folders, total)."""
         folders = sorted({str(d.get("folder")) for d in rows if d.get("folder")}, key=str.lower)
         total = len(rows)
         if q:
@@ -399,13 +355,11 @@ def add_companion_routes(server: MCPServer, state: AppState, reports: ReportServ
         return rows, folders, total
 
     def list_query(qp: Any, view: str | None = None) -> tuple[str, str, str, str]:
-        """The deck list's query parameters, each limited to its known values: (q, order, view, folder).
-        ``view``: the one the page already chose (the address's, else the remembered one)."""
         q = (qp.get("q") or "").strip()[:80]
         order = qp.get("order") if qp.get("order") in LIST_ORDERS else "updated"
         if view not in LIST_VIEWS:
             view = qp.get("view") if qp.get("view") in LIST_VIEWS else "grid"
-        folder = (qp.get("folder") or "").strip()[:200]  # folder names run to 100 characters
+        folder = (qp.get("folder") or "").strip()[:200]
         return q, order, view, folder
 
     def deck_list_skeleton(view: str) -> str:
@@ -425,7 +379,6 @@ def add_companion_routes(server: MCPServer, state: AppState, reports: ReportServ
             "Link Archidekt</a></div></div>"
         )
 
-    # The route modules import this module's helpers, so they are imported here, not at the top.
     from .alerts_page import add_alerts_routes
     from .companion_decks import add_deck_routes
     from .companion_folders import add_folder_routes
@@ -439,8 +392,6 @@ def add_companion_routes(server: MCPServer, state: AppState, reports: ReportServ
     from .lists_page import add_lists_routes
     from .profile_page import add_profile_routes
 
-    # The helpers above, for the route modules (each takes what it uses). Registered in this
-    # order, as before the split: /decks/new and /decks/open must come before /decks/{deck_id}.
     h = SimpleNamespace(
         EXPIRED=EXPIRED,
         apply_now=apply_now,
@@ -479,8 +430,6 @@ _COMPRESSIBLE = (".js", ".css", ".svg", ".json", ".html")
 
 @functools.cache
 def _static_payload(rel: str) -> tuple[bytes, bytes | None, str]:
-    """A /static file (or shared stylesheet) as served: its bytes, a gzipped copy for the text
-    files (scripts and styles shrink to a quarter), and its type. Read and compressed once."""
     if rel in STYLESHEETS:
         body = STYLESHEETS[rel]().encode()
     else:
@@ -496,9 +445,6 @@ SHORTCUT_ICON = {"src": "/static/gateway-icon-maskable-192.png", "sizes": "192x1
 
 
 def short_name(name: str, limit: int = 12) -> str:
-    """A home-screen name of at most ``limit`` characters that never ends mid-word: the whole
-    name when it fits, else its first and last words ("MTG Assistant Gateway" gives "MTG
-    Gateway"), else the longest run of leading words, else the first word cut."""
     words = (name or "").split()
     if not words:
         return "MTG Gateway"
@@ -516,10 +462,6 @@ def short_name(name: str, limit: int = 12) -> str:
 
 
 def offline_page(site: str) -> str:
-    """The service worker's offline page: the site's name and icon, the chosen theme (the
-    worker sets data-theme from the mtg_theme cookie; otherwise the system's), one button.
-    static/offline.js (answered by the worker itself) loads the page again once the connection
-    is back."""
     title = html.escape(f"You're offline · {site}")
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
@@ -536,7 +478,8 @@ def offline_page(site: str) -> str:
         "main{max-width:28rem;text-align:center}h1{font-size:1.4rem;margin:.75rem 0 .5rem}"
         ".site{color:var(--muted);font-weight:700;font-size:.9rem;margin:0}"
         "img{width:64px;height:64px;border-radius:14px}"
-        "a{display:inline-flex;align-items:center;min-height:44px;margin-top:1rem;padding:0 1.2rem;"
+        "a{display:inline-flex;align-items:center;min-height:44px;min-height:max(44px,2.5rem);margin-top:1rem;"
+        "padding:0 1.2rem;"
         "border-radius:5px;background:#fa890d;color:#111;font-weight:700;text-decoration:none}"
         "</style></head><body><main>"
         f"<img src='{ICON_DATA_URL}' alt=''><p class='site'>{html.escape(site)}</p>"
@@ -546,17 +489,12 @@ def offline_page(site: str) -> str:
     )
 
 
-# The offline page's script, which the service worker answers itself (companion_shell, /sw.js).
 OFFLINE_SCRIPT = (STATIC_DIR / "offline.js").read_text(encoding="utf-8")
 
 
-# Audit event names as sentences for the member's activity page (anything unlisted is shown
-# with its underscores as spaces, first letter capitalised).
 EVENT_LABELS = {
     "browser_login": "Signed in on the website",
-    # the Android app's browser sign-in did not come back by itself (pages.login_app_return)
     "app_signin_tap_page": "App sign-in showed the “Open the app” page in the browser",
-    # a sign-in that ran out, noted when its browser or app came back (pages.login)
     "browser_session_ended": "Signed out: the sign-in ran out",
     "login_ok": "Signed in",
     "login_denied": "Sign-in refused",
@@ -606,9 +544,6 @@ EVENT_LABELS = {
     "setting_changed": "Gateway setting changed",
     "card_model_removed": "Card model removed",
     "backup_trim_queued": "Older backup copies queued for deletion from Archidekt",
-    # events that had no name before the Activity redesign; the member's copy of an
-    # administrator's action is told apart from the acting admin's own by its client id
-    # (activity_view.FIRST_PERSON_NAMES words the admin's own copy)
     "admin_disable": "An administrator disabled your account",
     "admin_enable": "An administrator turned your account back on",
     "admin_revoke": "An administrator revoked your assistants' access and your sign-ins",
@@ -652,7 +587,6 @@ EVENT_LABELS = {
     "scan_session_created": "Scan started",
     "signed_out_everywhere": "Signed out on all devices",
     "view_choices_forgotten": "View choices forgotten",
-    # never on a member's page (no member): the admin page only
     "client_registered": "An app registered",
     "cimd_accepted": "An app's sign-in details were accepted",
     "cimd_rejected": "An app's sign-in details were refused",
@@ -661,15 +595,12 @@ EVENT_LABELS = {
 
 
 def card_model_line(detail: Any, added_by: str | None) -> str | None:
-    """A ``card_model_removed`` audit entry in words ("Sol Ring (added by alice)"); ``added_by``: the
-    adder's name now, None when that account is gone. None when it isn't such an entry. Plain text."""
     if not isinstance(detail, dict) or not detail.get("card_key") or not detail.get("card"):
         return None
     return f"{detail['card']} (added by {added_by or 'a deleted account'})"
 
 
 def member_name(db: Any, sub: Any) -> str | None:
-    """The name an admin page shows for a member (username, else email), or None when gone."""
     u = db.get_user(str(sub)) if sub else None
     if u is None:
         return None

@@ -7,12 +7,17 @@
 <title>Deck</title>
 <style>
 /*@BASE@*/
+/*@ROOMY_CSS@*/
 .row.cardrow{cursor:pointer}
 .row.cardrow:hover,.row.cardrow:focus-visible{background:var(--bg2);outline:none}
 .grid .tile .cap .q{color:var(--text);font-weight:600}
 .view .tile{cursor:pointer}
 .gh{grid-column:1 / -1;font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:6px 2px 0;
-  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  min-width:0;overflow-wrap:break-word}
+
+.gh .pill,.row.group .pill{text-transform:none;letter-spacing:0}
+
+.row.group .pill{background:var(--bg);color:var(--text)}
 .more{margin:8px auto}
 </style>
 </head>
@@ -23,7 +28,7 @@
   <div class="stat" id="stat"></div>
   <div class="toolbar">
     <input type="search" id="filter" placeholder="Find a card" aria-label="Find a card in the deck" autocomplete="off">
-    <button type="button" class="small" id="viewbtn">Pictures</button>
+    <button type="button" class="small" id="viewbtn" aria-pressed="false">Pictures</button>
     <button type="button" class="small hidden" id="expand">Expand</button>
   </div>
   <div class="scroll" id="scroll"><div id="list" role="list"></div><div class="grid view hidden" id="grid" role="list"></div><div id="morebox"></div></div>
@@ -31,7 +36,7 @@
   <div class="status hidden" id="status" role="status" aria-live="polite"></div>
 </div>
 <div class="detail hidden" id="detail" role="dialog" aria-modal="true" aria-labelledby="dname">
-  <div class="top"><h1 id="dname"></h1><button type="button" class="small" id="close">Close</button></div>
+  <div class="top x"><h1 id="dname"></h1><button type="button" class="bx" id="close" aria-label="Close" title="Close"></button></div>
   <div class="body">
     <img class="big" id="dimg" alt="">
     <div><p class="meta" id="dmeta"></p><div class="text" id="dtext">Loading the rules text…</div><div class="actions" id="dactions"></div></div>
@@ -39,11 +44,10 @@
 </div>
 <script>
 /*@BRIDGE@*/
+/*@ROOMY_JS@*/
 (function () {
   "use strict";
   var B = Bridge, el = B.el, $ = B.$;
-  // a page of rows (PAGE_ROWS) then Show all: the card grows in the chat's own scroll and
-  // never scrolls inside it
   var MAX_IMAGES = 160, PAGE_ROWS = 30;
   var deck = null, open = {}, pictures = false, textCache = {}, showAll = false;
 
@@ -60,9 +64,8 @@
     var curve = d.curve || {}, keys = ["0", "1", "2", "3", "4", "5", "6", "7+"], max = 1;
     keys.forEach(function (k) { max = Math.max(max, Number(curve[k]) || 0); });
     var cv = el("span", "curve"); cv.setAttribute("aria-label", "Mana curve");
-    // a column per mana value: its bar, and under it the label, on the card rather than in the bar
     keys.forEach(function (k) { var col = el("span"), bar = el("b"); bar.style.height = Math.max(2, Math.round(28 * (Number(curve[k]) || 0) / max)) + "px"; col.title = k + ": " + (curve[k] || 0); col.appendChild(bar); col.appendChild(el("i", "", k)); cv.appendChild(col); });
-    s.appendChild(cv);
+    var mc = el("span", "curvew", "Mana curve "); mc.appendChild(cv); s.appendChild(mc);
   }
   function rowMatches(r, q) { return !q || String(r.name).toLowerCase().indexOf(q) >= 0 || String(r.type || "").toLowerCase().indexOf(q) >= 0; }
   function draw() {
@@ -70,14 +73,16 @@
     var q = String($("filter").value || "").trim().toLowerCase();
     var list = $("list"), grid = $("grid"); list.replaceChildren(); grid.replaceChildren();
     list.className = pictures ? "hidden" : ""; grid.className = pictures ? "grid view" : "grid view hidden";
-    $("viewbtn").textContent = pictures ? "List" : "Pictures";
+    $("viewbtn").setAttribute("aria-pressed", pictures ? "true" : "false");
     var images = 0, drawn = 0, left = 0;
     (deck.categories || []).forEach(function (cat) {
       var cards = (cat.cards || []).filter(function (r) { return rowMatches(r, q); });
       if (!cards.length) return;
       var isOpen = q ? true : (open[cat.name] !== false);
       if (pictures) {
-        grid.appendChild(el("div", "gh", cat.name + " (" + cat.count + ")" + (cat.in_deck ? "" : " · not in the deck")));
+        var gh = el("div", "gh", cat.name + " (" + cat.count + ")");
+        if (!cat.in_deck) gh.appendChild(el("span", "pill", "Not in deck"));
+        grid.appendChild(gh);
         if (!isOpen && !q) return;
         cards.forEach(function (r) {
           if (!showAll && drawn >= PAGE_ROWS) { left++; return; }
@@ -91,7 +96,9 @@
         return;
       }
       var g = el("div", "row group"); g.setAttribute("role", "button"); g.tabIndex = 0;
-      g.appendChild(el("span", "", (isOpen ? "▾ " : "▸ ") + cat.name + (cat.in_deck ? "" : " (not in the deck)")));
+      var gn = el("span", "", (isOpen ? "▾ " : "▸ ") + cat.name);
+      if (!cat.in_deck) gn.appendChild(el("span", "pill", "Not in deck"));
+      g.appendChild(gn);
       g.appendChild(el("span", "n", String(cat.count)));
       g.onclick = function () { open[cat.name] = !isOpen; draw(); };
       g.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); g.onclick(); } };
@@ -125,7 +132,7 @@
     var d = $("detail"); d.className = "detail";
     $("dname").textContent = r.qty + "× " + r.name;
     $("dimg").src = B.scryfallImage(r.uid, r.name, "normal");
-    $("dmeta").textContent = [r.mana, r.type, r.set ? String(r.set).toUpperCase() + (r.cn ? " #" + r.cn : "") : "", r.finish, r.price != null ? "$" + r.price : ""].filter(Boolean).join(" · ");
+    $("dmeta").textContent = [r.mana, r.type, r.set ? String(r.set).toUpperCase() + (r.cn ? " #" + r.cn : "") : "", r.finish, r.price != null && isFinite(Number(r.price)) ? "$" + Number(r.price).toFixed(2) : ""].filter(Boolean).join(" · ");
     var t = $("dtext"); t.textContent = "Loading the rules text…";
     var key = r.uid || ("name:" + r.name);
     var da = $("dactions"); da.replaceChildren();
@@ -163,8 +170,6 @@
       B.setStatus(String(sc.message || (result.content && result.content[0] && result.content[0].text) || "The deck could not be read."), "err");
       return;
     }
-    // The deck itself comes in the result (no connection needed); only a deck too large to carry
-    // is fetched through the signed link.
     if (meta.deck && typeof meta.deck === "object" && Array.isArray(meta.deck.categories)) { show(meta.deck); return; }
     var link = typeof meta.link === "string" ? meta.link : "";
     if (!link) { $("summary").textContent = "The deck is in the assistant's message."; return; }
@@ -188,6 +193,7 @@
   }
   $("filter").addEventListener("input", draw);
   $("viewbtn").onclick = function () { pictures = !pictures; draw(); };
+  $("close").appendChild(B.icon("x"));
   $("close").onclick = closeDetail;
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeDetail(); });
   B.start("MTG Assistant Gateway deck card", load, {

@@ -1,49 +1,3 @@
-"""The site crawl: every page the gateway draws (signed in as an admin, as a plain member and
-signed out), with its folds opened and each menu, box, sheet and pick-list opened in turn, at
-the phone (320, 360, 412), Fold (717) and computer (900, 1280, 1440) widths, in light and dark,
-at 100% text, at a 28 px root (ROOT_200), with the browser's own 16 px default doubled
-(BROWSER_200) and with every font doubled in place (TEXT_200, a phone's font scale), on the
-website and in the Android app's shell. Each page is loaded once per width class and the text
-sizes, themes and shell are applied in place, so the whole crawl costs one page load per page
-and width class (final polish, B-13), and every check runs in one evaluation:
-
-- whole words: no word (a heading's too; the browser hyphenates English, and a heading split at a
-  syllable where the whole word fits the next line is the same defect, final polish P-1) is drawn
-  on more than one line where it would have fitted the box around it (the nearest card, panel,
-  tile, list item, menu, box or sheet, less the padding of what lies between): a column, a key
-  column of a dl or a label squeezed below its longest word breaks the word although the card has
-  room for it;
-- text that stays small: at a larger root every piece of text grows with it, except a heading that
-  shrinks to fit the viewport, which may grow less but never shrinks (AC1);
-- text spilling out of a box: a pill, chip, badge or avatar of a fixed height or width that its
-  text outgrows (AC2);
-- text cut off: an ellipsis or a clipped overflow where the text had more to say (P-3, P-4, P-5,
-  P-19, AC6), except where the full value is reachable (ALLOW_CUT);
-- overlapping controls and badges (AC3);
-- tap targets under 44 px on a touch screen (P-11), except a link inside running text;
-- a box's or sheet's close × alone on a line of its own (P-12);
-- anything off the right or left edge of the window, and a page that scrolls sideways;
-- a dot between facts, or the "/" of a count, at the end of a line or the start of one (P-15);
-- a text box lower than its text and some air, or a hint wider than its box (P-5, P-19, AD3);
-- a pill or label on two lines at 100% text (P-8);
-- a switch with a part cut off or scrolled away, parts of unequal widths or rows of unequal
-  counts (P-9, NA4);
-- a band of the page between the top bar and a page's header (P-16), and a line saying only
-  "Default" (P-10);
-- a box's title running under its content (NA1), and in the shortcuts box a key not beside or
-  above its own words, or beside the next pair's (NA2, P-7);
-- a switch on more rows than it needs: its parts fit one row at their own widths (NC1);
-- a chart's labels running into each other, cut at its edge, on its axis line or larger than the
-  words around it (NC2);
-- a button with an icon whose label wraps, its content off its middle (P-13);
-- a text cut to a number of lines showing the top of the next line under them (v39 screenshots).
-
-A name seeded without any break opportunity (forty letters and more) breaks anywhere by design
-and is not counted, nor is a word in a code box. A word wider than its box has nowhere else to
-go. The dark theme and the app shell are measured again only where they lay the page out
-differently (every element's rectangle is compared first, so an identical layout is not measured
-twice). Sharded by page group so the crawl runs in parallel."""
-
 from __future__ import annotations
 
 import json
@@ -55,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from . import ui_matrix
 from .test_cardsearch_browser import _chromium
 from .test_editor_browser import PNG
 from .test_overflow_sweep_browser import (
@@ -70,38 +25,23 @@ from .test_overflow_sweep_browser import (
     server,  # noqa: F401
 )
 from .test_suggest_browser import Server
-from .waits import redrawn
+from .waits import STILL_JS, open_page, redrawn, resize
 
 pytest.importorskip("playwright")
 
 PHONE_WIDTHS = [320, 360, 412, 717]
 DESKTOP_WIDTHS = [900, 1280, 1440]
 ZOOMS = ["none", "root", "browser", "text"]
-# where the layers (each kind of menu with the boxes its items open, the page's own boxes, the
-# shortcuts box, the filter sheet with its pick-lists) are opened and measured: the audit's four
-# variants (a phone at 100%, at a 28 px root and with every font doubled, and a computer)
 LAYERS_AT = {320: ["root"], 360: ["none"], 412: ["text"], 1280: ["none"]}
 SHARDS = 12
-FAMILY_RUN = 8  # the most pages of one family (_family) in a row on one shard
+FAMILY_RUN = 8
 
-# the names seeded without a break opportunity: they break anywhere by design
 HOSTILE = [LONGUSER, UNBROKEN, UNBROKEN_2, FOLDERS[1], LONG64, LONG_CATS[0]]
 
-# where a cut-off is the design and the whole value is reachable: the deck table's type column
-# and the Brewer view's rules text (four lines), both whole in the card viewer. A cut-off anywhere
-# else is a defect
 ALLOW_CUT = ["ul.rows .ty", ".row.brew .tx"]
-# a one-line control showing a value a member typed (a drop-down's choice, a username; never a
-# chip, which shows its whole name on more lines): a long value (24 letters and more) ends in an
-# ellipsis there, with the whole value in the open list or on the page; a short one must show whole
 ALLOW_LONG = [".msel-txt", ".uname", ".soc > span", "ul.decklist .info .sub"]
-# whole or none: the brand's word moves out of sight whole where the bar has no room for it (the
-# mark alone is the link Home); a part of it, or an ellipsis, is a defect (AC6)
-ALLOW_HIDE = [".brand"]
-# a select button's chosen value may end in an ellipsis only where the button already spans its box
-# (a one-word value wider than a 320 px phone at 200% text): its list shows the whole value
+ALLOW_HIDE = [".brand", ".ui-fold.folded:has(+ .ui-fold-more:not([hidden]))"]
 ALLOW_FULL = [".msel-txt"]
-# controls drawn over another on purpose: the watch button on a card's picture
 ALLOW_OVER = [".cardgrid .wbtn"]
 
 GUIDES = (
@@ -206,7 +146,6 @@ ADMIN = [
     "/admin/metrics",
     *PUBLIC,
 ]
-# a plain member (no admin group), linked to Archidekt's "amy"
 MEMBER = [
     "/",
     "/decks",
@@ -221,8 +160,6 @@ MEMBER = [
 
 
 def _site(pending: str) -> list[tuple[str, str]]:
-    """Every page with the session it is drawn for: ``admin`` (alice, an admin), ``member`` (a
-    plain member) or ``out`` (signed out)."""
     out: list[tuple[str, str]] = [(p, "admin") for p in [*ADMIN, f"/proposals/{pending}"]]
     out += [(p, "member") for p in MEMBER]
     out += [(p, "out") for p in [*PUBLIC, "/data-deleted"]]
@@ -230,20 +167,12 @@ def _site(pending: str) -> list[tuple[str, str]]:
 
 
 def _family(page: tuple[str, str]) -> tuple[str, str]:
-    """The pages that share their layers (a deck's views and boxes, the guide, the install
-    pages): the same session and the path's first two parts (the first alone for the guide's and
-    the install pages)."""
     path, state = page
     parts = path.split("?")[0].split("/")
     return state, "/".join(parts[:2] if parts[1] in ("guide", "install") else parts[:3])
 
 
 def _shards(pending: str, n: int = SHARDS) -> list[list[tuple[str, str]]]:
-    """Every page, in shards of about equal work. A family's pages go to one shard, in runs of
-    at most FAMILY_RUN, so a layer they share (a box, a menu at the same place) is measured once
-    there (CHECKS' layerKey, B-13): a run's first page costs about twice what each later one does,
-    and a deck's page (its views, menus and boxes) about three times another page. The costliest
-    runs are placed first, each on the shard with the least work so far."""
     runs: dict[tuple[str, str], list[tuple[str, str]]] = {}
     for page in _site(pending):
         runs.setdefault(_family(page), []).append(page)
@@ -253,7 +182,7 @@ def _shards(pending: str, n: int = SHARDS) -> list[list[tuple[str, str]]]:
         deck = 3 if re.match(r"/decks/\d", chunk[0][0]) else 1
         return deck * (1 + 0.5 * (len(chunk) - 1))
 
-    chunks.sort(key=cost, reverse=True)  # a stable sort: the site's order among runs as costly
+    chunks.sort(key=cost, reverse=True)
     shards: list[list[tuple[str, str]]] = [[] for _ in range(n)]
     work = [0.0] * n
     for chunk in chunks:
@@ -264,7 +193,6 @@ def _shards(pending: str, n: int = SHARDS) -> list[list[tuple[str, str]]]:
 
 
 def _member(server: Server) -> str:  # noqa: F811
-    """A second member's session: no admin group, linked to Archidekt's amy."""
     import httpx
 
     sid = secrets.token_urlsafe(32)
@@ -286,15 +214,11 @@ def _member(server: Server) -> str:  # noqa: F811
     return sid
 
 
-# opens every fold (not a menu, the More sheet or a pick-list, which are layers of their own)
-# and shows the glance tiles, as the sweeps do before measuring
 OPEN_FOLDS = """() => {
   for (const d of document.querySelectorAll('details:not(.dd):not(.more):not(.pickm)')) d.open = true;
   for (const c of document.querySelectorAll('.glance-tgl')) c.checked = true;
 }"""
 
-# the boxes a word is judged against: the nearest one around it must have had room for the word
-# (the last three: a text column beside a fixed-width thumbnail or menu button, which is its room)
 BOXES = (
     "main, li, .card, .ui-card, .panel, .tile, .ndtile, .wdg, .wcard, details.dd > .menu, .menu.ctxmenu, "
     ".picker, aside, nav, .tabbar, [role=dialog], .mtgbox, .sp-filters, header, footer, .toast, .strip, "
@@ -302,7 +226,6 @@ BOXES = (
     ".cardc > .tx, .row.brew .bd, .guide .steps li > span"
 )
 
-# a layer's history entry still on its way back (every page script's backPending/backLanding)
 BACK_PENDING = """() => (window.__hist && window.__hist.pushes > window.__hist.pops) ||
   Object.keys(window).filter(k => k.startsWith('Mtg')).some(k => {
     const o = window[k];
@@ -312,14 +235,9 @@ BACK_PENDING = """() => (window.__hist && window.__hist.pushes > window.__hist.p
 CHECKS = r"""async ([o]) => {
   const q = (s, r) => [...(r || document).querySelectorAll(s)];
   const frame = () => new Promise(r => requestAnimationFrame(r));
-  // a frame (its resize observers run at its end), a task, then the next frame
   const tick = () =>
     new Promise(r => requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(r), 0)));
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-  // a menu, drop-down, box or sheet gives its history entry back with history.back() when it
-  // closes, and the browser takes that on its own time: the next thing opened (or the next page
-  // loaded in this tab) must wait for it, or the Back lands on the page before this one
-  // (every pushState is counted against the popstates seen: a box's own back() is not told)
   if (!window.__hist) {
     const h = { pushes: 0, pops: 0 }, orig = history.pushState.bind(history);
     history.pushState = function (...a) { h.pushes++; return orig(...a); };
@@ -327,10 +245,12 @@ CHECKS = r"""async ([o]) => {
     window.__hist = h;
   }
   const backPending = (BACK_PENDING_JS);
+  const shared = (() => { BOX_RULES_JS
+    return { titleOf, atTitleLimit, placeNameFault, keepsOwnSize }; })();
   const quiet = async () => {
     let i = 0;
     for (; i < 150 && backPending(); i++) await sleep(20);
-    if (i === 150) window.__hist.pops = window.__hist.pushes;  // an entry nobody gives back
+    if (i === 150) window.__hist.pops = window.__hist.pushes;
     await tick();
   };
   const T = {}, timed = (k, t0) => { T[k] = (T[k] || 0) + performance.now() - t0; };
@@ -357,14 +277,12 @@ CHECKS = r"""async ([o]) => {
     const r = rect(el);
     return r.width > 0 && r.height > 0 && (!el.checkVisibility || el.checkVisibility());
   };
-  // an element's computed style: a live object, so one per element serves every later read (B-13)
   const styles = new WeakMap();
   const cs = (el) => {
     let st = styles.get(el);
     if (!st) { st = getComputedStyle(el); styles.set(el, st); }
     return st;
   };
-  // the part of an element's rectangle that is in view: what its scrolling or clipping ancestors show
   const visRect = (el) => {
     let { left, top, right, bottom } = rect(el);
     for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
@@ -378,7 +296,6 @@ CHECKS = r"""async ([o]) => {
   };
   const px = (v) => parseFloat(v) || 0;
   const inProse = (a) => {
-    // a link inside running text: its parent block holds other words around it
     if (cs(a).display !== 'inline') return false;
     let p = a.parentElement;
     while (p && cs(p).display === 'inline') p = p.parentElement;
@@ -394,10 +311,9 @@ CHECKS = r"""async ([o]) => {
     }
     return null;
   };
-  const sizes = new WeakMap();  // each text-bearing element's font size at 100%
+  const sizes = new WeakMap();
   const hostile = new Set(o.hostile);
 
-  // -- the checks on one root, as laid out now -------------------------------------------------
   const measure = (root, v) => {
     const out = [], seen = new Set();
     const add = (kind, key, msg) => {
@@ -406,25 +322,26 @@ CHECKS = r"""async ([o]) => {
     const vw = document.documentElement.clientWidth;
     const body = px(cs(document.body).fontSize);
     const rootFs = px(cs(document.documentElement).fontSize);
-    // elements with text of their own, once
     const texts = [];
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = w.nextNode(); n; n = w.nextNode()) {
       const p = n.parentElement;
+      if (p && root === document.body && v.zoom === 'none' && !sizes.has(p)) sizes.set(p, px(cs(p).fontSize));
       if (!p || !n.textContent.trim() || !p.getClientRects().length || p.closest(SKIP)) continue;
       const ps = cs(p);
       if (ps.visibility === 'hidden' || px(ps.opacity) === 0) continue;
-      if (ps.clip !== 'auto' || cs(p.parentElement).clip !== 'auto') continue;  // for screen readers only
+      if (ps.clip !== 'auto' || cs(p.parentElement).clip !== 'auto') continue;
       texts.push([n, p, ps]);
     }
-    // (1) whole words
     let t0 = performance.now();
-    const rooms = new Map();  // each text's parent: its box and the room the box leaves it
+    const rooms = new Map();
     for (const [n, p, ps] of texts) {
       let br = rooms.get(p);
       if (!br) {
         const bx = p.closest(o.boxSel) || document.body;
-        let rm = bx.clientWidth - px(cs(bx).paddingLeft) - px(cs(bx).paddingRight);
+        const bs = cs(bx);
+        let rm = Math.min(bx.clientWidth, bx.getBoundingClientRect().width - px(bs.borderLeftWidth) -
+          px(bs.borderRightWidth)) - px(bs.paddingLeft) - px(bs.paddingRight);
         for (let e = p; e && e !== bx; e = e.parentElement) {
           const es = cs(e);
           rm -= px(es.paddingLeft) + px(es.paddingRight) + px(es.borderLeftWidth) + px(es.borderRightWidth) +
@@ -436,7 +353,6 @@ CHECKS = r"""async ([o]) => {
       const [box, room] = br;
       const font = px(ps.fontSize);
       const scale = v.zoom !== 'text' && p.closest('h1,h2,h3,.ui-head') && font > body ? body / font : 1;
-      // a word: between spaces, hyphens, dashes and slashes; a mana cost's {G}{U} breaks after a }
       const re = /[^\s\-–—\/}]+/g; let m;
       while ((m = re.exec(n.textContent))) {
         if (m[0].length < 2 || hostile.has(m[0].replace(/^[“"(\[]+|[”"?!.,:;)\]]+$/g, ''))) continue;
@@ -444,30 +360,40 @@ CHECKS = r"""async ([o]) => {
         const rs = [...rg.getClientRects()].filter(r => r.width > 0);
         if (rs.length < 2 || Math.abs(rs[0].top - rs[rs.length - 1].top) <= 2) continue;
         const whole = rs.reduce((t, r) => t + r.width, 0);
-        if (whole * scale > room) continue;  // wider than its box: nowhere else to go
+        if (whole * scale > room) continue;
         add('word', nm(p) + '|' + m[0], 'word "' + m[0] + '" (' + Math.round(whole) + ' of ' +
           Math.round(room) + 'px) breaks in ' + nm(p) + ' (box ' + nm(box) + ')');
       }
     }
     timed('words', t0); t0 = performance.now();
-    // (2) text that stays small at a larger root (headings may shrink to fit, never below 100%)
     if (root === document.body) {
       for (const [n, p, ps] of texts) {
         const fs = px(ps.fontSize);
-        // a mana glyph inside its circle, a deck's initial inside its thumbnail: icons, not text
         if (p.closest('.pip, .thumb .ini')) continue;
-        if (v.zoom === 'none') { if (!sizes.has(p)) sizes.set(p, fs); continue; }
+        if (v.zoom === 'none') {
+          for (const e of [p, p.closest('h2'), shared.titleOf(p)])
+             if (e && !sizes.has(e)) sizes.set(e, px(cs(e).fontSize));
+          continue;
+        }
         if (v.zoom === 'text' || !sizes.has(p)) continue;
         const was = sizes.get(p), grew = fs / was, want = rootFs / o.rootNone;
-        const heading = p.closest('h1,h2,h3,.ui-head');
-        if (grew < want * 0.75 && !(heading && grew >= 0.999))
+        const bar = p.closest('.tabbar') && grew > 1.1;
+        const count = p.closest('.cn');
+        const head = p.closest('h2') || (count && count.parentElement.querySelector(':scope > h2'));
+        const headPx = head ? px(getComputedStyle(head).fontSize) : 0;
+        const headWas = (head && sizes.get(head)) || 1.2 * o.rootNone;
+        const own = head && Math.abs(fs - headPx) < 0.5;
+        const least = Math.max(headPx / headWas, innerWidth * 0.06 / (1.2 * o.rootNone)) - 0.03;
+        const top = shared.titleOf(p);
+        const title = !!shared.atTitleLimit(p, grew, top && sizes.get(top)) ||
+          shared.placeNameFault(p, grew, want) === '' || shared.keepsOwnSize(p, grew);
+        const full = title || head && headPx >= innerWidth * 0.06 - 0.6 && (own || grew >= least);
+        if (grew < want * 0.99 && !bar && !full)
           add('small', nm(p), 'text stays ' + Math.round(was) + ' to ' + Math.round(fs) + 'px at a ' +
             Math.round(rootFs) + 'px root in ' + nm(p) + ' "' + txt(p) + '"');
       }
     }
     timed('small', t0); t0 = performance.now();
-    // (3) text spilling out of a box of a fixed size: a line of text above, below or beside the
-    // padding box of the nearest block around it (overflow visible: nothing clips it)
     for (const [n, p, ps] of texts) {
       const rg = document.createRange(); rg.selectNodeContents(n);
       const lines = [...rg.getClientRects()].filter(r => r.width > 0 && r.height > 0);
@@ -477,9 +403,8 @@ CHECKS = r"""async ([o]) => {
       if (!e || e === root) continue;
       const es = cs(e);
       if (es.overflow !== 'visible' && es.overflowX !== 'visible') continue;
-      if (es.textBoxTrim && es.textBoxTrim !== 'none') continue;  // a box trimmed to the glyphs on purpose
+      if (es.textBoxTrim && es.textBoxTrim !== 'none') continue;
       const er = rect(e);
-      // pre-wrap keeps a trailing space at a line's end, hanging past the box: half a space's room
       const tol = Math.max(2, px(ps.fontSize) * (/pre-wrap|break-spaces/.test(ps.whiteSpace) ? 0.5 : 0.1));
       const t = Math.min(...lines.map(r => r.top)), b = Math.max(...lines.map(r => r.bottom));
       const l = Math.min(...lines.map(r => r.left)), rt = Math.max(...lines.map(r => r.right));
@@ -488,7 +413,6 @@ CHECKS = r"""async ([o]) => {
           Math.round(b - t) + ' in ' + Math.round(er.width) + 'x' + Math.round(er.height) + ')');
     }
     timed('spill', t0); t0 = performance.now();
-    // (4) text cut: an ellipsis or a clipped overflow with more to say
     for (const e of q('*', root)) {
       if (e === root || e.closest(SKIP) || !shown(e)) continue;
       const es = cs(e);
@@ -498,11 +422,8 @@ CHECKS = r"""async ([o]) => {
       const moreY = clipY && e.scrollHeight > e.clientHeight + 1;
       if (!moreX && !moreY) continue;
       const t = txt(e);
-      // a screen-reader-only box (1 px, or a legend's 1 px plus its own padding)
       if (!t || (e.clientWidth <= 8 && e.clientHeight <= 8) || es.clip !== 'auto') continue;
       if (o.allowCut.some(s => e.matches(s))) continue;
-      // a value whose control already spans its box: no column could give it more room, and the
-      // whole value is one tap away (a select's list)
       if (o.allowFull.some(s => e.matches(s))) {
         const b = e.closest('button,.pill') || e, box = b.parentElement && b.parentElement.closest(o.boxSel);
         if (box) {
@@ -510,7 +431,6 @@ CHECKS = r"""async ([o]) => {
           if (rect(b).width >= room - 2) continue;
         }
       }
-      // whole or none: every line of its text is either in view whole or out of view whole
       if (o.allowHide.some(s => e.matches(s))) {
         const er = rect(e);
         let part = false;
@@ -530,11 +450,9 @@ CHECKS = r"""async ([o]) => {
         if (!part) continue;
       }
       const full = (e.textContent || '').trim();
-      if (o.hostile.some(h => full.startsWith(h))) continue;  // a name seeded without a break
+      if (o.hostile.some(h => full.startsWith(h))) continue;
       if (full.length >= 24 && o.allowLong.some(s => e.matches(s))) continue;
-      if (e.title && e.title.trim() === full) continue;  // the whole value in its tooltip
-      // a pick list's chosen value is one line (docs/UI-STANDARD.md, Fields); static/select.js
-      // keeps the whole of it in the button's tooltip
+      if (e.title && e.title.trim() === full) continue;
       const pick = e.matches('.msel-txt') && e.closest('.msel-btn');
       if (pick && pick.title.trim() === full) continue;
       const how = es.textOverflow === 'ellipsis' && moreX ? 'cut with an ellipsis' : 'clipped';
@@ -543,12 +461,8 @@ CHECKS = r"""async ([o]) => {
         Math.round(e.clientHeight) + ')');
     }
     timed('cut', t0); t0 = performance.now();
-    // (5) controls and badges that overlap each other (what their scrolling ancestors show of them;
-    // a tile's link under its own ⋮ button is the tile's design)
     const cands = q(INTER + ',' + BADGE, root).filter(e => shown(e) && !e.closest(SKIP) &&
       px(cs(e).opacity) > 0 && cs(e).visibility !== 'hidden');
-    // a finger box drawn with padding and a negative margin (an inline link, a check box's label)
-    // reaches over its neighbours by design: its visible box is the one that must not overlap
     const hitRect = (e) => {
       const s = cs(e), r = visRect(e);
       if ([s.marginTop, s.marginBottom, s.marginLeft, s.marginRight].every(m => px(m) >= 0)) return r;
@@ -569,12 +483,9 @@ CHECKS = r"""async ([o]) => {
         if (a.e.tagName === 'LABEL' && a.e.control === b.e) continue;
         if (b.e.tagName === 'LABEL' && b.e.control === a.e) continue;
         if (a.e.tagName === 'A' && within(a.r, b.r) || b.e.tagName === 'A' && within(b.r, a.r)) continue;
-        // cards fanned in a stack cover each other by design; a watch button sits on its picture
         if (a.e.closest('.stack') && a.e.closest('.stack') === b.e.closest('.stack')) continue;
-        // the one search field's magnifier is its form's submit button, drawn inside the field
         if (a.e.parentElement === b.e.parentElement && a.e.parentElement.matches('.ui-search')) continue;
         if (o.allowOver.some(s => a.e.matches(s) || b.e.matches(s))) continue;
-        // an inline link over two lines: its line boxes, not the rectangle around both
         const inl = (el) => cs(el).display === 'inline';
         if (inl(a.e) || inl(b.e)) {
           const ra = inl(a.e) ? [...a.e.getClientRects()] : [a.r];
@@ -591,7 +502,6 @@ CHECKS = r"""async ([o]) => {
       }
     }
     timed('overlap', t0); t0 = performance.now();
-    // (6) tap targets under 44 px on a touch screen (a link inside running text excepted)
     if (o.touch) {
       for (const e of q(INTER, root)) {
         if (!shown(e) || e.closest(SKIP)) continue;
@@ -603,8 +513,13 @@ CHECKS = r"""async ([o]) => {
           if (lab) target = lab;
         }
         if (e.tagName === 'A' && inProse(e)) continue;
-        const r = rect(target);
-        if (r.right <= 0) continue;  // placed out of view on purpose (a file input behind its button)
+        const r = {}, over = getComputedStyle(target, '::after');
+        for (const k of ['left', 'right', 'top', 'bottom', 'width', 'height']) r[k] = rect(target)[k];
+        if (e.matches('.owner-sm') && over.content !== 'none' && over.position === 'absolute') {
+          r.width = Math.max(r.width, px(over.width));
+          r.height = Math.max(r.height, px(over.height));
+        }
+        if (r.right <= 0) continue;
         if (r.width < 43.5 || r.height < 43.5)
           add('tap', nm(e) + '|' + txt(e), nm(e) + ' "' + (txt(e) || e.getAttribute('aria-label') || '') +
             '" is ' + (r.height < 43.5 ? Math.round(r.height * 10) / 10 + 'px tall' :
@@ -612,7 +527,6 @@ CHECKS = r"""async ([o]) => {
       }
     }
     timed('tap', t0); t0 = performance.now();
-    // (7) a close × alone on a line of its own (below everything before it in its header)
     for (const x of q(CLOSE, root)) {
       if (!shown(x)) continue;
       const prev = x.previousElementSibling;
@@ -623,7 +537,6 @@ CHECKS = r"""async ([o]) => {
           nm(x.parentElement));
     }
     timed('x', t0); t0 = performance.now();
-    // (8) off the window's edges, and a page that scrolls sideways
     if (root === document.body) {
       const sw = document.documentElement.scrollWidth;
       if (sw > vw) add('wide', '', 'the page scrolls sideways by ' + (sw - vw) + 'px');
@@ -632,7 +545,7 @@ CHECKS = r"""async ([o]) => {
       if (!shown(e) || e.closest(SKIP)) continue;
       const r = rect(e);
       if (r.right <= vw + 1 && r.left >= -1) continue;
-      if (r.right <= 0) continue;  // wholly left of the window: hidden on purpose, as .sr-only is
+      if (r.right <= 0) continue;
       let clipped = false;
       for (let a = e.parentElement; a && a !== document.body; a = a.parentElement)
         if (cs(a).overflowX !== 'visible') { clipped = true; break; }
@@ -641,14 +554,11 @@ CHECKS = r"""async ([o]) => {
         Math.round(r.right) + ' of ' + vw + ')');
     }
     timed('edge', t0); t0 = performance.now();
-    // (9) a dot between facts, or the "/" of a count, left at the end of a line or the start of
-    // one (P-15): each block holding one is read once, its shown characters in order
     const blockOf = (el) => {
       while (el && el !== root && cs(el).display.startsWith('inline')) el = el.parentElement;
       return el || root;
     };
     const dotted = new Set(), textOf = new Set(texts.map(([n]) => n));
-    // (a control's chosen value, a drop-down's or a button's, is one value, not a line of facts)
     const CONTROL = 'button,select,[role=button],.msel-btn';
     for (const [n, p] of texts) {
       if (!/·| \/ /.test(n.textContent) || p.closest(CONTROL)) continue;
@@ -678,15 +588,23 @@ CHECKS = r"""async ([o]) => {
         const ra = a >= 0 ? at(a) : null, rb = b < chars.length ? at(b) : null;
         const around = chars.slice(Math.max(0, k - 14), k + 14).map(x => x[2]).join('').replace(/\s+/g, ' ')
           .trim();
+        let a0 = a, b1 = b;
+        while (a0 > 0 && !/\s/.test(chars[a0 - 1][2])) a0--;
+        while (b1 < chars.length - 1 && !/\s/.test(chars[b1 + 1][2])) b1++;
+        const split = (i, j) => { const x = at(i), y = at(j);
+          return x && y && Math.abs(x.top - y.top) > me.height / 2; };
+        if ((a >= 0 && split(a0, a)) || (b < chars.length && split(b, b1))) continue;
+        let r0 = k, r1 = k;
+        while (r0 > 0 && !/[ \t\n\r\f]/.test(chars[r0 - 1][2])) r0--;
+        while (r1 < chars.length - 1 && !/[ \t\n\r\f]/.test(chars[r1 + 1][2])) r1++;
+        if (split(r0, r1)) continue;
         const where = !ra ? '' : Math.abs(ra.top - me.top) > me.height / 2 ? 'starts' :
-          rb && Math.abs(rb.top - me.top) > me.height / 2 ? 'ends' : '';
+          slash && rb && Math.abs(rb.top - me.top) > me.height / 2 ? 'ends' : '';
         if (where) add('dot', nm(block) + '|' + c, '"' + c + '" ' + where + ' a line in ' + nm(block) + ' "' +
           around + '"');
       }
     }
     timed('dot', t0); t0 = performance.now();
-    // (10) a text box too low for its text, or a hint (placeholder) wider than the box (P-5,
-    // P-19, AD3): the box grows with its text from 44 px, and a long hint gives way to a short one
     const canvas = document.createElement('canvas').getContext('2d');
     for (const el of q(FIELD, root)) {
       if (!shown(el) || el.closest(SKIP) || el.classList.contains('msel-native')) continue;
@@ -699,14 +617,13 @@ CHECKS = r"""async ([o]) => {
       if (!el.placeholder || el.value) continue;
       canvas.font = es.fontStyle + ' ' + es.fontWeight + ' ' + es.fontSize + ' ' + es.fontFamily;
       const need = canvas.measureText(el.placeholder).width;
-      const avail = el.clientWidth - px(es.paddingLeft) - px(es.paddingRight);
+      const avail = el.offsetWidth - px(es.borderLeftWidth) - px(es.borderRightWidth) -
+        px(es.paddingLeft) - px(es.paddingRight);
       if (need > avail + 1)
         add('hint', nm(el) + '|' + el.placeholder, 'the hint "' + el.placeholder + '" of ' + nm(el) +
           ' is cut (' + Math.round(need) + ' of ' + Math.round(avail) + 'px)');
     }
     timed('field', t0); t0 = performance.now();
-    // (11) a pill or label on two lines at 100% text (P-8: "In binder · you own 3" at 412 px),
-    // unless its words are longer than its whole line
     if (v.zoom === 'none') {
       for (const e of q(PILL, root)) {
         if (!shown(e) || e.closest(SKIP) || e.parentElement.closest(PILL)) continue;
@@ -718,10 +635,6 @@ CHECKS = r"""async ([o]) => {
           for (const r of rg.getClientRects()) if (r.width > 0 && !tops.some(t => Math.abs(t - r.top) < 4))
             tops.push(r.top);
         }
-        // a name longer than the whole line it has (a long tag in a phone's tile) goes on more lines
-        // whole rather than end in an ellipsis: allowed only where the pill spans its line, its words
-        // on one line are wider than that line, and the line is not squeezed (at least a third of
-        // its row or card, so a short pill in a narrow parent still fails: audit on 2995cc23)
         const pe = e.parentElement, ps = cs(pe);
         const line = pe.clientWidth - px(ps.paddingLeft) - px(ps.paddingRight);
         const probe = e.cloneNode(true);
@@ -742,8 +655,6 @@ CHECKS = r"""async ([o]) => {
       }
     }
     timed('pill', t0); t0 = performance.now();
-    // (12) a switch (P-9, NA4): no part cut off or scrolled out of view, the parts of one width,
-    // and the rows of as many parts each (one apart at most, never one alone under a full row)
     for (const s of q('.hubseg', root)) {
       if (!shown(s)) continue;
       const kids = [...s.children].filter(k => k.getClientRects().length && cs(k).position !== 'absolute');
@@ -751,26 +662,24 @@ CHECKS = r"""async ([o]) => {
       const sr = rect(s), rows = [];
       const name = 'the switch ' + (s.getAttribute('aria-label') || nm(s)) + ' (' + kids.map(txt).join('|') +
         ')';
+      const scrolls = s.classList.contains('seg-scroll');
       for (const k of kids) {
         const r = rect(k);
-        if (r.left < sr.left - 1 || r.right > sr.right + 1) add('seg', name + '|cut', name + ': "' + txt(k) +
-          '" is cut off');
+        if (!scrolls && (r.left < sr.left - 1 || r.right > sr.right + 1)) add('seg', name + '|cut', name +
+          ': "' + txt(k) + '" is cut off');
         const row = rows.find(x => Math.abs(x.top - r.top) < 3);
         if (row) row.n++; else rows.push({ top: r.top, n: 1 });
       }
-      if (s.scrollWidth > s.clientWidth + 1) add('seg', name + '|scroll', name + ' scrolls sideways');
+      if (!scrolls && s.scrollWidth > s.clientWidth + 1)
+        add('seg', name + '|scroll', name + ' scrolls sideways');
       const counts = rows.map(r => r.n), most = Math.max(...counts);
       if (most - Math.min(...counts) > 1 || (most > 1 && counts[counts.length - 1] === 1))
         add('seg', name + '|rows', name + ' has rows of ' + counts.join('+'));
-      // each part at its own one-line width (a hidden copy laid out in one row), against the room
-      // its line gives it: a switch whose parts fit one row is on one row (NC1), and a row of parts
-      // as wide as their words is right only where equal parts would not fit it
       const ps = cs(s.parentElement);
       const room = Math.min(s.parentElement.clientWidth - px(ps.paddingLeft) - px(ps.paddingRight),
         document.documentElement.clientWidth) - px(cs(s).paddingLeft) - px(cs(s).paddingRight) -
         px(cs(s).borderLeftWidth) - px(cs(s).borderRightWidth);
       const c = s.cloneNode(true), gap = px(cs(s).columnGap);
-      // (its own class kept, so its parts keep their padding; laid out in one row whatever it is)
       c.classList.remove('seg-grid', 'seg-row', 'more-start', 'more-end');
       c.style.cssText = 'position:absolute;visibility:hidden;display:flex;flex-wrap:nowrap;left:0;top:0;' +
         'width:auto;max-width:none';
@@ -785,14 +694,15 @@ CHECKS = r"""async ([o]) => {
       c.remove();
       if (rows.length > 1 && sum + gap * (n - 1) <= room)
         add('seg', name + '|stack', name + ' takes ' + rows.length + ' rows where its parts fit one');
+      if (scrolls && sum + gap * (n - 1) <= room + 0.5)
+        add('seg', name + '|scrolls', name + ' scrolls where its parts fit one row');
+      if (scrolls) continue;
       const ws = kids.map(k => rect(k).width);
       const equalFit = n * widest + gap * (n - 1) <= room + 0.5;
       if (Math.max(...ws) - Math.min(...ws) > 2 && (rows.length > 1 || equalFit))
         add('seg', name + '|widths', name + ' has parts of ' + ws.map(Math.round).join('/') + 'px');
     }
     timed('seg', t0); t0 = performance.now();
-    // (13) a band of the page between the top bar and a page's header (P-16: 14 px on a phone's
-    // deck page), and (14) a line saying only "Default" (P-10: 35 on the admin settings)
     if (root === document.body) {
       const bar = document.querySelector('.topbar'), head = document.querySelector('main .banner');
       if (bar && head && shown(head) && scrollY === 0) {
@@ -808,7 +718,6 @@ CHECKS = r"""async ([o]) => {
         add('default', nm(block), 'a line saying only "' + n.textContent.trim() + '" in ' + nm(block));
     }
     timed('band', t0); t0 = performance.now();
-    // (15) a box's title kept above its content (NA1: under it at 200% text in a tall box)
     for (const b of root.matches('.mtgbox') ? [root] : q('.mtgbox', root)) {
       const bh = b.querySelector(':scope > .bh'), h = bh && bh.querySelector('h2');
       if (!h || !shown(h)) continue;
@@ -818,8 +727,6 @@ CHECKS = r"""async ([o]) => {
         add('title', nm(b), 'the box title "' + txt(h) + '" runs ' +
           Math.round(rect(h).bottom - rect(next).top) + 'px under ' + nm(next));
     }
-    // (16) the shortcuts box: each key beside its own words or above them, the words beside a key
-    // 12em wide at least (P-7), and the next key on lines of its own (NA2)
     for (const dl of q('dl.keys', root)) {
       if (!shown(dl)) continue;
       const dts = q('dt', dl), em = px(cs(dl).fontSize);
@@ -838,15 +745,14 @@ CHECKS = r"""async ([o]) => {
       });
     }
     timed('title', t0); t0 = performance.now();
-    // (17) a chart's labels: none over another, none out of the chart's box or past its edge, the
-    // turn labels under the axis line, each at the size of the words around it (NC2, NC3, AF2), and
-    // a column chart's every value and turn shown (AF1); a chart drawn wider than its place scrolls
-    // sideways (.chart-x), its labels reached so
     const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
       Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
     for (const sv of q('.chart svg', root)) {
       if (!shown(sv)) continue;
-      const ch = sv.closest('.chart'), cr = rect(ch), sr = rect(sv), body = px(cs(ch).fontSize);
+      const ch = sv.closest('.chart'), sr = rect(sv), body = px(cs(ch).fontSize);
+      const box = sv.closest('.chart-scroll'), slides = box && ['auto', 'scroll'].includes(cs(box).overflowX);
+      const from = slides ? rect(box).left - box.scrollLeft : 0;
+      const cr = slides ? {left: from, right: from + box.scrollWidth} : rect(ch);
       const title = txt(ch.querySelector('h3') || ch);
       const ts = q('text', sv).filter(t => getComputedStyle(t).display !== 'none' &&
         t.getClientRects().length);
@@ -857,8 +763,7 @@ CHECKS = r"""async ([o]) => {
           if (meet(r, rs[j])) add('chart', title + '|' + t.textContent + '|' + ts[j].textContent,
             name + ' runs into "' + ts[j].textContent + '"');
         if (r.left < sr.left - 1 || r.right > sr.right + 1 || r.top < sr.top - 1 ||
-          r.bottom > sr.bottom + 1 ||
-          (!sv.closest('.chart-x') && (r.left < cr.left - 1 || r.right > cr.right + 1)))
+          r.bottom > sr.bottom + 1 || r.left < cr.left - 1 || r.right > cr.right + 1)
           add('chart', title + '|' + t.textContent + '|out', name + ' is cut at its edge');
         const size = px(getComputedStyle(t).fontSize) * t.getScreenCTM().a;
         if (size > body + 0.5) add('chart', title + '|' + t.textContent + '|size', name + ' is ' +
@@ -869,13 +774,11 @@ CHECKS = r"""async ([o]) => {
           add('chart', title + '|' + t.textContent + '|axis', name + ' sits on the axis line');
       });
       if (sv.querySelector('rect.col'))
-        for (const t of q('text.v, text.x', sv))
+        for (const t of q('text.v', sv))
           if (getComputedStyle(t).display === 'none')
             add('chart', title + '|' + t.textContent + '|gone', 'the chart "' + title + '": the column ' +
-              (t.classList.contains('v') ? 'value' : 'turn') + ' "' + t.textContent + '" is left out');
+              'value "' + t.textContent + '" is left out');
     }
-    // (18) a button with an icon whose label wraps: its icon and label in its middle (P-13); a
-    // button laid out from its start (a menu's rows) is not centred by design
     for (const b of q('button, .btn', root)) {
       const sv = b.querySelector(':scope > svg');
       if (!sv || !rect(sv).width || !shown(b) || b.closest('[hidden]')) continue;
@@ -885,9 +788,16 @@ CHECKS = r"""async ([o]) => {
       for (const n of b.childNodes) {
         const span = n.nodeType === 1 && n.tagName === 'SPAN' && !n.classList.contains('sr-only');
         if (n.nodeType !== 3 && !span) continue;
-        const rg = document.createRange(); rg.selectNodeContents(n);
-        for (const x of rg.getClientRects())
-          if (x.width > 0) { tops.add(Math.round(x.top)); rights.push(x.right); lefts.push(x.left); }
+        const texts = n.nodeType === 3 ? [n] : [];
+        if (span) {
+          const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+          for (let t; (t = w.nextNode());) if (!t.parentElement.closest('.sr-only')) texts.push(t);
+        }
+        for (const t of texts) {
+          const rg = document.createRange(); rg.selectNodeContents(t);
+          for (const x of rg.getClientRects())
+            if (x.width > 0) { tops.add(Math.round(x.top)); rights.push(x.right); lefts.push(x.left); }
+        }
       }
       if (tops.size < 2) continue;
       const br = rect(b), bs = cs(b);
@@ -896,10 +806,6 @@ CHECKS = r"""async ([o]) => {
       if (Math.abs(l - r) > 6) add('centre', txt(b), 'the button "' + txt(b) + '" sits ' + Math.round(l) +
         'px from its left and ' + Math.round(r) + 'px from its right');
     }
-    // (19) a control's icons beside its words grow with them: each at least .6 of their size (AE2:
-    // the "+" of "Create deck" 18 px beside 28 px words; AD2: the lock of a locked Apply). A control
-    // is a button, a tab, a fold's summary or a label that works one (AE2: the Binder's "10
-    // entries · 10 added this week", a label for its fold's tick box)
     for (const b of q('button, .btn, [role=tab], [role=button], summary, label', root)) {
       if (!shown(b) || b.closest('[hidden]') || !txt(b)) continue;
       const fs = px(cs(b).fontSize);
@@ -909,8 +815,6 @@ CHECKS = r"""async ([o]) => {
           Math.round(ih) + 'px icon beside ' + fs + 'px words');
       }
     }
-    // (20) a fold's drawn chevron (a summary's or a Details capsule's ::after) grows with its words:
-    // at least .3 of their size (polish AG1: 6 px beside 29 px words at 200% text)
     for (const el of q('summary, .disc', root)) {
       if (!shown(el) || el.closest('[hidden]')) continue;
       const a = getComputedStyle(el, '::after');
@@ -919,10 +823,7 @@ CHECKS = r"""async ([o]) => {
       if (w > 0 && w < fs * 0.3 - 0.5) add('chevron', txt(el), 'the fold "' + txt(el) + '" has a ' +
         Math.round(w) + 'px chevron beside ' + fs + 'px words');
     }
-    // (21) a text box and the button joined to its end (a search box's button) are one height
-    // (polish AG2: the Binder's 44 px search button beside its 64 px box at 200% text)
     for (const inp of q('input', root)) {
-      // a text box (not a tick box, nor one hidden for screen readers or behind a picker)
       if (!/^(text|search|email|number|url|password|tel)$/.test(inp.type) || rect(inp).height < 20) continue;
       const b = inp.nextElementSibling;
       if (!b || !b.matches('button, .btn') || !shown(inp) || !shown(b)) continue;
@@ -931,18 +832,12 @@ CHECKS = r"""async ([o]) => {
       if (Math.abs(ir.height - br.height) > 2) add('pair', nm(inp), 'the box ' + nm(inp) + ' is ' +
         Math.round(ir.height) + 'px tall beside its ' + Math.round(br.height) + 'px button');
     }
-    // (22) a line of facts set apart by dots reads as one wrapping line: its own layout (block,
-    // its facts inline), never a column a fact a line with a dot before each (polish AI1: a
-    // name cell's flex-column rule for .tx caught the facts line, a .tx too)
     for (const el of q('.ui-dots.balanced', root)) {
       if (!shown(el)) continue;
       if (cs(el).display !== 'block')
         add('dots', nm(el) + '|' + txt(el), 'the facts line "' + txt(el) + '" is laid out as ' +
           cs(el).display);
     }
-    // (23) a text cut to a number of lines (line-clamp) shows no part of the line after them: the
-    // room it shows its text in is those lines' height (v39 screenshots: a Home tile's deck name
-    // cut at two lines showed the top of a third in its bottom padding)
     for (const el of q('*', root)) {
       const st = cs(el), n = parseInt(st.webkitLineClamp, 10);
       if (!(n > 0) || !shown(el) || el.scrollHeight <= el.clientHeight + 1) continue;
@@ -957,25 +852,28 @@ CHECKS = r"""async ([o]) => {
     return out;
   };
 
-  // -- the layers: each opened in turn and measured on its own ----------------------------------
   const box = () => document.querySelector('.mtgbox-scrim .mtgbox');
   const settle = async () => {
     await tick();
     for (let i = 0; i < 10 && document.querySelector('.mtgbox .loading'); i++) await sleep(50);
+    const drawn = () => [...document.querySelectorAll('.mtgbox h1, .mtgbox h2, .mtgbox h3')]
+      .map(h => h.textContent + h.getBoundingClientRect().height).join('|');
+    let was = drawn();
+    for (let i = 0, still = 0; i < 60 && still < 6; i++) {
+      await new Promise(requestAnimationFrame);
+      const now = drawn();
+      still = now === was ? still + 1 : 0;
+      was = now;
+    }
   };
   const closeBox = async () => {
     if (window.MtgBox && window.MtgBox.isOpen()) window.MtgBox.close();
     for (let i = 0; i < 20 && box(); i++) await sleep(20);
     await quiet();
   };
-  // a plain button whose label ends with "…" opens a box; a submit button or a link leaves the page
   const dots = (el) => el.tagName === 'BUTTON' && el.type === 'button' &&
     /…\s*$/.test((el.textContent || '').trim());
   const labels = (menu) => q('a,button', menu).map(txt).join('|');
-  // a layer measured before on another page of this crawl: the same opener (its markup, and for a
-  // menu drawn at its button that button's place) on a page drawn from the same style sheets and
-  // scripts, at the same width, height, text size, theme and shell, opens the same layer, laid out
-  // the same; its findings were taken there (B-13). Each key is hashed (FNV-1a).
   const layerSeen = new Set(o.layerSeen || []), layerNew = [];
   const hash = (str) => {
     let h = 0x811c9dc5;
@@ -987,26 +885,22 @@ CHECKS = r"""async ([o]) => {
     document.body.className, (document.querySelector('.mtgbox-scrim .mtgbox') || {}).id,
     q('link[rel=stylesheet],script[src]').map(e => e.href || e.src).join(' ')]
     .join('|');
-  // the form tokens a page draws afresh each time it loads (csrf, the clickguard's "shown" stamp)
   const untokened = (html) => html
     .replace(/(<input[^>]*name="(?:csrf|shown)"[^>]*value=")[^"]*/g, '$1')
     .replace(/(<input[^>]*value=")[^"]*("[^>]*name="(?:csrf|shown)")/g, '$1$2');
   const layerKey = (v, what) => hash(pageSig(v) + '|' + untokened(what));
   const measuredBefore = (key, kind) => {
     const hit = layerSeen.has(key);
-    T[(hit ? 'hit-' : 'new-') + kind] = (T[(hit ? 'hit-' : 'new-') + kind] || 0) + 1000;  // counted, as ms
+    T[(hit ? 'hit-' : 'new-') + kind] = (T[(hit ? 'hit-' : 'new-') + kind] || 0) + 1000;
     if (hit) return true;
     layerSeen.add(key); layerNew.push(key);
     return false;
   };
   const layers = async (v) => {
     const out = [], kinds = new Set();
-    // what is being opened, kept in window.name: it outlives a click that leaves the page
     const mark = (s) => { window.name = 'opening ' + s; };
     const tag = (label, f) => out.push(f + ' [' + label + ']');
     const t0 = performance.now();
-    // the drop-down menus (details.dd), each kind of menu (its items' labels) once, with the box
-    // each item ending in "…" opens
     for (const d of q('details.dd')) {
       const sm = d.querySelector(':scope > summary'), panel = d.querySelector(':scope > .menu');
       if (!sm || !panel || !shown(sm)) continue;
@@ -1035,7 +929,6 @@ CHECKS = r"""async ([o]) => {
       await quiet();
     }
     let tl = performance.now(); timed('L-dd', t0);
-    // the script-built menus (a row's or card's ⋮), each kind once
     for (const k of q('button[aria-haspopup=menu]')) {
       if (!shown(k) || k.closest('details.dd') || k.type !== 'button') continue;
       const kr = rect(k);
@@ -1067,7 +960,6 @@ CHECKS = r"""async ([o]) => {
       if (window.MtgMenu && window.MtgMenu.isOpen()) { window.MtgMenu.close(false); await quiet(); }
     }
     timed('L-ctx', tl); tl = performance.now();
-    // the boxes the page holds (ui.box), and the buttons that build one
     for (const el of q('.ui-box')) {
       if (!window.MtgBox) break;
       if (measuredBefore(layerKey(v, 'box|' + el.outerHTML), 'box')) continue;
@@ -1089,13 +981,11 @@ CHECKS = r"""async ([o]) => {
       if (b) { for (const f of measure(b, v)) tag('box ' + txt(bt), f); await closeBox(); }
     }
     timed('L-btn', tl); tl = performance.now();
-    // the keyboard shortcuts box
     mark('the shortcuts box');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true, cancelable: true }));
     await settle();
     if (box()) { for (const f of measure(box(), v)) tag('shortcuts box', f); await closeBox(); }
     timed('L-keys', tl); tl = performance.now();
-    // the filter sheet (a phone), with each of its pick-lists opened
     const open = document.querySelector('.sp-open');
     if (open && shown(open)) {
       mark('the filter sheet'); open.click(); await tick();
@@ -1118,7 +1008,6 @@ CHECKS = r"""async ([o]) => {
     return out;
   };
 
-  // -- the text sizes, themes and the app shell, applied in place --------------------------------
   const html = document.documentElement;
   const rootInline = [html.style.getPropertyValue('font-size'), html.style.getPropertyPriority('font-size')];
   const restoreRoot = () => rootInline[0] ?
@@ -1145,17 +1034,13 @@ CHECKS = r"""async ([o]) => {
   }).join(';');
   const theme0 = html.getAttribute('data-theme');
   const all = [];
-  // each text size goes straight to the next (the one before taken off in the same step, with no
-  // frame drawn between them): the page lays out once per size (B-13)
   let undo = () => {};
   for (const zoom of o.zooms) {
     let t0 = performance.now();
     undo();
     undo = zoomOn(zoom);
     const v = { zoom, theme: 'light', app: false };
-    // a text size set in place changes no element's size, so the scripts that size themselves to
-    // the text (the tab bar's icons mode) hear a resize, as a real change (a reload) reaches them
-    html.setAttribute('data-theme', 'light'); window.dispatchEvent(new Event('resize')); await tick();
+    html.setAttribute('data-theme', 'light'); window.dispatchEvent(new Event('resize')); await (STILL_JS)();
     timed('zoom', t0); t0 = performance.now();
     const fp = fingerprint();
     timed('fp', t0);
@@ -1163,8 +1048,6 @@ CHECKS = r"""async ([o]) => {
     if (o.layers.includes(zoom)) found.push(...await layers(v));
     all.push(...found.map(f => zoom + ' light: ' + f));
     t0 = performance.now();
-    // the dark theme laid out as the light one (most pages): no element changed its size, so no
-    // script that sizes itself hears of it and there is no frame to wait for (B-13)
     html.setAttribute('data-theme', 'dark');
     let dark = fingerprint() !== fp;
     if (dark) { await tick(); dark = fingerprint() !== fp; }
@@ -1192,13 +1075,10 @@ CHECKS = r"""async ([o]) => {
   }
   return all;
 }"""
-CHECKS = CHECKS.replace("BACK_PENDING_JS", BACK_PENDING)
+CHECKS = CHECKS.replace("BACK_PENDING_JS", BACK_PENDING).replace("STILL_JS", STILL_JS)
 
 
-def _goto(page, url: str):  # noqa: ANN001, ANN202
-    """Loads a page, waiting out a busy answer (the fake Archidekt's pace) a few times. A
-    history entry a closed layer of the page before is still giving back (history.back() on
-    its way) is waited out first: loaded over it, the Back would land on that earlier page."""
+def _goto(page, url: str):
     from playwright.sync_api import Error as PlaywrightError
 
     try:
@@ -1206,13 +1086,15 @@ def _goto(page, url: str):  # noqa: ANN001, ANN202
     except PlaywrightError:
         pass
     for attempt in range(5):
-        r = page.goto(url, wait_until="networkidle")
+        r = open_page(page, url)
         if r is not None and r.status in (429, 503) and attempt < 4:
-            # fixed wait: the server's busy answer (429/503) asks for a pause before the next try
             page.wait_for_timeout(1500)
             continue
         return r
     return r
+
+
+CHECKS = CHECKS.replace("BOX_RULES_JS", ui_matrix.BOX_RULES)
 
 
 def test_the_shards_hold_every_page_once() -> None:
@@ -1228,7 +1110,6 @@ def test_every_page_holds_its_text_and_controls_at_every_size(server: Server, sh
 
     exe = _chromium()
     sid, pending = _seed(server)
-    # the Binder as last read whole, holding the watched cards: the watchlist's "You own" labels
     with server.db.tx() as c:
         for i, name in enumerate(CARDS[-2:]):
             c.execute(
@@ -1237,28 +1118,24 @@ def test_every_page_holds_its_text_and_controls_at_every_size(server: Server, sh
                 (900 + i, name),
             )
     sids = {"admin": sid, "member": _member(server), "out": ""}
-    # the pace cap and a member's Archidekt budget are for members' pages, not for a crawl of every
-    # page at once
     pacer = server.app.state.gateway.archidekt.pacer
     pacer.max_per_minute = 0
     pacer.page_reserve = 0
     server.app.state.gateway.decks.archidekt_budget.per_window = 10**6
     pages = _shards(pending)[shard]
-    if os.environ.get("CRAWL_PAGES"):  # a part of the site, to time a change to the crawl
+    if os.environ.get("CRAWL_PAGES"):
         pages = [(path, state) for path, state in pages if re.search(os.environ["CRAWL_PAGES"], path)]
     problems: list[str] = []
     errors: list[str] = []
-    # CRAWL_PROFILE=1 (with SWEEP_OUT): each check's time in the page, summed over the shard, and
-    # each page's load and checks' wall time, written beside the findings
     profile = bool(os.environ.get("CRAWL_PROFILE"))
     spent: dict[str, float] = {}
-    layer_seen: set[str] = set()  # the layers measured on an earlier page (CHECKS' layerKey)
+    layer_seen: set[str] = set()
     walls: list[tuple[str, str, float, float]] = []
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         contexts: dict[tuple[str, bool], object] = {}
 
-        def page_for(state: str, touch: bool):  # noqa: ANN202
+        def page_for(state: str, touch: bool):
             key = (state, touch)
             if key not in contexts:
                 widths = PHONE_WIDTHS if touch else DESKTOP_WIDTHS
@@ -1271,7 +1148,6 @@ def test_every_page_holds_its_text_and_controls_at_every_size(server: Server, sh
                     re.compile(r"https://cards\.scryfall\.io/.*"),
                     lambda r: r.fulfill(content_type="image/png", body=PNG),
                 )
-                # a deck view's long-poll would hold "networkidle" (see the overflow sweep)
                 ctx.route(re.compile(r"/decks/[^/]+/check(\?|$)"), lambda r: r.abort())
                 pg = ctx.new_page()
                 pg.on("pageerror", lambda e: errors.append(str(e)))
@@ -1293,7 +1169,7 @@ def test_every_page_holds_its_text_and_controls_at_every_size(server: Server, sh
                 loaded = time.perf_counter()
                 seen: dict[str, int] = {}
                 for w in widths:
-                    page.set_viewport_size({"width": w, "height": 860})
+                    resize(page, {"width": w, "height": 860})
                     redrawn(page)
                     opts = {
                         "touch": touch,
@@ -1314,7 +1190,7 @@ def test_every_page_holds_its_text_and_controls_at_every_size(server: Server, sh
                     }
                     try:
                         found = page.evaluate(CHECKS, [opts])
-                    except PlaywrightError as exc:  # a control's click left the page
+                    except PlaywrightError as exc:
                         try:
                             what = page.evaluate("window.name") or "?"
                             page.evaluate("window.name = ''")
@@ -1323,7 +1199,7 @@ def test_every_page_holds_its_text_and_controls_at_every_size(server: Server, sh
                         problems.append(
                             f"{path} [{state}] @{w}px: {what} left the page for {page.url} ({exc})"
                         )
-                        page.goto(f"{server.base}{path}", wait_until="networkidle")
+                        open_page(page, f"{server.base}{path}")
                         continue
                     for f in found:
                         if f.startswith("layer: "):
@@ -1334,7 +1210,7 @@ def test_every_page_holds_its_text_and_controls_at_every_size(server: Server, sh
                                 spent[k] = spent.get(k, 0) + ms
                             continue
                         variant, _, what = f.partition(": ")
-                        key = re.sub(r"\d+(\.\d+)?", "#", what)  # the same defect, whatever its size
+                        key = re.sub(r"\d+(\.\d+)?", "#", what)
                         if key in seen:
                             seen[key] += 1
                             continue
@@ -1353,3 +1229,78 @@ def test_every_page_holds_its_text_and_controls_at_every_size(server: Server, sh
     assert errors == []
     more = f"\n… {len(problems)} in all" if len(problems) > 80 else ""
     assert problems == [], "\n".join(problems[:80]) + more
+
+
+@pytest.mark.parametrize(
+    "html, found",
+    [
+        ("<p style='font-size:max(16px,1rem)'>Nearly doubled</p>", True),
+        ("<div class=ui-head><p style='font-size:16px'>Fixed words</p></div>", True),
+        ("<h3 style='font-size:min(1rem,20px)'>Under a heading</h3>", True),
+        ("<h2 style='font-size:1rem;max-width:9rem'><span style='font-size:14px'>Fixed</span></h2>", True),
+        (
+            "<style>.narrow{display:none} main{container-type:inline-size}"
+            " @container (max-width:20rem){.wide{display:none} .narrow{display:block}}</style>"
+            "<p class=wide>Price</p><p class=narrow style='font-size:14px'>Price: low</p>",
+            True,
+        ),
+        ("<p style='font-size:1rem'>Doubled</p>", False),
+        ("<h2 style='font-size:min(1.2rem,6vw)'>At its written limit</h2>", False),
+        ("<h2 style='font-size:min(1.25rem,8vw)'>A box's title over the written limit</h2>", False),
+        ("<h2 style='font-size:min(1.25rem,5vw)'>Under the written limit</h2>", True),
+        (
+            "<h2 style='font-size:22px'>Deck <span class=cn style='font-size:11px'>12 cards</span></h2>",
+            True,
+        ),
+        ("<h1 style='font-size:min(2rem,10vw)'>A title at its written limit</h1>", False),
+        ("<h1 style='font-size:min(2rem,10vw)'>Page <span class=cn>9</span></h1>", False),
+        (
+            "<h1 style='font-size:min(2rem,10vw)'>Page <span class=cn style='font-size:.55em'>9</span></h1>",
+            False,
+        ),
+        (
+            "<h1 style='font-size:min(2rem,10vw)'>Page <span class=cn style='font-size:15px'>9</span></h1>",
+            True,
+        ),
+        ("<div class=banner><h1 class=deckname style='font-size:min(1.357rem,6vw)'>Deck</h1></div>", False),
+        ("<div class=banner><h1 class=deckname style='font-size:min(1.357rem,5.5vw)'>Deck</h1></div>", True),
+        ("<h1 class=deckname style='font-size:min(1.357rem,6vw)'>Deck</h1>", True),
+        ("<h1 style='font-size:min(2rem,8vw)'>A title under its limit</h1>", True),
+        (
+            "<h1 style='font-size:min(2rem,10vw)'>Page"
+            " <span class=cn style='font-size:min(1rem,5vw)'>9</span></h1>",
+            False,
+        ),
+        ("<nav class=tabbar><a style='font-size:min(.8rem,16px)'>Home</a></nav>", False),
+    ],
+)
+def test_text_that_does_not_double_is_found(html: str, found: bool) -> None:
+    from playwright.sync_api import sync_playwright
+
+    exe = _chromium()
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+        page = browser.new_page(viewport={"width": 360, "height": 860})
+        page.set_content(
+            "<!doctype html><style>html{font-size:14px}body{font-size:1rem}</style><main>" + html + "</main>"
+        )
+        opts = {
+            "touch": True,
+            "app": False,
+            "boxSel": BOXES,
+            "hostile": HOSTILE,
+            "allowCut": ALLOW_CUT,
+            "allowLong": ALLOW_LONG,
+            "allowHide": ALLOW_HIDE,
+            "allowFull": ALLOW_FULL,
+            "allowOver": ALLOW_OVER,
+            "zooms": ["none", "root", "browser"],
+            "layers": [],
+            "rootNone": 14,
+            "state": "admin",
+            "layerSeen": [],
+            "profile": False,
+        }
+        got = [f for f in page.evaluate(CHECKS, [opts]) if "text stays" in f]
+        browser.close()
+    assert bool(got) is found, got

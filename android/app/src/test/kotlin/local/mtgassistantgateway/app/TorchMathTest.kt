@@ -44,7 +44,6 @@ class TorchMathTest {
     }
 
     @Test fun jpegOrientationBackCamera() {
-        // Typical phone: sensor at 90 degrees. Portrait gives 90, landscape (rotation 90) gives 0.
         assertEquals(90, TorchMath.jpegOrientation(90, 0, false))
         assertEquals(0, TorchMath.jpegOrientation(90, 90, false))
         assertEquals(180, TorchMath.jpegOrientation(90, 270, false))
@@ -58,32 +57,27 @@ class TorchMathTest {
     }
 
     @Test fun guideFractionsMapTheCentreCropBack() {
-        // Portrait view 1080x2400 showing a 1080x1920 upright buffer scaled to cover: scale 1.25,
-        // so the view shows the middle 864 px of the buffer's width.
         val g = TorchMath.guideFractions(1080, 2400, 1080, 1920, 108f, 360f, 864f, 1680f)!!
-        assertEquals(0.18f, g[0], 1e-4f) // (108 - 540) / 1.25 + 540 = 194.4 px of 1080
-        assertEquals(0.15f, g[1], 1e-4f) // (360 - 1200) / 1.25 + 960 = 288 px of 1920
-        assertEquals(0.64f, g[2], 1e-4f) // 864 / 1.25 = 691.2 px of 1080
-        assertEquals(0.7f, g[3], 1e-4f) // 1680 / 1.25 = 1344 px of 1920
-        // A box hanging over the edge is clamped; unknown sizes give nothing.
+        assertEquals(0.18f, g[0], 1e-4f)
+        assertEquals(0.15f, g[1], 1e-4f)
+        assertEquals(0.64f, g[2], 1e-4f)
+        assertEquals(0.7f, g[3], 1e-4f)
         val c = TorchMath.guideFractions(1000, 1000, 1000, 1000, -100f, -100f, 2000f, 300f)!!
         assertArrayEquals(floatArrayOf(0f, 0f, 1f, 0.2f), c, 1e-5f)
         assertNull(TorchMath.guideFractions(0, 1000, 1000, 1000, 0f, 0f, 10f, 10f))
         assertNull(TorchMath.guideFractions(1000, 1000, 1000, 1000, 2000f, 0f, 10f, 10f))
     }
 
-    /** A card filling the box fills CARD_SHARE of the photo's width, whatever the screen's shape. */
     @Test fun theGuideFillsTheSameShareOfThePhotoOnEveryScreen() {
-        assertEquals(0.4f, TorchMath.CARD_SHARE, 0f) // the website's GUIDE_WIDTH too (tests/test_android_shell_rules.py)
+        assertEquals(0.4f, TorchMath.CARD_SHARE, 0f)
         for ((vw, vh) in listOf(1080 to 2190, 1080 to 2400, 1812 to 2176, 2176 to 1812, 720 to 1280)) {
             val share = TorchMath.guideWidthShare(vw, vh, 1440, 1920)!!
             val g = TorchMath.guideFractions(vw, vh, 1440, 1920, (vw - vw * share) / 2f, 0f, vw * share, 10f)!!
             assertEquals("$vw x $vh", TorchMath.CARD_SHARE, g[2], 1e-3f)
         }
-        // a tall phone shows about 66 % of the photo's width, so the box is about 60 % of the view
         assertEquals(CardGuideView.DEFAULT_WIDTH, TorchMath.guideWidthShare(1080, 2190, 1440, 1920)!!, 0.01f)
         assertNull(TorchMath.guideWidthShare(0, 2190, 1440, 1920))
-        assertEquals(0.9f, TorchMath.guideWidthShare(1000, 1000, 1000, 100)!!, 0f) // never wider than 90 %
+        assertEquals(0.9f, TorchMath.guideWidthShare(1000, 1000, 1000, 100)!!, 0f)
     }
 
     @Test fun uprightSizeSwapsOnQuarterTurns() {

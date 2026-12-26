@@ -1,30 +1,3 @@
-"""In-chat cards beyond Approve: the pictures and lists an AI app can show next to a tool result
-(MCP Apps), without any of it passing through the model.
-
-Since 0.7.33 only the two pickers carry a card: ``printings-card`` (card_printings: browse every
-printing's picture, tap to pick) and ``picker-card`` (resolve_cards: confirm or drop the recognised
-cards, pick among ambiguous names), beside the proposal and waiting-changes cards (approve.py,
-show_waiting_changes). Every other tool answers in text alone, which keeps a long chat light in the
-host. The other cards (``deck-card``, ``account-card``, ``compare-card``, ``stats-card``,
-``deck-list-card``, ``scan-card``) stay registered so the cards already in older chats still draw
-from what their results carried; no tool names them any more.
-
-Every card follows the same rules:
-
-* The tool result's text and structured content stay what the assistant needs: a summary it can
-  act on without the card. Pictures come from Scryfall into the card. A long list (the printings
-  of a card) reaches the card through a **signed link** in the result's ``_meta``: a Fernet token
-  naming the member, what to read and when it was issued. The card fetches it from
-  ``/cards/data/<token>``; nothing about it is in the model's context. The link is read-only,
-  bound to one member and one object, and expires after ``LINK_TTL`` seconds.
-* A card that picks something (a printing, which of the recognised cards to keep) writes
-  nothing: the pick goes back to the assistant as text through ``ui/update-model-context``, and
-  the assistant then proposes the change, which the member approves as always. The only cards
-  that change anything are the proposal and waiting-changes cards, through their one-time codes.
-* Every card has a text fallback: the result's summary carries the same information, and a host
-  that does not render MCP Apps (Claude Code, older clients) ignores the card metadata.
-"""
-
 from __future__ import annotations
 
 import json
@@ -65,27 +38,24 @@ COMPARE_CARD_URI = URI_BASE + "compare-card"
 STATS_CARD_URI = URI_BASE + "stats-card"
 DECK_LIST_CARD_URI = URI_BASE + "deck-list-card"
 SCAN_CARD_URI = URI_BASE + "scan-card"
-WAITING_CARD_URI = URI_BASE + "waiting-card"  # show_waiting_changes (0.7.29)
-CARD_META_KEY = "mtg/card"  # tool-result _meta key a card reads its link or data from
-LINK_TTL = 600  # seconds a signed link stays valid
+WAITING_CARD_URI = URI_BASE + "waiting-card"
+CARD_META_KEY = "mtg/card"
+LINK_TTL = 600
 LINK_PATH = "/cards/data/"
-SCRYFALL_API = "https://api.scryfall.com"  # the printings and deck cards read rules text from Scryfall
+SCRYFALL_API = "https://api.scryfall.com"
 STATIC = Path(__file__).parent / "static" / "cards"
 LINK_KINDS = ("printings",)
+ROOMY = {"/*@ROOMY_CSS@*/": "_roomy.css", "/*@ROOMY_JS@*/": "_roomy.js"}
 
 
 def tool_meta(uri: str) -> dict[str, Any]:
-    """The ``_meta`` a tool carries to bind a card to its result (MCP Apps; the flat key is the
-    spelling older hosts read)."""
     return {"ui": {"resourceUri": uri}, "ui/resourceUri": uri}
 
 
 def card_html(name: str, public_url: str = "") -> str:
-    """One card's HTML with the shared bridge (host protocol) and base styles inlined, so each
-    ui:// resource is a single self-contained document. A card that links to the gateway's own
-    pages (a deck, the Scan page) gets its address as a JS string where it says ``"@GATEWAY@"``,
-    so the tool result itself carries nothing extra for it."""
     html = (STATIC / f"{name}.html").read_text(encoding="utf-8")
+    for mark, part in ROOMY.items():
+        html = html.replace(mark, (STATIC / part).read_text(encoding="utf-8"))
     bridge = (STATIC / "_bridge.js").read_text(encoding="utf-8")
     base = used_rules((STATIC / "_base.css").read_text(encoding="utf-8"), html + bridge)
     gateway = json.dumps(public_url.rstrip("/")).replace("<", "\\u003c")
@@ -95,13 +65,15 @@ def card_html(name: str, public_url: str = "") -> str:
 
 _CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 _CSS_NAME = re.compile(r"[.#]([A-Za-z][\w-]*)")
+_CSS_NOT = re.compile(r":not\([^()]*\)")
+_WORD = re.compile(r"(?<![\w.-])[A-Za-z][\w-]*")
 
 
 def used_rules(css: str, page: str) -> str:
-    """The shared base styles less the rules for classes and ids this card never names (another
-    card's tiles, chips or curve): a chat loads the whole card for every one it draws. A rule is
-    kept when any selector in it names only words found in the card (its markup, its script's
-    strings, or the bridge), and every @-rule (media queries, the dark theme) is kept whole."""
+    return _used(css, {*_WORD.findall(page), *(c for c in set(page) if c.isalpha())})
+
+
+def _used(css: str, words: set[str]) -> str:
     out: list[str] = []
     i, n = 0, len(css)
     while i < n:
@@ -116,26 +88,30 @@ def used_rules(css: str, page: str) -> str:
                 break
             end += 1
         head = _CSS_COMMENT.sub("", css[i:start]).strip()
-        groups = [_CSS_NAME.findall(g) for g in head.split(",")]
-        if head.startswith("@") or any(all(name in page for name in g) for g in groups):
+        if head.startswith(("@media", "@container")):
+            inner = _used(css[start + 1 : end], words)
+            if inner.strip():
+                out.append(css[i : start + 1] + inner + "}")
+        elif head.startswith("@") or any(
+            words.issuperset(_CSS_NAME.findall(_CSS_NOT.sub("", group))) for group in head.split(",")
+        ):
             out.append(css[i : end + 1])
         i = end + 1
     return "".join(out)
 
 
-# a /* ... */ comment that fills its lines (no "*/" before its own end, so it never runs on
-# into the code after a shorter comment)
 _COMMENT_LINES = re.compile(r"^[ \t]*/\*(?:(?!\*/).)*\*/[ \t]*\n", re.MULTILINE | re.DOTALL)
 
 
+_STYLE = re.compile(r"<style>.*?</style>", re.DOTALL)
+_CSS_LINE_END = re.compile(r"(?<=[{};,])\n|\n(?=\})")
+
+
 def shipped(html: str) -> str:
-    """A card as sent to the chat (a chat loads the whole document for every card it draws): the
-    source's comments that fill their own lines, its indentation and its blank lines left out,
-    about a fifth of its size. Only whole lines go, so no code, style, markup or string changes;
-    the cards hold no string or element whose text runs over a line break."""
     html = _COMMENT_LINES.sub("", html)
     kept = (line.strip() for line in html.split("\n"))
-    return "\n".join(line for line in kept if line and not line.startswith("//")) + "\n"
+    html = "\n".join(line for line in kept if line and not line.startswith("//")) + "\n"
+    return _STYLE.sub(lambda m: _CSS_LINE_END.sub("", m[0]).replace(";}", "}"), html)
 
 
 def _add_card(
@@ -149,8 +125,6 @@ def _add_card(
     csp: ResourceCsp,
     prefers_border: bool,
 ) -> None:
-    """One card as an MCP Apps resource: ``_meta.ui`` as the extension spells it, plus the same
-    origins under ``openai/widgetCSP``, the key ChatGPT read before it took ``_meta.ui.csp``."""
     ui: dict[str, Any] = {
         "csp": csp.model_dump(by_alias=True, exclude_none=True),
         "prefersBorder": prefers_border,
@@ -172,8 +146,6 @@ def _add_card(
 
 
 def add_card_resources(apps: Apps, public_url: str) -> None:
-    """Register the cards on the MCP Apps extension. Each declares only the origins it needs:
-    Scryfall for pictures, the gateway for its signed link, Scryfall's API for rules text."""
     gateway = _origin(public_url)
     _add_card(
         apps,
@@ -274,49 +246,33 @@ def _origin(url: str) -> str:
     return f"{u.scheme}://{u.netloc}"
 
 
-UI_EXTENSION = "io.modelcontextprotocol/ui"  # what a client that renders cards declares
-LINK_CONTEXT = "card-link"  # tag inside every token, so no other use of the key accepts one
-# A link may be fetched this many times (a card reloading, a retry); more is a replay, and the answer
-# of the first fetch is kept for the link's lifetime so replays never reach Archidekt or Scryfall.
+UI_EXTENSION = "io.modelcontextprotocol/ui"
+LINK_CONTEXT = "card-link"
 LINK_MAX_USES = 20
 LINK_CACHE_SIZE = 512
-LINK_USES_SIZE = 8192  # replay counters kept; far more than ten minutes of tool calls can issue
+LINK_USES_SIZE = 8192
 
 
 class CardLinks:
-    """Issues and opens the signed links cards fetch their data through."""
-
     def __init__(self, secret_key: str, public_url: str, *, ttl: int = LINK_TTL):
         self.fernet = Fernet(secret_key.encode())
         self.public_url = public_url.rstrip("/")
         self.ttl = ttl
-        # token -> (uses, issued, member), least recently fetched first. A counter lives exactly as long
-        # as its link: until ``issued + ttl`` in whole seconds, the rule Fernet's own expiry check uses.
         self._uses: OrderedDict[str, tuple[int, int, str]] = OrderedDict()
-        self._cache: OrderedDict[str, tuple[dict[str, Any], float]] = OrderedDict()  # token -> (data, at)
-        # Per member, the issue time of their newest link whose live counter had to be dropped. Their
-        # link with no counter issued at or before it may have been counted already, so it is refused
-        # rather than given a fresh budget; links issued later count as usual. Counters are dropped from
-        # the member holding the most, so one member filling the table only crowds out their own links.
+        self._cache: OrderedDict[str, tuple[dict[str, Any], float]] = OrderedDict()
         self._dropped_upto: dict[str, int] = {}
         self._lock = threading.Lock()
 
     def use(self, token: str, sub: str = "") -> bool:
-        """Counts one fetch of ``token`` (a link of member ``sub``); False once it has been used more
-        than LINK_MAX_USES times within its lifetime, and False for a link whose counter may have been
-        dropped."""
         now = time.time()
         with self._lock:
             entry = self._uses.get(token)
             if entry is None and (
                 token in self._cache or self._issued(token) <= self._dropped_upto.get(sub, 0)
             ):
-                # counted before (or possibly so), but its counter was dropped: a link this busy is used up
                 return False
             uses, issued, _ = entry or (0, self._issued(token), sub)
             if uses >= LINK_MAX_USES:
-                # used up for good: the budget is never reset, so it cannot come back before the link
-                # expires; a refused fetch does not refresh the counter's place
                 return False
             self._uses[token] = (uses + 1, issued, sub)
             self._uses.move_to_end(token)
@@ -325,11 +281,9 @@ class CardLinks:
             return True
 
     def _squeeze(self, now: float) -> None:
-        """Brings the counters back to LINK_USES_SIZE: expired ones first, then the oldest live ones
-        of the member holding the most, remembering how recent a link of theirs was dropped."""
         for old in [t for t, (_, at, _s) in self._uses.items() if self._expired(at, now)]:
             self._uses.pop(old, None)
-        horizon = int(now) - self.ttl - 1  # links issued before this have expired anyway
+        horizon = int(now) - self.ttl - 1
         self._dropped_upto = {s: t for s, t in self._dropped_upto.items() if t >= horizon}
         while len(self._uses) > LINK_USES_SIZE:
             busiest = Counter(s for _, _, s in self._uses.values()).most_common(1)[0][0]
@@ -338,12 +292,9 @@ class CardLinks:
             self._dropped_upto[busiest] = max(self._dropped_upto.get(busiest, 0), self._issued(old))
 
     def _expired(self, issued: int, now: float) -> bool:
-        """Whether a link issued at ``issued`` has expired at ``now``, by the same whole-second rule
-        Fernet applies in open(), so a counter is never dropped while its link still opens."""
         return issued + self.ttl < int(now)
 
     def _issued(self, token: str) -> int:
-        """When ``token`` was issued (its signed Fernet timestamp); 0 when it cannot be read."""
         try:
             return self.fernet.extract_timestamp(token)
         except (InvalidToken, ValueError, TypeError):
@@ -364,7 +315,6 @@ class CardLinks:
                 self._cache.popitem(last=False)
 
     def issue(self, sub: str, kind: str, ref: str) -> str:
-        """A URL only this member's card can use for ``ttl`` seconds to read one object."""
         if kind not in LINK_KINDS:
             raise ValueError(f"unknown link kind {kind!r}")
         payload = json.dumps(
@@ -375,7 +325,6 @@ class CardLinks:
         return f"{self.public_url}{LINK_PATH}{token}"
 
     def open(self, token: str) -> dict[str, str] | None:
-        """``{"sub", "kind", "ref"}`` for a valid, unexpired token; None otherwise."""
         if not token or len(token) > 1024:
             return None
         try:
@@ -392,8 +341,6 @@ class CardLinks:
 
 
 def with_card(data: dict[str, Any], card: dict[str, Any] | None) -> CallToolResult:
-    """A tool result whose text and structured content are ``data`` (what the assistant reads)
-    and whose ``_meta`` carries what the card needs, out of the model's context."""
     meta = {CARD_META_KEY: card} if card else None
     return CallToolResult(
         content=[TextContent(type="text", text=pydantic_core.to_json(data, fallback=str).decode())],
@@ -402,7 +349,6 @@ def with_card(data: dict[str, Any], card: dict[str, Any] | None) -> CallToolResu
     )
 
 
-# The endpoint answers with its own words, never with Archidekt's or Scryfall's.
 FIXED_MESSAGES = {
     "not_found": "The card behind this link no longer exists.",
     "invalid": "The card behind this link no longer exists.",
@@ -417,10 +363,6 @@ def _status(kind: str) -> int:
 
 
 def add_card_routes(server: MCPServer, state: AppState, links: CardLinks) -> None:
-    """``GET /cards/data/<token>``: the data behind a signed link, as JSON, for the card that holds
-    the link. No cookie or bearer token is read; the token is the whole proof. Answered with an
-    open CORS header because the card runs on the host's sandbox origin (``*.claudemcpcontent.com``,
-    a WebView on the phone) and never with credentials."""
     headers = {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, OPTIONS",
@@ -457,7 +399,7 @@ def add_card_routes(server: MCPServer, state: AppState, links: CardLinks) -> Non
         cached = links.cached(token)
         if cached is not None:
             return JSONResponse({"ok": True, **cached}, headers=headers)
-        scan = state.scan  # a printings link, the one kind issued
+        scan = state.scan
         if scan is None:
             return fail("unavailable", "Card lookups are not available on this gateway.", 503)
         from .scan.service import ScanError
@@ -468,24 +410,17 @@ def add_card_routes(server: MCPServer, state: AppState, links: CardLinks) -> Non
             kind = str(exc.kind)
             return fail(kind, FIXED_MESSAGES.get(kind, FIXED_MESSAGES["unavailable"]), _status(kind))
         data = {"oracle_id": link["ref"], **out}
-        if out.get("from_local_copy"):  # the local copy, while Scryfall can't answer: never kept
+        if out.get("from_local_copy"):
             return JSONResponse({"ok": True, **data}, headers={**headers, "Cache-Control": "no-store"})
         links.remember(token, data)
         return JSONResponse({"ok": True, **data}, headers=headers)
 
 
-# -- form questions (MCP elicitation) --------------------------------------------------------------
-
-
 def client_elicits_forms(ctx: Any) -> bool:
-    """Whether the connected client declared form-mode elicitation (Claude Code does)."""
     caps = getattr(ctx, "client_capabilities", None)
     elicitation = getattr(caps, "elicitation", None) if caps is not None else None
     if elicitation is None:
         return False
-    # The capability object has a ``form`` member on the 2026 protocol; older clients that declare
-    # elicitation at all declared the form kind implicitly.
-    # A client that renders MCP Apps gets the picker card instead of a form (never both).
     extensions = getattr(caps, "extensions", None) or {}
     if isinstance(extensions, dict) and UI_EXTENSION in extensions:
         return False
@@ -498,10 +433,6 @@ MAX_FORM_QUESTIONS = 8
 
 
 async def ask_choices(ctx: Any, message: str, questions: list[dict[str, Any]]) -> dict[str, str] | None:
-    """Ask the person up to ``MAX_FORM_QUESTIONS`` single-choice questions in one form, where the
-    client supports it. ``questions`` items: ``{"key", "title", "options": [names]}``. Returns the
-    answers by key (only the keys the person answered), or None when the client cannot ask, the
-    person declined, or anything failed; callers then carry on as if nothing was asked."""
     if not questions or not client_elicits_forms(ctx):
         return None
     props: dict[str, Any] = {}
@@ -519,7 +450,7 @@ async def ask_choices(ctx: Any, message: str, questions: list[dict[str, Any]]) -
     schema = {"type": "object", "properties": props}
     try:
         answer = await ctx.session.elicit(message[:1000], schema, related_request_id=ctx.request_id)
-    except Exception:  # noqa: BLE001 - a host that refuses or errors: the text path answers instead
+    except Exception:
         return None
     if getattr(answer, "action", None) != "accept":
         return None

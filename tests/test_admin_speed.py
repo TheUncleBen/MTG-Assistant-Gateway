@@ -1,7 +1,3 @@
-"""Admin's "Speed, last 24 h" card (owner decision C1, 0.7.46; audit SH-28): how many page views
-were slow, where their time went (waiting for a turn in the shared pacer, Archidekt answering,
-Archidekt failing), the slowest pages by their address pattern, never a member or a deck."""
-
 from __future__ import annotations
 
 import time
@@ -17,7 +13,7 @@ from .test_admin import NAVIGATE, admin_browser, gw  # noqa: F401
 def _log(now: float) -> SpeedLog:
     log = SpeedLog()
     log.started = now - 3 * 86400
-    log.add(PageTime(now - 2 * 86400, "/forum", 30.0, 30.0, 29.0, 0, 200))  # older than a day
+    log.add(PageTime(now - 2 * 86400, "/forum", 30.0, 30.0, 29.0, 0, 200))
     for _ in range(19):
         log.add(PageTime(now - 60, "/users/{username}", 0.4, 0.3, 0.0, 0, 200))
     log.add(PageTime(now - 30, "/users/{username}", 17.3, 17.0, 16.5, 0, 200))
@@ -31,25 +27,21 @@ def test_the_summary_keeps_a_day_and_finds_the_slow_pages() -> None:
     d = _log(now).summary(now)
     assert d["views"] == 22 and d["slow"] == 2
     routes = {r["route"]: r for r in d["routes"]}
-    assert "/forum" not in routes  # past the 24 h
+    assert "/forum" not in routes
     assert routes["/users/{username}"]["views"] == 20 and routes["/users/{username}"]["max"] == 17.3
-    # the most slow views first, then the slowest: one slow view in twenty is still listed
     assert [r["route"] for r in d["routes"]][:2] == ["/users/{username}", "/decks/{deck_id}"]
     assert d["failures"] == 2
 
 
 def _unbroken(html: str) -> str:
-    """The card's text with the break opportunities inside a page address taken out."""
     return html.replace("<wbr>", "")
 
 
 def test_the_card_says_why_each_slow_page_was_slow() -> None:
     now = time.time()
     card = _speed_card(_log(now).summary(now))
-    # a unit never breaks away from its number at large text
     assert "<h2 id='speed-h'>Speed, last 24\u00a0h</h2>" in card
     assert "22, 2 slower than 3\u00a0s" in card
-    # a page address may break after a slash (a <wbr> there, final polish AA1), nowhere else
     assert "/users/{username}" not in card and "/users/{username}" in _unbroken(card)
     assert "waiting for a turn with Archidekt" in card
     assert "/decks/{deck_id}" in _unbroken(card) and "mostly Archidekt answering slowly" in card
@@ -82,7 +74,7 @@ async def test_every_page_view_is_counted_by_its_pattern(gw: Harness, monkeypatc
     b = await admin_browser(gw)
     try:
         await b.http.get("/admin/users", headers=NAVIGATE)
-        await b.http.get("/static/feedback.js")  # a file, not a page
+        await b.http.get("/static/feedback.js")
         routes = [r.route for r in log.rows()]
         assert "/admin/users" in routes and not any(r.startswith("/static") for r in routes)
     finally:
@@ -90,8 +82,6 @@ async def test_every_page_view_is_counted_by_its_pattern(gw: Harness, monkeypatc
 
 
 def test_the_card_shows_the_identity_providers_share() -> None:
-    """0.7.46 review: the log line had idp= but the card did not, so the cost of the membership
-    check on every write and assistant call could not be seen."""
     now = time.time()
     log = SpeedLog()
     log.add(PageTime(now - 5, "/decks/{deck_id}/settings", 2.0, 0.1, 0.0, 0, 200, 1.6))
@@ -111,8 +101,8 @@ async def test_a_page_views_identity_provider_time_is_logged(monkeypatch) -> Non
     log = SpeedLog()
     monkeypatch.setattr(timing, "speed_log", log)
 
-    async def page(scope, receive, send) -> None:  # noqa: ANN001
-        timing.add_time(timing.idp_time, 0.25)  # what membership.py adds while it asks
+    async def page(scope, receive, send) -> None:
+        timing.add_time(timing.idp_time, 0.25)
         await PlainTextResponse("ok")(scope, receive, send)
 
     app = timing.TimingMiddleware(page)

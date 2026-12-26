@@ -1,9 +1,3 @@
-"""The confirm box of a destructive approval on the review page, in headless Chromium (0.7.46):
-the red outline button opens the site's shared box; Keep it, Escape, the × and the phone's Back
-close it with nothing sent; the one solid red button inside it applies through the guarded form.
-Phone, Fold and desktop (where the proposal sits in the side panel), light and dark, the Android
-app's WebView as the website. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import asyncio
@@ -19,6 +13,7 @@ from .test_lists_page import _seed as seed_lists
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
 from .test_track_a_pages_browser import _no_sideways, _readable
+from .waits import open_page, page_ready
 
 pytest.importorskip("playwright")
 
@@ -34,7 +29,6 @@ SIZES = (
     ("desktop", 1280, 900, False, "light"),
 )
 BOX = ".mtgbox-scrim.in #confirm-delete"
-# every hidden button is hidden, whatever display rule the theme gives buttons
 HIDDEN_BUTTONS_HIDDEN = (
     "() => [...document.querySelectorAll('button[hidden]')].every(b => b.offsetParent === null)"
 )
@@ -57,7 +51,6 @@ def server(tmp_path: Path):
 
 
 def _proposals(server: Server) -> tuple[str, dict[str, str]]:
-    """A deck delete, a custom card taken out of deck 42 and a list delete, all waiting."""
     sid = _link(server)
     seed_lists(server.ark)
     seed_customs(server.ark)
@@ -72,7 +65,6 @@ def _proposals(server: Server) -> tuple[str, dict[str, str]]:
             "user-1", "42", [{"action": "set_quantity", "custom_card_id": 41, "quantity": 2}]
         )
         lists = await decks.propose_lists("user-1", "templates", [{"op": "delete", "name": "Ramp"}])
-        # last: the delete claims the deck as it is now (a custom card added above changed it)
         gone = await decks.propose_action("user-1", "delete_deck", deck_id="42")
         return {"delete": gone["proposal_id"], "custom": out["proposal_id"], "lists": lists["proposal_id"]}
 
@@ -96,21 +88,19 @@ def _context(
 
 
 def _unlock(page) -> None:
-    """The click guard: the pointer moves, then the dwell and settle times pass."""
     page.mouse.move(100, 100)
     page.mouse.move(130, 150)
     page.wait_for_function(
         "() => { const b = [...document.querySelectorAll('form.guarded button[data-guard],"
         " .ui-box button[data-guard]')];"
         " return b.length > 0 && b.every(x => !x.disabled && x.getAttribute('aria-disabled') !== 'true'); }"
-    )  # unlocked: the dwell and settle times have passed
+    )
 
 
 def _open(page):
     page.locator("[data-box-open='confirm-delete']").click()
     box = page.locator(BOX)
     box.wait_for(timeout=5000)
-    # measured once it has slid or scaled into place: mid-way it is lower and 2% smaller
     page.wait_for_function(
         "() => document.getAnimations().every(a => a.playState !== 'running')", timeout=5000
     )
@@ -129,7 +119,7 @@ def _wait_state(server: Server, pid: str, want: str) -> None:
     for _ in range(100):
         if _state(server, pid) == want:
             return
-        time.sleep(0.1)  # fixed wait: poll interval of a loop with a deadline
+        time.sleep(0.1)
     assert _state(server, pid) == want
 
 
@@ -152,8 +142,7 @@ def test_deleting_a_deck_asks_in_the_box_and_only_its_red_button_deletes(server:
                 page = ctx.new_page()
                 errors: list[str] = []
                 page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
-                page.goto(url, wait_until="networkidle")
-                # one Delete control before the press, outlined; no solid red button anywhere
+                open_page(page, url)
                 delete = page.locator("button", has_text="Delete this deck")
                 assert [b.is_visible() for b in delete.all()].count(True) == 1, where
                 assert page.evaluate(VISIBLE_RED) == 0, where
@@ -166,7 +155,7 @@ def test_deleting_a_deck_asks_in_the_box_and_only_its_red_button_deletes(server:
                 _unlock(page)
                 assert opener.is_enabled(), where
                 box = _open(page)
-                assert page.url == url, where  # a box, not a page
+                assert page.url == url, where
                 assert box.locator(".bh h2").inner_text() == "Delete “Sample Commander Deck”?", where
                 body = box.locator(".body").inner_text()
                 assert (
@@ -174,25 +163,22 @@ def test_deleting_a_deck_asks_in_the_box_and_only_its_red_button_deletes(server:
                 )
                 assert box.get_attribute("role") == "dialog" and box.get_attribute("aria-modal") == "true"
                 assert box.get_attribute("aria-labelledby") == "confirm-delete-title", where
-                # the one solid red button is inside the box; the outline one is under the scrim
                 assert page.evaluate(VISIBLE_RED) == 1, where
                 red = box.locator("button.danger")
                 assert red.inner_text().strip() == "Delete this deck", where
                 assert red.get_attribute("form") == "applyf" and red.get_attribute("value") == "apply", where
-                bb = red.bounding_box()  # a 44 px target on a touch screen, on screen everywhere
+                bb = red.bounding_box()
                 assert bb is not None and bb["height"] >= (44 if phone else 36), (where, bb)
                 assert bb["y"] + bb["height"] <= vh, (where, bb)
                 _readable(page, ".mtgbox .bh h2, .mtgbox .body p, .mtgbox .acts button", where)
                 _no_sideways(page, vw, where)
                 if shots:
                     page.screenshot(path=f"{shots}/confirm-{where}-2-box.png")
-                # focus starts on Keep it: Enter keeps the deck
                 assert page.evaluate(FOCUSED) == "Keep it", where
                 page.keyboard.press("Enter")
                 _gone(page)
                 assert page.url == url and _state(server, pid) == "pending", where
                 assert page.evaluate(FOCUSED) == "Delete this deck on Archidekt…", where
-                # Tab stays inside: Keep it, Delete this deck, the ×, Keep it again
                 _open(page)
                 seen = []
                 for _ in range(3):
@@ -201,14 +187,12 @@ def test_deleting_a_deck_asks_in_the_box_and_only_its_red_button_deletes(server:
                 assert seen == ["Delete this deck", "Close", "Keep it"], (where, seen)
                 page.keyboard.press("Shift+Tab")
                 assert page.evaluate(FOCUSED) == "Close", where
-                # Escape closes the box only: focus back on the opener, the side panel still open
                 page.keyboard.press("Escape")
                 _gone(page)
                 assert page.evaluate(FOCUSED) == "Delete this deck on Archidekt…", where
                 assert page.url == url and _state(server, pid) == "pending", where
                 if name == "desktop":
                     assert page.locator(".ui-split.with-panel .ui-drawer").is_visible(), where
-                # the × and the scrim close it too
                 _open(page).locator(".bx").click()
                 _gone(page)
                 _open(page)
@@ -217,13 +201,11 @@ def test_deleting_a_deck_asks_in_the_box_and_only_its_red_button_deletes(server:
                 assert _state(server, pid) == "pending" and errors == [], (where, errors)
                 ctx.close()
 
-            # the Android app's WebView: Back closes the box instead of leaving the page; then the
-            # red button deletes the deck on Archidekt through the same guarded form
             ctx = _context(browser, server, sid, 390, 844, True, "dark", app=True)
             page = ctx.new_page()
             errors = []
             page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
-            page.goto(url, wait_until="networkidle")
+            open_page(page, url)
             assert page.evaluate("() => document.body.classList.contains('app')")
             _unlock(page)
             _open(page)
@@ -232,8 +214,9 @@ def test_deleting_a_deck_asks_in_the_box_and_only_its_red_button_deletes(server:
             assert page.url == url and _state(server, pid) == "pending"
             box = _open(page)
             assert server.ark.deleted == []
-            with page.expect_navigation(wait_until="networkidle"):
+            with page.expect_navigation(wait_until="load"):
                 box.locator("button.danger").click()
+            page_ready(page, idle=True)
             assert "err=" not in page.url, (page.url, page.locator(".notice").all_inner_texts())
             _wait_state(server, pid, "applied")
             assert server.ark.deleted == [42]
@@ -268,7 +251,7 @@ def test_custom_cards_out_and_list_deletes_ask_in_the_same_box(server: Server) -
                 ("lists", "Delete from your Archidekt lists?", "Keep them", "Delete 1 entry"),
             ):
                 url = f"{server.base}/proposals/{ids[which]}"
-                page.goto(url, wait_until="networkidle")
+                open_page(page, url)
                 assert page.evaluate(VISIBLE_RED) == 0, which
                 _unlock(page)
                 box = _open(page)
@@ -284,12 +267,12 @@ def test_custom_cards_out_and_list_deletes_ask_in_the_same_box(server: Server) -
                 page.keyboard.press("Escape")
                 _gone(page)
                 assert _state(server, ids[which]) == "pending", which
-            # the red button applies the list delete: the template is gone on Archidekt
-            page.goto(f"{server.base}/proposals/{ids['lists']}", wait_until="networkidle")
+            open_page(page, f"{server.base}/proposals/{ids['lists']}")
             _unlock(page)
             box = _open(page)
-            with page.expect_navigation(wait_until="networkidle"):
+            with page.expect_navigation(wait_until="load"):
                 box.locator("button.danger").click()
+            page_ready(page, idle=True)
             _wait_state(server, ids["lists"], "applied")
             assert [t["name"] for t in server.ark.account.templates["alice"]] == ["Commander"]
             assert errors == [], errors

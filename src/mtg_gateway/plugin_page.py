@@ -1,21 +1,3 @@
-"""The self-served assistant plugin, and the one ZIP builder every download uses.
-
-The gateway hosts its own plugin marketplace so nobody needs access to the
-source repository to connect (the steps are the setup hub's, setup_hub.py):
-
-- ``/plugin/marketplace.json`` is a Claude Code marketplace with one plugin
-  whose source is the ZIP archive below, pinned by SHA-256.
-- ``/plugin/<name>.zip`` is the plugin from the repository's ``plugin/``
-  folder with this gateway's own address written into its connector files.
-  ``<name>`` is ``mtg-gateway`` unless the owner renamed the gateway: then the
-  plugin, its connector and skills take a name made from it, and the archive drops
-  the project's name and homepage, so the public files don't point at the project.
-
-None of this is secret: the plugin holds the public MCP URL and the end-user
-skill text, so these routes need no sign-in. They never read the database and
-are built once from files shipped in the image (``/usr/share/mtg-gateway/plugin``).
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -40,43 +22,27 @@ if TYPE_CHECKING:
 
 PLUGIN_NAME = "mtg-gateway"
 MARKETPLACE_NAME = "mtg-gateway"
-# The setup skill's name, so its command is /<plugin>:setup-mtg-gateway whatever the plugin is called.
 SETUP_SKILL = "setup-mtg-gateway"
-# The product name the plugin's files carry; an owner's own gateway name replaces it.
 DEFAULT_SITE = "MTG Assistant Gateway"
 SLUG_MAX = 40
-# ChatGPT refuses a plugin file whose displayName is over 80 characters (OpenAI's plugin docs,
-# plugin_display_name_too_long, read 2026-10-15; 30 applies only to its public directory).
 CHATGPT_NAME_MAX = 80
-# OpenAI's package validation: author.name and interface.developerName at most 120 characters
-# (plugin_author_name_too_long, plugin_developer_name_too_long; its plugin docs, read 2026-10-16)
 DEVELOPER_NAME_MAX = 120
 IMAGE_PLUGIN_DIR = Path("/usr/share/mtg-gateway/plugin")
 REPO_PLUGIN_DIR = Path(__file__).resolve().parents[2] / "plugin"
-PLUGIN_DIRS = (IMAGE_PLUGIN_DIR, REPO_PLUGIN_DIR)  # the image's copy, else a checkout's
+PLUGIN_DIRS = (IMAGE_PLUGIN_DIR, REPO_PLUGIN_DIR)
 MAX_FILE_BYTES = 512 * 1024
 ZIP_DATE = (2026, 1, 1, 0, 0, 0)
-# The connector files whose ``url`` the gateway fills in with its own address.
 CONNECTOR_FILES = (".mcp.json", "mcp.json")
-# What an app shows about the connector: MCP ``serverInfo.description`` (app.py), and the text the
-# install page offers to copy into ChatGPT's description box. It names no project, so it suits an
-# owner's own gateway name.
 SERVER_DESCRIPTION = (
     "Magic: The Gathering deck research, deck tests and safe Archidekt deck edits, "
     "from a self-hosted gateway."
 )
-# The icon to upload when adding the connector by hand. OpenAI's docs (read 2026-10-14) say an app
-# icon is PNG, JPEG, WebP or SVG, at most 5 MiB, square and at least 48x48 pixels. Where the
-# 10 KB limit below comes from is unknown: it is not in those docs (docs/CONNECT.md reports it as
-# seen in ChatGPT's form). This icon is kept under it anyway (a test checks it); it is first in
-# serverInfo.icons too. /static/ needs no sign-in, so it downloads on a phone as well.
 CONNECTOR_ICON_PATH = "/static/gateway-icon-connector.png"
 CONNECTOR_ICON_PX = 256
 CONNECTOR_ICON_MAX_BYTES = 10 * 1024
 
 
 def plugin_dir() -> Path | None:
-    """The folder holding ``mtg-gateway/.claude-plugin/plugin.json``."""
     for d in PLUGIN_DIRS:
         if (d / PLUGIN_NAME / ".claude-plugin" / "plugin.json").is_file():
             return d
@@ -84,8 +50,6 @@ def plugin_dir() -> Path | None:
 
 
 def plugin_slug(site: str) -> str:
-    """The plugin's short name: ``mtg-gateway`` under the default name, otherwise the owner's
-    name in lower case with every run of other characters turned into one hyphen."""
     if site == DEFAULT_SITE:
         return PLUGIN_NAME
     slug = re.sub(r"[^a-z0-9]+", "-", site.lower()).strip("-")[:SLUG_MAX].strip("-")
@@ -93,27 +57,19 @@ def plugin_slug(site: str) -> str:
 
 
 def chatgpt_zip_name(site: str) -> str:
-    """The ChatGPT plugin archive's file name (chatgpt_plugin.py builds it)."""
     return f"{plugin_slug(site)}-chatgpt.zip"
 
 
 def plugin_label(site: str) -> str:
-    """The owner's name as the plugin's text may carry it: letters, digits, spaces and . _ ' -
-    only, so it can't break the skills' front matter or the JSON it is written into."""
     label = " ".join(re.sub(r"[^A-Za-z0-9 ._'-]+", " ", site).split())
     return label or plugin_slug(site)
 
 
 def chatgpt_label(site: str) -> str:
-    """The name ChatGPT shows for this gateway: the owner's server name through plugin_label's
-    filter, cut at a word to CHATGPT_NAME_MAX (ChatGPT refuses a longer plugin name)."""
     return cut_at_word(plugin_label(site), CHATGPT_NAME_MAX)
 
 
 def cut_at_word(text: str, limit: int) -> str:
-    """``text`` cut to ``limit`` characters at the last space before it (or right at ``limit`` when
-    a word ends there); when the first ``limit`` characters hold no space, at ``limit`` itself,
-    inside the word. Trailing spaces and . - _ ' go too."""
     if len(text) <= limit:
         return text
     head = text[:limit]
@@ -123,8 +79,6 @@ def cut_at_word(text: str, limit: int) -> str:
 
 
 def _renamed(data: bytes, rel: str, site: str, name: str) -> bytes:
-    """A text file of the plugin with the product's name and short name replaced by the
-    owner's, and no link to the project's homepage or its author."""
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
@@ -136,30 +90,20 @@ def _renamed(data: bytes, rel: str, site: str, name: str) -> bytes:
             doc.pop("homepage", None)
             doc.pop("repository", None)
             if "author" in doc:
-                doc["author"] = {"name": DEFAULT_SITE}  # becomes the owner's name below
+                doc["author"] = {"name": DEFAULT_SITE}
         text = json.dumps(doc, indent=2) + "\n"
-    # The setup skill keeps its name under every owner's name: people type it.
     text = text.replace(SETUP_SKILL, "\0setup\0").replace(DEFAULT_SITE, label).replace(PLUGIN_NAME, name)
     return text.replace("\0setup\0", SETUP_SKILL).encode("utf-8")
 
 
 def _with_url(raw: bytes, mcp_url: str) -> bytes:
-    """Return the connector file with every server's ``url`` set to this gateway."""
     doc = json.loads(raw.decode("utf-8"))
     for server in doc.get("mcpServers", {}).values():
         server["url"] = mcp_url
     return (json.dumps(doc, indent=2) + "\n").encode("utf-8")
 
 
-# -- the one ZIP builder (the Claude plugin here, the ChatGPT plugin in chatgpt_plugin.py and the
-# skill in skill_page.py all go through these two) ------------------------------------------------
-
-
 def shipped_files(root: Path, *, hidden_files: bool = False, hidden_dirs: tuple[str, ...] = ()) -> list[Path]:
-    """The files under ``root`` an archive may carry, sorted: regular files only (symlinks and
-    files over ``MAX_FILE_BYTES`` are skipped), and nothing in a hidden folder other than
-    ``hidden_dirs`` (a stray ``.git`` must never ship). Hidden files themselves (``.mcp.json``)
-    only with ``hidden_files``."""
     out = []
     for path in sorted(root.rglob("*")):
         if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_FILE_BYTES:
@@ -174,8 +118,6 @@ def shipped_files(root: Path, *, hidden_files: bool = False, hidden_dirs: tuple[
 
 
 def zip_bytes(entries: Iterable[tuple[str, bytes]]) -> bytes:
-    """A ZIP of ``(archive path, content)`` in the order given, with a fixed date and mode, so
-    the same files always give the same bytes (a marketplace pins the archive's SHA-256)."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for rel, data in entries:
@@ -187,13 +129,6 @@ def zip_bytes(entries: Iterable[tuple[str, bytes]]) -> bytes:
 
 
 def build_zip(base: Path, mcp_url: str, site: str = DEFAULT_SITE) -> bytes:
-    """ZIP of ``base/mtg-gateway`` with the folder at the root and the MCP URL filled in.
-    Under an owner's own ``site`` name, folders and text are renamed (``_renamed``).
-
-    Only regular files are included; symlinks and oversized files are skipped. Hidden
-    folders other than ``.claude-plugin`` are left out (there are none in the repository,
-    but a stray ``.git`` must never ship).
-    """
     root = base / PLUGIN_NAME
     name = plugin_slug(site)
     custom = site != DEFAULT_SITE
@@ -214,7 +149,6 @@ def build_zip(base: Path, mcp_url: str, site: str = DEFAULT_SITE) -> bytes:
 
 
 def marketplace(public_url: str, owner: str, zip_sha256: str) -> dict:
-    """The ``marketplace.json`` document pointing at the served archive."""
     name = plugin_slug(owner)
     return {
         "name": MARKETPLACE_NAME if name == PLUGIN_NAME else name,
@@ -233,7 +167,6 @@ def marketplace(public_url: str, owner: str, zip_sha256: str) -> dict:
                 "keywords": ["mtg", "magic-the-gathering", "archidekt", "mcp"],
                 "source": {
                     "source": "archive",
-                    # Content-addressed so a cached marketplace never pairs with a newer archive.
                     "url": f"{public_url}/plugin/{name}.zip?v={zip_sha256}",
                     "sha256": zip_sha256,
                 },
@@ -243,7 +176,6 @@ def marketplace(public_url: str, owner: str, zip_sha256: str) -> dict:
 
 
 def claude_connect_link(public_url: str, name: str) -> str:
-    """claude.ai's documented install link that pre-fills the Add custom connector dialog."""
     return (
         "https://claude.ai/customize/connectors?modal=add-custom-connector"
         f"&connectorName={quote(name, safe='')}&connectorUrl={quote(public_url + '/mcp', safe='')}"
@@ -272,7 +204,6 @@ def add_plugin_routes(server: MCPServer, state: AppState) -> None:
         hit = archive()
         if hit is None:
             return JSONResponse({"error": "plugin not installed on this gateway"}, status_code=503)
-        # Revalidate every time: the digest inside must match the archive served now.
         return JSONResponse(
             marketplace(s.public_url, s.server_name, hit[1]),
             headers={**static, "Cache-Control": "no-cache"},

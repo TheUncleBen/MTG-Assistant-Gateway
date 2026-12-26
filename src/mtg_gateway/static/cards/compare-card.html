@@ -7,12 +7,15 @@
 <title>Deck comparison</title>
 <style>
 /*@BASE@*/
+
 .sides{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:0 0 10px}
-@media (min-width:480px){.sides{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+.card:has(> .sides){container-type:inline-size}
+@container (min-width:30em){.sides{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .side{background:var(--bg2);border-radius:var(--radius);padding:8px 10px;min-width:0}
 .side .k{display:block;font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
-.side .v{display:block;font-weight:600;overflow-wrap:anywhere}
-.side .s{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:anywhere}
+.side .v{display:block;font-weight:600;overflow-wrap:break-word}
+.side .s{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:break-word}
 .chips button .n{font-variant-numeric:tabular-nums;margin-left:4px}
 .row.plain{grid-template-columns:minmax(0,1fr) auto;min-height:44px}
 .qty.plus{color:var(--green)} .qty.minus{color:var(--red)}
@@ -63,9 +66,11 @@ h2.dh + .delta{margin-top:0}
     d.appendChild(el("span", "s", bits.join(" · ")));
     return d;
   }
+  var BASIC = /^(snow-covered )?(plains|island|swamp|mountain|forest)$|^wastes$/i;
+  function notBasic(r) { return !BASIC.test(String(r.name || "").split(" // ")[0].trim()); }
   function rowsFor(which) {
-    if (which === "a") return (data.removed || []).map(function (r) { return { name: r.name, qty: "×" + num(r.quantity), cls: "minus" }; });
-    if (which === "b") return (data.added || []).map(function (r) { return { name: r.name, qty: "×" + num(r.quantity), cls: "plus" }; });
+    if (which === "a") return (data.removed || []).filter(notBasic).map(function (r) { return { name: r.name, qty: "×" + num(r.quantity), n: num(r.quantity), cls: "minus" }; });
+    if (which === "b") return (data.added || []).filter(notBasic).map(function (r) { return { name: r.name, qty: "×" + num(r.quantity), n: num(r.quantity), cls: "plus" }; });
     var basics = ((data.summary || {}).basic_land_changes || []).filter(function (r) {
       return !(data.changed || []).some(function (c) { return c.name === r.name; });
     });
@@ -77,7 +82,9 @@ h2.dh + .delta{margin-top:0}
       var b = el("button", tab === p[0] ? "on" : ""); b.type = "button";
       b.setAttribute("aria-pressed", tab === p[0] ? "true" : "false");
       b.appendChild(document.createTextNode(p[1]));
-      b.appendChild(el("span", "n", "(" + rowsFor(p[0]).length + ")"));
+      var rs = rowsFor(p[0]);
+      var n = p[0] === "both" ? rs.length : rs.reduce(function (t, r) { return t + r.n; }, 0);
+      b.appendChild(el("span", "n", "(" + n + ")"));
       b.onclick = function () { tab = p[0]; draw(); };
       t.appendChild(b);
     });

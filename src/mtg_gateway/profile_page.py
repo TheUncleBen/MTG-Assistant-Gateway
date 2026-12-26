@@ -1,18 +1,3 @@
-"""The account-side screens of parity release 2 (mockup screens/30-account.js, 40-collection.js,
-50-notifications.js): on Account the Archidekt profile (picture, username, bio), the email and
-notification switches, the new-device default settings and the forms that stay on Archidekt; on
-My collection the Visibility line; and the bell in the top bar with Archidekt's notifications.
-
-Every change is the member's own press on the page: the same proposal an assistant makes
-(decks.propose_action "profile", profile.py), applied at once with the browser as the client, as
-the My lists page does. An assistant never applies one, and the picture never comes from an
-assistant at all (profile.set_avatar: the page's own upload route only). Each form works without
-scripts (a plain post and a reload with the notice); static/profile.js saves the switches and
-drop-downs in place and checks the picture before it is sent. The bell's count is read after the
-page has loaded (static/bell.js asks /notifications/count), never during a page render, and both
-the count and the list are kept a short while per member so the bar never slows a page.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -41,35 +26,28 @@ from .pages import (
 )
 from .theme import esc, icon
 
-PROFILE_TTL = 30.0  # seconds the profile read is kept for the pages (a press forgets it)
-COUNT_TTL = 60.0  # the bell's count
-# The Alerts list (the page and the bell's box), kept per member this long; any write the member
-# sends forgets it (forget_list), so their own reply, follow or vote never shows the list from before.
+PROFILE_TTL = 30.0
+COUNT_TTL = 60.0
 LIST_TTL = 60.0
-PROFILE_WAIT = 3.0  # seconds a page waits for the profile read before it says Archidekt did not answer
-PICTURE_BODY_LIMIT = profile.AVATAR_MAX_BYTES + 16_000  # the file plus the form's own fields
+PROFILE_WAIT = 3.0
+PICTURE_BODY_LIMIT = profile.AVATAR_MAX_BYTES + 16_000
 HIST = "A copy of your profile from just before is kept under History."
-# the member's own text after a save: the mockup's notices
 SAVED = "Saved on Archidekt."
 NOTHING_CHANGED = "Nothing changed: your Archidekt profile already said that."
 PICTURE_SAVED = "Picture saved on Archidekt and read back."
-UNCONFIRMED = "Sent to Archidekt, but the read-back didn't confirm the change. See Result on the review page."
-CARD_NOTICES = frozenset({"profile", "email", "defaults", "picture"})
-# password, e-mail, Patreon and account deletion stay on Archidekt (R-085): one link, never a form here.
-# Archidekt's saved scripts confirm its settings page accountSettings/[settingsName] but not the names,
-# so the link opens Archidekt's home page
+PICTURE_UNCONFIRMED = "Picture sent to Archidekt, but the read-back didn't confirm it."
+UNCONFIRMED = (
+    "Sent to Archidekt, but the read-back didn't confirm the change. "
+    "See Technical details on the review page."
+)
+CARD_NOTICES = frozenset({"profile", "email", "defaults", "picture", "picture_unconfirmed"})
 ON_ARCHIDEKT_URL = "https://archidekt.com/"
-# the switches, in the mockup's order and words: (name, label, help). Each is on when the thing it
-# names is on, in profile's words too: Archidekt stores the last one the other way round
-# (noArchidektNotifications), and profile.py alone turns it round, on the read and on the save.
 EMAIL_ROWS = (
     ("contactable", "Other members can contact me", "Lets members message you through Archidekt."),
     ("newsletter", "Archidekt's newsletter", "Occasional email about the site."),
     ("comment_emails", "Email me when someone comments", "On your decks and your forum posts."),
     ("site_notifications", "Archidekt alerts", "Shows Archidekt's alerts in the bell."),
 )
-# the new-device defaults profile.PREFERENCES supports, in the mockup's order: (name, label,
-# help, choices as (value, words) for a drop-down, or None for a switch)
 PREF_ROWS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...] | None], ...] = (
     (
         "deck_view",
@@ -109,7 +87,6 @@ KIND_WORDS = {
 }
 _DECK_URL = re.compile(r"https://archidekt\.com/decks/(\d+)$")
 _THREAD_URL = re.compile(r"https://archidekt\.com/forum/thread/(\d+)$")
-# Archidekt's profile address names a user; /users/ here takes a username, so a bare number stays there
 _USER_URL = re.compile(r"https://archidekt\.com/user/([^/?#]*[^/?#\d][^/?#]*)$")
 
 CSS = """
@@ -117,85 +94,82 @@ CSS = """
 .acc .pr-me .big,.pr-box .big{width:88px;height:88px;border-radius:50%;background:var(--surface-3);
   display:grid;place-items:center;font-size:2.2rem;font-weight:900;flex:none;overflow:hidden;color:var(--text)}
 .pr-box .big img{width:100%;height:100%;object-fit:cover;display:block}
-.acc .pr-me .ui-actions{margin:0}
+.acc .pr-me .ui-actions{margin:0 0 0 auto}
 .acc .ui-row label,.acc .ui-row .lab{font-weight:700}
 .acc .ui-row .help{margin:.15rem 0 0}
 .acc .ui-row.sw .ctl{justify-self:end}
 .acc .ui-row.full{grid-template-columns:minmax(0,1fr)}
 .acc .ui-row.full .ctl{grid-column:1;grid-row:auto}
-/* the track is 40 px wide: the label (its words are for a reader only) makes the 44 px target */
-.acc .ui-row.sw .switch{margin:0;min-height:44px;min-width:44px;justify-content:flex-end;font-weight:400}
+
+.acc .ui-row.sw .switch{margin:0;min-height:var(--ctl);min-width:var(--ctl);justify-content:flex-end;
+  font-weight:400}
 .acc .ui-row .ctl input[type=text]{width:100%}
 .acc .ui-row .ctl form{margin:0;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
-/* the drop-down is the themed button (static/select.js); its native select stays off-screen */
+
 .acc .ui-row .ctl form select:not(.msel-native),.acc .ui-row .ctl form .msel-btn{
   flex:1 1 8rem;width:auto;min-width:0;max-width:100%;margin:0}
 .acc .pr-bio{min-height:7rem;width:100%;font:inherit;font-size:1rem;line-height:1.4;resize:vertical}
 .acc .pr-hist{margin:.5rem 0 0}
-/* Price sources: the label and its help sit at the top, level with the first of the two pickers */
+
 .acc .ui-row.two{grid-template-rows:auto 1fr}
 .acc .ui-row.two .lab,.acc .ui-row.two .help{align-self:start}
 .acc .pr-two{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
-/* each picker shrinks with its column (a grid item's own minimum is its longest choice, which
-   at 200% text ran past a 360 px screen); the choice's words are cut with an ellipsis instead */
+
 .acc .pr-two > form{min-width:0}
-.acc .pr-two .msel-btn{overflow:hidden;text-overflow:ellipsis}
-.acc .pr-hist svg.i,.pr-box .pr-hist svg.i{width:15px;height:15px;vertical-align:-2px}
+.acc .pr-hist svg.i,.pr-box .pr-hist svg.i{width:max(15px,1.0714em);height:max(15px,1.0714em);
+  vertical-align:-2px}
 .acc .card .notice{margin:.5rem 0}
 .pr-box .pr-me{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:.75rem 0}
 .pr-box .pr-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
-.pr-box .pr-name{color:var(--text-muted);font-size:.9rem;margin:.3rem 0 0;overflow-wrap:anywhere}
-/* on a phone a switch keeps the label's line, at the row's end (the Deck settings layout); the
-   other controls drop under their label */
+.pr-box .pr-name{color:var(--text-muted);font-size:.9rem;margin:.3rem 0 0;overflow-wrap:break-word}
+
 @media (max-width:599.98px){.acc .ui-row{grid-template-columns:minmax(0,1fr)}
   .acc .ui-row.sw{grid-template-columns:minmax(0,1fr) auto}
   .acc .ui-row.sw .ctl{grid-column:2;grid-row:1 / span 2;justify-self:end;align-self:start}}
-/* a page too narrow for the label's words beside the switch (a 320 px phone at 200% text): the
-   switch goes under the label, at the row's end */
+
 .acc{container-type:inline-size}
 @container (max-width:13em){
   .acc .ui-row.sw{grid-template-columns:minmax(0,1fr)}
   .acc .ui-row.sw .ctl{grid-column:1;grid-row:auto;justify-self:end}}
 """
 COLLECTION_CSS = """
-/* one slim row: the words, the button at its end (under them only where the row is too narrow
-   for both: final audit N11) */
+
 .col-vis{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:0 0 .75rem;
   padding:.3rem .8rem;border:1px solid var(--card-border);border-radius:var(--radius-panel);
   background:var(--surface)}
-.col-vis .t{flex:1 1 auto;min-width:0;font-size:.95rem}
-.col-vis .t .muted{white-space:nowrap}
-/* a row too narrow for the sentence and the button together (a 412 px phone): "Private" with its
-   icon says it, and the button keeps the row */
+.col-vis .t{flex:999 1 auto;min-width:0;font-size:.95rem}
+
+.col-vis > :is(.btn,form){flex:1 0 auto;margin:0;max-width:100%;justify-content:center}
+.col-vis > form > button{width:100%}
+
+.col-vis .t .muted{white-space:normal}
 .col-vis{container-type:inline-size}
-@container (max-width:28em){ .col-vis .t .muted{display:none} }
+
+@container (min-width:19em) and (max-width:28em){
+  .col-vis .t{flex:1 1 7em}
+  .col-vis > :is(.btn,form){flex:0 0 auto} }
 .col-vis .t b{display:inline-flex;align-items:center;gap:.3rem;vertical-align:-3px}
-.col-vis .t b svg.i{width:16px;height:16px}
+.col-vis .t b svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
 .col-vis form{margin:0}
 .col-vis .btn,.col-vis button{margin:0}
 .col-vis .notice{flex:1 1 100%;margin:0}
-.col-visbox .pr-hist svg.i{width:15px;height:15px;vertical-align:-2px}
+.col-visbox .pr-hist svg.i{width:max(15px,1.0714em);height:max(15px,1.0714em);vertical-align:-2px}
 """
 
-
-# -- the short per-member caches ---------------------------------------------------------------------
 
 _PROFILE: dict[str, tuple[float, dict[str, Any]]] = {}
 _COUNT: dict[str, tuple[float, int]] = {}
 _LIST: dict[str, tuple[float, dict[str, Any]]] = {}
 _LOCKS: dict[str, asyncio.Lock] = {}
 _LAST_ERROR: dict[str, str] = {}
-_LIST_GEN: dict[str, int] = {}  # sub -> the member's writes seen (forget_list)
+_LIST_GEN: dict[str, int] = {}
 
 
 def forget(sub: str) -> None:
-    """A press changed the profile: the next page reads it again."""
     _PROFILE.pop(sub, None)
 
 
 def forget_list(sub: str, _path: str = "") -> None:
-    """A write the member sent (DeckService.write_hooks): the next Alerts view reads the list again,
-    and a read under way meanwhile keeps nothing."""
     _LIST.pop(sub, None)
     _LIST_GEN[sub] = _LIST_GEN.get(sub, 0) + 1
     if len(_LIST_GEN) > 10_000:
@@ -204,7 +178,7 @@ def forget_list(sub: str, _path: str = "") -> None:
 
 def forget_all(sub: str) -> None:
     for d in (_PROFILE, _COUNT, _LIST, _LAST_ERROR):
-        d.pop(sub, None)  # type: ignore[arg-type]
+        d.pop(sub, None)
 
 
 def _lock(sub: str) -> asyncio.Lock:
@@ -212,7 +186,6 @@ def _lock(sub: str) -> asyncio.Lock:
 
 
 async def read_profile(decks: Any, sub: str) -> dict[str, Any]:
-    """The profile as Archidekt answers it, kept PROFILE_TTL seconds for the pages."""
     hit = _PROFILE.get(sub)
     if hit and hit[0] > time.monotonic():
         return hit[1]
@@ -225,21 +198,17 @@ async def read_profile(decks: Any, sub: str) -> dict[str, Any]:
         return now
 
 
-_READS: dict[str, asyncio.Task[Any]] = {}  # one profile read at a time per member
+_READS: dict[str, asyncio.Task[Any]] = {}
 
 
 def _settle(sub: str, task: asyncio.Task[Any]) -> None:
     if _READS.get(sub) is task:
         del _READS[sub]
     if not task.cancelled():
-        task.exception()  # read, so a failed read is not reported as never retrieved
+        task.exception()
 
 
 async def profile_or_none(decks: Any, sub: str) -> dict[str, Any] | None:
-    """The profile, or None when Archidekt can't be asked right now (the page says so). A page
-    waits PROFILE_WAIT seconds at most; the read itself is never cut short (it may be refreshing
-    the member's Archidekt sign-in, which must be stored once Archidekt has answered), is shared
-    by pages loaded meanwhile, and is kept for the next load when it finishes."""
     task = _READS.get(sub)
     if task is None:
         task = asyncio.ensure_future(read_profile(decks, sub))
@@ -267,22 +236,16 @@ async def notification_list(decks: Any, sub: str) -> dict[str, Any]:
     from .decks import reloading
 
     hit = _LIST.get(sub)
-    if hit and hit[0] > time.monotonic() and not reloading(("alerts", sub)):  # a reload reads again
+    if hit and hit[0] > time.monotonic() and not reloading(("alerts", sub)):
         return hit[1]
     gen = _LIST_GEN.get(sub, 0)
     got = await profile.notifications(decks, sub)
     if _LIST_GEN.get(sub, 0) == gen:
         _LIST[sub] = (time.monotonic() + LIST_TTL, got)
     if notify.prefs(decks.db, sub)["ntfy_on"]:
-        # what the member just saw here is never pushed to their phone later (alerts_push.py)
         alerts_push.seen_in_bell(decks.db, sub, profile.user_id(decks, sub), got["notifications"])
-    # the site zeroes its badge once the list was read (no mark-as-read request was seen in its
-    # scripts)
     _COUNT[sub] = (time.monotonic() + COUNT_TTL, 0)
     return got
-
-
-# -- pieces ----------------------------------------------------------------------------------------------
 
 
 def _hist(what: str = HIST) -> str:
@@ -290,7 +253,6 @@ def _hist(what: str = HIST) -> str:
 
 
 def _hidden(csrf: str | None, stamp: str) -> str:
-    """What every press form carries: the CSRF token and the page's render stamp."""
     return (
         f"<input type='hidden' name='csrf' value='{esc(csrf or '')}'>"
         f"<input type='hidden' name='shown' value='{esc(stamp)}'>"
@@ -308,7 +270,6 @@ def _row(label_html: str, help_text: str, ctl_html: str, *, cls: str = "") -> st
 def _switch_form(
     csrf_in: str, *, action: str, hidden: dict[str, str], name: str, label: str, on: bool
 ) -> str:
-    """One switch that saves when pressed (static/profile.js); without scripts its Save button."""
     hid = "".join(f"<input type='hidden' name='{esc(k)}' value='{esc(v)}'>" for k, v in hidden.items())
     fid = f"pr-{name}"
     return (
@@ -394,7 +355,6 @@ def account_cards(
     values: dict[str, str] | None = None,
     open_box: str | None = None,
 ) -> str:
-    """The cards in one piece (the Account details list with its rows folded open)."""
     return "".join(
         cards(
             now,
@@ -423,15 +383,6 @@ def cards(
     open_box: str | None = None,
     heading: bool = True,
 ) -> dict[str, str]:
-    """The Archidekt sections of Account details while Archidekt is linked, each its own page
-    (pages.SECTIONS): ``profile`` (the picture, username and bio), ``email`` (the four switches),
-    ``defaults`` (the new device defaults) and ``only`` (what stays on Archidekt, at the foot of the
-    profile page). ``now`` is the profile as Archidekt answers it (None: it couldn't be read, and
-    each page says so); ``ok``/``saved`` the notice a redirect carries; ``error``/``error_in``
-    Archidekt's refusal and the card it belongs to; ``values`` what was typed, kept in the fields
-    after a refusal. ``stamp`` is the page's render stamp (pages.press_stamp): every form carries it
-    as ``shown``, and the press is refused without it. ``heading`` False leaves out the three
-    cards' own headings (each one's page names it)."""
     csrf_in = _hidden(csrf, stamp)
     v = values or {}
 
@@ -466,6 +417,8 @@ def cards(
             else:
                 text = SAVED
             return ui.notice(text, "ok", role="status")
+        if ok == "picture_unconfirmed" and card == "picture":
+            return ui.notice(PICTURE_UNCONFIRMED, "warn", role="status")
         if ok == "unconfirmed" and card == "profile":
             return ui.notice(UNCONFIRMED, "warn", role="status")
         return ""
@@ -492,7 +445,8 @@ def cards(
         + "<div class='ui-row full'><p class='lab'><label for='pr-bio'>Bio</label></p><div class='ctl'>"
         f"<textarea id='pr-bio' class='pr-bio' name='bio' rows='4' maxlength='{profile.BIO_MAX}'>{esc(bio)}"
         "</textarea></div></div>"
-        f"<div class='ui-actions'><button class='btn-plain'>{icon('check')} Save profile</button></div>"
+        f"<div class='ui-actions form-save'><button class='btn-plain'>{icon('check')} Save profile</button>"
+        "</div>"
         "</form>"
         + _hist()
         + picture_box(
@@ -529,7 +483,7 @@ def cards(
                 on=cur == "on",
             )
             pref_rows.append(_row(f"<label for='pr-{name}'>{esc(label)}</label>", help_text, ctl, cls="sw"))
-        elif name == "price_sources":  # Archidekt's two pickers, side by side in one row
+        elif name == "price_sources":
             ctl = "".join(
                 _select_form(
                     csrf_in, name=slot, label=words, choices=choices, cur=me["preferences"].get(slot)
@@ -552,8 +506,8 @@ def cards(
     only = (
         "<div class='card' id='archidekt-only'><h2>On Archidekt only</h2>"
         "<p>Your password, e-mail, Patreon link and account deletion are changed on Archidekt's own site.</p>"
-        f"<p><a class='btn btn-plain' href='{ON_ARCHIDEKT_URL}' target='_blank' rel='noopener noreferrer'>"
-        f"{icon('external')} Open Archidekt</a></p></div>"
+        f"<div class='ui-actions center'><a class='btn btn-plain' href='{ON_ARCHIDEKT_URL}' target='_blank' "
+        f"rel='noopener noreferrer'>{icon('external')} Open Archidekt</a></div></div>"
     )
     return {"profile": prof, "email": email, "defaults": defaults, "only": only}
 
@@ -567,8 +521,6 @@ def collection_visibility(
     open_box: bool = False,
     ok: str = "",
 ) -> str:
-    """The Visibility line under My collection's title, and the "are you sure" box behind Make it
-    public…; nothing when the profile couldn't be read."""
     if now is None:
         return ""
     pub = (now.get("profile") or {}).get("is_collection_public") is True
@@ -578,17 +530,22 @@ def collection_visibility(
         "<input type='hidden' name='next' value='/collection'>"
     )
     if pub:
-        words = (
-            "<b>"
-            + icon("eye")
-            + " Public</b> <span class='muted'>· anyone can see it on your Archidekt profile</span>"
+        words = ui.facts(
+            [
+                "<b>" + icon("eye") + " Public</b>",
+                "<span class='muted'>anyone can see it on your Archidekt profile</span>",
+            ],
+            html=True,
         )
         act = (
             f"<form method='post' action='/account/profile'>{hidden}<input type='hidden' name='on' value='0'>"
             f"<button class='btn-plain'>{icon('eye-off')} Make it private</button></form>"
         )
     else:
-        words = "<b>" + icon("eye-off") + " Private</b> <span class='muted'>· only you can see it</span>"
+        words = ui.facts(
+            ["<b>" + icon("eye-off") + " Private</b>", "<span class='muted'>only you can see it</span>"],
+            html=True,
+        )
         act = ui.box_opener("Make it public…", "/collection?visibility=1", "col-vis", icon_name="eye")
     err = _LAST_ERROR.pop(sub, "")
     strip = ""
@@ -621,9 +578,6 @@ def collection_visibility(
 
 
 def _gateway_url(url: str | None) -> str | None:
-    """A notification opens the gateway's own page where it has one: a deck's, a forum thread's
-    (a reply, a sticky, news of a feature) and a follower's profile. News and contests stay on
-    Archidekt."""
     if not url:
         return None
     if m := _DECK_URL.match(url):
@@ -633,9 +587,6 @@ def _gateway_url(url: str | None) -> str | None:
     if m := _USER_URL.match(url):
         return f"/users/{quote(unquote(m.group(1)), safe='')}"
     return url
-
-
-# -- the routes --------------------------------------------------------------------------------------------
 
 
 def add_profile_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
@@ -657,9 +608,6 @@ def add_profile_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         return page("Account", h.EXPIRED, sub=sub, sid=sid, status=403)
 
     async def press(sub: str, shown: str | None, **params: Any) -> dict[str, Any]:
-        """The member's own press: the proposal an assistant would make, applied at once by the
-        review page's own path (pages.apply_own_press: the signed-in session, the page's CSRF
-        token and its render stamp ``shown``), the one way an account action is ever applied."""
         current_client.set(BROWSER_CLIENT_ID)
         p = await decks.propose_action(sub, "profile", **params)
         try:
@@ -674,7 +622,6 @@ def add_profile_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
     async def account_again(
         request: Request, sub: str, sid: str | None, *, error: str, error_in: str, values: dict[str, str]
     ) -> Response:
-        """That section's page drawn again with Archidekt's refusal in its card."""
         from .pages import account_response, section_html
 
         section = "profile" if error_in == "picture" else error_in
@@ -705,10 +652,10 @@ def add_profile_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
         shown = data.get("shown")
         back = "/collection" if data.get("next") == "/collection" else section_href("profile")
         card = {"profile": "profile", "email": "email", "preference": "defaults"}.get(action, "")
+        saved: list[str] = []
         try:
             if action == "profile":
                 me = profile.summary(await read_profile(decks, sub))
-                saved = []
                 unconfirmed = False
                 username = (data.get("username") or "").strip()
                 bio = data.get("bio") or ""
@@ -725,7 +672,6 @@ def add_profile_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             if action == "email":
                 out = await press(sub, shown, field="email", switch=data.get("switch") or "", on=on)
             elif action == "preference":
-                # a drop-down sends its value; a switch sends on=1 or 0
                 value = data.get("value") if "value" in data else ("on" if on else "off")
                 out = await press(
                     sub, shown, field="preference", preference=data.get("preference") or "", value=value or ""
@@ -739,8 +685,9 @@ def add_profile_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
             else:
                 raise DeckError("invalid", "That is not something this page can do.")
         except DeckError as exc:
+            if saved:
+                exc.args = (f"Your {' and '.join(saved)} went to Archidekt, then it stopped: {exc}",)
             if wants_json(request):
-                # a switch: Archidekt busy or unreachable is 429 or 503 with Retry-After
                 return busy_json_response(exc) or JSONResponse(
                     {"ok": False, "message": str(exc)}, status_code=400
                 )
@@ -759,8 +706,6 @@ def add_profile_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
 
     @server.custom_route("/account/picture", methods=["POST"], include_in_schema=False)
     async def picture_post(request: Request) -> Response:
-        """The member's own profile picture: checked here (type, size) and sent as Archidekt's box
-        sends it (profile.set_avatar). The page's own route: never an assistant."""
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, "/account")
@@ -792,6 +737,9 @@ def add_profile_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                 return JSONResponse({"ok": False, "message": str(exc)}, status_code=400)
             return await account_again(request, sub, sid, error=str(exc), error_in="picture", values={})
         forget(sub)
+        unconfirmed = out.get("verified") is False
+        text = PICTURE_UNCONFIRMED if unconfirmed else PICTURE_SAVED
+        code = "picture_unconfirmed" if unconfirmed else "picture"
         if wants_json(request):
-            return JSONResponse({"ok": True, "notice": PICTURE_SAVED, "verified": out.get("verified")})
-        return RedirectResponse(section_href("profile", "ok=picture"), status_code=303)
+            return JSONResponse({"ok": True, "notice": text, "verified": out.get("verified")})
+        return RedirectResponse(section_href("profile", f"ok={code}"), status_code=303)

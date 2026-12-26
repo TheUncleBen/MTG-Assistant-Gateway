@@ -14,22 +14,153 @@ Two tools hold the standard:
   page, from a fresh page each time, and reports any that do nothing, throw a script error or
   lead to a failed request.
 
-The UI matrix (`tests/ui_matrix.py`) still checks each page for overflow, contrast, 44 px touch
-targets, 200% text, menus and stranded buttons.
+The UI matrix (`tests/ui_matrix.py`) checks each page on every screen (phone to 1920 px, light
+and dark, 100% and 200% text, side panels and dialogs open) for overflow, contrast, 44 px touch
+targets, menus, stranded controls, wrapping switches, cut-short names, titles, blue that is not a
+link, disabled controls without a reason, the Android offer inside the app, a lone last word, a
+capsule inside a sentence, a Save away from its place and a control under 3:1. Each check is a
+rule in `tests/issue_rules.py`. `tests/test_longest_text_browser.py` lays out the longest real
+text (the longest real card name, 141 characters) at every phone and tablet size, at 100% and 200%.
+
+Platform conventions lead (iOS Human Interface Guidelines, Material 3 for Android), themed with
+Archidekt's look wherever it fits.
+
+## Colour
+
+Blue is for links only. A button, a label, a notice, a chip or a row is never blue. A status label
+has no blue colour (`ui.label` has none); an information notice is neutral grey with a muted edge.
+Charts and their legends keep their own series colours.
 
 ## Type (root 14 px)
 
 | Role | Element | Look | Where |
 |---|---|---|---|
-| Page title | `h1` inside `ui.page_head` (`.ui-head`) | 2rem (28 px), 700, no top margin | every page, once |
-| Purpose line | `p.ui-sub` right under the title, before the head's actions on a phone (`ui.page_head` writes it so) | .93rem, muted, two lines at most on a phone | every page that needs one |
+| Page title | `h1` inside `ui.page_head` (`.ui-head`) | 2rem (28 px; 10vw at most, so on a phone it grows with large text only up to that limit; a single word wider than its box makes the title smaller, so the word stays whole), 700, no top margin; a count beside the title keeps the same limit | every page, once |
+| Deck name on the deck's banner | `.banner h1.deckname` | 2rem, 5vw at most; below 600 px 1.357rem (19 px), 6vw at most; 700 | the deck page |
+| Purpose line | `p.ui-sub` right under the title, before the head's actions on a phone (`ui.page_head` writes it so) | .93rem, muted, two lines at most on a phone at normal text size; at 200% it takes the lines it needs | every page that needs one |
 | Section heading | `h2` | 1.2rem (17 px; 6vw on a narrow phone at large text), 700, 1.5rem above (none when first), .5rem below | every section; a list's heading with its count (`ui.list_head`) |
 | Group label | `h2.ui-group` | .8rem, 700, upper case, `--menu-head` | over an inset grouped list (Account, Binder, Install) |
 | Sub-heading | `h3` | 1.05rem, 700 | inside a section |
 
-Exceptions, on purpose: the deck page's title sits on the deck's art in white (the deck banner);
-pages whose switch names them (Assistant, Decks) keep the `h1` for screen readers only;
-the deck list's category headings are part of the list.
+Every page opens with one visible `h1`, the place's name (Decks, Assistant, Binder), and a page
+with a switch has the switch under the title (`ui.assistant_head`, `ui.binder_head`, the Decks
+head): the switch names the part, so the title never repeats it. Exception, on purpose: the deck
+page's title sits on the deck's art in white (the deck banner); the deck list's category headings
+are part of the list.
+
+A way back (`ui.back_link`) names its destination only: "Deck", "History", "Decks", never "Back
+to …", and it sits above the title, also on a folder page. One thing has one name on every page
+and screen: "My decks", "Clone deck", "Price alert defaults", "New deck / New folder / New
+package" (a phone too).
+
+## Text
+
+Names and reading text always show in full and wrap: never "…", never a line clamp, never cut. A
+select's chosen value and every small label wrap whole too.
+On a narrow screen, where a small label's full text doesn't fit, it may be shortened, but only to its
+entry in the owner's approved list of short texts (`SHORT` in static/topbar.js).
+
+A search or form field shows its full hint. Only where that doesn't fit, at any text size, does it show
+the longest shorter hint of this table that fits; where none fits, it shows the last one. "nothing"
+means that the field is then empty: that is allowed only where a visible label or an icon (a search
+field's magnifier) names the field. A field with neither keeps its hint, and its place is wide enough
+for it (Value and Amount in the card search). No other hint has a shorter form. The top search has one more case, to make room for the gateway's name (see Top bar).
+
+| Full hint | Shorter hints | Where |
+|---|---|---|
+| Cards and decks | Search | top search |
+| Search your binder | Search, then nothing | Binder |
+| Add a card | Name | deck page, the add field |
+| Creature, Goblin, Equipment… | Goblin, Equipment…, then Goblin… | card search, Type |
+| Set name or code | Set or code, then Set | card search, Set |
+| destroy target | destroy | card search, Rules text |
+| Block name | Block | card search, Block or group |
+| Foil, Full Art, Reprint… | Foil, Reprint…, then Foil… | card search, Criteria |
+| o:draw t:creature | o:draw | card search, Scryfall syntax |
+| Filter by set name or code | Set or code | in-chat Printings card |
+| Name or link | Name | deck search |
+| Deck name | Name | the filter on Decks; "Delete deck" page |
+| Package name | Name | the filter on Decks, Packages |
+| (the deck's own name) | Deck name | "Delete deck" box |
+| (the folder's own name) | Folder name, then Name | "Delete folder" box |
+| Archidekt link or deck ID | Link or deck ID, then Link or ID | "Compare" box |
+| e.g. Removal | Removal | New category |
+| Name | nothing | card search, My cards, Want, templates, tags, defaults, pins, custom cards |
+| Search | nothing | Watchlist |
+| List name | Name, then nothing | Lists |
+| Search name | Name | Admin, activity by member |
+| Search alerts | Search | Alerts |
+| Card name | Name | Card models |
+| Section name | Name | Forum |
+| Deck name | Deck | History |
+| (an example contest address) | Contest link, then Link | "Contests" and "Withdraw" boxes |
+
+Text wraps normally between words. A word breaks inside itself only when it is longer than its
+whole line (`overflow-wrap:break-word`, never `anywhere` or `break-all`, which split "the_" off a
+name); in a heading such a word makes the heading smaller first (see Page title). No phrase is set
+to `nowrap` (WCAG 1.4.10 Reflow at 320 px and 200%); the only glue is
+targeted, by static/topbar.js: a number with its unit ("60 cards"), "(2)" with its label, "·" with
+its neighbour, a link or a capsule with the full stop after it, and U+2011 (the non-breaking hyphen)
+inside a hyphenated card name. A "·" stays with the word before it. Where that word leaves no room for
+it, the word's last part goes to the next line with it: from its last "_", or its last letter where
+the word is longer than its line. Only a whole word without "_" that just fits its line stays whole,
+and the "·" then starts the next line. A run of text never ends with one
+word alone on its last line (`text-wrap:pretty`, and the same script joins the last two words
+where the browser leaves one alone).
+
+No page has a footer. The Fan Content notice (Wizards of the Coast's Fan Content Policy) is on the
+Guide.
+
+## Large text (200%)
+
+- Nothing disappears. Every word, picture, icon and control shown at normal text size is still there
+  at 200%, and what no longer fits moves below. Two exceptions: the approved short texts and hints
+  (see Text), and the gateway's name in the top bar (see Top bar). No column or pane is hidden: it
+  moves below, through `ui.cell` and `stack_css`. Where a table hides its heading row, a number shows
+  its own name.
+- On a narrow screen, at any text size, a chart whose labels don't fit scrolls sideways inside its
+  panel (`.chart-scroll`), so no label disappears. Words that belong together wrap together
+  (`.as-one`), and a mana cost stays whole (`.pip-run`).
+- Ordinary text really doubles. Five kinds of text have a limit: the headings that have one in the
+  table under Type, the labels of the bottom menu, which grow as far as their tab has room, a
+  card's name in an empty picture place, which takes the largest size that keeps every word whole,
+  even if that is less than double, a message in an empty picture place ("Image unavailable",
+  "Picture set, but it can't be shown right now"), which may grow less than double, and the number
+  corner of a card, which keeps its size with the picture it stands on.
+
+## Cards, marks and prices
+
+- A card's picture keeps its size at large text; only the words grow. A card's name is always real
+  text beside its picture.
+- The green dot means you own a copy and F means foil, the one foil mark. Both sit on cards only
+  (not in My Cards, where every card is yours), each with its accessible name and a tooltip, and
+  the card viewer says each in words beside its mark ("You own a copy", "Foil"). On a deck's card
+  pictures both stand at the bottom left, the F after the dot, clear of the power and toughness.
+- The number corner of a deck's card pictures shows only for 2 or more copies. It is a triangle of
+  15.2% of the card's width with a number of 5.5%, so it ends before the printed name.
+- On a phone a deck tile's picture fills its tile from edge to edge.
+- The Maybeboard's heading looks like every other category's, with a "Not in deck" tag.
+- A price tile with no price shows a large dash over "Not priced yet".
+- A change of count reads "Add 1 X" or "Remove 1 X", never "Change +1/-1".
+- The summary of a waiting change reads "1 added, 1 removed", never "+1 card, −1 card", and names
+  what else changed: "1 printing changed", "2 categories changed" (`CHANGED_WORDS` in pages.py),
+  never only "changed". The in-chat
+  card takes these words from the code that writes the review page (`pages.card_summary`), so the two
+  always say the same.
+- An in-chat card fills the chat's width; its grids add columns as it widens.
+
+## Parity
+
+An extension matches the original: when a list gets a mode (Select, a sort, a filter), every kind
+of row in it gets it in the same way (the Watchlist's deck rows tick like its card rows).
+
+## Non-text contrast
+
+A control's edge or fill, and the mark that shows its state (a tick box's edge, a switch's thumb
+on its track or the track on the page), stand at 3:1 or more against what is next to them, in
+light and dark (WCAG 2.2 1.4.11). Disabled and decorative pieces are exempt. Where the host's
+border tokens are translucent and fall short (the in-chat cards), the control takes a stronger
+colour. The matrix's `ctl-contrast` check measures it.
 
 ## Buttons
 
@@ -41,7 +172,8 @@ the deck list's category headings are part of the list.
 | Final "are you sure" step | `button.danger`, `.btn-danger` | solid red |
 | Quiet (inside a toolbar or a row) | `button.secondary`, `.btn-ghost` | no fill and no edge until hovered |
 | Icon only | `button.icon-only` | square, the control height, with an `aria-label` |
-| Row or inline action | `.ui-cap` (`ui.cap_link`) | grey capsule: `--surface-2` fill, no edge, .86rem 600, 36 px drawn inside a 44 px tap area |
+| Link inside a sentence | `a.tlink` (`ui.text_link`) | plain underlined words in the link colour, no fill (WCAG 2.5.8 exempts a link in a sentence; the underline meets 1.4.1) |
+| Row action | `.ui-cap` (`ui.cap_link`) | grey capsule: `--surface-2` fill, no edge, .86rem 600, 36 px drawn inside a 44 px tap area |
 | Show more in place | `summary.fold-btn`, `.disc`, `button.disc` | the same capsule with a chevron that turns when open (How to update, Plain-text diff, More filters) |
 | A tile row's summary on a phone | `ui.widgets` (`.glance-lbl`) | the one other disclosure: a full-width bar (panel edge, 44 px, an icon, the summary's words, a chevron at its end) that stands for the folded row of tiles ("At a glance", "15 waiting · 15 applied"); only below 600 px, only for a row of tiles |
 | The way back a level | `ui.back_link` (`a.ui-cap.ui-back`) | the capsule with the back arrow, on a line of its own at the page's top left, above the title |
@@ -49,7 +181,10 @@ the deck list's category headings are part of the list.
 Which one: an action that stands for a page or a panel (Open, Review, Details, Open deck, Open
 report, Test a pasted list) is a standard button, in a tile, a toolbar or a list row alike; on a
 phone a list row's main action is its 44 px chevron. A capsule is only for a small action inside a
-row, a list line or a sentence (Why, Undo, Show oldest first, Group by deck, Review all 3). The
+row or a list line (Why, Undo, Show oldest first, Group by deck), never inside a sentence: there a
+link is plain underlined text (`ui.text_link`), and where it is a panel's or a card's main action
+it is a button of its own under the sentence (`.ui-actions.center`: Show all, Read the thread on
+Archidekt). The
 same verb on the same page is the same piece. Every page that has a way back a level uses
 `ui.back_link`; a trail of several levels (Guide, Forum, Lists, folders) is capsules with `›`
 between them.
@@ -63,9 +198,9 @@ control height (`--ctl`, 44 px). A narrow row wraps whole buttons onto the next 
 | Role | Class | Look |
 |---|---|---|
 | Filter or choice chip (pressable) | `.ui-chip` | pill, 44 px tall, .9rem 700, `--control-border`; chosen: orange tint and orange edge |
-| A row of filter chips | `.ui-chips` (`ui.chips`) | from 600 px the chips wrap, every one whole; on a phone one row that scrolls sideways, its end faded |
-| Status label | `.ui-lbl.<colour>` (`ui.label`) | pill, 24 px, .82rem 700, a colour and an icon |
-| Tag (a deck's or a card's tag, a count) | `.ui-tag` (`ui.tag`) | pill, 24 px, .82rem 600, `--surface-2` fill, no edge; never cut where its `title` cannot be read: under 600 px a tag longer than its row wraps at its spaces (whole words, still a pill, 12 px corners), from 600 px it is one line ending in "…"; it always carries its whole text in `title`, a script-built one too |
+| A row of filter chips | `.ui-chips` (`ui.chips`) | one row on every screen that scrolls sideways when it does not fit, its end faded; never a chip alone on a second line |
+| Status label | `.ui-lbl.<colour>` (`ui.label`) | a filled pill (never an outline), 24 px, .82rem 700, a colour and an icon: green, orange, red, grey (muted words), plain (text colour); no blue. A row of summary pills is all labels |
+| Tag (a deck's or a card's tag, a count) | `.ui-tag` (`ui.tag`) | pill, 24 px, .82rem 600, `--surface-2` fill, no edge; never cut: a tag longer than its row wraps at its spaces at every width (whole words, still a pill, 12 px corners) |
 
 ## Panels and lists
 
@@ -73,23 +208,38 @@ control height (`--ctl`, 44 px). A narrow row wraps whole buttons onto the next 
 |---|---|---|
 | Panel | `.panel`, `.card`, `.ui-card` | `--surface` fill, 1 px `--card-border`, `--radius-panel` (3 px), 1rem padding |
 | Inset grouped list | `.ygrp .rows` (account_hub.HUB_CSS: Account, Binder, Install) | `--group-bg`, `--radius-lg`, rows 44 px with a divider |
-| Notice | `ui.notice` | tinted strip with a coloured left edge |
+| Notice | `ui.notice` | tinted strip with a coloured left edge; the information notice is neutral grey |
+| Settings row | `.yrow` (`.lbl`, `.val`, `.ch`) | the label takes the room, the trailing value wraps in full beside it, the chevron stays at the row's end; where even that cannot fit, the row stacks |
 | Tile / widget | `ui.widget` | as §3a of the dashboard rule; its label wraps beside its icon |
-| Empty state | `ui.empty(title, text, action=None)` (`.ui-empty`) | a panel of its own, 1rem padding: one bold line (what is missing), one muted line (what to do), at most one standard button. It stands in for the whole list or table: no column header over nothing, and never inside another panel |
+| Empty state | `ui.empty(title, text, action=None)` (`.ui-empty`) | a panel of its own, 1rem padding: one bold line (what is missing), one muted line (what to do), at most one standard button. It stands in for the whole list or table: no column header over nothing, no "None 0", and never inside another panel |
 | A list's heading | `ui.list_head` (`.list-head`) | the `h2` with its count, a note at the row's end (the order, with its capsule), both centred on one 36 px row |
 
-No panel sits inside another panel's border.
+Where one side of a comparison is empty, a sentence says so ("Nothing is only in this deck"), never a
+row "None 0".
+
+No panel sits inside another panel's border. An empty group of rows is not drawn, unless it holds
+its empty state (`ui.empty`) with its next step, or the sentence for an empty side.
+
+A row's main action: "Open" goes to the item's own page, "Details" unfolds it in place, "Review" is
+a change still waiting on you. Rows of one list share one look (a folder row is a deck row's panel).
 
 ## Fields
 
 Every text box, number box, select and pick list (`.msel-btn`): the control height, `--radius`,
 1 px `--control-border`, `--surface` fill, 1rem text. A text area: the same edge, fill and corners.
 
-A select's or a pick list's chosen value is one line, ending in "…" where the box is narrower; a
+A select's or a pick list's chosen value shows in full and wraps where the box is narrower; a
 row of filters (`ui.toolbar`) wraps whole controls onto the next row instead of squeezing one.
 
 A search field is `ui.search_field` (`.ui-search`) on every page: the magnifier inside the field at
-its left, no button beside it. Where the field's form submits (Decks, Search, Cards, Precons, the
+its left (its room grows with the icon at large text), no button beside it.
+
+One sort control on every list (`.g.sort`, `.ui-sort`): the sort icon, then one box holding the
+order and its direction; "Sort by" is its name for screen readers. A full-page form's Save ends
+its row at the right (`.ui-actions.form-save`; full width on a phone), and in the Android app it
+sits at the form's top right. A dialog's or a box's buttons sit at its bottom right, the main one
+last (Material), on the website and in the app alike. That holds for a box with one button too: see
+"Rows of controls". Where the field's form submits (Decks, Search, Cards, Precons, the
 Binder's collection, the Guide), the magnifier is that form's submit button inside the field and
 Enter submits; a list's filter has the plain magnifier and filters as you type.
 
@@ -99,11 +249,70 @@ One look on every page: a grey track (`--seg-track`) with the chosen part as a r
 (`--seg-on`). Two sizes of it:
 
 - The place switch and tabs (`.hubseg`): centred, or full width on a phone, never left hanging
-  to one side. Parts are equal in width, on a phone too; where they need more than one row, a
-  shorter last row sits in the middle (seven parts: four over three), and no word is broken.
+  to one side. One row, always: parts equal in width when they all fit at the widest part's
+  width, else at their own widths, else the row scrolls sideways (static/topbar.js picks). A part's
+  words never wrap; a switch never breaks onto a second row.
 - The compact switch (`.ui-seg`; also `.sizeseg`, the search panel's `.segc`, `.budget`: Grid /
   List, S / M / L, a chart's range, a package's budget): the control height (44 px). It keeps its
-  own width and ends its toolbar row on the Fold and a computer; nothing stretches it.
+  own width and ends its toolbar row on the Fold and a computer; nothing stretches it. Its parts
+  stay on one line. Only where even a line of its own is too narrow for them (large text on a
+  phone) may they stand under each other, one part a line, each whole.
+
+## Rows of controls
+
+A row of controls never leaves one control alone with empty space beside it: it shares the row,
+takes the full width, or sits in the middle (Load more, Test a pasted list). The middle of a card's
+own column counts as the middle (the menu button under a card on the Goldfish page). One action beside a
+page's title rides on the title's row on a phone too, as a top app bar's trailing action does.
+
+In the stacks view a card keeps its size when only one category is left in view.
+
+On a deck's tile the menu button stands beside the text. Where it would cost a word its room, the button
+moves to the first line below the name that has room for both, or else to a line of its own (`trailOf` in
+static/topbar.js). A tile's side padding stops at 12 px. The CUSTOM badge of a card without a picture stands
+below the type line. It takes at most 64% of the card's width, so on a small card it grows less than double.
+
+On a phone's deck page Like, Bookmark, Comments and Proposals share one row, each with its icon above
+its word (two and two at large text); Follow, on another member's deck, has the row below. On Home,
+the buttons of a notice and of the connect panel stand at the right.
+
+Two exceptions:
+
+- The only button of a box (a dialog, a pop-up, an in-chat card) sits alone at the box's
+  bottom right, at its own width, on every screen. In an in-chat card `.actions` does this.
+- "Pictures" on the in-chat deck card stays above the list it changes, even when it is the card's only
+  button.
+
+A list that shows alone, without the pane it chooses for (the Binder on a phone), highlights no row.
+
+## Pop-ups
+
+The close button (x) stays in view at the pop-up's top right while a tall pop-up scrolls, also where
+the title scrolls away. The content keeps that 44 px corner clear, so the button never covers a word
+or a control.
+
+On a phone, the "More" group of a card's menu starts closed: one row, "More", opens it. On wider
+screens the group is open.
+
+## Icons
+
+Icons grow with the text (`max(Npx, N/14 em)`), in lists, fields, the rail and the bell.
+
+## Top bar
+
+On a computer the top bar holds the places on one row. When they no longer fit (large text, a
+narrow window) the side rail takes their place (`body.navrail`, static/topbar.js).
+
+The logo, the row of places, the search field, the bell and the account button stand at least 8 px
+apart at every width.
+
+In a computer's window of 900 to 1,080 px, the gateway's name stands beside the logo wherever the search
+field still holds its full hint beside it.
+
+At 200% text on a touch screen 600 to 884 px wide, the gateway's name may not fit beside the logo.
+Where the short hint "Search" makes room for it, the search field shows that hint, even if the full
+hint would fit, and the name stays. That is from about 800 to 830 px upward; the exact width depends on
+the font and the name. Below that, the bar shows only the logo. The name is always shown on Account details, under "This gateway".
 
 ## Page column
 
@@ -113,12 +322,20 @@ One look on every page: a grey track (`--seg-track`) with the chosen part as a r
 | Narrow (forms, settings, grouped lists, reading) | 44rem (616 px) | Account and its pages, the Binder page where it is one column (a phone, an open Fold), Binder settings, Alerts, Card models, Scan, deck settings, Install |
 
 Both are centred, with the page's gutter at the sides on a phone. Every wide page has the same
-left edge: the title, the toolbar and the lists of `render(wide=True)` and of
-`render(main_class="ui-wide")` sit in the one 1200 px column. Only a grid of cards (`ul.cardgrid`,
-`ul.decklist.grid`, the deck's `.deckview`) grows past it, from a 1600 px screen, evenly to the
-screen's edges and at most 2300 px; its head and toolbar stay in the column.
+left edge: the title, the toolbar, the lists and the grids of `render(wide=True)` and of
+`render(main_class="ui-wide")` sit in the one 1200 px column, centred on a 1920 px screen too.
+Nothing grows past it (a grid that did left its head at the left on wide screens).
 
 ## Every button does something
 
 A control that is shown can be pressed and does what it says. A control that cannot act right
-now is either hidden or disabled with the reason beside it. The click sweep holds this.
+now is either hidden (Undo and Redo until there is something to undo, the shutter with no camera)
+or disabled with the reason beside it (`aria-describedby` naming the visible reason, as Commander
+bracket's "Commander only"). A chart part with nothing behind it is a plain label, not a button.
+The click sweep and the matrix's `disabled-no-reason` check hold this.
+
+## Platform fit
+
+The Android app's download is offered only to an Android browser: never inside the app, never to
+iOS, Windows or Mac. Inside the app the guide says "Use this app". The main content is never a
+technical value (a server address): it goes in a copy row or a fold.

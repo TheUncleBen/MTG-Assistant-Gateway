@@ -1,8 +1,3 @@
-"""The report page and the history page in headless Chromium: no sideways scroll at phone and
-laptop widths, the tiles and charts are styled (the CSS the report page once lacked), the day
-headings stick, and the Copy button has its script. Screenshots land in .scratch/ when it
-exists (never committed). Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import time
@@ -13,7 +8,7 @@ import pytest
 from .test_history_page import seed_history, store_report
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
-from .waits import expect, redrawn
+from .waits import expect, open_page, page_ready, redrawn, reload_page
 
 pytest.importorskip("playwright")
 
@@ -56,7 +51,7 @@ def test_report_and_history_pages_fit(server: Server, width: int, scheme: str) -
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
 
-        page.goto(f"{server.base}/history/reports/rep_browser", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/rep_browser")
         state = page.evaluate(
             """() => {
               const tile = document.querySelector('.tiles.wide .tile');
@@ -70,7 +65,7 @@ def test_report_and_history_pages_fit(server: Server, width: int, scheme: str) -
                 tileRule: cs ? cs.borderBottomStyle : null,
                 tileDisplay: cs ? cs.display : null,
                 charts: document.querySelectorAll('.chart svg').length,
-                svgWidth: svg ? svg.getBoundingClientRect().width : 0,
+                svgWidth: svg ? svg.parentElement.getBoundingClientRect().width : 0,
                 lineStroke: line ? getComputedStyle(line).stroke : null,
                 copy: !!document.querySelector('.copybtn[data-copy=rep-md]'),
                 actionsRow: getComputedStyle(document.querySelector('.rv-head .rv-acts')).display,
@@ -87,12 +82,12 @@ def test_report_and_history_pages_fit(server: Server, width: int, scheme: str) -
         assert state["tiles"] >= 5 and state["tileDisplay"] == "flex"
         assert state["tileRule"] == "solid", "the numbers are styled (flat, a rule between rows)"
         assert state["charts"] == 4 and 0 < state["svgWidth"] <= state["innerWidth"]
-        assert state["lineStroke"] == "rgb(250, 137, 13)", state["lineStroke"]  # the theme's orange
+        assert state["lineStroke"] == "rgb(250, 137, 13)", state["lineStroke"]
         assert state["copy"] and state["actionsRow"] == "flex"
         assert "goldfish_" not in state["text"] and "What the quick solo test leaves out" in state["text"]
         assert state["bodyBg"] == ("rgb(24, 24, 24)" if scheme == "dark" else "rgb(249, 250, 251)")
 
-        page.goto(f"{server.base}/history?deck_id=42", wait_until="networkidle")
+        open_page(page, f"{server.base}/history?deck_id=42")
         hist = page.evaluate(
             """() => {
               const sel = document.querySelector('.ui-tools select');
@@ -112,22 +107,16 @@ def test_report_and_history_pages_fit(server: Server, width: int, scheme: str) -
         )
         _shot(page, f"history-{width}-{scheme}")
         assert hist["scrollWidth"] <= hist["innerWidth"], hist
-        # deck 42's 15 snapshots, its 15 applied changes (the restore among them) and the two tests
-        # (owner decision C7: History is the timeline): a page of 25, under day rows
         assert hist["rows"] == 25 and hist["days"] >= 2, hist
         assert hist["selectArrow"] == "none" and 0 < hist["selectWidth"] <= hist["innerWidth"]
         assert hist["trendBorder"] == "solid", "trend cards are styled"
-        # a snapshot's Details: the side panel on a wide screen, its own page on a phone, with
-        # Restore (review first) in it
         details = page.locator(".hy-table a[href*='open=s-']:visible").first
         details.click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         restore = page.locator(".ui-drawer .hy-restore button")
         assert restore.is_visible() and "Restore (review first)" in restore.inner_text()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-        # the "When" and "Group by" selects are themed selects (no native date input) and reach
-        # the URL as soon as they change
-        page.goto(f"{server.base}/history?deck_id=42", wait_until="networkidle")
+        open_page(page, f"{server.base}/history?deck_id=42")
         assert page.locator("input[type=date]").count() == 0
         for name in ("when", "group"):
             sel = f".ui-tools select[name={name}]"
@@ -137,17 +126,16 @@ def test_report_and_history_pages_fit(server: Server, width: int, scheme: str) -
             )
         with page.expect_navigation():
             page.select_option(".ui-tools select[name=when]", "7d")
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         with page.expect_navigation():
             page.select_option(".ui-tools select[name=group]", "deck")
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert "when=7d" in page.url and "group=deck" in page.url and "deck_id=42" in page.url
         assert page.locator(".hy-table .tr.group").count() == 1
         assert (
             page.locator("select[name=when]").input_value() == "7d"
             and page.locator("select[name=group]").input_value() == "deck"
         )
-        # the backups table (when present) keeps a gap from the pager
         gap = page.evaluate(
             """() => {
               const pager = document.querySelector('.ui-pager'), backups = document.querySelector('#backups');
@@ -162,8 +150,6 @@ def test_report_and_history_pages_fit(server: Server, width: int, scheme: str) -
 
 
 def test_forge_section_refreshes_itself_until_the_run_ends(server: Server) -> None:
-    """A queued or running Forge run: the card updates in place (forge-live.js) once the run is
-    stored as done, without a reload, and the polling then stops."""
     import json
 
     from playwright.sync_api import sync_playwright
@@ -192,19 +178,15 @@ def test_forge_section_refreshes_itself_until_the_run_ends(server: Server) -> No
         polls: list[str] = []
         page.on("request", lambda r: polls.append(r.url) if "/api/v1/reports/" in r.url else None)
         page.clock.install()
-        page.goto(f"{server.base}/history/reports/rep_forge", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/rep_forge")
         assert page.locator(".forge[data-forge-live]").count() == 1
         assert "updates by itself" in page.locator(".forge").inner_text()
-        assert page.locator("#rep-status").inner_text().startswith("Forge running")  # the overall status
-        page.evaluate("window.__same_page = true")  # gone if the page reloads
-        # a poll that brings nothing new leaves the live card's nodes untouched, so
-        # screen readers are not told the whole card again every 5 seconds
+        assert page.locator("#rep-status").inner_text().startswith("Forge running")
+        page.evaluate("window.__same_page = true")
         page.evaluate(
             "() => { const els = [...document.querySelectorAll('.forge > *, #rep-status > *')];"
             " els.forEach(n => { n.__kept = true; }); window.__nodes = els.length; }"
         )
-        # the answer is read and applied once forge-live.js schedules its next look (a 5 s timer
-        # it sets only then); fetch is not on the page clock, so that is waited on, not the time
         page.evaluate(
             "() => { window.__rescheduled = false; const st = window.setTimeout;"
             " window.setTimeout = function (f, ms) { if (ms === 5000) window.__rescheduled = true;"
@@ -233,14 +215,10 @@ def test_forge_section_refreshes_itself_until_the_run_ends(server: Server) -> No
         page.wait_for_function("() => !document.querySelector('.forge[data-forge-live]')")
         text = page.locator(".forge").inner_text()
         assert "2 of 2 played" in text and "Running" not in text, text
-        # It asked the small JSON status route, not the whole page, while the run played
         assert polls and all(u.endswith("/api/v1/reports/rep_forge/forge") for u in polls), polls
-        # the card itself stayed, so it is still the live region screen readers announce
         assert page.locator(".forge[aria-live=polite]").count() == 1
         assert page.evaluate("window.__same_page === true")
-        assert page.locator("#rep-status").inner_text().startswith("Complete")  # follows the run
-        # Copy as Markdown too: read from the page by a second request once the card has ended, so
-        # it may land after the card swap (asserting at once failed under load)
+        assert page.locator("#rep-status").inner_text().startswith("Complete")
         page.wait_for_function(
             "() => document.getElementById('rep-md').value.includes('Games played: 2 of 2.')", timeout=10000
         )
@@ -248,13 +226,9 @@ def test_forge_section_refreshes_itself_until_the_run_ends(server: Server) -> No
         browser.close()
 
 
-# phone, a folded Fold's cover screen, an unfolded Fold, a laptop
 @pytest.mark.parametrize("width", [320, 344, 717, 1366])
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_report_trends_fit_and_read(server: Server, width: int, scheme: str) -> None:
-    """A deck's report trends: no sideways scroll (the table scrolls in its own box), each
-    sparkline is a labelled image drawn in a colour with 3:1 against the card, and every text
-    in the section keeps 4.5:1 in both themes."""
     from playwright.sync_api import sync_playwright
 
     from .page_checks import CONTRAST
@@ -282,7 +256,7 @@ def test_report_trends_fit_and_read(server: Server, width: int, scheme: str) -> 
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/history?deck_id=42", wait_until="networkidle")
+        open_page(page, f"{server.base}/history?deck_id=42")
         page.locator(".trend details.tdata summary").click()
         _shot(page, f"trends-{width}-{scheme}")
         state = page.evaluate(
@@ -295,7 +269,6 @@ def test_report_trends_fit_and_read(server: Server, width: int, scheme: str) -> 
               const low = texts.map(e => [e.tagName + ' ' + e.textContent.trim().slice(0, 30), ratio(e)])
                 .filter(([, r]) => r < 4.5);
               const svg = trend.querySelector('svg.tspark');
-              // the line against the card behind it: its stroke as the "text" colour
               const probe = document.createElement('span');
               probe.style.color = getComputedStyle(svg.querySelector('polyline')).stroke;
               svg.parentElement.appendChild(probe);
@@ -381,13 +354,9 @@ FORGE_DONE = {
 }
 
 
-# phone, a folded Fold's cover screen, an unfolded Fold, a laptop
 @pytest.mark.parametrize("width", [320, 344, 717, 1366])
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_forge_results_fit_and_read(server: Server, width: int, scheme: str) -> None:
-    """Forge's games laid out as a strip of numbers, a table of the decks at the table, how the games ended
-    and each game: no sideways page scroll (tables scroll in their own box), 4.5:1 text in both
-    themes, and the folded game list opens with a 44px target."""
     import json
 
     from playwright.sync_api import sync_playwright
@@ -411,7 +380,7 @@ def test_forge_results_fit_and_read(server: Server, width: int, scheme: str) -> 
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/history/reports/rep_forge", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/rep_forge")
         summary = page.locator(".forge details.games summary")
         assert summary.bounding_box()["height"] >= 44
         summary.click()
@@ -452,9 +421,6 @@ def test_forge_results_fit_and_read(server: Server, width: int, scheme: str) -> 
 @pytest.mark.parametrize("width", [320, 344, 600, 640, 717, 1366])
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_reports_page_fits_and_reads(server: Server, width: int, scheme: str) -> None:
-    """The Reports dashboard, with a Forge run playing, one waiting and a long deck
-    name: no sideways scroll, 4.5:1 text in both themes, 44px filter and open targets on touch
-    screens, the table's rows, and the deck filter applying as soon as it changes."""
     import json
     import os
 
@@ -487,9 +453,9 @@ def test_reports_page_fits_and_reads(server: Server, width: int, scheme: str) ->
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/reports", wait_until="networkidle")
+        open_page(page, f"{server.base}/reports")
         fold = page.locator("label.glance-lbl")
-        if fold.is_visible():  # a phone: the tiles sit behind one line until it is tapped
+        if fold.is_visible():
             fold.click()
             page.locator(".wdg .go .btn").first.wait_for(state="visible")
         if shots:
@@ -507,8 +473,6 @@ def test_reports_page_fits_and_reads(server: Server, width: int, scheme: str) ->
               return {
                 scrollWidth: document.documentElement.scrollWidth,
                 innerWidth: window.innerWidth,
-                // the filter chips are one row that scrolls sideways (as iOS draws them): the row
-                // fits, the chips past its end are scrolled to
                 right: Math.max(...Array.from(box.querySelectorAll('*'))
                   .filter(e => !e.closest('.ui-chips') || e.matches('.ui-chips'))
                   .map(e => e.getBoundingClientRect().right)),
@@ -528,15 +492,12 @@ def test_reports_page_fits_and_reads(server: Server, width: int, scheme: str) ->
         assert state["rows"] == 3 and state["waiting"] == "1playing 1waiting", state["waiting"]
         assert min(state["targets"]) >= 32, state["targets"]
         text = page.locator(".wdg.accent").inner_text()
-        # The games played so far, as the report page counts them
         assert "3 of 10 games played" in text and "Show waiting (1)" in text
-        # At 200% text the deck filter still fits, inside the window
-        # and its panel, at every width, and the whole page fits the window too.
         from .test_overflow_sweep_browser import MEASURE
         from .test_text_zoom_browser import ROOT_200, TEXT_200
 
         for zoom in (ROOT_200, TEXT_200):
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             page.evaluate(zoom)
             redrawn(page)
             fit = page.evaluate(
@@ -557,7 +518,7 @@ def test_reports_page_fits_and_reads(server: Server, width: int, scheme: str) ->
                 page.screenshot(path=f"{shots}/reports-page-{width}-{scheme}-text200.png", full_page=True)
         page.select_option("select[name=deck_id]", "43")
         page.wait_for_url("**deck_id=43**")
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert page.locator(".rp-t .tr:not(.th)").count() == 1
         assert not errors, errors
         browser.close()
@@ -568,9 +529,6 @@ def test_reports_page_fits_and_reads(server: Server, width: int, scheme: str) ->
 def test_saved_descriptions_and_remove_fit_and_read(
     server: Server, width: int, scheme: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A report's saved card descriptions, with Remove on the member's own,
-    and both recognition figures: no sideways scroll, 4.5:1 text, a 44px Remove target; Remove
-    takes the description away and says so."""
     import json
     import os
 
@@ -613,7 +571,7 @@ def test_saved_descriptions_and_remove_fit_and_read(
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/history/reports/rep_kept", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/rep_kept")
         kept = page.locator(".report .kept")
         kept.scroll_into_view_if_needed()
         if shots:
@@ -645,15 +603,13 @@ def test_saved_descriptions_and_remove_fit_and_read(
             page.locator(".report .ig-sum").inner_text() + page.locator(".report .ig-foot").inner_text()
         )
         assert "Played with their effect" in coverage and "Known:" in coverage
-        # Remove asks first (2026-10-21, POPUP-INVENTORY): the red outline opens a box whose solid
-        # red button removes
         page.get_by_role("button", name="Remove the card model of Sol Ring").click()
         box = page.locator("#rm-model-sol-ring")
         box.wait_for(state="visible")
         assert "Remove the card model of “Sol Ring”?" in box.inner_text()
-        assert any(k[1] == "sol ring" for k in store.rows)  # nothing removed yet
+        assert any(k[1] == "sol ring" for k in store.rows)
         box.locator("button.danger").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert "models=removed" in page.url and not any(k[1] == "sol ring" for k in store.rows)
         assert "The card model was removed." in page.locator("main").inner_text()
         assert page.locator(".report .kept button").count() == 0
@@ -666,10 +622,6 @@ def test_saved_descriptions_and_remove_fit_and_read(
 def test_compare_page_never_scrolls_sideways_at_200_percent_text(
     server: Server, width: int, scheme: str
 ) -> None:
-    """The Compare page's two columns were at least 18rem wide, wider than a phone
-    at 200% text (532 px of page at 390 px). At 100% and 200% text (root size and text-only), on
-    a phone, a Fold folded and open, and a desktop, in light and dark, nothing is outside the
-    window and the page does not scroll sideways."""
     from playwright.sync_api import sync_playwright
 
     from .test_text_zoom_browser import ROOT_200, TEXT_200
@@ -685,8 +637,8 @@ def test_compare_page_never_scrolls_sideways_at_200_percent_text(
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
         for zoom in ("none", ROOT_200, TEXT_200):
-            page.goto(f"{server.base}/decks/42/compare?with=43", wait_until="networkidle")
-            assert page.locator(".cmp-cols .cmp-col").count() >= 2  # both decks' columns
+            open_page(page, f"{server.base}/decks/42/compare?with=43")
+            assert page.locator(".cmp-cols .cmp-col").count() >= 2
             if zoom != "none":
                 page.evaluate(zoom)
                 redrawn(page)
@@ -706,13 +658,9 @@ def test_compare_page_never_scrolls_sideways_at_200_percent_text(
         browser.close()
 
 
-# phone, a folded Fold's cover screen, an unfolded Fold, a laptop
 @pytest.mark.parametrize("width", [320, 344, 717, 1366])
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_play_more_games_fits_reads_and_starts(server: Server, width: int, scheme: str) -> None:
-    """The Play more games button under the Forge card, at 100% and 200% text, in
-    light and dark: inside the window, a 44px target, 4.5:1 text. Pressing it starts more games at
-    the same table; a refusal comes back to the report saying why."""
     import json
 
     import httpx
@@ -754,7 +702,7 @@ def test_play_more_games_fits_reads_and_starts(server: Server, width: int, schem
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         for zoom in ("none", ROOT_200, TEXT_200):
-            page.goto(f"{server.base}/history/reports/rep_more", wait_until="networkidle")
+            open_page(page, f"{server.base}/history/reports/rep_more")
             if zoom != "none":
                 page.evaluate(zoom)
                 redrawn(page)
@@ -783,18 +731,17 @@ def test_play_more_games_fits_reads_and_starts(server: Server, width: int, schem
             )
             assert state["sw"] <= state["vw"] and not state["out"], (label, state)
             assert state["buttonHeight"] >= 44 and state["checked"] >= 2 and not state["low"], (label, state)
-        page.goto(f"{server.base}/history/reports/rep_more", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/rep_more")
         page.locator("#forge-more button").click()
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert page.url.endswith("/history/reports/rep_more")
-        assert len(fake.started) == 1 and fake.started[0]["games"] == 5  # the games-per-report default
+        assert len(fake.started) == 1 and fake.started[0]["games"] == 5
         assert [d.get("precon") for d in fake.started[0]["decks"][1:]] == seats[1:]
-        assert page.locator("#forge-more button").count() == 0  # none while the games play
-        # a refusal, shown from its code
-        page.goto(f"{server.base}/history/reports/rep_more?more=queue", wait_until="networkidle")
+        assert page.locator("#forge-more button").count() == 0
+        open_page(page, f"{server.base}/history/reports/rep_more?more=queue")
         notice = page.locator("p.notice.warn").first.inner_text()
         assert notice.startswith("You already have 2 reports waiting for Forge")
-        page.goto(f"{server.base}/history/reports/rep_more?more=pairqueue", wait_until="networkidle")
+        open_page(page, f"{server.base}/history/reports/rep_more?more=pairqueue")
         notice = page.locator("p.notice.warn").first.inner_text()
         assert notice.startswith("You already have at least one report waiting for Forge")
         assert not errors, errors
@@ -820,8 +767,6 @@ COMPARE_KEBABS = """() => [...document.querySelectorAll('.cmp-t .tr')]
 
 @pytest.mark.parametrize("width", [344, 1280])
 def test_each_compare_row_has_a_menu_button_beside_the_card(server: Server, width: int) -> None:
-    """The Compare page's card rows get the shared card menu by right-click, press and hold and a
-    44 px ⋮ beside the card's name (the owner, 21 Oct), which opens the same menu and covers nothing."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -834,7 +779,7 @@ def test_each_compare_row_has_a_menu_button_beside_the_card(server: Server, widt
         ctx = browser.new_context(viewport={"width": width, "height": 900})
         ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
         page = ctx.new_page()
-        page.goto(f"{server.base}/decks/42/compare?with=43", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42/compare?with=43")
         got = page.evaluate(COMPARE_KEBABS)
         assert got and all(got), got
         for k in got:

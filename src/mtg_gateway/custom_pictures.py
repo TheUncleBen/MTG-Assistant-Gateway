@@ -1,21 +1,3 @@
-"""A custom card's picture on the gateway's own pages (parity release 2, 23 Oct).
-
-Archidekt gives each custom card's picture as an address in the deck JSON (``frontImageUrl`` /
-``backImageUrl`` of a ``customCards`` row's card). The live host is not known yet, and the pages
-load pictures only from the gateway and Scryfall (their CSP), so the gateway fetches the picture
-itself and serves it from its own address: ``/decks/api/custom_picture/{deck_id}/{custom_card_id}``.
-
-The address is never taken from the request: only from the deck as Archidekt answers it for the
-signed-in member. The fetch is https only (port 443), never follows a redirect, ignores proxy
-settings from the environment, takes FETCH_TIMEOUT seconds at most in all, refuses a host that resolves
-to a private, loopback or other non-public address, reads at most MAX_BYTES, and keeps the answer
-only when its first bytes are a PNG, JPEG, GIF or WebP picture. Pictures are kept a while in memory
-(at most KEEP pictures), so a deck page's pictures cost one fetch each. The host is checked when
-the address is resolved, before the connection; a host that answers a public address then and
-another one a moment later (DNS rebinding) is not caught, which the address coming from Archidekt
-only makes acceptable.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -38,22 +20,19 @@ from .pages import browser_session
 
 logger = logging.getLogger(__name__)
 
-MAX_BYTES = 2 * 1024 * 1024  # Archidekt redraws a custom card's picture as a 500 x 700 PNG
+MAX_BYTES = 2 * 1024 * 1024
 FETCH_TIMEOUT = 10.0
-KEEP = 64  # pictures kept in memory
+KEEP = 64
 KEEP_SECONDS = 3600.0
 FACES = ("front", "back")
 _KEPT: OrderedDict[str, tuple[float, bytes, str]] = OrderedDict()
 
 
-# The picture addresses of each member's own custom cards, as My lists last read them: the My lists
-# rows' pictures are served from these, with no Archidekt read of their own.
 _LISTED: dict[str, dict[int, tuple[str, str]]] = {}
-LISTED_MAX = 1000  # custom cards remembered per member
+LISTED_MAX = 1000
 
 
 def remember(sub: str, items: list[dict[str, Any]]) -> None:
-    """Keep the picture addresses of ``items`` (account_lists custom card rows) for ``sub``."""
     mine = _LISTED.setdefault(sub, {})
     for i in items:
         cid = i.get("id")
@@ -68,7 +47,6 @@ def forget(sub: str) -> None:
 
 
 def picture_url(deck: Any, custom_card_id: int, face: str) -> str:
-    """The picture address of one custom card in ``deck`` (Deck.custom_cards), or ''."""
     for c in getattr(deck, "custom_cards", []) or []:
         if c.custom_card_id == custom_card_id:
             return (c.back_image_url if face == "back" else c.image_url) or ""
@@ -76,7 +54,6 @@ def picture_url(deck: Any, custom_card_id: int, face: str) -> str:
 
 
 def _public_host(host: str) -> bool:
-    """Every address ``host`` resolves to is a public one."""
     try:
         infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
     except OSError:
@@ -86,7 +63,6 @@ def _public_host(host: str) -> bool:
 
 
 async def fetch(url: str, http: httpx.AsyncClient | None = None) -> tuple[bytes, str] | None:
-    """The picture at ``url`` and its type, or None (not a picture, too big, not reachable)."""
     hit = _KEPT.get(url)
     if hit and hit[0] > time.monotonic():
         _KEPT.move_to_end(url)
@@ -96,13 +72,12 @@ async def fetch(url: str, http: httpx.AsyncClient | None = None) -> tuple[bytes,
         return None
     try:
         port = parts.port
-    except ValueError:  # not a port at all, or out of range
+    except ValueError:
         return None
-    if port not in (None, 443):  # the picture host's own https port only
+    if port not in (None, 443):
         return None
     if not await asyncio.to_thread(_public_host, parts.hostname):
         return None
-    # no proxy settings from the environment (as cimd.py), and one time limit for the whole fetch
     client = http or httpx.AsyncClient(timeout=FETCH_TIMEOUT, follow_redirects=False, trust_env=False)
     buf = bytearray()
     try:
@@ -153,8 +128,6 @@ def add_custom_picture_routes(server: Any, state: Any) -> None:
         "/lists/api/custom_picture/{custom_card_id}", methods=["GET"], include_in_schema=False
     )
     async def listed_picture(request: Request) -> Response:
-        """One of the member's own custom cards' pictures on My lists, from the address the page's
-        last read of the list gave (no Archidekt read of its own); 404 for any other card."""
         sub, _sid = browser_session(state, request)
         if not sub:
             return Response(status_code=401, headers={"Cache-Control": "no-store"})
@@ -169,9 +142,6 @@ def add_custom_picture_routes(server: Any, state: Any) -> None:
         "/decks/api/custom_picture/{deck_id}/{custom_card_id}", methods=["GET"], include_in_schema=False
     )
     async def custom_picture(request: Request) -> Response:
-        """One custom card's picture in a deck the member can read, from the address Archidekt
-        gives for it (``face`` front or back); 404 when there is none or it can't be fetched (the
-        page then shows the card's name and type instead)."""
         sub, _sid = browser_session(state, request)
         if not sub:
             return Response(status_code=401, headers={"Cache-Control": "no-store"})

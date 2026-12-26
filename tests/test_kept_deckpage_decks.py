@@ -1,0 +1,253 @@
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from mtg_gateway import deckpage
+from mtg_gateway.deck_stats import compute
+from mtg_gateway.decks import (
+    Change,
+    fill_commander_names,
+    no_card_called,
+    plan,
+    printing_plan_rows,
+)
+
+from .conftest import COLLECTION, Stack, stack_with
+from .test_deck_stats import _CAT, _basics, _cmdr, card, deck
+from .test_decks_and_proxy import call, linked_user, structured
+from .test_folder_move_delete import _browser, _setup
+from .test_tool_review import BOLT, commander_deck
+
+stack_options = stack_with(COLLECTION)
+NAV = {"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "same-origin"}
+
+
+async def test_a_bulk_move_shows_in_the_deck_list_at_once(stack: Stack) -> None:
+    await linked_user(stack)
+    ids = _setup(stack)
+    b, csrf = await _browser(stack)
+    try:
+        inside = f"/decks?folder={ids['archive']}"
+        assert "Loose deck" not in (await b.http.get(inside, headers=NAV)).text
+        r = await b.http.post(
+            "/decks/bulk",
+            data={"csrf": csrf, "do": "move", "folder_id": str(ids["archive"]), "deck_id": ["202"]},
+        )
+        assert r.status_code == 303, r.text
+        assert "Loose deck" in (await b.http.get(inside, headers=NAV)).text
+    finally:
+        await b.aclose()
+
+
+async def test_the_registration_form_leaves_none_of_the_details_in_the_database(stack: Stack) -> None:
+    await linked_user(stack)
+    b, csrf = await _browser(stack)
+    try:
+        r = await b.http.post(
+            "/decks/42/registration",
+            data={
+                "csrf": csrf,
+                "first_name": "Quillon",
+                "last_name": "Vantablume",
+                "event": "Lantern Cup",
+                "dci_number": "9081726354",
+            },
+        )
+        assert r.status_code == 200, r.text[:300]
+        assert stack.ark.account.pdfs[0]["firstName"] == "Quillon"
+        files = Path(stack.h.settings.db_path).parent.glob(Path(stack.h.settings.db_path).name + "*")
+        kept = b"".join(f.read_bytes() for f in files)
+        assert b"alice" in kept
+        for detail in ("Quillon", "Vantablume", "Lantern Cup", "9081726354"):
+            assert detail.encode() not in kept, detail
+    finally:
+        await b.aclose()
+
+
+def test_sideboard_copies_count_toward_the_four_copy_limit_in_constructed() -> None:
+    side: dict[str, Any] = {"categories": ["Sideboard"]}
+    d = deck([card("Opt", 3), _basics(57), card("Opt", 2, **side), card("Duress", 5, **side)], format_id=1)
+    checks = compute(d)["checks"]
+    assert checks["copy_limit_violations"] == [
+        {"name": "Opt", "quantity": 5},
+        {"name": "Duress", "quantity": 5},
+    ], checks
+
+
+def test_exactly_ten_canadian_highlander_points_are_allowed() -> None:
+    d = deck(
+        [card("Sol Ring", 1, canlander_points=4), card("Mox", 1, canlander_points=6), _basics(98)],
+        format_id=25,
+    )
+    checks = compute(d)["checks"]
+    assert checks["canlander_points"] == {"total": 10, "maximum": 10, "ok": True}
+    assert checks["problems"] == []
+
+
+def test_the_legality_chips_tooltip_names_every_failing_rule() -> None:
+    d = deck([_cmdr("Aesi"), card("Opt", 2), _basics(50)], categories=_CAT)
+    stats = compute(d)
+    problems = stats["checks"]["legal_problems"]
+    assert len(problems) >= 2
+    chip = deckpage.legality_chip_html(d, stats).replace("&#x27;", "'")
+    title = re.search(r'title=[\'"](.*?)[\'"]>', chip)
+    assert title is not None
+    for problem in problems:
+        assert problem in title.group(1), problem
+
+
+def test_greyed_deck_buttons_have_their_reason_written_under_them_for_phones() -> None:
+    d = deck([_basics(1)])
+    off = deckpage.social_html(d, own=False, writes_enabled=False)
+    under = off.split("</div>", 1)[1]
+    assert deckpage.WRITES_OFF_LINE in under and "id='social-off'" in under
+    assert deckpage.WRITES_OFF_LINE not in deckpage.social_html(d, own=False)
+
+
+def test_the_colour_cards_facts_never_leave_a_dot_alone_at_a_lines_start() -> None:
+    d = deck([card("Opt", 4, types=["Instant"], mana_cost="{U}", colors=["Blue"], color_identity=["U"])])
+    html = deckpage.colours_html(d, compute(d))
+    subs = re.findall(r"<div class='sub'>(.{0,40})", html)
+    assert subs and all(s.startswith("<span class='ui-dots-w'>") for s in subs), subs
+    assert " · " not in html
+
+
+def test_a_long_description_is_all_there_to_unfold() -> None:
+    d = deck([])
+    d.description = "Ramp early. " * 250 + "Then close with the finale."
+    html = deckpage.description_html(d)
+    assert "Then close with the finale." in html and "data-fold" in html
+
+
+def _result(removed: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    return {
+        "removed": removed or [],
+        "added": [],
+        "changed": [],
+        "summary": {
+            "before_size": 100,
+            "after_size": 100,
+            "cut": 3,
+            "cut_pct": 3,
+            "added": 0,
+            "added_pct": 0,
+            "kept": 90,
+            "basic_land_changes": [],
+        },
+    }
+
+
+def _compare(other: Any, result: dict[str, Any], **kw: Any) -> str:
+    return deckpage.compare_page_html(
+        deck([_cmdr("Aesi"), _basics(99)], categories=_CAT),
+        other=other,
+        other_name="Other",
+        other_ref="43",
+        paste="",
+        result=result,
+        precons={},
+        **kw,
+    )
+
+
+def test_the_ab_test_offers_forge_games_only_when_both_decks_have_a_commander() -> None:
+    flags: dict[str, Any] = {"csrf": "c0", "forge_on": True, "ab_on": True}
+    with_one = deck([_cmdr("Ezuri"), _basics(99)], categories=_CAT)
+    assert "name='forge'" in _compare(with_one, _result(), **flags)
+    without = deck([_basics(100)])
+    page = _compare(without, _result(), **flags)
+    assert "/compare/ab" in page and "name='forge'" not in page
+
+
+def test_compare_offers_no_forge_games_against_a_deck_without_a_commander() -> None:
+    mine = deck([_cmdr("Aesi"), _basics(99)], categories=_CAT)
+    other = deck([_cmdr("Ezuri"), _basics(99)], categories=_CAT)
+    assert "/compare/forge" in deckpage.compare_forge_html(mine, other, "o", csrf="c0", forge_on=True)
+    for a, b in ((mine, deck([_basics(100)])), (deck([_basics(100)]), other)):
+        assert deckpage.compare_forge_html(a, b, "o", csrf="c0", forge_on=True) == ""
+
+
+def test_compare_leaves_basic_lands_out_of_the_taken_out_list_and_its_count() -> None:
+    rows = [{"name": "Island", "quantity": 5}, {"name": "Opt", "quantity": 1}]
+    page = _compare({"Opt": 1}, _result(rows))
+    table = page.split("Taken out of Other", 1)[1].split("</section>", 1)[0]
+    assert "<span class='n'>1</span>" in table and "Opt" in table and "Island" not in table
+
+
+def test_compare_counts_the_cards_taken_out_not_the_rows() -> None:
+    rows = [{"name": "Arcane Signet", "quantity": 1}, {"name": "Cultivate", "quantity": 2}]
+    page = _compare({"Opt": 1}, _result(rows))
+    assert "Taken out of Other <span class='n'>3</span>" in page
+
+
+def test_the_goldfish_run_button_and_card_models_wrap_together_as_one_group() -> None:
+    page = deckpage.goldfish_page_html(
+        deck([_basics(60)]),
+        forge_solo=None,
+        csrf="c0",
+        models="<button type='button'>Card models</button>",
+    )
+    group = re.search(r"<span class='gf-acts'>(.*?)</span></div>", page)
+    assert group is not None
+    assert "Run test" in group.group(1) and "Card models" in group.group(1)
+
+
+@pytest.mark.parametrize(("reload", "hidden"), [(False, True), (True, False)])
+def test_the_check_strip_shows_before_its_answer_only_on_a_reload(reload: bool, hidden: bool) -> None:
+    tag = deckpage.deck_check_html("42", None, reload=reload).split(">", 1)[0]
+    assert tag.endswith(" hidden") is hidden
+
+
+def _commander_row(after: str) -> list[dict[str, Any]]:
+    return [{"kind": "commander", "before": "(none)", "after": after}]
+
+
+def test_a_commander_whose_name_holds_a_comma_is_not_cut_at_a_shorter_cards_name() -> None:
+    d = deck([card("Vorel", 1), card("Vorel, the Tidecaller", 1)])
+    rows = fill_commander_names(_commander_row("Vorel, the Tidecaller"), d, [])
+    assert rows is not None and rows[0]["names"] == ["Vorel, the Tidecaller"]
+
+
+def test_an_old_commander_row_is_named_from_the_changes_when_the_deck_lacks_the_card() -> None:
+    changes = [{"action": "set_commander", "card_name": "Vorel, the Tidecaller"}]
+    rows = fill_commander_names(_commander_row("Vorel, the Tidecaller"), deck([]), changes)
+    assert rows is not None and rows[0]["names"] == ["Vorel, the Tidecaller"]
+
+
+def test_only_a_decks_adds_allow_for_a_custom_card_the_deck_already_holds() -> None:
+    assert no_card_called(["Rampant"]) == "No card is called “Rampant”."
+    assert "unless the deck already has it" in no_card_called(["Rampant"], in_deck=True)
+
+
+def test_a_printing_change_naming_a_row_leaves_the_cards_other_rows_alone() -> None:
+    d = deck(
+        [
+            card("Sol Ring", 1, relation_id=1, card_id=11),
+            card("Sol Ring", 2, relation_id=2, card_id=11),
+        ]
+    )
+    specs, _rows = printing_plan_rows(d, [Change("set_finish", "Sol Ring", finish="Foil", relation_id=2)])
+    assert [s["relation_ids"] for s in specs] == [[2]]
+    assert specs[0]["quantity"] == 2
+
+
+def test_the_plans_lines_include_category_changes() -> None:
+    d = deck([card("Sol Ring", 1, relation_id=1, card_id=11, categories=["Ramp"])])
+    _before, _after, lines = plan(d, [Change("set_category", "Sol Ring", category="Artifacts")])
+    assert any("Sol Ring" in line and "Artifacts" in line for line in lines), lines
+
+
+@pytest.mark.parametrize(("finish", "price"), [("foil", 7.5), ("etched", 9.25), ("", 1.5)])
+async def test_an_added_card_is_priced_in_its_own_finish(stack: Stack, finish: str, price: float) -> None:
+    commander_deck(stack)
+    stack.sf.cards.remove(BOLT)
+    stack.sf.cards.append({**BOLT, "prices": {"usd": "1.5", "usd_foil": "7.5", "usd_etched": "9.25"}})
+    token = await linked_user(stack)
+    change = {"action": "add", "name": "Lightning Bolt", **({"finish": finish} if finish else {})}
+    args = {"deck_id": "42", "changes": [change]}
+    p = structured(await call(stack.h, token, "propose_deck_changes", args))
+    assert p["deck_after"]["price_change"] == price, p["deck_after"]

@@ -1,10 +1,3 @@
-"""0.7.46's Archidekt parity pages in headless Chromium: Archidekt's change log page with its
-removed card rows, a profile with no public decks (its empty state and Follow), Account details ›
-Backup folder, and the My decks delete box that moves the backup folder out of the way and asks
-again. On a phone (360, 412), the Fold (717, 840) and a desktop (1280), light and dark, in the
-Android app's shell and at 200% text: nothing scrolls sideways, text keeps 4.5:1 and touch targets
-are 44 px. Set MTG_PARITY_SHOTS=<dir> to also save screenshots. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import os
@@ -19,7 +12,7 @@ from .test_notify_app import APP_UA
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import TEXT_200
-from .waits import redrawn, settled
+from .waits import open_page, redrawn, settled
 
 pytest.importorskip("playwright")
 
@@ -55,7 +48,7 @@ def server(tmp_path: Path):
 
 
 def _short(page) -> list[str]:
-    settled(page)  # a box's opening ends first: its .98 scale reads 44 px as 43.1
+    settled(page)
     return page.evaluate(
         "(sel) => [...document.querySelectorAll(sel)]"
         ".filter(e => e.getBoundingClientRect().width && getComputedStyle(e).visibility !== 'hidden')"
@@ -102,7 +95,7 @@ def test_the_parity_pages_fit_each_surface(
             page = ctx.new_page()
             page.on("pageerror", lambda e: errors.append(str(e)))
         for path in PAGES:
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             if zoom:
                 page.evaluate(TEXT_200)
                 redrawn(page)
@@ -126,7 +119,7 @@ def test_the_delete_box_moves_the_backup_folder_out_and_asks_again(server: Serve
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 412, "dark", exe)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         page.locator("li.folder[data-folder-id='504'] button.kebab").click()
         page.locator(".ctxmenu[role=menu] [role=menuitem]", has_text="Delete").click()
         box = page.locator(".mtgbox[role=dialog]:not([hidden])")
@@ -138,7 +131,6 @@ def test_the_delete_box_moves_the_backup_folder_out_and_asks_again(server: Serve
         if SHOTS:
             page.screenshot(path=str(Path(SHOTS) / "decks-delete-box-412-dark.png"))
         move.click()
-        # the box asks about the folder again, now with what deleting it deletes
         page.locator(".mtgbox[role=dialog]:not([hidden]) input#mb-typed").wait_for(timeout=5000)
         assert server.ark.folders["alice"][1]["parent"] == 1000 + server.ark.users["alice"]["id"]
         if SHOTS:
@@ -154,13 +146,12 @@ def test_follow_works_on_a_profile_with_no_public_decks(server: Server) -> None:
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 360, "light", exe)
-        page.goto(f"{server.base}/users/bo", wait_until="networkidle")
+        open_page(page, f"{server.base}/users/bo")
         btn = page.locator("[data-social=follow]")
-        assert btn.get_attribute("data-state") == "0"  # read from Archidekt: not followed yet
+        assert btn.get_attribute("data-state") == "0"
         btn.click()
         page.locator(".confirm button", has_text="Follow").click()
         page.wait_for_function("() => document.querySelector('[data-social=follow]').dataset.state === '1'")
-        # the page's title names them: the button is one word, its name says whom
         assert btn.inner_text().strip() == "Following"
         assert btn.get_attribute("aria-label") == "Following bo"
         assert 79 in server.ark.follows["alice"]

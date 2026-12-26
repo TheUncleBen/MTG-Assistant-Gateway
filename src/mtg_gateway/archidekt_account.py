@@ -1,14 +1,3 @@
-"""Archidekt requests for a member's account-wide lists and community actions (0.7.43, Archidekt
-parity release 2): category templates, personal default categories, the color tag list, pinned
-cards, custom cards and their pictures, card packages, deck help requests, reports, the deck
-registration PDF, the profile and site preferences, notifications and contest entries.
-
-Every route and body here is what archidekt.com's own pages send, read from the site's public
-scripts on 2026-10-22 (the parity research, REQUESTS.md); none was exercised live when it was
-written. So, as for the deck writes, no answer is trusted beyond its basic shape: every caller
-reads back what it changed and reports a mismatch. The first live runs are on the owner's TEST
-deck and account."""
-
 from __future__ import annotations
 
 import re
@@ -21,9 +10,7 @@ if TYPE_CHECKING:
     from .archidekt import ArchidektClient
 
 HEX_COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}")
-# The report kinds Archidekt's pages send (the site's report box, type field)
 REPORT_TYPES = ("Deck", "Card", "Custom card", "Comment")
-# The custom card fields the site's form sends (its card builder); everything else is dropped
 CUSTOM_CARD_FIELDS = (
     "cmc",
     "frontName",
@@ -52,9 +39,6 @@ CUSTOM_CARD_FIELDS = (
     "setCode",
     "collectorNumber",
 )
-# The keys of a member's private profile the gateway may change, by group (the site's account
-# settings and collection pages); Archidekt's password, email, account deletion and Patreon
-# routes are never sent from the gateway (R-085)
 PROFILE_KEYS = ("bio", "avatar", "contactable", "newsletterable", "comment_notification_emailable")
 COLLECTION_KEYS = ("is_collection_public",)
 ACCOUNT_SETTING_KEYS = (
@@ -83,7 +67,6 @@ def _deck(deck_id: Any) -> str:
 
 
 def _rows(body: Any, *keys: str) -> list[dict[str, Any]]:
-    """The list in ``body`` (itself, or under the first of ``keys`` it has), dicts only."""
     rows = body
     if isinstance(body, dict):
         rows = next((body[k] for k in keys if isinstance(body.get(k), list)), None)
@@ -93,10 +76,6 @@ def _rows(body: Any, *keys: str) -> list[dict[str, Any]]:
 
 
 class AccountRequests:
-    """Mixed into ArchidektClient: one method per request, each checking what it sends."""
-
-    # -- category templates: /users/category/ ------------------------------------------------
-
     async def templates(self: ArchidektClient, token: str) -> list[dict[str, Any]]:
         return _rows(await self._request("GET", "/users/category/", token=token, fresh=True), "results")
 
@@ -124,10 +103,7 @@ class AccountRequests:
     async def delete_template(self: ArchidektClient, token: str, template_id: int) -> None:
         await self._request("DELETE", f"/users/category/{_id(template_id, 'template ID')}/", token=token)
 
-    # -- personal default categories: /users/globalCategory/ ------------------------------------
-
     async def default_categories(self: ArchidektClient, token: str, page: int = 1) -> dict[str, Any]:
-        """``{total, next, previous, categories, cards}``; 100 cards a page, as the site lists them."""
         body = await self._request(
             "GET", "/users/globalCategory/", token=token, params={"page": max(1, int(page))}, fresh=True
         )
@@ -138,15 +114,12 @@ class AccountRequests:
     async def set_default_categories(
         self: ArchidektClient, token: str, oracle_card_id: int, names: list[str]
     ) -> Any:
-        """The card's whole list, first name = its main category (the site's star)."""
         if not isinstance(names, list) or any(not isinstance(n, str) or not n.strip() for n in names):
             raise ArchidektError("contract", "Category names must be text.")
         oid = _id(oracle_card_id, "card ID")
         return await self._request(
             "POST", f"/users/globalCategory/oracleCard/{oid}/", token=token, json_body={"categories": names}
         )
-
-    # -- the color tag list: /decks/colorTags/ ---------------------------------------------------
 
     async def color_tags(self: ArchidektClient, token: str) -> list[dict[str, Any]]:
         return _rows(await self._request("GET", "/decks/colorTags/", token=token, fresh=True), "results")
@@ -164,21 +137,12 @@ class AccountRequests:
         return await self._request("POST", "/decks/colorTags/", token=token, json_body=body)
 
     async def update_color_tag(self: ArchidektClient, token: str, tag: dict[str, Any]) -> Any:
-        """The whole tag object with its new name and color, as the site patches it."""
         tid = _id(tag.get("id"), "color tag ID")
         body = {**tag, **AccountRequests._tag_body(tag.get("name"), tag.get("color")), "id": tid}
         return await self._request("PATCH", f"/decks/colorTags/{tid}/", token=token, json_body=body)
 
     async def delete_color_tag(self: ArchidektClient, token: str, tag_id: int) -> None:
         await self._request("DELETE", f"/decks/colorTags/{_id(tag_id, 'color tag ID')}/", token=token)
-
-    # -- the collection's own tags and clearing it (0.7.46, Archidekt parity release 3) -----------
-    # The routes are archidekt.com's (its _app script, parity research 2026-10-22: POST
-    # /collection/tags/, PATCH and DELETE /collection/modifyTag/{id}/, DELETE /collection/clear/).
-    # Their bodies were not recorded: the tag bodies below follow the color tag list's own
-    # ({name, color}; the whole tag object on an edit) and the clear sends none. The member's tag
-    # list is the ``tags`` field of the collection listing (ArchidektClient.collection_page). All
-    # of it is for the owner's first live run on the TEST account; every caller reads back.
 
     async def create_collection_tag(self: ArchidektClient, token: str, name: str, color: str) -> Any:
         body = AccountRequests._tag_body(name, color)
@@ -195,17 +159,12 @@ class AccountRequests:
         )
 
     async def clear_collection(self: ArchidektClient, token: str) -> None:
-        """Every record of the member's collection, gone. No undo on Archidekt: the gateway keeps
-        a snapshot of the whole binder first (collection_bulk.clear)."""
         await self._request("DELETE", "/collection/clear/", token=token)
-
-    # -- pinned cards: /users/pins/ ----------------------------------------------------------------
 
     async def pins(self: ArchidektClient, token: str) -> list[dict[str, Any]]:
         return _rows(await self._request("GET", "/users/pins/", token=token, fresh=True), "cards")
 
     async def pin_cards(self: ArchidektClient, token: str, cards: list[dict[str, Any]]) -> Any:
-        """``cards``: ``{cardId, notes, modifier, quantity}`` each (Pin card sends one, quantity 1)."""
         body = []
         for c in cards:
             qty = c.get("quantity")
@@ -251,12 +210,9 @@ class AccountRequests:
     async def delete_all_pins(self: ArchidektClient, token: str) -> None:
         await self._request("DELETE", "/users/pins/deleteAll/", token=token)
 
-    # -- custom cards: /decks/customCards/ and the picture upload --------------------------------
-
     async def custom_cards(
         self: ArchidektClient, token: str, search: str = "", page: int = 1
     ) -> dict[str, Any]:
-        """``{count, next, previous, results}``, by name as the site lists them."""
         params = {
             "search": search,
             "orderBy": "name",
@@ -273,7 +229,7 @@ class AccountRequests:
         body: dict[str, Any] = {k: card.get(k) for k in CUSTOM_CARD_FIELDS}
         for k, v in list(body.items()):
             if isinstance(v, str) and not v.strip():
-                body[k] = None  # the site sends an empty field as null
+                body[k] = None
         if not body.get("frontName"):
             raise ArchidektError("contract", "Custom cards need a front name.")
         if not any(body.get(k) for k in ("frontTypes", "frontSubTypes", "frontSuperTypes")):
@@ -308,19 +264,13 @@ class AccountRequests:
         await self._request("DELETE", f"/decks/customCards/{_id(card_id, 'custom card ID')}/", token=token)
 
     async def upload_image(self: ArchidektClient, token: str, png: bytes) -> str:
-        """PUT /users/uploadImage/ with the picture as the raw body, named tmp.png as the site
-        names its redrawn 500 x 700 crop. The answer's ``imageUrl``."""
         resp = await self._request("PUT", "/users/uploadImage/", token=token, upload=(png, "tmp.png"))
         url = resp.get("imageUrl") if isinstance(resp, dict) else None
         if not isinstance(url, str) or not url.startswith("https://"):
             raise ArchidektError("contract", "Archidekt's answer to the upload had no picture address.")
         return url
 
-    # -- card packages ---------------------------------------------------------------------------
-
     async def create_package(self: ArchidektClient, token: str, fields: dict[str, Any]) -> dict[str, Any]:
-        """POST /decks/packages/: a package is a deck with a ``cardPackage`` block (keywords
-        required, budget 1 to 4 or none, intended format ids)."""
         name = fields.get("name")
         pkg = fields.get("cardPackage") or {}
         if not isinstance(name, str) or not name.strip():
@@ -352,8 +302,6 @@ class AccountRequests:
     async def update_package(
         self: ArchidektClient, token: str, package_id: int, block: dict[str, Any]
     ) -> Any:
-        """PATCH /decks/packages/{cardPackage id}/ with the whole block (the id is the package
-        block's own, not the deck's)."""
         pid = _id(package_id, "package ID")
         return await self._request("PATCH", f"/decks/packages/{pid}/", token=token, json_body=block)
 
@@ -368,10 +316,6 @@ class AccountRequests:
         budget: int | None = None,
         page: int = 1,
     ) -> dict[str, Any]:
-        """``{count, next, results}``: card packages, most imported first, as the site's Packages
-        page asks for them (``packages=true``): ``owner`` for one member's ("mine"), ``bookmarks``
-        for the ones the member follows, neither for everyone's; ``name``, ``intended_format`` (a
-        format id) and ``budget`` (1 to 4) are the page's filters."""
         params = {
             "name": name,
             "orderBy": "-importCount",
@@ -391,9 +335,6 @@ class AccountRequests:
         return body
 
     async def package_cards(self: ArchidektClient, token: str, package_deck_id: str) -> dict[str, Any]:
-        """GET /decks/{id}/?incrementPackageImport=true: the package's cards, read as the site
-        reads them when one is added to a deck, which counts one import of the package. Sent
-        only when the member's change is applied, never for a preview."""
         did = _deck(package_deck_id)
         body = await self._request(
             "GET", f"/decks/{did}/", token=token, params={"incrementPackageImport": "true"}, fresh=True
@@ -401,8 +342,6 @@ class AccountRequests:
         if not isinstance(body, dict) or not isinstance(body.get("cards"), list):
             raise ArchidektError("contract", "Unexpected package shape.")
         return body
-
-    # -- deck help requests ----------------------------------------------------------------------
 
     async def create_deck_help(
         self: ArchidektClient, token: str, deck_id: str, goals: str, issues: str
@@ -413,13 +352,10 @@ class AccountRequests:
     async def update_deck_help(
         self: ArchidektClient, token: str, help_id: int, goals: str, issues: str, *, active: bool
     ) -> Any:
-        """Edit, or delist with ``active`` false, as the site does (it never sends its DELETE)."""
         body = {"active": bool(active), "goals": rich_doc(goals), "issues": rich_doc(issues)}
         return await self._request(
             "PATCH", f"/decks/help/{_id(help_id, 'help request ID')}/", token=token, json_body=body
         )
-
-    # -- reports to Archidekt's moderators -------------------------------------------------------
 
     async def report(self: ArchidektClient, token: str, url: str, kind: str, message: str) -> Any:
         if kind not in REPORT_TYPES:
@@ -431,18 +367,12 @@ class AccountRequests:
         body = {"url": url, "type": kind, "message": message}
         return await self._request("POST", "/users/moderator/report/", token=token, json_body=body)
 
-    # -- the deck registration PDF ---------------------------------------------------------------
-
     async def registration_pdf(self: ArchidektClient, token: str, fields: dict[str, Any]) -> str:
-        """POST /decks/exportPdf/ with the flat fields the site's form sends; the answer's
-        ``fileUrl``. Creates nothing on the member's account."""
         resp = await self._request("POST", "/decks/exportPdf/", token=token, json_body=fields)
         url = resp.get("fileUrl") if isinstance(resp, dict) else None
         if not isinstance(url, str) or not url.startswith("https://"):
             raise ArchidektError("contract", "Archidekt's answer had no address for the PDF.")
         return url
-
-    # -- the member's private profile: /users/{id}/private/ ------------------------------------
 
     async def user_private(self: ArchidektClient, token: str, user_id: int) -> dict[str, Any]:
         uid = _id(user_id, "user ID")
@@ -460,7 +390,6 @@ class AccountRequests:
         settings: dict[str, Any] | None = None,
         username: str | None = None,
     ) -> dict[str, Any]:
-        """One group a call, as the site sends them; only the known keys go."""
         body: dict[str, Any] = {}
         if profile:
             bad = set(profile) - set(PROFILE_KEYS) - set(COLLECTION_KEYS)
@@ -488,8 +417,6 @@ class AccountRequests:
         uid = _id(user_id, "user ID")
         return await self._request("PUT", f"/users/uploadAvatar/{uid}/", token=token, upload=(picture, name))
 
-    # -- notifications (reads only: no mark-as-read request was seen in its scripts) ----------------
-
     async def notification_count(self: ArchidektClient, token: str, user_id: int) -> int:
         uid = _id(user_id, "user ID")
         body = await self._request("GET", f"/users/{uid}/notificationCount/", token=token, fresh=True)
@@ -502,8 +429,6 @@ class AccountRequests:
         uid = _id(user_id, "user ID")
         body = await self._request("GET", f"/users/{uid}/notifications/", token=token, fresh=True)
         return _rows(body, "notifications")
-
-    # -- contest entries -------------------------------------------------------------------------
 
     async def contest_entries(
         self: ArchidektClient, token: str | None, thread_id: int

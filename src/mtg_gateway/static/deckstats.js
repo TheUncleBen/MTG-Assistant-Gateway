@@ -1,21 +1,15 @@
-/* Deck page statistics: Archidekt's extra stats controls. The server draws every variant (curve by
-   None / Type / Category, colours as Bar or Pie, production from all cards or lands only); this
-   shows the chosen one without a reload, remembers the choice on the member's account, and lets a click on
-   a chart part (a curve bar or segment, a colour slice, a legend entry, a quantity row) show just
-   those cards in the deck list above, with a "Show all cards" button to go back. */
 (function () {
   "use strict";
   var stats = document.getElementById("stats");
   if (!stats) return;
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
-  var KEY = "deckstats";  // kept on the account (0.7.29, prefs.js)
+  var KEY = "deckstats";
   var store = window.MtgPrefs;
   var kept = store ? store.get(KEY) : null;
   var prefs = {};
   if (kept && typeof kept === "object") Object.keys(kept).forEach(function (k) { prefs[k] = kept[k]; });
   function save() { if (store) store.set(KEY, prefs); }
 
-  // -- the toggles -------------------------------------------------------------------------
   function show(box, attr, value) {
     $$("[" + attr + "]", box).forEach(function (el) { el.hidden = el.getAttribute(attr) !== value; });
   }
@@ -49,7 +43,6 @@
     save();
   });
 
-  // -- a click on a chart part focuses its cards in the deck list ---------------------------
   var cards = document.getElementById("cards");
   if (!cards) return;
   var q = document.getElementById("q");
@@ -116,6 +109,5 @@
     if (el === current) { clear(); return; }
     focusOn(el);
   });
-  // typing in the deck's own filter takes over from a stats focus
   if (q) q.addEventListener("input", function () { if (current) clear(true); });
 })();

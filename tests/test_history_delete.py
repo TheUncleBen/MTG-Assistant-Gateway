@@ -1,8 +1,3 @@
-"""Deleting one report or one snapshot (0.7.46): a Delete on each History row's menu, its Details and
-the report's page opens the shared confirm box with its solid red button; the delete is the member's
-own, CSRF-checked and recorded in their activity. A snapshot a waiting restore puts back can't be
-deleted, and says why. The assistant's tools never delete: they hand the member the box to press."""
-
 from __future__ import annotations
 
 import html
@@ -20,7 +15,7 @@ from .test_history_page import store_report
 stack_options = stack_with(COMPANION)
 
 
-def _snapshot(db, sub: str, sid: str) -> None:  # noqa: ANN001
+def _snapshot(db, sub: str, sid: str) -> None:
     db.save_snapshot(
         sid,
         owner_sub=sub,
@@ -37,7 +32,7 @@ def _csrf(text: str) -> str:
     return m.group(1)
 
 
-def _events(db, sub: str, event: str) -> list[dict]:  # noqa: ANN001
+def _events(db, sub: str, event: str) -> list[dict]:
     return [r for r in db.audit_for_user(sub, 200) if r["event"] == event]
 
 
@@ -47,8 +42,6 @@ async def test_a_report_is_deleted_from_its_history_details_after_the_confirm_bo
         gw = stack.h.app.state.gateway
         sub = gw.db._one("SELECT sub FROM users", ())["sub"]
         store_report(gw.db, sub, "rep_del", taken_at=int(time.time()) - 60)
-        # a test's one home is its report page (owner decision C7): History's old Details address
-        # opens it, with its confirm box when the address asks for it
         moved = await b.http.get("/history?open=r-rep_del", headers=NAV, follow_redirects=False)
         assert moved.status_code == 303 and moved.headers["location"] == "/history/reports/rep_del"
         asked = await b.http.get("/history?open=r-rep_del&box=delete", headers=NAV, follow_redirects=False)
@@ -59,7 +52,6 @@ async def test_a_report_is_deleted_from_its_history_details_after_the_confirm_bo
         box = opened.split("id='rep-del'", 1)[1][:3000]
         assert "Delete this report?" in opened and "data-open" in box[:120]
         assert "action='/history/reports/rep_del/delete'" in box
-        # no CSRF token: refused, nothing deleted
         r = await b.http.post("/history/reports/rep_del/delete", data={})
         assert r.status_code == 403 and gw.reports.list(sub, None)
         r = await b.http.post("/history/reports/rep_del/delete", data={"csrf": _csrf(opened)})
@@ -68,7 +60,6 @@ async def test_a_report_is_deleted_from_its_history_details_after_the_confirm_bo
         assert [e["detail"]["report_id"] for e in _events(gw.db, sub, "report_deleted")] == ["rep_del"]
         after = (await b.http.get("/history?deleted=report", headers=NAV)).text
         assert "The report was deleted." in after
-        # again: it is gone, and says so
         r = await b.http.post("/history/reports/rep_del/delete", data={"csrf": _csrf(opened)})
         assert r.status_code == 404
     finally:
@@ -131,8 +122,6 @@ async def test_a_snapshot_is_deleted_unless_a_waiting_restore_puts_it_back(stack
 
 
 def test_the_delete_itself_checks_the_backup_hold_again(tmp_path: Path) -> None:
-    """The route checks ``snapshot_held`` first, but a backup delete queued after that check still
-    keeps the snapshot: the delete checks both holds in its own transaction."""
     db = Database(tmp_path / "g.sqlite")
     db.upsert_user("alice", email=None, name=None, preferred_username=None, groups=[])
     _snapshot(db, "alice", "snapbackup")

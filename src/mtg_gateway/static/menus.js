@@ -1,17 +1,3 @@
-/* The deck, folder, card and row menus and their boxes, on every signed-in page (after
-   static/box.js, the box every pop-up shares, window.MtgBox, and static/cardmenu.js, the menu
-   layer, window.MtgMenu).
-
-   Deck tiles (My decks, Home, deck search, precons, profiles: li.deck with data-deck-id) and
-   folder tiles (li.folder with data-folder-id) get their menu from a right-click, a press and
-   hold, their ⋮ or Shift+F10; the tile itself still opens on a click. The menu's boxes call the
-   JSON routes of companion_folders.py (rename, move, delete and export a deck; a new folder,
-   rename, move and delete a folder) and reload My decks with its ?ok= notice when they are done.
-   "+ New folder" in My decks' heading opens the new folder box. On the deck Settings page the
-   collaborator forms ask in a box before they are sent (the confirm page's address still works).
-   Card rows on the Collection (its own ⋮ stays the Details form; the menu has Details… too), the
-   Watchlist and the compare page, and the rows of the Proposals, History, Reports and Watchlist
-   tables, get a menu of the actions the row has today. */
 (function () {
   "use strict";
   var Menu = window.MtgMenu, Box = window.MtgBox, Card = window.MtgCardMenu;
@@ -23,7 +9,6 @@
   var TOP = "No folder";
   var NO_NET = "No connection; nothing was changed.";
 
-  // -- small shared pieces -----------------------------------------------------------------------
   function hiddenForm(action, fields) {
     var f = el("form");
     f.method = "post";
@@ -57,7 +42,6 @@
     i.autocomplete = "off";
     if (o.maxlength) i.maxLength = o.maxlength;
     if (o.placeholder) i.placeholder = o.placeholder;
-    // shorter hints, for a box too narrow for the full one (topbar.js shows the longest that fits)
     if (o.shorter) i.setAttribute("data-ph", o.shorter);
     return i;
   }
@@ -72,7 +56,6 @@
     var pr = window.MtgFetch.problem(d, null);
     box.note(d && (d.signedOut || d.noConnection) ? pr.text : ((d && d.message) || NO_NET), true, pr.actions);
   }
-  // where My decks goes after a box: the open folder, and the notice the gateway named
   function currentFolder() {
     var i = $("#listform input[name=folder]");
     var v = i ? i.value : new URLSearchParams(location.search).get("folder");
@@ -87,7 +70,6 @@
   }
   var SAID = { saved: "Deck renamed on Archidekt.", moved: "Deck moved on Archidekt." };
   function onDecks() { return location.pathname === "/decks"; }
-  // the typed-name gate of the delete boxes: the name, in any capitals, enables the red button
   function typedGate(input, name, button) {
     var check = function () {
       var ok = Menu.norm(input.value) === Menu.norm(name);
@@ -97,8 +79,6 @@
     input.addEventListener("input", check);
     check();
   }
-  // the folder tree as radios, the top level first; skip: folder ids left out (a folder cannot
-  // go inside itself); current: the checked one (null: the top level)
   function treeRadios(info, current, skip, name) {
     var wrap = el("div", "tree");
     wrap.setAttribute("role", "radiogroup");
@@ -108,7 +88,7 @@
     rows.forEach(function (f) {
       if (f.id !== null && skip[f.id]) return;
       var lab = el("label");
-      lab.style.paddingLeft = (0.4 + 1.2 * Math.max(0, f.depth - 1)) + "rem";
+      lab.style.paddingLeft = "calc(.4rem + " + Math.max(0, f.depth - 1) + " * min(1.2rem, 18px))";
       var r = el("input");
       r.type = "radio";
       r.name = name || "mv";
@@ -116,7 +96,9 @@
       r.checked = known ? f.id === current : f.id === null;
       lab.appendChild(r);
       lab.appendChild(Menu.icon(f.id === null ? "decks" : "folder"));
-      lab.appendChild(document.createTextNode(" " + f.name));
+      var nm = el("span", "nm");
+      nm.textContent = f.name;
+      lab.appendChild(nm);
       wrap.appendChild(lab);
     });
     return wrap;
@@ -125,7 +107,6 @@
     var r = $("input[name=" + (name || "mv") + "]:checked", wrap);
     return r ? (r.value ? Number(r.value) : null) : null;
   }
-  // a folder and every folder inside it
   function familyOf(info, fid) {
     var out = {};
     out[fid] = true;
@@ -153,7 +134,6 @@
     return s;
   }
 
-  // -- deck boxes --------------------------------------------------------------------------------
   function renameDeck(d) {
     var input = textInput(d.name, { maxlength: 200 });
     var ok = Box.button("Rename", "primary", function () {
@@ -206,7 +186,6 @@
       box.setTitle("Delete “" + name + "”?");
       var body = el("div", "stack");
       var n = info.cards || 0;
-      // no copy on Archidekt for a delete: the words of decks.DELETE_KEPT_NOTE
       body.appendChild(el("p", null, "This deletes the deck (" + n + " card" + (n === 1 ? "" : "s") + ") from your Archidekt account. "
         + "A snapshot of the deck is kept under History, but no copy is made on Archidekt, and a snapshot can't be restored onto a deleted deck; History can make a new deck from it. Archidekt itself has no undo for a deleted deck."));
       var input = textInput("", { maxlength: 200, placeholder: name, shorter: "Deck name|Name" });
@@ -249,7 +228,6 @@
       function show(i) {
         buttons.forEach(function (b, k) { b.setAttribute("aria-selected", k === i ? "true" : "false"); b.tabIndex = k === i ? 0 : -1; });
         var text = tabs[i][1];
-        // shown or not by style: the page's own display rules would win over the hidden attribute
         area.style.display = text === null ? "none" : "";
         files.style.display = text !== null ? "none" : "";
         copy.style.display = text === null ? "none" : "";
@@ -260,14 +238,6 @@
         b.type = "button";
         b.setAttribute("role", "tab");
         b.addEventListener("click", function () { show(i); });
-        b.addEventListener("keydown", function (e) {
-          if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-            e.preventDefault();
-            var k = (i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
-            show(k);
-            buttons[k].focus();
-          }
-        });
         buttons.push(b);
         bar.appendChild(b);
       });
@@ -326,12 +296,10 @@
     });
   }
   function watchDeck(d) {
-    // the Watchlist page's own "Watch deck" form, as a press there
     submitForm("/watchlist", { action: "add_deck", deck: typeof d === "object" ? d.id : d });
   }
-  window.MtgDeckWatch = watchDeck; // the deck page's menu (deck.js) reuses it
+  window.MtgDeckWatch = watchDeck;
 
-  // -- the deck menu -----------------------------------------------------------------------------
   function deckOf(node) {
     var li = node && node.closest ? node.closest("li.deck[data-deck-id], .rd[data-deck-id]") : null;
     if (!li) return null;
@@ -339,12 +307,10 @@
     return {
       el: li, id: li.getAttribute("data-deck-id"), name: li.getAttribute("data-deck-name") || "Unnamed deck",
       own: li.getAttribute("data-own") === "1", folder: li.getAttribute("data-folder") || "",
-      pkg: li.getAttribute("data-package") === "1", // a card package (My decks marks them, decks.js)
+      pkg: li.getAttribute("data-package") === "1",
       href: a ? a.getAttribute("href") : "/decks/" + li.getAttribute("data-deck-id"), focus: a || li
     };
   }
-  // Add to a deck… on a package's tile: pick one of the member's decks, then that deck's page
-  // opens with the Add a package box on it and the package picked (deck_extras.py)
   function addPackageToDeck(d) {
     var box = Box.open({ title: "Add “" + d.name + "” to a deck", body: loading("Reading your decks…"), actions: [cancelButton()], returnFocus: d.focus });
     getJSON("/api/decks/mine").then(function (r) {
@@ -367,12 +333,11 @@
       box.focusFirst();
     }, function () { failed(box); });
   }
-  function inApp() { return !!window.MtgNative; }  // the Android app's bridge
+  function inApp() { return !!window.MtgNative; }
   function deckItems(d) {
     var id = enc(d.id), items = [];
     var archidekt = "https://archidekt.com/decks/" + id;
     items.push(link("Open", "eye", d.href));
-    // the app has no tabs (the owner, 2026-10-25): a website-only item
     if (!inApp()) items.push(link("Open in a new tab", "external", d.href, { ext: true }));
     items.push(sep());
     if (!d.own) items.push(item("Clone into my decks", "clone", function () { submitForm("/decks/" + id + "/clone", {}); }));
@@ -404,7 +369,6 @@
     Menu.open({ head: d.name, label: "Deck: " + d.name, items: deckItems(d), focusBack: d.focus }, x, y);
   }
 
-  // -- folder boxes ------------------------------------------------------------------------------
   function newFolder(inside, focus) {
     var box = Box.open({ title: "New folder", body: loading(), actions: [cancelButton()], returnFocus: focus });
     getJSON("/decks/api/folders").then(function (info) {
@@ -491,8 +455,6 @@
     }, function () { failed(box); });
   }
   function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
-  // The backup folder sits inside the folder being moved or deleted: when the gateway can move it
-  // to the top level, the box offers that, then asks about the folder again (again()).
   function backupInTheWay(box, c, title, again) {
     box.setTitle(title);
     box.setBody(el("p", null, c.message || ""));
@@ -543,8 +505,6 @@
           line.textContent = "Saving every deck first…";
           box.setBody(line);
           box.setActions([]);
-          // the box stays until the job ends (Esc and the scrim are refused), so its outcome
-          // is always seen here: My decks with the notice, or what went wrong
           box.lock(true);
           watchJob(r.job, line, box, f);
         }, function () { failed(box); });
@@ -555,10 +515,8 @@
       box.focusFirst();
     }, function () { failed(box); });
   }
-  // the delete runs as a job: its step line until it is done, then My decks with the notice
   function watchJob(job, line, box, f) {
     function ended(text) {
-      // the job is over: the box may be closed again, with the outcome on it
       box.lock(false);
       line.textContent = text;
       line.className = "notice error";
@@ -586,14 +544,13 @@
     setTimeout(tick, 1500);
   }
 
-  // -- the folder menu ---------------------------------------------------------------------------
   function folderOf(node) {
     var li = node && node.closest ? node.closest("li.folder[data-folder-id]") : null;
     if (!li) return null;
     var a = $("a[href]", li);
     return {
       el: li, id: li.getAttribute("data-folder-id"), name: li.getAttribute("data-folder-name") || "",
-      backup: li.hasAttribute("data-backup"),  // the gateway's backup folder: never moved or deleted
+      backup: li.hasAttribute("data-backup"),
       href: a ? a.getAttribute("href") : "/decks?folder=" + li.getAttribute("data-folder-id"), focus: a || li
     };
   }
@@ -621,7 +578,6 @@
     Menu.open({ head: f.name, label: "Folder: " + f.name, items: folderItems(f), focusBack: f.focus }, x, y);
   }
 
-  // -- card rows elsewhere: the Collection, the Watchlist, the compare page ----------------------
   function cardMenuBase(name, o) {
     o = o || {};
     var spec = {
@@ -704,8 +660,6 @@
     var tr = node && node.closest ? node.closest(".tr[id^='wr-']") : null;
     return tr;
   }
-  // a watchlist list's head (mockup screen 8): its ⋮, a right-click or a hold open Rename list…
-  // and Delete list…; "Not in a list" has no menu of its own
   function watchGroupOf(node) {
     var head = node && node.closest ? node.closest(".watch-page .tr.wgrp[data-list]") : null;
     return head && head.getAttribute("data-list") ? head : null;
@@ -720,12 +674,8 @@
     ];
     Menu.open({ head: name, label: "List: " + name, items: items, focusBack: $("summary.kebab", head) || head }, x, y);
   }
-  // a list's row in the Binder page's library (binder_hub, One Binder 0.7.47; before it Binder ›
-  // Lists, lists_page): its ⋮, a right-click or a hold open
-  // the same Rename list… and Delete list… as the list's head on the Watchlist (the links of its
-  // no-script drop-down, which open the Watchlist with that box)
   function listRowOf(node) {
-    var row = node && node.closest ? node.closest(".lp-hub .yrow.wlrow, .bn-lib .yrow.wlrow") : null;
+    var row = node && node.closest ? node.closest(".bn-lib .yrow.wlrow") : null;
     return row && $("details.rowmenu", row) ? row : null;
   }
   function openListRowMenu(row, x, y) {
@@ -742,8 +692,6 @@
     var wx = document.getElementById("wx-" + key);
     var more = $(".act .more", tr);
     var alert = item("Price alert…", "tag", function () {
-      // a card row: its alert form as a box (M16), posting as the in-row form does; a row that is
-      // already open, or a deck row (no alert fields), opens the row's details instead
       var inRow = wx ? $("form.wx-alert", wx) : null;
       if (inRow && Box && !(more && more.getAttribute("aria-expanded") === "true")) { alertBox(tr, inRow, more || tr); return; }
       if (more && more.getAttribute("aria-expanded") !== "true") more.click();
@@ -753,10 +701,9 @@
     var rmBtn = wx ? $("form.rm button, button[form^='rm-']", wx) : null;
     var remove = rmBtn ? item("Stop watching", "eye-off", function () { rmBtn.click(); }, { danger: true }) : null;
     var card = $(".wcard[data-card]", tr);
+    var details = more ? item(more.getAttribute("aria-expanded") === "true" ? "Close details" : "Details", "stats", function () { more.click(); }) : null;
     if (card) {
       var name = card.getAttribute("data-card");
-      // Details opens the row in place; Move to list… selects this row alone and opens the Move box
-      var details = more ? item(more.getAttribute("aria-expanded") === "true" ? "Close details" : "Details", "stats", function () { more.click(); }) : null;
       var W = window.MtgWatchlist;
       var move = W && $("#w-move") ? item("Move to list…", "folder", function () { W.selectOnly(tr); W.open("w-move", more || tr); }) : null;
       Card.open(cardMenuBase(name, {
@@ -769,6 +716,7 @@
     var name2 = title ? title.textContent.trim() : "Deck";
     var items = [];
     if (open) items.push(link("Open", "eye", open.getAttribute("href")));
+    if (details) items.push(details);
     items.push(alert);
     if (remove) { items.push(sep()); items.push(remove); }
     Menu.open({ head: name2, label: "Deck: " + name2, items: items, focusBack: more || tr }, x, y);
@@ -777,20 +725,14 @@
     if (!node || !node.closest) return null;
     var b = node.closest("button.cardlink[data-card]");
     if (b) return b;
-    // the row's ⋮ beside the card button (the Compare page's rows)
     var row = node.closest(".kebab") ? node.closest(".tr, li") : null;
     return row ? $("button.cardlink[data-card]", row) : null;
   }
   function openCardLinkMenu(b, x, y) {
     var name = b.getAttribute("data-card");
-    // once the menu has closed (its Back step would close a viewer opened before)
     var open = function () { Menu.whenClosed(function () { b.click(); }); };
     Card.open(cardMenuBase(name, { onOpen: open, focus: b }), x, y);
   }
-  // A card name drawn as a button opens the card when clicked (the owner, 2026-10-28: the report's names
-  // did nothing): in the card viewer when the page has it (static/cardview.js), its text and
-  // picture read by name, else on Card search. A page with its own use for the click (the
-  // Compare page, My card models' link to Card search) handles it first.
   function openCardLink(b) {
     var name = b.getAttribute("data-card") || "";
     var View = window.MtgCardView;
@@ -816,7 +758,6 @@
     openCardLink(b);
   });
 
-  // -- the list pages' rows: Proposals, History, Reports ------------------------------------------
   function proposalRowOf(node) {
     var tr = node && node.closest ? node.closest(".pr-table .tr") : null;
     return tr && !tr.classList.contains("group") && !tr.classList.contains("th") && $("a[href^='/proposals/']", tr) ? tr : null;
@@ -830,22 +771,17 @@
     if (pick) {
       var risk = pick.getAttribute("data-risk") || "";
       var form = pick.form;
-      // Apply and Reject check this row alone and press the bar's own button, so the same box
-      // asks as for a checked row (Reject's red box with its reason, Apply's box with the plan);
-      // without the bar's script the form goes as it is and the server asks on its page
       var send = function (action) {
         var picks = $$("input[name=pick]", form);
         var was = picks.filter(function (p) { return p.checked; });
         picks.forEach(function (p) { p.checked = p === pick; });
         form.dispatchEvent(new Event("change", { bubbles: true }));
         var btn = $(".ui-bar button[name=action][value=" + action + "], .wbar button[name=action][value=" + action + "]", form);
-        // "Keep it" (the box gone, nothing sent) puts the picks back as they were
         var restore = function () {
           var watch = new MutationObserver(function () {
-            // Apply's box comes from the server: still asking (data-busy) is not "Keep it"
             if (document.querySelector(".mtgbox-scrim") || (btn && btn.hasAttribute("data-busy"))) return;
             watch.disconnect();
-            if ($("input[name=action]", form)) return;  // sent: the page is leaving
+            if ($("input[name=action]", form)) return;
             picks.forEach(function (p) { p.checked = was.indexOf(p) !== -1; });
             form.dispatchEvent(new Event("change", { bubbles: true }));
           });
@@ -859,8 +795,6 @@
           form.submit();
         });
       };
-      // only a change a press here may apply: a deck delete, or a change that needs its review
-      // page, is approved there
       if (form && (risk === "low" || risk === "high")) items.push(item("Apply", "check", function () { send("apply"); }));
       if (form) items.push(item("Reject", "x", function () { send("reject"); }, { danger: true }));
     }
@@ -874,12 +808,10 @@
   function openHistoryMenu(tr, x, y) {
     var name = $(".title .t", tr) ? $(".title .t", tr).textContent.trim() : "";
     var details = $(".act a[href*='open=']", tr), restore = $("form.hy-restore button", tr);
-    var remake = $("form.hy-new-deck button", tr);  // a deleted deck's snapshot
+    var remake = $("form.hy-new-deck button", tr);
     var report = $("a[href^='/history/reports/']", tr), deck = tr.getAttribute("data-deck");
-    var deckHref = tr.getAttribute("data-deck-href") || (deck ? "/decks/" + enc(deck) : "");  // a lists change opens My lists
-    var test = $("form.hy-test button", tr);  // the forms stay in the row, out of sight, for the menu
-    // the review page of a change (or the one a snapshot was taken before) and the snapshot's
-    // backup copy: links the row carries, never capsules in its line (review 2, L9)
+    var deckHref = tr.getAttribute("data-deck-href") || (deck ? "/decks/" + enc(deck) : "");
+    var test = $("form.hy-test button", tr);
     var review = tr.getAttribute("data-review"), backup = tr.getAttribute("data-backup");
     var items = [];
     if (details) items.push(link("Details", "eye", details.getAttribute("href")));
@@ -891,11 +823,9 @@
     if (test) items.push(item("Test this version", "report", function () { test.click(); }));
     if (deckHref) {
       items.push(sep());
-      // a lists change (templates, tags, pins) opens Binder › Lists, where those lists live
       var lists = deckHref === "/lists" || deckHref === "/collection/lists";
       items.push(lists ? link("Open Binder › Lists", "list", "/collection/lists") : link("Open the deck", "decks", deckHref));
     }
-    // a report or a snapshot: its Details with the confirm box open (restores are proposals)
     var chev = $("a.chev[href*='open=']", tr), dh = (details || chev) ? (details || chev).getAttribute("href") : "";
     if (/[?&]open=[sr]-/.test(dh)) { items.push(sep()); items.push(link("Delete…", "trash", dh + "&box=delete", { danger: true })); }
     Menu.open({ head: name, label: "History: " + name, items: items, focusBack: details || report || tr }, x, y);
@@ -923,10 +853,8 @@
     Menu.open({ head: name, label: "Report: " + name, items: items, focusBack: open }, x, y);
   }
 
-  // -- a saved card model's row (the Card models page, card_models_view.py) ------------------------
   function modelRowOf(node) {
     var li = node && node.closest ? node.closest(".mm-list li.mm-item[data-card]") : null;
-    // the row's own buttons act on a tap; the row and its ⋮ open the menu
     return li && !(node.closest(".mm-acts") && !node.closest(".kebab")) ? li : null;
   }
   function openModelMenu(li, x, y) {
@@ -945,7 +873,6 @@
     Menu.open({ head: name, label: "Card model: " + name, items: items, focusBack: $(".kebab", li) || sum }, x, y);
   }
 
-  // -- the ways in, for every kind at once ------------------------------------------------------
   var KINDS = [
     { of: modelRowOf, open: openModelMenu },
     { of: deckOf, open: openDeckMenu, el: function (d) { return d.el; } },
@@ -970,27 +897,19 @@
   }
   Menu.bind(document, {
     itemOf: itemOf,
-    // a hold on a Binder tile's picture (button.thumbbtn, most of the tile) opens the row's
-    // menu, as a hold on a deck tile's link does (0.7.46 audit D08); other buttons act on a tap
     skip: "button:not(.thumbbtn), input, select, textarea, summary:not(.mm-sum), form.qty, form.rm, .wbtn",
     button: ".kebab",
     open: function (node, x, y) { node.__mtgKind.open(node, x, y); }
   });
 
-  // the rows' ⋮: added here so the tables keep their markup
   function decorate() {
-    // inside the row's action cell when that is a container; beside the title (never inside its
-    // link) when the open action is the link itself, as the rows are a grid of fixed columns
     $$(".hy-table .tr, .rp-t .tr, .tr[id^='wr-'], .pr-table .tr").forEach(function (tr) {
       if ($(".kebab", tr)) return;
       var kind = historyRowOf(tr) || reportRowOf(tr) || watchRowOf(tr) || proposalRowOf(tr);
       if (!kind) return;
       var t = $(".title .t", tr), act = $(".act", tr);
-      var k = Menu.kebab("Menu for " + (t ? t.textContent.replace(/\s+/g, " ").trim() : "this row"));
-      if (act && act.tagName !== "A") { act.appendChild(k); return; }
-      if (!t) return;
-      k.classList.add("inline");
-      t.parentNode.insertBefore(k, t);  // before the name: the float sits on its first line
+      if (!act) return;
+      act.appendChild(Menu.kebab("Menu for " + (t ? t.textContent.replace(/\s+/g, " ").trim() : "this row")));
     });
     $$(".home .recent a[data-deck-id]").forEach(function (a) {
       if (a.parentNode.classList.contains("rd")) return;
@@ -1005,9 +924,8 @@
   }
   decorate();
   document.addEventListener("decks:loaded", decorate);
-  document.addEventListener("rows:loaded", decorate);  // Load more brought rows (reports.js)
+  document.addEventListener("rows:loaded", decorate);
 
-  // -- My decks' heading: + New folder -----------------------------------------------------------
   document.addEventListener("click", function (e) {
     var b = e.target.closest ? e.target.closest("[data-new-folder]") : null;
     if (!b) return;
@@ -1015,15 +933,8 @@
     newFolder(currentFolder() || null, b);
   });
 
-  // -- the deck Settings page: Save categories asks first when an assistant's version would wait --
-  // (modes.hand_edit_confirm: the commander, from a Premier switch changed anywhere or the name or
-  // a switch of the Commander category or one holding the commander; or which cards count, from a
-  // Not in deck switch or a rename to or from Sideboard or Maybeboard. The words are the backend's,
-  // on the section; without scripts the gateway asks on a page of its own)
   var cats = $("#categories[data-confirm]");
   var countsByName = ["sideboard", "maybeboard"];
-  // the boxes' titles and sentences are the backend's (modes.CATEGORY_WORDS, on the section), with
-  // {name}, {n} and {names} filled in here; a key with a _one form takes it for one card or category
   var WORDS = {};
   try { WORDS = JSON.parse((cats && cats.getAttribute("data-words")) || "{}"); } catch (err) { WORDS = {}; }
   function words(key, fill) {
@@ -1035,8 +946,6 @@
     var q = names.map(function (x) { return "“" + x + "”"; });
     return q.length < 2 ? q.join("") : q.slice(0, -1).join(", ") + " and " + q[q.length - 1];
   }
-  // opts: title (the box's), text (its first sentence), ok, extra (more of the body), danger
-  // (the final solid red button, with "Keep it" as the way back), icon, submitter
   function catConfirm(form, opts) {
     var body = el("div", "stack");
     body.appendChild(el("p", null, opts.text || ""));
@@ -1051,11 +960,8 @@
           c.type = "hidden"; c.name = name; c.value = value;
           form.appendChild(c);
         }
-        // a picked target is a yes to the delete only: the gateway asks once more on its own page
-        // when the pick makes the cards commanders or changes which cards count
         var pick = $("select", body);
         hidden(pick ? "move_ok" : "confirmed", "1");
-        // form.submit() sends no button: the pressed one's value goes along by hand
         if (submitter && submitter.name) hidden(submitter.name, submitter.value);
         if (pick) hidden("move_cards_to", pick.value);
         box.busy(true);
@@ -1074,10 +980,8 @@
     var form = e.target;
     if (!form.matches || !form.matches("form") || $("input[name=confirmed], input[name=move_ok]", form)) return;
     var by = e.submitter || null;
-    // a row's Delete, and Delete unused: always asked, with where a category's cards go (Archidekt
-    // only deletes an empty category, so they move first)
     if (form.id === "catdel" || form.id === "catunused") {
-      if (!by) return;  // no idea which was pressed: the gateway's own confirmation page asks
+      if (!by) return;
       e.preventDefault();
       var extra = null, okText = "", title = "";
       if (form.id === "catdel") {
@@ -1094,7 +998,6 @@
           lab.setAttribute("for", "move_to_box");
           var sel = el("select");
           sel.id = "move_to_box";
-          // nothing picked to start with (the first category is often Commander): Delete waits for a pick
           var none = el("option", null, "Pick a category…");
           none.value = ""; none.disabled = true; none.hidden = true; none.selected = true;
           sel.appendChild(none);
@@ -1106,8 +1009,6 @@
           });
           extra.appendChild(lab);
           extra.appendChild(sel);
-          // the pick itself can make the cards commanders, or take them in or out of the deck:
-          // said here as soon as it is picked (the gateway asks once more on its own page)
           var warn = el("p", "notice warn");
           warn.setAttribute("data-move-warn", "");
           warn.setAttribute("role", "status");
@@ -1118,7 +1019,6 @@
             var c = li && $("input[name^=" + key + "_]", li);
             return !!(c && c.defaultChecked);
           };
-          // the member is moving cards, not changing a category: the move sentences, by count
           var note = function () {
             var to = sel.value, li = row(to), from = row(name);
             var text = "";
@@ -1133,7 +1033,6 @@
           extra.appendChild(warn);
         }
       } else {
-        // Delete unused: the title and button count them, and the list names each one
         var unusedNames = [];
         try { unusedNames = JSON.parse(by.getAttribute("data-names") || "[]"); } catch (err) { unusedNames = []; }
         var fill = { n: unusedNames.length, name: unusedNames[0] || "", names: quotedList(unusedNames) };
@@ -1153,8 +1052,6 @@
       return;
     }
     if (form.id === "catnew") {
-      // a category is being created, not changed: the create titles and sentences (Premier wins
-      // when both apply)
       var nm = (($("input[name=category]", form) || {}).value || "").trim();
       var p = $("input[name=premier]", form), nd = $("input[name=not_in_deck]", form);
       var kind = p && p.checked ? "create_commander" :
@@ -1184,7 +1081,6 @@
       ok: "Save categories", icon: "check", submitter: $("button[name=action][value=save]", form) });
   });
 
-  // -- the deck Settings page: the collaborator forms ask in a box first ------------------------
   var collab = $("#collaborators[data-deck-name]");
   if (collab) collab.addEventListener("submit", function (e) {
     var form = e.target;
@@ -1195,7 +1091,6 @@
     if (!who || (action !== "add" && action !== "remove")) return;
     var listed = action === "add" && $("#collabname", form) ? $("#collabname", form).getAttribute("data-options") : null;
     if (listed) {
-      // when the page knows who is followed, someone else goes straight to the gateway, which says why not
       var people = [];
       try { people = JSON.parse(listed); } catch (err) { people = []; }
       var low = who.toLowerCase();
@@ -1207,7 +1102,6 @@
     var box = Box.open({
       title: adding ? "Let “" + who + "” edit “" + deck + "” on Archidekt?" : "Stop “" + who + "” editing “" + deck + "” on Archidekt?",
       body: adding ? el("p", "muted small", collab.getAttribute("data-note") || "") : el("p", null, "“" + who + "” can no longer change this deck. You can add them again later."),
-      // adding is the box's one orange button; removing ends on the solid red one (red outline before it)
       actions: [cancelButton(), Box.button(adding ? "Add “" + who + "”" : "Remove “" + who + "”", adding ? "primary" : "danger", function () {
         var c = el("input");
         c.type = "hidden"; c.name = "confirmed"; c.value = "1";

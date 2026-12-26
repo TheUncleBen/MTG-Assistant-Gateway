@@ -1,5 +1,3 @@
-"""Per-day counters and the MCP middleware that feeds them."""
-
 from __future__ import annotations
 
 import datetime as _dt
@@ -29,10 +27,10 @@ def test_record_upserts_per_day_user_kind_name(db: Database) -> None:
     assert m.today() == today
     m.record("tool", "whoami", "u1")
     m.record("tool", "whoami", "u1")
-    m.record("tool", "whoami", None)  # not tied to a user: its own row
+    m.record("tool", "whoami", None)
     m.record("error", "whoami", "u1")
     m.record("api", "GET /decks", "u2", n=5)
-    db.metrics_increment("2000-01-01", "u1", "tool", "ancient", 99)  # outside every window
+    db.metrics_increment("2000-01-01", "u1", "tool", "ancient", 99)
     assert db.metrics_totals(30) == [
         {"kind": "api", "name": "GET /decks", "n": 5},
         {"kind": "tool", "name": "whoami", "n": 3},
@@ -40,7 +38,7 @@ def test_record_upserts_per_day_user_kind_name(db: Database) -> None:
     ]
     assert db.metrics_series(30, kind="tool") == [{"day": today, "kind": "tool", "n": 3}]
     assert {r["kind"] for r in db.metrics_series(7)} == {"api", "tool", "error"}
-    assert db.metrics_series(1) == db.metrics_series(30)  # today is day one of the window
+    assert db.metrics_series(1) == db.metrics_series(30)
     rows = db._conn.execute("SELECT sub, n FROM metrics WHERE name = 'whoami' AND kind = 'tool'").fetchall()
     assert sorted((r["sub"], r["n"]) for r in rows) == [("", 1), ("u1", 2)]
 
@@ -77,7 +75,6 @@ async def test_mcp_middleware_counts_tool_calls_and_errors(db: Database) -> None
         assert (await mw(call, failed))["isError"] is True
         with pytest.raises(RuntimeError):
             await mw(SimpleNamespace(method="tools/call", params={"name": "deck_get"}), raises)
-        # Not a tool call: passed through, not counted.
         assert await mw(SimpleNamespace(method="tools/list", params=None), ok) == {
             "content": [],
             "isError": False,
@@ -86,7 +83,6 @@ async def test_mcp_middleware_counts_tool_calls_and_errors(db: Database) -> None
         await mw(unnamed, ok)
     finally:
         auth_context_var.reset(reset)
-    # Without an authenticated user the count is still taken, under no subject.
     await mw(SimpleNamespace(method="tools/call", params={"name": "whoami"}), ok)
 
     totals = {(t["kind"], t["name"]): t["n"] for t in db.metrics_totals(30)}
@@ -106,5 +102,5 @@ async def test_mcp_middleware_counts_tool_calls_and_errors(db: Database) -> None
 
 def test_record_never_raises(db: Database) -> None:
     m = Metrics(db)
-    db.close()  # the connection is gone: the UPSERT fails, the caller does not
+    db.close()
     m.record("tool", "whoami", "u1")

@@ -15,9 +15,6 @@ from mtg_gateway.db import Database
 
 
 def test_backup_is_also_copied_to_the_copy_folder(tmp_path: Path):
-    """MTG_BACKUP_COPY_DIR (a network share, say): every backup lands there too, owner-only, and
-    old copies are pruned there as well. A copy folder that cannot be written does not cost the
-    main backup; the failure is recorded for the admin page."""
     from mtg_gateway import backup as backup_mod
 
     db = Database(tmp_path / "d" / "g.sqlite")
@@ -42,7 +39,7 @@ def test_backup_copy_dir_setting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     _write_secrets(tmp_path, monkeypatch)
     monkeypatch.setenv("MTG_BACKUP_COPY_DIR", "/copies")
     monkeypatch.delenv("MTG_BACKUP_DIR", raising=False)
-    assert load_settings().backup_copy_dir is None  # no backups, so nothing to copy
+    assert load_settings().backup_copy_dir is None
     monkeypatch.setenv("MTG_BACKUP_DIR", "/backups")
     assert load_settings().backup_copy_dir == Path("/copies")
     monkeypatch.delenv("MTG_BACKUP_COPY_DIR")
@@ -141,7 +138,7 @@ async def test_pacer_releases_lock_when_cancelled() -> None:
 
     pacer = Pacer(0.5)
     async with pacer:
-        pass  # sets the next allowed time half a second out
+        pass
 
     async def waiter() -> None:
         async with pacer:
@@ -153,7 +150,7 @@ async def test_pacer_releases_lock_when_cancelled() -> None:
     with pytest.raises(asyncio.CancelledError):
         await task
     assert not pacer._lock.locked()
-    pacer._open_until = 1e12  # breaker open
+    pacer._open_until = 1e12
     with pytest.raises(ArchidektError):
         async with pacer:
             pass
@@ -181,17 +178,16 @@ def test_stuck_applying_proposals_are_failed_by_purge(tmp_path) -> None:
     assert db.claim_proposal("p1", "u")
     started = db.get_proposal("p1", "u")["applied_at"]
     assert started
-    # Recording the snapshot mid-apply must not clear the start time (regression).
     db.finish_proposal("p1", state="applying", snapshot_id="snap")
     assert db.get_proposal("p1", "u")["applied_at"] == started
     with db.tx() as c:
         c.execute("UPDATE proposals SET created_at = ? WHERE id = 'p1'", (int(time.time()) - 7200,))
     db.purge_expired()
-    assert db.get_proposal("p1", "u")["state"] == "applying"  # old proposal, but the apply just started
+    assert db.get_proposal("p1", "u")["state"] == "applying"
     with db.tx() as c:
         c.execute("UPDATE proposals SET applied_at = ? WHERE id = 'p1'", (int(time.time()) - 2 * 3600,))
     db.purge_expired()
-    assert db.get_proposal("p1", "u")["state"] == "applying"  # a long background apply may still run
+    assert db.get_proposal("p1", "u")["state"] == "applying"
     with db.tx() as c:
         c.execute("UPDATE proposals SET applied_at = ? WHERE id = 'p1'", (int(time.time()) - 7 * 3600,))
     db.purge_expired()
@@ -213,8 +209,6 @@ def test_trusted_proxies_default_and_override(tmp_path: Path, monkeypatch: pytes
 def test_settings_page_values_are_not_read_from_the_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """Tuning values live on the Settings page only: a variable left from an old stack changes
-    nothing and locks nothing."""
     _write_secrets(tmp_path, monkeypatch)
     monkeypatch.setenv("MTG_SCRYFALL_LOOKUP_INTERVAL", "1.25")
     monkeypatch.setenv("MTG_SCAN_MIN_OCR_CONFIDENCE", "35")
@@ -226,7 +220,7 @@ def test_settings_page_values_are_not_read_from_the_environment(
 
 def test_backup_is_owner_only_even_with_a_loose_umask(tmp_path: Path):
     db = Database(tmp_path / "d" / "g.sqlite")
-    old = os.umask(0o022)  # what `docker exec ... mtg-gateway backup` runs with
+    old = os.umask(0o022)
     try:
         out = export_now(db, tmp_path / "b", keep_days=14)
     finally:
@@ -248,7 +242,6 @@ def test_backup_copy_never_writes_through_a_link_at_its_temporary_name(tmp_path:
 
     def open_then_swap(path, flags, mode=0o777):
         fd = real_open(path, flags, mode)
-        # someone with write access to a shared copy folder swaps a link in at the temporary name
         if str(path).endswith(".tmp"):
             Path(path).unlink()
             Path(path).symlink_to(victim)
@@ -258,7 +251,7 @@ def test_backup_copy_never_writes_through_a_link_at_its_temporary_name(tmp_path:
     with pytest.raises(OSError):
         backup_module.copy_backup(src, copy_dir, 30)
     assert victim.read_bytes() == b"keep me"
-    assert not (copy_dir / src.name).exists()  # no link left behind as a backup
+    assert not (copy_dir / src.name).exists()
 
 
 async def test_health_probes_mystic_forge_once_for_many_callers():
@@ -283,8 +276,6 @@ async def test_health_probes_mystic_forge_once_for_many_callers():
 
 
 async def test_health_retries_a_failed_probe_sooner_than_a_good_one(monkeypatch):
-    """Mystic Forge starts after the gateway: a "down" answer is held for a few seconds only,
-    an "ok" answer for the usual half minute."""
     import contextlib
 
     from mtg_gateway import mf_proxy as mod
@@ -307,9 +298,9 @@ async def test_health_retries_a_failed_probe_sooner_than_a_good_one(monkeypatch)
     assert await proxy.healthy() is False and await proxy.healthy() is False and len(probes) == 1
     up["x"] = True
     await asyncio.sleep(0.06)
-    assert await proxy.healthy() is True and len(probes) == 2  # probed again once the short hold passed
+    assert await proxy.healthy() is True and len(probes) == 2
     up["x"] = False
-    assert await proxy.healthy() is True and len(probes) == 2  # a good answer is held the full window
+    assert await proxy.healthy() is True and len(probes) == 2
 
 
 def test_backup_is_written_in_a_private_folder_and_leaves_nothing_behind(tmp_path: Path, monkeypatch):
@@ -326,7 +317,6 @@ def test_backup_is_written_in_a_private_folder_and_leaves_nothing_behind(tmp_pat
     monkeypatch.setattr(db, "backup_to", spy)
     backup_dir = tmp_path / "backups"
     dest = backup_module.export_now(db, backup_dir, 30)
-    # SQLite wrote inside a fresh owner-only folder, where nobody else can swap a link in
     assert seen[0].parent != backup_dir and seen[0].parent.parent == backup_dir
     assert dest.exists() and oct(dest.stat().st_mode & 0o777) == "0o600"
     assert [p.name for p in backup_dir.iterdir()] == [dest.name]
@@ -334,9 +324,6 @@ def test_backup_is_written_in_a_private_folder_and_leaves_nothing_behind(tmp_pat
 
 
 def test_stale_work_folders_from_a_crashed_backup_are_swept(tmp_path: Path, caplog):
-    """A backup killed mid-write leaves its private `.backup-*` folder behind; the next backup
-    removes such folders (older than an hour) with the partial copy inside, leaves a young one
-    (another backup may still be writing in it), and never follows a link by that name."""
     db = Database(tmp_path / "g.sqlite")
     b = tmp_path / "b"
     b.mkdir()
@@ -359,12 +346,10 @@ def test_stale_work_folders_from_a_crashed_backup_are_swept(tmp_path: Path, capl
     assert out.exists() and not stale.exists() and young.exists()
     assert (elsewhere / "keep.txt").exists() and link.is_symlink()
     assert sorted(p.name for p in b.iterdir() if not p.name.startswith(".backup-")) == [out.name]
-    assert sweep_work_dirs(b, older_than=0) == 1 and not young.exists()  # the young one, when old enough
+    assert sweep_work_dirs(b, older_than=0) == 1 and not young.exists()
 
 
 def test_a_nightly_backup_keeps_no_phone_key(tmp_path: Path):
-    """A member's notification topic works as their phone's key: the backup leaves it out, so a
-    restored backup asks phones to connect again, and the member's other choices stay."""
     import sqlite3
 
     from mtg_gateway import notify
@@ -375,7 +360,7 @@ def test_a_nightly_backup_keeps_no_phone_key(tmp_path: Path):
         topic = notify.new_topic(db, "u1")
         notify.save_prefs(db, "u1", ntfy_topic=topic, ntfy_on=True, on_reports=True)
         out = export_now(db, tmp_path / "b", keep_days=14)
-        assert notify.prefs(db, "u1")["ntfy_topic"] == topic  # the live database keeps it
+        assert notify.prefs(db, "u1")["ntfy_topic"] == topic
     finally:
         db.close()
     conn = sqlite3.connect(out)

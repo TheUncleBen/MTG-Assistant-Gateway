@@ -1,15 +1,3 @@
-"""The History page (``/history``): a row of widgets, then the member's
-snapshots, applied restores and deck reports as one list, newest first, grouped by day (or by
-deck), with chips and their counts, a deck-name search, filter drop-downs, paging, and each row's
-Details beside the list (from 1100 px) or on its own page; then the backup copies on Archidekt.
-Changes the assistants proposed are on Proposals (proposals_view.py).
-
-The rows come from the database already narrowed and paged (db.list_snapshots,
-DeckService.list_proposals, ReportService.list); this module only reads a request's filters and
-draws the page. Every string a row shows is escaped here; nothing in it runs script (the site's
-CSP forbids it).
-"""
-
 from __future__ import annotations
 
 import calendar
@@ -27,13 +15,8 @@ from .theme import icon, time_html
 
 PAGE = ui.PER_PAGE
 MAX_OFFSET = 2000
-# The chips (owner decision C7: History is the deck's timeline): the changes applied to a deck
-# (restores among them), its snapshots and its tests. A test's own home is its report page.
 TYPES = (("all", "Everything"), ("changes", "Changes"), ("snapshots", "Snapshots"), ("tests", "Tests"))
-# the chips' names before C7, still in old links
 OLD_TYPES = {"restores": "changes", "reports": "tests"}
-# The "When" presets: UTC calendar days (every time on the site is UTC), each a window that
-# starts at the beginning of a day and runs to now. The value is what the query string carries.
 WHENS = (
     ("", "Any time"),
     ("today", "Today"),
@@ -45,11 +28,9 @@ WHENS = (
 WHEN_DAYS = {"today": 1, "7d": 7, "30d": 30, "90d": 90}
 GROUPS = (("day", "Group by day"), ("deck", "Group by deck"))
 DEFAULTS = {"type": "all", "group": "day"}
-# plain words: the Proposals tab is in the switch right above (C-FINDINGS F13)
 PAGE_SUB_TEXT = (
     "Applied changes, snapshots and tests of your decks and lists. Waiting changes are under Proposals."
 )
-# a snapshot's Details: one explanation, then its buttons in one row
 SNAPSHOT_WORDS = (
     "Restore makes a proposal that puts the deck back to this snapshot; you review and confirm it "
     "before anything changes on Archidekt. Test this version plays the deck as this snapshot recorded "
@@ -69,7 +50,6 @@ NOTHING_YET = (
 
 
 def read_query(params: Any) -> dict[str, Any]:
-    """The page's filters from the query string, each limited to what the page offers."""
     kind = (params.get("type") or "all").strip().lower()
     kind = OLD_TYPES.get(kind, kind)
     when = (params.get("when") or "").strip().lower()
@@ -91,16 +71,12 @@ def read_query(params: Any) -> dict[str, Any]:
 
 
 def is_filtered(query: dict[str, Any]) -> bool:
-    """Whether any filter (not the grouping, the page or an open row) narrows the list."""
     return any(
         v and v != DEFAULTS.get(k, "") for k, v in query.items() if k not in ("offset", "group", "open")
     )
 
 
 def when_since(when: str, *, now: int | None = None) -> int | None:
-    """The start (epoch seconds, inclusive) of a "When" preset's window: midnight of the first of
-    its days, or 1 January for "year", by the member's own clock (localday); ``None`` for "Any
-    time" or an unknown value."""
     now = int(time.time()) if now is None else now
     if when == "year":
         return localday.year_start(now)
@@ -117,19 +93,15 @@ def query_string(query: dict[str, Any], **override: Any) -> str:
 
 
 def _chip(e: dict[str, Any]) -> str:
-    """An entry's app chip, its mark by the client that made it (ui.client_brand)."""
     return ui.app_chip(e["app"], client_id=e.get("client"))
 
 
 def _client(created_by: str | None) -> str | None:
-    """The client id inside an actor label ("app: Claude (id)"), for the app chip's mark."""
     m = re.fullmatch(r"app: .+ \((.+)\)", created_by or "")
     return m.group(1) if m else None
 
 
 def _app(created_by: str | None) -> str | None:
-    """Who made an entry, as the app chip names it: "You", "The administrator", the app's name
-    (never its client id), or None."""
     label = created_by or ""
     if label == "browser":
         return "You"
@@ -142,7 +114,6 @@ def _app(created_by: str | None) -> str | None:
 
 
 def _taken(text: str) -> int | None:
-    """A restore row's "taken" ("2026-10-11 16:10 UTC") as epoch seconds."""
     try:
         return int(calendar.timegm(time.strptime(str(text), "%Y-%m-%d %H:%M UTC")))
     except (TypeError, ValueError):
@@ -158,9 +129,6 @@ CHANGE_WORDS = {
 
 
 def _change_event(p: dict[str, Any]) -> dict[str, Any]:
-    """A change applied to a deck (not a restore): what it did, from its own summary. A sitting
-    on the deck page (``session``: its edits, oldest first, sharing one snapshot) is one entry
-    listing every edit."""
     summary = without_tabs_note(str(p.get("summary") or "")).strip()
     lead = CHANGE_WORDS.get(str(p.get("kind") or ""), "Applied a change")
     session = p.get("session") or []
@@ -175,12 +143,10 @@ def _change_event(p: dict[str, Any]) -> dict[str, Any]:
         summary = "; ".join(lines[:3]) + (f" (+{len(lines) - 3} more)" if len(lines) > 3 else "")
         lead = f"{len(session)} edits on the deck page"
         diff = "\n".join(lines)
-    # the line is words only: the review page is in the ⋮ (``review``) and in the Details, never
-    # a capsule that wraps onto a line of its own on a phone (review 2, L9)
     line = _esc(f"{lead}: {summary}" if summary else lead)
     details = (f"<pre class='diff'>{_esc(diff)}</pre>" if diff.strip() else "") + str(
         p.get("before_html") or ""
-    )  # a lists change: the list as it was (pages._lists_before)
+    )
     return {
         "key": f"p-{p['id']}",
         "panel_actions": [ui.button_link("Open the review page", f"/proposals/{p['id']}")],
@@ -199,9 +165,6 @@ def _change_event(p: dict[str, Any]) -> dict[str, Any]:
 
 
 def result_words(r: dict[str, Any]) -> list[str]:
-    """A test's result in a few words for its History row (owner decision C7): when the commander
-    came down, the lethal turn, and Forge's win rate once there are enough games for it to mean
-    something. [] when the test has no result yet."""
     h = r.get("headline") or {}
     out = []
     turn = h.get("commander_turn")
@@ -219,9 +182,6 @@ def result_words(r: dict[str, Any]) -> list[str]:
 
 
 def _binder_copy_event(x: dict[str, Any], csrf_input: str) -> dict[str, Any]:
-    """The copy of the Binder kept before it was cleared (collection_bulk.clear): Restore to my
-    binder (a background job on the Binder page that adds every entry back) and its CSV. Not a
-    deck: no Test, no deck restore."""
     sid = _esc(x["snapshot_id"])
     count = x.get("card_count")
     line = f"{count:,} cards" if isinstance(count, int) else "Your whole binder"
@@ -267,8 +227,6 @@ def build_events(
     csrf_input: str,
     client_names: dict[str, str | None] | None = None,
 ) -> list[dict[str, Any]]:
-    """One event per row, newest first. Each carries what the page shows: kind, deck, the line
-    under the deck's name (markup), who made it, the time, its quick action and its Details."""
     events: list[dict[str, Any]] = []
     for p in restores:
         if p.get("kind") != "restore":
@@ -300,7 +258,6 @@ def build_events(
         if str(x.get("deck_id") or "") == BINDER_ID:
             events.append(_binder_copy_event(x, csrf_input))
             continue
-        # deck_gone / backup_gone: what the member's Archidekt deck list says (decks.mark_gone)
         bits: list[str] = []
         count = x.get("card_count")
         if x.get("deck_gone"):
@@ -311,13 +268,11 @@ def build_events(
             summary = (
                 f"{count} cards as the deck stood" if count is not None else "The whole deck as it stood"
             )
-            if x.get("stopped_attempt"):  # taken for an apply that changed nothing
+            if x.get("stopped_attempt"):
                 summary += " just before an apply that stopped before it changed anything"
             elif x.get("proposal_id"):
                 summary += " just before a change was applied"
             bits.append(_esc(summary))
-        # the change it was taken before and its backup copy are in the ⋮ (``review``,
-        # ``backup``) and in the Details, not capsules in the line (review 2, L9)
         if x.get("backup_gone"):
             bits.append("its backup copy is no longer on Archidekt")
         restore_form = (
@@ -333,8 +288,6 @@ def build_events(
             "</form>"
         )
         if x.get("deck_gone"):
-            # A restore rewrites the deck itself; with the deck deleted on Archidekt it cannot work.
-            # The way back is a new deck made from the snapshot, reviewed like any new deck.
             new_deck_form = (
                 f"<form method='post' action='/history/snapshots/{_esc(x['snapshot_id'])}/new-deck' "
                 "class='hy-new-deck'>"
@@ -380,7 +333,7 @@ def build_events(
                 "backup": str(x["backup_url"]) if x.get("backup_url") and not x.get("backup_gone") else None,
                 "app": None,
                 "who": False,
-                "action": action + test_form,  # out of sight in the row; the ⋮ sends them
+                "action": action + test_form,
                 "details": link + backup + restore,
                 "panel_actions": [action, test_form],
             }
@@ -394,9 +347,8 @@ def build_events(
             bits.append(f"{m['land_count']} lands")
         if m.get("average_mana_value") is not None:
             bits.append(f"average mana value {float(m['average_mana_value']):.1f}")
-        if m.get("price_total"):  # 0: no card had a price, not a free deck
+        if m.get("price_total"):
             bits.append(f"${float(m['price_total']):,.0f}")
-        # the bracket set on the deck is THE bracket; the estimate only when none is set
         if r.get("bracket_set"):
             bits.append(f"bracket {r['bracket_set']}")
         elif r.get("bracket_estimate"):
@@ -411,7 +363,7 @@ def build_events(
             if r.get("has_goldfish")
             else "statistics only"
         )
-        if results:  # the result says more than the deck's make-up
+        if results:
             bits = []
         client = r.get("created_by_client")
         app = (
@@ -428,7 +380,6 @@ def build_events(
                 "kind": "report",
                 "deck_id": r.get("deck_id"),
                 "deck_name": r.get("deck_name") or r.get("deck_id"),
-                # the report's overall status (reports.report_status), shown unless complete
                 "state": r["status"] if r.get("status") and r.get("status") != "complete" else "",
                 "line": ui.facts(
                     [
@@ -441,7 +392,7 @@ def build_events(
                 "client": client,
                 "who": True,
                 "action": open_report,
-                "href": href,  # its one home: the row opens the report, with no Details here
+                "href": href,
                 "details": "",
             }
         )
@@ -449,13 +400,11 @@ def build_events(
     return events
 
 
-# Type labels (status label shape): Change and Restore green, Snapshot grey, Test blue; a test's status
-# beside it
 KIND_LABELS = {
     "change": ("Change", "green", "check"),
     "snapshot": ("Snapshot", "grey", "bookmark"),
     "restore": ("Restore", "green", "undo"),
-    "report": ("Test", "blue", "report"),
+    "report": ("Test", "plain", "report"),
 }
 REPORT_STATES = {
     "running": ("Running", "orange", "spinner"),
@@ -484,28 +433,19 @@ def _day_label(day: str, today: str, yesterday: str) -> str:
     return time.strftime("%A %d %B %Y", t).replace(" 0", " ")
 
 
-# one row per entry at every width (ui-rows): the deck's name, what the entry is on one line and
-# its facts under it, then the main action and the ⋮
 COLS = ("minmax(0,1fr) auto",) * 3
 
 
 def deck_href(deck_id: Any) -> str:
-    """Where an entry's deck name leads: the deck, My lists for a change to the member's lists, the
-    Binder for a change to it (a clear, a copy kept before one)."""
     if str(deck_id) == BINDER_ID:
         return "/collection"
     return "/lists" if str(deck_id) == LISTS_ID else f"/decks/{_esc(str(deck_id))}"
 
 
 def _row_html(e: dict[str, Any], query: dict[str, Any], *, now: float) -> str:
-    """One entry: the deck's name opens the entry (its Details, or a test's report), the line
-    under it says what it is, the facts line its type, who and when; then Details (or Open
-    report) as a capsule and the ⋮. The deck's own page is in the ⋮ and in the Details (F14).
-    A snapshot's Restore (or Make a new deck from this) is in the ⋮ and in its Details; the form
-    stays in the row, out of sight, for the menu to send."""
     name = _esc(e["deck_name"])
     href = e.get("href") or "/history" + query_string(query, open=e["key"])
-    word = "Open report" if e.get("href") else "Details"
+    word = "Open" if e.get("href") else "Details"
     who = (
         _chip(e) if e["who"] else f"<span class='ui-when'><span class='sr-only'>{_esc(NO_WHO)}</span></span>"
     )
@@ -517,7 +457,6 @@ def _row_html(e: dict[str, Any], query: dict[str, Any], *, now: float) -> str:
         else ""
     )
     label = f"{KIND_LABELS[e['kind']][0]}: {e['deck_name']}"
-    # the ⋮ (static/menus.js) offers the review page and the backup copy from these
     links = (f" data-review='{_esc(e['review'])}'" if e.get("review") else "") + (
         f" data-backup='{_esc(e['backup'])}'" if e.get("backup") else ""
     )
@@ -539,13 +478,8 @@ def events_html(
     group: str = "day",
     query: dict[str, Any] | None = None,
 ) -> str:
-    """The table: a header row, then the rows under a row per UTC day ("Today · 2", as every
-    time on the site), or with ``group='deck'`` under a row per deck (its name linked to its page
-    and, unless the page is already one deck's, "only this deck"), decks in the order of their
-    newest entry and each deck's rows newest first."""
     query = query or {}
     now = int(time.time()) if now is None else now
-    # data-local-days: the page loads once more when the server did not know the member's clock yet
     out = [ui.table_open(*COLS, cls="hy-table ui-rows", label="History")]
     if group == "deck":
         order: list[str] = []
@@ -573,7 +507,7 @@ def events_html(
             )
             out += [_row_html(e, query, now=now) for e in rows]
     else:
-        today = localday.day_of(now)  # the member's days, not UTC's
+        today = localday.day_of(now)
         yesterday = localday.day_of(now - 86400)
         days: list[tuple[str, list[dict[str, Any]]]] = []
         for e in events:
@@ -582,7 +516,7 @@ def events_html(
                 days.append((day, []))
             days[-1][1].append(e)
         for day, rows in days:
-            out.append(ui.day_row(f"{_day_label(day, today, yesterday)} · {len(rows)}"))
+            out.append(ui.day_row(f"{_day_label(day, today, yesterday)}\u00a0·\u00a0{len(rows)}"))
             out += [_row_html(e, query, now=now) for e in rows]
     out.append("</div><i hidden data-local-days></i>")
     return "".join(out)
@@ -601,8 +535,6 @@ def delete_box_html(
     open: bool = False,
     close_href: str,
 ) -> tuple[str, str]:
-    """(the red-outline Delete… opener, its confirm box) for one report or snapshot. ``held``: why
-    it can't be deleted now; the box then says so and has no Delete button."""
     opener_href = close_href + ("&" if "?" in close_href else "?") + "box=delete"
     opener = ui.box_opener("Delete…", opener_href, box_id, kind="danger")
     if held:
@@ -629,9 +561,6 @@ def delete_box_html(
 def details_panel(
     e: dict[str, Any], query: dict[str, Any], *, extra_html: str = "", extra_actions: Sequence[str] = ()
 ) -> str:
-    """One row's Details: beside the list from 1100 px, its own page below that. Its buttons
-    (Restore or Make a new deck from this, Test this version, then ``extra_actions``: Delete…)
-    are one row under the words; ``extra_html`` (the Delete box) follows."""
     word = KIND_LABELS[e["kind"]][0]
     actions = [*e.get("panel_actions", ()), *extra_actions]
     acts = f"<div class='ui-actions'>{''.join(actions)}</div>" if actions else ""
@@ -659,18 +588,16 @@ def details_panel(
         body,
         label=f"{word} details",
         close_href="/history" + query_string(query, open=""),
-        back_text="Back to History",
-        # its own page (a phone, a Fold) has the page's title; beside the list the list's page has
-        # it. The title says what the panel's heading says, so the heading is not drawn twice
+        back_text="History",
         page_title=f"{word}: {e['deck_name']}",
         merge_title=True,
     )
 
 
-COLLECTION_ID = "collection"  # decks.Decks.COLLECTION_TARGET: collection proposals file under it
+COLLECTION_ID = "collection"
 COLLECTION_LABEL = "Your binder"
-LISTS_ID = "lists"  # account_lists.LISTS_TARGET: changes to the member's lists file under it
-BINDER_ID = "collection"  # collection_bulk.TARGET: a clear and the copy kept before it
+LISTS_ID = "lists"
+BINDER_ID = "collection"
 LISTS_LABEL = "Your Archidekt lists"
 
 
@@ -681,15 +608,6 @@ def deck_filter_groups(
     listed: set[str] | None,
     own: set[str],
 ) -> tuple[dict[str, str], dict[str, str]]:
-    """The History deck filter's two groups from the decks that have history here (``seen``: id ->
-    the name recorded then): current decks, under their live names from the member's Archidekt
-    deck list (``live``, backup copies left out; None when it can't be read), and the decks no
-    longer on Archidekt. A deck is gone only when all of these hold: ``listed`` (the ids of a
-    complete deck list, ``DeckService.on_archidekt``) is known and lacks it, and the member's
-    history shows it as their own (``own``, ``db.own_history_deck_ids``: a report or a copy may be
-    of anyone's deck, which is never in the member's list). Anything else is unknown, and an
-    unknown deck stays with the current decks under its recorded name. The placeholder of a
-    new-deck proposal never applied ("new") is not a deck and is left out."""
     names = {str(d["id"]): str(d.get("name") or "") for d in live or []}
     current: dict[str, str] = {}
     gone: dict[str, str] = {}
@@ -710,9 +628,6 @@ def deck_filter_groups(
 
 
 def toolbar_html(query: dict[str, Any], decks: dict[str, str], *, gone: dict[str, str] | None = None) -> str:
-    """The search (deck names) and the drop-downs: deck (with its "No longer on Archidekt"
-    group), when (the member's local days) and the grouping. They apply as they change; a Search button
-    without scripts."""
 
     def by_name(group: dict[str, str]) -> list[tuple[str, str]]:
         return [
@@ -764,10 +679,6 @@ def backup_copies_html(
     names: dict[str, str] | None = None,
     now: float | None = None,
 ) -> str:
-    """The "Backup copies on Archidekt" table (``id=backups``, where the deck pages' links
-    land): the deck copies the gateway made (kept out of Home and My decks), each opening on
-    Archidekt in a new tab, with the deck it was a copy of. ``None`` (the deck list still cold)
-    says so; an empty list renders nothing."""
     head = "<h2 id='backups' class='ui-section hy-backups'>Backup copies on Archidekt</h2>"
     if copies is None:
         return (
@@ -781,8 +692,8 @@ def backup_copies_html(
         ui.table_open(
             "minmax(0,1fr) 7rem 12rem",
             "minmax(0,1fr) auto",
-            "minmax(0,1fr) 44px",
-            cls="hy-copies",
+            "minmax(0,1fr) auto",
+            cls="hy-copies stk",
             label="Backup copies",
         ),
         ui.table_header([ui.Column("Copy"), ui.Column("Made", "md-hide"), ui.Column("")]),
@@ -801,8 +712,9 @@ def backup_copies_html(
             f"<div class='tr'><span class='title'><a class='t' href='{url}' target='_blank' "
             f"rel='noopener noreferrer'>{name}</a>"
             f"<span class='deck'>In &ldquo;{_esc(folder)}&rdquo;{of}</span>"
-            f"<span class='sub'>{when}</span></span><span class='md-hide'>{when}</span>"
-            f"<span class='act'><a class='btn btn-plain sm-hide' href='{url}' target='_blank' "
+            f"<span class='sub'>{when}</span></span>"
+            + ui.cell("Made", when, cls="md-hide")
+            + f"<span class='act'><a class='btn btn-plain sm-hide' href='{url}' target='_blank' "
             f"rel='noopener noreferrer'>{icon('external')}Open on Archidekt</a>"
             f"<a class='sm-only chev' href='{url}' target='_blank' rel='noopener noreferrer' "
             f"aria-label='Open on Archidekt'>{icon('external')}</a></span></div>"
@@ -815,12 +727,10 @@ def backup_copies_html(
     )
 
 
-# Further History page styles: HISTORY_CSS ends with this.
 HISTORY_CSS_A = ""
 
 
 def _trend_value(value: Any, unit: str) -> str:
-    """One trend number as the page says it: '$310.00', '57%', 'turn 5', '3.21'."""
     if not isinstance(value, (int, float)) or isinstance(value, bool):
         return "–"
     if unit == "$":
@@ -833,7 +743,6 @@ def _trend_value(value: Any, unit: str) -> str:
 
 
 def _trend_change(change: float, unit: str) -> str:
-    """The change since the first report in words, so it reads without colour or arrows."""
     if not change:
         return "no change"
     size = abs(change)
@@ -853,9 +762,6 @@ def _day(ts: Any) -> str:
 
 
 def _trend_svg(values: list[Any], label: str, *, width: int = 120, height: int = 32) -> str:
-    """A sparkline of one metric across the reports, oldest left (no script, CSP-safe). It
-    stretches to its box and the line keeps its width (non-scaling stroke). ``label`` is what a
-    screen reader hears instead of the picture."""
     points = [(i, float(v)) for i, v in enumerate(values) if isinstance(v, (int, float))]
     lo, hi = min(v for _, v in points), max(v for _, v in points)
     span = (hi - lo) or 1.0
@@ -873,7 +779,6 @@ def _trend_svg(values: list[Any], label: str, *, width: int = 120, height: int =
 
 
 def settings_text(settings: Any) -> str:
-    """A report's run settings (reports.run_settings) in a few words, for the trend table."""
     if not isinstance(settings, dict):
         return "–"
     bits = []
@@ -892,10 +797,6 @@ def settings_text(settings: Any) -> str:
 
 
 def trend_html(trend: dict[str, Any] | None) -> str:
-    """The "Report trends" card of a deck's history: one sparkline per metric its stored reports
-    hold (ReportService.trend, the same numbers list_deck_reports gives the assistant), each with
-    the latest value and the change since the first report, then every report's numbers as a
-    table for anyone who cannot see the lines. Nothing with fewer than two reports."""
     if not trend or trend.get("reports", 0) < 2 or not trend.get("metrics"):
         return ""
     series = trend["series"]
@@ -911,8 +812,6 @@ def trend_html(trend: dict[str, Any] | None) -> str:
         values = [p.get(m["key"]) for p in series]
         broke = ""
         if m.get("left_out"):
-            # the series breaks where the simulation's settings changed: only the latest stretch
-            # is drawn and compared, never 40-life numbers against 20-life ones
             since = next((i for i, p in enumerate(series) if p["report_id"] == m.get("since_report_id")), 0)
             values = [None] * since + values[since:]
             many = m["left_out"] != 1
@@ -964,35 +863,20 @@ def trend_html(trend: dict[str, Any] | None) -> str:
     )
 
 
-# The trends' own History page styles: HISTORY_CSS ends with this.
 HISTORY_CSS_C = ""
 
 
 HISTORY_CSS = (
     """
-/* History (UI standard): the shared table, widgets and side panel are theme.UI_CSS */
 .hy-table .title .deck a{font-weight:400}
 .hy-table .ui-lbl + .ui-lbl{margin-left:.25rem}
-/* a row is its deck's name, what the entry is on one line (the rest is in its Details) and its
-   facts under it, which wrap by word on a narrow phone when they don't fit; links are in the ⋮
-   and the Details, never a capsule that wraps onto a line of its own (review 2, L9) */
-/* the line says all of itself, on a second line by word where it must, never cut with an ellipsis
-   (final polish: no text cut short) */
 .hy-table .title .deck{overflow-wrap:break-word;min-width:0}
 .hy-table .title .sub{min-width:0}
-/* three filters share a phone's row: a choice two words long ("Group by day") takes two lines
-   inside the 44 px field instead of making its field taller than the two beside it */
 .ui-tools.n3 .msel-btn .msel-txt{line-height:1.15}
-/* the search box keeps its hint ("Deck name") whole on a 360 px phone at 200% text */
 .ui-tools .search input{padding-right:.4rem}
-.hy-copies .act .btn{display:inline-flex;align-items:center;gap:.35rem;margin:0}
-.hy-copies .act .chev svg.i{width:20px;height:20px}
-/* a group row's meta wraps rather than push the page sideways at large text sizes */
+.hy-copies .act .btn{align-items:center;gap:.35rem;margin:0}
+.hy-copies .act .chev svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
 .ui-table .group > *{min-width:0}
-.ui-table .group .meta{white-space:normal}
-@media (min-width:900px){.ui-table .group .meta a{white-space:nowrap}}
-@media (min-width:600px){.ui-table .group .meta{text-align:right}}
-/* a widget's number and its word wrap apart at large text sizes */
 .wdg .big{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.35rem}
 .wdg .big small{margin-left:0}
 .ui-drawer pre.diff{max-height:16rem;overflow:auto}
@@ -1003,7 +887,7 @@ HISTORY_CSS = (
 .tmetric h3{margin-top:0}
 .tspark{display:block;width:100%;height:36px;color:var(--orange-text)}
 .tspark polyline{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
-.tmetric p{margin:.3rem 0 0;font-size:.88rem;overflow-wrap:anywhere}
+.tmetric p{margin:.3rem 0 0;font-size:.88rem;overflow-wrap:break-word}
 .tmetric .now b{font-size:1.2rem;font-variant-numeric:tabular-nums}
 .tmetric .now span,.tmetric .delta{color:var(--text-muted)}
 .tdata{margin-top:.75rem}

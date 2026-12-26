@@ -1,8 +1,3 @@
-"""0.7.25: the automatic Archidekt -> gateway deck sync (sync.py). Archidekt is the master
-copy; the gateway checks it when the app opens and on a timer, read-only, behind every member's
-own work, and flags a waiting proposal out of date as soon as it sees the deck change. It must
-never break or overwrite what a member or an assistant does from the gateway."""
-
 from __future__ import annotations
 
 import asyncio
@@ -25,9 +20,6 @@ CHANGE = [{"action": "set_quantity", "card_name": "Forest", "quantity": 3}]
 
 @pytest.fixture
 def stack_options(monkeypatch) -> StackOptions:
-    """The shared AUTO stack. The sync's idle wait is 0.3 s, looked at every 10 ms. The assistant's
-    apply keeps the shipped wait for its outcome, so a slow machine never answers "applying" where
-    a test expects the outcome."""
     monkeypatch.setattr(sync_mod, "IDLE_WAIT", 0.3)
     monkeypatch.setattr(sync_mod, "IDLE_POLL", 0.01)
     return AUTO
@@ -35,9 +27,9 @@ def stack_options(monkeypatch) -> StackOptions:
 
 def _sync(stack: Stack, *, quiet: bool = True) -> DeckSync:
     sync = stack.h.app.state.gateway.sync
-    assert isinstance(sync, DeckSync) and sync.interval == 30 * 60  # on by default, every 30 minutes
+    assert isinstance(sync, DeckSync) and sync.interval == 30 * 60
     if quiet:
-        sync.opened = lambda sub: None  # this test drives the checks itself
+        sync.opened = lambda sub: None
     return sync
 
 
@@ -46,16 +38,12 @@ def _reads(ark: FakeArchidekt, deck_id: int = 42) -> int:
 
 
 def _edit_elsewhere(ark: FakeArchidekt, when: str = "2026-10-05T00:00:00Z") -> None:
-    """A change made on archidekt.com (or in another app), as Archidekt would report it: to the
-    Forest row the waiting proposals change, so they no longer do what was reviewed (0.7.29;
-    a change to another card leaves them "updated", test_track_a_recheck)."""
     forest = next(c for c in ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == "Forest")
     forest["quantity"] += 1
     ark.decks[42]["updatedAt"] = when
 
 
 def _later(stack: Stack) -> None:
-    """Time passes: the member's cached deck list (fresh for 90 s) has aged out."""
     stack.h.app.state.gateway.decks.deck_lists.clear()
 
 
@@ -66,7 +54,6 @@ async def _propose(h, token: str) -> str:
 
 
 def _hold(ark: FakeArchidekt, when) -> asyncio.Event:
-    """Hold Archidekt's answer to the first request ``when`` matches until the event is set."""
     orig = ark.transport.handler
     release, held = asyncio.Event(), {"x": False}
 
@@ -114,7 +101,6 @@ async def test_an_outside_change_flags_the_waiting_proposal_at_once(stack: Stack
     finally:
         await b.aclose()
 
-    # Apply decides exactly as before 0.7.25: it re-reads the deck, refuses, and sends nothing.
     patches = len(ark.patches)
     res = structured(await call(h, token, "apply_proposal", {"proposal_id": pid}))
     assert res["ok"] is False and res["error"] == "stale", res
@@ -128,7 +114,7 @@ async def test_an_unchanged_deck_costs_one_list_request_and_no_deck_read(stack: 
     await _propose(h, token)
     await sync.check(SUB)
     reads = _reads(ark)
-    h.app.state.gateway.decks.deck_lists.clear()  # the cached list aged out: one listing request
+    h.app.state.gateway.decks.deck_lists.clear()
     lists = sum(1 for m, p in ark.calls if p == "/api/decks/v3/")
     _later(stack)
     out = await sync.check(SUB)
@@ -138,8 +124,6 @@ async def test_an_unchanged_deck_costs_one_list_request_and_no_deck_read(stack: 
 
 
 async def test_the_check_is_read_only_and_never_touches_proposals_or_snapshots(stack: Stack) -> None:
-    """Only GETs go out; proposals (but for the status of a waiting one, 0.7.29), snapshots
-    and the undo history stay exactly as they were."""
     h, ark = stack.h, stack.ark
     sync = _sync(stack)
     token = await linked_user(stack)
@@ -168,8 +152,6 @@ async def test_the_check_is_read_only_and_never_touches_proposals_or_snapshots(s
 
 
 async def test_the_check_waits_behind_a_members_request_then_skips(stack: Stack) -> None:
-    """While a member's Archidekt call is under way the check sends nothing and gives up for
-    this round; the member's call finishes as it would have."""
     h, ark = stack.h, stack.ark
     sync = _sync(stack)
     token = await linked_user(stack)
@@ -182,7 +164,7 @@ async def test_the_check_waits_behind_a_members_request_then_skips(stack: Stack)
     _later(stack)
     out = await sync.check(SUB)
     assert out == {"skipped": "busy"}, out
-    assert len(ark.calls) == calls  # the check sent nothing
+    assert len(ark.calls) == calls
     release.set()
     got = structured(await member)
     assert got["ok"] and got["name"] == "Sample Commander Deck", got
@@ -191,9 +173,7 @@ async def test_the_check_waits_behind_a_members_request_then_skips(stack: Stack)
 async def test_a_check_beside_an_apply_leaves_it_to_finish_exactly_as_today(
     stack: Stack, monkeypatch
 ) -> None:
-    """An apply under way on the deck is never read halfway; it ends applied, and its own
-    write does not flag it."""
-    monkeypatch.setattr(decks_mod, "APPLY_WAIT_SECONDS", 0.2)  # the held apply answers "applying" after 0.2 s
+    monkeypatch.setattr(decks_mod, "APPLY_WAIT_SECONDS", 0.2)
     h, ark = stack.h, stack.ark
     sync = _sync(stack)
     token = await linked_user(stack)
@@ -204,7 +184,6 @@ async def test_a_check_beside_an_apply_leaves_it_to_finish_exactly_as_today(
     calls = len(ark.calls)
     assert await sync.check(SUB) == {"skipped": "busy"}
     assert len(ark.calls) == calls
-    # even with the pacer idle, a deck being applied is left alone
     decks = h.app.state.gateway.decks
     assert decks.deck_busy(SUB, "42")
     release.set()
@@ -246,14 +225,10 @@ async def test_restore_and_details_proposals_are_flagged_too(stack: Stack) -> No
     _edit_elsewhere(ark)
     _later(stack)
     out = await sync.check(SUB)
-    # 0.7.29: the restore would now put Forest back from 4, not 3; the rename still fits
     assert out["flagged"] == [restore["proposal_id"]] and out["updated"] == [details["proposal_id"]], out
 
 
 async def test_the_gateways_own_apply_checks_another_waiting_proposal(stack: Stack) -> None:
-    """Two proposals for one deck: applying the first changes the deck. Its verify read checks
-    the second at once (0.7.29): it still does what was reviewed, so it is "updated", and the
-    next check has nothing to say. The applied one is not flagged."""
     h, ark = stack.h, stack.ark
     sync = _sync(stack)
     token = await linked_user(stack)
@@ -271,14 +246,14 @@ async def test_the_gateways_own_apply_checks_another_waiting_proposal(stack: Sta
         )
     )["proposal_id"]
     await sync.check(SUB)
-    ark.decks[42]["updatedAt"] = "2026-10-06T00:00:00Z"  # Archidekt moves updatedAt on the write
+    ark.decks[42]["updatedAt"] = "2026-10-06T00:00:00Z"
     orig = ark.apply_patch
 
     def patch_and_bump(deck, entries):
         orig(deck, entries)
         deck["updatedAt"] = "2026-10-06T00:00:01Z"
 
-    ark.apply_patch = patch_and_bump  # type: ignore[method-assign]
+    ark.apply_patch = patch_and_bump
     ark.decks[42]["updatedAt"] = "2026-10-01T10:00:00Z"
     assert structured(await call(h, token, "apply_proposal", {"proposal_id": first}))["state"] == "applied"
     assert h.db.get_proposal(second, SUB)["status"] == "updated"
@@ -289,13 +264,12 @@ async def test_the_gateways_own_apply_checks_another_waiting_proposal(stack: Sta
 
 
 async def test_a_failed_check_is_quiet_and_the_member_carries_on(stack: Stack) -> None:
-    """Archidekt failing ends the check with nothing changed; the member's next request works."""
     h, ark = stack.h, stack.ark
     sync = _sync(stack)
     token = await linked_user(stack)
     pid = await _propose(h, token)
     h.app.state.gateway.decks.deck_lists.clear()
-    ark.inject = [(503, None)]  # the listing fails (this test client does not retry)
+    ark.inject = [(503, None)]
     _later(stack)
     out = await sync.check(SUB)
     assert out == {"error": "unavailable"}, out
@@ -307,9 +281,6 @@ async def test_a_failed_check_is_quiet_and_the_member_carries_on(stack: Stack) -
 async def test_a_failing_archidekt_costs_the_breaker_one_failure_with_production_retries(
     stack: Stack,
 ) -> None:
-    """With the shipped retry setting (two retries for a member's read): the sync sends each
-    request once, so a check adds one failure to the shared breaker, and while the breaker or a
-    Retry-After pause is on it sends nothing at all."""
     h, ark = stack.h, stack.ark
     sync = _sync(stack)
     client = h.app.state.gateway.decks.client
@@ -322,19 +293,16 @@ async def test_a_failing_archidekt_costs_the_breaker_one_failure_with_production
     assert await sync.check(SUB) == {"error": "unavailable"}
     assert len(ark.calls) == sent + 1 and client.pacer._failures == 1
     ark.inject = []
-    client.pacer._open_until = time.monotonic() + 60  # the breaker is open
+    client.pacer._open_until = time.monotonic() + 60
     sent = len(ark.calls)
     assert await sync.check(SUB) == {"skipped": "busy"} and len(ark.calls) == sent
     client.pacer._open_until = 0.0
-    # a member's own read still gets the retries
     ark.inject = [(503, None)]
     got = structured(await call(h, token, "list_my_decks"))
     assert got["ok"], got
 
 
 async def test_a_failed_refresh_of_an_older_list_still_ends_the_check(stack: Stack) -> None:
-    """A deck list cached a few minutes ago (no longer fresh) is not used to hide a failed read:
-    the check reports the error, so a round stops there and adds one failure to the breaker."""
     h, ark = stack.h, stack.ark
     sync = _sync(stack)
     client = h.app.state.gateway.decks.client
@@ -342,9 +310,9 @@ async def test_a_failed_refresh_of_an_older_list_still_ends_the_check(stack: Sta
     token = await linked_user(stack)
     await _propose(h, token)
     lists = h.app.state.gateway.decks.deck_lists
-    await sync.check(SUB)  # fills the member's list
+    await sync.check(SUB)
     for sub, (at, wall, value) in list(lists._entries.items()):
-        lists._entries[sub] = (at - 200, wall, value)  # 200 s old: past fresh, not yet dropped
+        lists._entries[sub] = (at - 200, wall, value)
     assert lists.peek(SUB)[1] == "stale"
     sent, failures = len(ark.calls), client.pacer._failures
     ark.inject = [(503, None)] * 3
@@ -354,14 +322,12 @@ async def test_a_failed_refresh_of_an_older_list_still_ends_the_check(stack: Sta
 
 
 async def test_a_rejected_session_ends_the_check_but_never_unlinks(stack: Stack) -> None:
-    """The sync is nobody using the link: a 401 (and a rejected refresh) ends the check and leaves
-    the link for the member's own next request to judge."""
     h, ark = stack.h, stack.ark
     sync = _sync(stack)
     token = await linked_user(stack)
     pid = await _propose(h, token)
     _later(stack)
-    ark.inject = [(401, None), (401, None)]  # the listing, then the refresh
+    ark.inject = [(401, None), (401, None)]
     assert await sync.check(SUB) == {"error": "not_linked"}
     assert h.db.get_link(SUB) is not None and h.db.get_proposal(pid, SUB)["state"] == "pending"
     assert not h.db.audit_seen("archidekt_link_expired")
@@ -393,7 +359,7 @@ async def test_opening_the_app_starts_one_check(stack: Stack) -> None:
         await b.http.get("/decks")
         await _until(lambda: sync.out_of_date(pid) is not None)
         started = sync._checked[SUB]
-        await b.http.get("/proposals")  # within OPEN_GAP: no second check
+        await b.http.get("/proposals")
         await asyncio.sleep(0.05)
         assert sync._checked[SUB] == started and SUB not in sync._tasks
     finally:
@@ -405,7 +371,7 @@ async def test_the_timed_round_checks_only_members_with_waiting_proposals(stack:
     sync = _sync(stack)
     token = await linked_user(stack)
     await linked_user(stack, {"sub": "user-2", "email": "amy@example.com", "name": "Amy"}, "amy", "pw-amy")
-    assert await sync.run_round() == 0  # nobody waits on anything: no request at all
+    assert await sync.run_round() == 0
     pid = await _propose(h, token)
     _edit_elsewhere(ark)
     _later(stack)
@@ -450,8 +416,6 @@ def test_deck_sync_minutes_setting(tmp_path, monkeypatch: pytest.MonkeyPatch) ->
 
 
 async def test_the_fallback_read_of_someone_elses_deck_is_sent_once(stack: Stack) -> None:
-    """The anonymous read after the member's session can't see a deck goes out once too, with the
-    shipped retry setting, so it adds at most one failure to the shared breaker."""
     h, ark = stack.h, stack.ark
     await linked_user(stack)
     decks = h.app.state.gateway.decks
@@ -488,8 +452,7 @@ async def test_the_check_spends_the_members_budget_and_leaves_them_a_quarter(sta
     out = await sync.check(SUB)
     assert "error" not in out, out
     left = budget._buckets[SUB][0]
-    assert full - 3 < left <= full - 1  # the list read, and the deck read when it changed
-    # with only a quarter left, the check sends nothing and the member's own actions still work
+    assert full - 3 < left <= full - 1
     budget._buckets[SUB] = (float(full // 4), time.monotonic())
     _later(stack)
     sent = len(ark.calls)

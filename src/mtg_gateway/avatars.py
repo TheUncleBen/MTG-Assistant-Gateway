@@ -1,25 +1,3 @@
-"""Each member's profile picture, as their identity provider describes it.
-
-The provider's claims arrive at sign-in and with every membership check (membership.py). These
-are used, and nothing else is fetched:
-
-- an image embedded in the claim (``data:image/png;base64,...``): Authentik 2026.8.0 to 2026.8.2
-  send a picture the member uploaded to their Authentik profile this way. PNG, JPEG, GIF and WebP
-  are kept after their first bytes are checked; SVG never is (it can carry script);
-- an https address on Gravatar, which Authentik sends when its avatar setting uses Gravatar. The
-  gateway fetches it once per change, so a member's browser never contacts Gravatar itself;
-- ``mtg_picture_version`` from the optional Authentik scope mapping (docs/IDP-AUTHENTIK.md): Authentik
-  2026.8.3 and newer leave uploaded pictures out of ``picture``, and the mapping sends only this
-  fingerprint, so the gateway asks userinfo for the image (``mtg_picture=1``) once per change.
-
-Any other address is ignored: the claim can come from a user-editable attribute, and fetching
-whatever it names would let a member make the gateway call into its own network. Without a usable
-picture the account menu shows the member's initials, drawn by the gateway.
-
-Pictures are files under ``<data dir>/avatars`` named by a hash of the subject, so they need no
-database change and can always be fetched again; "Delete my data" removes them.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -43,7 +21,6 @@ MAX_BYTES = 2 * 1024 * 1024
 FETCH_TIMEOUT = 8.0
 GRAVATAR_HOSTS = frozenset({"gravatar.com", "www.gravatar.com", "secure.gravatar.com"})
 _DATA_URI = re.compile(r"data:(image/(?:png|jpeg|jpg|gif|webp));base64,(.*)", re.S | re.I)
-# A picture's own first bytes decide its type; the type a claim or server states only has to agree.
 _MAGIC = (
     (b"\x89PNG\r\n\x1a\n", "image/png"),
     (b"\xff\xd8\xff", "image/jpeg"),
@@ -51,11 +28,10 @@ _MAGIC = (
     (b"GIF89a", "image/gif"),
 )
 _VERSION = re.compile(r"[A-Za-z0-9_-]{1,64}")
-_COLOURS = ("#c2410c", "#b45309", "#15803d", "#0e7490", "#1d4ed8", "#6d28d9", "#be185d", "#4d7c0f")
+_COLOURS = ("#c2410c", "#b45309", "#15803d", "#a16207", "#9f1239", "#86198f", "#be185d", "#4d7c0f")
 
 
 def sniff(data: bytes) -> str | None:
-    """The image type of ``data`` from its first bytes, or None for anything else."""
     for magic, kind in _MAGIC:
         if data.startswith(magic):
             return kind
@@ -89,7 +65,6 @@ def gravatar_url(value: str) -> str | None:
 
 
 def _picture_kind(value: Any) -> str:
-    """The kind of ``picture`` claim, for the debug log: never the address or the image."""
     if not isinstance(value, str) or not value:
         return "absent"
     if value.startswith("data:"):
@@ -98,7 +73,6 @@ def _picture_kind(value: Any) -> str:
 
 
 def initials_svg(name: str, sub: str) -> bytes:
-    """A round badge with up to two initials, in a colour picked from the subject."""
     words = [w for w in re.split(r"[\s._@-]+", name) if w and w[0].isalnum()]
     letters = "".join(w[0] for w in words[:2]).upper() or "?"
     colour = _COLOURS[int(hashlib.sha256(sub.encode()).hexdigest(), 16) % len(_COLOURS)]
@@ -130,7 +104,6 @@ class AvatarStore:
         return meta if isinstance(meta, dict) else {}
 
     def get(self, sub: str) -> tuple[bytes, str] | None:
-        """The member's stored picture and its type, or None."""
         img, _ = self._paths(sub)
         kind = self._meta(sub).get("type")
         try:
@@ -141,7 +114,7 @@ class AvatarStore:
 
     def delete(self, sub: str) -> None:
         if sub in self._busy:
-            self._dropped.add(sub)  # a fetch under way must not bring it back
+            self._dropped.add(sub)
         for p in self._paths(sub):
             p.unlink(missing_ok=True)
 
@@ -164,16 +137,8 @@ class AvatarStore:
         claims: dict[str, Any],
         fetch_uploaded: Callable[[], Awaitable[str | None]] | None = None,
     ) -> None:
-        """Bring the stored picture in line with the provider's claims (sign-in or userinfo).
-        Cheap when nothing changed (compared by hash); never raises.
-
-        ``mtg_picture_version`` comes from the optional Authentik scope mapping for uploaded
-        pictures (docs/IDP-AUTHENTIK.md): when it changes, ``fetch_uploaded`` asks for the image
-        itself, once. Otherwise the standard ``picture`` claim is used."""
         version = claims.get("mtg_picture_version")
         if logger.isEnabledFor(logging.DEBUG):
-            # What the provider sent about the picture, by kind only (never the value): the
-            # usual question when a member sees initials is which of the two claims arrived.
             logger.debug(
                 "profile picture claims for a member: userinfo carries %s; picture claim is %s",
                 ", ".join(sorted(k for k in claims if isinstance(k, str))) or "nothing",
@@ -199,15 +164,13 @@ class AvatarStore:
                 return
             url = gravatar_url(value) if value else None
             if url is None:
-                self._save(sub, source, None, None)  # none, or one the gateway won't use: initials
+                self._save(sub, source, None, None)
                 return
             self._start(sub, self._fetch(sub, source, url))
         except OSError as exc:
             logger.warning("could not store a profile picture: %s", exc)
 
     def _start(self, sub: str, job: Coroutine[Any, Any, None]) -> None:
-        """Run ``job`` in the background, one per member at a time (checks come every few
-        seconds; a slow fetch must not be started again by each of them)."""
         if sub in self._busy:
             job.close()
             return
@@ -229,7 +192,7 @@ class AvatarStore:
     ) -> None:
         try:
             value = await fetch_uploaded()
-        except Exception as exc:  # the provider's trouble: nothing saved, the next check tries again
+        except Exception as exc:
             logger.info("could not fetch an uploaded profile picture: %s", type(exc).__name__)
             return
         decoded = decode_data_uri(value) if isinstance(value, str) else None
@@ -255,7 +218,7 @@ class AvatarStore:
                         data = bytes(buf) if kind else None
         except httpx.HTTPError as exc:
             logger.info("could not fetch a Gravatar picture: %s", type(exc).__name__)
-            return  # nothing saved: the next check tries again
+            return
         finally:
             if self._http is None:
                 await client.aclose()

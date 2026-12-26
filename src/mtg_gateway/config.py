@@ -1,10 +1,3 @@
-"""Configuration from environment variables and Docker-secret files.
-
-Nothing site-specific is hard-coded. Every deployment value comes from the
-environment; every secret comes from a file (Docker Swarm mounts secrets under
-/run/secrets/<name>).
-"""
-
 from __future__ import annotations
 
 import ipaddress
@@ -24,19 +17,15 @@ from . import __version__
 from .modes import MODE_LABELS
 from .oidc import TOKEN_AUTH_METHODS, validate_groups_claim
 
-# Sent to Archidekt and Scryfall, as each asks: who calls, which version, and where to read about it
 USER_AGENT = f"mtg-assistant-gateway/{__version__} (+https://github.com/TheUncleBen/MTG-Assistant-Gateway)"
 
 
-class ConfigError(Exception):
-    """Raised when required configuration is missing or invalid."""
+class ConfigError(Exception): ...
 
 
 def _env(name: str, default: str | None = None, *, required: bool = False) -> str | None:
     value = os.environ.get(name)
     if value is not None and name in _managed_envs():
-        # A setting the Settings page manages: a value of only spaces is unset, as for its lock
-        # (env_set), and spaces around a value are dropped.
         value = value.strip()
     if value is None or value == "":
         if required and default is None:
@@ -50,12 +39,6 @@ def _managed_envs() -> frozenset[str]:
 
 
 def _read_secret(env_name: str, *, required: bool = True) -> str | None:
-    """Read a secret from the file named by ``env_name``.
-
-    ``env_name`` holds a path (for example ``/run/secrets/mtg_fernet_key``). The
-    value itself is never read from the environment, so it does not show up in
-    ``docker inspect`` or in Portainer's stack view.
-    """
     path = _env(env_name)
     if not path:
         if required:
@@ -71,14 +54,11 @@ def _read_secret(env_name: str, *, required: bool = True) -> str | None:
 
 
 def _authentik_api_url(issuer: str) -> str | None:
-    """The scheme and host of the issuer: Authentik serves its API on the same address as its
-    OpenID endpoints."""
     parsed = urlparse(issuer)
     return f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme and parsed.netloc else None
 
 
 def _ntfy_url_env(name: str) -> str | None:
-    """The ntfy server's address (https, or http for a server on the same private network)."""
     raw = (_env(name, "") or "").strip().rstrip("/")
     if not raw:
         return None
@@ -86,16 +66,12 @@ def _ntfy_url_env(name: str) -> str | None:
     if parsed.scheme not in ("https", "http") or not parsed.netloc or parsed.query or parsed.fragment:
         raise ConfigError(f"{name} must be the ntfy server's address, such as https://ntfy.example.com")
     if parsed.username or parsed.password:
-        # members see this address on their Account page; the token goes in its Docker secret
         raise ConfigError(f"{name} must not hold a user name or password; use the mtg_ntfy_token secret")
     return raw
 
 
-# The spellings an on/off variable may have (any case). Anything else stops start-up: a typo such
-# as MTG_WRITES_ENABLED=ture used to start the gateway with that feature off (0.7.46 audit PA-16).
 BOOL_TRUE = ("1", "true", "yes", "on")
 BOOL_FALSE = ("0", "false", "no", "off")
-# the on/off variables a stack may set (each read with _bool_env)
 BOOL_ENV = (
     "MTG_ALLOW_ANY_IDP_USER",
     "MTG_APPLY_IN_CHAT",
@@ -109,8 +85,6 @@ BOOL_ENV = (
 
 
 def _bool_env(name: str, default: bool) -> bool:
-    """true/false, 1/0, yes/no or on/off (any case); unset or empty is ``default``. Anything else
-    stops start-up with the variable's name."""
     raw = _env(name)
     if raw is None or not raw.strip():
         return default
@@ -123,7 +97,6 @@ def _bool_env(name: str, default: bool) -> bool:
 
 
 def _groups_claim_env(name: str, default: str) -> str:
-    """Dot-path into the ID token claims naming the group list (see oidc.validate_groups_claim)."""
     raw = _env(name, default) or default
     try:
         return validate_groups_claim(raw)
@@ -153,7 +126,6 @@ def _int_env(name: str, default: int, *, lo: int, hi: int) -> int:
 
 
 def _sync_minutes_env(name: str) -> int:
-    """Minutes between background deck checks: 0 (off), or the Settings page's 30 to 1440."""
     raw = _env(name, "30") or "30"
     try:
         value = int(raw)
@@ -165,8 +137,6 @@ def _sync_minutes_env(name: str) -> int:
 
 
 def _text_env(name: str, key: str) -> str:
-    """A text setting the Settings page manages, set in the stack: the page's own rules (spaces
-    tidied, its length limit); empty = the code default."""
     spec = MANAGED_SETTINGS[key]
     raw = _env(name)
     if raw is None:
@@ -193,8 +163,6 @@ class Settings:
     public_url: str
     oidc_issuer: str
     oidc_client_id: str
-    # The three secrets are left out of repr(), so a settings object printed or logged by mistake
-    # cannot show them.
     oidc_client_secret: str = field(repr=False)
     oidc_scopes: str
     required_group: str | None
@@ -205,84 +173,44 @@ class Settings:
     backup_hour_utc: int = 3
     backup_keep_days: int = 14
     allowed_hosts: list[str] = field(default_factory=list)
-    # Peers whose X-Forwarded-* headers are believed (the reverse proxy). Default: private
-    # networks only, which covers the Docker overlay and bridge ranges the proxy lives on.
     trusted_proxies: list[str] = field(
         default_factory=lambda: ["127.0.0.1", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
     )
-    # Members of this identity-provider group see /admin; unset, the admin pages do not exist.
     admin_group: str | None = None
-    # Dot-path to the group list in the ID token / userinfo claims (Authentik: groups,
-    # Keycloak: realm_access.roles, Zitadel: urn:zitadel:iam:org:project:roles).
     oidc_groups_claim: str = "groups"
-    # How the gateway authenticates at the token endpoint: client_secret_post or client_secret_basic.
     oidc_token_auth_method: str = "client_secret_post"
     mystic_forge_url: str | None = None
-    # The Forge simulation service (docker/forge/); unset, reports run the goldfish only.
     forge_url: str | None = None
-    # Games per Forge run: four-player Commander games are slow on a Pi, so runs stay short.
     forge_games: int = 5
-    # Forge games a report asks to play at the same time (1 to 16); the Forge service plays as many as
-    # its machine has places for. The default is the most the older Forge image plays at once.
     forge_parallel_games: int = 4
     cimd_enabled: bool = True
     cimd_allowed_hosts: list[str] = field(default_factory=list)
     writes_enabled: bool = True
-    # Automatic Archidekt -> gateway deck sync (sync.py): minutes between the timed checks of
-    # members with waiting proposals; a signed-in page also starts one. 0 turns the sync off.
     deck_sync_minutes: int = 30
-    # The Approve/Reject card an AI app shows in the chat (MCP Apps) may apply a proposal with
-    # its one-time code; false leaves only the review page.
     apply_in_chat: bool = True
-    # Look up the newest release on GitHub twice a day and tell admins when it is newer than this
-    # gateway (update_check.py). Notice only: nothing is downloaded or changed.
     update_check: bool = True
-    # The daily local copy of Scryfall's printings (scan/bulk.py), used only when Scryfall can't
-    # answer: an admin Settings row ("Keep a local copy of card printings"), no stack variable.
     printings_copy: bool = True
-    # Approval modes (modes.py): the mode of a member who has not chosen one on their Account
-    # page, the highest mode members may choose (auto = no cap), and how many review rows an
-    # edit may have and still count as low risk in semi mode.
     approval_mode_default: str = "manual"
     approval_mode_max: str = "auto"
     auto_apply_max_rows: int = 5
-    # Auto mode: an edit changing more than this many rows is a big edit and waits for the
-    # member's press on the chat card. Read through LiveSettings.
     auto_big_edit_rows: int = 20
-    # How many days a waiting change waits before it expires. Read through
-    # LiveSettings; proposal_ttl below is what proposals use until the approvals work switches.
     proposal_expiry_days: int = 7
     archidekt_base: str = "https://archidekt.com/api"
     archidekt_backups: bool = True
-    # Archidekt backup copies kept per deck and local snapshots kept per deck (25 is
-    # db.SNAPSHOTS_KEEP_PER_DECK). Read through LiveSettings.
     archidekt_backup_copies: int = 10
-    # the deck page's Paste a list / Add from a scan "Also keep a backup copy on Archidekt" box
-    # starts ticked (off)
     archidekt_backup_box_default: bool = False
     snapshots_per_deck: int = 25
-    # A second folder every database backup is also copied to (another disk or a network share).
     backup_copy_dir: Path | None = None
     archidekt_backup_folder: str = "MTG Gateway Backups"
     archidekt_user_agent: str = USER_AGENT
-    # Gentle on Archidekt: every request, whoever asks, starts at least archidekt_min_interval
-    # after the previous one started, at most two are out at once, and no more than
-    # archidekt_max_per_minute start in any 60 seconds, a sixth of them kept for members' pages
-    # (archidekt.Pacer).
     archidekt_min_interval: float = 1.0
     archidekt_max_per_minute: int = 30
-    # GETs that time out or get a 5xx are retried this many times, after a random wait of up to
-    # archidekt_backoff_base * 2**attempt seconds (capped at 10). Writes and 429s are never retried.
     archidekt_retries: int = 2
     archidekt_backoff_base: float = 1.0
-    # How long anonymous public deck and search reads, and card catalogue lookups, are reused.
     archidekt_cache_seconds: int = 60
     archidekt_card_cache_seconds: int = 3600
-    # Archidekt work one member may start per 10 minutes (decks.RateBudget), proxied archidekt_*
-    # research calls included.
     archidekt_calls_per_10_min: int = 120
-    scryfall_lookup_interval: float = 0.5  # seconds between single-card Scryfall lookups (scan)
-    # Card-scan match thresholds (see scan.service.ScanThresholds).
+    scryfall_lookup_interval: float = 0.5
     scan_fuzzy_min_similarity: float = 0.65
     scan_fuzzy_confident_similarity: float = 0.8
     scan_ambiguity_margin: float = 0.05
@@ -290,7 +218,6 @@ class Settings:
     scan_foil_star_ink_ratio: float = 0.09
     scan_glare_ratio: float = 0.08
     scan_min_ocr_confidence: float = 50.0
-    # Artwork matching for scans (see scan.art.ArtSettings).
     scan_art_enabled: bool = True
     scan_art_max_distance: int = 380
     scan_art_min_margin: int = 40
@@ -299,11 +226,6 @@ class Settings:
     scan_art_images_per_hour: int = 1500
     scan_art_max_galleries: int = 500
     scan_art_gallery_idle_days: int = 180
-    proposal_ttl: int = 24 * 3600
-    # How long a browser or Android app sign-in lasts unused; use renews it, up to
-    # browser_session_max_age (30 days by default) after the sign-in (app.SessionRenewalMiddleware).
-    # The four sign-in times are rows of the Settings page ("Sign-in"), read per sign-in and per
-    # token through LiveSettings.seconds; the longest time has no stack variable.
     browser_session_ttl: int = 7 * 24 * 3600
     browser_session_max_age: int = 30 * 24 * 3600
     access_token_ttl: int = 3600
@@ -316,37 +238,20 @@ class Settings:
     listen_port: int = 8080
     log_level: str = "INFO"
     server_name: str = "MTG Assistant Gateway"
-    # Optional hourly clean-up of removed members' Archidekt sessions (idp_sweep.py): an Authentik
-    # API token that may only view the gateway's groups and its own tokens, and the Authentik
-    # address (empty = the issuer's).
     authentik_api_token: str | None = field(default=None, repr=False)
     authentik_api_token_problem: str | None = None
-    # True when the token file named is not there at all, as when the stack's secret lines are
-    # still commented out (the admin page then names that cause).
     authentik_api_token_missing: bool = False
     authentik_api_url: str | None = None
-    # Watchlists and price history (prices.py), on unless MTG_WATCHLISTS_ENABLED is false: off, the
-    # Watchlist page, its links, the card viewer's price buttons, the five watch tools and the daily
-    # price check are gone (stored watches and prices stay in the database). Then how many cards and
-    # decks one member may watch, how many days of daily prices are kept, and the hour (UTC) the
-    # daily price check and the members' summaries run. Nothing is fetched while nobody watches.
     watchlists_enabled: bool = True
-    watch_max_cards: int = 0  # 0.7.47: 0 is no limit (the default)
+    watch_max_cards: int = 0
     watch_max_decks: int = 100
     price_history_days: int = 365
     price_hour_utc: int = 6
-    # Optional notifications through an ntfy server (notify.py): its address and an access token
-    # the gateway publishes with. Unset, the gateway sends no notifications.
     ntfy_url: str | None = None
     ntfy_token: str | None = field(default=None, repr=False)
-    # The MANAGED_SETTINGS keys the deployment set (a non-empty environment variable): those win
-    # over the admin Settings page, which shows them as set by the deployment.
     env_set: frozenset[str] = frozenset()
 
     def grants_access(self, groups: list[str] | None) -> bool:
-        """May someone in ``groups`` use the gateway? Members of MTG_REQUIRED_GROUP may, and so
-        may members of MTG_ADMIN_GROUP: an admin needs no second group to sign in. Both are read
-        from the identity provider's live answer, so leaving either group is seen the same way."""
         if not self.required_group:
             return True
         held = groups or []
@@ -366,7 +271,6 @@ class Settings:
 
 
 def load_settings() -> Settings:
-    """Build Settings from the environment. Raises ConfigError with a plain message."""
     public_url = (_env("MTG_PUBLIC_URL", required=True) or "").rstrip("/")
     parsed = urlparse(public_url)
     if parsed.scheme != "https" or not parsed.netloc:
@@ -389,8 +293,6 @@ def load_settings() -> Settings:
         ) from exc
 
     session_secret = _read_secret("MTG_SESSION_SECRET_FILE") or ""
-    # Optional: a missing or unreadable token file turns the sweep off (with one warning at start)
-    # instead of stopping the gateway.
     sweep_token: str | None = None
     sweep_problem: str | None = None
     sweep_missing = False
@@ -399,11 +301,8 @@ def load_settings() -> Settings:
     except ConfigError as exc:
         sweep_problem = str(exc)
         sweep_missing = isinstance(exc.__cause__, FileNotFoundError)
-    # The stack files always attach this secret, so whoever doesn't use the clean-up puts the word
-    # "off" in it (a Docker secret can't be empty).
     if sweep_token is not None and sweep_token.lower() == "off":
         sweep_token = None
-    # Optional, like the sweep token: the ntfy access token (notify.py). Never logged.
     ntfy_token = _read_secret("MTG_NTFY_TOKEN_FILE", required=False)
     if len(session_secret) < 32:
         raise ConfigError("MTG_SESSION_SECRET_FILE must contain at least 32 characters")
@@ -414,8 +313,6 @@ def load_settings() -> Settings:
     copy_raw = _env("MTG_BACKUP_COPY_DIR", "")
     backup_copy_dir = Path(copy_raw) if copy_raw and backup_dir is not None else None
     if backup_copy_dir is not None and backup_copy_dir.is_char_device():
-        # The stack files mount /dev/null there when no copy folder is set (docker stack deploy
-        # has no "only when set" syntax for a mount), which means copies are off.
         backup_copy_dir = None
 
     host = parsed.hostname or ""
@@ -426,16 +323,13 @@ def load_settings() -> Settings:
     for entry in trusted or []:
         if entry != "*":
             try:
-                ipaddress.ip_network(entry, strict=True)  # same parser uvicorn applies to the list
+                ipaddress.ip_network(entry, strict=True)
             except ValueError as exc:
                 raise ConfigError(
                     f"MTG_TRUSTED_PROXIES entry {entry!r} is not an IP address or CIDR network "
                     "(a network must have its host bits zero, e.g. 192.168.1.0/24)"
                 ) from exc
 
-    # Fail closed: with no group, anyone the identity provider lets through gets in (one
-    # application binding missed in Authentik opens the gateway to every IdP user). An empty
-    # group must be an explicit choice.
     required_group = (_env("MTG_REQUIRED_GROUP", "") or "").strip() or None
     allow_any = _bool_env("MTG_ALLOW_ANY_IDP_USER", False)
     if required_group is None and not allow_any:
@@ -454,10 +348,6 @@ def load_settings() -> Settings:
         oidc_issuer=oidc_issuer,
         oidc_client_id=_env("MTG_OIDC_CLIENT_ID", required=True) or "",
         oidc_client_secret=_read_secret("MTG_OIDC_CLIENT_SECRET_FILE") or "",
-        # offline_access is in the default: the provider's refresh token is what lets the gateway
-        # keep asking it whether a member is still allowed in (membership.py). A value set here is
-        # used as is, for providers that refuse that scope (members then sign in again whenever
-        # the provider's access token runs out).
         oidc_scopes=_env("MTG_OIDC_SCOPES", DEFAULT_OIDC_SCOPES) or DEFAULT_OIDC_SCOPES,
         oidc_previous_issuers=[
             i.strip().rstrip("/")
@@ -475,8 +365,6 @@ def load_settings() -> Settings:
         backup_copy_dir=backup_copy_dir,
         allowed_hosts=allowed_hosts,
         mystic_forge_url=(_env("MTG_MYSTIC_FORGE_URL", "") or None),
-        # Forge is off when the stack runs no copy of it (FORGE_REPLICAS=0, passed on as
-        # MTG_FORGE_REPLICAS).
         forge_url=None if (_env("MTG_FORGE_REPLICAS", "1") or "1").strip() == "0" else _env("MTG_FORGE_URL"),
         cimd_enabled=_bool_env("MTG_CIMD_ENABLED", True),
         cimd_allowed_hosts=[
@@ -501,7 +389,6 @@ def load_settings() -> Settings:
         ntfy_token=ntfy_token,
         scan_art_enabled=_bool_env("MTG_SCAN_ART_ENABLED", True),
         server_name=_text_env("MTG_SERVER_NAME", "server_name"),
-        # set = a value other than blanks; a blank (or only spaces) leaves it to the page
         env_set=frozenset(
             key
             for key, spec in MANAGED_SETTINGS.items()
@@ -513,10 +400,6 @@ def load_settings() -> Settings:
     return settings
 
 
-# Every variable an earlier release read and this one does not (from the releases' code; the
-# update notes in docs/UPGRADING.md and the CHANGELOG say where each went). One left in a stack
-# with a value is warned about at start (0.7.46 audit PA-10): most tuning settings are on the
-# admin Settings page now, and a stack value for one of them does nothing.
 RETIRED_ENV = (
     "MTG_ALLOWED_HOSTS",
     "MTG_ANDROID_ASSETLINKS",
@@ -573,8 +456,6 @@ RETIRED_ENV = (
 
 
 def _warn_retired(settings: Settings) -> None:
-    """A WARNING at start for each removed variable that still has a value: the deployment looks as
-    it did, but the setting no longer does anything (security review 3, R3-01)."""
     log = logging.getLogger(__name__)
     for name in RETIRED_ENV:
         if (os.environ.get(name) or "").strip():
@@ -597,16 +478,6 @@ def _warn_retired(settings: Settings) -> None:
         )
 
 
-# -- settings the server owner manages on the admin Settings page (0.7.29) ------------------
-#
-# The website address, sign-in provider, secrets, paths, image version, sign-in lifetimes and the
-# writes switch stay in the deployment. Every other setting is registered here and changed on the
-# admin Settings page. A feature's on/off switch (a spec with ``env``) can also be set in the
-# deployment; that value wins, and the page shows it as set by the deployment.
-# Read a value with LiveSettings.get(key), never from Settings, so a change on the page applies.
-# A key is the Settings field it overrides. ``owner`` is the area whose code reads it
-# (A approvals, B settings and data, C simulator).
-
 logger = logging.getLogger(__name__)
 
 SETTING_KINDS = ("int", "float", "bool", "choice", "text")
@@ -619,26 +490,18 @@ class SettingSpec:
     default: Any
     group: str
     owner: str
-    # The stack variable that locks it (an on/off switch); empty: the Settings page alone sets it.
     env: str = ""
     lo: float | None = None
     hi: float | None = None
     choices: tuple[str, ...] = ()
-    max_len: int = 0  # text: longest value (0 = no text)
-    zero_ok: bool = False  # number: 0 is allowed below ``lo`` (it means "off", e.g. deck_sync_minutes)
-    unit: str = ""  # number: what it counts, for the refusal ("minutes", "days", "seconds")
-    # choice: what the page calls each choice (the refusal names these, not the stored values)
+    max_len: int = 0
+    zero_ok: bool = False
+    unit: str = ""
     labels: tuple[str, ...] = ()
-    # True when the gateway reads it only when it starts (the page says it applies after a restart)
     restart: bool = False
-    # Seconds in one ``unit`` when the Settings field it sets counts seconds (the sign-in times):
-    # the page and LiveSettings.get count in the unit, the Settings field and LiveSettings.seconds
-    # in seconds. 1: the same number.
     scale: int = 1
 
     def parse(self, raw: Any) -> Any:
-        """The value ``raw`` (from a form: text; or already typed) as this setting's type, within
-        its bounds; SettingError with a plain message otherwise."""
         if self.kind == "bool":
             if isinstance(raw, bool):
                 return raw
@@ -689,18 +552,13 @@ class SettingSpec:
 
 
 def _number(value: float) -> str:
-    """A bound as the pages write numbers: thousands commas, no ".0" (browse.py's ``{n:,}``)."""
     return f"{int(value):,}" if float(value).is_integer() else f"{value:,}"
 
 
-# How to free a setting the stack sets, said wherever the Settings page refuses to change it.
 STACK_LOCK_HOW = "so it can't be changed here. Change or remove it in your stack, then redeploy."
 
 
 class SettingError(ValueError):
-    """A value the admin Settings page cannot store: the key is locked by the deployment, unknown,
-    or the value is out of its bounds."""
-
     def __init__(self, key: str, message: str):
         super().__init__(f"{key} {message}")
         self.key = key
@@ -714,17 +572,12 @@ def _spec(key: str, kind: str, default: Any, group: str, owner: str, **more: Any
 
 
 _MODES = ("manual", "semi", "auto")
-_MODE_NAMES = tuple(MODE_LABELS[m] for m in _MODES)  # the Account page's names (modes.py)
+_MODE_NAMES = tuple(MODE_LABELS[m] for m in _MODES)
 _LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 
-# Bounds are what the dashboard may store; a deployment value is checked by load_settings instead.
-# They sit inside load_settings' ranges. Pacing towards Archidekt and Scryfall can only be made
-# gentler than today's defaults from the page, never faster ("be gentle on Archidekt's servers");
-# the same goes for anything else that adds background reads (deck sync, watchlist sizes).
 MANAGED_SETTINGS: dict[str, SettingSpec] = {
     s.key: s
     for s in (
-        # approvals
         _spec(
             "approval_mode_default",
             "choice",
@@ -747,7 +600,6 @@ MANAGED_SETTINGS: dict[str, SettingSpec] = {
         _spec("auto_big_edit_rows", "int", 20, "approvals", "A", lo=1, hi=100),
         _spec("proposal_expiry_days", "int", 7, "approvals", "A", lo=1, hi=30),
         _spec("apply_in_chat", "bool", True, "approvals", "A", restart=True, env="MTG_APPLY_IN_CHAT"),
-        # sync, backups and the nightly database backup
         _spec(
             "deck_sync_minutes",
             "int",
@@ -773,10 +625,8 @@ MANAGED_SETTINGS: dict[str, SettingSpec] = {
         _spec("snapshots_per_deck", "int", 25, "backups", "B", lo=5, hi=100),
         _spec("backup_hour_utc", "int", 3, "backups", "B", lo=0, hi=23, restart=True),
         _spec("backup_keep_days", "int", 14, "backups", "B", lo=1, hi=3650, restart=True),
-        # simulation
         _spec("forge_games", "int", 5, "simulation", "C", lo=1, hi=50),
         _spec("forge_parallel_games", "int", 4, "simulation", "C", lo=1, hi=16),
-        # watchlists and prices
         _spec(
             "watchlists_enabled", "bool", True, "watchlists", "B", restart=True, env="MTG_WATCHLISTS_ENABLED"
         ),
@@ -793,7 +643,6 @@ MANAGED_SETTINGS: dict[str, SettingSpec] = {
             restart=True,
         ),
         _spec("price_hour_utc", "int", 6, "watchlists", "B", lo=0, hi=23, restart=True),
-        # general
         _spec(
             "server_name",
             "text",
@@ -805,11 +654,8 @@ MANAGED_SETTINGS: dict[str, SettingSpec] = {
             env="MTG_SERVER_NAME",
         ),
         _spec("update_check", "bool", True, "general", "B", restart=True, env="MTG_UPDATE_CHECK"),
-        # off deletes the copy at once and stops the daily download (scan/bulk.py); no stack variable
         _spec("printings_copy", "bool", True, "general", "B"),
         _spec("log_level", "choice", "INFO", "general", "B", choices=_LOG_LEVELS, restart=True),
-        # sign-in times (read per sign-in and per token: no restart). The stack ranges stay as they
-        # were (load_settings); the page's sit inside them, in days and hours.
         _spec(
             "browser_session_ttl",
             "int",
@@ -836,7 +682,6 @@ MANAGED_SETTINGS: dict[str, SettingSpec] = {
             scale=86400,
             env="MTG_REFRESH_TOKEN_TTL",
         ),
-        # Archidekt and Scryfall pacing
         _spec(
             "archidekt_calls_per_10_min",
             "int",
@@ -908,7 +753,6 @@ MANAGED_SETTINGS: dict[str, SettingSpec] = {
             hi=5.0,
             restart=True,
         ),
-        # card scans (an advanced section)
         _spec(
             "scan_fuzzy_min_similarity",
             "float",
@@ -1053,7 +897,6 @@ MANAGED_SETTINGS: dict[str, SettingSpec] = {
     )
 }
 
-# What each number counts, named in its refusal ("must be between 30 and 1,440 minutes").
 _UNITS = {
     "deck_sync_minutes": "minutes",
     "proposal_expiry_days": "days",
@@ -1077,19 +920,12 @@ MANAGED_SETTINGS = {k: replace(s, unit=_UNITS[k]) if k in _UNITS else s for k, s
 def _deployment_value(settings: Settings, spec: SettingSpec) -> Any:
     value = getattr(settings, spec.key)
     if spec.scale != 1:
-        # a stack value counts seconds; the page counts in the unit (7200 seconds: 0.08 days)
         days = value / spec.scale
         return int(days) if float(days).is_integer() else round(days, 2)
     return value
 
 
 def with_stored(settings: Settings, db: Any) -> Settings:
-    """``settings`` with the values stored from the admin Settings page applied, for every key the
-    deployment left blank (a deployment value always wins).
-
-    The gateway calls this once at start-up (create_app), so settings that are read only when the
-    gateway starts ("applies after a restart") take the page's value at the next restart. A stored
-    value the current bounds refuse is skipped, as LiveSettings does."""
     stored = db.stored_settings()
     changes: dict[str, Any] = {}
     for key, raw in stored.items():
@@ -1106,19 +942,11 @@ def with_stored(settings: Settings, db: Any) -> Settings:
 
 
 class LiveSettings:
-    """The value of every MANAGED_SETTINGS key as it is now: the deployment's when it set one,
-    else the value stored from the admin Settings page, else the code default.
-
-    One instance is shared by the whole gateway (create_app: ``state.live``, ``decks.live``), so a
-    value stored through it applies at once to every reader. Stored values are kept in memory and
-    re-read only by ``reload`` (one gateway process writes them)."""
-
     def __init__(self, settings: Settings, db: Any):
         self.settings = settings
         self.db = db
         self._lock = threading.Lock()
         self._stored: dict[str, Any] | None = None
-        # called with the key after a value changes (a reader that caches it can drop its copy)
         self.on_change: list[Callable[[str], None]] = []
 
     def _load(self) -> dict[str, Any]:
@@ -1139,12 +967,10 @@ class LiveSettings:
             raise SettingError(key, "isn't one of the Settings page's settings") from None
 
     def locked(self, key: str) -> bool:
-        """True when the deployment set it: the page shows it and cannot change it."""
         self.spec(key)
         return key in self.settings.env_set
 
     def source(self, key: str) -> str:
-        """Where the value comes from now: deployment, dashboard or default."""
         if self.locked(key):
             return "deployment"
         return "dashboard" if key in self._load() and self._stored_value(key) is not None else "default"
@@ -1156,13 +982,10 @@ class LiveSettings:
         try:
             return spec.parse(self._load()[key])
         except SettingError:
-            # a stored value the current bounds refuse (bounds tightened in a later version)
             logger.warning("stored setting %s is out of bounds; the default applies", key)
             return None
 
     def seconds(self, key: str) -> int:
-        """A sign-in time (a setting with a ``scale``) in seconds, as it is now: the stack's own
-        number of seconds when it set one."""
         spec = self.spec(key)
         if key in self.settings.env_set:
             return int(getattr(self.settings, key))
@@ -1176,8 +999,6 @@ class LiveSettings:
         return spec.default if stored is None else stored
 
     def set(self, key: str, raw: Any, *, by: str | None) -> Any:
-        """Store a value from the admin Settings page (checked against the setting's bounds) and
-        record it in the audit log. Refused when the deployment set the key. Returns the value."""
         spec = self.spec(key)
         if self.locked(key):
             raise SettingError(key, f"is set in your stack ({spec.env}), {STACK_LOCK_HOW}")
@@ -1192,7 +1013,6 @@ class LiveSettings:
         return value
 
     def reset(self, key: str, *, by: str | None) -> None:
-        """Forget the stored value, so the code default applies (unless the deployment set one)."""
         spec = self.spec(key)
         if self.locked(key):
             raise SettingError(key, f"is set in your stack ({spec.env}), {STACK_LOCK_HOW}")
@@ -1215,7 +1035,6 @@ class LiveSettings:
                 logger.exception("a setting change listener failed")
 
     def describe(self) -> list[dict[str, Any]]:
-        """Every managed setting as the admin Settings page lists it, in registry order."""
         changed = self.db.setting_changes()
         return [
             {

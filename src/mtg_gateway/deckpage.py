@@ -1,16 +1,3 @@
-"""The deck page and the deck list, laid out the way Archidekt lays them out.
-
-Everything here is server-rendered HTML built from the same ``Deck`` the tools and the JSON API
-use. The page works without script (every control is a form or a link); ``static/deck.js``
-only makes the local filter live and the toolbar submit on change. Card images come from
-Scryfall by the card's Scryfall id (the page's CSP allows ``cards.scryfall.io`` only); a card
-without an id gets a drawn placeholder frame. No Archidekt asset is loaded.
-
-Layout, in order: banner (featured art blurred behind, name, info rows, tags, actions, owner),
-toolbar panel (add card, view as, group by, sort by, local filter), the cards in the chosen
-view (text rows, stacks of images, or a grid), deck stats, description.
-"""
-
 from __future__ import annotations
 
 import calendar
@@ -53,7 +40,8 @@ from .deck_stats import (
 from .decks import DELETE_KEPT_NOTE, category_keys, mana_value_text, split_label
 from .export_formats import EDHPLAY_URL
 from .mana import mana_html as _mana_html
-from .theme import SPINNER, card_size_control, esc, icon, plural
+from .mana import rules_html
+from .theme import SPINNER, UNPRICED_TILE_HTML, card_size_control, esc, icon, plural
 from .views import cards_by_category
 
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -67,7 +55,6 @@ VIEWS = {
     "scroll": "Scroll",
     "grid": "Grid",
 }
-# The views that show cards as pictures: the card size switch (0.7.29) sits next to View as in these.
 PICTURE_VIEWS = ("stacks", "scroll", "grid")
 GROUPS = {
     "category": "Categories",
@@ -88,28 +75,22 @@ SORTS = {
     "edhrec": "EDHREC rank",
 }
 COLOUR_NAMES = {"W": "White", "U": "Blue", "B": "Black", "R": "Red", "G": "Green", "C": "Colorless"}
-TYPE_ORDER = list(PRIMARY_TYPES)  # deck_stats owns the order (and primary_type, auto_category)
+TYPE_ORDER = list(PRIMARY_TYPES)
 RARITY_ORDER = {"mythic": 0, "rare": 1, "uncommon": 2, "common": 3, "special": 4}
 
 
 def image_url(uid: str | None, size: str = "normal", face: str = "front") -> str | None:
-    """A Scryfall card image by Scryfall id (the scheme Scryfall's own image URIs use); ``face``
-    "back" is the back face's picture, which only the layouts in BACK_FACE_LAYOUTS have."""
     if not uid or not _UUID.fullmatch(uid):
         return None
     return f"https://cards.scryfall.io/{size}/{face}/{uid[0]}/{uid[1]}/{uid}.jpg"
 
 
-# The layouts whose two faces have a picture each (Scryfall's card_faces with their own image_uris):
-# a split, adventure or flip card is two faces on one picture, so it has no back to show.
 BACK_FACE_LAYOUTS = frozenset(
     {"transform", "modal_dfc", "double_faced_token", "reversible_card", "art_series"}
 )
 
 
 def print_label(set_code: str | None, number: str | None) -> str:
-    """A printing as every screen writes it: "SLD #1074"; the set code alone when the
-    number is not known."""
     code = (set_code or "").upper()
     return f"{code} #{number}" if code and number else code
 
@@ -119,15 +100,12 @@ def card_image(card: DeckCard, size: str = "normal") -> str | None:
 
 
 def card_back_image(card: DeckCard, size: str = "normal") -> str | None:
-    """The back face's picture, for a card whose layout has one; None otherwise."""
     if getattr(card, "layout", "") not in BACK_FACE_LAYOUTS:
         return None
     return image_url(getattr(card, "scryfall_uid", "") or None, size, "back")
 
 
 def shown_image(card: DeckCard, size: str = "normal") -> str | None:
-    """The picture the deck page draws for the card: its back when Show back face is on and the
-    card has one (as archidekt.com does), else its front."""
     if getattr(card, "flipped_default", False):
         back = card_back_image(card, size)
         if back:
@@ -136,7 +114,6 @@ def shown_image(card: DeckCard, size: str = "normal") -> str | None:
 
 
 def mana_html(cost: str) -> str:
-    """Mana pips (mana.py): {2}{G}{U} -> three discs with our own glyphs."""
     return _mana_html(cost)
 
 
@@ -144,16 +121,18 @@ def money(value: float | None) -> str:
     return "–" if value is None else f"${value:,.2f}"
 
 
-def est_cost_html(stats: dict[str, Any]) -> str:
-    """The deck's estimated cost: "unknown", muted, while no card has a price (an orange dash read
-    as a broken value: polish C7)."""
+UNPRICED = "Not priced yet"
+
+
+def est_cost_html(stats: dict[str, Any], *, tile: bool = False) -> str:
     if not stats.get("priced_cards"):
-        return "<span class='muted unpriced' title='No prices from Archidekt yet'>unknown</span>"
+        if tile:
+            return UNPRICED_TILE_HTML
+        return f"<span class='muted unpriced' title='No prices from Archidekt yet'>{UNPRICED}</span>"
     return money(stats.get("price_total"))
 
 
 def iso_ts(iso: str) -> int | None:
-    """An Archidekt ISO timestamp as seconds since the epoch; None when unreadable."""
     if not iso:
         return None
     try:
@@ -170,7 +149,6 @@ def colour_group(card: DeckCard) -> str:
 
 
 def mv_group(card: DeckCard) -> str:
-    """The Mana value grouping's stack: the deck's custom mana value when the card has one."""
     mv = mana_value(card)
     if is_land(card):
         return "Land"
@@ -213,8 +191,6 @@ def sort_cards(cards: list[DeckCard], key: str) -> list[DeckCard]:
 
 
 def group_cards(deck: Deck, group: str, sort: str, q: str = "") -> list[tuple[str, list[DeckCard]]]:
-    """(group name, cards) in Archidekt's order for the chosen grouping, the cards sorted and
-    filtered by the local filter ``q`` (a case-insensitive name or type substring)."""
     needle = q.strip().lower()
 
     def keep(c: DeckCard) -> bool:
@@ -266,17 +242,12 @@ def group_cards(deck: Deck, group: str, sort: str, q: str = "") -> list[tuple[st
     return [(n, sort_cards(buckets[n], sort)) for n in sorted(buckets, key=order)]
 
 
-# -- pieces ------------------------------------------------------------------------------------
-
-
 def avatar_html(name: str, size: str = "lg") -> str:
     initial = (name or "?").strip()[:1].upper() or "?"
     return f"<span class='avatar {size}' aria-hidden='true'>{esc(initial)}</span>"
 
 
 def featured(deck: Deck) -> DeckCard | None:
-    """The card whose art fronts the deck: the cover the owner picked on Archidekt when it is a card
-    of the deck, else the first commander, else the first card with art."""
     chosen = featured_scryfall_id(deck.featured)
     if chosen:
         for c in deck.cards:
@@ -292,10 +263,6 @@ def featured(deck: Deck) -> DeckCard | None:
 
 
 def legal_problems(stats: dict[str, Any] | None) -> list[str]:
-    """What keeps the deck from being legal in its format, as archidekt.com's banner counts it:
-    every format rule from deck_stats.deck_checks (deck size, command zone, colour identity,
-    copies, card legality...), not only the cards' own legality. Computed from the deck as just
-    read, so an edit made on Archidekt shows on the next view."""
     stats = stats or {}
     checks = stats.get("checks")
     if isinstance(checks, dict) and "legal_problems" in checks:
@@ -307,10 +274,6 @@ def legal_problems(stats: dict[str, Any] | None) -> list[str]:
 
 
 def legality_chip_html(deck: Deck, stats: dict[str, Any] | None) -> str:
-    """The banner's Legality chip: green when the deck meets every rule of its format (the size
-    too, as on archidekt.com), red with the number of problems otherwise, nothing for a deck
-    without a format. Rendered again by the edit endpoint (api.py) so the page can swap it in
-    after a card changes."""
     problems = legal_problems(stats)
     if not deck.format:
         return ""
@@ -319,19 +282,15 @@ def legality_chip_html(deck: Deck, stats: dict[str, Any] | None) -> str:
             f"<span class='legal ok' title='Legal in {esc(deck.format or 'this format')}'>"
             f"{icon('check')} Legality</span>"
         )
-    # every failing rule with its reason, as archidekt.com's legality list shows them
     title = plural(len(problems), "problem") + ": " + "; ".join(problems)
     return f"<span class='legal bad' title='{esc(title)}'>{icon('x')} Legality</span>"
 
 
 def deck_title(deck: Deck) -> str:
-    """The deck's name in headings, menus and boxes; a deck with no name reads "Unnamed deck"."""
     return deck.name or UNNAMED_DECK
 
 
 def updated_when(iso: str) -> str:
-    """The banner's date in the shared list format (ui.when: relative within 7 days, then the date;
-    the full date and time on hover). '' when the stamp is unreadable."""
     if not iso:
         return ""
     try:
@@ -342,7 +301,6 @@ def updated_when(iso: str) -> str:
 
 
 def salt_text(stats: dict[str, Any] | None) -> str:
-    """The banner's Salt sum, one decimal (the page's script draws an edit's answer the same)."""
     salt = (stats or {}).get("salt_total")
     return "–" if salt is None else f"{float(salt):.1f}"
 
@@ -358,15 +316,6 @@ def banner_html(
     waiting: int = 0,
     making: bool = False,
 ) -> str:
-    """The deck banner: name, facts, the buttons (Clone
-    deck, Test and play, More; the same on every screen, the owner 2026-10-25) and the deck menu.
-    ``waiting``: the member's proposals waiting on this deck, the count on the Proposals pill.
-    ``making``: a new deck whose cards are still going in, with its edits off until done.
-    The menu is the shared deck menu (static/deck.js builds it with cardmenu.js's layer, from the
-    ⋮ More button, a right-click on the banner or a press and hold). Without scripts it is a
-    details drop-down of the items that work as links, and its Export…, Compare with… and Delete
-    deck… links go to the old addresses, which open this page with that box open
-    (deck_boxes_html)."""
     stats = stats or {}
     art = featured(deck)
     art_url = card_image(art, "art_crop") if art else None
@@ -381,40 +330,26 @@ def banner_html(
         if deck.unlisted
         else ""
     )
-    brackets = banner_bracket_html(deck, stats)  # bracket_view.py
+    brackets = banner_bracket_html(deck, stats)
     salt = salt_text(stats)
-    # the deck's tags; none: no "No deck tags" line (noise, as on the tiles)
-    # each tag's title has it whole: from 600 px a long tag is one line ending in "…"
     pills = "".join(f"<span class='pill' title='{esc(t)}'>{esc(t)}</span>" for t in deck.tags)
     tags = f"<div class='tags'>{icon('tag')} {pills}</div>" if deck.tags else ""
     csrf_in = f"<input type='hidden' name='csrf' value='{esc(csrf)}'>" if csrf else ""
     did = esc(deck.id)
     title = deck_title(deck)
-    # No Edit deck button: the member's own deck is edited on this page (0.7.48 folded the deck
-    # editor in: Add a card in the toolbar, every card's menu, drags between categories)
     primary = ""
     if csrf:
-        # Any deck the member can read can be cloned into their own account, as on archidekt.com
-        # (its Clone button is on public decks and precons too). The button opens the Clone box
-        # (name of the copy, folder); without scripts it submits the box's form with its defaults.
         primary += (
             f"<button type='submit' form='clonef' class='btn' {ui.box_open_attr('clone')} "
             "title='Copy this deck into your own Archidekt account'>"
-            f"{icon('clone')} <span class='lg'>Clone deck</span><span class='sm'>Clone</span></button>"
+            f"{icon('clone')} Clone deck</button>"
         )
-    # Test and play: the ways to try the deck out, on the gateway and on other sites, in one menu
-    # (static/deck.js opens it as the shared menu; without scripts it is this drop-down).
     test = [
-        # The gateway's own goldfish: shuffle, mulligan, draw and play turns by hand in this
-        # browser, on the deck this page read (static/goldfish.js).
         "<div class='head'>On the gateway</div>"
         f"<a href='/decks/{did}/goldfish' title='Shuffle, draw an opening hand and play turns by hand, "
         f"here on the gateway'>{icon('layers')} Goldfish</a>"
     ]
     if csrf:
-        # The same run as the assistant's run_deck_report: statistics, validation and the solo
-        # test on the research service, plus Forge games when Forge is on, stored under History.
-        # "Solo test", not "goldfish": Goldfish is the item above, where the member plays by hand.
         test.append(
             f"<form method='post' action='/decks/{did}/report' id='fullf'>{csrf_in}"
             "<button type='submit' data-busy-label='Testing…' title='The solo test (300 games, no "
@@ -424,7 +359,6 @@ def banner_html(
             "</button></form>"
         )
     if csrf and forge_on:
-        # The same run without the Forge games, for a quick result (forge=0, companion_tools.py).
         test.append(
             f"<form method='post' action='/decks/{did}/report' id='solof'>{csrf_in}"
             "<input type='hidden' name='forge' value='0'>"
@@ -434,17 +368,9 @@ def banner_html(
         )
     test.append(
         "<div class='sep'></div><div class='head'>On other sites</div>"
-        # Archidekt's own playtester (draw, mulligan, play by hand) in its own tab: a frame
-        # inside the gateway never carries the person's Archidekt sign-in, so a private deck stayed
-        # empty there. The app opens the link in the phone's browser, where that sign-in lives.
         f"<a href='https://archidekt.com/playtester-v2/{did}' target='_blank' rel='noreferrer noopener' "
         "title='Draw and play this deck by hand in Archidekt&#39;s playtester, in a new tab' "
         f"data-test='playtest'>{icon('play')} Playtest on Archidekt</a>"
-        # Play on EDHPlay: EDHPlay is the online table; it has no import by link, so the item
-        # opens a short box whose Copy and Open EDHPlay.com copies the whole deck in its import
-        # format and opens the site (deck.js). The box asks /decks/{id}/edhplay.json for the list
-        # when it opens (companion_tools.py), so the page itself doesn't carry the whole list.
-        # Without script the link still opens EDHPlay, and Export has the list.
         f"<a href='{EDHPLAY_URL}' target='_blank' rel='noreferrer noopener' data-edhplay "
         f"data-src='/decks/{did}/edhplay.json' title='Copy this deck list and open EDHPlay to play it "
         f"online'>{icon('play')} Play on EDHPlay</a>"
@@ -453,8 +379,6 @@ def banner_html(
         f"<details class='dd decktest'><summary class='btn'>{icon('play')} Test and play</summary>"
         f"<div class='menu left'>{''.join(test)}</div></details>"
     )
-    # The deck menu without scripts (static/deck.js draws the full one, grouped, from ⋮ More): the
-    # items that work as plain links
     more_items = []
     if own and csrf:
         more_items.append(f"<a href='/decks/{did}/settings'>{icon('settings')} Deck settings</a>")
@@ -476,8 +400,6 @@ def banner_html(
             f"<a class='danger' href='/decks/{did}/delete' {ui.box_open_attr('delete')}>{icon('trash')} "
             "Delete deck…</a>"
         )
-    # Without scripts: the drop-down. With them deck.js hides it and puts the ⋮ More button that
-    # opens the shared deck menu in its place.
     more = (
         f"<details class='dd deckmore'><summary class='btn'>{icon('more')} More</summary>"
         f"<div class='menu left'>{''.join(more_items)}</div></details>"
@@ -488,10 +410,6 @@ def banner_html(
         else ""
     )
     when = updated_when(deck.updated_at)
-    # The facts, in three rows on a wide screen. On a phone (mockup screen 5) the rows flow as
-    # one wrapping line beside a 64 px art thumbnail: the long labels (.lg: "72 distinct cards",
-    # "Size:", "(Archidekt prices)", "Salt sum:") give way to short ones (.sm: "100 cards",
-    # "Est", "Salt"), and the owner's name joins the line, as the avatar is not shown there.
     size = stats.get("card_count", sum(c.quantity for c in deck.main_cards))
     owner_sm = (
         f"<a class='owner-sm sm' href='/users/{esc(deck.owner)}' title='{esc(deck.owner)}: public decks'>"
@@ -510,13 +428,9 @@ def banner_html(
         f"<span class='sm'>{plural(size, 'card')}</span>"
         "</div><div class='row'>"
         f"<span class='lg'>Size: {size}</span>"
-        # no card priced yet: the cost is left out rather than shown as "Est unknown" (the owner, 0.7.46
-        # checklist: every display of information cleaned up); the page's script shows it once a
-        # price arrives
         f"<span class='cost'{'' if stats.get('priced_cards') else ' hidden'}>"
         "<span class='lg'>Est cost: </span><span class='sm'>Est </span>"
         f"<b class='orange'>{est_cost_html(stats)}</b><span class='lg'> (Archidekt prices)</span></span>"
-        # no salt known, or none at all: left out too ("Salt 0.0" read as a placeholder: 0.7.47 polish)
         f"<span class='salt'{'' if (stats.get('salt_total') or 0) > 0 else ' hidden'}>"
         "<span class='lg'>Salt sum: </span><span class='sm'>Salt </span>"
         f"<b class='orange'>{esc(salt)}</b></span>"
@@ -547,7 +461,7 @@ def banner_html(
 
 
 UNNAMED_DECK = "Unnamed deck"
-INDENT = "\u2003"  # an em space per folder level in folder pickers
+INDENT = "\u2003"
 DECK_BOXES = ("export", "delete", "compare", "clone")
 EXPORT_FILES = (
     ("export.archidekt.txt", "Archidekt .txt"),
@@ -560,25 +474,25 @@ EXPORT_FILES = (
 )
 
 
-def _export_pane(key: str, title: str, text: str, *, current: bool) -> str:
-    """One tab's pane of the Export box: the list in a read-only text box with its Copy button
-    (static/export.js). The ids and the status span are what the old Export page had."""
+def _export_pane(key: str, short: str, title: str, text: str, *, current: bool) -> str:
     return (
-        f"<div class='xpane' data-pane='{key}'{'' if current else ' hidden'}>"
-        f"<div class='xhead'><button type='button' class='btn small copybtn' data-copy='{key}' "
-        f"aria-describedby='{key}-status'>{icon('copy')} <span class='label'>Copy</span></button>"
-        f"<span class='sr-only' id='{key}-status' role='status' aria-live='polite'></span></div>"
+        f"<div class='xpane ui-tafade' data-pane='{key}'{'' if current else ' hidden'}>"
+        f"<noscript><h3>{esc(short)}</h3></noscript>"
+        f"<span class='sr-only' id='{key}-status' role='status' aria-live='polite'></span>"
         f"<textarea id='{key}' rows='{min(18, text.count(chr(10)) + 2)}' readonly aria-label='{title}'>"
         f"{esc(text)}</textarea></div>"
     )
 
 
+def _export_copy(key: str, *, current: bool) -> str:
+    return (
+        f"<button type='button' class='primary copybtn' data-copy='{key}' data-pane-btn='{key}' "
+        f"aria-describedby='{key}-status'{'' if current else ' hidden'}>{icon('copy')} "
+        "<span class='label'>Copy</span></button>"
+    )
+
+
 def export_box_html(deck: Deck, *, open: bool = False, pdf: bool = False) -> str:
-    """The Export box (F3): tabs Archidekt text, Plain list, Side and maybe (when the deck has
-    rows outside the deck) and Files, with the seven downloads and, on the member's own deck
-    (``pdf``), the Registration PDF (mockup screen 2: it is an export format, so the More menu's
-    own item for it went; the row opens the Registration PDF box, deck_extras.py). Without
-    scripts every pane shows, one under the other."""
     from .decks import deck_to_archidekt_text, deck_to_text
     from .export_formats import to_plain
 
@@ -599,7 +513,8 @@ def export_box_html(deck: Deck, *, open: bool = False, pdf: bool = False) -> str
         + "<button type='button' role='tab' aria-selected='false' data-tab='exp-files'>Files</button>"
     )
     panes = "".join(
-        _export_pane(key, long, text, current=i == 0) for i, (key, _short, long, text) in enumerate(tabs)
+        _export_pane(key, short, long, text, current=i == 0)
+        for i, (key, short, long, text) in enumerate(tabs)
     )
     files = "".join(
         f"<a class='btn' href='/decks/{did}/{path}' download>{icon('download')} {esc(label)}</a>"
@@ -611,16 +526,18 @@ def export_box_html(deck: Deck, *, open: bool = False, pdf: bool = False) -> str
             f"{icon('pdf')} Registration PDF…</a>"
         )
     panes += (
-        "<div class='xpane' data-pane='exp-files' hidden>"
+        "<div class='xpane ui-tafade' data-pane='exp-files' hidden><noscript><h3>Files</h3></noscript>"
         "<p class='muted small'>Downloads are made in this browser from the deck as read now.</p>"
         f"<div class='files'>{files}</div></div>"
     )
     body = f"<div class='hubseg segc xtabs' role='tablist' aria-label='Export'>{tablist}</div>{panes}"
+    body += ui.all_panes_without_scripts("export")
     return ui.box(
         "export",
         f"Export “{deck_title(deck)}”",
         body,
-        actions=[ui.box_button("Close", cancel=True)],
+        actions=[ui.box_button("Close", cancel=True)]
+        + [_export_copy(key, current=i == 0) for i, (key, _short, _long, _text) in enumerate(tabs)],
         wide=True,
         open=open,
         close_href=f"/decks/{did}",
@@ -630,13 +547,9 @@ def export_box_html(deck: Deck, *, open: bool = False, pdf: bool = False) -> str
 def delete_box_html(
     deck: Deck, csrf: str | None, *, backups: bool, open: bool = False, error: str = ""
 ) -> str:
-    """The typed-name Delete box (F3, M4): what is deleted and what is kept, the name to type, Keep
-    it and the solid red Delete this deck (static/deck.js keeps it off until the name matches).
-    An unnamed deck is typed as "Unnamed deck"."""
     did = esc(deck.id)
     title = deck_title(deck)
     n = sum(c.quantity for c in deck.cards if deck.in_deck(c))
-    # no backup copy on Archidekt for a delete (decks.DELETE_KEEPS_NO_COPY), whatever ``backups`` is
     undo = DELETE_KEPT_NOTE
     body = (
         (ui.notice(error, "error", role="alert") if error else "")
@@ -662,9 +575,6 @@ def delete_box_html(
 
 
 def compare_box_html(deck: Deck, *, open: bool = False) -> str:
-    """The Compare with box (M8): the other deck (a precon's name, a deck link or id, or a pasted
-    list in the fold), then the Compare page with both decks. static/deck.js adds the member's
-    own decks as a list to pick from."""
     did = esc(deck.id)
     body = (
         f"<form id='cmpf' method='get' action='/decks/{did}/compare' class='stack' "
@@ -690,14 +600,10 @@ def compare_box_html(deck: Deck, *, open: bool = False) -> str:
 
 
 def folder_options_html(folders: dict[str, Any] | None, chosen: str) -> str:
-    """A folder picker's choices (the Clone box, the New deck and New package boxes): the top
-    level, then the member's folders indented by depth, the backup folder left out. ``folders``:
-    decks.folders' flattened tree, or None when it could not be read (the top level is then the
-    only choice). ``chosen``: the picked folder's id, "" for the top level."""
     opts = "<option value=''" + (" selected" if not chosen else "") + ">No folder</option>"
     for f in (folders or {}).get("folders", []):
         if f.get("backup") or not f.get("depth"):
-            continue  # the backup folder is no place for a new deck; the root is the top level
+            continue
         fid = str(f["id"])
         opts += (
             f"<option value='{esc(fid)}'{' selected' if chosen == fid else ''}>"
@@ -715,10 +621,6 @@ def clone_box_html(
     error: str = "",
     values: dict[str, str] | None = None,
 ) -> str:
-    """The Clone box: the name of the copy (today's default "Copy of - {deck}") and the folder it
-    goes in, then the copy is made (POST /decks/{id}/clone, decks.propose_clone with folder_id).
-    ``folders``: decks.folders' flattened tree, or None when it could not be read (the top level
-    is then the only choice)."""
     did = esc(deck.id)
     v = values or {}
     name = v.get("name") if v.get("name") is not None else f"Copy of - {deck_title(deck)}"
@@ -739,7 +641,7 @@ def clone_box_html(
         body,
         actions=[
             ui.box_button("Cancel", cancel=True),
-            ui.box_button("Clone", kind="primary", form="clonef", icon_name="clone"),
+            ui.box_button("Clone deck", kind="primary", form="clonef", icon_name="clone"),
         ],
         open=open,
         close_href=f"/decks/{did}",
@@ -757,10 +659,6 @@ def deck_boxes_html(
     box_error: str = "",
     box_values: dict[str, str] | None = None,
 ) -> str:
-    """The boxes the deck page holds (hidden until the menu or a button opens them): Export, Compare
-    with, Clone and, on the member's own deck, Delete. ``open_box`` names the one the page comes
-    with open (the old /export and /delete addresses, or a refused clone or delete, whose
-    ``box_error`` shows in it)."""
     if not csrf:
         return ""
     out = export_box_html(deck, open=open_box == "export", pdf=own)
@@ -785,27 +683,17 @@ def deck_boxes_html(
 
 
 WRITES_OFF_TITLE = "Archidekt writes are switched off on this gateway"
-# shown under the greyed buttons too: a phone shows no tooltip
 WRITES_OFF_LINE = "Archidekt writes are switched off on this gateway, so these buttons are off."
 WRITES_OFF_FOLLOW = "Archidekt writes are switched off on this gateway, so following can't be changed here."
 
 
 def social_html(deck: Deck, *, own: bool, writes_enabled: bool = True, waiting: int = 0) -> str:
-    """Like, Bookmark, Follow and Comments, as Archidekt's deck page offers them, and Proposals
-    (the owner, 2026-10-25): the member's proposals for this deck, with the count waiting, in a box
-    (waiting_strip.deck_box_html; the deck's Proposals list without scripts). The buttons are
-    the person's own clicks: social.js asks for a confirmation and posts to /social/api; without
-    script they are inert and the More menu's "Open on Archidekt" link is the way. With Archidekt
-    writes switched off they show their state but are disabled, saying why (social review)."""
     did = esc(deck.id)
 
     def title(text: str) -> str:
-        # writes switched off: the button shows its state but is disabled, and says why
         return f" title='{text}'" if writes_enabled else f" disabled title='{WRITES_OFF_TITLE}'"
 
     liked = deck.user_vote == VOTE_UP
-    # A down vote (cast through the assistant; the page has no down button) shows
-    # as such, and the button takes it back
     down = deck.user_vote == VOTE_DOWN
     like_tip = (
         "You voted this deck down"
@@ -818,7 +706,6 @@ def social_html(deck: Deck, *, own: bool, writes_enabled: bool = True, waiting: 
         f"<button type='button' class='soc{' on' if liked else ''}' data-social='vote' "
         f"data-state='{deck.user_vote}' aria-pressed='{'true' if liked else 'false'}'"
         f"{title(like_tip)}>"
-        # no likes yet: no "0" beside the heart (0.7.47 polish: a zero read as noise)
         f"{icon('heart')}<b class='n'{'' if deck.points else ' hidden'}>{deck.points}</b>"
         f"<span>{'Voted down' if down else 'Liked' if liked else 'Like'}</span></button>"
     )
@@ -833,7 +720,8 @@ def social_html(deck: Deck, *, own: bool, writes_enabled: bool = True, waiting: 
         f"<button type='button' class='soc' data-social='follow' data-user='{esc(deck.owner_id)}' "
         f"data-name='{esc(deck.owner)}' data-state='unknown'"
         f"{title('Follow ' + esc(deck.owner) + ' on Archidekt')}>"
-        f"{icon('follow')}<span>Follow {esc(deck.owner)}</span></button>"
+        f"{icon('follow')}<span>Follow "
+        f"<span class='as-one'>{esc(deck.owner).replace('_', '_<wbr>')}</span></span></button>"
         if deck.owner_id and not own
         else ""
     )
@@ -849,7 +737,7 @@ def social_html(deck: Deck, *, own: bool, writes_enabled: bool = True, waiting: 
     off = "" if writes_enabled else " data-writes='off' aria-describedby='social-off'"
     return (
         f"<div class='social' role='group' data-deck='{did}' aria-label='Deck actions'{off}>"
-        f"{like}{bookmark}{follow}{comments}{proposals}</div>"
+        f"{like}{bookmark}{comments}{proposals}{follow}</div>"
         + (
             ""
             if writes_enabled
@@ -859,9 +747,6 @@ def social_html(deck: Deck, *, own: bool, writes_enabled: bool = True, waiting: 
 
 
 def comments_html(deck: Deck, *, writes_enabled: bool = True) -> str:
-    """The deck's comment thread (loaded by social.js when the section scrolls into view) and the
-    form to add one; a post is confirmed before it goes out, under the member's Archidekt name.
-    With Archidekt writes switched off the thread is read-only: no form, no Reply, votes or edits."""
     did = esc(deck.id)
     form = (
         f"<form class='newcomment' data-draft='comment:{did}'><label for='ctext'>Add a comment</label>"
@@ -880,56 +765,49 @@ def comments_html(deck: Deck, *, writes_enabled: bool = True) -> str:
         f"<section class='panel comments' id='comments' data-deck='{did}' "
         f"data-writes='{'on' if writes_enabled else 'off'}' "
         f"data-root='{esc(deck.comment_root or '')}'>"
-        f"<div class='panel-head'><h2>Comments</h2><span class='muted small' data-count></span></div>"
-        f"<div class='thread' data-src='/social/api/decks/{did}/comments'><p class='muted'>Comments from "
-        "Archidekt appear here. "
-        + ui.cap_link(
-            "Read the thread on Archidekt",
-            f"https://archidekt.com/decks/{did}",
-            icon_name="external",
-            attrs="target='_blank' rel='noreferrer noopener'",
-        )
-        + "</p></div>"
+        f"<div class='panel-head'><h2>Comments <span class='cn' data-count></span></h2></div>"
+        f"<div class='thread' data-src='/social/api/decks/{did}/comments'><p class='muted' role='status'>"
+        "Loading comments…</p><noscript><style>.comments .thread > [role=status]{display:none}</style>"
+        "<p class='muted'>Comments from Archidekt appear here.</p></noscript></div>"
+        f"<div class='ui-actions center'><a class='btn btn-plain' href='https://archidekt.com/decks/{did}' "
+        f"target='_blank' rel='noreferrer noopener'>{icon('external')}Read the thread on Archidekt</a></div>"
         f"{form}</section>"
     )
 
 
-# The deck page's styles for the banner, social actions and the waiting changes strip: DECK_CSS
-# ends with this, so these rules need no edit inside DECK_CSS.
 DECK_CSS_A = (
-    waiting_strip.LIST_CSS  # the "Waiting changes" strip
-    # comments and social actions: a long name wraps instead of running off a phone screen, replies
-    # indent less on a phone, and a button disabled because writes are off says so by its cursor
+    waiting_strip.LIST_CSS
     + """
-.banner .social .soc{height:auto;min-height:34px;max-width:100%}
-/* focus moves to Yes by script after a click, which :focus-visible may not mark: always ring it
-   (the banner's chips, a comment's vote, edit and delete, and posting) */
+.banner .social .soc{height:auto;min-height:var(--ctl);max-width:100%}
+
 .banner .social .confirm button:focus,.comments .confirm button:focus,.comments .confirmbar button:focus{
   outline:2px solid var(--focus);outline-offset:2px}
-.banner .social .soc span{min-width:0;overflow-wrap:anywhere;line-height:1.2;padding:.35rem 0}
+.banner .social .soc span{min-width:0;overflow-wrap:break-word;line-height:1.2;padding:.35rem 0}
+.banner .social .soc .as-one{padding:0;text-wrap:balance}
 .banner .social[data-writes=off] .soc[disabled]{cursor:not-allowed}
 .banner .social-off{display:inline-block;margin:.5rem 0 0;padding:.3rem .65rem;border-radius:6px;
-  background:rgba(0,0,0,.72);color:#fff;font-size:.85rem;overflow-wrap:anywhere}
+  background:rgba(0,0,0,.72);color:#fff;font-size:.85rem;overflow-wrap:break-word}
 .comments .cmt .who{flex-wrap:wrap}
-.comments .cmt .who b{overflow-wrap:anywhere}
+.comments .cmt .who b{overflow-wrap:break-word}
 @media (max-width:600px){.comments .cmt .replies{margin-left:.35rem;padding-left:.5rem}}
-/* the deck menu (deck.js): the ⋮ More button replaces the no-script drop-down once the script runs */
+
 .banner .deckmenu{display:inline-flex;align-items:center;gap:.4rem;margin:0}
 .banner[data-menu-ready] details.deckmore{display:none}
 .banner[data-menu-ready] details.decktest{display:none}
 .banner .decktestbtn{display:inline-flex;align-items:center;gap:.4rem;margin:0}
-/* the Proposals pill's count: a small orange disc, as the nav's badge */
+
 .banner .social .soc.prop .nb{display:inline-flex;align-items:center;justify-content:center;
   min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--orange);
   color:var(--on-orange);font-size:.75rem;font-weight:700;line-height:1;box-sizing:border-box}
-/* Share's box (a browser without the app): one row per way out, its note muted at the end */
+
 .sharebox{display:flex;flex-direction:column;border:1px solid var(--border-soft);border-radius:14px;
   overflow:hidden}
 .sharebox .sharerow{display:flex;align-items:center;gap:.8rem;width:100%;min-height:48px;margin:0;
   padding:0 1rem;border:0;border-radius:0;background:var(--surface);color:var(--text);font-weight:400;
   justify-content:flex-start;text-align:left;text-decoration:none}
 .sharebox .sharerow + .sharerow{border-top:1px solid var(--border-soft)}
-.sharebox .sharerow svg{width:20px;height:20px;flex:none;color:var(--orange-text)}
+.sharebox .sharerow svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em);flex:none;
+  color:var(--orange-text)}
 .sharebox .sharerow .t{flex:1 1 auto;min-width:0}
 .sharebox .sharerow small{min-width:0}
 @container (max-width:17em){
@@ -939,8 +817,7 @@ DECK_CSS_A = (
 .sharebox .sharerow small{color:var(--text-muted)}
 .sharebox .sharerow:hover{background:var(--surface-2)}
 .banner h1.deckname.unnamed > span{color:#cfcfcf;font-style:italic}
-/* the Proposals box: Apply plain, Reject a red outline, a divider line instead of a nested
-   bordered bar (the markup is waiting_strip.py's) */
+
 .ybox .wbar.inline{border:0;border-top:1px solid var(--border-soft);border-radius:0;background:transparent;
   padding:.6rem 0 .3rem;margin-top:.25rem}
 .ybox .wbar button.btn-primary{background:transparent;border:1px solid var(--control-border);
@@ -949,26 +826,25 @@ DECK_CSS_A = (
 .ybox .wbar button.danger{background:transparent;color:var(--danger-text);
   border:1px solid var(--danger-text)}
 .ybox .wbar button.danger:hover:not(:disabled){background:var(--red-tint);color:var(--danger-text)}
-/* the drag hint is the grip icon's hover text */
-.toolbar .views .hint{display:inline-flex;align-items:center;justify-content:center;width:44px;
-  min-height:44px;
+
+.toolbar .views .hint{display:inline-flex;align-items:center;justify-content:center;width:var(--ctl);
+  min-height:var(--ctl);
   color:var(--text-muted);grid-column:auto}
-.toolbar .views .hint svg{width:20px;height:20px}
-/* the Export box: tabs over one pane at a time (every pane without scripts), Copy at the top right */
+.toolbar .views .hint svg{width:max(20px, 1.4286em);height:max(20px, 1.4286em)}
+
 .mtgbox .xtabs [role=tab]{flex:1 1 auto}
 .mtgbox .xpane[hidden]{display:none}
-.mtgbox .xpane .xhead{display:flex;justify-content:flex-end;margin:0 0 .4rem}
-.mtgbox .xpane textarea{min-height:12rem}
+.mtgbox .xpane textarea{min-height:12rem;margin:0;display:block}
 .mtgbox .xpane + .xpane{margin-top:1rem}
-/* a phone's full-screen sheet: the text fills the height instead of leaving a void above Close */
+
 @media (max-width:599.98px){ #export.mtgbox .body{display:flex;flex-direction:column}
   #export.mtgbox .body > .xpane:not([hidden]){flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
   #export.mtgbox .xpane textarea{flex:1 1 auto;min-height:8rem} }
 .mtgbox .body .fold textarea{min-height:7rem;margin-top:.5rem}
 .mtgbox .body .field label{display:block;font-weight:700;margin:0 0 .25rem}
 .mtgbox .body .field input:not([type=file]),.mtgbox .body .field select{width:100%}
-/* a phone at card size L: one stack a row (S and M stay two a row) */
-@media (max-width:420px){ html[data-card-size=l] .deckview.stacks{grid-template-columns:minmax(0,1fr)} }
+
+@media (max-width:420px){ html[data-card-size=l] .deckview.stacks{columns:1} }
 """
 )
 
@@ -997,18 +873,6 @@ def toolbar_html(
     backups: bool = False,
     backup_default: bool = False,
 ) -> str:
-    """The toolbar panel. Two separate forms: Add a card and the view controls. They must never
-    nest: HTML has no nested forms, the parser would end the outer form at the inner one's close
-    tag and the View / Group / Sort selects would submit nothing. ``making``: a new deck whose
-    cards are still going in, whose Add a card and More ways to add are off meanwhile.
-
-    Add a card (the deck editor's add box, folded into the deck page in 0.7.48): the suggestions
-    show each card's picture, mana cost, type and price; picking one (or Enter on a typed name,
-    "3 sol ring" for three) opens the card's preview (static/deck.js), where its count, category,
-    printing and finish are chosen before it goes in. More ways to add: Paste a list, Add from a
-    scan (``scan``: the scanner is on) and Add a package. ``backups``: the admin's Archidekt
-    backup copies are on, so the Paste and scan review offers the tick (``backup_default`` ticked
-    or not). Without scripts the box looks the name up on the card search page."""
     did = esc(deck.id)
     if own and making:
         return _toolbar_making(toolbar_html(deck, own=own, view=view, group=group, sort=sort, q=q), did)
@@ -1017,14 +881,11 @@ def toolbar_html(
         f"data-scan='{1 if scan else 0}' data-backups='{1 if backups else 0}' "
         f"data-backup-default='{1 if backup_default else 0}'>"
         "<label for='quick'>Add to the deck</label><div class='quickrow'>"
-        # "3 sol ring" sets the count; the full name of the control is its label
-        "<input id='quick' type='text' name='q' placeholder='Name' data-suggest='cards' "
+        "<input id='quick' type='text' name='q' placeholder='Add a card' data-ph='Name' data-suggest='cards' "
         "data-suggest-rich data-suggest-qty data-suggest-submit enterkeyhint='search' "
         "autocomplete='off' aria-describedby='quick-help'>"
         "<span id='quick-help' class='sr-only'>Type a card name, or a count and a name such as 3 Sol "
         "Ring. Choosing a card opens its preview, where you pick its category before adding it.</span>"
-        # the other ways cards go in (deck.js opens this as the shared menu); without scripts the
-        # package box's own address
         f"<a class='btn addways' href='/decks/{{did}}/package' {ui.box_open_attr('package')} "
         "aria-haspopup='menu'>"
         f"{icon('plus')} <span>More ways to add</span></a></div></form>"
@@ -1039,8 +900,6 @@ def toolbar_html(
         + (card_size_control() if view in PICTURE_VIEWS else "")
         + _select("group", GROUPS, group, "Group by", "grid")
         + _select("sort", SORTS, sort, "Sort by", "sort")
-        # the site's one search field (ui.search_field): it filters as you type (deck.js), and Enter
-        # submits the form, which the script keeps on the page; without scripts Apply sends it
         + "<div class='field filter'><label for='q'>Local filter</label>"
         + ui.search_field("q", value=q, placeholder="Find", input_id="q", attrs=" autocomplete='off'")
         + "</div><noscript><button type='submit' class='apply'>Apply</button></noscript>"
@@ -1053,13 +912,14 @@ DRAG_HINT = "Drag a card onto another category to move it; on touch, hold it fir
 
 def _finish_badge(card: DeckCard) -> str:
     if card.modifier and card.modifier != "Normal":
-        return f"<span class='finish' title='{esc(card.modifier)}'>{esc(card.modifier[:1])}</span>"
+        word = esc(card.modifier)
+        return (
+            f"<span class='finish' role='img' aria-label='{word}' title='{word}'>"
+            f"<span aria-hidden='true'>{esc(card.modifier[:1])}</span></span>"
+        )
     return ""
 
 
-# The companion's mark: the pink corner on a grid tile (with its words for a screen reader, as
-# colour never carries the meaning alone) and the word itself on a list row; deck.js adds and
-# removes both as the card menu's Companion switch is pressed.
 COMPANION_CORNER = "<span class='corner comp' role='img' aria-label='Companion' title='Companion'></span>"
 COMPANION_MARK = "<span class='compmark'>Companion</span>"
 
@@ -1069,12 +929,10 @@ def _companion_mark(card: DeckCard) -> str:
 
 
 def _label_dot(card: DeckCard) -> str:
-    """Archidekt's colour tag: a dot in the tag's colour, its name for screen readers and on hover
-    (a tag with no name, Archidekt's empty one, shows nothing)."""
     name, colour = split_label(card.label)
     if not name:
         return ""
-    style = f" style='background:{colour}'" if colour else ""  # split_label lets only #rrggbb through
+    style = f" style='background:{colour}'" if colour else ""
     return (
         f"<span class='tagdot'{style} title='Tag: {esc(name)}'>"
         f"<span class='sr-only'>tag {esc(name)}</span></span>"
@@ -1082,13 +940,15 @@ def _label_dot(card: DeckCard) -> str:
 
 
 def _owned_dot(card: DeckCard, owned: dict[str, int] | None) -> str:
-    """Archidekt's green collection dot: the member owns copies of this card (by name)."""
     if not owned:
         return ""
     n = owned.get(card.name.lower()) or owned.get(front_name(card.name).lower())
     if not n:
         return ""
-    return f"<span class='owned' title='You own {n}'><span class='sr-only'>owned {n}</span></span>"
+    return OWNED_DOT
+
+
+OWNED_DOT = "<span class='owned' role='img' aria-label='You own a copy' title='You own a copy'></span>"
 
 
 def front_name(name: str) -> str:
@@ -1105,15 +965,9 @@ ROW_VIEWS = ("text", "table", "brewer")
 
 
 def card_row(card: DeckCard, *, deck: Deck, view: str = "text", owned: dict[str, int] | None = None) -> str:
-    """One card as a row of the list views, from the same data as Archidekt's: Text (count, name,
-    cost, set, price, the picture on hover), Table (the Text row with the type line, mana value
-    and collector number in columns of their own) and Brewer (a small picture beside the name and
-    cost, the type line and the rules text, so a deck can be read without opening every card,
-    as read from Archidekt's site code). The Table's mana value is the deck's custom one when the
-    card has one, the printed one on hover."""
     cls = " side" if not deck.in_deck(card) else ""
     qty = f"<span class='q'>{card.quantity}</span>"
-    marks = f"{_label_dot(card)}{_owned_dot(card, owned)}"  # the Companion word follows the name cell
+    marks = f"{_label_dot(card)}{_owned_dot(card, owned)}"
     name = f"<span class='name' title='{esc(card.name)}'>{esc(card.name)}</span>{_finish_badge(card)}"
     cost = f"<span class='mc'>{mana_html(card.mana_cost)}</span>"
     price = f"<span class='price'>{money(card.price) if card.price is not None else ''}</span>"
@@ -1128,7 +982,7 @@ def card_row(card: DeckCard, *, deck: Deck, view: str = "text", owned: dict[str,
         body = (
             f"{pic}<span class='bd'><span class='n'>{qty}{marks}{name}{cost}</span>{_companion_mark(card)}"
             f"<span class='ty'>{esc(card.type_line)}</span>"
-            + (f"<span class='tx'>{esc(card.oracle_text)}</span>" if card.oracle_text else "")
+            + (f"<span class='tx'>{rules_html(card.oracle_text)}</span>" if card.oracle_text else "")
             + f"{price}</span>"
         )
     elif view == "table":
@@ -1160,9 +1014,6 @@ def card_row(card: DeckCard, *, deck: Deck, view: str = "text", owned: dict[str,
 
 
 def card_view_attrs(card: DeckCard, *, img: str | None = None) -> str:
-    """Data attributes ``static/cardview.js`` reads to show the whole card: image (the front;
-    ``data-back`` is the back face's picture when the card has one), printing, finish, mana cost,
-    type line, rules text, power and toughness or loyalty, and every face."""
     pt = f"{card.power}/{card.toughness}" if card.power or card.toughness else ""
     faces = [
         {
@@ -1200,14 +1051,6 @@ def card_view_attrs(card: DeckCard, *, img: str | None = None) -> str:
 
 
 def _card_data(card: DeckCard, deck: Deck) -> str:
-    """Data attributes the page script reads for the card viewer and for its own edits (the card
-    menu, the viewer's quantity buttons, dragging between stacks): the row's count, zone (main
-    or side), first category (empty when Archidekt has none) and relation id, which pick the row
-    an edit targets when the same card sits in the deck and on the maybeboard. A row in more than
-    one category lists them all in data-allcats, so an Undo of its removal puts every one back.
-    data-cmc is the printed mana value, which a cleared custom one (data-mv) goes back to.
-    data-companion and data-flipped mark a companion and a card set to show its back, which an
-    Undo of its removal puts back too."""
     zone = "main" if deck.in_deck(card) else "side"
     cat = card.categories[0] if card.categories else ""
     rel = f" data-rel='{card.relation_id}'" if card.relation_id is not None else ""
@@ -1229,12 +1072,6 @@ def _card_data(card: DeckCard, deck: Deck) -> str:
     )
 
 
-# -- the member's own custom cards in the deck (Deck.custom_cards, parity release 2) -------------
-# Drawn in the stacks beside the cards, by their categories, marked "Custom" (the mockup's
-# screens/21-deck-page.js), with the row's own data for the card menu (static/deck.js): a count
-# change, a move and a removal go through the deck page's custom card save (api.py), and
-# Report card… reports it as a custom card. They are never in Deck.cards, so no card edit, the
-# selection bar, Buy cards or the deck's stats read them.
 CUSTOM_WORD = "Custom"
 CUSTOM_TITLE = "A custom card, made on Archidekt"
 
@@ -1254,9 +1091,6 @@ def custom_zone(card: CustomDeckCard, deck: Deck) -> str:
 
 
 def custom_group_name(card: CustomDeckCard, deck: Deck, group: str) -> str:
-    """The stack a custom card sits in for the chosen grouping: its first category (else its
-    type, as an uncategorised card's auto category), its type, the deck, or a Custom cards stack
-    for the groupings a custom card has no data for (mana value, color, rarity)."""
     if group == "category":
         return card.categories[0] if card.categories else custom_primary_type(card)
     if group == "type":
@@ -1267,10 +1101,6 @@ def custom_group_name(card: CustomDeckCard, deck: Deck, group: str) -> str:
 
 
 def custom_picture_url(deck: Deck, card: CustomDeckCard, face: str = "front") -> str:
-    """The custom card's picture through the gateway's own route (same origin, so the deck page's
-    picture sources stay as they are): the bytes, or 404 when the card has none. The page draws
-    the card's name and type in its place until the picture is there, and keeps them when it
-    is not (static/deck.js takes a failed picture off)."""
     return f"/decks/api/custom_picture/{esc(str(deck.id))}/{card.custom_card_id}?face={face}"
 
 
@@ -1293,7 +1123,6 @@ def _custom_data(card: CustomDeckCard, deck: Deck) -> str:
             else ""
         )
         + f" data-type='{esc(card.type_line)}' data-finish='{esc(card.modifier)}'"
-        # the card's own text and printing, for the viewer (cardview.js draws what it has)
         + (f" data-mana='{esc(card.mana_cost)}'" if card.mana_cost else "")
         + (f" data-text='{esc(card.rules_text)}'" if card.rules_text else "")
         + (f" data-pt='{esc(card.pt)}'" if card.pt else "")
@@ -1310,10 +1139,6 @@ def _custom_data(card: CustomDeckCard, deck: Deck) -> str:
 
 
 def custom_card_row(card: CustomDeckCard, *, deck: Deck, view: str = "text") -> str:
-    """A custom card as a row of the list views: its count, name and type, marked Custom once at
-    every width: the mark sits on its own line under the name (the Companion word's place, so the
-    name keeps its room), and the Set cell, hidden on a phone, is left blank rather than saying
-    Custom a second time where it shows."""
     cls = " side" if custom_zone(card, deck) == "side" else ""
     qty = f"<span class='q'>{card.quantity}</span>"
     name = f"<span class='name' title='{esc(card.name)}'>{esc(card.name)}</span>"
@@ -1353,9 +1178,11 @@ def custom_card_row(card: CustomDeckCard, *, deck: Deck, view: str = "text") -> 
     )
 
 
+def _count_corner(quantity: int) -> str:
+    return f"<span class='qty'{'' if quantity > 1 else ' hidden'}>{quantity}</span>"
+
+
 def custom_image_card(card: CustomDeckCard, *, deck: Deck) -> str:
-    """A custom card in the picture views: its picture over the name-and-type placeholder, which
-    shows until the picture is there and stays when there is none."""
     body = (
         "<span class='ph'><span class='t'>"
         f"<span class='nm' title='{esc(card.name)}'>{esc(card.name)}</span></span>"
@@ -1368,13 +1195,11 @@ def custom_image_card(card: CustomDeckCard, *, deck: Deck) -> str:
     return (
         f"<div class='c custom' data-name='{esc(card.name.lower())}' data-card='{esc(card.name)}'"
         f"{_custom_data(card, deck)} title='{esc(card.name)} ({CUSTOM_TITLE})' tabindex='0' role='button'>"
-        f"{body}<span class='qty'>{card.quantity}</span>{custom_badge()}</div>"
+        f"{body}{_count_corner(card.quantity)}{custom_badge()}</div>"
     )
 
 
 def custom_cards_by_group(deck: Deck, group: str, q: str = "") -> dict[str, list[CustomDeckCard]]:
-    """The deck's custom cards by the stack each sits in (``custom_group_name``), filtered by the
-    local filter ``q`` as the cards are."""
     needle = q.strip().lower()
     out: dict[str, list[CustomDeckCard]] = {}
     for c in deck.custom_cards:
@@ -1398,7 +1223,7 @@ def image_card(card: DeckCard, *, deck: Deck, owned: dict[str, int] | None = Non
             f"<span class='ty'>{esc(' '.join(card.types) or '')}</span></span>"
         )
     )
-    qty = f"<span class='qty'>{card.quantity}</span>"
+    qty = _count_corner(card.quantity)
     extra = ""
     if card.companion:
         extra += COMPANION_CORNER
@@ -1417,8 +1242,6 @@ def cards_html(
 ) -> str:
     groups = group_cards(deck, group, sort, q)
     customs = custom_cards_by_group(deck, group, q)
-    # a stack only custom cards sit in (a category of theirs, or "Custom cards") goes after the
-    # cards' stacks, before the maybeboard's when the grouping is by category
     extra = [(n, []) for n in customs if n not in {g for g, _ in groups}]
     if group == "category" and extra:
         side = [i for i, (n, _) in enumerate(groups) if n in deck.excluded_categories()]
@@ -1433,19 +1256,12 @@ def cards_html(
         groups = [*groups, *extra]
     did = esc(deck.id)
     excluded = deck.excluded_categories()
-    # the member's own deck grouped by its categories: each stack's ⋮ edits that category on the
-    # page (deck.js: Rename…, Add category…, Add from template…, the Premier / In deck / In price
-    # switches, Add a card here and Delete…; mockup screen 4, review F8), and "+ Add
-    # category" follows the last stack. Without scripts the ⋮ is this drop-down to Deck
-    # settings, where the same changes are made with forms.
     editable = own and group == "category"
     sections = []
     for name, cards in groups:
         own_customs = customs.get(name, [])
         qty = sum(c.quantity for c in cards) + sum(c.quantity for c in own_customs)
         price = sum((c.price or 0) * c.quantity for c in cards)
-        # a category kept out of the deck (the maybeboard): its name muted and a "Not in deck" tag,
-        # never struck through (a struck heading reads as deleted)
         out = name in excluded
         strike = " out" if out else ""
         out_tag = "<span class='ui-tag outtag'>Not in deck</span>" if out else ""
@@ -1461,10 +1277,8 @@ def cards_html(
         head = (
             f"<div class='stackhead'><h2><span class='title{strike}' title='{esc(name)}'>{esc(name)}</span>"
             f"{menu}</h2>"
-            # "4 cards · $12.30": the count and the price as words, not "Qty: 4 · Price: $12.30"
             f"<div class='meta'>{plural(qty, 'card')}"
             + (f" · {money(price)}" if price else "")
-            # under the count, so a narrow stack's heading keeps its whole row for the name
             + f"</div>{out_tag}</div>"
         )
         if view in ROW_VIEWS:
@@ -1481,10 +1295,6 @@ def cards_html(
             )
             body = f"<div class='cards'>{imgs}</div>"
         sections.append(f"<section class='stack' data-group='{esc(name)}'>{head}{body}</section>")
-    # data-own marks the member's own deck (the card menu and the viewer offer edits); data-drop
-    # the category grouping on it, where cards drag between stacks. Every one of those edits is
-    # saved to Archidekt at once (the edit endpoint), with Undo and Redo. The card menu's "Move to" list
-    # (deck.js) names the deck's own categories whatever the grouping, and knows the maybeboard.
     cats = [c["name"] for c in deck.categories if isinstance(c.get("name"), str)]
     droppable = (
         " data-own='1'"
@@ -1495,7 +1305,6 @@ def cards_html(
         if own
         else ""
     )
-    # The card menu (deck.js) draws these icons; a template keeps them out of the page's flow.
     icons = (
         "<template class='icons'>"
         + "".join(
@@ -1518,19 +1327,16 @@ def cards_html(
                 "plus",
                 "collection",
                 "layers",
+                "user",
+                "more",
             )
         )
         + "</template>"
     )
-    # What each category is (deck.js draws the ⋮ menu from it and sends the change as Deck
-    # settings' form would, with the same ``was_`` baseline): its form key, record id, name, the
-    # three switches, how many copies it holds, and whether it touches the commander
     catinfo = (
         f" data-catinfo='{esc(json.dumps(category_info(deck), separators=(',', ':')))}'" if editable else ""
     )
     filtered = " data-filtered='1'" if q else ""
-    # an empty deck (or a filter that matches nothing) keeps the #cards container, so the add
-    # row, More ways to add and the ?add= / ?scan_session= deep links still run (deck.js)
     empty = (
         "<p class='muted deck-empty'>No cards match the filter.</p>"
         if q
@@ -1552,9 +1358,6 @@ def cards_html(
 
 
 def category_info(deck: Deck) -> list[dict[str, Any]]:
-    """The deck's categories for the deck page's category menus (``data-catinfo``): one entry per
-    category as Deck settings lists them (decks.deck_categories), with ``key``, the form key its
-    fields carry there (decks.category_keys)."""
     return [
         {
             "key": key,
@@ -1588,7 +1391,6 @@ def _bar(parts: dict[str, float], *, label: str) -> str:
 
 
 def _odds_groups(cards: list[DeckCard]) -> dict[str, dict[str, int]]:
-    """Card counts per group, the way Archidekt's "Probability of draw" tab groups them."""
     groups: dict[str, Counter] = {
         "Categories": Counter(),
         "Primary category": Counter(),
@@ -1598,7 +1400,6 @@ def _odds_groups(cards: list[DeckCard]) -> dict[str, dict[str, int]]:
         "Mana value": Counter(),
     }
     for c in cards:
-        # a card without a category of its own sits under its auto category, as the page groups it
         for cat in c.categories or [auto_category(c)]:
             groups["Categories"][cat] += c.quantity
         groups["Primary category"][(c.categories or [auto_category(c)])[0]] += c.quantity
@@ -1607,25 +1408,21 @@ def _odds_groups(cards: list[DeckCard]) -> dict[str, dict[str, int]]:
             groups["Types"][t] += c.quantity
         for t in c.subtypes:
             groups["Sub types"][t] += c.quantity
-        mv = mana_value(c)  # the deck's custom mana value when it has one, as the curve counts it
+        mv = mana_value(c)
         if mv is not None and not is_land(c):
             groups["Mana value"][f"{mv:g}"] += c.quantity
     return {k: dict(sorted(v.items(), key=lambda kv: (-kv[1], kv[0]))) for k, v in groups.items() if v}
 
 
 def _odds_html(cards: list[DeckCard]) -> str:
-    """The "Probability of draw" calculator: a form plus the counts as a JSON data block the page
-    script reads (a data block is not executed, so the page's script policy allows it)."""
     size = sum(c.quantity for c in cards)
     if not size:
         return ""
     groups = _odds_groups(cards)
-    # every "<" escaped (still valid JSON): neither "</script>" nor "<!--" from a name ends the block
     data = json.dumps({"size": size, "groups": groups}, separators=(",", ":")).replace("<", "\\u003c")
     options = "".join(f"<option value='{esc(k)}'>{esc(k)}</option>" for k in groups)
     return (
         "<div class='odds' id='odds'><h3>Probability of draw</h3>"
-        # no inline handler (the CSP blocks it): static/deck.js keeps Enter from sending the form
         "<form class='oddsform' action='#odds'>"
         "<select name='mode' aria-label='At least or exactly'><option value='atleast'>At least</option>"
         "<option value='exact'>Exactly</option></select>"
@@ -1645,9 +1442,6 @@ def _odds_html(cards: list[DeckCard]) -> str:
 
 
 def legality_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
-    """The stats panel's Legality block: every rule of the deck's format it does not meet, each
-    with its reason and cards (as archidekt.com's legality list gives them), or one green line.
-    Re-rendered by the edit endpoint after a card changes."""
     if not deck.format:
         return ""
     problems = legal_problems(stats)
@@ -1665,8 +1459,6 @@ def legality_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
 
 
 def checks_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
-    """The stats panel's Deck checks block (deck_stats.deck_checks rendered as Archidekt's
-    checklist). Re-rendered by the edit endpoint after a card changes."""
     stats = stats or {}
     checks = stats.get("checks") or {}
     if checks:
@@ -1768,25 +1560,27 @@ def checks_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
                     comp.get("ok", True),
                 )
             )
-        if bracket_row := checks_bracket_row(checks):  # bracket_view.py
+        if bracket_row := checks_bracket_row(checks):
             rows.append(bracket_row)
         uncat = checks.get("uncategorised") or []
         rows.append(
             (
                 "Categories",
-                "every card has one"
-                if not uncat
-                else f"{len(uncat)} without: "
-                + ", ".join(esc(x) for x in uncat[:6])
-                + ("…" if len(uncat) > 6 else ""),
+                "every card has one" if not uncat else f"{len(uncat)} without one",
                 not uncat,
             )
+        )
+        uncat_fold = (
+            "<details class='fold chk-list'><summary class='fold-btn'>Show the cards</summary>"
+            f"<p>{', '.join(esc(x) for x in uncat)}</p></details>"
+            if uncat
+            else ""
         )
         checks_html = (
             "<div class='checks'><h3>Deck checks</h3><ul>"
             + "".join(
                 f"<li class='{'ok' if ok else 'bad'}'>{icon('check' if ok else 'x')} <b>{label}</b> "
-                f"<span>{value}</span></li>"
+                f"<span>{value}</span>{uncat_fold if label == 'Categories' else ''}</li>"
                 for label, value, ok in rows
             )
             + "</ul></div>"
@@ -1796,26 +1590,24 @@ def checks_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
     return checks_html
 
 
-# -- stats panel: Archidekt's extra controls (curve by type or category, bar or pie, lands only,
-# out-of-identity pips, quantities by subtype and keyword; a click on a chart part focuses its
-# cards). Every variant is drawn here; static/deckstats.js only shows one and filters the list.
-
 CURVE_MODES = (("none", "All cards"), ("type", "Type"), ("category", "Category"))
-SERIES_SLOTS = 7  # categorical colours k1..k7; any further group folds into "Other" (k0)
+SERIES_SLOTS = 7
 
 
 def _focus(cards: list[DeckCard], label: str) -> str:
-    """Attributes that let a click on a chart part show just these cards in the deck list (the
-    names match the list's lower-case ``data-name``)."""
     names = sorted({c.name.lower() for c in cards})
     return f" data-focus='{esc(json.dumps(names))}' data-focus-label='{esc(label)}'"
 
 
-def _toggle(group: str, value: str, label: str, pressed: bool) -> str:
+def _seg(group: str, label: str, options: list[tuple[str, str]], current: str) -> str:
     return (
-        # the site's choice chip (.ui-chip, docs/UI-STANDARD.md): chosen = orange tint and edge
-        f"<button type='button' class='ui-chip' data-set='{group}' data-value='{value}' "
-        f"aria-pressed='{'true' if pressed else 'false'}'>{esc(label)}</button>"
+        f"<span class='ui-seg' role='group' aria-label='{esc(label)}'>"
+        + "".join(
+            f"<button type='button' data-set='{group}' data-value='{v}' "
+            f"aria-pressed='{'true' if v == current else 'false'}'>{esc(t)}</button>"
+            for v, t in options
+        )
+        + "</span>"
     )
 
 
@@ -1824,9 +1616,6 @@ def _qty(cards: list[DeckCard]) -> int:
 
 
 def _curve_variant(cards: list[DeckCard], mode: str) -> str:
-    """One mana curve: plain bars ("none") or bars stacked by primary type or primary category,
-    with a legend. The bars are a picture (role=img, every number in its label and on the bar);
-    the mana value buttons under them and the legend's buttons focus the cards."""
     key = {"type": primary_type, "category": primary_category}.get(mode)
     cols: dict[str, list[DeckCard]] = {b: [] for b in CURVE_BUCKETS}
     for c in cards:
@@ -1869,12 +1658,14 @@ def _curve_variant(cards: list[DeckCard], mode: str) -> str:
             segs = f"<i class='sg'{_focus(cs, mv)}></i>" if cs else ""
             said.append(f"{b}: {n}")
         bars.append(
-            f"<div class='bar'><b>{n}</b><span class='col' style='height:{max(2, round(100 * n / top))}%'>"
+            f"<div class='bar'><b>{n}</b><span class='col' style='--p:{max(2, round(100 * n / top))}%'>"
             f"{segs}</span></div>"
         )
         axis.append(
             f"<button type='button' class='mv'{_focus(cs, mv)} aria-label='Show the "
-            f"{plural(n, 'card')} at {mv}'{'' if cs else ' disabled'}>{esc(b)}</button>"
+            f"{plural(n, 'card')} at {mv}'>{esc(b)}</button>"
+            if cs
+            else f"<span class='mv'>{esc(b)}</span>"
         )
     how = {"type": " by type", "category": " by category"}.get(mode, "")
     legend = ""
@@ -1896,12 +1687,13 @@ def _curve_variant(cards: list[DeckCard], mode: str) -> str:
 
 
 def curve_html(cards: list[DeckCard]) -> str:
-    """The mana curve with Archidekt's "Mana curve by" choice: None, Type or Category."""
     return (
         "<div class='curvebox statbox'>"
-        "<div class='statctl' role='group' aria-label='Mana curve by' hidden><span>Mana curve by</span>"
-        + "".join(_toggle("curve", v, label, v == "none") for v, label in CURVE_MODES)
-        + "</div>"
+        "<div class='statctl' role='group' aria-label='Mana curve by' hidden>"
+        "<span class='lbl'>Mana curve by</span>"
+        "<span class='ui-chips'>"
+        + _seg("curve", "Mana curve by", list(CURVE_MODES), "none")
+        + "</span></div>"
         + "".join(
             f"<div data-curve='{v}'{'' if v == 'none' else ' hidden'}>{_curve_variant(cards, v)}</div>"
             for v, _ in CURVE_MODES
@@ -1911,7 +1703,6 @@ def curve_html(cards: list[DeckCard]) -> str:
 
 
 def _focus_bar(parts: dict[str, float], members: dict[str, list[DeckCard]], *, label: str, what: str) -> str:
-    """``_bar`` with each colour's segment focusing its cards on a click."""
     total = sum(v for v in parts.values() if v)
     if not total:
         return _bar(parts, label=label)
@@ -1926,7 +1717,6 @@ def _focus_bar(parts: dict[str, float], members: dict[str, list[DeckCard]], *, l
 
 
 def _arc(cx: float, cy: float, r: float, a0: float, a1: float) -> str:
-    """An SVG path for a pie slice from a0 to a1 (fractions of a turn, clockwise from the top)."""
     if a1 - a0 >= 0.9999:
         return f"M{cx} {cy - r}A{r} {r} 0 1 1 {cx - 0.01} {cy - r}Z"
     x0, y0 = cx + r * math.sin(2 * math.pi * a0), cy - r * math.cos(2 * math.pi * a0)
@@ -1935,8 +1725,6 @@ def _arc(cx: float, cy: float, r: float, a0: float, a1: float) -> str:
 
 
 def _pie(parts: dict[str, float], members: dict[str, list[DeckCard]], *, title: str, unit: str) -> str:
-    """A colour pie (inline SVG, role=img with every share in its label) and a legend of buttons
-    with the numbers that focus each colour's cards."""
     shown = {k: v for k, v in parts.items() if v}
     total = sum(shown.values())
     if not total:
@@ -1984,11 +1772,15 @@ def _colour_cards(
         f"<div class='lbl'>Cost</div><div class='pbar'><span class='fill seg-{col}' "
         f"style='width:{100 * pips.get(col, 0) / pip_total:.0f}%'></span>"
         f"<b>{100 * pips.get(col, 0) / pip_total:.0f}%</b></div>"
-        f"<div class='sub'>{plural(pips.get(col, 0), 'pip')} · {plural(cost_cards.get(col, 0), 'card')}</div>"
+        + "<div class='sub'>"
+        + ui.facts([plural(pips.get(col, 0), "pip"), plural(cost_cards.get(col, 0), "card")])
+        + "</div>"
         f"<div class='lbl'>Production</div><div class='pbar'><span class='fill seg-{col}' "
         f"style='width:{100 * sources.get(col, 0) / src_total:.0f}%'></span>"
         f"<b>{100 * sources.get(col, 0) / src_total:.0f}%</b></div>"
-        f"<div class='sub'>{sources.get(col, 0):g} mana · {plural(prod_cards.get(col, 0), 'card')}</div>"
+        + "<div class='sub'>"
+        + ui.facts([f"{sources.get(col, 0):g} mana", plural(prod_cards.get(col, 0), "card")])
+        + "</div>"
         "</div>"
         for col in WUBRG
         if pips.get(col) or sources.get(col)
@@ -1996,8 +1788,6 @@ def _colour_cards(
 
 
 def colours_html(deck: Deck, stats: dict[str, Any]) -> str:
-    """The colour panel with Archidekt's toggles: Bar or Pie, Lands only (production counted from
-    the lands alone), and the mana-cost pips outside the commander's colour identity."""
     cards = deck.main_cards
     pips = {k: float(v) for k, v in (stats.get("color_pips") or {}).items()}
     cost_members: dict[str, list[DeckCard]] = {}
@@ -2038,18 +1828,16 @@ def colours_html(deck: Deck, stats: dict[str, Any]) -> str:
             f"<div data-chart='bar'>{bar}</div><div data-chart='pie' hidden>{pie}</div></div>"
         )
     ctl = (
-        "<div class='statctl' role='group' aria-label='Colors' hidden><span>Colors</span>"
-        "<span class='seg2' role='group' aria-label='Chart'>"
-        + _toggle("chart", "bar", "Bar", True)
-        + _toggle("chart", "pie", "Pie", False)
-        + "</span><button type='button' class='ui-chip' data-set='lands' aria-pressed='false'>"
-        "Lands only</button></div>"
+        "<div class='statctl' role='group' aria-label='Colors' hidden><span class='lbl'>Colors</span>"
+        "<span class='ui-chips'>"
+        + _seg("chart", "Chart", [("bar", "Bar"), ("pie", "Pie")], "bar")
+        + "<button type='button' class='ui-chip' data-set='lands' aria-pressed='false'>"
+        "Lands only</button></span></div>"
     )
     return f"<div class='colourbox statbox'>{ctl}{''.join(variants)}{_identity_html(deck, stats)}</div>"
 
 
 def _identity_html(deck: Deck, stats: dict[str, Any]) -> str:
-    """Mana-cost pips outside the commander's colour identity (only for a deck with one)."""
     ooi = stats.get("out_of_identity")
     if not ooi:
         return ""
@@ -2075,7 +1863,6 @@ def _identity_html(deck: Deck, stats: dict[str, Any]) -> str:
 
 
 def _qty_rows(counts: dict[str, int], cards: list[DeckCard], attr: str, what: str = "") -> str:
-    """Rows of a quantity table whose names focus the cards they count."""
     by: dict[str, list[DeckCard]] = {}
     for c in cards:
         for v in getattr(c, attr):
@@ -2099,13 +1886,20 @@ def stats_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
     keywords = stats.get("keyword_counts") or {}
     sub_rows = _qty_rows(subtypes, cards, "subtypes")
     kw_rows = _qty_rows(keywords, cards, "keywords")
-    rarity_rows = "".join(f"<tr><td>{esc(k.capitalize())}</td><td>{v}</td></tr>" for k, v in rarities.items())
+    by_rarity: dict[str, list[DeckCard]] = {}
+    for c in cards:
+        by_rarity.setdefault((c.rarity or "").lower(), []).append(c)
+    rarity_rows = "".join(
+        f"<tr><td><button type='button' class='rowbtn'{_focus(by_rarity.get(k.lower(), []), k.capitalize())}>"
+        f"{esc(k.capitalize())}</button></td><td>{v}</td></tr>"
+        for k, v in rarities.items()
+    )
     problems_html = legality_panel_html(deck, stats)
     odds_html = _odds_html(cards)
     checks_html = checks_panel_html(deck, stats)
     avg_mv = stats.get("average_mana_value") if stats.get("average_mana_value") is not None else "–"
     no_types = "<tr><td class=muted>No type data</td></tr>"
-    bracket_html = stats_bracket_html(stats)  # bracket_view.py
+    bracket_html = stats_bracket_html(stats)
     return (
         "<section class='panel stats' id='stats'><div class='head'><h2>Deck stats</h2></div>"
         "<div class='grid'><div>"
@@ -2118,7 +1912,7 @@ def stats_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
         f"<div class='tiles'><div class='tile'><b>{stats.get('card_count', 0)}</b>"
         "<span>Deck size</span></div>"
         f"<div class='tile'><b>{stats.get('land_count', 0)}</b><span>Lands</span></div>"
-        f"<div class='tile'><b>{est_cost_html(stats)}</b><span>Est cost (Archidekt)</span></div>"
+        f"<div class='tile'><b>{est_cost_html(stats, tile=True)}</b><span>Est cost (Archidekt)</span></div>"
         f"<div class='tile'><b>{stats.get('priced_cards', 0)}</b><span>Priced cards</span></div></div>"
         f"<h3>Quantity of types</h3><table class='qty'><tbody>{type_rows or no_types}</tbody></table>"
         + (f"<h3>Rarity</h3><table class='qty'><tbody>{rarity_rows}</tbody></table>" if rarity_rows else "")
@@ -2142,17 +1936,21 @@ def stats_panel_html(deck: Deck, stats: dict[str, Any] | None) -> str:
 
 
 def description_html(deck: Deck) -> str:
-    text = rich_text(getattr(deck, "description", "")).strip()  # Archidekt keeps a Quill document
+    text = rich_text(getattr(deck, "description", "")).strip()
     if not text:
         body = "<p class='muted empty'><i>This deck has no description</i></p>"
     else:
-        paras = [p.strip() for p in re.split(r"\n\s*\n", text[:8000]) if p.strip()]
-        body = "".join(f"<p>{esc(p).replace(chr(10), '<br>')}</p>" for p in paras)
+        paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+        body = (
+            "<div class='ui-fold' id='desc-body' data-fold>"
+            + "".join(f"<p>{esc(p).replace(chr(10), '<br>')}</p>" for p in paras)
+            + "</div><button type='button' class='disc ui-fold-more' aria-expanded='false' "
+            "aria-controls='desc-body' hidden>Show more</button>"
+        )
     return f"<section class='panel description'><h2>Description</h2>{body}</section>"
 
 
 def _toolbar_making(html: str, did: str) -> str:
-    """The toolbar with Add a card and More ways to add off (the deck is still being made)."""
     opener = (
         f"<a class='btn addways' href='/decks/{did}/package' {ui.box_open_attr('package')} "
         "aria-haspopup='menu'>"
@@ -2186,11 +1984,6 @@ def deck_page_html(
     making: bool = False,
     add_opts: dict[str, bool] | None = None,
 ) -> str:
-    # ``add_opts``: the toolbar's More ways to add (toolbar_html's scan, backups, backup_default);
-    # ``making``: a new deck whose cards are still going in (decks.being_made): its edits are off;
-    # ``waiting``: the member's waiting proposals for the deck (waiting_strip.py), behind the
-    # banner's Proposals pill; ``boxes``: the page's boxes (deck_boxes_html), hidden until opened; ``before``:
-    # a strip above the banner (the deck help listing, deck_extras.py)
     view = view if view in VIEWS else "text"
     group = group if group in GROUPS else "category"
     sort = sort if sort in SORTS else "name"
@@ -2219,8 +2012,6 @@ def deck_page_html(
     )
 
 
-# -- compare page ---------------------------------------------------------------------------------
-
 STAT_LABELS = {
     "card_count": "Cards",
     "distinct": "Distinct cards",
@@ -2241,7 +2032,6 @@ COMPARE_FORGE_LINE = (
 
 
 def _delta_text(key: str, v: float) -> str:
-    """A statistics difference, rounded: money for the price, two decimals for averages."""
     if key == "price_total":
         return f"${abs(v):,.2f}" if v > 0 else f"-${abs(v):,.2f}"
     if isinstance(v, float) and not v.is_integer():
@@ -2250,10 +2040,6 @@ def _delta_text(key: str, v: float) -> str:
 
 
 def _compare_row(name: str, qty_text: str, cards: dict[str, DeckCard]) -> str:
-    """One card of a comparison list, a 44 px table row: the count, the card (a button that opens
-    the card viewer, static/compare.js), its type and the row's ⋮. Every row has the shared card
-    menu (static/menus.js's cardLinkOf: right-click, press and hold, ⋮, Shift+F10), a pasted card
-    too."""
     card = cards.get(name.split(" // ", 1)[0].strip().casefold())
     kind = esc(card.type_line.split(" — ")[0]) if card is not None and card.type_line else ""
     attrs = card_view_attrs(card, img=card_image(card)) if card is not None else ""
@@ -2269,7 +2055,6 @@ def _compare_row(name: str, qty_text: str, cards: dict[str, DeckCard]) -> str:
 
 
 def precon_labels(precons: dict[str, list[dict[str, Any]]]) -> list[str]:
-    """'Deck name (Set)' for every preconstructed deck, the labels the compare box suggests."""
     return [
         f"{d['name']} ({set_name})"
         for set_name, rows in precons.items()
@@ -2279,8 +2064,6 @@ def precon_labels(precons: dict[str, list[dict[str, Any]]]) -> list[str]:
 
 
 def precon_by_label(precons: dict[str, list[dict[str, Any]]], text: str) -> int | None:
-    """The deck id of the precon whose label is ``text`` (case-insensitive), or whose bare name is
-    when exactly one precon carries that name; None otherwise."""
     want = " ".join(text.split()).casefold()
     if not want:
         return None
@@ -2296,12 +2079,12 @@ def precon_by_label(precons: dict[str, list[dict[str, Any]]], text: str) -> int 
     return by_name[0] if len(by_name) == 1 else None
 
 
-def _compare_table(title: str, n: int, rows: str) -> str:
-    empty = "<div class='tr'><span class='muted'>None</span></div>"
-    return (
-        f"<section class='cmp-col'><h2 class='cmp-h'>{title} <span class='n'>{n}</span></h2>"
-        f"<div class='ui-table cmp-t' role='list'>{rows or empty}</div></section>"
+def _compare_table(title: str, n: int, rows: str, empty: str) -> str:
+    count = f" <span class='n'>{n}</span>" if rows else ""
+    body = (
+        f"<div class='ui-table cmp-t' role='list'>{rows}</div>" if rows else f"<p class='muted'>{empty}</p>"
     )
+    return f"<h2 class='cmp-h'>{title}{count}</h2>{body}"
 
 
 def compare_page_html(
@@ -2320,13 +2103,6 @@ def compare_page_html(
     snapshots: list[dict[str, Any]] | None = None,
     ab_on: bool = False,
 ) -> str:
-    """Compare decks: a heading with a back link and one purpose line, a compact form (the other
-    deck and Compare on one row, the pasted list in a fold), the member's own decks and this deck's
-    snapshots to pick from (``mine``, ``snapshots``: owner decision C7), then widgets, three tables
-    of card rows with the shared card menu, the statistics' differences, the paired solo test of
-    both (``ab_on``: the research service is set up) and the Forge panel (not for a snapshot: Forge
-    pairs are two decks). One orange button: Compare until results show, then the Forge panel's
-    (or, without it, the paired test's) (F5: no card size control here, the rows are text)."""
     did = esc(deck.id)
     name = esc(deck_title(deck))
     options = esc(json.dumps(precon_labels(precons), ensure_ascii=False))
@@ -2344,7 +2120,6 @@ def compare_page_html(
             other_name,
             csrf=csrf,
             primary=not forge_html,
-            # Forge games too, as compare_decks plays them with its A/B: two Commander decks
             forge=forge_on and isinstance(other, Deck) and _has_commander(deck) and _has_commander(other),
         )
         if shown and ab_on and isinstance(other, Deck)
@@ -2352,9 +2127,8 @@ def compare_page_html(
     )
     compare_kind = "" if forge_html or ab_html else "primary"
     form = (
-        ui.back_link("Back to the deck", f"/decks/{did}", cls="cmp-back")
+        ui.back_link("Deck", f"/decks/{did}", cls="cmp-back")
         + ui.page_head(
-            # page_head escapes its words: the raw title (name is escaped already)
             "Compare decks",
             f"Which cards differ between “{deck_title(deck)}” and another deck or list.",
         )
@@ -2380,7 +2154,6 @@ def compare_page_html(
         cards.update({front_name(c.name).casefold(): c for c in other.cards})
     cards.update({front_name(c.name).casefold(): c for c in deck.cards})
     sm = result["summary"]
-    # a deck's name in curly quotes; "the pasted list" is a phrase, not a name
     oq = f"“{other_name}”" if isinstance(other, Deck) else other_name
     oname = esc(oq)
     widgets = ui.widgets(
@@ -2401,8 +2174,6 @@ def compare_page_html(
         ],
         label="The comparison",
     )
-    # Basic lands are listed once, under "Basic lands", so the two card lists and their counts
-    # agree with the widgets above them.
     removed_rows = [r for r in result["removed"] if not is_basic_land(r["name"])]
     added_rows = [r for r in result["added"] if not is_basic_land(r["name"])]
     removed = "".join(_compare_row(r["name"], f"{r['quantity']}x", cards) for r in removed_rows)
@@ -2413,18 +2184,45 @@ def compare_page_html(
     basics = "".join(
         _compare_row(b["name"], f"{b['before']}→{b['after']}", cards) for b in sm["basic_land_changes"]
     )
-    empty = "<div class='tr'><span class='muted'>None</span></div>"
-    lists = (
-        "<div class='cmp-cols'>"
-        + _compare_table(f"Taken out of {oname}", len(removed_rows), removed)
-        + _compare_table(f"Put into “{name}”", len(added_rows), added)
-        + "<section class='cmp-col'><h2 class='cmp-h'>Changed counts "
-        f"<span class='n'>{len(result['changed'])}</span></h2>"
-        f"<div class='ui-table cmp-t' role='list'>{changed or empty}</div>"
-        f"<h3 class='cmp-sub'>Basic lands</h3><div class='ui-table cmp-t' role='list'>{basics or empty}</div>"
-        "</section>"
-        "</div>"
+    counts = (
+        _compare_table(
+            "Changed counts",
+            len(result["changed"]),
+            changed,
+            "No card has a different count.",
+        )
+        + "<h3 class='cmp-sub'>Basic lands</h3>"
     )
+    counts += (
+        f"<div class='ui-table cmp-t' role='list'>{basics}</div>"
+        if basics
+        else "<p class='muted'>No difference in basic lands.</p>"
+    )
+    sides = [
+        (
+            removed,
+            _compare_table(
+                f"Taken out of {oname}",
+                sum(r["quantity"] for r in removed_rows),
+                removed,
+                f"Nothing is only in {oname}.",
+            ),
+        ),
+        (
+            added,
+            _compare_table(
+                f"Put into “{name}”",
+                sum(r["quantity"] for r in added_rows),
+                added,
+                "Nothing is only in this deck.",
+            ),
+        ),
+        (changed or basics, counts),
+    ]
+    lists = "".join(f"<section class='cmp-none'>{body}</section>" for rows, body in sides if not rows)
+    filled = "".join(f"<section class='cmp-col'>{body}</section>" for rows, body in sides if rows)
+    if filled:
+        lists += f"<div class='cmp-cols'>{filled}</div>"
     delta_html = ""
     delta = result.get("stats_delta")
     if delta:
@@ -2453,7 +2251,7 @@ def compare_page_html(
     return form + widgets + lists + delta_html + ab_html + forge_html
 
 
-PICK_MOST = 12  # decks shown before "Show N more"
+PICK_MOST = 12
 
 
 def compare_picker_html(
@@ -2464,11 +2262,6 @@ def compare_picker_html(
     other_ref: str,
     folded: bool,
 ) -> str:
-    """The member's other decks and this deck's snapshots, each a chip that compares with it
-    (audit D-31). Folded once a comparison shows. ``mine`` None: the deck list is still being read
-    (a cold start) or Archidekt could not be asked, so My decks is drawn as a loading box that
-    compare.js fills from /api/decks/mine?shape=pick, with the same chips. Nothing when there is
-    nothing to pick."""
     did = esc(deck.id)
     snaps = [x for x in snapshots or [] if x.get("snapshot_id")]
     decks_html = (
@@ -2485,7 +2278,8 @@ def compare_picker_html(
     parts = []
     if snaps:
         parts.append(
-            "<h3 class='cmp-sub'>Snapshots of this deck</h3><div class='cmp-chips'>"
+            "<section class='ygrp cmp-list'><h3 class='ui-group cmp-sub'>Snapshots of this deck</h3>"
+            "<div class='rows'>"
             + "".join(
                 _compare_chip(
                     did,
@@ -2496,10 +2290,13 @@ def compare_picker_html(
                 )
                 for x in snaps
             )
-            + "</div>"
+            + "</div></section>"
         )
     if decks_html:
-        parts.append(f"<h3 class='cmp-sub' data-pick-head>My decks</h3>{decks_html}")
+        parts.append(
+            f"<section class='ygrp cmp-list'><h3 class='ui-group cmp-sub' data-pick-head>My decks</h3>"
+            f"{decks_html}</section>"
+        )
     inner = "".join(parts)
     if folded:
         return (
@@ -2511,14 +2308,15 @@ def compare_picker_html(
 
 def _compare_chip(did: str, ref: str, text: str, sub: str = "", *, other_ref: str) -> str:
     cur = " aria-current='true'" if ref == other_ref else ""
-    small = f" <span class='s'>{esc(sub)}</span>" if sub else ""
+    val = ui.row_value(sub)
     href = f"/decks/{did}/compare?with={esc(ref)}"
-    return f"<a class='ui-chip cmp-pick' href='{href}'{cur}>{esc(text)}{small}</a>"
+    return (
+        f"<a class='yrow cmp-pick' href='{href}'{cur}><span class='lbl'>{esc(text)}</span>{val}"
+        f"<span class='ch'>{icon('chev')}</span></a>"
+    )
 
 
 def compare_mine_html(deck_id: str, mine: list[dict[str, Any]], *, other_ref: str) -> str:
-    """The member's other decks as chips, newest first, the rest after PICK_MOST folded; the one
-    renderer for the page and for /api/decks/mine?shape=pick. Empty when there is no other deck."""
     did = esc(deck_id)
     decks_ = [d for d in mine if str(d.get("id")) != str(deck_id) and d.get("id")]
     decks_.sort(key=lambda d: str(d.get("updated_at") or ""), reverse=True)
@@ -2532,11 +2330,11 @@ def compare_mine_html(deck_id: str, mine: list[dict[str, Any]], *, other_ref: st
     rest = decks_[PICK_MOST:]
     more = (
         f"<details class='fold'><summary class='fold-btn'>Show {len(rest)} more</summary>"
-        "<div class='cmp-chips'>" + "".join(named(d) for d in rest) + "</div></details>"
+        "<div class='rows'>" + "".join(named(d) for d in rest) + "</div></details>"
         if rest
         else ""
     )
-    return f"<div class='cmp-chips'>{first}</div>{more}"
+    return f"<div class='rows'>{first}</div>{more}"
 
 
 COMPARE_AB_LINE = (
@@ -2551,10 +2349,6 @@ COMPARE_AB_FORGE = "Forge games too: both decks against the same opponents"
 def compare_ab_html(
     deck: Deck, other_ref: str, other_name: str, *, csrf: str | None, primary: bool, forge: bool = False
 ) -> str:
-    """The paired solo test of this deck (A) against the other (B), kept as a comparison report
-    (POST /decks/<id>/compare/ab). ``forge``: Forge is on and both are Commander decks, so the
-    form offers both decks' Forge games against the same precons too, ticked as compare_decks
-    plays them with its A/B."""
     if not csrf or not other_ref:
         return ""
     kind = "btn-primary" if primary else "btn-plain"
@@ -2581,11 +2375,6 @@ def _has_commander(deck: Deck) -> bool:
 
 
 def compare_forge_html(deck: Deck, other: Any, other_name: str, *, csrf: str | None, forge_on: bool) -> str:
-    """Forge games of both decks against the same three precons, picked for the higher
-    of the two decks' brackets, from the Compare page (POST /decks/<id>/compare/forge).
-    Only when Forge is set up and both sides are Archidekt Commander decks: Forge plays nothing
-    else, and a pasted list has no report to keep its games. Its button is the page's orange one
-    once results show."""
     if not (forge_on and csrf and isinstance(other, Deck) and _has_commander(deck) and _has_commander(other)):
         return ""
     return (
@@ -2603,33 +2392,42 @@ def compare_forge_html(deck: Deck, other: Any, other_name: str, *, csrf: str | N
 
 
 COMPARE_CSS = """
-.cmp-ab .cmp-ab-forge{display:flex;width:100%;min-height:44px;margin:.25rem 0 .75rem}
+.cmp-ab .cmp-ab-forge{display:flex;width:100%;min-height:var(--ctl);margin:.25rem 0 .75rem}
 .cmp-form{margin:0 0 1rem}
-.cmp-form .row{display:flex;gap:.5rem;align-items:flex-end}
-.cmp-form .row .fld{flex:1;min-width:0;margin:0}
+
+.cmp-form .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-end}
+
+.cmp-form .row:is(.row){flex-direction:row}
+.cmp-form .row .fld{flex:1000 1 12em;min-width:0;margin:0}
 .cmp-form .fld label{display:block;font-weight:700;margin:0 0 .25rem}
 .cmp-form .fld input{width:100%}
-.cmp-form .row button{margin:0;flex:none}
+.cmp-form .row button{margin:0;flex:1 0 auto;justify-content:center}
 .cmp-form .fold{margin-top:.5rem}
 .cmp-form textarea{width:100%;min-height:6rem;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
   font-size:.9rem}
 .cmp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1rem;
   align-items:start;margin:0 0 1rem}
-.cmp-h{display:flex;align-items:baseline;gap:.35rem;margin:0 0 .5rem;overflow-wrap:anywhere}
+.cmp-h{display:flex;align-items:baseline;gap:.35rem;margin:0 0 .5rem;overflow-wrap:break-word}
 .cmp-h .n{color:var(--text-muted);font-weight:400}
-.cmp-sub{margin-top:1rem}
-.cmp-t{--cols:4rem minmax(0,1fr) 44px;--cols-md:4rem minmax(0,1fr) 44px;--cols-sm:3.6rem minmax(0,1fr) 44px}
-.cmp-t .tr{min-height:44px;align-items:center}
+.cmp-sub{margin-top:1rem} .cmp-none{margin:0 0 1rem} .cmp-none p{margin:0}
+.cmp-t{--cols:4rem minmax(0,1fr) var(--ctl-icon);--cols-md:4rem minmax(0,1fr) var(--ctl-icon);
+  --cols-sm:3.6rem minmax(0,1fr) var(--ctl-icon)}
+.cmp-t .tr{min-height:var(--ctl);align-items:center}
+@container (max-width:16em){
+  .cmp-t .tr:has(> .kebab){grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
+  .cmp-t .tr > .cardlink{grid-column:1;grid-row:2}
+  .cmp-t .tr > .kebab{grid-column:2;grid-row:1 / span 2} }
 .cmp-t .q{font-weight:900;color:var(--text-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
-.cmp-t .cardlink{display:flex;flex-direction:column;align-items:flex-start;min-height:44px;
+.cmp-t .cardlink{display:flex;flex-direction:column;align-items:flex-start;min-height:var(--ctl);
   justify-content:center;
   width:100%;color:var(--text);text-align:left;cursor:pointer;user-select:none;-webkit-touch-callout:none}
-.cmp-t .cardlink .nm{color:var(--link);font-weight:700;overflow-wrap:anywhere}
+.cmp-t .cardlink .nm{color:var(--link);font-weight:700;overflow-wrap:break-word}
+.cmp-t .cardlink > :is(.nm,.s){max-width:100%}
 .cmp-t .cardlink .s{display:block;font-size:.86rem;color:var(--text-muted)}
 .cmp-t .cardlink:hover .nm{text-decoration:underline}
 .cmp-stats{margin:0 0 1rem}
 .cmp-st2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1rem;align-items:start}
-.cmp-st{--cols:minmax(0,1fr) 8rem;--cols-md:minmax(0,1fr) 8rem;--cols-sm:minmax(0,1fr) 7rem}
+.cmp-st{--cols:minmax(0,1fr) 8rem;--cols-md:minmax(0,1fr) 8rem;--cols-sm:minmax(0,1fr) fit-content(7rem)}
 .cmp-st .v{text-align:right;font-weight:900;font-variant-numeric:tabular-nums}
 .cmp-forge button.btn-primary{white-space:normal;text-align:left;line-height:1.2;margin:0}
 .cmp-forge > p{margin:0 0 .75rem}
@@ -2637,26 +2435,19 @@ COMPARE_CSS = """
 .cmp-ab{margin:0 0 1rem}
 .cmp-mine{margin:0 0 1rem}
 .cmp-mine .cmp-sub:first-child{margin-top:0}
-.cmp-chips{display:flex;flex-wrap:wrap;gap:.4rem}
-/* a deck's name wraps inside its chip (the quick-filter chips keep theirs on one line) */
-.cmp-pick{min-height:44px;display:inline-flex;align-items:center;gap:.35rem;max-width:100%;overflow-wrap:anywhere;
-  white-space:normal}
-/* My decks while the list is read: three chip-shaped blanks (the site's skeleton) */
-.cmp-chips.skeleton>span{width:9rem;height:44px;border-radius:999px}
-.cmp-pick .s{color:var(--text-muted);font-weight:400}
-.cmp-pick[aria-current]{outline:2px solid var(--accent);outline-offset:1px}
+
+.cmp-list{margin:0 0 1rem}
+.cmp-list details.fold{margin-top:.5rem}
+.ygrp .yrow.cmp-pick[aria-current]{font-weight:700;background:var(--orange-tint)}
+
+.cmp-chips.skeleton{display:grid;gap:2px}
+.cmp-chips.skeleton>span{height:50px;border-radius:var(--radius)}
 @media (max-width:599.98px){ .cmp-form .row{flex-direction:column;align-items:stretch}
   .cmp-form .row button{width:100%} }
 """
 
 
-# -- goldfish page --------------------------------------------------------------------------------
-
-
 def goldfish_data(deck: Deck) -> dict[str, Any]:
-    """The deck as static/goldfish.js plays it: the commanders (they start in the command zone)
-    and the rest of the main deck, one entry per row with its count. The sideboard and
-    maybeboard are left out. Each card carries what the shared card viewer shows."""
 
     def entry(card: DeckCard) -> dict[str, Any]:
         out = {
@@ -2688,7 +2479,6 @@ def goldfish_data(deck: Deck) -> dict[str, Any]:
     commanders = [c for c in main if deck.is_commander(c)]
     return {
         "commanders": [{**entry(c), "qty": 1} for c in commanders],
-        # A commander row with more than one copy (it should not have) keeps the rest in the library.
         "library": [
             entry(c) if not deck.is_commander(c) else {**entry(c), "qty": c.quantity - 1}
             for c in main
@@ -2697,12 +2487,13 @@ def goldfish_data(deck: Deck) -> dict[str, Any]:
     }
 
 
-# The Goldfish page's own guide: its steps, in order. goldfish.js marks the step the game is at;
-# the member can hide the guide, and the choice follows the account (account_prefs
-# GOLDFISH_GUIDE_PREF).
 GOLDFISH_GUIDE_PREF = "goldfish_guide"
 GOLDFISH_GUIDE_STEPS = (
-    ("hand", "Look at your seven cards. Press Keep hand, or Mulligan for seven new ones."),
+    (
+        "hand",
+        "Look at your seven cards. Press Keep hand, or Mulligan for seven new ones. You are on the play: "
+        "no draw on your first turn.",
+    ),
     (
         "bottom",
         "After a mulligan, press Keep hand. If the game asks for cards to go on the bottom, select them, "
@@ -2715,17 +2506,13 @@ GOLDFISH_GUIDE_STEPS = (
 )
 GOLDFISH_GUIDE_HIDE = "Hide the guide"
 GOLDFISH_GUIDE_SHOW = "How to play"
-# Phones show the step the game is at; this opens all six
 GOLDFISH_GUIDE_ALL = "Show all steps"
 GOLDFISH_GUIDE_CURRENT = "Show the current step only"
-GOLDFISH_NOTE = "Nothing is saved or sent to Archidekt"
+GOLDFISH_NOTE = "Nothing goes to Archidekt"
 GOLDFISH_NO_SOLO = "No solo test yet."
 
 
 def goldfish_guide_html(*, hidden: bool = False) -> str:
-    """The guide panel: a numbered list, no box around each step; the step the game is at has an
-    orange number and bold text. Hidden (the member hid it) it stays in the page, so "How to play"
-    brings it back without a reload."""
     steps = "".join(
         f"<li data-step='{key}'><span class='gf-step-n' aria-hidden='true'>{i}</span>"
         f"<span>{esc(text)}</span></li>"
@@ -2747,20 +2534,11 @@ def goldfish_guide_html(*, hidden: bool = False) -> str:
 
 
 def goldfish_intro(size: int, *, commander: bool) -> str:
-    """The one intro line: the rules as a few words, and that nothing leaves the browser."""
-    rule = (
-        "Commander: first mulligan free"
-        if commander
-        else "No commander: every mulligan puts one more card on the bottom"
-    )
-    return f"{plural(size, 'card')} · {rule} · on the play · {GOLDFISH_NOTE}"
+    rule = "first mulligan free" if commander else "No commander"
+    return f"{plural(size, 'card')} · {rule} · {GOLDFISH_NOTE}"
 
 
 def forge_solo_line(deck: Deck, solo: dict[str, Any] | None, *, csrf: str | None) -> str:
-    """The line under the Goldfish intro about the deck's newest Forge solo test
-    (ReportService.newest_forge_solo: report_id, finished_at, won_rate, games, median_won_turn):
-    the win rate and median win turn with Open the report, or, with no report yet, a plain Run
-    full test. The games count is the report's own."""
     did = esc(deck.id)
     if not solo:
         run = (
@@ -2770,7 +2548,10 @@ def forge_solo_line(deck: Deck, solo: dict[str, Any] | None, *, csrf: str | None
             if csrf
             else ""
         )
-        return f"<div class='notice info gf-solo'><span>{GOLDFISH_NO_SOLO}</span>{run}</div>"
+        return (
+            f"<div class='notice info gf-solo'><span>{GOLDFISH_NO_SOLO}</span>"
+            f"<span class='gf-acts'>{run}</span></div>"
+        )
     games = int(solo.get("games") or 0)
     rate = solo.get("won_rate")
     pct = (
@@ -2801,13 +2582,8 @@ def goldfish_page_html(
     forge_solo: Any = _NO_SOLO_LINE,
     csrf: str | None = None,
     extra_head: str = "",
+    models: str = "",
 ) -> str:
-    """Goldfish by hand: shuffle, an opening hand with London mulligans, then draw, play, tap and
-    pass turns, all in the browser (static/goldfish.js) on the deck already read for the page.
-    Nothing is sent anywhere and nothing is kept, except whether the member hid the guide.
-    ``forge_solo``: the newest Forge solo test's figures, None for none yet; left out when the
-    gateway has no such results (no line then). ``extra_head``: markup under the solo line (the
-    My card models opener, card_models_view)."""
     did = esc(deck.id)
     name = esc(deck_title(deck))
     data = goldfish_data(deck)
@@ -2819,18 +2595,19 @@ def goldfish_page_html(
     )
     js_data = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
     solo = "" if forge_solo is _NO_SOLO_LINE else forge_solo_line(deck, forge_solo, csrf=csrf)
+    if models and solo.endswith("</span></div>") and "gf-acts" in solo:
+        solo, models = solo[: -len("</span></div>")] + models + "</span></div>", ""
+    elif models and solo.endswith("</div>"):
+        solo, models = solo[: -len("</div>")] + models + "</div>", ""
     return (
-        # the page's head as on Compare (no panel around it): the way back, the title, and the facts
-        # line led by the deck's name; the game's panel follows
-        ui.back_link("Back to the deck", f"/decks/{did}", cls="gf-crumbs")
+        ui.back_link("Deck", f"/decks/{did}", cls="gf-crumbs")
         + "<div class='ui-head'><h1>Goldfish</h1></div>"
-        f"<p class='ui-sub gf-intro ui-dots'><span class='gf-deck'>{name}</span>"
+        f"<p class='gf-deck'>{name}</p><p class='ui-sub gf-intro ui-dots'>"
         + "".join(f"<span>{esc(x)}</span>" for x in goldfish_intro(size, commander=commander).split(" · "))
         + "</p>"
         "<section class='panel gf-head'>"
         + solo
         + extra_head
-        # the game's facts line (static/goldfish.js fills it): balanced lines, the dots in the gaps
         + "<p class='gf-status ui-dots balanced' id='gf-status'></p>"
         "<p class='gf-hint' id='gf-hint'></p>"
         "<div class='gf-controls' role='group' aria-label='Game'>"
@@ -2843,9 +2620,8 @@ def goldfish_page_html(
         f"<button type='button' data-act='reset'>{icon('refresh')} New game</button>"
         f"<button type='button' class='gf-guide-show' data-guide='show'{'' if guide_hidden else ' hidden'}>"
         f"{icon('guide')} {esc(GOLDFISH_GUIDE_SHOW)}</button>"
-        # the card size every page with card pictures follows (theme.card_size_control, prefs.js),
-        # at the end of the game buttons' row
-        f"<div class='gf-size'>{card_size_control()}</div>"
+        + models
+        + f"<div class='gf-size'>{card_size_control()}</div>"
         "</div>"
         "<p class='sr-only' id='gf-live' aria-live='polite'></p>"
         "<noscript><p class='notice error'>The goldfish needs JavaScript.</p></noscript>"
@@ -2863,71 +2639,64 @@ def goldfish_page_html(
 
 
 GOLDFISH_CSS = """
-.gf-intro .gf-deck{font-weight:700;color:var(--text);overflow-wrap:anywhere}
+.gf-deck{margin:0 0 .15rem;font-weight:700;overflow-wrap:break-word}
 .gf-solo{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0}
 .gf-solo form.inline{display:contents} .gf-solo button{margin:0}
+.gf-solo > span{flex:1000 1 auto;min-width:0}
+.gf-solo :is(button,.btn){margin:0;flex:1 1 auto;justify-content:center}
+.gf-solo .gf-acts{display:flex;flex-wrap:wrap;gap:.5rem;flex:1 1 auto}
+.gf-solo .gf-acts:empty{display:none}
+.gf-solo .gf-acts :is(button,.btn){flex:1 1 max-content}
 .gf-status{font-weight:700;margin:.6rem 0 .25rem}
 .gf-hint{margin:0 0 .5rem} .gf-hint:empty{display:none}
 .gf-controls{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .gf-controls [hidden]{display:none}
 .gf-controls button{margin:0}
 .gf-size{margin-left:auto}
-/* a phone: the game's buttons share their lines evenly instead of one a line (0.7.47 polish) */
 @media (max-width:599.98px){.gf-controls > button{flex:1 1 auto}}
 .gf-size .cardsize{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:.25rem .5rem;
   margin:0}
 .gf-size .cardsize .lbl{color:var(--text-muted)}
-/* at 200% text the three buttons' 2.75rem minimum is wider than a folded Fold leaves the switch:
-   let them shrink, down to 44px, instead of the switch cutting off L */
 .gf-size .sizeseg{max-width:100%}
-.gf-size .sizeseg button{flex:0 1 auto;min-width:min(2.75rem,44px)}
-.gf-size .sizeseg button{min-width:44px}
-/* each zone is a panel in the site's one look (.panel: the card edge, 1rem inside) */
+.gf-size .sizeseg button{flex:0 1 auto;min-width:var(--ctl)}
+.gf-controls:is(.even-rows,.fill-lines) .gf-size .sizeseg{flex:1 1 auto}
+.gf-controls:is(.even-rows,.fill-lines) .gf-size .sizeseg button{flex:1 1 0}
+.gf-controls .gf-size{flex:1 1 auto}
+.gf-controls .gf-size .cardsize{justify-content:space-between}
 .gf-zone{background:var(--surface);border:1px solid var(--card-border);border-radius:var(--radius-panel);
   padding:1rem;margin:0 0 1rem;min-width:0}
 .gf-zone h2{margin:0 0 .5rem}
 .gf-zone .gf-n{color:var(--text-muted);font-weight:400}
-/* the cards wrap at every size: a grid of columns the card's width (--gw), never a sideways scroll */
-.gf-row{--gw:130px;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--gw),1fr));gap:.5rem;
-  align-items:start;min-height:2rem}
+.gf-row{--gw:130px;display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(var(--gw),calc(var(--gw) * 1.1)));
+  gap:.5rem;align-items:start;min-height:2rem}
 html[data-card-size=s] .gf-row{--gw:92px} html[data-card-size=l] .gf-row{--gw:180px}
-/* a row with a card shown without its picture: as wide as above at the usual text size, wider
-   at large text (200%), so a long word in a card's name or type stays whole (0.7.47 join: "Reclamation"
-   broke inside the word on an open Fold and a laptop) */
-.gf-row:has(.ph){--gw:max(130px,8.125em)} html[data-card-size=s] .gf-row:has(.ph){--gw:max(92px,5.75em)}
-html[data-card-size=l] .gf-row:has(.ph){--gw:max(180px,11.25em)}
+.gf-row:has(.ph){--gw:130px} html[data-card-size=s] .gf-row:has(.ph){--gw:92px}
+html[data-card-size=l] .gf-row:has(.ph){--gw:180px}
 .gf-row + .gf-row{margin-top:.75rem;padding-top:.75rem;border-top:1px dashed var(--border)}
-.gf-empty{color:var(--text-muted);margin:0;grid-column:1 / -1}
+.gf-empty{margin:0;padding:.5rem 0;grid-column:1 / -1}
 .gf-piles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:0 1rem}
-/* a card's cell: the card and its ⋮ (hidden at the small size, where the cell is a thumbnail) */
 .gf-c{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
 .gf-c .kebab{flex:none}
 html[data-card-size=s] .gf-c .kebab{display:none}
-.gf-card{position:relative;width:100%;max-width:220px;aspect-ratio:63/88;height:auto;
+.gf-card{position:relative;width:100%;aspect-ratio:63/88;height:auto;
   min-height:0;padding:0;border:1px solid var(--card-border);border-radius:4.5%/3.2%;
   background:var(--surface-2);color:var(--text);overflow:hidden;display:block;cursor:pointer;
   user-select:none;-webkit-touch-callout:none;transition:transform .15s}
 .gf-card img{width:100%;height:100%;object-fit:cover;display:block}
-/* a card without a picture keeps its words inside the card at every size and text size: a word
-   wider than the card breaks rather than pushing the placeholder past the card (and, on the last
-   card of a row at 344 px with 200% text, past the window) */
 .gf-card .ph{display:flex;flex-direction:column;justify-content:space-between;min-height:100%;padding:.35rem;
   font-size:.78rem;text-align:left;line-height:1.2;min-width:0;max-width:100%;box-sizing:border-box}
-.gf-card .ph .nm{min-width:0;overflow-wrap:anywhere}
-.gf-card .ph .ty{color:var(--text);min-width:0;overflow-wrap:anywhere}
-/* a placeholder tile (no picture) grows taller than the card's ratio when its words need it
-   (200% text), instead of clipping them (final polish P-12) */
+.gf-card .ph .nm{min-width:0;overflow-wrap:break-word}
+.gf-card .ph .ty{color:var(--text);min-width:0;overflow-wrap:break-word}
 .gf-card:has(> .ph){min-height:auto;overflow:visible;display:flex;flex-direction:column}
-.gf-card:has(> .ph) > .ph{flex:1 1 auto}
+.gf-card:has(> .ph) > .ph{flex:1 1 auto;align-self:stretch;width:100%}
 .gf-card:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-/* a tapped permanent turns sideways inside its cell */
 .gf-card.tapped{transform:rotate(90deg) scale(.72)}
 .gf-card .tag{position:absolute;left:0;right:0;bottom:0;padding:.15rem .25rem;font-size:.75rem;
   font-weight:700;background:var(--orange);color:var(--on-orange);text-align:center}
 .gf-card[aria-pressed=true]{outline:3px solid var(--orange-ctl);outline-offset:2px}
 .gf-card[aria-pressed=true]:focus-visible{outline-color:var(--focus)}
 @media (prefers-reduced-motion:reduce){.gf-card{transition:none}}
-/* the guide: a numbered list without boxes; the step the game is at has an orange number and bold text */
 .gf-guide[hidden],.gf-guide-show[hidden]{display:none}
 .gf-guide-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem}
 .gf-guide h2{margin:0}
@@ -2939,35 +2708,29 @@ html[data-card-size=s] .gf-c .kebab{display:none}
 .gf-steps li[aria-current=step]{font-weight:700}
 .gf-steps li[aria-current=step] .gf-step-n{background:var(--orange);color:var(--on-orange)}
 .gf-steps li.done{color:var(--text-muted)}
-/* phones: only the step the game is at, so the hand stays near the top; seven cards a row at S,
-   four at M, three at L */
 .gf-guide-btns{display:flex;flex-wrap:wrap;gap:.4rem}
 .gf-allsteps{display:none}
-@media (max-width:600px){
-  .gf-allsteps{display:inline-flex}
-  .gf-steps:not(.all):has(li[aria-current=step]) li:not([aria-current=step]){display:none}
+@media (max-width:599.98px){
   .gf-row{gap:4px;grid-template-columns:repeat(4,minmax(0,1fr))}
   html[data-card-size=s] .gf-row{grid-template-columns:repeat(7,minmax(0,1fr))}
   html[data-card-size=l] .gf-row{grid-template-columns:repeat(3,minmax(0,1fr))}
-  /* a row with a card shown without its picture: the same 7, 4 or 3 a row at the usual text size,
-     fewer when the text is larger (200%), so the card's words keep whole syllables rather than two
-     letters a line */
-  .gf-row:has(.ph){grid-template-columns:repeat(auto-fill,minmax(max(calc((100% - 12px) / 4),4em),1fr))}
+  .gf-row:has(.ph){grid-template-columns:repeat(auto-fill,minmax(calc((100% - 12px) / 4),1fr))}
   html[data-card-size=s] .gf-row:has(.ph){
-    grid-template-columns:repeat(auto-fill,minmax(max(calc((100% - 24px) / 7),2.6em),1fr))}
+    grid-template-columns:repeat(auto-fill,minmax(calc((100% - 24px) / 7),1fr))}
   html[data-card-size=l] .gf-row:has(.ph){
-    grid-template-columns:repeat(auto-fill,minmax(max(calc((100% - 8px) / 3),5.5em),1fr))}
+    grid-template-columns:repeat(auto-fill,minmax(calc((100% - 8px) / 3),1fr))}
   .gf-card .ph{padding:3px;font-size:.6rem}
+}
+@media (max-width:600px){
+  .gf-allsteps{display:inline-flex}
+  .gf-steps:not(.all):has(li[aria-current=step]) li:not([aria-current=step]){display:none}
   .gf-size{margin-left:0;flex-basis:100%}
+  .gf-size .sizeseg{flex:1 1 auto} .gf-size .sizeseg button{flex:1 1 0}
 }
 """
 
-# The deck page's styles for the bracket display and the simulator: DECK_CSS ends with this, so
-# these rules need no edit inside DECK_CSS.
 DECK_CSS_C = ""
 
-
-# -- deck list ------------------------------------------------------------------------------------
 
 LIST_ORDERS = {"updated": "Updated at", "created": "Created at", "name": "Name", "format": "Deck format"}
 
@@ -2987,11 +2750,6 @@ def deck_card_html(
     plain: bool = False,
     tick: bool = False,
 ) -> str:
-    """One deck tile: a link to the deck, and after it the tile's ⋮ (static/menus.js opens the
-    deck's menu from it, a right-click, a press and hold or Shift+F10). ``own``: the member's own
-    deck, whose menu has Rename, Move to folder, Delete deck and the rest. ``plain``:
-    a precon tile, without the owner's picture and the deck tags (as deck search's tiles).
-    ``tick``: My decks' Select tick box before the link (deck_bulk.py)."""
     did = esc(d["id"])
     name = d.get("name") or "Unnamed deck"
     check = ""
@@ -3010,9 +2768,7 @@ def deck_card_html(
     fmt = format_label(d.get("format_name")) if d.get("format_name") else ""
     if not fmt and isinstance(d.get("format"), str):
         fmt = format_label(d["format"])
-    line = (fmt or "Custom") + deck_card_bracket_text(d.get("bracket"))  # bracket_view.py
-    # the deck's tags, when it has any (no "No deck tags" line: noise on a list that is the
-    # member's own, 0.7.46 audit D-24); the owner's picture only on other people's decks
+    line = (fmt or "Custom") + deck_card_bracket_text(d.get("bracket"))
     tags = d.get("tags") or []
     pills = "".join(f"<span class='pill' title='{esc(t)}'>{esc(t)}</span>" for t in tags[:6])
     tags_html = f"<span class='tags'>{pills}</span>" if pills and not plain else ""
@@ -3026,7 +2782,7 @@ def deck_card_html(
     if d.get("views") and show_owner:
         sub_bits.append(f"{d['views']:,} views")
     sub_text = " · ".join(sub_bits)
-    when = ui.when(iso_ts(d.get("updated_at") or ""))  # the one list date (feedback.js keeps it current)
+    when = ui.when(iso_ts(d.get("updated_at") or ""))
     sub_html = esc(sub_text) + (f"{' · ' if sub_text else ''}{when}" if when else "")
     return (
         f"<li class='deck{' selected' if selected else ''}'{data}>{check}<a href='/decks/{did}'>"
@@ -3047,8 +2803,6 @@ def deck_card_html(
 def covers_for(
     decks: list[dict[str, Any]], stored: dict[str, dict[str, Any]] | None = None
 ) -> dict[str, dict[str, Any]]:
-    """Cover art per deck id for a listing: the cover chosen on Archidekt (its ``featured`` art, a
-    Scryfall id) wins over the card the gateway remembered from the deck page."""
     out = dict(stored or {})
     for d in decks:
         uid = d.get("featured_scryfall_id")
@@ -3070,17 +2824,14 @@ def deck_list_html(
     plain: bool = False,
     tick: bool = False,
 ) -> str:
-    """The deck tiles. ``own``: the member's own decks (My decks, Home), whose tiles' menus carry
-    the owner's actions; a listing of other members' decks leaves it off. ``plain``: precon tiles
-    (no owner picture, no tags). ``tick``: My decks' Select tick boxes."""
     if not decks:
         if folder:
             return (
                 f"<div class='panel'><p>No decks in the folder “{esc(folder)}”"
                 + (f" matching “{esc(q)}”" if q else "")
-                + ". "
-                + ui.cap_link("Show every folder", "/decks")
-                + "</p></div>"
+                + ".</p>"
+                + f"<div class='ui-actions center'>{ui.button_link('Show every folder', '/decks')}</div>"
+                + "</div>"
             )
         return (
             "<div class='panel'><p>No decks yet"
@@ -3102,10 +2853,6 @@ def deck_list_html(
     return f"<ul class='plain decklist {esc(view)}'>{items}</ul>"
 
 
-# Archidekt's deck list came back with entries whose owner couldn't be read, so they were
-# left out. Shown like the gateway's other "couldn't load" answers (busy.busy_body): the reason in
-# a panel and a Try again button that loads the page again with reread=1, which reads the list
-# again (a list like this is otherwise kept for a minute: decks.DECK_LIST_PARTIAL).
 DECKS_UNREADABLE = "Your deck list couldn't be read from Archidekt. Try again."
 DECKS_PARTLY_UNREADABLE = (
     "Part of your deck list couldn't be read from Archidekt, so some decks may be missing here. Try again."
@@ -3113,26 +2860,18 @@ DECKS_PARTLY_UNREADABLE = (
 
 
 def decks_unreadable_text(*, some_shown: bool) -> str:
-    """The words of the notice that the deck list couldn't be read: none of the list read, or only
-    part of it."""
     return DECKS_PARTLY_UNREADABLE if some_shown else DECKS_UNREADABLE
 
 
-REREAD_KEEPS = ("q", "order", "view", "folder")  # the deck list's own query, kept by Try again
+REREAD_KEEPS = ("q", "order", "view", "folder")
 
 
 def reread_href(path: str, query: Any = ()) -> str:
-    """Where Try again on the notice that the deck list couldn't be read goes: ``path`` with the
-    list's own query (REREAD_KEEPS, from ``query``) and ``reread=1``. The page reads the list again
-    and sends the browser back to the address without ``reread``."""
     kept = [(k, v) for k, v in dict(query).items() if k in REREAD_KEEPS and v]
     return f"{path}?{urlencode([*kept, ('reread', '1')])}"
 
 
 def decks_unreadable_html(*, some_shown: bool, panel: bool = True, again: str = "") -> str:
-    """The notice over (or instead of) the deck list when entries couldn't be read;
-    ``panel=False`` for a notice inside a panel already (the home page's My decks). ``again``:
-    the Try again link (``reread_href``); empty loads the same address again."""
     text = decks_unreadable_text(some_shown=some_shown)
     return (
         f"<div class='{'panel ' if panel else ''}decks-unreadable' role='alert'><p>{esc(text)}</p>"
@@ -3141,16 +2880,13 @@ def decks_unreadable_html(*, some_shown: bool, panel: bool = True, again: str = 
 
 
 def deck_list_held_text(read_at: float, *, now: float | None = None) -> str:
-    """What My decks and Home say over a deck list shown as last read (DeckService.last_deck_list)."""
     seconds = max(0, int((time.time() if now is None else now) - read_at))
-    # spelled out in a sentence (waiting_strip._age's "min" and "h" are for list columns)
     n, unit = (max(1, seconds // 60), "minute") if seconds < 3600 else (seconds // 3600, "hour")
     age = f"{n} {unit}{'' if n == 1 else 's'}"
     return f"Your deck list can't be read from Archidekt right now; this is how it was {age} ago."
 
 
 def deck_list_held_html(read_at: float) -> str:
-    """The one notice line over a deck list shown as last read."""
     return f"<p class='notice warn' role='status'>{esc(deck_list_held_text(read_at))}</p>"
 
 
@@ -3161,8 +2897,6 @@ def _age_words(read_at: float, now: float | None = None) -> str:
 
 
 def deck_held_text(read_at: float, why: str, *, now: float | None = None) -> str:
-    """What the deck page says over a deck shown as last read because Archidekt can't be asked
-    (DeckService.page_deck_view's ``held_at``); ``why`` is the busy page's title for the refusal."""
     return (
         f"{why.rstrip('.')}, so this is the deck as it was read {_age_words(read_at, now)} ago. "
         "Changes are off until Archidekt can be asked again."
@@ -3170,7 +2904,6 @@ def deck_held_text(read_at: float, why: str, *, now: float | None = None) -> str
 
 
 def deck_held_html(read_at: float, why: str, url: str) -> str:
-    """The deck page's strip over a held copy, with Try again (a fresh read of the page)."""
     return (
         f"<p class='notice warn held' role='status'>{esc(deck_held_text(read_at, why))} "
         f"<a class='btn' href='{esc(url)}'>Try again</a></p>"
@@ -3178,10 +2911,6 @@ def deck_held_html(read_at: float, why: str, url: str) -> str:
 
 
 def deck_check_html(deck_id: str, read_at: float | None, *, reload: bool) -> str:
-    """A deck shown as last read while it is read again (DeckService.page_deck_view's
-    ``checking``): static/feedback.js asks /decks/{id}/check what that read found. On a Reload
-    the strip says so and the page is loaded again when the deck changed; on another view it stays
-    hidden unless the deck changed or Archidekt could not be asked."""
     age = _age_words(read_at) if read_at else ""
     failed = (
         f"Archidekt can't be reached right now, so this is the deck as it was read {age} ago."
@@ -3196,9 +2925,6 @@ def deck_check_html(deck_id: str, read_at: float | None, *, reload: bool) -> str
 
 
 def deck_saving_html(deck_id: str, changes: int) -> str:
-    """The strip while an apply on the deck runs (DeckService.deck_saving), after a reload too:
-    static/deck.js asks /decks/{id}/busy now and then and loads the page again once it ends, so
-    the rows show what Archidekt took (0.7.46 audit D-06)."""
     what = "1 change" if changes == 1 else f"{changes} changes"
     return (
         f"<p class='notice saving' role='status' data-busy='/decks/{esc(deck_id)}/busy'>"
@@ -3207,9 +2933,6 @@ def deck_saving_html(deck_id: str, changes: int) -> str:
 
 
 def deck_count_text(total: int | None, *, pending: bool = False, in_folders: int = 0) -> str:
-    """The count in the deck list's results bar ("5 decks · 2 in folders": every deck, as Home
-    counts them, and how many sit in folders at this level: polish C5); blank while the list is
-    being read."""
     if pending or total is None:
         return "Decks"
     text = f"{total} deck{'' if total == 1 else 's'}"
@@ -3232,18 +2955,6 @@ def deck_list_controls_html(
     count_extra: str = "",
     in_folders: int = 0,
 ) -> str:
-    """The filter panel over the deck list (searchpanel.py, the panel the search pages share):
-    the name box, Colors and Format
-    (static/decks.js filters the list as they change), and the
-    results bar with the count, Sort by and its direction, Grid or List, the card size and Clear
-    filters. ``folder``: the open folder's id ("" at the top level), kept so the sort and the view
-    stay in that folder (a name, colour or format filter searches every folder). ``show``: the
-    switch over the page, "" for My Decks or "packages" (static/decks.js tells the member's card
-    packages apart after the list is drawn, from the Packages page's own listing, so the deck
-    list's cold load stays one Archidekt listing); it rides in the form so a filter keeps it.
-    ``pending``: the list is still being read (no count yet; decks.js fills it). ``total`` None:
-    the list couldn't be read, so no count. ``count_extra``: markup after the count (My decks'
-    Select button)."""
     keep = [("folder", folder)] if folder else []
     if show == "packages":
         keep.append(("show", show))
@@ -3263,7 +2974,6 @@ def deck_list_controls_html(
                 label="Format",
                 name="format",
                 options=[("", "Any format"), *formats],
-                # a link from before the drop-down sent slugs may carry the format's name
                 value=next((n for n, label in formats if fmt.casefold() in (n, label.casefold())), fmt),
                 input_id="f-format",
             ),
@@ -3312,19 +3022,30 @@ def deck_list_controls_html(
     )
 
 
+TABLE_BETWEEN = "(max-width:667.7px) and (min-width:42.85em) and (max-width:47.7em)"
+
+TABLE_NARROW = """
+  .deckview.table ul.rows{grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr) 2rem auto}
+  .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none}"""
+
+TABLE_STACKED = """
+  .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto auto}
+  .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
+  .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
+  .deckview.table ul.rows .ty{grid-column:2;grid-row:2}
+  .deckview.table ul.rows .mv{grid-column:3;grid-row:1}
+  .deckview.table ul.rows .mc{grid-column:4;grid-row:1}
+  .deckview.table ul.rows .set{grid-column:3;grid-row:2}
+  .deckview.table ul.rows .price{grid-column:4;grid-row:2}
+  .deckview.table ul.rows :is(.row,.th) > :is(.set,.price){display:block}
+  .deckview.table ul.rows .row > :is(.compmark,.custom-badge){grid-row:3;margin-top:.15rem}"""
+
 DECK_CSS = (
     """
-/* deck banner (cardBanner / deckHeaderInfo) */
 .banner{position:relative;margin:0 calc(-1 * var(--gutter)) 1rem;color:#fff;isolation:isolate;z-index:2}
-/* the banner meets the top bar at every width (the 0.7.46 Fold mockup): it takes back the page's
-   top padding (on a phone too: a 14 px band of the page's colour sat above it, confirmation P-16) */
 .banner{margin-top:calc(-1 * var(--main-top,1rem))}
-/* the toolbar below is positioned too; while a banner menu is open the banner must win */
 .banner:has(details[open]){z-index:6}
-/* no featured art: no empty grey band on phones */
 @media (max-width:600px){ .banner.noart .strip{height:0} }
-/* the blurred art sits on a pseudo-element clipped to the banner, so the banner itself can stay
-   overflow:visible and its More menu is never cut off */
 .banner::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--surface-2) var(--art,
   none) center 30%/cover no-repeat;
   border-radius:0;overflow:hidden}
@@ -3336,18 +3057,13 @@ DECK_CSS = (
 .banner h1.deckname{display:flex;align-items:center;gap:.5rem;margin:0 0 .5rem;font-size:min(2rem,5vw);
   font-weight:700;color:#fff;overflow-wrap:break-word;line-height:1.2}
 .banner h1.deckname > span{min-width:0}
-/* the banner's grey text: #d6d6d6 reads at 4.5:1 over the whole shade (theme.py --banner-a/b)
-   in both themes; the list date in the first row takes this colour, not its muted grey */
 .banner .privacy{color:#d6d6d6;display:inline-flex}
 .banner .row{display:flex;flex-wrap:wrap;column-gap:1rem;row-gap:.2rem;font-size:1.143rem;color:#d6d6d6;
   margin:.15rem 0;align-items:center}
-.banner .row b.orange{color:#ffa94d;font-weight:700}  /* 4.5:1 on the banner's grey (audit D14) */
+.banner .row b.orange{color:#ffa94d;font-weight:700}
 .banner .row > .cost[hidden]{display:none}
-/* muted words on the banner ("unknown" for a price nobody knows): the page's muted grey is 1.5:1
-   on the shade in the light theme (polish R2), so the banner's white at reduced opacity, which
-   follows the shade and keeps 4.5:1 across the whole gradient as the row's #d6d6d6 does */
 .banner .row .muted{color:rgba(255,255,255,.72)}
-.banner .row .ui-when{color:inherit;font-size:inherit}  /* the list date's muted grey: faint here */
+.banner .row .ui-when{color:inherit;font-size:inherit}
 .banner .legal{display:inline-flex;align-items:center;gap:.3rem}
 .banner .legal.ok svg{color:#1ebb6c} .banner .legal.bad svg{color:#f21b3f}
 .banner .tags{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-top:1rem;color:#d6d6d6}
@@ -3365,32 +3081,32 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .deltatable th{text-align:left;font-weight:500;padding:.3rem 1rem .3rem 0}
 .deltatable td{text-align:right;font-variant-numeric:tabular-nums}
 .banner .social{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.9rem}
-/* a phone: two to a row, each with its icon and its word (an icon alone did not say which was
-   which; 0.7.48 review), one to a row when large text leaves no room for two words side by side;
-   a confirmation (social.js) takes the row under them. A button the confirmation stands in for is
-   hidden and the others share the row (a grid's columns did not: with the confirmation across them
-   the buttons fell on top of each other) */
+.banner .social > *{flex:1 1 auto}
 @media (max-width:599.98px){
-  .banner .social{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));gap:.4rem;
+  .banner .social{display:flex;flex-wrap:wrap;gap:.4rem;
     margin:0;flex:1 1 auto;order:5;align-items:stretch;min-width:0}
-  .banner .social .soc{justify-content:center;min-width:0;min-height:40px;padding:0 .6rem;gap:.35rem}
-  /* a long word (Follow and the owner's name) ends in "…" rather than breaking mid-word; the
-     button's title has it whole */
-  .banner .social .soc > span:not(.nb){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .banner .social > *{flex:1 1 max(0px,min(40%,(20rem - 100%) * 999));min-width:0}
+  .banner .social > .soc:not([data-social$=follow]){min-width:min-content}
+  .banner .social > .soc[data-social$=follow]{flex:1 1 100%;flex-wrap:wrap;
+    padding-inline:min(1rem,6vw)}
+  .banner .social > .soc[data-social=follow] > span{flex:1 1 min-content;max-width:max-content}
+  .banner .social .soc{justify-content:center;min-width:0;padding:0 .6rem;gap:.35rem}
+  .banner .social > .soc:not([data-social$=follow]){flex-wrap:wrap;align-content:center;gap:.1rem .3rem;
+    padding:.4rem .1rem .3rem;font-size:.929rem}
+  .banner .social > .soc:not([data-social$=follow]) > span:not(.sr-only){order:1;flex:1 0 100%;padding:0;
+    text-align:center}
+  .banner .social .soc > span:not(.nb){overflow-wrap:break-word;min-width:0}
   .banner .social .soc svg{flex:none}
-  /* the count stands alone beside the heart here: its box is trimmed to the digit's cap height, so
-     centring the box centres the ink (a digit's ink sits above its line box's centre: polish B1) */
-  .banner .social .soc .n{text-box:trim-both cap alphabetic}
+  .banner .social .soc .n{text-box:trim-both cap alphabetic;margin-top:1px}
   .banner .social .confirm{flex:1 1 100%;grid-column:1 / -1} }
-.banner .social .soc{display:inline-flex;align-items:center;gap:.4rem;min-height:34px;height:auto;
-  padding:0 .85rem;
-  border-radius:17px;border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.28);color:#fff;
-  font-weight:700;font-size:.9rem;text-decoration:none;cursor:pointer;margin:0;line-height:1.2}
-.banner .social .soc:hover,.banner .social .soc:focus-visible{border-color:var(--orange);color:var(--orange)}
-/* dark text on orange (white on Archidekt's orange is 2.4:1) */
+.banner .social .soc{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;
+  min-height:var(--ctl);height:auto;padding:0 1rem;border-radius:var(--radius);
+  border:1px solid var(--control-border);background:var(--surface);color:var(--text);
+  font-weight:700;font-size:1rem;text-decoration:none;cursor:pointer;margin:0;line-height:1.2}
+.banner .social .soc:hover,.banner .social .soc:focus-visible{background:var(--surface-2);color:var(--text)}
 .banner .social .soc.on{background:var(--orange);border-color:var(--orange);color:var(--on-orange)}
 .banner .social .soc.on:hover{color:var(--on-orange);filter:brightness(1.08)}
-.banner .social .soc svg{width:18px;height:18px}
+.banner .social .soc svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em)}
 .banner .social .soc[disabled]{opacity:.6;cursor:progress}
 .banner .social .soc[hidden]{display:none}
 .banner .social .confirm{display:inline-flex;align-items:center;flex-wrap:wrap;gap:.4rem;background:#fff;
@@ -3402,30 +3118,28 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .comments .panel-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;
   gap:0 1rem}
 .comments .panel-head [data-count]:empty{display:none}
+.comments .panel-head h2 .cn{font-size:.65em;font-weight:600;color:var(--text-muted);white-space:nowrap}
 .comments .panel-head h2{margin:0}
-/* one-word headings can't wrap whole: with large text on a narrow phone they stop growing at 8% of the
-   screen width (min(), so 100% text and wider screens are unchanged); a longer word still breaks */
-.panel.description > h2,.comments .panel-head h2{min-width:0;overflow-wrap:anywhere}
-/* the View as / Group by / Sort by boxes on a phone: two a row as before (each column at least half
-   the row, so never three), one a row when large text makes a box wider than half the row (scripts
-   off, the longest choice used to push the page 39 px wide) */
-@media (max-width:600px){
-  .toolbar form.views{
-    grid-template-columns:repeat(auto-fit,minmax(min(100%,max(7.5rem,calc(50% - .5rem))),1fr))} }
+.panel.description > h2,.comments .panel-head h2{min-width:0;overflow-wrap:break-word}
+@media (max-width:599.98px){ .toolbar form.views{
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,max(7.5rem,calc(50% - .5rem))),1fr))}
+  .toolbar form.views > .field{grid-column:auto!important;grid-row:auto!important}
+  @container (max-width:18.2em){ .toolbar form.views{grid-template-columns:minmax(0,1fr)} } }
 .toolbar form.views .field,.toolbar form.views .sel,.toolbar form.views select{min-width:0}
 .comments .thread{margin:.75rem 0 1rem}
 .comments .cmt{border-top:1px solid var(--border);padding:.6rem 0 .4rem}
 .comments .cmt .who{display:flex;gap:.5rem;align-items:center;font-size:.85rem;color:var(--text-muted);
-  min-height:44px}
+  min-height:var(--ctl)}
 .comments .cmt .who b{color:var(--text)}
-/* the comment's ⋮ (social.js): at the row's right edge, 44 px, here and on the forum's thread page */
-.comments .cmt .who .kebab{display:inline-flex;align-items:center;justify-content:center;width:44px;
-  height:44px;margin:-8px 0 -8px auto;padding:0;border:0;background:transparent;border-radius:50%;
+.comments .cmt .who .kebab{display:inline-flex;align-items:center;justify-content:center;
+  width:var(--ctl-icon);
+  height:var(--ctl);margin:-8px 0 -8px auto;padding:0;border:0;background:transparent;border-radius:50%;
   color:var(--text-muted);cursor:pointer}
 .comments .cmt .who .kebab:hover,.comments .cmt .who .kebab:focus-visible{background:var(--surface-2);
   color:var(--text)}
-.comments .cmt .who .kebab svg.i{width:20px;height:20px;fill:currentColor;stroke:currentColor}
-.comments .cmt p{margin:.3rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.comments .cmt .who .kebab svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);fill:currentColor;
+  stroke:currentColor}
+.comments .cmt p{margin:.3rem 0;white-space:pre-wrap;overflow-wrap:break-word}
 .comments .cmt .replies{margin-left:1rem;border-left:2px solid var(--border);padding-left:.75rem}
 .comments .cmt .acts .del{color:var(--danger-text)}
 .comments .cmt form.editcomment{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.3rem 0}
@@ -3433,21 +3147,19 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .comments .cmt .confirmbar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.3rem 0}
 .comments .cmt .acts button{margin:0;height:28px;padding:0 .6rem;font-size:.8rem}
 .comments .cmt .acts{display:flex;flex-wrap:wrap;gap:.25rem;align-items:center}
-/* the footer's points: a ▲ button that votes (and takes the vote back) on someone else's comment,
-   plain words on your own (social.js) */
 .comments .cmt .acts .pts{font-size:.85rem;color:var(--text-muted);padding:0 .3rem}
 .comments .cmt .acts button.vote{display:inline-flex;align-items:center;gap:.3rem;
   font-variant-numeric:tabular-nums}
-.comments .cmt .acts button.vote svg.i{width:16px;height:16px}
+.comments .cmt .acts button.vote svg.i{width:max(16px,1.1429em);height:max(16px,1.1429em)}
 .comments .cmt .acts button.vote[aria-pressed=true]{color:var(--orange-text);font-weight:700}
-  .comments .cmt .acts button{min-height:44px;height:auto;padding:0 .75rem}
+  .comments .cmt .acts button{min-height:var(--ctl);height:auto;padding:0 .75rem}
 .comments .cmt .acts .confirm{display:inline-flex;flex-wrap:wrap;gap:.4rem;align-items:center;min-width:0;
   font-size:.85rem}
-.comments .cmt .acts .confirm > span{min-width:0;overflow-wrap:anywhere}
+.comments .cmt .acts .confirm > span{min-width:0;overflow-wrap:break-word}
 .comments .cmt .acts .notice{flex-basis:100%;margin:.25rem 0 0}
 .comments form.newcomment{display:flex;flex-direction:column;gap:.5rem}
 .comments form.newcomment textarea{width:100%;resize:vertical;min-height:4.5rem}
-.comments form.newcomment button{align-self:flex-start;margin:0}
+.comments form.newcomment > button{align-self:flex-end;margin:0}
 .comments form.newcomment .replyto{display:flex;gap:.5rem;align-items:center;font-size:.9rem}
 .comments form.newcomment .replyto button{margin:0;height:26px;padding:0 .6rem;font-size:.8rem}
 .comments .confirmbar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;padding:.5rem .75rem;
@@ -3457,21 +3169,20 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .banner .owner{display:flex;flex-direction:column;align-items:center;gap:.35rem;color:#fff;
   text-decoration:none;font-weight:700;max-width:160px;flex:none;order:1}
 .banner .owner:hover{color:var(--orange)}
+@media (min-width:600px){ .banner .content{display:flow-root}
+  .banner .owner{float:right;margin:0 0 .5rem 1rem}
+  .banner .content:has(h1.long-word) .owner{float:none;flex-direction:row;width:fit-content;
+    max-width:100%;margin-left:0}
+  .banner .info{min-width:0} }
 .banner .strip{display:none}
-.banner .owner .uname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px}
-/* initials in the page's text colour on surface-3: 6.5:1 light, 6.8:1 dark (white was 1.8:1 in light) */
+.banner .owner .uname{overflow-wrap:break-word;min-width:0;max-width:160px}
 .avatar{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;
   background:var(--surface-3);color:var(--text);font-weight:900;border:1px solid var(--border);flex:none}
 .banner .avatar{background:#3a3a3a;color:#fff;border-color:rgba(255,255,255,.4)}
 .avatar.lg{width:2.55em;height:2.55em;font-size:1.4rem} .avatar.sm{width:2.6em;height:2.6em;font-size:1.1rem}
 .avatar.xl{width:2.86em;height:2.86em;font-size:2rem}
-/* the wide banner: no thumbnail, the long labels, the three fact rows as they were */
 .banner .thumb,.banner .sm{display:none}
 .banner .top,.banner .titles,.banner .rows{display:contents}
-/* a phone (mockup screen 5): a slim header. A 64 px art thumbnail beside the name and one
-   wrapping line of facts (the short labels), the owner's name in it; Edit / Clone / Test / More
-   as four equal buttons; the social chips on one row with the deck's tags at its end. The cards
-   start at about 300 px instead of 1100. */
 @media (max-width:599.98px){
   .banner{margin-bottom:.5rem}
   .banner .shade{padding:0}
@@ -3483,88 +3194,87 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
     background:var(--surface-2);border:1px solid rgba(255,255,255,.25)}
   .banner .titles{display:block;min-width:0;flex:1 1 auto}
   .banner h1.deckname{font-size:min(1.357rem,6vw);margin:0 0 .15rem;line-height:1.25}
-  /* the facts flow as one wrapping text (inline rows, each part spaced by a margin), so 200% text
-     wraps rather than widens the page; each row keeps a box of its own (the contrast checks) */
   .banner .rows{display:block;font-size:.929rem;color:#d6d6d6;line-height:1.5;min-width:0}
   .banner .rows .row{display:inline;margin:0}
-  /* each part its own inline block: a line can break between parts that the markup does not
-     separate with a space */
   .banner .rows .row > :not(.lg):not(.legal){display:inline-block;margin-right:.6rem}
   .banner .rows .row > .legal{margin-right:.6rem}
   .banner .rows .fmt,.banner .rows .owner-sm{font-weight:700;color:#fff}
-  /* an owner's name can be one long word (Archidekt allows 64 letters): it breaks inside the
-     line rather than widen the page */
-  .banner .rows .owner-sm{text-decoration:none;max-width:100%;overflow-wrap:anywhere}
-  /* a 44 px tap target on the facts line without a taller line: the padding makes the box, the
-     negative margins keep the line box as it is (review 2, L8) */
-  .banner .rows .owner-sm{padding:10px 0;margin-top:-10px;margin-bottom:-10px;min-width:44px}
+  .banner .rows .owner-sm{text-decoration:none;max-width:100%;overflow-wrap:break-word}
+  .banner .rows .owner-sm{position:relative;padding:10px 0;margin-top:-10px;margin-bottom:-10px}
+  .banner .rows .owner-sm::after{content:'';position:absolute;inset:0 0 0 min(0px,100% - var(--ctl))}
   .banner .rows .owner-sm:hover,.banner .rows .owner-sm:focus-visible{color:var(--orange);
     text-decoration:underline}
   .banner .lg{display:none} .banner .sm{display:inline}
   .banner .tags{margin:0 0 0 auto;order:6;font-size:.929rem}
   .banner .controls{flex-basis:100%;margin:0;order:4}
-  .banner .controls .primary{display:grid;width:100%;gap:.4rem;
-    grid-template-columns:repeat(auto-fit,minmax(min(100%,4.6rem),1fr))}
+  .banner .controls .primary{display:flex;flex-wrap:wrap;width:100%;gap:.4rem}
   .banner .controls .primary .btn,.banner .controls .primary button,.banner .controls details.dd{width:100%;
     min-width:0}
-  .banner .controls .primary .btn,.banner .controls .primary button{padding-left:.35rem;padding-right:.35rem;
-    white-space:normal;overflow-wrap:normal;text-align:center;min-height:44px;gap:.3rem}
+  .banner .controls .primary > :is(.btn,button,details.dd,form){flex:1 1 auto;width:auto;min-width:0}
+  .banner .controls .primary .btn,.banner .controls .primary button{padding-left:.6rem;padding-right:.6rem;
+    white-space:nowrap;text-align:center;min-height:var(--ctl);gap:.3rem;justify-content:center}
   .banner .controls .primary form.inline{display:contents}
   .banner .controls details.dd > summary.btn{width:100%}
   .banner .social-off{flex-basis:100%;margin:0;order:7}
 }
-
-/* toolbar panel (filterBar) */
 .toolbar{padding:.5rem 1rem 1rem;position:relative;z-index:1}
-.toolbar .controls{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,2fr);gap:1rem;align-items:end}
-/* the grid views' Card size makes five fields: under the width that holds them beside the add row,
-   the add row takes the first row whole and the five share the next (never a blank top left) */
-@media (max-width:1339.98px){ .toolbar .controls:has(.cardsize){grid-template-columns:1fr}
-  .toolbar .controls .views:has(.cardsize){grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
-  .toolbar .controls .views:has(.cardsize) .filter{grid-column:auto} }
-/* a deck that is not the member's own has no Quick add, so the view controls take the whole row:
-   the first child, not the only one, because static/deck.js adds the phone's View and More
-   buttons after the form (with :only-child the form sat in the 1.2fr column at 1280 px and at
-   200% text Group by, Sort by and the filter ran over each other; final polish item 3) */
+.toolbar .controls{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:end}
 .toolbar .controls > form.views:first-child{grid-column:1 / -1}
 .toolbar form.quick{margin:0} .toolbar .quickrow{display:flex;gap:.5rem}
 .toolbar .quickrow input{min-width:0;flex:1}
 .toolbar .quickrow button{margin:0;flex:none}
 .toolbar .quickrow{flex-wrap:wrap} .toolbar .quickrow input{flex:1 1 10rem}
-/* suggest.js wraps the box in span.suggest: that span is the row's growing part, the box fills it */
 .toolbar .quickrow > .suggest{flex:1 1 10rem;min-width:min(10rem,100%)}
 .toolbar .quickrow > .suggest > input{width:100%}
 .toolbar .quickrow .addways{margin:0;flex:none;white-space:nowrap}
-/* Add a card here: the category chip in front of the name box, which the next adds start in */
-.toolbar .quickrow .addto{flex:none;max-width:12rem;min-height:var(--ctl);margin:0}
-.toolbar .quickrow .addto .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.toolbar .quickrow > :is(.suggest,input){flex-grow:1000}
+.toolbar .quickrow > :is(.addways,.pickstart){flex:1 0 auto;justify-content:center;margin:0;
+  white-space:nowrap}
+.toolbar .quickrow > .histtools{flex:1 0 auto;display:inline-flex;gap:.5rem}
+.toolbar .quickrow > .histtools > button{flex:1 0 auto;margin:0;justify-content:center}
+.toolbar .quickrow > .histtools:not(:has(> :not([hidden]))){display:none}
+.bulkbar:not(.on):not(:has(> .pickstart)):not(:has(> .status:not(:empty))){display:none}
+@media (max-width:599.98px){ .toolbar .quickrow > :is(.pickstart,.histtools){display:none} }
+.toolbar .quickrow .addto{flex:1 1 auto;max-width:100%;min-height:var(--ctl);margin:0;justify-content:center;
+  padding-block:.35rem;border-radius:calc(var(--ctl) / 2);white-space:normal}
+.toolbar .quickrow .addto .t{overflow-wrap:break-word;min-width:0;text-wrap:balance}
+.toolbar .quickrow .addto svg.i{flex:none}
 .toolbar form.quick.looking input{cursor:progress}
-.toolbar .views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(10rem,1.4fr);
-  gap:.5rem 1rem;margin:0}
-.toolbar .views .field{margin:0}
-.toolbar .views .hint{grid-column:1 / -1;margin:0;color:var(--text-muted);font-size:.9rem;align-self:center}
-/* a phone (mockup screen 5): one row, Quick add with its +, View and ⋮. View opens a sheet with
-   Layout, Group by, Sort by, Filter and Select cards (deck.js); ⋮ holds the ways to add, Undo and
-   Redo. The server's View as / Group by / Sort by form and the More ways to add button stay for
-   wider screens and for a page without scripts. */
+.toolbar .views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:.5rem 1rem;
+  margin:0}
+.toolbar .views > .field{margin:0;min-width:0}
+.toolbar .views > .field.filter{grid-column:1 / -1;grid-row:2}
+.toolbar .views:has(> .field.cardsize) > .field.filter{grid-column:1 / 3}
+.toolbar .views > .field.cardsize{grid-column:3;grid-row:2}
+.toolbar .views > .field.cardsize .sizeseg{width:100%}
+.toolbar .views > .field.cardsize .sizeseg button{flex:1 1 0}
+.toolbar .views .hint{margin:0;color:var(--text-muted);font-size:.9rem;align-self:center}
+@container (min-width:62em){
+  .toolbar .views{grid-template-columns:repeat(3,minmax(0,18%)) minmax(0,1fr) auto}
+  .toolbar .views > .field,.toolbar .views > .field:is(.filter,.cardsize){grid-row:1}
+  .toolbar .views > .field.filter{grid-column:4 / 6}
+  .toolbar .views:has(> .field.cardsize) > .field.filter{grid-column:4}
+  .toolbar .views > .field.cardsize{grid-column:5}
+  .toolbar .views > .field.cardsize .sizeseg{width:auto} }
+@container (max-width:26em) or ((max-width:31em) and (min-width:400px)){
+  .toolbar .views{grid-template-columns:minmax(0,1fr) auto;column-gap:.5rem}
+  .toolbar .views > .field{grid-column:1 / -1}
+  .toolbar .views > .field.filter{grid-column:1 / -1;grid-row:4}
+  .toolbar .views:has(> .field.cardsize) > .field.filter{grid-column:1}
+  .toolbar .views > .field.cardsize{grid-column:2;grid-row:4}
+  .toolbar .views > .field.cardsize .sizeseg{width:auto}
+  .toolbar .views > .field.cardsize .sizeseg button{flex:none;padding-inline:0;min-width:max(44px,1.6em)} }
 .toolbar .viewbtn,.toolbar .toolmore{display:none}
+.toolbar .vgrp{display:contents}
 @media (max-width:599.98px){
   .toolbar.compact{padding:.5rem .75rem}
   .toolbar.compact .controls{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
-  /* the row's spare width goes to the text field (its placeholder reads whole), not to View,
-     which keeps its own width; under 360 px the field has the first row to itself and View fills
-     the next one beside ⋮ */
   .toolbar.compact form.quick{flex:1 1 9rem;min-width:0;margin:0}
-  /* the label is for a screen reader here (shown, it set the field's row apart from View and ⋮);
-     a + at the field's start says it adds (a mid grey: 3:1 or more on both themes' fields; a
-     file of the gateway's own, as the page's img-src allows no data: picture) */
   .toolbar.compact form.quick > label{position:absolute;width:1px;height:1px;overflow:hidden;
     clip:rect(0 0 0 0)}
   .toolbar.compact #quick{padding-left:32px;background-repeat:no-repeat;background-position:10px center;
     background-size:16px 16px;background-image:url(/static/plus.svg)}
   .toolbar.compact .quickrow{flex-wrap:nowrap}
-  /* Add a card here's chip on a phone: the form takes the row and the box wraps under the chip
-     when both don't fit, so the box keeps room to type in */
   .toolbar.compact form.quick:has(.addto){flex-basis:100%}
   .toolbar.compact .quickrow:has(.addto){flex-wrap:wrap}
   .toolbar.compact .quickrow .addto{max-width:100%}
@@ -3575,69 +3285,36 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
     .toolbar.compact form.quick{flex-basis:100%}
     .toolbar.compact .viewbtn{flex:1 0 auto}
   }
-  .toolbar.compact .controls > .viewbtn:first-child{flex:1 1 auto;justify-content:center}
+  .toolbar.compact .controls > .viewbtn{margin-inline:auto}
   .toolbar.compact .toolmore{display:inline-flex;flex:0 0 auto;margin:0;width:var(--ctl);min-width:var(--ctl);
     min-height:var(--ctl);padding:0;justify-content:center}
-  /* the select bar shows while cards are being selected (the View sheet's switch) */
+  .toolbar.compact .vgrp{display:inline-flex;flex-wrap:wrap;gap:.5rem;flex:1 1 auto;min-width:0;
+    max-width:100%}
+  .toolbar.compact .vgrp > .viewbtn{flex:1000 1 auto;
+    justify-content:center}
+  .toolbar.compact .vgrp > .toolmore{flex:1 0 auto}
   .bulkbar:not(.on){display:none}
-  /* the one "hold a card to move it" line, at the top (deck.js), instead of one under every category */
   .movehint{margin:-.25rem 0 .4rem;font-size:.85rem;color:var(--text-muted)}
   .deckview[data-drop][data-hint-top] .stackhead .meta::after{content:none}
 }
-/* the View sheet's rows */
 .viewsheet .vrow{display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:52px;
   border-top:1px solid var(--border-soft)}
 .viewsheet .vrow:first-child{border-top:0}
 .viewsheet .vrow > label,.viewsheet .vrow > .lbl{font-weight:600;flex:0 0 auto}
 .viewsheet .vrow select,.viewsheet .vrow input[type=search]{width:auto;max-width:58%;min-width:0;margin:0;
-  min-height:44px}
+  min-height:var(--ctl)}
 .viewsheet .vrow .sizeseg{margin:0}
-/* the sheet is for a phone: its size buttons are as tall as its selects (44 px), mouse or touch */
-.viewsheet .vrow .sizeseg button{min-height:44px;min-width:44px}
+.viewsheet .vrow .sizeseg button{min-height:var(--ctl);min-width:var(--ctl)}
 .viewsheet .vrow .switch{margin:0}
-/* with the card size switch (0.7.29) next to View as: it takes only its own width. Above 1200 px the
-   boxes share one row while they fit and wrap onto the next row when large text makes them wider
-   (one grid row let Group by and Sort by run over each other at 200% text) */
-@media (min-width:1200.02px){
-  .toolbar .views:has(.cardsize){display:flex;flex-wrap:wrap;align-items:flex-end}
-  .toolbar .views:has(.cardsize) > .field{flex:1 1 8rem;min-width:max-content}
-  .toolbar .views:has(.cardsize) > .field.cardsize{flex:0 0 auto}
-  .toolbar .views:has(.cardsize) > .field.filter{flex:1.4 1 10rem;min-width:10rem}
-  .toolbar .views:has(.cardsize) > .hint{flex:1 1 240px;min-width:0} }
-.field .sel{position:relative;display:block}
-.field .sel > svg{position:absolute;left:.75rem;top:50%;transform:translateY(-50%);color:var(--orange);
-  pointer-events:none}
-.field .sel > svg ~ select,.field .sel > svg ~ .msel-btn{padding-left:calc(.75rem + 20px)}
 .field .search{margin:0}
 .toolbar .apply{margin-top:.5rem}
 .toolbar{container-type:inline-size}
-@container (max-width:80em){ .toolbar .controls{grid-template-columns:1fr}
-  .toolbar .views{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .toolbar .views:has(.cardsize){grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
-  .toolbar .views .field.cardsize .sizeseg{width:100%}
-  .toolbar .views .field.cardsize .sizeseg button{flex:1 1 0}
-  .toolbar .filter{grid-column:1 / -1} }
-/* three selects need 9em each (Categories, with its icon): two to a row under that, one under 18em */
-@container (max-width:30em){ .toolbar .controls .views{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .toolbar .controls .views:has(.cardsize){grid-template-columns:repeat(2,minmax(0,1fr))}
-  .toolbar .controls .views .field:nth-child(3){grid-column:1 / -1} }
-@container (max-width:18em){ .toolbar .controls .views,.toolbar .controls .views:has(.cardsize){
-    grid-template-columns:1fr}
-  .toolbar .controls .views .field:nth-child(3){grid-column:auto} }
 @media (max-width:600px){ .toolbar{padding:.5rem .75rem .75rem}
-  .toolbar .views{grid-template-columns:1fr 1fr}
-  .toolbar .views .field:nth-child(3){grid-column:1 / -1}
-  .toolbar .views:has(.cardsize) .field:nth-child(3){grid-column:auto}
   .toolbar .quickrow .addways{flex:1 1 100%;justify-content:center;min-width:0;white-space:normal;
     text-align:center;height:auto;min-height:var(--ctl)} }
-
-/* Add a card's preview (deck.js openPreview, in the shared box): the picture beside what to add;
-   on a phone, or at large text, the picture shrinks above the fields */
-.addpreview{display:grid;grid-template-columns:minmax(0,15rem) minmax(0,1fr);gap:1rem;align-items:start}
-/* the card's shape while the picture loads (or when it can't): the frame never collapses */
+.addpreview{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr);gap:1rem;align-items:start}
 .addpreview .appic img{display:block;width:100%;height:auto;aspect-ratio:63 / 88;object-fit:cover;
   border-radius:4.75% / 3.5%;background:var(--surface-2)}
-/* a picture that fails (feedback.js swaps in its name tile): the tile keeps the card's shape */
 .addpreview .appic .img-fallback{width:100%;height:auto;aspect-ratio:63 / 88;border-radius:4.75% / 3.5%}
 .addpreview .apph{aspect-ratio:63 / 88;display:flex;align-items:center;justify-content:center;padding:1rem;
   text-align:center;border:1px dashed var(--border);border-radius:.75rem;color:var(--text-muted)}
@@ -3657,22 +3334,18 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .addpreview .apstep .n{min-width:2ch;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
 .addpreview .apprint{display:flex;width:100%;justify-content:space-between;gap:.5rem;margin:0;text-align:left;
   min-height:var(--ctl);height:auto;flex-wrap:wrap}
-.addpreview .apprint .pl{min-width:0;overflow-wrap:anywhere}
+.addpreview .apprint .pl{min-width:0;overflow-wrap:break-word}
 .addpreview .apprint .chg{color:var(--orange);font-weight:600}
 .newcat{display:flex;gap:.35rem;align-items:center;width:100%}
 .newcat input{flex:1 1 auto;min-width:0;margin:0}
 .newcat .btn{flex:none;width:var(--ctl);min-width:var(--ctl);min-height:var(--ctl);padding:0;
   justify-content:center;margin:0}
 @container (max-width:34em){ .addpreview{grid-template-columns:1fr}
-  .addpreview .appic{width:min(100%,11rem,50vw);margin:0 auto} }
+  .addpreview .appic{width:min(100%,210px,50vw);margin:0 auto} }
 @media (max-width:599.98px){ .addpreview{grid-template-columns:1fr}
-  .addpreview .appic{width:min(100%,11rem,50vw);margin:0 auto} }
+  .addpreview .appic{width:min(100%,154px,50vw);margin:0 auto} }
 @media (max-width:420px){ .addpreview .afrow{grid-template-columns:1fr} }
-/* Paste a list / Add from a scan (deck.js openBatch): the list, the review of what was found,
-   each card with its category, and the lines left out */
 .batch textarea{width:100%;min-height:6rem;height:8rem;margin:.25rem 0 .75rem;font-family:inherit}
-/* once checked, the list is the box's subject: the text shrinks to a few lines (it grows back on
-   typing), so the results stay in view at 200% text too */
 .batch.checked textarea{min-height:0;height:4.5em}
 .batch .batchall{margin:.5rem 0 .75rem}
 .mtgbox .batch .batchlist{list-style:none;margin:0;padding:0;border-top:1px solid var(--border-soft)}
@@ -3684,81 +3357,61 @@ h3 .count{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .batch .batchlist li.miss{grid-template-columns:3ch minmax(0,1fr) auto;color:var(--text-muted)}
 .batch .batchlist li.miss .btn{margin:0}
 .batch .batchsum{margin:.5rem 0 0}
-.batch .batchbackup{display:flex;gap:.5rem;align-items:center;min-height:44px;margin:.5rem 0 0}
+.batch .batchbackup{display:flex;gap:.5rem;align-items:center;min-height:var(--ctl);margin:.5rem 0 0}
 @media (max-width:599.98px){
   .batch .batchlist li,.batch .batchlist li.miss{grid-template-columns:3ch minmax(0,1fr)}
   .batch .batchlist li > .sel,.batch .batchlist li > .btn{grid-column:2} }
-/* the card that just went in: marked for a moment (none when the system asks for less motion) */
 .c.justadded,.row.justadded{outline:3px solid var(--orange);outline-offset:2px;transition:outline-color .6s}
 @media (prefers-reduced-motion:reduce){ .c.justadded,.row.justadded{transition:none} }
-
-/* category (stack) headers */
 .stackhead{padding-top:.5rem;margin-bottom:.25rem}
 .stackhead h2{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:1rem;
   font-weight:700;min-height:28px;margin:0}
-/* min-width 0: a long unbroken name shortens with … instead of widening the stack past the screen */
-.stackhead .title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.stackhead .title.out{color:var(--text-muted)}
-.stackhead .outtag{margin-top:.3rem}
+.stackhead .title{min-width:0;overflow-wrap:break-word}
+.stackhead h2.wide-word{flex-wrap:wrap;row-gap:0}
+.stackhead h2.wide-word .title{order:2;flex:1 0 100%}
+.stackhead h2.wide-word .kebab{margin-left:auto}
+.stackhead .outtag{margin:.3rem 0 .4rem;white-space:normal;overflow:visible;max-width:100%;line-height:1.25}
 .stackhead .meta{font-size:.857rem;color:var(--text-muted);display:block}
 .stackhead summary.icon-only{min-width:28px;min-height:28px;width:auto;height:auto;border:0;
   background:transparent;
   color:var(--text-muted)}
 .stackhead summary.icon-only:hover{color:var(--orange)}
-/* the category's ⋮ (deck.js puts it in place of the no-script drop-down): a finger-sized button
-   that sits in the 28 px head (negative margins), the icon muted until hovered or focused */
 .stackhead .kebab{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;
   height:32px;min-height:0;margin:-2px 0;padding:0;border:0;border-radius:50%;background:transparent;
   color:var(--text-muted);cursor:pointer}
-.stackhead .kebab svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
+.stackhead .kebab svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);fill:none;stroke:currentColor;
+  stroke-width:2}
 .stackhead .kebab:hover,.stackhead .kebab:focus-visible{color:var(--orange-text);background:var(--surface-2)}
-.stackhead .kebab{width:44px;height:44px;margin:-8px -6px -8px 0}
-/* a press and hold on a category's head opens its menu: no text selection under the finger */
+.stackhead .kebab{width:var(--ctl-icon);height:var(--ctl);margin:-8px -6px -8px 0}
 .deckview[data-catinfo] .stackhead h2{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-/* "+ Add category" after the last stack: the site's plain button (.btn), the width of a stack */
 .deckview .addcat{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.4rem;
   width:100%;min-height:var(--ctl);margin:.5rem 0 0;
   break-inside:avoid;page-break-inside:avoid}
 .deckview.text .addcat,.deckview.brewer .addcat{display:inline-flex;width:100%}
-/* the category boxes (Rename, Add category, Add from template, Delete; deck.js): the switches
-   in one row, each a finger-sized label; the template list one tick per line */
+.deckview .addcat.whole-span{column-span:all;grid-column:1 / -1;max-width:100%}
+.deckview + .panel{margin-top:1rem}
 .mtgbox .catform .ds-sw{display:flex;flex-wrap:wrap;gap:0 1rem;margin-top:.5rem}
 .mtgbox .catform label.sw{display:inline-flex;align-items:center;gap:.45rem;min-height:var(--ctl);
   font-weight:700;cursor:pointer}
 .mtgbox .catform label.sw input{margin:0}
 .mtgbox .tplform .tree{display:flex;flex-direction:column;max-height:40vh;overflow:auto}
 .mtgbox .tplform .tree label.sw{font-weight:400}
-
 .stats .pip,.ccard .pip{width:18px;height:18px}
-
-/* text view rows (textViewCard: 30px, bold name, mana column): the categories flow down
-   columns like a newspaper, so a short category leaves no hole under it */
-.deckview.text{columns:max(300px,21.4286em);column-gap:2rem}  /* 300px at 14px: wider with the text */
+.deckview.text{columns:max(300px,21.4286em);column-gap:2rem}
 .deckview.text .stack{break-inside:avoid;page-break-inside:avoid;margin-bottom:.75rem}
-/* each stack clips its own overflow, which makes it one unbreakable piece for the column layout
-   (it never split across columns anyway: break-inside): a change to one row (the Companion word,
-   a count) then relays out that stack alone, not every row of every column, 10-20x less work
-   (measured: 45-145 ms down to 4-8 ms at 4x CPU; review 2, L13). The row's hover picture
-   escapes the clip as a fixed box, placed by deck.js. */
 .deckview.text .stack,.deckview.brewer .stack{overflow:hidden;padding:0 12px;margin-left:-12px;
-  margin-right:-12px}  /* room for the stackhead's ⋮ (it overhangs 6px on touch) and the focus rings */
-/* a row's focus ring draws inside the row, so the clip never cuts it at the stack's bottom edge */
+  margin-right:-12px}
 .deckview.text li.row:focus-visible,.deckview.brewer li.row:focus-visible{outline-offset:-2px}
 ul.rows{list-style:none;margin:0;padding:0}
-/* --rowh: the row's one line (44 px on touch, theme.py); a row with a second line (the Companion
-   word) keeps that first line and grows under it */
 ul.rows .row{display:grid;grid-template-columns:1.6rem minmax(0,1fr) auto 3rem 4.5rem;align-items:center;
   gap:.4rem;--rowh:30px;min-height:var(--rowh);grid-template-rows:minmax(var(--rowh),auto);
   border-top:1px solid var(--surface-2);position:relative;font-size:1rem}
 ul.rows .row:hover{background:var(--surface-2)}
-/* a sideboard or maybeboard row is quieter by its colour, not by fading the whole row (faded set
-   codes fell under 4.5:1; audit D14) */
 ul.rows .row.side .name,ul.rows .row.side .ty{color:var(--text-muted)}
 ul.rows .q{color:var(--text-muted);text-align:right;font-variant-numeric:tabular-nums}
 ul.rows .n{display:flex;align-items:center;gap:.35rem;min-width:0}
-/* the category and owned dots follow the name, so every name starts at the same x (polish B2) */
 ul.rows .n > .tagdot,ul.rows .n > .owned{order:1}
-ul.rows .n .name{font-weight:700;overflow-wrap:anywhere;min-width:0}
+ul.rows .n .name{font-weight:700;overflow-wrap:break-word;min-width:0}
 ul.rows .mc{min-width:0}
 ul.rows .set{font-size:.78rem;color:var(--text-muted);text-align:center}
 ul.rows .price{font-size:.86rem;color:var(--text-muted);text-align:right;font-variant-numeric:tabular-nums}
@@ -3766,65 +3419,70 @@ ul.rows .price{font-size:.86rem;color:var(--text-muted);text-align:right;font-va
   width:auto;height:auto;padding:0 .15em;border-radius:3px;
   font-size:.714rem;font-weight:900;background:linear-gradient(135deg,#f6d365,#b7e3ff 50%,#f6a5c0);
   color:#111;flex:none}
-/* one of the member's custom cards in the deck (deckpage.custom_card_row): a small Custom mark */
 .custom-badge{display:inline-flex;align-items:center;min-height:16px;height:auto;padding:0 .35rem;
   border-radius:3px;
   font-size:.714rem;font-weight:900;letter-spacing:.02em;text-transform:uppercase;flex:none;
   background:var(--orange-tint);color:var(--orange-text);border:1px solid var(--orange-text)}
-.deckview .c .custom-badge{position:absolute;right:6px;bottom:6px;background:#fff3e0;color:#7a3d00;
-  border-color:#7a3d00}
-.deckview .c.custom .ph .ty{padding-right:4.2rem}  /* the type line stops short of the Custom mark */
-/* the custom card's picture sits over its placeholder (the count, the tag and the mark above both) */
-.deckview .c.custom{isolation:isolate}  /* the order below is the card's own, under the next stacked card */
+.deckview .c .custom-badge{position:absolute;right:6px;bottom:min(6px,3cqi);background:#fff3e0;color:#7a3d00;
+  border-color:#7a3d00;line-height:1.2;padding:0 .4em;
+  transform:scale(min(1,tan(atan2(64cqi,5.5em))));transform-origin:100% 100%}
+.deckview .c.custom{isolation:isolate}
 .deckview .c.custom img.pic{position:absolute;inset:0;z-index:0}
 .deckview .c.custom .ph{z-index:0}
 .deckview .c.custom .qty,.deckview .c.custom .tagdot,.deckview .c.custom .custom-badge{z-index:1}
-ul.rows .hover:empty,ul.rows .row:hover .hover:empty{display:none}  /* a custom card without a picture */
+ul.rows .hover:empty,ul.rows .row:hover .hover:empty{display:none}
 .tagdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--orange);flex:none}
 .compmark{display:inline-flex;align-items:center;flex:none;min-height:18px;padding:0 .4rem;
   border-radius:999px;font-size:.72rem;font-weight:700;line-height:1;color:#fff;background:#b8236f}
-/* the word sits on its own line under the name, in the name's column, so the name keeps every
-   pixel it had without it (0.7.43: beside the name it cut "Delver of Se…" at 390 px) */
 ul.rows .row > .compmark{grid-column:2;grid-row:2;justify-self:start;margin:-.2rem 0 .35rem}
 ul.rows .row.brew .compmark{align-self:flex-start}
-/* a custom card's mark takes the same line under the name in every list view (the Set cell, hidden
-   on a phone, is blank for custom rows: the word is said once at every width) */
 ul.rows .row > .custom-badge{grid-column:2;grid-row:2;justify-self:start;margin:-.2rem 0 .35rem}
 ul.rows .row.brew .custom-badge{align-self:flex-start}
 .deckview .c .tagdot{position:absolute;right:8px;top:8px;width:14px;height:14px;box-shadow:0 0 0 2px #fff}
-.owned{display:inline-block;width:9px;height:9px;border-radius:50%;background:#1ebb6c;flex:none;
-  box-shadow:0 0 0 2px var(--bg)}
-.deckview .c .owned{position:absolute;left:8px;bottom:8px;width:12px;height:12px;box-shadow:0 0 0 2px #fff}
+.owned{display:inline-block;width:max(9px,.643rem);height:max(9px,.643rem);border-radius:50%;background:#1ebb6c;
+  flex:none;box-shadow:0 0 0 2px var(--bg)}
+.deckview .c .owned{position:absolute;left:8px;bottom:8px;width:max(12px,.857rem);height:max(12px,.857rem);
+  box-shadow:0 0 0 2px #fff}
 ul.rows .hover{display:none;position:absolute;left:2rem;top:30px;z-index:12;width:223px;aspect-ratio:5/7;
   border-radius:4.5%;overflow:hidden;box-shadow:var(--shadow);background:var(--surface-2);pointer-events:none}
 ul.rows .hover img{width:100%;height:100%;display:block}
 @media (hover:hover) and (min-width:700px){ ul.rows .row:hover .hover{display:block} }
 @media (max-width:600px){ ul.rows .row{grid-template-columns:1.6rem minmax(0,1fr) auto}
   ul.rows .set,ul.rows .price{display:none} }
-/* a list narrow in its own text (200% text on a phone): the mana cost goes under the name, which
-   keeps the row's width, so a name wraps between words and never inside one (re-audit, 320 px) */
 ul.rows{container-type:inline-size}
+@container (22em < width <= 22.6em){
+  .deckview:not(.table) ul.rows .row:not(.brew) > .n{grid-column:2 / span 2}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .mc{grid-column:2 / span 2;grid-row:2;justify-self:start;
+    margin:-.1rem 0 .3rem}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .mc:empty{display:none}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .set{grid-column:4}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .price{grid-column:5}
+  ul.rows .row:not(.brew) > .compmark,ul.rows .row:not(.brew) > .custom-badge{grid-row:3} }
+@container (max-width:22em) and (max-width:308.9px){
+  ul.rows .row:not(.brew) .set,ul.rows .row:not(.brew) .price{display:none} }
+@container (min-width:11.1em) and (max-width:308.9px){ ul.rows .row.brew .price{display:none} }
 @container (max-width:22em){
   ul.rows .row:not(.brew){grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr)}
   ul.rows .row:not(.brew) > .mc{grid-column:2;grid-row:2;justify-self:start;margin:-.1rem 0 .3rem}
   ul.rows .row:not(.brew) > .mc:empty{display:none}
-  /* the name first, the category and owned dots after it: a name wider than the cell takes the
-     cell whole and the dots go under it, instead of the name losing their width */
   ul.rows .row:not(.brew) > .n{flex-wrap:wrap;row-gap:.1rem}
+  ul.rows .row:not(.brew) > .n > .name{flex:1 1 0;max-width:max-content}
+  ul.rows .row:not(.brew) > .n.wide-word > .name{flex-basis:100%;max-width:none}
   ul.rows .row:not(.brew) > .n > .tagdot,ul.rows .row:not(.brew) > .n > .owned{order:1}
   ul.rows .row:not(.brew) > .compmark,ul.rows .row:not(.brew) > .custom-badge{grid-row:3} }
-
-/* no opacity here or on a dragged row: in the text and Brewer views' columns a change of opacity
-   lays every column out again, which takes as long as moving the stack itself */
-/* a card slid by a finger moves by transform only; no row's hover picture or stack fan opens
-   under the pointer meanwhile (deck.js): the fan would cover the top of the stack directly below */
+@media (min-width:600.1px){ @container (max-width:22em) and (min-width:309px){
+  .deckview:not(.table) ul.rows .row:not(.brew){grid-template-columns:
+    minmax(1.6rem,max-content) minmax(0,1fr) auto auto}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .n{grid-column:2 / -1}
+  .deckview:not(.table) ul.rows .row:not(.brew) > :is(.mc,.set,.price){grid-row:2;align-self:start}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .set{grid-column:3}
+  .deckview:not(.table) ul.rows .row:not(.brew) > .price{grid-column:4}
+  .deckview:not(.table) ul.rows .row:not(.brew) > :is(.set,.price):empty{display:none} } }
 .deckview.carddrag ul.rows .row:hover .hover{display:none}
-/* at once, not after the fan's 0.3 s slide: a quick drag reaches the lower stack before that */
 .deckview.carddrag.stacks .c:hover ~ .c{transform:none;transition:none}
 .dragghost{position:fixed;left:0;top:0;pointer-events:none;will-change:transform;margin:0;z-index:70;
   opacity:.92;box-shadow:var(--shadow);background:var(--surface);border-radius:4.5%}
 .dragghost .row{border-top:0;padding:0 .25rem}
-/* select several cards (own deck): the bar above the cards, and the chosen cards ringed */
 .bulkbar{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:0 0 .75rem}
 .bulkbar .bulktools{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 .bulkbar .bulktools[hidden],.bulkbar .btn[hidden]{display:none}
@@ -3832,46 +3490,48 @@ ul.rows{container-type:inline-size}
 .bulkbar .msel-btn{max-width:100%;min-width:0}
 .bulkbar .count{font-weight:600}
 .bulkbar .histtools{display:inline-flex;gap:.5rem}
-.bulkbar .tagform{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;flex-basis:100%}
+.bulkbar .tagform{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;flex-basis:100%;min-width:0}
 .bulkbar .tagform[hidden]{display:none}
 .bulkbar .tagform input[type=text]{width:auto;flex:1 1 10rem;min-width:0;max-width:18rem}
-.bulkbar .tagform input[type=color]{width:44px;min-width:44px;height:36px;padding:2px;border-radius:6px}
+.bulkbar .tagform input[type=color]{width:var(--ctl);min-width:var(--ctl);height:36px;padding:2px;
+  border-radius:6px}
 .bulkbar .status{margin:0;flex-basis:100%} .bulkbar .status:empty{display:none}
 .deckview.picking .c,.deckview.picking .row{cursor:pointer}
 .deckview.picking .c.picked{outline:3px solid var(--orange);outline-offset:2px}
-/* a check mark, so a chosen card differs from the focused one (same orange ring) */
 .deckview.picking .c.picked::after{content:'✓';position:absolute;left:50%;top:50%;
   transform:translate(-50%,-50%);
-  width:44px;height:44px;border-radius:50%;background:var(--orange);color:#000;font-size:26px;font-weight:700;
+  width:var(--ctl);height:var(--ctl);border-radius:50%;background:var(--orange);color:#000;font-size:26px;font-weight:700;
   display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px var(--bg)}
 .deckview.picking .row.picked{background:var(--surface-2);box-shadow:inset 4px 0 0 var(--orange)}
 .deckview.picking .row.picked .name{font-weight:700}
-/* Table view: one full-width list per group, a column each for type, mana value, cost, printing */
 .deckview.table .stack{margin-bottom:1rem}
-.deckview.table ul.rows .row,.deckview.table ul.rows .th{
-  grid-template-columns:2rem minmax(0,2fr) minmax(0,1.6fr) 2.5rem minmax(4rem,auto) 5.5rem 4.5rem}
+.deckview.table ul.rows{display:grid;column-gap:.4rem;
+  grid-template-columns:minmax(2rem,max-content) minmax(0,2fr) minmax(0,1.6fr) 2.5rem
+  minmax(4rem,auto) 5.5rem 4.5rem}
+.deckview.table ul.rows > :is(.row,.th){grid-column:1 / -1;grid-template-columns:subgrid}
 .deckview.table ul.rows .th{display:grid;align-items:center;gap:.4rem;height:28px;font-size:.78rem;
   font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted)}
-.deckview.table ul.rows .ty{font-size:.86rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;
-  text-overflow:ellipsis;min-width:0}
+.deckview.table ul.rows .ty{font-size:.86rem;color:var(--text-muted);overflow-wrap:break-word;min-width:0}
 .deckview.table ul.rows .mv{text-align:center;font-variant-numeric:tabular-nums}
-.deckview.table ul.rows .set{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.deckview.table ul.rows .set{text-align:left;overflow-wrap:break-word;min-width:0}
 @media (max-width:700px){
-  .deckview.table ul.rows .row,.deckview.table ul.rows .th{
-    grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
+  .deckview.table ul.rows{grid-template-columns:minmax(1.6rem,max-content) minmax(0,1fr) 2rem auto}
   .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none} }
-/* the same fold by the list's own width in its text (under 47.7em: a 668 px list at 14px, 1336 px at
-   200%), so the rem-sized columns never leave the name 157 px at 900 px with large text */
-@container (max-width:47.7em){
-  .deckview.table ul.rows .row,.deckview.table ul.rows .th{
-    grid-template-columns:1.6rem minmax(0,1fr) 2rem auto}
-  .deckview.table ul.rows .ty,.deckview.table ul.rows .set,.deckview.table ul.rows .price{display:none} }
-/* the table narrow in its own text (200% text on a phone): the name's row, as the text view's */
-@container (max-width:22em){
-  .deckview.table ul.rows .row{grid-template-columns:1.6rem minmax(0,1fr)}
-  .deckview.table ul.rows .th,.deckview.table ul.rows .mv{display:none} }
-/* Scroll view: each group one row of whole cards, scrolled sideways inside its own strip */
-/* brewer view: each card's picture, name and cost, type line and rules text, in columns */
+"""
+    + f"""@container (max-width:599.9px) or (max-width:16em){{{TABLE_NARROW} }}
+@media (max-width:767.98px){{ @container {TABLE_BETWEEN}{{{TABLE_NARROW} }} }}
+@container (min-width:600px) and (min-width:16.01em) and (max-width:47.7em)
+  and ((min-width:667.8px) or (max-width:42.84em)){{{TABLE_STACKED} }}
+@media (min-width:768px){{ @container (min-width:600px) and {TABLE_BETWEEN}{{{TABLE_STACKED} }} }}
+"""
+    + """@container (max-width:22em) and ((max-width:599.9px) or (max-width:16em)){
+  .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr) auto}
+  .deckview.table ul.rows .th{height:auto;padding:.25rem 0}
+  .deckview.table ul.rows > :is(.row,.th){grid-template-rows:auto auto;row-gap:0}
+  .deckview.table ul.rows > :is(.row,.th) .mc{grid-column:2;grid-row:2;justify-self:start} }
+@container (max-width:10em){
+  .deckview.table ul.rows{grid-template-columns:auto minmax(0,1fr)}
+  .deckview.table ul.rows > :is(.row,.th) .mv{grid-column:2;grid-row:2;justify-self:end} }
 .deckview.brewer{columns:340px;column-gap:1.5rem}
 .deckview.brewer .stack{break-inside:avoid;page-break-inside:avoid;margin-bottom:1rem}
 ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padding:.4rem 0}
@@ -3879,136 +3539,138 @@ ul.rows .row.brew{display:flex;align-items:flex-start;gap:.6rem;height:auto;padd
   background:var(--surface-2)}
 .row.brew .bd{display:flex;flex-direction:column;gap:.15rem;min-width:0;flex:1;
   container-type:inline-size}
-/* a column too narrow for the quantity and the cost beside a long name (a phone at 200% text):
-   the name takes a line of its own, whole words */
+@container (max-width:17em){ .row.brew .n{flex-wrap:wrap} .row.brew .n .name{flex:1 1 8em} }
 @container (max-width:12em){ .row.brew .n{flex-wrap:wrap} .row.brew .n .name{flex:1 1 100%} }
 .row.brew .n .q{min-width:1.6rem;text-align:right}
 .row.brew .n .mc{margin-left:auto;flex:none}
 .row.brew .ty{font-size:.82rem;color:var(--text-muted)}
-.row.brew .tx{font-size:.82rem;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:4;
-  -webkit-box-orient:vertical;overflow:hidden}
+.row.brew .tx{font-size:.82rem;white-space:pre-line}
 .row.brew .price{text-align:left}
 .deckview.scroll .stack{margin-bottom:1rem;min-width:0}
 .deckview.scroll .cards{display:flex;gap:.75rem;overflow-x:auto;overscroll-behavior-x:contain;
-  scroll-snap-type:x proximity;padding:.25rem .1rem .75rem}
+  scroll-snap-type:x proximity;padding:.25rem .1rem .75rem;scroll-padding-inline:.1rem}
 .deckview.scroll .c{flex:0 0 clamp(140px,22vw,200px);scroll-snap-align:start}
-/* image cards: stacks and grid (basicCard 5:7, 4.5% radius, 2px border, corner quantity) */
-.deckview.stacks,.deckview.grid{display:grid;gap:1rem;align-items:start}
-/* a stack never widens its column for a long unbroken category name (its heading shortens with …) */
+.deckview.grid{display:grid;gap:1rem;align-items:start}
+.deckview.stacks{display:block;columns:max(170px, var(--head-w,0px));column-gap:1rem}
+.deckview.stacks > *{break-inside:avoid;page-break-inside:avoid;margin:0 auto 1rem}
 .deckview .stack{min-width:0}
-.deckview.stacks{grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr))}
 .deckview.grid{grid-template-columns:1fr}
 .deckview .c{position:relative;aspect-ratio:5/7;border-radius:4.5%;border:2px solid var(--card-border);
   overflow:hidden;background:var(--surface-2);transition:transform .3s ease-in-out}
 .deckview .c img{width:100%;height:100%;display:block;object-fit:cover}
-.deckview .c .qty{position:absolute;top:0;left:0;width:3.17em;height:3.17em;
+.deckview .c .qty{position:absolute;top:0;left:0;width:2.764em;height:2.764em;box-sizing:border-box;
   clip-path:polygon(0 0,0 100%,100% 0);
-  border-radius:11px 0 0 0;background:#3a3a3a;color:#fff;font-size:.857rem;font-weight:700;
-  padding:.42em 0 0 .58em}
-.deckview .c .finish{position:absolute;right:6px;bottom:6px}
+  border-radius:.727em 0 0 0;background:#3a3a3a;color:#fff;font-size:5.5cqi;font-weight:700;line-height:1;
+  padding:.364em 0 0 .4em;transform:scale(tan(atan2(5.5cqi,1em)));transform-origin:0 0}
+.deckview .c .finish{position:absolute;left:6px;bottom:6px}
+.deckview .c:has(> .owned) > .finish{left:calc(14px + max(12px,.857rem))}
 .deckview .c .corner{position:absolute;top:0;right:0;width:30px;height:30px;
   clip-path:polygon(100% 0,0 0,100% 100%)}
 .deckview .c .corner.comp{background:#e03997} .deckview .c .corner.gc{background:#fa890d}
-/* a tile without a picture: its name starts below the 38 px quantity corner (and clear of the
-   30 px companion corner), and its type line sits above the owned dot and the finish badge in the
-   bottom corners, at every card size (0.7.43: the dot sat on "Artifact") */
 .deckview .c .ph{position:relative;min-height:100%;min-width:0;max-width:100%;box-sizing:border-box;
   display:flex;flex-direction:column;
   justify-content:space-between;
-  padding:max(12%,3.04em) 8% max(8%,2.33em);
+  padding:12% 8% max(8%,2.33em);
   background:linear-gradient(160deg,var(--surface-3),var(--surface-2));
   font-size:.8rem}
-/* a tile without a picture is as tall as the card's ratio, or taller when its words need more
-   (200% text): the ratio's automatic minimum height applies only with overflow visible */
 .deckview .c:has(> .ph){overflow:visible;display:flex;flex-direction:column}
 .deckview .c:has(> .ph) > .ph{flex:1 1 auto}
 .deckview .c .ph .t{display:flex;justify-content:space-between;gap:.3rem;align-items:flex-start}
-.deckview .c .ph .nm{font-weight:700;overflow-wrap:anywhere;min-width:0}
-.deckview .c .ph .ty{color:var(--text);font-size:.72rem;overflow-wrap:anywhere;min-width:0}
+.deckview .c .ph .t{flex-wrap:wrap}
+.deckview .c .ph .nm{font-weight:700;overflow-wrap:break-word;min-width:0;flex:1 1 6em}
+.deckview .c .ph .t.wide-word > .nm{flex-basis:100%}
+.deckview .c .ph .ty{color:var(--text);font-size:.72rem;overflow-wrap:break-word;min-width:0}
 .deckview.stacks .cards{display:flex;flex-direction:column}
 .deckview.stacks .c + .c{margin-top:-123%}
-.deckview.stacks .c .ph{padding:3% 6% max(8%,26px) 42px}
+.deckview.stacks .c .ph{padding:3% 6% max(8%,26px) 15.2%}
+.deckview.stacks .c .ph:has(> .t.wide-word){padding-left:6%}
+.deckview.stacks .c .ph > .t.wide-word::before{content:"";flex:0 0 100%;
+  height:12.2cqi}
+.deckview.stacks .c:has(> .corner) > .ph > .t.wide-word::before{height:34px}
 .deckview{container-type:inline-size}
 .deckview > .deck-empty{grid-column:1 / -1;margin:0}
-@container (max-width:16em){ .deckview.stacks .addcat{grid-column:1 / -1} }
 .deckview.stacks .c:has(.corner) .ph .t{padding-right:26px}
 .deckview.stacks .c .ph .t{align-items:center;min-height:0}
-.deckview.stacks .c .ph .nm{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;
-  text-overflow:ellipsis}
+.deckview.stacks .c .ph .nm{flex:1 1 6em;min-width:0;overflow-wrap:break-word}
+.deckview.stacks .c:has(> .ph) + .c{margin-top:calc(-140% + max(17%, calc(3% + 2.5rem), var(--above, 0px)))}
+.deckview.stacks .cards.fanned .c:has(> .ph) + .c{
+  margin-top:calc(-140% + max(32%, calc(3% + 2.5rem), var(--above, 0px)))}
 .deckview.stacks .c .ph .mana{flex:none}
 .deckview .c{cursor:pointer}
 .deckview .c:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
-/* a stack fans out below the card under the pointer (Archidekt's hover); on touch screens a tap on the
-   stack toggles the fan instead, and a tap on a fanned card opens it */
 @media (hover:hover){ .deckview.stacks .c:hover ~ .c{transform:translateY(90%)} }
 .deckview.stacks .cards.fanned .c + .c{margin-top:-108%}
 .deckview.stacks .cards.fanned .c{transform:none}
+.deckview.stacks .cards.cards > .c:nth-child(1 of :not([style*="display: none"])):is(.c,:has(> .ph) + .c){
+  margin-top:0}
 .deckview .c.dragging{opacity:.4}
 .deckview .row.dragging{outline:2px dashed var(--orange);outline-offset:-2px;background:var(--surface-2)}
 .deckview .stack.dropping{outline:3px dashed var(--orange);outline-offset:4px;border-radius:5px}
-/* card viewer: a tapped card, large, with what can be done with it. A dialog over a blurred,
-   darkened page; the image column grows with the window, the text column scrolls on its own as
-   one piece (0.7.48, the owner's Fold: a column that did not scroll squeezed its parts to fit, the
-   rules text cut to a line and the last rows of each group clipped). Nothing in it scrolls inside
-   it and nothing in it shrinks. */
 .cardview{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
   background:var(--scrim-strong,rgba(0,0,0,.78));padding:1.5rem;
+  padding-top:max(1.5rem,var(--bar-room,60px));
   -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 .cardview.open{display:flex}
 html.cardview-open{overflow:hidden}
-.cardview .box{display:grid;grid-template-columns:minmax(14rem,24rem) minmax(16rem,1fr);
+.cardview .box{display:grid;grid-template-columns:minmax(196px,336px) minmax(16rem,1fr);
   grid-template-rows:auto minmax(0,1fr);grid-template-areas:'pic head' 'pic info';gap:.75rem 1.25rem;
   width:min(100%,58rem);max-height:100%;background:var(--surface);color:var(--text);
   border:1px solid var(--border);border-radius:var(--radius-panel);padding:1.25rem;
-  box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:hidden;animation:cardin .16s ease-out}
+  box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:hidden;animation:cardin .16s ease-out;position:relative;
+  --shut-w:2.4rem;--shut-h:2.4rem;--shut-top:1.25rem;--shut-in:1.25rem;
+  --shut-gap:.75rem}
+.cardview .shut{position:absolute;z-index:3;top:0;right:var(--shut-in);padding-top:var(--shut-top);
+  pointer-events:none}
+.cardview .hold{position:sticky;top:0;pointer-events:auto;background:var(--surface)}
 @keyframes cardin{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){ .cardview .box{animation:none} }
 .cardview .pane{grid-area:pic;min-width:0;align-self:start}
 .cardview img,.cardview .ph{width:100%;aspect-ratio:5/7;border-radius:4.5%;object-fit:cover;
   background:var(--surface-2);display:block}
 .cardview .ph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35rem;
-  color:var(--text);padding:1rem;text-align:center;font-weight:700;font-size:1rem;overflow-wrap:anywhere}
+  color:var(--text);padding:1rem;text-align:center;font-weight:700;font-size:1rem;overflow-wrap:break-word}
 .cardview .ph .ty{font-weight:400;color:var(--text-muted);font-size:.9rem}
 .cardview .ph .custom-badge{margin-top:.25rem}
 .cardview .info{grid-area:info;min-width:0;display:flex;flex-direction:column;gap:.75rem;min-height:0;
   overflow:auto;overscroll-behavior:contain}
 .cardview .info > *{flex:none}
-.cardview .head{grid-area:head;display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;
-  min-width:0}
+.cardview .head{grid-area:head;min-width:0;min-height:var(--shut-h);
+  padding-right:calc(var(--shut-w) + var(--shut-gap))}
 .cardview h3{margin:0;font-size:1.35rem;line-height:1.25;display:flex;align-items:center;gap:.6rem;
-  flex-wrap:wrap;overflow-wrap:anywhere;min-width:0}
-.cardview .close{flex:none;margin:0;width:2.4rem;min-height:2.4rem;height:2.4rem;font-size:1.5rem;
-  line-height:1;font-weight:400;border-radius:50%}
-/* "In this test" (a report's card: report_page.py _ctx, cardview.js ctxBlock) */
+  flex-wrap:wrap;overflow-wrap:break-word;min-width:0}
+.cardview .close{display:flex;margin:0;width:var(--shut-w);min-height:var(--shut-h);height:var(--shut-h);
+  font-size:1.5rem;line-height:1;font-weight:400;border-radius:50%}
 .cardview .cv-ctx{border:1px solid var(--border-soft);border-left:3px solid var(--orange);
   border-radius:var(--radius);background:var(--surface-2);padding:.6rem .8rem;margin:0 0 .75rem}
-.cardview .cv-ctx p{margin:0;overflow-wrap:anywhere}
+.cardview .cv-ctx p{margin:0;overflow-wrap:break-word}
 .cardview .cv-ctx .k{font-size:.78rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
   color:var(--text-muted)}
 .cardview .cv-ctx .t{font-weight:700;margin:.1rem 0 .2rem}
 .cardview .cv-ctx .d{color:var(--text-muted);font-size:.93rem;line-height:1.45}
 .cardview .cv-ctx .d+.d{margin-top:.35rem}
-.cardview .cv-ctx .btn{margin:.5rem 0 0;min-height:44px}
+.cardview .cv-ctx .btn{margin:.5rem 0 0;min-height:var(--ctl)}
 .cardview h4{margin:.9rem 0 .2rem;font-size:1.05rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 .cardview .face:first-child h4{margin-top:0}
 .cardview .typeline{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0 0 .5rem;
   font-weight:700;font-size:.95rem}
 .cardview .typeline .pt{padding:0 .5rem;border:1px solid var(--border);border-radius:var(--radius);
   background:var(--bg)}
-.cardview .rules{white-space:pre-line;font-size:1rem;line-height:1.5;margin:0 0 .6rem;overflow-wrap:anywhere}
+.cardview .rules{white-space:pre-line;font-size:1rem;line-height:1.5;margin:0 0 .6rem;
+  overflow-wrap:break-word}
 .cardview .flavor{font-style:italic;color:var(--text-muted);font-size:.93rem;white-space:pre-line;
-  margin:0 0 .6rem;overflow-wrap:anywhere}
+  margin:0 0 .6rem;overflow-wrap:break-word}
+.cardview .pv-marks{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.4rem 1rem}
+.cardview .pv-marks li{display:inline-flex;align-items:center;gap:.45rem}
+.cardview .pv-marks .finish{position:static}
 .cardview .facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.45rem 1rem;margin:0;
   font-size:.9rem;line-height:1.4;border-top:1px solid var(--border-soft);padding-top:.75rem;
   align-items:baseline}
-/* Legal in: the label level with the first line of chips, the chips evenly spaced both ways */
 .cardview .facts dd.legal{padding-top:0}
 .cardview .facts dt{color:var(--text-muted);font-weight:700}
-.cardview .facts dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.cardview .facts dd{margin:0;min-width:0;overflow-wrap:break-word}
 .cardview .facts dd.notes{white-space:pre-wrap}
 .cardview .facts .gc{color:var(--orange-text);font-weight:700}
 .cardview .chips{display:flex;flex-wrap:wrap;gap:.3rem}
-/* a format the card is legal in: words, not a control, so as tall as its line on every screen */
 .cardview .chip{display:inline-flex;align-items:center;padding:.1rem .6rem;border-radius:1rem;
   background:var(--surface-2);border:1px solid var(--border-soft);font-size:.82rem;line-height:1.4;
   white-space:nowrap}
@@ -4019,13 +3681,12 @@ html.cardview-open{overflow:hidden}
 .cardview .rulings{font-size:.9rem;border-top:1px solid var(--border-soft);padding-top:.5rem}
 .cardview .rulings ul{list-style:none;margin:0;padding:0;display:grid;gap:.6rem}
 .cardview .rulings time{font-weight:700;color:var(--text-muted);font-size:.82rem;display:block}
-.cardview .rulings p{margin:.1rem 0;line-height:1.45;overflow-wrap:anywhere}
+.cardview .rulings p{margin:.1rem 0;line-height:1.45;overflow-wrap:break-word}
 .cardview .rulings .src{font-size:.8rem}
 .cardview .prices table{border-collapse:collapse;font-variant-numeric:tabular-nums;margin:.3rem 0}
 .cardview .prices th,.cardview .prices td{padding:.15rem .6rem .15rem 0;text-align:left;
   border-bottom:1px solid var(--border-soft)}
-/* the Printing row: a button the width of the text column that opens the Printings sheet */
-.cardview .printrow{display:flex;align-items:center;gap:.6rem;width:100%;min-height:44px;margin:0;
+.cardview .printrow{display:flex;align-items:center;gap:.6rem;width:100%;min-height:var(--ctl);margin:0;
   padding:.5rem .85rem;text-align:left;font:inherit;color:var(--text);border:1px solid var(--border);
   border-radius:var(--radius);background:var(--surface-2);cursor:pointer}
 .cardview .printrow:hover,.cardview .printrow:focus-visible{border-color:var(--orange)}
@@ -4034,60 +3695,62 @@ html.cardview-open{overflow:hidden}
 .cardview .printrow .lbl{flex:none;color:var(--text-muted);font-weight:700}
 .cardview .printrow .val{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
 .cardview .printrow .chev{flex:none;color:var(--text-muted);font-size:1.4rem;line-height:1}
-/* the action rows: [− n +] [Move to…] [Remove], then (after .br) [Add to binder] */
 .cardview .acts{display:flex;flex-wrap:wrap;gap:.5rem;padding-top:.25rem}
 .cardview .acts .btn,.cardview .acts button{margin:0;flex:1 1 auto;justify-content:center;text-align:center}
 .cardview .acts .br{flex-basis:100%;height:0;margin:-.5rem 0 0}
 @media (max-width:700px){
-  .cardview{padding:0;align-items:flex-end;-webkit-backdrop-filter:none;backdrop-filter:none}
+  .cardview{padding:0 0 var(--tab-room,0px);align-items:flex-end;-webkit-backdrop-filter:none;
+    backdrop-filter:none}
   .cardview .box{grid-template-columns:minmax(0,44%) minmax(0,1fr);grid-template-rows:auto auto;
-    grid-template-areas:'pic head' 'info info';gap:.75rem;width:100%;max-height:94vh;max-height:94dvh;
+    grid-template-areas:'pic head' 'info info';gap:.75rem;width:100%;
+    max-height:calc(100vh - var(--tab-room,0px) - var(--bar-room,60px));
+    max-height:calc(100dvh - var(--tab-room,0px) - var(--bar-room,60px));
     border-radius:var(--radius-panel) var(--radius-panel) 0 0;border-bottom:0;
-    padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom));overflow:auto;animation-name:cardup}
+    padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom));overflow:auto;animation-name:cardup;
+    --shut-top:.75rem;--shut-in:.75rem;--shut-gap:.5rem}
   @keyframes cardup{from{transform:translateY(12px)}to{transform:none}}
-  .cardview .head{flex-direction:column-reverse;align-items:flex-end;justify-content:flex-end;gap:.5rem}
-  .cardview .head h3{align-self:stretch;font-size:1.2rem}
+  .cardview .head{padding:calc(var(--shut-h) + .5rem) 0 0}
+  .cardview .head h3{font-size:1.2rem}
   .cardview .info{overflow:visible}
-  .cardview .acts .btn,.cardview .acts button{min-height:44px}
-  .cardview .more .btn{min-height:44px} }
+  .cardview .acts .btn,.cardview .acts button{min-height:var(--ctl)}
+  .cardview .more .btn{min-height:var(--ctl)} }
 @media (min-width:1400px){
-  .cardview .box{width:min(100%,66rem);grid-template-columns:minmax(16rem,27rem) minmax(0,1fr)} }
-/* beside the text, the picture is never taller than the window leaves it (a laptop at 200% text cut
-   its foot off): narrower instead, in the middle of its column */
+  .cardview .box{width:min(100%,66rem);grid-template-columns:minmax(224px,378px) minmax(0,1fr)} }
 @media (min-width:701px){
-  .cardview .pane > img,.cardview .pane > .ph{width:min(100%,calc((100vh - 6rem) * 5 / 7));
-    width:min(100%,calc((100dvh - 6rem) * 5 / 7));margin-inline:auto}
-  .cardview .pane:has(.flip:not([hidden])) > :is(img,.ph){
-    width:min(100%,calc((100dvh - 9.5rem) * 5 / 7))} }
-/* the card menu (deck.js): its base is theme.CARD_MENU_CSS */
-/* the menu's head: the card's name, and on your own deck its count with − and + at the end */
-/* the head row (mockup screen 3): the card's name with its count and − and + beside it */
+  .cardview{--pic-out:calc(max(1.5rem,var(--bar-room,60px)) + 4rem + 2px + var(--toast-room,0px))}
+  .cardview .pane:has(.flip:not([hidden])){--pic-out:calc(max(1.5rem,var(--bar-room,60px)) + 4.5rem + 2px
+    + max(44px,var(--ctl)) + var(--toast-room,0px))}
+  .cardview .pane > img,.cardview .pane > .ph{width:min(100%,calc((100vh - var(--pic-out)) * 5 / 7));
+    width:min(100%,calc((100dvh - var(--pic-out)) * 5 / 7));margin-inline:auto} }
 .ctxmenu .headrow{display:flex;align-items:center;gap:.5rem;padding:0 .5rem .35rem 0;margin-bottom:.25rem;
   border-bottom:1px solid var(--border)}
-.ctxmenu .headrow .head{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;font-weight:700;border-bottom:0;
+.ctxmenu .headrow .head{flex:1 1 auto;min-width:0;overflow-wrap:break-word;font-weight:700;border-bottom:0;
   margin-bottom:0;padding-bottom:0}
-.ctxmenu .qtyrow{display:flex;align-items:center;gap:.35rem;flex:none;min-height:38px;cursor:default}
+.ctxmenu .qtyrow{display:flex;align-items:center;gap:.35rem;flex:none;min-height:var(--ctl);cursor:default}
+.ctxmenu .headrow.wide-word{flex-wrap:wrap}
+.ctxmenu .headrow.wide-word .head{flex-basis:100%}
+.ctxmenu .headrow.wide-word .qtyrow{margin-left:auto}
 .ctxmenu .qtyrow .lbl{flex:1}
 .ctxmenu .mvform{display:flex;flex-direction:column;gap:.4rem;padding:.25rem .75rem .5rem}
 .ctxmenu .mvform label{font-weight:600}
 .ctxmenu .mvform input{width:6rem;min-height:38px}
-/* the custom card's colour tag form (deck.js customTagForm): the name wide, the colour a swatch */
 .ctxmenu .mvform input[type=text]{width:100%;max-width:14rem}
-.ctxmenu .mvform input[type=color]{width:44px;min-width:44px;height:38px;padding:2px;border-radius:6px}
+.ctxmenu .mvform input[type=color]{width:var(--ctl);min-width:var(--ctl);height:38px;padding:2px;
+  border-radius:6px}
 .ctxmenu .mvform .hint{margin:0;font-size:.85rem;color:var(--text-muted)}
 .ctxmenu .mvform .acts{display:flex;gap:.4rem;flex-wrap:wrap}
 .ctxmenu .mvform .acts .btn{min-height:38px;justify-content:center}
 .ctxmenu .mvform .status{margin:0;font-size:.9rem}
 .ctxmenu .mvform .status.err{color:var(--red-text)}
-.ctxmenu .qtyrow .step{width:36px;min-width:36px;height:32px;min-height:32px;padding:0;justify-content:center;
+.ctxmenu .qtyrow .step{width:var(--ctl);min-width:var(--ctl);height:var(--ctl);min-height:var(--ctl);
+  padding:0;justify-content:center;
   border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);font-size:1.15rem;
   font-weight:700;line-height:1}
 .ctxmenu .qtyrow .step:hover:not(:disabled){background:var(--border)}
 .ctxmenu .qtyrow .n{min-width:1.6rem;text-align:center;font-variant-numeric:tabular-nums}
-/* a folded group (More on a phone): its name as a row that opens it, the chevron turning */
-.ctxmenu button.ghead.fold{display:flex;align-items:center;gap:.5rem;width:100%;padding:.35rem 1rem;
+.ctxmenu button.ghead.fold{display:flex;align-items:center;gap:.6rem;width:100%;padding:.35rem 1rem;
   font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--menu-head);
-  min-height:44px}
+  min-height:var(--ctl)}
 .ctxmenu .grp{display:flex;flex-direction:column}
 .ctxmenu .grp[hidden]{display:none}
 .ctxmenu .fold .chev,.ctxmenu .more .chev,.ctxmenu .finbtn .chev{margin-left:auto;color:var(--text-muted);
@@ -4101,82 +3764,62 @@ html.cardview-open{overflow:hidden}
 .ctxmenu .sub button,.ctxmenu .finsub button{padding-left:2.4rem;min-height:34px;font-size:.95rem}
 .ctxmenu .sub .on:disabled,.ctxmenu .finsub .on:disabled{color:var(--toolbar-active);font-weight:700}
 .ctxmenu .off[aria-disabled=true]{color:var(--text-muted);cursor:default}
-/* finger-sized on touch screens: every row, the − and + steps and the Move to list's rows */
-  .ctxmenu .qtyrow{min-height:44px}
-  .ctxmenu .qtyrow .step{width:44px;min-width:44px;height:44px;min-height:44px}
-  .ctxmenu .sub button,.ctxmenu .finsub button{min-height:44px}
-  .ctxmenu .mvform input,.ctxmenu .mvform .acts .btn{min-height:44px}
-  /* the viewer's × and its − / + steppers: finger-sized (set after their own rules, so this wins) */
-  .cardview .close{width:max(44px,2.4rem);height:max(44px,2.4rem);min-height:44px}
-  .cardview .acts .qtyctl button{width:44px;min-width:44px;min-height:44px}
+  .ctxmenu .qtyrow{min-height:var(--ctl)}
+  .ctxmenu .qtyrow .step{width:var(--ctl);min-width:var(--ctl);height:var(--ctl);min-height:var(--ctl)}
+  .ctxmenu .sub button,.ctxmenu .finsub button{min-height:var(--ctl)}
+  .ctxmenu .mvform input,.ctxmenu .mvform .acts .btn{min-height:var(--ctl)}
+  .cardview .box{--shut-w:max(44px,2.4rem);--shut-h:max(44px,2.5rem)}
+  .cardview .acts .qtyctl button{width:var(--ctl);min-width:var(--ctl);min-height:var(--ctl)}
 .deckview .c.held,.deckview .row.held{outline:3px solid var(--orange);outline-offset:2px}
-/* the toast after a save (theme .toast, bottom right): the message, Undo and History */
-.deck-toast{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.75rem 1rem;z-index:59;
-  border-left:4px solid var(--blue);color:var(--text)}
+.deck-toast{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.75rem 1rem;z-index:201;
+  border-left:4px solid var(--text-muted);color:var(--text)}
 .deck-toast.error{border-left-color:var(--red)} .deck-toast.warn{border-left-color:var(--orange)}
-/* the note of a save sits above the card menu, which stays open for more quantity steps; a
-   question ("Save anyway?") and an error sit above the card viewer too */
-.deck-toast[role=alertdialog],.deck-toast.error{z-index:66}
-/* a note that was there before the card menu opened goes under it (deck.js) */
-.deck-toast.under-menu{z-index:57}
-.deck-toast .msg{flex:1 1 10rem;min-width:0;overflow-wrap:anywhere}
+.deck-toast .msg{flex:1 1 10rem;min-width:0;overflow-wrap:break-word}
 .deck-toast .acts{display:inline-flex;align-items:center;gap:.5rem;flex-wrap:wrap}
 .deck-toast .acts button,.deck-toast .acts .btn{margin:0;min-height:34px;padding:0 .75rem}
 .deck-toast .acts a:not(.btn){color:var(--orange-text);font-weight:700;text-decoration:underline}
 .deck-toast .close{width:2rem;min-height:2rem;height:2rem;padding:0;top:.5rem;border:0;
   background:transparent;font-size:1.3rem;line-height:1;color:var(--text-muted)}
 .deck-toast .close:hover{color:var(--text)}
-/* Play on EDHPlay's note: one line per point (deck.js) */
-.edhplay-toast .msg span{display:block} .edhplay-toast .msg span+span{margin-top:.3rem}
-/* its box: the editor's printing picker (.picker below), narrow and in the middle of the
-   window on a phone too (the picker is a bottom sheet there), with the import steps folded in */
+.edhplay-toast .msg > span{display:block} .edhplay-toast .msg > span+span{margin-top:.3rem}
 .picker.edhplay-dialog{padding:1rem;align-items:center}
 .picker.edhplay-dialog .pickbox{width:min(100%,30rem);max-height:100%;overflow:auto;padding:1rem 1.15rem;
   border-radius:var(--radius-panel);border-bottom:1px solid var(--border)}
 .edhplay-dialog details.disclosure{margin:0;padding-top:.15rem}
-/* finger-sized (44 px): the fold's summary and the box's x */
-.edhplay-dialog details.disclosure > summary{min-height:44px}
-.picker.edhplay-dialog .pickbox .close{width:max(44px,2.4rem);min-height:44px;height:max(44px,2.4rem);
-  margin:-.2rem -.35rem 0 0}
+.edhplay-dialog details.disclosure > summary{min-height:var(--ctl)}
+.picker.edhplay-dialog .pickbox .close{width:max(44px,2.4rem);min-height:var(--ctl);height:max(44px,2.4rem);
+  margin:-.2rem -.35rem 0 0;flex:none}
+.picker.edhplay-dialog .pickbox{--xg:.5rem;--xw:max(44px,2.4rem);--xh:calc(var(--ctl) - .2rem);--xp:1rem;
+  --xi:1.15rem}
+.picker.edhplay-dialog .pickbox .head{padding-right:calc(var(--xw) + .65rem)}
 .edhplay-dialog .steps{margin:.15rem 0 .2rem;padding-left:1.4rem;display:flex;flex-direction:column;gap:.4rem}
 .edhplay-dialog p{margin:0}
 .edhplay-dialog .edhplay-state{display:flex;flex-direction:column;gap:.5rem}
-.edhplay-dialog .acts{display:flex;margin-top:.25rem}
-.edhplay-dialog .acts .btn{margin:0;flex:1;justify-content:center}
-/* the list could not be had: the reason, and Try again beside it (a wrapped line on a phone) */
+.edhplay-dialog .acts{display:flex;justify-content:flex-end;margin-top:.25rem}
+.edhplay-dialog .acts .btn{margin:0;justify-content:center}
+@media (max-width:599.98px){.edhplay-dialog .acts .btn{flex:1}}
 .edhplay-dialog .notice.error{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .75rem;margin:0}
 .edhplay-dialog .notice.error span{flex:1 1 12rem}
 .edhplay-dialog .notice.error .btn{margin:0}
-@media (max-width:600px){ .deck-toast{right:.5rem;left:.5rem;bottom:.5rem;width:auto;max-width:none}
-  /* while a card menu sheet is open the toast moves to the top: Undo stays in reach, and the
-     sheet's own rows and forms (Mana value, Finish) are never under it */
-  body:has(.ctxmenu.cs-menu) .deck-toast{bottom:auto!important;
-    top:calc(50px + .5rem + env(safe-area-inset-top))} }
+@media (max-width:600px){ .deck-toast{right:.5rem;left:.5rem;bottom:.5rem;width:auto;max-width:none} }
 @media (max-width:900px){ .has-tabbar .deck-toast{bottom:calc(64px + env(safe-area-inset-bottom))} }
-/* the viewer's own copies control: one fewer, the count, one more */
 .cardview .acts .qtyctl{display:inline-flex;align-items:center;gap:.4rem;flex:0 0 auto}
 .cardview .acts .qtyctl button{flex:0 0 auto;width:2.6rem;padding:0;font-size:1.2rem;font-weight:700}
 .cardview .acts .qtyctl .n{min-width:2rem;text-align:center;font-size:1.1rem;
   font-variant-numeric:tabular-nums}
-/* grid view: cards about 170 to 230 px wide, as many per row as fit (five in a 1366 px window) */
-/* a column grows with the text (7.2em is under 170 px at the normal size), so at 200% a tile without
-   a picture still holds a one-word name ("Terramorphic") whole (884 px, audit AU2) */
-.deckview.grid .cards{display:grid;gap:1rem;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,max(170px,7.2em)),1fr))}
+.deckview.grid .cards{--tile-max:187px;display:grid;gap:1rem;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr))}
 @media (max-width:600px){ .deckview.grid .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .deckview.stacks{grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem} }
-/* a stack never widens its column past the window (its header's name ellipsises; 0.7.29 fix: at
-   360 px a stack's Options button sat 11 px outside the window) */
+  .deckview.stacks{columns:max(100px, 6.5em, var(--head-w,0px)) 2;column-gap:.75rem}
+  .deckview.stacks{container-type:inline-size}
+  .deckview.stacks .cards{
+    max-width:min(calc(var(--stack-w,170px) * 1.1), calc(var(--full-w,100cqw) / 2 - .375rem))}
+  .deckview.stacks > *{margin-bottom:.75rem} }
 .deckview.stacks .stack{min-width:0}
-
-/* deck stats panel */
 .stats{container:stats/inline-size}
 .stats .head{display:flex;justify-content:space-between;align-items:center;gap:1rem}
 .stats .grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(16rem,1fr);gap:1.5rem}
-/* the narrowest phones at large text (a 320 px phone at 200% text leaves the panel 7em inside its
-   padding): the stats take half of the padding and the side tables drop their cells' side
-   padding, so a type name ("Enchantment") wraps whole rather than inside the word */
-@container stats (max-width:16em){ .stats .grid{margin:0 -.5rem}
+@container stats (max-width:16em){
   .stats .side table.qty td{padding-left:0;padding-right:0} .stats .side .rowbtn{margin-left:0}
   .stats .side table.qty td:last-child{padding-left:.5rem} }
 .stats .lbl{font-weight:700;margin:.75rem 0 .25rem}
@@ -4185,11 +3828,13 @@ html.cardview-open{overflow:hidden}
 .cbar.empty{align-items:center;justify-content:center;font-size:.8rem;color:var(--text-muted)}
 .seg-W{background:#f8f6d8} .seg-U{background:#92c5de} .seg-B{background:#8a8a8a} .seg-R{background:#e6948a}
 .seg-G{background:#a6d8a0} .seg-C{background:#cbc2bf}
-.ccards{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:1rem;margin-top:1rem}
-.ccard{border:1px solid var(--border);border-radius:3px;padding:.75rem;background:var(--bg)}
+.ccards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:1rem;margin-top:1rem}
+.ccard{border-radius:3px;padding:.75rem;
+  background:color-mix(in srgb,var(--surface-2) 35%,var(--surface))}
 .ccard .cname{font-weight:700;display:flex;align-items:center;gap:.4rem;margin-bottom:.25rem}
 .ccard .lbl{margin:.5rem 0 .25rem;font-size:.93rem}
-.pbar{position:relative;height:26px;border-radius:3px;background:var(--surface-2);overflow:hidden}
+.pbar{position:relative;height:max(26px,calc(.8rem * 1.35 + 4px));border-radius:3px;
+  background:var(--surface-2);overflow:hidden}
 .pbar .fill{position:absolute;left:0;top:0;bottom:0}
 .pbar b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:.8rem;
   background:var(--surface);color:var(--text);padding:0 .35rem;border-radius:3px;
@@ -4200,32 +3845,52 @@ html.cardview-open{overflow:hidden}
   border-bottom:1px solid var(--border)}
 .curve .bar{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;
   justify-content:flex-end;height:100%;font-size:.75rem}
-.curve .bar .col{display:flex;flex-direction:column-reverse;width:70%;gap:2px;border-radius:2px 2px 0 0;
-  overflow:hidden}
+.curve .bar .col{display:flex;flex-direction:column-reverse;width:70%;height:var(--p);gap:2px;
+  border-radius:2px 2px 0 0;overflow:hidden}
+.curvebox{container:curvebox/inline-size}
+@container curvebox (max-width:25.15rem){
+  .curvebox [data-curve]:not([hidden]){display:grid;grid-template-columns:max-content minmax(0,1fr);
+    column-gap:.5rem;overflow:visible}
+  .curvebox .curve,.curvebox .curveaxis{display:contents}
+  .curvebox .curve .bar{grid-column:2;flex-direction:row-reverse;justify-content:flex-end;
+    align-items:center;gap:.4rem;height:auto;min-height:var(--ctl);font-size:.86rem;
+    border-left:1px solid var(--border)}
+  .curvebox .curve .bar b{margin:0}
+  .curvebox .curve .bar .col{flex-direction:row;width:var(--p);height:max(16px,1.1em);
+    max-width:calc(100% - 3em);
+    border-radius:0 2px 2px 0}
+  .curvebox .curveaxis .mv{grid-column:1;min-width:var(--ctl);min-height:var(--ctl);padding:0 .25rem}
+  .curvebox .slegend{grid-column:1 / -1}
+  .curvebox .curve .bar:nth-child(1),.curvebox .curveaxis .mv:nth-child(1){grid-row:1}
+  .curvebox .curve .bar:nth-child(2),.curvebox .curveaxis .mv:nth-child(2){grid-row:2}
+  .curvebox .curve .bar:nth-child(3),.curvebox .curveaxis .mv:nth-child(3){grid-row:3}
+  .curvebox .curve .bar:nth-child(4),.curvebox .curveaxis .mv:nth-child(4){grid-row:4}
+  .curvebox .curve .bar:nth-child(5),.curvebox .curveaxis .mv:nth-child(5){grid-row:5}
+  .curvebox .curve .bar:nth-child(6),.curvebox .curveaxis .mv:nth-child(6){grid-row:6}
+  .curvebox .curve .bar:nth-child(7),.curvebox .curveaxis .mv:nth-child(7){grid-row:7}
+  .curvebox .curve .bar:nth-child(8),.curvebox .curveaxis .mv:nth-child(8){grid-row:8}
+  .curvebox .slegend{grid-row:9}
+}
 .curve .bar b{font-variant-numeric:tabular-nums;margin-bottom:.15rem}
-/* stats controls (static/deckstats.js): Mana curve by, Bar / Pie, Lands only; a click on a chart part
-   or a legend, axis or table button shows just those cards in the list above */
 .statbox{min-width:0}
-.statctl{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin:.75rem 0 .25rem;font-size:.9rem}
+.statctl{display:flex;flex-direction:column;align-items:stretch;gap:.35rem;margin:.75rem 0 .25rem;
+  font-size:.9rem}
 .statctl[hidden]{display:none}
-.statctl span{font-weight:700;margin-right:.25rem}
-/* the toggles are the site's choice chips (.ui-chip); Bar and Pie sit together, Lands only a gap
-   apart (polish B5). Wrapped to a line of its own (large text on a phone), Lands only starts at
-   the line's edge (0.7.47) */
-.statctl .seg2{display:inline-flex;flex-wrap:wrap;gap:.35rem;margin-right:.5rem}
-.statctl .ui-chip{min-width:var(--ctl);justify-content:center}  /* "Pie": a 44 px target too */
+.statctl > .lbl{font-weight:700}
+.statctl > .ui-chips{flex:none;min-width:0;margin:0;align-items:center;gap:.5rem .75rem;flex-wrap:wrap;
+  overflow:visible;-webkit-mask-image:none;mask-image:none}
+.statctl .ui-chips > *{flex:none}
 .sg{display:block;flex:1 1 0;min-height:2px;background:var(--orange);cursor:pointer}
 .k1{background:#3987e5} .k2{background:#eb6834} .k3{background:#1baf7a} .k4{background:#eda100}
 .k5{background:#e87ba4} .k6{background:#9085e9} .k7{background:#e34948} .k0{background:#8a8a8a}
-/* the counts and the axis can't wrap: with large text on a narrow phone their gaps and type stop
-   growing at a share of the screen width (min(), so 100% text is unchanged) */
-.curveaxis{display:flex;gap:min(.5rem,2.1vw)}
+.curveaxis{display:flex;gap:.5rem}
 .curveaxis .mv{flex:1;min-width:0;min-height:28px;padding:0;border:0;background:none;font-weight:700;
   font-size:.8rem;color:var(--text)}
+.curveaxis span.mv{display:flex;align-items:center;justify-content:center;color:var(--text-muted)}
 .curveaxis .mv:hover:not(:disabled),.slegend button:hover,.rowbtn:hover{background:var(--surface-2)}
 .slegend{list-style:none;display:flex;flex-wrap:wrap;gap:.25rem .5rem;margin:.5rem 0 0;padding:0}
 .slegend button{min-height:28px;padding:0 .4rem;border:0;background:none;font-size:.85rem;gap:.35rem;
-  color:var(--text);font-weight:400;max-width:100%;overflow-wrap:anywhere;text-align:left}
+  color:var(--text);font-weight:400;max-width:100%;overflow-wrap:break-word;text-align:left}
 .slegend button b{font-variant-numeric:tabular-nums}
 .slegend .sw{display:inline-block;flex:none;width:.8rem;height:.8rem;border-radius:2px}
 .cbar .seg[data-focus],.pie path[data-focus]{cursor:pointer}
@@ -4239,8 +3904,8 @@ html.cardview-open{overflow:hidden}
 .pie .slegend{flex-direction:column;gap:0}
 .pie .slegend .muted{font-size:.8rem}
 .rowbtn{min-height:24px;padding:0 .25rem;margin:0 0 0 -.25rem;border:0;background:none;color:var(--text);
-  font:inherit;text-align:left;overflow-wrap:anywhere;justify-content:flex-start;gap:.4rem;max-width:100%}
-.ccard .cname .rowbtn{font-weight:700}
+  font:inherit;text-align:left;overflow-wrap:break-word;justify-content:flex-start;gap:.4rem;max-width:100%}
+.ccard .cname .rowbtn{font-weight:700;flex:1 1 auto;margin:0}
 [data-focus].on{outline:2px solid var(--focus);outline-offset:1px}
 .ooi{display:flex;gap:.4rem;align-items:baseline;margin:.75rem 0 0;font-size:.93rem}
 .ooi svg{flex:none} .ooi.ok svg{color:var(--green-text)} .ooi.bad svg{color:var(--red-text)}
@@ -4249,24 +3914,20 @@ html.cardview-open{overflow:hidden}
 .qtyscroll{max-height:16rem;overflow:auto}
 .statfocus{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.5rem 0;padding:.5rem .75rem;
   border:1px solid var(--border);border-radius:3px;background:var(--surface)}
-.statfocus span{flex:1 1 12rem;min-width:0;overflow-wrap:anywhere}
+.statfocus span{flex:1 1 12rem;min-width:0;overflow-wrap:break-word}
 .statfocus button{min-height:32px}
-/* .tiles/.tile/.spark: theme.py (shared with the report and history pages) */
-/* the deck's tiles wrap as a row whose last line shares its width (0.7.47 polish: a grid's columns
-   left a hole beside the last tiles at large text) */
 .panel.stats .tiles{display:flex;flex-wrap:wrap}
 .panel.stats .tiles > *{flex:1 1 min(100%,6.5rem);min-width:0}
-/* fixed columns: the numbers' column is narrow, the names have the rest, and a name breaks between
-   its words ("Enchantment" stays whole at large text); only a word longer than the whole column
-   (an unbroken category name) breaks inside */
+.panel.stats .tiles{container-type:inline-size}
+@container (max-width:27.5em){ .panel.stats .tiles:has(> :nth-child(4):last-child) > *{
+  flex-basis:calc(50% - .25rem)} }
+@container (max-width:16em){ .panel.stats .tiles > *, .panel.stats .tiles:has(> :nth-child(4):last-child) > *{
+  flex-basis:100%} }
 table.qty{width:100%;border-collapse:collapse;font-size:.93rem}
 table.qty td{padding:.3rem .25rem;border-top:1px solid var(--surface-2);overflow-wrap:break-word}
 table.qty td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
 table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
-/* the type and rarity tables sit in the stats panel's side without a scroller: a row's name wraps
-   anywhere rather than widening the page (a 320 px phone at 200% text leaves "Enchantment" no
-   room), while the odds table's scroller keeps its words whole */
-.stats .side table.qty td{overflow-wrap:anywhere}
+.stats .side table.qty td{overflow-wrap:break-word}
 .legality ul{margin:.25rem 0 0;padding-left:1.2rem} .legality .ok{color:var(--green-text);font-weight:700}
 .odds{margin-top:1.25rem} .odds h3{margin:0 0 .4rem}
 .odds .oddsform{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;font-size:.9rem;
@@ -4275,33 +3936,46 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
   padding:.25em .4rem;
   font-size:1rem;width:auto;min-width:6rem;flex:none}
 .odds .oddsform .msel-btn{padding-right:1.5rem;background-position:right .5rem center}
-/* a long choice (Group by) never runs past the panel on a narrow phone with large text; the hidden
-   native select behind a script-drawn one keeps the theme's 1 px size (it used to get 6rem here) */
 .odds .oddsform select:not(.msel-native),.odds .oddsform .msel,.odds .oddsform .msel-btn{max-width:100%}
 .odds .oddsform input{width:4rem;min-width:4rem}
 .odds .qtyscroll{margin-top:.5rem}
+.odds{container-type:inline-size}
+@container (max-width:16em){
+  .odds .oddsform > :is(.msel,select:not(.msel-native)){flex:1 1 100%}
+  .odds .oddsform .msel-btn{width:100%} }
 .odds .oddstable th{text-align:left;padding:.3rem .25rem;font-size:.85rem;color:var(--text-muted)}
 .odds .oddstable td:nth-child(2),.odds .oddstable td:nth-child(3),
 .odds .oddstable th:nth-child(2),.odds .oddstable th:nth-child(3){text-align:right;white-space:nowrap;
   width:1%}
 .odds .oddstable th{text-align:left;font-weight:600;color:var(--text-muted);font-size:.8rem}
 .odds .oddstable th:last-child{text-align:right}
+.odds .qtyscroll{overflow-x:hidden}
+.odds .oddstable{width:100%}
+.odds .oddstable td:first-child{white-space:normal;overflow-wrap:break-word;max-width:0;width:100%}
+@container stats (max-width:16em){
+  .odds .oddstable{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:.5rem}
+  .odds .oddstable :is(thead,tbody,tr){display:contents}
+  .odds .oddstable :is(td,th):first-child{grid-column:1 / -1;max-width:none;width:auto}
+  .odds .oddstable :is(td,th):nth-child(2){grid-column:2}
+  .odds .oddstable :is(td,th):nth-child(n+2){width:auto} }
 .checks ul{list-style:none;margin:.25rem 0 0;padding:0} .checks li{display:flex;gap:.4rem;
   align-items:baseline;
   padding:.2rem 0;border-top:1px solid var(--border)} .checks li:first-child{border-top:0}
-.checks li b{flex:none} .checks li span{color:var(--text-muted);overflow-wrap:anywhere;min-width:0}
-/* large text on a narrow phone: the value goes under its label instead of past the panel, and the
-   label stays beside its icon (it breaks inside a word only if that word alone is too wide). The
-   value keeps its place beside the label, wrapping inside it, while at least 6rem is left there */
+.checks li b{flex:none} .checks li span{color:var(--text-muted);overflow-wrap:break-word;min-width:0}
+.checks li:has(> .chk-list){flex-wrap:wrap}
+.checks li > .chk-list{flex-basis:100%;margin:.15rem 0 0}
+.checks li > .chk-list p{margin:.35rem 0 0;color:var(--text-muted);overflow-wrap:break-word}
 .checks li{flex-wrap:wrap;column-gap:min(.4rem,2vw)} .checks li svg{flex:none}
 .checks li span{flex:1 1 6rem}
-.checks li b{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
+.checks li b{flex:0 1 auto;min-width:0;overflow-wrap:break-word}
 .checks li.ok svg{color:var(--green-text)} .checks li.bad svg{color:var(--red-text,#d33)}
 @media (max-width:1000px){ .stats .grid{grid-template-columns:minmax(0,1fr)} }
-
+@container stats (max-width:48em){ .stats .grid{grid-template-columns:minmax(0,1fr)} }
 .description{font-size:1.143rem} .description .empty{color:var(--text-muted)}
-
-/* deck list (deckLink grid: thumbnail with colour bar, info block, tags strip) */
+.description .ui-fold{line-height:1.5;overflow-wrap:break-word}
+.description .ui-fold > p{margin:0 0 1.5em}
+.description .ui-fold > p:last-child{margin-bottom:0}
+.description button.ui-fold-more:not([hidden]){display:flex;width:fit-content;margin:.75rem auto 0}
 .listbar .controls{display:grid;grid-template-columns:1fr repeat(2,minmax(140px,auto)) auto;gap:1rem;
   align-items:end}
 .listbar .field.grow{min-width:12rem}
@@ -4313,19 +3987,15 @@ table.qty td:last-child,table.qty th:last-child{width:1%;white-space:nowrap}
     align-items:center}
   .listbar .field:last-of-type .lbl{margin-right:auto} .listbar .field.grow{min-width:0} }
 @media (max-width:600px){ .listbar .controls{grid-template-columns:minmax(0,1fr)} }
-/* the list couldn't be read: the reason and Try again, a full-size touch target */
 .decks-unreadable p{margin:0}
-.decks-unreadable .actions .btn{min-height:44px}
-/* minmax(0,1fr), never 1fr: a long deck name (the "Copy of - …" names the app itself makes) must shrink
-   and ellipsise inside its tile, not widen the track and scroll the page sideways. */
-ul.decklist.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(220px,14em)),1fr));gap:25px;
+.decks-unreadable .actions .btn{min-height:var(--ctl)}
+ul.decklist.grid{--tile-max:242px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:25px;
   margin-bottom:1.25rem}
 @media (max-width:600px){ ul.decklist.grid{gap:1rem} }
 ul.decklist .deck,ul.decklist .deck a,ul.decklist .info{min-width:0}
 ul.decklist .deck a{display:flex;flex-direction:column;color:var(--text);text-decoration:none;
   border-radius:5px;overflow:hidden;border:1px solid var(--border);background:var(--surface)}
 ul.decklist .deck.selected a{outline:2px solid var(--orange)}
-/* the picture's height, S 140, M 175, L 220 px (theme.py); the ⋮ is placed under it (menus.py) */
 ul.decklist{--deck-thumb:175px}
 ul.decklist .thumb{position:relative;display:block;height:var(--deck-thumb);container-type:size;
   background:var(--surface-3) center/cover no-repeat;
@@ -4337,10 +4007,6 @@ ul.decklist .thumb .ini{display:none;position:absolute;inset:0;align-items:cente
   font-size:min(4rem,60cqb);font-weight:900;color:rgba(255,255,255,.6)}
 ul.decklist .thumb.noart .ini{display:flex}
 ul.decklist .thumb.noart{background:linear-gradient(135deg,#3a3a3a,#1f1f1f)}
-/* the initial and the card count read at 4.5:1 or better over both ends of the gradient and over
-   a white picture (0.7.46 full review, D, F11: .25 and .55 were under it). On a no-art tile the
-   fade to the page starts lower, under the initial: in the light theme it fades to near white,
-   and the initial's lower half sat on it */
 ul.decklist .thumb.noart::after{background:linear-gradient(to bottom,rgba(0,0,0,0) 72%,var(--surface) 100%)}
 ul.decklist .thumb .views{position:absolute;left:.5rem;top:.5rem;font-size:.857rem;color:#fff;
   background:rgba(0,0,0,.65);padding:.1rem .4rem;border-radius:3px;z-index:1}
@@ -4350,52 +4016,31 @@ ul.decklist .thumb .cbar.empty{display:none}
 ul.decklist .info{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;min-height:75px;
   padding:.5rem .75rem}
 ul.decklist .info .text{display:flex;flex-direction:column;min-width:0;gap:.1rem;flex:1 1 8rem}
-/* a deck's name: up to two lines, then an ellipsis (one line cut "Meren Graveyard Value" to
-   "Meren Grave…" on a computer's tiles) */
-ul.decklist .info .name{font-size:1.143rem;font-weight:700;overflow:hidden;overflow-wrap:anywhere;
-  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
+ul.decklist .info .name{font-size:1.143rem;font-weight:700;overflow-wrap:break-word}
 ul.decklist .deck a:hover .name{text-decoration:underline}
-ul.decklist .info .fmt,ul.decklist .info .sub{font-size:.86rem;color:var(--text-muted);white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:100%}
-ul.decklist .info .name{overflow-wrap:anywhere}
-/* a tile narrow in its own text (200% text on a 320 px phone): the ⋮ goes onto the picture's
-   corner (as Home's covers draw it) and the words keep the tile's width, so a deck's name wraps
-   between words */
-ul.decklist{container-type:inline-size}
-@container (max-width:22em){
-  ul.decklist.grid .deck .info{padding-right:.75rem}
-  ul.decklist.grid .deck > .kebab{top:.25rem;right:.25rem;transform:none;color:#fff;
-    background:rgba(0,0,0,.55)} }
+ul.decklist .info .fmt,ul.decklist .info .sub{font-size:.86rem;color:var(--text-muted);
+  overflow-wrap:break-word;min-width:0;max-width:100%}
+ul.decklist .info .name{overflow-wrap:break-word}
+ul.decklist{container:dlist / inline-size}
+ul.decklist.grid .deck{container:dtile / inline-size}
 ul.decklist .tags{display:flex;flex-wrap:wrap;gap:.35rem;padding:.4rem .75rem;min-width:0;
   border-top:1px solid var(--border-soft);
   font-size:.86rem;color:var(--text-muted);min-height:2rem;align-items:center}
-/* a tag longer than the row goes on more lines, whole: never cut at the row's edge (final audit
-   N13) nor with an ellipsis (polish, check on c246456a) */
 ul.decklist .tags .pill{max-width:100%;white-space:normal;overflow-wrap:break-word;
   display:inline-block;vertical-align:middle}
 ul.decklist.list .deck a{flex-direction:row;align-items:center}
 ul.decklist.list .thumb{width:90px;height:60px;flex:none}
 ul.decklist.list .thumb .ini{font-size:min(1.5rem,55cqb)} ul.decklist.list .thumb .views{display:none}
-/* the words ask for 12 em of their own text: at 200% text on a phone they go under the picture
-   and keep the row's width, so a deck's name wraps between words (re-audit, 320 px) */
 ul.decklist.list .info{flex:1 1 12em;min-height:0}
-/* beside a wide row the tags are a column of their own, 40% wide (30% wrapped a 56-letter tag at
-   1280 px), its chips starting at the column's left edge on every row (polish AJ1: it was as wide
-   as its chips, so a row with short tags started them further right) */
 ul.decklist.list .tags{border-top:0;flex:0 0 40%;max-width:40%;justify-content:flex-start}
 @media (max-width:600px){ ul.decklist.list .deck a{flex-wrap:wrap}
   ul.decklist.list .tags{max-width:none;flex-basis:100%;border-top:1px solid var(--border-soft)}
   ul.decklist.list .tags:empty{display:none} }
-/* the same where the row is narrow for its text (a Fold, a small computer window or large text):
-   the tags under the name, the whole row wide, so the name and the tags' words keep their lines
-   (polish, check on c246456a: tags show whole names on more lines; a 30% column left a tag a
-   quarter of a 609 px row, three lines for one name, on 2995cc23) */
 ul.decklist.list .deck{container-type:inline-size}
-@container (max-width:64em){ ul.decklist.list .deck a{flex-wrap:wrap}
+@container dlist (max-width:64em){ ul.decklist.list .deck a{flex-wrap:wrap}
   ul.decklist.list .tags{max-width:none;flex-basis:100%;border-top:1px solid var(--border-soft)}
   ul.decklist.list .tags:empty{display:none} }
 ul.decklist.list .deck{margin-bottom:.5rem}
-
 .picker{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
   background:rgba(0,0,0,.78);padding:1.5rem;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 .picker[hidden]{display:none}
@@ -4403,7 +4048,7 @@ ul.decklist.list .deck{margin-bottom:.5rem}
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel);padding:1.25rem;
   box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:hidden}
 .picker .pickbox .head{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}
-.picker .pickbox .head h2{margin:0;font-size:1.3rem;overflow-wrap:anywhere}
+.picker .pickbox .head h2{margin:0;font-size:1.3rem;overflow-wrap:break-word}
 .picker .pickbox .close{flex:none;margin:0;width:2.4rem;min-height:2.4rem;height:2.4rem;font-size:1.5rem;
   line-height:1;font-weight:400;border-radius:50%}
 .picker .status{margin:0}
@@ -4411,45 +4056,37 @@ ul.decklist.list .deck{margin-bottom:.5rem}
   .picker{padding:0;align-items:flex-end;-webkit-backdrop-filter:none;backdrop-filter:none}
   .picker .pickbox{width:100%;max-height:94vh;border-radius:var(--radius-panel) var(--radius-panel) 0 0;
     border-bottom:0;padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom))} }
-/* The printing picker (static/printpick.js), shared by the deck page's card menu and the deck
-   editor: a dialog themed like the card viewer, a bottom sheet on a phone. The list of tiles
-   scrolls on its own; beside it on a wide screen the preview shows the pointed-at printing
-   whole, and below 900px the preview is a sheet over the list, opened by a tap. */
 .printpick{position:fixed;inset:0;z-index:62;display:none;align-items:center;justify-content:center;
   background:var(--scrim-strong,rgba(0,0,0,.78));padding:1.5rem;
+  padding-top:max(1.5rem,var(--bar-room,60px));
   -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
-/* opened from a box (the Add a card preview's Printing): over the box and its scrim (theme.py) */
 body:has(.mtgbox-scrim) .printpick{z-index:98}
 .printpick.open{display:flex}
 html.printpick-open{overflow:hidden}
 .printpick .ppbox{position:relative;width:min(100%,76rem);height:min(100%,56rem);display:flex;
   flex-direction:column;gap:.6rem;background:var(--surface);color:var(--text);border:1px solid var(--border);
   border-radius:var(--radius-panel);padding:1.25rem;box-shadow:0 12px 40px rgba(0,0,0,.5);overflow:auto;
-  animation:cardin .16s ease-out;container-type:inline-size}
+  animation:cardin .16s ease-out;container-type:inline-size;
+  --xg:.6rem;--xw:2.4rem;--xh:2.4rem;--xp:1.25rem;--xi:1.25rem}
 @media (prefers-reduced-motion:reduce){ .printpick .ppbox{animation:none} }
 .printpick .pphead{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;min-width:0;
-  flex:none}
-/* the heading shrinks towards 1rem (never under it) where the box is narrow for its words (a
-   phone at 200% text), so a word such as Printings stays whole beside the × */
-.printpick .pphead h2{margin:0;font-size:min(1.3rem,max(1rem,8cqi));line-height:1.25;overflow-wrap:anywhere;
+  flex:none;padding-right:calc(var(--xw) + 1rem)}
+.printpick .pphead h2{margin:0;font-size:min(1.3rem,max(1rem,8cqi));line-height:1.25;overflow-wrap:break-word;
   min-width:0}
-.printpick .close{flex:none;margin:0;width:2.4rem;min-height:2.4rem;height:2.4rem;font-size:1.5rem;
+.printpick .close{flex:none;margin:0;width:var(--xw);min-height:var(--xh);height:var(--xh);font-size:1.5rem;
   line-height:1;font-weight:400;border-radius:50%}
 .printpick .pptools{display:flex;flex-direction:column;gap:.5rem;flex:none;min-width:0}
-/* the set filter's hint whole at large text on a phone (confirmation P-5, P-19) */
-.printpick .pptools #pp-q{padding-left:.5em;padding-right:.5em}
+.printpick .pptools #pp-q{padding-right:.5em}
 .printpick .ppsearch{display:flex;gap:.5rem;min-width:0}
 .printpick .ppsearch input{flex:1 1 auto;min-width:0;width:auto;margin:0}
-/* the filter box: a filter icon inside it, on the left */
 .printpick .ppq{position:relative;display:flex;flex:1 1 10rem;min-width:0}
-.printpick .ppq svg.i{position:absolute;left:.75rem;top:50%;transform:translateY(-50%);width:18px;height:18px;
+.printpick .ppq svg.i{position:absolute;left:.75rem;top:50%;transform:translateY(-50%);
+  width:max(18px, 1.2857em);height:max(18px, 1.2857em);
   color:var(--text-muted);pointer-events:none}
-.printpick .ppq input{width:100%;padding-left:2.4rem}
+.printpick .ppq input{width:100%;padding-left:calc(.75rem + max(18px, 1.2857em) + .4rem)}
 .printpick .ppfiltbtn{display:none;margin:0;flex:none}
-/* the chips: All, Different art, In my binder (mockup screen 3); on a phone the row scrolls sideways */
 .printpick .ppscope{display:flex;gap:.5rem;min-width:0;overflow-x:auto;padding:1px 0}
-.printpick .ppscope .ui-chip{margin:0;min-width:44px;justify-content:center}
-/* the card size switch (0.7.29) keeps its size; on a narrow phone it wraps under the search */
+.printpick .ppscope .ui-chip{margin:0;min-width:var(--ctl);justify-content:center}
 .printpick .ppsearch{flex-wrap:wrap}
 .printpick .ppsearch input{flex-basis:10rem}
 .printpick .ppsearch .sizeseg{flex:none}
@@ -4461,19 +4098,17 @@ html.printpick-open{overflow:hidden}
   align-items:center;gap:.5rem}
 .printpick .ppstatus.error{color:var(--text)}
 .printpick .ppstatus .btn{margin:0}
-/* the as-of note of an answer from the gateway's copy of the printings: the notice strip, its
-   words muted and plain (a date, not a warning); hidden with a live answer */
 .printpick .ppasof{margin:0;flex:none;font-size:.93rem;font-weight:400;color:var(--text-muted);
   padding:.5rem .75rem}
 .printpick .ppasof[hidden]{display:none}
-.printpick .ppmain{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 21rem;
+.printpick .ppmain{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) min(21rem,45%);
   grid-template-rows:minmax(0,1fr);gap:1rem;min-height:12rem}
 .printpick .ppscroll{overflow:auto;min-height:0;overscroll-behavior:contain;padding:3px}
-.printpick .ppgrid{list-style:none;margin:0;padding:0;display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,10.7em),1fr));gap:.75rem}
+.printpick .ppgrid{--tile-max:165px;list-style:none;margin:0;padding:0;display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:.75rem}
 .printpick .ppgrid li{min-width:0;display:flex}
 .pptile{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
-  gap:.4rem;width:100%;height:auto;min-width:0;margin:0;padding:.4rem;border:2px solid var(--border-soft);
+  gap:.4rem;width:100%;height:auto;min-width:0;margin:0;padding:5.6px;border:2px solid var(--border-soft);
   border-radius:8px;background:var(--surface-2);color:var(--text);text-align:left;font-weight:400;
   cursor:pointer}
 .pptile:hover{border-color:var(--orange);background:var(--surface-2);color:var(--text)}
@@ -4484,11 +4119,16 @@ html.printpick-open{overflow:hidden}
   background:var(--surface-3)}
 .pptile .ppimg img{display:block;width:100%;height:100%;object-fit:cover}
 .pptile .ph,.pppreview .ph{display:flex;align-items:center;justify-content:center;width:100%;height:100%;
-  padding:.5rem;text-align:center;font-weight:700;color:var(--text-muted);overflow-wrap:anywhere}
+  padding:.5rem;text-align:center;font-weight:700;color:var(--text-muted);overflow-wrap:break-word}
+.pptile .ph,.pppreview .ph{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;
+  box-sizing:border-box}
+.pptile:has(> .ppmark) .ph{padding-block:0;align-content:stretch;
+  grid-template-rows:minmax(calc(1.6rem / var(--shown,1)),1fr) auto minmax(0,1fr)}
+.pptile:has(> .ppmark) .ph::before{content:""}
 .pptile .ppcap{display:flex;flex-direction:column;gap:.2rem;min-width:0}
-.pptile .ppsetname{font-weight:700;font-size:.9rem;line-height:1.25;overflow-wrap:anywhere}
+.pptile .ppsetname{font-weight:700;font-size:.9rem;line-height:1.25;overflow-wrap:break-word}
 .pptile .ppcode{font-size:.82rem;color:var(--text-muted);font-variant-numeric:tabular-nums;
-  overflow-wrap:anywhere}
+  overflow-wrap:break-word}
 .pptile .ppprice{font-weight:700;font-size:.9rem;font-variant-numeric:tabular-nums}
 .pptile .ppprice.none{font-weight:400;color:var(--text-muted)}
 .pptile .ppmark{position:absolute;top:.7rem;left:.7rem;padding:.1rem .55rem;border-radius:1rem;
@@ -4498,9 +4138,9 @@ html.printpick-open{overflow:hidden}
   background:var(--surface);color:var(--text);font-size:.76rem;line-height:1.45}
 .ppchip.ppflag{border-color:var(--orange);color:var(--orange-text);font-weight:700}
 .ppchip.ppmine{border-color:var(--orange);font-weight:700}
-.pptile.compact{padding:.2rem;gap:.15rem;border-radius:6px;border-color:transparent}
+.pptile.compact{padding:2.8px;gap:.15rem;border-radius:6px;border-color:transparent}
 .pptile.compact.current{border-color:var(--orange)}
-.pptile.compact .ppcode{font-size:.7rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+.pptile.compact .ppcode{font-size:.7rem;overflow-wrap:break-word;
   text-align:center}
 .printpick .ppempty{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;padding:1rem 0}
 .printpick .ppempty p{margin:0}
@@ -4511,11 +4151,11 @@ html.printpick-open{overflow:hidden}
 .printpick .pppreview{min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;
   flex-direction:column;
   gap:.75rem;border-left:1px solid var(--border-soft);padding:0 .25rem 0 1rem}
-.pppreview .ppbig{width:100%;max-width:18rem;align-self:center;flex:none}
+.pppreview .ppbig{width:100%;max-width:252px;align-self:center;flex:none}
 .pppreview .ppbig img,.pppreview .ppbig .ph{display:flex;width:100%;aspect-ratio:5/7;border-radius:4.5%;
   object-fit:cover;background:var(--surface-2)}
 .pppreview .ppinfo{display:flex;flex-direction:column;gap:.4rem;min-width:0}
-.pppreview h3{margin:0;font-size:1.15rem;line-height:1.25;overflow-wrap:anywhere}
+.pppreview h3{margin:0;font-size:1.15rem;line-height:1.25;overflow-wrap:break-word}
 .pppreview .ppline{margin:0;color:var(--text-muted);font-size:.9rem;font-variant-numeric:tabular-nums}
 .pppreview .ppprices{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.2rem .9rem;
   margin:.25rem 0 0;font-variant-numeric:tabular-nums}
@@ -4535,62 +4175,43 @@ html.printpick-open{overflow:hidden}
 .pppreview .pphint{margin:0}
 @media (max-width:899.98px){
   .printpick .ppmain{grid-template-columns:minmax(0,1fr);position:relative}
-  /* the preview covers the list (the heading and its Close button stay); the search and filters
-     step aside meanwhile */
   .printpick .pppreview{display:none;position:absolute;inset:0;z-index:2;background:var(--surface);
     border:0;border-radius:0;padding:.25rem .25rem env(safe-area-inset-bottom)}
   .printpick .ppbox.previewing .pppreview{display:flex}
   .printpick .ppbox.previewing .pptools,.printpick .ppbox.previewing .ppstatus,
   .printpick .ppbox.previewing .ppasof{display:none}
   .printpick .pppreview .ppback{display:inline-flex}
-  .pppreview .ppbig{max-width:min(20rem,72%)}
+  .pppreview .ppbig{max-width:min(280px,calc(72vw - 21.6px))}
   .printpick .ppfilters{grid-template-columns:repeat(2,minmax(0,1fr))}
   .printpick .ppall{grid-column:1 / -1} }
 @media (max-width:700px){
   .printpick{padding:0;align-items:flex-end;-webkit-backdrop-filter:none;backdrop-filter:none}
   .printpick .ppbox{width:100%;height:94vh;height:94dvh;
     border-radius:var(--radius-panel) var(--radius-panel) 0 0;
-    border-bottom:0;padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom))}
-  .printpick .ppgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,9.9em),1fr));gap:.5rem} }
+    border-bottom:0;padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom));--xp:.75rem;--xi:.75rem}
+  .printpick .ppgrid{--tile-max:153px;grid-template-columns:repeat(auto-fill,minmax(min(100%,139px),1fr));
+    gap:.5rem} }
 @media (max-width:599.98px){
   .printpick .ppfiltbtn{display:inline-flex}
   .printpick .ppfilters:not(.open){display:none} }
-/* finger-sized on a touch screen (44 px) */
-  /* the stats panel's buttons that pick out cards (colours, types, keywords), the curve's axis
-     buttons, the legend and the dialog strip's buttons: 44 px, set here, after their own rules
-     above, so the touch size wins */
-  .rowbtn,.curveaxis .mv,.slegend button{min-height:44px}
-  .rowbtn{min-width:44px}
-  /* the curve's eight axis buttons share the box's width with no gap, each at least 44 px wide:
-     on a phone too narrow for eight of them (320 and 360 px) the curve scrolls inside its box,
-     the axis with it (final polish P-11) */
+  .rowbtn,.curveaxis .mv,.slegend button{min-height:var(--ctl)}
+  .rowbtn{min-width:var(--ctl)}
   .curveaxis{gap:0}
-  .curveaxis .mv{min-width:44px}
-  .curvebox [data-curve]{overflow-x:auto;scrollbar-width:thin}
-  .curvebox .curve,.curvebox .curveaxis{min-width:calc(8 * 44px)}
-  /* the curve's axis buttons share the box's width (a phone's 320 px holds no eight 44 px
-     columns without a sideways scroll): 44 px high, as wide as the box lets them; the stack
-     handle keeps its 28 px drawing inside the 44 px finger area its ::before draws */
-  .deck-toast .acts button,.deck-toast .acts .btn{min-height:44px}
-  .deck-toast .close{width:44px;height:44px;min-height:44px}
-  .printpick .close{width:max(44px,2.4rem);min-height:44px;height:max(44px,2.4rem)}
-  .printpick input[type=search],.printpick select{height:auto;min-height:44px}
-  .printpick .msel-btn{min-height:44px}
+  .curveaxis .mv{min-width:var(--ctl)}
+  .deck-toast .acts button,.deck-toast .acts .btn{min-height:var(--ctl)}
+  .deck-toast .close{width:var(--ctl-icon);height:var(--ctl);min-height:var(--ctl)}
+  .printpick .ppbox{--xw:max(44px,2.4rem);--xh:max(44px,2.5rem)}
+  .printpick input[type=search],.printpick select{height:auto;min-height:var(--ctl)}
+  .printpick .msel-btn{min-height:var(--ctl)}
   .printpick .ppfiltbtn,.printpick .ppacts button,.printpick .ppmore .btn,.printpick .ppempty .btn,
-  .printpick .ppstatus .btn{min-height:44px}
-  .printpick .ppall{min-height:44px}
-  .bulkbar .histtools button,.bulkbar .btn-ghost.small{min-height:44px}
-/* The card viewer's actions and links as grouped lists, the Account page's iOS rows (the owner, 0.7.46
-   checklist: the menu a tap on a card opens "needs a revision with all of our current UI
-   standards"): Printings, then the deck's actions (Copies − n +, Move to…, Add to binder,
-   Remove from deck last in red), then Rulings, Price history and the sites. Each row
-   is 48 px, its words at the left; no pile of bordered buttons. */
+  .printpick .ppstatus .btn{min-height:var(--ctl)}
+  .printpick .ppall{min-height:var(--ctl)}
+  .bulkbar .histtools button,.bulkbar .btn-ghost.small{min-height:var(--ctl)}
 .cardview .printrow,.cardview .more,.cardview .acts{border:1px solid var(--border-soft);border-radius:14px;
   background:var(--surface-2)}
 .cardview .printrow{min-height:48px;padding:.35rem 1rem}
 .cardview .printrow .txt{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;
   gap:.15rem .6rem}
-/* large text: the printing's set and rarity go under the label rather than one letter a line */
 .cardview .printrow .val{flex:1 1 7em}
 .cardview .printrow:hover,.cardview .printrow:focus-visible{border-color:var(--border-soft);
   background:var(--surface-3)}
@@ -4607,52 +4228,48 @@ html.printpick-open{overflow:hidden}
 .cardview .acts > .btn,.cardview .acts > button,.cardview .acts > a{justify-content:flex-start;
   text-align:left}
 .cardview .acts .br{display:none}
-/* each row 48 px (44 px at least on a touch screen): the viewer's own .btn.small rules (40 px) must
-   not win over the row's height */
 .cardview .more > :is(a,button,.btn),.cardview .acts > :is(a,button,.btn){min-height:48px;height:auto}
-/* large text (the window under 22 of its own ems: 200% on a phone, a narrow window at 150%; or
-   a viewer 600 px or wider but under 36 rem, where the picture's 14 and the text's 16 rem columns
-   do not fit beside each other: an open Fold at 200% ran the text column off the viewer's right
-   edge, 0.7.48. The viewer is the window less its 3 rem of padding above 700 px, so the bound is
-   600 px, not 701; at 100% text 36 rem is 576 px and this never fires): the picture, the
-   name and the rows one under another, each the full width, so no word breaks in two beside the
-   picture (0.7.47 UI sweep: "Tyrant", "Creature", "Mythic") */
 .cardview{container-type:inline-size}
-@container (max-width:22em) or ((min-width:600px) and (max-width:36rem)){
+@media (max-width:700px){
+  @container (min-width:30em) and (not ((min-width:600px) and (max-width:36rem)))
+      and (not ((min-width:653px) and (max-width:44rem))){
+    .cardview .info{display:contents}
+    .cardview .pane{grid-column:1;grid-row:1 / span 4}
+    .cardview .head{grid-column:2;grid-row:1}
+    .cardview .info > .pv-marks,.cardview .info > .cardtext{grid-column:2}
+    .cardview .info > :not(.pv-marks):not(.cardtext){grid-column:1 / -1}
+    .cardview .box{grid-template-rows:min-content min-content min-content auto;grid-template-areas:none;
+      align-content:start} } }
+@container (max-width:22em) or ((min-width:600px) and (max-width:36rem))
+  or ((min-width:653px) and (max-width:44rem)){
   .cardview .box{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;
     grid-template-areas:'head' 'pic' 'info';overflow:auto;overscroll-behavior:contain}
   .cardview .info{overflow:visible}
-  /* Legal in under its label, the full width, rather than one format a line beside it */
   .cardview .facts dd.legal{grid-column:1 / -1}
-  .cardview .pane{width:min(100%,16rem);justify-self:center}
-  .cardview .head{flex-direction:row;align-items:flex-start} }
-/* the grid's cards one a row when two would leave each under 10 of its own ems (200% text on a
-   phone): a card name in two columns broke mid-word ("Terramorphic", "Wickerbough") */
+  .cardview .pane{--pic-out:6rem;width:min(100%,336px);justify-self:center}
+  .cardview .pane:has(.flip:not([hidden])){--pic-out:9.5rem}
+  @media (min-width:1400px){ .cardview .pane{width:min(100%,378px)} }
+  @media (max-width:700px){ .cardview .pane{width:min(100%,calc((100vw - 23px) * .44))} }
+  .cardview .head{padding:0 calc(var(--shut-w) + var(--shut-gap)) 0 0} }
 .deckview.grid{container-type:inline-size}
-@container (max-width:20em){ .deckview.grid .cards{grid-template-columns:minmax(0,1fr)} }
-/* what can be done with the card comes before where to read more about it */
 .cardview .info > .acts{order:1}.cardview .info > .more,.cardview .info > .rulings,
 .cardview .info > .prices{order:2}
 .cardview .acts .btn-outline-danger{order:99;color:var(--danger-text);font-weight:700}
-/* the red row lights up rather than darkens: red on the grey hover face was 3.6:1 (a tap leaves
-   the row hovered on a phone) */
 .cardview .acts .btn-outline-danger:hover,.cardview .acts .btn-outline-danger:focus-visible{
   color:var(--danger-text);background:var(--surface)}
-/* Copies: the word at the left, − n + at the right of its row */
-.cardview .acts .qtyctl{display:flex;flex:none;gap:.5rem}
+.cardview .acts .qtyctl{display:flex;flex:none;flex-wrap:wrap;align-items:center;gap:.5rem;max-width:100%}
 .cardview .acts .qtyctl::before{content:"Copies";flex:1 1 auto}
-.cardview .acts .qtyctl button{display:inline-flex;align-items:center;justify-content:center;width:44px;
-  min-width:44px;height:36px;min-height:36px;padding:0;border:1px solid var(--border);border-radius:10px;
+.cardview .acts .qtyctl > .steps{display:inline-flex;align-items:center;gap:.4rem;flex:none;margin-left:auto}
+.cardview .acts .qtyctl button{display:inline-flex;align-items:center;justify-content:center;width:var(--ctl);
+  min-width:var(--ctl);height:var(--ctl);min-height:var(--ctl);padding:0;border:1px solid var(--border);
+    border-radius:10px;
   background:var(--surface);font-size:1.2rem;font-weight:700}
-@media (pointer:coarse){ .cardview .acts .qtyctl button{height:44px;min-height:44px} }
 .cardview .rulings{border-top:0}
-/* Rulings and Price history open under their own row, inside the group (0.7.48: the answer showed
-   at the bottom of the viewer, away from the row the owner tapped), with a chevron that turns */
 .cardview .more > .rulings{display:block;min-height:0;padding:.6rem 1rem .75rem;background:var(--surface);
   color:var(--text);font-size:.92rem}
 .cardview .more > .rulings[hidden]{display:none}
 .cardview .more > .rulings p{margin:.15rem 0}
-.cardview .more > .rulings .btn{min-height:44px;margin:.4rem 0 0}
+.cardview .more > .rulings .btn{min-height:var(--ctl);margin:.4rem 0 0}
 .cardview .more > .cv-disc::after{content:"";flex:none;margin-left:auto;width:.5rem;height:.5rem;
   border:solid var(--text-muted);border-width:0 2px 2px 0;transform:rotate(-45deg);
   transition:transform .15s ease}

@@ -4,8 +4,6 @@
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@color/bg">
 
-    <!-- Pull to refresh (PullRefresh.kt): a pull from the top of a list page reloads it. The layer
-         wraps the page only; the app's own boxes below stay above it. -->
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout android:id="@+id/refresh"
         android:layout_width="match_parent" android:layout_height="match_parent">
         <WebView android:id="@+id/web"
@@ -33,8 +31,6 @@
             android:paddingStart="20dp" android:paddingEnd="20dp" android:textStyle="bold"
             android:background="@drawable/button_primary_bg" android:textColor="@color/button_primary_text"
             android:stateListAnimator="@null" />
-        <!-- The way out when the saved gateway never loads: the page's own menu is under this box
-             and the floating menu button is hidden over gateway pages. -->
         <Button android:id="@+id/error_change"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -43,8 +39,6 @@
             android:textColor="@color/text" />
     </LinearLayout>
 
-    <!-- A newer version of the app is out (Updater.kt): Update saves it to Downloads. Over the page's top
-         bar until Update or Later is tapped. Both buttons are 48dp tall (the 44dp touch minimum). -->
     <LinearLayout android:id="@+id/update_bar"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_gravity="top" android:layout_margin="8dp"

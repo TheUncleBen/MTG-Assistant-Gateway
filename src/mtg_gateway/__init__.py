@@ -1,3 +1,1 @@
-"""MTG Assistant Gateway: an authenticated MCP service for Magic: The Gathering deck tools."""
-
-__version__ = "0.7.48"
+__version__ = "2026.12.31"

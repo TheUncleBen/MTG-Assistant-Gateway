@@ -1,9 +1,3 @@
-"""Words a member never reads on a page: a clock time in "UTC" (the page draws every time in the
-member's own time zone; the text inside a <time> is the no-script fallback) and "API".
-
-Every page the UI matrix walks, on the same seeded account; the admin pages are for the operator
-and are left out, as is a report's Markdown export, which leaves the page as a document."""
-
 from __future__ import annotations
 
 import re

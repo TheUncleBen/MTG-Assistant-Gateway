@@ -1,8 +1,3 @@
-"""Apply a proposal without a scroll or a lecture (0.7.46 audit QG-13, QG-23; QOL-19, QOL-25):
-the review page says in one line what Apply does, with a How it works link to the Guide, the
-click guard's note is one short line, and on a phone Apply and Reject sit in a bar at the foot
-of the screen, so they are on the first screen whatever the proposal's length."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,7 +7,7 @@ import pytest
 from .test_proposal_review_browser import _proposals
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
-from .waits import SCROLL_WATCH, scrolled
+from .waits import SCROLL_WATCH, open_page, scrolled
 
 pytest.importorskip("playwright")
 
@@ -43,17 +38,14 @@ def test_apply_is_on_the_first_screen_of_a_phone(server: Server, width: int, hei
             )
             ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
             page = ctx.new_page()
-            page.goto(f"{server.base}/proposals/{edit}", wait_until="networkidle")
-            # one line, then the way to the longer story
-            apply_text = page.locator(".apply > p").first.inner_text()
+            open_page(page, f"{server.base}/proposals/{edit}")
+            apply_text = page.locator(".apply .choice-lead").first.inner_text()
             assert apply_text.count(".") <= 2 and "How it works" in apply_text, apply_text
             link = page.locator(".apply a", has_text="How it works")
             assert link.get_attribute("href") == "/guide#how-approve"
             assert "reads the result back" not in apply_text
-            # the guard's note is one short line
             hint = page.locator("form.guarded .guard-hint")
             assert len(hint.inner_text()) <= 80, hint.inner_text()
-            # Apply and Reject are on screen without a scroll, in the bar at the foot
             apply = page.locator("form.guarded button[value=apply]")
             reject = page.locator("form.guarded button[value=reject]")
             for b in (apply, reject):
@@ -61,15 +53,11 @@ def test_apply_is_on_the_first_screen_of_a_phone(server: Server, width: int, hei
                 assert box and box["y"] + box["height"] <= height and box["y"] >= 0, (box, height)
                 assert box["height"] >= 44
             assert page.evaluate("() => scrollY") == 0
-            # the bar stays at the foot as the page scrolls
             page.evaluate(SCROLL_WATCH)
             page.mouse.wheel(0, 2000)
             scrolled(page)
             box = apply.bounding_box()
             assert box["y"] + box["height"] <= height and box["y"] >= 0, box
-            # nothing hides behind it: the page's last line can be scrolled above the bar
-            # (the guard's note goes once the guard has seen the page in use, which can happen
-            # between two looks at it: one look, and none needed when the note has gone)
             hint_box = page.locator("form.guarded .guard-hint").bounding_box()
             if hint_box:
                 assert hint_box["y"] + hint_box["height"] <= box["y"] + 1, (hint_box, box)

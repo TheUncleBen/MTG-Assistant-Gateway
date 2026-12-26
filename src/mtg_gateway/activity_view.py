@@ -1,18 +1,3 @@
-"""The two Activity pages as dashboards: the admin's Activity
-(/admin/activity, everyone's audit rows) and the member's My activity (/activity, their own).
-
-Both read the audit log in pages of 25 with the filters in SQL (no silent cap: a row is kept a
-year, db.AUDIT_RETENTION_SECONDS), and share the event words, the labels and the app a row came
-from. The labels follow "Labels on the Activity pages": red Refused (the gateway turned down a
-sign-in, an app's access or an approval), red Failed, green Applied, grey Rejected (a proposal
-someone said no to, or a Deny on the consent screen). Admin actions have no label, only a grey
-shield before their name. A row shows an app only when it has a client id; otherwise a dash.
-
-An action an admin takes on a member's account is written twice (admin.py ``act``): the admin's
-row (browser client) and a copy on the member's log (administrator client). The admin page lists
-the admin's row only; the copy shows on the member's My activity.
-"""
-
 from __future__ import annotations
 
 import json
@@ -29,11 +14,10 @@ from .config import MANAGED_SETTINGS
 from .decks import ADMIN_CLIENT, BROWSER_CLIENT, DECK_LIST_LAST
 from .settings_page import FOLDED, change_line
 from .settings_page import label as setting_label
-from .theme import esc, icon
+from .theme import esc, icon, stack_css
 
 PER_PAGE = ui.PER_PAGE
 
-# -- which events carry which label -------------------------------------------------------------
 
 REFUSED_EVENTS = (
     "approval_refused",
@@ -47,8 +31,6 @@ REFUSED_EVENTS = (
     "not_in_group_refused",
     "cimd_rejected",
 )
-# The bucket of events with no client id on the pages' tiles and in the App filter ("Other";
-# it was "no app" / "No app" before, which the filter's text still finds: polish re-check Q4).
 OTHER_APP = "Other"
 FAILED_EVENTS = (
     "proposal_failed",
@@ -84,13 +66,9 @@ REPORT_EVENTS = (
     "snapshot_deleted",
 )
 ADMIN_ACTIONS = ("admin_disable", "admin_enable", "admin_revoke", "admin_unlink", "admin_delete_data")
-# admin actions written once (no member copy): the admin page's "Admin actions" counts them too
 ADMIN_ONCE = ("setting_changed", "card_model_removed")
-# one-time upgrade entries with nothing for anyone to do, and an assistant's routine token renewal
-# (hourly while in use): listed only when asked for by name
 QUIET_EVENTS = ("archidekt_sessions_sealed", "tokens_refreshed")
 
-# The admin's own row of an action on a member's account, as the admin page names it.
 ADMIN_PAGE_NAMES = {
     "admin_disable": "Account disabled",
     "admin_enable": "Account turned back on",
@@ -98,8 +76,6 @@ ADMIN_PAGE_NAMES = {
     "admin_unlink": "Archidekt link removed",
     "admin_delete_data": "Former member's data deleted",
 }
-# The acting admin's own copy on their My activity (browser client), in the first person; the
-# member's copy (administrator client) keeps EVENT_LABELS' "An administrator ... your account".
 FIRST_PERSON_NAMES = {
     "admin_disable": "You disabled a member's account",
     "admin_enable": "You turned a member's account back on",
@@ -107,7 +83,6 @@ FIRST_PERSON_NAMES = {
     "admin_delete_data": "You deleted a former member's data",
     "admin_unlink": "You unlinked a member's Archidekt account",
 }
-# The "Admin actions" widget's line: (one, more than one).
 ADMIN_ACTION_WORDS = {
     "setting_changed": ("setting changed", "settings changed"),
     "card_model_removed": ("card model removed", "card models removed"),
@@ -173,7 +148,6 @@ ICONS = {
     "card_model_removed": "trash",
 }
 
-# The error a failed row stores, in words; the code goes only in the row's details.
 ERROR_WORDS = {
     "rate_limited": outage("slow_down").removesuffix("."),
     "unavailable": outage("unavailable").removesuffix("."),
@@ -185,18 +159,14 @@ ERROR_WORDS = {
 OTHER_ERROR = "Something went wrong"
 GONE_DECK = "a deck that was removed"
 NO_DETAIL = "No detail"
-NO_NAME = "a member with no name"  # a member with neither a username nor an email on record
-NO_MEMBER = "No member"  # a row with no member recorded (a refused sign-in before any account)
+NO_NAME = "a member with no name"
+NO_MEMBER = "No member"
 
 
 def refused_label(word: str = "Refused", *, title: str = "") -> str:
-    """The red Refused label with the ban sign (theme icon "ban"), so it differs from Failed by icon
-    as well as by word."""
     return ui.label_for("refused", word=word, title=title)
 
 
-# Detail keys as words on the admin page; keys that only name a row elsewhere are left to
-# the row's details. Unmapped keys show as stored.
 DETAIL_WORDS = {
     "deck_id": "deck",
     "restores_snapshot": "restore point",
@@ -259,7 +229,6 @@ VIA_WORDS = {
     "android_app": "in the Android app",
 }
 
-# -- the filters --------------------------------------------------------------------------------
 
 KINDS_ADMIN = ("all", "refused", "failed", "admin", "proposals", "signins", "reports")
 KINDS_MEMBER = ("all", "proposals", "signins", "reports", "refused", "failed", "byadmin")
@@ -311,7 +280,6 @@ class Query:
         )
 
     def href(self, path: str, **change: Any) -> str:
-        """This list's address with ``change`` applied; a filter change starts at the first page."""
         values = {
             "kind": self.kind,
             "sub": self.member,
@@ -331,17 +299,11 @@ class Query:
         return path + ("?" + urlencode(out) if out else "")
 
 
-# -- reading the log ---------------------------------------------------------------------------
-
-
 @dataclass
 class Scope:
-    """Which rows a page may show: one member's (My activity), or everyone's but the member copies
-    of an admin's actions (the admin page)."""
-
     sub: str | None = None
     admin: bool = False
-    names: dict[str, str] = field(default_factory=dict)  # client id -> registered name
+    names: dict[str, str] = field(default_factory=dict)
 
 
 def _like(text: str) -> str:
@@ -383,12 +345,10 @@ def _kind_sql(kind: str) -> tuple[str, list[Any]]:
 
 
 class Log:
-    """The audit rows one page may show, read with SQL filters (every row a year keeps)."""
-
     def __init__(self, db: Any, scope: Scope, *, admin_label: str):
         self.db = db
         self.scope = scope
-        self.admin_label = admin_label  # the administrator client's app name on this page
+        self.admin_label = admin_label
         self._clients: list[str] | None = None
         self._events: list[str] | None = None
 
@@ -399,10 +359,8 @@ class Log:
     def _scope_sql(self) -> tuple[list[str], list[Any]]:
         if self.scope.sub is not None:
             return ["sub = ?"], [self.scope.sub]
-        # the admin page: an admin's action on a member's account once, the admin's own row
         return ["(client_id IS NULL OR client_id != ?)"], [ADMIN_CLIENT]
 
-    # the apps -----------------------------------------------------------------------------
     def clients(self) -> list[str]:
         if self._clients is None:
             where, args = self._scope_sql()
@@ -414,7 +372,6 @@ class Log:
         return self._clients
 
     def app_name(self, client_id: str | None) -> str:
-        """The app a row came from, by name only; "" for a row with no client id."""
         if not client_id:
             return ""
         if client_id == BROWSER_CLIENT:
@@ -430,8 +387,6 @@ class Log:
         )
         opts = [("", "Any app")] + [(f"app:{n}", n) for n in named] + [("website", "Website")]
         if self.scope.sub is not None:
-            # only a member's copy of an admin's action carries the administrator client; the admin
-            # page lists the admin's own row instead (from the website), so it has no such option
             opts.append(("admin", self.admin_label))
         return opts + [("other", OTHER_APP)]
 
@@ -439,10 +394,8 @@ class Log:
         if app == "website":
             return "client_id = ?", [BROWSER_CLIENT]
         if app == "admin":
-            # the admin page's Admin app: the administrator client (only member copies carry it,
-            # so it lists nothing there) and the admin's own rows are the website's
             return "client_id = ?", [ADMIN_CLIENT]
-        if app in ("none", "other"):  # "none": the value before 0.7.46's "Other" (kept links)
+        if app in ("none", "other"):
             return "client_id IS NULL", []
         if app.startswith("app:"):
             ids = [
@@ -453,7 +406,6 @@ class Log:
             return (f"client_id IN ({_marks(ids)})", ids) if ids else ("0", [])
         return "", []
 
-    # the filters ----------------------------------------------------------------------------
     def where(
         self,
         query: Query,
@@ -464,7 +416,6 @@ class Log:
     ) -> tuple[str, list[Any]]:
         where, args = self._scope_sql()
         if query.member and self.scope.sub is None:
-            # one member: their rows, and the admin's rows of an action on their account
             where.append(
                 "(sub = ? OR (event LIKE 'admin\\_%' ESCAPE '\\' AND detail_json IS NOT NULL "
                 "AND json_valid(detail_json) AND json_extract(detail_json, '$.target') = ?))"
@@ -553,11 +504,7 @@ def is_refused(event: str, detail: Mapping[str, Any]) -> bool:
     return event in REFUSED_EVENTS
 
 
-# -- one row in words --------------------------------------------------------------------------
-
-
 def status_html(event: str, detail: Mapping[str, Any], *, title: str = "") -> str:
-    """The short status label before an event's name, or "" for an event without a status."""
     if is_refused(event, detail):
         return refused_label(title=title)
     if event in FAILED_EVENTS:
@@ -579,8 +526,6 @@ def event_name(event: str, client_id: str | None, *, admin_page: bool) -> str:
 
 
 def event_html(event: str, client_id: str | None, detail: Mapping[str, Any], *, admin_page: bool) -> str:
-    """A short status label when the event has one, then its name as plain text that wraps; an
-    admin action has the grey shield and no label, any other event its icon."""
     title = event if admin_page else ""
     lbl = status_html(event, detail, title=title)
     if event in ADMIN_ACTIONS:
@@ -602,10 +547,6 @@ def error_words(code: Any) -> str:
 
 @dataclass
 class Names:
-    """The lookups a row's detail needs (no Archidekt call): deck names from the member's proposals
-    and snapshots and their deck list as last read, folder names from their folder tree as last
-    read, and members' names."""
-
     db: Any
     decks: Any = None
     _decks: dict[str, tuple[dict[str, str], set[str] | None]] = field(default_factory=dict)
@@ -621,7 +562,7 @@ class Names:
             if self.decks is not None:
                 try:
                     held = self.decks.deck_lists.last(sub, DECK_LIST_LAST)
-                except Exception:  # noqa: BLE001 - a lookup for words only
+                except Exception:
                     held = None
             if held is not None and isinstance(held[1], list):
                 listed = set()
@@ -634,8 +575,6 @@ class Names:
         return self._decks[sub]
 
     def deck(self, sub: str | None, deck_id: Any, *, own: bool = True) -> tuple[str | None, bool]:
-        """(the deck's name or None, whether it is known to be gone from the member's list). A deck
-        of someone else's (``own`` False: a like, a comment) is never judged gone by that list."""
         if not sub:
             return None, False
         names, listed = self._deck_info(sub)
@@ -644,7 +583,6 @@ class Names:
         return names.get(did), gone
 
     def proposal_deck(self, sub: str | None, proposal_id: Any) -> Any:
-        """The deck id of a proposal of the member's (rows that store only the proposal), or None."""
         if not sub or not proposal_id:
             return None
         key = (sub, str(proposal_id))
@@ -666,7 +604,7 @@ class Names:
                 if held is not None and held[1] is not None:
                     for f in self.decks._flatten_folders(held[1]).get("folders", []):
                         out[str(f["id"])] = str(f["name"])
-            except Exception:  # noqa: BLE001 - a lookup for words only
+            except Exception:
                 out = {}
             self._folders[sub] = out
         return self._folders[sub].get(str(folder_id))
@@ -680,7 +618,6 @@ class Names:
         return self._members[key]
 
 
-# Events about someone else's deck: the member's own deck list says nothing about whether it is gone.
 OTHERS_DECKS = frozenset(
     {
         "deck_voted",
@@ -701,26 +638,20 @@ def _deck_of(row: Mapping[str, Any], d: Mapping[str, Any], names: Names) -> Any:
 
 
 def _deck_html(names: Names, sub: str | None, deck_id: Any, *, link: bool, own: bool = True) -> str:
-    """The deck by name (a link on My activity); "a deck that was removed" when it is gone from
-    the member's deck list as last read. A deck the gateway has no name for: "Open the deck" on
-    My activity (never its id), the id on the admin page."""
     name, gone = names.deck(sub, deck_id, own=own)
     href = f"/decks/{quote(str(deck_id), safe='')}"
     if gone:
         return f"<span class='gone'>{GONE_DECK}</span>"
     if name:
         return f"<a href='{href}'>{esc(name)}</a>" if link else esc(name)
-    # the admin page: the deck's id stays in the opened row's details, never in the cell
     return ui.cap_link("Open the deck", href) if link else f"<span class='gone'>{GONE_DECK}</span>"
 
 
 def _member_chip(log: Any, client_id: str | None) -> str:
-    """The By column's app chip, its mark by the client (ui.client_brand)."""
     return ui.app_chip(log.app_name(client_id), client_id=client_id)
 
 
 def member_detail_html(row: Mapping[str, Any], names: Names) -> str:
-    """A row's detail on My activity: the deck and what to open, never an id."""
     event, d, sub = row["event"], _detail(row), row.get("sub")
     said = change_line(d) if event == "setting_changed" else None
     if event == "card_model_removed":
@@ -747,16 +678,15 @@ def member_detail_html(row: Mapping[str, Any], names: Names) -> str:
         "archidekt_link_failed",
         "backup_failed",
     ):
-        bits.append(esc(error_words(d["error"])))  # in words only: the code stays off a member's page
+        bits.append(esc(error_words(d["error"])))
     pid = d.get("proposal_id")
     if pid:
         href = f"/proposals/{quote(str(pid), safe='')}"
         text = "Open the proposal to see why" if event == "proposal_failed" else "Open the proposal"
         bits.append(ui.cap_link(text, href))
-    # a deleted report has no page to open (its deck, when recorded, is named above)
     if event in REPORT_EVENTS and event != "report_deleted" and d.get("report_id"):
         bits.append(ui.cap_link("Open the report", f"/history/reports/{quote(str(d['report_id']), safe='')}"))
-    if d.get("via") in VIA_WORDS and d.get("via") not in ("mcp", "app"):  # those: the By column
+    if d.get("via") in VIA_WORDS and d.get("via") not in ("mcp", "app"):
         bits.append(VIA_WORDS[d["via"]])
     if d.get("by") == "deck sync":
         bits.append("During deck sync")
@@ -780,15 +710,12 @@ def _value(v: Any) -> str:
 
 
 def admin_detail_html(row: Mapping[str, Any], names: Names) -> str:
-    """A row's detail on the admin page: the setting and card-model sentences as
-    today, any other detail as "key value" pairs in words."""
     event, d, sub = row["event"], _detail(row), row.get("sub")
     if event == "setting_changed" and (said := change_line(d)):
         return f"<span class='said'>{esc(said)}</span>"
     if event == "card_model_removed" and (said := card_model_line(d, names.member(d.get("added_by")))):
         return f"<span class='said'>{esc(said)}</span>"
     if event == "client_registered" and isinstance(hosts := d.get("redirect_hosts"), list) and hosts:
-        # where the app's sign-ins go back to, as its registration lists them (at most three hosts)
         return f"<span class='said'>Signs you back in at {esc(', '.join(str(h) for h in hosts))}</span>"
     pairs: list[str] = []
     items = list(d.items())
@@ -808,7 +735,6 @@ def admin_detail_html(row: Mapping[str, Any], names: Names) -> str:
         elif k == "target":
             shown = esc(names.member(v) or str(v))
         elif k == "tool":
-            # the tool in words; its raw name stays in the row's details (the stored detail)
             shown = esc(tool_labels.tool_name(str(v)))
         elif k == "error":
             shown = f"<span title='{esc(v)}'>{esc(error_words(v))}</span>"
@@ -822,12 +748,7 @@ def admin_detail_html(row: Mapping[str, Any], names: Names) -> str:
     return "".join(pairs) or f"<span class='none'>{NO_DETAIL}</span>"
 
 
-# -- the page parts ----------------------------------------------------------------------------
-
-
 def _counts(rows: Iterable[Any], log: Log) -> dict[str, int]:
-    """Events per app ("Claude 3", "Other 4": rows with no client id, polish re-check Q4), in the
-    order the widget lists them."""
     out: dict[str, int] = {}
     for r in rows:
         name = log.app_name(r["client_id"]) or OTHER_APP
@@ -841,7 +762,6 @@ def _problem_widget(rows: list[Any], href: str) -> str:
     refused = sum(1 for r in rows if is_refused(r["event"], _detail(r)))
     failed = sum(1 for r in rows if r["event"] in FAILED_EVENTS)
     if not refused + failed:
-        # nothing to show: no red chips at 0 and no button to an empty list (polish re-check Q3)
         return ui.widget(
             "Refused or failed", "alert", 0, unit="in 7 days", detail="Nothing refused or failed"
         )
@@ -869,7 +789,6 @@ def _list_parts(
     placeholder: str,
     now: float,
 ) -> tuple[str, list[dict[str, Any]], int]:
-    """The list's heading, chips and toolbar; the rows of this page and the total."""
     base, base_args = log.where(query, kind=False, search=search, now=now)
     chips = []
     total_all = 0
@@ -878,7 +797,6 @@ def _list_parts(
         n = log.count(f"{base} AND {sql}" if sql else base, [*base_args, *a])
         if k == "all":
             total_all = n
-        # the "Refused or failed" quick start (kind=problems) marks both chips as current
         current = query.kind == k or (query.kind == "problems" and k in ("refused", "failed"))
         chips.append(ui.Chip(KIND_WORDS[k], n, query.href(path, kind=k), current=current))
     where, args = log.where(query, search=search, now=now)
@@ -899,26 +817,22 @@ def _list_parts(
 
 
 def _chip_icons(chips_html: str) -> str:
-    """Refused and Failed differ by icon on the chips too: the ban sign and the alert sign."""
     return chips_html.replace(">Refused <span", f">{icon('ban')}Refused <span", 1).replace(
         ">Failed <span", f">{icon('alert')}Failed <span", 1
     )
 
 
 def _empty(path: str, query: Query, nothing_at_all: str) -> str:
-    """What an empty list says: nothing recorded, or nothing matching the chosen filters."""
     if query.kind == "all" and not (query.member or query.app or query.event or query.time or query.q):
         return f"<div class='ui-card'><p>{nothing_at_all}</p></div>"
     return (
-        "<div class='ui-card'><p>Nothing matches these filters. "
-        + ui.cap_link("Show all activity", path)
-        + "</p></div>"
+        "<div class='ui-card'><p>Nothing matches these filters.</p>"
+        + f"<div class='ui-actions center'>{ui.button_link('Show all activity', path)}</div>"
+        + "</div>"
     )
 
 
 def _pager(path: str, query: Query, total: int) -> str:
-    """Load more under the list (Standard 13): the next page's link, whose rows the shared
-    static/loadmore.js adds in place."""
     upto = min(total, query.offset + PER_PAGE)
     if upto < total:
         return ui.load_more(query.href(path, offset=upto), shown=upto, total=total, into=".act-table")
@@ -937,7 +851,6 @@ def _event_options(log: Log, *, admin_page: bool) -> list[tuple[str, str]]:
 def _search(
     log: Log, names: Names, *, admin_page: bool, member_sub: str | None
 ) -> Callable[[str], tuple[str, list[Any]]]:
-    """Search over the member, the event's name, the app and the detail, as SQL."""
 
     def build(q: str) -> tuple[str, list[Any]]:
         low = q.casefold()
@@ -975,7 +888,6 @@ def _search(
             if subs:
                 parts.append(f"sub IN ({_marks(subs)})")
                 args += subs
-        # setting rows by the setting's name, deck rows by the deck's name
         keys = [k for k in MANAGED_SETTINGS if low in setting_label(k).casefold()]
         for k in keys[:20]:
             parts.append("detail_json LIKE ? ESCAPE '\\'")
@@ -1001,41 +913,32 @@ def _spark(values: list[int]) -> str:
 
 
 ACT_CSS = """
-.act-page .ui-chip svg.i{width:15px;height:15px;margin-right:.3rem;vertical-align:-2px}
+.act-page .ui-chip svg.i{width:max(15px,1.0714em);height:max(15px,1.0714em);margin-right:.3rem;
+  vertical-align:-2px}
 .act-page .spark{flex:1 1 100%;display:flex;align-items:flex-end;gap:3px;height:36px;margin:.1rem 0 0}
 .act-page .spark i{flex:1;display:block;min-height:2px;background:var(--text-muted);border-radius:2px 2px 0 0}
 .act-page .spark i:last-child{background:var(--text)}
-/* the toolbar wraps as every list's does (theme.py's ui-tools rules, by the toolbar's own width):
-   its own grid of 10rem filter columns left the search 0 px wide and the page 1395 px wide at
-   1280 px with 200% text (audit N9) */
 .act-page form.ui-tools .search input{-webkit-appearance:none;appearance:none;width:100%;
   border:1px solid var(--control-border);border-radius:var(--radius)}
 .act-page form.ui-tools .f select:not(.msel-native),.act-page form.ui-tools .f .msel-btn{width:100%}
 .act-table .tr{column-gap:.75rem}
-/* with large text a widget's word can be wider than its half of a phone's row */
-/* the detail line only: a value or a label never breaks inside a word (audit 71911eba M1) */
 .act-page .wdg .det{overflow-wrap:anywhere}
 @media (max-width:599.98px){
-  /* two widgets a row on a phone, one when the text is large */
   .act-page .ui-widgets{--wdg-min:9rem}}
-/* the rows' layout follows the table's own width in its text (a container, as the lists' toolbars
-   do): the lined-up columns while they fit, the two-line rows under 61em (a 900 px viewport at
-   the pages' 14 px text) and the stacked rows under 40em (600 px). So at 200% text the When and
-   Actions columns fold instead of spilling past the page (audit N9/P2: 1200 px wide at 900 and
-   1024 px). Below 61em the column headings no longer fit */
 .act-table{container-type:inline-size}
 @container (max-width:61em){.act-table .tr.th{display:none}}
-.act-table .c-who{font-weight:700;min-width:0;overflow-wrap:anywhere}
-.act-table .c-det{display:flex;flex-wrap:wrap;gap:.2rem .6rem;font-size:.9rem;align-items:baseline;
-  overflow-wrap:anywhere}
+.act-table .c-who{font-weight:700;min-width:0;overflow-wrap:break-word}
+.act-table .c-det > .cv{display:flex;flex-wrap:wrap;gap:.2rem .6rem;align-items:baseline}
+.act-table .c-det{font-size:.9rem;
+  overflow-wrap:break-word}
 .act-table .kv{max-width:100%}
 .act-table .kv .k{color:var(--text-muted)}
 .act-table .c-btns{display:flex;justify-content:flex-end;align-items:center;gap:0;margin:-.45rem 0;
   justify-self:end}
-.act-table .c-btns .kebab{color:var(--text-muted);width:44px;height:44px}
-.act-table .c-more{display:inline-grid;place-items:center;width:44px;min-height:44px;padding:0;
+.act-table .c-btns .kebab{color:var(--text-muted);width:var(--ctl-icon);height:var(--ctl)}
+.act-table .c-more{display:inline-grid;place-items:center;width:var(--ctl);min-height:var(--ctl);padding:0;
   margin:0;color:var(--text-muted);text-decoration:none}
-.act-table .c-more svg.i{width:20px;height:20px}
+.act-table .c-more svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em)}
 .act-table .tr.open{background:var(--surface-2)}
 .act-table .tr.open .c-more svg{transform:rotate(180deg)}
 .act-table .more-body{grid-column:1 / -1;padding:.6rem 0 .25rem;margin-top:.45rem;
@@ -1046,10 +949,21 @@ ACT_CSS = """
 .act-table .more-body .btn-plain{min-height:var(--ctl)}
 """
 
+ACT_STACKED = stack_css(
+    ".act-table",
+    61,
+    46,
+    38,
+    extra="""
+  .act-table.stk.stk > .tr > :is(.c-ev,.c-btns){order:0}
+  .act-table.stk.stk > .tr > .c-btns{position:static;transform:none;margin:0 0 0 auto}
+  .act-table.stk.stk > .tr > .cel.cel{font-size:1rem;margin:0;flex:0 1 auto}
+  .act-table.stk.stk > .tr > .more-body.more-body{margin-right:0}""",
+)
 ADMIN_CSS = (
     ACT_CSS
     + """
-.act-admin .act-table .tr{grid-template-columns:15rem 6.5rem minmax(0,1fr) 7rem 6.5rem 88px}
+.act-admin .act-table .tr{grid-template-columns:15rem 6.5rem minmax(0,1fr) 8rem 6.5rem 88px}
 .act-admin .act-table .tr.th > span:last-child{text-align:right}
 @container (max-width:61em){
   .act-admin .act-table .tr.ev{grid-template-columns:auto minmax(0,1fr) auto 88px;
@@ -1059,12 +973,11 @@ ADMIN_CSS = (
   .act-admin .act-table .c-app{grid-area:app;justify-self:end} .act-admin .act-table .c-btns{grid-area:more}
   .act-admin .act-table .more-body{grid-area:auto;grid-column:1 / -1}
 }
-@container (max-width:40em){
+@container (max-width:40em) and (max-width:560.9px){
   .act-admin .act-table .tr.ev{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem;
     position:relative;padding-right:92px}
-  /* at least its longest word wide (min-content): When goes under a name that leaves it no room */
-  .act-admin .act-table .c-ev{flex:0 0 calc(100% - 6.5rem);min-width:min-content;max-width:100%;order:1}
-  .act-admin .act-table .c-when{flex:0 0 6rem;order:2;text-align:right;font-size:.86rem}
+  .act-admin .act-table .c-ev{flex:1 1 12em;min-width:min-content;max-width:100%;order:1}
+  .act-admin .act-table .c-when{flex:0 0 auto;margin-left:auto;order:2;text-align:right;font-size:.86rem}
   .act-admin .act-table .c-who{order:3;font-size:.9rem}
   .act-admin .act-table .c-app{order:4;font-size:.86rem}
   .act-admin .act-table .c-det{order:5;flex:1 1 9rem;font-size:.86rem}
@@ -1073,13 +986,15 @@ ADMIN_CSS = (
   .act-admin .act-table .more-body{order:6;flex:1 1 100%;margin-right:-88px}
 }
 """
+    + ACT_STACKED
 )
 
 MEMBER_CSS = (
     ACT_CSS
     + """
 .act-member .act-table .tr{grid-template-columns:17rem minmax(0,1fr) 8rem 6.5rem}
-.act-member .act-table .c-det{display:block;font-size:.92rem}
+.act-member .act-table .c-det{font-size:.92rem}
+.act-member .act-table .c-det > .cv{display:block}
 @container (max-width:61em){
   .act-member .act-table .tr.ev{grid-template-columns:minmax(0,1fr) auto;
     grid-template-areas:"ev when" "det app";
@@ -1087,7 +1002,7 @@ MEMBER_CSS = (
   .act-member .act-table .c-ev{grid-area:ev} .act-member .act-table .c-when{grid-area:when;justify-self:end}
   .act-member .act-table .c-det{grid-area:det} .act-member .act-table .c-app{grid-area:app;justify-self:end}
 }
-@container (max-width:40em){
+@container (max-width:40em) and (max-width:560.9px){
   .act-member .act-table .tr.ev{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem .5rem}
   .act-member .act-table .c-ev{flex:1 1 100%;order:1}
   .act-member .act-table .c-app{order:2;font-size:.86rem;align-self:center}
@@ -1095,6 +1010,7 @@ MEMBER_CSS = (
   .act-member .act-table .c-when{order:4;flex:none;margin-left:auto;font-size:.86rem}
 }
 """
+    + ACT_STACKED
 )
 
 HEAD_ADMIN = (
@@ -1103,12 +1019,7 @@ HEAD_ADMIN = (
 )
 
 
-# -- the admin's Activity page ---------------------------------------------------------------
-
-
 def admin_body(state: Any, params: Mapping[str, str], *, nav: str, now: float | None = None) -> str:
-    """/admin/activity: widgets, chips, search, filters, the lined-up list (rows open in
-    place) and paging; every row the log keeps, none capped."""
     now = time.time() if now is None else now
     path = "/admin/activity"
     db = state.db
@@ -1117,7 +1028,6 @@ def admin_body(state: Any, params: Mapping[str, str], *, nav: str, now: float | 
     log = Log(db, scope, admin_label="Admin")
     scope.names = db.client_names(c for c in log.clients() if c not in (BROWSER_CLIENT, ADMIN_CLIENT))
     names = Names(db, getattr(state, "decks", None))
-    # every member's name in one read, so the rows need no lookup each (member_name's wording)
     with db._lock:
         people = db._conn.execute(
             "SELECT sub, preferred_username, email FROM users "
@@ -1126,7 +1036,6 @@ def admin_body(state: Any, params: Mapping[str, str], *, nav: str, now: float | 
     for p in people:
         names._members[str(p["sub"])] = str(p["preferred_username"] or p["email"] or "") or NO_NAME
 
-    # widgets
     week = log.since(7 * 86400, now)
     day = [r for r in week if r["at"] >= now - 86400]
     admin_rows = [r for r in week if r["event"] in ADMIN_ACTIONS or r["event"] in ADMIN_ONCE]
@@ -1145,7 +1054,6 @@ def admin_body(state: Any, params: Mapping[str, str], *, nav: str, now: float | 
     with db._lock:
         everyone = int(db._conn.execute("SELECT COUNT(*) FROM users WHERE disabled_at IS NULL").fetchone()[0])
     day_members = len({r["sub"] for r in day if r["sub"]})
-    # one fact a span (ui.facts): a tile's narrow line never ends on a dot (re-check S5)
     app_facts = [f"From {day_members} member{'' if day_members == 1 else 's'}"] * bool(day) + [
         f"{n} {c}" for n, c in _counts(day, log).items()
     ]
@@ -1174,7 +1082,6 @@ def admin_body(state: Any, params: Mapping[str, str], *, nav: str, now: float | 
             len(admin_rows),
             unit="in 7 days",
             detail_html=ui.facts(admin_facts),
-            # at 0 no button to an empty list (as the problem tile, polish re-check Q3)
             actions=(
                 [ui.button_link("Show them", query.href(path, kind="admin", time="7d"))] if admin_rows else []
             )
@@ -1192,6 +1099,7 @@ def admin_body(state: Any, params: Mapping[str, str], *, nav: str, now: float | 
                 ui.button_link(
                     "Show this member only" if top_name == NO_NAME else f"Show {top_name} only",
                     query.href(path, sub=top[0]),
+                    holds_name=True,
                 )
             ]
             if top and top_name
@@ -1208,7 +1116,6 @@ def admin_body(state: Any, params: Mapping[str, str], *, nav: str, now: float | 
         ),
     ]
 
-    # the list
     member_opts = [("", "Everyone")] + [
         (p["sub"], str(p["preferred_username"] or p["email"] or p["sub"])) for p in people
     ]
@@ -1244,10 +1151,10 @@ def admin_body(state: Any, params: Mapping[str, str], *, nav: str, now: float | 
         ]
         table = (
             ui.table_open(
-                "15rem 6.5rem minmax(0,1fr) 7rem 6.5rem 44px",
+                "15rem 6.5rem minmax(0,1fr) 8rem 6.5rem 44px",
                 "auto minmax(0,1fr) auto 44px",
                 "1fr",
-                cls="act-table",
+                cls="act-table stk",
                 label="All activity",
             )
             + ui.table_header(cols)
@@ -1270,7 +1177,6 @@ def _admin_row(r: dict[str, Any], log: Log, names: Names, query: Query, path: st
     sub = r.get("sub")
     who_name = names.member(sub) if sub else None
     if sub and who_name:
-        # plain text, not a bare link: the row's menu and details have "Show NAME only"
         who = esc(who_name)
     else:
         who = f"<span class='none'>{NO_MEMBER}</span>"
@@ -1291,7 +1197,7 @@ def _admin_row(r: dict[str, Any], log: Log, names: Names, query: Query, path: st
     actions = []
     if sub and who_name:
         only = "Show this member only" if who_name == NO_NAME else f"Show {who_name} only"
-        actions.append(ui.button_link(only, query.href(path, sub=sub)))
+        actions.append(ui.button_link(only, query.href(path, sub=sub), holds_name=True))
     if event == "setting_changed" and isinstance(d.get("key"), str):
         spec = MANAGED_SETTINGS.get(d["key"])
         if spec is not None:
@@ -1309,13 +1215,11 @@ def _admin_row(r: dict[str, Any], log: Log, names: Names, query: Query, path: st
     return (
         f"<div class='tr ev{' open' if opened else ''}' id='ev-{rid}'>"
         f"<span class='c-ev'>{event_html(event, cid, d, admin_page=True)}</span>"
-        f"<span class='c-who'>{who}</span>"
-        f"<span class='c-det'>{admin_detail_html(r, names)}</span>"
-        f"<span class='c-app'>{ui.app_chip(app, client_id=cid)}</span>"
-        f"<span class='c-when'>{ui.when(r['at'], now=now)}</span>"
-        # the row's menu (static/admin.js: right-click, press and hold, the ⋮); without scripts the
-        # ⋮ opens the row's details, as the chevron does
-        f"<span class='c-btns'><a class='kebab' href='{esc(toggle)}' aria-label='Actions for this event' "
+        + ui.cell("Member", who, cls="c-who")
+        + ui.cell("Detail", admin_detail_html(r, names), cls="c-det")
+        + ui.cell("App", ui.app_chip(app, client_id=cid), cls="c-app")
+        + ui.cell("When", ui.when(r["at"], now=now), cls="c-when")
+        + f"<span class='c-btns'><a class='kebab' href='{esc(toggle)}' aria-label='Actions for this event' "
         f"aria-haspopup='menu' title='Menu'>{icon('more')}</a>"
         f"<a class='c-more' href='{esc(toggle)}' role='button' "
         f"aria-expanded='{'true' if opened else 'false'}' "
@@ -1324,11 +1228,7 @@ def _admin_row(r: dict[str, Any], log: Log, names: Names, query: Query, path: st
     )
 
 
-# -- the member's My activity -----------------------------------------------------------------
-
-
 def member_body(state: Any, sub: str, params: Mapping[str, str], *, now: float | None = None) -> str:
-    """/activity: the member's whole kept log as a dashboard; no ids in member text."""
     now = time.time() if now is None else now
     path = "/activity"
     db = state.db
@@ -1404,16 +1304,17 @@ def member_body(state: Any, sub: str, params: Mapping[str, str], *, now: float |
                 "17rem minmax(0,1fr) 8rem 6.5rem",
                 "minmax(0,1fr) auto",
                 "1fr",
-                cls="act-table",
+                cls="act-table stk",
                 label="All activity",
             )
             + ui.table_header([ui.Column("Event"), ui.Column("Detail"), ui.Column("By"), ui.Column("When")])
             + "".join(
                 f"<div class='tr ev'><span class='c-ev'>"
                 f"{event_html(str(r['event']), r.get('client_id'), _detail(r), admin_page=False)}</span>"
-                f"<span class='c-det'>{member_detail_html(r, names)}</span>"
-                f"<span class='c-app'>{_member_chip(log, r.get('client_id'))}</span>"
-                f"<span class='c-when'>{ui.when(r['at'], now=now)}</span></div>"
+                + ui.cell("Detail", member_detail_html(r, names), cls="c-det")
+                + ui.cell("By", _member_chip(log, r.get("client_id")), cls="c-app")
+                + ui.cell("When", ui.when(r["at"], now=now), cls="c-when")
+                + "</div>"
                 for r in rows
             )
             + "</div>"
@@ -1422,7 +1323,6 @@ def member_body(state: Any, sub: str, params: Mapping[str, str], *, now: float |
         "<div class='act-page act-member'>"
         + ui.page_head(
             "My activity",
-            # two lines on a phone at most (the page-intro rule); the rows say the rest
             "Sign-ins, assistants' changes, links and administrator actions in your name. Kept for a year.",
         )
         + ui.widgets(cards)

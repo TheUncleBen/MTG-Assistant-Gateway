@@ -1,11 +1,3 @@
-/* The deck page's release-2 boxes (deck_extras.py): Request deck help, Report deck and Report card,
-   the Registration PDF, Add a package, Lock personal categories and the contest entry. The deck
-   menu and the card menu (static/deck.js) open them through window.MtgDeckExtras.open(id, opts);
-   this file fills a box from the card it was opened for, counts words and characters, reads the
-   lists a box needs when it opens (your packages, your templates), checks the form before it
-   goes, and sends the two forms that answer in place (the PDF, the lock) without leaving the page.
-   Everything works without this file: the boxes are plain forms at the old addresses.
-   Needs static/box.js (window.MtgBox) and static/cardmenu.js (window.MtgMenu). */
 (function () {
   "use strict";
   var Menu = window.MtgMenu, Box = window.MtgBox;
@@ -59,18 +51,13 @@
   }
   function postForm(form) {
     var body = new URLSearchParams(new FormData(form));
-    // never rejects: signed out and no connection come back as {ok: false} in the site's words
     return window.MtgFetch.answer(form.getAttribute("action"), { method: "POST", body: body.toString(), form: true });
   }
 
-  // -- the Add a package box: the packages list with its chips and filters ---------------------------
-  // The list is read when the box first opens (Mine) and again as the chips, the name box (after
-  // a pause in typing, or Enter), the format or the budget change; Load more is a button that
-  // adds the next page. A package named in the address (Add to a deck… on My decks) is picked
-  // once it is listed. The filters are not part of the form: only the package goes.
   var WHOSE = {
     mine: { lbl: "Your packages", loading: "Reading your packages from Archidekt…",
       none: "You have no packages yet. Paste a package link or id, or make one on My decks.",
+      empty: ["You have no packages yet", "Paste a package link or id, or make one on ", "My decks", "/decks?show=packages"],
       nomatch: "None of your packages match.",
       bad: "Your packages could not be read. Paste a package link or id instead.",
       net: "No connection; your packages could not be read. Paste a package link or id instead." },
@@ -93,6 +80,15 @@
     var lbl = $(".lbl", wrap), moreWrap = $(".dx-more", wrap), moreBtn = moreWrap && $("button", moreWrap);
     function words() { return WHOSE[st.whose]; }
     function filtered() { return !!(st.q || st.format || st.budget); }
+    function empty(w) {
+      var box = el("div", "ui-empty panel");
+      box.appendChild(el("p", "t", w[0]));
+      var d = el("p", "d", w[1]);
+      var a = el("a", "", w[2]); a.href = w[3];
+      d.appendChild(a); d.appendChild(document.createTextNode("."));
+      box.appendChild(d);
+      return box;
+    }
     function status(text, loading) {
       var p = el("p", "muted small" + (loading ? " loading" : ""), text);
       if (loading) p.setAttribute("role", "status");
@@ -112,7 +108,6 @@
       lab.appendChild(t);
       return lab;
     }
-    // the package the link-or-id field names, when it is listed, shows as picked
     function pick() {
       var want = ($("[name=package]", box) || { value: "" }).value.trim();
       if (!/^\d+$/.test(want)) return;
@@ -150,7 +145,8 @@
         st.failed = false;
         if (!next) tree.textContent = "";
         if (!d.packages.length && !next) {
-          tree.appendChild(status(filtered() ? words().nomatch : words().none));
+          if (!filtered() && words().empty) tree.appendChild(empty(words().empty));
+          else tree.appendChild(status(filtered() ? words().nomatch : words().none));
         }
         d.packages.forEach(function (pk) { tree.appendChild(row(pk)); });
         st.more = !!d.more;
@@ -178,7 +174,6 @@
         clearTimeout(st.timer);
         st.timer = setTimeout(function () { if (q.value.trim() !== st.q) { st.q = q.value.trim(); load(false); } }, 250);
       });
-      // Enter asks at once and never sends the form
       q.addEventListener("keydown", function (e) {
         if (e.key !== "Enter") return;
         e.preventDefault();
@@ -193,8 +188,6 @@
     load(false);
   }
 
-  // -- the Add a package box's Color tag: the member's own tags, read once as the box first opens,
-  //    added to the deck's own; the dot beside the select takes the chosen tag's colour ----------------
   function colorTags(box) {
     var sel = $("#dx-ptag", box), dot = $(".dx-tagdot", box);
     if (!sel) return;
@@ -207,7 +200,7 @@
       sel.__tags = true;
       sel.addEventListener("change", swatch);
       Menu.getJSON(sel.getAttribute("data-src")).then(function (d) {
-        if (!d.ok) return;  // the deck's own tags stay on offer
+        if (!d.ok) return;
         var have = {};
         $$("option", sel).forEach(function (o) { have[o.value.split(",")[0].toLowerCase()] = true; });
         (d.tags || []).forEach(function (t) {
@@ -220,12 +213,12 @@
           sel.appendChild(o);
         });
         if (window.MtgSelect) window.MtgSelect.refresh(sel);
-      }, function () { /* no connection: the deck's own tags stay on offer */ });
+      }, function () {  });
     }
     swatch();
   }
 
-  // -- what each box does when it opens ------------------------------------------------------------
+  var lockNo = 0;
   var openers = {
     help: function (box) { $$("[data-words]", box).forEach(countWords); },
     report: function (box) {},
@@ -241,7 +234,8 @@
     withdraw: function (box) {},
     package: function (box) { packageList(box); colorTags(box); },
     lock: function (box, o) {
-      var name = o.card || "", cats = o.cats || [];
+      var name = o.card || "", cats = o.cats || [], mine = ++lockNo;
+      busy(box, false);
       retitle(box, name);
       setValue(box, "card", name);
       var sentence = $("[data-sentence]", box), left = $("[data-left]", box), ok = $$(".acts button[type=submit]", box)[0];
@@ -250,6 +244,7 @@
       left.hidden = true;
       if (ok) { ok.disabled = true; ok.setAttribute("data-gate-off", ""); }
       Menu.getJSON("/decks/api/templates").then(function (d) {
+        if (mine !== lockNo) return;
         sentence.className = "";
         if (!d.ok) { sentence.textContent = d.message || "Your category templates could not be read."; return; }
         var names = (d.templates || []).map(function (t) { return t.name; });
@@ -268,7 +263,7 @@
         sentence.appendChild(document.createTextNode(" (its categories in this deck). Saved to Binder › Lists › Default categories."));
         if (out.length) { left.hidden = false; left.textContent = "Left out, not a template: " + out.join(", ") + "."; }
         if (ok) { ok.removeAttribute("data-gate-off"); ok.disabled = false; }
-      }, function () { sentence.className = ""; sentence.textContent = "No connection; your category templates could not be read."; });
+      }, function () { if (mine !== lockNo) return; sentence.className = ""; sentence.textContent = "No connection; your category templates could not be read."; });
     }
   };
   function open(id, o) {
@@ -280,8 +275,6 @@
     return Box.openElement(box, { returnFocus: o.returnFocus || null });
   }
   window.MtgDeckExtras = { open: open };
-  // the strip's Edit or delist and the old addresses open the boxes through box.js (data-box-open);
-  // those get their counters too
   document.addEventListener("click", function (e) {
     var opener = e.target && e.target.closest ? e.target.closest("[data-box-open]") : null;
     if (!opener || e.defaultPrevented) return;
@@ -294,7 +287,28 @@
   var addressed = $(".dx-box[data-open]");
   if (addressed && openers[addressed.id] && addressed.id !== "lock" && addressed.id !== "reportcard") openers[addressed.id](addressed, {});
 
-  // -- the checks before a form goes, and the two forms answered in place ------------------------------
+  (function () {
+    var f = document.getElementById("dx-pkg-f");
+    if (!f) return;
+    var box = f.closest(".dx-box"), field = $("[name=package]", f);
+    var go = box && $("button[form='dx-pkg-f'][type=submit], .acts button[type=submit].btn-primary", box);
+    if (!field || !go) return;
+    var why = el("p", "muted small dx-why", "Pick one of your packages, or paste a package link or id, to review its cards.");
+    why.id = "dx-pkg-why";
+    f.appendChild(why);
+    go.setAttribute("aria-describedby", why.id);
+    function gate() {
+      var none = !field.value.trim();
+      if (none) go.setAttribute("data-gate-off", ""); else go.removeAttribute("data-gate-off");
+      if (go.getAttribute("aria-busy") !== "true") go.disabled = none;
+      why.hidden = !none;
+    }
+    field.addEventListener("input", gate);
+    field.addEventListener("change", gate);
+    f.addEventListener("change", gate);
+    gate();
+  })();
+
   document.addEventListener("submit", function (e) {
     var f = e.target;
     if (!f || !f.closest || !f.closest(".dx-box")) return;
@@ -325,9 +339,12 @@
     e.stopImmediatePropagation();
     clearNote(box);
     busy(box, true);
+    var opened = Box.current(), mine = box.__sent = (box.__sent || 0) + 1;
+    function settle() { if (box.__sent === mine) busy(box, false); return Box.current() === opened; }
+    function failed(text) { if (settle()) note(box, text); else toast(text, { error: true }); }
     postForm(f).then(function (d) {
-      busy(box, false);
-      if (!d.ok) { note(box, d.message || "Archidekt refused it."); return; }
+      if (!d.ok) { failed(d.message || "Archidekt refused it."); return; }
+      var here = settle();
       if (f.id === "dx-pdf-f") {
         var done = $(".dx-pdf-done", box);
         done.textContent = "Archidekt made the PDF. ";
@@ -337,15 +354,14 @@
         a.appendChild(document.createTextNode(" Open the PDF"));
         done.appendChild(a);
         done.hidden = false;
-        a.focus();
+        if (here) a.focus();
         return;
       }
       if (f.id === "dx-lock-f") {
-        var b = Box.current();
-        if (b) b.close();
+        if (here && opened) opened.close();
         if (d.verified === false) toast(d.notice || "Sent to Archidekt, but the read-back didn't confirm every change.", { error: true });
         else toast(d.notice || "Default categories saved on Archidekt and read back.", { ok: true, ms: 5000 });
       }
-    }, function () { busy(box, false); note(box, NO_CONNECTION); });
+    }, function () { failed(NO_CONNECTION); });
   }, true);
 })();

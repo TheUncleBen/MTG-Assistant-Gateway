@@ -1,32 +1,3 @@
-/* One Back for every layer over a page: window.MtgLayers. A layer is anything that opens over the
-   page and closes on its own: the boxes (static/box.js), the card and row menus (static/cardmenu.js,
-   static/deck.js), the drop-down menus (static/feedback.js), the card viewer (static/cardview.js),
-   the filter sheet and its pick-several lists (static/searchpanel.js), the printing picker
-   (static/printpick.js), a themed drop-down's list (static/select.js), the card search's Add sheet
-   (static/cardsearch.js) and the top bar's unfolded search (static/sitesearch.js). Each opens with
-   MtgLayers.open({name, close}) and tells of its own closing with MtgLayers.release(layer, then);
-   a Back that means "close this" reaches the top layer's close(true). Loaded on every page before
-   static/box.js and the page scripts (theme.py).
-
-   Audit F-1 and F-2 (eccfa3d9): a layer's own history entry was left behind as a dead Forward, or a
-   dead Back after a reload; a layer without one let Back leave the page. Three ways, picked once a
-   page:
-   - the Android app ("key"): no entry at all. The app's Back key asks the page first
-     (window.MtgBackKey(), MainActivity.kt) and goes back in the history only when no layer took
-     it; an app that does so says it (MtgNative.backKey), an older one gets the history way.
-   - Chromium on Android ("watcher"): no entry either. A CloseWatcher takes the Back gesture (the
-     browser sends it as a close request, as it does Escape) while the layer is open, and is
-     destroyed when the layer closes by itself.
-   - every other browser ("history": Safari on the iPhone, Firefox, the desktop, an older app): on a
-     phone, a touch screen in the rail range or the app, one history entry stands for "a layer is
-     open" (a desktop with a mouse has no Back key for a layer, and pushes nothing). The first layer
-     takes it, the last one closing gives it back with history.back(), and Back closes the top layer.
-     The entry is one: a layer opened while that back() is still on its way takes it again once it
-     has landed, so there are never two entries and never two backs in flight. Forward onto the
-     entry a layer gave back steps back at once (there is nothing to show); a page loaded on the
-     entry (a reload with a layer open) makes it a plain one.
-   A page script that changes the page from a layer (a link, a form) waits for a back() of ours with
-   MtgLayers.settled(go), and tells a popstate of ours from a Back press with MtgLayers.backPending(). */
 (function () {
   "use strict";
   if (window.MtgLayers) return;
@@ -36,11 +7,8 @@
   if (app && native && typeof native.backKey === "function") mode = "key";
   else if (!app && typeof window.CloseWatcher === "function" && /Android/i.test(navigator.userAgent || "")) mode = "watcher";
   else mode = "history";
-  var stack = [];  // the open layers, bottom to top: {name, close(fromBack), entry, watcher}
-  // history mode: ``owned``, the entry is on the history; ``pending``, our own back() over it has
-  // not landed; ``landing``, its popstate is being handled (this task); ``waiting``, what runs then
+  var stack = [];
   var owned = false, pending = false, landing = false, waiting = [];
-  // a phone, a touch screen in the rail range (to 1279.98 px, as theme.py draws the rail) or the app
   function phoneLike() {
     return app || (window.matchMedia && (window.matchMedia("(max-width: 599.98px)").matches ||
       window.matchMedia("(max-width: 1279.98px) and ((pointer: coarse) or (hover: none))").matches));
@@ -48,12 +16,10 @@
   function entries() { return mode === "history" && phoneLike(); }
   function wantsEntry() { return stack.some(function (l) { return l.entry; }); }
   function top() { return stack.length ? stack[stack.length - 1] : null; }
-  // the app enables its Back key while a layer is open (MainActivity.syncBackCallback)
   function tell() {
-    if (native && typeof native.layer === "function") { try { native.layer(stack.length > 0); } catch (e) { /* an older app */ } }
+    if (native && typeof native.layer === "function") { try { native.layer(stack.length > 0); } catch (e) {  } }
+    placeSoon();
   }
-  // the page's own state (Load more's pages and place: static/loadmore.js) rides on the layer's
-  // entry too, so a reload with a layer open keeps it (audit NB3)
   function pageState() {
     var s = history.state, out = {};
     if (s && typeof s === "object") for (var k in s) if (k !== "mtglayer") out[k] = s[k];
@@ -69,8 +35,6 @@
     waiting = [];
     list.forEach(function (go) { go(); });
   }
-  // runs go once a back() of ours has landed (at once when none is on its way); a Back that never
-  // reports runs it anyway after a while (this one only, so an older call's wait never hurries it)
   function settled(go) {
     if (!pending) { go(); return; }
     waiting.push(go);
@@ -83,14 +47,10 @@
     var at = stack.indexOf(layer);
     if (at < 0) return false;
     stack.splice(at, 1);
-    if (layer.watcher) { try { layer.watcher.destroy(); } catch (e) { /* gone already */ } layer.watcher = null; }
+    if (layer.watcher) { try { layer.watcher.destroy(); } catch (e) {  } layer.watcher = null; }
     tell();
     return true;
   }
-  /* spec: {name, close(fromBack), entry}. close(true) is called when Back took the layer (its entry
-     or watcher is gone: nothing to give back); the layer closes as by its × then. entry: false says
-     the layer is the page's own state (a box the address opened), so it takes no history entry;
-     the Back key and the watcher still close it. Returns the layer, for release(). */
   function open(spec) {
     var layer = { name: (spec && spec.name) || "layer", close: spec.close, entry: !(spec && spec.entry === false), watcher: null };
     stack.push(layer);
@@ -101,32 +61,23 @@
         layer.watcher = w;
       } catch (e) { layer.watcher = null; }
     } else if (entries() && layer.entry && !owned) {
-      // while a back() of ours is still landing, the popstate takes the entry instead
       if (!pending) push();
     }
     tell();
     return layer;
   }
-  /* The layer closed by itself (×, Escape, a backdrop, an item picked). ``then`` runs once its
-     history entry, if it held the last one, has been given back: a page change started before
-     that would race the back(), and the back could win (a tap on Remove… left the member on the
-     page, or took them back to it after the box had opened). */
   function release(layer, then) {
     if (!layer || !drop(layer)) { if (then) then(); return; }
     if (!owned || wantsEntry()) { if (then) then(); return; }
-    // the last layer with an entry closed: its entry goes back; the popstate is ours
     owned = false;
     pending = true;
     if (then) settled(then);
     try { history.back(); } catch (e) { pending = false; flush(); }
   }
-  // Back took the layer: it closes without giving anything back
   function fromBack(layer) {
     if (!drop(layer)) return;
     layer.close(true);
   }
-  // the app's Back key (MainActivity.kt), or a script standing in for it: the top layer closes
-  // and true comes back; false when no layer is open, so the app goes back in the history
   function backKey() {
     var t = top();
     if (!t) return false;
@@ -135,8 +86,6 @@
   }
   window.addEventListener("popstate", function (e) {
     if (pending) {
-      // our own back() landed. The page scripts' handlers run after this one in the same event:
-      // still not a Back press (landing). A layer opened meanwhile takes the entry now
       pending = false;
       landing = true;
       setTimeout(function () { landing = false; }, 0);
@@ -146,8 +95,6 @@
     }
     if (mode !== "history") return;
     if (owned) {
-      // Back took the entry: the top layer closes; a layer still open under it (the sheet under
-      // its pick-several list) takes the entry again
       owned = false;
       var t = top();
       if (t) fromBack(t);
@@ -155,28 +102,232 @@
       return;
     }
     if (e.state && e.state.mtglayer) {
-      // Forward onto the entry a layer gave back: nothing to show, so straight back
       pending = true;
       try { history.back(); } catch (err) { pending = false; }
     }
   });
-  // the page loaded on a layer's entry (a reload with a layer open, the app's pull to refresh):
-  // the layer is not back, so the entry becomes a plain one of the page
   if (history.state && history.state.mtglayer) {
     var kept = pageState();
-    try { history.replaceState(Object.keys(kept).length ? kept : null, "", location.href); } catch (e) { /* the entry stays */ }
+    try { history.replaceState(Object.keys(kept).length ? kept : null, "", location.href); } catch (e) {  }
   }
+  var NOTES = ".deck-toast, .cards-toast";
+  var PANELS = [".msel-list", ".pickm[open] > .pickm-pop", ".suggest-list", ".ctxmenu", ".mtgbox-scrim > .mtgbox",
+    ".printpick.open .ppbox", ".addsheet.open .box", ".picker .pickbox", ".sp-filters.open", ".cardview.open .box",
+    "details[open] > .menu"];
+  var HOLDS = "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=menuitem], [role=option]";
+  var PICTURES = ", img, .ph";
+  var LEAST = 72, GAP = 8, room = 0, moved = null, soon = false, late = null, held = null, nudged = [];
+  function drawn(e) { return e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden"; }
+  function panel() {
+    for (var i = 0; i < PANELS.length; i++) {
+      var all = Array.prototype.filter.call(document.querySelectorAll(PANELS[i]), drawn);
+      if (all.length) return all[all.length - 1];
+    }
+    return null;
+  }
+  function says(e) {
+    return Array.prototype.some.call(e.childNodes, function (n) { return n.nodeType === 3 && /\S/.test(n.data); });
+  }
+  function scrolls(e) {
+    return e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY);
+  }
+  function holders(p, what) {
+    var out = new Set();
+    Array.prototype.forEach.call(p.querySelectorAll("*"), function (c) {
+      if (!(c.matches(what) || says(c)) || !drawn(c)) return;
+      var at = c;
+      for (var e = c.parentElement; e; e = e.parentElement) {
+        if (scrolls(e)) at = e;
+        if (e === p) break;
+      }
+      out.add(at);
+    });
+    return Array.from(out).map(function (e) { return e.getBoundingClientRect(); });
+  }
+  function free(w, h, from, taken) {
+    var bar = document.querySelector("header.topbar"), first = Math.max(GAP, (bar ? bar.getBoundingClientRect().bottom : 0) + GAP);
+    var best = null, far = Infinity;
+    function tryAt(x, y) {
+      var d = Math.abs(x - from.left) + Math.abs(y - from.top);
+      if (d >= far) return;
+      for (var i = 0; i < taken.length; i++) {
+        var r = taken[i];
+        if (x < r.right + GAP / 2 && x + w > r.left - GAP / 2 && y < r.bottom + GAP / 2 && y + h > r.top - GAP / 2) return;
+      }
+      best = { left: x, top: y };
+      far = d;
+    }
+    tryAt(from.left, from.top);
+    if (best) return best;
+    var lastX = Math.max(from.left, window.innerWidth - w - GAP);
+    for (var y = from.top; y >= first; y -= GAP) {
+      tryAt(from.left, y);
+      for (var x = GAP; x <= lastX; x += GAP) tryAt(x, y);
+    }
+    return best;
+  }
+  function putBack() {
+    if (room) {
+      room = 0;
+      document.documentElement.classList.remove("toast-room");
+      document.documentElement.style.removeProperty("--toast-room");
+    }
+    if (moved) {
+      Object.keys(moved.set).forEach(function (k) { if (moved.el.style[k] === moved.set[k]) moved.el.style[k] = moved.was[k]; });
+      moved = null;
+    }
+  }
+  function lift(p, edge) {
+    if (!p.matches(".ctxmenu, details[open] > .menu, .suggest-list, .msel-list, .pickm-pop")) return;
+    var r = p.getBoundingClientRect();
+    if (r.bottom <= edge) return;
+    moved = { el: p, was: {}, set: {} };
+    var give = function (k, v) { moved.was[k] = p.style[k]; p.style[k] = v; moved.set[k] = p.style[k]; };
+    var least = p.matches(".suggest-list") ? 0 : Math.min(p.scrollHeight, 240, edge - GAP);
+    give("maxHeight", Math.max(edge - Math.max(GAP, r.top), least) + "px");
+    give("overflowY", "auto");
+    var over = p.getBoundingClientRect().bottom - edge;
+    if (over > 0) give("translate", "0 " + -over + "px");
+  }
+  function makeRoom(p, edge) {
+    room = Math.ceil(window.innerHeight - edge);
+    document.documentElement.style.setProperty("--toast-room", room + "px");
+    document.documentElement.classList.add("toast-room");
+    lift(p, edge);
+  }
+  function keepSeen(on, p) {
+    var was = [];
+    for (var e = on.parentElement; e; e = e.parentElement) {
+      was.push([e, e.scrollTop]);
+      if (e === p) break;
+    }
+    on.scrollIntoView({ block: "nearest" });
+    was.forEach(function (w) {
+      if (w[0].scrollTop === w[1]) return;
+      var known = nudged.filter(function (n) { return n.el === w[0] && n.to === w[1]; })[0];
+      if (known) known.to = w[0].scrollTop; else nudged.push({ el: w[0], from: w[1], to: w[0].scrollTop });
+    });
+  }
+  function at(n, spot) {
+    n.style.right = "auto";
+    n.style.bottom = "auto";
+    n.style.left = spot.left + "px";
+    n.style.top = spot.top + "px";
+  }
+  function plain(n) { ["left", "right", "top", "bottom", "maxHeight", "width"].forEach(function (k) { n.style[k] = ""; }); }
+  function place() {
+    soon = false;
+    var notes = Array.prototype.filter.call(document.querySelectorAll(NOTES), drawn);
+    var p = notes.length ? panel() : null;
+    watch(notes, p);
+    if (!notes.length) {
+      putBack();
+      nudged.forEach(function (n) { if (n.el.scrollTop === n.to) n.el.scrollTop = n.from; });
+      nudged = [];
+      return;
+    }
+    var kept = [];
+    if (p) {
+      [p].concat(Array.prototype.slice.call(p.querySelectorAll("*"))).forEach(function (e) { if (e.scrollTop > 0) kept.push([e, e.scrollTop]); });
+    }
+    putBack();
+    var box = p && p.getBoundingClientRect(), edge = window.innerHeight - GAP;
+    notes.forEach(plain);
+    var sizes = notes.map(function (n) { return n.getBoundingClientRect(); });
+    function freeOf(taken, cap) {
+      var done = [], spots = [];
+      for (var i = 0; i < notes.length; i++) {
+        var r = sizes[i], h = Math.min(r.height, cap || r.height), spot = free(r.width, h, { left: r.left, top: r.bottom - h }, done.concat(taken));
+        if (!spot) return null;
+        spot.max = h < r.height ? h + "px" : "";
+        spots.push(spot);
+        done.push({ left: spot.left, top: spot.top, right: spot.left + r.width, bottom: spot.top + h });
+      }
+      return spots;
+    }
+    var typed = document.activeElement, field = [], under = 0;
+    if (typed && typed.matches("input, textarea") && drawn(typed) && !(p && p.contains(typed))) field = [typed.getBoundingClientRect()];
+    var spots = freeOf(field.concat(box ? [box] : []));
+    if (!spots && p) spots = freeOf(field.concat(holders(p, HOLDS + PICTURES))) || freeOf(field.concat(holders(p, HOLDS)));
+    if (!spots && field.length) {
+      var small = window.innerHeight / 2 / notes.length - GAP;
+      var fit = function (taken) { for (var cap = small; !spots && cap >= LEAST; cap -= GAP) spots = freeOf(taken, cap); };
+      fit(field.concat(box ? [box] : []));
+      if (!spots && p && p.matches(".suggest-list") && box.top >= field[0].bottom - GAP) {
+        under = sizes[0].bottom - box.top - 120;
+        if (under < notes.length * (LEAST + GAP)) under = 0;
+      }
+      if (!under) fit(field);
+    }
+    if (p) notes.forEach(function (n, i) { n.style.width = sizes[i].width + "px"; });
+    if (spots) {
+      notes.forEach(function (n, i) {
+        n.style.maxHeight = spots[i].max;
+        if (spots[i].left !== sizes[i].left || spots[i].top !== sizes[i].top) at(n, spots[i]);
+      });
+    } else {
+      var foot = p && !under ? edge : sizes[0].bottom;
+      var share = under ? under : p ? Math.min(window.innerHeight / 2, Math.max(window.innerHeight - 248, window.innerHeight / 3)) : foot;
+      var most = Math.max(LEAST, (share - GAP * notes.length) / notes.length);
+      notes.forEach(function (n, i) {
+        var h = Math.min(sizes[i].height, most);
+        if (h < sizes[i].height) n.style.maxHeight = h + "px";
+        at(n, { left: sizes[i].left, top: foot - h });
+        foot -= h + GAP;
+      });
+      if (p) edge = foot;
+    }
+    var on = document.activeElement, seen = false;
+    if (p && on && on !== p && p.contains(on)) {
+      kept.forEach(function (k) { if (k[0].scrollTop !== k[1]) k[0].scrollTop = k[1]; });
+      var o = on.getBoundingClientRect(), b = p.getBoundingClientRect();
+      seen = o.bottom <= Math.min(b.bottom, window.innerHeight) && o.top >= Math.max(b.top, 0);
+    }
+    if (edge < window.innerHeight - GAP) makeRoom(p, edge);
+    kept.forEach(function (k) { if (k[0].scrollTop !== k[1]) k[0].scrollTop = k[1]; });
+    if (room && seen) keepSeen(on, p);
+  }
+  function placeSoon() {
+    if (!soon) { soon = true; requestAnimationFrame(place); }
+    clearTimeout(late);
+    late = setTimeout(place, 350);
+  }
+  function watch(notes, p) {
+    if (!window.ResizeObserver || !window.MutationObserver) return;
+    var typing = notes.length && document.activeElement && document.activeElement.closest(".suggest");
+    var now = notes.length ? notes.concat(p ? [p] : [], typing ? [typing] : []) : [];
+    if (held && held.list.length === now.length && held.list.every(function (e, i) { return e === now[i]; })) return;
+    if (held) { held.seen.disconnect(); held.grown.disconnect(); }
+    held = null;
+    if (!now.length) return;
+    var first = true;
+    held = {
+      list: now,
+      seen: new ResizeObserver(function () { if (first) { first = false; return; } placeSoon(); }),
+      grown: new MutationObserver(placeSoon)
+    };
+    now.forEach(function (e) { held.seen.observe(e); });
+    if (p) held.grown.observe(p, { childList: true, subtree: true });
+    if (typing) held.grown.observe(typing, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"] });
+  }
+  if (window.MutationObserver) new MutationObserver(function (list) {
+    if (document.querySelector(NOTES) || room || list.some(function (m) { return Array.prototype.some.call(m.removedNodes, function (n) { return n.matches && n.matches(NOTES); }); })) place();
+  }).observe(document.body, { childList: true });
+  document.addEventListener("focusin", function () { if (document.querySelector(NOTES)) placeSoon(); });
+  window.addEventListener("scroll", function () {
+    var on = document.activeElement;
+    if (!on || !on.matches("input, textarea") || !document.querySelector(NOTES)) return;
+    clearTimeout(late);
+    late = setTimeout(place, 150);
+  }, { passive: true });
+  window.addEventListener("resize", function () { if (document.querySelector(NOTES)) placeSoon(); });
   window.MtgLayers = {
+    room: function () { return room; },
     open: open, release: release, settled: settled, top: top, mode: mode,
-    // true while a back() of ours has not landed, and through the task in which it lands
     backPending: function () { return pending || landing; },
-    // the two apart: the back() is still on its way; its popstate is being handled (this task)
     inFlight: function () { return pending; },
     landing: function () { return landing; },
-    // a layer is open (one not named ``except``: the header's own search box does not count
-    // for its shortcuts)
     isOpen: function (except) { return stack.some(function (l) { return l.name !== except; }); },
-    // the Back key's way: the top layer closes (false: none was open)
     backKey: backKey
   };
   window.MtgBackKey = backKey;

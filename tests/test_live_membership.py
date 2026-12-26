@@ -1,8 +1,3 @@
-"""Removing someone at the identity provider takes effect on their next request (membership.py).
-
-The provider never tells the gateway (Authentik keeps honouring a removed member's refresh token),
-so the gateway asks its userinfo endpoint before serving any request with a session or a token."""
-
 from __future__ import annotations
 
 import asyncio
@@ -26,7 +21,6 @@ async def whoami(h: Harness, token: str):
 
 
 def grants(h: Harness, sub: str = SUB) -> list[dict]:
-    """The member's provider grants that stand for a sign-in in use (sessions', AI apps')."""
     return h.db.idp_grants_for(sub)
 
 
@@ -36,7 +30,6 @@ def live_tokens(h: Harness, sub: str = SUB) -> int:
 
 
 def asked_to_sign_in_again(r) -> bool:
-    """An AI app's request while none of the member's sign-ins is honoured: refused, tokens kept."""
     return r.status_code == 403 and r.json()["error"] == "sign_in_again"
 
 
@@ -51,7 +44,7 @@ async def test_group_removal_cuts_off_mcp_api_pages_and_refresh_at_once(tmp_path
         assert (await whoami(h, tokens["access_token"])).status_code == 200
         assert (await b.http.get("/account/details")).status_code == 200
 
-        idp.set_groups(SUB, ["someone-else"])  # removed at the provider; nothing else happens
+        idp.set_groups(SUB, ["someone-else"])
 
         assert (await whoami(h, tokens["access_token"])).status_code == 401
         api = await h.http.get("/api/v1/me", headers={"Authorization": f"Bearer {tokens['access_token']}"})
@@ -60,7 +53,6 @@ async def test_group_removal_cuts_off_mcp_api_pages_and_refresh_at_once(tmp_path
         assert page.status_code == 302 and page.headers["location"].startswith("/login")
         r = await h.token(client, grant_type="refresh_token", refresh_token=tokens["refresh_token"])
         assert r.status_code == 400 and r.json()["error"] == "invalid_grant"
-        # Everything of theirs is gone, the Archidekt session too, and it is on record.
         with h.db.tx() as c:
             assert (
                 c.execute("SELECT COUNT(*) FROM tokens WHERE sub = ? AND revoked = 0", (SUB,)).fetchone()[0]
@@ -81,30 +73,28 @@ async def test_admin_demotion_closes_the_admin_pages_on_the_next_request(
         b = Browser(h)
         await b.login("/admin")
         assert (await b.http.get("/admin/users")).status_code == 200
-        idp.set_groups(SUB, ["mtg-users"])  # still a member, no longer an admin
+        idp.set_groups(SUB, ["mtg-users"])
         assert (await b.http.get("/admin/users")).status_code == 404
-        assert (await b.http.get("/account/details")).status_code == 200  # the member pages still work
+        assert (await b.http.get("/account/details")).status_code == 200
         await b.aclose()
 
 
 async def test_deactivated_at_the_provider_is_cut_off_when_its_tokens_are_refused(
     tmp_path: Path, idp: FakeIdP
 ) -> None:
-    """The provider refusing its tokens can't be told from a refresh token that ran out (C2): the
-    AI app is refused, its tokens are kept but give nothing until the member signs in again."""
     async with running(Harness(live(tmp_path), idp)) as h:
         token = await mcp_token(h)
         idp.disabled.add(SUB)
         assert asked_to_sign_in_again(await whoami(h, token))
         assert grants(h) == []
         assert live_tokens(h) > 0
-        assert asked_to_sign_in_again(await whoami(h, token))  # still refused: nothing to ask with
+        assert asked_to_sign_in_again(await whoami(h, token))
 
 
 async def test_expired_provider_access_token_is_renewed_with_the_refresh_token(
     tmp_path: Path, idp: FakeIdP
 ) -> None:
-    idp.access_ttl = 1  # inside the renewal margin: every check refreshes first
+    idp.access_ttl = 1
     async with running(Harness(live(tmp_path), idp)) as h:
         token = await mcp_token(h)
         before = len([c for c in idp.token_calls if c.get("grant_type") == "refresh_token"])
@@ -126,7 +116,6 @@ async def test_provider_down_refuses_the_request_without_revoking(tmp_path: Path
         assert r.status_code == 503 and r.json()["error"] == "idp_unavailable"
         page = await b.http.get("/account/details", headers={"Accept": "text/html"})
         assert page.status_code == 503
-        # A refresh during the outage fails, but the refresh token is not burned.
         r = await h.token(client, grant_type="refresh_token", refresh_token=tokens["refresh_token"])
         assert r.status_code == 400 and r.json()["error"] == "invalid_request"
         idp.down = False
@@ -138,9 +127,6 @@ async def test_provider_down_refuses_the_request_without_revoking(tmp_path: Path
 
 
 async def test_sessions_from_before_the_check_must_sign_in_again(tmp_path: Path, idp: FakeIdP) -> None:
-    """With no provider tokens on file, nothing can be checked: the browser signs in again, the
-    AI app waits with its tokens and the Archidekt link kept, and a fresh website sign-in brings
-    both back."""
     async with running(Harness(live(tmp_path), idp)) as h:
         b = Browser(h)
         await b.login()
@@ -151,14 +137,13 @@ async def test_sessions_from_before_the_check_must_sign_in_again(tmp_path: Path,
         assert asked_to_sign_in_again(await whoami(h, token))
         assert (await b.http.get("/account/details")).status_code == 302
         assert h.db.get_link(SUB) is not None
-        # the way back in says why first
         r = await b.http.get("/login", params={"next": "/account"})
         assert r.status_code == 303 and r.headers["location"].startswith("/signed-out")
         page = await b.http.get(r.headers["location"])
         assert "The sign-in service asked you to sign in again" in page.text
         await b.login()
         assert (await b.http.get("/account/details")).status_code == 200
-        assert (await whoami(h, token)).status_code == 200  # the same token, no reconnect
+        assert (await whoami(h, token)).status_code == 200
         await b.aclose()
 
 
@@ -172,7 +157,7 @@ async def test_without_offline_access_the_member_signs_in_again_when_the_provide
         (grant,) = grants(h)
         assert grant["refresh_enc"] == ""
         assert (await whoami(h, token)).status_code == 200
-        idp.access_tokens.clear()  # the provider access token runs out; there is no refresh token
+        idp.access_tokens.clear()
         assert asked_to_sign_in_again(await whoami(h, token))
         with h.db.tx() as c:
             assert c.execute("SELECT 1 FROM audit_log WHERE event = 'membership_unverifiable'").fetchone()
@@ -185,11 +170,9 @@ async def test_checks_are_cached_for_the_configured_seconds(tmp_path: Path, idp:
         calls = idp.userinfo_calls
         for _ in range(3):
             assert (await whoami(h, token)).status_code == 200
-        assert idp.userinfo_calls == calls  # the sign-in just checked
+        assert idp.userinfo_calls == calls
         h.app.state.gateway.membership.forget(SUB)
         idp.set_groups(SUB, [])
-        # forgotten: the next call that waits asks the provider again (a read would ask it in the
-        # background, on the yes on file)
         assert (await _call(h, token, "apply_proposal", {"proposal_id": "nope"})).status_code == 401
 
 
@@ -228,11 +211,11 @@ async def test_signing_out_makes_the_provider_ask_for_credentials_again(tmp_path
         csrf = await b.csrf("/logout")
         r = await b.http.post("/logout", data={"csrf": csrf, "everywhere": "1"})
         assert r.status_code == 303
-        assert (await other.http.get("/account/details")).status_code == 302  # the other device too
+        assert (await other.http.get("/account/details")).status_code == 302
         r = await b.http.get("/login")
         assert "prompt=login" in r.headers["location"]
         r = await b.http.get("/login")
-        assert "prompt=login" not in r.headers["location"]  # only the first sign-in after
+        assert "prompt=login" not in r.headers["location"]
         await b.aclose()
         await other.aclose()
 
@@ -253,17 +236,16 @@ async def test_an_account_from_another_identity_provider_is_refused(tmp_path: Pa
 
 
 async def test_a_removed_member_cannot_ride_on_someone_elses_token(tmp_path: Path, idp: FakeIdP) -> None:
-    """Bearer token of one person plus the session cookie of another: both are checked."""
     async with running(Harness(live(tmp_path, admin_group="mtg-admins"), idp)) as h:
         idp.user = {**idp.user, "groups": ["mtg-users", "mtg-admins"]}
         b = Browser(h)
         await b.login("/admin")
         idp.user = {**idp.user, "sub": "user-2", "groups": ["mtg-users"]}
         other = await mcp_token(h)
-        idp.set_groups(SUB, ["mtg-users"])  # user-1 demoted
+        idp.set_groups(SUB, ["mtg-users"])
         r = await b.http.get("/admin/users", headers={"Authorization": f"Bearer {other}"})
         assert r.status_code == 404
-        idp.set_groups(SUB, [])  # user-1 removed
+        idp.set_groups(SUB, [])
         r = await b.http.get("/account/details", headers={"Authorization": f"Bearer {other}"})
         assert r.status_code == 302
         await b.aclose()
@@ -275,13 +257,13 @@ async def test_groups_only_in_the_id_token_are_read_from_a_refresh(tmp_path: Pat
     async with running(Harness(live(tmp_path), idp)) as h:
         token = await mcp_token(h)
         assert (await whoami(h, token)).status_code == 200
-        assert (await whoami(h, token)).status_code == 200  # stays a member across checks
+        assert (await whoami(h, token)).status_code == 200
         idp.set_groups(SUB, [])
         assert (await whoami(h, token)).status_code == 401
 
 
 async def test_no_groups_claim_anywhere_fails_closed(tmp_path: Path, idp: FakeIdP) -> None:
-    idp.userinfo_omit = {"groups"}  # and refreshes return no ID token
+    idp.userinfo_omit = {"groups"}
     async with running(Harness(live(tmp_path), idp)) as h:
         client = await h.register()
         code, verifier = await h.full_login(client)
@@ -292,7 +274,6 @@ async def test_no_groups_claim_anywhere_fails_closed(tmp_path: Path, idp: FakeId
             code_verifier=verifier,
             redirect_uri="https://client.test/cb",
         )
-        # refused, but not as a dead grant: nothing is revoked on an answer that decides nothing
         assert r.status_code == 400 and r.json()["error"] == "invalid_request", r.text
         with h.db.tx() as c:
             assert c.execute("SELECT 1 FROM audit_log WHERE event = 'membership_unverifiable'").fetchone()
@@ -301,7 +282,7 @@ async def test_no_groups_claim_anywhere_fails_closed(tmp_path: Path, idp: FakeId
 async def test_a_misconfigured_client_secret_refuses_requests_but_revokes_nothing(
     tmp_path: Path, idp: FakeIdP
 ) -> None:
-    idp.access_ttl = 1  # every check refreshes
+    idp.access_ttl = 1
     async with running(Harness(live(tmp_path), idp)) as h:
         token = await mcp_token(h)
         idp.refresh_error = "invalid_client"
@@ -355,8 +336,6 @@ async def test_a_provider_outage_does_not_burn_the_authorization_code(tmp_path: 
 
 
 async def test_any_idp_user_without_a_groups_claim_stays_signed_in(tmp_path: Path, idp: FakeIdP) -> None:
-    """MTG_ALLOW_ANY_IDP_USER with a provider that sends no groups (Google, Entra ID): there is no
-    group to leave, so a missing claim must not sign everyone out; a disabled account still is."""
     idp.userinfo_omit = {"groups"}
     settings = make_settings(tmp_path, required_group=None, membership_check_ttl=0)
     async with running(Harness(settings, idp)) as h:
@@ -369,10 +348,6 @@ async def test_any_idp_user_without_a_groups_claim_stays_signed_in(tmp_path: Pat
 
 
 async def test_huge_access_token_is_checked_in_a_post_body(tmp_path: Path, idp: FakeIdP) -> None:
-    """Authentik copies the ID token's claims into its access token, so an embedded avatar can
-    make it over a megabyte. A reverse proxy refuses a header that size (0.6.2 answered every page
-    with "the sign-in service can't be reached"); the check now sends it in a POST body, and a
-    removal is still seen on the next request."""
     idp.access_token_pad = 1_200_000
     async with running(Harness(live(tmp_path), idp)) as h:
         b = Browser(h)
@@ -395,8 +370,6 @@ async def test_small_access_token_still_uses_the_header(tmp_path: Path, idp: Fak
 
 
 async def test_admin_group_alone_grants_access_and_leaving_it_cuts_off(tmp_path: Path, idp: FakeIdP) -> None:
-    """An admin needs no second group to sign in; leaving the admin group (with no users group)
-    is seen on the next request like any other removal."""
     async with running(Harness(live(tmp_path, admin_group="mtg-admins"), idp)) as h:
         idp.user = {**idp.user, "groups": ["mtg-admins"]}
         b = Browser(h)
@@ -435,12 +408,12 @@ async def test_a_dropped_connection_to_userinfo_is_tried_once_more(tmp_path: Pat
             if drops:
                 drops.pop()
                 raise httpx.ConnectError("connection reset")
-            return await real(*args, **kw)  # type: ignore[arg-type]
+            return await real(*args, **kw)
 
-        h.oidc._http.get = flaky  # type: ignore[method-assign]
-        drops[:] = [1]  # one drop: the retry answers, the member never notices
+        h.oidc._http.get = flaky
+        drops[:] = [1]
         assert (await b.http.get("/account/details")).status_code == 200 and not drops
-        drops[:] = [1, 1]  # still down on the retry: refused, nothing revoked
+        drops[:] = [1, 1]
         page = await b.http.get("/account/details")
         assert page.status_code == 503 and not drops
         assert grants(h)
@@ -454,27 +427,20 @@ def _refreshes(idp: FakeIdP) -> int:
 async def test_the_provider_token_is_renewed_before_it_runs_out_not_during_a_request(
     tmp_path: Path, idp: FakeIdP, monkeypatch
 ) -> None:
-    """Speed (the owner, 25 Oct): a request that finds the provider access token run out waits for a
-    refresh and then userinfo, two round trips to the identity provider. The gateway renews it in
-    the background shortly before it runs out instead, so the request waits for userinfo only. The
-    membership check itself is unchanged: still asked before the request, every time."""
     from mtg_gateway import membership
 
     monkeypatch.setattr(membership, "RENEW_LEAD", 2)
-    # the token is past its renewal margin 4 s after it was issued: renewed in the background
-    # about 2 s in (RENEW_LEAD before that)
     idp.access_ttl = membership.EXPIRY_MARGIN + 4
     async with running(Harness(live(tmp_path), idp)) as h:
         token = await mcp_token(h)
         assert (await whoami(h, token)).status_code == 200
         before = _refreshes(idp)
         await asyncio.sleep(2.5)
-        assert _refreshes(idp) == before + 1  # renewed with no request waiting on it
+        assert _refreshes(idp) == before + 1
         during = _refreshes(idp)
         calls = idp.userinfo_calls
         assert (await whoami(h, token)).status_code == 200
-        assert _refreshes(idp) == during and idp.userinfo_calls == calls + 1  # userinfo only
-        # still asked every time: a removal takes effect on the next request as before
+        assert _refreshes(idp) == during and idp.userinfo_calls == calls + 1
         idp.set_groups(SUB, [])
         assert (await whoami(h, token)).status_code == 401
 
@@ -493,7 +459,6 @@ async def test_a_refused_background_renewal_revokes_nothing_by_itself(
         before = _refreshes(idp)
         await asyncio.sleep(2.5)
         assert _refreshes(idp) == before + 1
-        # the background renewal decides nothing: the next request's own check does, as before
         assert h.db.audit_recent(5)[0]["event"] != "membership_unverifiable"
         idp.refresh_error = None
         idp.access_ttl = 300
@@ -502,8 +467,6 @@ async def test_a_refused_background_renewal_revokes_nothing_by_itself(
 async def test_a_background_renewal_never_brings_back_a_removed_grant(
     tmp_path: Path, idp: FakeIdP, monkeypatch
 ) -> None:
-    """Security review (25 Oct): a renewal that was waiting on the provider while the member's
-    tokens were revoked (or their data deleted) stores nothing."""
     from mtg_gateway import membership
 
     monkeypatch.setattr(membership, "RENEW_LEAD", 2)
@@ -515,7 +478,7 @@ async def test_a_background_renewal_never_brings_back_a_removed_grant(
         real = checker.oidc.refresh
 
         async def slow(refresh_token: str):
-            h.db.revoke_all_for_user(SUB)  # the admin's revoke lands while Authentik answers
+            h.db.revoke_all_for_user(SUB)
             return await real(refresh_token)
 
         monkeypatch.setattr(checker.oidc, "refresh", slow)
@@ -525,9 +488,7 @@ async def test_a_background_renewal_never_brings_back_a_removed_grant(
         assert grants(h) == []
 
 
-# -- the check off a page's critical path (0.7.46) -----------------------------------------------
 def _age_last_check(h: Harness, seconds: float) -> None:
-    """Make the last check that let each of SUB's sign-ins in ``seconds`` older than it is."""
     checker = h.app.state.gateway.membership
     for holder, owner in checker._owners.items():
         if owner == SUB:
@@ -542,28 +503,24 @@ async def _background_checks(h: Harness) -> None:
 async def test_a_member_checked_recently_is_not_kept_waiting_for_the_provider(
     tmp_path: Path, idp: FakeIdP
 ) -> None:
-    """Past the cache, a page being read is answered at once and the provider asked in the
-    background (C2: the first page after a pause never waits); a write waits for the answer."""
     async with running(Harness(make_settings(tmp_path, required_group="mtg-users"), idp)) as h:
         b = Browser(h)
         await b.login()
-        _age_last_check(h, 10)  # past the 5 s cache, well inside the grace
+        _age_last_check(h, 10)
         idp.userinfo_delay = 1.0
         calls = idp.userinfo_calls
         loop = asyncio.get_running_loop()
         t0 = loop.time()
         page = await b.http.get("/account/details")
         assert page.status_code == 200
-        assert loop.time() - t0 < 0.5  # not the provider's second
+        assert loop.time() - t0 < 0.5
         await _background_checks(h)
-        assert idp.userinfo_calls == calls + 1  # asked once, in the background
-        # After a long pause, a page being read is still answered at once ...
+        assert idp.userinfo_calls == calls + 1
         _age_last_check(h, 3600)
         t0 = loop.time()
         assert (await b.http.get("/account/details")).status_code == 200
         assert loop.time() - t0 < 0.5
         await _background_checks(h)
-        # ... and a write just past the cache waits for the provider's answer.
         _age_last_check(h, 10)
         t0 = loop.time()
         await b.http.post("/theme", data={"theme": "dark"})
@@ -579,15 +536,12 @@ async def test_a_removal_ends_page_reads_after_one_page_and_refuses_the_first_wr
         await b.login()
         _age_last_check(h, 10)
         idp.set_groups(SUB, ["someone-else"])
-        # The request that starts the background check is still served ...
         assert (await b.http.get("/account/details")).status_code == 200
         await _background_checks(h)
-        # ... and the check's answer applies to the next one.
         page = await b.http.get("/account/details")
         assert page.status_code == 302 and page.headers["location"].startswith("/login")
         await b.aclose()
 
-        # The very first write past the cache is refused: it waited for the provider.
         b = Browser(h)
         idp.set_groups(SUB, ["mtg-users"])
         await b.login()
@@ -595,26 +549,23 @@ async def test_a_removal_ends_page_reads_after_one_page_and_refuses_the_first_wr
         _age_last_check(h, 10)
         idp.set_groups(SUB, ["someone-else"])
         await b.http.post("/theme", data={"csrf": csrf, "theme": "dark"})
-        assert not h.app.state.gateway.membership._background  # it waited, nothing runs after
+        assert not h.app.state.gateway.membership._background
         with h.db.tx() as c:
             assert c.execute("SELECT COUNT(*) FROM browser_sessions WHERE sub = ?", (SUB,)).fetchone()[0] == 0
-        assert "mtg_theme" not in b.http.cookies  # the write was refused
+        assert "mtg_theme" not in b.http.cookies
         await b.aclose()
 
 
 async def test_an_assistant_of_a_removed_member_is_refused_on_its_next_request(
     tmp_path: Path, idp: FakeIdP
 ) -> None:
-    """An AI app's request past the cache that is not a read tool's call waits for the provider,
-    however recently it let the member in, so a member taken out of the group is cut off on it:
-    tools/list here, as in the e2e test of the same against a real Authentik."""
     async with running(Harness(make_settings(tmp_path, required_group="mtg-users"), idp)) as h:
         b = Browser(h)
         await b.login()
         client = await h.register()
         tokens = await h.tokens_for(client)
         assert (await whoami(h, tokens["access_token"])).status_code == 200
-        _age_last_check(h, 6)  # just past the 5 s cache, as the e2e test waits
+        _age_last_check(h, 6)
         idp.set_groups(SUB, ["someone-else"])
         assert (await h.mcp(tokens["access_token"], "tools/list", {}, rid=3)).status_code == 401
         assert live_tokens(h) == 0
@@ -624,8 +575,6 @@ async def test_an_assistant_of_a_removed_member_is_refused_on_its_next_request(
 async def test_a_page_waits_for_the_provider_when_no_background_check_can_start(
     tmp_path: Path, idp: FakeIdP, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The background checks are bounded; at the bound a page waits for the answer rather than
-    being served with nobody asking the provider."""
     from mtg_gateway import membership
 
     async with running(Harness(make_settings(tmp_path, required_group="mtg-users"), idp)) as h:
@@ -640,7 +589,6 @@ async def test_a_page_waits_for_the_provider_when_no_background_check_can_start(
 
 
 async def test_no_grace_when_every_request_is_checked(tmp_path: Path, idp: FakeIdP) -> None:
-    """MTG_MEMBERSHIP_CHECK_TTL=0 still asks before every request, as it says."""
     async with running(Harness(live(tmp_path), idp)) as h:
         b = Browser(h)
         await b.login()
@@ -653,12 +601,10 @@ async def test_no_grace_when_every_request_is_checked(tmp_path: Path, idp: FakeI
 async def test_a_provider_error_on_renewal_signs_nobody_out(
     tmp_path: Path, idp: FakeIdP, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """The provider's access token ran out and its token endpoint answers 502 (or 503, or 500):
-    the answer is unknown, so the request is refused for now and every session is kept."""
     async with running(Harness(live(tmp_path), idp)) as h:
         b = Browser(h)
         await b.login()
-        idp.access_tokens.clear()  # userinfo refuses the old access token: a renewal is needed
+        idp.access_tokens.clear()
         for status in (502, 503, 504, 500):
             idp.token_status = status
             page = await b.http.get("/account/details", headers={"Accept": "text/html"})
@@ -669,8 +615,6 @@ async def test_a_provider_error_on_renewal_signs_nobody_out(
         assert not [e for e in events if e.startswith("membership_")], events
         idp.token_status = None
         assert (await b.http.get("/account/details")).status_code == 200
-        # A definite refusal (the grant is gone at the provider) does sign the member out, and the
-        # log says why.
         idp.access_tokens.clear()
         idp.refresh_tokens.clear()
         with caplog.at_level(logging.INFO, logger="mtg_gateway.membership"):
@@ -682,27 +626,20 @@ async def test_a_provider_error_on_renewal_signs_nobody_out(
 async def test_the_admin_api_waits_for_the_provider_like_the_admin_pages(
     tmp_path: Path, idp: FakeIdP
 ) -> None:
-    """0.7.46 review: a GET of /api/v1/admin/* with the browser's cookie counted as a page being
-    read, so an admin just taken out of the admin group could still read the member list during
-    the background check."""
     settings = make_settings(tmp_path, required_group="mtg-users", admin_group="mtg-admins")
     async with running(Harness(settings, idp)) as h:
         idp.user = {**idp.user, "groups": ["mtg-users", "mtg-admins"]}
         b = Browser(h)
         await b.login("/admin")
         assert (await b.http.get("/api/v1/admin/users")).status_code == 200
-        _age_last_check(h, 10)  # past the 5 s cache
-        idp.set_groups(SUB, ["mtg-users"])  # still a member, no longer an admin
+        _age_last_check(h, 10)
+        idp.set_groups(SUB, ["mtg-users"])
         r = await b.http.get("/api/v1/admin/users")
         assert r.status_code in (401, 403, 404), (r.status_code, r.text[:300])
         assert "alice" not in r.text.lower()
         await b.aclose()
 
 
-# -- an assistant's reads off the critical path too (owner decision 11-01) ---------------------------
-# "Only changes and admin wait": an assistant's call that only reads or proposes is answered at once
-# past the cache and the provider asked in the background, as for a page being read; an apply, any
-# other tool that is not read only, a website write and the admin pages and API still wait.
 async def _assistant(h: Harness) -> tuple[Browser, str]:
     b = Browser(h)
     await b.login()
@@ -735,17 +672,15 @@ async def test_an_assistant_reading_past_the_cache_is_not_kept_waiting(tmp_path:
         loop = asyncio.get_running_loop()
         t0 = loop.time()
         r = await whoami(h, token)
-        assert r.status_code == 200 and "Alice" in r.text  # the body reached the tool intact
-        assert loop.time() - t0 < 0.5  # not the provider's second
+        assert r.status_code == 200 and "Alice" in r.text
+        assert loop.time() - t0 < 0.5
         await _background_checks(h)
-        assert idp.userinfo_calls == calls + 1  # asked once, in the background
-        # a proposal is a read here too (owner decision 10-28: propose_* are read only)
+        assert idp.userinfo_calls == calls + 1
         _age_last_check(h, 10)
         t0 = loop.time()
         await _call(h, token, "withdraw_proposal", {"proposal_id": "nope"})
         assert loop.time() - t0 < 0.5
         await _background_checks(h)
-        # ... and an apply just past the cache waits for the provider's answer.
         _age_last_check(h, 10)
         t0 = loop.time()
         await _call(h, token, "apply_proposal", {"proposal_id": "nope"})
@@ -760,10 +695,8 @@ async def test_an_assistant_of_a_removed_member_reads_once_and_is_refused_next(
         b, token = await _assistant(h)
         _age_last_check(h, 6)
         idp.set_groups(SUB, ["someone-else"])
-        # The read that starts the background check is still answered ...
         assert (await whoami(h, token)).status_code == 200
         await _background_checks(h)
-        # ... and the check's answer applies to the next request.
         assert (await whoami(h, token)).status_code == 401
         assert live_tokens(h) == 0
         await b.aclose()
@@ -778,7 +711,7 @@ async def test_a_removed_members_apply_and_website_write_are_refused_at_once(
         idp.set_groups(SUB, ["someone-else"])
         r = await _call(h, token, "apply_proposal", {"proposal_id": "nope"})
         assert r.status_code == 401
-        assert not h.app.state.gateway.membership._background  # it waited, nothing runs after
+        assert not h.app.state.gateway.membership._background
         assert live_tokens(h) == 0
         await b.aclose()
 
@@ -790,7 +723,7 @@ async def test_a_removed_members_apply_and_website_write_are_refused_at_once(
         idp.set_groups(SUB, ["someone-else"])
         await b.http.post("/theme", data={"csrf": csrf, "theme": "dark"})
         assert not h.app.state.gateway.membership._background
-        assert "mtg_theme" not in b.http.cookies  # refused
+        assert "mtg_theme" not in b.http.cookies
         await b.aclose()
 
 
@@ -834,7 +767,7 @@ async def test_an_assistant_request_that_is_not_plainly_a_read_waits(
         _age_last_check(h, 6)
         idp.set_groups(SUB, ["someone-else"])
         r = await _raw_mcp(h, token, body)
-        assert r.status_code == 401, r.text  # it waited for the provider, which said no
+        assert r.status_code == 401, r.text
         assert live_tokens(h) == 0
         await b.aclose()
 
@@ -849,14 +782,13 @@ async def test_a_batch_of_reads_only_does_not_wait(tmp_path: Path, idp: FakeIdP)
             b' {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_my_proposals"}}]'
         )
         r = await _raw_mcp(h, token, body)
-        assert r.status_code != 401  # served (the SDK answers a batch as it does)
+        assert r.status_code != 401
         await _background_checks(h)
         assert live_tokens(h) == 0
         await b.aclose()
 
 
 async def test_the_admin_api_waits_for_the_provider(tmp_path: Path, idp: FakeIdP) -> None:
-    """GET /api/v1/admin/* with a session waits like the admin pages do."""
     settings = make_settings(tmp_path, required_group="mtg-users", admin_group="mtg-admins")
     async with running(Harness(settings, idp)) as h:
         idp.user = {**idp.user, "groups": ["mtg-users", "mtg-admins"]}

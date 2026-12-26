@@ -1,9 +1,3 @@
-"""A number the gateway cannot use gets a plain answer, never the framework's bare tool error.
-
-"²".isdigit() is True and int("²") raises; an offset past what SQLite stores raises too. Both used
-to end as "Error executing tool ..." with no reason and no next step.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -42,7 +36,7 @@ async def test_an_odd_number_is_answered_in_plain_words(stack: Stack, tool, args
     text = result["content"][0]["text"]
     assert not text.startswith("Error executing tool"), text
     data = structured(result)
-    if tool.startswith("list_"):  # a skip past the end is an empty page
+    if tool.startswith("list_"):
         assert data["ok"] is True and data["has_more"] is False
     else:
         assert data["ok"] is False and data["error"] in ("invalid", "not_found"), data
@@ -65,7 +59,6 @@ async def test_a_tool_that_raises_answers_with_the_house_sentence(stack: Stack, 
 
 
 def test_no_module_asks_isdigit_by_itself():
-    """The class, kept fixed: a number read out of text goes through digits.is_digits."""
     import pathlib
 
     src = pathlib.Path(__file__).parent.parent / "src" / "mtg_gateway"

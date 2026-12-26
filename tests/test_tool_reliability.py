@@ -1,7 +1,3 @@
-"""The assistant's tools as an assistant meets them: self-contained input schemas, one card-field
-spelling, compact deck reads, refusals instead of guesses, errors flagged as errors, and the
-collection and commander-search paths that used to fail quietly."""
-
 from __future__ import annotations
 
 import json
@@ -30,7 +26,6 @@ from .test_decks_and_proxy import Browser, call, linked_user, mcp_token, sse_jso
 NAV = {"Sec-Fetch-Mode": "navigate", "Accept": "text/html"}
 
 
-# -- a Mystic Forge fake in the real one's shape: every tool takes one `params` model ---------
 class NamedInput(BaseModel):
     name: str = Field(description="Card name to look up.", min_length=1)
     set_code: str | None = Field(default=None, description="Optional set code.")
@@ -64,7 +59,6 @@ def real_shaped_mystic_forge() -> MCPServer:
 
     @mf.tool(name="precon_search", description="Find precons")
     async def precon_search(params: PreconInput) -> str:
-        # what the real Mystic Forge answers when its upstream request fails (seen live 2026-10-08)
         return "Unexpected error: ProxyError: 403 Forbidden"
 
     @mf.tool(
@@ -77,7 +71,6 @@ def real_shaped_mystic_forge() -> MCPServer:
 
     @mf.tool(name="goldfish_odds", description="Hypergeometric odds")
     async def goldfish_odds(params: OddsInput) -> str:
-        # the real Mystic Forge's answers to arguments it cannot use: plain text, no error flag
         if (params.copies is None) == (params.groups is None):
             return (
                 "Provide exactly one of `copies` (flat mode) or `groups` "
@@ -108,7 +101,6 @@ async def tools(h: Harness, token: str) -> dict[str, dict]:
     return {t["name"]: t for t in listing["result"]["tools"]}
 
 
-# -- schemas ----------------------------------------------------------------------------------
 def test_inline_refs_writes_definitions_out_and_stops_at_cycles() -> None:
     schema = {
         "$defs": {"Card": {"type": "object", "properties": {"name": {"type": "string"}}}},
@@ -121,12 +113,10 @@ def test_inline_refs_writes_definitions_out_and_stops_at_cycles() -> None:
         "$ref": "#/$defs/N",
     }
     out = inline_refs(loop)
-    assert out["properties"]["next"] == {"$ref": "#/$defs/N"} and "N" in out["$defs"]  # finite
+    assert out["properties"]["next"] == {"$ref": "#/$defs/N"} and "N" in out["$defs"]
 
 
 def test_the_mana_value_schema_allows_0_to_15_as_the_tool_does() -> None:
-    """The schema assistants see bounds a custom mana value to 0-15, the same
-    range the tool enforces, so 16 to 20 are refused at the schema too."""
     prop = DeckChange.model_json_schema()["properties"]["mana_value"]
     bounds = [b for b in prop.get("anyOf", [prop]) if b.get("type") == "integer"]
     assert bounds and bounds[0]["minimum"] == 0 and bounds[0]["maximum"] == 15, prop
@@ -139,9 +129,8 @@ def test_compact_schema_drops_titles_and_null_branches_but_keeps_meaningful_null
     schema = compact_schema(DeckDetails.model_json_schema())
     text = json.dumps(schema)
     assert '"title"' not in text
-    assert schema["properties"]["name"]["type"] == "string"  # "string or null" became "string"
-    assert {"type": "null"} in schema["properties"]["edh_bracket"]["anyOf"]  # "null clears it"
-    # a property that is itself called "title" survives: only the keyword goes
+    assert schema["properties"]["name"]["type"] == "string"
+    assert {"type": "null"} in schema["properties"]["edh_bracket"]["anyOf"]
     kept = compact_schema({"type": "object", "properties": {"title": {"type": "string", "title": "Title"}}})
     assert kept == {"type": "object", "properties": {"title": {"type": "string"}}}
 
@@ -177,7 +166,7 @@ def test_card_aliases_map_old_spellings_onto_the_documented_ones() -> None:
         {"action": "add", "name": "X", "quantity": "2"},
     ):
         with pytest.raises(ValueError):
-            DeckChange.model_validate(bad)  # a boolean or a string is not a count
+            DeckChange.model_validate(bad)
     assert DeckChange.model_validate({"action": "set_quantity", "name": "X", "quantity": 0}).quantity == 0
     assert DeckDetails.model_validate({"deck_format": "EDH"}).deck_format == "edh"
     with pytest.raises(ValueError):
@@ -191,11 +180,10 @@ def test_parse_decklist_skips_and_reports_lines_that_are_not_cards() -> None:
     assert missed == ["Total: 100 cards", "https://archidekt.com/decks/1"]
 
 
-# -- the tool list ------------------------------------------------------------------------------
 async def test_every_listed_schema_is_self_contained_and_flat(stack: Stack) -> None:
     token = await mcp_token(stack.h)
     listed = await tools(stack.h, token)
-    assert "get_my_deck" not in listed and "archidekt_user" not in listed  # merged into their owners
+    assert "get_my_deck" not in listed and "archidekt_user" not in listed
     for name, tool in listed.items():
         text = json.dumps(tool["inputSchema"])
         assert "$ref" not in text and '"title"' not in text, name
@@ -203,7 +191,6 @@ async def test_every_listed_schema_is_self_contained_and_flat(stack: Stack) -> N
     change = listed["propose_deck_changes"]["inputSchema"]["properties"]["changes"]["items"]
     assert {"action", "name", "quantity", "finish", "zone"} <= set(change["properties"])
     assert change["properties"]["finish"]["enum"] == ["nonfoil", "foil", "etched"]
-    # Mystic Forge's params-wrapped tools are listed flat, and their text names the gateway owners
     named = listed["scryfall_named"]["inputSchema"]
     assert named["required"] == ["name"] and "set_code" in named["properties"]
     desc = listed["format_archidekt"]["description"]
@@ -225,13 +212,10 @@ async def test_mystic_forge_upstream_failure_is_flagged_as_an_error(stack: Stack
     out = await call(stack.h, token, "precon_search", {"query": "Aesi"})
     said = json.dumps(out)
     assert out.get("isError") is True and "UPSTREAM_ERROR" in said, out
-    assert "ProxyError" not in said and "nothing was changed" in said, out  # the gateway's own words
+    assert "ProxyError" not in said and "nothing was changed" in said, out
 
 
 async def test_research_service_argument_refusals_are_flagged_and_structured(stack: Stack) -> None:
-    """goldfish_odds answered "draws cannot exceed deck_size." and the like as a success
-    (isError false). They come back as the gateway's own refusal: flagged, error invalid,
-    error_code INVALID_ARGUMENT, with the research service's reason in the message."""
     token = await mcp_token(stack.h)
     for args, reason in [
         ({"deck_size": 10, "draws": 11, "copies": 1}, "draws cannot exceed deck_size"),
@@ -244,7 +228,6 @@ async def test_research_service_argument_refusals_are_flagged_and_structured(sta
         assert out["ok"] is False and out["error"] == "invalid", out
         assert out["error_code"] == "INVALID_ARGUMENT" and out["retryable"] is False, out
         assert reason in out["message"] and json.loads(res["content"][0]["text"]) == out
-    # an answer stays an answer
     res = await call(stack.h, token, "goldfish_odds", {"deck_size": 10, "draws": 2, "copies": 1})
     assert not res.get("isError") and "20.00%" in json.dumps(res), res
 
@@ -260,16 +243,13 @@ async def test_arguments_that_do_not_fit_get_a_flagged_structured_refusal(stack:
     out = structured(res)
     assert res.get("isError") is True and out["ok"] is False and out["error"] == "invalid"
     assert "changes[0].action must be" in out["message"] and "set_quantity" in out["message"]
-    # a refusal from the tool itself carries the error flag too
     res = await call(stack.h, token, "get_deck", {"deck_ref": "not a deck"})
     assert res.get("isError") is True and structured(res)["ok"] is False
     assert structured(res)["error_code"] == "INVALID_ARGUMENT" and structured(res)["retryable"] is False
     assert out["error_code"] == "INVALID_ARGUMENT"
-    # something that does not exist is NOT_FOUND, not a wrong argument
     raw = await call(stack.h, token, "get_proposal", {"proposal_id": "nope"})
     res = structured(raw)
     assert res["error"] == "not_found" and res["error_code"] == "NOT_FOUND" and res["retryable"] is False
-    # clients that read only the text get the same fields, as plain lines rather than JSON
     text = raw["content"][0]["text"]
     assert text.startswith("Not done: " + res["message"]), text
     for key, value in res.items():
@@ -280,8 +260,6 @@ async def test_arguments_that_do_not_fit_get_a_flagged_structured_refusal(stack:
 
 
 async def test_refusals_carry_an_error_code_by_kind() -> None:
-    """The QA round saw busy, not_found and an unreachable Scryfall all as INVALID_ARGUMENT. Each
-    kind keeps its ``error`` and gets its own error_code; busy and unavailable are retryable."""
     from types import SimpleNamespace
 
     from mtg_gateway.app import _tool_error, error_code, schema_error_middleware
@@ -317,20 +295,15 @@ async def test_refusals_carry_an_error_code_by_kind() -> None:
     assert out["isError"] is True and out["structuredContent"]["retry_after"] == 120
     assert _tool_error(DeckError("rate_limited", "wait", retry_after=30))["retry_after"] == 30
     assert error_code("something_new") == "UNKNOWN"
-    # the research proxy's busy answer is plain text: it gets the same structured refusal
     out = await run(_busy())
     sc = out["structuredContent"]
     assert out["isError"] is True and sc["error"] == "busy" and sc["error_code"] == "BUSY" and sc["retryable"]
     assert sc["message"].startswith("2 research calls") and "busy: " in out["content"][0]["text"]
-    # a success is left alone
     ok = {"content": [{"type": "text", "text": "{}"}], "structuredContent": {"ok": True}}
     assert await run(ok) is ok
 
 
 async def test_text_and_structured_error_code_agree_end_to_end(stack: Stack, monkeypatch) -> None:
-    """A ChatGPT run reported the text saying RATE_LIMITED, NOT_FOUND or FAILED_PRECONDITION while
-    the structured copy said INVALID_ARGUMENT. Over the real MCP call both copies of a refusal carry
-    the same error_code, for a busy account, a missing deck and a proposal applied twice."""
     from mtg_gateway.decks import DeckError
 
     token = await linked_user(stack)
@@ -372,7 +345,6 @@ async def test_text_and_structured_error_code_agree_end_to_end(stack: Stack, mon
         assert out["retryable"] is (kind == "rate_limited"), res
 
 
-# -- deck reads ---------------------------------------------------------------------------------
 async def test_get_deck_views_trade_detail_for_size(stack: Stack) -> None:
     token = await linked_user(stack)
     sizes = {}
@@ -383,14 +355,11 @@ async def test_get_deck_views_trade_detail_for_size(stack: Stack) -> None:
         assert ("cards" in out) == (view in ("cards", "full")), view
         assert ("decklist_text" in out) == (view in ("text", "full")), view
         assert ("archidekt_text" in out) == (view in ("export", "full")), view
-    # text and cards carry the headline statistics only (stats_brief), summary the whole (AT-31)
     assert sizes["text"] < sizes["summary"] < sizes["full"] and sizes["cards"] < sizes["full"]
     default = structured(await call(stack.h, token, "get_deck", {"deck_ref": "42"}))
     assert default["view"] == "text" and "decklist_text" in default
-    # rules text needs card rows: asked with a view that has none, it comes with the cards view
     rules = structured(await call(stack.h, token, "get_deck", {"deck_ref": "42", "include_text": True}))
     assert rules["view"] == "cards" and all("oracle_text" in c for c in rules["cards"])
-    # an own private deck still reads through the one tool, and the owner field says whose it is
     stack.ark.private.add(42)
     mine = structured(await call(stack.h, token, "get_deck", {"deck_ref": "42", "view": "summary"}))
     assert mine["ok"] and mine["owner"] == "alice"
@@ -412,7 +381,6 @@ async def test_compare_decks_refuses_a_reference_it_cannot_read(stack: Stack) ->
     assert out["unread_lines"] == {"a": ["Total: 2"]}
     changed = json.dumps(out)
     assert "Island" in changed and "Sol Ring" in changed
-    # a card listed twice counts both lines: 2 -> 3 is one more copy, not 1 -> 3
     assert {"name": "Sol Ring", "before": 2, "after": 3} in out["changed"], out
     both = structured(
         await call(stack.h, token, "compare_decks", {"a": "42", "a_list": "1 Sol Ring", "b": "42"})
@@ -420,7 +388,6 @@ async def test_compare_decks_refuses_a_reference_it_cannot_read(stack: Stack) ->
     assert both["ok"] is False and "not both" in both["message"]
 
 
-# -- proposals ----------------------------------------------------------------------------------
 async def test_proposal_list_carries_a_summary_and_rejections_a_closed_at(manual: Stack) -> None:
     token = await linked_user(manual)
     p = structured(
@@ -453,8 +420,6 @@ async def test_new_deck_size_and_fuzzy_scan_warnings(manual: Stack) -> None:
 
 
 async def test_a_scan_session_with_unfound_cards_says_they_are_left_out(manual: Stack) -> None:
-    """Live test 11-10: a scan session's unresolved names were dropped from a new deck or an edit
-    without a word, so the assistant could not tell the user that a scanned card was missing."""
     token = await linked_user(manual)
     saved = structured(
         await call(
@@ -467,11 +432,9 @@ async def test_a_scan_session_with_unfound_cards_says_they_are_left_out(manual: 
     )
     left_out = [w for w in checked["warnings"] if "Notacard Xyzzy" in w]
     assert left_out and "left out" in left_out[0] and "ask the user" in left_out[0], checked["warnings"]
-    # one card is "1 card", not "1 cards"
     assert "deck has 1 card; commander wants 100" in checked["warnings"], checked["warnings"]
 
 
-# -- collection ---------------------------------------------------------------------------------
 async def test_the_assistant_applies_its_own_collection_proposal_in_auto_mode(stack: Stack) -> None:
     token = await linked_user(stack)
     p = structured(
@@ -492,7 +455,7 @@ def manual_rows(stack: Stack) -> list[dict]:
 
 async def test_a_collection_write_archidekt_did_not_keep_is_not_verified(stack: Stack) -> None:
     class Forgetful(dict):
-        def __setitem__(self, key, value) -> None:  # answers the write, keeps nothing
+        def __setitem__(self, key, value) -> None:
             pass
 
     token = await linked_user(stack)
@@ -510,12 +473,10 @@ async def test_a_manual_collection_proposal_carries_the_in_chat_card(manual: Sta
     assert any("ui" in str(k) for k in meta), meta
     res = await call(manual.h, token, "propose_collection_changes", {"add": ["Sol Ring"]})
     assert (res.get("_meta") or {}).get("mtg/approval"), res
-    assert "mtg/approval" not in json.dumps(res["structuredContent"])  # never in the model's context
+    assert "mtg/approval" not in json.dumps(res["structuredContent"])
 
 
 async def test_the_apply_line_names_the_collection_on_a_collection_proposal(manual: Stack) -> None:
-    """The review page's bold line under "Apply to Archidekt?" says what the apply writes to: the
-    collection on a collection proposal, the deck on a deck proposal."""
     token = await linked_user(manual)
     col = structured(await call(manual.h, token, "propose_collection_changes", {"add": ["Sol Ring"]}))
     deck = structured(
@@ -529,12 +490,11 @@ async def test_the_apply_line_names_the_collection_on_a_collection_proposal(manu
     b = Browser(manual.h)
     await b.login(f"/proposals/{col['proposal_id']}")
     page = await b.http.get(f"/proposals/{col['proposal_id']}")
-    assert "writes these changes to your binder on Archidekt" in page.text, page.text[-3000:]
+    assert "Undo can put your binder back." in page.text, page.text[-3000:]
     page = await b.http.get(f"/proposals/{deck['proposal_id']}")
-    assert "writes these changes to your deck on Archidekt" in page.text
+    assert "Undo can put your deck back." in page.text
 
 
-# -- search -------------------------------------------------------------------------------------
 async def test_search_decks_finds_a_commander_by_part_of_its_name(stack: Stack) -> None:
     token = await mcp_token(stack.h)
     exact = structured(
@@ -556,7 +516,6 @@ async def test_search_decks_limit_and_owner(stack: Stack) -> None:
     token = await mcp_token(stack.h)
     one = structured(await call(stack.h, token, "search_decks", {"limit": 1}))
     assert len(one["decks"]) == 1, one and one["more_on_page"] is True
-    # one user's public decks (what archidekt_user listed): their private deck 43 never shows
     alice = structured(
         await call(stack.h, token, "search_decks", {"owner": "alice", "order_by": "-updatedAt"})
     )
@@ -579,7 +538,6 @@ async def test_search_page_finds_a_commander_by_part_of_its_name(stack: Stack) -
         await b.aclose()
 
 
-# -- scan tools ---------------------------------------------------------------------------------
 async def test_card_printings_filters_and_limits(stack: Stack) -> None:
     token = await mcp_token(stack.h)
     name = "Aesi, Tyrant of Gyre Strait"
@@ -591,7 +549,6 @@ async def test_card_printings_filters_and_limits(stack: Stack) -> None:
     assert len(one["cards"]) == 1 and one["truncated"] is True
 
 
-# -- health check -------------------------------------------------------------------------------
 async def test_health_check_reports_the_research_service(stack: Stack) -> None:
     r = await stack.h.http.get("/healthz")
     assert r.status_code == 200 and r.json() == {"status": "ok"}
@@ -609,12 +566,10 @@ async def test_health_check_notices_the_research_service_is_down(tmp_path: Path,
     proxy = MysticForgeProxy("http://mf.test/mcp", client_factory=Down)
     async with running(Harness(settings, idp, mf_proxy=proxy)) as h:
         r = await h.http.get("/healthz")
-        # still 200: the gateway's own pages work, so the container must not be restarted for it
         assert r.status_code == 200, r.text
         assert r.json() == {"status": "degraded"}
 
 
-# -- linking Archidekt --------------------------------------------------------------------------
 async def test_linking_archidekt_needs_the_risk_note_acknowledged(stack: Stack) -> None:
     b = Browser(stack.h)
     await b.login("/account")
@@ -636,13 +591,12 @@ async def test_linking_archidekt_needs_the_risk_note_acknowledged(stack: Stack) 
             },
         )
         assert r.status_code == 400 and "Tick the box" in r.text
-        assert stack.h.app.state.gateway.db.get_link("user-1") is None  # nothing linked, nothing sent
-        assert (await b.link("alice", "pw-alice")).status_code == 303  # with the tick it links
+        assert stack.h.app.state.gateway.db.get_link("user-1") is None
+        assert (await b.link("alice", "pw-alice")).status_code == 303
     finally:
         await b.aclose()
 
 
-# -- Archidekt sign-ins stay out of reach -------------------------------------------------------
 def _linked_db(tmp_path: Path, marker: str):
     from mtg_gateway.db import Database
 
@@ -659,7 +613,7 @@ def test_backups_carry_no_archidekt_session(tmp_path: Path) -> None:
     db = _linked_db(tmp_path, marker)
     out = export_now(db, tmp_path / "b", keep_days=14)
     assert marker.encode() not in out.read_bytes()
-    assert db.get_link("u1") is not None  # the live link is untouched
+    assert db.get_link("u1") is not None
     db.close()
 
 
@@ -667,7 +621,7 @@ def test_unlinking_leaves_no_copy_of_the_session_on_disk(tmp_path: Path) -> None
     marker = "gAAAAA-SECRET-MARKER-" + "y" * 40
     db = _linked_db(tmp_path, marker)
     assert db.revoke_link("u1")
-    for f in (tmp_path / "d").iterdir():  # the database and its WAL alike
+    for f in (tmp_path / "d").iterdir():
         assert marker.encode() not in f.read_bytes(), f.name
     db.close()
 
@@ -679,14 +633,12 @@ def test_settings_never_print_their_secrets(tmp_path: Path) -> None:
         assert secret and secret not in shown
 
 
-# -- deck organisation through a details proposal -----------------------------------------------
 async def test_folder_tags_and_cover_go_through_a_details_proposal(stack: Stack) -> None:
     token = await linked_user(stack)
     ark = stack.ark
     uid = "be68e315-ffef-40a8-8a46-1c042b148c03"
-    ark.decks[42]["cards"][0]["card"]["uid"] = uid  # the fixture deck has no Scryfall ids
+    ark.decks[42]["cards"][0]["card"]["uid"] = uid
     cover_name = ark.decks[42]["cards"][0]["card"]["oracleCard"]["name"]
-    # 901, not 501: the fake gives the backup folder made during the apply the ids from 501 up
     ark.folders["alice"] = [{"id": 901, "name": "Cube", "private": False, "parentFolder": 1077}]
     details = {"folder": "cube", "add_tags": ["budget", "Spicy"], "cover": cover_name}
     p = structured(await call(stack.h, token, "propose_deck_details", {"deck_id": "42", "details": details}))
@@ -694,12 +646,12 @@ async def test_folder_tags_and_cover_go_through_a_details_proposal(stack: Stack)
     diff = p["diff"]
     assert "Folder: No folder → Cube" in diff, diff
     assert "Deck tags: none → budget, Spicy (adds budget, Spicy)" in diff, diff
-    assert f"Cover image: automatic → {cover_name}" in diff  # Archidekt picks it now: said so
+    assert f"Cover image: automatic → {cover_name}" in diff
     tags_row = next(r for r in p["rows"] if r.get("field") == "tags")
     assert tags_row["added"] == ["budget", "Spicy"] and tags_row["removed"] == []
-    assert ark.deck_tags.get(42, []) == [] and 42 not in ark.deck_folder  # nothing sent yet
+    assert ark.deck_tags.get(42, []) == [] and 42 not in ark.deck_folder
     a = structured(await call(stack.h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
-    if a.get("error") == "browser_required":  # the member's mode asks them: apply as they would
+    if a.get("error") == "browser_required":
         b = Browser(stack.h)
         await b.login()
         csrf = await b.csrf("/proposals")
@@ -714,7 +666,6 @@ async def test_folder_tags_and_cover_go_through_a_details_proposal(stack: Stack)
     assert ark.deck_folder[42] == 901
     assert [x["name"] for x in ark.deck_tags[42]] == ["budget", "Spicy"]
     assert ark.updates[-1]["customFeatured"].endswith(f"/{uid}.webp?11") and "featured" not in ark.updates[-1]
-    # a tag Archidekt doesn't have is refused when the proposal is made, not when it is applied
     new = structured(
         await call(
             stack.h, token, "propose_deck_details", {"deck_id": "42", "details": {"add_tags": ["gwtest"]}}
@@ -722,7 +673,6 @@ async def test_folder_tags_and_cover_go_through_a_details_proposal(stack: Stack)
     )
     assert new["ok"] is False and "no deck tag called “gwtest”" in new["message"], new
     assert ark.tag_creates == 0
-    # the next change names the cover it replaces and the tag it takes off
     other = ark.decks[42]["cards"][1]
     other["card"]["uid"] = "58b26011-e103-45c4-a253-900f4e6b2eeb"
     swap = {"cover": other["card"]["oracleCard"]["name"], "remove_tags": ["Spicy"]}
@@ -731,7 +681,6 @@ async def test_folder_tags_and_cover_go_through_a_details_proposal(stack: Stack)
     assert f"Cover image: {cover_name} → {swap['cover']}" in q["diff"], q["diff"]
     assert "Deck tags: budget, Spicy → budget (removes Spicy)" in q["diff"], q["diff"]
     await call(stack.h, token, "reject_proposal", {"proposal_id": q["proposal_id"]})
-    # taking a tag off names a tag the deck has; anything else is refused before any proposal
     off = structured(
         await call(
             stack.h, token, "propose_deck_details", {"deck_id": "42", "details": {"remove_tags": ["nope"]}}
@@ -743,12 +692,10 @@ async def test_folder_tags_and_cover_go_through_a_details_proposal(stack: Stack)
             stack.h, token, "propose_deck_details", {"deck_id": "42", "details": {"folder": "Nowhere"}}
         )
     )
-    assert bad["ok"] is False and "Cube" in bad["message"]  # the error lists the folders there are
+    assert bad["ok"] is False and "Cube" in bad["message"]
 
 
 async def test_one_tag_named_twice_is_added_once(stack: Stack) -> None:
-    """["Spicy", "spicy", "SPICY "] are one Archidekt tag: the proposal adds it once, so the
-    apply cannot fail halfway on a second add of a tag the deck by then has."""
     token = await linked_user(stack)
     ark = stack.ark
     details = {"add_tags": ["Spicy", "spicy", "SPICY ", "budget"]}
@@ -757,7 +704,7 @@ async def test_one_tag_named_twice_is_added_once(stack: Stack) -> None:
     tags_row = next(r for r in p["rows"] if r.get("field") == "tags")
     assert tags_row["added"] == ["Spicy", "budget"], tags_row
     a = structured(await call(stack.h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
-    if a.get("error") == "browser_required":  # the member's mode asks them: apply as they would
+    if a.get("error") == "browser_required":
         b = Browser(stack.h)
         await b.login()
         csrf = await b.csrf("/proposals")
@@ -786,7 +733,6 @@ async def test_new_deck_cards_keep_the_etched_and_foil_finish(manual: Stack) -> 
     assert finishes == {"Sol Ring": "Etched", "Swamp": "Foil", "Island": ""}, finishes
 
 
-# -- a name a scan guessed is flagged on the proposal ---------------------------------------------
 def _fuzzy_scan(stack: Stack, sub: str = "user-1") -> None:
     now = 1_700_000_000
     stack.h.app.state.gateway.scan.store.save(
@@ -833,7 +779,7 @@ async def test_a_guessed_name_is_flagged_on_the_proposal_the_review_and_the_card
     assert p["guessed_names"] == [{"name": "Sol Ring", "read_as": "Sol Rimg"}], p
     assert "name guessed from “Sol Rimg”" in p["diff"]
     island = next(r for r in p["rows"] if r.get("name") == "Island")
-    assert "guessed_from" not in island  # an exact scan match is not flagged
+    assert "guessed_from" not in island
     b = Browser(manual.h)
     await b.login(f"/proposals/{p['proposal_id']}")
     page = await b.http.get(f"/proposals/{p['proposal_id']}")
@@ -866,7 +812,6 @@ async def test_no_scan_means_no_flag(manual: Stack) -> None:
     assert p["ok"] and "guessed_names" not in p and "guessed" not in p["diff"]
 
 
-# -- a simulation that was asked for and failed fails the result ------------------------------------
 async def test_with_mystic_forge_down_a_requested_simulation_fails_at_the_top(stack: Stack) -> None:
     class Down:
         async def __aenter__(self):
@@ -894,7 +839,6 @@ async def test_with_mystic_forge_down_a_requested_simulation_fails_at_the_top(st
             assert out["ok"] is False and out["error"] == "simulation_failed", (name, out)
             assert res["isError"] is True, (name, res)
             assert "did not run" in out["message"] and "still valid" in out["message"], out
-        # asked for nothing to simulate: the report is a success
         plain = structured(
             await call(stack.h, token, "run_deck_report", {"deck_ref": "42", "simulate": False})
         )
@@ -918,12 +862,10 @@ async def test_a_report_without_a_simulation_is_not_reused_for_one_that_asks(sta
     first = structured(await call(stack.h, token, "run_deck_report", {"deck_ref": "42", "simulate": False}))
     assert first["ok"] is True and "goldfish_run" not in ran, first
     second = structured(await call(stack.h, token, "run_deck_report", {"deck_ref": "42", "simulate": True}))
-    # the earlier report had no simulation, so this one runs it instead of reporting a failure
     assert second.get("reused") is not True and "goldfish_run" in ran, second
     assert second.get("error") != "simulation_failed", second
 
 
-# -- Commander searches leave out Arena- and MTGO-only cards ------------------------------------
 class SearchInput(BaseModel):
     query: str = Field(description="Scryfall search query.")
 
@@ -933,8 +875,6 @@ def test_paper_search_query_only_for_commander_searches_without_a_game() -> None
 
     for q in ("t:dragon f:commander", "is:commander t:angel", "t:angel id<=wu legal:brawl"):
         assert paper_search_query(q) == q + " game:paper", q
-    # a color identity with no format named is a Commander deck's search: only Commander-legal
-    # cards (no Un-cards); a format named keeps its own (assistant tool review, 2026-10-28)
     for q in ("t:angel id<=wu", "o:flying commander:wu"):
         assert paper_search_query(q) == q + " game:paper f:commander", q
     assert paper_search_query("t:cat or t:dog id<=r") == "(t:cat or t:dog id<=r) game:paper f:commander"
@@ -947,7 +887,7 @@ def test_paper_search_query_only_for_commander_searches_without_a_game() -> None
     ):
         assert paper_search_query(q) == q, q
     long = "id<=wu " + "x" * 490
-    assert paper_search_query(long) == long  # adding it would pass the query limit
+    assert paper_search_query(long) == long
 
 
 async def test_a_commander_search_through_the_proxy_asks_for_paper_cards() -> None:
@@ -970,9 +910,6 @@ async def test_a_commander_search_through_the_proxy_asks_for_paper_cards() -> No
 
 
 async def test_an_upstream_failure_is_said_in_the_gateways_own_words() -> None:
-    """The research service's failure text ("Scryfall API error (503) ... <html>", "Unexpected
-    error: ProxyError") is not passed on: the result says which source did not answer, that
-    nothing was changed and what to do next."""
     from mcp import types
 
     from mtg_gateway.mf_proxy import _rewrite_result

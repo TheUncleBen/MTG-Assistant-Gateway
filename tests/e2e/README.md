@@ -44,6 +44,18 @@ What it checks (`run.sh test`, pytest):
 - `test_08_live_membership.py`: removing a member from the group in Authentik cuts them off on their next request (the access token is refused, the refresh fails) within `MTG_MEMBERSHIP_CHECK_TTL`. Authentik itself keeps honouring a removed member's refresh token, so this proves the gateway's own live membership check against the real provider.
 - `test_09_profile_picture.py`: a picture uploaded in Authentik reaches the account icon (`/account/avatar`) through the optional scope mapping in [docs/IDP-AUTHENTIK.md](../../docs/IDP-AUTHENTIK.md), which `authentik_setup.py` installs exactly as printed there; a member without one gets initials.
 
+Everything the suite deploys besides the gateway's own stack file (`stacks/edge-stack.yml`,
+`stacks/test-overrides.yml`) is for tests only: the passwords in it are fixtures, so never deploy it
+in production. The edge stack lists the test network in `AUTHENTIK_LISTEN__TRUSTED_PROXY_CIDRS`,
+because that network is a public range, which Authentik doesn't trust by default: without it,
+Authentik 2026.8 ignores `X-Forwarded-Proto` and builds `http://` links that the HTTPS sign-in page
+refuses to load ([docs/IDP-AUTHENTIK.md](../../docs/IDP-AUTHENTIK.md) has the same advice for a real
+proxy).
+
+Authentik has twice refused a correct password in CI, for a reason that was never found, so the
+sign-in helper offers it up to three times and records each refusal
+([docs/KNOWN-GAPS.md](../../docs/KNOWN-GAPS.md#the-tests-themselves)).
+
 Test users (passwords are generated per run and written to `.generated/authentik.json`):
 
 | User | Authentik groups | Expected |

@@ -228,6 +228,10 @@ reach past the stack, so if your old version is older than the one named, also:
   serves that file. Not wanted? Turn off **Keep a local copy of card printings** on the Settings
   page (General): the copy is deleted at once and nothing more is downloaded
   ([SCANNING.md](SCANNING.md#operator-notes)).
+- **0.7.47 or older:** Forge moves to version 2.0.16 (image `2.0.16-mag1`), which the new stack
+  file pulls by itself. It knows the Star Trek cards and most Unfinity cards. Its computer
+  players changed too, so a report from before the update and one after can differ: compare
+  reports run on the same Forge version.
 - **0.7.45 or older:** a few steps for your members, which you may want to pass on:
   - **Update the Android app** from inside the app (it offers the update) after the gateway
     update. Auto opening the phone's camera already scanning, pull to refresh, push notifications
@@ -243,9 +247,22 @@ reach past the stack, so if your old version is older than the one named, also:
     `propose_deck_help`, `propose_report` and `propose_contest_entry` are now one tool,
     `propose_account_action`; a script that calls the old names must switch. Assistants pick up
     the new tool by themselves.
-- **0.7.47 or older:** the research image moves to `1.3.2-mag9` (two library security updates,
-  nothing else), which the new stack file pulls by itself. If you pinned the image yourself,
+- **0.7.47 or older:** the research image moves to `1.3.2-mag9` (two library security updates
+  and a fixed date in one of its tests, nothing else), which the new stack file pulls by itself. If you pinned the image yourself,
   change it to that tag.
+- **0.7.47 or older:** versions are dates from here on ([VERSIONS.md](VERSIONS.md)). If your
+  variables set `MTG_TAG=0.7`, set `latest` or a dated version instead: `0.7` stays on 0.7.47.
+  Update to the first dated version before the next one, because 0.7.47 and older don't announce
+  a release dated January to September, on the 1st to the 9th of a month, or a second release on
+  one day (`2026.12.24.1`). A gateway that skips this version stops showing update notices for
+  those releases, and Admin shows "last check failed" instead.
+- **0.7.47 or older:** before you update, check that your identity provider's and ntfy server's
+  certificates don't chain to one of the eight root certificates the new certifi no longer
+  trusts; the [CHANGELOG](../CHANGELOG.md) names them and gives a command to check.
+- **0.7.47 or older:** the 0.7.47 Android app never offers a dated update, because its own update
+  check can't read a dated version. Members install the new app once by hand with **Download the
+  app (APK)** on the setup page's Android section (`/install?for=android`). It installs over the
+  old one and keeps its data; from then on the app offers its updates itself again.
 
 Every version's full notes are in the [CHANGELOG](../CHANGELOG.md), and the older update steps
 are kept below for reference.

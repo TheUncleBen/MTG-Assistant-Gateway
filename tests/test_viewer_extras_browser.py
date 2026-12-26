@@ -1,8 +1,3 @@
-"""0.7.16 in headless Chromium: the card viewer's Rulings, EDHREC and TCGplayer links and the
-back face of a double-faced card; voting on someone else's comment (asked first, like the deck's
-Like); Redo in the deck editor (buttons and Ctrl+Z / Ctrl+Shift+Z). Screenshots go to
-MTG_SHOTS when it is set. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import base64
@@ -16,6 +11,7 @@ import pytest
 from .test_editor_browser import _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -27,8 +23,8 @@ SHOTS = os.environ.get("MTG_SHOTS")
 
 @pytest.fixture
 def server(tmp_path: Path):
-    s = Server(tmp_path, writes_enabled=True)  # a comment vote is a write (the writes switch)
-    s.ark.private.discard(43)  # amy's deck is public: someone else's comments to vote on
+    s = Server(tmp_path, writes_enabled=True)
+    s.ark.private.discard(43)
     s.ark.comments[300043] = [
         {
             "id": 555001,
@@ -90,7 +86,6 @@ def test_viewer_rulings_links_and_back_face(server: Server, width: int, scheme: 
     with sync_playwright() as p:
         browser, ctx = _context(p, exe, server, sid, width, scheme)
 
-        # the fixture cards have one picture each; the text answer is given a back face here
         def text(route):
             resp = route.fetch()
             body = resp.json()
@@ -102,8 +97,7 @@ def test_viewer_rulings_links_and_back_face(server: Server, width: int, scheme: 
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
-        # the fake deck's rows carry no picture; give Sol Ring one so the viewer shows an image
+        open_page(page, f"{server.base}/decks/42?view=grid")
         sol = page.locator(".deckview .c[data-card='Sol Ring']").first
         sol.evaluate("e => e.setAttribute('data-img', 'https://cards.scryfall.io/small/front/s.jpg')")
         sol.click()
@@ -125,7 +119,7 @@ def test_viewer_rulings_links_and_back_face(server: Server, width: int, scheme: 
         assert page.locator("#cardview-rulings li").count() == 2
         assert rb.get_attribute("aria-expanded") == "true"
         assert page.locator("#cardview-rulings li time").first.inner_text() == "2004-10-04"
-        assert page.locator("#cardview-rulings .pip").count() >= 1  # {C} drawn as a symbol
+        assert page.locator("#cardview-rulings .pip").count() >= 1
         over = page.evaluate(
             "() => { const b = document.querySelector('.cardview .box');"
             " return [b.scrollWidth - b.clientWidth, document.documentElement.scrollWidth - innerWidth]; }"
@@ -150,15 +144,13 @@ def test_vote_on_someone_elses_comment(server: Server) -> None:
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/decks/43", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/43")
         page.locator("#comments").scroll_into_view_if_needed()
-        # the footer's ▲ button carries the points (the mockup's post footer); its menu says Vote up
         up = page.locator(".cmt[data-id='555001'] > .acts button.vote")
         up.wait_for(timeout=5000)
         assert up.locator(".n").inner_text() == "2"
         assert up.get_attribute("aria-label") == "Vote up (2 points): comment by amy"
         up.click()
-        # asked first; nothing sent yet
         assert server.ark.votes == {}
         page.locator(".cmt .confirm button", has_text="Vote").click()
         page.wait_for_function(

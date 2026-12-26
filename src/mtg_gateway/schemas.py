@@ -1,16 +1,3 @@
-"""Tool input shapes shared by the assistant's tools.
-
-Two jobs:
-
-* ``inline_refs`` turns a JSON schema with ``$defs`` / ``$ref`` into one self-contained schema,
-  so an assistant reads every field name and allowed value where the parameter is declared
-  (some hosts show the model a ``$ref`` without the definition it points to).
-* The card-field spelling: every tool that takes a card says ``name``, ``set_code``,
-  ``collector_number``, ``quantity`` and ``finish`` (nonfoil, foil or etched). Older spellings
-  (``card_name``, ``set``, ``foil: true``, finish ``normal``) are still accepted, so an assistant
-  following an earlier description keeps working: ``card_aliases`` maps them onto one spelling.
-"""
-
 from __future__ import annotations
 
 import copy
@@ -20,15 +7,10 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictBool, 
 
 from .archidekt import FORMAT_IDS
 
-# finish names an assistant may use, mapped to the one spelling the tools document
 FINISH_ALIASES = {"nonfoil": "nonfoil", "normal": "nonfoil", "foil": "foil", "etched": "etched"}
 
 
 def inline_refs(schema: dict[str, Any]) -> dict[str, Any]:
-    """A copy of ``schema`` with every local ``#/$defs/...`` reference replaced by its definition
-    and ``$defs`` dropped. A definition that refers to itself (directly or through others) stays
-    a reference at the point where it would repeat, with its ``$defs`` entry kept, so the result
-    is always finite."""
     defs = schema.get("$defs") or {}
     kept: dict[str, Any] = {}
 
@@ -60,13 +42,6 @@ _SCHEMA_ONE = ("items", "additionalProperties", "not")
 
 
 def compact_schema(schema: Any) -> Any:
-    """The same schema in fewer characters, for the tool list every conversation pays for: no
-    generated ``title`` on each field (the field's name says it), and an optional field written
-    as its one real type rather than "this type or null, default null". A field whose description
-    mentions null (null clears it, say) keeps its null. ``additionalProperties: true`` goes too:
-    it is JSON Schema's own default, so it says nothing. Validation is untouched: the server checks
-    the arguments against its own model, never against this listing. An ``enum`` of strings is
-    written without its ``type: string``: the list itself allows nothing else (0.7.46 sweep B-5)."""
     if not isinstance(schema, dict):
         return schema
     node = {
@@ -93,7 +68,7 @@ def compact_schema(schema: Any) -> Any:
         (real,) = [b for b in branches if b != {"type": "null"}]
         rest = {k: v for k, v in node.items() if k not in ("anyOf", "default")}
         if isinstance(real, dict):
-            return compact_schema({**real, **rest})  # the branch's own title and nulls go too
+            return compact_schema({**real, **rest})
     out: dict[str, Any] = {}
     for k, v in node.items():
         if k in _SCHEMA_MAPS and isinstance(v, dict):
@@ -108,10 +83,6 @@ def compact_schema(schema: Any) -> Any:
 
 
 def without_item_descriptions(schema: dict[str, Any], param: str) -> dict[str, Any]:
-    """``schema`` with the per-field descriptions of ``param``'s list items left out (the
-    parameter's own description stays): for a tool that takes the same list as another tool and
-    says so, so the fields are explained once in tools/list (review F15). Fields, types and
-    allowed values are kept."""
 
     def bare(node: Any) -> Any:
         if not isinstance(node, dict):
@@ -144,10 +115,6 @@ def without_item_descriptions(schema: dict[str, Any], param: str) -> dict[str, A
 
 
 def without_field_descriptions(schema: dict[str, Any], param: str | None = None) -> dict[str, Any]:
-    """``schema`` with the descriptions inside ``param`` left out (its own stays), or inside every
-    parameter when ``param`` is None: for a tool that takes the same fields as another tool and says
-    so, so the fields are explained once in tools/list (whole-application audit, row 2). Fields,
-    types and allowed values are kept."""
 
     def bare(node: Any) -> Any:
         if not isinstance(node, dict):
@@ -176,8 +143,6 @@ def without_field_descriptions(schema: dict[str, Any], param: str | None = None)
 
 
 def flatten_params(schema: dict[str, Any]) -> dict[str, Any] | None:
-    """For a tool whose only argument is one object named ``params`` (Mystic Forge's style), the
-    schema of that object as the whole input, references inlined; None for any other shape."""
     props = schema.get("properties") or {}
     if set(props) != {"params"}:
         return None
@@ -190,9 +155,6 @@ def flatten_params(schema: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def card_aliases(item: Any) -> Any:
-    """One card entry with the older field names mapped onto the documented ones: card_name ->
-    name, set -> set_code, foil: true -> finish foil, finish normal -> nonfoil. Plain strings
-    and non-dicts pass through unchanged; a documented field wins over its older alias."""
     if not isinstance(item, dict):
         return item
     out = dict(item)
@@ -214,13 +176,6 @@ def drop_none(d: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in d.items() if v is not None}
 
 
-# -- typed inputs ------------------------------------------------------------------------------
-# The models below only describe and type the inputs; the services still validate every value
-# (ranges, lengths, set codes), so a model never widens what a tool accepts (numbers and
-# yes/no fields are strict: "3" or true is not a quantity, "yes" is not a boolean). ``extra="allow"``
-# keeps older field names working (card_aliases maps them before validation).
-
-
 def _lower(value: Any) -> Any:
     return value.strip().lower() if isinstance(value, str) else value
 
@@ -229,10 +184,8 @@ def _upper(value: Any) -> Any:
     return value.strip().upper() if isinstance(value, str) else value
 
 
-# Case and spacing aside, as the services always read these words.
 Finish = Annotated[Literal["nonfoil", "foil", "etched"], BeforeValidator(_lower)]
-# Every format name Archidekt takes (the services' own list, so a new format needs one edit).
-DeckFormat = Annotated[Literal[tuple(FORMAT_IDS)], BeforeValidator(_lower)]  # type: ignore[valid-type]
+DeckFormat = Annotated[Literal[tuple(FORMAT_IDS)], BeforeValidator(_lower)]
 
 
 class _Card(BaseModel):
@@ -279,7 +232,7 @@ class DeckChange(_Card):
     )
     label: str | None = Field(
         default=None,
-        max_length=48,  # a name of up to 40 characters, or Archidekt's own "Name,#rrggbb"
+        max_length=48,
         description="set_label: the color tag's name, e.g. Have; empty takes it off.",
     )
     color: str | None = Field(
@@ -290,7 +243,7 @@ class DeckChange(_Card):
     mana_value: StrictInt | None = Field(
         default=None,
         ge=0,
-        le=15,  # the range the tool enforces
+        le=15,
         description="set_mana_value: a custom mana value, 0 to 15; null takes it off.",
     )
     companion: StrictBool | None = Field(
@@ -462,21 +415,18 @@ class AbOptions(_SimShared):
 
 
 def dumped(model: BaseModel | dict[str, Any] | str | None, *, unset: bool = False) -> Any:
-    """A model as the plain dict the services take: unset fields dropped (``unset``) or None
-    fields dropped (default). Dicts and strings pass through."""
     if isinstance(model, BaseModel):
         return model.model_dump(exclude_unset=True) if unset else model.model_dump(exclude_none=True)
     return model
 
 
 def deck_change_for_service(change: Any) -> Any:
-    """A DeckChange in the shape DeckService.parse_changes reads (card_name; finish normal)."""
     d = card_aliases(dumped(change))
     if not isinstance(d, dict):
         return d
     out = dict(d)
     if isinstance(change, BaseModel) and "mana_value" in change.model_fields_set:
-        out["mana_value"] = getattr(change, "mana_value", None)  # null is meaningful: it clears
+        out["mana_value"] = getattr(change, "mana_value", None)
     if "name" in out:
         out["card_name"] = out.pop("name")
     if out.get("finish") == "nonfoil":
@@ -485,8 +435,6 @@ def deck_change_for_service(change: Any) -> Any:
 
 
 def change_for_assistant(change: Any) -> Any:
-    """A deck change the gateway built (scan sessions, resolve_cards) in the documented spelling:
-    name, set_code, collector_number, finish."""
     if not isinstance(change, dict):
         return change
     out = dict(change)
@@ -496,22 +444,17 @@ def change_for_assistant(change: Any) -> Any:
     if isinstance(foil, bool) and "finish" not in out:
         out["finish"] = "foil" if foil else "nonfoil"
     if isinstance(out.get("finish"), str):
-        # stored as Archidekt spells it (Normal, Foil, Etched)
         out["finish"] = {"normal": "nonfoil"}.get(out["finish"].lower(), out["finish"].lower())
     return out
 
 
 def changes_for_assistant(changes: Any) -> Any:
-    """A proposal's stored change list in the spelling every tool input takes (``name``, never
-    ``card_name``), so an assistant can pass it straight back to amend_proposal. Anything that is
-    not a list of changes (a details or new-deck object) is left as it is."""
     if not isinstance(changes, list):
         return changes
     return [change_for_assistant(c) for c in changes]
 
 
 def new_deck_card_for_service(card: Any) -> Any:
-    """A NewDeckCard in the shape normalise_cards reads (card_name; finish foil or etched)."""
     d = card_aliases(dumped(card))
     if not isinstance(d, dict):
         return d

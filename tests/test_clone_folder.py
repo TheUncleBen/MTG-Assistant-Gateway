@@ -1,8 +1,3 @@
-"""propose_clone takes an optional folder of the member's own: the copy lands there instead of
-the root folder, keeps the "Copy of - X" name by default, and a folder that is not the member's
-is refused before anything is proposed (UI overhaul 2026-10-21, package C)."""
-
-# ruff: noqa: F811 - the stack fixture is imported and then named as a parameter
 from __future__ import annotations
 
 import pytest
@@ -12,11 +7,10 @@ from mtg_gateway.decks import DeckError
 from .conftest import Stack
 from .test_decks_and_proxy import linked_user
 
-SUB = "user-1"  # the signed-in member of linked_user
+SUB = "user-1"
 
 
 async def _apply(stack: Stack, pid: str) -> dict:
-    """Applied as the member's own press in the browser is (companion.apply_now)."""
     out = await stack.h.app.state.gateway.decks.apply(SUB, pid, via="browser")
     assert out.get("state") == "applied", out
     return out

@@ -1,10 +1,3 @@
-"""The deck page's Add a card in headless Chromium (0.7.48: the deck editor folded into the deck
-page). A typed name opens a preview before anything is saved (picture, type line, the copies
-already in the deck, Copies, Category, Printing, Finish); Add to deck saves it with the chosen
-category and the card shows in place. More ways to add holds Paste a list (checked first, a
-category per card, the lines that match nothing) and Add a package; a category's menu has Add a
-card here; Move to in a card's menu can make a new category. Skipped without Chromium."""
-
 from __future__ import annotations
 
 import json
@@ -12,14 +5,15 @@ import re
 
 import pytest
 
-from .test_editor_browser import PNG, _link, server  # noqa: F401  (the fixture)
+from .test_editor_browser import PNG, _link, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page, reload_page
 
 pytest.importorskip("playwright")
 
 
-def _open(p, server: Server, sid: str, width: int, scheme: str = "light"):  # noqa: ANN001, F811
+def _open(p, server: Server, sid: str, width: int, scheme: str = "light"):  # noqa: F811
     exe = EXE[0]
     browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
     ctx = browser.new_context(
@@ -65,8 +59,7 @@ def test_a_typed_card_opens_a_preview_and_adds_to_the_chosen_category(server: Se
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, width)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
-        # no way left into the old editor, and the toolbar has no bare + button
+        open_page(page, f"{server.base}/decks/42")
         assert page.locator("a[href$='/decks/42/edit']").count() == 0
         assert page.locator("form.quick button[type=submit], form.quick button:not([type])").count() == 0
         box = page.locator("#quick")
@@ -76,16 +69,14 @@ def test_a_typed_card_opens_a_preview_and_adds_to_the_chosen_category(server: Se
         box.press("Enter")
         preview = page.locator(".mtgbox.addbox-preview")
         preview.wait_for(timeout=5000)
-        assert edits == []  # nothing is saved before the member says Add
+        assert edits == []
         assert "Swamp" in preview.locator("h2, .title, [id]").first.inner_text() or "Swamp" in (
             preview.inner_text()
         )
         assert preview.locator(".appic img").count() == 1
-        # the picture, or its name tile when it fails, keeps the card's shape (never a thin strip)
         pic = preview.locator(".appic").bounding_box()
         assert pic["height"] >= pic["width"] * 1.3, pic
         assert preview.locator(".aphead .ty").inner_text().startswith("Basic Land")
-        # Category: Auto by type first, the deck's categories, and New category…
         cat = page.locator("#ap-cat")
         options = cat.evaluate("s => [...s.options].map(o => o.text)")
         assert options[0] == "Auto: Land", options
@@ -94,7 +85,6 @@ def test_a_typed_card_opens_a_preview_and_adds_to_the_chosen_category(server: Se
         cat.select_option("Enchantment")
         preview.locator("[aria-label^='One more']").click()
         assert preview.locator("#ap-qty").inner_text() == "2"
-        # every control in the preview is at least 44 px tall (a finger's size)
         small = preview.evaluate(
             """b => [...b.querySelectorAll('button, select, .msel-btn')].filter(x => x.offsetParent)
                    .map(x => [x.textContent.trim() || x.getAttribute('aria-label'),
@@ -126,7 +116,7 @@ def test_a_name_no_card_has_says_so_and_saves_nothing(server: Server) -> None:  
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         box = page.locator("#quick")
         box.fill("Zzyzx Notacard")
         box.press("Enter")
@@ -145,8 +135,7 @@ def test_paste_a_list_is_checked_then_added_with_a_category_each(server: Server,
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, width)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
-        # More ways to add: the toolbar's button on a wide screen, the ⋮ on a phone
+        open_page(page, f"{server.base}/decks/42")
         if width < 600:
             page.locator(".toolbar .toolmore").click()
         else:
@@ -160,13 +149,11 @@ def test_paste_a_list_is_checked_then_added_with_a_category_each(server: Server,
         box.wait_for(timeout=3000)
         box.locator("textarea").fill("2 Sol Ring\n1 Zzyzx Notacard\nSideboard\n")
         if width > 600:
-            # what was typed survives a reload: Paste a list opens with it again
-            page.reload(wait_until="networkidle")
+            reload_page(page)
             page.locator(".toolbar .addways").click()
             page.locator("[role=menu]:visible [role=menuitem]", has_text="Paste a list").click()
             box.wait_for(timeout=3000)
             assert box.locator("textarea").input_value().startswith("2 Sol Ring"), "paste lost on reload"
-            # a list put back is checked at once (no second press)
         else:
             box.locator("button", has_text="Check the list").click()
         box.locator(".batchlist li").first.wait_for(timeout=8000)
@@ -194,7 +181,7 @@ def test_add_a_card_here_starts_the_preview_in_that_category(server: Server) -> 
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=stacks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=stacks")
         page.locator(".stack[data-group='Artifact'] .stackhead .kebab").click()
         page.locator("[role=menuitem]:visible", has_text="Add a card here").click()
         chip = page.locator("form.quick .addto")
@@ -209,7 +196,7 @@ def test_add_a_card_here_starts_the_preview_in_that_category(server: Server) -> 
         assert page.locator("#ap-cat").input_value() == "Artifact"
         page.keyboard.press("Escape")
         page.wait_for_function("() => !document.querySelector('.mtgbox-scrim')", timeout=3000)
-        chip.click()  # the chip's × stops adding there
+        chip.click()
         assert page.locator("form.quick .addto").count() == 0
         assert edits == [] and errors == []
         browser.close()
@@ -222,7 +209,7 @@ def test_move_to_can_make_a_new_category(server: Server) -> None:  # noqa: F811
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         card = page.locator(".stack [data-card='Cultivate']").first
         card.click(button="right")
         page.locator("[role=menu] button", has_text="Move to").first.click()
@@ -239,16 +226,13 @@ def test_move_to_can_make_a_new_category(server: Server) -> None:  # noqa: F811
 
 
 def test_add_to_deck_saves_once_and_a_typed_new_category_counts(server: Server) -> None:  # noqa: F811
-    """0.7.48 audit: Enter pressed again while the preview fades out never adds the card twice,
-    and a name typed in New category… (not yet confirmed with ✓) is the category the card goes
-    to; with no name typed, Add to deck says so and sends nothing."""
     from playwright.sync_api import sync_playwright
 
     _skip_without_chromium()
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         box = page.locator("#quick")
         box.fill("Swamp")
         box.press("Enter")
@@ -264,7 +248,6 @@ def test_add_to_deck_saves_once_and_a_typed_new_category_counts(server: Server) 
         )
         assert edits == []
         name.fill("Mana")
-        # three Enters on Add to deck as fast as a held key: one save
         add.focus()
         page.keyboard.press("Enter")
         page.keyboard.press("Enter")
@@ -279,15 +262,13 @@ def test_add_to_deck_saves_once_and_a_typed_new_category_counts(server: Server) 
 
 
 def test_paste_a_list_says_which_lines_it_left_out(server: Server) -> None:  # noqa: F811
-    """0.7.48 audit: a line longer than any card line, or past the 250 the gateway checks at once,
-    is named in the box's note, never dropped quietly."""
     from playwright.sync_api import sync_playwright
 
     _skip_without_chromium()
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         page.locator(".toolbar .addways").click()
         page.locator("[role=menu]:visible [role=menuitem]", has_text="Paste a list").click()
         box = page.locator(".mtgbox.batchbox")
@@ -302,21 +283,18 @@ def test_paste_a_list_says_which_lines_it_left_out(server: Server) -> None:  # n
 
 @pytest.mark.parametrize("width", [390, 1366])
 def test_the_add_row_keeps_its_box_wide_and_cancel_leaves_it_empty(server: Server, width: int) -> None:  # noqa: F811
-    """0.7.48 polish: on a wide screen the name box and More ways to add share one row and the
-    box takes the room; on a phone the Add a card here chip never squeezes the box under 8rem.
-    Cancel on the preview empties the box, so no suggestion list reopens over the toolbar."""
     from playwright.sync_api import sync_playwright
 
     _skip_without_chromium()
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, width)
-        page.goto(f"{server.base}/decks/42?view=stacks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=stacks")
         quick = page.locator("#quick")
         if width > 600:
             ways = page.locator(".toolbar .addways").bounding_box()
             box = quick.bounding_box()
-            assert abs(ways["y"] - box["y"]) < 2, (ways, box)  # one row
+            assert abs(ways["y"] - box["y"]) < 2, (ways, box)
             assert box["width"] >= 300, box
         page.locator(".stack[data-group='Artifact'] .stackhead .kebab").click()
         page.locator("[role=menuitem]:visible", has_text="Add a card here").click()
@@ -337,9 +315,6 @@ def test_the_add_row_keeps_its_box_wide_and_cancel_leaves_it_empty(server: Serve
 
 @pytest.mark.parametrize("how", ["filter", "add-link"])
 def test_a_deck_page_with_no_cards_shown_still_adds(server: Server, how: str) -> None:  # noqa: F811
-    """0.7.48 review: an empty deck (or a filter that matches nothing) still draws the cards'
-    container, so Add to the deck opens its preview (it did a plain search for the name) and the
-    Scan page's and old editor's links (?add=, ?scan_session=) still open their boxes."""
     from playwright.sync_api import sync_playwright
 
     _skip_without_chromium()
@@ -347,7 +322,7 @@ def test_a_deck_page_with_no_cards_shown_still_adds(server: Server, how: str) ->
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
         extra = "&add=Swamp" if how == "add-link" else ""
-        page.goto(f"{server.base}/decks/42?q=zzzqqq{extra}", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?q=zzzqqq{extra}")
         assert page.locator("#cards.deckview .deck-empty").inner_text() == "No cards match the filter."
         if how == "filter":
             box = page.locator("#quick")
@@ -360,15 +335,13 @@ def test_a_deck_page_with_no_cards_shown_still_adds(server: Server, how: str) ->
 
 
 def test_undo_after_a_list_takes_each_card_back_once(server: Server) -> None:  # noqa: F811
-    """0.7.48 review: a list line over 99 copies goes as two changes of one name (as a scan's foil
-    and normal copies do); Undo removes the card once, where it sent two removes the save refused."""
     from playwright.sync_api import sync_playwright
 
     _skip_without_chromium()
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors, edits = _open(p, server, sid, 1366)
-        page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42")
         assert page.locator("#cards [data-card='Swamp']").count() == 0
         page.locator(".toolbar .addways").click()
         page.locator("[role=menu]:visible [role=menuitem]", has_text="Paste a list").click()
@@ -382,7 +355,6 @@ def test_undo_after_a_list_takes_each_card_back_once(server: Server) -> None:  #
         toast.wait_for(timeout=8000)
         assert [len(e["changes"]) for e in edits] == [2], edits
         toast.locator("button", has_text="Undo").click()
-        # the save takes the one remove; 150 cards out is big, so it asks first
         ask = page.locator(".mtgbox[role=dialog]:not([hidden])", has_text="Remove 150 cards?")
         ask.wait_for(timeout=8000)
         assert edits[-1]["changes"] == [{"action": "remove", "card_name": "Swamp"}], edits[-1]

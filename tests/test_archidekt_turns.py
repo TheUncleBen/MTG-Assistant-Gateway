@@ -1,9 +1,3 @@
-"""Opening a page is not stuck behind an assistant's Archidekt work: a member's Archidekt work past
-their concurrency cap waits for one of their own slots instead of being refused at once, the
-member's pages first, and a page's requests take their turn in the shared pacer before the
-waiting requests of assistants and the deck sync. The cap, the gap between requests and
-the per-minute cap stay as they are."""
-
 from __future__ import annotations
 
 import asyncio
@@ -32,8 +26,6 @@ def _deck() -> Any:
 
 
 class _Gated:
-    """get_deck that waits for ``release``; records the order the reads started in."""
-
     def __init__(self) -> None:
         self.release = asyncio.Event()
         self.started: list[str] = []
@@ -54,7 +46,6 @@ def _read(svc: DeckService, deck_id: str, *, page: bool = False) -> asyncio.Task
     return asyncio.get_running_loop().create_task(svc.get_any_deck("alice", deck_id), context=ctx)
 
 
-# -- the member's slots ----------------------------------------------------------------------------
 async def test_work_past_the_cap_waits_for_a_slot_instead_of_being_refused(tmp_path: Path) -> None:
     gated = _Gated()
     svc = _service(tmp_path, gated)
@@ -62,8 +53,8 @@ async def test_work_past_the_cap_waits_for_a_slot_instead_of_being_refused(tmp_p
     await asyncio.sleep(0.01)
     late = _read(svc, "99")
     await asyncio.sleep(0.01)
-    assert not late.done()  # waiting, not refused
-    assert "99" not in gated.started  # and not in the pacer: the cap still holds
+    assert not late.done()
+    assert "99" not in gated.started
     gated.release.set()
     await asyncio.gather(*held, late)
     assert gated.started[-1] == "99"
@@ -109,7 +100,7 @@ async def test_only_so_many_may_wait(tmp_path: Path) -> None:
     with pytest.raises(DeckError) as err:
         await svc.get_any_deck("alice", "99")
     assert err.value.kind == "rate_limited"
-    other = asyncio.create_task(svc.get_any_deck("bob", "5"))  # another member is not held up
+    other = asyncio.create_task(svc.get_any_deck("bob", "5"))
     await asyncio.sleep(0.01)
     assert "5" in gated.started
     gated.release.set()
@@ -131,7 +122,7 @@ async def test_a_cancelled_waiter_leaves_no_slot_behind(tmp_path: Path) -> None:
     gated.release.set()
     await asyncio.gather(*held)
     assert svc._archidekt_in_flight == {}
-    await svc.get_any_deck("alice", "42")  # every slot came back
+    await svc.get_any_deck("alice", "42")
 
 
 async def test_a_waiter_cancelled_as_it_is_handed_a_slot_passes_it_on(tmp_path: Path) -> None:
@@ -142,8 +133,8 @@ async def test_a_waiter_cancelled_as_it_is_handed_a_slot_passes_it_on(tmp_path: 
     await asyncio.sleep(0.01)
     a, b = _read(svc, "2"), _read(svc, "3")
     await asyncio.sleep(0.01)
-    svc._give_slot("alice")  # hand the slot to ``a``...
-    a.cancel()  # ...which is cancelled before it runs again
+    svc._give_slot("alice")
+    a.cancel()
     with pytest.raises(asyncio.CancelledError):
         await a
     gated.release.set()
@@ -153,7 +144,6 @@ async def test_a_waiter_cancelled_as_it_is_handed_a_slot_passes_it_on(tmp_path: 
     await asyncio.gather(first, return_exceptions=True)
 
 
-# -- the shared pacer --------------------------------------------------------------------------------
 async def test_turn_lock_serves_pages_first_then_in_order() -> None:
     lock = TurnLock()
     await lock.acquire()
@@ -180,11 +170,11 @@ async def test_turn_lock_waiter_cancelled_after_hand_over_passes_it_on() -> None
     a = asyncio.create_task(lock.acquire())
     b = asyncio.create_task(lock.acquire())
     await asyncio.sleep(0)
-    lock.release()  # handed to ``a``
+    lock.release()
     a.cancel()
     with pytest.raises(asyncio.CancelledError):
         await a
-    await b  # ``a`` passed it on
+    await b
     assert lock.locked()
     lock.release()
     assert not lock.locked()
@@ -198,14 +188,13 @@ async def test_a_page_request_goes_before_waiting_assistant_requests() -> None:
         async with pacer:
             order.append(name)
 
-    await send("first")  # the next call must wait out the gap: the others queue meanwhile
+    await send("first")
     tasks = [asyncio.create_task(send(f"app{n}")) for n in range(3)]
     await asyncio.sleep(0)
     ctx = contextvars.copy_context()
     ctx.run(page_turn.set, True)
     tasks.append(asyncio.get_running_loop().create_task(send("page"), context=ctx))
     await asyncio.gather(*tasks)
-    # app0 had already taken the pacer and is waiting out the gap; the page goes next
     assert order == ["first", "app0", "page", "app1", "app2"]
 
 
@@ -221,7 +210,7 @@ async def test_member_cache_refresh_keeps_a_pages_turn_but_not_the_syncs() -> No
     try:
         await cache.get("alice", fetch)
         cache.drop("alice")
-        await cache.refreshed("alice", fetch, wait=1.0)  # the deck sync's read
+        await cache.refreshed("alice", fetch, wait=1.0)
     finally:
         page_turn.set(False)
     await cache.get("bob", fetch)
@@ -241,8 +230,6 @@ def _as_page(coro: Any) -> asyncio.Task[Any]:
 
 
 async def test_a_page_call_starts_while_a_slow_background_call_is_still_out() -> None:
-    """The pacer spaces the starts of calls; it does not hold its turn while Archidekt answers, so a
-    page's read is not stuck behind a slow background read."""
     pacer = Pacer(0.1, 30)
     started: list[str] = []
     slow, quick = asyncio.Event(), asyncio.Event()
@@ -253,8 +240,6 @@ async def test_a_page_call_starts_while_a_slow_background_call_is_still_out() ->
     await asyncio.wait_for(_as_page(_held_call(pacer, "page", started, quick)), 1.0)
     took = time.monotonic() - t0
     assert started == ["sync", "page"] and not bg.done()
-    # a page read starts from the burst (archidekt.PAGE_BURST) without the gap, never after the
-    # slow answer
     assert took < 0.5, took
     slow.set()
     await bg
@@ -267,11 +252,10 @@ async def test_background_calls_keep_one_of_the_two_slots_free_for_pages() -> No
     a = asyncio.create_task(_held_call(pacer, "a", started, release))
     b = asyncio.create_task(_held_call(pacer, "b", started, release))
     await asyncio.sleep(0.05)
-    assert started == ["a"] and pacer.busy()  # one background call out at a time
+    assert started == ["a"] and pacer.busy()
     p1 = _as_page(_held_call(pacer, "page1", started, release))
     p2 = _as_page(_held_call(pacer, "page2", started, release))
     await asyncio.sleep(0.05)
-    # pages may have up to PAGE_BURST out at once (owner decision, 0.7.46); background still one
     assert started == ["a", "page1", "page2"]
     release.set()
     await asyncio.gather(a, b, p1, p2)
@@ -280,14 +264,12 @@ async def test_background_calls_keep_one_of_the_two_slots_free_for_pages() -> No
 
 
 async def test_a_background_call_cancelled_while_it_waits_outside_the_turn_leaves_it_held() -> None:
-    """A background call waiting outside the turn for a slot has already let the turn go: when it is
-    cancelled there, it must not release the turn a second time, out from under its next holder."""
     pacer = Pacer(0.0, 0)
-    await pacer.enter(first=False, page=False)  # the one background slot is out
+    await pacer.enter(first=False, page=False)
     waiter = asyncio.create_task(pacer.enter(first=False, page=False))
     await asyncio.sleep(0.01)
     assert pacer._waiting == 1 and not pacer._lock.locked()
-    await pacer._lock.acquire(first=True)  # another call holds the turn now
+    await pacer._lock.acquire(first=True)
     waiter.cancel()
     with pytest.raises(asyncio.CancelledError):
         await waiter
@@ -298,11 +280,8 @@ async def test_a_background_call_cancelled_while_it_waits_outside_the_turn_leave
 
 
 async def test_the_per_minute_cap_keeps_a_share_for_pages(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Background work (the deck sync, assistants, applies) may use all but a sixth of the per-minute
-    cap; the rest is kept for the member's pages, so a long apply never leaves a page waiting a
-    minute. Pages count towards the same cap: it is never passed."""
     monkeypatch.setattr(Pacer, "WINDOW", 0.6)
-    pacer = Pacer(0.0, 12)  # 2 of 12 kept for pages
+    pacer = Pacer(0.0, 12)
     done = asyncio.Event()
     done.set()
     started: list[str] = []
@@ -311,17 +290,16 @@ async def test_the_per_minute_cap_keeps_a_share_for_pages(monkeypatch: pytest.Mo
     t0 = time.monotonic()
     late = asyncio.create_task(_held_call(pacer, "bg10", started, done))
     await asyncio.sleep(0.05)
-    assert "bg10" not in started  # background has used its share for this minute
+    assert "bg10" not in started
     await asyncio.wait_for(_as_page(_held_call(pacer, "page1", started, done)), 0.3)
     await asyncio.wait_for(_as_page(_held_call(pacer, "page2", started, done)), 0.3)
     third = _as_page(_held_call(pacer, "page3", started, done))
     await asyncio.sleep(0.05)
-    assert "page3" not in started  # the cap itself still holds for pages too
+    assert "page3" not in started
     await asyncio.gather(late, third)
     assert time.monotonic() - t0 >= 0.45
 
 
-# -- the app ------------------------------------------------------------------------------------------
 async def test_pages_take_the_page_turn_and_assistants_do_not(stack: Stack, monkeypatch) -> None:
     seen: list[bool] = []
     real = Pacer.enter
@@ -349,10 +327,7 @@ async def test_pages_take_the_page_turn_and_assistants_do_not(stack: Stack, monk
     assert seen and all(seen)
 
 
-# -- My decks and Home while Archidekt can't be asked --------------------------------------------
 async def _paused_after_a_read(stack: Stack) -> Browser:
-    """A linked member whose deck list and folders were read once, then dropped (as a write
-    does), with Archidekt now answering 429."""
     b = Browser(stack.h)
     await b.login("/account")
     r = await b.link("alice", "pw-alice")
@@ -386,8 +361,6 @@ async def test_my_decks_shows_the_list_as_last_read_while_archidekt_is_paused(st
 
 
 async def test_the_old_folders_address_goes_to_my_decks_even_while_archidekt_is_busy(stack: Stack) -> None:
-    """The Folders page is gone (its work is in My decks' boxes): its address goes to My decks
-    without asking Archidekt anything."""
     b = await _paused_after_a_read(stack)
     try:
         calls = len(stack.ark.calls)
@@ -424,7 +397,7 @@ async def test_the_last_read_list_is_forgotten_with_the_member(stack: Stack) -> 
         assert stack.gw.decks.deck_lists.last("user-1", 3600) is None
         r = await b.http.get("/decks")
         assert "this is how it was" not in r.text
-        assert r.status_code == 429  # nothing to show: the busy page, as before
+        assert r.status_code == 429
     finally:
         await b.aclose()
 
@@ -434,7 +407,7 @@ def test_member_cache_keeps_the_last_full_value_through_drop_only() -> None:
     cache._last["alice"] = (time.time() - 10, [1])
     cache.drop("alice")
     assert cache.last("alice", 60) is not None
-    assert cache.last("alice", 5) is None  # too old for that caller
+    assert cache.last("alice", 5) is None
     cache.forget("alice")
     assert cache.last("alice", 60) is None
 
@@ -456,7 +429,6 @@ def test_deck_list_held_text_says_how_old() -> None:
     assert "how it was 1 hour ago" in deck_list_held_text(0.0, now=3700.0)
 
 
-# -- the busy page says why --------------------------------------------------------------------------
 def test_busy_page_names_the_members_own_limit_the_budget_and_archidekts_pause() -> None:
     own = DeckError("rate_limited", "x")
     own.busy_cause = "member_slots"
@@ -471,7 +443,7 @@ def test_busy_page_names_the_members_own_limit_the_budget_and_archidekts_pause()
             raise DeckError("rate_limited", str(inner)) from inner
     except DeckError as outer:
         assert busy_plan(outer).text == BUSY_TEXTS["archidekt"]
-    assert busy_plan(DeckError("rate_limited", "x")).text == BUSY_TEXT  # it doesn't say why
+    assert busy_plan(DeckError("rate_limited", "x")).text == BUSY_TEXT
 
 
 async def test_the_slot_and_budget_refusals_name_their_cause(tmp_path: Path) -> None:

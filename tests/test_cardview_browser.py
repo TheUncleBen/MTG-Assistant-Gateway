@@ -1,8 +1,3 @@
-"""The card viewer in headless Chromium (static/cardview.js): mana and rules symbols are
-drawn as the gateway's own discs (no raw {T} codes), the dialog never scrolls sideways at any
-width, the backdrop and focus behave like a dialog, and Escape closes it. Skipped without a
-Chromium build."""
-
 from __future__ import annotations
 
 import base64
@@ -13,7 +8,7 @@ import pytest
 
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
-from .waits import expect, settled
+from .waits import expect, open_page, settled
 
 pytest.importorskip("playwright")
 
@@ -51,7 +46,7 @@ def test_viewer_draws_symbols_and_fits(server: Server, width: int) -> None:
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         target = page.locator(".deckview .c[data-text*='{']").first
         assert target.count() == 1, "the sample deck has a card whose rules text carries a symbol"
         target.scroll_into_view_if_needed()
@@ -83,8 +78,6 @@ def test_viewer_draws_symbols_and_fits(server: Server, width: int) -> None:
 
 @pytest.mark.parametrize("width", [760, 1366])
 def test_the_viewers_buttons_follow_its_text(server: Server, width: int) -> None:
-    """0.7.43: the action buttons come right after the viewer's text (the Rulings row) with the
-    column's own gap, not pushed to the bottom of the picture's height with a void between."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -100,7 +93,7 @@ def test_the_viewers_buttons_follow_its_text(server: Server, width: int) -> None
             lambda route: route.fulfill(status=200, content_type="image/png", body=PNG),
         )
         page = ctx.new_page()
-        page.goto(f"{server.base}/decks/42?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=grid")
         page.locator(".deckview .c[data-card='Sol Ring']").first.click()
         page.wait_for_selector(".cardview.open", timeout=3000)
         settled(page)
@@ -108,12 +101,11 @@ def test_the_viewers_buttons_follow_its_text(server: Server, width: int) -> None
             "() => { const info = document.querySelector('.cardview .info');"
             " const acts = info.querySelector('.acts'); let bottom = -1e9;"
             " const top = acts.getBoundingClientRect().top;"
-            # 0.7.47: the actions come before Rulings and the sites; the gap is to the text above them
             " for (const c of info.children) { if (c === acts || !c.getClientRects().length"
             "   || c.getBoundingClientRect().top >= top) continue;"
             " bottom = Math.max(bottom, c.getBoundingClientRect().bottom); }"
             " const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);"
             " return (acts.getBoundingClientRect().top - bottom) / rem; }"
         )
-        assert 0 <= gap <= 1.1, gap  # the column's .75rem gap plus the strip's .25rem top padding
+        assert 0 <= gap <= 1.1, gap
         browser.close()

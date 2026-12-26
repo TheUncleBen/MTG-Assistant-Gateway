@@ -1,23 +1,12 @@
-"""Mana and rules-text symbols drawn by the gateway itself: an inline SVG sprite of our own
-glyphs (sun, drop, skull, flame, tree, diamond, tap, untap, snow, energy, Phyrexian) on
-Archidekt-coloured discs. No fonts or images are loaded (the pages' CSP forbids them), nothing
-is copied from Wizards' or Scryfall's symbol art, and the same markup serves server-rendered
-pips (``mana_html``, ``rules_html``) and the card viewer's script (static/cardview.js builds the
-same elements from ``data-mana`` and ``data-text``).
-
-Symbols follow Scryfall's notation: ``{2}{G}{U}``, hybrid ``{W/U}``, Phyrexian ``{W/P}``,
-``{2/W}``, ``{C}``, ``{X}``, ``{T}``, ``{Q}``, ``{S}``, ``{E}``, ``{∞}``, ``{½}``.
-"""
-
 from __future__ import annotations
 
 import html
 import re
 
-_SYMBOL = re.compile(r"\{([^}]+)\}")
+_SYMBOL = re.compile(r"\{([^{}]+)\}")
+_RUN = re.compile(r"(?:\{[^{}]+\})+")
 COLOURS = ("W", "U", "B", "R", "G")
 
-# Own glyphs, 24x24, filled with currentColor (the disc's ink colour).
 _GLYPHS = {
     "W": "<circle cx='12' cy='12' r='4.3'/><path d='M12 2.6v3.2M12 18.2v3.2M2.6 12h3.2M18.2 12h3.2"
     "M5.4 5.4l2.2 2.2M16.4 16.4l2.2 2.2M5.4 18.6l2.2-2.2M16.4 7.6l2.2-2.2' fill='none' "
@@ -72,14 +61,11 @@ _WORDS = {
 
 
 def describe(sym: str) -> str:
-    """Words for a screen reader: ``{W/U}`` -> ``white or blue``, ``{2}`` -> ``2``."""
     parts = sym.upper().split("/")
     return " or ".join(_WORDS.get(p, p) for p in parts)
 
 
 def pip_html(sym: str, *, cls: str = "pip") -> str:
-    """One symbol as a disc. Colours fill the disc; hybrid discs are split; the glyph or the
-    number sits on top. Unknown symbols show their text."""
     raw = sym.strip()
     parts = raw.upper().split("/")
     colours = [p for p in parts if p in COLOURS]
@@ -96,7 +82,6 @@ def pip_html(sym: str, *, cls: str = "pip") -> str:
             extra = ""
         glyph = "P" if phy else colours[0]
         if len(colours) == 1 and parts[0] not in COLOURS and not phy:
-            # {2/W}: the number on a coloured disc
             inner = f"<b>{html.escape(parts[0])}</b>"
         else:
             inner = f"<svg viewBox='0 0 24 24'><use href='#ms-{glyph}'/></svg>"
@@ -118,7 +103,6 @@ def pip_html(sym: str, *, cls: str = "pip") -> str:
 
 
 def mana_html(cost: str, *, cls: str = "mana") -> str:
-    """A mana cost such as ``{2}{G}{U}`` as discs."""
     if not cost:
         return ""
     pips = "".join(pip_html(sym) for sym in _SYMBOL.findall(cost))
@@ -126,13 +110,12 @@ def mana_html(cost: str, *, cls: str = "mana") -> str:
 
 
 def rules_html(text: str) -> str:
-    """Rules text with every ``{...}`` symbol drawn as a disc; the rest escaped, newlines kept
-    for ``white-space: pre-line``."""
     out: list[str] = []
     pos = 0
-    for m in _SYMBOL.finditer(text):
+    for m in _RUN.finditer(text):
         out.append(html.escape(text[pos : m.start()]))
-        out.append(pip_html(m.group(1), cls="pip sm"))
+        pips = [pip_html(sym, cls="pip sm") for sym in _SYMBOL.findall(m.group())]
+        out.append(pips[0] if len(pips) == 1 else f"<span class='pip-run'>{''.join(pips)}</span>")
         pos = m.end()
     out.append(html.escape(text[pos:]))
     return "".join(out)

@@ -1,10 +1,3 @@
-"""The Proposals bar's Apply box in headless Chromium (0.7.46): Apply from the bar and Apply from a
-row's ⋮ ask in a pop-up box over the list, not on a page of their own. The list's script posts the
-checked rows urlencoded, as /proposals/select reads them (parse_qs), and gets the box back as JSON;
-the box's Apply carries the confirm page's click guard (locked, in the Tab order, until the box has
-been seen and used), a press while locked sends nothing, and the unlocked press applies the change
-once. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import asyncio
@@ -15,6 +8,7 @@ import pytest
 from .test_editor_browser import _link
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -44,7 +38,6 @@ def _state(server: Server, pid: str) -> str:
 
 
 def _selects(page) -> list[dict]:
-    """Every post to /proposals/select from here on: its body's type and the answer's."""
     seen: list[dict] = []
 
     def on(resp) -> None:
@@ -66,12 +59,9 @@ def _locked_press_sends_nothing(page, server: Server, button, pid: str, url: str
     assert button.get_attribute("data-guard") is not None
     assert page.locator("#apply-box .guard-hint").is_visible()
     sent = len(server.ark.patches)
-    # a click that lands at once (a window swapped in under a double-click): refused
     button.evaluate("b => b.click()")
     button.focus()
-    page.keyboard.press("Enter")  # and a key press on it
-    # fixed wait: a negative check: the click and the key press that come too soon send no
-    # patch and leave the page within 300 ms
+    page.keyboard.press("Enter")
     page.wait_for_timeout(300)
     assert page.url == url and len(server.ark.patches) == sent and _state(server, pid) == "pending"
 
@@ -119,22 +109,18 @@ def test_apply_from_the_bar_and_a_rows_menu_asks_in_a_guarded_box_and_applies_on
             selects = _selects(page)
             url = f"{server.base}/proposals"
 
-            # 1. the bar: tick Opt, press Apply
-            page.goto(url, wait_until="networkidle")
+            open_page(page, url)
             page.locator(f"input[name=pick][value='{opt}']").check()
             page.locator(".ui-bar button[name=action][value=apply]").first.click()
             box = page.locator("#apply-box[role=dialog]:not([hidden])")
             box.wait_for(timeout=8000)
-            # posted urlencoded, answered with the box (not the 403 a multipart body got)
             urlencoded = "application/x-www-form-urlencoded;charset=UTF-8"
             assert selects == [{"sent": urlencoded, "status": 200, "got": "application/json"}], selects
-            assert page.url == url  # asked here, over the list
+            assert page.url == url
             assert box.locator("h2").inner_text().strip() == "Apply this change?"
-            assert "+1 Opt" in box.inner_text() and "Arcane Signet" not in box.inner_text()
+            assert "Add 1 Opt" in box.inner_text() and "Arcane Signet" not in box.inner_text()
             button = box.locator(".acts button[value=apply]")
             assert button.inner_text().strip() == "Apply"
-            # locked, it is still the one orange main button, as the review page's locked Apply is:
-            # not a dashed outline, which reads as a button that cannot be pressed at all
             look = button.evaluate(
                 "b => { const c = getComputedStyle(b);"
                 " return [c.borderTopStyle, c.backgroundColor, c.opacity]; }"
@@ -147,8 +133,7 @@ def test_apply_from_the_bar_and_a_rows_menu_asks_in_a_guarded_box_and_applies_on
             after_bar = len(server.ark.patches)
             assert after_bar >= 1
 
-            # 2. a row's ⋮: Apply checks that row alone and presses the bar's Apply
-            page.goto(url, wait_until="networkidle")
+            open_page(page, url)
             row = page.locator(ROW, has_text="Arcane Signet").first
             row.locator("a.kebab").click()
             page.locator(".ctxmenu[role=menu]").wait_for(timeout=3000)
@@ -156,13 +141,12 @@ def test_apply_from_the_bar_and_a_rows_menu_asks_in_a_guarded_box_and_applies_on
             box.wait_for(timeout=8000)
             assert page.url == url
             assert box.locator("h2").inner_text().strip() == "Apply this change?"
-            assert "+1 Arcane Signet" in box.inner_text()
+            assert "Add 1 Arcane Signet" in box.inner_text()
             assert [s["status"] for s in selects] == [200, 200], selects
             button = box.locator(".acts button[value=apply]")
             _locked_press_sends_nothing(page, server, button, signet, url)
             _unlock_and_apply(page, button)
             assert _state(server, signet) == "applied"
-            # each applied once: one more card each, one more write for the second change
             assert _qty(server, "Opt") == 1 and _qty(server, "Arcane Signet") == 1
             assert len(server.ark.patches) == 2 * after_bar
             assert errors == [], errors

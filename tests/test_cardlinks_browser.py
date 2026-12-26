@@ -1,8 +1,3 @@
-"""Every card name drawn as a button (``button.cardlink[data-card]``) opens the card when it is
-clicked (the owner, 2026-10-28: the report page's "Played without their effect" names did nothing): the
-card viewer on a page that has it (static/cardview.js), else Card search, from static/menus.js,
-which every signed-in page loads. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import re
@@ -15,7 +10,7 @@ import pytest
 from .test_history_page import store_report
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
-from .waits import expect
+from .waits import expect, open_page
 
 pytest.importorskip("playwright")
 
@@ -33,8 +28,6 @@ def server(tmp_path: Path):
 
 
 def test_each_page_with_card_name_buttons_loads_what_opens_them(server: Server) -> None:
-    """Every page that draws a card name as a button loads the click's handler (menus.js) and
-    the card viewer, and each such button is a plain button that names its card."""
     sid = server.sign_in_and_link()
     store_report(server.db, "user-1", "rep_links", taken_at=int(time.time()) - 200)
     server.ark.private.discard(43)
@@ -68,7 +61,7 @@ def test_a_card_name_on_the_report_page_opens_the_card_viewer(server: Server) ->
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
-            page.goto(f"{server.base}/history/reports/rep_links", wait_until="networkidle")
+            open_page(page, f"{server.base}/history/reports/rep_links")
             link = page.locator("button.cardlink[data-card]:visible").first
             name = link.get_attribute("data-card")
             assert name
@@ -76,11 +69,10 @@ def test_a_card_name_on_the_report_page_opens_the_card_viewer(server: Server) ->
             viewer = page.locator(".cardview.open")
             viewer.wait_for(timeout=3000)
             assert name in viewer.inner_text()
-            assert page.url.endswith("/history/reports/rep_links")  # the page stays
+            assert page.url.endswith("/history/reports/rep_links")
             page.keyboard.press("Escape")
             expect(page.locator(".cardview.open")).to_have_count(0)
             assert page.locator(".cardview.open").count() == 0
-            # the card menu's Open card shows it too
             link.click(button="right")
             page.locator(".ctxmenu[role=menu] [role=menuitem]", has_text="Open").first.click()
             page.locator(".cardview.open").wait_for(timeout=3000)

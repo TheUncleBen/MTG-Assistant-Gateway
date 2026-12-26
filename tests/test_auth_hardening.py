@@ -1,6 +1,3 @@
-"""Security round 3 (auth core): anonymous growth caps, the consent and review-page click guard,
-token revocation scope, CIMD input handling and the SSRF address filter."""
-
 from __future__ import annotations
 
 import re
@@ -58,9 +55,6 @@ def _count(h: Harness, table: str, where: str = "1=1", args: tuple = ()) -> int:
         return h.db._conn.execute(f"SELECT COUNT(*) FROM {table} WHERE {where}", args).fetchone()[0]
 
 
-# -- 3: anonymous registrations cannot fill the audit log --------------------------------------
-
-
 async def test_register_audit_row_is_small_and_bounded(gw: Harness):
     uris = [f"https://h{i}.client.test/" + "p" * 700 for i in range(10)]
     r = await gw.http.post("/register", json={"redirect_uris": uris, "client_name": "x" * 500})
@@ -79,7 +73,7 @@ def test_anonymous_audit_rows_are_capped(tmp_path: Path, monkeypatch: pytest.Mon
     monkeypatch.setattr(dbmod, "MAX_ANONYMOUS_AUDIT_ROWS", 20)
     monkeypatch.setattr(dbmod, "ANONYMOUS_AUDIT_TRIM_EVERY", 10)
     d = dbmod.Database(tmp_path / "a.db")
-    d.audit("login_ok", sub="member")  # a member's own row is never trimmed by the cap
+    d.audit("login_ok", sub="member")
     for i in range(95):
         d.audit("client_registered", client_id=f"c{i}", detail={"blob": "x" * 5000})
     with d._lock:
@@ -93,11 +87,7 @@ def test_anonymous_audit_rows_are_capped(tmp_path: Path, monkeypatch: pytest.Mon
             0
         ]
     assert left == 20
-    # the newest rows are the ones kept
     assert d.audit_recent(1)[0]["client_id"] == "c94"
-
-
-# -- 6: anonymous /authorize and /login cannot grow login_sessions -----------------------------
 
 
 async def test_login_sessions_are_capped_and_expired_rows_dropped_on_insert(
@@ -105,7 +95,7 @@ async def test_login_sessions_are_capped_and_expired_rows_dropped_on_insert(
 ):
     monkeypatch.setattr(dbmod, "MAX_LOGIN_SESSIONS", 15)
     for _ in range(40):
-        gw.http.cookies.clear()  # a new browser each time (one browser keeps only its newest 10)
+        gw.http.cookies.clear()
         r = await gw.http.get("/login")
         assert r.status_code == 302
     assert _count(gw, "login_sessions") == 15
@@ -113,7 +103,7 @@ async def test_login_sessions_are_capped_and_expired_rows_dropped_on_insert(
         gw.db._conn.execute("UPDATE login_sessions SET expires_at = 1")
     r = await gw.http.get("/login")
     assert r.status_code == 302
-    assert _count(gw, "login_sessions") == 1  # expired rows went with the next insert
+    assert _count(gw, "login_sessions") == 1
 
 
 async def test_authorize_refuses_oversized_state_and_bad_pkce_challenge(gw: Harness):
@@ -125,9 +115,6 @@ async def test_authorize_refuses_oversized_state_and_bad_pkce_challenge(gw: Harn
     assert _count(gw, "login_sessions") == 0
     r = await gw.http.get("/authorize", params=_authorize_params(client["client_id"], state="s" * 512))
     assert r.status_code == 302 and "/authorize/confirm" in r.headers["location"]
-
-
-# -- 14: the consent POST body is capped ------------------------------------------------------
 
 
 async def test_consent_post_body_is_capped(gw: Harness):
@@ -147,9 +134,7 @@ async def test_consent_post_body_is_capped(gw: Harness):
     assert r.status_code == 413
 
 
-# -- 15: IDN client ids are refused cleanly -----------------------------------------------------
-
-IDN_URL = "https://сlaude.ai/oauth/client.json"  # Cyrillic es
+IDN_URL = "https://сlaude.ai/oauth/client.json"
 
 
 async def test_idn_cimd_client_id_is_refused_not_a_500(tmp_path: Path, idp: FakeIdP):
@@ -187,9 +172,6 @@ async def test_fetch_encoding_errors_become_cimd_errors_and_are_negative_cached(
         await f.fetch(CLIENT_URL)
 
 
-# -- 16/35: an app revoking its own token signs nobody out --------------------------------------
-
-
 async def test_revoke_ends_only_that_token_family(gw: Harness):
     client = await gw.register()
     tokens = await gw.tokens_for(client)
@@ -208,13 +190,10 @@ async def test_revoke_ends_only_that_token_family(gw: Harness):
         },
     )
     assert r.status_code == 200
-    assert (await b.get("/account/details")).status_code == 200  # the browser session survives
+    assert (await b.get("/account/details")).status_code == 200
     r = await gw.token(client, grant_type="refresh_token", refresh_token=tokens["refresh_token"])
-    assert r.status_code == 400  # but the grant's whole family is gone
+    assert r.status_code == 400
     await b.aclose()
-
-
-# -- 17: CIMD names get the same sanitising as registered names --------------------------------
 
 
 async def test_cimd_client_name_is_sanitised(tmp_path: Path, idp: FakeIdP):
@@ -241,11 +220,8 @@ async def test_cimd_client_name_is_sanitised(tmp_path: Path, idp: FakeIdP):
         )
         page = await h.http.get(r.headers["location"])
         assert page.status_code == 200 and "‮" not in page.text
-        name = re.search(r"<span class='app'>([^<]*)</span>", page.text).group(1)  # type: ignore[union-attr]
+        name = re.search(r"<span class='app'>([^<]*)</span>", page.text).group(1)
         assert name == rec["client_name"] and len(name) == 60
-
-
-# -- 36: redirect URIs are judged on what the OAuth models will parse ---------------------------
 
 
 def test_cimd_redirect_uri_parser_confusion_is_refused():
@@ -269,9 +245,6 @@ def test_cimd_redirect_uri_parser_confusion_is_refused():
     assert check_redirect_uri("http://evil.example/cb")
 
 
-# -- 37: the SSRF filter's non-global IPv6 ranges ------------------------------------------------
-
-
 def test_site_local_and_siit_addresses_are_not_public():
     for bad in (
         "fec0::1",
@@ -287,16 +260,13 @@ def test_site_local_and_siit_addresses_are_not_public():
         assert _address_is_public(good), good
 
 
-# -- 4: consent page click guard -----------------------------------------------------------------
-
-
 async def _consent(gw: Harness) -> tuple[str, str, httpx.Response]:
     client = await gw.register()
     r, _verifier = await gw.start_login(client)
     login_id = parse_qs(urlparse(r.headers["location"]).query)["state"][0]
     page = await gw.http.get("/authorize/confirm", params={"state": login_id})
     assert page.status_code == 200
-    csrf = re.search(r"name='csrf' value='([0-9a-f]+)'", page.text).group(1)  # type: ignore[union-attr]
+    csrf = re.search(r"name='csrf' value='([0-9a-f]+)'", page.text).group(1)
     return login_id, csrf, page
 
 
@@ -306,7 +276,7 @@ async def test_consent_buttons_start_disabled_behind_a_strict_csp(gw: Harness):
     assert re.search(r"<button[^>]*value='approve'[^>]*disabled data-guard", guarded)
     assert re.search(r"<button[^>]*value='deny'[^>]*disabled data-guard", guarded)
     assert re.search(r"<script src='/static/clickguard.js\?v=[0-9a-f]{12}' defer></script>", page.text)
-    assert "<script>" not in page.text  # no inline script
+    assert "<script>" not in page.text
     csp = page.headers["content-security-policy"]
     assert (
         "default-src 'none'" in csp
@@ -321,7 +291,7 @@ async def test_consent_buttons_start_disabled_behind_a_strict_csp(gw: Harness):
 
 async def test_consent_submit_faster_than_a_person_is_shown_again(gw: Harness):
     login_id, csrf, page = await _consent(gw)
-    shown = re.search(r"name='shown' value='([^']+)'", page.text).group(1)  # type: ignore[union-attr]
+    shown = re.search(r"name='shown' value='([^']+)'", page.text).group(1)
     r = await gw.http.post(
         "/authorize/confirm", data={"state": login_id, "csrf": csrf, "action": "approve", "shown": shown}
     )
@@ -340,8 +310,6 @@ async def test_consent_submit_faster_than_a_person_is_shown_again(gw: Harness):
 
 @pytest.mark.parametrize("action", ["approve", "deny"])
 async def test_consent_submit_without_a_stamp_is_shown_again(gw: Harness, action: str):
-    """A post with no render stamp grants nothing: the consent page is shown again and the
-    login is still pending (the IdP was never visited)."""
     login_id, csrf, _page = await _consent(gw)
     r = await gw.http.post("/authorize/confirm", data={"state": login_id, "csrf": csrf, "action": action})
     assert r.status_code == 303 and r.headers["location"] == f"/authorize/confirm?state={login_id}"
@@ -356,18 +324,14 @@ async def test_consent_submit_without_a_stamp_is_shown_again(gw: Harness, action
 def test_form_stamp_rules():
     secret = "s" * 48
     now = time.time()
-    assert submitted_too_soon(secret, "x", None, now)  # a guarded form always needs its stamp
+    assert submitted_too_soon(secret, "x", None, now)
     assert submitted_too_soon(secret, "x", "", now)
     assert submitted_too_soon(secret, "x", form_stamp(secret, "x", now), now)
     assert not submitted_too_soon(secret, "x", form_stamp(secret, "x", now - 1), now)
-    assert submitted_too_soon(secret, "y", form_stamp(secret, "x", now - 1), now)  # other scope
+    assert submitted_too_soon(secret, "y", form_stamp(secret, "x", now - 1), now)
     assert submitted_too_soon(secret, "x", "garbage", now)
 
 
-# -- 24/26: proposal review page click guard -------------------------------------------------------
-
-
-# Writes on with the shipped approval mode.
 stack_options = stack_with(StackOptions(settings={"writes_enabled": True}))
 
 
@@ -387,14 +351,12 @@ async def test_review_page_apply_is_guarded(stack: Stack):
     await b.login()
     url = f"/proposals/{pid}"
     page = await b.http.get(url)
-    # the proposal's panel (the waiting list beside it has a no-script button of its own)
     guarded = page.text.split("<aside class='ui-drawer'")[1].split("<noscript>")[0]
     assert re.search(r"<button[^>]*value='apply'[^>]*disabled data-guard", guarded)
     assert re.search(r"<script src='/static/clickguard.js\?v=[0-9a-f]{12}' defer></script>", page.text)
     assert "script-src 'self'" in page.headers["content-security-policy"]
     csrf = await b.csrf(url)
-    shown = re.search(r"name='shown' value='([^']+)'", page.text).group(1)  # type: ignore[union-attr]
-    # Submitted the instant the page appeared (a double-click swap): nothing is applied.
+    shown = re.search(r"name='shown' value='([^']+)'", page.text).group(1)
     r = await b.http.post(url, data={"csrf": csrf, "action": "apply", "shown": shown})
     assert r.status_code == 303 and r.headers["location"] == url and ark.patches == []
     assert (await b.http.get(url)).text.count("disabled data-guard") >= 1
@@ -408,8 +370,6 @@ async def test_review_page_apply_is_guarded(stack: Stack):
 
 @pytest.mark.parametrize("action", ["apply", "reject"])
 async def test_review_page_submit_without_a_stamp_changes_nothing(stack: Stack, action: str):
-    """Apply and Reject posted with no render stamp: the review page is shown again and the
-    proposal stays pending; nothing reaches Archidekt."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     p = structured(
@@ -435,7 +395,6 @@ async def test_review_page_submit_without_a_stamp_changes_nothing(stack: Stack, 
 
 
 async def test_review_page_reject_without_writes_carries_a_stamp(tmp_path: Path, idp: FakeIdP):
-    """With writes off the page offers only a plain Reject form; it carries the stamp too."""
     st = build_stack(tmp_path, idp, StackOptions(settings={"writes_enabled": False}))
     async with run_stack(st):
         h = st.h
@@ -457,7 +416,6 @@ async def test_review_page_reject_without_writes_carries_a_stamp(tmp_path: Path,
 
 
 def test_guard_script_ships_in_the_wheel():
-    """Without clickguard.js in the installed package the consent buttons would never unlock."""
     import tomllib
 
     data = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())

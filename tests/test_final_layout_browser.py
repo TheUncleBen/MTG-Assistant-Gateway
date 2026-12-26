@@ -1,16 +1,3 @@
-"""Three layout flaws the final 0.7.46 fact-check saw in its screenshots, in headless Chromium
-on the phone in the Android app (320, 375 and 412 px, a touch screen, the app's user agent), the
-open Fold (840 px) and the desktop (1280 px), light and dark, and at 200 % text:
-
-- the deck page's category delete box: a long category name with no spaces wraps inside the
-  box (its sentence ran off the right edge);
-- the toolbar's Quick add field shows the whole of its placeholder on a phone (it read
-  "Quick add (nar");
-- the Reports page's tiles are at most two a row on a phone, with 44 px quick starts, as the
-  Proposals and History tiles are (three cramped ones shared a 412 px row).
-
-Set MTG_FINAL_SHOTS=<dir> to save screenshots. Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import os
@@ -26,7 +13,7 @@ from .test_history_page import store_report
 from .test_overflow_sweep_browser import MEASURE
 from .test_social_browser import Server as ReportsServer
 from .test_text_zoom_browser import TEXT_200
-from .waits import expect, redrawn, settled
+from .waits import expect, open_page, redrawn, settled
 
 pytest.importorskip("playwright")
 
@@ -34,7 +21,6 @@ SHOTS = os.environ.get("MTG_FINAL_SHOTS")
 APP_UA = "Mozilla/5.0 (Linux; Android 16; wv) Chrome/140 Mobile Safari/537.36 MTGAssistant/0.7.46"
 BOX = ".mtgbox-scrim .mtgbox"
 LONG = "Rampandlandfallsynergiesunbrokencategorynamenospacesatall"
-# (width, theme, touch) for the delete box and the Quick add field
 SURFACES = [
     (320, "light", True),
     (375, "dark", True),
@@ -43,8 +29,6 @@ SURFACES = [
     (1280, "light", False),
 ]
 
-# the box's sentence and its drop-down, against the box: nothing past its right edge, and the box
-# body never scrolls sideways
 BOX_FIT = """() => {
   const box = document.querySelector('.mtgbox-scrim .mtgbox');
   const body = box.querySelector('.body');
@@ -56,19 +40,17 @@ BOX_FIT = """() => {
            boxRight: right, docScroll: document.documentElement.scrollWidth - window.innerWidth };
 }"""
 
-# the Quick add field's placeholder, measured in the field's own font, against the room the field
-# gives its text (Chromium draws the placeholder inside the content box)
 QUICK_FIT = """() => {
   const input = document.querySelector('#quick');
   const cs = getComputedStyle(input);
   const c = document.createElement('canvas').getContext('2d');
   c.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
   const need = c.measureText(input.placeholder).width;
-  const room = input.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const room = ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight']
+    .reduce((w, k) => w - parseFloat(cs[k]), input.offsetWidth);
   return { placeholder: input.placeholder, need, room, width: input.getBoundingClientRect().width };
 }"""
 
-# the widgets' columns: how many share a row, each one's share of the row, their quick starts
 WIDGETS = """() => {
   const sec = document.querySelector('.ui-widgets');
   const w = sec.getBoundingClientRect().width;
@@ -135,9 +117,7 @@ def _context(p, base: str, sid: str, width: int, theme: str, touch: bool):
 
 
 def _deck_page(page, server: Server) -> None:
-    # "load", then the stacks themselves: a view load after the page's kept read has aged starts
-    # the /decks/{id}/check long-poll, which "networkidle" would wait out (audit, section 6)
-    page.goto(f"{server.base}/decks/42?view=text", wait_until="load")
+    open_page(page, f"{server.base}/decks/42?view=text", idle=False)
     page.locator(".stackhead .kebab").first.wait_for(timeout=5000)
 
 
@@ -165,8 +145,6 @@ def _open_delete_box(page, name: str):
 def test_the_delete_box_wraps_a_long_unbroken_category_name(
     server: Server, width: int, theme: str, touch: bool, big: bool
 ) -> None:
-    """Deleting Removal with its cards going to the long-named category: the sentence that names
-    it wraps inside the box instead of running off its right edge, at every width and at 200% text."""
     from playwright.sync_api import sync_playwright
 
     sid = server.sign_in_and_link()
@@ -181,7 +159,7 @@ def test_the_delete_box_wraps_a_long_unbroken_category_name(
         select = box.locator("select#catmove")
         select.select_option(LONG)
         expect(box.locator(".body p").first).to_have_text(f"Its 3 cards stay in the deck, in “{LONG}”.")
-        sentence = box.locator(".body p").first.inner_text()
+        sentence = box.locator(".body p").first.inner_text().replace("\xa0", " ")
         assert sentence == f"Its 3 cards stay in the deck, in “{LONG}”.", sentence
         fit = page.evaluate(BOX_FIT)
         _shot(page, f"delete-box-{width}-{theme}{'-text200' if big else ''}")
@@ -196,8 +174,6 @@ def test_the_delete_box_wraps_a_long_unbroken_category_name(
 def test_the_quick_add_field_shows_its_whole_placeholder(
     server: Server, width: int, theme: str, touch: bool
 ) -> None:
-    """The Quick add field's placeholder fits inside the field on every surface, the toolbar's
-    row with it, and nothing scrolls sideways."""
     from playwright.sync_api import sync_playwright
 
     sid = server.sign_in_and_link()
@@ -209,8 +185,6 @@ def test_the_quick_add_field_shows_its_whole_placeholder(
         _shot(page, f"quick-add-{width}-{theme}")
         assert fit["need"] <= fit["room"], fit
         assert page.evaluate(MEASURE) == []
-        # the field is a finger-sized target on touch screens, and the More ways to add beside it
-        # (the toolbar's own button, or the ⋮ that holds it on a phone) too
         if touch:
             for sel in ("#quick", ".toolbar .addways:visible, .toolbar .toolmore:visible"):
                 assert page.locator(sel).first.bounding_box()["height"] >= 44, sel
@@ -221,9 +195,6 @@ def test_the_quick_add_field_shows_its_whole_placeholder(
 @pytest.mark.parametrize("width", [320, 375, 412])
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_the_reports_tiles_are_two_a_row_on_a_phone(reports: ReportsServer, width: int, theme: str) -> None:
-    """The Reports page's four tiles on a phone: at most two share a row, each at least two fifths
-    of the row (never three cramped ones), every quick start 44 px tall, nothing sideways; as the
-    Proposals tiles are laid out."""
     from playwright.sync_api import sync_playwright
 
     sid = reports.sign_in_and_link()
@@ -233,8 +204,8 @@ def test_the_reports_tiles_are_two_a_row_on_a_phone(reports: ReportsServer, widt
     _chromium()
     with sync_playwright() as p:
         browser, page, errors = _context(p, reports.base, sid, width, theme, True)
-        page.goto(f"{reports.base}/reports", wait_until="networkidle")
-        page.locator("label.glance-lbl").click()  # the tiles open on a tap on a phone
+        open_page(page, f"{reports.base}/reports")
+        page.locator("label.glance-lbl").click()
         got = page.evaluate(WIDGETS)
         _shot(page, f"reports-tiles-{width}-{theme}")
         assert got["tiles"] == 4, got
@@ -242,7 +213,7 @@ def test_the_reports_tiles_are_two_a_row_on_a_phone(reports: ReportsServer, widt
         assert got["share"] >= 0.4, got
         assert got["targets"] and min(got["targets"]) >= 44, got
         assert got["sideways"] <= 0, got
-        page.goto(f"{reports.base}/proposals", wait_until="networkidle")
+        open_page(page, f"{reports.base}/proposals")
         page.locator("label.glance-lbl").click()
         same = page.evaluate(WIDGETS)
         assert same["columns"] <= 2 and same["share"] >= 0.4, same

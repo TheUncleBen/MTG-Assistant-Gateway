@@ -1,9 +1,3 @@
-"""Release 0.7.30, approvals: a change held after the member's screen showed it is not sent from
-that screen. The waiting card's Approve and its Apply all, the proposal card's Apply all, the
-review page and the Proposals page's confirm each send the status they showed; a change held
-since is refused (one change) or left out and reported as not sent (several), and the rest of
-the selection is applied."""
-
 from __future__ import annotations
 
 import asyncio
@@ -24,7 +18,6 @@ HELD_SINCE_TEXT = "Not sent: it is held for a reason that came up after you saw 
 
 
 async def _replacement(stack: Stack) -> tuple:
-    """Claude's change replaces ChatGPT's, and Claude has another change waiting."""
     h = stack.h
     await linked_user(stack)
     await _set_mode(h, "manual")
@@ -37,7 +30,6 @@ async def _replacement(stack: Stack) -> tuple:
 
 
 async def _apply_theirs(h, b, theirs: str, pid: str) -> None:
-    """The member applies ChatGPT's change, so Claude's replacement is held."""
     tb = await card_code(h, b, theirs)
     assert (await _press(h, b, theirs, tb))["state"] == "applied"
     assert h.db.get_proposal(pid, SUB)["status"] == "held"
@@ -56,7 +48,6 @@ async def test_approve_on_the_waiting_card_refuses_a_change_held_since(stack: St
     code = meta[APPROVALS_META_KEY][pid]
     await _apply_theirs(h, b, theirs, pid)
     before = _qty(stack.ark, "Delver of Secrets")
-    # the card sends the status its row showed: none
     got = await _press(h, a, pid, code, shown_status="")
     assert got["error"] == "now_held" and got["status_reason"] == HELD, got
     assert _qty(stack.ark, "Delver of Secrets") == before
@@ -91,7 +82,7 @@ async def test_apply_all_from_the_proposal_card_leaves_out_a_change_held_since(s
     res = await card_read(h, a, other)
     card = structured(res)
     s = res["_meta"][APPROVAL_SET_META_KEY]
-    lines = s["lines"]  # card-only: in _meta, not in what the assistant reads
+    lines = s["lines"]
     assert "set_lines" not in card["deck_waiting"]
     assert {x["proposal_id"] for x in lines} == {pid, other}
     shown = {x["proposal_id"]: {"status": x.get("status") or ""} for x in lines}
@@ -105,7 +96,6 @@ async def test_apply_all_from_the_proposal_card_leaves_out_a_change_held_since(s
 
 
 async def test_apply_all_with_a_shown_hold_still_applies_it(stack: Stack) -> None:
-    """A change the list showed as held is applied by the member's press, as before."""
     h, a, b, theirs, pid, other = await _replacement(stack)
     await _apply_theirs(h, b, theirs, pid)
     data, meta = await _waiting_card(h, a)
@@ -124,8 +114,6 @@ async def test_apply_all_with_a_shown_hold_still_applies_it(stack: Stack) -> Non
 
 
 async def test_a_malformed_shown_map_is_dropped(stack: Stack) -> None:
-    """Only a map of the set's own changes, in the expected shape, counts; anything else is
-    treated as if the card sent none."""
     from mtg_gateway.tools_decks import _shown_map
 
     assert _shown_map(["held"], ["p1"]) == {}
@@ -157,11 +145,9 @@ async def test_the_review_page_refuses_a_change_held_after_it_was_opened(stack: 
             "This change is held for a reason that came up after you opened this page, so nothing was sent."
             in page
         )
-        assert f"<p class='ui-why pr-held'>{HELD}</p>" in page  # under the Held label
-        # the Held row says why; the row after it does not say it again
+        assert f"<p class='ui-why pr-held'>{HELD}</p>" in page
         assert "<p class='ui-why pr-waits'>It needs your press.</p>" in page, page
         assert "This one would replace" not in page
-        # the page now shows the hold: the member's press applies it
         form = await br.review_form(url)
         assert form["seen_status"] == "held"
         r = await br.http.post(url, data={**form, "action": "apply"})

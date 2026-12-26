@@ -1,5 +1,3 @@
-"""Provider-agnostic OIDC options: the groups-claim path and the token-endpoint auth method."""
-
 from __future__ import annotations
 
 import base64
@@ -18,8 +16,6 @@ from mtg_gateway.oidc import (
     validate_groups_claim,
 )
 from tests.conftest import CLIENT_ID, CLIENT_SECRET, IDP, FakeIdP, Harness, make_settings, running
-
-# --- resolve_groups: every rule, fail-closed ---------------------------------------------------
 
 
 def test_resolve_flat_list_default_claim():
@@ -48,7 +44,6 @@ def test_resolve_nested_path_keycloak_shape():
 
 def test_resolve_dict_keys_are_group_names_zitadel_shape():
     claims = {"urn:zitadel:iam:org:project:roles": {"mtg-users": {"123": "org.example"}, "admin": {}}}
-    # a role whose value is empty (no org grants it) is not a membership
     assert resolve_groups(claims, "urn:zitadel:iam:org:project:roles") == ["mtg-users"]
 
 
@@ -75,22 +70,16 @@ def test_resolve_caps_count_and_length():
     many = [f"g{i}" for i in range(MAX_GROUPS + 50)]
     out = resolve_groups({"groups": many}, "groups")
     assert len(out) == MAX_GROUPS and out[0] == "g0" and out[-1] == f"g{MAX_GROUPS - 1}"
-    # Over-long names are dropped, not truncated: a truncated name must never match a real one.
     long = "x" * (MAX_GROUP_LEN + 1)
     ok = "y" * MAX_GROUP_LEN
     assert resolve_groups({"groups": [long, ok]}, "groups") == [ok]
-    # Dropped entries do not count towards the cap.
     assert len(resolve_groups({"groups": [long] * 10 + many}, "groups")) == MAX_GROUPS
 
 
 def test_resolve_literal_claim_wins_over_the_dot_path():
-    # A claim named exactly "a.b" is read as that key; the dot-path walk is the fallback.
     assert resolve_groups({"a.b": ["x"]}, "a.b") == ["x"]
     assert resolve_groups({"a.b": ["x"], "a": {"b": ["y"]}}, "a.b") == ["x"]
     assert resolve_groups({"a": {"b": ["y"]}}, "a.b") == ["y"]
-
-
-# --- validate_groups_claim and settings --------------------------------------------------------
 
 
 @pytest.mark.parametrize("good", ["groups", "realm_access.roles", "urn:zitadel:iam:org:project:roles"])
@@ -154,13 +143,9 @@ def test_settings_rejects_bad_token_auth_method(tmp_path: Path, monkeypatch: pyt
         load_settings()
 
 
-# --- end to end through the gateway ------------------------------------------------------------
-
-
 def _nest_groups(idp: FakeIdP) -> None:
-    """Make the fake IdP mint Keycloak-shaped tokens: groups only under realm_access.roles."""
     idp.id_token_omit = {"groups"}
-    idp.id_token_claims = {"realm_access": {"roles": ["offline_access", *idp.user["groups"]]}}  # type: ignore[misc]
+    idp.id_token_claims = {"realm_access": {"roles": ["offline_access", *idp.user["groups"]]}}
 
 
 async def test_nested_groups_claim_passes_required_group(tmp_path: Path, idp: FakeIdP):
@@ -184,23 +169,16 @@ async def test_wrong_groups_claim_path_is_refused(tmp_path: Path, idp: FakeIdP):
         cb = await h.idp_leg(r)
         r2 = await h.callback(cb)
         assert r2.status_code == 403
-        # The default path also fails closed: userinfo still has top-level "groups" but the
-        # configured path is what is read, so nothing is granted by accident.
         assert h.db.get_user("user-1") is None
 
 
 async def test_default_claim_still_refuses_when_token_lacks_it(tmp_path: Path, idp: FakeIdP):
-    # Groups moved under a nested key, gateway left on the default "groups" path: the ID token
-    # has none and the userinfo fallback (top-level groups) is what lets the user in.
     _nest_groups(idp)
     settings = make_settings(tmp_path, required_group="mtg-users")
     async with running(Harness(settings, idp)) as h:
         client = await h.register()
         await h.tokens_for(client)
         assert h.db.get_user("user-1")["groups"] == ["mtg-users"]
-
-
-# --- client_secret_basic -----------------------------------------------------------------------
 
 
 def test_basic_auth_header_percent_encodes_per_rfc6749():
@@ -232,7 +210,6 @@ async def test_token_exchange_default_is_client_secret_post(gw: Harness, idp: Fa
 
 
 def test_resolve_compares_names_exactly_without_trimming():
-    # " example-admins " is not the admin group; a required group can never match it
     assert resolve_groups({"groups": [" example-admins ", "example-admins"]}, "groups") == [
         " example-admins ",
         "example-admins",
@@ -250,5 +227,4 @@ def test_resolve_dict_claim_counts_only_truthy_values():
 def test_resolve_tries_the_whole_path_as_a_literal_claim_first():
     claims = {"https://example.com/groups": ["example-users"], "https://example": {"com/groups": ["x"]}}
     assert resolve_groups(claims, "https://example.com/groups") == ["example-users"]
-    # the dot-path walk still works when no literal key matches
     assert resolve_groups({"realm_access": {"roles": ["a"]}}, "realm_access.roles") == ["a"]

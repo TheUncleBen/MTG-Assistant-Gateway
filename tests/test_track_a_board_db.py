@@ -1,7 +1,3 @@
-"""Release 0.7.29, approvals and proposals: the database side of the board. A claim that checks the
-version, the re-check record (updated, needs a look), holds from the notes a note depends on,
-exact duplicates and the board number of a note that comes back."""
-
 from __future__ import annotations
 
 import time
@@ -51,7 +47,7 @@ def test_a_claim_with_a_version_refuses_a_note_amended_since(tmp_path: Path) -> 
         assert not db.claim_proposal("a", "m1", expect_version=1)
         assert db.get_proposal("a", "m1")["state"] == "pending"
         assert db.claim_proposal("a", "m1", expect_version=2)
-        assert not db.claim_proposal("a", "m1", expect_version=2)  # already being applied
+        assert not db.claim_proposal("a", "m1", expect_version=2)
     finally:
         db.close()
 
@@ -63,12 +59,10 @@ def test_a_recheck_moves_the_baseline_only_when_the_note_still_fits(tmp_path: Pa
         assert db.rebase_proposal("a", "m1", was="fp", fingerprint="fp2", status="updated")
         p = db.get_proposal("a", "m1")
         assert (p["baseline_fingerprint"], p["status"]) == ("fp2", "updated")
-        # a check made against the old baseline (a race) changes nothing
         assert not db.rebase_proposal("a", "m1", was="fp", fingerprint="fp3", status="needs_look")
         assert db.rebase_proposal("a", "m1", was="fp2", fingerprint="fp3", status="needs_look", reason="r")
         p = db.get_proposal("a", "m1")
         assert (p["baseline_fingerprint"], p["status"], p["status_reason"]) == ("fp2", "needs_look", "r")
-        # a version check, and a hold is never overwritten by a re-check
         assert not db.rebase_proposal("a", "m1", was="fp2", fingerprint="fp4", status="updated", version=2)
         assert db.set_hold("a", "m1", "depends:x:rejected")
         assert not db.rebase_proposal("a", "m1", was="fp2", fingerprint="fp4", status="updated")
@@ -78,8 +72,6 @@ def test_a_recheck_moves_the_baseline_only_when_the_note_still_fits(tmp_path: Pa
 
 
 def test_holds_follow_the_notes_a_note_depends_on(tmp_path: Path) -> None:
-    """An amend keeps a hold while the note it depends on is rejected, withdrawn or failed, and
-    a note that comes back while that note is still one of those is held again."""
     db = _db(tmp_path)
     try:
         for pid in ("base", "top"):
@@ -95,12 +87,10 @@ def test_holds_follow_the_notes_a_note_depends_on(tmp_path: Path) -> None:
                 "top", "m1", expect_version=v, changes=[], rows=None, diff_text="n", by_client="a"
             )
             assert db.get_proposal("top", "m1")["status"] == "held", state
-            # withdrawn and brought back: still held, with the reason naming the note and its state
             assert db.close_proposal("top", "m1", "withdrawn")
             assert db.reopen_proposal("top", "m1")
             p = db.get_proposal("top", "m1")
             assert (p["status"], p["status_reason"]) == ("held", f"depends:base:{state}"), state
-        # the note it depends on is waiting again: the amend and the reopen clear the hold
         _state(db, "base", "pending")
         v = db.get_proposal("top", "m1")["version"]
         assert db.amend_proposal(
@@ -111,7 +101,6 @@ def test_holds_follow_the_notes_a_note_depends_on(tmp_path: Path) -> None:
         assert db.close_proposal("top", "m1", "withdrawn")
         assert db.reopen_proposal("top", "m1")
         assert db.get_proposal("top", "m1")["status"] is None
-        # lifting a hold never clears another status
         assert db.set_proposal_status("top", "m1", "needs_look", "r")
         assert not db.set_hold("top", "m1", None)
         assert db.get_proposal("top", "m1")["status"] == "needs_look"
@@ -142,21 +131,20 @@ def test_only_an_exact_duplicate_from_the_same_app_is_found(tmp_path: Path) -> N
 
 
 def test_a_note_that_comes_back_keeps_its_number_unless_another_took_it(tmp_path: Path) -> None:
-    """Numbers stay unique on a deck's board."""
     db = _db(tmp_path)
     try:
         for pid in ("a", "b"):
             assert _proposal(db, pid)
         assert db.proposal_board_numbers("m1", ["a", "b"]) == {"a": 1, "b": 2}
         assert db.close_proposal("b", "m1", "withdrawn")
-        assert db.reopen_proposal("b", "m1")  # nobody took 2
+        assert db.reopen_proposal("b", "m1")
         assert db.proposal_board_numbers("m1", ["b"]) == {"b": 2}
         assert db.close_proposal("b", "m1", "withdrawn")
         assert db.close_proposal("a", "m1", "withdrawn")
-        assert _proposal(db, "c")  # the board was empty, so c is #1
+        assert _proposal(db, "c")
         assert db.proposal_board_numbers("m1", ["c"]) == {"c": 1}
-        assert db.reopen_proposal("a", "m1")  # its 1 is taken: next free
-        assert db.reopen_proposal("b", "m1")  # its 2 is taken by a now
+        assert db.reopen_proposal("a", "m1")
+        assert db.reopen_proposal("b", "m1")
         nums = db.proposal_board_numbers("m1", ["a", "b", "c"])
         assert nums == {"a": 2, "b": 3, "c": 1}
     finally:

@@ -1,7 +1,3 @@
-"""Fixes from the assistant tool review of the live gateway (2026-10-28): a proposal that would
-make a legal deck illegal, a change that does nothing, the research tools' own lists fed back,
-input refusals reported as such."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -35,7 +31,6 @@ BOLT: dict[str, Any] = {
 
 
 def commander_deck(stack: Stack) -> None:
-    """Deck 42 as a Commander deck of Aesi (green and blue), 100 cards, legal."""
     deck = stack.ark.decks[42]
     deck["deckFormat"] = 3
     for row in deck["cards"]:
@@ -65,7 +60,6 @@ async def test_an_add_that_breaks_the_deck_is_high_risk_and_says_why(stack: Stac
     assert any("101 cards" in w for w in after), after
     row = next(r for r in p["rows"] if r.get("name") == "Lightning Bolt")
     assert row["breaks"], row
-    # the review's own line says it, wherever the diff is shown
     assert "breaks the deck's rules" in p["diff"], p["diff"]
 
 
@@ -80,7 +74,6 @@ async def test_a_change_inside_the_rules_stays_low_risk(stack: Stack) -> None:
             {
                 "deck_id": "42",
                 "changes": [
-                    # a card Archidekt has: one it lacks is never low risk (A5/A6)
                     {"action": "add", "name": "Arcane Signet"},
                     {"action": "remove", "name": "Acidic Slime"},
                 ],
@@ -89,7 +82,6 @@ async def test_a_change_inside_the_rules_stays_low_risk(stack: Stack) -> None:
     )
     assert p["ok"] and p["risk"] == "low", p
     assert "legality_after" not in p, p
-    # a second copy of a card in a singleton format is one
     p = structured(
         await call(
             stack.h,
@@ -120,7 +112,6 @@ async def test_a_change_that_does_nothing_is_said_not_hidden(stack: Stack) -> No
                 "deck_id": "42",
                 "changes": [
                     {"action": "remove", "name": "Acidic Slime"},
-                    # "Normal" is nonfoil, and the deck's Sol Ring already is
                     {"action": "set_finish", "name": "Sol Ring", "finish": "Normal"},
                 ],
             },
@@ -131,7 +122,6 @@ async def test_a_change_that_does_nothing_is_said_not_hidden(stack: Stack) -> No
     assert any("Sol Ring" in w and "already" in w for w in p["warnings"]), p
 
 
-# What edhrec_average_deck prints: markdown headings, the commander under "## Commander".
 AVERAGE_DECK = (
     "# Average Deck for Aesi, Tyrant of Gyre Strait\n\n## Commander\n1 Aesi, Tyrant of Gyre Strait\n\n"
     "## Land\n99 Island\n\nTotal: 100 cards\n"
@@ -147,13 +137,10 @@ async def test_the_research_tools_own_list_runs_with_its_commander(stack: Stack)
 
 async def test_a_simulation_refused_for_its_input_says_so_in_its_code(stack: Stack) -> None:
     token = await linked_user(stack)
-    # about 100 cards and no commander: refused before anything is simulated
     rep = await call(stack.h, token, "run_deck_report", {"deck_ref": "99 Island\n1 Sol Ring\n", "games": 20})
     out = structured(rep)
     assert out["ok"] is False and out["error"] == "simulation_failed", out
     assert out["error_code"] == "INVALID_ARGUMENT" and out["retryable"] is False, out
-    # two decks of different sizes: no paired games, so each deck plays its own under one seed
-    # (test_unpaired_compare), said as such, not refused
     lst = "Commander\n1 Aesi, Tyrant of Gyre Strait\n\n// Lands\n99 Island\n"
     out = structured(
         await call(
@@ -175,7 +162,6 @@ async def test_removing_the_only_copy_twice_says_so(stack: Stack) -> None:
     assert p["ok"] is False
     assert "is not in the deck" not in p["message"], p
     assert "removed more than once" in p["message"] and "1 copy" in p["message"], p
-    # two waiting proposals that each remove it: combining them says the same, and why
     await _mode(stack.h, "manual")
     first = await _propose(stack.h, token, [{"action": "remove", "card_name": "Sol Ring"}])
     second = await _propose(
@@ -268,7 +254,7 @@ async def test_the_assistants_own_apply_says_so_and_a_clone_names_its_new_deck(s
     new = str(out["result"]["deck_id"])
     assert new != "42"
     assert out["new_deck_id"] == new and out["new_deck_url"].endswith(f"/decks/{new}"), out
-    assert out["deck_id"] == "42"  # the source, as before
+    assert out["deck_id"] == "42"
 
 
 async def test_a_collection_add_in_a_finish_its_printing_lacks_is_warned(stack: Stack) -> None:
@@ -367,7 +353,7 @@ async def test_a_registration_sheet_for_an_illegal_deck_is_warned(stack: Stack) 
     token = await linked_user(stack)
     legal = structured(await call(stack.h, token, "get_registration_pdf", {"deck_id": "42"}))
     assert legal["ok"] and "warnings" not in legal, legal
-    stack.ark.decks[42]["cards"][-1]["quantity"] += 3  # 103 cards
+    stack.ark.decks[42]["cards"][-1]["quantity"] += 3
     out = structured(await call(stack.h, token, "get_registration_pdf", {"deck_id": "42"}))
     assert out["ok"] and out["pdf_url"], out
     assert out["warnings"] == [
@@ -408,14 +394,12 @@ async def test_get_deck_marks_empty_categories(stack: Stack) -> None:
 
 
 async def test_a_backup_copy_is_never_backed_up_itself(stack: Stack) -> None:
-    """Assistant tool review (2026-10-28), confirmed live: a change to a backup copy made a backup
-    of the backup. The gateway's snapshot is still kept."""
     from .test_account_actions import _browser_apply
 
     gw = stack.h.app.state.gateway
     assert gw.decks.live.get("archidekt_backups")
     token = await linked_user(stack)
-    gw.db.record_backup_made("42", {"sub": "user-1", "deck_id": "41"})  # deck 42 is a copy the gateway made
+    gw.db.record_backup_made("42", {"sub": "user-1", "deck_id": "41"})
     before = set(stack.ark.decks)
     p = structured(
         await call(
@@ -432,7 +416,6 @@ async def test_a_backup_copy_is_never_backed_up_itself(stack: Stack) -> None:
     assert out["snapshot_id"]
 
 
-# -- a scan session can be removed by the user's own press, from a link the assistant gives ---------
 async def test_an_assistant_can_ask_to_delete_one_scan_session(stack: Stack) -> None:
     from pathlib import Path
 
@@ -450,7 +433,7 @@ async def test_an_assistant_can_ask_to_delete_one_scan_session(stack: Stack) -> 
     assert out["delete_url"].endswith(f"/scan?delete={saved['id']}"), out
     assert "press" in out["message"] and "“Binder”" in out["message"]
     listed = structured(await call(h, token, "list_scan_sessions"))["sessions"]
-    assert [s["id"] for s in listed] == [saved["id"]]  # nothing deleted
+    assert [s["id"] for s in listed] == [saved["id"]]
     nope = structured(await call(h, token, "propose_delete_scan_session", {"session": "scan_nope"}))
     assert nope["ok"] is False and nope["error"] == "not_found", nope
     assert "propose_delete_scan_session" in WRITE_TOOLS and "propose_delete_scan_session" in TOOLS
@@ -458,7 +441,6 @@ async def test_an_assistant_can_ask_to_delete_one_scan_session(stack: Stack) -> 
     assert "searchParams.get('delete')" in js
 
 
-# -- a report names the app that ran it, not only its client id -------------------------------------
 async def test_a_report_names_the_app_that_ran_it(stack: Stack) -> None:
     from .test_decks_and_proxy import mcp_token
     from .test_history_page import store_report
@@ -481,7 +463,6 @@ async def test_a_report_names_the_app_that_ran_it(stack: Stack) -> None:
     assert got["created_by"] == "app: ChatGPT (cid-chat)", got.get("created_by")
 
 
-# -- the assistant keeps working while a proposal waits ---------------------------------------------
 def test_the_instructions_say_reading_and_testing_never_wait_for_approval() -> None:
     from mtg_gateway.app import server_instructions
 
@@ -493,7 +474,6 @@ def test_the_instructions_say_reading_and_testing_never_wait_for_approval() -> N
     )
 
 
-# -- a new commander deck with no commander is said so --------------------------------------------
 async def test_a_new_commander_deck_without_a_commander_is_warned(stack: Stack) -> None:
     h = stack.h
     token = await linked_user(stack)
@@ -511,10 +491,7 @@ async def test_a_new_commander_deck_without_a_commander_is_warned(stack: Stack) 
     assert not any("no commander" in w for w in p["warnings"]), p["warnings"]
 
 
-# -- the tool catalogue's size (0.7.46 full review F15) -------------------------------------------
 def test_the_recorded_research_listing_is_the_pinned_image() -> None:
-    """The size test below measures the research tools from a recording of the pinned Mystic Forge;
-    a new pin or patch set must come with a new recording (scripts/record_mystic_forge_tools.py)."""
     import re
     from pathlib import Path
 
@@ -542,11 +519,6 @@ def by_title(tools: list[dict[str, Any]], name: str) -> str:
 async def test_the_tool_catalogue_stays_small_and_keeps_what_the_assistant_needs(
     tmp_path: Path, idp: FakeIdP
 ) -> None:
-    """tools/list was 105 KB, run_deck_report's description alone 6,048 characters, most of it
-    result fields the skill's tool reference lists anyway (owner decision C3 #5: the long how-to
-    text goes to the skill). Every app reads the whole list, so its size is a cost in every chat.
-    Measured as production lists it: the gateway's tools plus all 25 research tools of the pinned
-    Mystic Forge (recorded), not the fake's two."""
     import json
 
     from mtg_gateway.mf_proxy import ALLOWED_TOOLS
@@ -559,9 +531,7 @@ async def test_the_tool_catalogue_stays_small_and_keeps_what_the_assistant_needs
         tools = sse_json(await stack.h.mcp(token, "tools/list", {}, rid=3))["result"]["tools"]
     assert ALLOWED_TOOLS <= {t["name"] for t in tools}
     size = len(json.dumps(tools, separators=(",", ":"), ensure_ascii=False).encode())
-    # hosts refuse a list over 100,000 bytes; at least 5% is left for new words (0.7.46 sweep B-5)
     assert size <= 95_000, size
-    # every tool has the title a host shows, the passed-through research tools too (sweep B-6)
     untitled = sorted(t["name"] for t in tools if not str(t.get("title") or "").strip())
     assert untitled == [], untitled
     from mtg_gateway.tool_labels import tool_name
@@ -572,7 +542,6 @@ async def test_the_tool_catalogue_stays_small_and_keeps_what_the_assistant_needs
     report, compare = by["run_deck_report"]["description"], by["compare_decks"]["description"]
     assert len(report) <= 2_600, len(report)
     assert len(compare) <= 1_900, len(compare)
-    # what an app with no skill (ChatGPT) still needs to call it right
     for words in (
         "proposal_id",
         "pasted decklist",
@@ -586,8 +555,6 @@ async def test_the_tool_catalogue_stays_small_and_keeps_what_the_assistant_needs
     ):
         assert words in report, words
     assert "own bracket" in compare and "like-for-like" in compare and "compare_with" in compare
-    # a deck change's fields are explained once, on propose_deck_changes: the check and the amend
-    # take the same list and say so, with the same fields and values
     full = by["propose_deck_changes"]["inputSchema"]["properties"]["changes"]["items"]
     assert full["properties"]["zone"]["description"].startswith("main (default")
     for name in ("check_deck_changes", "amend_proposal"):
@@ -597,7 +564,6 @@ async def test_the_tool_catalogue_stays_small_and_keeps_what_the_assistant_needs
         assert items["properties"].keys() == full["properties"].keys(), name
         assert items["properties"]["action"]["enum"] == full["properties"]["action"]["enum"], name
         assert not any("description" in p for p in items["properties"].values()), name
-    # what left the description is in the skill's tool reference
     ref = Path(__file__).resolve().parents[1] / "plugin/mtg-gateway/skills/mtg-gateway/reference/tools.md"
     ref = ref.read_text(encoding="utf-8")
     row = next(line for line in ref.splitlines() if line.startswith("| `run_deck_report`"))
@@ -605,7 +571,6 @@ async def test_the_tool_catalogue_stays_small_and_keeps_what_the_assistant_needs
         assert words in row, words
 
 
-# -- compare_decks names the side it could not read (whole-application audit, BACKEND) -------------
 async def test_compare_decks_says_which_side_it_could_not_read(stack: Stack) -> None:
     token = await linked_user(stack)
     for args, side in (({"a": "42", "b": "999999"}, "b"), ({"a": "999999", "b": "42"}, "a")):
@@ -615,8 +580,6 @@ async def test_compare_decks_says_which_side_it_could_not_read(stack: Stack) -> 
 
 
 async def test_check_deck_changes_suggests_what_resolve_cards_would_find(stack: Stack) -> None:
-    """Live 0.7.46: check_deck_changes called "Sol Rnig" unknown with no did_you_mean, while
-    resolve_cards placed it (Scryfall's fuzzy match gives up on the swapped letters)."""
     stack.h.app.state.gateway.scan.names.set_names(["Opt", "Lightning Bolt", "Sol Ring"])
     token = await linked_user(stack)
     out = structured(
@@ -632,9 +595,6 @@ async def test_check_deck_changes_suggests_what_resolve_cards_would_find(stack: 
 
 
 async def test_a_finish_the_printing_is_not_made_in_is_named_before_the_proposal(stack: Stack) -> None:
-    """Live 2026-11-10: check_deck_changes passed an etched copy of a printing that only comes
-    nonfoil, and Archidekt would have taken the row in a finish that printing never had. The
-    check names it, and a proposal made anyway carries it as a warning."""
     stack.sf.cards.append({**BOLT, "finishes": ["nonfoil", "foil"]})
     token = await linked_user(stack)
     change = {"action": "add", "name": "Lightning Bolt", "set_code": "m10", "collector_number": "146"}

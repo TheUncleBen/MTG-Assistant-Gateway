@@ -1,5 +1,3 @@
-// The Android app's Gradle project. Open android/ in Android Studio, or build from the command
-// line with ./gradlew (scripts/build.sh fetches the Android SDK when none is installed).
 pluginManagement {
     repositories {
         google()

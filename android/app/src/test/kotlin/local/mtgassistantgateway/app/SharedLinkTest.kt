@@ -39,7 +39,6 @@ class SharedLinkTest {
             SharedLink.Target.Other("https://discord.com/channels/1/2/3"),
             SharedLink.resolve(gw, listOf("https://discord.com/channels/1/2/3")),
         )
-        // Lookalike hosts and non-deck Archidekt pages are not deck links.
         assertEquals(
             SharedLink.Target.Other("https://archidekt.com.evil.example/decks/1"),
             SharedLink.resolve(gw, listOf("https://archidekt.com.evil.example/decks/1")),
@@ -68,7 +67,6 @@ class SharedLinkTest {
     }
 
     @Test fun discordMessageLinkIsNamed() {
-        // What Discord's Share on a message hands over: a link to the message, not the deck link.
         val target = SharedLink.resolve(gw, listOf("https://discord.com/channels/1/2/3")) as SharedLink.Target.Other
         assertEquals("discord.com", SharedLink.hostOf(target.first))
         assertTrue(SharedLink.isDiscord(target.first))

@@ -1,8 +1,3 @@
-"""tool_labels.py: every tool the gateway registers, every Mystic Forge tool it passes through,
-every JSON API route, every admin action and every chat card kind has plain words (a readable name
-for admin lists and a member's ask), so no raw tool name reaches member text and no Metrics row is
-nameless. A new tool without an entry fails here."""
-
 from __future__ import annotations
 
 import re
@@ -36,10 +31,9 @@ def test_every_registered_tool_has_a_readable_name_and_a_plain_ask(tmp_path, mon
         words = TOOLS[t]
         assert words.name and words.ask, t
         assert words.name[0].isupper() and words.ask[0].isupper(), t
-        # plain words: the raw name is not the label, and no snake_case leaks into member text
         assert t not in (words.name, words.ask) and "_" not in words.name + words.ask, t
         assert "verif" not in (words.name + words.ask).lower(), t
-        assert "—" not in words.name + words.ask, t  # no em-dashes in new sentences
+        assert "—" not in words.name + words.ask, t
 
 
 def test_every_passed_through_mystic_forge_tool_has_words_too() -> None:
@@ -65,8 +59,6 @@ def test_every_api_route_admin_action_and_card_kind_is_named(tmp_path, monkeypat
 
 
 def test_the_api_route_table_matches_the_source() -> None:
-    """The route decorator in api.py is the source of truth; a route added there without words
-    here fails (the running app is checked above; this reads the file so the message names the line)."""
     src = (Path(__file__).parents[1] / "src" / "mtg_gateway" / "api.py").read_text(encoding="utf-8")
     found = {f"{m} {p}" for p, m in re.findall(r'@route\("([^"]+)", "([A-Z]+)"', src)}
     assert found and found <= set(tool_labels.API_ROUTES), sorted(found - set(tool_labels.API_ROUTES))
@@ -86,7 +78,7 @@ def test_metric_labels_read_as_the_metrics_page_wants() -> None:
         metric_label("tool", "(unknown)") == "Unknown tool"
         and metric_label("tool", "(unnamed)") == "Unknown tool"
     )
-    assert metric_label("tool", "<script>") == "Unknown tool"  # a made-up name is never echoed
+    assert metric_label("tool", "<script>") == "Unknown tool"
     assert metric_label("api", "GET /decks") == "List my decks (API)"
     assert metric_label("admin", "disable") == "Account disabled"
     assert metric_label("admin", "enable") == "Account turned back on"
@@ -100,8 +92,6 @@ def test_metric_labels_read_as_the_metrics_page_wants() -> None:
 def test_the_proposal_and_report_reads_have_the_same_plain_name_in_lists_and_in_the_apps(
     tmp_path, monkeypatch
 ) -> None:
-    """A proposal is called a proposal, and a report a report, in the admin lists and in the
-    tool titles assistant apps show."""
     servers = []
     build = app_mod.build_mcp_server
     monkeypatch.setattr(

@@ -1,7 +1,3 @@
-"""Speed policy (owner decision, 0.7.46): a member's page reads may start up to PAGE_BURST at once
-instead of one a second, inside the same per-minute total; background work keeps the one-second
-gap; identical cacheable reads in flight at the same time are sent to Archidekt once."""
-
 from __future__ import annotations
 
 import asyncio
@@ -38,10 +34,9 @@ async def test_page_reads_burst_at_once_then_keep_the_gap() -> None:
     t0 = time.monotonic()
     pages = [_as_page(_held_call(pacer, f"p{n}", started, release)) for n in range(PAGE_BURST + 1)]
     await asyncio.sleep(0.2)
-    # five page reads are out at once (before: one, then one every half second, two out at most)
     assert [n for n, _ in started] == [f"p{n}" for n in range(PAGE_BURST)]
     assert all(at - t0 < 0.15 for _, at in started)
-    release.set()  # five are out at most; the sixth then waits for the bucket to refill: the gap
+    release.set()
     await asyncio.gather(*pages)
     assert len(started) == PAGE_BURST + 1
     assert started[-1][1] - t0 >= 0.45
@@ -55,16 +50,16 @@ async def test_background_work_keeps_the_gap_and_one_slot_after_a_burst() -> Non
     for n in range(PAGE_BURST):
         await _as_page(_held_call(pacer, f"p{n}", started, release))
     t0 = time.monotonic()
-    await _held_call(pacer, "sync", started, release)  # the bucket is empty: wait for a refill
+    await _held_call(pacer, "sync", started, release)
     assert time.monotonic() - t0 >= 0.25
     t1 = time.monotonic()
-    await _held_call(pacer, "sync2", started, release)  # and the gap after it
+    await _held_call(pacer, "sync2", started, release)
     assert time.monotonic() - t1 >= 0.25
     held = asyncio.Event()
     a = asyncio.create_task(_held_call(pacer, "a", started, held))
     b = asyncio.create_task(_held_call(pacer, "b", started, held))
     await asyncio.sleep(1.0)
-    assert [n for n, _ in started].count("b") == 0  # background still has one call out at a time
+    assert [n for n, _ in started].count("b") == 0
     held.set()
     await asyncio.gather(a, b)
 
@@ -80,10 +75,9 @@ async def test_a_burst_never_passes_the_per_minute_cap(monkeypatch: pytest.Monke
     times = sorted(at for _, at in started)
     for i, at in enumerate(times):
         assert sum(1 for other in times[i:] if other - at < Pacer.WINDOW - 0.01) <= 6
-    assert time.monotonic() - t0 >= 1.4  # the seventh waited for the window
+    assert time.monotonic() - t0 >= 1.4
 
 
-# -- single-flight -----------------------------------------------------------------------------------
 def _slow_client(ark: FakeArchidekt, delay: float, **kw: Any) -> ArchidektClient:
     async def slow(request: httpx.Request) -> httpx.Response:
         await asyncio.sleep(delay)
@@ -102,7 +96,7 @@ async def test_three_members_asking_for_the_same_search_at_once_cause_one_read()
     client = _slow_client(ark, 0.2)
     got = await asyncio.gather(*(client.search_decks(name="Sample") for _ in range(3)))
     assert _reads(ark, "/api/decks/v3/") == 1
-    assert got[0]["decks"] and got[0] == got[1] == got[2] and got[0] is not got[1]  # each its own copy
+    assert got[0]["decks"] and got[0] == got[1] == got[2] and got[0] is not got[1]
     assert client.stats["shared"] == 2
 
 
@@ -128,7 +122,7 @@ async def test_a_waiter_does_not_join_a_read_that_started_before_a_write() -> No
     client = _slow_client(ark, 0.2)
     first = asyncio.create_task(client.search_decks(name="Sample"))
     await asyncio.sleep(0.05)
-    client._writes_begun += 2  # a write began and ended meanwhile
+    client._writes_begun += 2
     await client.search_decks(name="Sample")
     await first
     assert _reads(ark, "/api/decks/v3/") == 2

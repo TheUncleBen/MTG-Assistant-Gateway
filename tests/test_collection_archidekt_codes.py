@@ -1,7 +1,3 @@
-"""The collection CSV export writes Archidekt's own condition and language
-codes, the gateway's import reads a Language column and both code sets, and the Collection page
-says how to map the columns on archidekt.com (which does not read column names)."""
-
 from __future__ import annotations
 
 import pytest
@@ -14,7 +10,8 @@ from mtg_gateway.collection import (
     parse_collection_import,
 )
 
-from .test_browse_collection import NAV, Stack, import_list, linked, stack_options  # noqa: F401  (fixture)
+from .table_cells import cells
+from .test_browse_collection import NAV, Stack, import_list, linked, stack_options  # noqa: F401
 
 
 def test_import_reads_language_in_either_code_set_and_defaults_to_english():
@@ -82,7 +79,6 @@ async def test_import_and_export_round_trip_archidekt_codes(stack: Stack) -> Non
         r = await import_list(b, {"csrf": csrf, "action": "import", "text": text})
         assert r.headers["location"].startswith("/collection?ok=imported&r="), r.headers
         recs = {c["card"]["oracleCard"]["name"]: c for c in stack.ark.collections["alice"].values()}
-        # Archidekt's numbers: JP = 6, CS = 10, D = 5, LP = 2
         assert (recs["Sol Ring"]["language"], recs["Sol Ring"]["condition"]) == (6, 5)
         assert (recs["Opt"]["language"], recs["Opt"]["condition"]) == (10, 2)
         exported = (await b.http.get("/collection/export.csv")).text.splitlines()
@@ -92,10 +88,8 @@ async def test_import_and_export_round_trip_archidekt_codes(stack: Stack) -> Non
         )
         rows = {line.split(",")[1]: line.split(",") for line in exported[1:]}
         assert rows["Sol Ring"][3:5] == ["D", "JP"] and rows["Opt"][3:5] == ["LP", "CS"]
-        # the page keeps the gateway's own labels
         page = await b.http.get("/collection?view=list", headers=NAV)
-        assert "role='cell'>Damaged (DMG)</span>" in page.text
-        # a language Archidekt's collection has no code for is imported as English, and named
+        assert "Damaged" in cells(page.text, label="Condition")
         odd = "Name,Language\nForest,XX\n"
         r = await import_list(b, {"csrf": csrf, "action": "import", "text": odd})
         assert r.headers["location"].startswith("/collection?ok=imported&r=")
@@ -107,14 +101,12 @@ async def test_import_and_export_round_trip_archidekt_codes(stack: Stack) -> Non
         forest = [
             c for c in stack.ark.collections["alice"].values() if c["card"]["oracleCard"]["name"] == "Forest"
         ]
-        assert [c["language"] for c in forest] == [1]  # English
+        assert [c["language"] for c in forest] == [1]
     finally:
         await b.aclose()
 
 
 def test_a_raw_archidekt_wait_reaches_the_busy_page_in_whole_seconds() -> None:
-    """Archidekt's wait on a collection call is a float of seconds: it becomes whole seconds, at
-    least 1, as for the deck pages, never dropped for the busy page's 60 s default."""
     from mtg_gateway.archidekt import ArchidektError
     from mtg_gateway.busy import busy_plan
     from mtg_gateway.collection import _wrap
@@ -123,7 +115,5 @@ def test_a_raw_archidekt_wait_reaches_the_busy_page_in_whole_seconds() -> None:
     assert err.retry_after == 45 and busy_plan(err).retry_after == 45
     assert _wrap(ArchidektError("rate_limited", "slow down", retry_after=0.3)).retry_after == 1
     assert _wrap(ArchidektError("rate_limited", "slow down")).retry_after is None
-    # a longer wait than the gateway pauses for (Pacer.MAX_RETRY_AFTER) says the gateway's pause
     assert _wrap(ArchidektError("rate_limited", "slow down", retry_after=300.0)).retry_after == 120
-    # a Retry-After of 0 (or a date already past) pauses nothing: 1, not the busy page's 60 s default
     assert _wrap(ArchidektError("rate_limited", "slow down", retry_after=0.0)).retry_after == 1

@@ -1,8 +1,3 @@
-"""A Forge test in the background, followed in a real browser (owner decision 11-01): the report page's
-progress panel, the deck page's running mark and Home's row move on by themselves as Forge plays (the
-step, the games played, the time so far), say when the test has ended, and the report page stops a
-test from its panel. Phone, Fold and desktop widths, light and dark, and twice the text size."""
-
 from __future__ import annotations
 
 import json
@@ -15,7 +10,7 @@ import pytest
 from .test_history_page import store_report
 from .test_scan_browser import _chromium_path
 from .test_social_browser import Server
-from .waits import sideways
+from .waits import open_page, sideways
 
 pytest.importorskip("playwright")
 
@@ -56,7 +51,7 @@ def _context(browser, server: Server, sid: str, width: int, scheme: str = "light
         device_scale_factor=1,
     )
     ctx.add_cookies([{"name": "mtg_session", "value": sid, "url": server.base}])
-    if scale != 1.0:  # the member's text size at twice the default
+    if scale != 1.0:
         ctx.add_init_script(
             f"document.addEventListener('DOMContentLoaded', () => "
             f"document.documentElement.style.fontSize = '{int(scale * 100)}%')"
@@ -83,11 +78,10 @@ def test_the_deck_page_and_home_follow_a_test_until_it_ends(server: Server, tmp_
         try:
             ctx = _context(browser, server, sid, 360)
             page = ctx.new_page()
-            page.goto(f"{server.base}/decks/42", wait_until="networkidle")
+            open_page(page, f"{server.base}/decks/42")
             mark = page.locator("p.notice.testing")
             assert "Test running: Forge has played 2 of 5 games." in mark.inner_text()
             assert "5 min so far." in mark.inner_text()
-            # the live words are one region that stays in place, so a finished game is announced
             page.evaluate("() => { document.querySelector('p.notice.testing [role=status]').kept = '1'; }")
             _playing(server, "rep_run", 3)
             page.wait_for_function(
@@ -96,14 +90,11 @@ def test_the_deck_page_and_home_follow_a_test_until_it_ends(server: Server, tmp_
             )
             assert page.evaluate("() => document.querySelector('p.notice.testing [role=status]').kept") == "1"
             _no_sideways_scroll(page)
-            # Home, at the same time
             home = ctx.new_page()
-            home.goto(f"{server.base}/", wait_until="networkidle")
+            open_page(home, f"{server.base}/")
             row = home.locator("section.needs li", has_text="test running")
             assert "1 test running: Forge has played 3 of 5 games." in row.inner_text()
-            # the deck and the time are two facts, the dot between them drawn (ui.facts)
             assert "<span>Liesa Test Deck</span><span>5 min so far</span>" in row.inner_html()
-            # the test ends: both say so, with the way to the report, and stop asking
             _playing(server, "rep_run", 5, state="done")
             page.wait_for_function("() => document.body.innerText.includes('Test finished.')", timeout=15000)
             done = page.locator("p.notice.testing.done")
@@ -126,14 +117,11 @@ def test_the_report_page_follows_a_test_and_stops_it(server: Server, tmp_path: P
     sid = server.sign_in_and_link()
     store_report(server.db, "user-1", "rep_run", goldfish=None)
     _playing(server, "rep_run", 2)
-    # FORGE_JOBS_SHOTS keeps the screenshots for a look; otherwise they go with the test's folder
     shots = Path(os.environ.get("FORGE_JOBS_SHOTS") or tmp_path / "shots")
     shots.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
         try:
-            # every width and both themes, and twice the text size on a phone: the panel fits, its Stop
-            # button is finger-sized and its words read clearly
             for width, scheme, scale in [
                 *((w, "light", 1.0) for w in WIDTHS),
                 (360, "dark", 1.0),
@@ -142,7 +130,7 @@ def test_the_report_page_follows_a_test_and_stops_it(server: Server, tmp_path: P
             ]:
                 ctx = _context(browser, server, sid, width, scheme, scale)
                 page = ctx.new_page()
-                page.goto(f"{server.base}/history/reports/rep_run", wait_until="networkidle")
+                open_page(page, f"{server.base}/history/reports/rep_run")
                 panel = page.locator("#rv-progress")
                 assert panel.is_visible()
                 assert "Forge has played 2 of 5 games." in panel.inner_text()
@@ -160,7 +148,7 @@ def test_the_report_page_follows_a_test_and_stops_it(server: Server, tmp_path: P
                 ctx.close()
             ctx = _context(browser, server, sid, 412)
             page = ctx.new_page()
-            page.goto(f"{server.base}/history/reports/rep_run", wait_until="networkidle")
+            open_page(page, f"{server.base}/history/reports/rep_run")
             page.evaluate("() => { document.querySelector('#rv-progress [aria-live]').kept = '1'; }")
             _playing(server, "rep_run", 3)
             page.wait_for_function(
@@ -169,7 +157,6 @@ def test_the_report_page_follows_a_test_and_stops_it(server: Server, tmp_path: P
             )
             assert page.locator("#rv-progress progress.rv-bar").get_attribute("value") == "3"
             assert page.evaluate("() => document.querySelector('#rv-progress [aria-live]').kept") == "1"
-            # Stop asks first, then stops: the games played stay, the panel goes
             page.locator("#rv-progress a.btn", has_text="Stop the test").click()
             dialog = page.locator("#rv-stop")
             dialog.wait_for(state="visible")

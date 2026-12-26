@@ -1,12 +1,8 @@
-/* Shared look of the in-chat cards: the host's theme variables with the gateway's defaults,
-   phone-sized tap targets, light and dark. Inlined by cards.card_html(). Muted text takes the host's
-   secondary text colour (its tertiary one and the old defaults measured 3.9-4.5:1 on these 11-13 px labels);
-   the defaults pass 4.5:1 on every card background. */
 :root{
   color-scheme:light dark;
   --bg:var(--color-background-primary,#ffffff);--bg2:var(--color-background-secondary,#f5f4ed);
   --text:var(--color-text-primary,#141413);--muted:var(--color-text-secondary,#62615b);
-  --border:var(--color-border-tertiary,rgba(31,30,29,.15));--radius:var(--border-radius-md,8px);
+  --border:var(--color-border-tertiary,rgba(31,30,29,.15));--border-strong:var(--color-border-primary,rgba(31,30,29,.4));--radius:var(--border-radius-md,8px);
   --green:var(--color-text-success,#265b19);--green-bg:var(--color-background-success,#e9f1dc);
   --red:var(--color-text-danger,#7f2c28);--red-bg:var(--color-background-danger,#f7ecec);
   --amber:var(--color-text-warning,#5a4815);--amber-bg:var(--color-background-warning,#f6eedf);
@@ -18,7 +14,7 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){
   --bg:var(--color-background-primary,#30302e);--bg2:var(--color-background-secondary,#262624);
   --text:var(--color-text-primary,#faf9f5);--muted:var(--color-text-secondary,#b0aea6);
-  --border:var(--color-border-tertiary,rgba(222,220,209,.15));
+  --border:var(--color-border-tertiary,rgba(222,220,209,.15));--border-strong:var(--color-border-primary,rgba(222,220,209,.4));
   --green:var(--color-text-success,#7ab948);--green-bg:var(--color-background-success,#1b4614);
   --red:var(--color-text-danger,#ee8884);--red-bg:var(--color-background-danger,#602a28);
   --amber:var(--color-text-warning,#d1a041);--amber-bg:var(--color-background-warning,#483a0f);
@@ -28,7 +24,7 @@
 :root[data-theme=dark]{
   --bg:var(--color-background-primary,#30302e);--bg2:var(--color-background-secondary,#262624);
   --text:var(--color-text-primary,#faf9f5);--muted:var(--color-text-secondary,#b0aea6);
-  --border:var(--color-border-tertiary,rgba(222,220,209,.15));
+  --border:var(--color-border-tertiary,rgba(222,220,209,.15));--border-strong:var(--color-border-primary,rgba(222,220,209,.4));
   --green:var(--color-text-success,#7ab948);--green-bg:var(--color-background-success,#1b4614);
   --red:var(--color-text-danger,#ee8884);--red-bg:var(--color-background-danger,#602a28);
   --amber:var(--color-text-warning,#d1a041);--amber-bg:var(--color-background-warning,#483a0f);
@@ -37,134 +33,179 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent}
+body{text-wrap:pretty}
+h1,h2,h3{text-wrap:balance}
 body{font-family:var(--font);font-size:max(var(--font-text-sm-size,.875rem),.875rem);line-height:1.4;color:var(--text);
   padding:calc(var(--pad) + var(--inset-top)) calc(var(--pad) + var(--inset-right))
           calc(var(--pad) + var(--inset-bottom)) calc(var(--pad) + var(--inset-left))}
-/* The host already draws a frame around the card (ChatGPT does), so the card draws no border of its own:
-   a second one inside it read as a card within a card. */
-.card{background:var(--bg);padding:14px 14px 12px;max-width:760px}
+.card{background:var(--bg);padding:14px 14px 12px}
+.card p{max-width:75ch}
 :root[data-display=fullscreen] .card{max-width:none;min-height:calc(100vh - 2*var(--pad))}
-.head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:6px}
-h1{font-size:max(var(--font-heading-md-size,1rem),1rem);font-weight:600;margin:0;line-height:1.3;overflow-wrap:anywhere}
-.badge{flex:none;font-size:.6875rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;border-radius:999px;
-  padding:3px 9px;background:var(--bg2);color:var(--muted);border:1px solid var(--border);white-space:nowrap}
+.head{display:block;margin-bottom:6px}
+.head>h1{display:inline;min-width:0}
+.head>h1 + :not(.badges),.head>h1 + .badges>.badge:first-child{margin-left:.5em}
+.head>.badges{display:contents}
+.head>.badges>*+*{margin-left:6px}
+.head>.badge,.head>.badges>.badge:first-child{display:inline;white-space:nowrap;line-height:2;vertical-align:.1em}
+.head>.badge svg.i,.head>.badges>.badge:first-child svg.i{vertical-align:-.15em;margin-right:4px}
+.head>.badge::before,.head>.badges>.badge:first-child::before{content:"\2060"}
+.head>.badge.apart::before,.head>.badges>.badge.apart::before{content:"\200B"}
+.head>h1 + .badge.apart,.head>h1 + .badges>.badge.apart{margin-left:0}
+h1{font-size:max(var(--font-heading-md-size,1rem),1rem);font-weight:600;margin:0;line-height:1.3;overflow-wrap:break-word}
+.badge{flex:none;font-size:.75rem;font-weight:600;border-radius:999px;
+  padding:3px 9px;background:var(--bg2);color:var(--muted);border:0;white-space:nowrap}
 .badge.ok{background:var(--green-bg);color:var(--green)}
 .badge.warn{background:var(--amber-bg);color:var(--amber)}
 .badge.bad{background:var(--red-bg);color:var(--red)}
-.badge.info{background:var(--blue-bg);color:var(--blue)}
-/* a label's icon (Bridge.label): the site's icon set, drawn before the word */
+.badge.info{background:var(--bg2);color:var(--muted)}
 .badge{display:inline-flex;align-items:center;gap:4px}
-.badge svg.i{width:12px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;
+.badge svg.i{width:max(12px,1.0909em);height:max(12px,1.0909em);flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;
   stroke-linejoin:round}
-.pill svg.i{width:10px;height:10px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;
+.pill svg.i{width:max(10px,.9091em);height:max(10px,.9091em);fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;
   stroke-linejoin:round;vertical-align:-1px;margin-right:3px}
-.sum{color:var(--muted);font-size:.8125rem;margin:0 0 10px;overflow-wrap:anywhere}
-.note{margin:8px 0 0;font-size:.8125rem;color:var(--muted);overflow-wrap:anywhere}
-.foot{margin:10px 0 0;font-size:.75rem;color:var(--muted);overflow-wrap:anywhere}
+.sum{color:var(--muted);font-size:.8125rem;margin:0 0 10px;overflow-wrap:break-word}
+.note{margin:8px 0 0;font-size:.8125rem;color:var(--muted);overflow-wrap:break-word}
+.foot{margin:10px 0 0;font-size:.75rem;color:var(--muted);overflow-wrap:break-word}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
-/* One button language on every card: a 44px capsule, as the links and Show more below and the
-   pages' own capsules. The role is its fill: filled for the one primary action, bordered for the
-   rest, red for Reject; never a second shape (the audit saw rectangles and capsules in one row). */
-button{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:22px;cursor:pointer;
-  border:1px solid var(--border);background:var(--bg2);color:var(--text)}
-button.primary{background:var(--btn-bg);color:var(--btn-text);border-color:var(--btn-bg)}
-button.danger{color:var(--red)}
-button.small{padding:0 12px;font-size:.8125rem;font-weight:500}
+.actions>*{flex:1 1 auto;justify-content:center}
+@media (min-width:600px){.actions{justify-content:flex-end}.actions>*{flex:0 1 auto}}
+.actions>:is(a,button):only-child{flex:0 1 auto;margin-left:auto}
+button{font:inherit;font-weight:700;min-height:max(44px, calc(1.4em + 1rem));padding:0 max(16px, 1.1429em);border-radius:var(--radius);cursor:pointer;
+  border:1px solid var(--border-strong,var(--border));background:var(--bg2);color:var(--text)}
+button.primary{background:#fa890d;color:#111111;border-color:#fa890d}
+button.danger{background:transparent;color:var(--red);border-color:var(--red)}
+button.small{padding:0 12px}
+button[aria-pressed=true]{background:color-mix(in srgb,#fa890d 14%,var(--bg));color:var(--text);border-color:#fa890d}
 button:disabled{opacity:.55;cursor:default}
-/* a link that opens something (Review, Open in the app, Undo on the review page): a grey capsule, never
-   blue underlined text; 36px drawn inside a 44px tap area, as the pages' capsules */
-a.link{display:inline-flex;align-items:center;box-sizing:border-box;max-width:100%;min-height:44px;padding:4px 14px;
-  border:4px solid transparent;border-radius:22px;background:var(--bg2) padding-box;
-  background:color-mix(in srgb,var(--text) 10%,var(--bg)) padding-box;color:var(--text);font-size:.8125rem;
-  font-weight:600;text-decoration:none;cursor:pointer;overflow-wrap:anywhere}
-a.link:hover{background:color-mix(in srgb,var(--text) 16%,var(--bg)) padding-box}
-a.link:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-.status{margin-top:10px;padding:9px 11px;border-radius:var(--radius);font-size:.8125rem;background:var(--bg2);overflow-wrap:anywhere}
+a.link{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;max-width:100%;
+  min-height:max(44px, calc(1.4em + 1rem));padding:0 max(16px, 1.1429em);
+  border:1px solid var(--border-strong,var(--border));border-radius:var(--radius);background:var(--bg2);color:var(--text);
+  font-weight:700;text-decoration:none;cursor:pointer;overflow-wrap:break-word}
+a.link:hover{background:color-mix(in srgb,var(--text) 8%,var(--bg2))}
+a.link:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.status{margin-top:10px;padding:9px 11px;border-radius:var(--radius);font-size:.8125rem;background:var(--bg2);overflow-wrap:break-word}
 .status.ok{background:var(--green-bg);color:var(--green)} .status.err{background:var(--red-bg);color:var(--red)}
 .hidden{display:none !important}
 input[type=search],input[type=text],textarea,select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);
   border-radius:var(--radius);min-height:44px;padding:8px 10px;width:100%}
 textarea{min-height:72px;resize:vertical}
-/* a row's thumbnail: a whole card at 48x67, its box reserved before the picture arrives (no shift
-   on load); it opens the big picture where the card has one (.detail) */
+.srch{position:relative;display:flex;min-width:0}
+.srch > input{flex:1 1 auto;padding-left:max(34px,2.4em)}
+.srch > svg.i{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:max(16px,1.1429em);
+  height:max(16px,1.1429em);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;color:var(--muted);
+  pointer-events:none}
 .pic{width:48px;height:auto;aspect-ratio:5/7;border-radius:3px;background:var(--bg2);object-fit:cover;display:block;flex:none}
-.pic.none{visibility:hidden}
+.pic.none,.tile img.none,.ph{visibility:visible;opacity:1;background:color-mix(in srgb,var(--text) 18%,var(--bg));
+  border:1px solid var(--muted)}
+.tile .ph,.detail .ph{width:100%;aspect-ratio:5/7}
+.ph{display:flex;align-items:center;justify-content:center;text-align:center;padding:4px;font-size:.75rem;
+  color:var(--muted);overflow-wrap:break-word;container-type:inline-size}
+.ph > span{--full:max(100cqi,6.2em);flex:none;width:var(--full);transform:scale(tan(atan2(100cqi,var(--full))))}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
 .toolbar>*{flex:1 1 160px}
-.toolbar>button{flex:0 0 auto}
+.toolbar>button{flex:1 0 auto}
 .toolbar>.chips.finish{flex:1 1 auto;margin:0}
-/* A list's box. It never scrolls on its own: a scroll box inside the chat's own scroll stuck on
-   Android hosts (the owner, 10-31), so a long list shows a page and grows with Show more. */
-.scroll{border:1px solid var(--border);border-radius:var(--radius)}
+.toolbar>.srch{flex:1 1 calc(var(--ph,8em) + max(34px,2.4em) + 1.5em);
+  min-width:min(100%,calc(var(--ph,8em) + max(34px,2.4em) + 12px))}
+.scroll{border:1px solid var(--border);border-radius:var(--radius);overflow:clip}
 :root[data-display=fullscreen] .scroll{border:0}
-/* Picture tiles: never narrower than a readable card (120px), at most three across (28vw), two
-   across when a phone host shrinks a wide layout to the screen (data-narrow, _bridge.js). .one
-   (Bigger pictures): one whole card across, 480px at most, for a host with no full screen of its own */
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(120px,28vw),1fr));gap:8px;padding:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,120px),1fr));gap:8px;padding:8px}
 :root[data-narrow] .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 :root .grid.one{grid-template-columns:minmax(0,1fr)}
 .grid.one .tile{width:100%;max-width:480px;margin:0 auto}
 .tile{position:relative;border:2px solid transparent;border-radius:8px;background:var(--bg2);padding:4px;cursor:pointer;text-align:left;
   min-height:44px;font-weight:500;color:var(--text);display:flex;flex-direction:column;gap:4px}
-/* a whole card, its box reserved from its width before the picture arrives (no shift on load) */
 .tile img{width:100%;height:auto;aspect-ratio:5/7;object-fit:cover;border-radius:5px;background:var(--bg2);display:block}
-.tile img.none{visibility:visible;opacity:.2}
-/* the set and number under a picture, readable at phone width (13px); always two lines high, so
-   every tile in a row is the same height whether its caption wraps or not */
-.tile .cap{font-size:.8125rem;line-height:1.3;min-height:2.6em;color:var(--muted);overflow-wrap:anywhere;
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tile .cap{font-size:.8125rem;line-height:1.3;min-height:2.6em;color:var(--muted);overflow-wrap:break-word}
 .tile .cap b{color:var(--text);font-weight:600}
-.tile.picked{border-color:var(--blue);background:var(--blue-bg)}
-.tile .tick{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;background:var(--blue);color:#fff;
+.tile.picked{border-color:var(--text);background:var(--bg2)}
+.tile .tick{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;background:var(--btn-bg);color:var(--btn-text);
   font-size:.875rem;line-height:22px;text-align:center;display:none}
 .tile.picked .tick{display:block}
 .row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:7px 10px;
   border-top:1px solid var(--border);background:var(--bg);min-height:56px}
 .row:first-child{border-top:0}
-.row .name{display:block;overflow-wrap:anywhere;font-weight:500}
-.row .sub{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:anywhere}
+.row .name{display:block;overflow-wrap:break-word;font-weight:500}
+.row .name .pill{max-width:calc(100% - 6px);white-space:nowrap}
+.row .sub{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:break-word}
 .row .qty{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;font-size:.8125rem;color:var(--muted)}
+:has(> .row > .qty){container-type:inline-size}
+@container (max-width:18em){
+  .row:has(> .qty){grid-template-columns:repeat(var(--row-lead,1),auto) minmax(0,1fr)}
+  .row:has(> .qty) > :not(.qty, .sugg){grid-row:1}
+  .row:has(> .qty) > :is(.pic, .picbtn, .ck, .cover){grid-row:1 / span 2}
+  .row > .qty{grid-row:2;grid-column:-2 / -1;justify-self:start}
+  .row:has(> .ck) > .ck{grid-row:1;grid-column:1}
+  .row:has(> .ck) > :is(.pic, .picbtn){grid-row:2;grid-column:1;justify-self:center}
+}
 .row.group{display:flex;justify-content:space-between;gap:8px;padding:6px 10px;font-size:.6875rem;font-weight:700;text-transform:uppercase;
   letter-spacing:.05em;color:var(--muted);background:var(--bg2);cursor:pointer;min-height:44px;align-items:center}
-/* a long category name ends in an ellipsis; its count stays whole */
-.row.group>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.group>span:first-child{min-width:0;overflow-wrap:break-word}
 .row.group .n{font-weight:600;flex:none}
-/* an unticked row fades its own name and picture only: its suggestions, the thing to press, never */
 .row.dim .name,.row.dim .sub,.row.dim .pic,.row.dim .qty{opacity:.5}
 .row.dim .name{text-decoration:line-through}
-/* a tick box: 22px drawn in a 44px label, the whole of which is the tap target */
-.check{width:22px;height:22px;flex:none;accent-color:var(--blue);margin:0;cursor:pointer}
-label.ck{display:flex;align-items:center;justify-content:center;width:44px;height:44px;flex:none;margin:-2px 0 -2px -10px;cursor:pointer}
-.pill{display:inline-block;font-size:.6875rem;border-radius:999px;padding:1px 7px;background:var(--bg2);border:1px solid var(--border);color:var(--muted);margin-left:6px;vertical-align:middle}
+.check{appearance:none;-webkit-appearance:none;width:max(22px,1.5714em);height:max(22px,1.5714em);flex:none;margin:0;
+  border:2px solid var(--muted);border-radius:4px;background:var(--bg);cursor:pointer}
+.check:checked{background:var(--btn-bg);border-color:var(--btn-bg)}
+.check:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.check:disabled{cursor:default}
+label.ck{position:relative}
+label.ck > svg.tick{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max(16px,1.1429em);
+  height:max(16px,1.1429em);fill:none;stroke:var(--btn-text);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;
+  pointer-events:none;display:none}
+label.ck > .check:checked + svg.tick{display:block}
+label.ck{display:flex;align-items:center;justify-content:center;width:max(44px,3.1429em);height:max(44px,3.1429em);flex:none;margin:-2px 0 -2px -10px;cursor:pointer}
+.pill{display:inline-flex;align-items:center;font-size:.6875rem;font-weight:700;border-radius:999px;padding:2px 8px;
+  background:var(--bg2);border:0;color:var(--muted);margin-left:6px;vertical-align:middle;white-space:nowrap}
 .pill.warn{background:var(--amber-bg);color:var(--amber)} .pill.bad{background:var(--red-bg);color:var(--red)} .pill.ok{background:var(--green-bg);color:var(--green)}
-/* Show all: the gateway's disclosure capsule (grey, a chevron), centred under the list; a.cap
-   the same capsule as a link, without the chevron */
-.more,a.cap{display:flex;align-items:center;gap:6px;width:auto;min-height:44px;margin:0 auto;padding:6px 14px;
+.more{display:flex;align-items:center;gap:6px;width:auto;min-height:max(44px, calc(1.4em + 1rem));margin:0 auto;padding:6px 14px;
   font-size:.8125rem;font-weight:600;color:var(--text);border:4px solid transparent;border-radius:22px;
   background:var(--bg2) padding-box;background:color-mix(in srgb,var(--text) 10%,var(--bg)) padding-box}
-a.cap{display:inline-flex;margin:0;text-decoration:none;cursor:pointer;box-sizing:border-box}
-/* the chevron grows with the words (polish AH2), 6 px with a 2 px line up to about 100% text */
 .more::after{content:"";flex:none;width:max(6px, .36em);height:max(6px, .36em);border:solid currentColor;
   border-width:0 max(2px, .12em) max(2px, .12em) 0;transform:translateY(min(-2px, -.15em)) rotate(45deg)}
-.detail{position:fixed;inset:0;background:var(--bg);padding:12px;overflow:auto;z-index:5;display:flex;flex-direction:column;gap:10px}
+.detail{background:var(--bg);padding:12px;display:flex;flex-direction:column;gap:10px}
+body:has(> .detail:not(.hidden)) > :not(.detail):not(script){display:none!important}
 .detail .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .detail .top button{flex:none;white-space:nowrap}
-/* the big picture takes the card's width on a phone (480px at most: Scryfall's large picture is
-   672px, sharp on a dense screen), with the words of the card beside it on a wide card */
+.detail .top.x{display:block;position:relative}
+.detail .top.x h1{margin:0;padding-right:calc(max(44px, 2.75rem) + 2px)}
+.detail .top.x > .bx{position:absolute;top:max(0px, calc(.65em - max(22px, 1.375rem)));right:-6px;display:inline-flex;align-items:center;
+  justify-content:center;width:max(44px, 2.75rem);height:max(44px, 2.75rem);min-height:0;padding:0;border:0;border-radius:50%;
+  background:transparent;color:var(--muted);font-size:inherit}
+.detail .top.x > .bx:hover,.detail .top.x > .bx:focus-visible{background:var(--bg2);color:var(--text)}
+.detail .top.x > .bx svg.i{width:max(20px,1.4286em);height:max(20px,1.4286em);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.detail .top.back{justify-content:flex-start}
+button.backcap{display:inline-flex;align-items:center;gap:6px;padding:0 max(14px, 1em);border:4px solid transparent;
+  border-radius:22px;background:color-mix(in srgb,var(--text) 10%,var(--bg)) padding-box;font-size:.8125rem}
+button.backcap svg.i{width:max(16px,1.2308em);height:max(16px,1.2308em);fill:none;stroke:currentColor;stroke-width:2;
+  stroke-linecap:round;stroke-linejoin:round}
 .detail .body{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-@media (min-width:640px){.detail .body{grid-template-columns:minmax(260px,400px) minmax(0,1fr)}}
-.detail img.big{width:100%;max-width:480px;aspect-ratio:5/7;object-fit:contain;border-radius:10px;background:var(--bg2);display:block;margin:0 auto}
-.detail .text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.875rem;line-height:1.5}
+.detail{container-type:inline-size}
+@container (min-width:40em){.detail .body{grid-template-columns:minmax(260px,400px) minmax(0,1fr)}}
+.detail img.big{width:100%;aspect-ratio:5/7;object-fit:contain;border-radius:10px;background:var(--bg2);display:block}
+.detail :is(img,.ph).big{box-sizing:border-box;max-width:480px;margin:0 auto}
+@container (min-width:560px){.detail :is(img,.ph).big{max-width:400px}}
+.detail .text{white-space:pre-wrap;overflow-wrap:break-word;font-size:.875rem;line-height:1.5}
 .detail .meta{font-size:.75rem;color:var(--muted)}
 .stat{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.75rem;color:var(--muted);margin:0 0 10px}
 .stat b{color:var(--text);font-weight:600}
-.curve{display:flex;align-items:flex-end;gap:3px;height:36px;flex:1 1 140px;max-width:220px}
-.curve span{flex:1;align-self:stretch;display:flex;align-items:flex-end;position:relative}
+.curvew{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 200px;max-width:max(300px,24em);min-width:0}
+.curve{display:flex;align-items:flex-end;gap:3px;height:36px;flex:1 1 140px;max-width:max(220px,calc(8 * (.9em + 5px) + 21px));
+  margin-bottom:calc(.5625rem * 1.2 + 2px)}
+.curve span{flex:1;min-width:calc(.9em + 5px);align-self:stretch;display:flex;align-items:flex-end;position:relative}
 .curve span b{display:block;width:100%;background:var(--blue);border-radius:2px 2px 0 0;min-height:2px}
-.curve span i{position:absolute;bottom:-14px;left:0;right:0;text-align:center;font-style:normal;font-size:.5625rem;color:var(--muted)}
+.curve span i{position:absolute;top:calc(100% + 2px);left:0;right:0;text-align:center;font-style:normal;font-size:.5625rem;
+  line-height:1.2;color:var(--muted)}
 .pips{display:inline-flex;gap:3px;vertical-align:middle}
 .pips span{width:14px;height:14px;border-radius:50%;border:1px solid var(--border);display:inline-block}
 .pips .W{background:#f8f1d8}.pips .U{background:#9bc8e8}.pips .B{background:#4b4a4a}.pips .R{background:#e49977}.pips .G{background:#97c498}.pips .C{background:#c9c6bd}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
-.chips button{padding:0 12px;font-size:.8125rem;font-weight:500}
-.chips button.on{background:var(--blue-bg);color:var(--blue);border-color:var(--blue)}
+.chips{display:flex;flex-wrap:nowrap;gap:6px;margin:0 0 8px;overflow-x:auto;scrollbar-width:none;padding:1px 0}
+.chips::-webkit-scrollbar{display:none}
+.chips.more-end{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 2.5rem),transparent);
+  mask-image:linear-gradient(to right,#000 calc(100% - 2.5rem),transparent)}
+.chips.more-start{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 2.5rem),transparent);
+  mask-image:linear-gradient(to left,#000 calc(100% - 2.5rem),transparent)}
+.chips.more-start.more-end{-webkit-mask-image:linear-gradient(to right,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent);
+  mask-image:linear-gradient(to right,transparent,#000 2.5rem,#000 calc(100% - 2.5rem),transparent)}
+.chips button{flex:none;white-space:nowrap;padding:0 max(12px, .9231em);font-size:.8125rem;font-weight:700;border-radius:999px;background:transparent}
+.chips button.on{background:color-mix(in srgb,#fa890d 14%,var(--bg));color:var(--text);border-color:#fa890d}

@@ -7,21 +7,23 @@
 <title>Recognized cards</title>
 <style>
 /*@BASE@*/
-/* A picker row is four things across: the tick, the picture, the name and the count. */
+/*@ROOMY_CSS@*/
+
 .row{grid-template-columns:auto auto minmax(0,1fr) auto}
 .row .sugg{display:flex;gap:6px;overflow-x:auto;padding:6px 0 2px;grid-column:1 / -1}
-.row .sugg button{flex:0 0 auto;width:124px;padding:3px;min-height:0}
+.row .sugg button{flex:0 0 auto;width:max-content;min-width:124px;max-width:max(124px,8.8em);padding:3px;min-height:0}
+.row .sugg button > :is(img,.ph){width:114px;align-self:center}
 .row .sugg .cap{font-size:.75rem}
 .row.ask{grid-template-rows:auto auto}
-/* the thumbnail is a button that opens the big picture in the card's flow */
+
 button.picbtn{min-height:0;padding:0;border:0;background:none;border-radius:3px;flex:none;cursor:zoom-in}
-button.picbtn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-/* the big picture of one row takes the list's place */
+button.picbtn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+
 .card.viewing .scroll,.card.viewing #note,.card.viewing #actions{display:none}
 .detail.flow{position:static;padding:0;overflow:visible;z-index:auto}
-#detail .cap{font-size:.8125rem;color:var(--muted);overflow-wrap:anywhere}
+#detail .cap{font-size:.8125rem;color:var(--muted);overflow-wrap:break-word}
 #detail .cap b{color:var(--text);font-weight:600;font-size:.9375rem}
-/* the pictures could not load: the rows keep their names, set and number, without empty boxes */
+
 .card.nopics .pic,.card.nopics .picbtn,.card.nopics .sugg img{display:none}
 </style>
 </head>
@@ -31,7 +33,8 @@ button.picbtn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
   <p class="sum" id="summary">Loading…</p>
   <div class="scroll"><div id="rows" role="list"></div></div>
   <div class="detail flow hidden" id="detail" role="region" aria-label="One card">
-    <div class="top"><span class="cap" id="dcap"></span><button type="button" class="small" id="back">Back to the list</button></div>
+    <div class="top back"><button type="button" class="backcap" id="back" aria-label="Back to Recognized cards">Recognized <wbr>cards</button></div>
+    <p class="cap" id="dcap"></p>
     <div class="body"><div id="dpic"></div></div>
   </div>
   <p class="note hidden" id="note"></p>
@@ -40,13 +43,12 @@ button.picbtn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 </div>
 <script>
 /*@BRIDGE@*/
+/*@ROOMY_JS@*/
 (function () {
   "use strict";
   var B = Bridge, el = B.el, $ = B.$;
   var MAX_IMAGES = 60, MAX_SUGGESTIONS = 6;
   var rows = [], picks = {}, keep = {}, done = false;
-  // pictures that could not be drawn against those that could: past half, the card says so and
-  // keeps to names, set and number (a picture host blocked by the chat, or down)
   var failed = 0, loaded = 0, noPics = false;
   var NO_PICTURES = "Pictures could not load; the set and number are listed.";
 
@@ -64,14 +66,11 @@ button.picbtn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
     onError: function () { failed++; if (!noPics && failed >= 2 && failed > loaded) { noPics = true; draw(); } },
     onLoad: function () { loaded++; }
   };
-  // a card's small and normal-size pictures: the data's own links when it carries them, else the
-  // Scryfall lookup at each size
   function pics(c) {
     return [c.image_small || B.scryfallImage(c.scryfall_id, c.name),
       c.image_normal || B.scryfallImage(c.scryfall_id, c.name, "normal"),
       c.image_large || B.scryfallImage(c.scryfall_id, c.name, "large")];
   }
-  // a row's picture is a button that shows the card big (view), in the list's place
   function thumb(c) {
     var btn = el("button", "picbtn"); btn.type = "button";
     btn.setAttribute("aria-label", "See " + (c.name || "the card") + " bigger");
@@ -104,17 +103,17 @@ button.picbtn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
     var images = 0, unresolved = 0;
     rows.forEach(function (r, i) {
       var c = r.card, st = STATUS[r.status] || ["", r.status || ""];
-      // dimmed only when the person unticked a recognised card: a row that still asks "which
-      // one?" has nothing to keep yet and reads at full strength, as the thing to look at
       var li = el("div", "row" + (keep[i] === false && (c || picks[i]) ? " dim" : "")); li.setAttribute("role", "listitem");
       var cb = el("input", "check"); cb.type = "checkbox"; cb.checked = keep[i] !== false; cb.disabled = done || (!c && !picks[i]);
       cb.setAttribute("aria-label", "Keep " + ((c && c.name) || r.input_name || ""));
       cb.onchange = function () { keep[i] = cb.checked; li.classList.toggle("dim", !cb.checked); };
-      var ck = el("label", "ck"); ck.appendChild(cb);
+      var ck = el("label", "ck"); ck.appendChild(cb); var tk = B.icon("check"); tk.setAttribute("class", "tick"); ck.appendChild(tk);
       li.appendChild(ck);
       var n = el("span");
       var name = el("span", "name", (picks[i] || (c && c.name) || r.input_name || "?"));
-      var pill = el("span", "pill " + st[0], picks[i] ? "picked" : st[1]); name.appendChild(pill);
+      var pill = el("span", "pill " + st[0], picks[i] ? "picked" : st[1]);
+      if (st[0]) pill.insertBefore(B.icon(st[0] === "ok" || picks[i] ? "check" : st[0] === "bad" ? "x" : "alert"), pill.firstChild);
+      name.appendChild(pill);
       n.appendChild(name);
       var sub = [];
       if (c && label(c)) sub.push(label(c));
@@ -184,7 +183,6 @@ button.picbtn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
     var said = kept.length ? kept.length + " card" + (kept.length === 1 ? "" : "s") + " confirmed; your assistant will use them." : "No cards kept.";
     B.setStatus(said, "ok");
     B.tellModel(text).then(function (heard) {
-      // a chat that cannot carry the list: the person tells the assistant in their next message
       if (!heard) B.setStatus(said + " Your chat could not pass this on, so tell your assistant which cards you kept.", "ok");
     });
   }
@@ -203,11 +201,11 @@ button.picbtn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
         card: r.card || null, note: r.note || "", suggestions: r.suggestions || [], foil: !!r.foil
       };
     });
-    // a conflict (set and number name a different card) starts unticked: the user decides
     rows.forEach(function (r, i) { keep[i] = !!r.card && r.status !== "conflict"; });
     $("summary").textContent = rows.length ? "Untick what you don't want, pick among the suggestions, then press Use these cards. Tap a picture to see it bigger." : "Nothing was recognized.";
     draw();
   }
+  $("back").prepend(B.icon("back"));
   $("back").onclick = closeView;
   B.start("MTG Assistant Gateway picker card", load, {});
 })();

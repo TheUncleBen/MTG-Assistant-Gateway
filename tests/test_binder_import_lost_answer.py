@@ -1,12 +1,3 @@
-"""A Binder import whose card write reached Archidekt but whose answer never came back (a timeout
-after the write landed) never adds that card twice. Before, the import stopped saying "Everything
-before that is in your binder. Resume carries on from there.", and Resume sent that line again:
-131 copies for an import of 130. Now the gateway reads that card back: a write that landed is
-counted and the import goes on; when the read fails too, the import stops saying the card may
-already be in, and Resume reads it back before it sends anything for that line. A restart in the
-instant between a card's write and its count is the same case: the line in flight is kept with
-the job, and Resume reads it back first."""
-
 from __future__ import annotations
 
 import asyncio
@@ -46,8 +37,6 @@ async def _resume(b, jid: str) -> None:
 
 
 async def test_a_lost_answer_is_read_back_and_the_import_goes_on(stack: Stack, monkeypatch) -> None:
-    """The 120th copy's write lands unanswered; Archidekt still answers reads. The card is read
-    back, counted, and the import ends with exactly 130 copies."""
     _setup(stack, monkeypatch)
     b = await linked(stack)
     orig = stack.ark.transport.handler
@@ -65,7 +54,7 @@ async def test_a_lost_answer_is_read_back_and_the_import_goes_on(stack: Stack, m
     try:
         jid = await _start(b, 130)
         end = await _poll(b, f"/collection/api/import/{jid}", ("done", "failed"))
-        if end["state"] == "failed":  # the member presses Resume, as the page offers
+        if end["state"] == "failed":
             await _resume(b, jid)
             end = await _poll(b, f"/collection/api/import/{jid}", ("done", "failed"))
         assert lost["n"] == 1
@@ -77,16 +66,13 @@ async def test_a_lost_answer_is_read_back_and_the_import_goes_on(stack: Stack, m
 
 
 async def test_when_the_read_back_fails_too_resume_checks_before_sending(stack: Stack, monkeypatch) -> None:
-    """The write lands unanswered and Archidekt then stops answering altogether: the import stops,
-    says that line may already be in the binder (never "everything before that is in"), and Resume
-    reads it back before sending anything for it: 130 copies, not 131."""
     _setup(stack, monkeypatch)
     b = await linked(stack)
     orig = stack.ark.transport.handler
     down = {"on": False}
 
     async def handler(req: httpx.Request) -> httpx.Response:
-        if down["on"] and "collection" in req.url.path:  # its reads too
+        if down["on"] and "collection" in req.url.path:
             return httpx.Response(503, json={"detail": "down"})
         before = _copies(stack)
         resp = orig(req)
@@ -120,8 +106,6 @@ async def test_when_the_read_back_fails_too_resume_checks_before_sending(stack: 
 async def test_a_restart_while_a_write_is_out_resumes_without_adding_it_twice(
     stack: Stack, monkeypatch
 ) -> None:
-    """The gateway stops while a card's write is out: Archidekt takes it, the gateway never hears.
-    After the restart, Resume reads that card back first: 130 copies, not 131."""
     _setup(stack, monkeypatch)
     b = await linked(stack)
     orig = stack.ark.transport.handler
@@ -133,7 +117,7 @@ async def test_a_restart_while_a_write_is_out_resumes_without_adding_it_twice(
         resp = orig(req)
         if req.method in WRITES and COLL in req.url.path and before == 119 and not out.is_set():
             out.set()
-            await hang.wait()  # landed; the answer never comes before the gateway stops
+            await hang.wait()
         return resp
 
     stack.ark.transport.handler = handler
@@ -143,9 +127,9 @@ async def test_a_restart_while_a_write_is_out_resumes_without_adding_it_twice(
         await asyncio.wait_for(out.wait(), 30)
         jobs = gw.collection_jobs
         task = jobs.tasks[SUB]
-        task.cancel()  # the gateway stops (a restart) ...
+        task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-        collection_bulk.BulkJobs(jobs.service)  # ... and starts again: the job is stopped, kept
+        collection_bulk.BulkJobs(jobs.service)
         job = jobs.job(SUB)
         assert job["state"] == "stopped" and job["done"] == 119, job
         page = (await b.http.get("/collection", headers=NAV)).text

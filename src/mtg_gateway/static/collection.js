@@ -1,8 +1,3 @@
-/* Collection page (the member's Archidekt Collection). Works without this file: every control is a
-   form or a link. With it: the stepper, the Details box and Remove update a row in place through the
-   JSON API; − on the last copy and Remove take the row out at once, with Undo; the name box narrows the list
-   as you type; Load more appends the next rows; the drop-downs apply on change; notices are strips
-   with a × to close. The shared menus.js reaches the row's hidden Remove form and Details hook. */
 (function () {
   "use strict";
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
@@ -12,7 +7,7 @@
   var list = $("#cards");
   var notes = $("#col-notes");
   var FIN = { nonfoil: "Normal", foil: "Foil", etched: "Etched" };
-  var COND = { "": "Not set", NM: "Near Mint (NM)", LP: "Lightly Played (LP)", MP: "Moderately Played (MP)", HP: "Heavily Played (HP)", DMG: "Damaged (DMG)" };
+  var COND = { "": "Not set", NM: "Near Mint", LP: "Lightly Played", MP: "Moderately Played", HP: "Heavily Played", DMG: "Damaged" };
   var LANG = { EN: "English", ES: "Spanish", FR: "French", DE: "German", IT: "Italian", PT: "Portuguese", JA: "Japanese", KO: "Korean", RU: "Russian", ZHS: "Chinese (Simplified)", ZHT: "Chinese (Traditional)" };
   var NOT_ANSWERING = "Archidekt can't be reached right now. Try again later.";
   var ICON_X = "<svg class='i' viewBox='0 0 24 24' aria-hidden='true'><path d='M18 6L6 18M6 6l12 12'/></svg>";
@@ -21,10 +16,6 @@
     var live = $("#live");
     if (live) live.textContent = text;
   }
-  /* a strip at the top of the page, with a × to close; errors are alerts. One strip at a time
-     (a second press replaces the first), and the strip is the one live region that reads it:
-     the page's #live is used only when there is no place for a strip (QG-08). ``actions``: the
-     buttons that can help (Sign in, Undo), after the text. */
   function strip(text, kind, actions) {
     if (!notes) { say(text); return null; }
     var old = notes.querySelector(".notice[data-strip]");
@@ -37,8 +28,6 @@
     x.type = "button"; x.className = "nx"; x.setAttribute("aria-label", "Close"); x.title = "Close";
     x.setAttribute("data-dismiss", ""); x.innerHTML = ICON_X;
     d.appendChild(x);
-    /* the words and the buttons in one item beside the × (as the server's strips, collection.py
-       strip()): a direct button would turn the strip's wrap on and drop the words under the × */
     var body = document.createElement("div");
     body.className = "nt";
     body.appendChild(document.createTextNode(text));
@@ -47,8 +36,6 @@
     notes.insertBefore(d, notes.firstChild);
     return d;
   }
-  /* what a failed change says: the one wording for signed out (with Sign in) and no connection
-     (static/fetchjson.js), Archidekt's own reason otherwise */
   function failed(d, name) {
     var what = (name || "the card") + " was not changed";
     var why = d && d.error;
@@ -56,8 +43,6 @@
     var pr = Fetch.problem(d, what);
     strip(pr.signedOut || pr.noConnection ? pr.text : name + " was not changed. " + pr.text, "error", pr.actions);
   }
-  /* a strip marked data-remember stays closed on this browser once closed (the price-sort note,
-     which otherwise came back on every visit until the daily price check: re-audit N10) */
   var REMEMBER = "mtg.binder.closed.";
   document.addEventListener("click", function (e) {
     var x = e.target.closest ? e.target.closest("#col-notes [data-dismiss]") : null;
@@ -65,14 +50,13 @@
     var n = x.closest(".notice");
     if (!n) return;
     var key = n.getAttribute("data-remember");
-    if (key) { try { localStorage.setItem(REMEMBER + key, "1"); } catch (err) { /* no storage */ } }
+    if (key) { try { localStorage.setItem(REMEMBER + key, "1"); } catch (err) {  } }
     n.remove();
   });
   $$("#col-notes .notice[data-remember]").forEach(function (n) {
-    try { if (localStorage.getItem(REMEMBER + n.getAttribute("data-remember"))) n.remove(); } catch (err) { /* no storage */ }
+    try { if (localStorage.getItem(REMEMBER + n.getAttribute("data-remember"))) n.remove(); } catch (err) {  }
   });
   var Fetch = window.MtgFetch;
-  // never rejects: a lost connection or an ended session comes back as {ok: false} with the words
   function request(method, url, body) {
     return Fetch.answer(url, { method: method, body: body === undefined ? undefined : JSON.stringify(body), csrf: CSRF });
   }
@@ -85,18 +69,11 @@
     if (!c) return;
     var n = Math.max(0, (parseInt(c.textContent.replace(/,/g, ""), 10) || 0) + delta);
     c.textContent = n.toLocaleString() + (n === 1 ? " entry" : " entries");
-    // "All N entries shown." under the list follows the count too
     var line = $(".loadmore p.muted");
-    // (ui.all_shown: "1 entry shown." for one, never "All 1")
     if (line && /^(All )?[\d,]+ (entry|entries) shown\.$/.test(line.textContent.trim())) {
       line.textContent = n === 1 ? "1 entry shown." : "All " + n.toLocaleString() + " entries shown.";
     }
   }
-  /* -- Remove: at once, with Undo (QOL-01, 0.7.46 audit QG-09) ------------------------------
-     − on the last copy, the hidden Remove form and the Details box's button all remove the row
-     at once; the strip offers Undo for as long as it stays, which adds the row back with its
-     copies, printing, finish, condition, language, price paid and Binder tags (the row's tags by
-     name, set on the row that came back). */
   function gone(item, removed) {
     var name = nameOf(item);
     var next = item.nextElementSibling;
@@ -106,12 +83,9 @@
     undo.type = "button"; undo.className = "btn small"; undo.textContent = "Undo";
     undo.addEventListener("click", function () { putBack(item, removed, next, undo); });
     said("Removed from your binder.", removed ? [undo] : []);
-    if (list && !$("li[data-id]", list)) list.hidden = true;  // the page's empty state comes with the next load
+    if (list && !$("li[data-id]", list)) list.hidden = true;
     return name;
   }
-  /* what a removal (and its Undo) says: the shared toast at the foot of the screen, where the
-     row that was pressed is in view on a phone, with Undo for 15 s; the strip at the top of the
-     page without the shared menus */
   function said(text, actions) {
     var Menu = window.MtgMenu;
     if (Menu && Menu.toast) { Menu.toast(text, { ok: true, actions: actions || [], ms: 15000 }); say(text); return; }
@@ -134,7 +108,6 @@
         if (next && next.parentNode === list) list.insertBefore(item, next); else list.appendChild(item);
       }
       bumpCount(1);
-      // the price paid and the Binder tags go on the row that came back (the add has no field for them)
       var paid = removed.purchase_price, rest = { name: name };
       if (!(paid === null || paid === undefined || paid === "")) rest.purchase_price = String(paid);
       if (removed.tags && removed.tags.length) rest.tags = removed.tags.slice();
@@ -158,7 +131,6 @@
     });
   }
 
-  /* -- the stepper and the hidden Remove form ------------------------------------------------ */
   if (list) {
     list.addEventListener("click", function (e) {
       var show = e.target.closest(".thumbbtn");
@@ -180,7 +152,6 @@
       if (action !== "inc" && action !== "dec") { form.submit(); return; }
       var name = nameOf(item);
       $$("form.qty button", item).forEach(function (b) { b.disabled = true; });
-      /* one more or one fewer than Archidekt holds now: another tab's presses add up, not overwrite */
       request("POST", "/collection/api/rows/" + encodeURIComponent(id), { delta: action === "inc" ? 1 : -1, name: name }).then(function (d) {
         $$("form.qty button", item).forEach(function (b) { b.disabled = false; });
         if (!d.ok) { failed(d, name); return; }
@@ -189,7 +160,6 @@
         say(name + ": " + d.row.quantity + (d.row.quantity === 1 ? " copy" : " copies"));
       });
     });
-    /* the shared menu's Details… opens the row's hidden hook; that opens the Details box */
     list.addEventListener("toggle", function (e) {
       var d = e.target;
       if (!d.matches || !d.matches("details.rowmenu") || !d.open) return;
@@ -199,7 +169,6 @@
     }, true);
   }
 
-  /* -- the Details box ----------------------------------------------------------------------- */
   var detailsBox = $("#col-details");
   function setSelect(sel, value) {
     if (!sel) return;
@@ -209,6 +178,7 @@
     sel.value = value;
     if (window.MtgSelect && window.MtgSelect.refresh) window.MtgSelect.refresh(sel);
   }
+  var detailsNo = 0;
   function openDetails(item, returnFocus) {
     if (!detailsBox) {
       var href = "/collection?details=" + encodeURIComponent(item.getAttribute("data-id"));
@@ -219,6 +189,8 @@
     var name = nameOf(item);
     var h = $("#col-details-title");
     if (h) h.textContent = "Details: " + name;
+    detailsNo += 1;
+    $$("button", detailsBox).forEach(function (b) { b.disabled = false; });
     form.setAttribute("data-id", item.getAttribute("data-id"));
     form.elements.id.value = item.getAttribute("data-id");
     var sub = $(".dsub", detailsBox);
@@ -232,7 +204,6 @@
     var tagbox = $(".tags", detailsBox), line = $(".tagline", detailsBox);
     var ticks = $$("input[data-tag]", detailsBox);
     if (ticks.length) {
-      /* the member's binder tags as boxes: tick the row's own */
       var low = tags.map(function (t) { return String(t).toLowerCase(); });
       ticks.forEach(function (c) { c.checked = low.indexOf(c.getAttribute("data-tag").toLowerCase()) !== -1; });
     } else if (tagbox && line) {
@@ -246,7 +217,6 @@
   function itemOf(id) {
     return list ? $("li[data-id='" + id + "']", list) : null;
   }
-  /* a row's tag chips (collection.tag_chips): the colours come with the list (data-tag-colors) */
   var TAG_CHIPS = 4, tagColors = null;
   function colorOf(name) {
     if (tagColors === null) {
@@ -294,22 +264,18 @@
     var fin = FIN[row.finish] || "Normal", cond = row.condition || "", lang = row.lang || "EN";
     row.lang_name = LANG[lang] || lang;
     var ty = $(".meta .ty", item);
-    if (ty) ty.textContent = (item.getAttribute("data-setline") || "") + (lang !== "EN" ? " \u00B7 " + row.lang_name : "");
+    if (ty) ty.textContent = (item.getAttribute("data-setline") || "") + (cond ? " \u00B7 " + (COND[cond] || cond) : "") + (lang !== "EN" ? " \u00B7 " + row.lang_name : "");
     var pic = $(".pic", item);
     if (pic) {
-      var f = $(".fin", pic), c = $(".cond", pic);
+      var f = $(".fin", pic);
       if (fin !== "Normal") { if (!f) { f = document.createElement("span"); f.className = "fin"; pic.appendChild(f); } f.textContent = fin; }
       else if (f) f.remove();
-      if (cond) { if (!c) { c = document.createElement("span"); c.className = "cond"; pic.appendChild(c); } c.textContent = cond; c.title = COND[cond] || cond; }
-      else if (c) c.remove();
     }
     var cells = $$(".md-hide", item);
-    if (cells.length === 4) {
-      cells[1].textContent = fin; cells[2].textContent = COND[cond] || cond || "Not set";
-      cells[3].textContent = row.lang_name || lang;
+    if (cells.length > 3) {
+      $(".cv", cells[1]).textContent = fin; $(".cv", cells[2]).textContent = COND[cond] || cond || "Not set";
+      $(".cv", cells[3]).textContent = row.lang_name || lang;
     }
-    // the facts as the page draws them (ui.facts): one span each, the dots between them drawn,
-    // and the price kept where the line has one
     function facts(el, parts) {
       var pr = $(":scope > .pr", el) || $(".ui-dots > span > .pr", el), line = document.createElement("span");
       line.className = "tx ui-dots balanced";
@@ -326,7 +292,7 @@
     var sub = $(".sub", item);
     if (sub) facts(sub, [item.getAttribute("data-setline"), item.getAttribute("data-setname"), fin, COND[cond] || cond || "Not set", row.lang_name || lang]);
     var sm = $(".smline", item);
-    if (sm) facts(sm, [item.getAttribute("data-setline"), fin, cond || "Not set", row.lang_name || lang]);
+    if (sm) facts(sm, [item.getAttribute("data-setline"), fin, COND[cond] || cond || "Not set", row.lang_name || lang]);
   }
   if (detailsBox) {
     detailsBox.addEventListener("click", function (e) {
@@ -334,7 +300,7 @@
       if (!rm) return;
       var form = $("form", detailsBox);
       var item = itemOf(form.getAttribute("data-id"));
-      if (!item) return;  // without a row on the page the form posts as it would without scripts
+      if (!item) return;
       e.preventDefault();
       if (window.MtgBox) window.MtgBox.close();
       askRemove(item, $(".kebab", item));
@@ -359,17 +325,18 @@
       var name = nameOf(item);
       var btns = $$("button", detailsBox);
       btns.forEach(function (b) { b.disabled = true; });
+      var mine = detailsNo;
       request("POST", "/collection/api/rows/" + encodeURIComponent(form.getAttribute("data-id")), body).then(function (d) {
-        btns.forEach(function (b) { b.disabled = false; });
+        if (mine === detailsNo) btns.forEach(function (b) { b.disabled = false; });
         if (!d.ok) { failed(d, name); return; }
         applyRow(item, d.row || {});
-        if (window.MtgBox) window.MtgBox.close();
+        var open = window.MtgBox && window.MtgBox.current();
+        if (open && open.panel === detailsBox && mine === detailsNo) window.MtgBox.close();
         strip("Card details saved to your binder.", "ok");
       });
     });
   }
 
-  /* -- the Add cards box: two tabs, the action row's button follows ------------------------- */
   var addBox = $("#col-add");
   function showTab(which) {
     if (!addBox) return;
@@ -384,14 +351,6 @@
       var t = e.target.closest("[data-coltab]");
       if (t) showTab(t.getAttribute("data-coltab"));
     });
-    addBox.addEventListener("keydown", function (e) {
-      var t = e.target.closest("[data-coltab]");
-      if (!t || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
-      var tabs = $$("[data-coltab]", addBox), i = tabs.indexOf(t);
-      var n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
-      n.focus(); showTab(n.getAttribute("data-coltab"));
-    });
-    // an opener whose address says which tab (…?add=import) opens that tab
     document.addEventListener("click", function (e) {
       var o = e.target.closest ? e.target.closest("[data-box-open='col-add']") : null;
       if (!o) return;
@@ -404,13 +363,9 @@
     }, true);
   }
 
-  /* -- the panel: the name box filters as you type; drop-downs apply on change ------------- */
   var listform = $("#listform");
   var nomatch = $(".col-nomatch");
-  /* the name the rows on the page were read for ("" for the whole binder) */
   var listQuery = (($("#col-q") || {}).value || "").trim().toLowerCase();
-  /* the rows already on the page, at once; "No cards match" only when they are every row that
-     could match (all loaded, read for a name the new one contains) */
   function narrow(q) {
     if (!list) return;
     q = q.trim().toLowerCase();
@@ -423,15 +378,12 @@
     var all = !$(".loadmore [data-load-more]") && q.indexOf(listQuery) !== -1;
     if (nomatch) nomatch.hidden = any || !all || !$("[data-name]", list);
   }
-  /* then, once typing stops, the whole binder: Archidekt's own name filter, with the count */
   var searchSeq = 0, searchTimer = null;
   function search() {
     var sent = new URLSearchParams(new FormData(listform));
     sent.delete("offset");
     if (!sent.get("q")) sent.delete("q");
     if (!sent.get("tag")) sent.delete("tag");
-    /* the sort goes with every ask (a pick of the default is remembered as such, prefs.py); the
-       defaults stay out of the address, as the page's own links leave them */
     var params = new URLSearchParams(sent);
     if (params.get("sort") !== "edition") { params.delete("sort"); params.delete("dir"); }
     else if (params.get("dir") === "desc") params.delete("dir");
@@ -442,7 +394,7 @@
         if (list) list.removeAttribute("aria-busy");
         if (!d.ok) throw d;
         if (list) { list.innerHTML = d.html; list.hidden = !d.total; }
-        if (window.MtgLoadMore) window.MtgLoadMore.reset();  // a new list: no Load more pages yet
+        if (window.MtgLoadMore) window.MtgLoadMore.reset();
         var c = $("#col-count");
         if (c) c.textContent = d.count_text;
         var more = $(".loadmore");
@@ -456,7 +408,7 @@
         if (!/[?&]view=/.test(location.search)) params.delete("view");
         var addr = "/collection" + (params.toString() ? "?" + params.toString() : "");
         if (window.MtgSearchPanel) window.MtgSearchPanel.address(addr);
-        else try { history.replaceState(history.state, "", addr); } catch (err) { /* keep the address */ }
+        else try { history.replaceState(history.state, "", addr); } catch (err) {  }
         say(d.count_text + (params.get("q") ? " match “" + params.get("q") + "”." : "."));
       }).catch(function (d) {
         if (mine !== searchSeq) return;
@@ -473,7 +425,6 @@
       searchTimer = setTimeout(search, 300);
     });
     listform.addEventListener("submit", function (e) {
-      /* Enter in the name box: the same search at once, no page load */
       if (!qbox || document.activeElement !== qbox) return;
       if (window.MtgSearchPanel) window.MtgSearchPanel.closeSheet();
       e.preventDefault();
@@ -498,7 +449,6 @@
     if (tagf) tagf.addEventListener("change", submit);
   }
 
-  /* -- an import in the background: its strip follows it, and the page shows the result -------- */
   var importing = $("[data-import]");
   if (importing) {
     var itext = $(".itext", importing);
@@ -517,7 +467,6 @@
     setTimeout(poll, 1000);
   }
 
-  /* -- the Binder's value being worked out: its widget follows the read and shows the result -- */
   var valueReading = $("[data-value-reading]");
   if (valueReading) {
     var valueTries = 0;
@@ -540,7 +489,6 @@
     setTimeout(valuePoll, 1500);
   }
 
-  /* -- Load more: the next rows, appended ---------------------------------------------------- */
   document.addEventListener("click", function (e) {
     var a = e.target.closest ? e.target.closest(".loadmore [data-load-more]") : null;
     if (!a || !list || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
@@ -548,7 +496,9 @@
     var wrap = a.closest(".loadmore");
     var href = a.getAttribute("href").replace(/^\/collection(\?|$)/, "/collection/api/rows$1");
     a.setAttribute("aria-busy", "true"); a.setAttribute("aria-disabled", "true");
+    var mine = searchSeq;
     Fetch.answer(href).then(function (d) {
+      if (mine !== searchSeq) { a.removeAttribute("aria-busy"); a.removeAttribute("aria-disabled"); return; }
       if (!d.ok) throw d;
       var tmp = document.createElement("ul");
       tmp.innerHTML = d.html;
@@ -571,20 +521,12 @@
       if (window.MtgLoadMore) window.MtgLoadMore.loaded();
     }).catch(function (d) {
       a.removeAttribute("aria-busy"); a.removeAttribute("aria-disabled");
-      // the one wording every Load more uses (static/loadmore.js), in the page's strip
+      if (mine !== searchSeq) return;
       var pr = window.MtgLoadMore ? window.MtgLoadMore.failed(d, { inline: true }) : Fetch.problem(d, "nothing more could be loaded");
       strip(pr.text, "error", pr.actions);
     });
   });
 
-  // -- Select and the bulk bar (0.7.46 audit QG-17; re-audit N03) -------------------------------
-  // Select opens the select mode: the tick boxes show (hidden otherwise, less clutter), nothing is
-  // ticked, and the bar shows (its count, Select all, Condition…, Finish…, Tags…, Remove,
-  // Cancel); the tick boxes and the boxes' fields belong to the one hidden form (#col-bulk), so a
-  // press sends the ticked cards with the box's choice. Select all ticks every card on screen
-  // (the ones the name box left showing), or clears them all once they all are. Cancel, or Select
-  // again, closes the mode. Without this script there is no Select button, the tick boxes always
-  // show, and the boxes open as pages of their own.
   var section = $(".collection");
   function selecting() { return !!section && section.classList.contains("selecting"); }
   function boxes() { return $$(".collection #cards .chk input[name=sel]"); }

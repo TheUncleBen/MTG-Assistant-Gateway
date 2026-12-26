@@ -1,9 +1,3 @@
-/* The Forum pages (forum_page.py): Load more on a section's thread table (a button that appends
-   the next page's rows; without scripts the same link opens the next page), and the thread rows'
-   menu by right-click, press and hold, or the ContextMenu key (R-228: static/cardmenu.js).
-   The thread page's replies are the deck page's comment panel (static/social.js); this file adds
-   the first post's ⋮ menu (the same ways in) and, on a contest thread, the Enter a deck… box
-   (the member's decks are read as it opens, the summary's counter and checks) and Withdraw…. */
 (function () {
   "use strict";
   var Menu = window.MtgMenu;
@@ -16,7 +10,6 @@
   }
   var toast = Menu ? Menu.toast : function (t) { window.alert(t); };
 
-  // -- Load more ---------------------------------------------------------------------------------
   function loadRows(a) {
     var table = $(".fm .fm-threads"), wrap = a.closest(".loadmore");
     if (!table || !Menu) return;
@@ -43,7 +36,6 @@
     }).catch(function (err) {
       a.removeAttribute("aria-busy");
       a.removeAttribute("aria-disabled");
-      // the one wording every Load more uses (static/loadmore.js)
       if (window.MtgLoadMore) window.MtgLoadMore.failed(err);
       else toast("No connection; nothing more could be loaded. Try again.", { error: true });
     });
@@ -56,7 +48,6 @@
     loadRows(a);
   });
 
-  // -- the thread rows' menu -----------------------------------------------------------------------
   var table = $(".fm .fm-threads");
   if (table && Menu) {
     var rowOf = function (t) { return t && t.closest ? t.closest("a.tr[data-id]") : null; };
@@ -68,7 +59,6 @@
         var href = row.getAttribute("href"), id = row.getAttribute("data-id");
         var items = [
           Menu.link("Open thread", "comment", href),
-          // the app has no tabs: a website-only item
           window.MtgNative ? null : Menu.link("Open in a new tab", "external", href, { ext: true }),
           Menu.item("Copy link", "link", function () {
             Menu.copyAndSay(location.origin + href, "Copied the thread's link.");
@@ -80,10 +70,6 @@
     });
   }
 
-  // -- the first post's menu ----------------------------------------------------------------------
-  // Reply and Copy link as a reply's menu; Report comment… on someone else's post (the thread's
-  // root is reported as a comment); Open on Archidekt. Archidekt's comment calls do not reach the
-  // root post, so there is no Vote up, Edit or Delete here: those live on Archidekt.
   var post = $(".fm-post[data-id]");
   var Comments = window.MtgComments;
   if (post && Menu) {
@@ -112,7 +98,6 @@
     });
   }
 
-  // -- a contest thread: Enter a deck… and Withdraw… --------------------------------------------
   var Box = window.MtgBox;
   function countChars(ta) {
     var id = ta.getAttribute("data-count"), c = id ? document.getElementById(id) : null;
@@ -132,11 +117,6 @@
       if (on) b.setAttribute("aria-busy", "true"); else b.removeAttribute("aria-busy");
     });
   }
-  // the member's decks are read when the box opens, once (as My lists' Add to a deck…): the list
-  // starts on "Pick a deck…", never on a deck (the entry replaces that deck's description on
-  // Archidekt, so no deck may be picked by accident), and leaves card packages out (a package
-  // is no contest entry; /api/decks/mine?packages=1 marks them); a pick made before the box was
-  // closed is kept
   function fillDecks(box) {
     var sel = $("select[name=deck]", box);
     if (!sel || box.__decks || !Menu) return;
@@ -203,7 +183,6 @@
     if (box) busy(box, true);
   }, true);
 
-  // -- the hub: the sections narrow as you type (0.7.46 audit QG-25) -----------------------------
   var hubSearch = $(".fm .ui-tools input[type=search]");
   if (hubSearch && $(".fm .fm-group")) {
     var narrow = function () {

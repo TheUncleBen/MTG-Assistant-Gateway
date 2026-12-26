@@ -1,17 +1,3 @@
-"""Card search in the browser: ``/cards?q=`` lists the cards whose name matches, with picture,
-mana cost and type, opens any of them in the shared card viewer (static/cardview.js) and adds
-one to a deck of the member's from right there.
-
-The page owns nothing new. The names come from the scan service's card-name catalog
-(scan/names.py, the same list the typed suggestions use) and the summaries from its ``peek``
-(one batched Scryfall request for the names not in the day-long card cache). The deck list is
-the member cache the Decks page reads (``/api/decks/mine``), and the add itself is the deck
-page's own save, ``POST /api/v1/decks/{id}/edit`` (api.py): a proposal applied at once with its
-snapshot, the hand-edit confirmation rule, writes-off kept for review. A member without a linked
-Archidekt account sees the action disabled with the reason; nothing here bypasses an approval.
-The top bar's search box (theme.py, static/suggest.js in its site mode) brings people here.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -47,15 +33,14 @@ CARDS_CSP = (
     "img-src 'self' https://cards.scryfall.io; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 )
 MAX_QUERY = 100
-SEARCH_PAGES = 200  # result pages a search can be read to; past it there is no "more"
+SEARCH_PAGES = 200
 
 
-TEXT_TTL = 6 * 3600  # seconds a card's text is kept
-TEXT_MAX = 500  # cards kept at most (each a few hundred bytes)
-ABSENT_TTL = 1800  # seconds a name Scryfall does not know is remembered as unknown
+TEXT_TTL = 6 * 3600
+TEXT_MAX = 500
+ABSENT_TTL = 1800
 
 
-# the purpose line under the title, as Search decks has one (two lines at most on a phone)
 CARDS_PURPOSE = "Every Magic card. Open one for its text, rulings and printings, or add it to a deck."
 
 
@@ -73,19 +58,14 @@ def _face(f: dict[str, Any]) -> dict[str, str]:
 
 
 def _https_on(url: Any, hosts: tuple[str, ...]) -> str:
-    """``url`` when it is an https link on one of ``hosts``, else "" (links from Scryfall's card
-    data are shown as they are, but only to the sites the viewer names)."""
     if not isinstance(url, str) or len(url) > 500 or re.search(r"[\\@\s\x00-\x1f\x7f]", url):
-        return ""  # a backslash or userinfo reads as another host in a browser than here
+        return ""
     parts = urlsplit(url)
     host = parts.hostname or ""
     return url if parts.scheme == "https" and host in hosts and parts.netloc == host else ""
 
 
 def card_links(card: dict[str, Any]) -> dict[str, str]:
-    """EDHREC and TCGplayer pages for a card, from the links in Scryfall's own card data:
-    ``related_uris.edhrec`` as is, and the TCGplayer product page that Scryfall's partner link in
-    ``purchase_uris.tcgplayer`` forwards to (its ``u`` parameter), so no referral link is shown."""
     related = card.get("related_uris") or {}
     buy = card.get("purchase_uris") or {}
     out: dict[str, str] = {}
@@ -100,7 +80,6 @@ def card_links(card: dict[str, Any]) -> dict[str, str]:
 
 
 def back_image(card: dict[str, Any]) -> str:
-    """The back face's picture of a double-faced card (each face has its own picture), else ""."""
     faces = [f for f in card.get("card_faces") or [] if isinstance(f, dict)]
     if len(faces) < 2:
         return ""
@@ -109,9 +88,6 @@ def back_image(card: dict[str, Any]) -> str:
 
 
 def card_text(card: dict[str, Any]) -> dict[str, Any]:
-    """What the card viewer shows beyond the picture, from a whole Scryfall card: the rules text
-    (every face of a double-faced or split card), power and toughness or loyalty, flavour text,
-    artist, price, EDHREC rank and the formats it is legal in (the viewer's own field names)."""
     faces = [_face(f) for f in card.get("card_faces") or [] if isinstance(f, dict)]
     own = _face(card)
     if len(faces) < 2 and faces:
@@ -139,16 +115,12 @@ def card_text(card: dict[str, Any]) -> dict[str, Any]:
 
 
 class TextCache:
-    """Card text by name: a small LRU with a time to live, one Scryfall request per card however
-    many viewers open it at once (waiters share the fetch in flight). Nothing persistent: the
-    scan service's day-long card cache stays slim (no rules text) as before."""
-
     def __init__(self, *, ttl: float = TEXT_TTL, max_items: int = TEXT_MAX):
         self.ttl = ttl
         self.max_items = max_items
         self._items: OrderedDict[str, tuple[float, dict[str, Any]]] = OrderedDict()
         self._inflight: dict[str, asyncio.Future[dict[str, Any]]] = {}
-        self._absent: OrderedDict[str, tuple[float, str]] = OrderedDict()  # names Scryfall does not know
+        self._absent: OrderedDict[str, tuple[float, str]] = OrderedDict()
 
     @staticmethod
     def key(name: str) -> str:
@@ -185,15 +157,6 @@ class TextCache:
         return ScanError("not_found", hit[1])
 
     async def fetch(self, name: str, source: Any) -> dict[str, Any]:
-        """The text for ``name``: from the cache, from a fetch already in flight for it, or from
-        one new ``await source(name)`` (the whole card) that every concurrent caller shares. A
-        name Scryfall does not know is remembered for a while too, so asking again costs no
-        request. When the caller whose fetch others are waiting on goes away (its page was
-        closed), the fetch is cancelled with it; a waiter that is still wanted then starts its own
-        instead of failing as if it had been cancelled itself. Likewise a ``busy`` answer
-        belongs to the caller whose lookup slot ran the fetch (its own other lookups were still
-        running): a waiter, maybe another member, starts its own fetch in its own slot instead
-        of taking that answer as its own."""
         k = self.key(name)
         while True:
             if (hit := self.get(name)) is not None:
@@ -207,12 +170,12 @@ class TextCache:
                 return await asyncio.shield(waiting)
             except ScanError as exc:
                 if exc.kind == "busy":
-                    continue  # the fetch's own caller was busy, not this one: ask in this one's slot
+                    continue
                 raise
             except asyncio.CancelledError:
                 task = asyncio.current_task()
                 if waiting.cancelled() and not (task is not None and task.cancelling()):
-                    continue  # the shared fetch went away with its caller; this one is still wanted
+                    continue
                 raise
         fut: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
         self._inflight[k] = fut
@@ -234,16 +197,14 @@ class TextCache:
         finally:
             self._inflight.pop(k, None)
             if fut.done() and not fut.cancelled():
-                fut.exception()  # mark it retrieved: the raiser reports it, waiters get their own
+                fut.exception()
 
 
-RULINGS_TTL = 24 * 3600  # rulings change rarely
+RULINGS_TTL = 24 * 3600
 RULINGS_MAX = 300
 
 
 class RulingsCache:
-    """Rulings by Scryfall card id: a small LRU with a time to live (each list is a few KB)."""
-
     def __init__(self, *, ttl: float = RULINGS_TTL, max_items: int = RULINGS_MAX):
         self.ttl = ttl
         self.max_items = max_items
@@ -265,7 +226,6 @@ class RulingsCache:
 
 
 def clean_query(raw: str | None) -> str:
-    """The typed text, trimmed and capped (the catalog matches at least two characters)."""
     return " ".join((raw or "").split())[:MAX_QUERY]
 
 
@@ -279,12 +239,10 @@ def add_cardsearch_routes(server: MCPServer, state: AppState) -> None:
     s = state.settings
     decks = state.decks
     texts = TextCache()
-    state.card_texts = texts  # type: ignore[attr-defined]  # tests look at the cache
+    state.card_texts = texts
 
     @server.custom_route("/cards/api/text", methods=["GET"], include_in_schema=False)
     async def text_api(request: Request) -> Response:
-        """The rules text and the rest the viewer shows for one card (``name=``, exact), read
-        from Scryfall on demand through the paced client and kept for a while (TextCache)."""
         sub, _sid = browser_session(state, request)
         if not sub:
             return JSONResponse({"ok": False, "error": "unauthenticated"}, 401, headers=NO_STORE)
@@ -317,13 +275,10 @@ def add_cardsearch_routes(server: MCPServer, state: AppState) -> None:
         )
 
     rulings_cache = RulingsCache()
-    state.card_rulings = rulings_cache  # type: ignore[attr-defined]  # tests look at the cache
+    state.card_rulings = rulings_cache
 
     @server.custom_route("/cards/api/rulings", methods=["GET"], include_in_schema=False)
     async def rulings_api(request: Request) -> Response:
-        """The rulings for one card (``name=``, exact), read from Scryfall when the viewer's Rulings
-        button is pressed: the card's id comes from the text cache above, the rulings are kept a
-        day."""
         sub, _sid = browser_session(state, request)
         if not sub:
             return JSONResponse({"ok": False, "error": "unauthenticated"}, 401, headers=NO_STORE)
@@ -376,12 +331,9 @@ def add_cardsearch_routes(server: MCPServer, state: AppState) -> None:
             heading=False,
             current="/search",
             head_extra=(
-                # deck.css carries the card viewer's own styles (the dialog, its bottom sheet on phones)
                 f"{stylesheet_link('deck.css')}<style>{cv.CARDS_CSS}</style>"
                 "<script src='/static/cardview.js' defer></script>"
-                # Art variants… in the card menu: the shared printing picker, in its browse mode
                 + ("<script src='/static/printpick.js' defer></script>" if state.prices is not None else "")
-                # the shared panel's drop-downs and phone sheet (static/searchpanel.js), then the page
                 + "<script src='/static/searchpanel.js' defer></script>"
                 "<script src='/static/cardsearch.js' defer></script>"
             ),
@@ -400,8 +352,6 @@ def add_cardsearch_routes(server: MCPServer, state: AppState) -> None:
         }.get(exc.kind, f"The cards could not be looked up: {exc}")
 
     def card_sort(request: Request, sub: str) -> tuple[str, str]:
-        """The sort and direction: the address's, else the one remembered on the account (a pick
-        from this site is remembered: prefs.sort_choice), else the default."""
         return prefs.sort_choice(
             state.db,
             sub,
@@ -420,11 +370,10 @@ def add_cardsearch_routes(server: MCPServer, state: AppState) -> None:
             raise ScanError("off", "Card lookup is switched off on this gateway.")
         query = cq.scryfall_query(f)
         if len(query) > cq.MAX_QUERY:
-            # refused whole: a cut search would lose its last filters (paper only among them)
             raise ScanError("too_long", f"The search is {len(query)} characters, over {cq.MAX_QUERY}.")
         out = await scan.search_cards(query, order=f.order, direction=f.dir, page=page_no, owner=sub)
         if page_no >= SEARCH_PAGES:
-            out = {**out, "has_more": False}  # the page number stops here, so no page follows
+            out = {**out, "has_more": False}
         return out
 
     def add_reason(sub: str) -> tuple[bool, str]:
@@ -435,8 +384,6 @@ def add_cardsearch_routes(server: MCPServer, state: AppState) -> None:
         )
 
     def watched_of(sub: str) -> frozenset[str] | None:
-        """The member's watched card names for the Watch buttons (one read a page), or None when
-        watchlists are off: then no result has a Watch button."""
         if state.prices is None:
             return None
         return cv.watched_names(state.prices.watched_cards(sub))
@@ -446,13 +393,10 @@ def add_cardsearch_routes(server: MCPServer, state: AppState) -> None:
 
     @server.custom_route("/cards/api/search", methods=["GET"], include_in_schema=False)
     async def search_api(request: Request) -> Response:
-        """One page of results for the filters in the address, drawn as the page draws them
-        (cardsearch_view.py): ``{ok, html, total, has_more, page, query}``. ``items_only`` (any
-        page after the first) leaves out the list around the rows, so the page appends them."""
         sub, _sid = browser_session(state, request)
         if not sub:
             return JSONResponse({"ok": False, "error": "unauthenticated"}, 401, headers=NO_STORE)
-        if not prefs.from_this_site(request):  # it asks Scryfall on the member's own allowance
+        if not prefs.from_this_site(request):
             return JSONResponse({"ok": False, "error": "cross_site"}, 403, headers=NO_STORE)
         f = cq.parse(request.query_params)
         f.order, f.dir = card_sort(request, sub)
@@ -517,9 +461,6 @@ def add_cardsearch_routes(server: MCPServer, state: AppState) -> None:
 
     @server.custom_route("/cards/api/options", methods=["GET"], include_in_schema=False)
     async def options_api(request: Request) -> Response:
-        """The pickers' lists (sets, blocks, types from Scryfall, a day at a time; the criteria
-        are Scryfall's fixed list). The page asks for them as soon as it loads; the gateway
-        answers the lists it already holds at once (ScanService.search_options)."""
         sub, _sid = browser_session(state, request)
         if not sub:
             return JSONResponse({"ok": False, "error": "unauthenticated"}, 401, headers=NO_STORE)
@@ -549,10 +490,9 @@ def add_cardsearch_routes(server: MCPServer, state: AppState) -> None:
         if not sub:
             return login_redirect_here(request)
         if state.scan is not None:
-            # the pickers' lists start loading now, so they are ready when a picker is opened
             state.scan.ensure_search_options()
         f = cq.parse(request.query_params)
-        f.order, f.dir = card_sort(request, sub)  # as last left (audit F-10)
+        f.order, f.dir = card_sort(request, sub)
         view, remember = view_of(request, sub)
         linked, reason = add_reason(sub)
         results = ""
@@ -582,7 +522,6 @@ def add_cardsearch_routes(server: MCPServer, state: AppState) -> None:
                 )
         else:
             results = START_HTML
-        # the filter groups on a Fold or desktop start as the member left them (closed until opened)
         folded = state.db.get_pref(sub, prefs.CARDS_FILTERS) != "open"
         filters = cv.filters_html(f, view=view, total=total, folded=folded)
         body = f"<section class='panel spanel cs-panel'>{filters}"

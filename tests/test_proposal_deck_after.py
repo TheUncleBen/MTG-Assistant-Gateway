@@ -1,9 +1,3 @@
-"""Every deck edit says what the deck would be once applied: its legality and its price
-(assistant tool review C-2/C-3, 2026-10-28: a deck named "$500 Target" ended at $860 and sat
-illegal for hours, and no tool result said either). deck_after has the card count, the format's
-verdict with every problem, the price total and the change, from the prices known: an added card
-Scryfall has no price for is named, not guessed."""
-
 from __future__ import annotations
 
 from typing import Any
@@ -46,10 +40,9 @@ async def test_an_edit_says_the_decks_legality_and_price_once_applied(stack: Sta
     after = p["deck_after"]
     assert after["card_count"] == 101 and after["legal"] is False, after
     assert any("101 cards" in x for x in after["problems"]), after
-    assert after["price_change"] == 1.0, after  # Scryfall's price for the added Bolt
+    assert after["price_change"] == 1.0, after
     assert after["price_total"] == round(before["price_total"] + 1.0, 2), (before["price_total"], after)
     assert after["unpriced_added"] == [], after
-    # the plain text an app without cards shows says it as well
     assert "deck_after:" in "\n".join(c.get("text", "") for c in raw["content"]), raw
 
 
@@ -66,11 +59,9 @@ async def test_a_swap_inside_the_rules_keeps_the_verdict_and_names_an_added_card
         [{"action": "add", "name": "Unpriced Growth"}, {"action": "remove", "name": "Acidic Slime"}],
     )
     after = p["deck_after"]
-    # a swap inside the rules: the deck's verdict and problems as they are now, none added
     assert after["card_count"] == 100 and after["legal"] is now["legal"], (now, after)
     assert after["problems"] == now["problems"] and "legality_after" not in p, (now, after)
     assert after["unpriced_added"] == ["Unpriced Growth"], after
-    # no card of this deck has a known price, before or after: no total and no change, not $0.00
     assert after["price_total"] is None and after["price_change"] is None, after
     assert "unpriced" in after["price_note"] or "no price" in after["price_note"], after
 

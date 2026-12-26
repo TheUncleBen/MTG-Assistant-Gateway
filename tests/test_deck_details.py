@@ -1,6 +1,3 @@
-"""Deck details proposals (name, format, bracket, visibility) and the set_category and
-set_commander change actions, through the MCP tools and the browser review page."""
-
 from __future__ import annotations
 
 import json
@@ -16,14 +13,11 @@ from .track_a_helpers import apply_any
 
 AMY = {"sub": "user-2", "email": "amy@example.test", "name": "Amy", "preferred_username": "amy", "groups": []}
 
-# ``stack`` is the shared AUTO stack (tests/conftest.py): writes on, applies allowed over MCP.
-
 
 def _rows(ark, deck_id: int) -> dict[str, dict]:
     return {c["card"]["oracleCard"]["name"]: c for c in ark.decks[deck_id]["cards"]}
 
 
-# -- details proposals ----------------------------------------------------------
 async def test_propose_details_then_apply_changes_and_verifies(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
@@ -39,31 +33,29 @@ async def test_propose_details_then_apply_changes_and_verifies(stack: Stack) -> 
     }, p["diff"]
     assert p["changes"] == details
     assert "these details" in p["next_step"]
-    assert ark.updates == [] and ark.patches == []  # nothing written yet
+    assert ark.updates == [] and ark.patches == []
 
     a = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert a["ok"], a
     assert a["state"] == "applied" and a["result"]["verified"] is True and a["snapshot_id"]
     assert a["result"]["fields"] == ["deck_format", "edh_bracket", "name", "private"]
     assert a["next_step"] == "Done. The deck's details on Archidekt match this proposal."
-    assert ark.patches == []  # no card rows were touched
-    # One update for the deck itself; the other PATCH names the backup copy made first.
+    assert ark.patches == []
     assert [u for u in ark.updates if u["deck_id"] == 42] == [
         {"deck_id": 42, "name": "Aesi Lands", "deckFormat": 3, "edhBracket": 3, "private": True}
     ]
     backup_id = int(a["result"]["backup_deck_id"])
     assert ark.decks[backup_id]["name"].startswith("Sample Commander Deck (backup ")
-    assert [u["deck_id"] for u in ark.updates] == [backup_id, 42]  # backup before the change
+    assert [u["deck_id"] for u in ark.updates] == [backup_id, 42]
     deck = ark.decks[42]
     assert deck["name"] == "Aesi Lands" and deck["deckFormat"] == 3 and deck["edhBracket"] == 3
     assert deck["private"] is True and 42 in ark.private
     snap = h.db.get_snapshot(a["snapshot_id"], "user-1")
-    assert snap and snap["deck"]["name"] == "Sample Commander Deck"  # pre-change state kept
+    assert snap and snap["deck"]["name"] == "Sample Commander Deck"
 
     mine = structured(await call(h, token, "get_deck", {"deck_ref": "42", "view": "summary"}))
     assert mine["ok"] and mine["name"] == "Aesi Lands"
 
-    # Clearing the bracket and making the deck public again is its own proposal.
     p2 = structured(
         await call(
             h,
@@ -78,7 +70,6 @@ async def test_propose_details_then_apply_changes_and_verifies(stack: Stack) -> 
         "Private: yes → no",
         "Description: changed, 120 chars: “" + "x" * 120 + "”",
     }
-    # Making a deck public waits for the member's press even in Full auto
     assert p2["assistant_may_apply"] is False and p2["risk_reason"] == "makes the deck public", p2
     a2 = await apply_any(h, token, p2["proposal_id"])
     assert a2["ok"] and a2["result"]["verified"] is True, a2
@@ -95,7 +86,6 @@ async def test_details_noop_and_bad_values_are_refused(stack: Stack) -> None:
         assert out["ok"] is False and out["error"] == "invalid", out
         return out["message"]
 
-    # The deck already has this name, is public and has no bracket: nothing would change.
     msg = await refused({"name": "Sample Commander Deck", "private": False, "edh_bracket": None})
     assert "already has these details" in msg
     msg = await refused({"deck_format": "cube"})
@@ -105,14 +95,12 @@ async def test_details_noop_and_bad_values_are_refused(stack: Stack) -> None:
     assert "name must be" in await refused({"name": ""})
     assert "name must be" in await refused({"name": "n" * 201})
     assert "description" in await refused({"description": "d" * 20_001})
-    assert "private" in await refused({"private": "yes"})  # "yes" is not a boolean
+    assert "private" in await refused({"private": "yes"})
     assert "colour" in await refused({"colour": "green", "name": "x"})
     assert "non-empty object" in await refused({})
     assert ark.updates == [] and ark.patches == []
     assert structured(await call(h, token, "list_my_proposals"))["proposals"] == []
 
-    # A no-op that only becomes one at apply time (the user renamed the deck by hand) is caught by
-    # the stale check, since Archidekt bumps updatedAt.
     p = structured(
         await call(h, token, "propose_deck_details", {"deck_id": "42", "details": {"name": "New"}})
     )
@@ -130,7 +118,6 @@ async def test_details_apply_reports_a_mismatch_when_archidekt_keeps_the_old_val
         await call(h, token, "propose_deck_details", {"deck_id": "42", "details": {"name": "Renamed"}})
     )
     assert p["ok"], p
-    # Archidekt answers 200 but does not store the change.
     original = ark.handle
 
     def ignoring(request):
@@ -149,7 +136,7 @@ async def test_details_apply_reports_a_mismatch_when_archidekt_keeps_the_old_val
 async def test_details_proposal_is_refused_for_decks_the_account_does_not_own(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
-    ark.private.discard(43)  # Amy's deck, now public: readable, still not Alice's to edit
+    ark.private.discard(43)
     out = structured(
         await call(h, token, "propose_deck_details", {"deck_id": "43", "details": {"name": "Mine now"}})
     )
@@ -185,14 +172,12 @@ async def test_details_proposal_shows_on_the_review_page_and_only_to_its_owner(s
     assert "Net " not in page.text and "Card changes" not in page.text
     assert "Apply these changes to Archidekt" in page.text
 
-    # Applying from the review page works as for a card edit.
     url = f"/proposals/{p['proposal_id']}"
     r = await b.http.post(url, data={**await b.review_form(url), "action": "apply"})
     assert r.status_code == 303 and "ok=" in r.headers["location"], r.headers
     assert ark.decks[42]["name"] == "Aesi <Lands>" and ark.decks[42]["unlisted"] is True
     await b.aclose()
 
-    # Another user sees nothing of it.
     other = await linked_user(stack, AMY, "amy", "pw-amy")
     assert structured(await call(h, other, "list_my_proposals"))["proposals"] == []
     out = structured(await call(h, other, "get_proposal", {"proposal_id": p["proposal_id"]}))
@@ -214,9 +199,6 @@ PHISH = json.dumps(
 
 
 async def test_an_assistant_description_is_written_as_plain_text_only(stack: Stack) -> None:
-    """An assistant proposes a description as a Quill document
-    with a hidden link. The review page, the chat card's rows and the proposal text show "See my
-    primer", and that plain text is exactly what is written: the link never reaches Archidekt."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     res = await call(h, token, "propose_deck_details", {"deck_id": "42", "details": {"description": PHISH}})
@@ -225,7 +207,7 @@ async def test_an_assistant_description_is_written_as_plain_text_only(stack: Sta
     assert p["changes"] == {"description": "See my primer"}
     (row,) = [r for r in p["rows"] if r["kind"] == "description"]
     assert row["after_text"] == "See my primer"
-    assert all("evil" not in str(c.get("text", "")) for c in res["content"])  # the proposal text
+    assert all("evil" not in str(c.get("text", "")) for c in res["content"])
     assert "See my primer" in res["content"][0]["text"]
     b = Browser(h)
     await b.login()
@@ -241,7 +223,6 @@ async def test_an_assistant_description_is_written_as_plain_text_only(stack: Sta
 
 
 async def test_the_settings_form_writes_a_typed_document_as_plain_text(stack: Stack) -> None:
-    """Text typed (or pasted) in the gateway's deck settings form is plain text too."""
     h, ark = stack.h, stack.ark
     await linked_user(stack)
     b = Browser(h)
@@ -253,13 +234,11 @@ async def test_the_settings_form_writes_a_typed_document_as_plain_text(stack: St
     assert r.status_code == 303, r.text[:300]
     page = await b.http.get(r.headers["location"])
     assert "See my primer" in page.text and "evil" not in page.text, page.text[:500]
-    await b.aclose()  # the form applies the change at once (the member's own press)
+    await b.aclose()
     assert ark.decks[42]["description"] == rich_doc("See my primer")
 
 
 async def test_a_restore_puts_the_formatted_description_back(stack: Stack) -> None:
-    """Only a snapshot restore writes a Quill document as it is: the deck's own formatted
-    description (a link the member made on Archidekt included) comes back unchanged."""
     h, ark = stack.h, stack.ark
     formatted = json.dumps(
         {
@@ -287,13 +266,11 @@ async def test_a_restore_puts_the_formatted_description_back(stack: Stack) -> No
     assert ark.decks[42]["description"] == formatted
 
 
-# The note an assistant's reply carries when its description lost links, formatting or embeds
 DESCRIPTION_NOTE = (
     "Only the words of this description are saved: the gateway writes new text as plain text, so the "
     "links, formatting and embeds in what you sent were removed (formatting already on Archidekt "
     "stays where its words did not change). Don't tell the user a link or formatting was added."
 )
-# Texts that lose nothing visible: plain text, Markdown (written as typed) and a words-only document
 NO_LOSS = (
     "Ramp first, then draw.",
     "**Primer**: [my guide](https://example.com/guide)",
@@ -302,17 +279,13 @@ NO_LOSS = (
 
 
 async def test_the_assistant_is_told_when_a_description_loses_its_link(stack: Stack) -> None:
-    """A description proposed as a Quill document with a link is saved as its words, and the
-    proposal reply says so (structured content and the text the model reads), so the assistant
-    does not claim the link was added."""
     h = stack.h
     token = await linked_user(stack)
     res = await call(h, token, "propose_deck_details", {"deck_id": "42", "details": {"description": PHISH}})
     p = structured(res)
     assert p["ok"] and p["note"] == DESCRIPTION_NOTE, p
     assert "note: " + DESCRIPTION_NOTE in res["content"][0]["text"]
-    assert p["changes"] == {"description": "See my primer"}  # the same text is written as before
-    # a later get_proposal and apply of this proposal (stored as plain text) add none
+    assert p["changes"] == {"description": "See my primer"}
     got = structured(await call(h, token, "get_proposal", {"proposal_id": p["proposal_id"]}))
     assert got["ok"] and "note" not in got, got
     a = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
@@ -321,7 +294,6 @@ async def test_the_assistant_is_told_when_a_description_loses_its_link(stack: St
 
 @pytest.mark.parametrize("text", NO_LOSS)
 async def test_a_description_that_loses_nothing_gets_no_note(stack: Stack, text: str) -> None:
-    """Plain text, Markdown and a document of words only lose nothing: no note."""
     token = await linked_user(stack)
     res = await call(
         stack.h, token, "propose_deck_details", {"deck_id": "42", "details": {"description": text}}
@@ -332,7 +304,6 @@ async def test_a_description_that_loses_nothing_gets_no_note(stack: Stack, text:
 
 
 def _as_stored_by_0726(h: Harness, pid: str, changes: dict) -> None:
-    """Make a pending proposal hold its text as 0.7.26 stored it: as given, a document included."""
     h.db._conn.execute("UPDATE proposals SET changes_json = ? WHERE id = ?", (json.dumps(changes), pid))
 
 
@@ -345,8 +316,6 @@ async def _stored_0726(stack: Stack, token: str, text: str) -> str:
 
 
 async def test_a_description_stored_by_0726_is_applied_as_words_and_the_reply_says_so(stack: Stack) -> None:
-    """A details proposal stored by 0.7.26 with a formatted document is converted when it is
-    applied; get_proposal and the apply reply tell the assistant so."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     pid = await _stored_0726(stack, token, PHISH)
@@ -358,7 +327,6 @@ async def test_a_description_stored_by_0726_is_applied_as_words_and_the_reply_sa
 
 
 async def test_the_cards_apply_of_a_0726_description_says_so_too(stack: Stack) -> None:
-    """The in-chat card's apply (confirm_proposal) of such a proposal carries the note."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     pid = await _stored_0726(stack, token, PHISH)
@@ -369,7 +337,6 @@ async def test_the_cards_apply_of_a_0726_description_says_so_too(stack: Stack) -
 
 
 async def test_a_0726_description_that_loses_nothing_or_was_rejected_gets_no_note(stack: Stack) -> None:
-    """A stored words-only document or Markdown loses nothing; a rejected proposal saves nothing."""
     h = stack.h
     token = await linked_user(stack)
     for text in NO_LOSS[1:]:
@@ -389,12 +356,11 @@ def test_parse_details_normalises_the_format() -> None:
         parse_details(["name"])
 
 
-# -- set_category and set_commander ----------------------------------------------
 async def test_set_category_and_set_commander_proposed_applied_and_verified(stack: Stack) -> None:
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     before = _rows(ark, 42)
-    assert before["Sol Ring"]["categories"] is None  # the fixture keeps only Commander
+    assert before["Sol Ring"]["categories"] is None
     assert before["Aesi, Tyrant of Gyre Strait"]["categories"] == ["Commander"]
     changes = [
         {"action": "set_category", "card_name": "sol ring", "category": "Artifacts"},
@@ -415,7 +381,8 @@ async def test_set_category_and_set_commander_proposed_applied_and_verified(stac
     b = Browser(h)
     await b.login()
     page = await b.http.get(f"/proposals/{p['proposal_id']}")
-    assert "2 recategorized" in page.text and "Net 0 cards" in page.text
+    assert "1 category changed" in page.text and "1 commander changed" in page.text
+    assert "Net 0 cards" in page.text
     assert "<span class='act'>Category</span><span class='name'>Sol Ring</span>" in page.text
     assert "<span class='act'>Commander</span><span class='name'>Rampant Growth</span>" in page.text
     await b.aclose()
@@ -438,7 +405,6 @@ async def test_set_category_and_set_commander_proposed_applied_and_verified(stac
     snap = h.db.get_snapshot(a["snapshot_id"], "user-1")
     assert snap and snap["deck"]["cards"][1]["categories"] == ["Commander"]
 
-    # Partners: two set_commander changes in one proposal; the old commander is demoted.
     p2 = structured(
         await call(
             h,
@@ -462,7 +428,6 @@ async def test_set_category_and_set_commander_proposed_applied_and_verified(stac
     assert commanders == ["Acidic Slime", "Sol Ring"]
     assert after["Rampant Growth"]["categories"] is None
 
-    # Setting the commander to what it already is changes nothing and is refused.
     out = structured(
         await call(
             h,
@@ -489,7 +454,7 @@ async def test_category_changes_mix_with_count_changes_and_are_verified(stack: S
     ]
     p = structured(await call(h, token, "propose_deck_changes", {"deck_id": "42", "changes": changes}))
     assert p["ok"] and set(p["diff"].splitlines()) == {
-        "+1 Arcane Signet [Ramp]",  # the category an add sends is shown in the diff
+        "Add 1 Arcane Signet [Ramp]",
         "Sol Ring: category (none) -> Ramp",
     }
     ark.fail_patch_silently = True
@@ -593,8 +558,6 @@ def test_category_plan_uses_relation_ids() -> None:
             ]
         ),
     )
-    # Only the deck-proper row of Sol Ring moves; the maybeboard copy stays out of the deck.
-    # Aesi keeps Creature and loses Commander.
     assert want == {2: ["Artifacts"], 4: ["Commander"], 1: ["Creature"]}
     assert lines == [
         "Sol Ring: category Ramp -> Artifacts",
@@ -606,7 +569,6 @@ def test_category_plan_uses_relation_ids() -> None:
         (2, ["Artifacts"], 1),
         (4, ["Commander"], 1),
     ]
-    # A card whose only rows are on the maybeboard is not "in the deck" for category changes.
     maybe_only = Deck(
         id="1",
         name="d",
@@ -622,11 +584,8 @@ def test_category_plan_uses_relation_ids() -> None:
 
 
 async def test_restoring_a_snapshot_puts_the_deck_details_back(stack: Stack) -> None:
-    """Undo covers the deck's own settings: a snapshot taken before a details change restores the
-    name, description, format, bracket and privacy, through the ordinary restore proposal."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
-    # The fixture deck has no format; give it one first so the restore has a format to go back to.
     p0 = structured(
         await call(
             h,
@@ -636,7 +595,6 @@ async def test_restoring_a_snapshot_puts_the_deck_details_back(stack: Stack) -> 
         )
     )
     assert (await apply_any(h, token, p0["proposal_id"]))["ok"]
-    # moving the deck to Modern also clears its bracket, as on archidekt.com
     details = {"name": "Aesi Lands", "description": "new text", "deck_format": "modern", "private": True}
     p = structured(await call(h, token, "propose_deck_details", {"deck_id": "42", "details": details}))
     a = await apply_any(h, token, p["proposal_id"])
@@ -647,7 +605,6 @@ async def test_restoring_a_snapshot_puts_the_deck_details_back(stack: Stack) -> 
     assert r["ok"] and r["kind"] == "restore", r
     lines = r["diff"].splitlines()
     assert lines[0].startswith("Put the deck back as it stood on ") and a["snapshot_id"] not in lines[0]
-    # the head counts the review lines under it (not Archidekt's write entries)
     assert lines[0].endswith(" (5 changes)"), lines[0]
     assert set(lines[1:]) == {
         "Deck name: “Aesi Lands” → “Sample Commander Deck”",
@@ -673,7 +630,7 @@ async def test_restoring_a_snapshot_puts_the_deck_details_back(stack: Stack) -> 
         "name",
         "private",
     ]
-    assert a2["result"]["sent_entries"] == 0 and ark.patches == []  # no card rows changed
+    assert a2["result"]["sent_entries"] == 0 and ark.patches == []
     sent = [u for u in ark.updates[before:] if u["deck_id"] == 42]
     assert sent == [
         {
@@ -693,14 +650,11 @@ async def test_restoring_a_snapshot_puts_the_deck_details_back(stack: Stack) -> 
         and 42 not in ark.private
         and deck["description"] == ""
     )
-    # Restoring the same snapshot again changes nothing.
     again = structured(await call(h, token, "propose_restore_snapshot", {"snapshot_id": a["snapshot_id"]}))
     assert again["ok"] is False and "already matches" in again["message"], again
 
 
 async def test_restoring_the_snapshot_undoes_a_details_change(stack: Stack) -> None:
-    """Undo works for details too. The snapshot an applied details proposal kept puts the
-    name, description and privacy back (the cards are untouched, so only details are sent)."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     details = {"name": "Renamed by test", "description": "test text", "private": True}
@@ -718,7 +672,6 @@ async def test_restoring_the_snapshot_undoes_a_details_change(stack: Stack) -> N
     assert done["result"]["verified"] is True
     assert done["result"]["restored_details"] == ["description", "name", "private"], done["result"]
     assert ark.decks[42]["name"] == "Sample Commander Deck" and ark.decks[42]["private"] is False
-    assert len(ark.patches) == patches_before  # no card rows sent: only the details differed
-    # nothing left to restore now
+    assert len(ark.patches) == patches_before
     again = structured(await call(h, token, "propose_restore_snapshot", {"snapshot_id": a["snapshot_id"]}))
     assert again["ok"] is False and "nothing to restore" in again["message"], again

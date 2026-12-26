@@ -1,9 +1,3 @@
-"""The Alerts page and one-time notices in Chromium (0.7.47, the owner's notifications redesign): a
-saved form's notice is gone after a reload (the app's pull to refresh is one) and its × takes it
-away; each alert's ⋮ marks it read or dismisses it in place, with Undo; Mark all read and Clear
-all act on every row; on a phone, an open Fold and a laptop, light and dark, nothing runs off the
-screen and every control is a 44 px target."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,6 +6,7 @@ import pytest
 
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import Server
+from .waits import open_page, reload_page
 
 SIZES = [(360, "light"), (673, "dark"), (1280, "light"), (1280, "dark")]
 
@@ -33,7 +28,7 @@ def _exe() -> str:
     return exe
 
 
-def _browser(p, server: Server, sid: str, width: int, theme: str, exe: str):  # noqa: ANN001, ANN202
+def _browser(p, server: Server, sid: str, width: int, theme: str, exe: str):
     browser = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width": width, "height": 860}, has_touch=width < 700)
     ctx.add_cookies(
@@ -82,20 +77,19 @@ def test_a_saved_notice_is_gone_after_a_reload_and_its_x_takes_it_away(
         browser, page, errors = _browser(p, server, sid, width, theme, exe)
         try:
             url = f"{server.base}/account/details/notifications?ok=notify_saved"
-            page.goto(url)
+            open_page(page, url, idle=False)
             note = page.locator(".notice.ok", has_text="Push notifications saved.")
             note.wait_for()
-            assert page.url == url  # the first showing changes nothing
+            assert page.url == url
             assert note.inner_text().strip() == "Push notifications saved."
             x = note.locator("> .close")
             box = x.bounding_box()
             assert box and box["width"] >= 44 and box["height"] >= 44
             x.click()
             assert page.locator(".notice.ok", has_text="Push notifications saved.").count() == 0
-            # shown again, then reloaded: gone, and so is that part of the address
-            page.goto(url)
+            open_page(page, url, idle=False)
             note.wait_for()
-            page.reload()
+            reload_page(page, idle=False)
             page.wait_for_url(f"{server.base}/account/details/notifications")
             page.wait_for_load_state("load")
             assert page.locator(".notice.ok", has_text="Push notifications saved.").count() == 0
@@ -114,10 +108,9 @@ def test_the_alerts_page_reads_and_works_at_every_size(server: Server, width: in
     with sync_playwright() as p:
         browser, page, errors = _browser(p, server, sid, width, theme, exe)
         try:
-            page.goto(f"{server.base}/notifications")
+            open_page(page, f"{server.base}/notifications", idle=False)
             rows = page.locator(".al-row")
             assert rows.count() == 3
-            # nothing runs off the screen, the long title wraps inside its row
             over = page.evaluate(
                 "document.documentElement.scrollWidth - document.documentElement.clientWidth"
             )
@@ -128,14 +121,12 @@ def test_the_alerts_page_reads_and_works_at_every_size(server: Server, width: in
                 " e.getBoundingClientRect().height) < 43.5).map(e => e.textContent.trim())"
             )
             assert small == [], small
-            # the newest alert's ⋮: Mark read, in place
             row = page.locator(f".al-row[data-alert='{a3}']")
             assert "unread" in (row.get_attribute("class") or "")
             row.locator(".al-kebab").click()
             page.get_by_role("menuitem", name="Mark read").click()
             page.wait_for_selector(f".al-row.unread[data-alert='{a3}']", state="detached")
             assert server.db.gateway_alert("user-1", a3)["read_at"] is not None
-            # Dismiss, then Undo in the toast
             page.locator(f".al-row[data-alert='{a2}'] .al-kebab").click()
             page.get_by_role("menuitem", name="Dismiss").click()
             page.wait_for_selector(f".al-row[data-alert='{a2}']", state="detached")
@@ -143,14 +134,12 @@ def test_the_alerts_page_reads_and_works_at_every_size(server: Server, width: in
             page.get_by_role("button", name="Undo").click()
             page.wait_for_selector(f".al-row[data-alert='{a2}']")
             assert server.db.gateway_alert("user-1", a2)["dismissed_at"] is None
-            # Mark all read, then Clear all: the page says it is all caught up
             page.locator("[data-al-all='read_all']").click()
             page.wait_for_selector(".al-row.unread", state="detached")
             page.locator("[data-al-all='clear_all']").click()
             page.get_by_text("You're all caught up.").wait_for()
             assert server.db.gateway_alerts("user-1") == []
-            # a reload shows the same: what was cleared stays cleared
-            page.reload()
+            reload_page(page, idle=False)
             page.get_by_text("You're all caught up.").wait_for()
             assert errors == []
         finally:
@@ -159,8 +148,6 @@ def test_the_alerts_page_reads_and_works_at_every_size(server: Server, width: in
 
 @pytest.mark.parametrize("width,scale", [(320, 1), (480, 1), (600, 2), (673, 2), (768, 2), (1280, 1)])
 def test_the_page_actions_sit_in_one_row_or_stacked(server: Server, width: int, scale: int) -> None:
-    """0.7.47 audit: at 600 px with 200% text, Mark all read sat alone on its line above the other
-    two. Mark all read, Clear all and Settings share one row, or each has a row of its own."""
     from playwright.sync_api import sync_playwright
 
     from .ui_matrix import TEXT_200
@@ -171,7 +158,7 @@ def test_the_page_actions_sit_in_one_row_or_stacked(server: Server, width: int, 
     with sync_playwright() as p:
         browser, page, errors = _browser(p, server, sid, width, "light", exe)
         try:
-            page.goto(f"{server.base}/notifications")
+            open_page(page, f"{server.base}/notifications", idle=False)
             if scale == 2:
                 page.evaluate(TEXT_200)
             tops = page.evaluate(

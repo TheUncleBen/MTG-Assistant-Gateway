@@ -1,11 +1,3 @@
-"""The site search in headless Chromium: the top bar's box lists Cards and Decks groups as text
-is typed (a deck search for the text, "Decks with commander …" for a legendary creature among
-the matches), a card row opens /cards for it, a deck row opens /search, Enter on plain text is
-the deck search; the card page's Add to deck dialog adds a card through the deck page's own
-edit endpoint. At 360, 720 and 1280 px, light and dark, with long, right-to-left and emoji
-names: nothing scrolls sideways, and every control of the open list and the dialog is uncovered
-(the topmost element at its centre is the control itself). Skipped without a Chromium build."""
-
 from __future__ import annotations
 
 import re
@@ -21,6 +13,7 @@ from .test_editor_browser import _link
 from .test_overflow_sweep_browser import MEASURE
 from .test_scan_browser import _chromium_path
 from .test_suggest_browser import SHELOBS, Server
+from .waits import open_page, page_ready
 
 pytest.importorskip("playwright")
 
@@ -42,7 +35,6 @@ RTL_DECK = "משחק שלי \U0001f409 Dragons of the Multiverse " * 3
 UNBROKEN_DECK = "Superlongunbrokendecknamewithoutanyspaceatallwhatsoeverreally"
 SIZES = [(360, "light"), (360, "dark"), (720, "light"), (720, "dark"), (1280, "light"), (1280, "dark")]
 
-# Every option of the open suggestion list, and the list itself, inside the window and uncovered.
 LIST_CHECK = """
 () => {
   const vw = document.documentElement.clientWidth, out = [];
@@ -65,7 +57,6 @@ LIST_CHECK = """
     text: getComputedStyle(document.body).getPropertyValue('--text').trim()};
 }
 """
-# Every control of the Add to deck dialog inside the window and uncovered.
 SHEET_CHECK = """
 () => {
   const vw = document.documentElement.clientWidth, out = [];
@@ -102,7 +93,6 @@ def server(tmp_path: Path):
     s.ark.decks[61] = to_deck_json(cards[:12], deck_id=61, name=RTL_DECK, owner="alice")
     s.ark.decks[62] = to_deck_json(cards[:12], deck_id=62, name=UNBROKEN_DECK, owner="alice")
     s.ark.users["alice"]["decks"] += [61, 62]
-    # a plain category on the sample deck for the dialog to pick (Commander would change the commander)
     s.ark.decks[42]["categories"].append({"name": "Ramp", "isPremier": False, "includedInDeck": True})
     object.__setattr__(s.app.state.gateway.settings, "writes_enabled", True)
     s.start()
@@ -113,7 +103,6 @@ def server(tmp_path: Path):
 
 
 def _chromium() -> str | None:
-    """The build to launch, found before Playwright is entered (the finder opens its own)."""
     exe = _chromium_path()
     if exe == "missing":
         pytest.skip("no Chromium available for Playwright")
@@ -157,18 +146,15 @@ def test_the_top_bar_search_lists_cards_and_decks_without_overflow(
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks")
         _open_site_search(page, width)
         box = page.locator("#site-q")
         box.press_sequentially("aesi", delay=25)
         listbox = page.locator(".topbar [role=listbox]:visible")
         listbox.wait_for(timeout=3000)
-        # the list for the whole text: a list for a shorter text ("ae") can show first while the
-        # answer for "aesi" is still on its way, and gets its commander row too
         page.locator("[role=option][data-name='Search decks named “aesi”']").wait_for(timeout=5000)
-        # the commander row appears once the card details (type line) have come back
         page.locator("[role=option]", has_text="Decks with commander").wait_for(timeout=3000)
-        heads = page.locator(".topbar .suggest-list li.head").all_text_contents()  # innerText is uppercased
+        heads = page.locator(".topbar .suggest-list li.head").all_text_contents()
         assert heads == ["Cards", "Decks"], heads
         options = page.locator(".topbar [role=option]").evaluate_all(
             "els => els.map(e => e.getAttribute('data-name'))"
@@ -178,10 +164,8 @@ def test_the_top_bar_search_lists_cards_and_decks_without_overflow(
         assert "Decks with commander Aesi, Tyrant of Gyre Strait" in options, options
         got = page.evaluate(LIST_CHECK)
         assert got["problems"] == [], got
-        # the list's rows keep the page's text colour and weight, never the bar's white bold
         assert got["color"] == _hex_to_rgb(got["text"]) and got["weight"] == "400", got
         assert page.evaluate(MEASURE) == []
-        # Escape closes the list; a second Escape in an emptied box folds the phone's box away
         box.press("Escape")
         assert page.locator(".topbar [role=listbox]:visible").count() == 0
         if width < 600:
@@ -199,8 +183,7 @@ def test_rows_open_the_card_page_the_deck_search_and_enter_searches_decks(server
     sid = _link(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1280, "light", exe)
-        page.goto(f"{server.base}/decks", wait_until="networkidle")
-        # a card row (click) opens the card page for that card
+        open_page(page, f"{server.base}/decks")
         page.locator("#site-q").click()
         page.locator("#site-q").press_sequentially("sol t", delay=25)
         page.locator(".topbar [role=option]").first.wait_for(timeout=3000)
@@ -208,10 +191,8 @@ def test_rows_open_the_card_page_the_deck_search_and_enter_searches_decks(server
             page.locator(".topbar [role=option]", has_text="Sol Talisman").first.click()
         assert page.url.endswith("/cards?q=Sol%20Talisman"), page.url
         assert page.locator("#cardgrid .cc").count() == 1
-        # the keyboard reaches the Decks rows: Down to the commander row, Enter opens the deck search
         page.locator("#site-q").click()
         page.locator("#site-q").press_sequentially("aesi", delay=25)
-        # the list for the whole text, not one for a shorter text still showing (see above)
         page.locator("[role=option][data-name='Search decks named “aesi”']").wait_for(timeout=5000)
         page.locator("[role=option]", has_text="Decks with commander").wait_for(timeout=3000)
         for _ in range(3):
@@ -222,7 +203,6 @@ def test_rows_open_the_card_page_the_deck_search_and_enter_searches_decks(server
             page.locator("#site-q").press("Enter")
         assert "/search?commander=Aesi%2C%20Tyrant%20of%20Gyre%20Strait" in page.url, page.url
         assert page.locator("#s-cmd").input_value() == "Aesi, Tyrant of Gyre Strait"
-        # Enter on plain text (nothing highlighted) is the deck search for that text
         page.locator("#site-q").click()
         page.locator("#site-q").press_sequentially("zz", delay=25)
         page.locator(".topbar [role=listbox]:visible").wait_for(timeout=3000)
@@ -247,18 +227,12 @@ def test_add_to_deck_from_the_card_page_saves_through_the_edit_endpoint(
         browser, page, errors = _page(p, server, sid, width, theme, exe)
         edits: list[str] = []
         page.on("request", lambda r: edits.append(r.url) if r.method == "POST" else None)
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         assert page.evaluate(MEASURE) == []
-        # the picture opens the shared viewer with an Add to deck action
         page.locator(".cc .pic").nth(1).click()
         viewer = page.locator(".cardview.open")
         viewer.wait_for(timeout=3000)
         assert viewer.locator("h3").inner_text().startswith("Sol Talisman")
-        # the printing reads "SET #number", as every screen writes it
-        # (0.7.46: with watchlists on the printing is the Printing row that opens the Printings sheet)
-        # read once the viewer has drawn the full card: it opens on the tile's data and redraws when
-        # the card's details arrive, and text read in between runs its words together
-        # ("PrintingsMH2 #236", CI 11-11), so the check waits for the printing itself
         from playwright.sync_api import expect
 
         expect(viewer.locator(".printrow .val")).to_have_text(re.compile(r"^[A-Z0-9]{2,6} #\w+"))
@@ -267,7 +241,6 @@ def test_add_to_deck_from_the_card_page_saves_through_the_edit_endpoint(
         sheet.wait_for(timeout=3000)
         assert page.locator(".cardview.open").count() == 0
         assert sheet.locator("h3").inner_text() == "Add Sol Talisman"
-        # the deck list has been read (the member cache); the long, RTL and emoji names are options
         page.wait_for_function("() => document.querySelectorAll('#ad-deck option').length >= 3", timeout=5000)
         names = page.locator("#ad-deck option").all_inner_texts()
         assert any(n.startswith("Sample Commander Deck") for n in names), names
@@ -293,7 +266,6 @@ def test_add_to_deck_from_the_card_page_saves_through_the_edit_endpoint(
         assert page.locator(".addsheet.open").count() == 0
         assert errors == [], errors
         browser.close()
-    # the save went through the deck page's own edit endpoint and reached Archidekt
     assert any(u.endswith("/api/v1/decks/42/edit") for u in edits), edits
     assert len(server.ark.patches) > before
     rows = [c for c in server.ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] == "Sol Talisman"]
@@ -301,8 +273,6 @@ def test_add_to_deck_from_the_card_page_saves_through_the_edit_endpoint(
 
 
 def test_save_anyway_in_the_add_dialog_sends_the_version_it_was_asked_about(server: Server) -> None:
-    """An add under Commander asks first; Save anyway answers with the proposal's version, which
-    the edit endpoint requires, and the card is added."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -316,7 +286,7 @@ def test_save_anyway_in_the_add_dialog_sends_the_version_it_was_asked_about(serv
                 bodies.append(r.post_data_json) if r.method == "POST" and r.url.endswith("/edit") else None
             ),
         )
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         page.locator("button[data-add]").nth(1).click()
         page.locator(".addsheet.open").wait_for(timeout=3000)
         page.wait_for_function("() => document.querySelectorAll('#ad-deck option').length >= 3", timeout=5000)
@@ -330,7 +300,6 @@ def test_save_anyway_in_the_add_dialog_sends_the_version_it_was_asked_about(serv
             " s.dispatchEvent(new Event('change', {bubbles: true})); }"
         )
         page.locator(".addsheet.open button[type=submit]").click()
-        # the question is the pop-up box over the sheet (audit F-7), Keep it focused, Save anyway last
         yes = page.locator(".mtgbox-scrim .mtgbox[role=dialog] .acts button", has_text="Save anyway")
         yes.wait_for(timeout=8000)
         assert page.evaluate("() => document.activeElement.textContent.trim()") == "Keep it"
@@ -353,7 +322,7 @@ def test_with_writes_off_the_add_is_kept_for_review_and_nothing_is_written(serve
     before = len(server.ark.patches)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 720, "light", exe)
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         page.locator("button[data-add]").nth(1).click()
         page.locator(".addsheet.open").wait_for(timeout=3000)
         page.wait_for_function("() => document.querySelectorAll('#ad-deck option').length >= 3", timeout=5000)
@@ -379,7 +348,7 @@ def test_a_member_without_a_link_cannot_open_the_dialog(server: Server) -> None:
     sid = server.sign_in()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 360, "dark", exe)
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         assert page.evaluate(MEASURE) == []
         btn = page.locator("button[data-add]").first
         assert btn.is_disabled()
@@ -390,13 +359,11 @@ def test_a_member_without_a_link_cannot_open_the_dialog(server: Server) -> None:
         page.locator(".cardview.open").wait_for(timeout=3000)
         assert page.locator(".cardview.open button", has_text="Add to deck").is_disabled()
         assert page.locator(".addsheet.open").count() == 0
-        # the rules text arrives after the viewer opened and is drawn into it (symbols as glyphs)
         rules = page.locator(".cardview.open .rules")
         rules.wait_for(timeout=5000)
         assert "Add" in rules.inner_text() and rules.locator("svg, .pip").count() >= 2
         assert page.locator(".cardview.open .facts").inner_text().count("Artist") == 1
         assert page.evaluate(MEASURE) == []
-        # closing and opening the same card again reads nothing more
         page.keyboard.press("Escape")
         page.wait_for_function("() => !document.querySelector('.cardview.open')", timeout=3000)
         page.locator(".cc .pic").first.click()
@@ -410,8 +377,6 @@ def test_a_member_without_a_link_cannot_open_the_dialog(server: Server) -> None:
     "path", ["/account", "/proposals", "/history", "/collection", "/search", "/decks/42"]
 )
 def test_the_top_bar_search_suggests_on_every_page_without_csp_violations(server: Server, path: str) -> None:
-    """Each page carries its own Content-Security-Policy; the box must work under all of them
-    (it fetches suggestions from the gateway and shows Scryfall card pictures)."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -423,11 +388,11 @@ def test_the_top_bar_search_suggests_on_every_page_without_csp_violations(server
             "console",
             lambda m: blocked.append(m.text) if "Content Security Policy" in m.text else None,
         )
-        page.goto(f"{server.base}{path}", wait_until="networkidle")
+        open_page(page, f"{server.base}{path}")
         page.locator("#site-q").click()
         page.locator("#site-q").press_sequentially("sol r", delay=25)
         page.locator(".topbar [role=option]", has_text="Sol Ring").first.wait_for(timeout=3000)
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert blocked == [], blocked
         assert errors == [], errors
         browser.close()
@@ -437,9 +402,6 @@ def test_the_top_bar_search_suggests_on_every_page_without_csp_violations(server
 def test_a_category_outside_the_deck_adds_to_the_maybeboard_or_sideboard(
     server: Server, category: str
 ) -> None:
-    """Add to deck under a category whose rows sit outside the deck (Sideboard, counted or not by
-    the deck, or one the deck excludes) adds the card to the maybeboard or sideboard under it,
-    as the deck editor does, instead of a deck add the gateway refuses."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -457,7 +419,7 @@ def test_a_category_outside_the_deck_adds_to_the_maybeboard_or_sideboard(
                 bodies.append(r.post_data_json) if r.method == "POST" and r.url.endswith("/edit") else None
             ),
         )
-        page.goto(f"{server.base}/cards?q=sol", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol")
         page.locator("button[data-add]").nth(1).click()
         page.locator(".addsheet.open").wait_for(timeout=3000)
         page.wait_for_function("() => document.querySelectorAll('#ad-deck option').length >= 3", timeout=5000)
@@ -486,9 +448,6 @@ def test_a_category_outside_the_deck_adds_to_the_maybeboard_or_sideboard(
 
 
 def test_a_printing_tile_keeps_its_printing_outside_the_deck(server: Server) -> None:
-    """A printing picked on its tile and then a category outside the deck: since 0.7.33 the
-    maybeboard or sideboard keeps a picked printing too, so the sheet still shows "This printing"
-    and the add carries it to the side row."""
     from playwright.sync_api import sync_playwright
 
     exe = _chromium()
@@ -503,11 +462,11 @@ def test_a_printing_tile_keeps_its_printing_outside_the_deck(server: Server) -> 
                 bodies.append(r.post_data_json) if r.method == "POST" and r.url.endswith("/edit") else None
             ),
         )
-        page.goto(f"{server.base}/cards?q=sol+ring&prints=1", wait_until="networkidle")
+        open_page(page, f"{server.base}/cards?q=sol+ring&prints=1")
         page.wait_for_selector("#cardgrid[data-printing]", timeout=5000)
         first = page.locator("#cardgrid button[data-add]").first
         code, number = first.get_attribute("data-set-code"), first.get_attribute("data-number")
-        server.ark.know_printing(880001, "Sol Ring", code, number)  # Archidekt has it too
+        server.ark.know_printing(880001, "Sol Ring", code, number)
         first.click()
         sheet = page.locator(".addsheet.open")
         sheet.wait_for(timeout=3000)

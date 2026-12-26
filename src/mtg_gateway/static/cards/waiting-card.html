@@ -11,26 +11,25 @@
 .wl li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:9px 10px;border-top:1px solid var(--border)}
 .wl li:first-child{border-top:0}
 .wl .what{flex:1 1 220px;min-width:0}
-.wl .what .name{display:block;font-weight:600;overflow-wrap:anywhere}
-.wl .what .sub{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:anywhere}
-.wl .what .why{display:block;font-size:.75rem;color:var(--amber);overflow-wrap:anywhere;margin-top:2px}
+.wl .what .name{display:block;font-weight:600;overflow-wrap:break-word}
+.wl .what .sub{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:break-word}
+.wl .what .why{display:block;font-size:.75rem;color:var(--amber);overflow-wrap:break-word;margin-top:2px}
 .wl .btns{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.wl .btns button{min-height:44px}
+.wl .btns button{min-height:max(44px, calc(1.4em + 1rem))}
 .wl .done{font-size:.8125rem;font-weight:600;color:var(--muted)}
 .wl .done.ok{color:var(--green)} .wl .done.err{color:var(--red)}
 .order{margin:8px 0 0;padding-left:22px;font-size:.8125rem}
-.order li{margin:3px 0;overflow-wrap:anywhere}
+.order li{margin:3px 0;overflow-wrap:break-word}
 .order .why{display:block;font-size:.75rem;color:var(--muted)}
 .confirm{margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2)}
 .confirm p{margin:0;font-size:.8125rem}
 .res{margin:8px 0 0;padding-left:18px;font-size:.8125rem}
-.res li{margin:3px 0;overflow-wrap:anywhere}
+.res li{margin:3px 0;overflow-wrap:break-word}
 .res li .undo{margin-left:8px;vertical-align:middle}
 h2.dh{font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:12px 0 4px}
-/* Locked (the 700 ms after drawing, and while a press is out), a button keeps its own look, not
-   faded and not outlined (as the proposal card and the review page: final audit D25) */
+
 button:disabled{opacity:1;cursor:wait}
-@media (max-width:480px){.wl .btns{flex:1 1 100%}.wl .btns button{flex:1 1 0}}
+@media (max-width:480px){.wl .btns{flex:1 1 100%}.wl .btns :is(button,a.link){flex:1 1 auto}}
 </style>
 </head>
 <body>
@@ -43,8 +42,8 @@ button:disabled{opacity:1;cursor:wait}
     <p id="confirm-text"></p>
     <ol class="order" id="order"></ol>
     <div class="actions">
-      <button type="button" class="primary" id="go"></button>
       <button type="button" id="cancel">Cancel</button>
+      <button type="button" class="primary" id="go"></button>
     </div>
   </div>
   <div class="hidden" id="result">
@@ -58,18 +57,10 @@ button:disabled{opacity:1;cursor:wait}
 /*@BRIDGE@*/
 (function () {
   "use strict";
-  // "Held: it depends on #3, …", as the Proposals page writes it (batch.held_text)
   function lowerFirst(t) { return t ? t.charAt(0).toLowerCase() + t.slice(1) : t; }
-  // The waiting changes as a card (show_waiting_changes). Each of this app's own waiting
-  // changes has Approve and Reject (confirm_proposal, with the per-proposal code in _meta);
-  // another app's has its review link only. "Apply all N" applies this app's own together,
-  // after a confirm that lists the order, each re-checked against the deck just before it is
-  // sent (confirm_waiting, with the set's code); get_apply_result follows a long run. Each
-  // change applied has Undo on its result line (undo_proposal, with its own code; QOL-01); the
-  // result page has the details and an Undo of the whole set.
   var B = Bridge, el = B.el, $ = B.$;
   var APPROVALS_KEY = "mtg/approvals", SET_KEY = "mtg/approval_set";
-  var ARM_DELAY_MS = 700; // buttons stay disabled this long after the card is drawn
+  var ARM_DELAY_MS = 700;
   var MAX_ROWS = 100;
   var data = null, codes = {}, set = null, armed = false, busy = false, decided = {};
 
@@ -90,13 +81,11 @@ button:disabled{opacity:1;cursor:wait}
     if (Number(x.version) <= 1 || !x.changed_by) return "";
     var what = String(x.what_changed || "").trim();
     var apps = (x.changed_by_apps && x.changed_by_apps.length ? x.changed_by_apps : [x.changed_by]).map(creator);
-    // the approved form: "Changed by ChatGPT"
     return "Changed by " + apps.join(", then ") + (what ? ". Last change: " + what : "") + (/[.!?]$/.test(what) ? "" : ".");
   }
   function statusWord(x) {
     return { updated: "Updated", needs_look: "Needs a look", held: "Held" }[x.status] || "Waiting";
   }
-  // the risk words of the Proposals page: Low, High, Your press (always waits for you), Delete
   function riskWord(x) {
     return { low: "Low", high: "High", consent: "Your press", destructive: "Delete" }[x.risk] || "";
   }
@@ -116,19 +105,16 @@ button:disabled{opacity:1;cursor:wait}
       var li = el("li"); li.id = "row-" + x.proposal_id;
       var what = el("span", "what");
       what.appendChild(el("span", "name", label(x)));
-      // a row decided here (Applied, Failed, Rejected) reads its outcome, not the wait it began with
       var d = decided[x.proposal_id];
       var sub = [d ? d.word || d.text : statusWord(x), "by " + creator(x.created_by), ago(x.created_at)];
       if (!d && riskWord(x)) sub.splice(1, 0, riskWord(x));
       if (Number(x.version) > 1 && !x.changed_by) sub.push("Version " + Number(x.version));
       if (!data.deck_id && x.deck_name) sub.unshift(String(x.deck_name));
       what.appendChild(el("span", "sub", sub.join(" · ")));
-      // the why: status_text on a page's line, status_reason on the board's (show_waiting_changes)
       var why = d ? d.why : x.status_text || x.status_reason;
       if ((d || x.status === "needs_look" || x.status === "held") && why) what.appendChild(el("span", "why", String(why)));
       if (changeNote(x)) what.appendChild(el("span", "why", changeNote(x)));
       if (x.link_note) what.appendChild(el("span", "why", String(x.link_note)));
-      // which row Apply all leaves out
       if (x.not_in_apply_all) what.appendChild(el("span", "why", "Not in Apply all: another app changed it."));
       if (x.review_page_only && x.own) what.appendChild(el("span", "why", "Apply it on its review page."));
       li.appendChild(what);
@@ -136,7 +122,7 @@ button:disabled{opacity:1;cursor:wait}
       if (d) {
         btns.appendChild(el("span", "done " + (d.kind || ""), d.text));
       } else if (codes[x.proposal_id] && data.writes_enabled) {
-        var ok = el("button", "primary small", "Apply"); ok.type = "button";
+        var ok = el("button", "small", "Apply"); ok.type = "button";
         ok.setAttribute("aria-label", "Apply " + label(x));
         var no = el("button", "danger small", "Reject"); no.type = "button";
         no.setAttribute("aria-label", "Reject " + label(x));
@@ -157,7 +143,6 @@ button:disabled{opacity:1;cursor:wait}
     (data.other_apps || []).forEach(function (o) {
       notes.push(o.count + " from " + (o.app === "you" ? "your browser" : o.app) + " also " + (o.count === 1 ? "waits" : "wait") + ". Apply " + (o.count === 1 ? "it" : "them") + " on the Proposals page.");
     });
-    // a change another app rewrote is approved on its own
     var out = Number(data.left_out || 0), nos = (data.left_out_nos || []).map(function (x) { return "#" + x; });
     if (out && nos.length) notes.push("Apply all leaves out " + (nos.length === 1 ? nos[0] : nos.slice(0, -1).join(", ") + " and " + nos[nos.length - 1])
       + ", which another app changed: approve " + (nos.length === 1 ? "it" : "each") + " on its own.");
@@ -171,16 +156,16 @@ button:disabled{opacity:1;cursor:wait}
   function drawActions() {
     var a = $("actions"); a.replaceChildren();
     var left = stillWaiting();
+    if (data.review_all_url && Number(data.count || 0)) {
+      var rv = el("a", "link", "Review all"); rv.href = "#";
+      rv.onclick = function (e) { e.preventDefault(); B.openLink(data.review_all_url, B.setStatus); };
+      a.appendChild(rv);
+    }
     if (set && left.length >= 2 && data.writes_enabled && $("confirm").className.indexOf("hidden") >= 0 && !busy) {
       var all = el("button", "primary", "Apply all " + left.length); all.type = "button"; all.id = "apply-all";
       all.disabled = !armed;
       all.onclick = showConfirm;
       a.appendChild(all);
-    }
-    if (data.review_all_url && Number(data.count || 0)) {
-      var rv = el("a", "link", "Review all"); rv.href = "#";
-      rv.onclick = function (e) { e.preventDefault(); B.openLink(data.review_all_url, B.setStatus); };
-      a.appendChild(rv);
     }
     B.reportSize();
   }
@@ -204,7 +189,6 @@ button:disabled{opacity:1;cursor:wait}
     $("go").disabled = true;
     $("confirm").className = "confirm";
     drawActions();
-    // the press removed the button it was on: focus the confirm, which Tab leaves for Apply
     $("confirm").focus();
     setTimeout(function () { $("go").disabled = false; }, ARM_DELAY_MS);
   }
@@ -239,7 +223,6 @@ button:disabled{opacity:1;cursor:wait}
       });
   };
 
-  // the status each change showed when pressed: a change held since is not sent
   function shown(x) {
     var o = { status: String((x && x.status) || "") };
     if (x && typeof x.status_at === "number") o.status_at = x.status_at;
@@ -252,7 +235,6 @@ button:disabled{opacity:1;cursor:wait}
     return out;
   }
 
-  // the gateway's reason starts "Not sent: …", which this line has said already
   function whyAfter(why) {
     var w = String(why).replace(/^Not sent:\s*/, "");
     return w.charAt(0).toUpperCase() + w.slice(1);
@@ -282,7 +264,6 @@ button:disabled{opacity:1;cursor:wait}
       a.appendChild(u);
     }
     if (running && !told && polls === 0) {
-      // under way: the assistant is told now, so it knows if the person asks before it ends
       told = true;
       B.tellModel("The user pressed Apply all on the waiting changes card; it is still applying to Archidekt. " + String(sc.summary || ""));
     }
@@ -304,9 +285,6 @@ button:disabled{opacity:1;cursor:wait}
     }
   }
 
-  // Undo of one applied change, on its result line: the deck goes back as it was before it, at
-  // once. Refused when more than that change would go back: the gateway's words, and the result
-  // page (Undo or see the details) as the way on.
   var undone = {};
   function undoButton(c, li) {
     var b = el("button", "small", "Undo"); b.type = "button"; b.className = "small undo";
@@ -358,9 +336,8 @@ button:disabled{opacity:1;cursor:wait}
         if (sc.ok === false || (res && res.isError)) {
           var msg = String(sc.message || (res && res.content && res.content[0] && res.content[0].text) || "The gateway refused.");
           if (sc.error === "now_held") {
-            // held since this card was drawn: its row shows the hold, the next press may apply it
             x.status = "held"; x.status_reason = String(sc.status_reason || ""); delete x.status_text;
-            x.link_note = String(sc.replace_note || ""); // as it is now, not as when drawn
+            x.link_note = String(sc.replace_note || "");
             if (typeof sc.status_at === "number") x.status_at = sc.status_at;
             B.setStatus("This change is now held, so nothing was applied. Read why on its row, then press Apply again if you still want it.", "err");
             draw();

@@ -1,15 +1,3 @@
-"""The newest Commander precons from MTGJSON, as default opponents for simulations (CI only).
-
-Writes [{"name", "release_date", "commander": [...], "main": [[count, name], ...], "game_changers":
-[...], "bracket"}] for the newest complete 100-card Commander decks. The image is rebuilt with each
-Forge release, so this list follows new precons with no upkeep. Each precon's bracket is estimated
-the way the gateway estimates a deck's (deck_stats.bracket_estimate) from the one flag a name list
-can carry: the game changers it holds, by Scryfall's list (one search, is:gamechanger). No game
-changers is bracket 2, one to three is 3, more is 4. The gateway seats the precons of the tested
-deck's bracket (forge.pick_opponents).
-    python3 docker/forge/precons.py docker/forge/precons.json
-"""
-
 import gzip
 import json
 import sys
@@ -18,8 +6,6 @@ import urllib.parse
 import urllib.request
 
 HEADERS = {"User-Agent": "MTG-Assistant-Gateway-CI/1.0", "Accept": "application/json"}
-# Enough precons that every bracket the newest sets print has a few to choose from
-# (filter_precons.py keeps the ones Forge can play).
 COUNT = 40
 
 
@@ -34,7 +20,6 @@ def front(name: str) -> str:
 
 
 def game_changers() -> set[str]:
-    """Scryfall's game changers, front faces folded (a list of about fifty: one or two pages)."""
     out: set[str] = set()
     url = "https://api.scryfall.com/cards/search?" + urllib.parse.urlencode(
         {"q": "is:gamechanger", "unique": "cards"}
@@ -43,12 +28,11 @@ def game_changers() -> set[str]:
         page = get(url)
         out.update(front(c["name"]) for c in page.get("data", []))
         url = page.get("next_page") if page.get("has_more") else None
-        time.sleep(0.1)  # Scryfall asks for 50-100 ms between requests
+        time.sleep(0.1)
     return out
 
 
 def bracket_of(names: list[str], changers: set[str]) -> tuple[list[str], int]:
-    """(the precon's game changers, its estimated bracket)."""
     held = sorted({n for n in names if front(n) in changers})
     return held, 2 if not held else 3 if len(held) <= 3 else 4
 

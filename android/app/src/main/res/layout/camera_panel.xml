@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The phone-camera scan panel. Flat: the viewfinder fills the panel and the controls sit over its
-     bottom edge. Half-folded (tabletop or book): CameraPanel moves the viewfinder onto one half of
-     the screen and the controls onto the other, split at the hinge (see FoldSplit). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="#000000">
@@ -35,7 +32,6 @@
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginStart="12dp" android:minWidth="80dp" android:text="@string/undo"
                 android:visibility="gone" />
-            <!-- After a photo that found no card: keeps it in Pictures, to send to whoever runs the gateway (ScanPhoto). -->
             <Button android:id="@+id/save_photo"
                 style="@style/CameraButton.Plain"
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -89,9 +85,6 @@
                 android:minHeight="48dp" android:contentDescription="@string/exposure" />
         </LinearLayout>
 
-        <!-- The same row as the Scan page's capture bar: Done on the left, the round capture
-             button in the middle, Auto on the right. Shoot is the row's one orange (primary) button;
-             Done, Undo and the toggles take the pages' plain outline (styles.xml, CameraButton). -->
         <LinearLayout
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginStart="16dp" android:layout_marginEnd="16dp"

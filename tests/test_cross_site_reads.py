@@ -1,9 +1,3 @@
-"""The signed-in reads that ask Archidekt (My decks' folder and deck boxes, deck search's Load
-more, the deck list, tag suggestions, social and collection reads, the JSON API with the browser's
-sign-in, deck downloads) or Scryfall (card search) answer only the gateway's own pages: a link or
-script on another site that opens one with the member's cookie is refused before anything is
-asked, so it can't spend the member's allowance."""
-
 from __future__ import annotations
 
 import pytest
@@ -39,7 +33,6 @@ READS = [
 CROSS_SITE = [
     {"Sec-Fetch-Site": "cross-site"},
     {"Sec-Fetch-Site": "same-site"},
-    # a browser that sends no Sec-Fetch-Site, from another site's page
     {"Referer": "https://elsewhere.example/page"},
     {"Origin": "https://elsewhere.example"},
 ]
@@ -82,8 +75,6 @@ async def test_the_gateway_s_own_pages_and_a_typed_address_still_read(stack: Sta
 
 
 async def test_the_json_reads_refusals_are_never_kept_by_a_cache(stack: Stack) -> None:
-    """L-2 (review 2026-10-22): the precons and deck-search JSON answer their refusals (signed
-    out, Archidekt not answering) with no-store too, like their answers."""
     from mtg_gateway.decks import DeckError
 
     signed_out = Browser(stack.h)
@@ -99,7 +90,7 @@ async def test_the_json_reads_refusals_are_never_kept_by_a_cache(stack: Stack) -
     try:
         decks = stack.h.app.state.gateway.decks
 
-        async def down(*_a, **_k):  # noqa: ANN002, ANN003, ANN202
+        async def down(*_a, **_k):
             raise DeckError("unavailable", "Archidekt is not answering right now.")
 
         decks.precons = down

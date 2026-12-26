@@ -1,7 +1,3 @@
-"""Release 0.7.29, Keep formatting: an edit to a formatted deck
-description or comment keeps the bold text, links and pictures whose words did not change, writes
-new words as plain text, and is approved on the review page, which draws the result."""
-
 from __future__ import annotations
 
 import json
@@ -39,9 +35,6 @@ FORMATTED = _doc(
 )
 
 
-# -- the merge -----------------------------------------------------------------------------------
-
-
 def test_untouched_words_keep_their_formatting_and_new_words_are_plain() -> None:
     old = rich_text(FORMATTED)
     new = old.replace("Great", "Fun").replace("Old plan here.", "New plan, cut the land.")
@@ -51,7 +44,6 @@ def test_untouched_words_keep_their_formatting_and_new_words_are_plain() -> None
     assert {"insert": "ramp", "attributes": {"bold": True}} in ops
     assert {"insert": "the guide", "attributes": {"link": "https://example.com/guide"}} in ops
     assert {"insert": {"card-link": "Sol Ring"}} in ops
-    # the picture sat right before the changed line: kept; the new words carry no attributes
     assert {"insert": {"image": "https://example.com/p.png"}} in ops and dropped == 0
     assert all(not op.get("attributes") for op in ops if "Fun" in str(op.get("insert")))
     assert all(not op.get("attributes") for op in ops if "New plan" in str(op.get("insert")))
@@ -70,9 +62,9 @@ def test_nothing_to_keep_means_plain_text_as_before() -> None:
     plain = _doc({"insert": "Just words\n"})
     assert formatting.keep_formatting(plain, "Other words") is None
     assert formatting.keep_formatting("not a document", "x") is None
-    assert formatting.keep_formatting(FORMATTED, "") is None  # clearing it
+    assert formatting.keep_formatting(FORMATTED, "") is None
     odd = _doc({"insert": "a", "attributes": {"bold": True}}, {"retain": 3})
-    assert formatting.keep_formatting(odd, "b") is None  # not a stored document
+    assert formatting.keep_formatting(odd, "b") is None
 
 
 def test_a_document_without_a_last_line_break_still_merges() -> None:
@@ -94,7 +86,6 @@ def test_a_long_description_rewritten_throughout_stays_quick() -> None:
     old = rich_text(doc)
     assert len(old) > 15_000
     started = time.monotonic()
-    # reversed, no bold word is left where it was: nothing is kept, so it is plain text (None)
     assert formatting.keep_formatting(doc, old[::-1]) is None
     new = "\n".join(x.replace("end", "stop") for x in old.split("\n"))
     out, _ = formatting.keep_formatting(doc, new)
@@ -120,10 +111,7 @@ def test_the_preview_is_safe_and_shows_each_links_site() -> None:
     assert "javascript:" not in out.split("(link:")[0] and "<a href='javascript" not in out
     assert "href='https://example.com/a?b=&lt;c&gt;'" in out and "(example.com)" in out
     assert "<h3 class='qh'>Title</h3>" in out and "<ol><li>one</li></ol>" in out
-    assert "tracker.example" not in out and "[picture]" in out  # never loaded
-
-
-# -- a description edit ---------------------------------------------------------------------------
+    assert "tracker.example" not in out and "[picture]" in out
 
 
 async def test_a_description_edit_keeps_formatting_and_is_approved_on_the_review_page(stack: Stack) -> None:
@@ -138,12 +126,10 @@ async def test_a_description_edit_keeps_formatting_and_is_approved_on_the_review
     row = next(r for r in p["rows"] if r["kind"] == "description")
     assert row["after_text"] == new and rich_text(row["after_doc"]) == new
     assert "keeps the formatting already in the description" in p["next_step"]
-    # no code for the card: it asks the member to open the review page
     assert not (res.get("_meta") or {}).get(APPROVAL_META_KEY)
     stored = h.db.get_proposal(p["proposal_id"], SUB)
-    assert stored["changes"]["description"] == new  # stored as its words; worked out again on apply
-    assert "note" not in p  # nothing the assistant sent was lost
-    # the review page draws the result with its formatting before the press
+    assert stored["changes"]["description"] == new
+    assert "note" not in p
     b = Browser(h)
     try:
         await b.login()
@@ -152,7 +138,6 @@ async def test_a_description_edit_keeps_formatting_and_is_approved_on_the_review
         assert "(example.com)" in page and "class='qdoc'" in page
     finally:
         await b.aclose()
-    # a batch leaves it waiting, with why
     plan = h.app.state.gateway.decks.plan_selection(SUB, [p["proposal_id"]])
     assert plan["count"] == 0 and plan["skipped"][0]["why"] == batch.FORMATTING_ALONE
     out = await _browser_apply(h, p["proposal_id"])
@@ -173,7 +158,6 @@ async def test_formatting_changed_on_archidekt_since_review_needs_a_look(stack: 
     p = structured(
         await call(h, token, "propose_deck_details", {"deck_id": "42", "details": {"description": new}})
     )
-    # same words, the bold taken off on archidekt.com
     ark.decks[42]["description"] = FORMATTED.replace(', "attributes": {"bold": true}', "")
     out = await _browser_apply(h, p["proposal_id"])
     assert out.get("ok") is False and out.get("error") in ("stale", "needs_look"), out
@@ -185,9 +169,6 @@ async def test_formatting_changed_on_archidekt_since_review_needs_a_look(stack: 
 async def test_words_changed_on_archidekt_since_review_are_not_written_over(
     stack: Stack, formatted: bool
 ) -> None:
-    """An edit that removes all the formatting, or a plain description's edit: the description's
-    words changed on archidekt.com after the change was made, so it needs a look and nothing is
-    sent (it used to write over the new words)."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -205,8 +186,6 @@ async def test_words_changed_on_archidekt_since_review_are_not_written_over(
 
 
 async def test_new_words_already_on_archidekt_need_a_look(stack: Stack) -> None:
-    """The description was changed on archidekt.com to exactly the change's new words: the change
-    needs a look (nothing is sent) instead of failing."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -229,9 +208,6 @@ async def test_a_plain_description_is_still_approved_on_the_card(stack: Stack) -
     p = structured(res)
     assert not any(r.get("after_doc") for r in p["rows"])
     assert res["_meta"][APPROVAL_META_KEY]
-
-
-# -- a comment edit -------------------------------------------------------------------------------
 
 
 async def test_a_comment_edit_keeps_its_link(stack: Stack) -> None:
@@ -258,8 +234,6 @@ async def test_a_comment_edit_keeps_its_link(stack: Stack) -> None:
     p = structured(res)
     row = p["rows"][0]
     assert row["after_text"] == "Read this later." and "example.com/t" in row["after_doc"]
-    # the comment's original document as read (social.py's internal "_doc") stays in the gateway;
-    # the merged result (rows[].after_doc) does reach the assistant, as on the card
     assert '"_doc"' not in json.dumps(p) and '"after_doc"' in json.dumps(p)
     assert not (res.get("_meta") or {}).get(APPROVAL_META_KEY)
     out = await _browser_apply(h, p["proposal_id"])
@@ -267,7 +241,6 @@ async def test_a_comment_edit_keeps_its_link(stack: Stack) -> None:
     ops = json.loads(mine["text"])["ops"]
     assert {"insert": "this", "attributes": {"link": "https://example.com/t"}} in ops
     assert rich_text(mine["text"]) == "Read this later."
-    # reading the thread shows words only, as before
     read = structured(await call(h, token, "get_deck_comments", {"deck_id": "42"}))
     assert any(c["text"] == "Read this later." for c in read["comments"])
     assert '"_doc"' not in json.dumps(read)
@@ -292,7 +265,7 @@ async def test_a_comment_changed_since_its_review_is_not_sent(stack: Stack) -> N
             {"deck_id": "42", "action": "edit", "comment_id": mine["id"], "text": "Bold words now"},
         )
     )
-    mine["text"] = _doc({"insert": "Bold words\n"})  # edited on archidekt.com
+    mine["text"] = _doc({"insert": "Bold words\n"})
     out = await _browser_apply(h, p["proposal_id"])
     assert out.get("ok") is False, out
     assert mine["text"] == _doc({"insert": "Bold words\n"})
@@ -301,8 +274,6 @@ async def test_a_comment_changed_since_its_review_is_not_sent(stack: Stack) -> N
 
 
 async def test_a_comment_rewrite_that_keeps_none_of_its_formatting_says_so(stack: Stack) -> None:
-    """A comment edit that keeps none of its link says so on its
-    review page, is approved there (not on the card) and writes plain text."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -342,7 +313,6 @@ async def test_a_comment_rewrite_that_keeps_none_of_its_formatting_says_so(stack
     out = await _browser_apply(h, p["proposal_id"])
     assert out.get("state") == "applied", out
     assert rich_text(mine["text"]) == "Totally different." and "example.com" not in mine["text"]
-    # a plain comment's rewrite has nothing to lose and says nothing
     plain = structured(
         await account_call(
             h,
@@ -355,8 +325,6 @@ async def test_a_comment_rewrite_that_keeps_none_of_its_formatting_says_so(stack
 
 
 async def test_full_auto_waits_for_a_formatted_description_and_for_making_a_deck_public(stack: Stack) -> None:
-    """In Full auto, making a deck public or unlisted and a
-    description edit that keeps formatting wait for the member's press; other details apply."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "auto")
@@ -382,8 +350,7 @@ async def test_full_auto_waits_for_a_formatted_description_and_for_making_a_deck
     name = structured(
         await call(h, token, "propose_deck_details", {"deck_id": "42", "details": {"name": "Auto name"}})
     )
-    assert name["assistant_may_apply"] is True  # other details still apply in Full auto
-    # Semi-auto is unchanged: every details change waits there
+    assert name["assistant_may_apply"] is True
     await _set_mode(h, "semi")
     assert (
         structured(await call(h, token, "get_proposal", {"proposal_id": name["proposal_id"]}))[
@@ -394,19 +361,14 @@ async def test_full_auto_waits_for_a_formatted_description_and_for_making_a_deck
 
 
 def test_an_edit_that_keeps_no_formatting_is_plain_text() -> None:
-    """When every bold or linked word changes, nothing is kept,
-    so the edit is plain text: no "keeps the bold text" note, and the card may approve it."""
     doc = _doc(
         {"insert": "Primer", "attributes": {"link": "https://example.com/p"}}, {"insert": " and notes\n"}
     )
     assert formatting.keep_formatting(doc, "Brand new words") is None
-    assert formatting.keep_formatting(doc, "Primer and more notes") is not None  # the link's word stays
+    assert formatting.keep_formatting(doc, "Primer and more notes") is not None
 
 
 async def test_an_edit_that_removes_all_formatting_waits_and_says_so(stack: Stack) -> None:
-    """A safe default: a rewrite of a formatted
-    description keeps none of its bold text, links or pictures, so Full auto waits, the review
-    page says they go, and a plain description's edit still applies."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "auto")
@@ -421,7 +383,6 @@ async def test_an_edit_that_removes_all_formatting_waits_and_says_so(stack: Stac
         == "removes all of the description's formatting, such as bold text, links and pictures"
     ), p
     assert any(r.get("formatting_lost") for r in p["rows"]), p["rows"]
-    # Approved on its review page only, as at 4103450 (the card can't approve it)
     assert not (res.get("_meta") or {}).get(APPROVAL_META_KEY), res.get("_meta")
     out = structured(await call(h, token, "apply_proposal", {"proposal_id": p["proposal_id"]}))
     assert out.get("state") != "applied" and ark.patches == [], out
@@ -449,10 +410,6 @@ STATES = {"private": (True, False), "unlisted": (False, True), "public": (False,
 @pytest.mark.parametrize("old", list(STATES))
 @pytest.mark.parametrize("new", list(STATES))
 async def test_full_auto_waits_for_a_move_to_unlisted_or_public(stack: Stack, old: str, new: str) -> None:
-    """Full auto compares who can see the deck before and after, so any
-    move to unlisted or public waits for the member's press, public to unlisted too, and a move to
-    private applies. A deck marked both private and unlisted is taken as private (not checked on
-    Archidekt)."""
     if old == new:
         pytest.skip("no change")
     h, ark = stack.h, stack.ark
@@ -482,17 +439,11 @@ async def test_full_auto_waits_for_a_move_to_unlisted_or_public(stack: Stack, ol
 
 
 def _set_visibility(ark, private: bool, unlisted: bool) -> None:
-    """On the fake Archidekt only, without moving updatedAt (whether Archidekt moves it for these
-    is not checked)."""
     ark.decks[42]["private"], ark.decks[42]["unlisted"] = private, unlisted
     (ark.private.add if private else ark.private.discard)(42)
 
 
 async def test_full_auto_judges_who_sees_the_deck_again_when_it_applies(stack: Stack) -> None:
-    """A "turn unlisted off" on a private and unlisted
-    deck keeps it private, so Full auto may apply it; once the member makes the deck non-private
-    on Archidekt (updatedAt not moved), the same change would make it public. It is judged again on
-    the deck just read: nothing is sent, and it needs a look with the move in words."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "manual")
@@ -514,9 +465,6 @@ async def test_full_auto_judges_who_sees_the_deck_again_when_it_applies(stack: S
 
 
 async def test_a_description_that_gained_formatting_is_judged_again(stack: Stack) -> None:
-    """A plain description's edit may apply in Full auto, but if the
-    description gained bold text or links on Archidekt since, the edit would now remove them: it
-    needs a look and nothing is sent."""
     h, ark = stack.h, stack.ark
     token = await linked_user(stack)
     await _set_mode(h, "manual")

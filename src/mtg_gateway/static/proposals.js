@@ -1,15 +1,8 @@
-// The waiting-changes lists: the Proposals page (proposals_view.py) and the deck page's Proposals
-// box (waiting_strip.py). The checked count goes on the bar's buttons ("Apply 3 changes" on the
-// Proposals page, "Apply 3" in the box); the bar's buttons wait until a row is checked; a deck's
-// "all" box checks its rows (the header's box every row); a checked row is tinted. Reject asks
-// once more in the shared box (static/box.js). Without this script every form still works.
 (function () {
   "use strict";
   var forms = document.querySelectorAll("form.wform");
   for (var f = 0; f < forms.length; f++) wire(forms[f]);
 
-  // A question's proposal rejected late (static/cardmenu.js settles one the deck page owed): its
-  // row goes, and the deck's Proposals pill counts one fewer (no count once none wait).
   document.addEventListener("mtg:rejected", function (e) {
     var pid = e.detail && e.detail.proposal_id;
     if (!pid) return;
@@ -52,13 +45,10 @@
       }
       var nd = Object.keys(decks).length;
       for (var j = 0; j < acts.length; j++) {
-        // the Proposals page says what the press does: "Apply 3 changes"; the strip "Apply 3"
         var long = acts[j].hasAttribute("data-long");
         var short = acts[j].getAttribute("data-label") + (n ? " " + n : "");
         acts[j].textContent = short;
         if (long && n) {
-          // the long label only where it takes no more lines than the short one (large text on
-          // a phone keeps "Apply 3")
           var h = acts[j].offsetHeight;
           acts[j].textContent = short + (n === 1 ? " change" : " changes");
           if (acts[j].offsetHeight > h + 2) acts[j].textContent = short;
@@ -105,14 +95,9 @@
         update();
       });
     }
-    // Apply asks in a box over this page (the server renders the confirm as a ui.box when the
-    // form says box=1); anything but a box answer falls back to the confirm page. The box's Apply
-    // carries the click guard of the confirm page (static/clickguard.js, loaded with this script):
-    // without the guard there is no box, the confirm page asks. The route reads the form
-    // urlencoded (parse_qs), so the body goes as URLSearchParams, never as multipart FormData.
     var apply = bar.querySelector("button[name=action][value=apply]");
     if (apply && window.MtgBox && window.MtgGuard && window.fetch && window.FormData && window.URLSearchParams) {
-      apply.setAttribute("data-asks", "1");  // the rows' menus press it to ask the same way
+      apply.setAttribute("data-asks", "1");
       apply.addEventListener("click", function (e) {
         if (e.defaultPrevented || apply.disabled) return;
         e.preventDefault();
@@ -120,7 +105,7 @@
         body.set("action", "apply");
         body.set("box", "1");
         apply.disabled = true;
-        apply.setAttribute("data-busy", "");  // asking the server: the rows' menus wait for the box
+        apply.setAttribute("data-busy", "");
         var done = function () { apply.removeAttribute("data-busy"); update(); };
         fetch(form.getAttribute("action") || "/proposals/select", {
           method: "POST", body: body, credentials: "same-origin", headers: { Accept: "application/json" }
@@ -136,7 +121,7 @@
           var box = holder.firstElementChild;
           document.body.appendChild(box);
           window.MtgBox.openElement(box, { returnFocus: apply });
-          window.MtgGuard.restart();  // locked until this box has been seen and used
+          window.MtgGuard.restart();
           done();
         }).catch(function () { fallback(); });
       });
@@ -154,21 +139,16 @@
       note.textContent = text;
       if (!note.parentNode) bar.appendChild(note);
     }
-    // Reject asks first, in the shared box ("Reject 3 changes?", Cancel, solid red Reject 3); a
-    // rejected change can't be brought back from the page. Without the box the server asks on a
-    // page of its own.
     var reject = bar.querySelector("button[name=action][value=reject]");
     var asking = null;
     if (reject && window.MtgBox) {
-      reject.setAttribute("data-asks", "1");  // the rows' menus press it to ask the same way
+      reject.setAttribute("data-asks", "1");
       reject.addEventListener("click", function (e) {
         if (e.defaultPrevented || reject.disabled || form.querySelector("input[name=sure]")) return;
         e.preventDefault();
         var n = 0, all = picks();
         for (var i = 0; i < all.length; i++) if (all[i].checked) n++;
         if (!n) return;
-        // the box's body: the note, then a reason the member may give (kept with the rejection
-        // and shown to the assistant, as the chat card's "why")
         var body = document.createElement("div");
         var note = document.createElement("p");
         note.textContent = "Nothing is sent to Archidekt. A rejected change can't be brought back: your assistant would have to propose it again.";
@@ -192,7 +172,7 @@
           cancel: "Keep it",
           danger: true,
           returnFocus: reject,
-          focus: "cancel",  // "Keep it" takes the focus, not the reason (a phone would open its keyboard)
+          focus: "cancel",
           onClose: function () { asking = null; },
           onOk: function (box) {
             var sure = document.createElement("input");
@@ -212,12 +192,11 @@
             form.appendChild(act);
             box.busy(true);
             form.submit();
-            return true;  // the box stays, busy, while the page leaves
+            return true;
           }
         });
       });
     }
-    // back from the next page (the browser's page cache): ask again next time
     window.addEventListener("pageshow", function () {
       var left = form.querySelectorAll("input[name=sure], input[name=reason], input[type=hidden][name=action]");
       for (var i = 0; i < left.length; i++) left[i].remove();

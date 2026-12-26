@@ -21,8 +21,6 @@ class GatewayUrlTest {
     @Test fun noHostRejected() = assertEquals(GatewayUrl.Problem.INVALID, bad("https:///scan").reason)
 
     @Test fun shortcutsMatchTheWebManifest() {
-        // As /app.webmanifest (companion_shell.py) lists them, in its order, each a page on the
-        // configured gateway; Watchlist only while the gateway's watchlists are on.
         assertEquals(
             listOf("/decks", "/scan", "/proposals", "/reports", "/watchlist"),
             GatewayUrl.SHORTCUTS.map { it.second },
@@ -49,18 +47,14 @@ class GatewayUrlTest {
     }
 
     @Test fun staticShortcutsNameEachPageOnce() {
-        // res/xml/shortcuts.xml (Gradle runs unit tests from the app module's folder).
         val xml = java.io.File("src/main/res/xml/shortcuts.xml").readText()
         val pages = Regex("<extra android:name=\"${GatewayUrl.SHORTCUT_PAGE}\" android:value=\"([^\"]+)\"").findAll(xml).map { it.groupValues[1] }.toList()
-        // the static ones: every shortcut but the ones the app adds itself
         assertEquals(GatewayUrl.SHORTCUTS.map { it.first }.filter { it !in GatewayUrl.DYNAMIC_SHORTCUTS }, pages)
         assertTrue(GatewayUrl.DYNAMIC_SHORTCUTS.none { GatewayUrl.dynamicShortcutId(it) in shortcutIds(xml) })
         assertEquals(pages.size, Regex("android:action=\"${Regex.escape(GatewayUrl.SHORTCUT_ACTION)}\"").findAll(xml).count())
-        // Not the IDs the dynamic shortcuts of earlier versions used: Android would skip those.
         val ids = Regex("android:shortcutId=\"([^\"]+)\"").findAll(xml).map { it.groupValues[1] }.toList()
         assertEquals(pages.size, ids.toSet().size)
         assertTrue(ids.none { it in pages })
-        // The package ID is written out in the XML; it must be the one the build uses.
         val appId = java.io.File("application-id.txt").readText().trim()
         val targets = Regex("android:targetPackage=\"([^\"]+)\"").findAll(xml).map { it.groupValues[1] }.toList()
         assertEquals(List(pages.size) { appId }, targets)
@@ -71,7 +65,6 @@ class GatewayUrlTest {
     @Test fun watchlistShortcutFollowsThePage() {
         assertEquals(true, GatewayUrl.watchlistShortcutWanted("\"on\""))
         assertEquals(false, GatewayUrl.watchlistShortcutWanted("\"off\""))
-        // the sign-in page, a blank answer or a failed script leave the shortcut as it is
         assertNull(GatewayUrl.watchlistShortcutWanted("\"\""))
         assertNull(GatewayUrl.watchlistShortcutWanted("null"))
         assertNull(GatewayUrl.watchlistShortcutWanted(null))
@@ -105,7 +98,6 @@ class GatewayUrlTest {
     }
 
     @Test fun photoPathPrefix() {
-        // The app's photo hand-off URL must match the prefix shouldInterceptRequest tests.
         val url = "https://x.example" + ScanGlue.PHOTO_PATH + "1"
         assertTrue(GatewayUrl.pathStartsWith(url, ScanGlue.PHOTO_DIR))
         assertFalse(GatewayUrl.pathStartsWith("https://x.example/__mtgassistant/photos/1", ScanGlue.PHOTO_DIR))
@@ -121,8 +113,6 @@ class GatewayUrlTest {
     @Test fun signInPages() {
         val o = "https://x.example"
         assertTrue(GatewayUrl.isSignInStart(o, "$o/login?next=/scan"))
-        // /authorize and its consent page are part of a sign-in but never teach the provider:
-        // Deny on the consent page redirects to the connecting application's own site.
         assertFalse(GatewayUrl.isSignInStart(o, "$o/authorize?client_id=a"))
         assertFalse(GatewayUrl.isSignInStart(o, "$o/authorize/confirm?state=s"))
         assertTrue(GatewayUrl.isSignInPage(o, "$o/authorize?client_id=a"))

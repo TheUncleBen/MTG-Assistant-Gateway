@@ -11,7 +11,6 @@ class DeckShareTest {
 
     @Test fun noNameIsTheLinkAlone() = assertEquals(ar, DeckShare.shareText("", ar, null))
 
-    // Before Android 14 the sheet has no Copy gateway link action: the link goes in the text
     @Test fun gatewayLinkAfterTheOneAnyoneCanOpen() =
         assertEquals("Meren\n$ar\n\nOn the gateway (members): $gw", DeckShare.shareText("Meren", ar, gw))
 

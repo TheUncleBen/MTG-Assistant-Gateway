@@ -1,16 +1,3 @@
-"""Owned cards: the member's Collection on Archidekt, shown and edited through the gateway.
-
-Nothing about the cards a person owns is stored on the gateway. The ``/collection`` page, its JSON
-API and the ``*_collection`` tools read and write the member's own Archidekt Collection through
-the Archidekt session they linked on the Account page (the same routes archidekt.com's collection
-page uses; see ``ArchidektClient.collection_page`` and friends). A scan is a draft the member keeps
-until its cards are saved here or into a deck, which removes it.
-
-Every call runs under the member's own Archidekt session, so nothing here can read another
-member's cards. Rows carry Archidekt's record id (an integer); card images come from Scryfall by
-the card's Scryfall id, as the deck pages do.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -55,6 +42,7 @@ from .decks import (
     may_have_landed,
     no_card_called,
     reloading,
+    settled,
 )
 from .digits import is_digits
 from .pages import (
@@ -72,7 +60,7 @@ from .pages import (
 from .profile_page import COLLECTION_CSS as VISIBILITY_CSS
 from .profile_page import collection_visibility, profile_or_none
 from .schemas import CollectionAdd, CollectionRemove, card_aliases, dumped
-from .theme import UNPRICED_HTML, icon, render, stylesheet_link
+from .theme import UNPRICED_TILE_HTML, icon, render, stack_css, stylesheet_link
 from .theme import esc as _esc
 
 if TYPE_CHECKING:
@@ -84,27 +72,22 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-MAX_ITEMS_PER_CALL = 100  # each card costs one or two Archidekt calls, paced about a second apart
+MAX_ITEMS_PER_CALL = 100
 MAX_QUANTITY = 9_999
-MAX_BULK_ROWS = 200  # Select's bar changes at most this many rows in one press (one write each)
-BULK_UNDO_TTL = 15 * 60  # seconds a bulk removal can be undone
-MAX_PAGES_FOR_EXPORT = 50  # 5,000 records
-# Finding records: one unfiltered read of this many covers a binder that small; a bigger one is read
-# by Archidekt's ``cardName`` filter, a name at a time, up to FILTERED_PAGES pages of it.
+MAX_BULK_ROWS = 200
+BULK_UNDO_TTL = 15 * 60
+MAX_PAGES_FOR_EXPORT = 50
 WHOLE_READ_SIZE = 200
 FILTERED_PAGES = 5
 PAGE_SIZE = COLLECTION_PAGE_SIZE
-# the newest records added since a held Binder page was read that it keeps to show (held_added);
-# every one is counted
 HELD_ADDED_ROWS = COLLECTION_PAGE_SIZE
-_ADD_ONLY = ("previous_quantity", "added_quantity", "went_to", "index")  # what an add said, not the row
-FIRST_PAGE_TTL = 60.0  # seconds the unfiltered first page is served from memory
-WHOLE_TTL = 60.0  # and the Binder read whole for a tag filter (CollectionService.whole)
-IMPORT_PAUSE_POLL = 5.0  # seconds a paused import or restore waits before looking at the allowance again
+_ADD_ONLY = ("previous_quantity", "added_quantity", "went_to", "index")
+FIRST_PAGE_TTL = 60.0
+WHOLE_TTL = 60.0
+IMPORT_PAUSE_POLL = 5.0
 FINISHES = ("nonfoil", "foil", "etched")
 MODIFIERS = {"nonfoil": "Normal", "foil": "Foil", "etched": "Etched"}
 CONDITIONS = ("", "NM", "LP", "MP", "HP", "DMG")
-# the conditions' names, as an import may write them out, upper-cased with single spaces
 CONDITION_NAMES = {
     "NEAR MINT": "NM",
     "LIGHTLY PLAYED": "LP",
@@ -112,8 +95,6 @@ CONDITION_NAMES = {
     "HEAVILY PLAYED": "HP",
     "DAMAGED": "DMG",
 }
-# Archidekt's own collection orderings the gateway exposes (``collectionOrderBy``; only
-# ``editionDate`` was seen in the site's requests, the default is Archidekt's newest-first).
 SORTS = {"added": "Recently added", "edition": "Set release", "price": "Price"}
 COLLECTION_CSP = (
     "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; "
@@ -121,20 +102,17 @@ COLLECTION_CSP = (
     "img-src 'self' https://cards.scryfall.io; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 )
 log = logging.getLogger(__name__)
-# set while an add sends its own write (CollectionService._own_write)
-_own_write: ContextVar[bool] = ContextVar("collection_own_write", default=False)
+BINDER_TURN = "binder"
+_own_writes: ContextVar[list[str] | None] = ContextVar("collection_own_writes", default=None)
 _ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
 class CollectionError(Exception):
-    """User-facing failure. ``kind``: invalid, not_found, not_linked, unavailable, rate_limited,
-    busy, auth, forbidden, writes_disabled. ``retry_after`` copies DeckError's (seconds to wait,
-    when known)."""
-
     def __init__(self, kind: str, message: str, *, retry_after: int | None = None):
         super().__init__(message)
         self.kind = kind
         self.retry_after = retry_after
+        self.in_flight: dict[str, Any] | None = None
 
 
 def _clean(value: Any, limit: int) -> str:
@@ -152,10 +130,7 @@ def _wrap(exc: Exception) -> CollectionError:
             return CollectionError("auth", str(exc))
         if kind == "contract":
             return CollectionError("unavailable", "Archidekt answered in an unexpected way; try again.")
-        # whole seconds, at least 1: a raw ArchidektError carries a float, which the busy page would
-        # otherwise drop for its 60 s default
         err = CollectionError(kind, str(exc), retry_after=archidekt_wait(exc))
-        # a refusal of the member's own Archidekt budget: nothing was sent (an import waits on it)
         err.busy_cause = getattr(exc, "busy_cause", None)
         return err
     raise exc
@@ -167,9 +142,6 @@ def _finish_of(modifier: Any) -> str:
 
 
 async def _finish_warnings(adds: list[dict[str, Any]], scan: Any) -> list[str]:
-    """One warning per added card whose exact printing (set and collector number) Scryfall does not
-    list in the finish asked for, e.g. a foil of a printing made in nonfoil only. Nothing when the
-    lookup is not available or fails: the proposal is made either way."""
     pinned = [a for a in adds if a.get("set") and a.get("collector_number")]
     if not pinned or scan is None:
         return []
@@ -200,12 +172,6 @@ async def _finish_warnings(adds: list[dict[str, Any]], scan: Any) -> list[str]:
 def normalise_items(
     items: Any, *, limit: int = MAX_ITEMS_PER_CALL, trusted: bool = False
 ) -> list[dict[str, Any]]:
-    """Validate the cards an add names (a scan item with ``card``, ``{name, set?, collector_number?,
-    scryfall_id?, quantity?, finish?, condition?}`` or a plain name) into flat records the add and
-    a stored proposal both accept. Raises CollectionError for anything unusable. ``limit``: the
-    most cards (an import takes more, a card at a time). ``trusted``: the gateway's own binder
-    snapshot (a restore), whose Archidekt printing id (``card_id``), tag ids (``tag_ids``) and
-    price paid (``purchase_price``) are kept; never anything an assistant or a file sent."""
     if not isinstance(items, list) or not items:
         raise CollectionError("invalid", "Give a non-empty list of cards.")
     if len(items) > limit:
@@ -234,6 +200,7 @@ def normalise_items(
             if isinstance(cid, int) and not isinstance(cid, bool) and cid > 0:
                 spec["card_id"] = cid
             spec["tag_ids"] = [t for t in raw.get("tag_ids") or [] if isinstance(t, int) and t > 0]
+            spec["tag_names"] = [str(t) for t in raw.get("tags") or []] if spec["tag_ids"] else []
             price = raw.get("purchase_price")
             if isinstance(price, (int, float)) and not isinstance(price, bool):
                 spec["purchase_price"] = float(price)
@@ -241,14 +208,12 @@ def normalise_items(
     return out
 
 
-# An import's lines: it runs in the background a card at a time (collection_bulk), up to the
-# parser's 2 MB of text
 MAX_IMPORT_ROWS = 5_000
-IMPORT_FORM_BYTES = 6_500_000  # 2 MB of text, form-encoded (a quote or a comma takes three bytes)
-IMPORT_RESULT_TTL = 300.0  # seconds an import's result waits for the page the redirect lands on
+IMPORT_FORM_BYTES = 6_500_000
+IMPORT_RESULT_TTL = 300.0
 IMPORT_RESULTS_MAX = 2_000
-QUOTED_CELL_CHARS = 20  # a cell quoted in a refusal is cut to this
-REFUSAL_CHARS = 300  # and a kept refusal to this, whatever made it (none is longer today)
+QUOTED_CELL_CHARS = 20
+REFUSAL_CHARS = 300
 _IMPORT_COLUMNS = {
     "quantity": ("quantity", "count", "qty"),
     "name": ("name", "card name", "card"),
@@ -262,24 +227,12 @@ _IMPORT_COLUMNS = {
 
 
 def _quoted(value: str) -> str:
-    """A cell quoted in a refusal, cut to QUOTED_CELL_CHARS so a huge cell can't make a huge
-    message (each refusal is kept for the page, up to IMPORT_RESULTS_MAX of them)."""
     if len(value) > QUOTED_CELL_CHARS:
         value = value[:QUOTED_CELL_CHARS] + "…"
     return f"“{value}”"
 
 
 def parse_collection_import(text: str) -> list[dict[str, Any]]:
-    """Cards to add from pasted or uploaded text: the gateway's own collection CSV (the Export CSV
-    button), a CSV with Archidekt's collection column names (Quantity, Name, Finish, Condition,
-    Language, Edition Code, Collector Number, Scryfall ID; headers are matched by name, extra
-    columns are ignored; Language and Condition take the gateway's codes or Archidekt's, an empty
-    Language is English) or a plain list (``2 Sol Ring (CMR) 436 *F*``). Returns items for ``add``;
-    a CSV row's item also carries ``line`` (the physical line its row starts on, so a quoted cell
-    with a line break and blank lines are counted) and, when its Language is one Archidekt's
-    collection cannot store, ``language_given`` (the value as given; the item is English), and when
-    its Condition is not one the gateway knows, ``condition_given`` (the item is NM). Raises
-    CollectionError when nothing usable is found or there are more than MAX_IMPORT_ROWS rows."""
     text = text.lstrip("\ufeff")
     if not text.strip():
         raise CollectionError("invalid", "Paste or choose a CSV or a card list first.")
@@ -294,8 +247,8 @@ def parse_collection_import(text: str) -> list[dict[str, Any]]:
                 first = [c.strip().lower() for c in row]
                 break
     except csv.Error:
-        pass  # no CSV header: a plain list's own check says what is wrong with it
-    is_csv = any(n in first for n in _IMPORT_COLUMNS["name"])  # any Name column the reader takes
+        pass
+    is_csv = any(n in first for n in _IMPORT_COLUMNS["name"])
     if is_csv:
         _read_csv_rows(reader, first, items)
     else:
@@ -333,9 +286,6 @@ def parse_collection_import(text: str) -> list[dict[str, Any]]:
 
 
 def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -> None:
-    """The rows after a CSV's header row ``first`` (lower-cased), appended to ``items``. Each
-    row's ``line`` is the physical line it starts on: ``reader.line_num`` counts the lines read,
-    so a quoted cell with a line break and blank lines are counted."""
     keys: dict[str, int] = {}
     for key, names in _IMPORT_COLUMNS.items():
         for n in names:
@@ -353,8 +303,6 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
         try:
             row = next(reader, None)
         except csv.Error as exc:
-            # a cell over the csv module's limit (131,072 characters), as an unclosed quote makes
-            # of the rest of the file: named by the line its row starts on
             raise CollectionError(
                 "invalid",
                 f"Line {n}: a cell is longer than {csv.field_size_limit():,} characters; "
@@ -368,9 +316,8 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
         if not name:
             raise CollectionError("invalid", f"Line {n}: no card name.")
         qty = cell(row, "quantity") or "1"
-        if not qty.isascii() or not qty.isdigit():  # str.isdigit alone accepts "²" and int() then fails
+        if not qty.isascii() or not qty.isdigit():
             raise CollectionError("invalid", f"Line {n}: quantity {_quoted(qty)} is not a number.")
-        # a long digit string is past MAX_QUANTITY anyway, and int() refuses one over 4,300 digits
         if len(qty.lstrip("0")) > len(str(MAX_QUANTITY)) or not 1 <= int(qty) <= MAX_QUANTITY:
             raise CollectionError(
                 "invalid", f"Line {n}: quantity {_quoted(qty)} is not from 1 to {MAX_QUANTITY:,}."
@@ -380,9 +327,8 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
             finish_raw, "nonfoil"
         )
         condition = cell(row, "condition").upper()
-        if condition == "D":  # Archidekt's own code for Damaged
+        if condition == "D":
             condition = "DMG"
-        # a condition written out ("Lightly Played") is its code, so it isn't kept as Near Mint
         condition = CONDITION_NAMES.get(" ".join(re.split(r"[\s_-]+", condition)), condition)
         items.append(
             {
@@ -399,15 +345,11 @@ def _read_csv_rows(reader: Any, first: list[str], items: list[dict[str, Any]]) -
         )
         if _import_language(cell(row, "language")) is None:
             items[-1]["language_given"] = cell(row, "language")[:40]
-        if condition not in CONDITIONS:  # kept as NM, and the result names the line
+        if condition not in CONDITIONS:
             items[-1]["condition_given"] = cell(row, "condition")[:40]
 
 
 def _import_language(value: str) -> str | None:
-    """A CSV row's language as the gateway's code: the gateway's own codes, Archidekt's (JP, KR,
-    SP, CS, CT) and the English names (Japanese, ...) are read; an empty cell is English. None for a
-    language Archidekt's collection cannot store (Phyrexian, Hebrew, ... or a value it does not
-    know): ``parse_collection_import`` keeps that row as English and records the value given."""
     code = value.strip().upper()
     if not code:
         return "EN"
@@ -419,9 +361,6 @@ def _import_language(value: str) -> str | None:
 
 
 def row_out(rec: dict[str, Any]) -> dict[str, Any]:
-    """A collection record in the gateway's flat shape. The record shape is the one Archidekt's
-    collection page reads (id, quantity, modifier, language, condition, tags, purchasePrice, card
-    with oracleCard and edition); fields the live payload leaves out stay empty."""
     card = rec.get("card") if isinstance(rec.get("card"), dict) else {}
     oracle = card.get("oracleCard") if isinstance(card.get("oracleCard"), dict) else {}
     edition = card.get("edition") if isinstance(card.get("edition"), dict) else {}
@@ -437,8 +376,8 @@ def row_out(rec: dict[str, Any]) -> dict[str, Any]:
         "name": str(oracle.get("name") or card.get("displayName") or ""),
         "quantity": qty if isinstance(qty, int) and not isinstance(qty, bool) else 0,
         "finish": _finish_of(rec.get("modifier")),
-        "condition": condition_code(rec.get("condition")),  # Archidekt sends a number (CONDITION_IDS)
-        "lang": language_code(rec.get("language")),  # and a number here too (LANGUAGE_IDS)
+        "condition": condition_code(rec.get("condition")),
+        "lang": language_code(rec.get("language")),
         "set": str(edition.get("editioncode") or "").lower(),
         "set_name": str(edition.get("editionname") or ""),
         "collector_number": str(card.get("collectorNumber") or ""),
@@ -462,14 +401,10 @@ def row_out(rec: dict[str, Any]) -> dict[str, Any]:
 
 
 def front_name(name: str) -> str:
-    """A card's front face ("Delver of Secrets" for "Delver of Secrets // Insectile Aberration"):
-    a ``cardName`` filter by it matches the record whichever way Archidekt names it."""
     return str(name or "").split(" // ")[0].strip()
 
 
 def record_key(rec: dict[str, Any]) -> tuple[Any, str, str, str]:
-    """What makes two records the same entry (0.7.46): the printing (Archidekt's card id), the
-    finish, the condition ("" when none is set) and the language (English when none is set)."""
     card = rec.get("card") if isinstance(rec.get("card"), dict) else {}
     return (
         card.get("id"),
@@ -480,32 +415,23 @@ def record_key(rec: dict[str, Any]) -> tuple[Any, str, str, str]:
 
 
 def in_flight(index: int, name: str, key: tuple[Any, ...], before: int, target: int) -> dict[str, Any]:
-    """One card's write as it goes out (CollectionService.add): its line, its card's name, the
-    entry it goes to (record_key), the copies that entry held before and holds once it lands.
-    What read_back needs to tell whether it landed; kept as JSON with an import."""
     return {"index": index, "name": name, "key": list(key), "before": before, "target": target}
 
 
 def _may_have_landed(exc: CollectionError) -> bool:
-    """Whether a card write that failed may still have reached the binder: Archidekt never
-    answered it (a timeout, a 5xx), as opposed to refusing it or the call never leaving."""
     cause = exc.__cause__
-    return isinstance(cause, (DeckError, ArchidektError)) and may_have_landed(cause)  # type: ignore[arg-type]
+    return isinstance(cause, (DeckError, ArchidektError)) and may_have_landed(cause)
 
 
 class _Found:
-    """The records an add or a record lookup has read so far, by record_key."""
-
     def __init__(self) -> None:
         self.records: list[dict[str, Any]] = []
         self._ids: set[Any] = set()
         self.existing: dict[tuple[Any, str, str, str], dict[str, Any]] = {}
-        self.names: set[str] = set()  # front faces already read by the cardName filter
+        self.names: set[str] = set()
         self.tried_whole = False
-        self.whole = False  # one read held the whole binder
-        self.stamp: int | None = None  # the member's collection writes when these were read
-        # printings resolved so far, by (name folded, set, number, Scryfall id): kept through a
-        # re-read, so an import resolves each distinct card once
+        self.whole = False
+        self.stamp: int | None = None
         self.printings: dict[tuple[str, str, str, str], dict[str, Any]] = getattr(self, "printings", {})
 
     def take(self, results: Any) -> None:
@@ -514,40 +440,29 @@ class _Found:
                 continue
             self._ids.add(rec.get("id"))
             self.records.append(rec)
-            # newest first: the oldest record of an entry is the one copies go to
             self.existing[record_key(rec)] = rec
 
 
 class CollectionService:
-    """The member's Archidekt Collection. Every method runs under the member's own Archidekt
-    session through ``DeckService._call`` (token refresh, one call at a time per member)."""
-
     def __init__(self, decks: DeckService, scan: ScanService | None):
         self.decks = decks
         self.client = decks.client
         self.scan = scan
-        # The unfiltered first page per member and sort, kept FIRST_PAGE_TTL seconds: the page
-        # most views of /collection show (view changes never reach Archidekt). Any collection
-        # write the gateway sends for the member drops it (decks.write_hooks).
         self._first_pages: dict[str, dict[str, tuple[float, dict[str, Any]]]] = {}
         self.first_page_ttl = FIRST_PAGE_TTL
-        self._writes: dict[str, int] = {}  # collection writes sent per member (_on_write)
-        # The Binder read whole for a tag filter, per member (WHOLE_TTL seconds; any collection
-        # write drops it): (when, records, tags, complete)
+        self._writes: dict[str, int] = {}
         self._whole: dict[str, tuple[float, list[dict[str, Any]], list[dict[str, Any]], bool]] = {}
         decks.write_hooks.append(self._on_write)
-        # the Binder as last read whole, for its value and the price sort (binder_prices.py): the
-        # gateway's own writes keep it current
         self.binder = BinderStore(decks.db)
 
     def _on_write(self, sub: str, path: str) -> None:
         if not path or path.startswith("/collection"):
             self._first_pages.pop(sub, None)
             self._whole.pop(sub, None)
-            # counted, so records an add read before another write are read again (_records_for);
-            # the add's own writes keep what it read current, so they are not
-            if not _own_write.get():
-                self._writes[sub] = self._writes.get(sub, 0) + 1
+            self._writes[sub] = self._writes.get(sub, 0) + 1
+            own = _own_writes.get()
+            if own is not None:
+                own.append(path)
 
     def _wrote(
         self,
@@ -558,19 +473,10 @@ class CollectionService:
         *,
         new: bool = False,
     ) -> None:
-        """A record the gateway just wrote: ``row`` as it is now (row_out shape), or None when it
-        was removed. The Binder as last read whole (binder_prices) keeps it, and so do the Binder
-        pages the member last read (decks.short_reads, shown while Archidekt can't be asked): a
-        row of theirs takes the ``fields`` the write set, a removed row goes. A ``new`` record (an
-        add made it) is not put among their rows, since where it would sit in a held page isn't
-        known (a sort, a filter, a later page): it is kept beside them (held_added), for the page
-        to put first in Recently added or count as not shown, once and with the gateway's own
-        price. A record that isn't new but isn't on a held page (further down, filtered out) is
-        left out of it, as before."""
         if row is None:
             self.binder.drop(sub, rid)
         else:
-            self.binder.put(sub, row)
+            self.binder.put(sub, row, named=fields)
         if not isinstance(rid, int):
             return
         changed = {k: row[k] for k in fields if k in row} if row is not None else None
@@ -593,7 +499,7 @@ class CollectionService:
                         rows.remove(r)
                     else:
                         r.update(changed)
-                        if r.get("price") is not None:  # the row's value, for its copies now
+                        if r.get("price") is not None:
                             self.binder.with_prices([r])
                 if mine and changed is None and where is got:
                     for k in ("total", "shown"):
@@ -601,11 +507,10 @@ class CollectionService:
                             got[k] = max(0, got[k] - len(mine))
             added = held.get("added") if isinstance(held.get("added"), dict) else None
             if changed is None and not (added is not None and rid in added["ids"]):
-                # a record the read held (on this page or not) is gone: held_view counts it out
                 gone = held.setdefault("removed", [])
                 if rid not in gone:
                     gone.append(rid)
-            if added is not None and rid in added["ids"]:  # one added since: kept as it is now
+            if added is not None and rid in added["ids"]:
                 if changed is None:
                     added["ids"].remove(rid)
                     added["rows"].pop(str(rid), None)
@@ -615,7 +520,7 @@ class CollectionService:
                 added = held.setdefault("added", {"ids": [], "rows": {}})
                 added["ids"].append(rid)
                 added["rows"][str(rid)] = {k: v for k, v in row.items() if k not in _ADD_ONLY}
-                while len(added["rows"]) > HELD_ADDED_ROWS:  # the newest are the ones shown
+                while len(added["rows"]) > HELD_ADDED_ROWS:
                     added["rows"].pop(next(iter(added["rows"])))
             if hit:
                 held["amended"] = True
@@ -632,16 +537,12 @@ class CollectionService:
         return str(uid)
 
     def _writes_on(self) -> None:
-        """Collection edits obey MTG_WRITES_ENABLED like every other Archidekt write."""
         try:
             self.decks._writes_switch()
         except DeckError as exc:
             raise CollectionError(exc.kind, str(exc)) from exc
 
     async def _run(self, sub: str, fn: Any, *, progress: dict[str, Any] | None = None) -> Any:
-        """``progress``: a write of a collection proposal's apply, recorded there (one record
-        changed, or a write that may have landed) so a stop says what had changed and a proposal
-        that changed something never goes back to pending."""
         try:
             out = await _writing(progress, self.decks._call(sub, fn))
         except (DeckError, ArchidektError) as exc:
@@ -650,7 +551,6 @@ class CollectionService:
             progress["sent_entries"] = int(progress.get("sent_entries") or 0) + 1
         return out
 
-    # -- reads -----------------------------------------------------------------------------------
     async def page(
         self,
         sub: str,
@@ -661,13 +561,10 @@ class CollectionService:
         page_size: int = PAGE_SIZE,
         descending: bool = True,
     ) -> dict[str, Any]:
-        """One page of the collection as Archidekt orders and filters it (``cardName`` is a name
-        substring; ``descending`` is the Set release direction, Archidekt's default order has
-        none). Returns rows, count, page, total_pages and has_next."""
         uid = self._user_id(sub)
         cacheable = page == 1 and not q and page_size == PAGE_SIZE and self.first_page_ttl > 0
         key = sort if descending else f"{sort}:asc"
-        if cacheable and not reloading((id(self), sub, key)):  # a reload reads the page again
+        if cacheable and not reloading((id(self), sub, key)):
             hit = self._first_pages.get(sub, {}).get(key)
             if hit is not None and time.monotonic() - hit[0] < self.first_page_ttl:
                 return {**hit[1], "rows": list(hit[1]["rows"])}
@@ -700,7 +597,6 @@ class CollectionService:
         return out
 
     async def _raw_rows(self, sub: str, *, max_pages: int) -> list[dict[str, Any]]:
-        """Archidekt's records, newest first, over up to ``max_pages`` pages."""
         uid = self._user_id(sub)
         rows: list[dict[str, Any]] = []
         page = 1
@@ -718,11 +614,9 @@ class CollectionService:
         return [row_out(r) for r in await self._raw_rows(sub, max_pages=max_pages)]
 
     async def read_whole(self, sub: str) -> tuple[list[dict[str, Any]], bool]:
-        """The whole Binder for its value and the price sort (the daily price check, as the
-        member): pages of BINDER_PAGE_SIZE, at most BINDER_READ_PAGES of them. Returns the rows
-        and whether that was all of it."""
         uid = self._user_id(sub)
         rows: list[dict[str, Any]] = []
+        tags: list[dict[str, Any]] = []
         for page in range(1, BINDER_READ_PAGES + 1):
             body = await self._run(
                 sub,
@@ -730,14 +624,17 @@ class CollectionService:
                     token, uid, page=page, page_size=BINDER_PAGE_SIZE
                 ),
             )
-            rows += [row_out(r) for r in body["results"] if isinstance(r, dict)]
+            if page == 1:
+                tags = collection_tags.tag_list(body)
+            records = [r for r in body["results"] if isinstance(r, dict)]
+            read = [row_out(r) for r in records]
+            collection_tags.name_rows(read, records, tags)
+            rows += read
             if not body.get("next"):
                 return rows, True
         return rows, False
 
     async def summary(self, sub: str) -> dict[str, Any]:
-        """Record count from Archidekt's own listing (one call); copies are summed over the first
-        page only when the collection fits in one page, else left out."""
         out = await self.page(sub, page=1)
         totals: dict[str, Any] = {"rows": out["count"]}
         if out["total_pages"] <= 1:
@@ -745,32 +642,27 @@ class CollectionService:
         return totals
 
     async def tags(self, sub: str) -> list[dict[str, Any]]:
-        """The member's collection tags, from the first page (served from memory a short while)."""
         return list((await self.page(sub))["tags"])
 
     async def whole(self, sub: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], bool]:
-        """(every record, the tag list, whether that is the whole Binder), read in pages of 500 and
-        kept WHOLE_TTL seconds; any collection write the gateway sends drops it."""
         hit = self._whole.get(sub)
         fresh = hit is not None and time.monotonic() - hit[0] < WHOLE_TTL
         if hit is not None and fresh and not reloading((id(self), sub, "whole")):
             return hit[1], hit[2], hit[3]
+        before = self._writes.get(sub, 0)
         try:
             records, tags, complete = await collection_tags.whole_records(self.decks, sub)
         except (DeckError, ArchidektError) as exc:
             raise _wrap(exc) from exc
         if len(self._whole) > 1_000:
             self._whole.clear()
-        self._whole[sub] = (time.monotonic(), records, tags, complete)
+        if self._writes.get(sub, 0) == before:
+            self._whole[sub] = (time.monotonic(), records, tags, complete)
         return records, tags, complete
 
     async def tagged(
         self, sub: str, tag: str, *, q: str = "", offset: int = 0, limit: int = PAGE_SIZE
     ) -> dict[str, Any]:
-        """The entries carrying the tag ``tag`` (by name, ignoring case), newest first, with a name
-        filter ``q``: Archidekt's own tag filter was not recorded, so the Binder is read whole
-        (``whole``) and filtered here. ``rows`` from ``offset``, ``total``, ``complete`` (False when
-        the Binder is larger than a whole read takes) and ``known`` (the member has that tag)."""
         records, tags, complete = await self.whole(sub)
         want = next((t for t in tags if collection_tags.same_name(t["name"], tag)), None)
         if want is None:
@@ -800,7 +692,6 @@ class CollectionService:
         out = await self.page(sub, q=want[:80], page_size=200)
         return [r for r in out["rows"] if r["name"].casefold() == want]
 
-    # -- writes ----------------------------------------------------------------------------------
     async def add(
         self,
         sub: str,
@@ -818,35 +709,12 @@ class CollectionService:
         first_index: int = 0,
         before_write: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
-        """Add cards to the member's Archidekt Collection. Each item names a printing by
-        ``scryfall_id`` (a scan result) or by ``name`` with optional ``set`` and
-        ``collector_number``; ``quantity``, ``finish`` (or ``foil: true``), ``condition`` and
-        ``language`` (English when not given) are optional. The copies go into a record only
-        when its printing, finish, condition and language all match (0.7.46: no condition picked
-        is Near Mint, so it also joins a record with none set); otherwise a record is created.
-        Each ``added`` row carries ``index`` (its position in ``items``) and ``went_to``
-        ("existing" or "new"); ``skipped`` items carry ``index`` too. ``progress``: a collection proposal's
-        apply, which counts each record written (``_run``). ``result``: the dict the rows go
-        into as they are written (an import keeps what was added when it stops part way);
-        ``on_item(n)`` is told after each card; ``retry(exc)`` decides, after a refusal of the
-        member's Archidekt budget, whether to try that card again (an import waits for room);
-        ``before_item()`` is awaited before each card (an import's pause while the budget is low).
-        A long import (collection_bulk) passes its own ``found`` (what it has read of the Binder,
-        kept between its chunks), ``limit``, ``trusted`` (a restore: normalise_items) and
-        ``first_index`` (its chunk's first line); the rows' ``index`` count from it.
-        ``before_write(card)`` is told, just before a card's write is sent, what that write is
-        (``in_flight``), so an import keeps it and a restart or a lost answer never adds it twice.
-
-        Outside a proposal's apply, a card whose write Archidekt may have taken without answering
-        (a timeout after it landed) is read back (``read_back``): when it landed it is counted as
-        added, when it did not the failure stands, and when the read fails too the error carries
-        the card as ``in_flight``, so whoever sends it again reads it back first."""
         self._writes_on()
         wanted = [
             (it, {k: it[k] for k in ("quantity", "finish", "condition", "language")})
             for it in normalise_items(items, limit=limit, trusted=trusted)
         ]
-        self._user_id(sub)  # fail early when no account is linked
+        self._user_id(sub)
         found = found if found is not None else _Found()
         out = result if result is not None else {}
         out.setdefault("added", [])
@@ -861,8 +729,6 @@ class CollectionService:
                     await self._add_one(sub, index, spec, opts, found, out, progress, before_write)
                     break
                 except CollectionError as exc:
-                    # ``retry``: an import waits out a refusal of the member's budget, or Archidekt
-                    # asking it to slow down (nothing was sent either way); it decides which
                     if retry is not None and await retry(exc):
                         continue
                     raise
@@ -877,13 +743,8 @@ class CollectionService:
         return out
 
     async def _records_for(self, sub: str, name: str, found: _Found) -> None:
-        """Make ``found`` hold every record that could be ``name``: the whole binder in one read when
-        it is small, else Archidekt's ``cardName`` filter for that name (a front face matches both
-        faces' names). Never pages through the whole binder, so no record is out of reach."""
         uid = self._user_id(sub)
         if found.stamp is not None and found.stamp != self._writes.get(sub, 0):
-            # another write (another tab, the member's own + while an import runs) came after these
-            # were read: read again rather than write copies counted from an old quantity
             found.__init__()
         if found.stamp is None:
             found.stamp = self._writes.get(sub, 0)
@@ -913,14 +774,6 @@ class CollectionService:
             if not body.get("next"):
                 break
 
-    async def _own_write(self, sub: str, fn: Any, progress: dict[str, Any] | None) -> dict[str, Any]:
-        """An add's write, not counted as another write (the add updates ``found`` itself)."""
-        mark = _own_write.set(True)
-        try:
-            return await self._run(sub, fn, progress=progress)
-        finally:
-            _own_write.reset(mark)
-
     async def _add_one(
         self,
         sub: str,
@@ -932,10 +785,6 @@ class CollectionService:
         progress: dict[str, Any] | None,
         before_write: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
-        """One card of ``add``: resolve its printing, find a record of it in that finish (found),
-        and add the copies there or create one. Its row lands in ``out``. A printing already
-        resolved in this add (``found.printings``: the same name, set, number and Scryfall id) and
-        a restore's own Archidekt printing id (``card_id``) cost no lookup."""
         ident = (spec["name"].casefold(), spec["set"], spec["collector_number"], spec["scryfall_id"])
         printing = found.printings.get(ident)
         if printing is None and spec.get("card_id"):
@@ -970,11 +819,27 @@ class CollectionService:
         finish = opts["finish"]
         options = printing.get("options") or []
         if options and MODIFIERS[finish] not in options and len(options) == 1:
-            finish = _finish_of(options[0])  # a printing sold in one finish is that finish
+            finish = _finish_of(options[0])
+        async with self.decks.write_turn(sub, BINDER_TURN):
+            await self._add_to_binder(
+                sub, index, spec, opts, finish, printing, found, out, progress, before_write
+            )
+
+    async def _add_to_binder(
+        self,
+        sub: str,
+        index: int,
+        spec: dict[str, Any],
+        opts: dict[str, Any],
+        finish: str,
+        printing: dict[str, Any],
+        found: _Found,
+        out: dict[str, Any],
+        progress: dict[str, Any] | None,
+        before_write: Callable[[dict[str, Any]], None] | None,
+    ) -> None:
         await self._records_for(sub, str(printing.get("name") or spec["name"]), found)
         cond, lang = opts["condition"], opts["language"]
-        # no condition picked is written Near Mint, so it joins a Near Mint record, else one with
-        # none set; a condition picked joins only its own
         keys = [(printing["id"], finish, c, lang) for c in ((cond,) if cond else ("NM", ""))]
         key = next((k for k in keys if k in found.existing), keys[0])
         have = found.existing.get(key)
@@ -983,6 +848,8 @@ class CollectionService:
         card = in_flight(index, str(printing.get("name") or spec["name"]), key, before, qty)
         if before_write is not None:
             before_write(card)
+        own: list[str] = []
+        mark = _own_writes.set(own)
         try:
             rec = await self._write_one(sub, have, qty, printing, spec, opts, finish, progress)
         except CollectionError as exc:
@@ -990,19 +857,23 @@ class CollectionService:
                 raise
             try:
                 landed = await self.read_back(sub, card)
-            except Exception as again:  # the read failed too: whoever sends it again reads first
-                exc.in_flight = card  # type: ignore[attr-defined]
+            except Exception as again:
+                exc.in_flight = card
                 raise exc from again
             if landed is None:
-                raise  # read back as it was: the write did not land, the failure stands
+                raise
             rec = (
                 landed
                 if isinstance(landed.get("card"), dict)
                 else self._landed_stub(have, printing, spec, qty)
             )
+        finally:
+            _own_writes.reset(mark)
+            found.stamp = (found.stamp or 0) + len(own)
         found.existing[record_key(rec)] = rec
         row = row_out(rec)
-        # the row's quantity is what the record holds now; these say what this add changed
+        if have is None:
+            row["tags"] = list(spec.get("tag_names") or [])
         row["previous_quantity"] = before
         row["added_quantity"] = int(row["quantity"]) - before
         row["went_to"] = "existing" if have is not None else "new"
@@ -1015,15 +886,14 @@ class CollectionService:
         out["added"].append(row)
 
     async def read_back(self, sub: str, card: dict[str, Any]) -> dict[str, Any] | None:
-        """Whether the write ``card`` (``in_flight``) landed, by the member's binder as it is
-        now: the record it went to, or None when that entry still holds the copies it held before
-        (or, for a new entry, there is none). Anything else counts as landed, so a card is never
-        sent twice; Archidekt's errors are raised as they are."""
+        return await settled(lambda: self._landed(sub, card), lambda rec: rec is None)
+
+    async def _landed(self, sub: str, card: dict[str, Any]) -> dict[str, Any] | None:
         found = _Found()
         found.tried_whole = True
         await self._records_for(sub, str(card["name"]), found)
         key = tuple(card["key"])
-        rec = found.existing.get(key)  # type: ignore[call-overload]
+        rec = found.existing.get(key)
         qty = int(rec.get("quantity") or 0) if rec is not None else 0
         if qty == int(card["before"]):
             return None
@@ -1032,8 +902,6 @@ class CollectionService:
     def _landed_stub(
         self, have: dict[str, Any] | None, printing: dict[str, Any], spec: dict[str, Any], qty: int
     ) -> dict[str, Any]:
-        """The record for a write read back as landed when the entry it went to is no longer
-        there to show (deleted meanwhile): as the write left it."""
         if have is not None:
             return {**have, "quantity": qty}
         return {"quantity": qty, "card": self._card_stub(printing, spec, {})}
@@ -1049,30 +917,26 @@ class CollectionService:
         finish: str,
         progress: dict[str, Any] | None,
     ) -> dict[str, Any]:
-        """The one write of a card of ``add``: its copies onto the entry ``have`` (``qty`` in all),
-        or a new entry. Returns the record as written."""
         if have is not None:
-            written = await self._own_write(
+            written = await self._run(
                 sub,
                 lambda token: self.client.collection_set(token, have, quantity=qty),
-                progress,
+                progress=progress,
             )
             return {**have, **written, "card": have.get("card")}
-        written = await self._own_write(
+        written = await self._run(
             sub,
             lambda token: self.client.collection_add(
                 token,
                 printing["id"],
                 opts["quantity"],
                 modifier=MODIFIERS[finish],
-                # with none picked, English and Near Mint, as archidekt.com's own new
-                # record (its site code)
                 condition=opts["condition"] or "NM",
                 language=opts["language"],
                 tags=spec.get("tag_ids") or None,
                 purchase_price=spec.get("purchase_price"),
             ),
-            progress,
+            progress=progress,
         )
         return {
             "condition": opts["condition"] or "NM",
@@ -1084,8 +948,6 @@ class CollectionService:
 
     @staticmethod
     def _card_stub(printing: dict[str, Any], spec: dict[str, Any], rec: dict[str, Any]) -> dict[str, Any]:
-        """The card object for a freshly created record: Archidekt's create answer may carry only
-        the card id, so the printing we resolved fills the name, set and number."""
         card = rec.get("card") if isinstance(rec.get("card"), dict) else {}
         return {
             **card,
@@ -1097,9 +959,6 @@ class CollectionService:
         }
 
     async def _record(self, sub: str, rid: int, name: str = "") -> dict[str, Any]:
-        """The raw record for an id (Archidekt's v2 list has no single-record read). With the
-        card's ``name`` (the page sends it) one read by Archidekt's ``cardName`` filter finds it
-        wherever it sits in the binder; without one, the newest ten pages are looked through."""
         uid = self._user_id(sub)
         if name.strip():
             found = _Found()
@@ -1125,21 +984,22 @@ class CollectionService:
     async def set_quantity(
         self, sub: str, rid: int, quantity: int | None = None, *, delta: int = 0, name: str = ""
     ) -> dict[str, Any]:
-        """Set a record's copies, or (``delta``) add to or take from what Archidekt holds now, so
-        two tabs or devices that each press + add two copies, never one. 0 or less removes it."""
         self._writes_on()
-        rec = await self._record(sub, rid, name)
-        if quantity is None:
-            quantity = min(MAX_QUANTITY, int(rec.get("quantity") or 0) + delta)
-        if quantity <= 0:
-            await self._run(sub, lambda token: self.client.collection_delete(token, [rid]))
-            self._wrote(sub, rid, None)
-            self.decks.db.audit("collection_removed", sub=sub, detail={"id": rid})
-            return {"row": None, "removed": await self.removed_out(sub, rec)}
-        out = await self._run(sub, lambda token: self.client.collection_set(token, rec, quantity=quantity))
-        row = row_out({**rec, **out, "card": rec.get("card")})
-        self._wrote(sub, rid, row)
-        return {"row": row}
+        async with self.decks.write_turn(sub, BINDER_TURN):
+            rec = await self._record(sub, rid, name)
+            if quantity is None:
+                quantity = min(MAX_QUANTITY, int(rec.get("quantity") or 0) + delta)
+            if quantity <= 0:
+                await self._run(sub, lambda token: self.client.collection_delete(token, [rid]))
+                self._wrote(sub, rid, None)
+                self.decks.db.audit("collection_removed", sub=sub, detail={"id": rid})
+                return {"row": None, "removed": await self.removed_out(sub, rec)}
+            out = await self._run(
+                sub, lambda token: self.client.collection_set(token, rec, quantity=quantity)
+            )
+            row = row_out({**rec, **out, "card": rec.get("card")})
+            self._wrote(sub, rid, row)
+            return {"row": row}
 
     async def update(
         self,
@@ -1151,83 +1011,81 @@ class CollectionService:
         progress: dict[str, Any] | None = None,
         raise_wrong: bool = True,
     ) -> dict[str, Any]:
-        """Change a record's details: finish, condition, language, price paid and tags (the fields
-        Archidekt's own row editor offers). ``tags``: the entry's tags by name, all of them (the
-        member's binder tags; a name they have no tag for is refused). ``progress``: a collection
-        proposal's apply (``_run``); with ``raise_wrong`` False, an answer that does not show the
-        change is returned as ``wrong`` (the fields) instead of refused."""
         self._writes_on()
-        rec = await self._record(sub, rid, name)
-        tags: list[dict[str, Any]] = []
-        tag_ids: list[int] | None = None
-        if "add_tags" in data and "tags" not in data:
-            # One Binder's "Tag on Archidekt": these tags on top of the ones the entry has
-            tags = await self.tags(sub)
-            have = collection_tags.record_tag_names(rec, {int(t["id"]): t for t in tags if "id" in t})
-            data = {**data, "tags": have + [n for n in data["add_tags"] if n not in have]}
-        if "tags" in data:
-            try:
-                names = collection_tags.clean_names(data["tags"])
-            except DeckError as exc:
-                raise CollectionError("invalid", str(exc)) from exc
-            tags = await self.tags(sub)
-            tag_ids, missing = collection_tags.ids_for(names, tags)
-            if missing:
+        async with self.decks.write_turn(sub, BINDER_TURN):
+            rec = await self._record(sub, rid, name)
+            tags: list[dict[str, Any]] = []
+            tag_ids: list[int] | None = None
+            if "add_tags" in data and "tags" not in data:
+                tags = await self.tags(sub)
+                have = collection_tags.record_tag_names(rec, {int(t["id"]): t for t in tags if "id" in t})
+                data = {**data, "tags": have + [n for n in data["add_tags"] if n not in have]}
+            if "tags" in data:
+                try:
+                    names = collection_tags.clean_names(data["tags"])
+                except DeckError as exc:
+                    raise CollectionError("invalid", str(exc)) from exc
+                tags = await self.tags(sub)
+                tag_ids, missing = collection_tags.ids_for(names, tags)
+                if missing:
+                    raise CollectionError(
+                        "not_found",
+                        f"You have no binder tag called “{missing[0]}”. Make it first under Binder › Lists › "
+                        "Binder tags.",
+                    )
+                if sorted(tag_ids) == sorted(collection_tags.record_tag_ids(rec)):
+                    tag_ids = None
+            opts = _item_options({k: v for k, v in data.items() if k in ("finish", "foil", "condition")}, 0)
+            changes: dict[str, Any] = {}
+            if "finish" in data or "foil" in data:
+                changes["modifier"] = MODIFIERS[opts["finish"]]
+            if "condition" in data:
+                changes["condition"] = opts["condition"] or None
+            if "language" in data or "lang" in data:
+                changes["language"] = _language(data.get("language", data.get("lang")))
+            if "purchase_price" in data:
+                changes["purchasePrice"] = _price(data["purchase_price"])
+            if tag_ids is not None:
+                changes["tags"] = tag_ids
+            if not changes:
+                if "tags" in data:
+                    row = row_out(rec)
+                    collection_tags.name_rows([row], [rec], tags)
+                    return {"row": row}
                 raise CollectionError(
-                    "not_found",
-                    f"You have no binder tag called “{missing[0]}”. Make it first under Binder › Lists › "
-                    "Binder tags.",
+                    "invalid", "Nothing to change: give finish, condition, language or price."
                 )
-            if sorted(tag_ids) == sorted(collection_tags.record_tag_ids(rec)):
-                tag_ids = None  # the same tags: nothing to send for them
-        opts = _item_options({k: v for k, v in data.items() if k in ("finish", "foil", "condition")}, 0)
-        changes: dict[str, Any] = {}
-        if "finish" in data or "foil" in data:
-            changes["modifier"] = MODIFIERS[opts["finish"]]
-        if "condition" in data:
-            changes["condition"] = opts["condition"] or None
-        if "language" in data or "lang" in data:
-            changes["language"] = _language(data.get("language", data.get("lang")))
-        if "purchase_price" in data:
-            changes["purchasePrice"] = _price(data["purchase_price"])
-        if tag_ids is not None:
-            changes["tags"] = tag_ids
-        if not changes:
-            if "tags" in data:  # tags alone, and they are already so
-                row = row_out(rec)
-                collection_tags.name_rows([row], [rec], tags)
-                return {"row": row}
-            raise CollectionError("invalid", "Nothing to change: give finish, condition, language or price.")
-        if not tags and rec.get("tags"):
-            # the row's tags by name (the first page is usually still in memory: no read)
-            tags = await self.tags(sub)
-        out = await self._run(
-            sub, lambda token: self.client.collection_set(token, rec, **changes), progress=progress
-        )
-        merged = {**rec, **out, "card": rec.get("card")}
-        row = row_out(merged)
-        collection_tags.name_rows([row], [merged], tags)
-        self._wrote(sub, rid, row, ("finish", "condition", "lang", "purchase_price", "tags"))
-        read = {  # what Archidekt answered, in the gateway's terms (it keeps numbers for two)
-            "purchasePrice": _price(out.get("purchasePrice")),
-            "condition": condition_code(out.get("condition")) or None,
-            "language": language_code(out.get("language")),
-            "tags": sorted(collection_tags.record_tag_ids(out)) if "tags" in out else None,
-        }
-        if "tags" in changes:
-            changes = {**changes, "tags": sorted(changes["tags"])}
-        wrong = [k for k, want in changes.items() if read.get(k, out.get(k)) != want]
-        self.decks.db.audit(
-            "collection_updated",
-            sub=sub,
-            detail={"id": rid, "fields": sorted(changes), "verified": not wrong},
-        )
-        if wrong and raise_wrong:
-            raise CollectionError(
-                "unavailable",
-                "Archidekt accepted the change but answered with other values for: " + ", ".join(wrong) + ".",
+            if not tags and rec.get("tags"):
+                tags = await self.tags(sub)
+            out = await self._run(
+                sub, lambda token: self.client.collection_set(token, rec, **changes), progress=progress
             )
-        return {"row": row, "wrong": wrong}
+            merged = {**rec, **out, "card": rec.get("card")}
+            row = row_out(merged)
+            collection_tags.name_rows([row], [merged], tags)
+            self._wrote(sub, rid, row, ("finish", "condition", "lang", "purchase_price", "tags"))
+            read = {
+                "purchasePrice": _price(out.get("purchasePrice")),
+                "condition": condition_code(out.get("condition")) or None,
+                "language": language_code(out.get("language")),
+                "tags": sorted(collection_tags.record_tag_ids(out)) if "tags" in out else None,
+            }
+            if "tags" in changes:
+                changes = {**changes, "tags": sorted(changes["tags"])}
+            wrong = [k for k, want in changes.items() if read.get(k, out.get(k)) != want]
+            self.decks.db.audit(
+                "collection_updated",
+                sub=sub,
+                detail={"id": rid, "fields": sorted(changes), "verified": not wrong},
+            )
+            if wrong and raise_wrong:
+                raise CollectionError(
+                    "unavailable",
+                    "Archidekt accepted the change but answered with other values for: "
+                    + ", ".join(wrong)
+                    + ".",
+                )
+            return {"row": row, "wrong": wrong}
 
     async def remove(
         self,
@@ -1239,43 +1097,36 @@ class CollectionService:
         name: str = "",
     ) -> dict[str, Any]:
         self._writes_on()
-        rec = await self._record(sub, rid, name)
-        have = int(rec.get("quantity") or 0)
-        if quantity is None or quantity >= have:
-            await self._run(sub, lambda token: self.client.collection_delete(token, [rid]), progress=progress)
-            self._wrote(sub, rid, None)
-            left = None
-        else:
-            out = await self._run(
-                sub,
-                lambda token: self.client.collection_set(token, rec, quantity=have - max(1, quantity)),
-                progress=progress,
-            )
-            left = row_out({**rec, **out, "card": rec.get("card")})
-            self._wrote(sub, rid, left)
-        self.decks.db.audit("collection_removed", sub=sub, detail={"id": rid, "quantity": quantity})
-        return {"removed": await self.removed_out(sub, rec), "row": left}
+        async with self.decks.write_turn(sub, BINDER_TURN):
+            rec = await self._record(sub, rid, name)
+            have = int(rec.get("quantity") or 0)
+            if quantity is None or quantity >= have:
+                await self._run(
+                    sub, lambda token: self.client.collection_delete(token, [rid]), progress=progress
+                )
+                self._wrote(sub, rid, None)
+                left = None
+            else:
+                out = await self._run(
+                    sub,
+                    lambda token: self.client.collection_set(token, rec, quantity=have - max(1, quantity)),
+                    progress=progress,
+                )
+                left = row_out({**rec, **out, "card": rec.get("card")})
+                self._wrote(sub, rid, left)
+            self.decks.db.audit("collection_removed", sub=sub, detail={"id": rid, "quantity": quantity})
+            return {"removed": await self.removed_out(sub, rec), "row": left}
 
     async def removed_out(self, sub: str, rec: dict[str, Any]) -> dict[str, Any]:
-        """A removed record for the page's Undo: its tags by name (Archidekt sends ids), so the
-        row that comes back gets them again (0.7.46 audit QG-09)."""
         row = row_out(rec)
         if rec.get("tags"):
             try:
                 collection_tags.name_rows([row], [rec], await self.tags(sub))
-            except DeckError:
-                pass  # the tag names could not be read: the row comes back without them
+            except (CollectionError, DeckError):
+                row["tags"] = []
         return row
 
     async def export_csv(self, sub: str) -> str:
-        """The collection as CSV: Quantity, Name, Finish, Condition, Language, Edition Code,
-        Edition Name, Collector Number, Scryfall ID, Date Added. Archidekt's collection import
-        does not read these column names: on archidekt.com the person picks each column's type
-        (Quantity, Card name, Foil/Variant, Condition, Language, Edition code, Edition name,
-        Collector number, Scryfall ID, and Ignore for Date Added) and leaves "Skip first line" on
-        (read from its site's import page; see ``EXPORT_COLUMN_TYPES``). Condition and Language are
-        written in Archidekt's codes (D for DMG; JP, KR, SP, CS, CT for JA, KO, ES, ZHS, ZHT),
-        which the gateway's own import reads back too; the pages keep showing the gateway's."""
         out = io.StringIO()
         w = csv.writer(out)
         w.writerow(
@@ -1326,7 +1177,7 @@ def _item_options(raw: dict[str, Any], i: int) -> dict[str, Any]:
     if finish not in FINISHES:
         raise CollectionError("invalid", f"Card {i}: finish must be one of {', '.join(FINISHES)}.")
     condition = _clean(raw.get("condition"), 4).upper()
-    if condition == "D":  # Archidekt's own code for Damaged
+    if condition == "D":
         condition = "DMG"
     if condition not in CONDITIONS:
         raise CollectionError("invalid", f"Card {i}: condition must be one of NM, LP, MP, HP, DMG or empty.")
@@ -1337,16 +1188,9 @@ def _item_options(raw: dict[str, Any], i: int) -> dict[str, Any]:
     return {"quantity": qty, "finish": finish, "condition": condition, "language": language}
 
 
-# The languages Archidekt's collection takes (its site's own list of eleven, read 2026-10-14; see
-# LANGUAGE_IDS), in the order the details menu offers them. Archidekt has no Phyrexian.
 LANGUAGES = ("EN", "ES", "FR", "DE", "IT", "PT", "JA", "KO", "RU", "ZHS", "ZHT")
-# Archidekt's site writes five language codes and one condition code differently from the
-# gateway (its bundle's tables, see LANGUAGE_IDS / CONDITION_IDS): the collection CSV export
-# writes Archidekt's, the import reads both.
 LANGUAGE_TO_ARCHIDEKT = {"JA": "JP", "KO": "KR", "ES": "SP", "ZHS": "CS", "ZHT": "CT"}
 ARCHIDEKT_TO_LANGUAGE = {v: k for k, v in LANGUAGE_TO_ARCHIDEKT.items()}
-# Names for the import's result: Archidekt's eleven, then printed languages its collection has no
-# code for (an import keeps those rows as English and names them).
 LANGUAGE_NAMES = {
     "EN": "English",
     "ES": "Spanish",
@@ -1369,9 +1213,6 @@ OTHER_LANGUAGE_NAMES = {
     "GRC": "Ancient Greek",
 }
 ARCHIDEKT_CONDITION = {"DMG": "D"}
-# The column type to pick on archidekt.com's collection import for each column of the export, by
-# the labels its import page offers (its site's own list, read 2026-10-14). It maps columns by
-# position, not by name, and skips the first line by default.
 EXPORT_COLUMN_TYPES = (
     ("Quantity", "Quantity"),
     ("Name", "Card name"),
@@ -1392,10 +1233,6 @@ def _language_name(code: str) -> str:
 
 
 def import_result(items: list[dict[str, Any]], out: dict[str, Any]) -> dict[str, Any]:
-    """What an import did, for the Collection page's notice: ``items`` as parse_collection_import
-    returned them, ``out`` as ``add`` returned it. Plain data (copies added, and the rows kept as
-    English, kept as Near Mint, added to an entry already there, or not found, each with where it
-    was)."""
 
     def where(i: int) -> str:
         item = items[i] if 0 <= i < len(items) else {}
@@ -1415,8 +1252,6 @@ def import_result(items: list[dict[str, Any]], out: dict[str, Any]) -> dict[str,
         if item.get("condition_given") and i not in missing:
             given = str(item["condition_given"]).strip()
             near_mint.setdefault(given, []).append({"where": where(i), "name": name(i)})
-    # rows whose copies joined an entry already there: same printing, finish, condition and
-    # language (the merge rule of 0.7.46)
     joined = [
         {"where": where(int(a["index"])), "name": name(int(a["index"]))}
         for a in out.get("added") or []
@@ -1433,11 +1268,8 @@ def import_result(items: list[dict[str, Any]], out: dict[str, Any]) -> dict[str,
 
 
 def import_result_html(result: dict[str, Any]) -> str:
-    """The Collection page's notice for an import: a refusal (``refused``: the parser's reason) or
-    what ``import_result`` found. Everything is escaped."""
     if result.get("refused"):
         reason = str(result["refused"]).strip().rstrip(".")
-        # the parser's refusal is a sentence of its own ("Line 3: ..."); here it goes on after a colon
         if reason[1:2].islower():
             reason = reason[:1].lower() + reason[1:]
         return f"<p class='notice error'>{_esc(f'Nothing was imported: {reason}.')}</p>"
@@ -1448,14 +1280,12 @@ def import_result_html(result: dict[str, Any]) -> str:
     notes: list[str] = []
     for group in result.get("kept") or []:
         lang = group["language"]
-        # a language Archidekt lacks is named; anything else is quoted as it was typed
         said = lang if lang in OTHER_LANGUAGE_NAMES.values() else f"“{lang}”"
         notes.append(
             f"Kept as English, because {said} is not a language Archidekt stores for collection cards: "
             f"{rows(group['rows'])}."
         )
     for group in result.get("kept_condition") or []:
-        # a Condition the gateway does not know (Archidekt's are NM, LP, MP, HP and D), as typed
         notes.append(
             f"Kept as Near Mint, because “{group['condition']}” is not a condition Archidekt stores for "
             f"collection cards: {rows(group['rows'])}."
@@ -1470,7 +1300,6 @@ def import_result_html(result: dict[str, Any]) -> str:
         notes.append(f"Not found, so not imported: {rows(result['missing'])}.")
     restore = bool(result.get("restore"))
     if result.get("stopped"):
-        # a job that stopped part way: what went in, why it stopped, and what to do
         n = int(result.get("cards") or 0)
         where = "entry" if restore else "line"
         lead = (
@@ -1500,12 +1329,11 @@ def import_result_html(result: dict[str, Any]) -> str:
 
 
 def export_help_html() -> str:
-    """The Collection page's fold that says how to import the Export CSV on archidekt.com."""
     rows = "".join(
         f"<tr><th scope='row'>{_esc(col)}</th><td>{_esc(kind)}</td></tr>" for col, kind in EXPORT_COLUMN_TYPES
     )
     return (
-        f"<details class='csvhelp'><summary class='fold-btn'>{icon('download')} "
+        f"<details class='csvhelp'><summary class='fold-btn'>"
         "<span class='t'>Importing the CSV on archidekt.com: column types</span></summary>"
         "<section class='panel'>"
         "<p>Archidekt does not read the column names. When you import the file on archidekt.com, pick "
@@ -1532,8 +1360,6 @@ def _language(value: Any) -> str:
 
 
 def _price(value: Any) -> float | None:
-    """The price paid, as Archidekt stores it (a number or null). Accepts "", None, a number or a
-    numeric string, with at most two decimals kept."""
     if value is None or (isinstance(value, str) and not value.strip()):
         return None
     try:
@@ -1545,7 +1371,6 @@ def _price(value: Any) -> float | None:
     return price
 
 
-# -- browser page and JSON -----------------------------------------------------------------------------
 _STATUS = {
     "invalid": 400,
     "not_found": 404,
@@ -1576,16 +1401,7 @@ def _rid(value: Any) -> int:
     return int(s)
 
 
-# -- the page's pieces (UI overhaul 2026-10-21, mockup 20-collection) ----------------------------
-SHOWN = 24  # a screenful: the rows a page shows before its Load more button
-CONDITION_LABELS = {
-    "": "Not set",
-    "NM": "Near Mint (NM)",
-    "LP": "Lightly Played (LP)",
-    "MP": "Moderately Played (MP)",
-    "HP": "Heavily Played (HP)",
-    "DMG": "Damaged (DMG)",
-}
+SHOWN = 24
 DIRECTION_WORDS = {"desc": "newest set first", "asc": "oldest set first"}
 PRICE_WORDS = {"desc": "highest first", "asc": "lowest first"}
 CONDITION_WORDS = {
@@ -1595,15 +1411,16 @@ CONDITION_WORDS = {
     "HP": "Heavily Played",
     "DMG": "Damaged",
 }
+CONDITION_LABELS = {"": "Not set", **CONDITION_WORDS}
 PURPOSE = "The cards you own (your Archidekt collection)."
 TABLE_COLS = "minmax(0,1fr) 9rem 5.5rem 10.5rem 6.5rem 7.5rem 8.5rem var(--ctl)"
-TABLE_MD = "minmax(0,1fr) 8.5rem var(--ctl)"
+TABLE_MD = "minmax(0,1fr) max-content var(--ctl)"
+TABLE_COLS_NO_PRICE = "minmax(0,1fr) 9rem 5.5rem 10.5rem 6.5rem 8.5rem var(--ctl)"
 TABLE_SM = "minmax(0,1fr) var(--ctl)"
 ARCHIDEKT_COLLECTION = "https://archidekt.com/collection/v2/"
 
 
 def _view_attrs(r: dict[str, Any]) -> str:
-    """The data attributes ``static/cardview.js`` reads, from a collection row."""
     pt = f"{r.get('power') or ''}/{r.get('toughness') or ''}" if r.get("power") or r.get("toughness") else ""
     faces = [
         {
@@ -1640,8 +1457,6 @@ def money(value: float | None, currency: str = "usd") -> str:
 
 
 def price_text(r: dict[str, Any]) -> str:
-    """A row's price as the Binder shows it: "$1.28", or for more copies the row's value and the
-    unit price ("$2.56 · 2 × $1.28"); "" when Scryfall has no price for its finish."""
     p = r.get("price")
     if not p:
         return ""
@@ -1651,9 +1466,6 @@ def price_text(r: dict[str, Any]) -> str:
 
 
 def price_cell(r: dict[str, Any]) -> str:
-    """The list's Price column: the row's value, and under it the copies times the unit price;
-    empty when Scryfall has no price for its finish: the Value tile says once that some cards have
-    no price, rather than "unknown" in every row (0.7.47 polish)."""
     p = r.get("price")
     if not p:
         return ""
@@ -1665,7 +1477,6 @@ def price_cell(r: dict[str, Any]) -> str:
 
 
 def where_words(r: dict[str, Any]) -> str:
-    """An entry in words: "CMR 472, Foil, Lightly Played, Japanese" (Normal is not said)."""
     parts = [
         _set_line(r),
         _finish_label(r.get("finish") or ""),
@@ -1676,7 +1487,6 @@ def where_words(r: dict[str, Any]) -> str:
 
 
 def added_text(rows: list[dict[str, Any]]) -> str:
-    """What an add did, in words: which entry each card went to (0.7.46)."""
     if not rows:
         return ""
     if len(rows) == 1:
@@ -1713,8 +1523,6 @@ def _price_value(r: dict[str, Any]) -> str:
 
 
 def _row_data(r: dict[str, Any]) -> str:
-    """What the Details box and the Remove box read from a row: its finish, condition, language,
-    price paid, tags and set line."""
     tags = [str(t) for t in (r.get("tags") or [])[:8]]
     return (
         f" data-fin='{_esc(r.get('finish') or 'nonfoil')}'"
@@ -1727,8 +1535,6 @@ def _row_data(r: dict[str, Any]) -> str:
 
 
 def _kebab(name: str, rid: str) -> str:
-    """The row's ⋮: static/cardmenu.js opens the shared card menu on it; without scripts it is the
-    link to the row's Details box."""
     return (
         f"<a class='kebab' href='/collection?details={rid}' aria-label='Menu for {_esc(name)}' "
         f"aria-haspopup='menu' title='Menu'>{icon('more')}</a>"
@@ -1747,9 +1553,6 @@ def _stepper(r: dict[str, Any], csrf_in: str, rid: str) -> str:
 
 
 def _shims(r: dict[str, Any], csrf_in: str) -> str:
-    """Hidden pieces the shared card menu (static/menus.js) reaches for: the Remove from collection
-    form (the page's script removes at once, with Undo) and the Details… hook (opening it opens the
-    Details box)."""
     name = _esc(r["name"])
     return (
         f"<form method='post' action='/collection' class='rm' hidden>{csrf_in}<button name='action' "
@@ -1762,14 +1565,11 @@ BULK_FORM = "col-bulk"
 
 
 def _tick(r: dict[str, Any]) -> str:
-    """The row's tick box for Select (0.7.46 audit QG-17): the whole 44 px cell is the target; its
-    value carries the card's name beside the id, so the write finds the record in one read."""
     name = str(r.get("name") or "")
     return ui.check_cell("sel", f"{r['id']} {name}", f"Select {name}", form=BULK_FORM)
 
 
 def tag_colors_of(tags: list[dict[str, Any]] | None) -> dict[str, str]:
-    """A tag name -> its colour (``#rrggbb``), from the listing's tag list."""
     out: dict[str, str] = {}
     for t in tags or []:
         name, color = str(t.get("name") or ""), str(t.get("color") or "")
@@ -1786,9 +1586,6 @@ def _tag_color(name: str, colors: dict[str, str] | None) -> str:
 
 
 def tag_chip(name: str, colors: dict[str, str] | None) -> str:
-    """One tag as a chip: a colour dot (the tag's colour on Archidekt, in the ``--tagc`` custom
-    property; grey when it has none) beside the name in the page's own text colour, so the chip
-    reads in both themes whatever the colour."""
     color = _tag_color(name, colors)
     style = f" style='--tagc:{color}'" if color else ""
     return (
@@ -1798,7 +1595,6 @@ def tag_chip(name: str, colors: dict[str, str] | None) -> str:
 
 
 def tag_chips(names: list[str], colors: dict[str, str] | None) -> str:
-    """A row's tags as chips (``.tagrow``), at most TAG_CHIPS of them and "+N" for the rest."""
     shown = [str(t) for t in names[:TAG_CHIPS]]
     more = len(names) - len(shown)
     out = "".join(tag_chip(t, colors) for t in shown)
@@ -1808,18 +1604,14 @@ def tag_chips(names: list[str], colors: dict[str, str] | None) -> str:
     return f"<span class='tagrow'>{out}</span>" if out else ""
 
 
-TAG_CHIPS = 4  # chips a tile or row shows before "+N"
+TAG_CHIPS = 4
 
 
 def _added_mark(r: dict[str, Any]) -> str:
-    """A held Binder tile's mark on a card added through the gateway since it was read
-    (held_view); the list puts it in the name cell (row_html)."""
     return " · Added since" if r.get("held_added") else ""
 
 
 def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, str] | None = None) -> str:
-    """One entry: card search's tile with the stepper and ⋮ (grid), or one table row (list).
-    ``tag_colors``: the member's tag colours by name (tag_colors_of), for the row's tag chips."""
     img = r.get("image_small") or ""
     rid = _esc(r["id"])
     name = _esc(r["name"])
@@ -1827,7 +1619,6 @@ def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, s
     finish = _finish_label(r["finish"])
     cond = (r.get("condition") or "").upper()
     lang = (r.get("lang") or "EN").upper()
-    # the card's name goes with its id: the record is found by Archidekt's name filter (_record)
     csrf_in = (
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'><input type='hidden' name='id' value='{rid}'>"
         f"<input type='hidden' name='name' value='{name}'>"
@@ -1836,17 +1627,18 @@ def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, s
     shims = _shims(r, csrf_in)
     set_line = _esc(_set_line(r))
     if view == "grid":
-        badges = (f"<span class='fin'>{finish}</span>" if finish else "") + (
-            f"<span class='cond' title='{_esc(CONDITION_LABELS.get(cond, cond))}'>{_esc(cond)}</span>"
-            if cond
-            else ""
-        )
+        badges = f"<span class='fin'>{finish}</span>" if finish else ""
         body = (
-            f"<img src='{_esc(img)}' alt='' loading='lazy' decoding='async'>"
+            f"<img src='{_esc(img)}' alt='' data-name='{name}' loading='lazy' decoding='async'>"
             if img
             else f"<span class='ph'>{name}</span>"
         )
-        sub = set_line + (f" · {_esc(_language_name(lang))}" if lang != "EN" else "") + _added_mark(r)
+        sub = (
+            set_line
+            + (f" · {_esc(CONDITION_LABELS.get(cond, cond))}" if cond else "")
+            + (f" · {_esc(_language_name(lang))}" if lang != "EN" else "")
+            + _added_mark(r)
+        )
         price = price_text(r)
         chips = tag_chips([str(t) for t in (r.get("tags") or [])], tag_colors)
         return (
@@ -1868,19 +1660,16 @@ def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, s
         if img
         else "<span class='thumb'></span>"
     )
-    # under 900 px the Price column is hidden: the price goes on the card's own lines; a price
-    # nobody knows is left out there, as the column leaves it out (0.7.47 polish)
     price = _esc(price_text(r))
-    # one span a fact, the dots between them drawn (ui.facts), so none is left at a line's end
     sub_md = ui.facts((set_line, set_name, fin_word, cond_word, lang_word), html=True)
     sub_sm = ui.facts(
         (
             set_line,
             fin_word,
-            _esc(cond or "Not set"),
+            cond_word,
             lang_word,
             price and f"<span class='pr'>{price}</span>",
-        ),  # noqa: E501
+        ),
         html=True,
     )
     sub_md += f"<span class='pr lgh'>{price}</span>"
@@ -1890,33 +1679,35 @@ def row_html(r: dict[str, Any], csrf: str, *, view: str, tag_colors: dict[str, s
         f"aria-label='Show {name}' "
         f"title='Show the card'>{thumb}</button><span class='tx'><span class='name' title='{name}'>{name}"
         "</span>"
-        # the held Binder's mark, in the name cell's muted small line: shown at every width, where
-        # the lines under it (.sub, .smline, .lg) each show at some widths only
         + ("<span class='s'>Added since</span>" if r.get("held_added") else "")
         + (f"<span class='s lg'>{_esc(r['type_line'])}</span>" if r.get("type_line") else "")
         + f"<span class='sub'>{sub_md}</span><span class='s smline'>{sub_sm}</span>"
         + tag_chips([str(t) for t in (r.get("tags") or [])], tag_colors)
         + "</span></span>"
-        f"<span class='md-hide setc' role='cell'>{set_line}"
-        + (f"<span class='s'>{set_name}</span>" if set_name else "")
-        + f"</span><span class='md-hide' role='cell'>{fin_word}</span>"
-        f"<span class='md-hide' role='cell'>{cond_word}</span>"
-        f"<span class='md-hide' role='cell'>{lang_word}</span>"
-        f"<span class='md-hide prc' role='cell'>{price_cell(r)}</span>"
-        f"<span class='qc' role='cell'>{stepper}</span><span class='act' role='cell'>{_kebab(r['name'], rid)}"
-        f"</span>{shims}</li>"
+        + ui.cell(
+            "Set",
+            set_line + (f"<span class='s'>{set_name}</span>" if set_name else ""),
+            cls="md-hide setc",
+            attrs="role='cell'",
+        )
+        + ui.cell("Finish", fin_word, cls="md-hide", attrs="role='cell'")
+        + ui.cell("Condition", cond_word, cls="md-hide", attrs="role='cell'")
+        + ui.cell("Language", lang_word, cls="md-hide", attrs="role='cell'")
+        + ui.cell("Price", price_cell(r), cls="md-hide prc", attrs="role='cell'")
+        + ui.cell("Copies", stepper, cls="qc", attrs="role='cell'")
+        + f"<span class='act' role='cell'>{_kebab(r['name'], rid)}</span>{shims}</li>"
     )
 
 
 def table_head_html() -> str:
     cells = (
         ("Card", ""),
-        ("Set", "md-hide"),
-        ("Finish", "md-hide"),
-        ("Condition", "md-hide"),
-        ("Language", "md-hide"),
-        ("Price", "md-hide prc"),
-        ("Copies", "qc"),
+        ("Set", "md-hide cel"),
+        ("Finish", "md-hide cel"),
+        ("Condition", "md-hide cel"),
+        ("Language", "md-hide cel"),
+        ("Price", "md-hide prc cel"),
+        ("Copies", "qc cel"),
         ("", "act"),
     )
     spans = "".join(
@@ -1927,7 +1718,6 @@ def table_head_html() -> str:
 
 
 def _tag_colors_attr(tag_colors: dict[str, str] | None) -> str:
-    """The tag colours on the list, for the page's script (it redraws a row's chips after a save)."""
     return f" data-tag-colors='{_esc(json.dumps(tag_colors, separators=(',', ':')))}'" if tag_colors else ""
 
 
@@ -1937,10 +1727,12 @@ def list_html(
     items = "".join(row_html(r, csrf, view=view, tag_colors=tag_colors) for r in rows)
     colors = _tag_colors_attr(tag_colors)
     if view == "list":
-        style = _esc(f"--cols:{TABLE_COLS};--cols-md:{TABLE_MD};--cols-sm:{TABLE_SM}")
+        priced = any(r.get("price") for r in rows)
+        cols = TABLE_COLS if priced else TABLE_COLS_NO_PRICE
+        style = _esc(f"--cols:{cols};--cols-md:{TABLE_MD};--cols-sm:{TABLE_SM}")
         return (
-            f"<ul class='ui-table colllist' id='cards' role='table' aria-label='Your binder' "
-            f"style='{style}'{colors}>{table_head_html()}{items}</ul>"
+            f"<ul class='ui-table stk colllist{'' if priced else ' noprice'}' id='cards' role='table' "
+            f"aria-label='Your binder' style='{style}'{colors}>{table_head_html()}{items}</ul>"
         )
     return f"<ul class='cardgrid collgrid' id='cards'{colors}>{items}</ul>"
 
@@ -1959,7 +1751,6 @@ def _lang_opts(current: str) -> str:
 
 
 def tag_tick(name: str, colors: dict[str, str] | None, *, field: str, checked: bool, form: str = "") -> str:
-    """One binder tag to tick, drawn as a chip: the box, the tag's colour dot and its name."""
     color = _tag_color(name, colors)
     style = f" style='--tagc:{color}'" if color else ""
     f = f" form='{_esc(form)}'" if form else ""
@@ -1972,13 +1763,10 @@ def tag_tick(name: str, colors: dict[str, str] | None, *, field: str, checked: b
 
 
 def _tag_boxes(all_tags: list[str], on: list[str], colors: dict[str, str] | None = None) -> str:
-    """The Details box's Tags: one chip to tick per binder tag the member has (``tag:NAME`` fields,
-    so the form works without scripts), each with its colour, in a box that scrolls when the
-    member has many, and the link to make or change them."""
     if not all_tags:
         return (
             "<div class='field tags'><span>Tags</span><span class='muted small'>No binder tags yet. "
-            + ui.cap_link("Make one", "/lists/btags")
+            + ui.text_link("Make one", "/lists/btags")
             + "</span></div>"
         )
     ticks = "".join(
@@ -2000,10 +1788,6 @@ def details_box_html(
     all_tags: list[str] | None = None,
     tag_colors: dict[str, str] | None = None,
 ) -> str:
-    """The Details box: finish, condition, language, price paid and tags, saved to Archidekt.
-    ``all_tags``: the member's binder tags, each a box to tick (None: the row's tags are only
-    shown). With ``r`` it is drawn for that row (the old ``?details=ID`` address renders it open);
-    without, it is the template the page's script fills from a row."""
     r = r or {}
     rid = _esc(r.get("id", ""))
     finish = r.get("finish") or "nonfoil"
@@ -2066,9 +1850,6 @@ def details_box_html(
 def add_box_html(
     csrf: str, *, tab: str = "add", open: bool = False, defaults: dict[str, Any] | None = None
 ) -> str:
-    """The Add cards box: two tabs, Add a card (name, copies, finish, condition, language, and
-    "Use these next time": the member's remembered choices, prefs.BINDER_ADD) and Import a list
-    (a file or pasted text). Its forms post to the page as before."""
     imp = tab == "import"
     d = defaults or {}
     finish = d.get("finish") if d.get("finish") in FINISHES else "nonfoil"
@@ -2086,6 +1867,7 @@ def add_box_html(
     add_form = (
         f"<form method='post' action='/collection' id='col-addform' class='addcard' role='tabpanel' "
         f"aria-labelledby='col-tab-add' data-pane='add'{' hidden' if imp else ''}>"
+        "<noscript><h3>Add a card</h3></noscript>"
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
         "<input type='hidden' name='action' value='add'>"
         "<div class='fl'><label class='field span'><span>Name</span>"
@@ -2105,7 +1887,7 @@ def add_box_html(
         "<p class='muted small'>Copies join an entry you already have only when its printing, finish, "
         "condition and language all match; anything else becomes a new entry.</p>"
         "<p class='muted small'>Scanning a pile is quicker: open "
-        + ui.cap_link("Scan", "/scan", icon_name="camera")
+        + ui.text_link("Scan", "/scan")
         + ", then choose "
         "<strong>Save to binder</strong>. Everything you add is added to your binder.</p>"
         "</form>"
@@ -2113,7 +1895,7 @@ def add_box_html(
     import_form = (
         f"<form method='post' action='/collection' id='col-importform' class='importform' role='tabpanel' "
         f"aria-labelledby='col-tab-import' data-pane='import'{'' if imp else ' hidden'} "
-        "data-draft='binder-import'>"
+        "data-draft='binder-import'><noscript><h3>Import a list</h3></noscript>"
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
         "<input type='hidden' name='action' value='import'>"
         "<p class='muted small'>A collection CSV or a card list, one card per line, "
@@ -2130,7 +1912,7 @@ def add_box_html(
     return ui.box(
         "col-add",
         "Add cards",
-        tabs + add_form + import_form,
+        tabs + add_form + import_form + ui.all_panes_without_scripts("col-add"),
         actions=[
             ui.box_button("Cancel", cancel=True),
             ui.box_button(
@@ -2178,14 +1960,6 @@ def _added_within(row: dict[str, Any], since: float) -> bool:
 
 
 def added_this_week(rows: list[dict[str, Any]], total: int, since: float, *, large: bool) -> int | str:
-    """Added this week as the Binder knows it (0.7.46 audit C5), live and held alike: ``rows``
-    newest first (Archidekt's default order, as the first page comes; a held copy puts the cards
-    added since first), ``total`` the binder's entries. A binder of more than one page is counted
-    from its newest PAGE_SIZE entries only: when the oldest of those is from before ``since``,
-    every older entry is too, so the count is whole; when it isn't, how many more were added this
-    week isn't known and the count says so ("100+"), never a number the gateway doesn't have. A
-    held copy whose read entries were removed since knows fewer than PAGE_SIZE of the newest, and
-    says only those ("99+")."""
     if not large and total <= PAGE_SIZE:
         return sum(1 for r in rows if _added_within(r, since))
     newest = rows[:PAGE_SIZE]
@@ -2196,7 +1970,6 @@ def added_this_week(rows: list[dict[str, Any]], total: int, since: float, *, lar
 
 
 def _day_words(day: str | None, now: float) -> str:
-    """A price day as the Binder says it: "today", "yesterday" or "Oct 12"."""
     if not day:
         return ""
     import datetime as dt
@@ -2216,14 +1989,8 @@ def _day_words(day: str | None, now: float) -> str:
 def value_widget(
     value: dict[str, Any] | None, *, reading: bool, now: float, csrf: str = "", failed: bool = False
 ) -> str:
-    """The Binder's worth: today's dollars over every entry Scryfall prices in its finish
-    (binder_prices.BinderStore.value), with the copies, the price day and the entries with no
-    price; before the first whole read, what is happening instead, and "Work it out now" (one
-    whole read of the Binder, as the member, then its prices)."""
     if value is None:
         if reading:
-            # a progress line the page follows by itself (static/collection.js polls
-            # /collection/api/value and swaps in the finished widget); Refresh is for no script
             return ui.widget(
                 "Value",
                 "stats",
@@ -2245,7 +2012,7 @@ def value_widget(
             "Value",
             "stats",
             "",
-            big_html=UNPRICED_HTML,
+            big_html=UNPRICED_TILE_HTML,
             detail=(
                 "Archidekt could not be asked for your whole binder just now. Try again later; the "
                 "daily price check tries again too."
@@ -2254,11 +2021,9 @@ def value_widget(
             ),
             actions=[now_btn] if csrf else [],
         )
-    # no entry priced: no value to show (as Scan's list value), never "$0.00"
     priced = int(value.get("entries") or 0) > int(value.get("unpriced") or 0)
-    # only dollar prices count (a euro price is not converted), and "$" alone could be any dollar
     usd = ", in US dollars" if priced else ""
-    parts = []  # the copies are under Entries
+    parts = []
     if value.get("day"):
         when = _day_words(value["day"], now)
         parts.append(("Today's prices" if when == "today" else f"Prices of {when}") + usd)
@@ -2269,13 +2034,11 @@ def value_widget(
         parts.append(f"{n:,} {'entry has' if n == 1 else 'entries have'} no price")
     if not value.get("complete"):
         parts.append(f"your first {value['entries']:,} entries")
-    # read whole but no price came yet (Scryfall was not answering, or none of the printings is
-    # priced): say so
     big = (money(value["usd"]) or "$0.00") if priced else ""
     if n and not priced and not value.get("day"):
         parts.append("Prices come with the daily price check.")
     return ui.widget(
-        "Value", "stats", big, big_html="" if priced else UNPRICED_HTML, detail_html=ui.facts(parts)
+        "Value", "stats", big, big_html="" if priced else UNPRICED_TILE_HTML, detail_html=ui.facts(parts)
     )
 
 
@@ -2290,18 +2053,12 @@ def widgets_html(
     csrf: str = "",
     failed: bool = False,
 ) -> str:
-    """The widgets, from what Archidekt already sends with the first page: Entries (with the copies
-    when known: a collection of 100 entries or fewer, or the Binder as last read whole), Value (with
-    prices on; ``value`` from binder_prices), Added this week (from the newest 100 entries, "100+"
-    when all of those are this week's: added_this_week) and
-    Foils (counted only when the whole collection fits one page of 100)."""
     now = time.time() if now is None else now
     rows = whole["rows"]
     total = int(whole["count"])
     large = int(whole.get("total_pages") or 1) > 1 or bool(whole.get("has_next"))
     open_link = [_archidekt_link(arch_user)] if arch_user else []
     since = now - 7 * 86400
-    # from the newest PAGE_SIZE entries past one page, live and held alike (added_this_week)
     windowed = large or total > PAGE_SIZE
     week = added_this_week(rows, total, since, large=large)
     import datetime as dt
@@ -2344,11 +2101,6 @@ def widgets_html(
 
 
 def bulk_html(csrf: str, back: str, tags: list[str], tag_colors: dict[str, str] | None = None) -> str:
-    """Select's bar (0.7.46 audit QG-17): hidden until Select opens the select mode (nothing
-    ticked; re-audit N03); the rows' tick boxes and the boxes' fields belong to one hidden form, so
-    a press sends the ticked rows with the box's choice. Select all ticks every row on screen;
-    Condition…, Finish… and Tags… open a box; Remove goes at once (the notice offers Undo);
-    Cancel clears the ticks and closes the mode."""
     csrf_in = (
         f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
         f"<input type='hidden' name='next' value='{_esc(back)}'>"
@@ -2357,8 +2109,6 @@ def bulk_html(csrf: str, back: str, tags: list[str], tag_colors: dict[str, str] 
         f"<form method='post' action='/collection' id='{BULK_FORM}' class='col-bulkform'>{csrf_in}"
         "<input type='hidden' name='action' value='bulk'></form>"
     )
-    # one slim row (final audit F01): × Cancel, the count, Select all, ⋯ (Condition…, Finish…,
-    # Tags…), Remove
     actions = ["<button type='button' class='btn col-all'>Select all</button>"]
     more = [
         ui.menu_opener("Condition…", "/collection", "col-bulk-cond", icon_name="check"),
@@ -2425,10 +2175,6 @@ def bulk_html(csrf: str, back: str, tags: list[str], tag_colors: dict[str, str] 
 
 
 def restore_box_html(snap_id: str, csrf: str, *, now: int, copies: int) -> str:
-    """The question before a copy of the Binder is put back onto a Binder that is not empty
-    (``/collection?restore=ID``, where /collection/restore sends the member): what the restore adds
-    and what it never does, the one orange button and the way out. A box the Binder page holds
-    open, as every confirm box is; without scripts it is a panel at the top of the page."""
     entries = f"{now:,} {'entry' if now == 1 else 'entries'}"
     cards = f"{copies:,} {'card' if copies == 1 else 'cards'}"
     words = (
@@ -2474,12 +2220,6 @@ def panel_html(
     tags: list[str] | None = None,
     tag: str = "",
 ) -> str:
-    """The shared search panel: the name box with the Filters button, the filter groups (the Tag
-    drop-down, ``tags``: the member's binder tags, ``tag`` chosen), then the results bar (count,
-    Sort with a direction for Set release and Price, Grid or List, the card size, Clear filters).
-    On a phone the groups, the card size and Clear filters wait in the Filters sheet (as My decks
-    and card search), so the bar is two rows and the first card is on the first screen (final
-    audit N11). ``priced``: Price is offered (prices on)."""
     sorts = {k: v for k, v in SORTS.items() if priced or k != "price"}
     sort_opts = "".join(
         f"<option value='{k}'{' selected' if k == sort else ''}>{v}</option>" for k, v in sorts.items()
@@ -2523,8 +2263,6 @@ def panel_html(
                 cls="tagg",
             )
         )
-    # The phone sheet is titled by what it holds: "Filters" with filter groups, "View" when
-    # only the card-size choice is in it (0.7.46 audit).
     sheet_word = "Filters" if groups else "View"
     sheet = sp.filters_sheet(
         sp.filter_grid(groups) if groups else "",
@@ -2533,7 +2271,6 @@ def panel_html(
         clear_html="<a class='btn sp-clear' href='/collection'>Clear filters</a>",
     )
     count_text = f"{count:,} {'entry' if count == 1 else 'entries'}"
-    # Select (the page's script shows it): opens the select mode, nothing ticked (re-audit N03)
     select = (
         "<button type='button' class='btn col-select' aria-pressed='false' hidden>"
         f"{icon('check')}Select</button>"
@@ -2542,7 +2279,6 @@ def panel_html(
         count_html=sp.count_html(count_text, count_id="col-count") + select,
         sort_html=sort_html,
         view_html=sp.view_group(view),
-        # sp-clear: the panel's script hides it until a filter is set (polish C4)
         clear_html="<a class='btn sp-clear clr' href='/collection'>Clear filters</a>",
     )
     return (
@@ -2563,81 +2299,68 @@ def panel_html(
     )
 
 
+COLLLIST_STACKED = """
+  ul.colllist.stk > .tr.row:not(.wide-word) > .cardc{flex-wrap:nowrap}
+  ul.colllist.stk > .tr.row:not(.wide-word) > .cardc > .tx{flex-basis:auto}
+  ul.colllist.stk.stk.stk.stk > .tr.row.wide-word > .cardc{flex-basis:100%}
+  ul.colllist.stk > .tr.row.wide-word > .act{order:2}
+  ul.colllist.stk > .tr.row > .qc.qc{margin:0;padding:0;align-items:center}
+  ul.colllist.stk > .tr.row > .cardc .lg{display:block}"""
 COLLECTION_CSS = """
-/* one look for the shared pieces (docs/UI-STANDARD.md): the list's count is the site's section
-   heading, and a button keeps its padding and text size in the head, on a phone and in a tile */
 .collection .ui-head.bnhead .acts > .btn,.collection .ui-head.bnhead .acts details.colmore > summary.btn,
 .collection .ui-widgets .wdg .go .btn{padding:0 1rem;font-size:1rem}
-/* a tile narrower than its button (large text on a small phone): the words wrap inside the button */
 .collection .ui-widgets .wdg .go .btn{max-width:100%;height:auto;min-height:var(--ctl);white-space:normal}
 .value-reading .ui-spin{margin-right:.35em}
 .collection .ui-head .acts{margin-left:auto;display:inline-flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .collection .ui-head .acts .btn{margin:0}
-/* the head's More menu: Export CSV, then Clear binder… in red; its summary is a 44 px button */
-.collection .ui-head .acts details.colmore{margin:0}
+.collection .ui-head .acts details.colmore{margin:0;order:2}
 .collection .ui-head .acts details.colmore > summary.btn{margin:0;display:inline-flex;align-items:center;
   gap:.35rem}
 .collection .ui-head .acts details.colmore .menu{min-width:min(12rem,calc(100vw - 16px))}
 .collection .ui-head .acts details.colmore .menu a,.collection .ui-head .acts details.colmore .menu button{
-  min-height:44px}
+  min-height:var(--ctl)}
 .collection .ui-head .acts details.colmore form.clearf{margin:0}
 .collection .ui-head .acts details.colmore form.clearf button{width:100%}
 .mtgbox .body fieldset.tags{border:0;padding:0;margin:0;grid-column:1/-1;min-width:0}
 .collection .ui-head.phead{align-items:center}
-/* on a phone Add cards takes the row and More ends it (one row above the list, as the other
-   tabs: final audit N11, F10) */
 @media (max-width:599.98px){ .collection .ui-head .acts{margin-left:0;width:100%;flex-wrap:wrap}
-  .collection .ui-head .acts .btn{flex:1 1 auto;justify-content:center;min-width:0}
-  .collection .ui-head .acts details.colmore{flex:0 0 auto;order:2}
-  .collection .ui-head .acts details.colmore > summary.btn{width:auto;box-sizing:border-box} }
-/* a tag as a chip: the tag's colour as a dot (--tagc) beside its name in the page's own text colour,
-   so it reads in both themes whatever colour the member picked */
-/* the look is the site's tag (.ui-tag, theme.py) */
-/* one line, as every tag: a name longer than its row ends in "…", whole in the chip's title */
+  .collection .ui-head .acts > .btn{flex:1000 1 auto;justify-content:center;min-width:0}
+  .collection .ui-head .acts details.colmore{flex:1 0 auto}
+  .collection .ui-head .acts details.colmore > summary.btn{width:100%;box-sizing:border-box;
+    justify-content:center} }
 .pill.tag .sw{margin-right:.3rem;vertical-align:baseline}
 .pill.tag .sw,.tagck .sw{display:inline-block;width:.65rem;height:.65rem;border-radius:50%;flex:none;
   background:var(--tagc,var(--text-muted));box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)}
 .tagrow{display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.3rem;min-width:0}
 ul.collgrid .meta .tagrow{margin-top:.2rem}
 ul.colllist .cardc .tagrow{margin-top:.25rem}
-/* the Details box's tags and the Tags… box: chips to tick (44 px), in a box that scrolls when the
-   member has many */
 .mtgbox .body .tagline.ticks{display:flex;flex-wrap:wrap;gap:.4rem;max-height:13rem;overflow:auto;
   padding:.4rem;overscroll-behavior:contain;border:1px solid var(--border-soft);border-radius:var(--radius)}
-/* (label.tagck: deck.css makes a box field's labels block; the chip is a flex row) */
 .mtgbox .body label.tagck,.mtgbox .body .field label.tagck{display:inline-flex;align-items:center;gap:.4rem;
-  min-height:44px;margin:0;padding:0 .8rem 0 .5rem;border:1px solid var(--control-border);
+  min-height:var(--ctl);margin:0;padding:0 .8rem 0 .5rem;border:1px solid var(--control-border);
   border-radius:999px;background:var(--surface);cursor:pointer;max-width:100%;box-sizing:border-box;
   font-weight:600}
 .mtgbox .body label.tagck:hover{background:var(--surface-2)}
 .mtgbox .body label.tagck:has(input:checked){background:var(--orange-tint);border-color:var(--orange)}
 .mtgbox .body label.tagck:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
-.mtgbox .body label.tagck input,.mtgbox .body .fl .tags label.tagck input{width:20px;height:20px;
+.mtgbox .body label.tagck input,.mtgbox .body .fl .tags label.tagck input{width:max(20px,1.4286em);
+  height:max(20px,1.4286em);
   min-height:0;margin:0;flex:none;accent-color:var(--orange-ctl)}
 .mtgbox .body label.tagck .sw{width:.75rem;height:.75rem}
-.mtgbox .body label.tagck .t{min-width:0;overflow-wrap:anywhere}
-/* notices are strips at the top of the page with a × to close. The frame beside the words (the
-   strip's side padding, the × and the gap after it) is sized in px, as the × is, so large text
-   widens the words' column and not the frame: at 360 px and 200% text the frame in rem took
-   101 px and "Bannerkeeper" broke in two in a 227 px column (final polish Z6); it takes 70 */
+.mtgbox .body label.tagck .t{min-width:0;overflow-wrap:break-word}
 #col-notes .notice{display:flex;align-items:flex-start;gap:7px;margin:0 0 .75rem;padding-left:12px;
-  padding-right:12px;overflow-wrap:anywhere}
+  padding-right:12px;overflow-wrap:break-word}
 #col-notes .notice .nx{all:unset;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
-  width:var(--ctl);height:var(--ctl);margin:-.5rem 0 -.5rem -5px;border-radius:50%;color:inherit;flex:none}
+  width:44px;height:var(--ctl);margin:-.5rem 0 -.5rem -5px;border-radius:50%;color:inherit;flex:none}
 #col-notes .notice .nx:hover{background:rgba(0,0,0,.08)}
 #col-notes .notice .nx:focus-visible{outline:2px solid var(--focus)}
-#col-notes .notice .nx svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;
+#col-notes .notice .nx svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);fill:none;stroke:currentColor;
+  stroke-width:2;
   stroke-linecap:round}
 #col-notes .notice .nt{flex:1 1 0;min-width:0}
 #col-notes .notice p{margin:0}
-/* the added-cards line is one target: its whole body (the words beside the ×) opens the
-   newest-first view, with "Show them first" underlined as the link's words (audit C4: a 108×19 px
-   inline link; D7 and N4: a 44 px box in the line reached the other lines, then grew its line and
-   the strip by 25 px). The body's box is the strip's full height, overhanging the strip's padding
-   as the × does, and 44 px at the least (less than the × takes), so the strip is no taller than
-   its words and their leading is even */
 #col-notes .notice a.nt{display:block;box-sizing:border-box;color:inherit;text-decoration:none;
-  min-height:44px;margin:-.7rem 0;padding:.7rem 0;border-radius:4px}
+  min-height:var(--ctl);margin:-.7rem 0;padding:.7rem 0;border-radius:4px}
 #col-notes .notice a.nt .u{text-decoration:underline}
 #col-notes .notice a.nt:hover .u{text-decoration-thickness:2px}
 #col-notes .notice a.nt:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -2645,126 +2368,143 @@ ul.colllist .cardc .tagrow{margin-top:.25rem}
 #col-notes .notice li+li{margin-top:.3rem}
 .collection .ui-widgets{margin:0 0 1rem}
 .collection .ui-widgets a.ext{display:inline-flex;align-items:center}
-/* the results bar: Set release's direction button beside the sort */
 .collection .spanel .rbar .dirbtn{margin:0;width:var(--ctl);height:var(--ctl);padding:0;display:inline-flex;
   align-items:center;justify-content:center;border:1px solid var(--control-border);
   border-radius:var(--radius);
   background:var(--surface);color:var(--text)}
 .collection .spanel .rbar .dirbtn:hover{background:var(--surface-2)}
-.collection .spanel .rbar .dirbtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
+.collection .spanel .rbar .dirbtn svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);fill:none;
+  stroke:currentColor;stroke-width:2}
 .collection .spanel .rbar .sortcw select{min-width:0}
 .collection .spanel .apply{margin:.5rem 0 0}
+.collection .spanel .rbar .sort:has(.sortcw) .dirbtn{display:none}
 @media (max-width:599.98px){
-  .collection .spanel .rbar .brka{display:block}
-  .collection .spanel .rbar .sort:has(.sortcw) .dirbtn{display:none} }
-/* the tiles: card search's, with the stepper under the name; the finish and condition on the
-   picture; no mana row, so the name block is one row */
+  .collection .spanel .rbar .brka{display:block} }
 ul.collgrid{margin:0 0 1rem}
 ul.collgrid > li[hidden],ul.colllist > li[hidden]{display:none}
 ul.collgrid .nm{grid-template-rows:auto}
-ul.collgrid .nm .name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
-  min-height:2.5em;min-width:0}
-ul.collgrid .pic .fin,ul.collgrid .pic .cond{position:absolute;bottom:6px;font-size:.72rem;font-weight:700;
+ul.collgrid .nm .name{min-height:2.5em;min-width:0;overflow-wrap:break-word}
+ul.collgrid .pic .fin{position:absolute;bottom:6px;right:6px;font-size:.72rem;font-weight:700;
   line-height:1.5;padding:0 .4rem;border-radius:4px;background:rgba(0,0,0,.72);color:#fff}
-ul.collgrid .pic .fin{right:6px} ul.collgrid .pic .cond{left:6px}
 ul.collgrid .act{display:flex;align-items:center;min-width:0}
-/* the tiles of a row share a height (the grid's), and the stepper sits at every tile's foot, so
-   steppers line up across a row whatever a tile's tags (polish B7) */
 ul.collgrid > li.cc{display:flex;flex-direction:column}
-ul.collgrid > li.cc[hidden]{display:none}  /* the name box narrows the tiles (collection.js narrow) */
+ul.collgrid > li.cc[hidden]{display:none}
 ul.collgrid > li.cc > .meta{flex:1 1 auto}
 ul.collgrid > li.cc > .act{margin-top:auto}
-/* two tiles a row on a narrow phone at S and M (one at L); with larger text (the columns are
-   sized in rem) one tile a row, so a card's name is never broken inside a word */
 @media (max-width:420px){
   html:not([data-card-size=l]) ul.collgrid{
-    grid-template-columns:repeat(auto-fill,minmax(min(100%,max(128px,9rem)),1fr))}
-  ul.collgrid .cc .kebab{width:44px}
+    grid-template-columns:repeat(auto-fill,minmax(min(100%,128px),1fr))}
+  @container (max-width:20em){
+    html:not([data-card-size=l]) ul.collgrid{grid-template-columns:minmax(0,1fr);--pic-w:calc(50% - 6.3px);
+      --tile-max:none} }
+  html:not([data-card-size=l]) ul.collgrid > li.cc > .pic{width:min(var(--pic-w,100%),var(--m))}
+  ul.collgrid .cc .kebab{width:var(--ctl-icon)}
 }
-/* Select (0.7.46 audit QG-17): a tick box on every tile and row, shown while the select mode is
-   on (the script adds .selecting to the list's section; without the script they always show) */
 .collection .col-bulkform{display:none}
 .collection.selectable:not(.selecting) .chk{display:none}
-.collection .chk{display:grid;place-items:center;width:44px;height:44px;cursor:pointer;flex:0 0 auto}
-.collection .chk input{width:20px;height:20px;margin:0;accent-color:var(--orange-ctl)}
-ul.collgrid .nm{grid-template-columns:auto minmax(0,1fr) auto;align-items:center}
+.collection .chk{display:grid;place-items:center;width:var(--ctl);height:var(--ctl);cursor:pointer;
+  flex:0 0 auto}
+.collection .chk input{width:max(20px,1.4286em);height:max(20px,1.4286em);margin:0;
+  accent-color:var(--orange-ctl)}
+ul.collgrid .nm{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:0}
 ul.collgrid .nm .chk{grid-column:1;grid-row:1;margin-left:-.4rem}
 ul.collgrid .nm .name{grid-column:2;grid-row:1}
 ul.collgrid .nm .kebab{grid-column:3;grid-row:1}
-/* two tiles a row on a narrow phone left the name 81 px between Select's tick box and the ⋮ (two
-   44 px targets), breaking "Bannerkeeper": the name takes the first row whole and the tick box
-   and the ⋮ share the row under it */
 @media (max-width:420px){
-  html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm{
-    grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto}
+  html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta{
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;align-content:start}
+  html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta > .nm{
+    display:contents}
+  html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta > :not(.nm){
+    grid-column:1 / -1}
+  html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta > .ty{
+    grid-column:2 / -1;grid-row:2}
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .name{
     grid-column:1 / -1;grid-row:1}
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .chk{
     grid-column:1;grid-row:2}
   html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .kebab{
     grid-column:3;grid-row:2} }
-/* and the same on a tile narrow in its own text (under 10.5em: the 140 px tiles of a 320 px phone,
-   where 85 px beside the ⋮ alone broke "Bannerkeeper"; 294 px at 200% text), whatever the Select
-   state: at 412 px the 186 px tiles keep the ⋮ beside the name (polish B7) */
 ul.collgrid > li.cc{container-type:inline-size}
 @container (max-width:10.5em){
-  ul.collgrid .nm{grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto}
+  ul.collgrid .meta{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
+    align-content:start}
+  ul.collgrid .meta > .nm{display:contents}
+  ul.collgrid .meta > :not(.nm){grid-column:1 / -1}
+  ul.collgrid .meta > .ty{grid-column:2 / -1;grid-row:2}
   ul.collgrid .nm .name{grid-column:1 / -1;grid-row:1}
   ul.collgrid .nm .chk{grid-column:1;grid-row:2}
-  ul.collgrid .nm .kebab{grid-column:3;grid-row:2} }
+  ul.collgrid .nm .kebab{grid-column:3;grid-row:2;align-self:start;position:relative;z-index:1}
+  ul.collgrid .meta > .ty::before{content:"";float:right;width:var(--ctl-icon);height:var(--ctl-icon);
+    margin-left:.25rem} }
+@container (max-width:10.5em){ ul.collgrid .meta{column-gap:0} }
+ul.collgrid .meta:has(> .nm.wide-word){display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;align-content:start;column-gap:0}
+ul.collgrid .meta > .nm.wide-word{display:contents}
+ul.collgrid .meta:has(> .nm.wide-word) > :not(.nm){grid-column:1 / -1}
+ul.collgrid .meta:has(> .nm.wide-word) > .ty{grid-column:2 / -1;grid-row:2}
+ul.collgrid .nm.wide-word .name{grid-column:1 / -1;grid-row:1}
+ul.collgrid .nm.wide-word .chk{grid-column:1;grid-row:2}
+ul.collgrid .nm.wide-word .kebab{grid-column:3;grid-row:2}
+ul.collgrid .meta:has(> .nm.wide-word) > .ty::before{content:"";float:right;width:var(--ctl-icon);
+  height:var(--ctl-icon);margin-left:.25rem}
+ul.collgrid .nm.wide-word .kebab{align-self:start;position:relative;z-index:1}
+@media (max-width:420px){
+  html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .meta > .ty::before{
+    content:"";float:right;width:var(--ctl-icon);height:var(--ctl-icon);margin-left:.25rem}
+  html:not([data-card-size=l]) .collection:is(.selecting,:not(.selectable)) ul.collgrid .nm .kebab{
+    align-self:start;position:relative;z-index:1} }
 #col-notes .notice form.inline{display:inline-flex;margin:0 0 0 .5rem;vertical-align:middle}
 #col-notes .notice form.inline .btn{margin:0}
 ul.collgrid .cc.sel .pic,ul.colllist li.sel{outline:3px solid var(--orange-ctl);outline-offset:-3px}
 ul.colllist .cardc .chk{margin-left:-.4rem}
 .collection .col-select[aria-pressed=true]{background:var(--orange-tint);color:var(--orange-text)}
-/* the 44 px stepper */
 .collection form.qty{display:inline-flex;align-items:center;gap:0;margin:0}
 .collection main form.qty > button{all:unset;cursor:pointer;box-sizing:border-box;margin:0;
-  width:44px;height:44px;
-  min-height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center;
+  width:var(--ctl-icon);height:var(--ctl);
+  min-height:var(--ctl);padding:0;display:inline-flex;align-items:center;justify-content:center;
   border:1px solid var(--control-border);border-radius:var(--radius);background:var(--surface);
   color:var(--text)}
 .collection main form.qty > button:hover{background:var(--surface-2)}
 .collection main form.qty > button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .collection main form.qty > button[disabled]{opacity:.5;cursor:default}
-.collection main form.qty > button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;
+.collection main form.qty > button svg{width:max(18px, 1.2857em);height:max(18px, 1.2857em);fill:none;
+  stroke:currentColor;stroke-width:2;
   stroke-linecap:round}
-.collection form.qty output{min-width:2rem;text-align:center;font-weight:700;
+.collection form.qty output{min-width:max(24px,2ch);text-align:center;font-weight:700;
   font-variant-numeric:tabular-nums}
-/* the table (List view): its columns are rem widths, so it folds to the narrower layouts by its own
-   width in rem (container queries beside the theme's pixel ones): at 200% text a desktop window
-   holds the two-column layout, never a sideways scroll */
 ul.colllist{list-style:none;margin:0 0 1rem;padding:0;container-type:inline-size}
-@container (max-width:64rem){
-  ul.colllist .tr{grid-template-columns:var(--cols-md)}
-  ul.colllist .md-hide{display:none}
-  ul.colllist .sub{display:block}
-  ul.colllist .cardc .lg{display:none}
-  ul.colllist .cardc .sub .lgh{display:block} }
+@container (max-width:69.5rem){
+  ul.colllist.noprice .tr{grid-template-columns:var(--cols-md)}
+  ul.colllist.noprice .md-hide{display:none}
+  ul.colllist.noprice .sub{display:block}
+  ul.colllist.noprice .cardc .lg{display:none}
+  ul.colllist.noprice .cardc .sub .lgh{display:block} }
+@container (max-width:77.75rem){
+  ul.colllist:not(.noprice) .tr{grid-template-columns:var(--cols-md)}
+  ul.colllist:not(.noprice) .md-hide{display:none}
+  ul.colllist:not(.noprice) .sub{display:block}
+  ul.colllist:not(.noprice) .cardc .lg{display:none}
+  ul.colllist:not(.noprice) .cardc .sub .lgh{display:block} }
 ul.colllist .tr{padding:.45rem .75rem}
 ul.colllist .cardc{display:flex;align-items:center;gap:.6rem;min-width:0}
-/* the name cell's own column (> .tx): the facts line inside it is a .tx too, and as a flex column it
-   stacked one fact a line, centred, each with its dot (polish AI1) */
 ul.colllist .cardc > .tx{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
-ul.colllist .cardc .name{font-weight:700;overflow-wrap:anywhere}
-ul.colllist .s{display:block;color:var(--text-muted);font-size:.84rem;overflow-wrap:anywhere}
+ul.colllist .cardc .name{font-weight:700;overflow-wrap:break-word}
+ul.colllist .s{display:block;color:var(--text-muted);font-size:.84rem;overflow-wrap:break-word}
 ul.colllist .smline{display:none}
 ul.colllist .thumbbtn{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:center;
   flex:none;min-width:44px;min-height:48px}
 ul.colllist .thumbbtn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-/* prices (with the watchlists on): a tile's under its set line; the list's own column from 900 px,
-   on the card's lines below that */
 ul.collgrid .meta .pr{display:block;font-size:.86rem;font-weight:700;font-variant-numeric:tabular-nums;
-  color:var(--text);overflow-wrap:anywhere}
-ul.colllist .prc{font-variant-numeric:tabular-nums;font-weight:700;overflow-wrap:anywhere}
+  color:var(--text);overflow-wrap:break-word}
+ul.colllist .prc{font-variant-numeric:tabular-nums;font-weight:700;overflow-wrap:break-word}
+ul.colllist.noprice .prc{display:none}
 ul.colllist .pr{font-variant-numeric:tabular-nums}
 ul.colllist .sub .lgh{display:block;font-weight:700}
 ul.colllist .prc .s{font-weight:400}
 @media (min-width:900px){ ul.colllist .sub .lgh{display:none} }
 .collection .wdg form.inline{display:inline;margin:0}
 .collection .wdg form.inline .btn{margin:0}
-/* the import's progress strip: the words, then the bar across the strip (the theme's orange on
-   the strip's own surface), then Refresh, or on a stop Resume and Stop here in a row */
 .notice.importing{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem}
 .notice.importing .itext{flex:1 1 14rem;min-width:0}
 .notice.importing .btn{flex:0 0 auto;margin:0}
@@ -2779,28 +2519,40 @@ ul.colllist .prc .s{font-weight:400}
 .notice.importing .iacts .btn{margin:0}
 ul.colllist .thumb{width:34px;height:48px;border-radius:3px;object-fit:cover;background:var(--surface-3);
   display:block}
-ul.colllist .setc{min-width:0;overflow-wrap:anywhere}
+ul.colllist .setc{min-width:0;overflow-wrap:break-word}
 ul.colllist .qc{justify-self:start}
 ul.colllist .th .qc{justify-self:start}
 @media (max-width:899.98px){ ul.colllist .cardc .lg{display:none} }
 @media (max-width:599.98px){
-  /* the two-column layout (the name's cell and the ⋮): the container rule above would keep the
-     three-column one, which left the name 32 px at 360 px (re-audit N01) */
   ul.colllist .tr.row{grid-template-columns:var(--cols-sm);grid-template-rows:auto auto;align-items:start}
   ul.colllist .cardc{grid-column:1;grid-row:1}
   ul.colllist .act{grid-column:2;grid-row:1}
   ul.colllist .qc{grid-column:1 / span 2;grid-row:2;margin-top:.35rem;
     padding-left:calc(34px * var(--thumb-scale,1) + .6rem)}
-  ul.colllist .sub{display:none} ul.colllist .smline{display:block} }
-/* a narrow list in its own text (a 320 px phone, or 200% text on any phone): the name and its
-   lines go under the tick box and the picture, across the whole cell, so a name wraps between
-   words and never inside one */
+  ul.colllist .qc.cel{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .6rem}
+  ul.colllist .qc > .cl.cl.cl{display:inline;order:2;color:var(--text-muted);font-size:.9rem}
+  ul.colllist.colllist.colllist .sub{display:none} ul.colllist .smline{display:block} }
+@container (max-width:38em){
+  ul.colllist .qc.cel{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .6rem}
+  ul.colllist .qc > .cl.cl.cl{display:inline;order:2;color:var(--text-muted);font-size:.9rem} }
 @container (max-width:22em){
-  ul.colllist .tr.row{grid-template-columns:minmax(0,1fr) var(--ctl)}
+  ul.colllist .tr.row{grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
   ul.colllist .cardc{flex-wrap:wrap;grid-column:1 / -1}
   ul.colllist .cardc > .tx{flex-basis:100%}
   ul.colllist .act{grid-column:2;grid-row:2;align-self:center}
   ul.colllist .qc{grid-column:1;padding-left:0} }
+@container (max-width:69.5rem){
+  ul.colllist.noprice .tr.row.wide-word{grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
+  ul.colllist.noprice .tr.row.wide-word .cardc{flex-wrap:wrap;grid-column:1 / -1}
+  ul.colllist.noprice .tr.row.wide-word .cardc > .tx{flex-basis:100%}
+  ul.colllist.noprice .tr.row.wide-word .act{grid-column:2;grid-row:2;align-self:center}
+  ul.colllist.noprice .tr.row.wide-word .qc{grid-column:1;grid-row:2;padding-left:0} }
+@container (max-width:77.75rem){
+  ul.colllist:not(.noprice) .tr.row.wide-word{grid-template-columns:minmax(0,1fr) var(--ctl-icon)}
+  ul.colllist:not(.noprice) .tr.row.wide-word .cardc{flex-wrap:wrap;grid-column:1 / -1}
+  ul.colllist:not(.noprice) .tr.row.wide-word .cardc > .tx{flex-basis:100%}
+  ul.colllist:not(.noprice) .tr.row.wide-word .act{grid-column:2;grid-row:2;align-self:center}
+  ul.colllist:not(.noprice) .tr.row.wide-word .qc{grid-column:1;grid-row:2;padding-left:0} }
 .loadmore{display:flex;flex-direction:column;align-items:center;gap:.4rem;margin:.5rem 0 1.25rem}
 .loadmore .btn{margin:0;min-width:min(12rem,calc(100vw - 2rem))}
 .loadmore p{margin:0}
@@ -2808,15 +2560,16 @@ ul.colllist .th .qc{justify-self:start}
 .coll-empty{text-align:center;padding:2rem 1rem}
 .coll-empty .actions{justify-content:center}
 .coll-empty .actions .btn{margin:0}
-/* the Add cards and Details boxes */
-.mtgbox .body .coltabs [role=tab] svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;
+.mtgbox .body .coltabs [role=tab] svg{width:max(16px, 1.1429em);height:max(16px, 1.1429em);fill:none;
+  stroke:currentColor;stroke-width:2;
   margin-right:.3rem}
 .mtgbox .body .fl{display:grid;grid-template-columns:1fr 1fr;gap:.6rem .75rem}
 .mtgbox .body .fl .field{display:flex;flex-direction:column;gap:.25rem;margin:0;min-width:0}
 .mtgbox .body .fl .field > span:first-child{font-weight:700;font-size:.9rem}
 .mtgbox .body .fl .field select,.mtgbox .body .fl .field input{margin:0;width:100%;box-sizing:border-box}
 .mtgbox .body .fl .span,.mtgbox .body .fl .tags{grid-column:1 / -1}
-.mtgbox .body .fl .check{display:flex;align-items:center;gap:.5rem;min-height:44px;margin:0;cursor:pointer}
+.mtgbox .body .fl .check{display:flex;align-items:center;gap:.5rem;min-height:var(--ctl);margin:0;
+  cursor:pointer}
 .mtgbox .body .fl .check input{width:22px;height:22px;margin:0;flex:none}
 .mtgbox .body .tagline{display:flex;flex-wrap:wrap;gap:.3rem}
 .mtgbox .body .dsub{margin:0 0 .6rem}
@@ -2828,22 +2581,21 @@ ul.colllist .th .qc{justify-self:start}
 .mtgbox .body .filepick .lbl{font-weight:700;font-size:.9rem}
 .mtgbox .body .filepick .btn{margin:0}
 @media (max-width:420px){ .mtgbox .body .fl{grid-template-columns:1fr} }
-/* how to import the Export CSV on archidekt.com: a fold under the list with a two-column table */
-.collection details.csvhelp{margin:0 0 1rem}
-.collection details.csvhelp > summary .t{min-width:0;overflow-wrap:anywhere}
+.collection details.csvhelp{margin:0 0 1rem;container-type:inline-size}
+.collection details.csvhelp > summary .t{min-width:0;overflow-wrap:break-word}
 .csvhelp .tbl{overflow-x:auto;max-width:min(100%,40rem)}
 .csvhelp table{border-collapse:collapse;width:100%;font-size:.95rem}
-/* break-word: a column is at least its longest word wide and the box scrolls sideways when the
-   columns do not fit, instead of "Conditi/on" (batch 10, AB2) */
 .csvhelp th,.csvhelp td{text-align:left;vertical-align:top;padding:.4rem .5rem;overflow-wrap:break-word;
   border-bottom:1px solid var(--border-soft)}
 .csvhelp thead th{background:var(--surface-2)}
 .csvhelp tbody th{font-weight:700}
 """
+COLLECTION_CSS += stack_css("ul.colllist:not(.noprice)", 77.75, 46, 38, extra=COLLLIST_STACKED) + stack_css(
+    "ul.colllist.noprice", 69.5, 46, 38, extra=COLLLIST_STACKED
+)
 
 
 def _price_clock() -> float:
-    """The daily price check's clock (prices.now), which says when a Binder was last opened."""
     from . import prices
 
     return prices.now()
@@ -2851,7 +2603,7 @@ def _price_clock() -> float:
 
 def add_collection(server: MCPServer, state: AppState) -> CollectionService:
     service = CollectionService(state.decks, getattr(state, "scan", None))
-    state.collection = service  # type: ignore[attr-defined]
+    state.collection = service
     add_collection_routes(server, state, service)
     add_collection_tools(server, service)
     return service
@@ -2902,11 +2654,10 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
     async def form(request: Request) -> dict[str, str]:
         from urllib.parse import parse_qs
 
-        raw = await read_limited(request, IMPORT_FORM_BYTES)  # an import pastes up to 2 MB of text
+        raw = await read_limited(request, IMPORT_FORM_BYTES)
         if raw is None:
-            return {}
+            return {"too_long": "1"}
         fields = parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True)
-        # the bar's ticked rows (sel) and the Tags box's ticks come several times: kept one a line
         return {k: ("\n".join(v) if k in ("sel", "tags") else v[0]) for k, v in fields.items()}
 
     def check_csrf(sid: str | None, data: dict[str, str]) -> bool:
@@ -2927,7 +2678,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                     403,
                     headers=NO_STORE,
                 )
-        elif not prefs.from_this_site(request):  # a read asks Archidekt on the member's own allowance
+        elif not prefs.from_this_site(request):
             return JSONResponse({"ok": False, "error": "cross_site"}, 403, headers=NO_STORE)
         return sub, sid
 
@@ -2947,8 +2698,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             )
         return data
 
-    # An import's result, kept for the page the redirect lands on: by a random token in the URL
-    # (never the text itself), for the member who imported, IMPORT_RESULT_TTL seconds, read once.
     results: dict[str, tuple[str, float, dict[str, Any]]] = {}
 
     def keep_result(sub: str, result: dict[str, Any]) -> str:
@@ -2968,17 +2717,12 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         results.pop(token or "", None)
         return hit[2] if time.monotonic() - hit[1] <= IMPORT_RESULT_TTL else None
 
-    # -- Select's bar (0.7.46 audit QG-17) -------------------------------------------------------
-    # The ticked rows go one record at a time through the same writes a row's menu uses (update,
-    # remove, each read back); a row that could not be changed is named, the rest still go. A
-    # removal's rows are kept for Undo a while, by a token that is the member's own.
     bulk_undos: dict[str, tuple[str, float, list[dict[str, Any]]]] = {}
     BULK_DOES = ("condition", "finish", "tags", "addtag", "remove")
     BULK_SAID = {"condition": "Condition set", "finish": "Finish set", "tags": "Tags set"}
     STOP_KINDS = ("not_linked", "auth", "writes_disabled", "unavailable", "rate_limited", "busy")
 
     def bulk_rows(data: dict[str, str]) -> list[tuple[int, str]]:
-        """The ticked rows: ``sel`` lines of "id name" (the name finds the record in one read)."""
         rows: list[tuple[int, str]] = []
         for line in (data.get("sel") or "").split("\n"):
             rid, _, name = line.strip().partition(" ")
@@ -3004,7 +2748,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         return token
 
     async def bulk_change(sub: str, data: dict[str, str]) -> str:
-        """One press of the bar: the redirect's notice code."""
         doing = data.get("do", "")
         rows = bulk_rows(data)
         if doing not in BULK_DOES:
@@ -3036,18 +2779,17 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         done = 0
         failed: list[str] = []
         kept: list[dict[str, Any]] = []
-        tags: list[dict[str, Any]] | None = None
+        tags: list[dict[str, Any]] = await service.tags(sub) if doing == "remove" else []
+
+        def undo_token() -> str:
+            return _keep_undo(sub, kept) if kept else ""
+
         for rid, name in rows:
             try:
                 if doing == "remove":
                     out = await service.remove(sub, rid, name=name)
                     row = out["removed"]
-                    if row.get("tags"):
-                        if tags is None:
-                            tags = await service.tags(sub)
-                        ids, _missing = collection_tags.ids_for([str(t) for t in row["tags"]], tags)
-                    else:
-                        ids = []
+                    ids, _missing = collection_tags.ids_for([str(t) for t in row.get("tags") or []], tags)
                     kept.append(
                         {
                             "name": row["name"],
@@ -3060,6 +2802,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                             "condition": row.get("condition") or "",
                             "language": row.get("lang") or "EN",
                             "tag_ids": ids,
+                            "tags": list(row.get("tags") or []),
                             "purchase_price": row.get("purchase_price"),
                         }
                     )
@@ -3068,49 +2811,78 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 done += 1
             except CollectionError as exc:
                 if exc.kind in STOP_KINDS:
-                    if done or failed:
-                        # part went: the page says so before the refusal's own notice
-                        exc.args = (f"{_cards(done)} changed before Archidekt stopped answering: {exc}",)
-                    raise
+                    unsure = _may_have_landed(exc)
+                    if not (done or failed or unsure):
+                        raise
+                    text = (
+                        f"{_cards(done)} {'removed' if doing == 'remove' else 'changed'}, then it stopped: "
+                    )
+                    text += refusals.sentence(exc)
+                    if unsure:
+                        text += (
+                            f" “{name or rid}” was being sent when it stopped, so it may have gone "
+                            "through too."
+                        )
+                    return bulk_notice(
+                        sub, "error", text + refusals.could_not_change(failed), undo=undo_token()
+                    )
                 failed.append(f"{name or rid} ({exc})")
         if doing == "remove":
             text = f"{_cards(done)} removed from your binder."
-            undo = _keep_undo(sub, kept) if kept else ""
+            undo = undo_token()
         else:
             text = f"{BULK_SAID[doing]} on {_cards(done)}."
             undo = ""
-        if failed:
-            text += f" {len(failed)} could not be changed: " + "; ".join(failed[:5])
-            if len(failed) > 5:
-                text += f"; and {len(failed) - 5} more"
-            text += "."
+        text += refusals.could_not_change(failed)
         return bulk_notice(sub, "ok" if done else "error", text, undo=undo)
 
     async def bulk_restore(sub: str, token: str | None) -> str:
-        """Undo of a bar's Remove: the kept rows added back (their printing, tags and price paid)."""
         hit = bulk_undos.pop(token or "", None)
         if hit is None or hit[0] != sub or time.monotonic() - hit[1] > BULK_UNDO_TTL:
             return bulk_notice(sub, "error", "That Undo is no longer available.")
-        out = await service.add(sub, hit[2], source="manual", trusted=True, limit=MAX_BULK_ROWS)
+        out: dict[str, Any] = {}
+        gone = 0
+
+        def count(n: int) -> None:
+            nonlocal gone
+            gone = n
+
+        try:
+            await service.add(
+                sub,
+                hit[2],
+                source="manual",
+                trusted=True,
+                limit=MAX_BULK_ROWS,
+                result=out,
+                on_item=count,
+            )
+        except CollectionError as exc:
+            n = len(out.get("added") or [])
+            unsure = exc.in_flight is not None
+            rest = hit[2][gone + unsure :]
+            text = f"{_cards(n)} put back in your binder, then it stopped: {refusals.sentence(exc)}"
+            if unsure:
+                text += (
+                    f" “{hit[2][gone]['name']}” was being sent when it stopped, so it may be back already; "
+                    "check your binder for it."
+                )
+            if rest:
+                text += f" Undo puts back the {'last one' if len(rest) == 1 else f'other {len(rest)}'}."
+            return bulk_notice(sub, "error", text, undo=_keep_undo(sub, rest) if rest else "")
         n = len(out["added"])
         text = f"{_cards(n)} are back in your binder." if n != 1 else "1 card is back in your binder."
         if out["skipped"]:
             text += f" {len(out['skipped'])} could not be added back."
         return bulk_notice(sub, "ok" if n else "error", text)
 
-    # -- an import or a restore, in the background (collection_bulk) -------------------------------
-    # One job per member at a time, its state in the database: the page polls
-    # /collection/api/import/{id} for its strip, and a job that stopped (or was stopped by a
-    # restart) offers Resume.
     from . import collection_bulk
 
     jobs = collection_bulk.BulkJobs(service)
-    state.collection_jobs = jobs  # type: ignore[attr-defined]
+    state.collection_jobs = jobs
     tasks: set[asyncio.Task[Any]] = set()
-    # "Work it out now" on the Value widget: the member's first whole read, in the background
-    # (PriceService.first_read), one per member at a time
     first_reads: set[str] = set()
-    first_read_failed: set[str] = set()  # the last "Work it out now" could not read the Binder
+    first_read_failed: set[str] = set()
 
     def start_first_read(sub: str) -> None:
         if sub in first_reads or state.prices is None:
@@ -3155,7 +2927,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 f"{'restore' if restore else 'import'} stopped at {line} {done + 1:,} of {of:,}: {reason}."
             )
             if (job.get("result") or {}).get("in_flight"):
-                # its write was out when it stopped: Archidekt may have taken it (collection_bulk)
                 return (
                     f"{said} That {line}'s card was being sent when it stopped, so it may already be "
                     "in your binder; everything before it is. Resume checks your binder for it first, "
@@ -3198,7 +2969,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         )
 
     def job_result(job: dict[str, Any]) -> dict[str, Any]:
-        """The page's notice for a job that ended or stopped (import_result_html)."""
         items = job["items"]
         result = job.get("result") or {}
         done = int(job["done"])
@@ -3214,20 +2984,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         return got
 
     def held_view(held: dict[str, Any], lq: dict[str, Any], view: str | None) -> dict[str, Any]:
-        """A held Binder page brought up to the member's own writes since it was read, with every
-        count the page shows from one place: ``got`` and ``whole`` as the page draws them (the
-        listing's rows and total; the widgets' count and rows), the cards added since to put
-        first (``added``: newest first, marked) and the line about the ones it can't place.
-
-        The binder holds the entries read, less the ones removed since (on this page or not), plus
-        the ones added since. An unfiltered listing is the whole binder, so its total is that
-        number in any order; a filtered one keeps its own total as read (less the removals it
-        showed), plus the added cards it shows. The added cards go first only where the listing
-        is newest first from its first entry: Recently added newest first, the price sort before
-        the first daily price check (listing falls back to Recently added, highest first meaning
-        newest first), and a tag filter (always newest first). A name or tag filter shows the
-        added cards that match it, as CollectionService.tagged matches. Never a row the page
-        already holds; a price only from the gateway's own."""
         got, whole = dict(held["got"]), dict(held["whole"])
         added = held.get("added") if isinstance(held.get("added"), dict) else {}
         have = {r.get("id") for r in got.get("rows") or [] if isinstance(r, dict)}
@@ -3245,13 +3001,12 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 collection_tags.same_name(str(t), lq["tag"]) for t in r.get("tags") or []
             )
 
-        # newest first from the top: the order Archidekt would put a new record first in
         fallback = lq["sort"] == "price" and got.get("out") is not None and not lq["tag"]
         newest_order = bool(lq["tag"]) or (lq["dir"] == "desc" and (lq["sort"] == "added" or fallback))
         newest = newest_order and not lq["offset"]
         rows_kept = [kept[str(i)] for i in reversed(ids) if str(i) in kept]
         matching = [r for r in rows_kept if fits(r)]
-        unknown = len(ids) - len(rows_kept)  # beyond what is kept: counted, never shown
+        unknown = len(ids) - len(rows_kept)
         shown_rows: list[dict[str, Any]] = []
         if newest:
             shown_rows = [{**r, "held_added": True} for r in matching]
@@ -3266,11 +3021,10 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         if isinstance(got.get("shown"), int):
             got["shown"] += len(shown_rows)
         got["total"] = int(got.get("total") or 0) + len(shown_rows) if filtered else binder
-        # the widgets: the binder's count, and the rows they count from with the added ones first
         rows_now = [{**r, "held_added": True} for r in rows_kept] + list(whole.get("rows") or [])
         whole["count"] = binder
         whole["rows"] = rows_now
-        if len(rows_now) < binder:  # some it can't see: copies and foils aren't counted
+        if len(rows_now) < binder:
             whole["has_next"] = True
         line = ""
         if out_n:
@@ -3280,8 +3034,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 text = f"{cards} since {verb} shown here: the newest {HELD_ADDED_ROWS:,} are."
                 line = strip(text, "info")
             else:
-                where = "on this page" if newest_order else "in this order"  # a later page of it
-                # the sort named outright: an address without one opens in the remembered sort
+                where = "on this page" if newest_order else "in this order"
                 from urllib.parse import urlencode
 
                 qs = {k: lq[k] for k in ("q", "tag") if lq[k]} | {"sort": "added", "dir": "desc"}
@@ -3295,13 +3048,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         return {"got": got, "whole": whole, "added": shown_rows, "line": line, "binder": binder}
 
     def strip(text: str, kind: str, *, html: bool = False, remember: str = "", link: str = "") -> str:
-        """A notice strip at the top of the page, with a × to close (the page's script hides it).
-        ``remember``: a name the script keeps the close under on this browser, so the strip stays
-        closed on later visits (the price-sort note, re-audit N10). The strip is a flex row of two:
-        the × and the body (``.nt``: the words, with an import result's list or a bulk Undo), so the
-        body takes the room beside the × whatever it holds (audit C1: as loose text and a list it
-        was two items, the × on a row of its own or the list beside the words). ``link``: the body
-        is one link to that address (the added-cards line, audit N4)."""
         x = (
             "<button type='button' class='nx' aria-label='Close' title='Close' data-dismiss>"
             f"{icon('x')}</button>"
@@ -3322,8 +3068,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         return out
 
     def page_address(qp: Any) -> str:
-        """The Binder's address as looked at (its view, sort and filters), without the notice
-        a redirect put in it: where a form on the page (Undo) comes back to (audit F-9)."""
         keep = [(k, v) for k, v in qp.multi_items() if k not in ("ok", "err", "t", "r", "add")]
         return "/collection" + (f"?{urlencode(keep)}" if keep else "")
 
@@ -3381,12 +3125,9 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             return ""
         return strip(msgs[code], "ok" if code in ("added", "removed", "updated", "imported") else "error")
 
-    # One Binder (binder_hub.py) shows the notice of a bulk change it sent here, Undo included
-    state.collection_notice = notice  # type: ignore[attr-defined]
+    state.collection_notice = notice
 
     def head(actions_html: str = "", *, sub: str = "", total: int | None = None) -> str:
-        # Binder's switch (Cards | Lists | Watchlist) names the page, with the counts it knows:
-        # this page's total, and how many cards the member watches (one count query)
         badges: dict[str, int] = {}
         if total is not None:
             badges["/collection"] = total
@@ -3414,9 +3155,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         )
 
     def listing_query(qp: Any, request: Request | None = None, sub: str | None = None) -> dict[str, Any]:
-        """The list's address: name filter, sort and direction, offset (the old ``page`` too).
-        With ``request`` and ``sub``, the sort is the one remembered on the account when the
-        address names none, and a pick from this site is remembered (prefs.sort_choice)."""
         q = _clean(qp.get("q"), 80)
         if request is not None and sub:
             sort, direction = prefs.sort_choice(
@@ -3464,26 +3202,17 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         return f"{base}?{urlencode(qs)}" if qs else base
 
     def priced() -> bool:
-        """Prices are kept (the watchlists are on: state.prices)."""
         return getattr(state, "prices", None) is not None
 
     def by_price(sub: str, lq: dict[str, Any]) -> bool:
-        """The address asks for the price sort and the Binder was read whole: the rows come from
-        that read, not from Archidekt."""
         if lq["sort"] != "price" or not priced():
             return False
         info = service.binder.info(sub)
         return info is not None and info.get("read_at") is not None
 
     async def listing(sub: str, lq: dict[str, Any]) -> dict[str, Any]:
-        """The rows the address asks for: a screenful (SHOWN) from the Archidekt page that holds
-        the offset, with what Load more needs (shown, total, has_more). Sorted by price: from the
-        Binder as last read whole (binder_prices), with no Archidekt read; before that first read,
-        in the default order. Rows carry their price when prices are kept."""
         offset = lq["offset"]
         if lq.get("tag"):
-            # one tag: the Binder read whole and filtered here (CollectionService.tagged), newest
-            # first whatever the sort
             got = await service.tagged(sub, lq["tag"], q=lq["q"], offset=offset, limit=SHOWN)
             rows = service.binder.with_prices([dict(r) for r in got["rows"]]) if priced() else got["rows"]
             shown = offset + len(rows)
@@ -3541,7 +3270,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         view, remember = prefs.view_choice(state.db, sub, request, "collection", ("grid", "list"), "grid")
         view_in_link = view if qp.get("view") in ("grid", "list") else None
         csrf = _csrf(s, sid) or ""
-        # the Add cards box comes open on the old address and after an add or import
         result = qp.get("ok") or qp.get("err")
         add_tab = (
             "import"
@@ -3564,7 +3292,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             "unreadable",
         )
         notes = notice(result, sub=sub, token=qp.get("r") or qp.get("t"), csrf=csrf, back=page_address(qp))
-        # prices kept: opening the Binder puts it in the daily price check (binder_prices)
         if priced():
             service.binder.seen(sub, _price_clock())
             value = service.binder.value(sub)
@@ -3577,8 +3304,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 )
         else:
             value, reading = None, False
-        # the member's import or restore: its strip while it runs or after it stopped, and once it
-        # has ended, what it did (shown once, wherever the member opens the Binder next)
         job = jobs.job(sub)
         if job is not None and job["state"] == "done":
             jobs.finish(sub)
@@ -3592,15 +3317,11 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 strip("That import is no longer running. The cards it added are in your binder.", "ok")
                 + notes
             )
-        # the profile (the Visibility line by the title) is read beside the collection, not after
-        # it: one wait on Archidekt for the page, not two in a row
         profile_read = asyncio.ensure_future(profile_or_none(state.decks, sub))
-        # the member's last good read of this listing, kept through their writes: shown dated
-        # while Archidekt can't be asked (decks.short_reads.last), as the deck page shows a deck
         last_key = ("binder", json.dumps(lq, sort_keys=True, default=str))
         held: tuple[float, Any] | None = None
-        added_rows: list[dict[str, Any]] = []  # cards added since the held copy was read, shown first
-        added_line = ""  # and the line about the ones it can't place
+        added_rows: list[dict[str, Any]] = []
+        added_line = ""
         try:
             got = await listing(sub, lq)
             whole = (
@@ -3615,7 +3336,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             notes_html = f"<div id='col-notes'>{notes}</div>" if notes else ""
             if (plan := busy_plan(exc)) is not None and (held := state.decks.short_reads.last(sub, last_key)):
                 got, whole = held[1]["got"], held[1]["whole"]
-                # the member's own writes since it was read (CollectionService._wrote)
                 amended = bool(held[1].get("amended"))
                 seen = held_view(held[1], lq, view_in_link)
                 got, whole = seen["got"], seen["whole"]
@@ -3633,7 +3353,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                     + notes
                 )
             elif plan is not None:
-                # the Binder keeps its title and notes; the busy strip sits where the list goes
                 busy = page(
                     "Binder",
                     head() + notes_html + busy_body(plan, same_url(request), "your binder"),
@@ -3696,7 +3415,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         add_box = add_box_html(
             csrf, tab=add_tab, open=open_add, defaults=prefs.choices(state.db, sub, prefs.BINDER_ADD)
         )
-        # the Visibility line by the title (profile_page): the profile as read a short while ago
         vis = collection_visibility(
             await profile_read,
             csrf,
@@ -3724,9 +3442,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 + restore_box
             )
         else:
-            # The head's More menu (the deck page's pattern): Export CSV, then the destructive
-            # Clear binder… as its red last item. Clear binder is a proposal; its review page holds
-            # the typed confirmation (actions.py). Add cards stays the one orange button.
             clear_form = (
                 "<form method='post' action='/collection' class='clearf'>"
                 f"<input type='hidden' name='csrf' value='{_esc(csrf)}'>"
@@ -3793,9 +3508,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
 
     @server.custom_route("/collection/api/rows", methods=["GET"], include_in_schema=False)
     async def api_rows(request: Request) -> Response:
-        """The next screenful for the Load more button, or (``offset`` 0) the first screenful of a
-        name filter as the member types: the rows as the page draws them, the count line and the
-        Load more block to put in place of the page's."""
         who = api_user(request, write=False)
         if isinstance(who, Response):
             return who
@@ -3831,7 +3543,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         )
 
     def remember_add(sub: str, data: dict[str, Any]) -> None:
-        """Keep the Add box's finish, condition and language for next time (prefs.BINDER_ADD)."""
         choice = {
             "finish": data.get("finish") if data.get("finish") in FINISHES else "nonfoil",
             "condition": data.get("condition") if data.get("condition") in CONDITIONS[1:] else "NM",
@@ -3840,8 +3551,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         prefs.save(state.db, sub, prefs.BINDER_ADD, choice)
 
     def with_defaults(sub: str, items: Any) -> Any:
-        """A card menu's or the scan page's add asks no finish, condition or language: each item
-        that names none gets the member's remembered ones (prefs.BINDER_ADD)."""
         kept = prefs.choices(state.db, sub, prefs.BINDER_ADD)
         if not kept or not isinstance(items, list):
             return items
@@ -3855,14 +3564,15 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
 
     @server.custom_route("/collection", methods=["POST"], include_in_schema=False)
     async def collection_post(request: Request) -> Response:
-        """The page's own forms (no script needed): add by name, one more, one fewer, remove."""
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, "/collection")
         data = await form(request)
         back = _safe_next(data.get("next") or "/collection")
-        if not back.startswith(("/collection", "/binder")):  # One Binder's bulk changes come back there
+        if not back.startswith(("/collection", "/binder")):
             back = "/collection"
+        if data.get("too_long"):
+            return RedirectResponse("/collection?err=toomany", status_code=303)
         if not check_csrf(sid, data):
             return RedirectResponse(f"{back}{'&' if '?' in back else '?'}err=expired", status_code=303)
         action = data.get("action", "")
@@ -3872,8 +3582,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
 
                 text = _clean(data.get("name"), 200)
                 qty = str(data.get("quantity", "1")).strip()
-                # Copies up to MAX_QUANTITY (the text's own reader stops at 999); a count typed
-                # before the name ("3 Sol Ring") counts when Copies is left at 1
                 copies = min(MAX_QUANTITY, max(1, int(qty))) if is_digits(qty) else 1
                 parsed = parse_text(text) if text else []
                 if not parsed:
@@ -3915,13 +3623,10 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                     code = "err=toomany" if "at most" in str(exc) else "err=unreadable"
                     code += "&r=" + keep_result(sub, {"refused": str(exc)[:REFUSAL_CHARS]})
                     return RedirectResponse(f"{back}{'&' if '?' in back else '?'}{code}", status_code=303)
-                # in the background: the page shows its progress (a hundred lines are minutes of
-                # paced Archidekt calls, too long for one request)
-                service._user_id(sub)  # not linked: said at once
+                service._user_id(sub)
                 service._writes_on()
                 have = jobs.job(sub)
                 if have is not None and have["state"] in ("running", "paused", "stopped"):
-                    # one at a time: the one there is goes on (or waits for Resume or Done)
                     return RedirectResponse(
                         f"/collection?err=busyimport&import={have['id']}", status_code=303
                     )
@@ -3941,8 +3646,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                     if ended is not None:
                         code = "err=imported&r=" + keep_result(sub, job_result(ended))
             elif action == "clear":
-                # the whole binder: a proposal that only the member's press on its review page
-                # applies, in every approval mode (actions.py clear_collection)
                 current_client.set(BROWSER_CLIENT_ID)
                 try:
                     made = await service.decks.propose_action(sub, "clear_collection")
@@ -3959,7 +3662,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                     "language": data.get("language", "EN"),
                     "purchase_price": data.get("purchase_price", ""),
                 }
-                if data.get("tags_shown") == "1":  # the boxes were on the form: the ticked ones
+                if data.get("tags_shown") == "1":
                     fields["tags"] = [k[4:] for k, v in data.items() if k.startswith("tag:") and v]
                 await service.update(sub, rid, fields, name=_clean(data.get("name"), 200))
                 code = "ok=updated"
@@ -4013,7 +3716,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         )
 
     def binder_copy(sub: str, snap_id: str) -> dict[str, Any] | None:
-        """A copy of the member's Binder kept before a clear (collection_bulk.clear), else None."""
         snap = state.db.get_snapshot(snap_id[:60], sub) if snap_id else None
         return snap if collection_bulk.is_binder_snapshot(snap) else None
 
@@ -4030,9 +3732,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
 
     @server.custom_route("/collection/restore", methods=["POST"], include_in_schema=False)
     async def restore_binder(request: Request) -> Response:
-        """History's Restore to my binder: every entry of a copy kept before a clear added back,
-        as a background job with the import's strip on the Binder page (resumable, paced). A Binder
-        that is not empty asks first: the copies are added to what is there, never replace it."""
         sub, sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, "/history")
@@ -4054,7 +3753,7 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
                 return restore_refused(sub, sid, "That copy of your binder holds no cards.")
             if data.get("confirm") != "1":
                 now = int((await service.page(sub))["count"])
-                if now:  # the question is a box on the Binder page (restore_box_html)
+                if now:
                     return RedirectResponse(f"/collection?restore={snap_id}", status_code=303)
         except CollectionError as exc:
             if exc.kind == "writes_disabled":
@@ -4065,7 +3764,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
 
     @server.custom_route("/collection/snapshots/{snap_id}.csv", methods=["GET"], include_in_schema=False)
     async def binder_copy_csv(request: Request) -> Response:
-        """A copy of the Binder kept before a clear, as a CSV (History's Download CSV)."""
         sub, _sid = browser_session(state, request)
         if not sub:
             return login_redirect_here(request, "/history")
@@ -4083,7 +3781,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             },
         )
 
-    # -- JSON for the page script and the scan page ----------------------------------------------
     @server.custom_route("/collection/api/add", methods=["POST"], include_in_schema=False)
     async def api_add(request: Request) -> Response:
         who = api_user(request, write=True)
@@ -4093,16 +3790,28 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         if isinstance(data, Response):
             return data
         source = data.get("source") if data.get("source") in ("scan", "manual", "assistant") else "manual"
+        out: dict[str, Any] = {}
         try:
             items = data.get("items") or data.get("cards")
             if source == "manual":
                 items = with_defaults(who[0], items)
-            out = await service.add(who[0], items, source=source)
+            await service.add(who[0], items, source=source, result=out)
             out["message"] = added_text(out.get("added") or [])
             if source == "scan" and service.scan is not None and isinstance(data.get("scan_session"), str):
-                # The scan was the draft for these cards; saved, it has done its job.
                 service.scan.store.delete(data["scan_session"][:60], who[0])
         except CollectionError as exc:
+            unsure = exc.in_flight
+            if out.get("added") or unsure is not None:
+                said = refusals.sentence(exc)
+                if out.get("added"):
+                    said = f"{added_text(out['added'])} Then it stopped: {said}"
+                if unsure is not None:
+                    where = "its count may have gone up" if unsure["before"] else "it may be in your binder"
+                    said += (
+                        f" “{unsure['name']}” was being sent when it stopped, so {where} already; check "
+                        "before you add it again."
+                    )
+                exc.args = (said,)
             return _fail(exc)
         return JSONResponse({"ok": True, **out}, headers=NO_STORE)
 
@@ -4116,9 +3825,8 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             return data
         try:
             rid = _rid(request.path_params["rid"])
-            name = _clean(data.get("name"), 200)  # the card's name: one filtered read finds the record
+            name = _clean(data.get("name"), 200)
             if "delta" in data:
-                # the stepper: one more or one fewer than Archidekt holds now (two tabs add up)
                 delta = data.get("delta")
                 if not isinstance(delta, int) or isinstance(delta, bool) or abs(delta) > MAX_QUANTITY:
                     raise CollectionError("invalid", "Delta must be a whole number.")
@@ -4150,7 +3858,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
 
     @server.custom_route("/collection/api/import/{jid}", methods=["GET"], include_in_schema=False)
     async def api_import(request: Request) -> Response:
-        """An import's progress, for its strip on the page (static/collection.js polls it)."""
         who = api_user(request, write=False)
         if isinstance(who, Response):
             return who
@@ -4159,7 +3866,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
             return JSONResponse({"ok": False, "error": "not_found", "message": "no such import"}, 404)
         nxt = "/collection" if job["state"] == "stopped" else ""
         if job["state"] == "done":
-            # ended: its result goes with the address the page's script opens (shown once)
             jobs.finish(who[0])
             said = job_result(job)
             code = "ok=imported" if said.get("added") else "err=nothingimported"
@@ -4167,7 +3873,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         return JSONResponse(
             {
                 "ok": True,
-                # "failed": a stop (the page then offers Resume); the page's script reloads on both
                 "state": "failed" if job["state"] == "stopped" else job["state"],
                 "done": job["done"],
                 "of": job["total"],
@@ -4179,8 +3884,6 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
 
     @server.custom_route("/collection/api/value", methods=["GET"], include_in_schema=False)
     async def api_value(request: Request) -> Response:
-        """The Value widget while "Work it out now" reads the whole Binder, for the page to follow
-        (static/collection.js): whether the read still runs, and the widget as it stands."""
         who = api_user(request, write=False)
         if isinstance(who, Response):
             return who
@@ -4216,10 +3919,8 @@ def add_collection_tools(server: MCPServer, service: CollectionService) -> None:
         token = get_access_token()
         if token is None or not token.subject:
             raise RuntimeError("no authenticated user on this request")
-        # The proposing client is recorded on the proposal, and only that client may apply it
-        # over MCP: without this the assistant could never apply its own collection proposal.
         current_client.set(token.client_id)
-        page_turn.set(False)  # an app's request, not a member's page (archidekt.page_turn)
+        page_turn.set(False)
         return token.subject
 
     def _err(exc: CollectionError) -> dict[str, Any]:
@@ -4301,8 +4002,6 @@ def add_collection_tools(server: MCPServer, service: CollectionService) -> None:
         return {"ok": True, "cards": out["rows"], **{k: v for k, v in out.items() if k != "rows"}}
 
     async def _removals(sub: str, remove: Any) -> list[dict[str, Any]]:
-        """Resolve ``remove`` entries ({id | name, quantity?}) against the collection now, so the
-        review rows name the cards and copies that will go."""
         if remove is None:
             return []
         if not isinstance(remove, list) or len(remove) > 100:
@@ -4348,8 +4047,6 @@ def add_collection_tools(server: MCPServer, service: CollectionService) -> None:
         return out
 
     async def _tagging(sub: str, tag: Any) -> list[dict[str, Any]]:
-        """Resolve ``tag`` entries ({id | name, tags}) against the binder now: one row per record,
-        with its tags before, after, and the names the member has no tag for yet (made at apply)."""
         if tag is None:
             return []
         if not isinstance(tag, list) or len(tag) > MAX_ITEMS_PER_CALL:
@@ -4400,9 +4097,6 @@ def add_collection_tools(server: MCPServer, service: CollectionService) -> None:
     async def _apply_tags(
         sub: str, entries: list[dict[str, Any]], progress: dict[str, Any], result: dict[str, Any]
     ) -> list[str]:
-        """The tag changes of an approved proposal: a tag that does not exist yet is made first
-        (its color Archidekt's color tag default), then each entry's tags are set. Mismatches in
-        Archidekt's answers are returned, not raised."""
         from .account_lists import DEFAULT_TAG_COLOR
 
         wanted = {n.casefold(): n for e in entries for n in e.get("tags") or []}
@@ -4436,14 +4130,10 @@ def add_collection_tools(server: MCPServer, service: CollectionService) -> None:
         return wrong
 
     async def apply_changes(sub: str, changes: dict[str, Any], progress: dict[str, Any]) -> dict[str, Any]:
-        """Apply an approved ``collection`` proposal: the stored adds go through service.add (the
-        same path as the page), the stored removals by record id. A scan the adds came from is
-        removed once every card went in. Called by DeckService under its Archidekt slot."""
         adds = changes.get("add") or []
         tag_entries = changes.get("tag") or []
         result: dict[str, Any] = {"added": [], "skipped": [], "removed": [], "tagged": []}
-        expected: dict[Any, int | None] = {}  # record id -> copies it should now hold (None: gone)
-        # each record written counts one (CollectionService._run), of every add, removal and tagging
+        expected: dict[Any, int | None] = {}
         progress["of_entries"] = len(adds) + len(changes.get("remove") or []) + len(tag_entries)
         tag_wrong: list[str] = []
         try:
@@ -4462,8 +4152,6 @@ def add_collection_tools(server: MCPServer, service: CollectionService) -> None:
                 )
                 left = int(gone["row"]["quantity"]) if gone.get("row") else None
                 before = int(gone["removed"]["quantity"])
-                # as an added row: quantity is what the record holds now (0 once it is gone),
-                # with the copies it held before and the copies this removal took
                 result["removed"].append(
                     {
                         **gone["removed"],
@@ -4477,16 +4165,17 @@ def add_collection_tools(server: MCPServer, service: CollectionService) -> None:
                 tag_wrong = await _apply_tags(sub, tag_entries, progress, result)
         except CollectionError as exc:
             raise DeckError(exc.kind, str(exc), retry_after=archidekt_wait(exc)) from exc
-        result["verified"], result["mismatches"] = await _read_back(sub, expected)
+        result["verified"], result["mismatches"] = await settled(
+            lambda: _read_back(sub, expected), lambda seen: any(OTHER_COUNT in m for m in seen[1])
+        )
         if tag_wrong:
             result["verified"] = False
             result["mismatches"] = list(result["mismatches"]) + tag_wrong
         return result
 
+    OTHER_COUNT = ": expected "
+
     async def _read_back(sub: str, expected: dict[Any, int | None]) -> tuple[bool, list[str]]:
-        """Read the collection again, as every deck apply reads its deck again, and compare each
-        record the apply touched with the copies it should now hold. Not verified when the
-        re-read fails or a record is out of reach (past the pages read)."""
         if not expected:
             return True, []
         try:
@@ -4494,7 +4183,7 @@ def add_collection_tools(server: MCPServer, service: CollectionService) -> None:
         except CollectionError as exc:
             return False, [f"could not read the binder back: {exc}"]
         have = {r.get("id"): r for r in rows}
-        all_read = len(rows) < 10 * COLLECTION_PAGE_SIZE  # else a missing record may sit further on
+        all_read = len(rows) < 10 * COLLECTION_PAGE_SIZE
         wrong: list[str] = []
         for rid, want in expected.items():
             rec = have.get(rid)
@@ -4505,7 +4194,7 @@ def add_collection_tools(server: MCPServer, service: CollectionService) -> None:
             if got != want:
                 name = row_out(rec)["name"] if rec is not None else f"record {rid}"
                 wrong.append(
-                    f"{name}: expected {want if want is not None else 'gone'}, found {got or 'none'}"
+                    f"{name}{OTHER_COUNT}{want if want is not None else 'gone'}, found {got or 'none'}"
                 )
         return not wrong, wrong
 
@@ -4564,7 +4253,6 @@ def add_collection_tools(server: MCPServer, service: CollectionService) -> None:
         session_id = None
         warnings: list[str] = []
         try:
-            # applied to the linked Archidekt account: without one it never could be (0.7.46 audit)
             service.decks._token(sub)
         except DeckError as exc:
             return _result({"ok": False, "error": exc.kind, "message": str(exc)})
@@ -4574,7 +4262,7 @@ def add_collection_tools(server: MCPServer, service: CollectionService) -> None:
 
                 try:
                     read = parse_text(text)
-                except ScanError as exc:  # too many lines or characters: a refusal, like resolve_cards
+                except ScanError as exc:
                     raise CollectionError(exc.kind, f"{exc} Nothing was changed.") from exc
                 items += [
                     {
@@ -4613,9 +4301,6 @@ def add_collection_tools(server: MCPServer, service: CollectionService) -> None:
         except CollectionError as exc:
             return _result(_err(exc))
         warnings += await _finish_warnings(adds, service.scan)
-        # the names checked as a deck edit's adds are (0.7.46 audit): no card at all refuses the
-        # change; one Archidekt doesn't have, or nothing could check, makes it high risk, so no
-        # assistant applies it unasked. A scanned card (scryfall_id) is a card already.
         names = await service.decks.check_new_names(
             sub, [str(a.get("name") or "") for a in adds if not a.get("scryfall_id")]
         )
@@ -4651,7 +4336,6 @@ def add_collection_tools(server: MCPServer, service: CollectionService) -> None:
                 + ", so this change waits for the user."
             )
         try:
-            # the source and scan id travel with the proposal so the apply can drop the scan
             p = await service.decks.propose_collection(
                 sub,
                 adds,

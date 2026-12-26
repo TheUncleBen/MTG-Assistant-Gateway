@@ -1,5 +1,3 @@
-"""MCP tools: account status, reading decks and lists, proposals, applying and snapshots."""
-
 from __future__ import annotations
 
 import json
@@ -121,21 +119,13 @@ class CustomCardChange(BaseModel):
 
 
 MAX_PROPOSALS_PAGE = 100
-# get_deck's largest answer: whole-application audit (get_deck) measured a 2,500-row deck at 111 KB
-# in the default view and 1.69 MB in full with rules text
 MAX_DECK_RESULT = 200_000
-# list_my_decks' note when the member's card packages couldn't be read, so none is marked
 PACKAGES_UNREAD = (
     "Card packages couldn't be read from Archidekt just now, so decks and packages can't be told apart."
 )
-# list_my_decks' note when the folder tree couldn't be read, so decks Archidekt listed by folder id
-# only have no folder name
 FOLDER_NAMES_UNREAD = (
     "Folder names couldn't be read from Archidekt just now, so some decks show no folder here."
 )
-# list_my_decks' note when entries were left out because their owner couldn't be read. Such a list
-# is kept for a minute (decks.DECK_LIST_PARTIAL) and the assistant has no Try again that rereads it,
-# unlike My decks, so the note says when asking again can help.
 LIST_UNREADABLE = (
     "Your deck list couldn't be read from Archidekt. The gateway keeps this answer for a minute; "
     "ask again after that."
@@ -147,7 +137,6 @@ LIST_PARTLY_UNREADABLE = (
 MAX_SNAPSHOTS_PAGE = 100
 
 
-# propose_new_deck and check_new_deck, for a commander-format deck with no commander marked
 NO_COMMANDER_WARNING = (
     "The deck has no commander: no card is in its Commander category. Put the commander's line "
     "under a Commander heading (or give it category Commander), or the deck has no color identity "
@@ -158,9 +147,8 @@ NO_COMMANDER_WARNING = (
 def _page(
     key: str, fetch: Callable[[int, int], list[Any]], limit: int, offset: int, most: int
 ) -> dict[str, object]:
-    """One page of a list: one row more than asked is read to know whether another page follows."""
     limit = max(1, min(int(limit), most))
-    offset = min(max(0, int(offset)), 10**9)  # a huge skip is an empty page, never an error
+    offset = min(max(0, int(offset)), 10**9)
     got = fetch(limit + 1, offset)
     more = len(got) > limit
     return {
@@ -172,8 +160,6 @@ def _page(
 
 
 def _shown_map(shown: Any, ids: list[str]) -> dict[str, dict[str, Any]]:
-    """The statuses a card showed for the changes it applies, kept only for those changes and
-    only in the expected shape (anything else is dropped, as if the card sent none)."""
     out: dict[str, dict[str, Any]] = {}
     if not isinstance(shown, dict):
         return out
@@ -189,7 +175,6 @@ def _shown_map(shown: Any, ids: list[str]) -> dict[str, dict[str, Any]]:
     return out
 
 
-# what a reject or withdraw answers: the proposal closed, not its change again
 CLOSED_KEYS = (
     "proposal_id",
     "kind",
@@ -207,8 +192,6 @@ CLOSED_KEYS = (
 )
 
 
-# left out of an apply's answer: the change itself (the proposal's card and review page show
-# it) and what only mattered while it waited
 APPLIED_DROP = frozenset(
     {
         "rows",
@@ -229,18 +212,15 @@ APPLIED_DROP = frozenset(
 
 
 def apply_short(p: dict[str, Any]) -> dict[str, Any]:
-    """apply_proposal's answer: how the apply went, without the change it applied again."""
     return {k: v for k, v in p.items() if k not in APPLIED_DROP}
 
 
 def closed_short(p: dict[str, Any]) -> dict[str, Any]:
-    """A reject's or withdraw's answer: which proposal, now closed, and that nothing was sent."""
     out = {k: p[k] for k in CLOSED_KEYS if p.get(k) not in (None, "")}
     return {"ok": True, **out, "message": "Closed. Nothing was sent to Archidekt."}
 
 
 def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
-    """Register the deck, proposal and snapshot tools."""
     _closed_at = h._closed_at
     _proposal = h._proposal
     _sub = h._sub
@@ -261,8 +241,6 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
     async def account_status() -> dict[str, object]:
         status = state.decks.status(_sub())
         out = {k: status[k] for k in ACCOUNT_STATUS_FIELDS if k in status}
-        # two sentences for the assistant (A7); the full list of what each mode applies is on the
-        # account page, and each proposal's assistant_may_apply settles it per change
         live = state.decks.live
         out["approval_mode_note"] = modes.assistant_note(
             str(out["approval_mode"]),
@@ -291,27 +269,21 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
         packages: Literal["include", "only", "none"] = "include",
     ) -> dict[str, object]:
         try:
-            # folder names filled in before the folder filter, which matches on the name
             rows = await state.decks.list_decks(_sub(), folder_names=True)
         except DeckError as exc:
             return _tool_error(exc)
-        # entries Archidekt listed without a readable owner are left out: say so, and when asking
-        # again can help, so the assistant doesn't present a partial list as the whole one
         unreadable = int(getattr(rows, "unreadable", 0) or 0)
         notes = [LIST_PARTLY_UNREADABLE if len(rows) > 0 else LIST_UNREADABLE] if unreadable else []
         if getattr(rows, "folder_names_unread", False):
-            notes.append(FOLDER_NAMES_UNREAD)  # no silent empty folder
+            notes.append(FOLDER_NAMES_UNREAD)
         if packages != "include":
-            # one more listing, only when asked: the packages page's own (the deck list stays one read)
-            rows = [dict(d) for d in rows]  # marked and filtered here, never in the shared list
+            rows = [dict(d) for d in rows]
             if not await state.decks.mark_packages(_sub(), rows):
                 return {"ok": False, "error": "upstream", "message": PACKAGES_UNREAD}
         note = " ".join(notes) or None
         if name_contains:
             rows = [d for d in rows if name_contains.strip().lower() in str(d.get("name", "")).lower()]
         if deck_format:
-            # by Archidekt's format, so "edh" finds the commander decks; a name Archidekt doesn't have is
-            # refused, never answered with an empty list that reads as "no such decks"
             want = deck_format.strip().lower()
             if want not in FORMAT_IDS:
                 return _tool_error(
@@ -361,8 +333,6 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
         out = deck_out(deck, include_text=bool(include_text), view=view)
         size = len(pydantic_core.to_json(out, fallback=str))
         if size > MAX_DECK_RESULT:
-            # a 2,500-row deck in full with its rules text is well over a megabyte in one answer:
-            # refused with the smaller view that answers, never cut without saying so
             smaller = (
                 "without include_text"
                 if include_text
@@ -416,8 +386,6 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
         }
 
     def _scan_warnings(session: dict[str, Any]) -> list[str]:
-        """The scan session's cards that were matched by a corrected name (the user confirms them)
-        and the ones with no card yet, which are left out (the user picks or drops them)."""
         out = []
         missing = []
         for it in session.get("items", []):
@@ -446,14 +414,12 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
         folder: str | None,
         warnings: list[str],
     ) -> dict[str, Any]:
-        """propose_new_deck's and check_new_deck's inputs in the service's spelling: the folder by
-        id, a scan session as its list (its guessed names added to ``warnings``), the JSON as text."""
         folder_id = await state.decks.folder_named(sub, folder) if folder else None
         if scan_session:
             session = _scan_session(sub, scan_session)
             decklist_text = session["decklist_text"]
             warnings += _scan_warnings(session)
-        if isinstance(json_text, dict):  # an assistant may pass the deck object itself
+        if isinstance(json_text, dict):
             json_text = json.dumps(json_text)
         return {
             "deck_format": deck_format,
@@ -465,16 +431,10 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
         }
 
     def _size_warning(deck_format: str, rows: list[dict[str, Any]]) -> str | None:
-        size = sum(
-            int(r.get("qty") or 0)
-            for r in rows
-            if r.get("kind") == "add" and r.get("zone") != "side"  # maybeboard rows do not count
-        )
+        size = sum(int(r.get("qty") or 0) for r in rows if r.get("kind") == "add" and r.get("zone") != "side")
         return deck_stats.size_problem(str(deck_format).lower(), size)
 
     def _commander_warning(deck_format: str, changes: dict[str, Any]) -> str | None:
-        """A deck in a commander format with no card in its Commander category: Archidekt makes it,
-        but the deck has no commander (no colour identity, no command zone in the tests)."""
         fmt = str(deck_format).lower()
         if changes.get("package") or fmt not in deck_stats._COMMANDER_FORMATS:
             return None
@@ -625,7 +585,6 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
             problems.append({"error": exc.kind, "message": str(exc)})
         out: dict[str, Any] = {"ok": True, "name": name, "deck_format": deck_format, "problems": problems}
         if plan is not None:
-            # the checks propose_new_deck makes (as check_deck_changes makes a deck edit's)
             names = await state.decks.check_new_names(
                 sub, [str(c.get("name") or "") for c in plan["changes"]["cards"]]
             )
@@ -770,7 +729,7 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
         try:
             raw = [deck_change_for_service(c) for c in changes]
             out = await state.decks.check_plan(_sub(), deck_id, raw)
-            if "amend" in out:  # in the spelling amend_proposal takes
+            if "amend" in out:
                 out["amend"]["changes"] = [change_for_assistant(c) for c in out["amend"]["changes"]]
             return {"ok": True, **out}
         except DeckError as exc:
@@ -950,12 +909,11 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
         deck_id: Annotated[str | None, Field(description="Only this deck's (ID or URL).")] = None,
     ) -> CallToolResult:
         try:
-            in_chat = s.apply_in_chat and token_may_write()  # no codes for a read-only token
+            in_chat = s.apply_in_chat and token_may_write()
             data, meta = state.decks.waiting_board(_sub(), deck_id, in_chat=in_chat)
         except DeckError as exc:
             return _card_result(_tool_error(exc), None)
         res = _card_result(data, None)
-        # the model reads it as text, like a proposal; the card reads the structured content
         res.content = [TextContent(type="text", text=waiting_text(data))]
         if meta:
             res.meta = meta
@@ -976,8 +934,6 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
     async def confirm_waiting(
         proposal_ids: list[str], approval: str, shown: dict[str, Any] | None = None
     ) -> CallToolResult:
-        # shown: proposal id -> {"status", "status_at"} as the card showed them. A change held
-        # since is left out and reported as not sent, the rest are applied.
         try:
             sub = _sub()
             if not s.apply_in_chat:
@@ -1036,8 +992,6 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
         title="Read a proposal from its chat card",
         description=("For the proposal card in the chat only; the assistant uses proposal_status."),
         annotations={"readOnlyHint": True, "openWorldHint": False},
-        # the card's own read (a running apply's progress, an amend, a newer card): offered to the
-        # card only, so a model's status check draws no card (proposal_status is the model's)
         meta=dict(CARD_READ_META),
     )
     async def get_proposal(
@@ -1054,8 +1008,6 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
                 {"ok": True, **_closed_at(state.decks.describe(_sub(), proposal_id))},
                 read=True,
                 rows_limit=rows_limit,
-                # a card that names no number was drawn before card numbers: it is an older card
-                # once this app has drawn a numbered one (0 is below every card's number)
                 reader_seq=card_seq or 0,
             )
         except DeckError as exc:
@@ -1218,7 +1170,6 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
             "idempotentHint": True,
             "openWorldHint": True,
         },
-        # no card of its own (owner decision 0.7.46): the card the proposal drew follows it
         meta=dict(APPLY_TOOL_META),
     )
     async def apply_proposal(proposal_id: str, ctx: Context) -> dict[str, object]:
@@ -1227,22 +1178,15 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
             if s.writes_enabled:
                 p = state.decks.describe(sub, proposal_id)
                 if p["state"] == "pending" and not p["assistant_may_apply"]:
-                    # The member's approval mode (modes.py) wants their own press. A client with
-                    # URL elicitation (Claude Code) gets a one-tap "open the review page" prompt
-                    # and the gateway waits a little for the member's Apply there.
                     done = await apply_on_review_page(ctx, lambda: state.decks.describe(sub, proposal_id))
                     if done is not None:
                         return apply_short(with_words_note(done))
-            # The service re-checks the mode and the risk itself, so there is no way around it.
-            # A proposal stored with a formatted document (0.7.26) is applied as its words
             return apply_short(
                 with_words_note({"ok": True, **(await state.decks.apply(sub, proposal_id, via="mcp"))})
             )
         except DeckError as exc:
             out = _tool_error(exc)
             if exc.kind == "browser_required":
-                # the user's own press is needed: which proposal, where, and nothing else (its
-                # card is already in the chat)
                 out = {**out, "proposal_id": proposal_id}
             return out
 
@@ -1285,9 +1229,6 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
         shown_status_at: int | None = None,
         reason: str | None = None,
     ) -> CallToolResult:
-        # shown_status: the status the card showed ("" for none). A change held since is refused
-        # and nothing is sent, even when the card could not read the change again. shown_status_at:
-        # when that status was set, so a change held for a new cause since is refused too.
         try:
             sub = _sub()
             if not s.apply_in_chat:
@@ -1307,7 +1248,6 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
                 raise DeckError("invalid", "decision must be approve or reject.")
             state.decks.check_approval(sub, proposal_id, approval)
             if decision == "reject":
-                # the reason the member typed on the card, kept with the rejection
                 why = str(reason)[:REJECT_REASON_MAX] if isinstance(reason, str) else None
                 return _card_result(
                     _closed_at({"ok": True, **state.decks.reject(sub, proposal_id, via="app", reason=why)}),
@@ -1321,8 +1261,6 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
         except DeckError as exc:
             out = _tool_error(exc)
             if "state" not in out:
-                # The card shows the proposal as it now is (failed after an apply that
-                # failed, pending after a refusal that left it so), never a stale Pending.
                 try:
                     out["state"] = state.decks.describe(_sub(), proposal_id)["state"]
                 except DeckError:
@@ -1344,11 +1282,6 @@ def add_deck_tools(state: AppState, h: SimpleNamespace) -> None:
         meta=dict(CONFIRM_TOOL_META),
     )
     async def undo_proposal(proposal_id: str, approval: str) -> CallToolResult:
-        """The card's Undo of the change it applied (0.7.46 re-audit QG-18, QOL-01): the review
-        page's Undo with the card's code in place of the page's form, applied at once (a restore
-        of the snapshot taken before that apply; it can itself be undone). Refused when more
-        than that change would go back (a later change to the deck, or an edit made on Archidekt
-        since): the review page shows what goes back, and its Undo asks first."""
         try:
             sub = _sub()
             review_url = f"{s.public_url}/proposals/{proposal_id}"

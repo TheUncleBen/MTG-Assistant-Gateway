@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MTG Assistant Gateway</string>
-    <!-- Launcher label (the full name is cut to about 12 characters or wrapped on most launchers). -->
     <string name="launcher_name">MTG Gateway</string>
 
     <string name="setup_title">Your gateway</string>
@@ -11,9 +10,7 @@
     <string name="setup_continue">Continue</string>
     <string name="setup_checking">Checking %1$s…</string>
     <string name="setup_unreachable">Could not reach that address. Check the spelling and your connection.</string>
-    <!-- The HTTP status goes to the log (SetupActivity), not into the message. -->
     <string name="setup_not_gateway">That address answered, but it does not look like an MTG gateway.</string>
-    <!-- GatewayUrl.normalize's reasons (SetupActivity maps GatewayUrl.Problem to these). -->
     <string name="setup_bad_empty">Enter the gateway address.</string>
     <string name="setup_bad_invalid">That is not a valid address.</string>
     <string name="setup_bad_http">The address must start with https://.</string>
@@ -37,11 +34,9 @@
     <string name="update_other_key">Version %1$s has a different signing key, so it can\'t update this app. See the Android app page.</string>
     <string name="update_download_failed">The update did not download completely. Try again later.</string>
     <string name="update_not_an_app">The downloaded file is not the expected version of this app, so it was not saved.</string>
-    <!-- Why saving failed goes to the log (Updater), not into the toast. -->
     <string name="update_save_failed">The update could not be saved to Downloads. Try again later.</string>
     <string name="update_checking">Checking for app updates…</string>
     <string name="fab_label">Menu</string>
-    <!-- Push notifications (NotifyService). -->
     <string name="notify_connected">Always connected</string>
     <string name="notify_connected_text">The app stays connected to your gateway, so push notifications arrive while it is closed.</string>
     <string name="notify_channel_messages">Push notifications from your gateway</string>
@@ -49,7 +44,6 @@
     <string name="notify_channel_connection">Connection to your gateway</string>
     <string name="notify_channel_connection_text">Android shows this quiet notification while the app listens for your push notifications.</string>
     <string name="notify_permission_denied">Push notifications are off for this app. Turn them on in Android\'s settings.</string>
-    <!-- Launcher shortcuts, as the web manifest has them (companion_shell.py). -->
     <string name="shortcut_decks">Decks</string>
     <string name="shortcut_scan">Scan</string>
     <string name="shortcut_scan_long">Open the scan page</string>
@@ -78,7 +72,6 @@
     <string name="scan_page_slow">The scan page did not answer in time. Tap Done and check the page.</string>
     <string name="scan_page_missing">This gateway has no scan page.</string>
     <string name="page_elsewhere">A page from another site tried to open inside the app and was stopped. Tap Retry to go back to your gateway.</string>
-    <!-- A share or a copied link the app does not open. %1$s is the link's host (link_other_gateway, clip_other). -->
     <string name="link_other_gateway">Not opened: %1$s. Only gateway links and archidekt.com deck links open here.</string>
     <string name="link_discord_message">Discord shared the message, not the deck. Share the archidekt.com link itself.</string>
     <string name="link_none_shared">No https link was shared. Use Open a copied link on the Account page.</string>
@@ -90,7 +83,6 @@
     <string name="shoot">Shoot</string>
     <string name="done">Done</string>
     <string name="torch">Flash</string>
-    <!-- The Flash and Auto toggles say their state in words (NEW-WORDING 28). -->
     <string name="torch_state_on">Flash: On</string>
     <string name="torch_state_off">Flash: Off</string>
     <string name="auto_state_on">Auto: On</string>
@@ -100,7 +92,6 @@
     <string name="zoom">Zoom</string>
     <string name="exposure">Exposure</string>
     <string name="camera_none">No back camera found.</string>
-    <!-- The CameraX error code goes to the log (CameraPanel), not into the message. -->
     <string name="camera_error">The camera stopped working. Close it and try again.</string>
     <string name="status_no_flash">Hold the phone about 15 cm (6 in) from the card, the card in the dashed box, then tap Shoot.</string>
     <string name="status_strength">Flash brightness is adjustable on this phone. Hold the phone about 15 cm (6 in) from the card, the card in the dashed box, then tap Shoot.</string>
@@ -127,20 +118,16 @@
     <string name="status_ocr_unavailable">Text recognition could not be loaded, so names cannot be read. Tap Done and type them on the page.</string>
     <string name="scan_failed">Scan failed: %1$s</string>
     <string name="scan_photo_lost">The app couldn’t hand the photo to the page. Tap Shoot to try again.</string>
-    <!-- What one shot came to (ShotLine): %1$s is the card's name, %2$s its set and number as " (FRC 21)" or empty. -->
     <string name="shot_found">Found “%1$s”%2$s. Tap Done to add it on the page; Shoot again replaces it.</string>
     <string name="shot_found_paused">Found “%1$s”%2$s. Auto paused: tap Done to check it on the page.</string>
-    <!-- %1$s is the name as read. -->
     <string name="shot_no_match">No match for “%1$s”. Tap Done to pick from the suggestions or type the name, or shoot again.</string>
     <string name="shot_no_match_paused">No match for “%1$s”. Auto paused: tap Done to pick from the suggestions or type the name.</string>
     <string name="shot_blurred">No match: the picture is blurred. Hold the phone still, about 15 cm (6 in) from the card, and shoot again.</string>
-    <!-- %1$s is the page's own reason, such as “Found the card but could not read its name. …” -->
     <string name="shot_unreadable">Couldn’t read this one. %1$s</string>
     <plurals name="cards">
         <item quantity="one">%d card</item>
         <item quantity="other">%d cards</item>
     </plurals>
-    <!-- The deck page's Share (DeckShare.kt): the sheet's title is the deck's name. -->
     <string name="share_open_archidekt">Open on Archidekt</string>
     <string name="share_copy_gateway">Copy gateway link</string>
     <string name="share_copy_list">Copy deck list</string>

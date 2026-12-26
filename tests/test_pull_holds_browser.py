@@ -1,8 +1,3 @@
-"""0.7.47 audit AO2: pull to refresh reaches every app page now, so a page that holds work a pull
-would lose says so (window.mtgHolds, static/topbar.js): the editor while it has staged changes, the
-deck page while a save is on its way. In headless Chromium with the app's user agent and a stub of
-its bridge. Skipped without Chromium."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -11,6 +6,7 @@ import pytest
 
 from .test_deck_menu_browser import Server, _chromium, _page
 from .test_deck_views_browser import _held, _open_menu
+from .waits import open_page
 
 pytest.importorskip("playwright")
 
@@ -42,7 +38,7 @@ def test_the_deck_page_holds_the_pull_while_a_save_is_on_its_way(server: Server)
     _chromium()
     with sync_playwright() as p:
         browser, page, errors = _app_page(p, server)
-        page.goto(f"{server.base}/decks/42?view=text", wait_until="networkidle")
+        open_page(page, f"{server.base}/decks/42?view=text")
         assert page.evaluate(MAY) is True
         row = page.locator(".deckview .row[data-card='Cultivate']").first
         held = _held(server)

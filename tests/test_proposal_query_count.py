@@ -1,8 +1,3 @@
-"""The proposals listings ask the database a fixed number of times for the links between proposals
-and for the connected apps' names, however many rows they show (Database.read_ahead): the
-proposals page (proposals_view.gather), list_proposals and the waiting board (board_lines) used
-to run proposal_links three times and the two client tables twice for every row."""
-
 from __future__ import annotations
 
 import re
@@ -30,8 +25,6 @@ def _counted(db: Any):
 
 
 def _links(statements: list[str]) -> int:
-    # reads of the links table (the board's hold sweep updates proposals with a link subquery; that
-    # is a fixed few statements per request, not one per row)
     return sum(1 for s in statements if s.startswith("SELECT") and "FROM proposal_links" in s)
 
 
@@ -44,7 +37,7 @@ async def _signed_in(stack) -> str:
     db.upsert_user("user-1", email="a@example.test", name="Alice", preferred_username="alice", groups=[])
     db.save_link("user-1", username="alice", user_id="77", secret_enc="enc")
     db.save_client("app-1", {"client_name": "Claude"})
-    seed_history(db, "user-1", now=int(time.time()))  # 60 proposals, 15 of them waiting
+    seed_history(db, "user-1", now=int(time.time()))
     return "user-1"
 
 
@@ -55,7 +48,6 @@ async def test_the_proposals_page_reads_links_and_app_names_once_for_any_number_
         page = proposals_view.gather(gw, sub)
     assert len(page["items"]) == 60 and len(page["waiting_order"]) == 15
     assert _links(all_rows) == 1 and _clients(all_rows) == 2, (_links(all_rows), _clients(all_rows))
-    # fewer rows: the same number of these queries (one for the links, one per client table)
     for pid in [it["id"] for it in page["items"]][:40]:
         with db.tx() as c:
             c.execute("DELETE FROM proposals WHERE id = ?", (pid,))
@@ -81,8 +73,6 @@ async def test_list_proposals_and_the_board_read_links_and_names_once(stack) -> 
 
 
 async def test_a_link_written_inside_a_read_ahead_is_seen_by_the_next_lookup(stack) -> None:
-    """The read-ahead is dropped when a link is written inside its block, so a listing that
-    links two proposals and asks again reads the link it just made."""
     sub = await _signed_in(stack)
     db = stack.h.db
     a, b = [r["id"] for r in db.proposal_index(sub)][:2]
@@ -95,8 +85,6 @@ async def test_a_link_written_inside_a_read_ahead_is_seen_by_the_next_lookup(sta
 
 
 async def test_a_read_ahead_of_more_than_500_proposals_still_answers_the_last_ones(stack) -> None:
-    """proposal_links reads at most 500 ids at once: the read-ahead reads in slices of that size,
-    so a long listing's 501st row still shows its links instead of "no links"."""
     sub = await _signed_in(stack)
     db = stack.h.db
     a, b = [r["id"] for r in db.proposal_index(sub)][:2]

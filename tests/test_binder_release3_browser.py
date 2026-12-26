@@ -1,7 +1,3 @@
-"""Binder tags and Clear binder in a browser (parity release 3, 0.7.46): the Tag drop-down filters
-on change, the Details box ticks the row's own tags and saves the ticked ones in place, its boxes
-are 44 px tall, and nothing sticks out at phone and desktop widths, light and dark."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -10,6 +6,7 @@ import pytest
 
 from .test_overflow_sweep_browser import MEASURE
 from .test_printing_picker_browser import Server, _chromium, _page
+from .waits import open_page, page_ready
 
 pytest.importorskip("playwright")
 
@@ -49,10 +46,9 @@ def test_the_tag_filter_and_the_details_tags_fit(server: Server, width: int, the
     _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme=theme, touch=width < 900)
-        page.goto(f"{server.base}/collection?view=list", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=list")
         assert page.evaluate(MEASURE) == [], width
         if width < 600:
-            # on a phone the tag filter lives in the Filters sheet, with the size and Clear filters
             page.locator(".spanel .sp-open").click()
             page.locator("#sp-filters.open").wait_for()
             assert page.locator("#sp-filters #col-tag").is_visible()
@@ -60,7 +56,6 @@ def test_the_tag_filter_and_the_details_tags_fit(server: Server, width: int, the
             page.wait_for_function("() => !document.querySelector('#sp-filters.open')")
         else:
             assert page.locator("#col-tag").is_visible()
-        # Clear binder… lives in the head's More menu (test_polish3_0746_browser has the menu)
         page.locator(".ui-head .acts details.colmore > summary").click()
         clear = page.locator("details.colmore button[value=clear]")
         assert clear.is_visible() and clear.bounding_box()["height"] >= 44
@@ -76,9 +71,9 @@ def test_the_details_box_ticks_and_saves_tags_and_the_filter_applies_on_change(s
     tags = _seed(server)
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 412, touch=True)
-        page.goto(f"{server.base}/collection?view=grid", wait_until="networkidle")
+        open_page(page, f"{server.base}/collection?view=grid")
         rows = page.locator("#cards > li[data-id]")
-        tagged = rows.last  # the oldest: tagged Trade
+        tagged = rows.last
         rid = int(tagged.get_attribute("data-id"))
         tagged.locator(".kebab").click()
         menu = page.locator(".ctxmenu")
@@ -97,12 +92,11 @@ def test_the_details_box_ticks_and_saves_tags_and_the_filter_applies_on_change(s
             " && document.querySelector('#col-notes .notice.ok').textContent.includes('saved')"
         )
         assert server.ark.collections["alice"][rid]["tags"] == [tags["Keep"]]
-        # the drop-down (in the phone's Filters sheet) applies on change: only the entry tagged Keep
         page.locator(".spanel .sp-open").click()
         page.locator("#sp-filters.open").wait_for()
         page.select_option("#sp-filters #col-tag", "Keep")
         page.wait_for_url("**/collection?**tag=Keep**")
-        page.wait_for_load_state("networkidle")
+        page_ready(page, idle=True)
         assert page.locator("#cards > li[data-id]").count() == 1
         assert page.locator(f"#cards > li[data-id='{rid}']").count() == 1
         assert errors == []

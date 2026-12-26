@@ -1,17 +1,11 @@
-"""Checks the browser tests share: a hostile deck name (long, unbroken, right-to-left text and
-emoji) and the WCAG contrast of an element's text against what is behind it."""
-
 from __future__ import annotations
 
-# long and unbroken, right-to-left Hebrew and Arabic, emoji (one of them a ZWJ sequence)
 HOSTILE = (
     "Superlongunbrokendecknamewithoutanyspaceatall שלום עולם مرحبا بالعالم 🃏🔥🧙‍♂️ "
     "Aesi, Tyrant of Gyre Strait: Lands Matter Big Ramp Value Pile"
 )
 
 
-# WCAG contrast of an element's text against what is behind it: the translucent backgrounds of it
-# and its ancestors laid over the first opaque one
 CONTRAST = """
 (el) => {
   const rgb = (s) => {

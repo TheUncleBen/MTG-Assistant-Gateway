@@ -8,27 +8,32 @@
 <style>
 /*@BASE@*/
 h2{font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:12px 0 6px}
-.bars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;align-items:end;height:116px;
-  padding:6px 4px 0;background:var(--bg2);border-radius:var(--radius)}
-.bars .col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+
+.bars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;align-items:end;min-height:116px;
+  padding:6px 4px 2px;background:var(--bg2);border-radius:var(--radius);box-sizing:border-box}
+.bars .col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0}
 .bars .n{font-size:.6875rem;font-variant-numeric:tabular-nums;color:var(--text);font-weight:600;line-height:1.3}
 .bars .bar{width:100%;max-width:34px;background:var(--blue);border-radius:3px 3px 0 0;min-height:2px}
 .bars .mv{font-size:.6875rem;color:var(--muted);line-height:1.6}
 .colours{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.colours li{display:grid;grid-template-columns:4.6em minmax(0,1fr) auto;align-items:center;gap:8px;font-size:.8125rem}
+
+.colours li{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:.8125rem}
+.colours li > :first-child{flex:0 0 4.6em}
+.colours .track{flex:1 1 6em;min-width:6em}
+.colours .v{flex:1 0 auto;text-align:right}
 .colours .track{height:10px;background:var(--bg2);border-radius:999px;overflow:hidden;border:1px solid var(--border)}
 .colours .fill{display:block;height:100%;border-radius:999px}
 .colours .fill.W{background:#f8f1d8}.colours .fill.U{background:#9bc8e8}.colours .fill.B{background:#4b4a4a}
 .colours .fill.R{background:#e49977}.colours .fill.G{background:#97c498}.colours .fill.C{background:#c9c6bd}
-.colours .v{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap;font-size:.75rem}
+.colours .v{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.75rem;overflow-wrap:break-word}
 ul.facts{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
 ul.facts li{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;border-top:1px solid var(--border);font-size:.8125rem}
 ul.facts li:first-child{border-top:0}
 ul.facts li > span:first-child{color:var(--muted);min-width:0}
-/* a value stays whole ("2 · 0 · 0"); on a narrow card the label wraps instead */
+
 ul.facts li b{font-weight:600;text-align:right;white-space:nowrap;flex:none}
 ul.facts li b.unpriced{font-weight:400;color:var(--muted)}
-.verdict{margin:10px 0 0;padding:9px 11px;border-radius:var(--radius);font-size:.8125rem;overflow-wrap:anywhere}
+.verdict{margin:10px 0 0;padding:9px 11px;border-radius:var(--radius);font-size:.8125rem;overflow-wrap:break-word}
 .verdict.ok{background:var(--green-bg);color:var(--green)} .verdict.bad{background:var(--red-bg);color:var(--red)}
 .verdict.info{background:var(--bg2);color:var(--text)}
 .verdict ul{margin:6px 0 0;padding-left:18px}
@@ -56,7 +61,6 @@ ul.facts li b.unpriced{font-weight:400;color:var(--muted)}
   var KEYS = ["0", "1", "2", "3", "4", "5", "6", "7+"];
   var NAMES = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", C: "Colorless" };
   var MAX_PROBLEMS = 8;
-  // Archidekt's bracket names (bracket_view.BRACKET_NAMES)
   var BRACKETS = { 1: "Exhibition (1)", 2: "Core (2)", 3: "Upgraded (3)", 4: "Optimized (4)", 5: "cEDH (5)" };
   function bracketName(b) { return BRACKETS[b] || String(b); }
 
@@ -111,8 +115,6 @@ ul.facts li b.unpriced{font-weight:400;color:var(--muted)}
     if (legal === true) { head = "Legal" + (fmt ? " in " + fmt : "") + "."; v.className = problems.length ? "verdict info" : "verdict ok"; }
     else if (problems.length) { head = "Not legal" + (fmt ? " in " + fmt : "") + " yet."; v.className = "verdict bad"; }
     else { head = fmt ? "Checked for " + fmt + "." : "No format set, so legality was not checked."; v.className = "verdict info"; }
-    // The bracket set on the deck is the deck's bracket; Archidekt's estimate from the cards shows
-    // only when none is set, with Archidekt's own notes (as bracket_view.py does on the pages).
     var br = st.bracket_estimate || {};
     if (st.archidekt_bracket != null) lines.push("Bracket: " + bracketName(st.archidekt_bracket) + ", set on the deck.");
     else if (br.bracket != null) {
@@ -154,18 +156,12 @@ ul.facts li b.unpriced{font-weight:400;color:var(--muted)}
       $("note").className = "note";
     } else {
       if (st.mana_curve) drawCurve(st.mana_curve);
-      // older chats carry the 0.7.45 names (colour_*)
       drawColours(st.color_pips || st.colour_pips || {}, st.mana_sources || {}, st.color_identity || st.colour_identity);
       fact(facts, "Lands / nonlands", num(st.land_count) + " / " + num(st.nonland_count));
       if (st.average_mana_value != null) fact(facts, "Average mana value", String(st.average_mana_value));
-      // no card priced, no total, or a total that is not a number: "unknown", muted and plain, as the
-      // site says it (never "$0.00"; audit P4, A4). A total of 0 with no priced count (an older
-      // payload) is no price either; a partly priced deck keeps its sum and "(n of m priced)"
-      // a total is a finite JS number or a string that is wholly a number ("0" is 0): true, [5] or
-      // "12abc" are no total
       var raw = st.price_total, total = NaN;
       if (typeof raw === "number") total = raw;
-      else if (typeof raw === "string" && /^\s*-?(\d+\.?\d*|\.\d+)\s*$/.test(raw)) total = Number(raw);
+      else if (typeof raw === "string" && /^\s*-?(\d+(?:\.\d*)?|\.\d+)\s*$/.test(raw)) total = Number(raw);
       var noPrice = st.priced_cards === 0 || !isFinite(total) || (st.priced_cards == null && total === 0);
       if (noPrice) fact(facts, "Price", "unknown", "unpriced");
       else fact(facts, "Price", "$" + total.toFixed(2) + (st.priced_cards != null && num(st.priced_cards) < num(st.distinct) ? " (" + num(st.priced_cards) + " of " + num(st.distinct) + " priced)" : ""));

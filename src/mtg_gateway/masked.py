@@ -1,7 +1,3 @@
-"""Form tokens masked with fresh randomness on every page load (BREACH, compress.py): the page
-carries the mask, then the token's key XOR the mask, so no two loads show the same characters,
-while every one of them checks against the same key."""
-
 from __future__ import annotations
 
 import hmac
@@ -14,8 +10,6 @@ def mask(key: bytes) -> str:
 
 
 def matches(key: bytes, given: str) -> bool:
-    """Whether ``given`` is ``key`` masked (or ``key`` itself, unmasked, from a page drawn before
-    masking: it is the same secret). Lower-case hex digits only."""
     if not given or len(given) not in (2 * len(key), 4 * len(key)) or given.strip("0123456789abcdef"):
         return False
     raw = bytes.fromhex(given)

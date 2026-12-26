@@ -1,24 +1,4 @@
 #!/usr/bin/env bash
-# Builds the MTG Assistant Gateway Android app with Gradle and the Android SDK.
-#
-# With Android Studio installed, open android/ instead. Without it, this script fetches Google's
-# command-line tools into android/.tools/sdk (about 200 MB with the platform and build tools) and
-# accepts the SDK licences on your behalf (https://developer.android.com/studio/terms), then runs the
-# Gradle wrapper, which downloads Gradle itself and the AndroidX libraries on first use.
-#
-# Usage:
-#   android/scripts/build.sh debug                 -> android/out/mtg-assistant-gateway-debug.apk
-#   android/scripts/build.sh release               -> android/out/mtg-assistant-gateway-release.apk + .aab,
-#                                                     signed with $RELEASE_KEYSTORE / $RELEASE_KEY_ALIAS
-#                                                     ($RELEASE_STORE_PASS, $RELEASE_KEY_PASS)
-#   android/scripts/build.sh release --throwaway   -> same, signed with a fresh throwaway key written to
-#                                                     android/out/throwaway.keystore (sideloading only)
-#
-# App Links: set APP_LINKS_HOST=mtg.example.com to build the applinks flavor, which claims https links
-# to that one gateway (docs/ANDROID.md, "App Links"). Unset, the plain flavor is built.
-# UPDATE_REPO= (empty) builds an app that never looks for updates (docs/ANDROID.md, "Updates").
-#
-# Prerequisites: a JDK (17 or newer), curl, unzip, and keytool from the JDK for --throwaway.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -32,8 +12,6 @@ THROWAWAY=0
 case "$MODE" in debug|release) ;; *) echo "usage: $0 debug|release [--throwaway]" >&2; exit 2;; esac
 
 log() { printf '\n==> %s\n' "$*"; }
-# push-test.sh --prepare writes a debug-only test hook (an exported receiver) into app/src/debug; a
-# release is never built from a tree that has it.
 if [ "$MODE" = "release" ] && [ -e "$ROOT/app/src/debug" ]; then
   echo "android/app/src/debug exists (push-test.sh --prepare writes it): remove it before a release build" >&2
   exit 1
@@ -43,8 +21,6 @@ need java "install a JDK, 17 or newer"
 need curl "install curl"
 need unzip "install unzip"
 
-# ---- the Android SDK ---------------------------------------------------------------------------
-# Pinned command-line tools; the checksum was taken when first fetched and a mismatch stops the build.
 CLT_URL="https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip"
 CLT_SHA="7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -70,15 +46,12 @@ fi
 export ANDROID_HOME="$SDK"
 unset ANDROID_SDK_ROOT
 
-# ---- Gradle ------------------------------------------------------------------------------------
 FLAVOR=plain
 GRADLE_ARGS=()
 if [ -n "${APP_LINKS_HOST:-}" ]; then
   FLAVOR=applinks
   GRADLE_ARGS+=("-PappLinksHost=$APP_LINKS_HOST")
 fi
-# UPDATE_REPO=owner/name leaves the app's update check on (it asks the gateway, not GitHub); set but
-# empty: no update check. See docs/ANDROID.md, "Updates".
 if [ -n "${UPDATE_REPO+x}" ]; then
   GRADLE_ARGS+=("-PupdateRepo=$UPDATE_REPO")
 fi
@@ -93,7 +66,6 @@ if [ "$MODE" = "debug" ]; then
   exit 0
 fi
 
-# ---- release -----------------------------------------------------------------------------------
 if [ "$THROWAWAY" = 1 ]; then
   need keytool "install a JDK"
   KS="$OUT/throwaway.keystore"; ALIAS=throwaway; STOREPASS="throwaway-$(date +%s)"; KEYPASS="$STOREPASS"
@@ -112,7 +84,7 @@ else
   export RELEASE_KEYSTORE RELEASE_KEY_ALIAS RELEASE_STORE_PASS RELEASE_KEY_PASS="${RELEASE_KEY_PASS:-$RELEASE_STORE_PASS}"
 fi
 [ -f "$RELEASE_KEYSTORE" ] || { echo "keystore not found: $RELEASE_KEYSTORE" >&2; exit 1; }
-RELEASE_KEYSTORE="$(cd "$(dirname "$RELEASE_KEYSTORE")" && pwd)/$(basename "$RELEASE_KEYSTORE")" # Gradle resolves relative paths against its own project dir
+RELEASE_KEYSTORE="$(cd "$(dirname "$RELEASE_KEYSTORE")" && pwd)/$(basename "$RELEASE_KEYSTORE")"
 
 log "Building and signing the release APK and app bundle ($FLAVOR)"
 (cd "$ROOT" && ./gradlew -q ${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"} ":app:assemble${Flavor}Release" ":app:bundle${Flavor}Release")
@@ -122,10 +94,6 @@ cp "$ROOT/app/build/outputs/bundle/${FLAVOR}Release/app-$FLAVOR-release.aab" "$O
 APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)"
 [ -n "$APKSIGNER" ] || { echo "apksigner not found under $ANDROID_HOME/build-tools" >&2; exit 1; }
 "$APKSIGNER" verify --min-sdk-version 29 "$OUT/$NAME-release.apk"
-# The signing certificate's SHA-256, which the gateway's /app page and the release notes show so people
-# can check who signed what they download (docs/ANDROID.md, section 1). It is the SHA-256 of the
-# certificate in the keystore Gradle signed with; apksigner must then report the same digest for the APK.
-# apksigner's wording changes between build-tools versions, so only the digest itself is matched.
 need keytool "install a JDK"
 CERT_DER="$OUT/signing-cert.der"
 rm -f "$CERT_DER"
@@ -143,13 +111,13 @@ case "$APK_CERTS" in
 esac
 log "Signed APK: $OUT/$NAME-release.apk"
 
-# Metadata the gateway's /app page shows next to the download (see src/mtg_gateway/app_page.py).
 VERSION_NAME="$(head -1 "$ROOT/../VERSION" | tr -d '[:space:]')"
-VERSION_CODE="$(python3 -c 'import sys; a,b,c=map(int,sys.argv[1].split(".")); print(a*1000000+b*1000+c)' "$VERSION_NAME" 2>/dev/null \
-  || awk -F. '{print $1*1000000+$2*1000+$3}' <<< "$VERSION_NAME")"
+VERSION_CODE="$(python3 "$ROOT/../scripts/release_version.py" code)"
+AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)"
+[ -n "$AAPT2" ] || { echo "aapt2 not found under $ANDROID_HOME/build-tools" >&2; exit 1; }
+APK_CODE="$("$AAPT2" dump badging "$OUT/$NAME-release.apk" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -1)"
+[ "$APK_CODE" = "$VERSION_CODE" ] || { echo "the APK's versionCode $APK_CODE is not $VERSION_CODE, VERSION's code" >&2; exit 1; }
 APK_SHA="$(sha256sum "$OUT/$NAME-release.apk" | cut -d' ' -f1)"
-# package_name and cert_sha256 are also what the gateway vouches for in /.well-known/assetlinks.json
-# and what its browser sign-in hands back to (app_page.py), so a build with its own package ID needs no setting.
 PACKAGE_NAME="$(head -1 "$ROOT/app/application-id.txt" | tr -d '[:space:]')"
 printf '{"version_name": "%s", "version_code": %s, "sha256": "%s", "cert_sha256": "%s", "package_name": "%s", "size": %s, "min_sdk": 29, "target_sdk": 36, "flavor": "%s"}\n' \
   "$VERSION_NAME" "$VERSION_CODE" "$APK_SHA" "$CERT_SHA" "$PACKAGE_NAME" "$(stat -c %s "$OUT/$NAME-release.apk")" "$FLAVOR" > "$OUT/$NAME.json"

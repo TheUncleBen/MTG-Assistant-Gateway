@@ -1,22 +1,9 @@
-/* Themed dropdown lists for every single-value <select>: the browser's own pop-up list
-   is replaced by the gateway's menu panel on every page, in the Android app's WebView too. The
-   native select stays in the document (the form posts it, scripts read and set its value and
-   "change" still fires) but is hidden off-screen; a button in its place shows the chosen label
-   and opens a listbox (the ARIA select-only combobox: focus stays on the button, and
-   aria-activedescendant names the highlighted row). The list is built when it opens and thrown
-   away when it closes, so a page with many selects (the deck editor's rows) pays only one button
-   each up front; selects added later (the editor's new rows) are enhanced as they appear. Under
-   600px, or with a coarse pointer, the list is a bottom sheet. Keyboard on the button: Enter,
-   Space, Down or Up open; Down and Up move; Home and End jump; letters type ahead; Enter picks;
-   Escape and Tab close. Selects with multiple, size > 1, hidden or data-native are left alone.
-   A script that sets a select's value calls MtgSelect.refresh(select); a "change" event or a
-   form reset refreshes the label too. */
 (function () {
   "use strict";
   var counter = 0;
-  var open = null;                     // the open list: {select, btn, list, scrim, items, active, sheet}
-  var buttons = new WeakMap();          // select -> its button
-  var selects = new WeakMap();          // button -> its select
+  var open = null;
+  var buttons = new WeakMap();
+  var selects = new WeakMap();
   var typed = "", typedAt = 0;
   var sheetQuery = window.matchMedia ? window.matchMedia("(max-width:599.98px),(pointer:coarse)") : null;
 
@@ -32,7 +19,7 @@
     var btn = buttons.get(select);
     if (!btn) return;
     btn.firstChild.textContent = labelText(select) || " ";
-    btn.title = labelText(select);  // the whole label when the button has to cut it short
+    btn.title = labelText(select);
     btn.disabled = !!select.disabled;
   }
   function accessibleName(select, btn) {
@@ -45,7 +32,6 @@
       btn.setAttribute("aria-labelledby", lab.id);
       return;
     }
-    // the select sits inside its label: the label's own words name the button, not the options
     var text = "";
     Array.prototype.forEach.call(lab.childNodes, function (n) {
       if (n === select || n === btn || (n.nodeType === 1 && n.tagName === "SELECT")) return;
@@ -77,13 +63,14 @@
     buttons.set(select, btn);
     selects.set(btn, select);
     accessibleName(select, btn);
+    var why = select.getAttribute("aria-describedby");
+    if (why) btn.setAttribute("aria-describedby", why);
     refresh(select);
     btn.addEventListener("click", function () {
       if (open && open.select === select) close(); else show(select);
     });
     btn.addEventListener("keydown", onKey);
     btn.addEventListener("focusout", function () {
-      // Tab or a click elsewhere: the list goes with the focus (a tap on a row keeps the focus here)
       setTimeout(function () { if (open && open.btn === btn && document.activeElement !== btn) close(); }, 0);
     });
   }
@@ -137,11 +124,8 @@
       list.style.top = Math.max(margin, r.top - gap - list.offsetHeight) + "px";
     }
   }
-  // The sheet rises from the bottom over the page: the field the list is for (its label and
-  // button) is scrolled up above the sheet when the sheet would cover it, so the person sees
-  // what they are choosing for. The nearest box that scrolls moves, else the page.
   function keepAbove(btn, list) {
-    var field = btn.closest(".field") || btn.parentNode, top = list.getBoundingClientRect().top - 8;
+    var field = btn.closest(".field") || btn.parentNode, top = window.innerHeight - list.offsetHeight - 8;
     var r = field.getBoundingClientRect(), b = btn.getBoundingClientRect();
     if (b.bottom <= top) return;
     var need = Math.min(b.bottom - top, Math.max(0, r.top - 8));
@@ -173,9 +157,6 @@
       }
       scrim = document.createElement("div");
       scrim.className = "msel-scrim";
-      // The scrim stays until the tap's click lands on it: closing on pointerdown would remove
-      // it first and the click would fall through to whatever is under the finger (a link, a
-      // remove button). The pointerdown and the click are both swallowed here.
       scrim.addEventListener("pointerdown", function (e) { e.preventDefault(); });
       scrim.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); close(); });
       document.body.appendChild(scrim);
@@ -183,21 +164,19 @@
     document.body.appendChild(list);
     if (!sheet) place(btn, list);
     else keepAbove(btn, list);
-    // how far each box around the button was scrolled when the list opened (see the scroll closer)
     var scrolled = [];
     for (var el = btn.parentNode; el && el.nodeType === 1; el = el.parentNode) {
       scrolled.push({ el: el, top: el.scrollTop, left: el.scrollLeft });
     }
     open = { select: select, btn: btn, list: list, scrim: scrim, items: built.items, active: -1, sheet: sheet,
              scrolled: scrolled, layer: null };
-    // the open list is a layer (static/layers.js): on a phone Back closes it, not the page
     if (Layers) { var mine = open; open.layer = Layers.open({ name: "select", close: function () { if (open === mine) close(true); } }); }
     btn.setAttribute("aria-expanded", "true");
     btn.setAttribute("aria-controls", list.id);
     var current = -1;
     built.items.forEach(function (row, n) { if (row.className === "on") current = n; });
     setActive(current >= 0 ? current : firstEnabled(0, 1), true);
-    list.addEventListener("mousedown", function (e) { e.preventDefault(); });  // the focus stays on the button
+    list.addEventListener("mousedown", function (e) { e.preventDefault(); });
     list.addEventListener("click", function (e) {
       var row = e.target.closest ? e.target.closest("[role=option]") : null;
       if (row && !row.disabled) pick(built.items.indexOf(row));
@@ -250,7 +229,7 @@
       o.select.dispatchEvent(new Event("input", { bubbles: true }));
       o.select.dispatchEvent(new Event("change", { bubbles: true }));
     }
-    refresh(o.select);  // a change handler may have set the value back
+    refresh(o.select);
     if (document.body.contains(o.btn)) o.btn.focus();
   }
   function typeAhead(ch) {
@@ -258,7 +237,6 @@
     typed = now - typedAt < 600 ? typed + ch : ch;
     typedAt = now;
     var items = open.items, start = open.active, q = typed.toLowerCase();
-    // one letter repeated cycles through the names starting with it; a longer text stays on its match
     if (q.length > 1 && /^(.)\1+$/.test(q)) q = q.charAt(0);
     var from = q.length === 1 ? start + 1 : Math.max(0, start);
     for (var k = 0; k < items.length; k++) {
@@ -289,23 +267,14 @@
       case "PageDown": e.preventDefault(); setActive(Math.max(0, Math.min(open.items.length - 1, open.active + 10)), true); return;
       case "PageUp": e.preventDefault(); setActive(Math.max(0, open.active - 10), true); return;
       case "Enter": case " ": case "Spacebar": e.preventDefault(); if (open.active >= 0) pick(open.active); return;
-      // the list's own Escape: the box or menu around the button stays open
       case "Escape": e.preventDefault(); e.stopPropagation(); close(); return;
       case "Tab": close(); return;
     }
     if (key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); typeAhead(key); }
   }
   document.addEventListener("pointerdown", function (e) {
-    // a mouse list closes as soon as the pointer goes down outside it; the touch sheet waits for
-    // the click on its scrim (above), so the tap never reaches the page behind it
     if (open && !open.sheet && !open.list.contains(e.target) && e.target !== open.btn && !open.btn.contains(e.target)) close();
   }, true);
-  // A scroll that moves the button closes the list (it would be left floating away from it). A
-  // scroll event is sent a frame after the scroll itself, so the one from a scroll made before the
-  // list opened (the box bringing the button into view as it took focus) can arrive once the list
-  // is open: the button hasn't moved since, and the list stays.
-  // The offsets are compared, not the button's place on screen: a box that animates in moves the
-  // button without any scroll.
   document.addEventListener("scroll", function (e) {
     if (!open || open.sheet || open.list.contains(e.target)) return;
     var el = e.target === document ? (document.scrollingElement || document.documentElement) : e.target;
@@ -317,13 +286,9 @@
     }
   }, true);
   window.addEventListener("resize", function () { if (open) close(); });
-  // Escape with a list open closes the list only: taken first (capture), so a box around the
-  // button, or the box's own Escape on the page, never sees it
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); close(); }
   }, true);
-  // a script set the value (a "change" is dispatched), the form was reset, or a label's click or
-  // the browser's validation focused the hidden select: the button follows
   document.addEventListener("change", function (e) {
     if (e.target && e.target.tagName === "SELECT") refresh(e.target);
   }, true);

@@ -1,5 +1,3 @@
-"""Client ID Metadata Documents: URL-shaped client ids fetched under SSRF guards."""
-
 from __future__ import annotations
 
 import json
@@ -41,8 +39,6 @@ def document(**over: object) -> dict:
 
 
 class DocHost:
-    """A fake metadata host behind httpx.MockTransport; records every request."""
-
     def __init__(self) -> None:
         self.docs: dict[str, httpx.Response] = {}
         self.requests: list[str] = []
@@ -50,11 +46,10 @@ class DocHost:
 
     def serve(self, url: str = CLIENT_URL, body: object | None = None, **resp: object) -> None:
         payload = json.dumps(body if body is not None else document()).encode()
-        headers = {"content-type": "application/json", **resp.pop("headers", {})}  # type: ignore[arg-type]
+        headers = {"content-type": "application/json", **resp.pop("headers", {})}
         self.docs[url] = httpx.Response(int(resp.pop("status", 200)), content=payload, headers=headers)
 
     def handler(self, request: httpx.Request) -> httpx.Response:
-        # The gateway connects to the checked IP and names the host in SNI and the Host header.
         host = request.headers["host"]
         assert request.url.host != host, "the connection must go to the validated address"
         assert request.extensions.get("sni_hostname") == host
@@ -70,7 +65,7 @@ class DocHost:
 
     def fetcher(self, **kw: object) -> CimdFetcher:
         http = httpx.AsyncClient(transport=httpx.MockTransport(self.handler), follow_redirects=False)
-        return CimdFetcher(http=http, resolver=self.resolve, **kw)  # type: ignore[arg-type]
+        return CimdFetcher(http=http, resolver=self.resolve, **kw)
 
 
 @pytest.fixture
@@ -102,9 +97,6 @@ async def start(
     return r, verifier
 
 
-# -- unit level ---------------------------------------------------------------
-
-
 def test_embedded_ipv4_forms_are_not_public():
     from mtg_gateway.cimd import _address_is_public
 
@@ -119,7 +111,7 @@ def test_embedded_ipv4_forms_are_not_public():
         "fc00::1",
     ):
         assert not _address_is_public(bad), bad
-    assert _address_is_public("64:ff9b::5db8:d822")  # NAT64 of a public address
+    assert _address_is_public("64:ff9b::5db8:d822")
     assert _address_is_public("2606:4700::6810:84e5")
 
 
@@ -162,7 +154,6 @@ async def test_fetch_guards(docs: DocHost):
     info, ttl = await f.fetch(CLIENT_URL)
     assert info["client_name"] == "Example Assistant" and ttl == 3600
 
-    # Private, loopback and link-local answers are never fetched.
     for addr in (
         ["10.0.0.5"],
         ["127.0.0.1"],
@@ -188,13 +179,12 @@ async def test_fetch_guards(docs: DocHost):
     with pytest.raises(CimdError, match="too large"):
         await f._fetch(CLIENT_URL)
     docs.serve(headers={"cache-control": "max-age=5"})
-    assert (await f._fetch(CLIENT_URL))[1] == 300  # clamped to the floor
+    assert (await f._fetch(CLIENT_URL))[1] == 300
     with pytest.raises(CimdError, match="IP address"):
         await f._fetch("https://93.184.216.34/c.json")
     with pytest.raises(CimdError, match="resolve"):
         await f._fetch("https://unknown.example/c.json")
 
-    # A failure is remembered for a minute so a hostile client cannot make us hammer a host.
     docs.serve(status=500)
     with pytest.raises(CimdError, match="HTTP 500"):
         await f.fetch(CLIENT_URL)
@@ -209,9 +199,6 @@ async def test_fetch_guards(docs: DocHost):
     await restricted.aclose()
 
 
-# -- through the gateway -----------------------------------------------------
-
-
 async def test_metadata_advertises_cimd(gw: Harness):
     m = (await gw.http.get("/.well-known/oauth-authorization-server")).json()
     assert m["client_id_metadata_document_supported"] is True
@@ -224,19 +211,17 @@ async def test_cimd_login_end_to_end(gw: Harness, docs: DocHost):
     assert r.status_code == 302, r.text
     loc = r.headers["location"]
     assert loc.startswith("https://mtg.test/authorize/confirm?state=")
-    assert "mtg_login=" in r.headers.get("set-cookie", "")  # browser binding set as for any login
+    assert "mtg_login=" in r.headers.get("set-cookie", "")
     login_id = parse_qs(urlparse(loc).query)["state"][0]
 
     page = await gw.http.get("/authorize/confirm", params={"state": login_id})
     assert page.status_code == 200
     assert "Example Assistant" in page.text and "client.example" in page.text
-    assert "Warning" not in page.text  # https redirect, no localhost warning
-    # Browsers apply form-action to the redirect after the POST: both destinations must be allowed.
+    assert "Warning" not in page.text
     csp = page.headers["content-security-policy"]
     assert "form-action 'self' https://idp.test https://client.example" in csp
 
     csrf = re.search(r"name='csrf' value='([0-9a-f]+)'", page.text).group(1)
-    # Both buttons need the form token bound to this login.
     assert (await gw.http.post("/authorize/confirm", data={"state": login_id})).status_code == 403
     assert (
         await gw.http.post("/authorize/confirm", data={"state": login_id, "csrf": "x"})
@@ -253,7 +238,6 @@ async def test_cimd_login_end_to_end(gw: Harness, docs: DocHost):
     q = parse_qs(urlparse(done.headers["location"]).query)
     assert q["state"] == ["cs1"]
 
-    # Public client: no secret at the token endpoint.
     t = await gw.http.post(
         "/token",
         data={
@@ -271,7 +255,6 @@ async def test_cimd_login_end_to_end(gw: Harness, docs: DocHost):
     assert sse_json(r)["result"]["structuredContent"]["signed_in"] is True
     assert gw.db.get_token(tokens["access_token"], "access")["client_id"] == CLIENT_URL
 
-    # Refresh works for the public client, and the document was fetched once (cached after).
     rt = await gw.http.post(
         "/token",
         data={
@@ -300,31 +283,24 @@ async def test_cimd_localhost_redirect_shows_warning(gw: Harness, docs: DocHost)
 
 
 async def test_cimd_rejections(gw: Harness, docs: DocHost):
-    # Redirect URI not in the document.
     docs.serve()
     r, _ = await start(gw, redirect="https://attacker.example/cb")
     assert r.status_code == 400, r.text
-    # Document whose client_id does not match its URL: client unknown.
     other = "https://client.example/other.json"
     docs.serve(other, body=document())
     r, _ = await start(gw, client_id=other)
     assert r.status_code == 400 and "not found" in r.text.lower()
     assert gw.db.get_cimd_client(other) is None
-    # Hosts that resolve privately are never contacted.
     private = "https://intranet.example/c.json"
     docs.addresses["intranet.example"] = ["10.0.0.9"]
     docs.serve(private, body=document(client_id=private))
     r, _ = await start(gw, client_id=private)
     assert r.status_code == 400
     assert private not in docs.requests
-    # An http URL is not a metadata document id at all.
     r, _ = await start(gw, client_id="http://client.example/c.json")
     assert r.status_code == 400
-    # Confirmation page refuses unknown or expired logins.
     assert (await gw.http.get("/authorize/confirm", params={"state": "nope"})).status_code == 400
-    assert (
-        await gw.http.post("/authorize/confirm", data={"state": "nope"})
-    ).status_code == 403  # no form token
+    assert (await gw.http.post("/authorize/confirm", data={"state": "nope"})).status_code == 403
 
 
 async def test_cimd_can_be_disabled(tmp_path: Path, idp: FakeIdP, docs: DocHost):
@@ -337,11 +313,10 @@ async def test_cimd_can_be_disabled(tmp_path: Path, idp: FakeIdP, docs: DocHost)
 
 
 async def test_slow_drip_host_hits_one_overall_deadline(docs: DocHost):
-    """A host that answers quickly then drips bytes must not hold a fetch slot past the deadline."""
     import asyncio
     import time
 
-    async def drip(scope, receive, send):  # minimal ASGI app: headers at once, then a byte at a time
+    async def drip(scope, receive, send):
         await send(
             {
                 "type": "http.response.start",
@@ -355,14 +330,13 @@ async def test_slow_drip_host_hits_one_overall_deadline(docs: DocHost):
         await send({"type": "http.response.body", "body": b"}", "more_body": False})
 
     http = httpx.AsyncClient(transport=httpx.ASGITransport(app=drip), follow_redirects=False)
-    f = CimdFetcher(http=http, resolver=docs.resolve, timeout=0.5)  # type: ignore[arg-type]
+    f = CimdFetcher(http=http, resolver=docs.resolve, timeout=0.5)
     t = time.perf_counter()
     with pytest.raises(CimdError, match="timed out"):
         await f.fetch(CLIENT_URL)
     assert time.perf_counter() - t < 2.0
-    # The slot is free again: a second caller is not stuck behind the dripper.
-    assert f._gate._value == MAX_CONCURRENT_FETCHES  # noqa: SLF001
-    assert f._site_locks == {}  # noqa: SLF001
+    assert f._gate._value == MAX_CONCURRENT_FETCHES
+    assert f._site_locks == {}
     await f.aclose()
 
 
@@ -384,7 +358,6 @@ async def test_cimd_deny_invalidates_the_login(gw: Harness, docs: DocHost):
     q = parse_qs(back.query)
     assert q["error"] == ["access_denied"] and q["state"] == ["cs1"] and "code" not in q
 
-    # The pending login is gone: neither the page nor Approve work any more.
     assert (await gw.http.get("/authorize/confirm", params={"state": login_id})).status_code == 400
     again = await gw.http.post(
         "/authorize/confirm", data={"state": login_id, "csrf": csrf, "action": "approve", "shown": shown}
@@ -419,7 +392,6 @@ def test_malformed_authority_is_not_a_cimd_client_id():
 
 
 async def test_malformed_authority_client_id_is_a_client_error(gw: Harness, docs: DocHost):
-    """A client_id whose port or IPv6 literal does not parse is an unknown client, not a 500."""
     for bad in ("https://a.com:abc/x", "https://[::1/x"):
         r, _ = await start(gw, client_id=bad)
         assert r.status_code == 400, (bad, r.status_code, r.text)
@@ -431,20 +403,19 @@ async def test_malformed_authority_client_id_is_a_client_error(gw: Harness, docs
 
 
 async def test_compressed_metadata_document_is_refused(docs: DocHost):
-    """A gzip body would be inflated before the size cap sees it; ask for identity, refuse the rest."""
     import gzip
 
     seen: list[str | None] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request.headers.get("accept-encoding"))
-        bomb = gzip.compress(b" " * (8 * 1024 * 1024))  # 8 MiB of whitespace, about 8 KiB on the wire
+        bomb = gzip.compress(b" " * (8 * 1024 * 1024))
         return httpx.Response(
             200, content=bomb, headers={"content-type": "application/json", "content-encoding": "gzip"}
         )
 
     http = httpx.AsyncClient(transport=httpx.MockTransport(handler), follow_redirects=False)
-    f = CimdFetcher(http=http, resolver=docs.resolve)  # type: ignore[arg-type]
+    f = CimdFetcher(http=http, resolver=docs.resolve)
     with pytest.raises(CimdError, match="compressed"):
         await f.fetch(CLIENT_URL)
     assert seen == ["identity"]
@@ -452,9 +423,6 @@ async def test_compressed_metadata_document_is_refused(docs: DocHost):
 
 
 async def test_slow_hostile_hosts_cannot_lock_out_a_healthy_client():
-    """Hanging metadata hosts may delay other sign-ins but never get a healthy client_id refused:
-    each site gets one slot, a caller that never got a slot is told "busy" without that being
-    remembered, and a timeout is not negative-cached."""
     import asyncio
 
     hang = {"evil.example"}
@@ -472,9 +440,8 @@ async def test_slow_hostile_hosts_cannot_lock_out_a_healthy_client():
         return ["93.184.216.34"]
 
     http = httpx.AsyncClient(transport=httpx.MockTransport(handler), follow_redirects=False)
-    f = CimdFetcher(http=http, resolver=resolve, timeout=0.3)  # type: ignore[arg-type]
+    f = CimdFetcher(http=http, resolver=resolve, timeout=0.3)
 
-    # Many hanging fetches against one attacker site hold one slot; the healthy client still loads.
     attack = [asyncio.create_task(f.fetch(f"https://evil.example/c{i}")) for i in range(10)]
     await asyncio.sleep(0.05)
     info, _ = await f.fetch(CLIENT_URL)
@@ -482,22 +449,19 @@ async def test_slow_hostile_hosts_cannot_lock_out_a_healthy_client():
     assert calls.count("evil.example") == 1
     await asyncio.gather(*attack, return_exceptions=True)
 
-    # Every slot taken (by as many attacker sites): the healthy caller is told "busy", and nothing
-    # is remembered against its URL, so it works as soon as a slot is free again.
     for _ in range(MAX_CONCURRENT_FETCHES):
-        await f._gate.acquire()  # noqa: SLF001
+        await f._gate.acquire()
     other = "https://other.example/client.json"
     with pytest.raises(CimdThrottled, match="busy"):
         await f.fetch(other)
-    assert other not in f._failures  # noqa: SLF001
+    assert other not in f._failures
     for _ in range(MAX_CONCURRENT_FETCHES):
-        f._gate.release()  # noqa: SLF001
+        f._gate.release()
     assert (await f.fetch(other))[0]["client_id"] == other
 
-    # A timed-out fetch is not remembered either: once its host answers again, it works at once.
     with pytest.raises(CimdError, match="timed out"):
         await f.fetch("https://evil.example/again")
     hang.clear()
     assert (await f.fetch("https://evil.example/again"))[0]["client_name"] == "Example Assistant"
-    assert f._site_locks == {} and f._gate._value == MAX_CONCURRENT_FETCHES  # noqa: SLF001
+    assert f._site_locks == {} and f._gate._value == MAX_CONCURRENT_FETCHES
     await f.aclose()

@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The pages' plain (outline) button, for the camera sheet: 3dp radius, 1dp border in the muted
-     text colour, no fill; a light ripple while pressed; a fainter border while disabled. -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/ripple_on_dark">
     <item>
         <selector>

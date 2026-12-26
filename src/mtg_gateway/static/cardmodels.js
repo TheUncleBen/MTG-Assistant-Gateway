@@ -1,8 +1,3 @@
-// The Card models page (card_models_view.py): the search by card name, a card's row opened by the
-// page's address (#m-<card>: the card viewer and the report link to one card), Remove, which asks
-// first with the shared confirm box and then submits the page's hidden form, and the actions the
-// row's menu offers (static/menus.js calls window.MtgCardModels). Without this script the page does
-// the same with its own confirm box (?remove=).
 (function () {
   "use strict";
   var page = document.querySelector(".mm-page");
@@ -26,7 +21,6 @@
   }
   if (q) q.addEventListener("input", filter);
 
-  // #m-<card>: that card's row, open and in view
   function openFromHash() {
     var id = decodeURIComponent((location.hash || "").slice(1));
     if (!/^m-/.test(id)) return;
@@ -80,7 +74,7 @@
       var btn = li.querySelector(".copybtn");
       if (!btn) return;
       var d = li.querySelector("details");
-      if (d) d.open = true;  // the press's "Copied" is seen on the row's own button
+      if (d) d.open = true;
       btn.click();
     },
     remove: remove

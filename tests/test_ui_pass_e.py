@@ -1,13 +1,3 @@
-"""The 0.7.44 UI review's page-side fixes (the independent review of 0.7.43): the plain words on
-Account, Notifications and My lists (L17, L1); the Account switches' hidden labels and the Price
-sources row (M2); a thread page's Forum › group › section trail once its section's list has been
-read (L11), its line before Open on Archidekt (L12), the forum front page without the section
-chips (L13); a thread's reply count agreeing with the section table (L20); the phone rows' one
-second line (M6); the New package box's details as New deck's (L10); no Custom mark beside the
-name in the list rows (L16); the Package panel's Budget in the controls' column (L15); a count
-on every My lists tab on a first visit (L7); and the icons the box and the menu scripts carry
-(L3, L4)."""
-
 from __future__ import annotations
 
 import copy
@@ -52,10 +42,8 @@ async def test_the_words_say_only_what_the_gateway_knows(member: Browser, stack:
     assert "A JPEG or PNG up to 1 MB." in prof and "Only you can change it" not in prof
     page = (await member.http.get("/account/details/email")).text
     mail = _card(page, "email")
-    # the inverted switch reads the right way round: on means notifications
     assert "Archidekt alerts</label>" in mail and esc("Shows Archidekt's alerts in the bell.") in mail
     assert "Turn off" not in mail and "Turns off" not in mail
-    # on means notifications: the switch is checked exactly when Archidekt's "no notifications" is off
     off = bool(stack.ark.account.profile("alice")["accountSettings"].get("noArchidektNotifications"))
     checked = "id='pr-site_notifications' type='checkbox' name='on' value='1' checked" in mail
     assert checked is (not off)
@@ -68,7 +56,6 @@ async def test_the_words_say_only_what_the_gateway_knows(member: Browser, stack:
     assert "bell holds" not in notes
     lists = (await member.http.get("/lists/custom")).text
     assert "Cards you made on Archidekt." in lists and "made up" not in lists
-    # the card viewer's note on a custom card (static/cardview.js): no claim about price lists
     js = (await member.http.get("/static/cardview.js")).text
     assert "Custom card, made on Archidekt: not on Scryfall, and not counted in the deck's price here." in js
     assert "or in price lists" not in js
@@ -77,7 +64,6 @@ async def test_the_words_say_only_what_the_gateway_knows(member: Browser, stack:
 async def test_the_account_switches_and_the_price_sources_row(member: Browser) -> None:
     page = (await member.http.get("/account/details/email")).text
     mail = _card(page, "email")
-    # each switch names itself for a reader only: the row's bold label is the one shown
     assert "<span class='sr-only'>Other members can contact me</span>" in mail
     assert "sw-text" not in page
     assert mail.count("class='ui-row sw'") == 4
@@ -91,8 +77,6 @@ async def test_a_thread_page_knows_its_section_once_the_list_has_been_read(
     member: Browser, stack: Stack
 ) -> None:
     ark = stack.ark
-    # the front page's listing first, as a member gets there: a trail is stored only under the
-    # names Archidekt's own listing gives (security review 0.7.44 S-02)
     assert (await member.http.get("/forum")).status_code == 200
     r = await member.http.get(SECTION)
     assert r.status_code == 200
@@ -101,13 +85,10 @@ async def test_a_thread_page_knows_its_section_once_the_list_has_been_read(
     assert "href='/forum'>Forum</a>" in crumbs
     assert "href='/forum#group-Archidekt'>Archidekt</a>" in crumbs
     assert "href='/forum/Archidekt/General'>General</a>" in crumbs
-    # a thread no section list has named yet: the trail is Forum alone (Archidekt's thread data
-    # carries no section)
     ark.forum_threads[790002] = {"title": "Fresh thread", "section": "General", "type": 0, "owner": "amy"}
     page = (await member.http.get("/forum/thread/790002")).text
     crumbs = re.search(r"<nav class='crumbs'.*?</nav>", page).group(0)
     assert crumbs.count("<a ") == 1 and "General" not in crumbs
-    # the title, its line, then Open on Archidekt on its own line (the section page's order)
     head = page[page.index("<h1>Fresh thread</h1>") :]
     assert head.index("<p class='ui-sub'>started by amy · 0 replies</p>") < head.index("Open on Archidekt")
     assert "<p class='fm-links'><a class='btn btn-plain'" in head and "phead" not in head
@@ -117,13 +98,13 @@ async def test_the_forum_front_page_has_no_section_chips(member: Browser) -> Non
     page = (await member.http.get("/forum")).text
     forum = page[page.index("<div class='fm'>") : page.index("</main>")]
     assert "ui-chip" not in forum and "aria-label='Sections'" not in forum
-    assert forum.count("<a class='tr' href='/forum/Archidekt/") == 2  # the tables' rows alone
+    assert forum.count("<a class='tr' href='/forum/Archidekt/") == 2
 
 
 async def test_a_threads_reply_count_agrees_with_the_section_table(member: Browser, stack: Stack) -> None:
     ark = stack.ark
     first = _reply(ark, 700003, "amy", "Sol Ring.")
-    _reply(ark, 700003, "alice", "And Arcane Signet.", parent=first)  # nested under the first
+    _reply(ark, 700003, "alice", "And Arcane Signet.", parent=first)
     section = (await member.http.get(SECTION)).text
     row = re.search(r"<a class='tr' href='/forum/thread/700003'.*?</a>", section, re.S).group(0)
     thread = (await member.http.get("/forum/thread/700003")).text
@@ -134,7 +115,6 @@ async def test_a_threads_reply_count_agrees_with_the_section_table(member: Brows
 async def test_phone_rows_keep_the_date_on_the_one_second_line(member: Browser) -> None:
     page = (await member.http.get(SECTION)).text
     row = re.search(r"<a class='tr' href='/forum/thread/700002'.*?</a>", page, re.S).group(0)
-    # owner · replies · date as facts (the dots drawn between them), the date a phone-only fact
     assert re.search(
         r"<span class='sub'><span class='ui-dots-w'><span class='tx ui-dots balanced'><span>amy</span>"
         r"<span>\d+ repl\w+</span><span class='sm-only fm-when'><time[^>]*>",
@@ -148,7 +128,7 @@ async def test_the_new_package_box_matches_new_deck(member: Browser) -> None:
     box = re.search(r"<div[^>]*id='newpkg'.*?</form>", page, re.S).group(0)
     assert "placeholder='Golgari staples'" in box
     assert "aria-live='polite'>0/120</span>" in box and "0 / 120" not in box
-    assert "data-count='np-name-c'" not in box  # counted by newpackage.js alone, as New deck's name
+    assert "data-count='np-name-c'" not in box
     assert ".dx-box .body .dx-two + .dx-two{margin-top:.75rem}" in page
 
 
@@ -161,7 +141,6 @@ async def test_list_rows_of_a_custom_card_say_custom_once(member: Browser, stack
     for view in ("text", "table"):
         page = (await member.http.get(f"/decks/42?view={view}")).text
         row = re.search(r"<li class='row custom[^>]*>.*?</li>", page, re.S).group(0)
-        # the mark under the name (the Set cell is hidden on a phone, so it is blank, not a second word)
         assert "<span class='set'></span>" in row and row.count(">Custom<") == 1, view
         assert "</span><span class='custom-badge'" in row, view
     grid = (await member.http.get("/decks/42?view=grid")).text
@@ -192,15 +171,11 @@ async def test_the_package_panels_budget_sits_in_the_controls_column(member: Bro
     budget = re.search(
         r"<div class='ui-row[^']*'><p class='lab'>Budget</p>.*?</div></div>", panel, re.S
     ).group(0)
-    assert "wctl" not in budget  # the same column as the Keywords box and the format pills
+    assert "wctl" not in budget
     assert "<p class='help'>How much the cards cost, roughly.</p>" in budget
 
 
 async def test_every_tab_has_its_count_on_a_first_visit(member: Browser) -> None:
-    """Since 0.7.46 (audit SH-03, My lists draws at once) a first visit draws the open tab's count
-    and the tab bar asks the others after the page is there (data-counts, static/lists.js): that
-    answer has a number for every tab's link. Pinned cards is the fifth tab again since the Binder
-    redesign (Binder › Lists), at its own address /collection/wants (the answer's "wants")."""
     account_lists.forget_counts("user-1")
     page = (await member.http.get("/lists/templates")).text
     tabs = re.search(r"<nav class='hubseg adm-nav lp-tabs'.*?</nav>", page).group(0)
@@ -219,8 +194,8 @@ async def test_the_scripts_carry_the_icons_their_buttons_ask_for(member: Browser
     send = "M4 12l16-8-6 16-2-7z"
     for name in ("box.js", "cardmenu.js"):
         js = (await member.http.get(f"/static/{name}")).text
-        assert f"send: \"<path d='{send}'/>\"" in js, name  # Post reply's icon (L3)
+        assert f"send: \"<path d='{send}'/>\"" in js, name
     menu = (await member.http.get("/static/cardmenu.js")).text
     assert '"vote-up": "<path d=\'M6 15l6-6 6 6\'/>"' in menu
     social = (await member.http.get("/static/social.js")).text
-    assert 'icon("vote-up")' in social and 'icon("plus")' not in social  # ▲, never "+ 0" (L4)
+    assert 'icon("vote-up")' in social and 'icon("plus")' not in social

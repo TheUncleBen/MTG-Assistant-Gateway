@@ -1,8 +1,3 @@
-"""The test suite's offline guard (conftest.py): every way out to a host other than this machine is
-refused and counted against the test, a reserved .test name fails as it would offline, this machine
-stays reachable (the browser tests' servers), and a gateway's start-up download of Scryfall's
-card-name catalog goes to the recorded fake, never to api.scryfall.com."""
-
 from __future__ import annotations
 
 import asyncio
@@ -25,8 +20,6 @@ CATALOG = "https://api.scryfall.com/catalog/card-names"
 
 
 def _take_refusals(n: int) -> list[str]:
-    """The last ``n`` refusals, taken off the list so that the test that caused them on purpose
-    still passes the guard's own check."""
     assert len(conftest.OUTBOUND) - conftest._REPORTED[0] == n, conftest.OUTBOUND[conftest._REPORTED[0] :]
     taken = conftest.OUTBOUND[-n:]
     del conftest.OUTBOUND[-n:]
@@ -48,7 +41,7 @@ def test_sockets_and_name_lookups_are_refused_and_counted() -> None:
     with pytest.raises(OSError, match="tests stay offline"):
         socket.create_connection(("api.scryfall.com", 443), timeout=1)
     with socket.socket() as s, pytest.raises(OSError, match="tests stay offline"):
-        s.connect(("198.51.100.7", 443))  # an address, so no name lookup first
+        s.connect(("198.51.100.7", 443))
     assert _take_refusals(3) == [
         "name lookup: api.scryfall.com",
         "name lookup: api.scryfall.com",
@@ -67,7 +60,7 @@ async def test_a_reserved_test_name_fails_as_offline_without_counting() -> None:
 
 def test_this_machine_stays_reachable() -> None:
     class Hello(BaseHTTPRequestHandler):
-        def do_GET(self) -> None:  # noqa: N802 - the http.server name
+        def do_GET(self) -> None:
             self.send_response(200)
             self.end_headers()
             self.wfile.write(b"hello")
@@ -88,14 +81,12 @@ def test_this_machine_stays_reachable() -> None:
 
 
 async def test_a_gateways_card_name_catalog_comes_from_the_recorded_fake(tmp_path, idp) -> None:
-    # the gateway builds its own client; the guard hands it one on the recorded fixtures
     async with open_stack(tmp_path, idp) as st:
         names = st.gw.scan.names
         assert st.gw.scan.scryfall.base == "https://scryfall.test"
         if names._task is not None:
             await asyncio.wait({names._task}, timeout=5)
-        assert not names.loaded  # the recorded fake has no catalog unless a test gives it one
-    # a test that wants suggestions from a catalog gives the fake the offline name list
+        assert not names.loaded
     sf = FakeScryfall()
     sf.catalog = sf.names_catalog()
     client = ScryfallClient("https://scryfall.test", min_interval=0.0, http=sf.client())

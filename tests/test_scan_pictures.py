@@ -1,11 +1,3 @@
-"""Finding a card by its picture (0.7.47): the index of every printing's artwork, the search, the
-identify endpoint, the missed pictures kept for the admin, and Admin › Card scanner.
-
-The picture model is stood in for by a small deterministic embedder (the art box shrunk to 32 x 32
-grey levels), so the index, the search and the rules around them are tested without the model
-file; test_the_real_model_runs is the one test of the model itself, where the image has it.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -37,9 +29,6 @@ HOST = "https://cards.scryfall.io/"
 
 
 class TinyEmbedder:
-    """The art box as 32 x 32 grey levels around their mean, unit length: pictures of the same art
-    land close together, different random art far apart."""
-
     def embed_card(self, image: Any) -> Any:
         art = pic.art_crop(image).convert("L").resize((32, 32), Image.Resampling.BILINEAR)
         v = np.asarray(art, dtype=np.float32).reshape(-1)
@@ -49,7 +38,6 @@ class TinyEmbedder:
 
 
 def art(seed: int) -> Any:
-    """A card picture (146 x 204, Scryfall's ``small``) with random blocky art of its own."""
     rnd = random.Random(seed)
     im = Image.new("RGB", (146, 204), (20, 20, 20))
     box = Image.new("RGB", (8, 6))
@@ -65,14 +53,12 @@ def jpeg(im: Any, quality: int = 85) -> bytes:
 
 
 def photo(seed: int, *, turn: bool = False) -> bytes:
-    """The straightened card as the page sends it: larger, a little brighter, JPEG again."""
     im = art(seed).resize((488, 680), Image.Resampling.BILINEAR).point(lambda v: min(255, int(v * 1.08) + 6))
     if turn:
         im = im.transpose(Image.Transpose.ROTATE_180)
     return jpeg(im, 80)
 
 
-# (scryfall id, oracle id, illustration id, set, number, art seed); two printings share art 1
 PRINTINGS = [
     ("sol-c21", "o-sol", "ill-sol", "c21", "263", 1),
     ("sol-frc", "o-sol", "ill-sol", "frc", "21", 1),
@@ -83,8 +69,6 @@ PRINTINGS = [
 
 
 class FakeCopy:
-    """The printings copy as the index and the service use it."""
-
     enabled = True
 
     def close(self) -> None:
@@ -146,18 +130,15 @@ def index(tmp_path: Path, copy: FakeCopy | None = None, **kw: Any) -> pic.Pictur
     )
 
 
-# -- the index and the search -------------------------------------------------------------------
 async def test_the_index_learns_every_printing_and_is_used_only_after_a_whole_round(tmp_path: Path) -> None:
     seen: list[str] = []
     idx = index(tmp_path, image_http=image_host(seen=seen))
-    assert not idx.ready()  # nothing learned yet: the scanner keeps reading titles
+    assert not idx.ready()
     assert await idx.sync() == len(PRINTINGS)
     assert idx.ready() and idx.count() == len(PRINTINGS)
     assert idx.status["state"] == "ready" and idx.status["want"] == len(PRINTINGS)
-    assert set(seen) == {"ua-test"}  # the gateway's own User-Agent on every fetch
-    # nothing new: nothing fetched
+    assert set(seen) == {"ua-test"}
     assert await idx.sync() == 0 and len(seen) == len(PRINTINGS)
-    # the card is found from a photo of it, and the printings that share its art come with it
     found = idx.identify(pic.decode_picture(photo(2)))
     assert found["best"]["id"] == "mind-c21" and found["sure"] is True, found
     found = idx.identify(pic.decode_picture(photo(1)))
@@ -165,7 +146,6 @@ async def test_the_index_learns_every_printing_and_is_used_only_after_a_whole_ro
     assert {a["id"] for a in found["same_art"]} == {"sol-c21", "sol-frc"}
     assert found["others"] and found["others"][0]["oracle_id"] != "o-sol"
     idx.close()
-    # kept on disk: a restart is ready at once, without fetching again
     again = index(tmp_path)
     await asyncio.to_thread(again.load)
     assert again.ready() and again.count() == len(PRINTINGS)
@@ -174,12 +154,10 @@ async def test_the_index_learns_every_printing_and_is_used_only_after_a_whole_ro
 
 async def test_a_half_built_index_is_not_used(tmp_path: Path) -> None:
     idx = index(tmp_path)
-    # one round that could fetch only some pictures (the host fails for the rest)
     good = PRINTINGS[:2]
     idx._http = image_host(good)
     await idx.sync()
     assert idx.count() == 2 and not idx.ready()
-    # a day later the pictures that failed are tried again
     with idx._db_lock:
         idx._db().execute("UPDATE skipped SET at = 0")
     idx._http = image_host()
@@ -191,8 +169,6 @@ async def test_a_half_built_index_is_not_used(tmp_path: Path) -> None:
 async def test_a_slow_down_from_the_image_host_pauses_every_fetch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A 429 from cards.scryfall.io pauses every fetch (PAUSE_ON_429, five minutes) and the printing
-    is tried again after it, never skipped for a day."""
     monkeypatch.setattr(pic, "PAUSE_ON_429", 0.3)
     answers = [429]
 
@@ -216,12 +192,10 @@ async def test_only_the_image_host_is_ever_fetched(tmp_path: Path) -> None:
 
 
 async def test_a_picture_too_big_is_given_up_on_while_it_downloads(tmp_path: Path) -> None:
-    """The size cap holds while the picture streams in: the gateway stops reading as soon as it
-    passes MAX_IMAGE_BYTES instead of loading the whole body first."""
     sent = []
 
     async def endless():
-        for _ in range(200):  # 200 x 64 KB, far past the cap
+        for _ in range(200):
             sent.append(1)
             yield b"\0" * 65536
 
@@ -231,7 +205,6 @@ async def test_a_picture_too_big_is_given_up_on_while_it_downloads(tmp_path: Pat
     idx = index(tmp_path, image_http=httpx.AsyncClient(transport=httpx.MockTransport(handle)))
     assert await idx._fetch_and_embed(f"{HOST}small/sol-c21.jpg") is None
     assert len(sent) <= pic.MAX_IMAGE_BYTES // 65536 + 2, len(sent)
-    # an ordinary picture still arrives whole, and an empty one is not taken for a slow-down
     idx._http = image_host()
     assert await idx._fetch_and_embed(f"{HOST}small/sol-c21.jpg")
     idx._http = httpx.AsyncClient(transport=httpx.MockTransport(lambda req: httpx.Response(200, content=b"")))
@@ -247,7 +220,6 @@ async def test_printings_the_copy_no_longer_has_are_dropped(tmp_path: Path) -> N
     assert idx.count() == len(PRINTINGS) - 1
     found = idx.identify(pic.decode_picture(photo(4)))
     assert found["best"] is None or found["best"]["id"] != "bolt-m10"
-    # a copy that suddenly has far fewer printings (a broken download) never empties the index
     idx.copy = FakeCopy(PRINTINGS[:1])
     await idx.sync()
     assert idx.count() == len(PRINTINGS) - 1
@@ -264,14 +236,12 @@ async def test_a_blank_picture_matches_nothing(tmp_path: Path) -> None:
 
 def test_decode_picture_refuses_what_is_not_a_card_picture() -> None:
     assert pic.decode_picture(b"not a picture") is None
-    assert pic.decode_picture(jpeg(Image.new("RGB", (20, 20)))) is None  # too small
-    assert pic.decode_picture(jpeg(Image.new("RGB", (2400, 100)))) is None  # too large
+    assert pic.decode_picture(jpeg(Image.new("RGB", (20, 20)))) is None
+    assert pic.decode_picture(jpeg(Image.new("RGB", (2400, 100)))) is None
     assert pic.decode_picture(jpeg(Image.new("RGB", (488, 680)))).size == (488, 680)
 
 
 def test_the_real_model_runs() -> None:
-    """The MediaPipe model the image ships: 1,024 numbers of unit length, the same picture twice
-    the same, a different picture different. Skipped where the asset fetch step hasn't run."""
     if not pic.runtime_available():
         pytest.skip("no picture model (run scripts/fetch_ocr_assets.py)")
     e = pic.Embedder()
@@ -280,7 +250,6 @@ def test_the_real_model_runs() -> None:
     assert float(a @ e.embed_card(art(1))) > 0.999 and float(a @ b) < 0.99
 
 
-# -- the identify endpoint ------------------------------------------------------------------------
 async def ready_pictures(st: Stack, tmp_path: Path) -> pic.PictureIndex:
     idx = index(tmp_path / "pictures")
     await idx.sync()
@@ -299,7 +268,6 @@ async def test_identify_finds_the_card_by_its_picture(stack: Stack, tmp_path: Pa
     b = Browser(stack.h)
     await b.login("/scan")
     st = stack.gw.scan
-    # the index isn't there: the page reads titles as before, and the endpoint says so
     st.pictures = None
     cfg = await page_config(b)
     assert cfg["pictures"] is False and cfg["admin"] is False
@@ -310,17 +278,13 @@ async def test_identify_finds_the_card_by_its_picture(stack: Stack, tmp_path: Pa
     out = r.json()
     assert r.status_code == 200 and out["card"]["name"] == "Mind Stone" and out["sure"] is True, out
     assert out["same_art"] == [out["card"]] and out["others"][0]["similarity"] < out["similarity"]
-    # printings that share the art come newest first
     out = (await post_picture(b, "/scan/api/identify", photo(1))).json()
     assert [c["scryfall_id"] for c in out["same_art"]] == ["sol-frc", "sol-c21"]
-    # a card held upside down is found too
     out = (await post_picture(b, "/scan/api/identify", photo(3, turn=True))).json()
     assert out["card"]["name"] == "Opt", out
-    # what isn't a card picture
     assert (await post_picture(b, "/scan/api/identify", b"x" * 100)).status_code == 400
     assert (await post_picture(b, "/scan/api/identify", photo(2), kind="text/plain")).status_code == 415
     assert (await post_picture(b, "/scan/api/identify", b"x" * 500_000)).status_code == 413
-    # the form token is needed
     r = await b.http.post("/scan/api/identify", content=photo(2), headers={"Content-Type": "image/jpeg"})
     assert r.status_code == 403
     idx.close()
@@ -347,7 +311,6 @@ async def page_config(b: Browser) -> dict[str, Any]:
     return json.loads(r.text[r.text.index(">", start) + 1 : r.text.index("</script>", start)])
 
 
-# -- missed pictures ------------------------------------------------------------------------------
 def test_missed_pictures_are_kept_30_days_capped_and_limited_per_member() -> None:
     store = MissStore(Database(":memory:"))
     now = time.time()
@@ -357,10 +320,8 @@ def test_missed_pictures_are_kept_30_days_capped_and_limited_per_member() -> Non
     assert row["owner_sub"] == "u1" and row["size"] == 6 and row["note"] == "no match"
     store.add("u1", b"x", "n" * 1000, now=now)
     assert max(len(r["note"]) for r in store.list()) == 300
-    # 30 days on, they are gone
     assert store.purge(now + KEEP_DAYS * 86400 + 1) == 2 and store.count() == 0
     assert store.delete(first) is False
-    # one member can keep only so many a day; others still can, and so can they the next day
     for i in range(PER_MEMBER_PER_DAY):
         assert store.add("u3", b"p", now=now + i) is not None
     assert store.add("u3", b"p", now=now + 100) is None
@@ -373,7 +334,7 @@ def test_the_table_never_holds_more_than_its_cap() -> None:
     for i in range(MAX_ROWS + 5):
         store.add(f"m{i}", b"p", now=time.time() - 1000 + i)
     assert store.count() == MAX_ROWS
-    assert "m0" not in {r["owner_sub"] for r in store.list()}  # the oldest went first
+    assert "m0" not in {r["owner_sub"] for r in store.list()}
 
 
 def test_a_members_missed_pictures_go_with_their_data() -> None:
@@ -402,15 +363,13 @@ async def test_a_member_keeps_a_missed_picture_for_the_admin(stack: Stack, tmp_p
 
 
 async def test_a_kept_picture_is_stored_as_a_plain_jpeg(stack: Stack) -> None:
-    """Whatever the upload carried (EXIF, GPS, another format) only the picture is kept, as the
-    JPEG it is served as."""
     from PIL import Image
 
     b = Browser(stack.h)
     await b.login("/scan")
     exif = Image.Exif()
-    exif[0x010F] = "Phone maker"  # Make
-    exif[0x8825] = {2: (1.0, 2.0, 3.0)}  # GPS
+    exif[0x010F] = "Phone maker"
+    exif[0x8825] = {2: (1.0, 2.0, 3.0)}
     tagged = io.BytesIO()
     Image.open(io.BytesIO(photo(9))).save(tagged, "JPEG", exif=exif)
     png = io.BytesIO()
@@ -426,8 +385,6 @@ async def test_a_kept_picture_is_stored_as_a_plain_jpeg(stack: Stack) -> None:
 
 
 async def test_a_kept_picture_is_never_larger_than_an_upload(stack: Stack) -> None:
-    """A small PNG of a fine pattern turns into a large JPEG (the audit saw 20 KB become 1.95 MB):
-    the kept picture is shrunk until it fits the upload limit."""
     from PIL import Image
 
     b = Browser(stack.h)
@@ -448,8 +405,6 @@ async def test_a_kept_picture_is_never_larger_than_an_upload(stack: Stack) -> No
 async def test_the_hourly_purge_deletes_missed_pictures_past_30_days(
     tmp_path: Path, idp: FakeIdP, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Missed pictures go after 30 days even when no one keeps another one or opens Admin › Card
-    scanner: the gateway's hourly purge round deletes them."""
     import mtg_gateway.app as app_mod
 
     rounds: list = []
@@ -462,7 +417,6 @@ async def test_the_hourly_purge_deletes_missed_pictures_past_30_days(
     async with running(Harness(make_settings(tmp_path), idp)) as h:
         misses = h.app.state.gateway.scan.misses
         new = misses.add("user-9", b"new")
-        # one kept 31 days ago (written straight in: adding one would purge on its own)
         with misses.db.tx() as c:
             c.execute(
                 "INSERT INTO scan_misses (id, owner_sub, created_at, picture, note) VALUES (?,?,?,?,?)",
@@ -479,7 +433,6 @@ async def test_the_hourly_purge_deletes_missed_pictures_past_30_days(
         assert misses.picture(old) is None and misses.picture(new) == b"new"
 
 
-# -- Admin › Card scanner ------------------------------------------------------------------------
 @pytest.fixture
 async def gw(tmp_path: Path, idp: FakeIdP):
     settings = make_settings(tmp_path, required_group="mtg-users", admin_group="mtg-admins")
@@ -498,13 +451,11 @@ async def test_admins_see_the_index_and_the_missed_pictures_and_can_delete_them(
         text = html.unescape(r.text)
         assert r.status_code == 200 and "href='/admin/scanner' aria-current='page'>Card scanner</a>" in r.text
         assert "No missed pictures kept." in text and "Picture index" in text
-        # the scan page tells an admin where the pictures go
         assert (await page_config(b))["admin"] is True
         mid = scan.misses.add("user-9", photo(9), "no match")
         r = await b.http.get("/admin/scanner", headers=NAVIGATE)
         text = html.unescape(r.text)
         assert f"src='/admin/scanner/miss/{mid}'" in text and "bram" in text
-        # the picture is read off the event loop, as the scan routes read theirs
         import threading
 
         threads: list[str] = []

@@ -1,8 +1,3 @@
-"""A commander that set_commander demotes, and whose only category was Commander, is
-sent its default category (as archidekt.com never sends an empty list) when the gateway knows
-one; without one it is sent no category, as before. Its other categories are not this test's
-question."""
-
 from mtg_gateway.archidekt import Deck, DeckCard
 from mtg_gateway.decks import build_payload, category_plan, parse_changes
 

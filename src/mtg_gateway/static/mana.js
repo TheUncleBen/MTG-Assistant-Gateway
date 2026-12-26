@@ -1,6 +1,3 @@
-/* Mana and rules-text symbols as the gateway's own discs, the same markup mana.py renders
-   server-side (the SVG sprite with the glyphs is on every page). Loaded on every page; used by
-   the card viewer, the suggestion lists and the deck editor. */
 (function () {
   "use strict";
   var COLOURS = "WUBRG";
@@ -24,7 +21,6 @@
   function describe(sym) {
     return sym.toUpperCase().split("/").map(function (p) { return WORDS[p] || p; }).join(" or ");
   }
-  /* One symbol as a disc. */
   function pip(sym, small) {
     var raw = sym.trim();
     var parts = raw.toUpperCase().split("/");
@@ -37,7 +33,7 @@
       i.classList.add("pip-" + colours[0]);
       if (colours.length >= 2) { i.classList.add("hy"); i.setAttribute("data-b", colours[1]); }
       if (colours.length === 1 && COLOURS.indexOf(parts[0]) < 0 && !phy) {
-        i.appendChild(el("b", null, parts[0]));            // {2/W}
+        i.appendChild(el("b", null, parts[0]));
       } else {
         i.appendChild(svgUse(phy ? "P" : colours[0]));
       }
@@ -55,18 +51,16 @@
     i.appendChild(el("b", null, text));
     return i;
   }
-  /* A mana cost ({2}{G}{U}) as discs; "A // B" costs show both. */
   function mana(cost) {
     var wrap = el("span", "mana");
-    var re = /\{([^}]+)\}|\/\//g, m;
+    var re = /\{([^{}]+)\}|\/\//g, m;
     while ((m = re.exec(cost || ""))) {
       if (m[0] === "//") wrap.appendChild(el("span", "sep", "//")); else wrap.appendChild(pip(m[1], false));
     }
     return wrap;
   }
-  /* Rules text with every {symbol} drawn; newlines kept (the element uses white-space: pre-line). */
   function symbolize(text, target) {
-    var re = /\{([^}]+)\}/g, m, pos = 0;
+    var re = /\{([^{}]+)\}/g, m, pos = 0;
     text = text || "";
     while ((m = re.exec(text))) {
       if (m.index > pos) target.appendChild(document.createTextNode(text.slice(pos, m.index)));

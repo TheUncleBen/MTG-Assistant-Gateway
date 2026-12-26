@@ -1,16 +1,3 @@
-"""0.7.47 menu and layout alignment (the owner, 2026-11-10: "menus being misaligned"): the UI matrix's
-menu pass and loose-button check (tests/ui_matrix.py) on the pages where they found each class, on
-a phone in the browser and a laptop, at 100% and 200% text. Each failed before its fix:
-
-* a ⋮ menu near the window's foot was pushed up over its own button (cardmenu.js openMenu), and so
-  was a menu a script opens from its button (Test and play, Deck tools: Menu.open's anchor);
-* the phone's More sheet floated in the middle of the window, beside the tab it came from;
-* a menu's link items kept an 18 px icon while its button items' icons grew with the text, so
-  their text started in two columns at large text, and a phone rule for the page head's buttons
-  stripped the icons and padding of the Binder's More menu;
-* Lands only, wrapped to a line of its own, started .5rem in from the line's edge;
-* Assistants' foot action was a 16rem button centred under rows that span the column."""
-
 from __future__ import annotations
 
 import pytest

@@ -1,10 +1,7 @@
-"""Release 0.7.29, approvals: the admin overview's approval-mode lines read the live settings,
-so a change on the Settings page shows there at once, without a restart."""
-
 from __future__ import annotations
 
 from .conftest import Harness
-from .test_admin import NAVIGATE, admin_browser, gw  # noqa: F401  (gw is the fixture)
+from .test_admin import NAVIGATE, admin_browser, gw  # noqa: F401
 
 
 async def test_the_overview_shows_the_live_approval_modes(gw: Harness) -> None:  # noqa: F811

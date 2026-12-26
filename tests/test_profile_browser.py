@@ -1,13 +1,7 @@
-"""The account-side screens of parity release 2 in a browser (static/profile.js, static/bell.js):
-Account's Archidekt cards, the Collection page's Visibility line and the bell fit a phone, the
-Fold closed and open and a desktop with no sideways scroll, 44 px targets on touch and 4.5:1
-text, in both themes; the switches save in place with a toast; the picture box checks the file
-before it is sent and shows it; Make it public… asks once more; the bell's count arrives after
-the page loads and its box lists the notifications; the page holds together at 200% text."""
-
 from __future__ import annotations
 
 import io
+import re
 
 import pytest
 
@@ -17,7 +11,7 @@ from .test_editor_browser import _link
 from .test_overflow_sweep_browser import MEASURE
 from .test_suggest_browser import Server
 from .test_text_zoom_browser import ROOT_200, TEXT_200
-from .waits import bell_read, expect, form_aged, settled
+from .waits import bell_read, expect, form_aged, open_page, resize, settled
 
 TEXT = (
     ".acc h2, .acc .ui-row .lab, .acc .ui-row .help, .acc .ui-row label, .acc .btn, .acc button, "
@@ -56,7 +50,7 @@ def server(tmp_path):
     from mtg_gateway import profile_page
 
     for d in (profile_page._PROFILE, profile_page._COUNT, profile_page._LIST, profile_page._LAST_ERROR):
-        d.clear()  # the caches are per process, not per server
+        d.clear()
     s = Server(tmp_path)
     s.ark.account.notes["alice"] = [dict(n) for n in NOTES]
     object.__setattr__(s.app.state.gateway.settings, "writes_enabled", True)
@@ -85,10 +79,7 @@ def test_the_screens_fit_every_width_in_both_themes(server: Server, width: int, 
     exe = _chromium()
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, width, theme, exe)
-        # the bell shows Archidekt's count once the page has loaded, at every width (before the
-        # list is opened: reading the list is what clears the count)
-        # (the touch rail has it as its Alerts place instead of beside the picture)
-        page.goto(f"{server.base}/account/details/profile", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/details/profile")
         rail = page.evaluate(
             "() => getComputedStyle(document.querySelector('.tabbar')).flexDirection === 'column'"
         )
@@ -107,7 +98,7 @@ def test_the_screens_fit_every_width_in_both_themes(server: Server, width: int, 
             "/",
             "/notifications",
         ):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             assert page.evaluate(MEASURE) == [], path
             assert page.evaluate(CONTRAST, TEXT) == [], path
             if width < 900:
@@ -118,8 +109,7 @@ def test_the_screens_fit_every_width_in_both_themes(server: Server, width: int, 
                     ".hq .wdg .go .btn, .yhub .yrow, .yhub details.yrow > summary, .yhub .ysignout button",
                 )
                 assert sizes and min(sizes) >= 43.5, (path, sizes)
-        page.goto(f"{server.base}/account/details/profile", wait_until="networkidle")
-        # the picture box: the words, the file checked here, the preview, the one orange button
+        open_page(page, f"{server.base}/account/details/profile")
         page.locator("[data-box-open='picture']").click()
         box = page.locator("#picture")
         box.wait_for(state="visible")
@@ -157,10 +147,8 @@ def test_switches_and_drop_downs_save_in_place_and_the_bell_opens_its_box(server
     me = server.ark.account.profile("alice")
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 390, "light", exe)
-        # the switches on Email and alerts, the drop-downs on New device defaults, the bio on Archidekt
-        # profile: each its own page under Account details
-        page.goto(f"{server.base}/account/details/email", wait_until="networkidle")
-        form_aged(page)  # the click guard: a press faster than a person reads is refused
+        open_page(page, f"{server.base}/account/details/email")
+        form_aged(page)
         page.locator("label[class='switch']:has(#pr-newsletter)").click()
         page.locator(".toast").wait_for(state="visible", timeout=4000)
         assert "Saved on Archidekt." in page.locator(".toast").inner_text()
@@ -168,12 +156,11 @@ def test_switches_and_drop_downs_save_in_place_and_the_bell_opens_its_box(server
         with page.expect_response(lambda r: r.request.method == "POST" and r.url.startswith(server.base)):
             page.locator("label[class='switch']:has(#pr-site_notifications)").click()
         assert me["accountSettings"]["noArchidektNotifications"] is True
-        page.goto(f"{server.base}/account/details/defaults", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/details/defaults")
         form_aged(page)
         with page.expect_response(lambda r: r.request.method == "POST" and r.url.startswith(server.base)):
             page.select_option("#pr-deck_view", "grid")
         assert me["accountSettings"]["deckView"] == 2
-        # a refusal reverts the control and says why
         page.evaluate(
             "() => { document.querySelector('#pr-search_game')"
             ".insertAdjacentHTML('beforeend', \"<option value='moon'>Moon</option>\"); }"
@@ -183,14 +170,12 @@ def test_switches_and_drop_downs_save_in_place_and_the_bell_opens_its_box(server
         expect(page.locator("#pr-search_game")).to_have_value("paper")
         assert "takes one of" in page.locator(".toast.error").inner_text()
         assert page.locator("#pr-search_game").input_value() == "paper"
-        # the bio and username save with the panel's notice
-        page.goto(f"{server.base}/account/details/profile", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/details/profile")
         form_aged(page)
         page.fill("#pr-bio", "Commander player in Leeds.")
         page.locator("#pr-f button").click()
         page.wait_for_url("**/account/details/profile?ok=profile*")
         assert "Profile saved on Archidekt: bio. Read back." in page.locator("#profile").inner_text()
-        # the bell: the count, then the box with the list; the count clears once the list opened
         badge = page.locator(".topbar .bell .n")
         badge.wait_for(state="visible", timeout=4000)
         assert badge.inner_text() == "3"
@@ -201,8 +186,7 @@ def test_switches_and_drop_downs_save_in_place_and_the_bell_opens_its_box(server
         rows = page.locator(".mtgbox .al-row")
         assert rows.count() == 4 and page.locator(".mtgbox .al-row.unread").count() == 3
         assert page.locator(".bell-badge").inner_text() == "3 unread"
-        assert "Deck comment" in box.inner_text()  # the type word above, the alert's own title
-        # Mark all read and Clear all in the box itself (0.7.48)
+        assert "Deck comment" in box.inner_text()
         assert box.locator("[data-al-all='read_all']").is_enabled()
         assert box.locator("[data-al-all='clear_all']").is_enabled()
         assert page.evaluate(MEASURE) == []
@@ -212,16 +196,12 @@ def test_switches_and_drop_downs_save_in_place_and_the_bell_opens_its_box(server
         page.keyboard.press("Escape")
         page.locator(".mtgbox-scrim").wait_for(state="detached")
         assert not badge.is_visible()
-        # Home's Needs you row: nothing while the count is zero; with new alerts it shows the
-        # count, and its Open alerts opens the same box
-        page.goto(f"{server.base}/", wait_until="networkidle")
+        open_page(page, f"{server.base}/")
         bell_read(page)
         assert page.locator("[data-bell-row]").is_hidden()
-        # a count of one, as the script keeps it for a minute between pages (the gateway keeps
-        # Archidekt's count for a minute too, so a new note would not show yet)
         page.evaluate("() => sessionStorage.setItem('mtg-bell', JSON.stringify({at: Date.now(), n: 1}))")
-        page.set_viewport_size({"width": 1366, "height": 860})
-        page.goto(f"{server.base}/", wait_until="networkidle")
+        resize(page, {"width": 1366, "height": 860})
+        open_page(page, f"{server.base}/")
         page.locator("[data-bell-row]").wait_for(state="visible", timeout=4000)
         assert page.locator("[data-bell-row] .what").inner_text() == "1 new alert"
         page.locator("[data-bell-open]").click()
@@ -239,10 +219,10 @@ def test_make_it_public_asks_once_more_and_private_is_one_press(server: Server) 
     me = server.ark.account.profile("alice")
     with sync_playwright() as p:
         browser, page, errors = _page(p, server, sid, 1366, "light", exe)
-        page.goto(f"{server.base}/collection", wait_until="networkidle")
-        form_aged(page)  # the click guard
+        open_page(page, f"{server.base}/collection")
+        form_aged(page)
         vis = page.locator("#visibility")
-        assert "Private · only you can see it" in vis.inner_text()
+        assert re.search(r"Private\s*only you can see it", vis.inner_text())
         page.locator("[data-box-open='col-vis']").click()
         box = page.locator("#col-vis")
         box.wait_for(state="visible")
@@ -261,7 +241,7 @@ def test_make_it_public_asks_once_more_and_private_is_one_press(server: Server) 
         form_aged(page)
         assert me["profile"]["is_collection_public"] is True
         vis = page.locator("#visibility")
-        assert "Public · anyone can see it on your Archidekt profile" in vis.inner_text()
+        assert re.search(r"Public\s*anyone can see it on your Archidekt profile", vis.inner_text())
         assert "Your binder is public on Archidekt." in vis.inner_text()
         vis.locator("button", has_text="Make it private").click()
         page.wait_for_url("**/collection?ok=private*")
@@ -287,11 +267,11 @@ def test_account_holds_together_on_a_phone_at_200_percent_text(server: Server, z
             "/collection",
             "/notifications",
         ):
-            page.goto(f"{server.base}{path}", wait_until="networkidle")
+            open_page(page, f"{server.base}{path}")
             page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
             settled(page)
             assert page.evaluate(MEASURE) == [], (path, zoom)
-        page.goto(f"{server.base}/account/details/profile", wait_until="networkidle")
+        open_page(page, f"{server.base}/account/details/profile")
         page.evaluate(ROOT_200 if zoom == "root" else TEXT_200)
         page.locator("[data-box-open='picture']").click()
         page.locator("#picture").wait_for(state="visible")

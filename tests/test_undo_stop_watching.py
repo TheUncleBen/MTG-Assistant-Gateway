@@ -1,8 +1,3 @@
-"""Stop watching is reversible (0.7.46 audit QG-09, QOL-01): the bulk bar's Stop watching and
-a row's go at once and the notice offers Undo for a while; Undo brings the cards back with
-their alerts, their list and the price they were added at (the same rows, so their price history
-stays theirs). A token is the member's own and is spent once."""
-
 from __future__ import annotations
 
 import html
@@ -45,15 +40,13 @@ async def test_stop_watching_can_be_undone_from_the_notice(stack: Stack, monkeyp
         page = (await b.http.get(where)).text
         assert "Sol Ring and Sol Talisman are no longer watched." in page
         assert "name='token' value='" + token + "'" in page and ">Undo</button>" in page
-        # the member who stopped them is the only one who can bring them back
 
         r = await b.http.post("/watchlist", data={"csrf": csrf, "action": "rewatch", "token": token})
         assert r.status_code == 303 and r.headers["location"].startswith("/watchlist?ok=rewatched&w="), r.text
         after = {w["id"]: dict(w) for w in svc.watched_cards(SUB)}
-        assert after == before  # the same rows: alerts, list and added price included
+        assert after == before
         page = (await b.http.get(r.headers["location"])).text
         assert "Sol Ring and Sol Talisman are watched again." in page
-        # spent: a second press says so, plainly
         r = await b.http.post("/watchlist", data={"csrf": csrf, "action": "rewatch", "token": token})
         assert r.status_code == 404 and "That Undo is no longer available." in r.text
     finally:
@@ -75,7 +68,6 @@ async def test_a_single_rows_stop_watching_is_undone_the_same_way(stack: Stack, 
         page = (await b.http.get(r.headers["location"])).text
         assert "Sol Ring is no longer watched." in page and ">Undo</button>" in page
         token = re.search(r"name='token' value='([^']+)'", page).group(1)
-        # the kept rows are forgotten after a while
         svc.forget_stopped(now=time.time() + prices.STOPPED_KEEP + 1)
         r = await b.http.post("/watchlist", data={"csrf": csrf, "action": "rewatch", "token": token})
         assert r.status_code == 404 and "That Undo is no longer available." in r.text
@@ -85,9 +77,6 @@ async def test_a_single_rows_stop_watching_is_undone_the_same_way(stack: Stack, 
 
 
 async def test_undo_goes_back_to_the_list_that_was_looked_at(stack: Stack, monkeypatch) -> None:
-    """Audit F-9 (eccfa3d9): the Stop watching notice's Undo keeps the list (and filters) the page
-    showed: its form carries the page's address, as every Watchlist form does, and the rewatch
-    comes back to it."""
     Clock(monkeypatch)
     svc = stack.gw.prices
     b = await _browser(stack, link=True)

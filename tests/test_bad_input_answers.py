@@ -1,9 +1,3 @@
-"""Input that names nothing or has the wrong shape gets a plain answer, never a 500.
-
-Found by fuzzing every route (0.7.48 review): a picture whose header declares more pixels than
-Pillow will open, a deck check for an address that names no deck, and a list where the edit
-route expects the name of a view, grouping or sort."""
-
 from __future__ import annotations
 
 import struct

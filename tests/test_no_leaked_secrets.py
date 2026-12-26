@@ -1,8 +1,3 @@
-"""No real credential is committed: no private key, no token in a well-known provider format, no
-keystore and no environment file with values. Test fixtures use obviously fake values; a line that
-must hold a fake credential in a real-looking shape says so with the marker FAKE_SECRET_MARKER on the
-same line. Runs in CI on every push, with no setup."""
-
 from __future__ import annotations
 
 import re
@@ -11,7 +6,6 @@ from tests.test_repo_privacy import ROOT, _text_lines, _tracked_files
 
 FAKE_SECRET_MARKER = "not-a-real-secret"
 
-# Shapes that are a credential wherever they appear (provider documentation formats).
 SECRET_SHAPES: dict[str, re.Pattern[str]] = {
     "private key": re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY"),
     "GitHub token": re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})"),
@@ -24,11 +18,9 @@ SECRET_SHAPES: dict[str, re.Pattern[str]] = {
     "JSON web token": re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
 }
 
-# Files that must never be committed, whatever they hold.
 FORBIDDEN_FILES = re.compile(
     r"(?:^|/)(?:\.env(?:\.[\w-]+)?|[\w.-]+\.(?:jks|keystore|p12|pfx|pem|key)|id_(?:rsa|ed25519|ecdsa))$"
 )
-# Example environment files are documentation: their names end in .example.
 ALLOWED_FILES = re.compile(r"\.example$")
 
 

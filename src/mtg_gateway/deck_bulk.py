@@ -1,11 +1,3 @@
-"""Select on My decks (0.7.46 audit QG-17): a tick box on every deck tile of the member's own,
-and a bar for what a tile's menu offers that makes sense in bulk: Move to folder… and
-Visibility…. Each deck goes through the same write a single one does (decks.move_deck; a details
-proposal applied at once as the member's own press), one deck at a time, read back; a deck that
-could not be changed is named and the rest still go. Delete stays the deck's own box (its name
-typed, one deck at a time): the bar never deletes. Works without scripts: the boxes open as
-pages and the bar's form posts to /decks/bulk."""
-
 from __future__ import annotations
 
 import contextlib
@@ -18,7 +10,7 @@ from urllib.parse import parse_qs
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
-from . import ui
+from . import refusals, ui
 from .deckpage import folder_options_html
 from .decks import DeckError, current_client
 from .digits import is_digits
@@ -32,8 +24,8 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-MAX_BULK_DECKS = 50  # the bar changes at most this many decks in one press (one write each)
-NOTICE_TTL = 300.0  # seconds a press's notice waits for the page the redirect lands on
+MAX_BULK_DECKS = 50
+NOTICE_TTL = 300.0
 NOTICES_MAX = 2_000
 BULK_FORM = "decks-bulk"
 VISIBILITIES = (("public", "Public"), ("unlisted", "Unlisted"), ("private", "Private"))
@@ -43,29 +35,29 @@ BULK_CSS = """
 .decks-bulkform{display:none}
 ul.decklist .deck{position:relative}
 body.decks-selectable:not(.decks-selecting) ul.decklist .deck .chk{display:none}
-ul.decklist .deck .chk{display:grid;place-items:center;width:44px;height:44px;cursor:pointer;
+ul.decklist .deck .chk{display:grid;place-items:center;width:var(--ctl);height:var(--ctl);cursor:pointer;
   position:absolute;top:0;left:0;z-index:2;border-radius:var(--radius) 0 var(--radius) 0;
   background:var(--surface)}
-ul.decklist .deck .chk input{width:20px;height:20px;margin:0;accent-color:var(--orange-ctl)}
+ul.decklist .deck .chk input{width:max(20px,1.4286em);height:max(20px,1.4286em);margin:0;
+  accent-color:var(--orange-ctl)}
 ul.decklist .deck.sel a{outline:3px solid var(--orange-ctl);outline-offset:-3px}
 ul.decklist.grid .deck .chk ~ a .thumb{padding-left:0}
-/* the card count sits in the cover's top left, where the tick box goes: beside it while selecting */
+
 body.decks-selecting ul.decklist .deck .thumb .views{left:calc(44px + .4rem)}
 .decks-select[aria-pressed=true]{background:var(--orange-tint);color:var(--orange-text)}
 .decks-bulk-notice form.inline{display:inline-flex;margin:0 0 0 .5rem;vertical-align:middle}
 .mtgbox .body .radios{display:flex;flex-direction:column;gap:0}
-.mtgbox .body .radios label{display:inline-flex;align-items:center;gap:.5rem;min-height:44px}
-.mtgbox .body .radios input{width:20px;height:20px;margin:0;accent-color:var(--orange-ctl)}
+.mtgbox .body .radios label{display:inline-flex;align-items:center;gap:.5rem;min-height:var(--ctl)}
+.mtgbox .body .radios input{width:max(20px,1.4286em);height:max(20px,1.4286em);margin:0;
+  accent-color:var(--orange-ctl)}
 """
 
 
 def tick_html(deck_id: str, name: str) -> str:
-    """The tile's tick box: the whole 44 px cell is the target."""
     return ui.check_cell("deck_id", deck_id, f"Select {name}", form=BULK_FORM)
 
 
 def select_button_html() -> str:
-    """Select: drawn hidden, the page's script shows it (it opens the select mode)."""
     return (
         "<button type='button' class='btn decks-select' aria-pressed='false' hidden>"
         f"{icon('check')}Select</button>"
@@ -73,14 +65,11 @@ def select_button_html() -> str:
 
 
 def bulk_html(csrf: str, folders: dict[str, Any] | None, here: str) -> str:
-    """The hidden form, the bar (hidden until Select opens the select mode) and its two boxes."""
     form = (
         f"<form method='post' action='/decks/bulk' id='{BULK_FORM}' class='decks-bulkform'>"
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='next' value='{esc(here)}'></form>"
     )
-    # one slim row (final audit F01): × Cancel, the count, Select all, ⋯ (Move to folder…,
-    # Visibility…)
     actions = ["<button type='button' class='btn decks-all'>Select all</button>"]
     more = [
         ui.menu_opener("Move to folder…", "/decks?bulk=move", "decks-bulk-move", icon_name="folder"),
@@ -128,7 +117,7 @@ def _decks(n: int) -> str:
 def add_bulk_routes(server: MCPServer, state: AppState) -> None:
     s = state.settings
     decks = state.decks
-    notices: dict[str, tuple[str, float, str, str]] = {}  # token -> (sub, when, kind, text)
+    notices: dict[str, tuple[str, float, str, str]] = {}
 
     def keep(sub: str, kind: str, text: str) -> str:
         now = time.monotonic()
@@ -141,14 +130,13 @@ def add_bulk_routes(server: MCPServer, state: AppState) -> None:
         return f"{'ok' if kind == 'ok' else 'err'}=bulk&t={token}"
 
     def notice_html(sub: str, token: str | None) -> str:
-        """The bar's notice on the My decks page that follows (read once)."""
         hit = notices.pop(token or "", None)
         if hit is None or hit[0] != sub or time.monotonic() - hit[1] > NOTICE_TTL:
             return ""
         kind = "ok" if hit[2] == "ok" else "error"
         return ui.notice(hit[3], kind, role="status" if kind == "ok" else "alert", cls="decks-bulk-notice")
 
-    state.deck_bulk_notice = notice_html  # type: ignore[attr-defined]
+    state.deck_bulk_notice = notice_html
 
     async def form(request: Request) -> dict[str, list[str]]:
         raw = await read_limited(request, 200_000)
@@ -157,8 +145,6 @@ def add_bulk_routes(server: MCPServer, state: AppState) -> None:
         return parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True)
 
     async def set_visibility(sub: str, deck_id: str, want: str) -> bool:
-        """One deck's visibility, the way the Settings page saves it: a details proposal applied
-        at once as the member's own press. Already so: nothing sent, still done."""
         private = want == "private"
         unlisted = want == "unlisted"
         try:
@@ -235,17 +221,17 @@ def add_bulk_routes(server: MCPServer, state: AppState) -> None:
                     failed.append(f"{deck_id} ({exc})")
         except DeckError as exc:
             text = str(exc)
-            if done:
-                text = f"{_decks(done)} changed before Archidekt stopped answering: {text}"
+            if done or failed:
+                text = (
+                    f"{_decks(done)} changed, then it stopped: {refusals.sentence(text)}"
+                    f"{refusals.could_not_change(failed)}"
+                )
+                decks.reread_deck_list(sub)
             return RedirectResponse(f"{back}{sep}{keep(sub, 'error', text)}", status_code=303)
         if doing == "move":
             text = f"{_decks(done)} moved to {folder_name}."
         else:
             text = f"Visibility set on {_decks(done)}."
-        if failed:
-            text += f" {len(failed)} could not be changed: " + "; ".join(failed[:5])
-            if len(failed) > 5:
-                text += f"; and {len(failed) - 5} more"
-            text += "."
-        decks.reread_deck_list(sub)  # the list shows the move at once
+        text += refusals.could_not_change(failed)
+        decks.reread_deck_list(sub)
         return RedirectResponse(f"{back}{sep}{keep(sub, 'ok' if done else 'error', text)}", status_code=303)

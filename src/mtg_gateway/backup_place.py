@@ -1,40 +1,15 @@
-"""Where the gateway's backup folder sits on Archidekt, and moving or renaming it from the gateway
-(Account details › Backup folder, and the My decks boxes a folder move or delete is refused in
-because the backup folder is inside).
-
-The backup folder is the folder the gateway copies a deck into before it applies a change (when
-backups are on): the private folder with the Settings page's name (``MTG Gateway Backups`` by
-default) directly under the member's top level, which ``ArchidektClient.ensure_folder`` reuses or
-makes. A folder of that exact name deeper down is still treated as it (hidden from My decks, its
-decks backup copies), but new copies go to the one at the top level, so a backup folder moved
-into another folder on Archidekt blocks moving or deleting that folder. Two writes put it right,
-as archidekt.com's own folder page sends them (``PATCH /api/massUpdate/``, the same items the
-gateway's folder move and rename send):
-
-* **Move to your top level**: ``{"type": "folder", "id", "patch": {"parentFolder": <top level>}}``.
-  Refused when a folder of that name is at the top level already (Archidekt would have two).
-* **Rename**: ``{"type": "folder", "id", "patch": {"name"}}``. The folder stops being the backup
-  folder by name: the next backup copy goes into a new folder with the backup name, and the
-  renamed folder shows in My decks like any other. The gateway records it first
-  (``db.record_backup_folder``), so it still knows the folder and its copies as its backups and
-  never deletes them as an ordinary folder (DeckService.folder_contents).
-
-Both are the member's own presses (a session and the page's CSRF token), never an assistant's tool,
-as the other folder moves and renames are. Each is checked by reading the folder tree back."""
-
 from __future__ import annotations
 
 import html
 from typing import TYPE_CHECKING, Any
 
-from .decks import DeckError
+from .decks import DeckError, settled
 from .digits import is_digits
 
 if TYPE_CHECKING:
     from .decks import DeckService
 
 ACTIONS = ("backup_top", "backup_rename")
-# The card's own notices, by the code its redirect carries
 OK_WORDS = {
     "backup_moved": "The backup folder is at your top level now.",
     "backup_renamed": (
@@ -45,10 +20,6 @@ OK_WORDS = {
 
 
 def roots(decks: DeckService, sub: str, info: dict[str, Any]) -> list[dict[str, Any]]:
-    """The backup folders in the member's folder tree, each the outermost one: those known by the
-    backup folder's name (``current``) and those the gateway recorded putting copies in and that
-    were renamed since. Each ``{id, name, depth, parent, current, top, path}``, ``path`` the
-    names of the folders it sits in, top level first."""
     recorded = decks.db.backup_folder_ids(sub)
     by_id = {f["id"]: f for f in info["folders"]}
     out: list[dict[str, Any]] = []
@@ -69,11 +40,9 @@ def roots(decks: DeckService, sub: str, info: dict[str, Any]) -> list[dict[str, 
 
 
 def in_the_way(decks: DeckService, sub: str, info: dict[str, Any], folder_id: int) -> int | None:
-    """The id of a backup folder below ``folder_id`` that the gateway could move to the top level
-    (the My decks box's button), else None."""
     below: set[int] = set()
     parents = {int(folder_id)}
-    for f in info["folders"]:  # parents come before their children
+    for f in info["folders"]:
         if f["parent"] in parents:
             below.add(f["id"])
             parents.add(f["id"])
@@ -91,7 +60,6 @@ async def _root(decks: DeckService, sub: str, folder_id: int) -> tuple[dict[str,
 
 
 async def move_to_top(decks: DeckService, sub: str, folder_id: int) -> dict[str, Any]:
-    """Put a backup folder, with the copies inside, back at the member's top level."""
     decks._writes_switch()
     info, folder = await _root(decks, sub, folder_id)
     if folder["top"]:
@@ -115,7 +83,9 @@ async def move_to_top(decks: DeckService, sub: str, folder_id: int) -> dict[str,
             token, [{"type": "folder", "id": folder["id"], "patch": {"parentFolder": root}}]
         ),
     )
-    _after, now = await decks._folder_in(sub, folder["id"])
+    _after, now = await settled(
+        lambda: decks._folder_in(sub, folder["id"]), lambda seen: seen[1]["parent"] != root
+    )
     ok = now["parent"] == root
     decks._audit("folder_moved", sub=sub, detail={"folder_id": folder["id"], "backup": True, "verified": ok})
     if not ok:
@@ -124,7 +94,6 @@ async def move_to_top(decks: DeckService, sub: str, folder_id: int) -> dict[str,
 
 
 async def rename(decks: DeckService, sub: str, folder_id: int, name: Any) -> dict[str, Any]:
-    """Rename a backup folder (it stays recorded as one: see the module's words)."""
     decks._writes_switch()
     clean = decks._folder_name(name)
     info, folder = await _root(decks, sub, folder_id)
@@ -139,7 +108,6 @@ async def rename(decks: DeckService, sub: str, folder_id: int, name: Any) -> dic
         for f in info["folders"]
     ):
         raise DeckError("invalid", f"There is already a folder called “{clean}” there.")
-    # recorded before the write: a rename that lands but can't be read back is still known
     decks.db.record_backup_folder(sub, folder["id"])
     await decks._call(
         sub,
@@ -147,7 +115,9 @@ async def rename(decks: DeckService, sub: str, folder_id: int, name: Any) -> dic
             token, [{"type": "folder", "id": folder["id"], "patch": {"name": clean}}]
         ),
     )
-    _after, now = await decks._folder_in(sub, folder["id"])
+    _after, now = await settled(
+        lambda: decks._folder_in(sub, folder["id"]), lambda seen: seen[1]["name"] != clean
+    )
     ok = now["name"] == clean
     decks._audit(
         "folder_renamed", sub=sub, detail={"folder_id": folder["id"], "backup": True, "verified": ok}
@@ -160,8 +130,6 @@ async def rename(decks: DeckService, sub: str, folder_id: int, name: Any) -> dic
 
 
 async def post(decks: DeckService, sub: str, action: str, data: dict[str, Any]) -> str:
-    """The Backup folder page's two forms: the notice code to show (``ok=...`` or ``err=...``)
-    and, for a refusal, its words (kept for the page, which shows them as they are)."""
     raw = str(data.get("folder_id") or "")
     if not is_digits(raw):
         raise DeckError("invalid", "Pick a backup folder.")
@@ -181,7 +149,6 @@ def _where(r: dict[str, Any]) -> str:
 async def card_html(
     decks: DeckService, sub: str, csrf_in: str, *, ok: str | None = None, error: str = ""
 ) -> str:
-    """Account details › Backup folder: where it is, and Move to your top level / Rename."""
     from . import ui
 
     if not decks.status(sub)["linked"]:

@@ -1,8 +1,3 @@
-"""The shared pieces of the browser tests that sign in as a member with a linked Archidekt
-account: a live gateway whose fixture cards are suggestable (``server``), the sign-in and link
-(``_link``) and a tiny card picture (``PNG``). The deck editor these tests once covered folded
-into the deck page in 0.7.48 (tests/test_deck_add_browser.py)."""
-
 from __future__ import annotations
 
 import base64
@@ -23,7 +18,6 @@ PNG = base64.b64decode(
 @pytest.fixture
 def server(tmp_path: Path):
     s = Server(tmp_path)
-    # the fixture cards' names are suggestable, with their summaries behind /scan/api/peek
     s.sf.catalog = s.sf.names_catalog()
     s.app.state.gateway.scan.names.set_names(s.sf.catalog)
     s.start()
@@ -53,7 +47,6 @@ def _link(server: Server) -> str:
     return sid
 
 
-# Overlapping boxes among an element's laid-out children (a child of 0 size, or hidden, is left out).
 _OVERLAPS = """el => {
   const kids = [...el.children].map(c => [c, c.getBoundingClientRect()])
     .filter(([c, r]) => r.width > 0 && r.height > 0 && getComputedStyle(c).visibility !== 'hidden');

@@ -8,12 +8,6 @@ import org.w3c.dom.Element
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
-/**
- * The UI standard, as it applies to the app's resources (ui-standards 2026-10-21, Android rows):
- * buttons at least 44dp tall, the camera sheet's buttons drawn like the pages' (plain outline, one
- * primary), member-facing messages without raw codes, and the pages' wording rules. Reads the XML
- * straight from src/main/res, so it runs on the JVM without an emulator.
- */
 class UiStandardsTest {
     private val res: File = listOf("src/main/res", "app/src/main/res", "android/app/src/main/res")
         .map(::File).first { File(it, "values/strings.xml").isFile }
@@ -32,7 +26,6 @@ class UiStandardsTest {
 
     private fun tallEnough(e: Element): Boolean {
         val h = dp(e, "android:layout_height") ?: dp(e, "android:minHeight")
-        // A styled button takes its height from the style; CameraButton sets minHeight 48dp.
         return (h != null && h >= 44) || e.getAttribute("style").startsWith("@style/CameraButton")
     }
 
@@ -51,7 +44,6 @@ class UiStandardsTest {
             .associateBy { it.getAttribute("android:id") }
         for (id in plain) assertEquals(id, "@style/CameraButton.Plain", byId.getValue(id).getAttribute("style"))
         for (id in toggles) assertEquals(id, "@style/CameraButton.Toggle", byId.getValue(id).getAttribute("style"))
-        // One primary button in the row: the round orange Shoot keeps the accent fill, the rest are outlines.
         val shoot = elements("layout/camera_panel.xml", "ImageButton").single { it.getAttribute("android:id") == "@+id/shoot" }
         assertEquals("@drawable/shutter_bg", shoot.getAttribute("android:background"))
         val style = File(res, "values/styles.xml").readText()
@@ -63,7 +55,6 @@ class UiStandardsTest {
     }
 
     @Test fun togglesSayTheirStateInWordsAndNeverTakeTheOrange() {
-        // Flash (the owner, 2026-11-10; was Torch) and Auto read "Flash: On" / "Flash: Off" and "Auto: On" / "Auto: Off" (NEW-WORDING 28)
         val s = strings()
         val byId = elements("layout/camera_panel.xml", "ToggleButton").associateBy { it.getAttribute("android:id") }
         val torch = byId.getValue("@+id/torch_toggle")
@@ -76,7 +67,6 @@ class UiStandardsTest {
         assertEquals("Flash: Off", s.getValue("torch_state_off"))
         assertEquals("Auto: On", s.getValue("auto_state_on"))
         assertEquals("Auto: Off", s.getValue("auto_state_off"))
-        // the checked state is a tint with a bright outline, not the orange fill next to the orange Shoot
         val bg = File(res, "drawable/button_toggle_bg.xml").readText()
         val checked = bg.substringAfter("android:state_checked=\"true\">").substringBefore("</item>")
         assertFalse(checked.contains("@color/accent"))
@@ -87,14 +77,12 @@ class UiStandardsTest {
 
     @Test fun errorMessagesCarryNoRawCodes() {
         val s = strings()
-        // These once showed an HTTP status, a CameraX code or an installer status; the code goes to the log now.
         for (name in listOf("setup_not_gateway", "camera_error", "update_save_failed")) {
             val text = s.getValue(name)
             assertFalse(name, text.contains("%"))
             assertFalse(name, Regex("""\(\s*(HTTP|[-\d]+)""").containsMatchIn(text))
         }
         assertEquals("The address must start with https://.", s.getValue("setup_bad_http"))
-        // No member-facing string shows a bare "(HTTP n)" or "(%d)" code.
         for ((name, text) in s) {
             assertFalse(name, text.contains("(HTTP "))
             assertFalse(name, Regex("""\(%\d${'$'}d\)""").containsMatchIn(text))
@@ -104,13 +92,13 @@ class UiStandardsTest {
     @Test fun wordingFollowsThePagesRules() {
         for ((name, text) in strings()) {
             assertFalse(name, text.contains("verif", ignoreCase = true))
-            assertFalse(name, text.contains("—")) // no em-dashes
+            assertFalse(name, text.contains("—"))
             assertFalse("$name: quoted names take curly quotes", text.contains('"'))
         }
     }
 
     @Test fun codesAreLoggedWhereTheyLeftTheMessage() {
-        val src = File(res.parentFile, "kotlin/local/mtgassistantgateway/app") // src/main/res -> src/main
+        val src = File(res.parentFile, "kotlin/local/mtgassistantgateway/app")
         val setup = File(src, "SetupActivity.kt").readText()
         val camera = File(src, "CameraPanel.kt").readText()
         val updater = File(src, "Updater.kt").readText()
@@ -118,8 +106,6 @@ class UiStandardsTest {
         assertTrue(setup.contains("Log.w(TAG, \"healthz answered HTTP \$code"))
         assertFalse(camera.contains("getString(R.string.camera_error, "))
         assertTrue(camera.contains("Log.w(TAG, \"camera failed (\$code)"))
-        // the toast may name the string by id (Toast.makeText(context, R.string..., length)); what
-        // must be gone is a getString that fills the message with the status
         assertFalse(updater.contains("getString(R.string.update_save_failed, "))
         assertTrue(updater.contains("Log.w(TAG, \"update not saved: \${e.message}\")"))
     }

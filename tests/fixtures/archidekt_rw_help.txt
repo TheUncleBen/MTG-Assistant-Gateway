@@ -1,0 +1,45 @@
+usage: archidekt_rw.py [-h] [--offline] [--write] [--deck-id DECK_ID]
+                       [--mcp-apply] [--out OUT] [--extra-only] [--pace PACE]
+
+Live Archidekt read-write check through the gateway's own code paths.
+
+Runs the real gateway app in-process (MCP tools over its OAuth tokens, the
+browser account and review pages with their CSRF forms) against live
+archidekt.com. Only the identity provider is the test stand-in from
+tests/conftest.py. Nothing is mocked on the Archidekt side unless --offline.
+
+    # Logic check with no network (in-memory Archidekt stand-in):
+    python -m tests.live.archidekt_rw --offline --write
+
+    # Live, read-only: link, list, read, propose and reject (no deck changes):
+    ARCHIDEKT_TEST_USERNAME=... ARCHIDEKT_TEST_PASSWORD=... python -m tests.live.archidekt_rw
+
+    # Live writes: creates a private "MAG-TEST ..." deck and edits only that deck:
+    ARCHIDEKT_TEST_USERNAME=... ARCHIDEKT_TEST_PASSWORD=... python -m tests.live.archidekt_rw --write
+
+Safety rules enforced in code:
+* Live mode refuses to start unless ARCHIDEKT_TEST_USERNAME and
+  ARCHIDEKT_TEST_PASSWORD are set. The password is never printed or saved.
+* Edits are proposed and applied only for decks this run created, or a deck
+  passed with --deck-id whose name starts with "MAG-TEST". Any other deck
+  aborts the run before a proposal is made, and so does any deck listed in
+  ARCHIDEKT_TEST_NEVER_TOUCH (comma-separated ids), whatever its name.
+* Applies go through the browser review page, the gateway's default path.
+* The script never deletes decks; it prints the ids of the decks it created
+  so a person can delete them on Archidekt.
+
+Output: one line per step and a JSON summary (--out). Token values never
+appear in it; for the login response only field names and the access token's
+lifetime are recorded.
+
+options:
+  -h, --help         show this help message and exit
+  --offline          use the in-memory Archidekt stand-in
+  --write            create and edit a MAG-TEST deck
+  --deck-id DECK_ID  an existing deck to read; its name must start with 'MAG-
+                     TEST'
+  --mcp-apply        apply with apply_proposal (auto approval mode)
+  --out OUT          write the JSON summary here
+  --extra-only       with --write and --deck-id: run only the deck-details,
+                     category, phone-edit and refresh checks
+  --pace PACE        seconds between live Archidekt requests

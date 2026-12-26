@@ -1,21 +1,4 @@
-"""The cohesion census: one shared look, measured across every page.
-
-The UI matrix (tests/ui_matrix.py) checks each page against rules of its own (overflow, contrast,
-targets...). It cannot see that two pages each pass and still look like two different products: a
-primary button 39 px tall on one page and 44 px with a pill radius on the next, a page title in
-20 px bold here and 24 px semibold there, panels with 3 px and 8 px corners. This census draws every
-page, sorts what it sees into component roles (page title, section heading, primary and secondary
-button, chip, panel, text box, segmented switch, list row, page column) and records each role's
-measured look as a signature. A role that should have one look but has several is a finding, with
-the pages each variant appears on.
-
-``python -m tests.ui_cohesion OUT_DIR [--pages /a,/b] [--displays app,laptop]`` writes
-``OUT_DIR/census.json`` (every signature with its pages and elements) and ``OUT_DIR/census.md``.
-``tests/test_ui_cohesion_browser.py`` holds the agreed variant counts in CI, so a page cannot
-grow a look of its own again.
-"""
-
-# ruff: noqa: E501 - the census is a script the browser runs, kept one statement a line
+# ruff: noqa: E501
 from __future__ import annotations
 
 import json
@@ -23,6 +6,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from .ui_matrix import DISPLAYS, Display, pages
+from .waits import open_page
 
 CENSUS = r"""
 () => {
@@ -55,7 +39,6 @@ CENSUS = r"""
   const chrome = (el) => el.closest('header.topbar,.topbar,nav.rail,.rail,.tabbar,footer,.bottombar,#topbar,.appbar');
   const main = document.querySelector('main') || document.body;
 
-  // page column: where the page's content sits in the window
   const mr = main.getBoundingClientRect();
   const vw = document.documentElement.clientWidth;
   let inner = main;
@@ -74,7 +57,6 @@ CENSUS = r"""
     add(el.tagName.toLowerCase(), el, {size: px(cs.fontSize), weight: cs.fontWeight, mb: px(cs.marginBottom), transform: cs.textTransform, color: col(cs.color)});
   }
   const seen = new Set();
-  // card pictures and card names are cards, not buttons; a pick list's button is a field
   const notButton = '.pic,.thumbbtn,.cardlink,.thumb,.tile-link,.c,.row';
   for (const el of main.querySelectorAll('button, a.btn, a[role=button], input[type=submit], input[type=button], summary.btn, label.btn')) {
     if (!vis(el) || skip(el) || seen.has(el) || el.matches(notButton)) continue;
@@ -85,7 +67,7 @@ CENSUS = r"""
       add('field', el, {h: px(r.height), radius: px(cs.borderTopLeftRadius) + 'px', size: px(cs.fontSize), border: px(cs.borderTopWidth) + ' ' + col(cs.borderTopColor), bg: col(cs.backgroundColor)});
       continue;
     }
-    if (!painted(cs)) { continue; }  // text buttons (links in a row, icon buttons) are not the button look
+    if (!painted(cs)) { continue; }
     const bg = col(cs.backgroundColor);
     const isIcon = r.width < r.height * 1.3 && !(el.innerText || '').trim().match(/[A-Za-z]{3}/);
     const rad = radius(cs, r.height);
@@ -93,12 +75,10 @@ CENSUS = r"""
     const kind = el.matches('.primary,.btn-primary') ? 'primary' : el.matches('.danger,.btn-danger') ? 'danger' : el.matches('.btn-outline-danger') ? 'danger-outline' : el.matches('.secondary,.btn-ghost') ? 'quiet' : (role === 'chip' && el.matches('[aria-pressed=true],[aria-current]')) ? 'chosen' : 'plain';
     add(role + ':' + kind, el, {h: px(r.height), radius: rad, size: px(cs.fontSize), weight: cs.fontWeight, padx: px(cs.paddingLeft), bg, border: px(cs.borderTopWidth) + ' ' + col(cs.borderTopColor), color: col(cs.color)});
   }
-  // the grey capsule: a small action inside a row, a list line or a sentence, and the way back;
-  // the disclosure capsule (a fold's summary) is its sibling with a chevron
   for (const el of main.querySelectorAll('.ui-cap, details > summary.fold-btn, summary .disc')) {
     if (!vis(el) || skip(el) || seen.has(el)) continue;
     const cs = getComputedStyle(el);
-    if (!painted(cs)) continue;  // a phone row's main action is its chevron, not a capsule
+    if (!painted(cs)) continue;
     seen.add(el);
     const r = el.getBoundingClientRect();
     const role = el.matches('.ui-cap') ? 'capsule' : 'disclosure';
@@ -129,7 +109,6 @@ CENSUS = r"""
     const kcs = kid ? getComputedStyle(kid) : null;
     add('switch', el, {h: px(r.height), radius: radius(cs, r.height), bg: col(cs.backgroundColor), border: px(cs.borderTopWidth) + ' ' + col(cs.borderTopColor), item: kcs ? px(kcs.fontSize) + '/' + kcs.fontWeight : '', place: Math.abs((r.left - mr.left) - (mr.right - r.right)) < 24 ? 'centred' : (r.left - mr.left < 24 && mr.right - r.right < 24 ? 'full' : 'side')});
   }
-  // panels: boxes with a border or their own fill and rounded corners, holding content
   for (const el of main.querySelectorAll('div, section, article, aside, details, form, fieldset, li, ul')) {
     if (!vis(el) || skip(el) || el.matches('button,a,input,select,textarea')) continue;
     const cs = getComputedStyle(el);
@@ -137,15 +116,12 @@ CENSUS = r"""
     const r = el.getBoundingClientRect();
     if (r.width < 220 || r.height < 56) continue;
     if (px(cs.borderTopLeftRadius) === 0 && px(cs.borderTopWidth) === 0) continue;
-    // a panel inside a panel of the same look is the same panel's part, not a variant
     add('panel', el, {radius: px(cs.borderTopLeftRadius) + 'px', border: px(cs.borderTopWidth) + ' ' + col(cs.borderTopColor), bg: col(cs.backgroundColor), pad: px(cs.paddingTop) + '/' + px(cs.paddingLeft), shadow: cs.boxShadow === 'none' ? 'none' : 'shadow'});
   }
   return out;
 }
 """
 
-# How many looks each role is allowed to have (the standard, docs/UI-STANDARD.md). A role not
-# listed is reported but not held.
 ROLES = (
     "column",
     "title",
@@ -172,7 +148,7 @@ ROLES = (
 )
 
 
-def census(server, sid: str, paths: list[str], displays: list[Display], themes=("light",)) -> list[dict]:  # noqa: ANN001
+def census(server, sid: str, paths: list[str], displays: list[Display], themes=("light",)) -> list[dict]:
     import re
 
     from playwright.sync_api import sync_playwright
@@ -201,8 +177,8 @@ def census(server, sid: str, paths: list[str], displays: list[Display], themes=(
                         continue
                     server.db.delete_prefs("user-1", prefixes=("view.",))
                     try:
-                        r = page.goto(f"{server.base}{path}", wait_until="networkidle", timeout=30_000)
-                    except Exception:  # noqa: BLE001
+                        r = open_page(page, f"{server.base}{path}", timeout=30_000)
+                    except Exception:
                         continue
                     if r is None or r.status != 200:
                         continue
@@ -215,7 +191,6 @@ def census(server, sid: str, paths: list[str], displays: list[Display], themes=(
 
 
 def summarize(rows: list[dict]) -> dict:
-    """role -> display -> signature -> {pages, elements, count}"""
     out: dict = defaultdict(lambda: defaultdict(dict))
     for r in rows:
         if r["role"] == "column":

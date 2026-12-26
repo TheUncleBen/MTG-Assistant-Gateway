@@ -1,8 +1,3 @@
-"""The 2026-10 UI polish pass: tab metadata and icons (manifest short name, maskable and opaque
-icons, theme-color per theme, robots), the shell (skip link, "Signed in as", Sign in when
-signed out, error pages with the member's navigation, the offline page), wording (plurals,
-event sentences, actor badges, US spelling) and the small helpers behind them."""
-
 from __future__ import annotations
 
 import re
@@ -25,7 +20,6 @@ STATIC = Path(companion.__file__).parent / "static"
 SCAN_STATIC = Path(companion.__file__).parent / "scan" / "static"
 
 
-# -- helpers ----------------------------------------------------------------------------------
 def test_plural_and_short_name_and_time() -> None:
     assert theme.plural(1, "card") == "1 card" and theme.plural(0, "card") == "0 cards"
     assert theme.plural(2, "copy", "copies") == "2 copies" and theme.plural(1200, "card") == "1,200 cards"
@@ -47,7 +41,6 @@ def test_plural_and_short_name_and_time() -> None:
 def test_event_sentences_and_actor_badges() -> None:
     assert companion.event_label("archidekt_linked") == "Archidekt account linked"
     assert companion.event_label("something_new") == "Something new"
-    # the backup trim says what it does in the approved words, not "Backup trim queued"
     assert (
         companion.event_label("backup_trim_queued")
         == "Older backup copies queued for deletion from Archidekt"
@@ -59,9 +52,7 @@ def test_event_sentences_and_actor_badges() -> None:
     assert (
         actor_html("browser") == "<span class='badge' title='browser'>browser</span>" and actor_html("") == ""
     )
-    # an app that registered no name is "an assistant" (its id only in the tooltip), never "app: app-1"
     assert actor_html("app: app-1") == "<span class='badge' title='app: app-1'>an assistant</span>"
-    # History names who made an entry as the app chip does (the redesign's "By" column)
     from mtg_gateway.history_view import _app
 
     assert _app("app: Claude (c-123)") == "Claude" and _app("app: app-1") == "An assistant"
@@ -85,7 +76,7 @@ def test_link_preview_image_is_absolute() -> None:
 def test_est_cost_delta_and_csv_types() -> None:
     assert (
         deckpage.est_cost_html({"price_total": 0, "priced_cards": 0})
-        == "<span class='muted unpriced' title='No prices from Archidekt yet'>unknown</span>"
+        == "<span class='muted unpriced' title='No prices from Archidekt yet'>Not priced yet</span>"
     )
     assert deckpage.est_cost_html({"price_total": 12.5, "priced_cards": 3}) == "$12.50"
     assert (
@@ -108,18 +99,17 @@ def test_est_cost_delta_and_csv_types() -> None:
 
 def test_icons_are_consistent_and_maskable() -> None:
     rounded = Image.open(STATIC / "gateway-icon-192.png").convert("RGBA")
-    assert rounded.getpixel((0, 0))[3] == 0  # the "any" icon keeps its rounded corners
+    assert rounded.getpixel((0, 0))[3] == 0
     for name in ("gateway-icon-maskable-192.png", "gateway-icon-maskable-512.png", "gateway-icon-180.png"):
         img = Image.open(STATIC / name).convert("RGBA")
-        assert img.getpixel((0, 0)) == (0x1C, 0x1F, 0x26, 255), name  # full bleed, opaque corners
+        assert img.getpixel((0, 0)) == (0x1C, 0x1F, 0x26, 255), name
         assert img.size[0] == img.size[1] == int(re.search(r"(\d+)\.png", name).group(1))
     mask = Image.open(STATIC / "gateway-icon-maskable-512.png").convert("RGBA")
-    # the art stays inside the central safe zone: the outer 10 % is plain background
     for x, y in ((40, 256), (471, 256), (256, 40), (256, 471)):
         assert mask.getpixel((x, y)) == (0x1C, 0x1F, 0x26, 255), (x, y)
     scan = Image.open(SCAN_STATIC / "icon-192.png").convert("RGBA")
-    assert scan.getpixel((0, 0)) == (0x1C, 0x1F, 0x26, 255)  # the scanner shares the gateway's tile
-    assert scan.getpixel((30, 30))[:3] == (0xFA, 0x89, 0x0D)  # with its orange viewfinder corners
+    assert scan.getpixel((0, 0)) == (0x1C, 0x1F, 0x26, 255)
+    assert scan.getpixel((30, 30))[:3] == (0xFA, 0x89, 0x0D)
     assert theme.ICON_DATA_URL.startswith("data:image/svg+xml,%3Csvg")
     assert "<path d='M12" in theme.ICONS["brand"] and "'brand'" not in theme.CSS
 
@@ -141,12 +131,10 @@ def test_offline_page_names_the_site_and_follows_the_theme() -> None:
         ":root[data-theme=light]{" in page
         and "@media (prefers-color-scheme: light){:root:not([data-theme=dark])" in page
     )
-    # no inline script (its CSP allows none): only the one file the worker answers
     assert page.count("<script") == 1 and "<script src='/static/offline.js'></script>" in page
 
 
-# -- the shell over HTTP ---------------------------------------------------------------------
-async def test_manifest_robots_and_app_shell(stack: Stack) -> None:  # noqa: F811
+async def test_manifest_robots_and_app_shell(stack: Stack) -> None:
     h = stack.h
     m = (await h.http.get("/app.webmanifest")).json()
     assert m["short_name"] == "MTG Gateway" and m["id"] == "/" and m["description"]
@@ -167,7 +155,7 @@ async def test_manifest_robots_and_app_shell(stack: Stack) -> None:  # noqa: F81
     assert check.status_code == 200 and check.headers["content-type"].startswith("image/svg")
 
 
-async def test_page_head_and_skip_link(stack: Stack) -> None:  # noqa: F811
+async def test_page_head_and_skip_link(stack: Stack) -> None:
     b = await linked_browser(stack)
     try:
         page = (await b.http.get("/decks", headers=NAV)).text
@@ -177,7 +165,6 @@ async def test_page_head_and_skip_link(stack: Stack) -> None:  # noqa: F811
         assert "<meta name='theme-color' media='(prefers-color-scheme: dark)' content='#111111'>" in page
         assert page.index("<a class='skip' href='#main'>Skip to content</a>") < page.index("<header")
         assert "<main class='wrap' id='main' tabindex='-1'>" in page
-        # the picture opens the Account page; the theme and My activity are rows there
         assert (
             "<a class='icon-btn acct' href='/account' aria-label='Account' title='Account' data-who=" in page
         )
@@ -186,7 +173,7 @@ async def test_page_head_and_skip_link(stack: Stack) -> None:  # noqa: F811
         assert "<button name='theme' value='system' aria-pressed='true' class=on>" in hub
         assert "<button name='theme' value='light' aria-pressed='false'>" in hub
         activity = hub.split("<a class='yrow' href='/activity'>")[1][:120]
-        assert "<path d='M3 12h4l3-7 4 14 3-7h4'/>" in activity  # its own icon, not History's
+        assert "<path d='M3 12h4l3-7 4 14 3-7h4'/>" in activity
         assert (
             "<span class='mark'><svg class='i' viewBox='0 0 24 24' aria-hidden='true'><g transform=" in page
         )
@@ -200,22 +187,18 @@ async def test_page_head_and_skip_link(stack: Stack) -> None:  # noqa: F811
         b.http.cookies.set("mtg_theme", "dark")
         dark = (await b.http.get("/decks", headers=NAV)).text
         assert "<meta name='theme-color' content='#111111'>" in dark
-        # an error page keeps the member's navigation and account menu
         missing = await b.http.get("/no-such-page", headers=NAV)
         assert (
             missing.status_code == 404
             and "class='tabbar'" in missing.text
             and "class='icon-btn acct'" in missing.text
         )
-        # the admin pages name their area in the tab
         assert "<title>Page not found · MTG Assistant Gateway</title>" in missing.text
     finally:
         await b.aclose()
 
 
-async def test_the_account_page_names_archidekt_writes_in_plain_words(stack: Stack) -> None:  # noqa: F811
-    """The Account page says "Archidekt writes", on or off, in plain words and
-    no variable name."""
+async def test_the_account_page_names_archidekt_writes_in_plain_words(stack: Stack) -> None:
     import dataclasses
 
     b = await linked_browser(stack)
@@ -226,12 +209,11 @@ async def test_the_account_page_names_archidekt_writes_in_plain_words(stack: Sta
     )
     try:
         page = (await b.http.get("/account/details", headers=NAV)).text
-        # the row on the settings list carries the state; the fold under it the label and the note
-        assert "<span class='lbl'>Archidekt writes</span><span class='val'>On</span>" in page
+        assert "<span class='lbl'>Archidekt writes</span><span class='val' title='On'>On</span>" in page
         assert "<p><span class='ui-lbl green'>" in page and note in page
         decks.settings = dataclasses.replace(decks.settings, writes_enabled=False)
         page = (await b.http.get("/account/details", headers=NAV)).text
-        assert "<span class='lbl'>Archidekt writes</span><span class='val'>Off</span>" in page
+        assert "<span class='lbl'>Archidekt writes</span><span class='val' title='Off'>Off</span>" in page
         assert "<p><span class='ui-lbl grey'>" in page and note in page
         for old in ("Deck writes", "MTG_WRITES_ENABLED", "by its operator"):
             assert old not in page, old
@@ -240,21 +222,21 @@ async def test_the_account_page_names_archidekt_writes_in_plain_words(stack: Sta
         await b.aclose()
 
 
-async def test_signed_out_shell_offers_sign_in(stack: Stack) -> None:  # noqa: F811
+async def test_signed_out_shell_offers_sign_in(stack: Stack) -> None:
     page = (await stack.h.http.get("/no-such-page", headers=NAV)).text
     assert "<a class='btn signin' href='/login'>" in page and "Sign in</a>" in page
-    assert "<a href='/decks'>Decks</a>" not in page.split("<footer")[1]  # the footer lists public pages only
-    assert "<a href='/login'>Sign in</a>" in page.split("<footer")[1]
+    assert "<footer" not in page
 
 
-async def test_nav_highlights_export_and_proposals_and_copy_keeps_its_icon(stack: Stack) -> None:  # noqa: F811
+async def test_nav_highlights_export_and_proposals_and_copy_keeps_its_icon(stack: Stack) -> None:
     b = await linked_browser(stack)
     try:
         export = (await b.http.get("/decks/42/export", headers=NAV)).text
         assert "<a href='/decks' aria-current='page'>Decks</a>" in export
+        assert "<span class='sr-only' id='exp-arch-status' role='status'" in export
         assert (
-            "<span class='label'>Copy</span></button><span class='sr-only' id='exp-arch-status' role='status'"
-            in export
+            "data-copy='exp-arch' data-pane-btn='exp-arch' aria-describedby='exp-arch-status'>" in export
+            and "<span class='label'>Copy</span></button>" in export
         )
         assert "aria-label='Archidekt import text'" in export
         proposals = (await b.http.get("/proposals", headers=NAV)).text
@@ -270,15 +252,13 @@ async def test_nav_highlights_export_and_proposals_and_copy_keeps_its_icon(stack
         )
         assert "No prices from Archidekt yet" in deck or "$" in deck
         assert "<span data-plural='k'>card</span>" in deck and "card(s)" not in deck
-        assert "/decks/42/edit" not in deck  # 0.7.48: no way left into the old editor
+        assert "/decks/42/edit" not in deck
         assert "distinct cards" in deck or "1 distinct card" in deck
     finally:
         await b.aclose()
 
 
-async def test_an_unknown_folder_in_the_address_shows_the_top_level(stack: Stack) -> None:  # noqa: F811
-    """A folder address that names no folder (a long made-up name, an old link to a folder since
-    renamed) opens the top level rather than an empty page: no deck is ever out of reach."""
+async def test_an_unknown_folder_in_the_address_shows_the_top_level(stack: Stack) -> None:
     b = await linked_browser(stack)
     try:
         name = "Commander decks in progress and testing builds for Friday Night Magic at the shop " + "x" * 12
@@ -293,8 +273,6 @@ async def test_an_unknown_folder_in_the_address_shows_the_top_level(stack: Stack
 
 
 def test_error_page_shell_survives_a_failing_database(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A 500 from a failing database renders the themed page: the shell lookup falls back to the
-    signed-out shell instead of raising inside the error handler."""
     from types import SimpleNamespace
 
     from mtg_gateway import app as app_mod
@@ -305,14 +283,11 @@ def test_error_page_shell_survives_a_failing_database(monkeypatch: pytest.Monkey
 
     monkeypatch.setattr(app_mod, "browser_session", lambda _state, _request: ("sub-1", "sid-1"))
     state = SimpleNamespace(db=BrokenDb(), settings=SimpleNamespace(admin_group=None))
-    assert app_mod._shell_for(state, None) == {}  # type: ignore[arg-type]
+    assert app_mod._shell_for(state, None) == {}
 
 
 def test_the_card_viewer_words_a_price_nobody_knows_one_way() -> None:
-    """Audit B7: cardview.js said "No price yet; it comes with the next daily (price) check" in
-    two places and "unknown · comes with the next daily check" in another. One wording, through
-    one helper, with the shared muted "unknown"."""
     js = (Path(theme.__file__).parent / "static" / "cardview.js").read_text(encoding="utf-8")
-    assert '"No price yet' not in js and 'daily price check."' not in js  # the old lines, as strings
-    assert js.count("comes with the next daily check") == 1  # written once, in noPriceLine
-    assert js.count("noPriceLine(") == 4  # the helper and its three callers
+    assert '"No price yet' not in js and 'daily price check."' not in js
+    assert js.count("comes with the next daily check") == 1
+    assert js.count("noPriceLine(") == 4

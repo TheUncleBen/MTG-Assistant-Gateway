@@ -1,32 +1,15 @@
-"""Plain words for the gateway's tool names, used wherever a member or an admin reads about them.
-
-Member text never shows a tool name (the Guide's closed "Advanced: tool names" fold and the admin
-rows' "Recorded as {raw name}" detail are the only places). Each registered MCP tool has three
-words here: its raw name, a readable name for admin lists ("Read a deck") and the plain ask a
-member would type to their assistant ("Read my deck"). The admin Metrics page also records errors
-(``server_error`` and a tool's failure), the JSON API's routes ("GET /decks"), the admin actions
-and the chat card loads (``printings``); :func:`metric_label` gives each of those its words too.
-
-tests/test_tool_labels.py fails when a registered tool, an API route, an admin action or a card
-kind has no entry here, so a new tool cannot ship nameless.
-"""
-
 from __future__ import annotations
 
 from typing import NamedTuple
 
 
 class ToolWords(NamedTuple):
-    name: str  # readable name for admin lists ("Read a deck")
-    ask: str  # the plain ask a member would type ("Read my deck")
+    name: str
+    ask: str
 
 
-# Every tool the gateway registers (tools_*.py, app.py, browse.py, collection.py, summary.py,
-# watchlist.py) and the Mystic Forge tools it passes through (mf_proxy.ALLOWED_TOOLS).
 TOOLS: dict[str, ToolWords] = {
-    # app.py
     "whoami": ToolWords("Who am I", "Who am I on the MTG gateway?"),
-    # tools_decks.py
     "account_status": ToolWords("Account status", "Is my Archidekt account linked?"),
     "list_my_decks": ToolWords("List my decks", "List my decks"),
     "get_deck": ToolWords("Read a deck", "Read my deck"),
@@ -56,7 +39,6 @@ TOOLS: dict[str, ToolWords] = {
     "propose_rest": ToolWords("Propose the rest of a change", "Propose the rest (a chat card's button)"),
     "reject_proposal": ToolWords("Reject a change", "Reject that change"),
     "get_snapshot": ToolWords("Read a snapshot", "Show me that snapshot"),
-    # tools_account.py
     "propose_deck_details": ToolWords("Propose deck settings", "Change my deck's settings"),
     "propose_clone_deck": ToolWords("Propose a copy of a deck", "Copy this deck into my decks"),
     "get_deck_comments": ToolWords("Read deck comments", "Read the comments on this deck"),
@@ -66,19 +48,15 @@ TOOLS: dict[str, ToolWords] = {
     ),
     "propose_delete_deck": ToolWords("Propose deleting a deck", "Delete my deck"),
     "get_deck_collaborators": ToolWords("Read deck collaborators", "Who can edit my deck?"),
-    # tools_community.py
     "get_my_profile": ToolWords("Read my Archidekt profile", "Show my Archidekt profile"),
     "get_my_notifications": ToolWords("Read my Archidekt alerts", "Any new alerts?"),
     "propose_profile_change": ToolWords("Propose a profile or settings change", "Change my Archidekt bio"),
     "get_registration_pdf": ToolWords("Make a deck registration sheet", "Make a registration PDF"),
-    # tools_packages.py
     "list_card_packages": ToolWords("List card packages", "List card packages"),
     "propose_add_package": ToolWords("Propose adding a card package", "Add my Fetches package to this deck"),
-    # tools_lists.py
     "get_my_lists": ToolWords("Read my Archidekt lists", "List my category templates"),
     "propose_list_change": ToolWords("Propose a change to my lists", "Add a color tag called Cut, red"),
     "parse_deck_export": ToolWords("Read an Archidekt export", "Read this Archidekt export"),
-    # tools_reports.py
     "deck_stats": ToolWords("Deck statistics", "Show my deck's statistics"),
     "compare_decks": ToolWords("Compare two decks", "Compare two decks"),
     "run_deck_report": ToolWords("Run a test report", "Run a test report"),
@@ -89,25 +67,20 @@ TOOLS: dict[str, ToolWords] = {
     "propose_delete_report": ToolWords("Ask to delete a report", "Delete that test report"),
     "propose_delete_snapshot": ToolWords("Ask to delete a snapshot", "Delete that snapshot"),
     "propose_delete_scan_session": ToolWords("Ask to delete a scan", "Delete that scan"),
-    # scan/ (the card scanner's tools)
     "resolve_cards": ToolWords("Find exact printings", "Which printing is this card?"),
     "card_printings": ToolWords("List a card's printings", "Show me this card's printings"),
     "save_scan_session": ToolWords("Save a scan", "Save this scan"),
     "list_scan_sessions": ToolWords("List my scans", "List my scans"),
     "get_scan_session": ToolWords("Read a scan", "Show me that scan"),
-    # browse.py, collection.py, summary.py
     "search_decks": ToolWords("Search public decks", "Find public decks"),
     "list_collection": ToolWords("Read my binder", "What is in my binder?"),
     "propose_collection_changes": ToolWords("Propose binder changes", "Add these cards to my binder"),
     "get_summary": ToolWords("Daily or weekly summary", "What happened this week?"),
-    # watchlist.py (with watchlists on)
     "watch_card": ToolWords("Watch a card", "Watch this card's price"),
     "watch_deck": ToolWords("Watch a deck", "Watch this deck's price"),
     "unwatch": ToolWords("Stop watching", "Stop watching that"),
     "list_watchlist": ToolWords("Read my watchlist", "What is on my watchlist?"),
     "card_price_history": ToolWords("Card price history", "How has this card's price moved?"),
-    # the seven account-action tools merged into propose_account_action in 0.7.46: kept so the
-    # Metrics rows recorded before still read
     "propose_deck_social": ToolWords("Propose a like, bookmark or follow", "Bookmark this deck"),
     "propose_comment": ToolWords("Propose a comment", "Comment on this deck"),
     "propose_create_folder": ToolWords("Propose a new folder", "Make me a folder"),
@@ -115,7 +88,6 @@ TOOLS: dict[str, ToolWords] = {
     "propose_deck_help": ToolWords("Propose a deck help request", "Ask for help with this deck"),
     "propose_report": ToolWords("Propose a report to Archidekt", "Report this deck to Archidekt"),
     "propose_contest_entry": ToolWords("Propose a contest entry", "Enter this deck in the contest"),
-    # Mystic Forge, passed through (mf_proxy.ALLOWED_TOOLS)
     "scryfall_search": ToolWords("Search cards", "Find cards that…"),
     "scryfall_named": ToolWords("Look up a card", "Look up this card"),
     "scryfall_random": ToolWords("A random card", "Show me a random card"),
@@ -143,7 +115,6 @@ TOOLS: dict[str, ToolWords] = {
     "goldfish_annotate": ToolWords("Annotate a deck for the solo test", "Annotate my deck for the solo test"),
 }
 
-# The JSON API's routes (api.py), recorded as "METHOD /path".
 API_ROUTES: dict[str, str] = {
     "GET /me": "Who am I (API)",
     "GET /decks": "List my decks (API)",
@@ -169,14 +140,12 @@ API_ROUTES: dict[str, str] = {
     "GET /reports/running": "Tests still going (API)",
     "DELETE /reports/{rid}": "Delete a test report (API)",
     "GET /activity": "My activity (API)",
-    # the admin pages' own JSON (admin.py; not counted as API calls today)
     "GET /admin/overview": "Admin overview (API)",
     "GET /admin/users": "Admin users (API)",
     "GET /admin/metrics": "Admin metrics (API)",
     "POST /admin/users/{sub:path}": "Admin action on a member (API)",
 }
 
-# Admin actions (admin.ACTIONS), in the Activity page's own words (NEW-WORDING).
 ADMIN_ACTIONS: dict[str, str] = {
     "disable": "Account disabled",
     "enable": "Account turned back on",
@@ -185,13 +154,10 @@ ADMIN_ACTIONS: dict[str, str] = {
     "delete_data": "Former member's data deleted",
 }
 
-# Chat card loads (cards.LINK_KINDS): the pictures a chat card reads through a signed link.
 CARD_KINDS: dict[str, str] = {"printings": "Card printings"}
 
-# Errors that are not a tool's failure (app.py).
 ERRORS: dict[str, str] = {"server_error": "Server error"}
 
-# The metric kinds (admin.METRIC_KINDS and the card kind), as the Metrics page names them.
 METRIC_KINDS: dict[str, str] = {
     "tool": "Tool calls",
     "error": "Errors",
@@ -205,8 +171,6 @@ UNNAMED = "(unnamed)"
 
 
 def tool_name(raw: str) -> str:
-    """The readable name of a tool for admin lists ("Read a deck"); an unregistered or made-up
-    name reads "Unknown tool", never the raw text."""
     if raw == UNKNOWN or raw == UNNAMED:
         return "Unknown tool"
     words = TOOLS.get(raw)
@@ -214,17 +178,11 @@ def tool_name(raw: str) -> str:
 
 
 def tool_ask(raw: str) -> str:
-    """The plain ask a member would type for a tool ("Read my deck"), for the Guide's list of
-    abilities and the setup pages."""
     words = TOOLS.get(raw)
     return words.ask if words else ""
 
 
 def metric_label(kind: str, name: str) -> str:
-    """The words for one Metrics row: a tool's readable name, "{Tool name} failed" or "Server
-    error" for an error, the API route's name, the admin action's words or the card kind's.
-    Anything unknown reads as "Unknown tool", "Unknown error" or the like; the raw name belongs in
-    the row's detail ("Recorded as {raw name}"), never in the label."""
     if kind == "tool":
         return tool_name(name)
     if kind == "error":
@@ -241,7 +199,6 @@ def metric_label(kind: str, name: str) -> str:
 
 
 def recorded_as(name: str) -> str:
-    """The row detail that carries the raw name (the one admin place a tool name shows)."""
     return f"Recorded as {name}"
 
 

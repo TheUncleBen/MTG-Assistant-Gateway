@@ -1,7 +1,3 @@
-"""list_my_proposals' limit outside 1 to MAX_PROPOSALS_PAGE is held to that range, as before,
-and its description now says so (0.7.46 audit: limit -1 and 100000 were answered silently, though
-the description said 1 to 100)."""
-
 from __future__ import annotations
 
 from mtg_gateway.tools_decks import MAX_PROPOSALS_PAGE
