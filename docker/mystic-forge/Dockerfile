@@ -1,11 +1,11 @@
-# syntax=mirror.gcr.io/docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
+# syntax=mirror.gcr.io/docker/dockerfile:1.29@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 ARG MF_REPO=https://github.com/Kautiontape/mystic-forge.git
-ARG MF_COMMIT=dd82cd1449645862a2e309ae70df2fb7c3a2a839
-ARG MF_VERSION=1.3.2
-ARG MF_LOCAL=mag9
+ARG MF_COMMIT=6567e05f8ee50ba650ac4d994402e5a71c2994ca
+ARG MF_VERSION=1.4.1
+ARG MF_LOCAL=mag1
 
-FROM mirror.gcr.io/library/python:3.14-slim@sha256:a2b82f3c48559aa0a8446d9af49826b6e2b2016f4cd2afabfe6013ec53729170 AS source
+FROM mirror.gcr.io/library/python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS source
 ARG MF_REPO
 ARG MF_COMMIT
 ARG MF_VERSION
@@ -22,7 +22,7 @@ RUN git init -q . \
  && for p in /patches/*.patch; do git apply --verbose "$p"; done \
  && rm -rf .git
 
-FROM mirror.gcr.io/library/python:3.14-slim@sha256:a2b82f3c48559aa0a8446d9af49826b6e2b2016f4cd2afabfe6013ec53729170
+FROM mirror.gcr.io/library/python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
 ARG MF_REPO
 ARG MF_COMMIT
 ARG MF_VERSION

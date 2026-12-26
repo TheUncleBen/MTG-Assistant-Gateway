@@ -1,5 +1,5 @@
 {
- "image_tag": "1.3.2-mag9",
+ "image_tag": "1.4.1-mag1",
  "tools": [
   {
    "description": "Fetch a public Archidekt deck by ID or URL.\n\nReturns the deck's cards organized by category, with commander info,\nformat, and deck statistics.\n",
@@ -11,13 +11,11 @@
        "deck": {
         "description": "Archidekt deck ID or full URL (e.g., '365563' or 'https://archidekt.com/decks/365563').",
         "minLength": 1,
-        "title": "Deck",
         "type": "string"
        },
        "include_text": {
         "default": false,
         "description": "Include mana cost, type line, and full oracle text for every card. Set true whenever you will discuss what cards do — never rely on memory for card text.",
-        "title": "Include Text",
         "type": "boolean"
        }
       },
@@ -36,21 +34,18 @@
     "required": [
      "params"
     ],
-    "title": "archidekt_deckArguments",
     "type": "object"
    },
    "name": "archidekt_deck",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "archidekt_deckOutput",
     "type": "object"
    }
   },
@@ -64,13 +59,11 @@
        "deck": {
         "description": "Archidekt deck ID or full URL (e.g., '365563' or 'https://archidekt.com/decks/365563').",
         "minLength": 1,
-        "title": "Deck",
         "type": "string"
        },
        "include_text": {
         "default": false,
         "description": "Include mana cost, type line, and full oracle text for every card. Set true whenever you will discuss what cards do — never rely on memory for card text.",
-        "title": "Include Text",
         "type": "boolean"
        }
       },
@@ -89,21 +82,18 @@
     "required": [
      "params"
     ],
-    "title": "archidekt_exportArguments",
     "type": "object"
    },
    "name": "archidekt_export",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "archidekt_exportOutput",
     "type": "object"
    }
   },
@@ -118,14 +108,12 @@
         "default": 20,
         "maximum": 60,
         "minimum": 1,
-        "title": "Limit",
         "type": "integer"
        },
        "username": {
         "description": "Archidekt username.",
         "maxLength": 100,
         "minLength": 1,
-        "title": "Username",
         "type": "string"
        }
       },
@@ -144,21 +132,18 @@
     "required": [
      "params"
     ],
-    "title": "archidekt_user_decksArguments",
     "type": "object"
    },
    "name": "archidekt_user_decks",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "archidekt_user_decksOutput",
     "type": "object"
    }
   },
@@ -174,14 +159,12 @@
         "description": "Max cards per category.",
         "maximum": 50,
         "minimum": 1,
-        "title": "Limit",
         "type": "integer"
        },
        "name": {
         "description": "Commander name (e.g., 'Kraum, Ludevic\\'s Opus').",
         "maxLength": 200,
         "minLength": 1,
-        "title": "Name",
         "type": "string"
        }
       },
@@ -200,21 +183,18 @@
     "required": [
      "params"
     ],
-    "title": "edhrec_average_deckArguments",
     "type": "object"
    },
    "name": "edhrec_average_deck",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "edhrec_average_deckOutput",
     "type": "object"
    }
   },
@@ -230,14 +210,12 @@
         "description": "Max cards per category.",
         "maximum": 50,
         "minimum": 1,
-        "title": "Limit",
         "type": "integer"
        },
        "name": {
         "description": "Commander name (e.g., 'Kraum, Ludevic\\'s Opus').",
         "maxLength": 200,
         "minLength": 1,
-        "title": "Name",
         "type": "string"
        }
       },
@@ -256,21 +234,18 @@
     "required": [
      "params"
     ],
-    "title": "edhrec_combosArguments",
     "type": "object"
    },
    "name": "edhrec_combos",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "edhrec_combosOutput",
     "type": "object"
    }
   },
@@ -286,14 +261,12 @@
         "description": "Max cards per category.",
         "maximum": 50,
         "minimum": 1,
-        "title": "Limit",
         "type": "integer"
        },
        "name": {
         "description": "Commander name (e.g., 'Kraum, Ludevic\\'s Opus').",
         "maxLength": 200,
         "minLength": 1,
-        "title": "Name",
         "type": "string"
        }
       },
@@ -312,21 +285,18 @@
     "required": [
      "params"
     ],
-    "title": "edhrec_commanderArguments",
     "type": "object"
    },
    "name": "edhrec_commander",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "edhrec_commanderOutput",
     "type": "object"
    }
   },
@@ -347,22 +317,19 @@
          }
         ],
         "default": null,
-        "description": "Face commander to view when the precon builds as several (e.g. 'Hearthhull, the Worldseed').",
-        "title": "Commander"
+        "description": "Face commander to view when the precon builds as several (e.g. 'Hearthhull, the Worldseed')."
        },
        "limit": {
         "default": 20,
         "description": "Max cards per section.",
         "maximum": 50,
         "minimum": 1,
-        "title": "Limit",
         "type": "integer"
        },
        "precon": {
         "description": "Precon name or slug (e.g. 'World Shaper' or 'world-shaper').",
         "maxLength": 200,
         "minLength": 1,
-        "title": "Precon",
         "type": "string"
        }
       },
@@ -381,21 +348,18 @@
     "required": [
      "params"
     ],
-    "title": "edhrec_precon_upgradeArguments",
     "type": "object"
    },
    "name": "edhrec_precon_upgrade",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "edhrec_precon_upgradeOutput",
     "type": "object"
    }
   },
@@ -412,7 +376,6 @@
          "type": "string"
         },
         "maxItems": 100,
-        "title": "Cards",
         "type": "array"
        },
        "commanders": {
@@ -422,14 +385,12 @@
         },
         "maxItems": 3,
         "minItems": 1,
-        "title": "Commanders",
         "type": "array"
        },
        "limit": {
         "default": 20,
         "maximum": 100,
         "minimum": 1,
-        "title": "Limit",
         "type": "integer"
        }
       },
@@ -448,21 +409,18 @@
     "required": [
      "params"
     ],
-    "title": "edhrec_recommendationsArguments",
     "type": "object"
    },
    "name": "edhrec_recommendations",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "edhrec_recommendationsOutput",
     "type": "object"
    }
   },
@@ -477,7 +435,6 @@
         "default": 20,
         "maximum": 100,
         "minimum": 1,
-        "title": "Limit",
         "type": "integer"
        }
       },
@@ -493,21 +450,18 @@
     "required": [
      "params"
     ],
-    "title": "edhrec_saltArguments",
     "type": "object"
    },
    "name": "edhrec_salt",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "edhrec_saltOutput",
     "type": "object"
    }
   },
@@ -534,7 +488,6 @@
         "default": 20,
         "maximum": 100,
         "minimum": 1,
-        "title": "Limit",
         "type": "integer"
        },
        "period": {
@@ -576,21 +529,18 @@
     "required": [
      "params"
     ],
-    "title": "edhrec_top_cardsArguments",
     "type": "object"
    },
    "name": "edhrec_top_cards",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "edhrec_top_cardsOutput",
     "type": "object"
    }
   },
@@ -621,13 +571,11 @@
          }
         ],
         "default": null,
-        "description": "Category name (e.g., 'Ramp', 'Draw', 'Removal', 'Lands').",
-        "title": "Category"
+        "description": "Category name (e.g., 'Ramp', 'Draw', 'Removal', 'Lands')."
        },
        "commander": {
         "default": false,
         "description": "True if this is the commander (or partner).",
-        "title": "Commander",
         "type": "boolean"
        },
        "finish": {
@@ -652,8 +600,7 @@
          }
         ],
         "default": null,
-        "description": "Optional label text (e.g., 'To Buy').",
-        "title": "Label"
+        "description": "Optional label text (e.g., 'To Buy')."
        },
        "label_color": {
         "anyOf": [
@@ -665,25 +612,21 @@
          }
         ],
         "default": null,
-        "description": "Optional label hex color (e.g., '#2ccce4').",
-        "title": "Label Color"
+        "description": "Optional label hex color (e.g., '#2ccce4')."
        },
        "maybeboard": {
         "default": false,
         "description": "True if this should go in the maybeboard.",
-        "title": "Maybeboard",
         "type": "boolean"
        },
        "name": {
         "description": "Card name.",
-        "title": "Name",
         "type": "string"
        },
        "quantity": {
         "default": 1,
         "maximum": 99,
         "minimum": 1,
-        "title": "Quantity",
         "type": "integer"
        }
       },
@@ -703,13 +646,11 @@
          "$ref": "#/$defs/DeckCardEntry"
         },
         "minItems": 1,
-        "title": "Cards",
         "type": "array"
        },
        "include_set_codes": {
         "default": false,
         "description": "If true, look up and include set codes from Scryfall: the newest printing already out on paper (not a preview), in the card's finish when one is given. Slower but useful for specific printings.",
-        "title": "Include Set Codes",
         "type": "boolean"
        }
       },
@@ -728,21 +669,18 @@
     "required": [
      "params"
     ],
-    "title": "format_archidektArguments",
     "type": "object"
    },
    "name": "format_archidekt",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "format_archidektOutput",
     "type": "object"
    }
   },
@@ -756,7 +694,6 @@
        "allow_different_commanders": {
         "default": false,
         "description": "Compare decks with different commanders anyway (cross-commander deltas confound every metric).",
-        "title": "Allow Different Commanders",
         "type": "boolean"
        },
        "annotations": {
@@ -765,7 +702,6 @@
          "additionalProperties": true,
          "type": "object"
         },
-        "title": "Annotations",
         "type": "array"
        },
        "annotations_a": {
@@ -774,7 +710,6 @@
          "additionalProperties": true,
          "type": "object"
         },
-        "title": "Annotations A",
         "type": "array"
        },
        "annotations_b": {
@@ -783,31 +718,26 @@
          "additionalProperties": true,
          "type": "object"
         },
-        "title": "Annotations B",
         "type": "array"
        },
        "combos": {
         "description": "Declared combos, applied to both decks.",
         "items": {},
-        "title": "Combos",
         "type": "array"
        },
        "constructed": {
         "default": false,
         "description": "A 60-card deck (Standard, Modern, Pioneer, ...) with no commander: every listed card is in the library, opponents start at 20 life, the first mulligan is not free (unless mulligan.free_first says so) and the game is on the play (no draw on turn 1).",
-        "title": "Constructed",
         "type": "boolean"
        },
        "deck_a": {
         "description": "Deck A: Archidekt ID/URL or decklist text.",
         "minLength": 1,
-        "title": "Deck A",
         "type": "string"
        },
        "deck_b": {
         "description": "Deck B: Archidekt ID/URL or decklist text.",
         "minLength": 1,
-        "title": "Deck B",
         "type": "string"
        },
        "n": {
@@ -815,13 +745,11 @@
         "description": "Number of paired games per arm.",
         "maximum": 20000,
         "minimum": 1,
-        "title": "N",
         "type": "integer"
        },
        "seed": {
         "default": 42,
         "description": "Master RNG seed (shared).",
-        "title": "Seed",
         "type": "integer"
        },
        "until_turn": {
@@ -829,7 +757,6 @@
         "description": "Simulate through this turn.",
         "maximum": 30,
         "minimum": 1,
-        "title": "Until Turn",
         "type": "integer"
        }
       },
@@ -849,21 +776,18 @@
     "required": [
      "params"
     ],
-    "title": "goldfish_abArguments",
     "type": "object"
    },
    "name": "goldfish_ab",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "goldfish_abOutput",
     "type": "object"
    }
   },
@@ -877,13 +801,11 @@
        "constructed": {
         "default": false,
         "description": "A 60-card deck (Standard, Modern, Pioneer, ...) with no commander: every listed card is in the library.",
-        "title": "Constructed",
         "type": "boolean"
        },
        "deck": {
         "description": "Archidekt deck ID/URL, or decklist text ('1 Card Name' per line). For decklist text, list your commander first (or mark its line with a trailing ' *CMDR*').",
         "minLength": 1,
-        "title": "Deck",
         "type": "string"
        }
       },
@@ -902,21 +824,18 @@
     "required": [
      "params"
     ],
-    "title": "goldfish_annotateArguments",
     "type": "object"
    },
    "name": "goldfish_annotate",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "goldfish_annotateOutput",
     "type": "object"
    }
   },
@@ -930,14 +849,12 @@
        "copies": {
         "description": "Copies of this group's cards in the deck.",
         "minimum": 0,
-        "title": "Copies",
         "type": "integer"
        },
        "min_successes": {
         "default": 1,
         "description": "Minimum copies that must appear in the sample.",
         "minimum": 0,
-        "title": "Min Successes",
         "type": "integer"
        }
       },
@@ -961,21 +878,18 @@
          }
         ],
         "default": null,
-        "description": "Flat mode: copies of the card of interest in the deck.",
-        "title": "Copies"
+        "description": "Flat mode: copies of the card of interest in the deck."
        },
        "deck_size": {
         "description": "Cards in the deck (library) being drawn from.",
         "maximum": 500,
         "minimum": 2,
-        "title": "Deck Size",
         "type": "integer"
        },
        "draws": {
         "description": "Cards seen (e.g. 7 for an opening hand).",
         "maximum": 100,
         "minimum": 0,
-        "title": "Draws",
         "type": "integer"
        },
        "groups": {
@@ -992,14 +906,12 @@
          }
         ],
         "default": null,
-        "description": "Joint mode: up to 8 groups of {copies, min_successes}; returns P(every group meets its minimum simultaneously), e.g. '>=1 piece A AND >=1 piece B in the top 12'.",
-        "title": "Groups"
+        "description": "Joint mode: up to 8 groups of {copies, min_successes}; returns P(every group meets its minimum simultaneously), e.g. '>=1 piece A AND >=1 piece B in the top 12'."
        },
        "min_successes": {
         "default": 1,
         "description": "Flat mode: minimum copies that must appear among the draws.",
         "minimum": 0,
-        "title": "Min Successes",
         "type": "integer"
        }
       },
@@ -1019,21 +931,18 @@
     "required": [
      "params"
     ],
-    "title": "goldfish_oddsArguments",
     "type": "object"
    },
    "name": "goldfish_odds",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "goldfish_oddsOutput",
     "type": "object"
    }
   },
@@ -1045,7 +954,6 @@
       "properties": {
        "run_id": {
         "description": "run_id from goldfish_run/goldfish_ab (the 13-char content-addressed run code).",
-        "title": "Run Id",
         "type": "string"
        }
       },
@@ -1064,21 +972,18 @@
     "required": [
      "params"
     ],
-    "title": "goldfish_reportArguments",
     "type": "object"
    },
    "name": "goldfish_report",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "goldfish_reportOutput",
     "type": "object"
    }
   },
@@ -1100,8 +1005,7 @@
          }
         ],
         "default": null,
-        "description": "EDH free first mulligan (default true).",
-        "title": "Free First"
+        "description": "EDH free first mulligan (default true)."
        },
        "lands_only": {
         "anyOf": [
@@ -1113,8 +1017,7 @@
          }
         ],
         "default": null,
-        "description": "Count only true lands as sources, not mana rocks.",
-        "title": "Lands Only"
+        "description": "Count only true lands as sources, not mana rocks."
        },
        "max_sources": {
         "anyOf": [
@@ -1128,8 +1031,7 @@
          }
         ],
         "default": null,
-        "description": "...and at most this many (default 5).",
-        "title": "Max Sources"
+        "description": "...and at most this many (default 5)."
        },
        "min_real_lands": {
         "anyOf": [
@@ -1143,8 +1045,7 @@
          }
         ],
         "default": null,
-        "description": "Minimum actual lands in a kept 7-card hand (default 2).",
-        "title": "Min Real Lands"
+        "description": "Minimum actual lands in a kept 7-card hand (default 2)."
        },
        "min_sources": {
         "anyOf": [
@@ -1158,8 +1059,7 @@
          }
         ],
         "default": null,
-        "description": "Keep a 7-card hand only with at least this many mana sources (default 3).",
-        "title": "Min Sources"
+        "description": "Keep a 7-card hand only with at least this many mana sources (default 3)."
        }
       },
       "title": "GoldfishMulliganInput",
@@ -1174,25 +1074,21 @@
          "additionalProperties": true,
          "type": "object"
         },
-        "title": "Annotations",
         "type": "array"
        },
        "combos": {
         "description": "Declared combos: each a list of card names or {\"cards\": [...], \"wins\": bool}.",
         "items": {},
-        "title": "Combos",
         "type": "array"
        },
        "constructed": {
         "default": false,
         "description": "A 60-card deck (Standard, Modern, Pioneer, ...) with no commander: every listed card is in the library, opponents start at 20 life, the first mulligan is not free (unless mulligan.free_first says so) and the game is on the play (no draw on turn 1).",
-        "title": "Constructed",
         "type": "boolean"
        },
        "deck": {
         "description": "Archidekt deck ID/URL, or decklist text ('1 Card Name' per line, commander first or marked ' *CMDR*').",
         "minLength": 1,
-        "title": "Deck",
         "type": "string"
        },
        "mulligan": {
@@ -1204,7 +1100,6 @@
         "description": "Number of games to simulate.",
         "maximum": 20000,
         "minimum": 1,
-        "title": "N",
         "type": "integer"
        },
        "opponents": {
@@ -1212,13 +1107,11 @@
         "description": "Goldfish opponents (life totals).",
         "maximum": 5,
         "minimum": 1,
-        "title": "Opponents",
         "type": "integer"
        },
        "seed": {
         "default": 42,
         "description": "Master RNG seed.",
-        "title": "Seed",
         "type": "integer"
        },
        "until_turn": {
@@ -1226,7 +1119,6 @@
         "description": "Simulate through this turn.",
         "maximum": 30,
         "minimum": 1,
-        "title": "Until Turn",
         "type": "integer"
        }
       },
@@ -1245,21 +1137,18 @@
     "required": [
      "params"
     ],
-    "title": "goldfish_runArguments",
     "type": "object"
    },
    "name": "goldfish_run",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "goldfish_runOutput",
     "type": "object"
    }
   },
@@ -1276,13 +1165,11 @@
          "additionalProperties": true,
          "type": "object"
         },
-        "title": "Annotations",
         "type": "array"
        },
        "combos": {
         "description": "Declared combos: each a list of card names or {\"cards\": [...], \"wins\": bool}.",
         "items": {},
-        "title": "Combos",
         "type": "array"
        },
        "deck": {
@@ -1296,13 +1183,11 @@
          }
         ],
         "default": null,
-        "description": "Archidekt deck ID/URL, or decklist text ('1 Card Name' per line, commander first or marked ' *CMDR*'). Exactly one of deck/resume_state.",
-        "title": "Deck"
+        "description": "Archidekt deck ID/URL, or decklist text ('1 Card Name' per line, commander first or marked ' *CMDR*'). Exactly one of deck/resume_state."
        },
        "interactive_mulligan": {
         "default": false,
         "description": "Start in the mulligan phase (legal actions: mulligan / keep) instead of resolving mulligans automatically.",
-        "title": "Interactive Mulligan",
         "type": "boolean"
        },
        "opponents": {
@@ -1310,7 +1195,6 @@
         "description": "Goldfish opponents (life totals).",
         "maximum": 5,
         "minimum": 1,
-        "title": "Opponents",
         "type": "integer"
        },
        "resume_state": {
@@ -1324,13 +1208,11 @@
          }
         ],
         "default": null,
-        "description": "A previously echoed \"state\" blob: restores an evicted game, or rewinds to any earlier point with identical future draws. Exactly one of deck/resume_state.",
-        "title": "Resume State"
+        "description": "A previously echoed \"state\" blob: restores an evicted game, or rewinds to any earlier point with identical future draws. Exactly one of deck/resume_state."
        },
        "seed": {
         "default": 42,
         "description": "RNG seed for the shuffle.",
-        "title": "Seed",
         "type": "integer"
        }
       },
@@ -1346,21 +1228,18 @@
     "required": [
      "params"
     ],
-    "title": "goldfish_startArguments",
     "type": "object"
    },
    "name": "goldfish_start",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "goldfish_startOutput",
     "type": "object"
    }
   },
@@ -1374,7 +1253,6 @@
        "game_id": {
         "description": "Game id from goldfish_start.",
         "minLength": 1,
-        "title": "Game Id",
         "type": "string"
        }
       },
@@ -1393,21 +1271,18 @@
     "required": [
      "params"
     ],
-    "title": "goldfish_stateArguments",
     "type": "object"
    },
    "name": "goldfish_state",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "goldfish_stateOutput",
     "type": "object"
    }
   },
@@ -1429,13 +1304,11 @@
          }
         ],
         "default": null,
-        "description": "One engine-shape action to apply, e.g. {\"type\": \"cast\", \"card\": \"...\"} or {\"type\": \"attach\", \"card\": \"b1\", \"target\": \"b3\"}. Omit both action and until to let the policy choose one step.",
-        "title": "Action"
+        "description": "One engine-shape action to apply, e.g. {\"type\": \"cast\", \"card\": \"...\"} or {\"type\": \"attach\", \"card\": \"b1\", \"target\": \"b3\"}. Omit both action and until to let the policy choose one step."
        },
        "game_id": {
         "description": "Game id from goldfish_start.",
         "minLength": 1,
-        "title": "Game Id",
         "type": "string"
        },
        "until": {
@@ -1448,8 +1321,7 @@
          }
         ],
         "default": null,
-        "description": "Fast-forward the policy to a boundary: \"turn:N\" (stop at the start of turn N), \"phase:main1|combat|main2\", or \"end\" (win or past turn 30). Already at the boundary → applied is empty. Mutually exclusive with action.",
-        "title": "Until"
+        "description": "Fast-forward the policy to a boundary: \"turn:N\" (stop at the start of turn N), \"phase:main1|combat|main2\", or \"end\" (win or past turn 30). Already at the boundary → applied is empty. Mutually exclusive with action."
        }
       },
       "required": [
@@ -1467,21 +1339,18 @@
     "required": [
      "params"
     ],
-    "title": "goldfish_stepArguments",
     "type": "object"
    },
    "name": "goldfish_step",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "goldfish_stepOutput",
     "type": "object"
    }
   },
@@ -1495,7 +1364,6 @@
        "file_name": {
         "description": "Deck fileName from precon_search results (e.g., 'ForcesOfTheImperium_40K').",
         "minLength": 1,
-        "title": "File Name",
         "type": "string"
        }
       },
@@ -1514,21 +1382,18 @@
     "required": [
      "params"
     ],
-    "title": "precon_decklistArguments",
     "type": "object"
    },
    "name": "precon_decklist",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "precon_decklistOutput",
     "type": "object"
    }
   },
@@ -1542,7 +1407,6 @@
        "canonicalize": {
         "default": true,
         "description": "Normalize display names via Scryfall and flag unrecognized cards. Matching is always case-insensitive.",
-        "title": "Canonicalize",
         "type": "boolean"
        },
        "deck": {
@@ -1555,8 +1419,7 @@
          }
         ],
         "default": null,
-        "description": "Upgraded deck as an Archidekt deck ID or URL.",
-        "title": "Deck"
+        "description": "Upgraded deck as an Archidekt deck ID or URL."
        },
        "decklist": {
         "anyOf": [
@@ -1568,13 +1431,11 @@
          }
         ],
         "default": null,
-        "description": "OR the upgraded deck as a pasted list ('1 Card Name' per line).",
-        "title": "Decklist"
+        "description": "OR the upgraded deck as a pasted list ('1 Card Name' per line)."
        },
        "file_name": {
         "description": "MTGJSON precon fileName from precon_search (e.g. 'WorldShaper_TDC').",
         "minLength": 1,
-        "title": "File Name",
         "type": "string"
        }
       },
@@ -1593,21 +1454,18 @@
     "required": [
      "params"
     ],
-    "title": "precon_diffArguments",
     "type": "object"
    },
    "name": "precon_diff",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "precon_diffOutput",
     "type": "object"
    }
   },
@@ -1621,7 +1479,6 @@
        "file_name": {
         "description": "Deck fileName from precon_search results (e.g., 'ForcesOfTheImperium_40K').",
         "minLength": 1,
-        "title": "File Name",
         "type": "string"
        }
       },
@@ -1640,21 +1497,18 @@
     "required": [
      "params"
     ],
-    "title": "precon_exportArguments",
     "type": "object"
    },
    "name": "precon_export",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "precon_exportOutput",
     "type": "object"
    }
   },
@@ -1668,20 +1522,17 @@
        "commander_only": {
         "default": true,
         "description": "If true, only show Commander precons.",
-        "title": "Commander Only",
         "type": "boolean"
        },
        "limit": {
         "default": 15,
         "maximum": 50,
         "minimum": 1,
-        "title": "Limit",
         "type": "integer"
        },
        "query": {
         "description": "Search term for the deck's name, its set's name or set code (e.g., 'Forces of the Imperium', 'Warhammer 40,000' or 'MKC').",
         "minLength": 1,
-        "title": "Query",
         "type": "string"
        }
       },
@@ -1700,21 +1551,18 @@
     "required": [
      "params"
     ],
-    "title": "precon_searchArguments",
     "type": "object"
    },
    "name": "precon_search",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "precon_searchOutput",
     "type": "object"
    }
   },
@@ -1735,24 +1583,20 @@
          }
         ],
         "default": null,
-        "description": "Pin a specific printing: collector number",
-        "title": "Collector Number"
+        "description": "Pin a specific printing: collector number"
        },
        "days": {
         "default": 90,
         "description": "Days of history",
-        "title": "Days",
         "type": "integer"
        },
        "name": {
         "description": "Card name",
-        "title": "Name",
         "type": "string"
        },
        "provider": {
         "default": "all",
         "description": "all (cheapest across the USD shops) | tcgplayer | cardkingdom | cardmarket | manapool",
-        "title": "Provider",
         "type": "string"
        },
        "set_code": {
@@ -1765,8 +1609,7 @@
          }
         ],
         "default": null,
-        "description": "Pin a specific printing: set code",
-        "title": "Set Code"
+        "description": "Pin a specific printing: set code"
        }
       },
       "required": [
@@ -1784,21 +1627,18 @@
     "required": [
      "params"
     ],
-    "title": "price_historyArguments",
     "type": "object"
    },
    "name": "price_history",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "price_historyOutput",
     "type": "object"
    }
   },
@@ -1813,7 +1653,6 @@
         "description": "A Comprehensive Rules number at any depth ('7', '702', '702.2', '702.2b'; a trailing period is fine) or a keyword/glossary term ('deathtouch', 'exploit').",
         "maxLength": 100,
         "minLength": 1,
-        "title": "Ref",
         "type": "string"
        }
       },
@@ -1832,21 +1671,18 @@
     "required": [
      "params"
     ],
-    "title": "rules_getArguments",
     "type": "object"
    },
    "name": "rules_get",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "rules_getOutput",
     "type": "object"
    }
   },
@@ -1862,14 +1698,12 @@
         "description": "Max hits to return.",
         "maximum": 25,
         "minimum": 1,
-        "title": "Limit",
         "type": "integer"
        },
        "query": {
         "description": "Words or a phrase to find in Comprehensive Rules and glossary text. Prefer the CR's own wording — singular forms and rules vocabulary ('replacement effect order', not 'ordering of replacement effects').",
         "maxLength": 300,
         "minLength": 1,
-        "title": "Query",
         "type": "string"
        }
       },
@@ -1888,21 +1722,18 @@
     "required": [
      "params"
     ],
-    "title": "rules_searchArguments",
     "type": "object"
    },
    "name": "rules_search",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "rules_searchOutput",
     "type": "object"
    }
   },
@@ -1917,7 +1748,6 @@
         "description": "Cards to fetch exact oracle text for, one per line. Plain names work ('Sol Ring'), and so do full Archidekt/Moxfield lines ('1x Sol Ring (ltc) 284 *F* [Ramp]') — quantities, finishes, and categories are ignored. Max 500 lines.",
         "maxLength": 50000,
         "minLength": 1,
-        "title": "Cards",
         "type": "string"
        }
       },
@@ -1936,21 +1766,18 @@
     "required": [
      "params"
     ],
-    "title": "scryfall_card_textArguments",
     "type": "object"
    },
    "name": "scryfall_card_text",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "scryfall_card_textOutput",
     "type": "object"
    }
   },
@@ -1965,7 +1792,6 @@
         "description": "Card name to look up.",
         "maxLength": 200,
         "minLength": 1,
-        "title": "Name",
         "type": "string"
        },
        "set_code": {
@@ -1980,8 +1806,7 @@
          }
         ],
         "default": null,
-        "description": "Optional set code (e.g. 'bbd', 'eld'). Without one, the newest printing already out on paper is shown, not a preview.",
-        "title": "Set Code"
+        "description": "Optional set code (e.g. 'bbd', 'eld'). Without one, the newest printing already out on paper is shown, not a preview."
        }
       },
       "required": [
@@ -1999,21 +1824,18 @@
     "required": [
      "params"
     ],
-    "title": "scryfall_namedArguments",
     "type": "object"
    },
    "name": "scryfall_named",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "scryfall_namedOutput",
     "type": "object"
    }
   },
@@ -2044,8 +1866,7 @@
          }
         ],
         "default": null,
-        "description": "Collector number within the set, e.g. '281' or 'IFIYW-10'. Requires set_code. With both set, prices exactly one printing.",
-        "title": "Collector Number"
+        "description": "Collector number within the set, e.g. '281' or 'IFIYW-10'. Requires set_code. With both set, prices exactly one printing."
        },
        "finish": {
         "anyOf": [
@@ -2062,7 +1883,6 @@
        "include_digital": {
         "default": false,
         "description": "Include Arena/MTGO-only printings. They never have paper prices, so off by default.",
-        "title": "Include Digital",
         "type": "boolean"
        },
        "limit": {
@@ -2070,14 +1890,12 @@
         "description": "Max printings to show.",
         "maximum": 50,
         "minimum": 1,
-        "title": "Limit",
         "type": "integer"
        },
        "name": {
         "description": "Card name to look up prices for.",
         "maxLength": 200,
         "minLength": 1,
-        "title": "Name",
         "type": "string"
        },
        "set_code": {
@@ -2092,8 +1910,7 @@
          }
         ],
         "default": null,
-        "description": "Restrict to one set, e.g. 'dmr'. Use with collector_number to pin one printing.",
-        "title": "Set Code"
+        "description": "Restrict to one set, e.g. 'dmr'. Use with collector_number to pin one printing."
        }
       },
       "required": [
@@ -2111,21 +1928,18 @@
     "required": [
      "params"
     ],
-    "title": "scryfall_priceArguments",
     "type": "object"
    },
    "name": "scryfall_price",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "scryfall_priceOutput",
     "type": "object"
    }
   },
@@ -2140,7 +1954,6 @@
         "description": "Decklist text, one card per line. Plain names work ('1 Sol Ring'), and so do full Archidekt/Moxfield lines naming a printing and finish ('1x Sol Ring (ltc) 284 *F* [Ramp]'). Lines with a set code are priced at that exact printing; lines without one use the newest printing that is already out on paper (in the finish asked for), not a preview, and are flagged separately in the output. Max 500 lines.",
         "maxLength": 50000,
         "minLength": 1,
-        "title": "Decklist",
         "type": "string"
        }
       },
@@ -2159,21 +1972,18 @@
     "required": [
      "params"
     ],
-    "title": "scryfall_price_listArguments",
     "type": "object"
    },
    "name": "scryfall_price_list",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "scryfall_price_listOutput",
     "type": "object"
    }
   },
@@ -2195,8 +2005,7 @@
          }
         ],
         "default": null,
-        "description": "Optional Scryfall query filter.",
-        "title": "Query"
+        "description": "Optional Scryfall query filter."
        }
       },
       "title": "RandomInput",
@@ -2211,21 +2020,18 @@
     "required": [
      "params"
     ],
-    "title": "scryfall_randomArguments",
     "type": "object"
    },
    "name": "scryfall_random",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "scryfall_randomOutput",
     "type": "object"
    }
   },
@@ -2240,7 +2046,6 @@
         "description": "Card name to get rulings for.",
         "maxLength": 200,
         "minLength": 1,
-        "title": "Name",
         "type": "string"
        }
       },
@@ -2259,21 +2064,18 @@
     "required": [
      "params"
     ],
-    "title": "scryfall_rulingsArguments",
     "type": "object"
    },
    "name": "scryfall_rulings",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "scryfall_rulingsOutput",
     "type": "object"
    }
   },
@@ -2308,7 +2110,6 @@
         "description": "Cards per page (default 20, at most 175).",
         "maximum": 175,
         "minimum": 1,
-        "title": "Limit",
         "type": "integer"
        },
        "order": {
@@ -2320,7 +2121,6 @@
         "description": "Page of `limit` cards (1 is the first).",
         "maximum": 100,
         "minimum": 1,
-        "title": "Page",
         "type": "integer"
        },
        "printing": {
@@ -2332,13 +2132,11 @@
         "description": "Scryfall search query using full syntax. Examples: 'o:\"partner with\" id<=rw', 't:cat id<=rw', '!\"Blind Obedience\"', 'set:bbd t:creature'. Full syntax: https://scryfall.com/docs/syntax",
         "maxLength": 500,
         "minLength": 1,
-        "title": "Query",
         "type": "string"
        },
        "verbose": {
         "default": false,
         "description": "Include set, price, legality, keywords, and Scryfall link.",
-        "title": "Verbose",
         "type": "boolean"
        }
       },
@@ -2367,21 +2165,18 @@
     "required": [
      "params"
     ],
-    "title": "scryfall_searchArguments",
     "type": "object"
    },
    "name": "scryfall_search",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "scryfall_searchOutput",
     "type": "object"
    }
   },
@@ -2396,7 +2191,6 @@
         "description": "Card name to find combos for.",
         "maxLength": 200,
         "minLength": 1,
-        "title": "Card",
         "type": "string"
        },
        "color_identity": {
@@ -2409,14 +2203,12 @@
          }
         ],
         "default": null,
-        "description": "Optional color identity filter.",
-        "title": "Color Identity"
+        "description": "Optional color identity filter."
        },
        "limit": {
         "default": 10,
         "maximum": 25,
         "minimum": 1,
-        "title": "Limit",
         "type": "integer"
        }
       },
@@ -2435,21 +2227,18 @@
     "required": [
      "params"
     ],
-    "title": "spellbook_card_combosArguments",
     "type": "object"
    },
    "name": "spellbook_card_combos",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "spellbook_card_combosOutput",
     "type": "object"
    }
   },
@@ -2467,7 +2256,6 @@
         },
         "maxItems": 10,
         "minItems": 1,
-        "title": "Cards",
         "type": "array"
        },
        "color_identity": {
@@ -2480,14 +2268,12 @@
          }
         ],
         "default": null,
-        "description": "Optional color identity filter (e.g., 'wubrg', 'bg', 'r').",
-        "title": "Color Identity"
+        "description": "Optional color identity filter (e.g., 'wubrg', 'bg', 'r')."
        },
        "limit": {
         "default": 10,
         "maximum": 25,
         "minimum": 1,
-        "title": "Limit",
         "type": "integer"
        }
       },
@@ -2506,21 +2292,18 @@
     "required": [
      "params"
     ],
-    "title": "spellbook_combosArguments",
     "type": "object"
    },
    "name": "spellbook_combos",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "spellbook_combosOutput",
     "type": "object"
    }
   },
@@ -2534,7 +2317,6 @@
        "deck": {
         "description": "Archidekt deck ID or URL.",
         "minLength": 1,
-        "title": "Deck",
         "type": "string"
        }
       },
@@ -2553,21 +2335,18 @@
     "required": [
      "params"
     ],
-    "title": "validate_archidekt_deckArguments",
     "type": "object"
    },
    "name": "validate_archidekt_deck",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "validate_archidekt_deckOutput",
     "type": "object"
    }
   },
@@ -2588,13 +2367,11 @@
          }
         ],
         "default": null,
-        "description": "Commander name for color identity validation. If omitted, validation skips color checks.",
-        "title": "Commander"
+        "description": "Commander name for color identity validation. If omitted, validation skips color checks."
        },
        "decklist": {
         "description": "Decklist in '1 Card Name' format (one per line). Lines starting with // are treated as category headers.",
         "minLength": 1,
-        "title": "Decklist",
         "type": "string"
        }
       },
@@ -2613,21 +2390,18 @@
     "required": [
      "params"
     ],
-    "title": "validate_decklistArguments",
     "type": "object"
    },
    "name": "validate_decklist",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "validate_decklistOutput",
     "type": "object"
    }
   },
@@ -2648,12 +2422,10 @@
          }
         ],
         "default": null,
-        "description": "Pin a specific printing: collector number",
-        "title": "Collector Number"
+        "description": "Pin a specific printing: collector number"
        },
        "name": {
         "description": "Card name (fuzzy-matched via Scryfall)",
-        "title": "Name",
         "type": "string"
        },
        "note": {
@@ -2666,8 +2438,7 @@
          }
         ],
         "default": null,
-        "description": "Free-form note, e.g. deck/batch",
-        "title": "Note"
+        "description": "Free-form note, e.g. deck/batch"
        },
        "passphrase": {
         "anyOf": [
@@ -2679,8 +2450,7 @@
          }
         ],
         "default": null,
-        "description": "List passphrase (omit when using a personal connector URL)",
-        "title": "Passphrase"
+        "description": "List passphrase (omit when using a personal connector URL)"
        },
        "set_code": {
         "anyOf": [
@@ -2692,8 +2462,7 @@
          }
         ],
         "default": null,
-        "description": "Pin a specific printing: set code",
-        "title": "Set Code"
+        "description": "Pin a specific printing: set code"
        },
        "shop": {
         "anyOf": [
@@ -2705,8 +2474,7 @@
          }
         ],
         "default": null,
-        "description": "Pin this card's price basis to one market: tcgplayer | cardkingdom | cardmarket | manapool. Default (omit) is the cheapest across the USD markets.",
-        "title": "Shop"
+        "description": "Pin this card's price basis to one market: tcgplayer | cardkingdom | cardmarket | manapool. Default (omit) is the cheapest across the USD markets."
        },
        "target_price": {
         "anyOf": [
@@ -2718,8 +2486,7 @@
          }
         ],
         "default": null,
-        "description": "Fixed alert threshold (USD unless the card is pinned to Cardmarket)",
-        "title": "Target Price"
+        "description": "Fixed alert threshold (USD unless the card is pinned to Cardmarket)"
        },
        "target_rule": {
         "anyOf": [
@@ -2731,8 +2498,7 @@
          }
         ],
         "default": null,
-        "description": "Moving target instead of a fixed price: 'low' alerts at the historic low, 'low-10%' ten percent under it, '-20%' twenty percent under today's price (fixed at add time). Overrides target_price.",
-        "title": "Target Rule"
+        "description": "Moving target instead of a fixed price: 'low' alerts at the historic low, 'low-10%' ten percent under it, '-20%' twenty percent under today's price (fixed at add time). Overrides target_price."
        }
       },
       "required": [
@@ -2750,21 +2516,18 @@
     "required": [
      "params"
     ],
-    "title": "watchlist_addArguments",
     "type": "object"
    },
    "name": "watchlist_add",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "watchlist_addOutput",
     "type": "object"
    }
   },
@@ -2777,7 +2540,6 @@
       "properties": {
        "decklist": {
         "description": "Cards to add, one per line. Accepts plain names, decklist quantities ('1 Sol Ring', '1x Sol Ring'), and Archidekt/Moxfield printings ('1 Sol Ring (CMM) 464' pins that printing; [Category] and ^label^ suffixes are stripped). Quantities are ignored — a watchlist tracks cards, not copies. An optional target may follow the name after ' @ ': a price ('Rhystic Study @ 60'), 'low' (alert at the historic low), 'low-10%' (10% under the historic low), or '-20%' (20% under today's price, fixed at add time).",
-        "title": "Decklist",
         "type": "string"
        },
        "note": {
@@ -2790,8 +2552,7 @@
          }
         ],
         "default": null,
-        "description": "Note applied to every card added, e.g. the deck name",
-        "title": "Note"
+        "description": "Note applied to every card added, e.g. the deck name"
        },
        "passphrase": {
         "anyOf": [
@@ -2803,13 +2564,11 @@
          }
         ],
         "default": null,
-        "description": "List passphrase (omit when using a personal connector URL)",
-        "title": "Passphrase"
+        "description": "List passphrase (omit when using a personal connector URL)"
        },
        "pin_printings": {
         "default": false,
         "description": "Pin each card to the printing its line names ('(CMM) 464'). Off by default because deck exports name the printing the owner has, while a watchlist usually wants the cheapest one.",
-        "title": "Pin Printings",
         "type": "boolean"
        },
        "target_price": {
@@ -2822,8 +2581,7 @@
          }
         ],
         "default": null,
-        "description": "Default fixed target for cards without a per-line ' @ ' target",
-        "title": "Target Price"
+        "description": "Default fixed target for cards without a per-line ' @ ' target"
        },
        "target_rule": {
         "anyOf": [
@@ -2835,8 +2593,7 @@
          }
         ],
         "default": null,
-        "description": "Default target rule ('low', 'low-10%', '-20%') for cards without a per-line ' @ ' target; overrides target_price",
-        "title": "Target Rule"
+        "description": "Default target rule ('low', 'low-10%', '-20%') for cards without a per-line ' @ ' target; overrides target_price"
        }
       },
       "required": [
@@ -2854,21 +2611,18 @@
     "required": [
      "params"
     ],
-    "title": "watchlist_bulk_addArguments",
     "type": "object"
    },
    "name": "watchlist_bulk_add",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "watchlist_bulk_addOutput",
     "type": "object"
    }
   },
@@ -2889,8 +2643,7 @@
          }
         ],
         "default": null,
-        "description": "Revision to clone at (from watchlist_history); default latest",
-        "title": "At Seq"
+        "description": "Revision to clone at (from watchlist_history); default latest"
        },
        "passphrase": {
         "anyOf": [
@@ -2902,8 +2655,7 @@
          }
         ],
         "default": null,
-        "description": "Clone your own list (recovery: marks it superseded)",
-        "title": "Passphrase"
+        "description": "Clone your own list (recovery: marks it superseded)"
        },
        "share_code": {
         "anyOf": [
@@ -2915,8 +2667,7 @@
          }
         ],
         "default": null,
-        "description": "Clone someone's shared list (fork)",
-        "title": "Share Code"
+        "description": "Clone someone's shared list (fork)"
        }
       },
       "title": "WatchlistCloneInput",
@@ -2931,21 +2682,18 @@
     "required": [
      "params"
     ],
-    "title": "watchlist_cloneArguments",
     "type": "object"
    },
    "name": "watchlist_clone",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "watchlist_cloneOutput",
     "type": "object"
    }
   },
@@ -2966,8 +2714,7 @@
          }
         ],
         "default": null,
-        "description": "Optional list label, e.g. 'Cloud deck upgrades'",
-        "title": "Label"
+        "description": "Optional list label, e.g. 'Cloud deck upgrades'"
        }
       },
       "title": "WatchlistCreateInput",
@@ -2982,21 +2729,18 @@
     "required": [
      "params"
     ],
-    "title": "watchlist_createArguments",
     "type": "object"
    },
    "name": "watchlist_create",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "watchlist_createOutput",
     "type": "object"
    }
   },
@@ -3010,7 +2754,6 @@
        "limit": {
         "default": 50,
         "description": "Most recent events to show",
-        "title": "Limit",
         "type": "integer"
        },
        "passphrase": {
@@ -3023,8 +2766,7 @@
          }
         ],
         "default": null,
-        "description": "List passphrase",
-        "title": "Passphrase"
+        "description": "List passphrase"
        },
        "share_code": {
         "anyOf": [
@@ -3036,8 +2778,7 @@
          }
         ],
         "default": null,
-        "description": "Read-only share code",
-        "title": "Share Code"
+        "description": "Read-only share code"
        }
       },
       "title": "WatchlistHistoryInput",
@@ -3052,21 +2793,18 @@
     "required": [
      "params"
     ],
-    "title": "watchlist_historyArguments",
     "type": "object"
    },
    "name": "watchlist_history",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "watchlist_historyOutput",
     "type": "object"
    }
   },
@@ -3087,8 +2825,7 @@
          }
         ],
         "default": null,
-        "description": "List passphrase (omit when using a personal connector URL)",
-        "title": "Passphrase"
+        "description": "List passphrase (omit when using a personal connector URL)"
        }
       },
       "title": "WatchlistListInput",
@@ -3103,21 +2840,18 @@
     "required": [
      "params"
     ],
-    "title": "watchlist_listArguments",
     "type": "object"
    },
    "name": "watchlist_list",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "watchlist_listOutput",
     "type": "object"
    }
   },
@@ -3138,8 +2872,7 @@
          }
         ],
         "default": null,
-        "description": "Disambiguate a specific pinned printing",
-        "title": "Collector Number"
+        "description": "Disambiguate a specific pinned printing"
        },
        "entry_id": {
         "anyOf": [
@@ -3151,8 +2884,7 @@
          }
         ],
         "default": null,
-        "description": "Entry id (from watchlist_list/history)",
-        "title": "Entry Id"
+        "description": "Entry id (from watchlist_list/history)"
        },
        "name": {
         "anyOf": [
@@ -3164,8 +2896,7 @@
          }
         ],
         "default": null,
-        "description": "Card name to remove",
-        "title": "Name"
+        "description": "Card name to remove"
        },
        "passphrase": {
         "anyOf": [
@@ -3177,8 +2908,7 @@
          }
         ],
         "default": null,
-        "description": "List passphrase (omit when using a personal connector URL)",
-        "title": "Passphrase"
+        "description": "List passphrase (omit when using a personal connector URL)"
        },
        "set_code": {
         "anyOf": [
@@ -3190,8 +2920,7 @@
          }
         ],
         "default": null,
-        "description": "Disambiguate a specific pinned printing",
-        "title": "Set Code"
+        "description": "Disambiguate a specific pinned printing"
        }
       },
       "title": "WatchlistRemoveInput",
@@ -3206,21 +2935,18 @@
     "required": [
      "params"
     ],
-    "title": "watchlist_removeArguments",
     "type": "object"
    },
    "name": "watchlist_remove",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "watchlist_removeOutput",
     "type": "object"
    }
   },
@@ -3241,8 +2967,7 @@
          }
         ],
         "default": null,
-        "description": "List passphrase (omit when using a personal connector URL)",
-        "title": "Passphrase"
+        "description": "List passphrase (omit when using a personal connector URL)"
        }
       },
       "title": "WatchlistListInput",
@@ -3257,21 +2982,18 @@
     "required": [
      "params"
     ],
-    "title": "watchlist_reportArguments",
     "type": "object"
    },
    "name": "watchlist_report",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "watchlist_reportOutput",
     "type": "object"
    }
   },
@@ -3284,7 +3006,6 @@
       "properties": {
        "share_code": {
         "description": "Read-only share code, e.g. SC-ABC123",
-        "title": "Share Code",
         "type": "string"
        }
       },
@@ -3303,21 +3024,18 @@
     "required": [
      "params"
     ],
-    "title": "watchlist_viewArguments",
     "type": "object"
    },
    "name": "watchlist_view",
    "outputSchema": {
     "properties": {
      "result": {
-      "title": "Result",
       "type": "string"
      }
     },
     "required": [
      "result"
     ],
-    "title": "watchlist_viewOutput",
     "type": "object"
    }
   }

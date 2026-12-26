@@ -431,6 +431,16 @@ def test_the_simulator_version_saved_with_a_model_is_the_pinned_one(tmp_path: Pa
     assert db.rows[("alice", "esper sentinel")]["sim_version"] == card_models.SIM_VERSION
 
 
+@pytest.mark.parametrize(
+    ("saved_for", "warns"), [("mystic-forge dd82cd1", False), (card_models.SIM_VERSION, False), ("old", True)]
+)
+def test_a_model_is_called_older_only_when_the_solo_test_itself_changed(saved_for: str, warns: bool) -> None:
+    from mtg_gateway import card_models_view
+
+    item = card_models_view._item({"name": "Sol Ring", "model": {"inert": True}, "sim_version": saved_for})
+    assert ("mm-older" in item) is warns
+
+
 async def test_a_long_preflight_is_read_whole(tmp_path: Path) -> None:
     reports, db, mf = _service(tmp_path)
     last = mf.needs[-1]

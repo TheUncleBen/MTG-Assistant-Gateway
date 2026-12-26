@@ -1,10 +1,10 @@
-# syntax=mirror.gcr.io/docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
+# syntax=mirror.gcr.io/docker/dockerfile:1.29@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 ARG FORGE_VERSION=2.0.16
 ARG FORGE_ASSET=forge-installer-2.0.16.tar.bz2
 ARG FORGE_SHA256=feb1338c2f4a8c62e9289b6270caa7fcc38f2441d5ec4d7cff237c2c1a3b15d0
-ARG FORGE_LOCAL=mag1
+ARG FORGE_LOCAL=mag2
 
-FROM mirror.gcr.io/library/eclipse-temurin:21-jre@sha256:227118764cccd3c3294617061aaa93a08309c63a395eefa83e6b35032992ea99 AS source
+FROM mirror.gcr.io/library/eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b AS source
 ARG FORGE_URL
 ARG FORGE_ASSET
 ARG FORGE_SHA256
@@ -20,7 +20,7 @@ COPY docker/forge/build_names.py docker/forge/filter_precons.py docker/forge/for
 RUN cd /tmp/fb && python3 build_names.py /opt/forge /opt/forge-index/names.txt scryfall-names.json \
  && python3 filter_precons.py precons.json /opt/forge-index/precons.json
 
-FROM mirror.gcr.io/library/eclipse-temurin:21-jre@sha256:227118764cccd3c3294617061aaa93a08309c63a395eefa83e6b35032992ea99
+FROM mirror.gcr.io/library/eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b
 ARG FORGE_VERSION
 ARG FORGE_LOCAL
 ARG FORGE_URL

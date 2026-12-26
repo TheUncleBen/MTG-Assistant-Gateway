@@ -228,7 +228,7 @@ reach past the stack, so if your old version is older than the one named, also:
   serves that file. Not wanted? Turn off **Keep a local copy of card printings** on the Settings
   page (General): the copy is deleted at once and nothing more is downloaded
   ([SCANNING.md](SCANNING.md#operator-notes)).
-- **0.7.47 or older:** Forge moves to version 2.0.16 (image `2.0.16-mag1`), which the new stack
+- **0.7.47 or older:** Forge moves to version 2.0.16 (image `2.0.16-mag2`), which the new stack
   file pulls by itself. It knows the Star Trek cards and most Unfinity cards. Its computer
   players changed too, so a report from before the update and one after can differ: compare
   reports run on the same Forge version.
@@ -250,8 +250,8 @@ reach past the stack, so if your old version is older than the one named, also:
 - **0.7.47 or older:** the notification server moves to ntfy 2.39.0, a security update. It comes with
   the new stack file, so redeploy the stack and not only the gateway's image. Phones connect again
   by themselves.
-- **0.7.47 or older:** the research image moves to `1.3.2-mag9` (two library security updates
-  and a fixed date in one of its tests, nothing else), which the new stack file pulls by itself. If you pinned the image yourself,
+- **0.7.47 or older:** the research image moves to `1.4.1-mag1` (Mystic Forge 1.4.1, with newer
+  libraries and the same patches), which the new stack file pulls by itself. If you pinned the image yourself,
   change it to that tag.
 - **0.7.47 or older:** versions are dates from here on ([VERSIONS.md](VERSIONS.md)). If your
   variables set `MTG_TAG=0.7`, set `latest` or a dated version instead: `0.7` stays on 0.7.47.

@@ -6,7 +6,7 @@ from typing import Any
 from urllib.parse import quote
 
 from . import ui
-from .card_models import MAX_PER_MEMBER, SIM_VERSION, describe
+from .card_models import MAX_PER_MEMBER, SAME_SOLO_TEST, describe
 from .mana import rules_html
 from .theme import esc, icon
 
@@ -129,7 +129,7 @@ def _item(m: dict[str, Any]) -> str:
     )
     older = (
         f"<p class='notice warn mm-older'>{esc(OLDER_TEXT)}</p>"
-        if model and m.get("sim_version") and m.get("sim_version") != SIM_VERSION
+        if model and m.get("sim_version") and m.get("sim_version") not in SAME_SOLO_TEST
         else ""
     )
     raw = (

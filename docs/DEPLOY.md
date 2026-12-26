@@ -385,7 +385,7 @@ address and shared CI runners hit that limit. As a fallback for anything a
 build still fetches from Docker Hub, the image jobs sign in to Docker Hub when
 the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a
 read-only access token) exist; without them the step is skipped. The
-Mystic Forge image is built once per tag (`1.3.2-mag9`) and not rebuilt by
+Mystic Forge image is built once per tag (`1.4.1-mag1`) and not rebuilt by
 later releases; a manual run of its workflow from `main` rebuilds it from
 the base image `main` pins. GitHub
 Actions are pinned by commit, Python dependencies by version
@@ -531,16 +531,16 @@ single-node Swarm with a real Authentik: [tests/e2e/README.md](../tests/e2e/READ
 ## Mystic Forge (internal research service)
 
 The same stack runs `mtg-assistant-mysticforge`, which is
-[Mystic Forge](https://github.com/Kautiontape/mystic-forge) 1.3.2 (MIT
+[Mystic Forge](https://github.com/Kautiontape/mystic-forge) 1.4.1 (MIT
 licence, from upstream). It's built from upstream commit
-`dd82cd1449645862a2e309ae70df2fb7c3a2a839` into
+`6567e05f8ee50ba650ac4d994402e5a71c2994ca` into
 `ghcr.io/theuncleben/mtg-assistant-mysticforge`. It provides the card search, EDHREC,
 rules, precon and solo test tools, and the gateway relays an allowlisted set
 of them to signed-in users.
 
 Upstream code is unchanged apart from twenty-one patches in
-`docker/mystic-forge/patches/`, which is where the `-mag9` in the image tag
-`1.3.2-mag9` comes from:
+`docker/mystic-forge/patches/`, which is where the `-mag1` in the image tag
+`1.4.1-mag1` comes from:
 
 - `0001-archidekt-null-categories.patch`: Archidekt sends
   `"categories": null` for cards that never got a category (it happens in
@@ -640,7 +640,7 @@ What to know about it:
   Commander Spellbook and Archidekt's public deck API (never logged in to
   Archidekt). The rules tools check Wizards of the Coast for a newer
   Comprehensive Rules at most once a day.
-- **Where and how big.** The stack file fixes its image, `1.3.2-mag9`, and Swarm may run it on
+- **Where and how big.** The stack file fixes its image, `1.4.1-mag1`, and Swarm may run it on
   any node. Memory is capped at 512 MB. After loading
   the rules index it used about 115 MB on an amd64 test machine, and about
   170 MB as an arm64 container under emulation in CI (emulation adds
@@ -682,7 +682,7 @@ have the solo test's estimate and no Forge games.
   A game stopped before turn 10 or a win is left out of the numbers, and the report says how
   many. One per member runs at a time (two for reports that share opponents), and none starts
   while other members' games against precons wait their turn in the gateway's queue.
-- **The image tag:** the stack files name the Forge image with its tag (`2.0.16-mag1`).
+- **The image tag:** the stack files name the Forge image with its tag (`2.0.16-mag2`).
   GitHub builds and publishes a new tag the first time `main` carries it (the Forge image
   workflow, after its test games pass on arm64 and amd64), so pulling a new tag fails until that
   run has finished. After an update whose stack file names a new tag, wait for the run, then

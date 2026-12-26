@@ -439,10 +439,10 @@ gets the member's own picture, nothing more.
 
   Sign-out, token and consent paths are covered by the same tests.
 - **Authentik versions:** `2025.6.4` (what this guide was first written
-  against), `2026.2.2` and `2026.8.3`. Pull requests run the tests against
-  `2026.8.3`, the current release, including the uploaded-picture mapping
+  against), `2026.2.2`, `2026.8.3` and `2026.11.1`. Pull requests run the tests against
+  `2026.11.1`, the current release, including the uploaded-picture mapping
   from [Profile pictures](#profile-pictures), installed exactly as printed
-  there; a manual run of the workflow covers `2025.6.4` and `2026.8.3`.
+  there; a manual run of the workflow covers `2025.6.4` and `2026.11.1`.
   `2025.6.4` and `2026.2.2` passed in October 2026, and the provider fields,
   flows and group bindings came out the same on each. For the current state, look at the
   latest **End-to-end** workflow run. Newer Authentik releases should work, but they

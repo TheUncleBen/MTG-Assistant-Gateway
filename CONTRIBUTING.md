@@ -124,7 +124,7 @@ pulls.
 
    ```bash
    docker buildx imagetools inspect mirror.gcr.io/library/python:3.12-slim-bookworm
-   docker buildx imagetools inspect mirror.gcr.io/docker/dockerfile:1.7
+   docker buildx imagetools inspect mirror.gcr.io/docker/dockerfile:1.29
    ```
 
 2. **Forge** (`docker/forge/Dockerfile`): `FORGE_VERSION`, `FORGE_ASSET` and `FORGE_SHA256` name

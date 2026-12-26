@@ -93,7 +93,7 @@ CI refuses a pull request whose `VERSION` isn't a dated version above every rele
 dated from today to 7 days ahead (UTC), or has no CHANGELOG section with its day. A merge on
 any other day than the version's stops on `main` before the gateway's version is tagged or any
 of its images is published. The research image is separate: a new research image tag (such as
-`1.3.2-mag9`) is still tagged and published by its own workflow on that merge. Move
+`1.4.1-mag1`) is still tagged and published by its own workflow on that merge. Move
 the version to that day with `set` in a new pull request. When the pull request is merged, CI on `main` tests it,
 creates the tag `v2026.12.24` (which claims the number), publishes the image as
 `2026.12.24`, moves `latest` to it, then creates the branch

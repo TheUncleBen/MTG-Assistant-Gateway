@@ -78,18 +78,20 @@ tests/e2e/run.sh test
 tests/e2e/run.sh down
 ```
 
-The workflow's matrix knows three Authentik versions: `2025.6.4`, which `docs/DEPLOY.md` was written
-against, `2026.2.2`, and `2026.8.3`, the current release. A pull request runs the suite once, against the current
+The workflow's matrix knows four Authentik versions: `2025.6.4`, which `docs/DEPLOY.md` was written
+against, `2026.2.2`, `2026.8.3`, and `2026.11.1`, the current release. A pull request runs the suite once, against the current
 release, and only when its diff touches the gateway package (the scan subpackage's Python included; only the scan page's scripts and styles under `src/mtg_gateway/scan/static/`, which the suite never loads, are left to the browser tests), the stack or Docker
 files, the suite itself or its dependencies; a manual run (Actions tab, "Run workflow") runs
-`2025.6.4` and `2026.8.3`, or the one chosen, and is how main is re-checked. `authentik_setup.py`
+`2025.6.4` and `2026.11.1`, or the one chosen, and is how main is re-checked. `authentik_setup.py`
 records what each version produced in `.generated/authentik-evidence.json` (version, applied
 blueprints, flows, provider fields, group bindings) and the backup test records the identity
 Authentik asserted (name, email, groups, as the gateway stored them) in `.generated/identity-evidence.json`; the workflow prints and uploads both,
 nothing secret in either.
 
 A local `run.sh up` deploys Authentik `2025.6.4` unless you set `E2E_AUTHENTIK_IMAGE` (pull requests
-use `ghcr.io/goauthentik/server:2026.8.3`). `run.sh all` does up, test and down in one go; CI runs the
+use `ghcr.io/goauthentik/server:2026.11.1`). Postgres stays on the 16 line because that is the one
+Authentik 2026.11.1 names in its own Compose file; Redis serves only `2025.6.4`, as Authentik dropped
+it in 2025.10. `run.sh all` does up, test and down in one go; CI runs the
 three steps separately, with `down` always. `run.sh test` passes extra arguments to pytest (for
 example `tests/e2e/run.sh test -k decks`); plain `pytest tests/e2e` collects nothing, because
 `pyproject.toml` leaves the suite out of the normal test run.

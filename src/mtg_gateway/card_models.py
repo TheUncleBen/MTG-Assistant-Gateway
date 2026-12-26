@@ -20,7 +20,8 @@ MAX_COUNT = 20
 MAX_STAT = 20
 MAX_KEYWORDS = 8
 
-SIM_VERSION = "mystic-forge dd82cd1"
+SIM_VERSION = "mystic-forge 6567e05"
+SAME_SOLO_TEST = frozenset({SIM_VERSION, "mystic-forge dd82cd1"})
 EVENTS = frozenset(
     {
         "cast",

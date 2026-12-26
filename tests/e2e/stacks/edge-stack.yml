@@ -18,7 +18,7 @@ configs:
 
 services:
   edge:
-    image: ${E2E_NGINX_IMAGE:-nginx:1.27-alpine}
+    image: ${E2E_NGINX_IMAGE:-nginx:1.31-alpine}
     configs:
       - source: e2e_nginx_conf
         target: /etc/nginx/nginx.conf
@@ -137,7 +137,7 @@ services:
         condition: any
 
   redis:
-    image: ${E2E_REDIS_IMAGE:-redis:7-alpine}
+    image: ${E2E_REDIS_IMAGE:-redis:8-alpine}
     command: --save 60 1 --loglevel warning
     networks:
       - mtgnet

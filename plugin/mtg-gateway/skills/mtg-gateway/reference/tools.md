@@ -195,7 +195,7 @@ scan cards matched from a misspelt name; tell the user about each.
 ## Research tools (Mystic Forge, read only)
 
 These are relayed to the gateway's internal [Mystic Forge](https://github.com/Kautiontape/mystic-forge)
-service (version 1.3.2 with small compatibility patches). They are listed
+service (version 1.4.1 with small compatibility patches). They are listed
 with their arguments flat, like the gateway's own tools, for example
 `{"name": "Sol Ring"}` (the older `{"params": {...}}` form still works). Main
 arguments are listed; see each tool's schema for the rest. When the service

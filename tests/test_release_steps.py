@@ -203,7 +203,7 @@ def test_a_tag_that_cannot_be_read_asks_for_another_run(stand_in: StandIn, down:
 
 @pytest.mark.parametrize(
     ("flow", "tag"),
-    [("forge-image.yml", "forge-2.0.16-mag1"), ("mystic-forge-image.yml", "mystic-forge-1-m")],
+    [("forge-image.yml", "forge-2.0.16-mag2"), ("mystic-forge-image.yml", "mystic-forge-1-m")],
 )
 def test_an_engine_image_is_built_only_by_the_commit_that_claims_it(
     stand_in: StandIn, flow: str, tag: str
