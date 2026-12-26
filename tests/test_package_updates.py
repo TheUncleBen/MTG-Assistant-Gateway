@@ -68,6 +68,11 @@ async def test_a_form_past_a_limit_or_broken_is_refused_and_never_an_error_page(
     assert await _send(**form) in ("refused", {})
 
 
+def test_backports_strenum_stays_on_the_last_release_that_declares_our_python() -> None:
+    held = pins((ROOT / "constraints.txt").read_text(encoding="utf-8"))
+    assert held["backports-strenum"] == "1.2.8", "1.3.1 declares Python below 3.11, so pip refuses it"
+
+
 def test_the_notices_name_the_package_versions_that_are_installed() -> None:
     held = pins((ROOT / "constraints.txt").read_text(encoding="utf-8"))
     table = (ROOT / "docs/THIRD-PARTY-NOTICES.md").read_text(encoding="utf-8")

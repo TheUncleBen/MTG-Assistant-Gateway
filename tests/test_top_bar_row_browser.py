@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from . import ui_matrix as M
+from .input_room import INPUT_ROOM
 from .test_overflow_sweep_browser import _seed, server  # noqa: F401
 from .test_scan_browser import _chromium_path
 from .waits import open_page, redrawn, resize, sized
@@ -11,12 +12,16 @@ pytest.importorskip("playwright")
 
 SCREENS = {d.key: d for d in M.DISPLAYS}
 
-BAR = r"""() => {
+BAR = (
+    r"""() => {
   const bar = document.querySelector('.topbar');
   const shown = (e) => e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   const parts = [...bar.querySelectorAll('.brand, nav.site > *, .topsearch .box, nav.user > *')].filter(shown)
     .map((e) => e.getBoundingClientRect()).sort((a, b) => a.left - b.left);
   const input = bar.querySelector('.topsearch input');
+  const room = """
+    + INPUT_ROOM
+    + """;
   const pen = document.createElement('canvas').getContext('2d');
   pen.font = getComputedStyle(input).font;
   return {
@@ -24,10 +29,10 @@ BAR = r"""() => {
     rows: parts.some((p, i) => i && (p.top >= parts[i - 1].bottom || p.bottom <= parts[i - 1].top)) ? 2 : 1,
     gap: Math.min(...parts.slice(1).map((p, i) => p.left - parts[i].right)),
     field: shown(input),
-    room: shown(input) ? input.clientWidth : 0,
+    room: shown(input) ? room(input) : 0,
     hint: pen.measureText('Cards and decks').width,
     asked: input.placeholder,
-    whole: input.clientWidth >= pen.measureText(input.placeholder).width,
+    whole: room(input) >= pen.measureText(input.placeholder).width,
     button: shown(bar.querySelector('.searchbtn')),
     name: (() => {
       const word = bar.querySelector('.brand .word');
@@ -38,6 +43,7 @@ BAR = r"""() => {
     wide: document.documentElement.scrollWidth - innerWidth,
   };
 }"""
+)
 
 
 @pytest.fixture
