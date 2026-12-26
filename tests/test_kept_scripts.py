@@ -142,7 +142,7 @@ def shell(args):
     elif line.startswith("input tap") and os.environ.get("TAP_WORKS"):
         act(list(MENU.values())[int(int(args[3]) / 100)])
     elif line.startswith("input tap") and s["elsewhere"] and int(args[3]) >= len(MENU) * 100:
-        s["photo"] = "w=2400&h=1800&colors=9"
+        s["photo"] = "w=2400&h=1800&colors=" + os.environ.get("PHOTO_COLORS", "9")
     elif line.startswith("input swipe") and int(args[5]) > int(args[3]):
         act("reload")
     elif line == "input keyevent KEYCODE_REFRESH" and os.environ.get("REFRESH_KEY_RELOADS"):
@@ -303,6 +303,11 @@ def test_the_page_pull_the_refresh_key_and_the_camera_are_tried(
 def test_a_refresh_key_that_loads_the_page_again_fails_the_push_test(tmp_path: Path) -> None:
     out, _ = _push_test(tmp_path, REFRESH_KEY_RELOADS="1")
     assert _lines(out, "FAIL  a keyboard's refresh key leaves the page alone"), out
+
+
+def test_a_photo_of_one_flat_colour_fails_the_push_test(tmp_path: Path) -> None:
+    out, _ = _push_test(tmp_path, PHOTO_COLORS="1")
+    assert _lines(out, "FAIL  the app's camera hands the page a photo"), out
 
 
 def test_a_failing_android_unit_test_is_named_with_its_message(tmp_path: Path) -> None:

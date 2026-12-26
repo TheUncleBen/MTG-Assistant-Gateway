@@ -331,7 +331,7 @@ def test_a_keyboards_refresh_key_goes_to_the_page_and_never_reloads_past_unsent_
     keys = function("PullLayout.kt", "dispatchKeyEvent")
     assert in_order(
         keys,
-        r"event\?\.keyCode == KeyEvent\.KEYCODE_REFRESH",
+        r"if \(event\?\.keyCode == KeyEvent\.KEYCODE_REFRESH\) "
         r"return focusedChild\?\.dispatchKeyEvent\(event\) \?: false",
         r"return super\.dispatchKeyEvent\(event\)",
     )
