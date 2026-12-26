@@ -116,9 +116,40 @@ async def test_an_answer_that_is_only_text_is_rounded_too() -> None:
 
 
 def test_a_name_that_looks_like_a_long_number_reads_the_same_in_both_places() -> None:
-    data = {"0.123456789": 0.123456789, "inner": json.dumps({"0.987654321": 0.987654321})}
-    assert json.loads(tidy_text(json.dumps(data))) == tidy_value(data)
-    assert list(tidy_value(data)) == ["0.123456789", "inner"]
+    data = {
+        "0.123456789": 0.123456789,
+        "rate 0.123456789 pct": 0.123456789,
+        '0.123456789 \u00e9 "x"\n' + "x" * 90: [0.123456789, ":30 left"],
+        "win": "\n0.123456789",
+        ":fire:": 1,
+        "inner": json.dumps({"0.987654321": 0.987654321}),
+    }
+    for layout in ({}, {"indent": 2}, {"separators": (",", ":")}):
+        assert json.loads(tidy_text(json.dumps(data, **layout))) == tidy_value(data)
+    assert list(tidy_value(data)) == list(data)
+
+
+@pytest.mark.parametrize(
+    "text, shown",
+    [
+        ("1,005.123456 cards", "1,005.123456 cards"),
+        ("12,050.500000", "12,050.500000"),
+        ("1,999.999999", "1,999.999999"),
+        ("1,234.567891", "1,234.57"),
+        ("[1,0.123456,0.234567,512.123456]", "[1,0.123,0.235,512.12]"),
+        ("0.000001234567", "0.000001234567"),
+        ("1.234567e-06", "1.23e-06"),
+        ('{"p": 1.2500000}', '{"p":1.25}'),
+        ('{"a": 0.123456, "a": 2}', '{"a": 0.123, "a": 2}'),
+        ('{"n": "bad \\ud83d", "x": 0.123456}', '{"n": "bad \\ud83d", "x": 0.123}'),
+        ('{"n": "\\u00e9", "x": 0.123456, "y": NaN}', '{"n": "\\u00e9", "x": 0.123, "y": NaN}'),
+        ("123456789012345678.123456", "123456789012345678.123456"),
+        ("9" * 400 + ".123456", "9" * 400 + ".123456"),
+        ('0.123456, "b": 0.234567 "c"', '0.123, "b": 0.235 "c"'),
+    ],
+)
+def test_rounding_never_changes_what_a_written_number_says(text: str, shown: str) -> None:
+    assert tidy_text(text) == shown
 
 
 async def test_a_tool_answer_sends_no_long_floats(stack: Stack) -> None:

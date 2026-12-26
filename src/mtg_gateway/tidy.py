@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import json
 import math
 import re
 from typing import Any
 
 _LONG_FLOAT = re.compile(r'(?<![\w.])-?\d+\.\d{5,}(?:[eE][-+]?\d+)?(?![\w.]|\\*"\s*:)')
+_LONG_TAIL = re.compile(r"\.\d{5}")
+_GROUPED = re.compile(r"\d,\Z")
 
 
 def tidy_float(value: float) -> float:
@@ -33,10 +36,38 @@ def tidy_value(value: Any) -> Any:
     return value
 
 
-def tidy_text(text: str) -> str:
-    if "." not in text:
+def _shorter(found: re.Match[str]) -> str:
+    text = found.group(0)
+    whole = text.lstrip("-").split(".", 1)[0]
+    short = repr(tidy_float(float(text)))
+    if len(whole) > 1 and whole.startswith("0"):
         return text
-    return _LONG_FLOAT.sub(lambda m: repr(tidy_float(float(m.group(0)))), text)
+    if "inf" in short or ("e" in short and "e" not in text.lower()):
+        return text
+    grouped = len(whole) == 3 and _GROUPED.search(found.string, max(0, found.start() - 2), found.start())
+    return text if grouped and short.startswith("1000.") else short
+
+
+def _each_name_once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    once = dict(pairs)
+    if len(once) != len(pairs):
+        raise ValueError("a name comes twice")
+    return once
+
+
+def tidy_text(text: str) -> str:
+    if not _LONG_TAIL.search(text):
+        return text
+    if text.lstrip()[:1] in ("{", "["):
+        try:
+            tidied = tidy_value(json.loads(text, object_pairs_hook=_each_name_once))
+            layout = {"indent": 2} if "\n" in text else {"separators": (",", ":")}
+            written = json.dumps(tidied, ensure_ascii=False, allow_nan=False, **layout)
+            written.encode()
+            return written
+        except (ValueError, RecursionError):
+            pass
+    return _LONG_FLOAT.sub(_shorter, text)
 
 
 __all__ = ["tidy_float", "tidy_text", "tidy_value"]
