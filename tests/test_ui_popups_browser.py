@@ -947,7 +947,7 @@ SOUND = {
 }
 
 
-def _run(parts: dict[str, str], modes=U.MODES, seen=(), dead=()) -> dict:
+def _run(parts: dict[str, str], modes=U.MODES, seen=(), dead=(), ask: str = "") -> dict:
     from playwright.sync_api import sync_playwright
 
     exe = _chromium_path()
@@ -963,7 +963,7 @@ def _run(parts: dict[str, str], modes=U.MODES, seen=(), dead=()) -> dict:
         page.set_content(html)
         page.evaluate(U.LIB)
         got = page.evaluate(
-            "(o) => window.__pp.run(o)", U.options(("light",), modes, list(seen), 60_000, dead=dead)
+            ask or "(o) => window.__pp.run(o)", U.options(("light",), modes, list(seen), 60_000, dead=dead)
         )
         browser.close()
     return got
@@ -975,6 +975,17 @@ def test_a_sound_page_and_pop_up_pass() -> None:
     assert got["stuck"] == []
     assert {row["mode"] for row in got["popups"]} == {m["key"] for m in U.MODES}
     assert all(row["steps"] > 0 and row["items"] > 20 for row in got["popups"])
+
+
+@pytest.mark.parametrize("clears", [True, False])
+def test_a_message_that_clears_itself_is_not_a_pop_up_left_open(clears: bool) -> None:
+    later = "setTimeout(()=>{said.textContent=''},1500)" if clears else ""
+    row = f"<button onclick=\"said.textContent='Copied';{later}\">Copy</button><span id=said role=status style='position:absolute;font-size:2rem'></span>"
+    left = _run(
+        {"MAIN": row},
+        ask="async () => { const P = window.__pp; P.mark(); said.previousElementSibling.click(); return P.closeAll(); }",
+    )
+    assert left == ([] if clears else ["span#said"])
 
 
 def test_a_close_button_that_stays_in_view_passes() -> None:
