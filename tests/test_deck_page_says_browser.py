@@ -114,7 +114,7 @@ def test_the_reason_of_add_a_package_stands_with_its_button(go, width: int) -> N
 
 def test_a_package_box_tells_the_risk_in_words_not_in_a_label(go) -> None:
     page = go()
-    page.evaluate("() => MtgDeckExtras.open('package', {})")
+    page.evaluate("() => window.MtgDeckExtras.open('package', {})")
     box = page.locator("#package")
     settled(page)
     assert "High risk when it adds more than 10 cards." in box.inner_text()
