@@ -216,7 +216,7 @@ def test_every_button_of_the_viewer_can_be_reached_after_a_failed_add(
     )
     page.locator(".cardview .acts").wait_for()
     page.locator(".cardview .acts button", has_text="Add to binder").evaluate("(b) => b.click()")
-    page.locator(".cardview .acts .btn", has_text="Could not add").wait_for()
+    page.locator(".cardview .notice.error[role=alert]").wait_for()
     quiet(page)
     _reachable(page, mode)
 

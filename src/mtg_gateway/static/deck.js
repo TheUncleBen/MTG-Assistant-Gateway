@@ -212,7 +212,7 @@
   }
   function post(path, body) {
     return api(path, body).then(function (d) {
-      if (d && !d.ok && d.error === "server_error") {
+      if (d && d.lost) {
         var out = new Error(d.message);
         out.server = true;
         out.lost = true;
@@ -362,7 +362,7 @@
       if (d.ok && d.status === 202 && d.proposal_id) {
         awaiting++;
         var done = function () { awaiting--; };
-        return awaitApply(d.proposal_id, changes, undoChanges, opts).then(function (x) { done(); return x; }, function (e) { done(); throw e; });
+        return awaitApply(d.proposal_id, changes, undoChanges, opts, before).then(function (x) { done(); return x; }, function (e) { done(); throw e; });
       }
       if (d.ok && d.proposal_id) { location.href = "/proposals/" + enc(d.proposal_id); return d; }
       var failed = new Error(d.message || "The change could not be saved.");
@@ -394,7 +394,7 @@
       throw lostError(err, null);
     });
   }
-  function awaitApply(pid, changes, undoChanges, opts) {
+  function awaitApply(pid, changes, undoChanges, opts, before) {
     var names = namesOf(changes);
     return new Promise(function (resolve, reject) {
       var refresh = function (p) {
@@ -406,7 +406,8 @@
             return;
           }
           var failed = new Error((p.result && p.result.detail) || "The change could not be saved.");
-          if (r.ok && r.rows) failed.answer = r;
+          failed.answer = r;
+          failed.verdict = verdictOf(changes, r.rows, before);
           reject(failed);
         }, function (err) { reject(lostAfter(err)); });
       };

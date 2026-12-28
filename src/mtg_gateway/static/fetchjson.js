@@ -62,7 +62,10 @@
     return send(href, o).then(function (r) {
       if (isSignedOut(r)) throw signedOutError(o.what);
       return r.json().then(function (d) {
-        if (d && typeof d === "object") d.status = r.status;
+        if (d && typeof d === "object") {
+          d.status = r.status;
+          if (write && !d.ok && d.error === "server_error") d.lost = true;
+        }
         return d;
       }, function () {
         var out = new Error(UNREADABLE);
