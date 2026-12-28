@@ -302,7 +302,7 @@ def test_save_anyway_in_the_add_dialog_sends_the_version_it_was_asked_about(serv
         page.locator(".addsheet.open button[type=submit]").click()
         yes = page.locator(".mtgbox-scrim .mtgbox[role=dialog] .acts button", has_text="Save anyway")
         yes.wait_for(timeout=8000)
-        assert page.evaluate("() => document.activeElement.textContent.trim()") == "Keep it"
+        assert page.evaluate("() => document.activeElement.textContent.trim()") == "Don't save"
         yes.click()
         page.locator(".cards-toast").wait_for(timeout=8000)
         assert errors == [], errors

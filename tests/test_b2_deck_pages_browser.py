@@ -165,7 +165,7 @@ def test_the_new_deck_box_tabs_preview_and_name_check(server: Server, width: int
         assert box.locator(".filepick").is_visible()
         box.locator("#name").fill("")
         box.locator(".acts button.primary", has_text="Create deck").click()
-        assert box.locator("#nd-ne").is_visible() and page.url.endswith("/decks")
+        assert box.locator(".field-err").is_visible() and page.url.endswith("/decks")
         assert _overflow(page) == 0
         open_page(page, f"{server.base}/decks/new")
         assert _box(page, "newdeck").is_visible()

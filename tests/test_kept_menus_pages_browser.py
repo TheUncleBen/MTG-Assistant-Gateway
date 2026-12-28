@@ -144,7 +144,7 @@ def test_the_new_deck_tile_initial_is_that_of_the_name_it_shows(site: tuple) -> 
 def test_a_missing_deck_name_is_said_beside_the_box_and_nothing_is_sent(site: tuple) -> None:
     with visit(site, "/decks/new") as (page, _server, errors):
         sent = posts(page, "/decks/new")
-        note = page.locator("#nd-ne")
+        note = page.locator("#newdeck .field-err")
         expect(note).to_be_hidden()
         page.locator("[form=ndf][data-busy-label]").click()
         expect(note).to_be_visible()

@@ -288,7 +288,7 @@ def test_turning_down_save_anyway_rejects_the_proposal_made_for_the_question(car
     _search_for(page, "sol")
     _open_add(page)
     page.locator(".addsheet button[type=submit]").click()
-    keep = page.get_by_role("button", name="Keep it")
+    keep = page.get_by_role("button", name="Don't save")
     keep.wait_for()
     with page.expect_request("**/api/v1/proposals/p-7/reject", timeout=5_000):
         if how == "escape":

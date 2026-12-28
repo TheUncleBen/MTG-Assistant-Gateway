@@ -742,7 +742,7 @@
         done("");
         var answered = false;
         window.MtgBox.confirm({
-          title: "Save anyway?", text: d.why, ok: "Save anyway", danger: true, cancel: "Keep it", focus: "cancel",
+          title: "Save anyway?", text: d.why, ok: "Save anyway", danger: true, cancel: "Don't save", focus: "cancel",
           onOk: function () { answered = true; save({ id: id, sheet: mine, sent: sent, body: { proposal_id: d.proposal_id, version: d.version } }); },
           onClose: function () {
             if (answered) return;

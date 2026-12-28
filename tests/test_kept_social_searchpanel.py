@@ -179,7 +179,7 @@ class _Tags(HTMLParser):
                 return
 
 
-def test_the_link_to_the_other_search_is_a_plain_link_not_a_second_button() -> None:
+def test_the_link_to_the_other_search_is_a_plain_button_shaped_link_beside_the_one_submit() -> None:
     row = sp.name_row(
         label="Name",
         name="q",
@@ -193,7 +193,9 @@ def test_the_link_to_the_other_search_is_a_plain_link_not_a_second_button() -> N
     tags = _Tags(row).found
     ((tag, attrs, _),) = [t for t in tags if t[1].get("href") == "/cards"]
     assert tag == "a" and attrs.get("role") != "button"
-    assert not {c for c in (attrs.get("class") or "").split() if c.startswith("btn")}, attrs
+    assert {c for c in (attrs.get("class") or "").split() if c.startswith("btn")} == {"btn", "btn-plain"}, (
+        attrs
+    )
     assert [t[1].get("type") for t in tags if t[0] == "button"] == ["submit"]
 
 

@@ -12,6 +12,7 @@ COLOR_NAMES = {"W": "White", "U": "Blue", "B": "Black", "R": "Red", "G": "Green"
 DIRECTIONS = (("auto", "Automatic"), ("asc", "Ascending"), ("desc", "Descending"))
 DECK_COLOUR_MODES = (("incl", "Including these"), ("exact", "Exactly these"), ("atmost", "At most these"))
 Option = tuple[str, str]
+AUTO_DOWN = frozenset({"released", "rarity", "usd", "eur", "tix", "updated", "created"})
 
 
 def colour_match(colors: dict[str, Any] | None, chosen: str, mode: str) -> bool:
@@ -72,7 +73,7 @@ def name_row(
 
 
 def cross_link(text: str, href: str, icon_name: str) -> str:
-    return f"<a class='xlink' href='{esc(href)}'>{icon(icon_name)} {esc(text)}</a>"
+    return f"<a class='btn btn-plain xlink' href='{esc(href)}'>{icon(icon_name)} {esc(text)}</a>"
 
 
 def open_hint_html(deck_id: str, href: str) -> str:
@@ -139,7 +140,8 @@ def pick_group(
         f"<details class='pickm' data-none='{esc(none_text)}'>"
         f"<summary class='pickm-btn' aria-labelledby='pl-{esc(name)} pv-{esc(name)}'>"
         f"<span class='v' id='pv-{esc(name)}'>{esc(', '.join(picked) if picked else none_text)}</span>"
-        f"{icon('chev')}</summary><div class='pickm-pop'>{boxes}</div></details></div>"
+        f"{icon('chev')}</summary><div class='pickm-pop' role='group' aria-labelledby='pl-{esc(name)}'>"
+        f"{boxes}</div></details></div>"
     )
 
 
@@ -203,9 +205,12 @@ def sort_group(
     dirs: Iterable[Option] = DIRECTIONS,
     direction: str = "auto",
 ) -> str:
+    orders = list(orders)
+    down = " ".join(v for v, _ in orders if v.startswith("-") or v in AUTO_DOWN)
     out = (
         f"<span class='g sort'><label class='lbl' for='{esc(order_id)}'>Sort by</label>"
-        f"<span class='sortw'><select class='sortf' id='{esc(order_id)}' name='{esc(order_name)}'>"
+        f"<span class='sortw'><select class='sortf' id='{esc(order_id)}' name='{esc(order_name)}' "
+        f"data-down='{esc(down)}'>"
         f"{options_html(orders, order)}</select></span>"
     )
     if dir_name:
