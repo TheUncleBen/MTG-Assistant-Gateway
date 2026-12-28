@@ -28,6 +28,9 @@
     var buttons = document.querySelectorAll(GUARDED);
     var hints = document.querySelectorAll("form.guarded .guard-hint, .ui-box .guard-hint");
     for (var i = 0; i < buttons.length; i++) {
+      var why = buttons[i].getAttribute("data-wait");
+      if (why && enabled) buttons[i].removeAttribute("aria-describedby");
+      else if (why && !buttons[i].hasAttribute("aria-describedby")) buttons[i].setAttribute("aria-describedby", why);
       if (tabbed(buttons[i])) {
         if (enabled) buttons[i].removeAttribute("aria-disabled");
         else if (buttons[i].getAttribute("aria-disabled") !== "true") buttons[i].setAttribute("aria-disabled", "true");

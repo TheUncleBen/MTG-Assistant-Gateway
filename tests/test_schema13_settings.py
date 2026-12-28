@@ -512,7 +512,7 @@ def test_live_settings_default_stored_and_deployment_values(tmp_path: Path) -> N
         assert live.source("deck_sync_minutes") == "deployment"
         with pytest.raises(
             SettingError,
-            match=r"^deck_sync_minutes is set in your stack \(MTG_DECK_SYNC_MINUTES\), so it can't be "
+            match=r"^deck_sync_minutes is set in your stack as MTG_DECK_SYNC_MINUTES, so it can't be "
             r"changed here\. Change or remove it in your stack, then redeploy\.$",
         ):
             live.set("deck_sync_minutes", 90, by="admin-1")
@@ -879,7 +879,7 @@ def test_mtg_server_name_locks_the_gateway_name_row(tmp_path: Path, monkeypatch:
     try:
         live = LiveSettings(s, db)
         assert live.locked("server_name") and live.get("server_name") == "Kitchen Table Magic"
-        with pytest.raises(SettingError, match=r"\(MTG_SERVER_NAME\)"):
+        with pytest.raises(SettingError, match=r"stack as MTG_SERVER_NAME,"):
             live.set("server_name", "Other", by="admin-1")
     finally:
         db.close()

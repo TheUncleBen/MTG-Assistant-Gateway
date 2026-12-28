@@ -305,7 +305,7 @@ async def test_a_locked_or_unknown_setting_cannot_be_changed(gw: Harness) -> Non
         r = await _post(b, {"reset": "deck_sync_minutes"})
         assert r.status_code == 400
         assert (
-            "Set in your stack (MTG_DECK_SYNC_MINUTES), so it can't be changed here. Change or remove it "
+            "Set in your stack as MTG_DECK_SYNC_MINUTES, so it can't be changed here. Change or remove it "
             "in your stack, then redeploy." in html.unescape(r.text)
         )
         r = await _post(b, {"reset": "writes_enabled"})

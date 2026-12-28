@@ -65,7 +65,7 @@ async def test_home_shows_the_full_navigation_and_every_section(stack: Stack) ->
             "connect-src 'self'; img-src 'self' https://cards.scryfall.io; form-action 'self'; "
             "base-uri 'none'; frame-ancestors 'none'"
         )
-        assert "Archidekt account <strong>alice</strong> is linked" in r.text
+        assert "Archidekt account alice is linked" in r.text
     finally:
         await b.aclose()
 

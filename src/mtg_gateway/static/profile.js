@@ -5,7 +5,6 @@
   var Menu = window.MtgMenu;
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
-  var NO_CONNECTION = "No connection; nothing was changed.";
   function toast(text, opts) {
     if (Menu && Menu.toast) Menu.toast(text, opts);
     else if (opts && opts.error) alert(text);
@@ -48,11 +47,6 @@
       remember(form);
       if (d.verified === false) toast(d.notice || "Sent to Archidekt, but the read-back didn't confirm the change.", { error: true });
       else toast(d.notice || "Saved on Archidekt.", { ok: true, ms: 5000 });
-    }, function () {
-      form.removeAttribute("aria-busy");
-      $$("input, select", form).forEach(function (i) { i.disabled = false; });
-      revert(form);
-      toast(NO_CONNECTION, { error: true });
     });
   }
 

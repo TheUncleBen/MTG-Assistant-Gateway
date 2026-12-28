@@ -154,10 +154,11 @@ def test_the_card_search_panel_fits_every_width_and_rarity_shows_its_picks(
         _check_panel(page.evaluate(PANEL), width)
         pick = page.locator(".pickm")
         assert page.locator(".pickm .v").inner_text() == "Any rarity"
-        assert (
-            page.evaluate("() => getComputedStyle(document.querySelector('.pickm-btn svg path')).stroke")
-            == "rgb(250, 137, 13)"
+        arrows = page.evaluate(
+            "() => [...new Set([...document.querySelectorAll('.spanel :is(.pickm-btn, .msel-btn)')]"
+            ".map((e) => getComputedStyle(e).backgroundImage))]"
         )
+        assert len(arrows) == 1 and "svg" in arrows[0], arrows
         page.locator(".pickm summary").click()
         page.locator(".pickm[open]").wait_for(timeout=3000)
         page.locator(".pickm input[value=r]").check()

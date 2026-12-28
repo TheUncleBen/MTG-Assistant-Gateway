@@ -93,6 +93,8 @@ CSS = """
 .acc .pr-me{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
 .acc .pr-me .big,.pr-box .big{width:88px;height:88px;border-radius:50%;background:var(--surface-3);
   display:grid;place-items:center;font-size:2.2rem;font-weight:900;flex:none;overflow:hidden;color:var(--text)}
+@container (max-width:16.5em){
+  .acc .pr-me .ui-actions,.acc .pr-me .ui-actions > *,.pr-box .ui-actions > *{flex:1 1 100%} }
 .pr-box .big img{width:100%;height:100%;object-fit:cover;display:block}
 .acc .pr-me .ui-actions{margin:0 0 0 auto}
 .acc .ui-row label,.acc .ui-row .lab{font-weight:700}
@@ -127,9 +129,6 @@ CSS = """
   .acc .ui-row.sw .ctl{grid-column:2;grid-row:1 / span 2;justify-self:end;align-self:start}}
 
 .acc{container-type:inline-size}
-@container (max-width:13em){
-  .acc .ui-row.sw{grid-template-columns:minmax(0,1fr)}
-  .acc .ui-row.sw .ctl{grid-column:1;grid-row:auto;justify-self:end}}
 """
 COLLECTION_CSS = """
 
@@ -424,6 +423,8 @@ def cards(
 
     prof = (
         f"<div class='card' id='profile'>{h2('Archidekt profile')}{note('profile')}{note('picture')}"
+        f"<form method='post' action='/account/profile' id='pr-f' data-draft='profile'>{csrf_in}"
+        "<input type='hidden' name='action' value='profile'>"
         "<div class='ui-row full'><p class='lab'>Picture</p>"
         "<p class='help'>A JPEG or PNG up to 1 MB.</p>"
         "<div class='ctl'><div class='pr-me'><span class='big' aria-hidden='true'>"
@@ -433,8 +434,6 @@ def cards(
             "Upload a picture…", section_href("profile", "picture=1"), "picture", icon_name="image"
         )
         + "</div></div></div></div>"
-        f"<form method='post' action='/account/profile' id='pr-f' data-draft='profile'>{csrf_in}"
-        "<input type='hidden' name='action' value='profile'>"
         + _row(
             "<label for='pr-un'>Username</label>",
             "Shown on your decks and comments on Archidekt. Archidekt says if a name is taken.",
@@ -444,7 +443,7 @@ def cards(
         + "<div class='ui-row full'><p class='lab'><label for='pr-bio'>Bio</label></p><div class='ctl'>"
         f"<textarea id='pr-bio' class='pr-bio' name='bio' rows='4' maxlength='{profile.BIO_MAX}'>{esc(bio)}"
         "</textarea></div></div>"
-        f"<div class='ui-actions form-save'><button class='btn-plain'>{icon('check')} Save profile</button>"
+        f"<div class='ui-actions form-save'><button class='primary'>Save profile</button>"
         "</div>"
         "</form>"
         + _hist()

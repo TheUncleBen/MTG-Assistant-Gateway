@@ -69,15 +69,19 @@
       ["Esc", "Close the open menu or box"],
       ["Enter", "Open the highlighted suggestion, or the card whose exact name you typed; other text searches decks"],
       ["Shift+F10", "Open a card's menu on a deck page (the Menu key too)"],
-      ["Ctrl+Z, Ctrl+Shift+Z", "Undo and redo a deck change on a deck page"],
+      ["Ctrl+Z,Ctrl+Shift+Z", "Undo and redo a deck change on a deck page"],
       ["?", "This list"]
     ];
     var dl = document.createElement("dl");
     dl.className = "keys";
     rows.forEach(function (r) {
       var row = document.createElement("div"), dt = document.createElement("dt"),
-        kbd = document.createElement("kbd"), dd = document.createElement("dd");
-      kbd.textContent = r[0]; dt.appendChild(kbd); dd.textContent = r[1];
+        dd = document.createElement("dd");
+      r[0].split(",").forEach(function (k) {
+        var kbd = document.createElement("kbd");
+        kbd.textContent = k; dt.appendChild(kbd);
+      });
+      dd.textContent = r[1];
       row.appendChild(dt); row.appendChild(dd); dl.appendChild(row);
     });
     Box.open({ title: "Keyboard shortcuts", body: dl, actions: [Box.button("Close", "btn", null, { cancel: true })], returnFocus: document.activeElement });

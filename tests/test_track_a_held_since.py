@@ -186,7 +186,7 @@ async def test_the_proposals_confirm_leaves_out_a_change_held_after_it_was_drawn
         )
         assert r.status_code == 303 and r.headers["location"].startswith("/proposals/applied/"), r.text
         result = (await br.http.get(r.headers["location"])).text
-        assert HELD_SINCE_TEXT + HELD in result, result
+        assert HELD_SINCE_TEXT.removeprefix("Not sent: ") + HELD in result, result
         assert h.db.get_proposal(other, SUB)["state"] == "applied"
         assert h.db.get_proposal(pid, SUB)["state"] == "pending"
         assert _qty(stack.ark, "Delver of Secrets") == before

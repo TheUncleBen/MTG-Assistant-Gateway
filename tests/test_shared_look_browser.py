@@ -306,10 +306,57 @@ def test_the_picture_of_a_red_menu_row_is_red(visit) -> None:
 
 def test_a_title_does_not_shrink_to_make_room_for_a_button(visit) -> None:
     page = visit("/", 360)
-    page.locator(".home .hero h1").evaluate(
+    page.locator(".home .ui-head h1").evaluate(
         "(e) => { e.textContent = 'Hi Alexandria Winterbourne-Castellanos'; }"
     )
     redrawn(page)
-    page.wait_for_function("() => document.querySelector('.home .hero').classList.contains('acts-under')")
+    page.wait_for_function("() => document.querySelector('.home .ui-head').classList.contains('acts-under')")
     size = "(e) => parseFloat(getComputedStyle(e).fontSize) * (parseFloat(e.style.zoom) || 1)"
-    assert page.locator(".home .hero h1").evaluate(size) >= 25
+    assert page.locator(".home .ui-head h1").evaluate(size) >= 25
+
+
+@pytest.mark.parametrize("width", [360, 412])
+def test_a_box_title_with_one_long_word_is_never_smaller_than_the_boxs_text(visit, width: int) -> None:
+    page = visit("/decks", width)
+    page.evaluate(sized(BIG_TEXT), 2)
+    page.evaluate(
+        """() => window.MtgBox.open({ title: 'Rename landfall-and-ramp-synergies-with-an-extra-long-tag-name',
+          body: Object.assign(document.createElement('p'), { textContent: 'Words' }), actions: [] })"""
+    )
+    settled(page)
+    size = "(e) => parseFloat(getComputedStyle(e).fontSize) * (parseFloat(e.style.zoom) || 1)"
+    title = page.locator(".mtgbox-scrim .mtgbox .bh h2")
+    assert title.evaluate(size) >= page.locator(".mtgbox-scrim .mtgbox .body p").evaluate(size) - 0.1
+    assert title.evaluate("(e) => e.scrollWidth <= e.clientWidth + 1")
+
+
+UNDER = """() => {
+  const x = document.querySelector('.mtgbox-scrim .mtgbox .bx').getBoundingClientRect(), out = [];
+  for (let y = x.top + 2; y < x.bottom; y += 6) for (let at = 24; at < x.left; at += 12) {
+    const e = document.elementFromPoint(at, y), own = e && !e.closest('.bxhold') && e.closest('h2, .body p');
+    if (!own) continue;
+    const r = document.createRange();
+    r.selectNodeContents(own);
+    for (const q of r.getClientRects())
+      if (q.top < y && q.bottom > y && q.right > x.left + 2) out.push(own.textContent.slice(0, 40)); }
+  return out; }"""
+
+
+@pytest.mark.parametrize("by", [20, 60, 200])
+def test_words_go_away_under_a_strip_beside_the_close_button(visit, by: int) -> None:
+    page = visit("/decks", 360)
+    page.evaluate(
+        """() => { const d = document.createElement('div');
+          for (let i = 0; i < 60; i++) { const p = document.createElement('p');
+            p.textContent = 'A line of words that fills the box from side to side, number ' + i;
+            d.append(p); }
+          window.MtgBox.open({ body: d, title: "A title of more lines on a phone",
+            actions: [window.MtgBox.button('Close', 'btn'),
+              window.MtgBox.button('Save it', 'primary')] }); }"""
+    )
+    settled(page)
+    box = page.locator(".mtgbox-scrim .mtgbox")
+    box.evaluate("(e, y) => { e.classList.add('flow'); e.scrollTo({ top: y, behavior: 'instant' }); }", by)
+    redrawn(page)
+    under = page.evaluate(UNDER)
+    assert under == []

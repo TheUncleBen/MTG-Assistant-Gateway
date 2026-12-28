@@ -325,6 +325,14 @@ Version numbers are dates now, and four libraries get their security updates.
 - A form in a pop-up no longer shows its last message when it is opened again.
 - The top bar's search field has a clearer edge.
 - After a lost connection, Alerts no longer says that nothing was changed when it can't know.
+- **Tall pop-ups are easier to read:** words that scroll past the close button go away cleanly
+  instead of being cut beside it, a title is never smaller than its text, and the last button is no
+  longer washed out. A pop-up's only button stands at the right on phones too.
+- The button in hand of a pop-up shows its ring on phones, and a message's close button is whole.
+- Card grids start at the left edge of the page on every screen.
+- A line of facts that wraps keeps its dots, and a time has the size of the words around it.
+- The third line of a report's chart is lighter in dark mode.
+- At doubled text and with scripts off, the bottom menu takes two rows up to 390 px.
 - Filter buttons in one row are equally tall when one holds a long deck name.
 - Scan says why there is no camera ("Camera unavailable") instead of "Ready", hides the scan button
   that could do nothing, and shows Photo and Type in the middle.

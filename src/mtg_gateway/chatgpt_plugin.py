@@ -65,7 +65,8 @@ def manifest(base: Path, site: str, public_url: str) -> dict:
                     "displayName": chatgpt_label(site),
                     "shortDescription": "MTG decks and research",
                     "longDescription": SERVER_DESCRIPTION
-                    + " Every deck change is shown to you first and applied only after you approve.",
+                    + " Every deck change is shown to you first and applied only after you approve,"
+                    " unless you choose another approval mode.",
                     "developerName": developer,
                     "category": "Productivity",
                     "capabilities": ["Read", "Write"],

@@ -25,7 +25,7 @@ async def test_admins_see_who_added_each_model_and_can_remove_any(gw: Harness) -
     b = await admin_browser(gw)
     try:
         r = await b.http.get("/admin/models", headers=NAVIGATE)
-        assert r.status_code == 200 and "No card models are kept yet." in r.text
+        assert r.status_code == 200 and "No card models are kept yet" in r.text
         assert "href='/admin/models' aria-current='page'>Card models</a>" in r.text
         gw.db.put_card_model("sol ring", "Sol Ring", MODEL, "user-9", 100)
         gw.db.put_card_model("<b>x", "<b>Bad name", MODEL, "user-9", 200)

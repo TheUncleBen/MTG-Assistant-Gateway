@@ -125,7 +125,7 @@ CENSUS = r"""
     add('tick:' + el.type + (el.checked ? ':on' : ''), el, {w: px(r.width), h: px(r.height), radius: px(cs.borderTopLeftRadius), border: px(cs.borderTopWidth) + ' ' + col(cs.borderTopColor), bg: col(cs.backgroundColor)});
   }
   for (const el of main.querySelectorAll('.yrow, .ui-row, .ui-table .tr:not(.th,.group,.daygroup), [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=option]')) {
-    if (!vis(el) || skip(el)) continue;
+    if (!vis(el) || skip(el) || el.matches('.step')) continue;
     const cs = getComputedStyle(el);
     const role = el.matches('.yrow') ? 'row:nav' : el.matches('.ui-row') ? 'row:setting' : el.matches('.tr') ? 'row:table' : el.matches('[role=option]') ? 'row:option' : 'row:menu';
     add(role, el, {size: px(cs.fontSize), padx: px(cs.paddingLeft), least: px(cs.minHeight), bg: col(cs.backgroundColor)});

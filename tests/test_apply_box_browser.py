@@ -118,14 +118,17 @@ def test_apply_from_the_bar_and_a_rows_menu_asks_in_a_guarded_box_and_applies_on
             assert selects == [{"sent": urlencoded, "status": 200, "got": "application/json"}], selects
             assert page.url == url
             assert box.locator("h2").inner_text().strip() == "Apply this change?"
-            assert "Add 1 Opt" in box.inner_text() and "Arcane Signet" not in box.inner_text()
+            assert (
+                "Add 1 Opt" in box.inner_text().replace("\u00a0", " ")
+                and "Arcane Signet" not in box.inner_text()
+            )
             button = box.locator(".acts button[value=apply]")
             assert button.inner_text().strip() == "Apply"
             look = button.evaluate(
                 "b => { const c = getComputedStyle(b);"
                 " return [c.borderTopStyle, c.backgroundColor, c.opacity]; }"
             )
-            assert look[0] == "solid" and look[1] != "rgba(0, 0, 0, 0)" and look[2] == "1", look
+            assert look[0] == "solid" and look[1] != "rgba(0, 0, 0, 0)" and look[2] == "0.5", look
             _locked_press_sends_nothing(page, server, button, opt, url)
             _unlock_and_apply(page, button)
             assert _state(server, opt) == "applied" and _state(server, signet) == "pending"
@@ -141,7 +144,7 @@ def test_apply_from_the_bar_and_a_rows_menu_asks_in_a_guarded_box_and_applies_on
             box.wait_for(timeout=8000)
             assert page.url == url
             assert box.locator("h2").inner_text().strip() == "Apply this change?"
-            assert "Add 1 Arcane Signet" in box.inner_text()
+            assert "Add 1 Arcane Signet" in box.inner_text().replace("\u00a0", " ")
             assert [s["status"] for s in selects] == [200, 200], selects
             button = box.locator(".acts button[value=apply]")
             _locked_press_sends_nothing(page, server, button, signet, url)

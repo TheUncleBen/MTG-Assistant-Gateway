@@ -55,7 +55,7 @@ def test_setup_columns_account_boxes_and_back(server: Server) -> None:
         page.on("pageerror", lambda e: errors.append(str(e)))
         open_page(page, f"{server.base}/install")
         expect(page.locator("nav.pick h2.ui-group").first).to_have_text("Which app will you use?")
-        expect(page.locator("details.drop")).to_have_count(0)
+        expect(page.locator("details.stepsfor")).to_have_count(0)
         col = page.locator("main").bounding_box()
         nav = page.locator("nav.pick").bounding_box()
         assert col and nav and col["width"] <= 44 * 14 + 2 * 16 + 1, col
@@ -63,10 +63,10 @@ def test_setup_columns_account_boxes_and_back(server: Server) -> None:
         page.locator("nav.pick a.yrow", has_text="Claude: web").click()
         page.wait_for_url("**/install?for=claude")
         expect(page.locator("nav.pick")).to_have_count(0)
-        drop = page.locator("details.drop")
+        drop = page.locator("details.stepsfor")
         expect(drop.locator("summary .v")).to_have_text("Claude: web, desktop, iPhone and Android")
         drop.locator("summary").click()
-        expect(drop.locator(".list a[aria-current='true']")).to_contain_text("Claude: web")
+        expect(drop.locator(".menu a[aria-current='true']")).to_contain_text("Claude: web")
         assert page.evaluate("document.documentElement.scrollWidth") <= 1280
         desk.close()
 
@@ -76,11 +76,11 @@ def test_setup_columns_account_boxes_and_back(server: Server) -> None:
         page.on("pageerror", lambda e: errors.append(str(e)))
         open_page(page, f"{server.base}/install?for=claude")
         expect(page.locator("nav.pick")).to_have_count(0)
-        drop = page.locator("details.drop")
+        drop = page.locator("details.stepsfor")
         expect(drop).to_be_visible()
         expect(drop.locator("summary .v")).to_have_text("Claude: web, desktop, iPhone and Android")
         drop.locator("summary").click()
-        expect(drop.locator(".list a[href='/install?for=chatgpt']")).to_be_visible()
+        expect(drop.locator(".menu a[href='/install?for=chatgpt']")).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth") <= 390
 
         open_page(page, f"{server.base}/account/assistants")

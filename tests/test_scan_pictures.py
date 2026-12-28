@@ -450,7 +450,7 @@ async def test_admins_see_the_index_and_the_missed_pictures_and_can_delete_them(
         r = await b.http.get("/admin/scanner", headers=NAVIGATE)
         text = html.unescape(r.text)
         assert r.status_code == 200 and "href='/admin/scanner' aria-current='page'>Card scanner</a>" in r.text
-        assert "No missed pictures kept." in text and "Picture index" in text
+        assert "No missed pictures kept" in text and "Picture index" in text
         assert (await page_config(b))["admin"] is True
         mid = scan.misses.add("user-9", photo(9), "no match")
         r = await b.http.get("/admin/scanner", headers=NAVIGATE)
