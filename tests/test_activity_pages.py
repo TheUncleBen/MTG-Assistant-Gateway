@@ -89,7 +89,7 @@ async def test_admin_activity_pages_through_every_row_with_no_cap(gw: Harness) -
         last = (total - 1) // 25 * 25
         r = await b.http.get(f"/admin/activity?offset={last}", headers=NAVIGATE)
         assert f"All {total:,} shown." in r.text and "data-load-more" not in r.text
-        assert "<h1>Admin: activity</h1>" in r.text and "Kept for a year." in r.text
+        assert "<h1>Admin</h1>" in r.text and "Kept for a year." in r.text
     finally:
         await b.aclose()
 
@@ -229,7 +229,7 @@ async def test_admin_activity_chips_filters_search_and_widgets(gw: Harness) -> N
             if event:
                 assert f"title='{event}'" in _table(found), q
         nothing = (await b.http.get("/admin/activity?q=zzzz-nothing", headers=NAVIGATE)).text
-        assert "<div class='tr ev" not in nothing and "Nothing matches these filters." in nothing
+        assert "<div class='tr ev" not in nothing and "Nothing matches these filters" in nothing
         opts = page.split("aria-label='App'>", 1)[1].split("</select>", 1)[0]
         assert re.findall(r"<option value='([^']*)'[^>]*>([^<]*)</option>", opts) == [
             ("", "Any app"),

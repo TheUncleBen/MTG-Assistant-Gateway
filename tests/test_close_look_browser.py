@@ -32,7 +32,7 @@ def test_a_card_name_takes_its_place_back_after_a_wider_window(visit) -> None:  
     assert page.evaluate(NAME) == first
 
 
-HERO = """() => { const h = document.querySelector('.hero'), t = h.querySelector('h1');
+HERO = """() => { const h = document.querySelector('main .ui-head'), t = h.querySelector('h1');
   return [h.className, Math.round(t.getBoundingClientRect().height)]; }"""
 
 

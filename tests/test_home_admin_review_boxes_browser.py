@@ -1,0 +1,259 @@
+from __future__ import annotations
+
+import re
+import time
+from typing import Any
+
+import pytest
+
+from mtg_gateway import pages, proposals_view
+from mtg_gateway.pages import _apply_box_html, _confirm_body, _reject_confirm, proposal_heading
+
+from .test_setup_settings_boxes_browser import OLD_DIFF, browser, site, visit
+from .waits import redrawn
+
+pytest.importorskip("playwright")
+
+__all__ = ["browser", "site", "visit"]
+
+SIGNED = re.compile(r"(?<![\w.])[+−-]\d+ (?=[A-Z])")
+SMALL = ["phone", "fold-cover", "app"]
+ADMIN = ["", "/users", "/activity", "/metrics", "/settings", "/models", "/scanner"]
+
+
+@pytest.mark.parametrize("make", [_apply_box_html, _confirm_body])
+def test_a_plan_with_nothing_to_send_says_so_once(make: Any) -> None:
+    from mtg_gateway.batch import DELETE_ALONE
+
+    line = {"proposal_id": "p1", "board_no": 1, "summary": "Delete Goblins", "why": DELETE_ALONE}
+    plan = {"count": 0, "rows": 0, "decks": [], "skipped": [line]}
+    out = make(plan, "c", "s", {}, "/proposals", True)
+    assert "0 change" not in out and "None of these" not in out and out.count("Not sent") == 1
+    assert "href='/proposals/p1'" in out and "deleting a deck is approved only on its own review page" in out
+    if make is _apply_box_html:
+        assert "Nothing to apply here" in out and ">Close<" in out and ">Cancel<" not in out
+
+
+def test_the_reject_page_without_scripts_speaks_of_an_assistant_only_for_its_changes() -> None:
+    own = _reject_confirm(["p1"], {}, "/proposals", "c", from_app=False)
+    assert "assistant" not in own and "it would have to be proposed again" in own
+    assert "Your assistant sees this" in _reject_confirm(["p1"], {}, "/proposals", "c", from_app=True)
+
+
+def test_an_older_change_is_told_in_words_and_its_number_stands_apart() -> None:
+    p = {"kind": "edit", "deck_name": "Goblins", "diff": OLD_DIFF, "state": "pending"}
+    head = proposal_heading(p, 15)
+    assert "#15</span> Add\u00a01\u00a0Opt, Remove\u00a01\u00a0Card 57" in head
+    assert proposals_view._summary(OLD_DIFF) == "Add\u00a01\u00a0Opt, Remove\u00a01\u00a0Card 57"
+    assert proposals_view._summary("") == "(no changes listed)"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def filled(site: Any) -> None:
+    s, _sid = site
+    now = int(time.time())
+    top = 1000 + s.ark.users["alice"]["id"]
+    s.ark.folders["alice"] = [
+        {"id": 501 + i, "name": n, "private": False, "parentFolder": top}
+        for i, n in enumerate(("Brews", "Cube"))
+    ]
+    for sub, name in (("user-2", "bob"), ("user-3", "a-member-with-a-long-name")):
+        s.db.upsert_user(sub, email=None, name=None, preferred_username=name, groups=[])
+        s.db.audit("archidekt_linked", sub=sub, detail={"username": name})
+        s.db.audit("tokens_refreshed", sub=sub, client_id="claude-app", detail={})
+    s.db.upsert_user(
+        "user-1",
+        email="alice@example.test",
+        name="Alexandrina Montgomery",
+        preferred_username="alice",
+        groups=["mtg-admins"],
+    )
+    s.db.audit("login", sub="user-1", detail={})
+    s.db.put_card_model("sol ring", "Sol Ring", "{}", "user-2", now)
+    for i, name in enumerate(("Bloodthirsty Adversary Two", "Ghalta and Mavren", "Orcish Lumberjack")):
+        s.db.put_card_model(f"m{i}", name, "{}", "user-1", now)
+    s.db.put_card_model("long", "Asmoranomardicadaistinaculdacar of the Dungeon", "{}", "user-1", now)
+    with s.db.tx() as c:
+        c.execute("UPDATE proposals SET created_by_client = 'claude-app' WHERE diff_text = ?", (OLD_DIFF,))
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    s.db.metrics_increment(day, None, "api", "GET /decks", 3)
+
+
+@pytest.mark.parametrize("part", ADMIN)
+def test_an_admin_title_does_not_repeat_its_switch_and_the_purpose_follows(visit: Any, part: str) -> None:
+    page = visit(f"/admin{part}")
+    title, chosen, order = page.evaluate("""() => {
+      const h = document.querySelector('main h1'), n = document.querySelector('.adm-nav');
+      const line = n.nextElementSibling;
+      const top = e => e.getBoundingClientRect().top;
+      return [h.textContent.trim(), n.querySelector('[aria-current]').textContent.trim(),
+        line.matches('.ui-sub') && top(h) < top(n) && top(n) < top(line)]; }""")
+    assert title == "Admin" and chosen.lower() not in title.lower() and order
+    assert chosen.lower() in page.title().lower()
+
+
+@pytest.mark.parametrize("display", SMALL)
+@pytest.mark.parametrize("text", [1, 2])
+def test_the_menu_of_an_activity_row_never_covers_its_words(visit: Any, display: str, text: int) -> None:
+    page = visit("/admin/activity", display, text)
+    met = page.evaluate("""() => [...document.querySelectorAll('.act-admin .tr.ev')].flatMap(row => {
+      const b = row.querySelector('.c-btns').getBoundingClientRect();
+      return [...row.querySelectorAll('.c-ev, .c-who, .c-when, .c-det')].filter(c => {
+        const r = document.createRange(); r.selectNodeContents(c);
+        return [...r.getClientRects()].some(q => q.width && q.right > b.left + .5 && q.left < b.right
+          && q.bottom > b.top + .5 && q.top < b.bottom - .5); }).map(c => c.className); })""")
+    assert page.locator(".act-admin .tr.ev").count() >= 3 and met == []
+
+
+@pytest.mark.parametrize("path", ["/admin/activity", "/activity"])
+def test_the_tiles_count_the_events_that_the_list_shows(visit: Any, path: str) -> None:
+    page = visit(path)
+    listed = page.locator(".ui-chips [aria-current] .n").first.inner_text()
+    tiles = page.evaluate("""() => [...document.querySelectorAll('.wdg')].flatMap(w => {
+      const big = w.querySelector('.big'); return big && /events?/.test(big.textContent)
+        ? [big.textContent.match(/\\d+/)[0]] : []; })""")
+    assert tiles and set(tiles) == {listed}
+
+
+def test_the_member_filter_names_all_members_the_same_way(visit: Any) -> None:
+    for path in ("/admin/activity", "/admin/models"):
+        first = visit(path).locator("select[aria-label=Member], select[name=sub], select[name=member]").first
+        assert first.locator("option").first.text_content() == "Every member", path
+
+
+@pytest.mark.parametrize("display", SMALL)
+def test_a_row_without_an_app_starts_at_its_edge(visit: Any, display: str) -> None:
+    off = visit("/activity", display).evaluate("""() => [...document.querySelectorAll('.act-member .tr.ev')]
+      .filter(r => r.querySelector('.cel.bare')).map(r => {
+        const left = q => r.querySelector(q).getBoundingClientRect().left;
+        return Math.round(left('.c-det') - left('.c-ev')); })""")
+    assert off and set(off) == {0}
+
+
+def test_models_that_were_only_added_are_not_called_changed(visit: Any) -> None:
+    said = visit("/admin/models").locator(".adm").text_content().replace("\u00a0", " ")
+    assert "Added or changed in 7 days" in said and "Newest first" in said and "Newest: " in said
+    assert "Changed in 7 days" not in said and "recently changed" not in said and "change:" not in said
+
+
+@pytest.mark.parametrize("path", ["/admin/users", "/admin/models"])
+@pytest.mark.parametrize("text", [1, 2])
+def test_the_time_in_a_tile_follows_its_words(visit: Any, path: str, text: int) -> None:
+    gaps = visit(path, "laptop", text).evaluate("""() => 
+      [...document.querySelectorAll('.wdg .det .ui-when')].map(w => {
+        const r = document.createRange(), before = w.previousSibling;
+        if (!before || before.nodeType !== 3) return 99;
+        r.selectNodeContents(before);
+        const a = [...r.getClientRects()].pop(), b = w.getClientRects()[0];
+        const em = parseFloat(getComputedStyle(w).fontSize);
+        return b.top > a.bottom - 2 ? 0 : (b.left - a.right) / em; })""")
+    assert gaps and [g for g in gaps if g >= 0.45] == []
+
+
+@pytest.mark.parametrize("display", [*SMALL, "fold-600"])
+def test_a_narrow_metrics_row_names_its_numbers(visit: Any, display: str) -> None:
+    rows = visit("/admin/metrics", display).evaluate(
+        "() => [...document.querySelectorAll('.tr.mrow')].map(r => r.innerText)"
+    )
+    assert rows and all(re.search(r"count\s", r, re.I) and re.search(r"share\s", r, re.I) for r in rows)
+
+
+@pytest.mark.parametrize("display", ["fold-600", "fold-673"])
+def test_the_dots_of_a_card_model_start_beside_its_name(visit: Any, display: str) -> None:
+    under = visit("/admin/models", display, 2).evaluate("""() =>
+      [...document.querySelectorAll('.tr.model')].filter(r => {
+        const a = r.querySelector('.act').getBoundingClientRect();
+        return (a.top + a.bottom) / 2 > r.querySelector('.title .t').getBoundingClientRect().bottom; })
+      .map(r => r.querySelector('.title .t').textContent)""")
+    assert under == []
+
+
+@pytest.mark.parametrize(("display", "text"), [("phone", 1), ("phone", 2), ("app", 2), ("laptop", 2)])
+def test_home_has_its_purpose_line_right_under_the_title(visit: Any, display: str, text: int) -> None:
+    page = visit("/", display, text)
+    title, line, new = page.evaluate("""() => ['main h1', 'main .ui-sub', '[data-box-open=newdeck]']
+      .map(s => { const r = document.querySelector(s).getBoundingClientRect();
+        return [r.top, r.bottom]; })""")
+    beside = new[0] < title[1]
+    assert line[0] >= title[1] - 1 and (beside or new[0] >= line[1] - 1)
+
+
+@pytest.mark.parametrize("display", SMALL)
+@pytest.mark.parametrize("text", [1, 2])
+def test_the_strip_of_decks_on_home_is_filled_and_clear_of_its_fade(
+    visit: Any, display: str, text: int
+) -> None:
+    page = visit("/", display, text)
+    page.locator(".home .recent .cover").first.wait_for()
+    strips = page.evaluate("""() => [...document.querySelectorAll('.home .recent > *')].map(t => {
+      const c = t.querySelector('.cover') || t; return Math.round(t.getBoundingClientRect().width
+        - c.getBoundingClientRect().width); })""")
+    assert max(strips) <= 2, strips
+    room = page.evaluate("""() => { const s = getComputedStyle(document.querySelector('.home .recent'));
+      return parseFloat(s.scrollPaddingInlineStart) / parseFloat(getComputedStyle(document.documentElement)
+        .fontSize); }""")
+    assert room >= 2.5
+
+
+def test_new_deck_offers_the_same_folders_on_home_and_on_decks(visit: Any) -> None:
+    def offered(path: str) -> list[str]:
+        return visit(path).locator("#nd-folder option").all_text_contents()
+
+    decks = offered("/decks")
+    assert len(decks) > 1 and offered("/") == decks
+
+
+@pytest.mark.parametrize("display", ["laptop", "app"])
+def test_the_profile_is_saved_with_the_main_button(visit: Any, display: str) -> None:
+    page = visit("/account/details/profile", display)
+    save = page.locator("#profile .form-save button")
+    assert "primary" in (save.get_attribute("class") or "").split() and save.inner_text() == "Save profile"
+    if display == "app":
+        above = page.evaluate("""() => { const p = document.querySelector('#profile');
+          const top = p.querySelector('.form-save button').getBoundingClientRect().top;
+          return [...p.querySelectorAll('a, button, input, textarea')].filter(e => e.checkVisibility()
+            && e.getBoundingClientRect().bottom <= top).map(e => e.outerHTML); }""")
+        assert above == []
+
+
+@pytest.mark.parametrize("display", ["fold-600", "app"])
+def test_an_upload_button_alone_on_its_row_takes_the_row(visit: Any, display: str) -> None:
+    row, end, button = visit("/account/details/profile", display, 2).evaluate("""() => {
+      const m = document.querySelector('#profile .pr-me'), b = m.querySelector('.ui-actions > *');
+      const r = b.getBoundingClientRect(), i = m.querySelector('.big').getBoundingClientRect();
+      return [m.clientWidth, i.bottom <= r.top + 1, r.width]; }""")
+    assert not end or abs(row - button) <= 2
+
+
+def test_without_push_the_choices_of_alerts_keep_a_name_that_is_true(visit: Any) -> None:
+    page = visit("/account/details/notifications")
+    names = [n for n in page.locator(".form-save button").all_inner_texts() if n]
+    assert "Save alert choices" in names and not [n for n in names if "push" in n.lower()]
+
+
+def test_signing_out_everywhere_is_told_with_the_same_words(visit: Any) -> None:
+    assert pages.SIGN_OUT_ALL in visit("/logout").locator("main").inner_text()
+    assert pages.SIGN_OUT_ALL in visit("/account/details").locator("#signout").text_content()
+
+
+@pytest.mark.parametrize("path", ["/", "/proposals", "/decks/42", "one"])
+def test_no_change_is_named_with_a_sign(visit: Any, site: Any, path: str) -> None:
+    s, _sid = site
+    if path == "one":
+        row = next(r for r in s.db.pending_board("user-1") if r["diff_text"] == OLD_DIFF)
+        path = f"/proposals/{row['id']}"
+    page = visit(path)
+    redrawn(page)
+    said = page.evaluate("""() => { const m = document.querySelector('main').cloneNode(true);
+      m.querySelectorAll('pre, script, style').forEach(e => e.remove());
+      return m.textContent + [...m.querySelectorAll('[aria-label], [title]')].map(e =>
+        ' ' + e.getAttribute('aria-label') + ' ' + e.title).join(''); }""")
+    assert SIGNED.findall(said) == []
+
+
+def test_the_menu_of_a_change_parts_its_number_from_its_name(visit: Any) -> None:
+    page = visit("/proposals")
+    heads = [" ".join(t.split()) for t in page.locator(".pr-table .title .t").all_text_contents()]
+    assert heads and all(re.match(r"#\d+ \S", t) for t in heads), heads
+    marked = page.locator("input[name=pick][data-app]").count()
+    assert 0 < marked < page.locator("input[name=pick]").count()

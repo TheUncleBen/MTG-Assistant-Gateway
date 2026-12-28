@@ -13,7 +13,7 @@ from .digits import is_digits
 from .history_view import when_since
 from .modes import NO_ROWS_REASON, UNJUDGED
 from .theme import esc
-from .waiting_strip import line_for
+from .waiting_strip import change_summary, count_stays, line_for
 
 BY_APP_WIDGET = False
 PRESS_TITLE = "Only you can apply"
@@ -131,9 +131,7 @@ def _span(seconds: float) -> str:
 
 
 def _summary(diff: str) -> str:
-    lines = str(diff or "").splitlines()
-    text = ", ".join(lines[:4]) + (f" (+{len(lines) - 4} more)" if len(lines) > 4 else "")
-    return text[:300] or "(no changes listed)"
+    return count_stays(change_summary(diff)) or "(no changes listed)"
 
 
 class Names:
@@ -514,9 +512,10 @@ def waiting_row(it: dict[str, Any], *, group: str, now: float, checked: bool, op
         f"<label class='chk'><input type='checkbox' id='{esc(box)}' name='pick' value='{pid}' "
         f"data-group='{esc(group)}' data-risk='{esc(it['risk'])}'"
         + (" data-low" if _low_checkable(it) else "")
+        + (" data-app" if it.get("app") and it["app"] not in (FROM_YOU, FROM_ADMIN) else "")
         + f" aria-label='{esc(aria)}'{' checked' if checked else ''}></label>"
     )
-    num = f"<span class='no'>{esc(no)}</span><wbr>" if no else ""
+    num = f"<span class='no'>{esc(no)}</span> " if no else ""
     status = _status_label(it) if it["status"] in ("needs_look", "held", "updated") else ""
     title = (
         f"<label class='title' for='{esc(box)}'><span class='t'>{num}{esc(it['summary'])}</span>"
@@ -598,7 +597,7 @@ def list_row(
     qs: str,
 ) -> str:
     no = _no(it)
-    num = f"<span class='no'>{esc(no)}</span><wbr>" if no else ""
+    num = f"<span class='no'>{esc(no)}</span> " if no else ""
     closing = _closing_html(it, csrf=csrf, replaced_by=replaced_by, now=now)
     flag = f"<span class='flag'>{closing}</span>" if closing else ""
     cls = "tr" + (" open" if it["id"] == open_id else "")
@@ -958,7 +957,7 @@ PROPOSALS_CSS = """
   .ui-bar{padding:8px;gap:8px}
   .ui-bar .count{flex:1 1 40%;min-width:0}
   .ui-bar button{white-space:normal}
-  .ui-bar button[name=action]{flex:1 1 40%;min-width:min-content}
+  .ui-bar button[name=action]{flex:1 1 40%;min-width:min-content;padding-inline:.5rem;align-self:stretch}
 }
 .ui-drawer .dh .no{color:var(--text-muted)}
 .ui-drawer .pr-why{margin:-.25rem 0 .5rem}

@@ -75,9 +75,9 @@ body.app .home .recent{--rail:80px}
 }}
 @media (max-width:599.98px){
   .home .recent{--pic:min(154px,58vw);display:flex;overflow-x:auto;scroll-snap-type:x proximity;gap:.6rem;
-    padding:0 0 .35rem;scrollbar-width:none}
+    padding:0 0 .35rem;scrollbar-width:none;scroll-padding-inline-start:2.5rem}
   .home .recent::-webkit-scrollbar{display:none}
-  .home .recent>*{flex:0 0 min(11rem,58vw);scroll-snap-align:start}
+  .home .recent>*{flex:0 0 var(--pic);scroll-snap-align:start}
 }
 """
 
@@ -396,29 +396,26 @@ def add_home_routes(server: MCPServer, state: AppState) -> None:
         now = time.time()
         board = state.db.pending_board(sub) if pending else []
         new_deck_cls = "btn" if pending else "btn btn-primary"
-        hero = (
-            f"<div class='hero'><h1>Hi {_esc(who)}</h1>"
-            + (
-                "<a class='btn btn-primary' href='/account/details/archidekt'>"
+        linked = bool(link["linked"])
+        hero = ui.page_head(
+            f"Hi {who}",
+            f"Archidekt account {link['archidekt_username'] or ''} is linked."
+            if linked
+            else "Link your Archidekt account to see and edit your decks here.",
+            actions_html=(
+                f"<a class='{new_deck_cls}' href='/decks/new' data-box-open='newdeck'>"
+                f"{icon('plus')} New deck</a>"
+                if linked
+                else "<a class='btn btn-primary' href='/account/details/archidekt'>"
                 f"{icon('account')} Link Archidekt</a>"
-                if not link["linked"]
-                else f"<a class='{new_deck_cls}' href='/decks/new' data-box-open='newdeck'>{icon('plus')} "
-                "New deck</a>"
-            )
-            + (
-                "<p class='ui-sub'>Archidekt account "
-                f"<strong>{_esc(link['archidekt_username'] or '')}</strong> is linked.</p>"
-                if link["linked"]
-                else "<p class='ui-sub'>Link your Archidekt account to see and edit your decks here.</p>"
-            )
-            + "</div>"
+            ),
         )
         running = state.reports.running(sub) if state.reports is not None else []
         needs = needs_you_html(
             pending=pending,
             board=board,
             running=running,
-            linked=bool(link["linked"]),
+            linked=linked,
             now=now,
         )
         if decks == PENDING:
@@ -445,7 +442,13 @@ def add_home_routes(server: MCPServer, state: AppState) -> None:
             state.db, sub, state.decks.mode_of(sub), now=now, csrf=_csrf(s, sid) or ""
         )
         csrf = _csrf(s, sid)
-        newdeck = new_deck_box_html(csrf, None, back="/") if link["linked"] and csrf else ""
+        newdeck = ""
+        if linked and csrf:
+            try:
+                folders = await state.decks.folder_view(sub, wait=0.0, last_read_ok=True)
+            except DeckError:
+                folders = None
+            newdeck = new_deck_box_html(csrf, None, back="/", folders=folders)
         resp = render(
             "Home",
             hero + joined + home_grid(needs, recent, connect) + newdeck,

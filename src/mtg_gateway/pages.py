@@ -73,7 +73,7 @@ from .theme import (
     theme_from_cookie,
     time_html,
 )
-from .waiting_strip import LIST_CSS
+from .waiting_strip import LIST_CSS, change_summary, count_stays
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -294,8 +294,7 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
                 f"{icon('x')}<span>Sign out</span></button>"
                 "<button name='everywhere' value='1' data-busy-text='Signing out…'>"
                 f"{icon('x')}<span>Sign out on all my devices</span></button></div></form>"
-                "<p class='muted small'>All devices signs out every browser and the Android app. "
-                "Connected AI apps keep working; disconnect them under Account details.</p>",
+                f"<p class='muted small'>{SIGN_OUT_ALL}</p>",
             ),
             sub=sub,
             sid=sid,
@@ -890,7 +889,15 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
         if action == "reject" and data.get("sure") != "1":
             return page(
                 "Reject changes",
-                _reject_confirm(picks, versions, back, _csrf(s, sid)),
+                _reject_confirm(
+                    picks,
+                    versions,
+                    back,
+                    _csrf(s, sid),
+                    from_app=any(
+                        not _made_by_member(p) for p in (state.db.get_proposal(x, sub) for x in picks) if p
+                    ),
+                ),
                 sub=sub,
                 sid=sid,
                 current="/proposals",
@@ -915,7 +922,7 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
             box = _apply_box_html(the_plan, _csrf(s, sid), stamp, versions, back, s.writes_enabled)
             return JSONResponse({"ok": True, "box": box}, headers={"Cache-Control": "no-store"})
         return page(
-            "Apply these changes?",
+            "Apply these changes?" if the_plan["count"] else NOTHING_TO_APPLY,
             _confirm_body(the_plan, _csrf(s, sid), stamp, versions, back, s.writes_enabled),
             sub=sub,
             sid=sid,
@@ -967,13 +974,13 @@ def add_browser_routes(server: MCPServer, state: AppState) -> None:
             return RedirectResponse(_with_query(back, "err=changed_some"), status_code=303)
         if submitted_too_soon(s.session_secret, f"select:{sub}", data.get("shown")):
             try:
-                state.decks.plan_selection(sub, picks, versions)
+                the_plan = state.decks.plan_selection(sub, picks, versions)
             except DeckError as exc:
                 return _pick_one_page(exc, back, sub, sid)
             return page(
-                "Apply these changes?",
+                "Apply these changes?" if the_plan["count"] else NOTHING_TO_APPLY,
                 _confirm_body(
-                    state.decks.plan_selection(sub, picks, versions),
+                    the_plan,
                     _csrf(s, sid),
                     form_stamp(s.session_secret, f"select:{sub}"),
                     versions,
@@ -2207,13 +2214,18 @@ def _forget_choices_card(csrf_in: str) -> str:
     )
 
 
+SIGN_OUT_ALL = (
+    "Signing out on all your devices covers every browser and the Android app, this one too. Connected "
+    "assistants keep working; disconnect them under Assistants on Account details."
+)
+
+
 def _signout_box(csrf_in: str, *, open: bool = False) -> str:
     return ui.box(
         "signout",
         "Sign out on all my devices?",
         f"<form id='signoutf' class='inbox' method='post' action='/logout'>{csrf_in}"
-        "<p>Every browser and the Android app where you are signed in to this gateway are signed "
-        "out, this one too. Connected assistants keep working; disconnect them under Assistants.</p>"
+        f"<p>{SIGN_OUT_ALL}</p>"
         "</form>",
         actions=[
             ui.box_button("Keep them", cancel=True),
@@ -2917,10 +2929,8 @@ def heading_no(p: dict[str, Any], live: list[dict[str, Any]] | None = None) -> i
 def proposal_heading(p: dict[str, Any], no: int | None = None) -> str:
     if p.get("kind") == "create_deck":
         return html.escape(f"{_new_what(p)}: {p['deck_name']}")
-    lines = str(p.get("diff") or "").splitlines()
-    text = ", ".join(lines[:4]) + (f" (+{len(lines) - 4} more)" if len(lines) > 4 else "")
-    text = text[:300] or str(p.get("deck_name") or "Proposal")
-    return (f"<span class='no panel-only'>#{int(no)} </span>" if no else "") + html.escape(text)
+    text = count_stays(change_summary(p.get("diff"))) or str(p.get("deck_name") or "Proposal")
+    return (f"<span class='no panel-only'>#{int(no)}</span> " if no else "") + html.escape(text)
 
 
 def _also_waiting(p: dict[str, Any], others: list[dict[str, Any]] | None) -> str:
@@ -3535,8 +3545,8 @@ def _changed_by_names(p: dict[str, Any]) -> str:
 
 
 REJECT_NOTE = (
-    "Nothing is sent to Archidekt. A rejected change can't be brought back: your assistant would have "
-    "to propose it again."
+    "Nothing is sent to Archidekt. A rejected change can't be brought back; it would have to be "
+    "proposed again."
 )
 
 
@@ -3544,12 +3554,15 @@ def reject_ask(n: int) -> str:
     return "Reject this change?" if n == 1 else f"Reject {n} changes?"
 
 
-def _reject_confirm(picks: list[str], versions: dict[str, int], back: str, csrf: str) -> str:
+def _reject_confirm(
+    picks: list[str], versions: dict[str, int], back: str, csrf: str, *, from_app: bool = True
+) -> str:
     hidden = "".join(
         f"<input type='hidden' name='pick' value='{html.escape(p)}'>"
         + (f"<input type='hidden' name='v_{html.escape(p)}' value='{versions[p]}'>" if p in versions else "")
         for p in picks
     )
+    hint = " placeholder='Your assistant sees this'" if from_app else ""
     return (
         f"<h1>{html.escape(reject_ask(len(picks)))}</h1><p class='muted'>{REJECT_NOTE}</p>"
         "<form method='post' action='/proposals/select' class='rejectconfirm' data-draft='reject'>"
@@ -3557,8 +3570,8 @@ def _reject_confirm(picks: list[str], versions: dict[str, int], back: str, csrf:
         f"<input type='hidden' name='back' value='{html.escape(back)}'>"
         "<input type='hidden' name='sure' value='1'>"
         f"{hidden}<label for='reject-reason'>Reason (optional)"
-        "<textarea id='reject-reason' name='reason' rows='2' maxlength='500' "
-        "placeholder='Your assistant sees this'></textarea></label><p class='actions'>"
+        f"<textarea id='reject-reason' name='reason' rows='2' maxlength='500'{hint}></textarea></label>"
+        "<p class='actions'>"
         f"<a class='btn btn-plain' href='{html.escape(back)}'>Keep it</a> "
         f"<button type='submit' name='action' value='reject' class='danger'>"
         f"{'Reject' if len(picks) == 1 else f'Reject {len(picks)}'}</button></p></form>"
@@ -3614,6 +3627,13 @@ def _held_line(text: str) -> str:
     return f"<span class='held'>{ui.status_label('held')} {html.escape(rest)}</span>"
 
 
+NOTHING_TO_APPLY = "Nothing to apply here"
+
+
+def _why_not(c: dict[str, Any]) -> str:
+    return str(c["why"]).removeprefix("Not sent: ")
+
+
 def _confirm_body(
     plan: dict[str, Any],
     csrf: str | None,
@@ -3637,7 +3657,7 @@ def _confirm_body(
         for c in deck["changes"]:
             no = f"#{c['board_no']} " if c.get("board_no") else ""
             held = _held_line(str(c["held"])) if c.get("held") else ""
-            out.append(f"<li><b>{html.escape(no)}</b>{html.escape(c['summary'])}{held}</li>")
+            out.append(f"<li><b>{html.escape(no)}</b>{html.escape(count_stays(c['summary']))}{held}</li>")
         out.append("</ol>")
         if deck.get("older_text"):
             out.append(f"<p class='muted'>{html.escape(deck['older_text'])}</p>")
@@ -3647,14 +3667,11 @@ def _confirm_body(
             no = f"#{c['board_no']} " if c.get("board_no") else ""
             out.append(
                 f"<li><a href='/proposals/{html.escape(c['proposal_id'])}'>{html.escape(no)}"
-                f"{html.escape(c['summary'])}</a>: {html.escape(c['why'])}</li>"
+                f"{html.escape(count_stays(c['summary']))}</a>: {html.escape(_why_not(c))}</li>"
             )
         out.append("</ul>")
     if not plan["count"]:
-        out.append(
-            "<p>None of these can be applied together.</p>"
-            f"<p><a class='btn btn-plain' href='{html.escape(back)}'>Back</a></p>"
-        )
+        out.append(f"<p><a class='btn btn-plain' href='{html.escape(back)}'>Back</a></p>")
         return "".join(out) + "</div>"
     if not writes_enabled:
         off = WRITES_OFF_KEPT_MANY if plan["count"] > 1 else ERR_MESSAGES["writes_disabled"]
@@ -3692,7 +3709,7 @@ def _apply_box_html(
     writes_enabled: bool,
 ) -> str:
     n = plan["count"]
-    title = "Apply this change?" if n == 1 else f"Apply {n} changes?"
+    title = "Apply this change?" if n == 1 else f"Apply {n} changes?" if n else NOTHING_TO_APPLY
     out = []
     if n:
         out.append(f"<p>{APPLY_BOX_NOTE}</p>")
@@ -3701,7 +3718,7 @@ def _apply_box_html(
         for c in deck["changes"]:
             no = f"#{c['board_no']} " if c.get("board_no") else ""
             held = _held_line(str(c["held"])) if c.get("held") else ""
-            out.append(f"<li><b>{html.escape(no)}</b>{html.escape(c['summary'])}{held}</li>")
+            out.append(f"<li><b>{html.escape(no)}</b>{html.escape(count_stays(c['summary']))}{held}</li>")
         out.append("</ol>")
         if deck.get("older_text"):
             out.append(f"<p class='muted'>{html.escape(deck['older_text'])}</p>")
@@ -3711,16 +3728,14 @@ def _apply_box_html(
             no = f"#{c['board_no']} " if c.get("board_no") else ""
             out.append(
                 f"<li><a href='/proposals/{html.escape(c['proposal_id'])}'>{html.escape(no)}"
-                f"{html.escape(c['summary'])}</a>: {html.escape(c['why'])}</li>"
+                f"{html.escape(count_stays(c['summary']))}</a>: {html.escape(_why_not(c))}</li>"
             )
         out.append("</ul>")
-    actions = [ui.box_button("Cancel", cancel=True)]
-    if not n:
-        out.append("<p>None of these can be applied together.</p>")
-    elif not writes_enabled:
+    actions = [ui.box_button("Cancel" if n else "Close", cancel=True)]
+    if n and not writes_enabled:
         off = WRITES_OFF_KEPT_MANY if n > 1 else ERR_MESSAGES["writes_disabled"]
         out.append(f"<p>{html.escape(off)}</p>")
-    else:
+    elif n:
         picks = [c["proposal_id"] for d in plan["decks"] for c in d["changes"]]
         hidden = {"csrf": csrf or "", "shown": shown, "picks": ",".join(picks), "back": back}
         hidden.update({f"v_{p}": str(versions[p]) for p in picks if p in versions})
@@ -3766,10 +3781,10 @@ def _result_body(run: dict[str, Any], csrf: str | None) -> str:
         lis = []
         for c in rows:
             no = f"#{c['board_no']} " if c.get("board_no") else ""
-            tail = f": {html.escape(c['why'])}" if why and c.get("why") else ""
+            tail = f": {html.escape(_why_not(c))}" if why and c.get("why") else ""
             lis.append(
                 f"<li><a href='/proposals/{html.escape(c['proposal_id'])}'>{html.escape(no)}"
-                f"{html.escape(c['summary'])}</a> ({html.escape(c['deck_name'])}){tail}</li>"
+                f"{html.escape(count_stays(c['summary']))}</a> ({html.escape(c['deck_name'])}){tail}</li>"
             )
         return "<ul class='results'>" + "".join(lis) + "</ul>"
 
