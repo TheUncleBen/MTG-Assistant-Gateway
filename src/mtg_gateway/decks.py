@@ -694,6 +694,12 @@ def fill_commander_names(
     return out
 
 
+def _counted_rows(rows: Any) -> int:
+    if not isinstance(rows, list):
+        return 0
+    return len([r for r in rows if isinstance(r, dict) and r.get("kind") != "package"])
+
+
 def row_cards(rows: list[dict[str, Any]] | None) -> list[str]:
     return sorted(
         {
@@ -3085,6 +3091,7 @@ class DeckService:
         self._being_made: dict[str, tuple[str, dict[str, Any], list[dict[str, Any]]]] = {}
         self._deleting: dict[str, set[int]] = {}
         self._running: dict[str, asyncio.Task[Any]] = {}
+        self._assistant_rows: dict[str, tuple[str, str, int]] = {}
         self._plan_calls: dict[tuple[str, str, str], list[float]] = {}
         self._progress: dict[str, dict[str, Any]] = {}
         self.batches = batch.Batches()
@@ -3890,10 +3897,10 @@ class DeckService:
         if not isinstance(rows, list):
             return None
         limit = int(self.live.get("auto_big_edit_rows" if mode == "auto" else "auto_apply_max_rows"))
-        own = len([r for r in rows if isinstance(r, dict) and r.get("kind") != "package"])
-        earlier = self.db.assistant_applied_rows(
-            sub, str(row.get("deck_id") or ""), int(time.time()) - AUTO_WINDOW_SECONDS
-        )
+        own = _counted_rows(rows)
+        target = str(row.get("deck_id") or "")
+        earlier = self.db.assistant_applied_rows(sub, target, int(time.time()) - AUTO_WINDOW_SECONDS)
+        earlier += sum(n for who, deck, n in self._assistant_rows.values() if (who, deck) == (sub, target))
         if not earlier or earlier + own <= limit:
             return None
         return (
@@ -5790,6 +5797,21 @@ class DeckService:
         fresh = self.db.get_proposal(proposal_id, sub)
         if fresh is not None:
             row = {**fresh, **({"archidekt_backup": False} if row.get("archidekt_backup") is False else {})}
+        if via != "mcp":
+            return await self._apply_owned(sub, proposal_id, row, via=via, logged_via=logged_via)
+        self._assistant_rows[proposal_id] = (
+            sub,
+            str(row.get("deck_id") or ""),
+            _counted_rows(row.get("rows")),
+        )
+        try:
+            return await self._apply_owned(sub, proposal_id, row, via=via, logged_via=logged_via)
+        finally:
+            self._assistant_rows.pop(proposal_id, None)
+
+    async def _apply_owned(
+        self, sub: str, proposal_id: str, row: dict[str, Any], *, via: str, logged_via: str | None
+    ) -> dict[str, Any]:
         lock = self._deck_locks.setdefault(f"{sub}:{row['deck_id']}", asyncio.Lock())
         progress: dict[str, Any] = {}
         coll = row.get("kind") == "collection"
