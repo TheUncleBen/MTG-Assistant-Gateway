@@ -39,7 +39,7 @@ REFUSED = (
     "Results may look better",
     "Results may look worse",
     "Small effect either way",
-    "High when it adds more than 10 cards.",
+    "High risk when it adds more than 10 cards.",
     "The solo test's own summary",
 )
 

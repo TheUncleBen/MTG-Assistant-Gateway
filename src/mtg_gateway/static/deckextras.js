@@ -6,7 +6,7 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var el = Menu.el, toast = Menu.toast;
-  var NO_CONNECTION = "No connection; nothing was changed.";
+  var Fetch = window.MtgFetch;
 
   function words(text) { var m = (text || "").match(/\S+/g); return m ? m.length : 0; }
   function countWords(ta) {
@@ -51,24 +51,24 @@
   }
   function postForm(form) {
     var body = new URLSearchParams(new FormData(form));
-    return window.MtgFetch.answer(form.getAttribute("action"), { method: "POST", body: body.toString(), form: true });
+    return Fetch.answer(form.getAttribute("action"), { method: "POST", body: body.toString(), form: true });
   }
 
   var WHOSE = {
     mine: { lbl: "Your packages", loading: "Reading your packages from Archidekt…",
-      none: "You have no packages yet. Paste a package link or id, or make one on My decks.",
-      empty: ["You have no packages yet", "Paste a package link or id, or make one on ", "My decks", "/decks?show=packages"],
+      none: "You have no packages yet. Paste a package link or ID, or make one on My decks.",
+      empty: ["You have no packages yet", "Paste a package link or ID, or make one on ", "My decks", "/decks?show=packages"],
       nomatch: "None of your packages match.",
-      bad: "Your packages could not be read. Paste a package link or id instead.",
-      net: "No connection; your packages could not be read. Paste a package link or id instead." },
+      bad: "Your packages could not be read. Paste a package link or ID instead.",
+      net: "No connection; your packages could not be read. Paste a package link or ID instead." },
     followed: { lbl: "Packages you follow", loading: "Reading the packages you follow from Archidekt…",
       none: "No followed packages yet.", nomatch: "No followed packages match.",
-      bad: "The packages you follow could not be read. Paste a package link or id instead.",
-      net: "No connection; the packages you follow could not be read. Paste a package link or id instead." },
+      bad: "The packages you follow could not be read. Paste a package link or ID instead.",
+      net: "No connection; the packages you follow could not be read. Paste a package link or ID instead." },
     all: { lbl: "All packages", loading: "Reading packages from Archidekt…",
       none: "No packages match.", nomatch: "No packages match.",
-      bad: "The packages could not be read. Paste a package link or id instead.",
-      net: "No connection; the packages could not be read. Paste a package link or id instead." }
+      bad: "The packages could not be read. Paste a package link or ID instead.",
+      net: "No connection; the packages could not be read. Paste a package link or ID instead." }
   };
   var MORE_FAILED = "The next packages could not be read. Press Load more to try again.";
   function packageList(box) {
@@ -225,6 +225,8 @@
     reportcard: function (box, o) {
       retitle(box, o.card || "");
       setValue(box, "card", o.card || "");
+      var own = $("[data-custom]", box);
+      if (own) own.hidden = !o.custom;
     },
     pdf: function (box) {
       var done = $(".dx-pdf-done", box);
@@ -242,6 +244,8 @@
       sentence.textContent = "Checking which of its categories are templates…";
       sentence.className = "muted loading";
       left.hidden = true;
+      var tail = $$("p", box).filter(function (p) { return p !== sentence && p !== left && !p.closest(".notice"); });
+      tail.forEach(function (p) { p.hidden = true; });
       if (ok) { ok.disabled = true; ok.setAttribute("data-gate-off", ""); }
       Menu.getJSON("/decks/api/templates").then(function (d) {
         if (mine !== lockNo) return;
@@ -252,7 +256,7 @@
         var out = cats.filter(function (c) { return names.indexOf(c) < 0; });
         sentence.textContent = "";
         if (!kept.length) {
-          sentence.appendChild(document.createTextNode("None of this card's categories (" + (cats.join(", ") || "none") + ") is one of your category templates, so there is nothing to lock. Make a template first on "));
+          sentence.appendChild(document.createTextNode((cats.length ? "None of this card's categories (" + cats.join(", ") + ") is one of your category templates" : "This card has no category in this deck") + ", so there is nothing to lock. Make a template first on "));
           var a = el("a", null, "Binder › Lists › Category templates"); a.href = "/lists/templates";
           sentence.appendChild(a);
           sentence.appendChild(document.createTextNode("."));
@@ -262,6 +266,7 @@
         sentence.appendChild(el("b", null, kept.join(", ")));
         sentence.appendChild(document.createTextNode(" (its categories in this deck). Saved to Binder › Lists › Default categories."));
         if (out.length) { left.hidden = false; left.textContent = "Left out, not a template: " + out.join(", ") + "."; }
+        tail.forEach(function (p) { p.hidden = false; });
         if (ok) { ok.removeAttribute("data-gate-off"); ok.disabled = false; }
       }, function () { if (mine !== lockNo) return; sentence.className = ""; sentence.textContent = "No connection; your category templates could not be read."; });
     }
@@ -293,9 +298,10 @@
     var box = f.closest(".dx-box"), field = $("[name=package]", f);
     var go = box && $("button[form='dx-pkg-f'][type=submit], .acts button[type=submit].btn-primary", box);
     if (!field || !go) return;
-    var why = el("p", "muted small dx-why", "Pick one of your packages, or paste a package link or id, to review its cards.");
+    var why = el("p", "muted small dx-why", "Pick one of your packages, or paste a package link or ID, to review its cards.");
     why.id = "dx-pkg-why";
-    f.appendChild(why);
+    var foot = go.closest(".acts");
+    foot.insertBefore(why, foot.firstChild);
     go.setAttribute("aria-describedby", why.id);
     function gate() {
       var none = !field.value.trim();
@@ -319,12 +325,12 @@
     } else if (f.id === "report-f" || f.id === "reportcard-f") {
       if (!$("[name=message]", f).value.trim()) bad = "Say what is wrong first.";
     } else if (f.id === "dx-pkg-f") {
-      if (!$("[name=package]", f).value.trim()) bad = "Pick one of your packages, or paste a package link or id.";
+      if (!$("[name=package]", f).value.trim()) bad = "Pick one of your packages, or paste a package link or ID.";
     } else if (f.id === "dx-contest-f") {
-      if (!$("[name=contest]", f).value.trim()) bad = "Give the contest's id or its page address.";
+      if (!$("[name=contest]", f).value.trim()) bad = "Give the contest's ID or its page address.";
       else if (!$("[name=summary]", f).value.trim()) bad = "A summary is required.";
     } else if (f.id === "dx-withdraw-f") {
-      if (!$("[name=contest]", f).value.trim()) bad = "Give the contest's id or its page address.";
+      if (!$("[name=contest]", f).value.trim()) bad = "Give the contest's ID or its page address.";
     }
     if (bad) {
       e.preventDefault();
@@ -362,6 +368,6 @@
         if (d.verified === false) toast(d.notice || "Sent to Archidekt, but the read-back didn't confirm every change.", { error: true });
         else toast(d.notice || "Default categories saved on Archidekt and read back.", { ok: true, ms: 5000 });
       }
-    }, function () { failed(NO_CONNECTION); });
+    }, function (x) { failed(Fetch.problem(x, "nothing was changed").text); });
   }, true);
 })();

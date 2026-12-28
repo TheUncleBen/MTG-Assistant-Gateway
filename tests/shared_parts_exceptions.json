@@ -43,5 +43,85 @@
   "file": "report_view.py",
   "selector": "^h[123]$",
   "why": "A downloaded report is read outside the site, where text starts at 16 px, and its headings must keep their order at every text size."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.banner \\.row$",
+  "why": "The line of facts on the deck's picture (owner, date, format), not a row of a list; it is light on the dark picture in both themes."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.banner \\.controls \\.primary",
+  "why": "Clone deck, Test and play and More share one line of a 360 px phone only with a narrower side padding; height, type and look are the shared ones."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.stackhead h2$",
+  "why": "The heading of a card column that can be 140 px wide: the size of a section heading would break most category names."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^(ul\\.rows|\\.deckview.*|\\.dragghost) \\.row",
+  "why": "The rows of a decklist: 60 to 100 cards at a glance, as on Archidekt, so they are lower than the app's list rows, and they carry the states picked and dragged that no other row has."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "input\\[type=color\\]",
+  "why": "The browser's own color well: it shows a color, not text."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.(cardview h3|printpick \\.pphead h2)$",
+  "why": "The title of the card viewer and of Printings, in the size of every box title; both draw their own window over the page."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.slegend button",
+  "why": "An entry of a chart's legend that also filters the list: up to seven stand beside a chart, so they look like the legend's words."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.cbar \\.seg",
+  "why": "A slice of the color bar, not a switch."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.gf-steps li",
+  "why": "The numbered steps of the Goldfish guide: the present step is bold and the ones done are muted."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.cardview \\.(more|acts) > :is\\(a,button\\):",
+  "why": "The action rows of the card viewer lie on a filled panel, where the shared hover ground would not show."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.ctxmenu \\.(sub|finsub)",
+  "why": "The opened groups inside the card menu (Move to, Finish) exist only here: their own ground and indent show what belongs to the row above, and the present choice is marked."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "button\\.vote\\[aria-pressed",
+  "why": "The member's own vote on a comment is marked by color and weight; the button itself is the shared one."
+ },
+ {
+  "file": "static/deck.js",
+  "part": "script:look",
+  "why": "The color of a tag is what the member picks."
+ },
+ {
+  "file": "static/deckextras.js",
+  "part": "script:look",
+  "why": "The color of a tag is what the member picks."
+ },
+ {
+  "file": "deckpage.py",
+  "selector": "^\\.banner h1\\.deckname$",
+  "why": "On a phone the deck's name stands on the picture above the facts and the buttons; the size of a page title would push the first card off the first screen."
+ },
+ {
+  "file": "companion_settings.py",
+  "selector": "^\\.ds \\.ds-sw \\.switch$",
+  "why": "Placement only: up to three switches stand under each category, one below the other on a phone; the space a single switch keeps around it would double the length of the list."
  }
 ]

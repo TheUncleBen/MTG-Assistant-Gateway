@@ -180,7 +180,8 @@ def test_try_again_sends_a_refused_change_once_more(server: Server) -> None:
         browser, page, errors = _menu_page(p, server, 1280, 800, "light")
         row = page.locator(".deckview .row[data-card='Cultivate']").first
         n = server.quantity("Cultivate")
-        was = f"Cultivate is back to {n} {'copy' if n == 1 else 'copies'}."
+        copies = "1 copy" if n == 1 else f"{n}\u00a0copies"
+        was = f"Cultivate is back to {copies}."
         server.ark.fail_card_writes = True
         menu = _open_menu(page, row)
         menu.locator(".qtyrow .step").nth(1).click()
@@ -198,7 +199,7 @@ def test_try_again_sends_a_refused_change_once_more(server: Server) -> None:
         page.keyboard.press("Escape")
         menu = _open_menu(page, row)
         menu.locator(".qtyrow .step").nth(1).click()
-        assert _error(page).endswith(f"Cultivate is back to {n + 1} copies.")
+        assert _error(page).endswith(f"Cultivate is back to {n + 1}\u00a0copies.")
         page.locator(".deck-toast.error button", has_text="Try again").click()
         text = _error(page)
         assert text.startswith("Quantity not saved:") and "is back" not in text, text

@@ -176,7 +176,7 @@ def test_the_menus_carry_the_new_items_and_every_box_fits(server: Server, width:
             _close_menu(page)
         assert page.locator(".toolbar .toolmore").is_visible() == (width < 600)
         for text, box_id, needs in (
-            ("Deck help…", "help", "Post the request"),
+            ("Deck help…", "help", "Review the request"),
             ("Registration PDF…", "pdf", "Make the PDF"),
             ("Add a package…", "package", "Review the cards"),
             ("Enter in a contest…", "contest", "Review the entry"),
@@ -282,12 +282,12 @@ def test_the_boxes_work_in_place_or_land_on_the_review_page(server: Server) -> N
         assert ark.account.pdfs[0]["event"] == "FNM"
         _close_box(page)
         help_box = _open_from_deck_menu(page, "Deck help…", "help")
-        help_box.locator(".acts button", has_text="Post the request").click()
+        help_box.locator(".acts button", has_text="Review the request").click()
         assert "Each box needs 10 to 200 words." in help_box.locator(".boxnote").inner_text()
         help_box.locator("textarea[name=goals]").fill(WORDS)
         help_box.locator("textarea[name=issues]").fill(WORDS)
         assert "12 words (10 to 200)" in help_box.inner_text()
-        help_box.locator(".acts button", has_text="Post the request").click()
+        help_box.locator(".acts button", has_text="Review the request").click()
         page.wait_for_url("**/proposals/**")
         assert ark.account.help == {}
         open_page(page, f"{server.base}/decks/42?view=text")

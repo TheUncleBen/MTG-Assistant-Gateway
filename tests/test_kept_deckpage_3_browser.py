@@ -162,16 +162,16 @@ def test_at_large_text_on_an_open_fold_each_select_takes_a_row_so_its_words_fit(
 
 
 @pytest.mark.parametrize("width", [700, 884])
-def test_each_card_size_button_takes_one_letters_room_so_the_filter_keeps_its_words(
+def test_the_card_size_buttons_share_one_width_with_their_padding_and_the_filter_keeps_its_words(
     at: Callable[..., Any], width: int
 ) -> None:
     with at("?view=stacks", width, zoom=200) as page:
         sizes = page.locator(".toolbar .views .cardsize .sizeseg button")
         expect(sizes).to_have_count(3)
-        font = sizes.first.evaluate("e => parseFloat(getComputedStyle(e).fontSize)")
+        padding = sizes.first.evaluate("e => parseFloat(getComputedStyle(e).paddingLeft)")
         widths = [box(sizes.nth(i))["w"] for i in range(3)]
         find = page.locator(".toolbar #q")
-        assert all(44 <= w <= 2 * font for w in widths), (widths, font)
+        assert min(widths) >= 44 and max(widths) - min(widths) <= 1 and padding >= 8, (widths, padding)
         assert abs(box(sizes)["y"] - box(find)["y"]) < box(find)["h"]
         assert find.evaluate(ROOM) >= 0
 

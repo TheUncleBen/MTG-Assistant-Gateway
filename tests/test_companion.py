@@ -833,7 +833,7 @@ async def test_compare_page_shows_what_a_build_changed(stack: Stack) -> None:
         added_rows = [a for a in tool["added"] if a["name"] not in ("Island", "Forest")]
         n_added = sum(a["quantity"] for a in added_rows)
         assert n_added == sm["added"]
-        assert f"Put into “Sample Commander Deck” <span class='n'>{n_added}</span>" in r.text
+        assert f"Put into “Sample Commander Deck”\u00a0<span class='n'>{n_added}</span>" in r.text
         assert len(added_rows) < len(tool["added"])
         bad = await b.http.get("/decks/42/compare?with=https://evil.example/decks/1", headers=NAV)
         assert bad.status_code == 400 and "could not be read" in bad.text

@@ -23,7 +23,7 @@ ITEMS = [
     "Add a card here",
     "Rename…",
     "Add category…",
-    "Add from template…",
+    "Add from a template…",
     "Premier",
     "In deck",
     "In price",
@@ -447,7 +447,8 @@ def test_the_delete_box_says_what_happens_to_cards_out_of_the_deck_and_to_comman
         assert n >= 1
         select.select_option("")
         text = body.inner_text()
-        assert "with no category, listed by type and " in text and "no longer" in text and "commander" in text
+        assert "with no category, listed by type, and " in text
+        assert "no longer" in text and "commander" in text
         select.select_option("Ramp")
         assert "in “Ramp” and " in body.inner_text() and "no longer" in body.inner_text()
         select.select_option("Maybeboard")

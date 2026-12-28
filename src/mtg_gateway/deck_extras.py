@@ -32,9 +32,9 @@ EXTRA_BOXES = (
 )
 PUBLIC_LINE = (
     "{what} is public on Archidekt under your name. Your assistant can draft it, but it always waits for "
-    "your press."
+    "you to confirm."
 )
-REPORT_LINE = "Your assistant can draft a report, but it always waits for your press."
+REPORT_LINE = "Your assistant can draft a report, but it always waits for you to confirm."
 HIST_LINE = "{what} is kept under History, and the result is read back to check."
 HELP_INTRO = (
     "Posts the deck on Archidekt's deck help board for seven days; you can reopen it after. Needs 10 to "
@@ -57,8 +57,8 @@ PACKAGE_NOTE = (
     "The cards go in as one change you review first, after a snapshot. Archidekt counts it as one "
     "import of the package."
 )
-PACKAGE_HIGH = "High when it adds more than 10 cards."
-PACKAGE_ROWS = "More rows than your low-risk limit also wait for your press."
+PACKAGE_HIGH = "High risk when it adds more than 10 cards."
+PACKAGE_ROWS = "More rows than your low-risk limit also wait for you to confirm."
 LOCK_NOTE = "Only names that are category templates are kept; others are left out."
 CONTEST_WARN = (
     "The review shows the old description and the new one side by side; a snapshot of the deck is kept first."
@@ -148,14 +148,24 @@ def switch(name: str, label: str, on: bool) -> str:
     )
 
 
-def check_labels(deck: Deck) -> str:
-    tags = ", ".join(deck.tags)
+def _help_size(deck: Deck) -> tuple[int, int, int]:
     size = sum(c.quantity for c in deck.main_cards)
     commander = (deck.format or "") in actions.HELP_COMMANDER_FORMATS
     low, high = actions.HELP_SIZE_COMMANDER if commander else actions.HELP_SIZE_OTHER
+    return size, low, high
+
+
+def help_fits(deck: Deck) -> bool:
+    size, low, high = _help_size(deck)
+    return bool(deck.tags) and low <= size <= high
+
+
+def check_labels(deck: Deck) -> str:
+    tags = ", ".join(deck.tags)
+    size, low, high = _help_size(deck)
     size_ok = low <= size <= high
     return (
-        "<div class='dx-why'>"
+        "<div class='dx-why' id='dx-help-why'>"
         + ui.label(
             f"Deck tags: {tags}" if tags else "No deck tags",
             "green" if tags else "red",
@@ -200,7 +210,7 @@ def help_box_html(
         + listed_line
         + words_field("dx-hg", "goals", "What I want the deck to do", goals)
         + words_field("dx-hi", "issues", "What isn't working", issues)
-        + check_labels(deck)
+        + (check_labels(deck) if listed else "")
         + _pub("A help request")
         + "</form>"
         + _err(error)
@@ -216,7 +226,19 @@ def help_box_html(
             ui.box_button("Save changes", kind="primary", form="dx-help-f", icon_name="check"),
         ]
     else:
-        acts.append(ui.box_button("Post the request", kind="primary", form="dx-help-f", icon_name="send"))
+        fits = help_fits(deck)
+        acts = [
+            check_labels(deck),
+            *acts,
+            ui.box_button(
+                "Review the request",
+                kind="primary",
+                form="dx-help-f",
+                icon_name="send",
+                disabled=not fits,
+                attrs="aria-describedby='dx-help-why'" + ("" if fits else " data-gate-off"),
+            ),
+        ]
     return ui.box(
         "help",
         "Your help request" if listed else "Request deck help",
@@ -289,11 +311,12 @@ def report_box_html(
         f"<input type='hidden' name='csrf' value='{esc(csrf)}'>"
         f"<input type='hidden' name='report_kind' value='{'card' if card else 'deck'}'>"
         + (f"<input type='hidden' name='card' value='{esc(name)}'>" if card else "")
-        + f"<div class='field'><label for='{fid}'>What is wrong with it</label>"
+        + f"<div class='field'><label for='{fid}'>What is wrong with it?</label>"
         f"<textarea id='{fid}' name='message' rows='4' maxlength='{actions.REPORT_MESSAGE_MAX}' "
         f"placeholder='{esc(REPORT_PLACEHOLDER)}' required>{esc(v.get('message', ''))}</textarea></div>"
         + (
-            "<p class='muted small'>A custom card is reported as a custom card, with its own link.</p>"
+            "<p class='muted small' data-custom hidden>A custom card is reported as a "
+            "custom card, with its own link.</p>"
             if card
             else ""
         )
@@ -336,7 +359,7 @@ def report_comment_box_html(
         f"<input type='hidden' name='comment_id' value='{esc(v.get('comment_id', ''))}'>"
         f"<input type='hidden' name='page' value='{esc(v.get('page', '1'))}'>"
         f"<input type='hidden' name='who' value='{esc(who)}'>"
-        "<div class='field'><label for='dx-rcm'>What is wrong with it</label>"
+        "<div class='field'><label for='dx-rcm'>What is wrong with it?</label>"
         f"<textarea id='dx-rcm' name='message' rows='4' maxlength='{actions.REPORT_MESSAGE_MAX}' "
         f"placeholder='{esc(REPORT_PLACEHOLDER)}' required>{esc(v.get('message', ''))}</textarea></div>"
         f"<p class='muted small'>{icon('hand')} {esc(REPORT_LINE)}</p>"
@@ -537,8 +560,8 @@ def package_box_html(
         )
         + switch("singleton", "One copy of each (singleton)", fresh or v.get("singleton") == "1")
         + "</div>"
-        f"<p class='muted small'>{icon('history')} {esc(PACKAGE_NOTE)} "
-        f"{ui.label(PACKAGE_HIGH, 'orange', 'triangle')} {esc(PACKAGE_ROWS)}</p>"
+        f"<p class='muted small'>{icon('history')} {esc(PACKAGE_NOTE)}</p>"
+        f"<p class='muted small'>{icon('triangle')} {esc(PACKAGE_HIGH)} {esc(PACKAGE_ROWS)}</p>"
         "</form>" + _err(error)
     )
     return ui.box(
@@ -823,7 +846,7 @@ def new_package_box_html(
         f"<p class='muted small'>{esc(NEW_PACKAGE_INTRO)}</p>"
         "<div class='dx-two'>"
         "<div class='field'><label for='np-name'>Name (required)</label>"
-        f"<input id='np-name' type='text' name='name' value='{esc(name)}' placeholder='Golgari staples' "
+        f"<input id='np-name' type='text' name='name' value='{esc(name)}' placeholder='e.g. Golgari staples' "
         "required maxlength='120' autocomplete='off'>"
         "<div class='dx-under'><span></span>"
         f"<span class='muted small' id='np-name-c' aria-live='polite'>{len(name)}/120</span></div></div>"
@@ -865,12 +888,9 @@ def new_package_box_html(
 
 
 PACKAGE_FIELDS_CSS = """
-.budget input{position:absolute;opacity:0;width:0;height:0;margin:0}
-.fmts input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--orange-ctl);flex:none}
-.mtgbox .body .field .fmts input[type=checkbox],.ds .ui-row .ctl .fmts input{width:18px;height:18px}
-.mtgbox .body .field .budget input[type=radio],.ds .ui-row .ctl .budget input{width:0;height:0}
+.budget input{position:absolute;opacity:0;pointer-events:none}
 .mtgbox .body .field .fmts label,.dx-box .body .field .fmts label,.ds .ui-row .ctl .fmts label{display:flex;
-  margin:0;font-weight:400}
+  margin:0}
 .dx-box .body .field .budget label{display:inline-flex;margin:0;font-weight:700}
 .np-box .body .field .lbl{display:block;font-weight:700;margin:0 0 .25rem}
 .np-box .body .field + .field{margin-top:.75rem}
@@ -879,11 +899,10 @@ PACKAGE_FIELDS_CSS = """
 
 CSS = """
 .mtgbox.dx-wide{width:min(100%,44rem)}
-.dx-box .body .field label{display:block;font-weight:700;margin:0 0 .25rem}
+.dx-box .body .field > label{display:block;margin:0 0 .25rem}
 .dx-box .body .field input[type=text],.dx-box .body .field select,.dx-box .body .field textarea{width:100%}
-.dx-box .body textarea.oneline{font-size:inherit;padding-inline:min(1rem,4vw)}
-.dx-box .body textarea:where(:not(.oneline)){min-height:5rem;font-family:inherit;
-  font-size:.95rem;line-height:1.4}
+.dx-box .body textarea.oneline{padding-inline:min(1rem,4vw)}
+
 .dx-box .body .dx-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));
   gap:.5rem .75rem}
 .dx-box .body .dx-two .field + .field{margin-top:0}
@@ -893,6 +912,8 @@ CSS = """
 .dx-under{display:flex;justify-content:space-between;gap:.5rem;margin-top:.2rem}
 .dx-bad{color:var(--danger-text);font-weight:700}
 .dx-why{display:flex;flex-wrap:wrap;gap:.3rem .5rem;align-items:center}
+.mtgbox .acts > .dx-why{flex:1 1 100%;margin:0}
+.mtgbox .acts > .dx-why[hidden]{display:none}
 .dx-box .body .dx-switches{display:grid}
 .dx-box .body .dx-switch{min-height:var(--ctl);margin:0;font-weight:400}
 .dx-box .body .dx-switches > .dx-switch{border-top:1px solid var(--border-soft)}
@@ -903,11 +924,10 @@ CSS = """
 .dx-box .body .dx-mine .tree label .s{color:var(--text-muted);font-size:.86rem}
 .dx-box .body .dx-mine .tree p{margin:.3rem .5rem}
 .dx-box .body .dx-mine .ui-chips{margin:0 0 .75rem}
-.dx-box .body .dx-mine .ui-chip{margin:0;font:inherit;font-weight:700;font-size:.9rem;line-height:1.2}
 .dx-box .body .dx-pkf{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);
   gap:.5rem .75rem;margin:0 0 .75rem}
 .dx-box .body .dx-pkf .field{margin:0;min-width:0}
-.dx-box .body .dx-pkf .field input[type=search]{width:100%;min-height:var(--ctl)}
+.dx-box .body .dx-pkf .field input[type=search]{width:100%}
 .dx-box .body .dx-pkf .msel-btn{max-width:100%}
 .dx-box .body:has(> * .dx-pkf){container:dxbody / inline-size}
 @container dxbody (max-width:36em){ .dx-box .body .dx-pkf{grid-template-columns:minmax(0,1fr)} }
@@ -915,7 +935,7 @@ CSS = """
 .dx-box .body .dx-mine .tree label{min-height:var(--ctl)}
 .dx-box .body .dx-more{margin:.5rem 0 0}
 .dx-box .body .dx-more[hidden]{display:none}
-.dx-box .body .dx-more .btn{margin:0;min-height:var(--ctl)}
+.dx-box .body .dx-more .btn{margin:0}
 .dx-box .body .dx-more .btn[aria-busy=true]{cursor:progress;opacity:.7}
 .dx-box .body .dx-mine + .field{margin-top:.75rem}
 .dx-box .body .dx-tagsel{display:flex;align-items:center;gap:.5rem}
@@ -1013,6 +1033,8 @@ def add_deck_extras_routes(server: Any, state: Any, h: SimpleNamespace) -> None:
                         color_tags = (await account_lists.read(decks, sub, "color_tags"))["items"]
                     except DeckError:
                         color_tags = None
+                if box_name == "lock" and not (request.query_params.get("card") or "").strip():
+                    return RedirectResponse(f"/decks/{deck_id}", status_code=303)
                 if box_name == "lock":
                     card = (request.query_params.get("card") or "")[:200]
                     try:

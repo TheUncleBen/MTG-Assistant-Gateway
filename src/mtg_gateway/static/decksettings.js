@@ -26,7 +26,18 @@
     var have = haveNames();
     tree.textContent = "";
     var free = templates.filter(function (t) { return have.indexOf(t.name.toLowerCase()) < 0; });
-    if (!free.length) { tree.appendChild(p("muted small", noneLeft)); count(); return; }
+    var says = $("[data-tpl-says]", box);
+    if (says) says.hidden = !free.length;
+    if (go) go.removeAttribute("aria-describedby");
+    if (!free.length) {
+      var why = p("muted small", templates.length ? noneLeft : "");
+      if (!templates.length) why.innerHTML = box.getAttribute("data-none") || "";
+      why.id = "tplbox-why";
+      tree.appendChild(why);
+      if (go) go.setAttribute("aria-describedby", why.id);
+      count();
+      return;
+    }
     free.forEach(function (t) {
       var lab = document.createElement("label");
       var c = document.createElement("input");

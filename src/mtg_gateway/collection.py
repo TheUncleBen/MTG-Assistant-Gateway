@@ -59,6 +59,7 @@ from .pages import (
 )
 from .profile_page import COLLECTION_CSS as VISIBILITY_CSS
 from .profile_page import collection_visibility, profile_or_none
+from .saves import Answers
 from .schemas import CollectionAdd, CollectionRemove, card_aliases, dumped
 from .theme import UNPRICED_TILE_HTML, icon, render, stack_css, stylesheet_link
 from .theme import esc as _esc
@@ -2708,6 +2709,8 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
     def check_csrf(sid: str | None, data: dict[str, str]) -> bool:
         return csrf_form_ok(s, sid, data)
 
+    answers = Answers()
+
     def api_user(request: Request, *, write: bool) -> tuple[str, str] | Response:
         sub, sid = browser_session(state, request)
         if not sub or not sid:
@@ -3852,6 +3855,9 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         who = api_user(request, write=True)
         if isinstance(who, Response):
             return who
+        return await answers.once(who[0], request, lambda: add_cards(request, who[0]))
+
+    async def add_cards(request: Request, sub: str) -> Response:
         data = await json_body(request)
         if isinstance(data, Response):
             return data
@@ -3860,11 +3866,11 @@ def add_collection_routes(server: MCPServer, state: AppState, service: Collectio
         try:
             items = data.get("items") or data.get("cards")
             if source == "manual":
-                items = with_defaults(who[0], items)
-            await service.add(who[0], items, source=source, result=out)
+                items = with_defaults(sub, items)
+            await service.add(sub, items, source=source, result=out)
             out["message"] = added_text(out.get("added") or [])
             if source == "scan" and service.scan is not None and isinstance(data.get("scan_session"), str):
-                service.scan.store.delete(data["scan_session"][:60], who[0])
+                service.scan.store.delete(data["scan_session"][:60], sub)
         except CollectionError as exc:
             unsure = exc.in_flight
             if out.get("added") or unsure is not None:

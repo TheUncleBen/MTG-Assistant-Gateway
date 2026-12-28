@@ -193,7 +193,7 @@ def test_enter_on_a_risky_question_keeps_the_deck_because_the_safe_choice_has_th
     deck: Deck,
 ) -> None:
     box = _confirm_box(deck)
-    expect(box.get_by_role("button", name="Keep it")).to_be_focused()
+    expect(box.get_by_role("button", name="Don't save")).to_be_focused()
     with deck.page.expect_request(REJECT):
         deck.page.keyboard.press("Enter")
     expect(deck.page.locator(".mtgbox-scrim")).to_have_count(0)
@@ -214,7 +214,7 @@ def test_a_browser_without_fetch_still_puts_the_card_back_when_a_question_is_dec
     home = deck.card("Cultivate").get_attribute("data-cat")
     box = _confirm_box(deck)
     deck.page.evaluate("() => { window.fetch = undefined; }")
-    box.get_by_role("button", name="Keep it").click()
+    box.get_by_role("button", name="Don't save").click()
     expect(deck.card("Cultivate")).to_have_attribute("data-cat", home or "")
     assert deck.errors == []
 
@@ -224,7 +224,7 @@ def test_a_decline_that_cannot_be_sent_shows_the_member_no_error(deck: Deck) -> 
     deck.page.unroute(REJECT)
     deck.page.route(REJECT, lambda route: route.abort())
     with deck.page.expect_event("requestfailed", lambda r: bool(REJECT.search(r.url))):
-        box.get_by_role("button", name="Keep it").click()
+        box.get_by_role("button", name="Don't save").click()
     frame(deck.page)
     expect(deck.page.locator(".deck-toast.error")).to_have_count(0)
 
