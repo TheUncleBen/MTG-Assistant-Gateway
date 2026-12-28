@@ -166,7 +166,7 @@
         return out;
       });
       delete card.loading;
-      redraw(card, actions, true);
+      redraw(card, actions);
     });
   }
   function noText(card) {
@@ -193,11 +193,12 @@
     reading = null;
     redraw(card, actions);
   }
-  function redraw(card, actions, stay) {
+  function wordsOf(b) { return b.getAttribute("aria-label") || b.textContent; }
+  function redraw(card, actions) {
     if (!viewer || !viewer.classList.contains("open")) return;
-    var at = document.activeElement, inside = viewer.contains(at), wasClose = inside && at.classList.contains("close");
-    var tops = stay ? SCROLLERS.map(function (q) { var e = viewer.querySelector(q); return e ? e.scrollTop : 0; }) : [];
-    var kept = stay ? KEPT.map(function (q) { return viewer.querySelector(q); }).filter(Boolean) : [];
+    var at = document.activeElement, inside = viewer.contains(at), words = inside ? wordsOf(at) : "", cls = inside ? at.classList[0] : "";
+    var tops = SCROLLERS.map(function (q) { var e = viewer.querySelector(q); return e ? e.scrollTop : 0; });
+    var kept = KEPT.map(function (q) { return viewer.querySelector(q); }).filter(Boolean);
     var closeBtn = draw(viewer, card, actions);
     kept.forEach(function (old) {
       var now = viewer.querySelector("." + old.classList[0]);
@@ -207,7 +208,11 @@
       now.replaceWith(old);
     });
     tops.forEach(function (y, i) { var e = viewer.querySelector(SCROLLERS[i]); if (e && y) e.scrollTop = y; });
-    if (inside) (stay && !wasClose && viewer.contains(at) ? at : closeBtn).focus({ preventScroll: !!stay });
+    if (!inside) return;
+    var same = viewer.contains(at) ? at : Array.from(viewer.querySelectorAll("button, a[href]")).filter(function (b) {
+      return wordsOf(b) === words || (cls === "printrow" && b.classList.contains(cls));
+    })[0];
+    (same || closeBtn).focus({ preventScroll: true });
   }
   function draw(v, card, actions) {
     v.textContent = "";

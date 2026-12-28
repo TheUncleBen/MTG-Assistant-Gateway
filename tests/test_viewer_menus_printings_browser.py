@@ -615,6 +615,30 @@ def test_a_text_read_late_moves_nothing_the_reader_opened(browser, site, width: 
         assert view.locator(".rulings li").count() == 20
 
 
+@pytest.mark.parametrize("which", ["button.printrow", ".acts button"])
+def test_new_details_leave_the_reader_where_they_are(browser, site, which: str) -> None:
+    with at(browser, site, "/decks/42") as page:
+        page.evaluate(
+            """() => { window.act = () => { const b = document.createElement("button");
+                b.textContent = "Add to deck"; return [b]; };
+              window.MtgPrintings = window.MtgPrintings || {};
+              window.MtgCardView.open(
+                {name: "Zed", set: "LEA 1", text: "Long. ".repeat(400), links: {}}, act()); }"""
+        )
+        view = page.locator(".cardview.open")
+        view.wait_for()
+        settled(page)
+        view.locator(which).focus()
+        page.evaluate("() => document.querySelector('.cardview .info').scrollTo(0, 60)")
+        page.evaluate(
+            """() => window.MtgCardView.update({name: "Zed", set: "LEA 1", price: "2.00",
+              text: "Long. ".repeat(400), artist: "Late", links: {}}, act())"""
+        )
+        expect(view).to_contain_text("Late")
+        assert view.locator(which).evaluate("b => b === document.activeElement")
+        assert page.evaluate("() => document.querySelector('.cardview .info').scrollTop") == 60
+
+
 def test_a_closed_printings_box_watches_no_sizes(browser, site) -> None:
     with at(browser, site, "/decks/42") as page:
         page.evaluate(
