@@ -15,6 +15,7 @@ from mcp.server.apps import Apps, ResourceCsp
 
 from .archidekt import drops_formatting, words_only_note
 from .digits import is_digits
+from .tidy import tidy_value
 
 CARD_URI = "ui://mtg-assistant-gateway/proposal-card"
 CARD_PATH = Path(__file__).parent / "static" / "cards" / "proposal-card.html"
@@ -206,6 +207,7 @@ def proposal_text(data: dict[str, Any]) -> str:
             return pydantic_core.to_json(v, fallback=str).decode()
         return " ".join(str(v).split())
 
+    data = tidy_value(data)
     lines: list[str] = []
     skip = set(_TEXT_SKIP)
     if data.get("ok") is False:

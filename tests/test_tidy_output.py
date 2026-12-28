@@ -4,10 +4,12 @@ import json
 import re
 from typing import Any
 
+import mcp_types as types
 import pytest
 
 from mtg_gateway import app as app_module
-from mtg_gateway.tidy import tidy_float, tidy_text, tidy_value
+from mtg_gateway.tidy import tidy_float, tidy_json, tidy_text, tidy_value, tidy_written
+from mtg_gateway.tools_reports import short_numbers
 
 from .conftest import COLLECTION, Stack, stack_with
 from .test_decks_and_proxy import call, linked_user, structured
@@ -100,19 +102,63 @@ async def test_the_middleware_rounds_the_text_and_the_structured_content_alike(i
     assert out["content"][0]["text"] == '{"win_rate":0.327,"price":412.3}', out
 
 
-async def test_an_answer_that_is_only_text_is_rounded_too() -> None:
-    mw = app_module.schema_error_middleware()
+async def _research_text(stack: Stack, monkeypatch: Any, tool: str, args: dict, text: str) -> str:
+    token = await linked_user(stack)
+    proxy = stack.gw.mf_proxy
+    await proxy.tools()
 
-    class Ctx:
-        method = "tools/call"
+    async def forward(_name: str, _arguments: Any) -> types.CallToolResult:
+        return types.CallToolResult(content=[types.TextContent(type="text", text=text)])
 
-    picture = {"type": "image", "data": "0.123456789", "mimeType": "image/png"}
+    monkeypatch.setattr(proxy, "_forward", forward)
+    out = await call(stack.h, token, tool, args)
+    assert not out.get("isError"), out
+    return out["content"][0]["text"]
 
-    async def call_next(_ctx: Any) -> Any:
-        return {"content": [{"type": "text", "text": "Win rate 0.32691781564606526"}, picture]}
 
-    out = await mw(Ctx(), call_next)
-    assert out == {"content": [{"type": "text", "text": "Win rate 0.327"}, picture]}
+async def test_a_research_answer_that_is_only_text_is_rounded_too(stack: Stack, monkeypatch: Any) -> None:
+    args = {"deck_size": 99, "copies": 8}
+    text = "Chance by turn 3: 0.32691781564606526."
+    shown = await _research_text(stack, monkeypatch, "goldfish_odds", args, text)
+    assert shown == "Chance by turn 3: 0.327."
+
+
+async def test_a_deck_text_made_from_the_members_deck_keeps_its_category_names(
+    stack: Stack, monkeypatch: Any
+) -> None:
+    line = "1x Sol Ring [Ratio 1.234567]"
+    shown = await _research_text(stack, monkeypatch, "format_archidekt", {"deck": "1 Sol Ring"}, line)
+    assert shown == line
+
+
+MEMBER_NAME = "Budget 3.14159265 build"
+MEMBER_CATEGORY = "Ratio 1.234567"
+MEMBER_TEXT = "Meet at ?lat=51.507351&lon=-0.127758, 2026-12-26T20:17:59.999999+00:00."
+
+
+async def test_names_and_text_a_member_wrote_come_back_unchanged(stack: Stack) -> None:
+    deck = stack.ark.decks[42]
+    deck["name"], deck["description"] = MEMBER_NAME, MEMBER_TEXT
+    deck["categories"].append({**deck["categories"][-1], "id": 987, "name": MEMBER_CATEGORY})
+    card = next(c for c in deck["cards"] if "Commander" not in (c["categories"] or []))
+    card["categories"] = [MEMBER_CATEGORY]
+    token = await linked_user(stack)
+    asked = [
+        ("get_deck", {"deck_ref": "42", "view": "full"}, [MEMBER_NAME, MEMBER_CATEGORY, MEMBER_TEXT]),
+        ("list_my_decks", {}, [MEMBER_NAME]),
+        ("deck_stats", {"deck_ref": "42"}, []),
+        ("run_deck_report", {"deck_ref": "42", "games": 20}, [MEMBER_NAME]),
+    ]
+    for tool, args, held in asked:
+        out = await call(stack.h, token, tool, args)
+        both = (out["content"][0]["text"], json.dumps(out["structuredContent"]))
+        for sent in both:
+            assert [t for t in held if t not in sent] == [], (tool, sent[:2000])
+            assert "Ratio 1.23 " not in sent and 'Ratio 1.23"' not in sent, (tool, sent[:2000])
+    change = {"action": "add", "card_name": "Arcane Signet", "category": MEMBER_CATEGORY}
+    made = await call(stack.h, token, "propose_deck_changes", {"deck_id": "42", "changes": [change]})
+    for sent in (made["content"][0]["text"], json.dumps(made["structuredContent"])):
+        assert MEMBER_CATEGORY in sent and MEMBER_NAME in sent, sent
 
 
 def test_a_name_that_looks_like_a_long_number_reads_the_same_in_both_places() -> None:
@@ -125,7 +171,8 @@ def test_a_name_that_looks_like_a_long_number_reads_the_same_in_both_places() ->
         "inner": json.dumps({"0.987654321": 0.987654321}),
     }
     for layout in ({}, {"indent": 2}, {"separators": (",", ":")}):
-        assert json.loads(tidy_text(json.dumps(data, **layout))) == tidy_value(data)
+        assert json.loads(tidy_text(json.dumps(data, **layout))) == tidy_written(data)
+        assert json.loads(tidy_json(json.dumps(data, **layout))) == tidy_value(data)
     assert list(tidy_value(data)) == list(data)
 
 
@@ -146,6 +193,17 @@ def test_a_name_that_looks_like_a_long_number_reads_the_same_in_both_places() ->
         ("123456789012345678.123456", "123456789012345678.123456"),
         ("9" * 400 + ".123456", "9" * 400 + ".123456"),
         ('0.123456, "b": 0.234567 "c"', '0.123, "b": 0.235 "c"'),
+        ("2026-12-26T20:17:59.999999+00:00", "2026-12-26T20:17:59.999999+00:00"),
+        ("2026-12-26 20:17:13.123456+00:00", "2026-12-26 20:17:13.123456+00:00"),
+        ("The value is 0.8333333333333334.", "The value is 0.833."),
+        ("It is 0.8333333333333334. Next", "It is 0.833. Next"),
+        ("version 1.234567.8", "version 1.234567.8"),
+        ("1 999.999999 cards", "1 999.999999 cards"),
+        ("1\u00a0999.999999", "1\u00a0999.999999"),
+        ("1\u202f999.999999", "1\u202f999.999999"),
+        ("1'999.999999", "1'999.999999"),
+        ("x 1,99.999999", "x 1,99.999999"),
+        ("1 234.567891 cards", "1 234.57 cards"),
     ],
 )
 def test_rounding_never_changes_what_a_written_number_says(text: str, shown: str) -> None:
@@ -176,3 +234,23 @@ async def test_run_deck_report_answers_with_the_headline_and_get_deck_report_has
     assert "get_deck_report" in rep["full_report"], rep
     full = structured(await call(stack.h, token, "get_deck_report", {"report_id": rep["report_id"]}))
     assert "mana_curve" in full["stats"] and "```json" in full["goldfish"]["text"], full
+
+
+def test_the_solo_test_texts_of_a_report_are_rounded_and_nothing_else_in_it() -> None:
+    side = {"ok": True, "text": "Win rate 0.32691781564606526", "note": "Mine 3.14159265"}
+    out = short_numbers(
+        {
+            "deck_name": MEMBER_NAME,
+            "goldfish_ab": {"a": side, "b": {"data": {"result": "Turns 8.123456789"}}, "note": MEMBER_NAME},
+            "goldfish": None,
+        }
+    )
+    assert out == {
+        "deck_name": MEMBER_NAME,
+        "goldfish_ab": {
+            "a": {**side, "text": "Win rate 0.327"},
+            "b": {"data": {"result": "Turns 8.12"}},
+            "note": MEMBER_NAME,
+        },
+        "goldfish": None,
+    }

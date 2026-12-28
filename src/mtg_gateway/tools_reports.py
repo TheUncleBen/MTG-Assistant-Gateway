@@ -27,6 +27,7 @@ from .schemas import (
     RunOptions,
     dumped,
 )
+from .tidy import tidy_text
 from .views import deck_brief
 
 logger = logging.getLogger(__name__)
@@ -59,8 +60,29 @@ _METRICS_BLOCK = re.compile(r"## Metrics\s*```json.*?```", re.DOTALL)
 METRICS_LEFT_OUT = "## Metrics\n(The metrics JSON is in get_deck_report.)"
 
 
+_TEST_BLOCKS = ("goldfish", "goldfish_ab", "comparison", "paired")
+
+
+def _short_test_text(block: Any) -> Any:
+    if not isinstance(block, dict):
+        return block
+    out = dict(block)
+    if isinstance(out.get("text"), str):
+        out["text"] = tidy_text(out["text"])
+    if isinstance(out.get("data"), dict) and isinstance(out["data"].get("result"), str):
+        out["data"] = {**out["data"], "result": tidy_text(out["data"]["result"])}
+    for side in ("a", "b"):
+        if isinstance(out.get(side), dict):
+            out[side] = _short_test_text(out[side])
+    return out
+
+
+def short_numbers(report: dict[str, Any]) -> dict[str, Any]:
+    return {k: _short_test_text(v) if k in _TEST_BLOCKS else v for k, v in report.items()}
+
+
 def run_answer(report: dict[str, Any]) -> dict[str, Any]:
-    out = dict(report)
+    out = short_numbers(report)
     if "stats" in out:
         out["stats_brief"] = deck_stats.brief(out.pop("stats"))
     gold = out.get("goldfish")
@@ -312,7 +334,7 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
             seat_a, _ = _report_deck(deck_a, text_a)
             seat_b, _ = _report_deck(deck_b, text_b)
             out["forge"] = await _forge_pair(seat_a, seat_b, (cmd_a, cmd_b), origin, forge is True)
-        return out
+        return short_numbers(out)
 
     def _side_name(deck: Any) -> str:
         return SOURCE_LIST if isinstance(deck, dict) else str(deck.name or f"Deck {deck.id}")
@@ -608,7 +630,7 @@ def add_report_tools(state: AppState, h: SimpleNamespace) -> None:
             if view == "forge":
                 status = state.reports.forge_only(_sub(), report_id)
                 return {"ok": True, **status, "report_url": _report_url(str(status["report_id"]))}
-            return {"ok": True, **state.reports.get(_sub(), report_id)}
+            return {"ok": True, **short_numbers(state.reports.get(_sub(), report_id))}
         except DeckError as exc:
             return _tool_error(exc)
 
