@@ -19,8 +19,7 @@ COVERED = """(title) => {
   const rows = [...r.getClientRects()];
   return [new Set(rows.map(q => Math.round(q.top))).size, rows.filter(q => q.right > b.left &&
     q.left < b.right && q.bottom > b.top && q.top < b.bottom).length,
-    h.parentElement.getBoundingClientRect().height,
-    parseFloat(getComputedStyle(h).lineHeight)]; }"""
+    (rows[0].top + rows[0].bottom) / 2, (b.top + b.bottom) / 2]; }"""
 
 
 @pytest.mark.parametrize("text", [1, 2])

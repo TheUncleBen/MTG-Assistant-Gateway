@@ -8,12 +8,12 @@
 <style>
 /*@BASE@*/
 /*@ROOMY_CSS@*/
-.row.deck{grid-template-columns:auto minmax(0,1fr);align-items:start;padding:8px 10px}
+.row.deck{grid-template-columns:auto minmax(0,1fr);align-items:start}
 .cover{width:64px;height:47px;border-radius:4px;background:var(--bg2);object-fit:cover;display:block;flex:none}
 .cover.none{visibility:visible;background:color-mix(in srgb,var(--text) 12%,var(--bg));border:1px solid var(--border)}
 .row.deck .sub{margin-top:2px}
-.row.deck .links{display:flex;flex-wrap:wrap;gap:0 14px}
-.pips{margin-left:4px}
+.row.deck .links{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}
+.pips{margin-left:.35em}
 </style>
 </head>
 <body>
@@ -30,6 +30,7 @@
 <script>
 /*@BRIDGE@*/
 /*@FIELDS_JS@*/
+/*@COLORS_JS@*/
 /*@ROOMY_JS@*/
 (function () {
   "use strict";
@@ -42,13 +43,6 @@
     var a = el("a", cls || "link", text); a.href = "#";
     a.onclick = function (e) { e.preventDefault(); B.openLink(url, function (m) { B.setStatus(m, ""); }); };
     return a;
-  }
-  function pips(colors) {
-    var p = el("span", "pips"), any = false;
-    ["W", "U", "B", "R", "G"].forEach(function (c) { if (colors && Number(colors[c]) > 0) { p.appendChild(el("span", c)); any = true; } });
-    if (!any) return null;
-    p.setAttribute("aria-hidden", "true");
-    return p;
   }
   function appUrl(d) {
     if (typeof d.gateway_url === "string" && d.gateway_url) return d.gateway_url;
@@ -67,7 +61,7 @@
       var body = el("div");
       body.appendChild(el("span", "name", String(d.name || "Unnamed deck")));
       var bits = [];
-      var fmt = d.format_name || (typeof d.format === "string" ? d.format : "");
+      var fmt = d.format_label || d.format_name || (typeof d.format === "string" ? d.format : "");
       if (fmt) bits.push(String(fmt));
       if (search && d.owner) bits.push("by " + d.owner);
       if (d.size != null) bits.push(d.size + " cards");
@@ -75,7 +69,7 @@
       if (d.private) bits.push("private"); else if (d.unlisted) bits.push("unlisted");
       if (d.folder) bits.push("in " + d.folder);
       var sub = el("span", "sub", bits.join(" · "));
-      var p = pips(d.colors); if (p) sub.appendChild(p);
+      var p = B.colors(Object.keys(d.colors || {}).filter(function (c) { return Number(d.colors[c]) > 0; })); if (p) sub.appendChild(p);
       body.appendChild(sub);
       var links = el("div", "links");
       var nm = String(d.name || "this deck");
@@ -100,7 +94,7 @@
     var total = typeof sc.count === "number" ? sc.count : decks.length;
     $("count").textContent = total + (total === 1 ? " deck" : " decks");
     var who = !search && decks.length && decks[0].owner ? "by " + decks[0].owner + " · " : "";
-    var rest = decks.length < total ? "showing " + decks.length + " of " + total + "." : "open one in the app or on Archidekt.";
+    var rest = decks.length < total ? "showing " + decks.length + " of " + total + "." : decks.some(function (d) { return !appUrl(d) && d.url; }) ? "open one on Archidekt." : decks.some(appUrl) ? "open one in the app." : "";
     if (!who) rest = rest.charAt(0).toUpperCase() + rest.slice(1);
     $("summary").textContent = who + rest;
     var notes = [];

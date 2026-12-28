@@ -408,9 +408,10 @@ def test_a_release_date_never_breaks_at_its_hyphens(page: Any) -> None:
     _detail(card)
     broken = card.locator("#dcap").evaluate(
         "p => { const t = [...p.childNodes].find(n => /2023/.test(n.textContent) && n.nodeType === 3);"
-        " const at = t.nodeValue.indexOf('2023'), out = [];"
+        " const at = t.nodeValue.search(/[A-Z][a-z]{2}\\s\\d+,\\s2023/), out = [];"
         " for (let w = 130; w <= 420; w += 2) { p.style.width = w + 'px';"
-        " const r = document.createRange(); r.setStart(t, at); r.setEnd(t, at + 10);"
+        " const r = document.createRange(); r.setStart(t, at);"
+        " r.setEnd(t, at + t.nodeValue.slice(at).indexOf('2023') + 4);"
         " if (new Set([...r.getClientRects()].map(b => Math.round(b.top))).size > 1) out.push(w); }"
         " return out; }"
     )

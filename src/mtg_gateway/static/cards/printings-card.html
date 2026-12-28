@@ -9,33 +9,21 @@
 /*@BASE@*/
 /*@ROOMY_CSS@*/
 
-.card.viewing .toolbar,.card.viewing .scroll,.card.viewing #note,.card.viewing #asof,.card.viewing #actions{display:none}
 #asof{margin:0 0 8px}
-.detail.flow{position:static;padding:0;overflow:visible;z-index:auto}
-.detail .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
 
-.detail .acts > *{flex:1 1 auto}
-
-@media (min-width:600px){.detail .acts{justify-content:flex-end}.detail .acts > *{flex:0 1 auto}}
-#detail .cap{font-size:.8125rem;color:var(--muted);overflow-wrap:break-word}
-#detail .cap b{color:var(--text);font-weight:600;font-size:.9375rem}
-
-#dtext{white-space:pre-wrap;overflow-wrap:break-word;font-size:.875rem;line-height:1.5;margin:0}
-#dtext.wait{color:var(--muted)}
-.more{margin:8px auto}
-
-.grid.list{display:block;padding:0}
-.grid.list .tile{flex-direction:row;align-items:center;gap:10px;min-height:44px;padding:6px 10px;border-radius:0;
+.grid.list{display:block;padding:0;border:0}
+.grid.list .tile{width:100%;flex-direction:row;align-items:center;gap:10px;min-height:44px;padding:6px 10px;border-radius:0;
   border:0;border-top:1px solid var(--border);background:var(--bg)}
 .grid.list .tile:first-child{border-top:0}
 .grid.list .tile img{display:none}
-.grid.list .tile .cap{font-size:.875rem;flex:1 1 auto}
+.grid.list .tile .cap{min-height:0;font-size:.875rem;flex:1 1 auto}
 .grid.list .tile .tick{position:static;flex:none}
 .grid.list .tile.picked{background:var(--bg2)}
 </style>
 </head>
 <body>
 <div class="card" id="card">
+  <div class="backrow"><button type="button" class="backcap" id="back" aria-label="Back to Printings">Printings</button></div>
   <div class="head"><h1 id="title">Printings</h1><span class="badge info" id="count"></span></div>
   <p class="sum" id="summary">Loading the printings…</p>
   <div class="toolbar" id="toolbar">
@@ -47,9 +35,8 @@
   <p class="note hidden" id="asof" role="status"></p>
   <div class="scroll"><div class="grid" id="grid" role="list"></div><div id="morebox"></div></div>
   <div class="detail flow hidden" id="detail" role="region" aria-label="One printing">
-    <div class="top back"><button type="button" class="backcap" id="back" aria-label="Back to Printings">Printings</button></div>
     <p class="cap" id="dcap"></p>
-    <div class="body"><div id="dpic"></div><div><p id="dtext"></p><div class="acts" id="dacts"></div></div></div>
+    <div class="body"><div id="dpic"></div><div><p class="text" id="dtext"></p><div class="actions" id="dacts"></div></div></div>
   </div>
   <p class="note hidden" id="note"></p>
   <div class="actions" id="actions"></div>
@@ -90,10 +77,11 @@
     if (!q) return true;
     return (String(c.set_name || "") + " " + String(c.set || "") + " " + String(c.collector_number || "")).toLowerCase().indexOf(q) >= 0;
   }
+  var FINISH = { nonfoil: "Non-\u2060foil", foil: "Foil", etched: "Etched" };
+  function finishWords(c) { return finishesOf(c).map(function (f) { return FINISH[f] || f; }).join(", "); }
   function describe(c) {
-    var fin = finishesOf(c);
     return (c.name || cardName) + " — " + (c.set_name || "") + " (" + String(c.set || "").toUpperCase() + ") #" + (c.collector_number || "") +
-      (c.released_at ? ", released " + c.released_at : "") + (fin.length ? ", finishes: " + fin.join(", ") : "") +
+      (c.released_at ? ", released " + B.day(c.released_at + "T00:00") : "") + (finishesOf(c).length ? ", finishes: " + finishWords(c) : "") +
       (c.scryfall_id ? " (Scryfall id " + c.scryfall_id + ")" : "");
   }
   function setLabel(c) { return (c.set || "").toUpperCase() + (c.collector_number ? " #" + c.collector_number : ""); }
@@ -145,12 +133,11 @@
     $("dcap").appendChild(el("b", "", (c.name || cardName) + " · " + setLabel(c)));
     $("dcap").appendChild(document.createElement("br"));
     $("dcap").appendChild(document.createTextNode(
-      [c.set_name || "", c.released_at ? "released " + String(c.released_at).replace(/-/g, "\u2011") : "",
-        finishesOf(c).length ? finishesOf(c).join(", ") : ""]
+      [c.set_name || "", c.released_at ? "released " + B.day(c.released_at + "T00:00") : "", finishWords(c)]
         .filter(Boolean).join(" · ")));
     var pic = $("dpic"); pic.replaceChildren();
     var p = pics(c), img = B.picture(p[0], "big", p[1], { sizes: sizesFor(true), large: p[2] });
-    img.loading = "eager";
+    img.sizes = "(max-width: 520px) 92vw, 400px"; img.loading = "eager";
     pic.appendChild(img);
     rulesText(c);
     var acts = $("dacts"); acts.replaceChildren();
@@ -171,8 +158,8 @@
   function rulesText(c) {
     var t = $("dtext"), key = c.scryfall_id || ("name:" + (c.name || cardName));
     var head = [c.type_line || "", c.mana_cost || ""].filter(Boolean).join("  ");
-    if (textCache[key]) { t.className = ""; t.textContent = textCache[key]; return; }
-    t.className = "wait"; t.textContent = head ? head + "\n\nLoading the rules text…" : "Loading the rules text…";
+    if (textCache[key]) { t.className = "text"; t.textContent = textCache[key]; return; }
+    t.className = "text wait"; t.textContent = head ? head + "\n\nLoading the rules text…" : "Loading the rules text…";
     var url = c.scryfall_id ? "https://api.scryfall.com/cards/" + encodeURIComponent(c.scryfall_id)
       : "https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(c.name || cardName);
     fetch(url, { credentials: "omit", headers: { Accept: "application/json" } })
@@ -186,9 +173,9 @@
         }).join("\n\n— — —\n\n");
         if (j.object === "error") text = head;
         textCache[key] = text;
-        if (viewing === c) { t.className = ""; t.textContent = text; B.reportSize(); }
+        if (viewing === c) { t.className = "text"; t.textContent = text; B.reportSize(); }
       })
-      .catch(function () { if (viewing === c) { t.className = ""; t.textContent = head; B.reportSize(); } });
+      .catch(function () { if (viewing === c) { t.className = "text"; t.textContent = head; B.reportSize(); } });
   }
   function closeView() {
     viewing = null;
@@ -227,8 +214,7 @@
     if (d && d.from_local_copy) {
       var iso = d.as_of ? String(d.as_of) : "", t = iso ? Date.parse(iso) : NaN;
       if (!isNaN(t)) {
-        var opts = { dateStyle: "medium", timeZone: "UTC" };
-        text = "As of " + new Intl.DateTimeFormat(undefined, opts).format(new Date(t)) + " · Scryfall can't be reached right now";
+        text = "As of " + B.day(iso.slice(0, 10) + "T00:00") + " · Scryfall can't be reached right now";
       } else if (d.as_of_note) text = String(d.as_of_note);
       else text = "From the gateway's own copy · Scryfall can't be reached right now";
     }

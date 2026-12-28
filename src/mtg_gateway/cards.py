@@ -49,6 +49,7 @@ PARTS = {
     "/*@ROOMY_CSS@*/": "_roomy.css",
     "/*@ROOMY_JS@*/": "_roomy.js",
     "/*@FIELDS_JS@*/": "_fields.js",
+    "/*@COLORS_JS@*/": "_colors.js",
 }
 
 

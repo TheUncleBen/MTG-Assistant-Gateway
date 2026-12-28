@@ -63,5 +63,10 @@
   "file": "report_view.py",
   "selector": "^h[123]$",
   "why": "A downloaded report is read outside the site, where text starts at 16 px, and its headings must keep their order at every text size."
+ },
+ {
+  "file": "static/cards/_base.css",
+  "selector": "",
+  "why": "The shared style file of the in-chat cards: every card takes its parts from here, as the pages take theirs from theme.py. The chat gives these cards its own colors and fonts, so they can't use the pages' file."
  }
 ]

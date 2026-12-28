@@ -379,8 +379,12 @@ PILL_FAULTS = """() => [...document.querySelectorAll('.name .pill')].flatMap(e =
   const need = e.getBoundingClientRect().width + parseFloat(s.marginLeft), room = n.getBoundingClientRect().width;
   const whole = words.every(c => { const g = document.createRange(); g.selectNodeContents(c);
     return [...g.getClientRects()].every(q => q.width <= room) && !/\\S{12}/.test(c.textContent); });
-  r.classList.add('wordy'); e.style.maxWidth = '';
-  if (whole && need <= room) out.push('moved though it fits');
+  const list = [...r.parentElement.children].filter(c => c.classList.contains('row'));
+  list.forEach(c => c.classList.remove('wordy')); document.documentElement.classList.add('wordlong');
+  const other = list.some(c => { const m = c.querySelector(':scope > * > .name');
+    return m && m !== n && m.scrollWidth > m.clientWidth + .1; });
+  document.documentElement.classList.remove('wordlong'); list.forEach(c => c.classList.add('wordy')); e.style.maxWidth = '';
+  if (whole && need <= room && !other) out.push('moved though it fits');
   return out; })"""
 
 
@@ -689,8 +693,8 @@ ONLY = """() => { const vis = e => e.getClientRects().length > 0, out = [];
   const at = e => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom]; };
   const need = e => { const c = e.cloneNode(true); c.style.cssText = 'position:absolute;flex:none;width:max-content;font-size:' + getComputedStyle(e).fontSize;
     e.parentElement.append(c); const w = c.getBoundingClientRect().width; c.remove(); return w; };
-  for (const box of document.querySelectorAll('.also, .card')) { if (!vis(box)) continue;
-    const own = e => vis(e) && e.closest('.also, .card') === box;
+  for (const box of document.querySelectorAll('.box, .card')) { if (!vis(box)) continue;
+    const own = e => vis(e) && e.closest('.box, .card') === box;
     const all = [...box.querySelectorAll('.actions > :is(a, button)')].filter(own);
     if (all.length !== 1) { out.push({many: all.length}); continue; }
     const b = all[0], w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), under = [];

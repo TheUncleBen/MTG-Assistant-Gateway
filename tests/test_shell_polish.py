@@ -73,11 +73,12 @@ async def test_the_account_page_opens_card_models_and_they_lead_back(member: Bro
 
 def test_the_cards_links_are_capsules_not_blue_text() -> None:
     css = (STATIC / "cards" / "_base.css").read_text(encoding="utf-8")
-    rule = re.search(r"(?m)^a\.link\{([^}]*)\}", css)
-    assert rule, "a.link rule"
-    body = rule.group(1)
+    rules = re.findall(r"(?m)^(?:button,)?a\.link\{([^}]*)\}", css)
+    assert rules, "a.link rule"
+    body = ";".join(rules)
     assert "var(--blue)" not in body and "underline" not in body, body
-    assert "color:var(--text)" in body and "min-height:max(44px," in body and "border-radius:" in body, body
+    assert "--ctl:max(44px," in css
+    assert "color:var(--text)" in body and "min-height:var(--ctl)" in body and "border-radius:" in body, body
 
 
 def test_the_forum_and_folder_crumbs_are_capsules() -> None:

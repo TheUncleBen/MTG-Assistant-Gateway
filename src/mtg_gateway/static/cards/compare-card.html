@@ -13,22 +13,14 @@
 .card:has(> .sides){container-type:inline-size}
 @container (min-width:30em){.sides{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .side{background:var(--bg2);border-radius:var(--radius);padding:8px 10px;min-width:0}
-.side .k{display:block;font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.side .k{display:block}
 .side .v{display:block;font-weight:600;overflow-wrap:break-word}
 .side .s{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:break-word}
-.chips button .n{font-variant-numeric:tabular-nums;margin-left:4px}
-.row.plain{display:flex;flex-wrap:wrap;min-height:44px}
+.chips .n{font-variant-numeric:tabular-nums;margin-left:.3em}
 .row.plain > .name{flex:1 1 min-content;min-width:0;max-width:100%}
 .row.plain > .qty{margin-left:auto}
 .qty.plus{color:var(--green)} .qty.minus{color:var(--red)}
-.delta{list-style:none;margin:10px 0 0;padding:0;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
-.delta li{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;border-top:1px solid var(--border);font-size:.8125rem}
-.delta li:first-child{border-top:0}
-.delta li > span:first-child{color:var(--muted)}
-.delta li b{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
 .empty{padding:12px 10px;color:var(--muted);font-size:.8125rem}
-h2.dh{font-size:.6875rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:12px 0 6px}
-h2.dh + .delta{margin-top:0}
 </style>
 </head>
 <body>
@@ -38,8 +30,8 @@ h2.dh + .delta{margin-top:0}
   <div class="sides" id="sides"></div>
   <div class="chips" id="tabs" role="group" aria-label="Which cards to show"></div>
   <div class="scroll" id="scroll"><div id="list" role="list"></div></div>
-  <h2 class="dh hidden" id="dhead">Statistics, B compared with A</h2>
-  <ul class="delta hidden" id="delta" aria-labelledby="dhead"></ul>
+  <h2 class="hidden" id="dhead">Statistics, B compared with A</h2>
+  <ul class="list facts hidden" id="delta" aria-labelledby="dhead"></ul>
   <p class="note hidden" id="note"></p>
   <div class="status hidden" id="status" role="status" aria-live="polite"></div>
 </div>
@@ -63,7 +55,7 @@ h2.dh + .delta{margin-top:0}
     d.appendChild(el("span", "v", brief && brief.name ? brief.name : "Pasted list"));
     var bits = [];
     if (brief && brief.owner) bits.push("by " + brief.owner);
-    if (brief && brief.format) bits.push(String(brief.format));
+    if (brief && brief.format) bits.push(String(brief.format_label || brief.format));
     bits.push(size + " cards");
     d.appendChild(el("span", "s", bits.join(" · ")));
     return d;
@@ -118,8 +110,8 @@ h2.dh + .delta{margin-top:0}
       var li = el("li"); li.appendChild(el("span", "", LABELS[k])); li.appendChild(el("b", "", fmtDelta(k, delta[k])));
       ul.appendChild(li); shown++;
     });
-    ul.className = shown ? "delta" : "delta hidden";
-    $("dhead").className = shown ? "dh" : "dh hidden";
+    ul.className = shown ? "list facts" : "list facts hidden";
+    $("dhead").className = shown ? "" : "hidden";
   }
   function load(result) {
     var sc = result.structuredContent || {};
