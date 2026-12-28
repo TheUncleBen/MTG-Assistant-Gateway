@@ -2659,8 +2659,7 @@ GOLDFISH_CSS = """
 .gf-controls:is(.even-rows,.fill-lines) .gf-size .sizeseg{flex:1 1 auto}
 .gf-controls:is(.even-rows,.fill-lines) .gf-size .sizeseg button{flex:1 1 0}
 .gf-controls .gf-size{flex:1 1 auto}
-.gf-controls .gf-size .cardsize{justify-content:flex-end}
-.gf-controls:is(.even-rows,.fill-lines) .gf-size .cardsize{justify-content:space-between}
+.gf-controls .gf-size .cardsize{justify-content:space-between}
 .gf-zone{background:var(--surface);border:1px solid var(--card-border);border-radius:var(--radius-panel);
   padding:1rem;margin:0 0 1rem;min-width:0}
 .gf-zone h2{margin:0 0 .5rem}
@@ -4219,7 +4218,7 @@ html.printpick-open{overflow:hidden}
 .cardview .more > .rulings p{margin:.15rem 0}
 .cardview .more > .rulings .ui-actions{margin:.4rem 0 0}
 
-.cardview .more > .cv-disc::after,.cardview .printrow .chev{content:"";flex:none;margin-left:auto;
+.cardview .more > .cv-disc::after,.cardview .printrow .chev{content:"";flex:none;margin:0 .11rem 0 auto;
   width:.5rem;height:.5rem;
   border:solid var(--text-muted);border-width:0 2px 2px 0;transform:rotate(-45deg);
   transition:transform .15s ease}

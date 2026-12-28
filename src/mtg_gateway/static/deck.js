@@ -808,8 +808,8 @@
   var NO_RETRY = ["not_found", "unknown_cards", "invalid", "forbidden", "too_large", "not_linked"];
   function whyNot(err) {
     if (err && err.signedOut) return "you're signed out";
+    if (err && err.noConnection && !err.lost) err = { message: Fetch.problem(err).text, lost: true };
     if (err && err.lost) return err.message.charAt(0).toLowerCase() + err.message.slice(1).replace(/; /, ", ").replace(/\.$/, "");
-    if (err && err.noConnection) return "no connection, nothing was changed";
     if (!err || !err.message) return "the change could not be saved";
     return err.message.replace(/\.$/, "");
   }
