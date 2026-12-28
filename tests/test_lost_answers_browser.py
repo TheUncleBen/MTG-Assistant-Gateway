@@ -18,6 +18,7 @@ pytest.importorskip("playwright")
 
 EDIT = re.compile(r"/api/v1/decks/42/edit$")
 CUSTOM = re.compile(r"/api/v1/decks/42/custom_cards$")
+SAVES = re.compile(r"/api/v1/saves/")
 BINDER = re.compile(r"/collection/api/add$")
 FALSE_WORDS = re.compile(r"nothing was changed|not saved|is back", re.I)
 WAIT = 20000
@@ -28,6 +29,7 @@ class Lost:
     def __init__(self, server: Server, page: Any):
         self.server, self.page = server, page
         self.sent: list[str] = []
+        self.ids: list[str] = []
 
     def lose(self, url: re.Pattern[str], how: str, *, keep_from_server: bool = False) -> None:
         done: list[bool] = []
@@ -40,6 +42,7 @@ class Lost:
                 route.continue_()
                 return
             done.append(True)
+            self.ids.append(route.request.headers.get("x-save-id", ""))
             self.sent.append(body)
             if not keep_from_server:
                 route.fetch()
@@ -190,26 +193,30 @@ def test_an_add_that_never_reached_the_gateway_can_be_tried_again_and_lands_once
     assert lost.count("Swamp") == 1
 
 
-def test_try_again_sends_nothing_when_the_add_landed_late(lost: Lost) -> None:
+def test_a_request_that_comes_in_after_the_page_gave_it_up_changes_nothing(lost: Lost) -> None:
     lost.lose(EDIT, "dropped", keep_from_server=True)
     lost.add("Swamp")
     lost.note("Add not saved: the connection was lost")
     late = lost.page.context.request.post(
         lost.page.url.split("?")[0].replace("/decks/42", "/api/v1/decks/42/edit"),
-        headers={"X-CSRF-Token": lost.page.locator("input[name=csrf]").first.input_value()},
+        headers={
+            "X-CSRF-Token": lost.page.locator("input[name=csrf]").first.input_value(),
+            "X-Save-Id": lost.ids[0],
+        },
         data=lost.sent[0],
     )
-    assert late.status == 201, late.text()
-    assert lost.count("Swamp") == 1
+    assert late.status == 409, late.text()
+    assert lost.count("Swamp") == 0
     lost.page.locator(".deck-toast button", has_text="Try again").click()
     lost.note("Added Swamp")
     expect(lost.card("Swamp")).to_have_count(1)
-    assert lost.count("Swamp") == 1 and len(lost.sent) == 1
+    assert lost.count("Swamp") == 1 and len(lost.sent) == 2
 
 
 @pytest.mark.parametrize("change", ["remove", "add"])
 def test_a_save_that_can_not_be_checked_says_that_it_is_not_known(lost: Lost, change: str) -> None:
     lost.cut(EDIT)
+    lost.page.route(SAVES, lambda route: route.abort("connectionreset"))
     if change == "remove":
         lost.remove("Cultivate")
         lost.note("It is not known whether the removal was saved. Reload the page to see.")
@@ -219,6 +226,7 @@ def test_a_save_that_can_not_be_checked_says_that_it_is_not_known(lost: Lost, ch
     assert not FALSE_WORDS.search(lost.said()), lost.said()
     expect(lost.page.locator(".deck-toast button", has_text="Try again")).to_have_count(0)
     lost.page.unroute(EDIT)
+    lost.page.unroute(SAVES)
     with lost.page.expect_navigation():
         lost.page.locator(".deck-toast button", has_text="Reload").click()
     lost.page.locator("#quick").wait_for()
@@ -342,3 +350,112 @@ def test_picked_cards_whose_answer_got_lost_are_shown_as_they_are(lost: Lost, ar
         )
         expect(lost.card("Explore")).to_have_attribute("data-finish", "Normal")
     assert lost.rows("Explore")[0]["modifier"] == ("Foil" if arrives else "Normal")
+
+
+def test_a_saved_change_whose_deck_can_not_be_read_is_still_called_saved(lost: Lost) -> None:
+    lost.cut(EDIT)
+    lost.remove("Cultivate")
+    lost.note("Saved.")
+    assert "could not be read again" in lost.said() and not FALSE_WORDS.search(lost.said()), lost.said()
+    assert lost.count("Cultivate") == 0
+    expect(lost.card("Cultivate")).to_have_count(0)
+
+
+@pytest.mark.parametrize("arrives", [True, False])
+@pytest.mark.parametrize("what", ["Mana value", "Companion"])
+def test_a_change_the_rows_say_little_about_is_told_right(lost: Lost, arrives: bool, what: str) -> None:
+    lost.lose(EDIT, "dropped", keep_from_server=not arrives)
+    menu = lost.menu("Cultivate")
+    more = menu.get_by_role("menuitem", name="More")
+    if more.count():
+        more.click()
+    menu.locator("[role^=menuitem]", has_text=what).first.click()
+    if what == "Mana value":
+        form = lost.page.locator(".ctxmenu form")
+        form.locator("input").first.fill("7")
+        form.locator("button[type=submit]").click()
+    if arrives:
+        lost.note("Saved.")
+        assert not FALSE_WORDS.search(lost.said()), lost.said()
+    else:
+        lost.note("not saved: the connection was lost, nothing was changed.")
+    row = lost.rows("Cultivate")[0]
+    has = {
+        "Mana value": row.get("customCmc") == 7,
+        "Companion": bool(row.get("companion")),
+    }
+    assert has[what] is arrives, row
+
+
+def _paste_list(lost: Lost, text: str, button: str) -> None:
+    lost.page.locator(".toolbar .addways").click()
+    lost.page.locator("[role=menu]:visible [role=menuitem]", has_text="Paste a list").click()
+    box = lost.page.locator(".mtgbox.batchbox")
+    box.locator("textarea").fill(text)
+    box.locator("button", has_text="Check the list").click()
+    box.locator("button", has_text=button).click()
+
+
+@pytest.mark.parametrize("arrives", [True, False])
+def test_a_list_added_on_a_filtered_page_loses_no_line(lost: Lost, arrives: bool) -> None:
+    open_page(lost.page, f"{lost.server.base}/decks/42?view=text&q=Cultivate", idle=False)
+    had = lost.count("Swamp")
+    lost.lose(EDIT, "dropped", keep_from_server=not arrives)
+    _paste_list(lost, "99 Swamp\n" * 41, "Add 4059 cards")
+    if arrives:
+        lost.note("Added 99 cards.")
+        assert lost.count("Swamp") == had + 4059
+        return
+    lost.note("4059 cards of the list weren't added; Paste a list holds them.")
+    assert lost.count("Swamp") == had
+    lost.page.locator(".deck-toast button", has_text="Try again").click()
+    lost.note("Added 99 cards.")
+    assert lost.count("Swamp") == had + 4059
+
+
+def test_a_list_that_can_not_be_checked_stays_in_the_box_with_a_warning(lost: Lost) -> None:
+    lost.cut(EDIT)
+    lost.page.route(SAVES, lambda route: route.abort("connectionreset"))
+    _paste_list(lost, "2 Swamp", "Add 2 cards")
+    said = lost.note("It is not known whether the added cards were saved.").inner_text()
+    assert "check the deck before you add it again" in said, said
+    kept = lost.page.evaluate("() => sessionStorage.getItem('mtg-paste-42')")
+    assert "2 Swamp" in kept, kept
+
+
+def test_an_add_on_a_page_that_is_out_of_date_lands_once(lost: Lost) -> None:
+    lost.server.ark.decks[42]["cards"] = [
+        c for c in lost.server.ark.decks[42]["cards"] if c["card"]["oracleCard"]["name"] != "Cultivate"
+    ]
+    lost.lose(EDIT, "dropped")
+    lost.add("Cultivate")
+    lost.note("Added Cultivate")
+    assert lost.count("Cultivate") == 1 and len(lost.sent) == 1
+
+
+def test_a_lost_add_to_the_binder_is_not_offered_when_the_card_is_opened_again(lost: Lost) -> None:
+    lost.lose(BINDER, "dropped")
+    lost.menu("Cultivate").get_by_role("menuitem", name="Open card").click()
+    view = lost.page.locator(".cardview.open")
+    view.get_by_role("button", name="Add to binder").click()
+    expect(view.locator("p.notice.error[role=alert]")).to_be_visible()
+    lost.page.keyboard.press("Escape")
+    expect(view).to_have_count(0)
+    lost.menu("Cultivate").get_by_role("menuitem", name="Open card").click()
+    expect(view.get_by_role("button", name="Add to binder")).to_be_disabled()
+    expect(view.locator("p.notice.error[role=alert]")).to_contain_text("It is not known whether")
+
+
+@pytest.mark.parametrize("arrives", [True, False])
+def test_a_color_tag_whose_answer_got_lost_is_told_right(lost: Lost, arrives: bool) -> None:
+    lost.lose(EDIT, "dropped", keep_from_server=not arrives)
+    lost.menu("Cultivate").get_by_role("menuitem", name="Color tag").click()
+    form = lost.page.locator(".tagform")
+    form.locator("input[type=text]").fill("Have")
+    form.get_by_role("button", name="Apply").click()
+    if arrives:
+        lost.note("Saved.")
+        expect(lost.page.locator(".bulkbar .status.error")).to_have_count(0)
+    else:
+        expect(lost.page.locator(".bulkbar .status")).to_contain_text("nothing was changed.", timeout=WAIT)
+    assert (lost.rows("Cultivate")[0].get("label") or "").startswith("Have") is arrives
